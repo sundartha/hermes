@@ -44,8 +44,8 @@ before(async () => {
   );
 });
 
-test("defaultSettings() traegt language = null (optionales Override, P4 #8)", () => {
-  assert.equal(defaultSettings().language, null);
+test("defaultSettings() traegt kein language", () => {
+  assert.equal("language" in defaultSettings(), false);
   assert.equal(DEFAULT_COUNTRY, "DE");
 });
 
@@ -84,27 +84,21 @@ test("numberRecordByE164: aktive Nummer -> voller Record (tenantId+language); in
   assert.equal(numberRecordByE164(s, ""), null, "leere e164 -> null");
 });
 
-test("LANG-19 (SOLL, rot) - updateSettings normalisiert language='EN' zu 'en' statt es still zu verwerfen", () => {
+test("LANG-19 - updateSettings nimmt language='EN' nicht an", () => {
   const s = makeDefaultState();
   s.settings[BOOTSTRAP_TENANT_ID] = defaultSettings();
   const res = updateSettings(s, BOOTSTRAP_TENANT_ID, { language: "EN" });
-  assert.ok(res.changed.includes("language"), "E1: die Grossschreibung darf nicht still verpuffen");
-  assert.equal(s.settings[BOOTSTRAP_TENANT_ID].language, "en");
+  assert.deepEqual(res.changed, []);
+  assert.equal("language" in s.settings[BOOTSTRAP_TENANT_ID], false);
 });
 
-test("updateSettings: bekannte Sprache uebernommen; '' setzt zurueck auf null; Freitext ignoriert, formgueltiger Code ohne eigene Texte uebernommen", () => {
+test("updateSettings: language in jeder Form wird nicht uebernommen", () => {
   const s = makeDefaultState();
   s.settings[BOOTSTRAP_TENANT_ID] = defaultSettings();
-  assert.ok(updateSettings(s, BOOTSTRAP_TENANT_ID, { language: "fr" }).changed.includes("language"));
-  assert.equal(s.settings[BOOTSTRAP_TENANT_ID].language, "fr");
-  updateSettings(s, BOOTSTRAP_TENANT_ID, { language: "" });
-  assert.equal(s.settings[BOOTSTRAP_TENANT_ID].language, null);
-  s.settings[BOOTSTRAP_TENANT_ID].language = "fr";
-  const res = updateSettings(s, BOOTSTRAP_TENANT_ID, { language: "Deutsch bitte" });
-  assert.ok(!res.changed.includes("language"), "Freitext wird nicht uebernommen");
-  assert.equal(s.settings[BOOTSTRAP_TENANT_ID].language, "fr", "alter Wert bleibt");
-  assert.ok(updateSettings(s, BOOTSTRAP_TENANT_ID, { language: "xx" }).changed.includes("language"));
-  assert.equal(s.settings[BOOTSTRAP_TENANT_ID].language, "xx");
+  for (const wert of ["fr", "", null, "Deutsch bitte", "xx"]) {
+    assert.deepEqual(updateSettings(s, BOOTSTRAP_TENANT_ID, { language: wert }).changed, []);
+  }
+  assert.equal("language" in s.settings[BOOTSTRAP_TENANT_ID], false);
 });
 
 test("seedBootstrapNumber: Default-Geo = DE/de (bestehende Aufrufe verhaltens-erhaltend)", () => {
@@ -112,23 +106,23 @@ test("seedBootstrapNumber: Default-Geo = DE/de (bestehende Aufrufe verhaltens-er
   seedBootstrapNumber(s, "+491511234567", BOOTSTRAP_TENANT_ID);
   const num = s.numbers.find((n) => n.e164 === "+491511234567");
   assert.equal(num.country, DEFAULT_COUNTRY);
-  assert.equal(num.language, "de");
+  assert.equal("language" in num, false);
 });
 
-test("seedBootstrapNumber: explizites country/language landet auf dem Record (FR/+33)", () => {
+test("seedBootstrapNumber: explizites country landet auf dem Record, language nicht (FR/+33)", () => {
   const s = makeDefaultState();
   seedBootstrapNumber(s, "+33123456789", BOOTSTRAP_TENANT_ID, undefined, "FR", "fr");
   const num = s.numbers.find((n) => n.e164 === "+33123456789");
   assert.equal(num.country, "FR");
-  assert.equal(num.language, "fr");
+  assert.equal("language" in num, false);
 });
 
-test("seedBootstrapNumber: country=FR ohne language -> 'fr' (Sprache am Land, nicht am Weltdefault)", () => {
+test("seedBootstrapNumber: country=FR ohne language -> keine Sprache an der Nummer", () => {
   const s = makeDefaultState();
   seedBootstrapNumber(s, "+33987654321", BOOTSTRAP_TENANT_ID, undefined, "FR");
   const num = s.numbers.find((n) => n.e164 === "+33987654321");
   assert.equal(num.country, "FR");
-  assert.equal(num.language, "fr");
+  assert.equal("language" in num, false);
 });
 
 test("requestNumber: Default-Geo = DE/de", () => {
@@ -136,18 +130,18 @@ test("requestNumber: Default-Geo = DE/de", () => {
   const res = requestNumber(s, { tenantId: BOOTSTRAP_TENANT_ID, ...CAPS });
   assert.equal(res.ok, true);
   assert.equal(res.wert.number.country, DEFAULT_COUNTRY);
-  assert.equal(res.wert.number.language, "de");
+  assert.equal("language" in res.wert.number, false);
 });
 
-test("requestNumber: country=FR ohne language -> 'fr'", () => {
+test("requestNumber: country=FR ohne language -> keine Sprache an der Nummer", () => {
   const s = makeDefaultState();
   const res = requestNumber(s, { tenantId: BOOTSTRAP_TENANT_ID, country: "FR", ...CAPS });
   assert.equal(res.ok, true);
   assert.equal(res.wert.number.country, "FR");
-  assert.equal(res.wert.number.language, "fr");
+  assert.equal("language" in res.wert.number, false);
 });
 
-test("requestNumber: explizites country/language (FR) landet auf der angefragten Nummer", () => {
+test("requestNumber: explizites country (FR) landet auf der angefragten Nummer, language nicht", () => {
   const s = makeDefaultState();
   const res = requestNumber(s, {
     tenantId: BOOTSTRAP_TENANT_ID,
@@ -157,7 +151,7 @@ test("requestNumber: explizites country/language (FR) landet auf der angefragten
   });
   assert.equal(res.ok, true);
   assert.equal(res.wert.number.country, "FR");
-  assert.equal(res.wert.number.language, "fr");
+  assert.equal("language" in res.wert.number, false);
   assert.equal(res.wert.number.e164, null, "requested ohne Kauf -> e164 null (Geo aendert das nicht)");
 });
 
@@ -205,7 +199,7 @@ test("json-Roundtrip: setTenantGeo via Fassade persistiert -> Tenant-Record trae
   assert.equal(owner.defaultLanguage, "fr");
 });
 
-test("pg: Number-Geo (country/language) ueberlebt Flush + Re-Hydrierung", async () => {
+test("pg: Number-Geo (country) ueberlebt Flush + Re-Hydrierung", async () => {
   const { store, db } = await makePgTestStore();
   const s = store.load();
   s.numbers.push({
@@ -222,7 +216,7 @@ test("pg: Number-Geo (country/language) ueberlebt Flush + Re-Hydrierung", async 
   const reopened = await reopen(db);
   const num = reopened.load().numbers.find((n) => n.id === "num_fr");
   assert.equal(num.country, "FR");
-  assert.equal(num.language, "fr");
+  assert.equal("language" in num, false);
 });
 
 test("pg: Bestands-Nummer ohne country/language (pre-migration) hydriert zu null, nicht undefined (R7)", async () => {
@@ -234,7 +228,7 @@ test("pg: Bestands-Nummer ohne country/language (pre-migration) hydriert zu null
   const reopened = await reopen(db);
   const num = reopened.load().numbers.find((n) => n.id === "num_legacy");
   assert.equal(num.country, null, "fehlendes country -> null (kein undefined-Drift)");
-  assert.equal(num.language, null, "fehlendes language -> null (kein undefined-Drift)");
+  assert.equal("language" in num, false);
 });
 
 const LEGACY_TENANT = "t_legacy";
@@ -263,7 +257,7 @@ async function seedAndMigrate(numbers) {
   return { conn, rows };
 }
 
-test("GAP-34 (SOLL, rot) - die Migration zieht number.language auf das Land der Nummer nach, ohne Kollateralschaden, idempotent", async () => {
+test("GAP-34 (SOLL, rot) - die Migration zieht die Nummernsprache auf das Land der Nummer nach, ohne Kollateralschaden, idempotent", async () => {
   const { conn, rows } = await seedAndMigrate([
     { id: "num_at", e164: LEGACY_AT_E164, country: "AT", language: "de" },
     { id: "num_fr", e164: LEGACY_FR_E164, country: "FR", language: "de" },
@@ -341,23 +335,18 @@ test("pg: Owner ohne Geo behaelt KEIN country/defaultLanguage-Feld nach Re-Hydri
   assert.equal("defaultLanguage" in owner, false, "kein defaultLanguage-Feld am frischen Owner");
 });
 
-test("pg: frische settings tragen language=null (frischer pg == frischer json, P4 #8)", async () => {
+test("pg: frische settings tragen kein language", async () => {
   const { store } = await makePgTestStore();
-  assert.equal(store.load().settings[BOOTSTRAP_TENANT_ID].language, null);
+  assert.equal("language" in store.load().settings[BOOTSTRAP_TENANT_ID], false);
 });
 
-test("pg: settings.language ist via updateSettings umstellbar + ueberlebt Re-Hydrierung", async () => {
+test("pg: updateSettings nimmt language nicht an", async () => {
   const { store, db } = await makePgTestStore();
   const { changed } = store.updateSettings(BOOTSTRAP_TENANT_ID, { language: "fr" });
-  assert.ok(changed.includes("language"), "language in der Whitelist (Default-Feld)");
-  assert.equal(store.load().settings[BOOTSTRAP_TENANT_ID].language, "fr");
+  assert.deepEqual(changed, []);
   await store.save();
   const reopened = await reopen(db);
-  assert.equal(
-    reopened.load().settings[BOOTSTRAP_TENANT_ID].language,
-    "fr",
-    "umgestellte Sprache persistiert",
-  );
+  assert.equal("language" in reopened.load().settings[BOOTSTRAP_TENANT_ID], false);
 });
 
 test("pg: doppelter applySchema/init bleibt fehlerfrei (idempotente ADD COLUMN IF NOT EXISTS)", async () => {
@@ -365,5 +354,5 @@ test("pg: doppelter applySchema/init bleibt fehlerfrei (idempotente ADD COLUMN I
   await reopen(db);
   const second = await reopen(db);
   const { settings } = second.load();
-  assert.equal(settings[BOOTSTRAP_TENANT_ID].language, null);
+  assert.equal("language" in settings[BOOTSTRAP_TENANT_ID], false);
 });
