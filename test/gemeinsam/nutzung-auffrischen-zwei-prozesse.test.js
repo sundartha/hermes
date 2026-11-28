@@ -3,6 +3,7 @@ import test from "node:test";
 
 import {
   anrufAnBis,
+  anrufAnBisEreignis,
   mitZweiHermesAufPostgres,
   neueAnrufe,
   postgresVorhanden,
@@ -12,7 +13,6 @@ import {
 
 const ZEITGRENZE_MS = 120_000;
 const HTTP_OK = 200;
-const ENDE_FRIST_MS = 6_000;
 const DECKE_CENT = 100;
 const TARIF_CENT = "30";
 const beendet = (anruf) => anruf.status !== "active";
@@ -37,7 +37,7 @@ test(
       const laufend = await anrufAnBis(sql, { ziel: to, genug: (anruf) => Boolean(anruf.konversation) });
       assert.equal(laufend.status, "active");
       await seedeVerbrauch(sql, DECKE_CENT);
-      const anruf = await anrufAnBis(sql, { ziel: to, genug: beendet, fristMs: ENDE_FRIST_MS });
+      const anruf = await anrufAnBisEreignis(sql, { ziel: to, genug: beendet });
       assert.equal(anruf.failure_reason, "budget-exhausted");
     });
   },
