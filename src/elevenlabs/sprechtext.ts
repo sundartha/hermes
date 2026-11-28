@@ -19,6 +19,6 @@ const hatTags = (modell: string | undefined): boolean =>
   modell !== undefined && Object.hasOwn(TTS_MODELLE, modell) && TTS_MODELLE[modell]?.tags === true;
 
 export function sprechtext(text: string, modell: string | undefined): string {
-  if (!hatTags(modell) && new RegExp(KLAMMER_GRUPPE.source).test(text)) throw new KlammerImSprechtext();
+  if (!hatTags(modell) && text.search(KLAMMER_GRUPPE) >= 0) throw new KlammerImSprechtext();
   return text;
 }
