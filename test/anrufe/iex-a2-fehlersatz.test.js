@@ -23,7 +23,7 @@ import { renderDirectives } from "../../src/telephony/adapters/telnyx/render.ts"
 import { makeCallFinish } from "../../src/telephony/call-finish.js";
 import { billThunk, terminateAndBillCall } from "../../src/telephony/call-termination.ts";
 import { DIRECTIVE, hangup, say } from "../../src/telephony/directives.ts";
-import { withConfigNamespaces } from "../config-namespaces-helper.js";
+import { OHNE_EL_ZUGANG, withConfigNamespaces } from "../config-namespaces-helper.js";
 import { storeOpsFacade, waitUntil } from "../helpers.js";
 import { CONV_ID, INBOUND_FROM, INBOUND_TO, isoVor, seedInboundElCall, seedWartenderElCall } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
@@ -487,6 +487,32 @@ test("IEX-A2-9e: Synthese wirft bei englischem Anruf -> Fehlersatz ohne Aufloesu
       const text = await postRueckfall(post, { callId: call.id, quelle: EL_RUECKFALL_QUELLE.DIAL_ENDE });
       assert.equal(text, fehlersatzOhneAufloesungXml({ language: "en", ownerName: OWNER_NAME }));
       assert.notEqual(text, fehlersatzOhneAufloesungXml({ language: "de", ownerName: OWNER_NAME }));
+    });
+  });
+});
+
+test("IEX-A2-9f: /voice/incoming scheitert nach dem Anlegen bei englischem Anruf -> technischer Abbruchsatz in der Sprache des Anrufs", async () => {
+  const state = baueRouteState();
+  const spione = neueSpione();
+  const fassade = baueRouteStore(state, spione);
+  const store = {
+    ...fassade,
+    budgetExceeded: () => false,
+    tenantPrivateNumber: () => null,
+    tenantBudgetSnapshot: () => ({ remainingCents: 1000 }),
+    leitungsplaetze: { belegenEingehend: () => {} },
+    createCall: (leg) => ops.createCall(state, { ...leg, language: "en" }),
+    recordCostProfile: async () => {
+      throw new Error("kostenprofil kaputt");
+    },
+  };
+  const ohneElZugang = withConfigNamespaces({ skipTwilioSignatureCheck: true, publicUrl: PUBLIC_URL, ...OHNE_EL_ZUGANG });
+  await mitKonsole(async () => {
+    await mitRoute(baueRouter({ store, spione, ersetzt: { config: ohneElZugang, lifecycle: { armMaxDurationTimer: () => {} } } }), async (post) => {
+      const text = await post("/voice/incoming", { CallSid: "CAiex9f", From: INBOUND_FROM, To: INBOUND_TO });
+      const abbruch = (language) => renderDirectives([say(localeFor(language).turnErrorSpeech, localeFor(language).voiceProfile), hangup()]);
+      assert.equal(text, abbruch("en"));
+      assert.notEqual(text, abbruch("de"));
     });
   });
 });
