@@ -170,7 +170,8 @@ test("(a) Lese-Sicht: B sieht nur B's Daten, kein Owner-Call, kein streamToken, 
 test("(w1) /state liefert die aufgeloeste Tenant-Sprache (Quelle des lang-Attributs, ex WEB-01)", async () => {
   const s = await setup();
   try {
-    const tenantB = s.store.load().tenants.find((t) => t.id === TENANT_B);
+    const { tenants } = s.store.load();
+    const tenantB = tenants.find((t) => t.id === TENANT_B);
     tenantB.defaultLanguage = "en";
     const en = JSON.parse((await getState(s)).body);
     assert.equal(en.language, "en");
