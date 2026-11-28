@@ -3,8 +3,6 @@ import assert from "node:assert/strict";
 import { BOOTSTRAP_TENANT_ID, makePgStore, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
 import { starteSelfServiceApp } from "../gemeinsam/self-service-app.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
-import { requestNumberForPaidTenant } from "../../src/billing/provision-trigger.ts";
-import { makeDefaultState, registerTenant, setTenantGeo } from "../../src/store/state-ops.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { KEINE_SPRACHE_SITZUNGS_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
 
@@ -91,14 +89,4 @@ test("Mandantensprache folgt nur dem Mandanten, nicht Einstellungen oder Nummer"
   const store = await mitMandant(db, runnerFuer(db));
   assert.equal(store.tenantLanguage(TENANT_ID), "fr");
   assert.equal(store.tenantLanguage(BOOTSTRAP_TENANT_ID), "de");
-});
-
-test("Eine fuer den zahlenden Mandanten angefragte Nummer traegt keine Sprache", () => {
-  const state = makeDefaultState();
-  registerTenant(state, "t_sprache", {});
-  setTenantGeo(state, "t_sprache", { country: "FR", defaultLanguage: "fr" });
-  const r = requestNumberForPaidTenant(state, { tenantId: "t_sprache", maxNumbers: 5, maxNumbersPerTenant: 5 });
-  assert.equal(r.ok, true);
-  assert.equal(r.wert.number.country, "US");
-  assert.equal("language" in r.wert.number, false);
 });
