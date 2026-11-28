@@ -1,8 +1,17 @@
 import assert from "node:assert/strict";
+import http from "node:http";
 import { test } from "node:test";
+import express from "express";
 
 import { planProfileFor } from "../../src/plans.ts";
 import { mcpPost, readToolResult, seedState, startIdp, startServer, toolCall } from "../helpers.js";
+import { INIT_WEBHOOK_TOKEN_MIN_LENGTH } from "../../src/elevenlabs/inbound-path-decision.ts";
+import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
+import { disclosurePrefixFor, LOCALES } from "../../src/i18n/locales.ts";
+import { ELEVENLABS_INIT_PATH, INIT_TOKEN_HEADER, makeElevenLabsInitWebhookRoutes } from "../../src/routes/webhooks-elevenlabs-init.ts";
+import { EL_INBOUND_ACCESS_BOOT_ENV } from "../helpers.js";
+import { baueInitZustand, initBindungsKoerper } from "../_iel-inbound-harness.js";
+import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { initInhaltFuer, vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 
 const TENANT = "t_startsprache";
@@ -82,5 +91,58 @@ test("SA-2: place_call mit language es startet in der Anbietersprache es", async
     assert.equal(inhalt.conversation_config_override.agent.language, "es");
     const { calls } = srv.readStore();
     assert.equal(calls.at(-1).language, "es");
+    const eroeffnung = inhalt.dynamic_variables.eroeffnung_gesagt;
+    assert.ok(eroeffnung.startsWith(disclosurePrefixFor("en")), JSON.stringify(eroeffnung));
+    assert.doesNotMatch(eroeffnung, /KI-Assistent/);
+    assert.ok(!eroeffnung.includes(disclosurePrefixFor("fr")), JSON.stringify(eroeffnung));
   });
+});
+
+const HTTP_OK = 200;
+const INIT_TOKEN = "i".repeat(INIT_WEBHOOK_TOKEN_MIN_LENGTH);
+const AGENT_ID = "agent_startsprache_sa4";
+const FAKE_START_MS = Date.parse("2026-11-28T08:52:00.000Z");
+const OWNER_NAME = "Antonio Beispiel";
+
+const eingehendConfig = {
+  voice: {
+    elevenLabsInbound: {
+      enabled: true,
+      tenantIds: [BOOTSTRAP_TENANT_ID],
+      sipUser: EL_INBOUND_ACCESS_BOOT_ENV.ELEVENLABS_INBOUND_SIP_USER,
+      sipPassword: EL_INBOUND_ACCESS_BOOT_ENV.ELEVENLABS_INBOUND_SIP_PASSWORD,
+      initWebhookToken: INIT_TOKEN,
+    },
+    elevenLabsOutbound: { agentId: AGENT_ID },
+  },
+  telnyx: { telnyxElevenLabs: { voiceId: "" } },
+};
+
+test("SA-4: eingehender Anruf startet auf Deutsch, egal was fuer Mandant, Einstellungen und Nummer gespeichert ist", async () => {
+  const { call, store } = baueInitZustand();
+  const state = store.load();
+  state.tenants[0].defaultLanguage = GESPEICHERT;
+  state.tenants[0].ownerName = OWNER_NAME;
+  state.settings = { ...state.settings, [state.tenants[0].id]: { language: GESPEICHERT } };
+  state.numbers[0].language = GESPEICHERT;
+  call.language = undefined;
+  const app = express();
+  app.use(express.json());
+  app.use(makeElevenLabsInitWebhookRoutes({ store, config: eingehendConfig, bridges: { clearDeadlines: () => {} }, now: () => FAKE_START_MS }));
+  const server = http.createServer(app);
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  try {
+    const res = await abrufMitFrist(`http://127.0.0.1:${server.address().port}${ELEVENLABS_INIT_PATH}`, {
+      method: "POST",
+      headers: { "content-type": "application/json", [INIT_TOKEN_HEADER]: INIT_TOKEN },
+      body: JSON.stringify(initBindungsKoerper({ bindung: call.streamToken, agentId: AGENT_ID, conversationId: "conv_sa4" })),
+    });
+    assert.equal(res.status, HTTP_OK);
+    const agent = JSON.parse(await res.text()).conversation_config_override.agent;
+    assert.equal(agent.language, "de");
+    assert.equal(agent.first_message, LOCALES.de.inboundEroeffnung(OWNER_NAME));
+    assert.notEqual(agent.first_message, LOCALES.fr.inboundEroeffnung(OWNER_NAME));
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
 });
