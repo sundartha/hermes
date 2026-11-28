@@ -22,6 +22,19 @@ const synthOptionen = (cfg) => ({
   totalTimeoutMs: cfg.synthTotalTimeoutMs,
 });
 
+function klammerRueckfall(err, direktive, modell) {
+  if (!(err instanceof KlammerImSprechtext)) throw err;
+  return ohneKlammern(direktive, modell);
+}
+
+function ohneKlammern(direktive, modell) {
+  console.warn(`[play-tts] ${KLAMMER_IM_SPRECHTEXT} -> Azure-Fallback ohne Klammern`);
+  console.warn(`[el-tags] quelle=hermes-tts treffer=1 modell=${modell}`);
+  return direktive.kind === DIRECTIVE.GATHER
+    ? { ...direktive, promptText: entferneKlammern(direktive.promptText) }
+    : { ...direktive, text: entferneKlammern(direktive.text) };
+}
+
 const textDer = (direktive) => (direktive.kind === DIRECTIVE.GATHER ? direktive.promptText : direktive.text);
 
 export function makeDirectiveSynth({ config, ttsStore, store, onQuotaWarning }) {
@@ -49,28 +62,15 @@ export function makeDirectiveSynth({ config, ttsStore, store, onQuotaWarning }) 
     const text = textDer(direktive);
     if (!text) return direktive;
     const voiceId = direktive.voiceId || EINE_STIMME_ID;
-    let url;
-    try {
-      url = await synthToServeUrl(sprechtext(text, cfg.model), { ...cfg, voiceId }, ablage);
-    } catch (err) {
-      if (!(err instanceof KlammerImSprechtext)) throw err;
-      return ohneKlammern(direktive);
-    }
-    if (!url) return direktive;
+    const url = await synthToServeUrl(text, { ...cfg, voiceId }, ablage).catch((err) => klammerRueckfall(err, direktive, cfg.model));
+    if (typeof url !== "string") return url ?? direktive;
     return direktive.kind === DIRECTIVE.GATHER
       ? { ...direktive, promptAudioUrl: url }
       : { ...direktive, audioUrl: url };
   }
 
-  function ohneKlammern(direktive) {
-    console.warn(`[play-tts] ${KLAMMER_IM_SPRECHTEXT} -> Azure-Fallback ohne Klammern`);
-    console.warn(`[el-tags] quelle=hermes-tts treffer=1 modell=${config.voice.elevenLabsPlayTts.model}`);
-    return direktive.kind === DIRECTIVE.GATHER
-      ? { ...direktive, promptText: entferneKlammern(direktive.promptText) }
-      : { ...direktive, text: entferneKlammern(direktive.text) };
-  }
-
   async function synthToServeUrl(text, cfg, ablage) {
+    sprechtext(text, cfg.model);
     const nowIso = new Date().toISOString();
     const usage = await store.platformTtsUsageView?.(nowIso);
     if (usage && ttsQuotaExhausted(usage)) {
