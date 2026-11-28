@@ -85,7 +85,8 @@ test("Die Anmelde-Vorbelegung legt die Standard-Decke an und ueberschreibt keine
 
 test("Die Kostenplan-Ableitung schreibt die abgeleitete Decke und liest sie die andere Instanz", async () => {
   const { a, b } = await zweiInstanzen();
-  a.load().tenants.find((mandant) => mandant.id === MANDANT).stripePlanSlug = "starter";
+  const mandant = a.load().tenants.find((zeile) => zeile.id === MANDANT);
+  mandant.stripePlanSlug = "starter";
   a.setTenantSubscription(MANDANT, { planSlug: "starter" });
   await a.drainFlushes();
   await nutzungAuffrischenVon(b.load(), MANDANT);
@@ -177,7 +178,7 @@ test("Scheitert das Schreiben der Decke, steht der Fehler im Log, der Aufrufer b
   assert.deepEqual(zeile, { tenantId: MANDANT, budgetCents: 40, hardCapCents: 50 });
   assert.ok(
     fehlerausgabe.mock.calls.some(
-      (aufruf) => aufruf.arguments[0] === SCHREIBFEHLER_LOG && aufruf.arguments[1] === "Datenbank weg",
+      ({ arguments: teile }) => teile[0] === SCHREIBFEHLER_LOG && teile[1] === "Datenbank weg",
     ),
   );
   assert.equal(decke(c, MANDANT), 50);
