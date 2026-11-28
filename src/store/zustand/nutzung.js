@@ -86,12 +86,6 @@ export function recordUsageEvent(
   return event;
 }
 
-export function dailySmsCount(state, tenantId, sinceIso) {
-  return state.usageEvents.filter(
-    (usageEvent) => usageEvent.kind === USAGE_EVENT_KIND.SMS && usageEvent.tenantId === tenantId && usageEvent.occurredAt >= sinceIso,
-  ).length;
-}
-
 export function voiceMinutesUsedSince(state, tenantId, sinceIso) {
   return state.usageEvents
     .filter(
