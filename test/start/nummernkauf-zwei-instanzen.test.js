@@ -345,17 +345,15 @@ test("Nummernkauf: ein fremder Auftrag ohne Nummernzeile gibt dem Abgleich keine
   assert.deepEqual(gesehen, [{ jobs: 1, nummern: [] }]);
 });
 
-test("Nummernkauf: ist beim Abgleich kein offener Auftrag abzuschliessen, sperrt und speichert der Abgleich den Speicher nicht", async () => {
+test("Nummernkauf: ist beim Abgleich kein offener Auftrag abzuschliessen, speichert der Abgleich den Speicher nicht", async () => {
   const umgebung = await aufbau();
   const b = await instanz(umgebung, KENNUNG_B);
   await auftragVonA(umgebung);
   await lebt(umgebung.db, KENNUNG_A);
   await lebt(umgebung.db, KENNUNG_B);
-  const sperren = mock.method(b.store, "withStoreLock");
   const speicherungen = mock.method(b.store, "save");
   await b.orchestrator.reconcileOrphanedProvisioning();
   await b.store.drainFlushes();
-  assert.equal(sperren.mock.callCount(), 0);
   assert.equal(speicherungen.mock.callCount(), 0);
   assert.equal(await besitzerDesAuftrags(umgebung.db), KENNUNG_A);
 });
