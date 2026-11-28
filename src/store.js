@@ -478,6 +478,7 @@ export const {
   bindSubToTenant,
   ensureTenant,
   setTenantBudget,
+  budgetVorbelegen,
   recordUsageEvent,
   dailySmsCount,
   planMinutesExceeded,

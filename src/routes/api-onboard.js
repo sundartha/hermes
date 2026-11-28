@@ -185,6 +185,7 @@ export function makeOnboardRoutes({ store, config, audit, provisioning, operator
         });
         if (shouldPersistProvisionResult({ ok: r.ok, reason: r.fehler })) {
           store.save();
+          void store.budgetVorbelegen?.(tenantId);
           store.stammdatenSchreiben?.(tenantId, [...(sub ? ["idpSubject"] : []), ...SKIP_VERMERK_SCHLUESSEL]);
         }
         return r;
