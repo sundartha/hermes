@@ -48,9 +48,6 @@ async function zeile(db, tenantId, callId) {
 }
 
 const ZEITMARKEN = [
-  ["markSummarySmsSent", "summarySmsSentAt", "summary_sms_sent_at"],
-  ["markSummaryMailSent", "summaryMailSentAt", "summary_mail_sent_at"],
-  ["markNotPlacedMailSent", "notPlacedMailSentAt", "not_placed_mail_sent_at"],
   ["markBilled", "billedAt", "billed_at"],
 ];
 
@@ -148,9 +145,6 @@ test("FELDER-8: ein Schreibfehler wirft und stellt jedes Feld im Spiegel wieder 
   const a = await mitKunden(db);
   const call = await legeAn(a);
   await db.exec("ALTER TABLE call RENAME TO call_versteckt");
-  await assert.rejects(a.markSummarySmsSent(call.id));
-  await assert.rejects(a.markSummaryMailSent(call.id));
-  await assert.rejects(a.markNotPlacedMailSent(call.id));
   await assert.rejects(a.markBilled(call.id));
   await assert.rejects(a.markInboxEntry(call.id, true));
   await assert.rejects(a.recordWebhookAnchors(call.id, ["anker-1"]));
@@ -171,7 +165,6 @@ test("FELDER-8: ein Schreibfehler wirft und stellt jedes Feld im Spiegel wieder 
 test("FELDER-9: ein unbekannter Anruf liefert wie bisher nichts und schreibt nichts", async () => {
   const db = await pgliteAlsRolleOhneSuperuser();
   const a = await mitKunden(db);
-  assert.equal(await a.markSummarySmsSent("call_unbekannt"), null);
   assert.equal(await a.markBilled("call_unbekannt"), null);
   assert.equal(await a.recordWebhookAnchors("call_unbekannt", ["x"]), null);
   assert.equal(await a.recordCallEstimatedCostCents("call_unbekannt", { costCents: 1, chargeAnchors: {} }), null);

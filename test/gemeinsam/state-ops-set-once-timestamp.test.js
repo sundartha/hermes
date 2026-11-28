@@ -4,16 +4,14 @@ import {
   makeDefaultState,
   createCall,
   markAnswered,
-  markSummarySmsSent,
   markBilled,
 } from "../../src/store/state-ops.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 
-const TIMESTAMP_FIELDS = ["answeredAt", "summarySmsSentAt", "billedAt"];
+const TIMESTAMP_FIELDS = ["answeredAt", "billedAt"];
 
 const SETTERS = [
   { name: "markAnswered", fn: markAnswered, field: "answeredAt" },
-  { name: "markSummarySmsSent", fn: markSummarySmsSent, field: "summarySmsSentAt" },
   { name: "markBilled", fn: markBilled, field: "billedAt" },
 ];
 

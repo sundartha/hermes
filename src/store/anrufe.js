@@ -99,9 +99,6 @@ const EINMAL_MARKE = (spalte, feld, aendern) => ({
 });
 
 const FELDER = {
-  summarySms: EINMAL_MARKE("summary_sms_sent_at", "summarySmsSentAt", ops.markSummarySmsSent),
-  summaryMail: EINMAL_MARKE("summary_mail_sent_at", "summaryMailSentAt", ops.markSummaryMailSent),
-  notPlacedMail: EINMAL_MARKE("not_placed_mail_sent_at", "notPlacedMailSentAt", ops.markNotPlacedMailSent),
   abgerechnet: EINMAL_MARKE("billed_at", "billedAt", ops.markBilled),
   posteingang: EINMAL_MARKE("inbox_entry_at", "inboxEntryAt", ops.markInboxEntry),
   webhookAnker: {
@@ -178,9 +175,6 @@ export function macheAnrufeSql({ runner, einreihen, lese, anhaengen }) {
   const feld = (art) => schreibart(FELDER, art);
 
   return {
-    markSummarySmsSent: feld("summarySms"),
-    markSummaryMailSent: feld("summaryMail"),
-    markNotPlacedMailSent: feld("notPlacedMail"),
     markBilled: feld("abgerechnet"),
     markInboxEntry: feld("posteingang"),
     recordWebhookAnchors: feld("webhookAnker"),
