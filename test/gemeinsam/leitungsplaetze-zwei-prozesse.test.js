@@ -154,6 +154,7 @@ test(
         assert.equal(blockiert.body.reason, "ausgelastet");
         assert.match(a.stdout, /\[leitungsplaetze\] Datenbank nicht erreichbar, ausgehend abgelehnt:/);
         assert.ok(dauerMs >= 2 * WARTEGRENZE_MS - 500, `wartet zweimal bis zur Grenze: ${dauerMs} ms`);
+        assert.ok(dauerMs < ABWEISUNG_FRIST_MS, `wartet nicht laenger: ${dauerMs} ms`);
         assert.equal(anbieter.starts().length, 0, "ElevenLabs wurde nie angerufen");
         assert.equal((await sql(ANRUFE_SQL)).rows[0].anzahl, 0, "kein Anruf angelegt, nichts eingereiht");
       } finally {
