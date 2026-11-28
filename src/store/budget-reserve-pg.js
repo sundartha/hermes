@@ -1,6 +1,6 @@
 import { emptyUsage } from "./leerzustaende.js";
 import { RESERVIERUNG_GRUND } from "./budget-reserve.js";
-import { inMandantTransaktion, nutzungAusZeile } from "./nutzung-pg.js";
+import { budgetLesen, inMandantTransaktion, nutzungAusZeile } from "./nutzung-pg.js";
 import { gateNutzungCents } from "./zustand/budget.js";
 
 const SPERRE_NAMENSRAUM = 2666;
@@ -29,7 +29,8 @@ export function makePostgresBudgetReserve(runner) {
         await client.query(ABGELAUFENE_LOESCHEN_SQL, [tenantId]);
         const verbraucht = await verbrauchCents(client, { tenantId, cfg });
         const { rows } = await client.query(OFFEN_SQL, [tenantId]);
-        const verbleibend = capCents - verbraucht - rows[0].cents;
+        const budget = await budgetLesen(client, tenantId);
+        const verbleibend = (budget?.hardCapCents ?? capCents) - verbraucht - rows[0].cents;
         if (cents > verbleibend)
           return { reserviert: false, grund: RESERVIERUNG_GRUND.DECKE, verbleibendCents: verbleibend };
         await client.query(ANLEGEN_SQL, [callId, tenantId, cents, ablaufS]);
