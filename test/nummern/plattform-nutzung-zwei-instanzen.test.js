@@ -154,3 +154,18 @@ test("Eine geschlossene Bindung derselben Nummer neben einer offenen bleibt mit 
   const zeilen = (await db.query("SELECT id, released_at FROM platform_number_use ORDER BY id")).rows;
   assert.deepEqual(zeilen.map((zeile) => [zeile.id, alsText(zeile.released_at)]), [[offene.id, null], ["pnu_b", "2026-11-22T10:00:00.000Z"]]);
 });
+
+test("Die Anbieter-Kennung einer Bindung steht in der Tabelle und kommt beim Nachladen auf der anderen Instanz zurueck", async () => {
+  const db = await pgliteAlsRolleOhneSuperuser();
+  const a = await neueInstanz(db);
+  const b = await neueInstanz(db);
+  const bindung = binden(a, E164);
+  bindung.providerNumberId = "pn_123";
+  bindung.tenantId = "t_1";
+  await flushen(a);
+  const zeilen = (await db.query("SELECT provider_number_id, tenant_id FROM platform_number_use")).rows;
+  assert.deepEqual(zeilen, [{ provider_number_id: "pn_123", tenant_id: "t_1" }]);
+  await b.plattformBindungenNachladen();
+  const [geladen] = b.load().platformNumberUse;
+  assert.equal(geladen.providerNumberId, "pn_123");
+});
