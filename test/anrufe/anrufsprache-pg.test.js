@@ -63,9 +63,9 @@ test("anrufsprache-pg-1: ein ausdruecklich gewaehltes de an +351 hat nach dem La
   assert.match(antwort.dynamic_variables.eroeffnung, KI_HINWEIS_DE, JSON.stringify(antwort.dynamic_variables));
 });
 
-test("anrufsprache-pg-2: ohne ausdrueckliche Wahl bleibt der Pflichtsatz nach dem Laden aus Postgres bei der Mandantensprache en", async () => {
+test("anrufsprache-pg-2: ohne ausdrueckliche Wahl folgt der Pflichtsatz nach dem Laden aus Postgres der Startsprache de, nicht der Mandantensprache en", async () => {
   const hermes = laufendesHermes();
   await anrufEinerAnderenInstanz(hermes.db, {}, `${H7C2B4B2_BINDUNGS_TOKEN}-ohne-wahl`);
   const antwort = await initAntwort(hermes, `${H7C2B4B2_BINDUNGS_TOKEN}-ohne-wahl`);
-  assert.match(antwort.dynamic_variables.eroeffnung, /^Hello, this is an AI assistant/, JSON.stringify(antwort.dynamic_variables));
+  assert.match(antwort.dynamic_variables.eroeffnung, KI_HINWEIS_DE, JSON.stringify(antwort.dynamic_variables));
 });
