@@ -377,24 +377,6 @@ export async function setCallEndedAt(callId, status, endedAtIso) {
   return call;
 }
 
-export function markSummarySmsSent(callId) {
-  const { call, changed } = ops.markSummarySmsSent(load(), callId);
-  if (changed) save();
-  return call;
-}
-
-export function markSummaryMailSent(callId) {
-  const { call, changed } = ops.markSummaryMailSent(load(), callId);
-  if (changed) save();
-  return call;
-}
-
-export function markNotPlacedMailSent(callId) {
-  const { call, changed } = ops.markNotPlacedMailSent(load(), callId);
-  if (changed) save();
-  return call;
-}
-
 export function markBilled(callId) {
   const { call, changed } = ops.markBilled(load(), callId);
   if (changed) save();
@@ -811,10 +793,6 @@ export function recordCallCostEvidence(eingabe) {
 
 export function callCostEvidence(callId) {
   return ops.callCostEvidence(load(), callId);
-}
-
-export function dailySmsCount(tenantId, sinceIso) {
-  return ops.dailySmsCount(load(), tenantId, sinceIso);
 }
 
 export function planMinutesExceeded(tenantId, opts) {

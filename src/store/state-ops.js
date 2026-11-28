@@ -100,7 +100,6 @@ export {
   globalUsageTotals,
   inputTokensOf,
   recordUsageEvent,
-  dailySmsCount,
   voiceMinutesUsedSince,
   planMinutesExceeded,
   pendingMeterEvents,
@@ -453,18 +452,6 @@ export function setCallEndedAt(s, callId, status, endedAtIso) {
 
 export function endCallRecord(state, callId, status = "completed") {
   return setCallEndedAt(state, callId, status, new Date().toISOString());
-}
-
-export function markSummarySmsSent(state, callId) {
-  return setOnceTimestamp(getCall(state, callId), "summarySmsSentAt");
-}
-
-export function markSummaryMailSent(state, callId) {
-  return setOnceTimestamp(getCall(state, callId), "summaryMailSentAt");
-}
-
-export function markNotPlacedMailSent(state, callId) {
-  return setOnceTimestamp(getCall(state, callId), "notPlacedMailSentAt");
 }
 
 export function markBilled(state, callId) {

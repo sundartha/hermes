@@ -497,9 +497,6 @@ function anrufStatusMethoden({ requireState, save, gebunden, eigene, attachActiv
     endCallRecord: (callId, status = "completed") => loesen(gebunden, callId, anrufe.endCallRecord(requireState(), callId, status)),
     setCallEndedAt: (callId, status, endedAtIso) =>
       loesen(gebunden, callId, anrufe.setCallEndedAt(requireState(), callId, status, endedAtIso)),
-    markSummarySmsSent: (callId) => anrufe.markSummarySmsSent(requireState(), callId),
-    markSummaryMailSent: (callId) => anrufe.markSummaryMailSent(requireState(), callId),
-    markNotPlacedMailSent: (callId) => anrufe.markNotPlacedMailSent(requireState(), callId),
     markBilled: (callId) => anrufe.markBilled(requireState(), callId),
     recordWebhookAnchors: (callId, anchors) => anrufe.recordWebhookAnchors(requireState(), callId, anchors),
     markInboxEntry: (callId, qualifies) => anrufe.markInboxEntry(requireState(), callId, qualifies),
@@ -774,7 +771,6 @@ function mandantBudgetMethoden({ requireState, save, mandant }) {
       save();
       return event;
     },
-    dailySmsCount: (tenantId, sinceIso) => ops.dailySmsCount(requireState(), tenantId, sinceIso),
     planMinutesExceeded: (tenantId, opts) => ops.planMinutesExceeded(requireState(), tenantId, opts),
     pendingMeterEvents: () => ops.pendingMeterEvents(requireState()),
     markMeterEventsSent(eventIds) {
