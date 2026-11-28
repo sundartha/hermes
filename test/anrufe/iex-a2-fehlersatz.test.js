@@ -23,10 +23,11 @@ import { renderDirectives } from "../../src/telephony/adapters/telnyx/render.ts"
 import { makeCallFinish } from "../../src/telephony/call-finish.js";
 import { billThunk, terminateAndBillCall } from "../../src/telephony/call-termination.ts";
 import { DIRECTIVE, hangup, say } from "../../src/telephony/directives.ts";
-import { OHNE_EL_ZUGANG, withConfigNamespaces } from "../config-namespaces-helper.js";
+import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { storeOpsFacade, waitUntil } from "../helpers.js";
 import { CONV_ID, INBOUND_FROM, INBOUND_TO, isoVor, seedInboundElCall, seedWartenderElCall } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { OHNE_EL_ZUGANG } from "../config-namespaces-helper.js";
 
 const EL_INBOUND = KOSTENPROFIL.TELNYX_INBOUND_EL_CONVAI;
 const OWNER_NAME = "Jonas";
