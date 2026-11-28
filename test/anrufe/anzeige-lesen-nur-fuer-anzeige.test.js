@@ -244,3 +244,21 @@ test("Anzeige: Kopie und Zeile active mit abweichenden Werten -> die Route zeigt
   assert.notEqual(body.answeredAt, "2026-11-22T18:59:00.000Z");
   assert.equal(zeilen, 0);
 });
+
+test("Anzeige: Kopie schon beendet und Zeile mit gleich vielen Transkriptzeilen -> die Route zeigt die Zusammenfassung der eigenen Kopie", async () => {
+  const db = await pgliteAlsRolleOhneSuperuser();
+  await anrufAnlegen(db);
+  const a = await neueInstanz(db);
+  const call = a.createCall({ direction: "outbound", from: "+4930555000322", to: ZIEL, goal: "Test", tenantId: KUNDE });
+  call.transcript.push({ role: "agent", text: "Eigener Satz", at: JETZT });
+  await a.persistCall(call.id);
+  call.summary = "Eigene Zusammenfassung";
+  await a.endCallRecord(call.id, "completed");
+  await db.query(`UPDATE call SET summary = 'Fremde Zusammenfassung' WHERE id = $1`, [call.id]);
+  const zeilen = await db.query(`SELECT text FROM transcript_segment WHERE call_id = $1`, [call.id]);
+  assert.equal(zeilen.rows.length, 1);
+  const { body } = await abfrage(a, call.id);
+  assert.equal(body.status, "completed");
+  assert.equal(body.transcript.length, 1);
+  assert.equal(body.summary, "Eigene Zusammenfassung");
+});
