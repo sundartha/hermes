@@ -5,6 +5,8 @@ import { providerSupports, CAPABILITY } from "../telephony/registry.js";
 import { DIRECTIVE } from "../telephony/directives.ts";
 import { ergebnisOderNull } from "../telephony/ergebnis-oder-null.ts";
 import { ttsQuotaExhausted } from "../store/state-ops.js";
+import { sprechtext, KlammerImSprechtext, KLAMMER_IM_SPRECHTEXT } from "../elevenlabs/sprechtext.ts";
+import { entferneKlammern } from "../i18n/audio-tags.ts";
 import { EINE_STIMME_ID } from "../elevenlabs/stimme-festlegen.ts";
 import { PROVIDER_WEBHOOK_HARDCUT_MS, TURN_NETWORK_RESERVE_MS } from "../turn-budget.ts";
 
@@ -47,11 +49,25 @@ export function makeDirectiveSynth({ config, ttsStore, store, onQuotaWarning }) 
     const text = textDer(direktive);
     if (!text) return direktive;
     const voiceId = direktive.voiceId || EINE_STIMME_ID;
-    const url = await synthToServeUrl(text, { ...cfg, voiceId }, ablage);
+    let url;
+    try {
+      url = await synthToServeUrl(sprechtext(text, cfg.model), { ...cfg, voiceId }, ablage);
+    } catch (err) {
+      if (!(err instanceof KlammerImSprechtext)) throw err;
+      return ohneKlammern(direktive);
+    }
     if (!url) return direktive;
     return direktive.kind === DIRECTIVE.GATHER
       ? { ...direktive, promptAudioUrl: url }
       : { ...direktive, audioUrl: url };
+  }
+
+  function ohneKlammern(direktive) {
+    console.warn(`[play-tts] ${KLAMMER_IM_SPRECHTEXT} -> Azure-Fallback ohne Klammern`);
+    console.warn(`[el-tags] quelle=hermes-tts treffer=1 modell=${config.voice.elevenLabsPlayTts.model}`);
+    return direktive.kind === DIRECTIVE.GATHER
+      ? { ...direktive, promptText: entferneKlammern(direktive.promptText) }
+      : { ...direktive, text: entferneKlammern(direktive.text) };
   }
 
   async function synthToServeUrl(text, cfg, ablage) {
@@ -87,7 +103,7 @@ export function makeDirectiveSynth({ config, ttsStore, store, onQuotaWarning }) 
       ...(AGENT_STIMME.model ? { model: AGENT_STIMME.model } : {}),
       ...(AGENT_STIMME.voiceSettings ? { voiceSettings: AGENT_STIMME.voiceSettings } : {}),
     };
-    const result = await synthesizeSpeechStream(text, synthOptionen(stimme));
+    const result = await synthesizeSpeechStream(sprechtext(text, stimme.model), synthOptionen(stimme));
     if (!result.ok) return result;
     const warning = await store.recordTtsCharacters(text.length, nowIso);
     if (warning?.exhausted) return { quotaErschoepft: true };
