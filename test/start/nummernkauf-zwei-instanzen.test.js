@@ -313,3 +313,34 @@ test("Nummernkauf: ohne Auskunft ueber die Lebenszeichen gilt der Auftrag eines 
   assert.equal(b.einreihungen.mock.callCount(), EINMAL);
   assert.deepEqual(logs.filter((zeile) => zeile.includes("provision-reconcile")), [], logs.join("|"));
 });
+
+test("Nummernkauf: ein fremder Auftrag ohne Nummernzeile gibt dem Abgleich keine Nummer, nur seinen Auftrag", async () => {
+  const umgebung = await aufbau();
+  const b = await instanz(umgebung, KENNUNG_B);
+  await auftragVonA(umgebung);
+  await lebt(umgebung.db, KENNUNG_B);
+  await kontext(umgebung.db);
+  await umgebung.db.query("ALTER TABLE provisioning_job DROP CONSTRAINT provisioning_job_number_id_fkey");
+  await umgebung.db.query("UPDATE provisioning_job SET number_id = $1", ["num_fehlt"]);
+  const gesehen = [];
+  const pruefer = makeProvisioningOrchestrator({
+    store: b.store,
+    config: konfig,
+    queue: withConfigOverrides({ queueBackend: "memory" }, () => createQueue()),
+    billing: {},
+    metering: {},
+    numberProvisioning: () => ({}),
+    handleProvisionJob,
+    resolveProvisionRetry: () => ({ ok: false }),
+    audit: () => {},
+    recordProvisioningJob,
+    markProvisioningJob,
+    classifyQueuedProvisioningJobs: (zustand) => {
+      gesehen.push({ jobs: zustand.provisioningJobs.length, nummern: zustand.numbers });
+      return { close: [], hold: [], redrive: [] };
+    },
+    findNumber,
+  });
+  await pruefer.reconcileOrphanedProvisioning();
+  assert.deepEqual(gesehen, [{ jobs: 1, nummern: [] }]);
+});
