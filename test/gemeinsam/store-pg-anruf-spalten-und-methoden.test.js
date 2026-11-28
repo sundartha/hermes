@@ -135,6 +135,7 @@ const ERWARTETE_SPEICHER_METHODEN = [
 ];
 
 ERWARTETE_SPEICHER_METHODEN.push("mitPlattformBindungen", "plattformBindungenNachladen", "plattformBindungenSchreiben");
+ERWARTETE_SPEICHER_METHODEN.push("budgetVorbelegen");
 ERWARTETE_SPEICHER_METHODEN.sort();
 
 test("Speicher-Methodenliste: der Teststore liefert genau diese Schluessel, keinen doppelt", async () => {

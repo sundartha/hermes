@@ -1068,3 +1068,5 @@ export function deleteProfile(tenantId) {
 }
 
 export async function stammdatenSchreiben() {}
+
+export async function budgetVorbelegen() {}

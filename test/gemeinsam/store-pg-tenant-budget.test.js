@@ -266,6 +266,7 @@ test("outbound-p1c Test 9 (pg): tenant_budget-Seed + costCents-Reconcile ueberle
   ops.registerTenant(s, "user_x", { firstName: "Max", defaultBudgetCents: 1000 });
   ops.addVoiceUsageCostCents(s, "user_x", 250);
   await store.save();
+  await store.budgetVorbelegen("user_x");
 
   const store2 = makePgStore(runner);
   await store2.init();
