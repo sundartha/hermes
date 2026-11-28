@@ -74,3 +74,24 @@ test("Lebenszeichen: ein Verzug nur im Messtakt verhindert die nächste Meldung"
   await herzschlag();
   assert.equal(meldungen.length, 1, "Lebenszeichen: nach dem Messverzug kommt keine Meldung mehr");
 });
+
+test("Lebenszeichen: ohne eingespeiste Uhr läuft die echte Uhr und der Takt meldet", async (t) => {
+  const meldungen = [];
+  t.mock.method(globalThis, "fetch", async (adresse) => {
+    meldungen.push(String(adresse));
+    return new Response(null, { status: 200 });
+  });
+  t.mock.timers.enable({ apis: ["setInterval"] });
+  starteLebenszeichen(
+    {
+      herzschlagUrl: ADRESSE,
+      herzschlagTaktMs: TAKT_MS,
+      herzschlagVerzugGrenzeMs: 60000,
+      herzschlagFristMs: 1000,
+    },
+    JSON_SPEICHER,
+  );
+  t.mock.timers.tick(TAKT_MS);
+  await new Promise((fertig) => setImmediate(fertig));
+  assert.deepEqual(meldungen, [ADRESSE]);
+});
