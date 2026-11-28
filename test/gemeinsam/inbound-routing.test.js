@@ -154,7 +154,7 @@ test("FR-Nummer -> call.language=fr + FR-Voice (Azure.fr-FR-Denise/fr-FR)", asyn
   const srv = await startServer({ seed: geoSeed() });
   try {
     const { twiml, call } = await postIncoming(srv, FR_NUMBER);
-    assert.equal(call.language, "de", "Inbound startet auf de, number.language (FR) zaehlt nicht");
+    assert.equal(call.language, "de", "Inbound startet auf de, Nummernsprache (FR) zaehlt nicht");
     assert.match(twiml, /language="de-DE"/, "DE-STT-Locale");
     assert.match(twiml, /voice="Azure\.de-DE-KatjaNeural"/, "DE-Voice");
   } finally {
@@ -166,7 +166,7 @@ test("EN-Nummer -> call.language=en + EN-Voice (Azure.en-GB-Sonia/en-GB)", async
   const srv = await startServer({ seed: geoSeed() });
   try {
     const { twiml, call } = await postIncoming(srv, EN_NUMBER);
-    assert.equal(call.language, "de", "Inbound startet auf de, number.language (EN) zaehlt nicht");
+    assert.equal(call.language, "de", "Inbound startet auf de, Nummernsprache (EN) zaehlt nicht");
     assert.match(twiml, /language="de-DE"/, "DE-STT-Locale");
     assert.match(twiml, /voice="Azure\.de-DE-KatjaNeural"/, "DE-Voice");
   } finally {
@@ -174,7 +174,7 @@ test("EN-Nummer -> call.language=en + EN-Voice (Azure.en-GB-Sonia/en-GB)", async
   }
 });
 
-test("Praezedenz #8: settings.language-Override schlaegt number.language (FR-Nummer, Override en -> call.language=en)", async () => {
+test("Alte Sprachwerte an Einstellung und Nummer zaehlen nicht (FR-Nummer, Einstellung en -> call.language=de)", async () => {
   const srv = await startServer({ seed: geoSeed({ language: "en" }) });
   try {
     const { twiml, call } = await postIncoming(srv, FR_NUMBER);

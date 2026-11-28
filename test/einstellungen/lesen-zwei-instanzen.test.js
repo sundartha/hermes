@@ -59,7 +59,7 @@ async function instanz(runner, optionen) {
   return mitFassade(store);
 }
 
-const sprache = (store) => store.tenantLanguage(BOOTSTRAP_TENANT_ID);
+const sprache = (store) => store.tenantContext(BOOTSTRAP_TENANT_ID).settings.agentName;
 const einstellungen = (store) => store.tenantContext(TENANT_ID).settings;
 const zeile = async (db, tenantId) => {
   await db.query(`SELECT set_config('app.current_tenant', $1, false)`, [tenantId]);
@@ -123,10 +123,10 @@ test("Kriterium 7: GET /api/self-service/state auf B liefert nach einer Aenderun
   const db = await pgliteAlsRolleOhneSuperuser();
   const runner = runnerFuer(db);
   const a = await mitMandant(db, runner);
-  a.updateSettings(TENANT_ID, { agentName: "Alt", language: "fr" });
+  a.updateSettings(TENANT_ID, { agentName: "Alt" });
   await a.drainFlushes();
   const b = await instanz(runner);
-  a.updateSettings(TENANT_ID, { agentName: "Neu", language: "de" });
+  a.updateSettings(TENANT_ID, { agentName: "Neu" });
   await a.drainFlushes();
   assert.equal(einstellungen(b).agentName, "Alt", "B ist veraltet");
 
@@ -134,8 +134,6 @@ test("Kriterium 7: GET /api/self-service/state auf B liefert nach einer Aenderun
   try {
     const antwort = await zustand(app);
     assert.equal(antwort.settings.agentName, "Neu");
-    assert.equal(antwort.settings.language, "de");
-    assert.equal(antwort.language, "de");
     assert.ok(!JSON.stringify(antwort).includes('"stand"'), "stand taucht in keiner Antwort auf");
   } finally {
     await app.close();
@@ -174,16 +172,16 @@ test("Kriterium 6: Sprache einer veralteten Instanz folgt der Datenbank (Nachste
   const db = await pgliteAlsRolleOhneSuperuser();
   const runner = runnerFuer(db);
   const a = await instanz(runner);
-  a.updateSettings(BOOTSTRAP_TENANT_ID, { language: "fr" });
+  a.updateSettings(BOOTSTRAP_TENANT_ID, { agentName: "Alt" });
   await a.drainFlushes();
   const b = await instanz(runner);
-  a.updateSettings(BOOTSTRAP_TENANT_ID, { language: "de" });
+  a.updateSettings(BOOTSTRAP_TENANT_ID, { agentName: "Neu" });
   await a.drainFlushes();
-  assert.equal(sprache(b), "fr", "B ist veraltet");
+  assert.equal(sprache(b), "Alt", "B ist veraltet");
 
   assert.equal(await b.einstellungenNachladen(BOOTSTRAP_TENANT_ID), true);
 
-  assert.equal(sprache(b), "de");
+  assert.equal(sprache(b), "Neu");
 });
 
 test("Kriterium 8: A schaltet das Anrufgedaechtnis ab, B nutzt es beim naechsten Anruf nicht mehr", async () => {
@@ -212,7 +210,7 @@ test("Kriterium 9: scheitert das Lesen, bleibt die Sprache des alten Stands, die
   });
   const a = await instanz(runner);
   a.updateSettings(BOOTSTRAP_TENANT_ID, {
-    language: "fr",
+    agentName: "Alt",
     allowCallMemory: true,
     allowBankData: true,
     allowPersonalData: true,
@@ -220,7 +218,7 @@ test("Kriterium 9: scheitert das Lesen, bleibt die Sprache des alten Stands, die
   });
   await a.drainFlushes();
   const b = await instanz(runner);
-  a.updateSettings(BOOTSTRAP_TENANT_ID, { language: "de" });
+  a.updateSettings(BOOTSTRAP_TENANT_ID, { agentName: "Neu" });
   await a.drainFlushes();
   const log = fehlerSammeln();
   try {
@@ -229,14 +227,14 @@ test("Kriterium 9: scheitert das Lesen, bleibt die Sprache des alten Stands, die
     lesenKaputt = false;
 
     const kopie = b.tenantContext(BOOTSTRAP_TENANT_ID).settings;
-    assert.equal(sprache(b), "fr", "Sprache des alten Stands");
+    assert.equal(sprache(b), "Alt", "Sprache des alten Stands");
     for (const recht of ["allowCallMemory", "allowBankData", "allowPersonalData", "allowResearch"]) {
       assert.equal(kopie[recht], false, recht);
     }
     assert.ok(log.meldungen.some((m) => m.includes(NACHLADEN_LOG)), "Fehler wird geloggt");
 
     assert.equal(await b.einstellungenNachladen(BOOTSTRAP_TENANT_ID), true, "naechster Eingang heilt");
-    assert.equal(sprache(b), "de");
+    assert.equal(sprache(b), "Neu");
     assert.equal(b.tenantContext(BOOTSTRAP_TENANT_ID).settings.allowBankData, true);
   } finally {
     log.wiederherstellen();
@@ -248,7 +246,7 @@ test("Kriterium 9: haengt das Lesen, bricht es nach der Frist ab und der Eingang
   const lesen = haengendesLesen();
   const runner = runnerFuer(db, lesen.vorQuery);
   const a = await instanz(runner);
-  a.updateSettings(BOOTSTRAP_TENANT_ID, { language: "fr", allowBankData: true });
+  a.updateSettings(BOOTSTRAP_TENANT_ID, { agentName: "Alt", allowBankData: true });
   await a.drainFlushes();
   const b = await instanz(runner);
   const log = fehlerSammeln();
@@ -260,7 +258,7 @@ test("Kriterium 9: haengt das Lesen, bricht es nach der Frist ab und der Eingang
     const lesbar = await nachladen;
     t.mock.timers.reset();
     assert.equal(lesbar, false, "kehrt nach der Frist zurueck, nicht nach dem Haenger");
-    assert.equal(sprache(b), "fr");
+    assert.equal(sprache(b), "Alt");
     assert.equal(b.tenantContext(BOOTSTRAP_TENANT_ID).settings.allowBankData, false);
     assert.ok(log.meldungen.some((m) => m.includes(NACHLADEN_LOG)), "Fristablauf wird geloggt");
   } finally {

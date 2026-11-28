@@ -19,8 +19,8 @@ function ownerSeed({ numberLanguage, settingsLanguage } = {}) {
   const number = {
     ...vorspannSeedNummer({ tenantId: BOOTSTRAP_TENANT_ID, nummer: OWNER_FR_NUMBER, id: "num_owner" }),
     country: "FR",
+    ...(numberLanguage ? { language: numberLanguage } : {}),
   };
-  if (numberLanguage) number.language = numberLanguage;
   return seedState({
     settings: settingsLanguage ? { language: settingsLanguage } : {},
     tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active" }],
@@ -94,7 +94,7 @@ test("Outbound-Sprache = language der eigenen aktiven Nummer (FR-Nummer -> call.
   }
 });
 
-test("Praezedenz #8: settings.language-Override schlaegt number.language (FR-Nummer + en -> call.language=en)", async () => {
+test("Alte Sprachwerte an Einstellung und Nummer zaehlen nicht (FR-Nummer + en -> call.language=de)", async () => {
   const srv = await startServer({
     env: ENV_VORSPANN,
     seed: ownerSeed({ numberLanguage: "fr", settingsLanguage: "en" }),

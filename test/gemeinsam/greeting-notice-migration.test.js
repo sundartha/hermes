@@ -10,11 +10,14 @@ import { makePgTestStore, BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
 test("backfillGreetingNotices: markerlose Greetings bekommen den sprachrichtigen Satz voran, Rueckgabe = beide tenantIds", () => {
   const s = {
     settings: {
-      de_tenant: { greeting: "Hallo, hier ist Hermes.", language: "de" },
-      en_tenant: { greeting: "Hi, this is Hermes.", language: "en" },
+      de_tenant: { greeting: "Hallo, hier ist Hermes." },
+      en_tenant: { greeting: "Hi, this is Hermes." },
     },
     numbers: [],
-    tenants: [],
+    tenants: [
+      { id: "de_tenant", defaultLanguage: "de" },
+      { id: "en_tenant", defaultLanguage: "en" },
+    ],
   };
   const changed = backfillGreetingNotices(s);
   assert.deepEqual(changed.sort(), ["de_tenant", "en_tenant"]);
@@ -43,19 +46,19 @@ test("backfillGreetingNotices: json.load() ergaenzt ein markerloses Bestandsgree
   const fs = await import("fs");
   const path = await import("path");
   const flat = {
-    settings: { agentName: "Alt", greeting: "Hallo, hier ist Hermes.", language: "de" },
+    settings: { agentName: "Alt", greeting: "Hallo, hier ist Hermes." },
     calendar: [],
     numbers: [],
   };
   fs.writeFileSync(path.join(dir, "store.json"), JSON.stringify(flat, null, 2));
   const state1 = await ladeNachNeustart(dir);
   const owner = state1.settings[Object.keys(state1.settings)[0]];
-  assert.ok(owner.greeting.includes(INBOUND_NOTICES.de), `Migration griff nicht: ${owner.greeting}`);
+  assert.ok(owner.greeting.includes(INBOUND_NOTICES.en), `Migration griff nicht: ${owner.greeting}`);
   const raw = fs.readFileSync(path.join(dir, "store.json"), "utf8");
   const persisted = JSON.parse(raw);
   const persistedOwner = persisted.settings[Object.keys(persisted.settings)[0]];
   assert.ok(
-    persistedOwner.greeting.includes(INBOUND_NOTICES.de),
+    persistedOwner.greeting.includes(INBOUND_NOTICES.en),
     "die Migration muss persistiert worden sein (save())",
   );
   const state2 = await ladeNachNeustart(dir);

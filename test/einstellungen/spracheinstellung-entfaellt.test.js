@@ -55,10 +55,10 @@ test("5986-4a: Einstellungen nehmen keine Sprache mehr an, der gespeicherte Wert
     });
     assert.equal(res.status, HTTP_OK);
     const antwort = await res.json();
-    assert.equal(antwort.language, "en");
+    assert.equal("language" in antwort, false);
     assert.equal(antwort.agentName, "Hermes Vier");
     const gespeichert = srv.store.tenantContext(TENANT_ID).settings;
-    assert.equal(gespeichert.language, "en");
+    assert.equal("language" in gespeichert, false);
     assert.equal(gespeichert.agentName, "Hermes Vier");
   } finally {
     await srv.close();
