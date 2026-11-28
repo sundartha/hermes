@@ -35,3 +35,6 @@ async function endeInReihenfolge(t, [erste, zweite]) {
 
 test("T8 Ende auf A, dann auf B: beide Instanzen zeigen den Vorspann zuerst und jede Anbieter-Zeile genau einmal in gesprochener Reihenfolge", { timeout: ZEITGRENZE_MS }, (t) =>
   endeInReihenfolge(t, ["a", "b"]));
+
+test("T8 Ende auf B, dann auf A: beide Instanzen zeigen den Vorspann zuerst und jede Anbieter-Zeile genau einmal in gesprochener Reihenfolge", { timeout: ZEITGRENZE_MS }, (t) =>
+  endeInReihenfolge(t, ["b", "a"]));

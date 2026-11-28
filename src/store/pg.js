@@ -376,7 +376,8 @@ async function anzeigeAbgleich({ runner, eigene, lese, anrufLesen }, id) {
 
 function anzeigeStand(bekannt, gelesen) {
   const mitNachlauf = gelesen?.elNachlaufStartedAt ? { ...bekannt, elNachlaufStartedAt: gelesen.elNachlaufStartedAt } : bekannt;
-  if (bekannt.status !== "active" || !gelesen || gelesen.status === "active") return mitNachlauf;
+  if (!gelesen || gelesen.status === "active") return mitNachlauf;
+  if (bekannt.status !== "active" && gelesen.transcript.length <= bekannt.transcript.length) return mitNachlauf;
   const { status, answeredAt, endedAt, summary, failureReason, transcript } = gelesen;
   return { ...mitNachlauf, status, answeredAt, endedAt, summary, failureReason, transcript };
 }
