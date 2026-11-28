@@ -28,7 +28,7 @@ test("BK3 Tenant ohne Geo -> Kaufland immer US ueber kauflandFuer", () => {
   assert.equal(r.wert.number.country, "US");
 });
 
-test("BK3 Webhook-/Aktivierungspfad liefert number.language='en' ueber den Weltdefault (ex DID-03)", () => {
+test("BK3 Webhook-/Aktivierungspfad legt die Nummer ohne Sprache an (ex DID-03)", () => {
   const s = makeDefaultState();
   registerTenant(s, "t_us_lang", {});
   const r = requestNumberForPaidTenant(s, {
@@ -37,7 +37,7 @@ test("BK3 Webhook-/Aktivierungspfad liefert number.language='en' ueber den Weltd
     maxNumbersPerTenant: HIGH,
   });
   assert.equal(r.ok, true);
-  assert.equal(r.wert.number.language, "en");
+  assert.equal("language" in r.wert.number, false);
 });
 
 test("BK3 Tenant mit Geo DE -> Kaufland immer US ueber kauflandFuer, Sprache bleibt am Herkunftsland (DE)", () => {
@@ -51,7 +51,7 @@ test("BK3 Tenant mit Geo DE -> Kaufland immer US ueber kauflandFuer, Sprache ble
   });
   assert.equal(r.ok, true);
   assert.equal(r.wert.number.country, "US", "Kaufland ist US ueber kauflandFuer");
-  assert.equal(r.wert.number.language, "de", "Sprache am Herkunftsland DE");
+  assert.equal("language" in r.wert.number, false, "die Nummer traegt keine Sprache");
 });
 
 test("requestNumberForPaidTenant: Tenant MIT Geo DE -> Sprache 'de'", () => {
@@ -64,7 +64,7 @@ test("requestNumberForPaidTenant: Tenant MIT Geo DE -> Sprache 'de'", () => {
     maxNumbersPerTenant: HIGH,
   });
   assert.equal(r.ok, true);
-  assert.equal(r.wert.number.language, "de", "Sprache folgt der Tenant-Geo");
+  assert.equal("language" in r.wert.number, false, "die Nummer traegt keine Sprache");
 });
 
 test("BK3-T2 zweiter Trigger -> already_provisioned, weiterhin eine Nummer", () => {

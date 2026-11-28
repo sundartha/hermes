@@ -55,7 +55,7 @@ test("E2E-03 - Sprachumstellung waehrend des Anrufs laesst den laufenden Turn au
     const turn2 = await emptyTurn(srv);
     assert.equal(turn2.status, 200);
     const xml2 = await turn2.text();
-    assert.match(xml2, DE_STT, "der laufende Anruf bleibt auf de, trotz settings.language=en");
+    assert.match(xml2, DE_STT, "der laufende Anruf bleibt auf de, trotz alter Einstellungssprache en");
     assert.match(xml2, DE_VOICE);
     assert.doesNotMatch(xml2, EN_STT);
   } finally {

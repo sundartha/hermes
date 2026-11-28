@@ -128,3 +128,4 @@ export const PROBE_WERKZEUGFEHLER_TELEFON = "+4917312345678";
 export const PROBE_WERKZEUGFEHLER_EMAIL = "max.mustermann@firma.de";
 
 export const SCHLUESSELBUND_ELEVENLABS_SCHLUESSEL = "sk_schluesselbund_erfunden_0001";
+export const KEINE_SPRACHE_SITZUNGS_GEHEIMNIS = "keine-sprache-sitzung-erfunden-01";
