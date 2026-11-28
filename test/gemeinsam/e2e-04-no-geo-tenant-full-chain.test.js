@@ -65,7 +65,7 @@ test("Inbound-Greeting auf der resultierenden US-DID ist englisch (ex E2E-04)", 
 test("Zusammenfassung fuer den US-DID-Tenant enthaelt kein 'Anruf' (ex E2E-04)", async () => {
   const s = makeDefaultState();
   registerTenant(s, TENANT_ID, { firstName: "Web", lastName: "Login" });
-  const r = requestNumberForPaidTenant(s, {
+  requestNumberForPaidTenant(s, {
     tenantId: TENANT_ID,
     maxNumbers: HIGH,
     maxNumbersPerTenant: HIGH,
