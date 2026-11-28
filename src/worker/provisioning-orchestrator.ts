@@ -9,20 +9,24 @@ import {
   shouldPersistProvisionResult,
 } from "../begriffe/nummern-vergabe.ts";
 import { ANRUFSTART_JOB } from "../begriffe/anrufe.ts";
-import { KYC_OUTBOUND_MIN } from "../begriffe/mandant.ts";
 import { searchParamsForCountry, holdAmountForCountry } from "../telephony/provisioning-geo.ts";
-import { auftragHaltGrund, speicherBereiche } from "../store.js";
+import { speicherBereiche } from "../store.js";
 import { PROVISION_REASON } from "../billing/provision-outcome.ts";
 import { elevenlabsNummern } from "../elevenlabs/nummern-port.ts";
+import {
+  makeProvisioningAbgleich,
+  type Bereitstellung,
+  type Besitzlage,
+  type FremderAuftrag,
+  type Nummer,
+  type Zustand,
+} from "./provisioning-abgleich.ts";
 import { fehler as ablehnung, ok, type Ergebnis } from "../utils/ergebnis.ts";
 
 const TAKT_INTERVALL_MS = 30_000;
 const ANRUFSTART_TAKT_MS = 2000;
-const FREMDER_AUFTRAG = "fremd";
-const KEINE_LAGE: Besitzlage = { eigene: null, lebende: [] };
 const ABGESCHALTET_MELDUNG = "Warteschlange gestoppt - Auftrag wird zurueckgestellt";
 
-type ProvisionZustand = Parameters<typeof HandleProvisionJob>[0];
 type JobDeps = Parameters<typeof HandleProvisionJob> extends [unknown, unknown, infer Deps] ? Deps : never;
 interface JobErgebnis {
   skipped?: boolean;
@@ -67,29 +71,12 @@ interface Auftrag {
   idempotencyKey: string;
 }
 
-type Nummer = ProvisionZustand["numbers"][number];
-
-interface Zustand extends ProvisionZustand {
-  provisioningJobs: Bereitstellung[];
-}
-
 interface Speicher {
   withStoreLock: <T>(arbeit: () => Promise<T> | T) => Promise<T>;
   load: () => Zustand;
   save: () => void;
   stammdatenSchreiben?: (tenantId: string, schluessel: readonly string[]) => void;
   besitzLage?: () => Promise<Besitzlage>;
-}
-
-interface Besitzlage {
-  eigene: string | null;
-  lebende: unknown[];
-}
-
-interface FremderAuftrag {
-  job: Bereitstellung;
-  nummer: Nummer | null;
-  instanz: string | null;
 }
 
 type Wiederaufnahme = Ergebnis<
@@ -153,13 +140,6 @@ interface Abhaengigkeiten {
 }
 
 interface JobEingabe {
-  numberId: string;
-  tenantId: string;
-  idempotencyKey: string;
-}
-
-interface Bereitstellung {
-  id: string;
   numberId: string;
   tenantId: string;
   idempotencyKey: string;
@@ -399,89 +379,14 @@ export function makeProvisioningOrchestrator({
       });
   }
 
-  function closeSettledProvisioningJobs(jobs: Bereitstellung[]) {
-    if (!jobs.length) return;
-    store
-      .withStoreLock(() => {
-        const zustand = store.load();
-        for (const eintrag of jobs)
-          markProvisioningJob(zustand, eintrag.id, PROVISIONING_JOB_STATUS.DONE);
-        store.save();
-      })
-      .catch((fehler: unknown) => {
-        console.error("[provision-reconcile] close:", Reflect.get(Object(fehler), "message"));
-      });
-  }
-
-  const gemeldeterHalt = new Map<string, string>();
-
-  function meldeHalt(job: Bereitstellung, grund: string) {
-    if (gemeldeterHalt.get(job.id) === grund) return;
-    gemeldeterHalt.set(job.id, grund);
-    console.warn(
-      `[provision-reconcile] hold job=${job.id} number=${job.numberId} tenant=${job.tenantId} grund=${grund}`,
-    );
-  }
-
-  async function versuchtUebernahme(job: Bereitstellung, alt: string | null, lage: Besitzlage) {
-    try {
-      return await bereiche.nummernkauf.uebernimmAuftrag({ tenantId: job.tenantId, jobId: job.id, alt, neu: lage.eigene });
-    } catch {
-      console.error(`[provision-reconcile] Uebernahme fehlgeschlagen job=${job.id}`);
-      return false;
-    }
-  }
-
-  async function uebernehmbareAuftraege(jobs: Bereitstellung[], lage: Besitzlage, besitzer: Map<string, string | null>) {
-    const frei: Bereitstellung[] = [];
-    for (const job of jobs) {
-      const alt = besitzer.get(job.id) ?? null;
-      const grund = auftragHaltGrund(alt, lage);
-      if (grund === FREMDER_AUFTRAG) {
-        console.log(`[provision-reconcile] fremd job=${job.id}`);
-        continue;
-      }
-      if (grund) {
-        meldeHalt(job, grund);
-        continue;
-      }
-      if (await versuchtUebernahme(job, alt, lage)) frei.push(job);
-    }
-    return frei;
-  }
-
-  async function reconcileOrphanedJobs() {
-    const lage = (await store.besitzLage?.()) ?? KEINE_LAGE;
-    const kandidaten = await bereiche.nummernkauf.ladeFremdeOffeneAuftraege(lage.eigene);
-    const zustand = store.load();
-    const buckets = classifyQueuedProvisioningJobs(
-      kandidaten
-        ? {
-            ...zustand,
-            provisioningJobs: kandidaten.map(({ job }) => job),
-            numbers: kandidaten.flatMap(({ nummer }) => (nummer ? [nummer] : [])),
-          }
-        : zustand,
-      {
-        nowMs: Date.now(),
-        maxAgeMs: config.provisioning.provisioningRedriveMaxAgeMs,
-        kycMinLevel: KYC_OUTBOUND_MIN,
-      },
-    );
-    closeSettledProvisioningJobs(buckets.close);
-    const besitzer = new Map((kandidaten ?? []).map(({ job, instanz }) => [job.id, instanz]));
-    for (const { job, reason } of buckets.hold)
-      if (auftragHaltGrund(besitzer.get(job.id) ?? null, lage) !== FREMDER_AUFTRAG) meldeHalt(job, reason);
-    redriveProvisioningJobs(await uebernehmbareAuftraege(buckets.redrive, lage, besitzer));
-  }
-
-  const reconcileOrphanedProvisioning = makeSingleFlight(async () => {
-    if (!config.provisioning.provisioningEnabled) return;
-    try {
-      await reconcileOrphanedJobs();
-    } catch {
-      console.error("[provision-reconcile] Abgleich der offenen Auftraege fehlgeschlagen");
-    }
+  const reconcileOrphanedProvisioning = makeProvisioningAbgleich({
+    store,
+    config,
+    bereiche,
+    classifyQueuedProvisioningJobs,
+    markProvisioningJob,
+    redriveProvisioningJobs,
+    jetzt: Date.now,
   });
 
   let anrufstartGestoppt = false;
