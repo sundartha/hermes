@@ -2,12 +2,14 @@ import { CONSULT_EVENT, CONSULT_POLL_ABORT_MS } from "../consult/delivery.ts";
 import { resolveGatewayUrl, config } from "../config.ts";
 import { placeCallHopFristMs } from "../telephony/anruf-fristen.ts";
 import { MCP_ERROR_CODE } from "../i18n/mcp-texts.ts";
-import { ToolError } from "./fehler.ts";
+import { ToolError, feld } from "./fehler.ts";
 import { CALL_ARGS_EXEMPT_KEYS, rejectRestrictedData } from "./eingabe.ts";
-import { anfrage } from "../utils/anfrage.ts";
+import { anfrage as anfrageJs } from "../utils/anfrage.ts";
 import { MS_PER_MINUTE } from "../utils/timer.ts";
 
 const BAD_REQUEST_STATUS = 400;
+
+const anfrage = anfrageJs;
 
 async function api({ method, path, body, identity, scopedTenant, timeoutMs }) {
   const headers = { "Content-Type": "application/json" };
@@ -16,16 +18,17 @@ async function api({ method, path, body, identity, scopedTenant, timeoutMs }) {
   const res = await anfrage(resolveGatewayUrl() + path, {
     method,
     headers,
-    body: body ? JSON.stringify(body) : undefined,
+    body: body ? JSON.stringify(body) : null,
     fristMs: timeoutMs,
   });
   const json = await res.json().catch(() => ({}));
   if (!res.ok) {
     const err = new Error("upstream_status");
     err.httpStatus = res.status;
-    if (typeof json.reason === "string") err.reason = json.reason;
-    else if (res.status === BAD_REQUEST_STATUS && typeof json.error === "string")
-      err.inputHint = json.error;
+    const reason = feld(json, "reason");
+    const hinweis = feld(json, "error");
+    if (typeof reason === "string") err.reason = reason;
+    else if (res.status === BAD_REQUEST_STATUS && typeof hinweis === "string") err.inputHint = hinweis;
     throw err;
   }
   return json;
@@ -34,7 +37,7 @@ async function api({ method, path, body, identity, scopedTenant, timeoutMs }) {
 export function requireFields(obj, specs) {
   if (obj == null || typeof obj !== "object") throw new ToolError(MCP_ERROR_CODE.UPSTREAM_INVALID);
   for (const [field, type] of Object.entries(specs)) {
-    const value = obj[field];
+    const value = feld(obj, field);
     const ok =
       type === "array"
         ? Array.isArray(value)
@@ -47,7 +50,7 @@ export function requireFields(obj, specs) {
 }
 
 const ABORT_ERROR_NAMES = new Set(["AbortError", "TimeoutError"]);
-const isAbortError = (err) => ABORT_ERROR_NAMES.has(err?.name);
+const isAbortError = (err) => ABORT_ERROR_NAMES.has(String(feld(err, "name")));
 
 export const PLACE_CALL_HOP_TIMEOUT_MS = placeCallHopFristMs(config.llm.briefingTimeoutMs);
 
@@ -66,11 +69,12 @@ const SERVER_ERROR_STATUS_MIN = 500;
 const SERVER_ERROR_STATUS_MAX = 599;
 
 function isServerErrorWithoutReason(err) {
+  const httpStatus = feld(err, "httpStatus");
   return (
-    typeof err?.reason !== "string" &&
-    typeof err?.httpStatus === "number" &&
-    err.httpStatus >= SERVER_ERROR_STATUS_MIN &&
-    err.httpStatus <= SERVER_ERROR_STATUS_MAX
+    typeof feld(err, "reason") !== "string" &&
+    typeof httpStatus === "number" &&
+    httpStatus >= SERVER_ERROR_STATUS_MIN &&
+    httpStatus <= SERVER_ERROR_STATUS_MAX
   );
 }
 

@@ -26,6 +26,11 @@ function normalizeContextReceived(cr) {
   };
 }
 
+function bereinigterName(name) {
+  const bereinigt = name?.trim() ?? "";
+  return bereinigt === "" ? null : bereinigt;
+}
+
 export function registerPlaceCall({
   consultAllowed,
   consultTore,
@@ -58,7 +63,7 @@ export function registerPlaceCall({
         status: "dialing",
         to: placed.to ?? null,
         objective: placed.objective ?? null,
-        recipient_name: args.recipient_name?.trim() || null,
+        recipient_name: bereinigterName(args.recipient_name),
         ...callTimestamps({ startedAt: placed.startedAt }),
         duration_s: 0,
         last_transcript_lines: [],
