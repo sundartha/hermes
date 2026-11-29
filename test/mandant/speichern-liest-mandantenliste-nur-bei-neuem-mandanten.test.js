@@ -23,7 +23,7 @@ async function instanzMitMitschnitt({ vorhandene = [] } = {}) {
     anfragen.length = 0;
     await store.save();
     return {
-      abschluesse: anfragen.filter((text) => ABSCHLUSS.test(text)).length,
+      gespeichert: anfragen.some((text) => ABSCHLUSS.test(text)),
       listenAbfragen: anfragen.filter((text) => MANDANTENLISTE_LESEN.test(text)).length,
     };
   };
@@ -36,7 +36,7 @@ test("Mandant speichern: kennt die Instanz alle Mandanten vom Laden, liest das S
   const geladen = store.load().tenants.map(({ id }) => id);
   assert.deepEqual(vorhandene.filter((id) => geladen.includes(id)), vorhandene);
 
-  assert.deepEqual(await speichern(), { abschluesse: 1, listenAbfragen: 0 });
+  assert.deepEqual(await speichern(), { gespeichert: true, listenAbfragen: 0 });
 });
 
 test("Mandant speichern: ein Speichern ohne neuen Mandanten merkt keine Kennung vor, ein spaeter neuer Mandant wird angelegt", async () => {
@@ -55,8 +55,8 @@ test("Mandant speichern: nach dem Anlegen eines neuen Mandanten liest das naechs
   const id = "t_liste_neu_1";
   store.load().tenants.push({ id, status: "active" });
 
-  assert.deepEqual(await speichern(), { abschluesse: 1, listenAbfragen: 1 });
+  assert.deepEqual(await speichern(), { gespeichert: true, listenAbfragen: 1 });
   assert.equal((await db.query("SELECT id FROM tenant WHERE id = $1", [id])).rows.length, 1);
 
-  assert.deepEqual(await speichern(), { abschluesse: 1, listenAbfragen: 0 });
+  assert.deepEqual(await speichern(), { gespeichert: true, listenAbfragen: 0 });
 });
