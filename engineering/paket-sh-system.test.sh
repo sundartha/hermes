@@ -226,7 +226,7 @@ kopf() { echo 256de60c953363f8ec35596801cdd4df874929b2; }
 gitr() { echo "gitr $*" >> $KULOG; }
 gh() { case "$*" in
   "pr view 6411 "*"headRefName"*) echo system/6183-6c ;;
-  "pr view 6411 "*"files"*) echo ${DATEIEN:-0} ;;
+  "api --paginate repos/sundartha/hermes/pulls/6411/files "*) case "${DATEIEN:-0}" in 0) echo docs/a.md ;; 1) echo src/x.ts ;; viele) seq -f "docs/d%g.md" 1 100; [ -z "${ABGEBROCHEN:-}" ] && echo src/x.ts; [ -z "${ABGEBROCHEN:-}" ] || return 1 ;; leer) ;; esac ;;
   "pr view 6411 "*"body"*) echo "Teil von #6183" ;;
   "pr view 6411 "*"title"*) echo "Paket 6183-6c" ;;
   "pr list "*"--head system/6183-6c-2 "*) ;;
@@ -243,7 +243,7 @@ pruefe "alter PR und paket/-Zwilling werden mit Verweis geschlossen" "$(grep 'pr
 pruefe "paket.sh ruft konto_umzug statt zu halten, wenn der PR Antonio20045 gehört" "$(grep -c '\[ "\$A" = Antonio20045 \] && konto_umzug \$PR && PR=\$NEU' $S)" "1"
 gh() { case "$*" in
   "pr view 6411 "*"headRefName"*) echo system/6183-6c ;;
-  "pr view 6411 "*"files"*) echo ${DATEIEN:-0} ;;
+  "api --paginate repos/sundartha/hermes/pulls/6411/files "*) case "${DATEIEN:-0}" in 0) echo docs/a.md ;; 1) echo src/x.ts ;; viele) seq -f "docs/d%g.md" 1 100; [ -z "${ABGEBROCHEN:-}" ] && echo src/x.ts; [ -z "${ABGEBROCHEN:-}" ] || return 1 ;; leer) ;; esac ;;
   "pr view 6411 "*"body"*) echo "Teil von #6183" ;;
   "pr view 6411 "*"title"*) echo "Paket 6183-6c" ;;
   "pr list "*"--head system/6183-6c-2 "*) echo 6500 ;;
@@ -258,6 +258,13 @@ pruefe "Ziel-PR liegt schon vor: weder Push noch neuer PR" "$(grep -c 'push\|pr 
 pruefe "Ziel-PR liegt schon vor: der Ziel-PR bleibt offen" "$(grep -c 'pr close 6500' $KULOG)" "0"
 DATEIEN=1; : > $KULOG; NEU=; konto_umzug 6411; RC=$?
 pruefe "PR mit Änderung unter src/ wird nicht auf die App übernommen" "$RC|$NEU|$(grep -c 'push\|pr create\|pr close' $KULOG)" "1||0"
+DATEIEN=viele; : > $KULOG; NEU=; konto_umzug 6411; RC=$?
+pruefe "PR mit mehr als 100 Dateien und src/ erst nach der ersten Seite wird nicht umgezogen" "$RC|$NEU|$(grep -c 'push\|pr create\|pr close' $KULOG)" "1||0"
+ABGEBROCHEN=1; : > $KULOG; NEU=; konto_umzug 6411; RC=$?
+pruefe "scheitert der Abruf der Dateiliste mitten in den Seiten, zieht der PR nicht um" "$RC|$NEU|$(grep -c 'push\|pr create\|pr close' $KULOG)" "1||0"
+unset ABGEBROCHEN
+DATEIEN=leer; : > $KULOG; NEU=; konto_umzug 6411; RC=$?
+pruefe "leere Dateiliste zieht nicht um" "$RC|$NEU|$(grep -c 'push\|pr create\|pr close' $KULOG)" "1||0"
 unset DATEIEN
 gitr() { git -C "$REPO" "$@"; }; LOG=$T/kv; mkdir -p $LOG; : > $LOG/nachgetragen.txt
 git -C $REPO worktree add -q $T/wt-b -b paket/6174-begriffe >/dev/null; git -C $REPO worktree add -q $T/wt-b2 -b paket/6174-begriffe-2 >/dev/null
