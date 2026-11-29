@@ -1,0 +1,85 @@
+const SPALTEN = { status: "status", attempts: "attempts", lastError: "last_error" } as const;
+type Feld = keyof typeof SPALTEN;
+type Werte = Record<Feld, unknown>;
+
+export interface Auftrag {
+  id: string;
+  tenantId: string;
+  numberId: string;
+  kind: string;
+  idempotencyKey: string;
+  createdAt: string;
+  status: string;
+  attempts: number;
+  lastError?: string | null;
+}
+
+interface Client {
+  query: (sql: string, werte?: unknown[]) => Promise<unknown>;
+}
+
+export type Geschrieben = [Auftrag, Werte];
+
+const FELDER = Object.keys(SPALTEN) as Feld[];
+const FESTE_SPALTEN = 6;
+const ERSTER_WERT = 3;
+const spalte = (feld: Feld): string => SPALTEN[feld];
+
+const ANLEGEN_SQL = `INSERT INTO provisioning_job (id, tenant_id, number_id, kind, idempotency_key, created_at, ${FELDER.map(spalte).join(", ")})
+  VALUES ($1, $2, $3, $4, $5, $6, ${FELDER.map((feld, index) => `$${String(index + FESTE_SPALTEN + 1)}`).join(", ")})
+  ON CONFLICT (id) DO UPDATE SET ${FELDER.map((feld) => `${spalte(feld)} = EXCLUDED.${spalte(feld)}`).join(", ")}
+  WHERE provisioning_job.tenant_id = EXCLUDED.tenant_id`;
+
+function werteVon(auftrag: Auftrag): Werte {
+  return { status: auftrag.status, attempts: auftrag.attempts, lastError: auftrag.lastError ?? null };
+}
+
+function aendern(client: Client, { auftrag, geaendert, werte }: { auftrag: Auftrag; geaendert: Feld[]; werte: Werte }) {
+  const setzen = geaendert.map((feld, index) => `${spalte(feld)} = $${String(index + ERSTER_WERT)}`).join(", ");
+  return client.query(`UPDATE provisioning_job SET ${setzen} WHERE tenant_id = $1 AND id = $2`, [
+    auftrag.tenantId,
+    auftrag.id,
+    ...geaendert.map((feld) => werte[feld]),
+  ]);
+}
+
+export interface AuftraegeSchreiber {
+  alsGelesen: <T extends Auftrag>(auftrag: T) => T;
+  schreiben: (client: Client, auftraege: readonly Auftrag[], tenantId: string) => Promise<Geschrieben[]>;
+  bestaetigen: (geschrieben: readonly Geschrieben[]) => void;
+}
+
+export function macheAuftraegeSchreiber(): AuftraegeSchreiber {
+  const bekannt = new WeakMap<object, Werte>();
+  return {
+    alsGelesen<T extends Auftrag>(auftrag: T): T {
+      bekannt.set(auftrag, werteVon(auftrag));
+      return auftrag;
+    },
+    async schreiben(client: Client, auftraege: readonly Auftrag[], tenantId: string): Promise<Geschrieben[]> {
+      const geschrieben: Geschrieben[] = [];
+      for (const auftrag of auftraege.filter((zeile) => zeile.tenantId === tenantId)) {
+        const werte = werteVon(auftrag);
+        const vorher = bekannt.get(auftrag);
+        const geaendert = vorher ? FELDER.filter((feld) => vorher[feld] !== werte[feld]) : FELDER;
+        if (geaendert.length === 0) continue;
+        if (vorher) await aendern(client, { auftrag, geaendert, werte });
+        else
+          await client.query(ANLEGEN_SQL, [
+            auftrag.id,
+            auftrag.tenantId,
+            auftrag.numberId,
+            auftrag.kind,
+            auftrag.idempotencyKey,
+            auftrag.createdAt,
+            ...FELDER.map((feld) => werte[feld]),
+          ]);
+        geschrieben.push([auftrag, werte]);
+      }
+      return geschrieben;
+    },
+    bestaetigen(geschrieben: readonly Geschrieben[]): void {
+      for (const [auftrag, werte] of geschrieben) bekannt.set(auftrag, werte);
+    },
+  };
+}
