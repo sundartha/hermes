@@ -142,7 +142,7 @@ export function mandantSperreGelesenVon(zustand, tenantId) {
   return mandantJeZustand.get(zustand).sperreLesen(tenantId);
 }
 
-export function makePgStore(runner, { prepareSchema = migrate, einstellungenFristMs, kennung } = {}) {
+export function makePgStore(runner, { prepareSchema = migrate, einstellungenFristMs, kennung, setTimer } = {}) {
   let state = null;
   let flushChain = Promise.resolve();
   let lastFlushError = null;
@@ -161,7 +161,9 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
       mitStartFrist(client, () => aufbauen(client, prepareSchema)),
     );
     inDatenbankMerken([...state.actionItems, ...state.notifications]);
-    const nutzung = (tenantId) => nutzungAuffrischen({ einreihen, state, tenantId });
+    const { tenantBudget } = kontext;
+    tenantBudget.zeitgeberSetzen(setTimer);
+    const nutzung = (tenantId) => nutzungAuffrischen({ einreihen, state, tenantId, tenantBudget });
     anbinden(state, { einstellungen, profil, anrufpause: macheAnrufpauseSql(optionen), mandant, nutzung });
     return state;
   }
