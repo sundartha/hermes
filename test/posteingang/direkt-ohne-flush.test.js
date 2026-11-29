@@ -153,7 +153,8 @@ async function aufbauMitFremdemMandant({ flushAbgelehnt, mitschrift = [] }) {
 test("Posteingang direkt: eine Meldung ohne Anruf wird nur beim Standard-Mandanten geschrieben, nie bei einem anderen", async (t) => {
   t.mock.method(console, "error", () => {});
   const { a, db } = await aufbauMitFremdemMandant({ flushAbgelehnt: () => true });
-  assert.equal(a.load().tenants[0].id, FREMDER_MANDANT);
+  const [ersterMandant] = a.load().tenants;
+  assert.equal(ersterMandant.id, FREMDER_MANDANT);
   neueMeldung(a, { id: "n_ohne_anruf", title: "Hinweis ohne Anruf" });
   await a.save();
   const zeilen = (await db.query(`SELECT id, tenant_id FROM notification`)).rows;
