@@ -195,10 +195,10 @@ function kuendigungBereich(speicher) {
   };
 }
 
-function gleicheAn(liste, neu, alsGelesen = (eintrag) => eintrag) {
+function gleicheAn(liste, neu, alsGelesen) {
   const vorhanden = liste.find((eintrag) => eintrag.id === neu.id);
-  if (vorhanden) alsGelesen(Object.assign(vorhanden, neu));
-  else liste.push(neu);
+  if (!vorhanden) liste.push(neu);
+  alsGelesen(Object.assign(vorhanden ?? neu, neu));
 }
 
 async function ladeFremdeOffeneAuftraege(speicher, sql, eigene) {
@@ -215,7 +215,7 @@ async function uebernimmAuftrag(speicher, sql, eingabe) {
   if (!gefunden) return false;
   const zustand = speicher.load();
   if (gefunden.nummer) gleicheAn(zustand.numbers, gefunden.nummer, (nummer) => speicher.nummerAlsGelesen?.(nummer));
-  gleicheAn(zustand.provisioningJobs, gefunden.job);
+  gleicheAn(zustand.provisioningJobs, gefunden.job, (auftrag) => speicher.auftragAlsGelesen(auftrag));
   return true;
 }
 

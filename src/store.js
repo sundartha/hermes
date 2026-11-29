@@ -357,6 +357,7 @@ export const {
   nummernSql,
   nummerNachladen,
   nummerAlsGelesen,
+  auftragAlsGelesen,
   newsletterAbgleichen,
   plattformBindungenNachladen,
   plattformBindungenSchreiben,
