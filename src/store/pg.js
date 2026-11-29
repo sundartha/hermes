@@ -1675,7 +1675,22 @@ async function flush(client, state, { preFlush, gebunden }) {
   }
 }
 
+async function verschwundeAnrufeVerwerfen(client, state, { tenantId, gebunden }) {
+  const bekannte = ops.tenantCallScope(state, tenantId).calls.filter((call) => geschriebeneAnrufe.has(call));
+  if (bekannte.length === 0) return;
+  const { rows } = await client.query(`SELECT id FROM call WHERE tenant_id = $1 AND id = ANY($2)`, [
+    tenantId,
+    bekannte.map((call) => call.id),
+  ]);
+  const vorhanden = new Set(rows.map((zeile) => zeile.id));
+  const verschwunden = new Set(bekannte.filter((call) => !vorhanden.has(call.id)));
+  if (verschwunden.size === 0) return;
+  state.calls = state.calls.filter((call) => !verschwunden.has(call));
+  for (const call of verschwunden) gebunden.delete(call.id);
+}
+
 async function flushTenantScope(client, state, { tenantId, geschrieben, abdruecke, gebunden }) {
+  await verschwundeAnrufeVerwerfen(client, state, { tenantId, gebunden });
   const { calls, callIds } = ops.tenantCallScope(state, tenantId);
   await flushCalls(client, { tenantId, calls, abdruecke, gebunden });
   geschrieben.push(
