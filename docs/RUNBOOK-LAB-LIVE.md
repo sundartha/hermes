@@ -10,10 +10,10 @@ wird nicht mehr benutzt.
 
 | Rolle | Service | Quelle | Deploy |
 |---|---|---|---|
-| Staging (Gateway) | `hermes-staging` (Render Free) | `master` | gebaut vom Workflow `staging` ueber die Render-API (`staging-bauen` in `tools/deploy-weg.mjs`); bei Render steht der Dienst noch auf Auto-Deploy `commit` ("On Commit", Stand 2026-11-29) und baut auch selbst, bis #6517 das mit `staging-autodeploy` (`tools/deploy-weg.mjs`) umstellt |
+| Staging (Gateway) | `hermes-staging` (Render Free) | `master` | gebaut vom Workflow `staging` ueber die Render-API (`staging-bauen` in `tools/deploy-weg.mjs`); bei Render steht der Dienst noch auf Auto-Deploy `commit` ("On Commit", Stand 2026-11-29) und baut auch selbst, bis Antonio oder Jonas das mit `staging-autodeploy` umstellen ("Auto-Deploy bei Render") |
 | Produktion (Gateway) | `vodafone-agent` (srv-d8m0fhflk1mc73bno570, Render Free) | `master` | nur ueber den Workflow `live` (Auto-Deploy bei Render aus) |
 | Labor (Website) | `hermes-web-staging` (srv-d93r4jnlk1mc739s504g) | `master` | wie `hermes-staging`: gebaut vom Workflow `staging` |
-| Website live | `hermes-web` (srv-d8tbfghkh4rs73bs63pg) | `master` | laut render.yaml automatisch (Auto-Deploy an, per Render-API geprueft 2026-10-01) |
+| Website live | `hermes-web` (srv-d8tbfghkh4rs73bs63pg) | `master` | nur per Handstart im Render-Dashboard; Auto-Deploy aus (`autoDeploy` in `render.yaml`, dazu der Handgriff unter "Auto-Deploy bei Render") |
 
 Die Adressen und die Dienst-ID sind oeffentlich und stehen fest in den
 Workflows, nicht als GitHub-Variablen: `STAGING_URL` =
@@ -254,10 +254,11 @@ nennt je Zeile oben die Tests, die sie belegen.
   des Stoppens bis zum Ablauf der Gesamtfrist `503` sehen.
 - Notaus: erster Schritt ist `POST /intern/anrufpause`, damit keine neuen
   Anrufe ausgeloest werden; erst danach Dienst stoppen oder Schalter setzen.
-- `hermes-web` steht laut render.yaml auf Auto-Deploy: jeder master-Commit
-  mit Aenderung unter `apps/web/` geht dort ohne weiteren Schritt live. Soll
-  die Website nur von Hand live gehen, muss Auto-Deploy bei `hermes-web` im
-  Render-Dashboard aus sein — vor dem Merge pruefen.
+- `hermes-web` baut nicht bei jedem Merge: eine Aenderung unter `apps/web/`
+  geht auf der Live-Website erst mit einem Handstart live, auch ein
+  Abhaengigkeits-Update oder dessen Ruecknahme. Der Handstart dort ist erlaubt;
+  das Verbot von "Manual Deploy" oben gilt der Produktion `vodafone-agent`.
+  Stand, Handgriff und Ruecknahme: "Auto-Deploy bei Render".
 - Welche Pfade bei Render keinen Bau ausloesen, steht in `render.yaml` unter
   `buildFilter` bei `vodafone-agent` und `hermes-web`; die Liste ist
   `RENDER_AUSGENOMMENE_PFADE` in `tools/deploy-weg/einstellungen.mjs`, ein Test
@@ -299,6 +300,63 @@ https://render.com/docs/build-pipeline
 Danach den Lauf von `staging` auf `master` erneut ausloesen oder den naechsten
 Merge abwarten. Behoben ist es erst, wenn der Lauf gruen ist und `/healthz` von
 Staging dessen Commit meldet.
+
+## Auto-Deploy bei Render
+
+Dienstnamen und IDs stehen oben unter "Services (Render)". Die Schritte hier
+aendern die Produktion bei Render; sie loesen nur Antonio oder Jonas aus.
+
+### Website live (`hermes-web`)
+
+**Handgriff noetig.** `autoDeploy` bei `hermes-web` in `render.yaml` haelt den
+Soll-Stand fest, stellt den bestehenden Dienst nach den Belegen aber nicht um:
+
+- `docs/RUNBOOK-ANALYTICS-CONSENT.md` fuehrt die Static-Services als
+  dashboard-managed.
+- Am 2026-10-01 war Auto-Deploy bei Render an, obwohl `render.yaml` seit dem
+  2026-06-24 `autoDeploy: false` nannte (Commits `85539dff` und `d0fb4aed`).
+- Die Cache-Regel fuer das Hero-Video in `render.yaml` (seit 2026-07-02, Commit
+  `cb3ad0c6`) liefert `sundartha.com` am 2026-11-30 nicht aus.
+
+Render wendet eine Aenderung der Datei nur ueber einen verknuepften Blueprint an
+(https://render.com/docs/infrastructure-as-code). Ob es einen gibt, ist im
+Dashboard nicht nachgesehen; der Handgriff schadet in keinem Fall:
+
+1. Render-Dashboard -> `hermes-web` -> "Settings" -> "Auto-Deploy" -> "Off" und
+   speichern.
+2. Nachsehen: nach dem naechsten Merge mit Aenderung unter `apps/web/`
+   erscheint unter "Deploys" kein neuer Eintrag.
+
+**Website live bringen:**
+
+1. Im Labor pruefen. Ist der Stand dort noch nicht gebaut: GitHub -> Actions ->
+   Workflow `staging` -> "Run workflow" auf `master`, ohne Lastlauf und ohne
+   Alarmprobe.
+2. Render-Dashboard -> `hermes-web` -> "Deploys" -> "Manual Deploy" -> "Deploy a
+   specific commit" und den im Labor geprueften Commit waehlen.
+
+**Ruecknahme:** Pull Request, der `autoDeploy` bei `hermes-web` in `render.yaml`
+auf `true` setzt und den Test
+`test/werkzeuge/website-live-nur-per-handstart.test.js` anpasst; dazu im
+Render-Dashboard "Auto-Deploy" auf "On Commit".
+
+### Staging (`hermes-staging`, `hermes-web-staging`)
+
+Beide stehen nicht in `render.yaml`. Auto-Deploy schaltet ein Handbefehl mit
+`RENDER_API_KEY` in der Umgebung (Wert nie in Repo, Chat oder Ticket; weitere
+Werte: Befehl `staging-autodeploy` in `tools/deploy-weg/einstellungen.mjs`):
+
+- Aus: `node tools/deploy-weg.mjs staging-autodeploy --auto aus`
+- Ruecknahme auf "On Commit":
+  `node tools/deploy-weg.mjs staging-autodeploy --auto an`
+
+Je Dienst meldet der Befehl den neuen Stand; ein zweiter Lauf aendert nichts.
+`--auto an` bringt nur den Bau durch Render bei jedem Commit zurueck. Der
+Workflow `staging` entscheidet weiter selbst, und ein uebersprungener Lauf
+zaehlt weiter nicht als Staging-Beweis fuer `live`. Soll der Workflow wieder bei
+jedem Merge mit ausgelieferten Pfaden bauen und pruefen, geht
+`STAGING_BAU_SCHWELLE` in `tools/deploy-weg/einstellungen.mjs` per Pull Request
+auf 1.
 
 ## Roter Staging-Nachtlauf im Slack-Kanal
 
