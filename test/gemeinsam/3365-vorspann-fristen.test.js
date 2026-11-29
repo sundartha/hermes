@@ -263,6 +263,10 @@ const elAngenommenGemeldet = (callId) =>
   );
 
 const gleich = (attrappe, callId, soll) => aufleger(attrappe, callId).join() === soll.join();
+const beideAuflegenGescheitert = (callId) =>
+  warteAuf(
+    () => vorkommen(umgebung.srv.stdout, logZeileMit(callId, "auflegen")) === EINMAL + EINMAL,
+  );
 
 test("3365-F2: ohne Wiedergabe-Rueckmeldung werden beide Beine nach der Frist aufgelegt, keine Bruecke", async () => {
   const { attrappe, srv } = umgebung;
@@ -318,6 +322,7 @@ test("3365-F10: scheitert das Auflegen eines Beins beim Fristabbruch, wird es na
     callId = await abgehobenerAnruf();
     await wiedergabeFristAblaufen();
     await warteAuf(() => gleich(attrappe, callId, [EINMAL, EINMAL]));
+    await beideAuflegenGescheitert(callId);
   } finally {
     umgebung.hangupFehler = false;
   }
@@ -335,6 +340,7 @@ test("3365-F10b: nach dem nachgeholten Auflegen steht der Anruf auf failed mit v
     callId = await abgehobenerAnruf();
     await wiedergabeFristAblaufen();
     await warteAuf(() => gleich(attrappe, callId, [EINMAL, EINMAL]));
+    await beideAuflegenGescheitert(callId);
   } finally {
     umgebung.hangupFehler = false;
   }
