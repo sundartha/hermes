@@ -30,8 +30,6 @@ export const RENDER_AUSGENOMMENE_PFADE = Object.freeze([
   "**/*.md",
   "test/**",
   "apps/web/test/**",
-  "scripts/**",
-  "tools/**",
   ".github/**",
 ]);
 

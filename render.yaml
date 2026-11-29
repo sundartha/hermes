@@ -11,12 +11,6 @@ services:
     buildFilter:
       ignoredPaths:
         - "docs/**"
-        - "**/*.md"
-        - "test/**"
-        - "apps/web/test/**"
-        - "scripts/**"
-        - "tools/**"
-        - ".github/**"
     envVars:
       - key: ANTHROPIC_API_KEY
         sync: false
@@ -366,8 +360,6 @@ services:
     buildFilter:
       paths:
         - "apps/web/**"
-      ignoredPaths:
-        - "apps/web/test/**"
     routes:
       - type: rewrite
         source: /app/*
