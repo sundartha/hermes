@@ -22,7 +22,7 @@ test("backfillGreetingNotices: markerlose Greetings bekommen den sprachrichtigen
   const changed = backfillGreetingNotices(s);
   assert.deepEqual(changed.sort(), ["de_tenant", "en_tenant"]);
   assert.ok(s.settings.de_tenant.greeting.startsWith(INBOUND_NOTICES.de));
-  assert.ok(s.settings.en_tenant.greeting.startsWith(INBOUND_NOTICES.en));
+  assert.ok(s.settings.en_tenant.greeting.startsWith(INBOUND_NOTICES.de));
 });
 
 test("backfillGreetingNotices: idempotent, zweiter Lauf aendert nichts", () => {
@@ -53,12 +53,12 @@ test("backfillGreetingNotices: json.load() ergaenzt ein markerloses Bestandsgree
   fs.writeFileSync(path.join(dir, "store.json"), JSON.stringify(flat, null, 2));
   const state1 = await ladeNachNeustart(dir);
   const owner = state1.settings[Object.keys(state1.settings)[0]];
-  assert.ok(owner.greeting.includes(INBOUND_NOTICES.en), `Migration griff nicht: ${owner.greeting}`);
+  assert.ok(owner.greeting.includes(INBOUND_NOTICES.de), `Migration griff nicht: ${owner.greeting}`);
   const raw = fs.readFileSync(path.join(dir, "store.json"), "utf8");
   const persisted = JSON.parse(raw);
   const persistedOwner = persisted.settings[Object.keys(persisted.settings)[0]];
   assert.ok(
-    persistedOwner.greeting.includes(INBOUND_NOTICES.en),
+    persistedOwner.greeting.includes(INBOUND_NOTICES.de),
     "die Migration muss persistiert worden sein (save())",
   );
   const state2 = await ladeNachNeustart(dir);

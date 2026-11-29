@@ -174,11 +174,11 @@ test("(w1) /state liefert die aufgeloeste Tenant-Sprache (Quelle des lang-Attrib
     const tenantB = tenants.find((t) => t.id === TENANT_B);
     tenantB.defaultLanguage = "en";
     const en = JSON.parse((await getState(s)).body);
-    assert.equal(en.language, "en");
-    assert.deepEqual(en.greetingTemplates, greetingTemplatesFor("en"), "eine Aufloesung fuer beides (G5)");
+    assert.equal(en.language, "de");
+    assert.deepEqual(en.greetingTemplates, greetingTemplatesFor("de"), "eine Aufloesung fuer beides (G5)");
     tenantB.defaultLanguage = "fr";
     const fr = JSON.parse((await getState(s)).body);
-    assert.equal(fr.language, "fr");
+    assert.equal(fr.language, "de");
   } finally {
     await s.close();
   }

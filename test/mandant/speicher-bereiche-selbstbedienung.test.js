@@ -32,16 +32,10 @@ function speicherMit(state) {
   return { speicher, speicherungen };
 }
 
-test("mandant: tenantLanguage liefert die Sprache aus dem Zustand als Promise", async () => {
-  const state = zustand();
-  const { speicher } = speicherMit(state);
+test("mandant: das Profil-Bereich fuehrt keine Mandantensprache mehr", () => {
+  const { speicher } = speicherMit(zustand());
   const bereiche = speicherBereiche(speicher);
-  const antwort = bereiche.mandantProfil.tenantLanguage("t_a");
-  assert.ok(antwort instanceof Promise);
-  assert.equal(await antwort, "fr");
-  state.tenants[0].defaultLanguage = "it";
-  assert.equal(await bereiche.mandantProfil.tenantLanguage("t_a"), "it");
-  assert.equal(await bereiche.mandantProfil.tenantLanguage("t_b"), "de");
+  assert.equal(bereiche.mandantProfil.tenantLanguage, undefined);
 });
 
 test("mandant: tenantGeo liefert Land und Sprache des Mandanten, ohne Mandanten null", async () => {
@@ -192,7 +186,7 @@ test("billing/status: die Nummern-Einrichtungsgebuehr kommt mit Zahlung aus der 
   assert.equal(await gebuehr(false), 0);
 });
 
-test("newsletter/confirm und unsubscribe: die Seite traegt die Sprache des Mandanten aus dem Speicher", async () => {
+test("newsletter/confirm und unsubscribe: die Seite ist deutsch, auch bei alter Mandantensprache", async () => {
   const state = zustand();
   state.tenants[0].defaultLanguage = "en";
   state.numbers = [];
@@ -204,7 +198,7 @@ test("newsletter/confirm und unsubscribe: die Seite traegt die Sprache des Manda
     for (const pfad of ["/newsletter/confirm?token=abc", "/newsletter/unsubscribe?token=abc"]) {
       const antwort = await abrufMitFrist(`${basis}${pfad}`);
       assert.equal(antwort.status, 200, pfad);
-      assert.match(await antwort.text(), /<html lang="en">/, pfad);
+      assert.match(await antwort.text(), /<html lang="de">/, pfad);
     }
   });
 });

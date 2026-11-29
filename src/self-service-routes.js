@@ -31,9 +31,9 @@ import {
   activeNumberFor,
   numberStatusFor,
   upcomingCalendar,
-  tenantLanguage,
   NUMBER_DISPLAY_STATUS,
 } from "./store/views.ts";
+import { STARTSPRACHE } from "./konfiguration/standardsprache.ts";
 import { tenantGeo } from "./store/state-ops.js";
 import { holdAmountForCountry } from "./telephony/provisioning-geo.ts";
 import { kauflandFuer, speicherBereiche } from "./store.js";
@@ -241,7 +241,7 @@ export function makeSelfServiceRoutes({
     }
     const ctx = await bereiche.mandant.tenantContext(tenant);
     const agentState = store.load();
-    const language = tenantLanguage(agentState, tenant);
+    const language = STARTSPRACHE;
     let accountEmail = null;
     if (accounts) {
       try {
@@ -353,9 +353,8 @@ export function makeSelfServiceRoutes({
     });
     if (mailer) {
       try {
-        const language = await bereiche.mandantProfil.tenantLanguage(tenant);
         const ownerName = (await bereiche.mandant.tenantContext(tenant)).ownerName;
-        const t = localeFor(language).newsletter;
+        const t = localeFor(STARTSPRACHE).newsletter;
         const confirmUrl = newsletterConfirmUrl(config.server.publicUrl, tokens.confirmToken);
         await mailer.sendMail({
           to: plan.wert.email,
@@ -407,14 +406,13 @@ export function makeSelfServiceRoutes({
           new Date().toISOString(),
         )
       : null;
-    const language = result ? await bereiche.mandantProfil.tenantLanguage(result.tenantId) : null;
-    const t = localeFor(language).newsletter;
+    const t = localeFor(STARTSPRACHE).newsletter;
     if (!result) {
       audit("newsletter_recipient_confirm_failed", req, "reason=invalid_or_expired");
       return res
         .status(HTTP_BAD_REQUEST)
         .type("html")
-        .send(renderNewsletterPage({ title: t.invalidPageTitle, body: t.invalidPageBody, lang: language || "de" }));
+        .send(renderNewsletterPage({ title: t.invalidPageTitle, body: t.invalidPageBody, lang: STARTSPRACHE }));
     }
     auditStore
       .record({
@@ -426,7 +424,7 @@ export function makeSelfServiceRoutes({
     audit("newsletter_recipient_confirmed", req, `tenant=${result.tenantId}`);
     res
       .type("html")
-      .send(renderNewsletterPage({ title: t.confirmedPageTitle, body: t.confirmedPageBody, lang: language }));
+      .send(renderNewsletterPage({ title: t.confirmedPageTitle, body: t.confirmedPageBody, lang: STARTSPRACHE }));
   }
 
   router.get("/newsletter/confirm", (req, res, next) => {
@@ -436,14 +434,13 @@ export function makeSelfServiceRoutes({
   async function newsletterAbmelden(req, res) {
     const { token } = pruefeAbfrage(res, { schema: TOKEN_ABFRAGE }, req.query);
     const result = token ? await bereiche.newsletter.unsubscribeNewsletterRecipientByToken(token) : null;
-    const language = result ? await bereiche.mandantProfil.tenantLanguage(result.tenantId) : null;
-    const t = localeFor(language).newsletter;
+    const t = localeFor(STARTSPRACHE).newsletter;
     if (!result) {
       audit("newsletter_recipient_unsubscribe_failed", req, "reason=invalid_or_already_removed");
       return res
         .status(HTTP_BAD_REQUEST)
         .type("html")
-        .send(renderNewsletterPage({ title: t.invalidPageTitle, body: t.invalidPageBody, lang: language || "de" }));
+        .send(renderNewsletterPage({ title: t.invalidPageTitle, body: t.invalidPageBody, lang: STARTSPRACHE }));
     }
     auditStore
       .record({
@@ -456,7 +453,7 @@ export function makeSelfServiceRoutes({
     res
       .type("html")
       .send(
-        renderNewsletterPage({ title: t.unsubscribedPageTitle, body: t.unsubscribedPageBody, lang: language }),
+        renderNewsletterPage({ title: t.unsubscribedPageTitle, body: t.unsubscribedPageBody, lang: STARTSPRACHE }),
       );
   }
 
