@@ -1,7 +1,6 @@
 import { NUMBER_STATUS } from "../begriffe/nummern.ts";
 import { GLOBAL_CAP_REASON } from "../begriffe/nummern-vergabe.ts";
 import { findTenant, ersatzZuAlterNummer } from "./state-ops.js";
-import { DEFAULT_LANGUAGE } from "../konfiguration/standardsprache.ts";
 import { omitKeys } from "../utils/object.ts";
 import type { MandantZustand } from "./zustand/mandant.ts";
 
@@ -72,13 +71,6 @@ export function findActiveNumber(
       (number: Nummer | null | undefined) =>
         ersatzNummern.has(number?.id) && number != null && passt(number),
     ) ?? state.numbers.find(passt)
-  );
-}
-
-export function tenantLanguage(state: Zustand, tenantId: string): string {
-  return (
-    (findTenant(state, tenantId)?.defaultLanguage ?? "") ||
-    DEFAULT_LANGUAGE
   );
 }
 

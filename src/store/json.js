@@ -14,7 +14,7 @@ import { BOOTSTRAP_TENANT_ID } from "../begriffe/mandant.ts";
 import { normNum, E164 } from "../begriffe/rufnummern.ts";
 import { resolveSeedProvider } from "../begriffe/nummern-vergabe.ts";
 import { CENTS_PER_EUR } from "../begriffe/abrechnung.ts";
-import { findActiveNumber, tenantLanguage as tenantLanguageOf } from "./views.ts";
+import { findActiveNumber } from "./views.ts";
 import * as ops from "./state-ops.js";
 import { EIGENE_KENNUNG } from "./instanz-besitz.js";
 import { backfillGreetingNotices } from "./greeting-notice-migration.js";
@@ -607,10 +607,6 @@ export function findTenantByNumber(e164) {
 
 export function numberRecordByE164(e164) {
   return ops.numberRecordByE164(load(), e164);
-}
-
-export function tenantLanguage(tenantId) {
-  return tenantLanguageOf(load(), tenantId);
 }
 
 export function addActionItem(callId, text, type = "todo") {

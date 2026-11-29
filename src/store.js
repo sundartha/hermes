@@ -429,7 +429,6 @@ export const {
   counterpartyMemoryGelesen,
   findTenantByNumber,
   numberRecordByE164,
-  tenantLanguage,
   addActionItem,
   callActionItems,
   callActionItemsGespiegelt,
