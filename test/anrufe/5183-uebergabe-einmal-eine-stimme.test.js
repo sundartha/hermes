@@ -88,7 +88,7 @@ const verwaist = (nummer, extra) =>
     streamToken: String(nummer).padStart(12, "0"),
     ...extra,
   });
-const VERWAISTE = { gleicheSprache: verwaist(1, { to: "+491737250001" }), andereSprache: verwaist(2, { to: "+33142685300" }) };
+const VERWAISTE = { gleicheSprache: verwaist(1, { to: "+491737250001" }), andereSprache: verwaist(2, { to: "+33142685300", language: "ar" }) };
 
 const umgebung = {};
 
@@ -228,5 +228,5 @@ test("5183-K3: ohne Vorspann traegt die Variable die Eroeffnung, first_message b
   assert.ok(andere.dynamic_variables.eroeffnung.length > 0);
   const ersteNachricht = andere.conversation_config_override.agent.first_message;
   assert.equal(ersteNachricht, andere.dynamic_variables.eroeffnung);
-  assert.ok(ersteNachricht.startsWith("Bonjour, ceci est un assistant IA"));
+  assert.ok(ersteNachricht.startsWith("Hello, this is an AI assistant"));
 });

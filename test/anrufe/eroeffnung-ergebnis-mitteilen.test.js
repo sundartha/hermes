@@ -21,6 +21,7 @@ const EL_WEG = Object.freeze({
 const FAELLE = [
   {
     sprache: "de",
+    ende: " Bitte sprechen Sie.",
     nummer: "+491713920012",
     auftrag: "Ich möchte dir die Ergebnisse der Analyse sagen.",
     begruessung: "Hey, hier ist Hermes, dein KI-Assistent.",
@@ -28,6 +29,7 @@ const FAELLE = [
   },
   {
     sprache: "de",
+    ende: " Bitte sprechen Sie.",
     nummer: "+491713920012",
     auftrag: "Ergebnisse der Analyse mitteilen",
     begruessung: "Hey, hier ist Hermes, dein KI-Assistent.",
@@ -35,6 +37,8 @@ const FAELLE = [
   },
   {
     sprache: "en",
+    anrufsprache: "en",
+    ende: " Please go ahead.",
     nummer: "+447700900123",
     auftrag: "I want to tell you the results of the analysis.",
     begruessung: "Hey, it's Hermes, your AI assistant.",
@@ -42,6 +46,8 @@ const FAELLE = [
   },
   {
     sprache: "fr",
+    anrufsprache: "fr",
+    ende: " Je vous écoute.",
     nummer: "+33612345678",
     auftrag: "je voudrais te dire les résultats de l'analyse.",
     begruessung: "Salut, c'est Hermes, ton assistant IA.",
@@ -49,7 +55,7 @@ const FAELLE = [
   },
 ];
 
-async function ausgehenderAnruf({ sprache, nummer, auftrag, vorname = OWNER_TEST_FIRST_NAME }) {
+async function ausgehenderAnruf({ sprache, nummer, auftrag, anrufsprache, vorname = OWNER_TEST_FIRST_NAME }) {
   const srv = await startServer({
     env: { ...EL_WEG, OWNER_SELF_CALL_TENANT_IDS: BOOTSTRAP_TENANT_ID },
     seed: seedState({
@@ -63,7 +69,7 @@ async function ausgehenderAnruf({ sprache, nummer, auftrag, vorname = OWNER_TEST
     const res = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ to: nummer, objective: auftrag }),
+      body: JSON.stringify({ to: nummer, objective: auftrag, language: anrufsprache }),
     });
     const antwort = await res.text();
     assert.equal(res.status, HTTP_OK, antwort);
@@ -79,8 +85,8 @@ for (const fall of FAELLE) {
     const daten = await ausgehenderAnruf(fall);
     const erster = daten.dynamic_variables.eroeffnung_gesagt;
     const anschluss = daten.conversation_config_override.agent.first_message;
-    assert.ok(anschluss.endsWith(" Bitte sprechen Sie."), anschluss);
-    assert.ok(anschluss.includes(fall.auftrag.replace(/\.$/, "")), anschluss);
+    assert.ok(anschluss.endsWith(fall.ende), anschluss);
+    assert.ok(anschluss.toLowerCase().includes(fall.auftrag.replace(/\.$/, "").toLowerCase()), anschluss);
     assert.equal(erster, fall.erwartet);
     assert.equal(erster.includes("?"), false);
     assert.equal(daten.dynamic_variables.eroeffnung, "");

@@ -118,8 +118,6 @@ const ueberVon = (start) => start.conversation_config_override;
 const letzterAnruf = (srv) => srv.readStore().calls.at(-1);
 
 const DE_PFLICHT = "ich bin Hermes, der KI-Assistent von Jonas Beispiel, und ich fasse das Gespräch für Jonas zusammen.";
-const FR_PFLICHT =
-  "Bonjour, ceci est un assistant IA mandaté par Jonas Beispiel. Cette conversation sera résumée pour mon mandant.";
 const DE_RUECKFALL = "Ich rufe an, um ein kurzes Anliegen zu klären.";
 
 test("3395-R5: Fremdziel gleicher Sprache - Eroeffnung, Offenlegung und Anrufbeantworter-Text exakt, keine first_message", async () => {
@@ -146,10 +144,10 @@ test("3395-R5: Fremdziel gleicher Sprache - Eroeffnung, Offenlegung und Anrufbea
   });
 });
 
-test("3395-R5: franzoesisches Ziel bei deutschem Mandanten - Pflichtsatz franzoesisch vorn, Gespraech deutsch", async () => {
+test("3395-R5: franzoesisches Ziel bei deutschem Mandanten - Pflichtsatz und Gespraech deutsch", async () => {
   await mitVorspann({}, async ({ srv }) => {
     const inhalt = await vorspannInit(srv, { to: FR_ZIEL, objective: "Ist der Tisch frei?" });
-    const gesprochen = `${FR_PFLICHT} ${DE_RUECKFALL}`;
+    const gesprochen = `Hallo, ich rufe an, um ein kurzes Anliegen zu klären – ${DE_PFLICHT}`;
     assert.equal(ueberVon(inhalt).agent.language, "de");
     assert.equal(ueberVon(inhalt).agent.first_message, "Ich rufe an, um ein kurzes Anliegen zu klären. Bitte sprechen Sie.");
     assert.equal(variablenVon(inhalt).eroeffnung_gesagt, gesprochen);
@@ -158,7 +156,7 @@ test("3395-R5: franzoesisches Ziel bei deutschem Mandanten - Pflichtsatz franzoe
     assert.match(variablenVon(inhalt).callee_timezone, /Europe\/Paris/);
     assert.equal(
       variablenVon(inhalt).voicemail_line,
-      `${FR_PFLICHT} Je laisse ce message parce que personne n'a décroché. ${DE_RUECKFALL} Wie sieht es damit aus? Je réessaierai plus tard. Au revoir.`,
+      "Guten Tag, hier spricht ein KI-Assistent im Auftrag von Jonas Beispiel. Das Gespräch wird für meinen Auftraggeber zusammengefasst. Ich hinterlasse diese Nachricht, weil niemand abgehoben hat. Ich rufe an, um ein kurzes Anliegen zu klären. Wie sieht es damit aus? Ich versuche es später noch einmal. Auf Wiederhören.",
     );
   });
 });

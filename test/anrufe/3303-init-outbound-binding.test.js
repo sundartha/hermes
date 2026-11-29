@@ -70,14 +70,14 @@ const eroeffnungVon = ({ json }) => json.conversation_config_override.agent.firs
 
 const CALLS = {
   gleicheSprache: ausgehenderAnruf(1),
-  andereSprache: ausgehenderAnruf(2, { to: FR_ZIEL }),
+  andereSprache: ausgehenderAnruf(2, { to: FR_ZIEL, language: "ar" }),
   eigenerAnruf: ausgehenderAnruf(3, { calleeIsOwner: true }),
-  verletzend: ausgehenderAnruf(4, { to: FR_ZIEL, openingLine: PLATZHALTER_ZEILE, openingLineSha256: PLATZHALTER_HASH }),
+  verletzend: ausgehenderAnruf(4, { to: FR_ZIEL, language: "ar", openingLine: PLATZHALTER_ZEILE, openingLineSha256: PLATZHALTER_HASH }),
   ohneNummer: ausgehenderAnruf(5),
   zielnummer: ausgehenderAnruf(6),
   fremdeNummer: ausgehenderAnruf(7),
   formatiert: ausgehenderAnruf(8),
-  konformerZwilling: ausgehenderAnruf(9, { to: FR_ZIEL }),
+  konformerZwilling: ausgehenderAnruf(9, { to: FR_ZIEL, language: "ar" }),
   consult: ausgehenderAnruf(10),
 };
 
@@ -101,10 +101,10 @@ test("3303-Init-Outbound-Binding am echten Server", async (ctx) => {
       assert.equal(override.agent.language, "de");
       assert.equal(override.agent.first_message, undefined);
     });
-    await ctx.test("K2c(ii): andere Sprache -> first_message beginnt mit dem Pflichtsatz der Offenlegungssprache", async () => {
+    await ctx.test("K2c(ii): Sprache ohne eigenen Pflichtsatz -> first_message beginnt mit dem englischen Pflichtsatz", async () => {
       const antwort = await init(srv, CALLS.andereSprache);
       assert.equal(antwort.status, HTTP_OK, antwort.text);
-      assert.ok(eroeffnungVon(antwort).startsWith(disclosurePrefixFor("fr")), eroeffnungVon(antwort));
+      assert.ok(eroeffnungVon(antwort).startsWith(disclosurePrefixFor("en")), eroeffnungVon(antwort));
     });
     await ctx.test("K2c(iii): calleeIsOwner -> Owner-Eroeffnung", async () => {
       const antwort = await init(srv, CALLS.eigenerAnruf);
@@ -118,7 +118,7 @@ test("3303-Init-Outbound-Binding am echten Server", async (ctx) => {
       assert.ok(!srv.stdout.includes(`gebunden call=${CALLS.verletzend.id}`));
       const zwilling = await init(srv, CALLS.konformerZwilling);
       assert.equal(zwilling.status, HTTP_OK, zwilling.text);
-      assert.ok(eroeffnungVon(zwilling).startsWith(disclosurePrefixFor("fr")));
+      assert.ok(eroeffnungVon(zwilling).startsWith(disclosurePrefixFor("en")));
     });
     await ctx.test("K8: Outbound nur mit called_number = call.from; Inbound unveraendert", async () => {
       for (const [call, extra] of [
