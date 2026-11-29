@@ -165,6 +165,7 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
   let flushChain = Promise.resolve();
   let lastFlushError = null;
   const gebunden = new Set();
+  const eigene = new Set();
 
   function requireState() {
     if (!state) throw new Error("pg-Store nicht initialisiert - erst await store.init() aufrufen");
@@ -173,6 +174,7 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
 
   async function init() {
     gebunden.clear();
+    eigene.clear();
     state = await runner.withClient((client) =>
       mitStartFrist(client, () => aufbauen(client, prepareSchema)),
     );
@@ -226,9 +228,9 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
     if (lastFlushError) throw lastFlushError;
   }
 
-  const suche = macheAnrufSuche({ runner, requireState, gebunden });
+  const suche = macheAnrufSuche({ runner, requireState, gebunden, eigene });
 
-  const kontext = { requireState, save, runner, gebunden, kostenvergleich: macheKostenvergleichSql({ einreihen }), ttsZaehler: macheTtsZaehlerSql({ einreihen, runner }), plattformNutzung: machePlattformNutzungSql({ einreihen, runner }), kalender: macheKalenderSql({ einreihen }), tenantBudget: macheTenantBudgetSql({ einreihen }), kostenbelege: macheKostenbelegeSql({ einreihen }), nutzungsereignisse: macheNutzungsereignisSql({ einreihen }), ...suche, einstellungen, profil, mandant, einreihen, anrufe: macheAnrufeSql({ runner, einreihen, lese: suche.leseAnrufUngebunden, anhaengen: suche.leseAnrufMitClient }), anrufExport: macheAnrufExport({ runner, zeilenZuAnrufen }), aktiveAnrufe: macheAktiveAnrufeSql({ runner, zeilenZuAnrufen }), anrufNummern: macheAnrufNummernSql({ runner }), anrufSuche: macheAnrufSucheSql({ runner, zeilenZuAnrufen }), posteingangAnrufe: macheAnrufePosteingangSql({ runner, zeilenZuAnrufen }), posteingang: macheAktionspunkteSql({ runner, einreihen, save, leseCallUngebunden: suche.leseAnrufUngebunden }) };
+  const kontext = { requireState, save, runner, gebunden, eigene, kostenvergleich: macheKostenvergleichSql({ einreihen }), ttsZaehler: macheTtsZaehlerSql({ einreihen, runner }), plattformNutzung: machePlattformNutzungSql({ einreihen, runner }), kalender: macheKalenderSql({ einreihen }), tenantBudget: macheTenantBudgetSql({ einreihen }), kostenbelege: macheKostenbelegeSql({ einreihen }), nutzungsereignisse: macheNutzungsereignisSql({ einreihen }), ...suche, einstellungen, profil, mandant, einreihen, anrufe: macheAnrufeSql({ runner, einreihen, lese: suche.leseAnrufUngebunden, anhaengen: suche.leseAnrufMitClient }), anrufExport: macheAnrufExport({ runner, zeilenZuAnrufen }), aktiveAnrufe: macheAktiveAnrufeSql({ runner, zeilenZuAnrufen, eigene }), anrufNummern: macheAnrufNummernSql({ runner }), anrufSuche: macheAnrufSucheSql({ runner, zeilenZuAnrufen }), posteingangAnrufe: macheAnrufePosteingangSql({ runner, zeilenZuAnrufen }), posteingang: macheAktionspunkteSql({ runner, einreihen, save, leseCallUngebunden: suche.leseAnrufUngebunden }) };
 
   return {
     init,
@@ -267,8 +269,9 @@ function anrufGeaendert(call) {
   return geschriebeneAnrufe.get(call) !== anrufAbdruck(call, call.tenantId) || call.transcript.some((zeile) => unbestaetigteZeilen.has(zeile));
 }
 
-function anrufEinsetzen({ state, gebunden }, gelesen) {
+function anrufEinsetzen({ state, gebunden, eigene }, gelesen) {
   const vorhanden = ops.getCall(state, gelesen.id);
+  eigene.add(gelesen.id);
   if (!vorhanden) {
     state.calls.push(anrufAlsGelesen(gelesen));
     return gelesen;
@@ -278,14 +281,14 @@ function anrufEinsetzen({ state, gebunden }, gelesen) {
   return anrufAlsGelesen(Object.assign(vorhanden, gelesen));
 }
 
-async function anrufAnhaengen({ client, state, gebunden }, row) {
-  return anrufEinsetzen({ state, gebunden }, await anrufAusZeile(client, row));
+async function anrufAnhaengen({ client, state, gebunden, eigene }, row) {
+  return anrufEinsetzen({ state, gebunden, eigene }, await anrufAusZeile(client, row));
 }
 
 
-function macheAnrufSuche({ runner, requireState, gebunden }) {
+function macheAnrufSuche({ runner, requireState, gebunden, eigene }) {
   async function uebernehmen(client, state, row) {
-    const call = await anrufAnhaengen({ client, state, gebunden }, row);
+    const call = await anrufAnhaengen({ client, state, gebunden, eigene }, row);
     gebunden.add(call.id);
     return call;
   }
@@ -309,7 +312,7 @@ function macheAnrufSuche({ runner, requireState, gebunden }) {
 
   async function spiegelAusDatenbankErsetzen(client, state, row) {
     const raced = ops.getCall(state, row.id);
-    if (!raced) return;
+    if (!raced || !eigene.has(row.id)) return;
     const call = anrufAlsGelesen(await anrufAusZeile(client, row));
     state.calls.splice(state.calls.indexOf(raced), 1, call);
     gebunden.delete(row.id);
@@ -372,7 +375,7 @@ function macheAnrufSuche({ runner, requireState, gebunden }) {
     }
   }
 
-  const leseAnrufMitClient = (id, client) => leseAusDatenbank(id, (state, gelesen) => anrufEinsetzen({ state, gebunden }, gelesen), { client });
+  const leseAnrufMitClient = (id, client) => leseAusDatenbank(id, (state, gelesen) => anrufEinsetzen({ state, gebunden, eigene }, gelesen), { client });
   const leseAnruf = (id) => leseAnrufMitClient(id);
   const leseAnrufUngebunden = (id) => leseAusDatenbank(id, (_state, gelesen) => gelesen);
   const leseAnrufAusDatenbank = async (id) => {
@@ -477,11 +480,12 @@ function plattformBindungMethoden({ requireState, plattformNutzung }) {
   };
 }
 
-function anrufStatusMethoden({ requireState, save, gebunden, attachActiveCallRow, attachActiveCallImMandanten, attachActiveCallByKey, leseAnruf, leseAnrufUngebunden, leseAnrufAusDatenbank, leseAnrufFuerAnzeige, einreihen, anrufe, posteingang, posteingangAnrufe }) {
+function anrufStatusMethoden({ requireState, save, gebunden, eigene, attachActiveCallRow, attachActiveCallImMandanten, attachActiveCallByKey, leseAnruf, leseAnrufUngebunden, leseAnrufAusDatenbank, leseAnrufFuerAnzeige, einreihen, anrufe, posteingang, posteingangAnrufe }) {
   return {
     createCall(input) {
       const call = ops.createCall(requireState(), { ...input, instanz: EIGENE_KENNUNG });
       gebunden.add(call.id);
+      eigene.add(call.id);
       save();
       return call;
     },
@@ -496,12 +500,13 @@ function anrufStatusMethoden({ requireState, save, gebunden, attachActiveCallRow
       } catch (err) {
         state.calls.splice(state.calls.indexOf(call), 1);
         gebunden.delete(callId);
+        eigene.delete(callId);
         throw err;
       }
     },
     getCall(id) {
       const treffer = ops.getCall(requireState(), id);
-      return treffer && (gebunden.has(treffer.id) || anrufGeaendert(treffer)) ? treffer : null;
+      return treffer && eigene.has(treffer.id) ? treffer : null;
     },
     anrufHierBewacht: (id) => gebunden.has(id),
     leseCall: leseAnruf,
@@ -1034,7 +1039,7 @@ function mandantEinstellungenMethoden({ requireState, save, posteingang, mandant
   };
 }
 
-function verwaltungMethoden({ requireState, save, gebunden, runner, einstellungen, profil, anrufe, anrufExport, posteingang, mandant }) {
+function verwaltungMethoden({ requireState, save, gebunden, eigene, runner, einstellungen, profil, anrufe, anrufExport, posteingang, mandant }) {
   return {
     async pruneOldData(
       days = config.privacy.retentionDays,
@@ -1049,7 +1054,7 @@ function verwaltungMethoden({ requireState, save, gebunden, runner, einstellunge
       const state = requireState();
       const ausDatenbank = await anrufe.aufbewahren(fristen);
       const removed = { ...ops.pruneOldData(state, fristen), ...ausDatenbank };
-      entbindeEntfernte([gebunden], state);
+      entbindeEntfernte([gebunden, eigene], state);
       if (ops.hasPrunedSomething(removed)) save();
       return removed;
     },
@@ -1058,7 +1063,7 @@ function verwaltungMethoden({ requireState, save, gebunden, runner, einstellunge
       const state = requireState();
       const geloescht = await anrufe.mandantLoeschen(tenantId);
       const removed = { ...ops.eraseTenantData(state, tenantId), ...geloescht };
-      entbindeEntfernte([gebunden], state);
+      entbindeEntfernte([gebunden, eigene], state);
       if (removed.calls || removed.actionItems || removed.notifications || removed.privateNumber) save();
       mandant.schreiben(tenantId, ["privateNumber"]);
       return removed;

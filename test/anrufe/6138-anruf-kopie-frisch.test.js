@@ -58,12 +58,12 @@ test("6138: ändert Instanz A einen laufenden Anruf, zeigt GET /api/calls/:id au
   assert.equal(gesehen.status, "active");
 });
 
-test("6138: leseCall auf B liefert nach einer Änderung auf A den neuen Stand und getCall auf B liefert die ungebundene, ungeänderte Kopie nicht", async () => {
+test("6138: leseCall auf B liefert nach einer Änderung auf A den neuen Stand an Ort und Stelle, und getCall liefert dieselbe aufgefrischte Kopie", async () => {
   const { a, b, id } = await zweiInstanzen();
   await a.addTranscript(id, "agent", "Zeile aus A");
   const gelesen = await b.leseCall(id);
   assert.deepEqual(gelesen.transcript.map((zeile) => zeile.text), ["Zeile aus A"]);
-  assert.equal(b.getCall(id), null);
+  assert.equal(b.getCall(id), gelesen);
 });
 
 test("6138: eine eigene, noch nicht gespeicherte Änderung auf B bleibt beim nächsten Lesen erhalten", async () => {
