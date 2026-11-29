@@ -13,7 +13,7 @@ import {
   startIdp,
   stdioServerTransport,
 } from "../helpers.js";
-import { uiResourceUri } from "../../src/ui/contract.ts";
+import { uiResourceUri } from "../../src/ui/contract.js";
 import { WIDGET_CALL } from "../../src/ui/widget-catalog.js";
 import { WIDGET_LOCALE_META_KEY } from "../../src/ui/widget-i18n.js";
 import { makeDefaultState, registerTenant, setTenantGeo } from "../../src/store/state-ops.js";

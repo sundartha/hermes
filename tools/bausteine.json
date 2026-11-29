@@ -105,8 +105,9 @@
       "quellen": ["src/ui/"],
       "eingaenge": [
         "src/ui/adapters/mcp-native.ts",
-        "src/ui/chatgpt-egress.ts",
-        "src/ui/contract.ts",
+        "src/ui/chatgpt-egress.js",
+    "src/ui/contract.js",
+        "src/ui/contract.js",
         "src/ui/registry.ts",
         "src/ui/widget-catalog.js",
         "src/ui/widget-i18n.js"
@@ -517,6 +518,7 @@
     "src/telephony/registry.js",
     "src/telephony/voice-render.js",
     "src/tts/directive-synth.js",
+    "src/ui/chatgpt-egress.js",
     "src/ui/widget-bind.js",
     "src/ui/widget-catalog.js",
     "src/ui/widget-i18n.js",

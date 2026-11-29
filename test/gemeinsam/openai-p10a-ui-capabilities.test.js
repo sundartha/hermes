@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { mcpServerOptions } from "../../src/mcp-server-info.js";
-import { UI_CAPABILITY_KEY } from "../../src/ui/contract.ts";
+import { UI_CAPABILITY_KEY } from "../../src/ui/contract.js";
 import { startServer, seedState, mcpPost, readToolResult, ROOT, BASE_ENV, MCP_STDIO_ARGS } from "../helpers.js";
 import { kindUmgebung } from "../gemeinsam/kind-umgebung.mjs";
 

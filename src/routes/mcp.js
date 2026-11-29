@@ -18,7 +18,7 @@ import {
   RATE_LIMIT_BODY,
   respondTooManyRequests,
 } from "../middleware.ts";
-import { isChatGptEgressIp } from "../ui/chatgpt-egress.ts";
+import { isChatGptEgressIp } from "../ui/chatgpt-egress.js";
 import { HTTP_FORBIDDEN, HTTP_METHOD_NOT_ALLOWED, HTTP_SERVER_ERROR } from "../utils/http.ts";
 import { STARTSPRACHE } from "../konfiguration/standardsprache.ts";
 
