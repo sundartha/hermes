@@ -3,18 +3,18 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import { EventEmitter } from "node:events";
 
-import { OWNER_TEST_FIRST_NAME, makeTelnyxSigner, nowSeconds, seedCall, seedState, startServer, warteAufEreignis } from "../helpers.js";
+import { OWNER_TEST_FIRST_NAME, VORSPANN_MESS_UHR_SCHRITT_MS, makeTelnyxSigner, nowSeconds, seedCall, seedState, startServer, vorspannMessUhrUmgebung, warteBisEreignis } from "../helpers.js";
 import { elInboundInitSpawnEnv } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const TENANT_ID = seedCall().tenantId;
 const HTTP_OK = 200;
-const WARTE_FRIST_MS = 5_000;
+const MESSWERTE_HOECHSTENS = 20;
 const EINMAL = 1;
 const AUDIO_BYTES = 200_000;
 const FERTIG = "completed";
 
-const warteAuf = (bedingung, timeoutMs = WARTE_FRIST_MS) => warteAufEreignis([umgebung.srv.ereignisse, umgebung.attrappe.ereignisse], bedingung, { timeoutMs });
+const warteAuf = (bedingung) => warteBisEreignis([umgebung.srv.ereignisse, umgebung.attrappe.ereignisse], bedingung);
 const koerper = (anfrage) => JSON.parse(anfrage.roh);
 const istEl = (anfrage) => koerper(anfrage).command_id.endsWith("-el");
 const calleeVon = (callId) => `cc_callee_${callId}`;
@@ -68,6 +68,7 @@ beforeEach(async () => {
   umgebung.signer = makeTelnyxSigner();
   const env = {
     ...elInboundInitSpawnEnv("agent_3365_h3b"),
+    ...vorspannMessUhrUmgebung(),
     ELEVENLABS_OUTBOUND_ENABLED: "true",
     ELEVENLABS_OUTBOUND_UEBER_TELNYX: "true",
     ELEVENLABS_OUTBOUND_VORSPANN: "true",
@@ -139,7 +140,10 @@ test("3365-K22: Messzeilen mit Abstand seit Abheben und seit Vorspann-Ende, je A
   await warteAuf(() => new RegExp(`bridge ms_seit_vorspann_ende=\\d+ call=${callId}`).test(server().stdout));
   const werte = [...server().stdout.matchAll(new RegExp(`\\[el-vorspann\\] (playback_start|el_angenommen|bridge) ms_seit_\\w+=(\\d+) call=${callId}`, "g"))];
   assert.deepEqual(werte.map((treffer) => treffer[1]).sort(), ["bridge", "el_angenommen", "playback_start"]);
-  for (const treffer of werte) assert.ok(Number(treffer[2]) < WARTE_FRIST_MS * 2, `Messwert ${treffer[2]}`);
+  for (const treffer of werte) {
+    assert.equal(Number(treffer[2]) % VORSPANN_MESS_UHR_SCHRITT_MS, 0, `Messwert ${treffer[2]}`);
+    assert.ok(Number(treffer[2]) > 0 && Number(treffer[2]) <= MESSWERTE_HOECHSTENS * VORSPANN_MESS_UHR_SCHRITT_MS, `Messwert ${treffer[2]}`);
+  }
   assert.match(server().stdout, new RegExp(`el_angenommen ms_seit_abheben=\\d+ call=${callId}`));
 });
 

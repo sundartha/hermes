@@ -1075,3 +1075,63 @@ export function postElRueckfall(srv, { callId = letzteCallId(srv), quelle = "dia
     body: new URLSearchParams({ CallSid: `rueckfall-${callId}` }),
   });
 }
+
+export const KIND_UHR_SCHRITT_MS = 30_000;
+const KIND_UHR_MELDUNG = "[test-uhr] versatz_ms=";
+const KIND_UHR_VORLADEN = [
+  "const echt = Date.now;",
+  "let versatz = 0;",
+  "Date.now = () => echt() + versatz;",
+  `process.on("SIGUSR2", () => { versatz += ${KIND_UHR_SCHRITT_MS}; console.log("${KIND_UHR_MELDUNG}" + versatz); });`,
+].join("\n");
+const kindUhrVersatz = new WeakMap();
+
+export const kindUhrUmgebung = () => ({
+  NODE_OPTIONS: `--import=data:text/javascript,${encodeURIComponent(KIND_UHR_VORLADEN)}`,
+});
+
+export const kindUhrSekunden = (srv) => Math.floor(Date.now() / MS_PER_S) + (kindUhrVersatz.get(srv) ?? 0) / MS_PER_S;
+
+export function warteBisEreignis(quellen, bedingung) {
+  return new Promise((resolve, reject) => {
+    const abmelden = () => {
+      for (const quelle of quellen) quelle.off(EREIGNIS_AENDERUNG, pruefen);
+    };
+    function pruefen() {
+      try {
+        if (!bedingung()) return;
+        abmelden();
+        resolve();
+      } catch (fehler) {
+        abmelden();
+        reject(fehler);
+      }
+    }
+    for (const quelle of quellen) quelle.on(EREIGNIS_AENDERUNG, pruefen);
+    pruefen();
+  });
+}
+
+export async function stelleKindUhr(srv, schritte) {
+  for (let schritt = 0; schritt < schritte; schritt += 1) {
+    const neu = (kindUhrVersatz.get(srv) ?? 0) + KIND_UHR_SCHRITT_MS;
+    kindUhrVersatz.set(srv, neu);
+    srv.child.kill("SIGUSR2");
+    await warteBisEreignis([srv.ereignisse], () => srv.stdout.includes(`${KIND_UHR_MELDUNG}${neu}`));
+  }
+}
+
+export const VORSPANN_MESS_UHR_SCHRITT_MS = 1_000;
+const VORSPANN_MESS_UHR_VORLADEN = [
+  "const echt = Date.now;",
+  "let zeit = 1_800_000_000_000;",
+  "Date.now = () => {",
+  '  const aufrufer = new Error().stack.split("\\n")[2] ?? "";',
+  '  if (!/vorspann-(ablauf|bruecke|ohne-zustand)\\.js/.test(aufrufer)) return echt();',
+  `  const jetzt = zeit; zeit += ${VORSPANN_MESS_UHR_SCHRITT_MS}; return jetzt;`,
+  "};",
+].join("\n");
+
+export const vorspannMessUhrUmgebung = () => ({
+  NODE_OPTIONS: `--import=data:text/javascript,${encodeURIComponent(VORSPANN_MESS_UHR_VORLADEN)}`,
+});
