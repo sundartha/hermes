@@ -86,6 +86,8 @@ const STATUS_FAELLE = [
   { status: 404, body: { error: "versteckt" }, erwartet: EN.errors[MCP_ERROR_CODE.NOT_FOUND] },
   { status: 400, body: { error: "versteckt", reason: "frozen" }, erwartet: EN.denials.frozen },
   { status: 400, roh: "kein json", erwartet: EN.errors[MCP_ERROR_CODE.REQUEST_REJECTED] },
+  { status: 500, roh: "null", erwartet: EN.errors[MCP_ERROR_CODE.CALL_START_REJECTED] },
+  { status: 403, roh: "null", erwartet: EN.errors[MCP_ERROR_CODE.NOT_PERMITTED] },
 ];
 
 for (const { status, body, roh, erwartet } of STATUS_FAELLE) {
