@@ -34,11 +34,12 @@ const ALT_EINTRAG_SQL = `INSERT INTO leitungsplatz (call_id, anbieter, tenant_id
   VALUES ($1, 'elevenlabs', $2, now() + $3::interval)`;
 const ALT_ZEILEN_SQL = "SELECT count(*)::int AS anzahl FROM leitungsplatz WHERE call_id LIKE 'alt_%'";
 const KONVERSATION_SQL = "SELECT elevenlabs_conversation_id AS id FROM call ORDER BY seq";
-const konversationBis = async (sql) =>
+const konversationBis = async (sql, signal) =>
   (
     await bisEreignis(
       async () => (await sql(KONVERSATION_SQL)).rows,
       (zeilen) => zeilen.some((zeile) => zeile.id !== null),
+      { signal },
     )
   ).find((zeile) => zeile.id !== null).id;
 const PLATZ_ZEILEN_SQL = "SELECT count(*)::int AS anzahl FROM leitungsplatz WHERE anbieter = 'elevenlabs'";
@@ -52,15 +53,17 @@ const GEWAEHLT_SQL = "SELECT call_control_id FROM call WHERE id = $1";
 const ANRUFE_GEWAEHLT_SQL = "SELECT count(*)::int AS gesamt, count(call_control_id)::int AS gewaehlt FROM call";
 
 const gewaehltSeit = async (sql, callId) => (await sql(GEWAEHLT_SQL, [callId])).rows[0].call_control_id;
-const gewaehltBis = (sql, callId) =>
+const gewaehltBis = (sql, callId, signal) =>
   bisEreignis(
     () => gewaehltSeit(sql, callId),
     (kennung) => kennung !== null,
+    { signal },
   );
-const startsBis = (anbieter, anzahl) =>
+const startsBis = (anbieter, anzahl, signal) =>
   bisEreignis(
     async () => anbieter.starts().length,
     (gezaehlt) => gezaehlt === anzahl,
+    { signal },
   );
 
 function adminAdresse(rollenAdresse) {
@@ -131,6 +134,7 @@ test(
       const anrufe = await bisEreignis(
         async () => (await sql(ANRUFE_GEWAEHLT_SQL)).rows[0],
         (zeile) => zeile.gesamt === 6 && zeile.gewaehlt === ELEVENLABS_PLAETZE,
+        { signal: t.signal },
       );
       assert.deepEqual(anrufe, { gesamt: 6, gewaehlt: ELEVENLABS_PLAETZE }, "die zwei Wartenden sind angelegt und nie gewaehlt");
     });
@@ -180,9 +184,9 @@ test("S5: abgelaufene Plaetze zaehlen nicht und werden entfernt, unabgelaufene P
     assert.equal(await gewaehltSeit(sql, voll.body.callId), null);
     assert.equal(anbieter.starts().length, 0);
     await sql("UPDATE leitungsplatz SET ablauf_um = now() - interval '1 minute'");
-    await gewaehltBis(sql, voll.body.callId);
+    await gewaehltBis(sql, voll.body.callId, t.signal);
     assert.equal((await rufeAn(a, MANDANTEN[0])).status, HTTP_OK);
-    await startsBis(anbieter, 2);
+    await startsBis(anbieter, 2, t.signal);
     assert.equal((await sql(ALT_ZEILEN_SQL)).rows[0].anzahl, 0, "abgelaufene Zeilen sind geloescht");
   });
 });
@@ -198,9 +202,9 @@ test("S5: ein beendetes ElevenLabs-Gespraech gibt seinen Platz in der Tabelle fr
       assert.equal(wartend.status, HTTP_OK);
       assert.equal(await gewaehltSeit(sql, wartend.body.callId), null);
       assert.equal(anbieter.starts().length, ELEVENLABS_PLAETZE);
-      const id = await konversationBis(sql);
+      const id = await konversationBis(sql, t.signal);
       anbieter.beendeGespraech(id, GESPRAECH_ENDE);
-      await gewaehltBis(sql, wartend.body.callId);
+      await gewaehltBis(sql, wartend.body.callId, t.signal);
       assert.equal((await sql(PLATZ_ZEILEN_SQL)).rows[0].anzahl, ELEVENLABS_PLAETZE, "der frei gewordene Platz gehoert dem Wartenden");
       const zweiterWartender = await rufeAn(b, MANDANTEN[2]);
       assert.equal(zweiterWartender.status, HTTP_OK);
@@ -218,6 +222,7 @@ test("S5: das Belegen wartet auf die Sperre eines anderen Prozesses und geht dan
     await bisEreignis(
       async () => (await sql(WARTENDE_SPERREN_SQL)).rows[0].anzahl,
       (anzahl) => anzahl === 1,
+      { signal: t.signal },
     );
     await sql(SPERRE_GEBEN_SQL);
     assert.equal((await wartend).status, HTTP_OK);
@@ -230,13 +235,13 @@ test("S5: scheitert das Freigeben in der Datenbank, bleibt der Platz bis zum Abl
     t,
     async ({ a, anbieter, sql }) => {
       assert.equal((await rufeAn(a, MANDANTEN[0])).status, HTTP_OK);
-      await startsBis(anbieter, 1);
-      const id = await konversationBis(sql);
+      await startsBis(anbieter, 1, t.signal);
+      const id = await konversationBis(sql, t.signal);
       await sql("BEGIN");
       await sql("LOCK TABLE leitungsplatz IN ACCESS EXCLUSIVE MODE");
       try {
         anbieter.beendeGespraech(id, GESPRAECH_ENDE);
-        await logBis(a, /\[leitungsplaetze\] Platz nicht freigegeben, bleibt bis zum Ablauf belegt:/);
+        await logBis(a, /\[leitungsplaetze\] Platz nicht freigegeben, bleibt bis zum Ablauf belegt:/, { signal: t.signal });
       } finally {
         await sql("COMMIT");
       }
