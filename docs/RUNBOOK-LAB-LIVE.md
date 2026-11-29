@@ -10,9 +10,9 @@ wird nicht mehr benutzt.
 
 | Rolle | Service | Quelle | Deploy |
 |---|---|---|---|
-| Staging (Gateway) | `hermes-staging` (Render Free) | `master` | automatisch bei jedem master-Commit (Render "On Commit") |
+| Staging (Gateway) | `hermes-staging` (Render Free) | `master` | gebaut vom Workflow `staging` ueber die Render-API (`staging-bauen` in `tools/deploy-weg.mjs`), nicht mehr ueber Render "On Commit" |
 | Produktion (Gateway) | `vodafone-agent` (srv-d8m0fhflk1mc73bno570, Render Free) | `master` | nur ueber den Workflow `live` (Auto-Deploy bei Render aus) |
-| Labor (Website) | `hermes-web-staging` (srv-d93r4jnlk1mc739s504g) | `master` | automatisch bei jedem master-Commit |
+| Labor (Website) | `hermes-web-staging` (srv-d93r4jnlk1mc739s504g) | `master` | wie `hermes-staging`: gebaut vom Workflow `staging` |
 | Website live | `hermes-web` (srv-d8tbfghkh4rs73bs63pg) | `master` | laut render.yaml automatisch (Auto-Deploy an, per Render-API geprueft 2026-10-01) |
 
 Die Adressen und die Dienst-ID sind oeffentlich und stehen fest in den
@@ -52,13 +52,24 @@ ohne die Var bricht der Build ab).
    Pflicht-Checks aus dem Regelsatz fuer `master` gruen sind. Ein Approve
    oder Label ist derzeit nicht noetig ("Freigabe-Pruefung" und
    "Testschutz" sind voruebergehend keine Pflicht-Checks).
-2. **Merge auf `master`:** Render baut `hermes-staging` und das
-   Website-Labor automatisch. Sichtpruefung der Website im Labor:
+2. **Merge auf `master`:** Der Workflow `staging` baut `hermes-staging`
+   und das Website-Labor (Punkt 3). Sichtpruefung der Website im Labor:
    https://hermes-web-staging.onrender.com — Desktop, mobil,
    Browser-Konsole (CSP-Verstoesse erscheinen dort).
 3. **Workflow `staging`** (startet bei jedem Push auf `master`):
+   - Job `entscheiden` ruft `staging-entscheiden` auf (Regel, Schwelle und
+     Pfadlisten: `stagingBauen` in `tools/deploy-weg/staging.mjs`,
+     `STAGING_BAU_SCHWELLE` und `STAGING_SOFORT_PFADE` in
+     `tools/deploy-weg/einstellungen.mjs`). Lautet das Urteil "nicht bauen",
+     endet der Lauf gruen mit der Zeile "Staging uebersprungen: N von M
+     Merges"; der Job `staging` ist dann uebersprungen und zaehlt weder als
+     Staging-Beweis fuer `live` noch als roter Lauf;
+   - sonst loest der Job `staging` vor dem Abwarten `staging-bauen` fuer
+     genau diesen Commit aus (Secret `RENDER_API_KEY`);
    - wartet, bis `/healthz` von Staging genau diesen Commit meldet
-     (hoechstens 20 Minuten, sonst rot);
+     (hoechstens 20 Minuten, sonst rot; bei der Schutzgrenze nennt das Log
+     je Staging-Dienst die letzten Render-Deploys mit Status, Commit und
+     Zeitpunkt, Zeilen "Render-Deploy <Dienst>: ...");
    - prueft Staging ohne Zugangsdaten (`scripts/probe-auth.sh`) und dass
      `POST /mcp` ohne Anmeldung mit 401 abgelehnt wird;
    - meldet Staging schon einen neueren master-Commit, endet der Lauf rot

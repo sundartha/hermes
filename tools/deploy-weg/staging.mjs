@@ -3,7 +3,7 @@ import { env } from "node:process";
 import { fileURLToPath } from "node:url";
 
 import { fremderSigner } from "../../scripts/last/webhooks.mjs";
-import { Abbruch, ausgabenSchreiben, COMMIT_MUSTER, fremdeZeilenMelden } from "./ausgabe.mjs";
+import { Abbruch, ausgabenSchreiben, COMMIT_MUSTER, fremdeZeilenMelden, statusWort, ZEITPUNKT } from "./ausgabe.mjs";
 import { RENDER_AUSGENOMMENE_PFADE, STAGING_BAU_SCHWELLE, STAGING_SOFORT_PFADE } from "./einstellungen.mjs";
 import { jobGelaufen } from "./herkunft.mjs";
 import { githubZugang, hermesZugang, renderKonto, renderZugang } from "./netz.mjs";
@@ -31,6 +31,7 @@ const DATEIEN_HOECHSTENS = 300;
 const PUSH = "push";
 const HTTP_ANGELEGT = 201;
 const HTTP_ANGENOMMEN = 202;
+const DEPLOYS_ANZEIGEN = 3;
 const STAGING_DIENSTE = Object.freeze(["hermes-staging", "hermes-web-staging"]);
 
 export function skriptStarten(pfad, argumente, ausgabe) {
@@ -88,6 +89,7 @@ async function stagingAbwarten({ einstellungen, commit, ausgabe, uhr, takte }) {
   const ergebnis = await abwarten({ uhr, ...takte }, beobachter);
   if (ergebnis.schutzgrenze) {
     ausgabe.melde("schutzgrenze", { schritt: "staging", minuten: ergebnis.minuten });
+    if (einstellungen.renderSchluessel !== undefined) await stagingDeploysMelden({ einstellungen, ausgabe });
     return false;
   }
   if (ergebnis.wert === UEBERHOLT) return false;
@@ -390,4 +392,22 @@ async function autodeployAngleichen({ name, render }, zustand, ausgabe) {
 export async function stagingAutodeploy({ einstellungen, zustand, ausgabe }) {
   for (const dienst of await stagingDienste(einstellungen)) await autodeployAngleichen(dienst, zustand, ausgabe);
   return true;
+}
+
+function deployMelden(ausgabe, dienst, deploy) {
+  const status = statusWort(deploy.status);
+  const zeit = ZEITPUNKT.test(deploy.createdAt ?? "") ? deploy.createdAt : "unbekannt";
+  const commit = deploy.commit?.id;
+  if (COMMIT_MUSTER.test(commit ?? "")) ausgabe.melde("staging_deploy", { dienst, status, commit, zeit });
+  else ausgabe.melde("staging_deploy_ohne_commit", { dienst, status, zeit });
+}
+
+async function stagingDeploysMelden({ einstellungen, ausgabe }) {
+  for (const { name, render } of await stagingDienste(einstellungen)) {
+    const { status, daten } = await render.liste();
+    if (status !== HTTP_OK) throw new Abbruch("deploy_liste", status);
+    const deploys = (Array.isArray(daten) ? daten : []).map((eintrag) => eintrag?.deploy).filter(Boolean);
+    if (deploys.length === 0) ausgabe.melde("staging_deploy_keiner", { dienst: name });
+    for (const deploy of deploys.slice(0, DEPLOYS_ANZEIGEN)) deployMelden(ausgabe, name, deploy);
+  }
 }
