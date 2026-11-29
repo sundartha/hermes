@@ -259,6 +259,12 @@ nennt je Zeile oben die Tests, die sie belegen.
   versionieren und pfadgenaue Cache-Header mitziehen (Muster: Hero-Video
   in render.yaml).
 
+## Staging gegen Live vergleichen
+
+`npm run staging-live-vergleich < <Eingabedatei>` (`scripts/staging-live-vergleich.mjs`) fragt beide Seiten nur lesend ab und nennt je Abweichung eine Zeile mit dem Wert links und rechts. Die Eingabe ist JSON auf der Standardeingabe; welche Angaben je Seite noetig sind und welche freiwillig, steht in `einstellung`, `agentAngaben` und `vergleicheUmgebungen` im Skript. Fuer die Agent-Felder braucht der Befehl zusaetzlich den ElevenLabs-Schluessel (Quelle: `schluesselFehlt` in `scripts/lib/elevenlabs-agent-lesen.mjs`). Die Bedeutung der Exit-Codes steht in den `EXIT_`-Konstanten des Skripts. Die Eingabedatei enthaelt Zugangsdaten: ausserhalb des Repos ablegen und nach dem Lauf loeschen.
+
+Die Begruessung ist kein Wert je Umgebung: ihr gesprochener Text kommt auf beiden Seiten aus `src/i18n/eroeffnung.ts` und `src/i18n/locales.ts`. Die Begruessungsversion, die der Befehl ausgibt, ist die Konfigurationsversion des ElevenLabs-Agenten der jeweiligen Seite (`begruessungsversion` in `agentBild` im Skript).
+
 ## Roter Staging-Nachtlauf im Slack-Kanal
 
 Ist der Nachtlauf (`.github/workflows/staging.yml`) rot, schreibt der Schritt „Roten Nachtlauf melden“ zusätzlich zum Issue eine Nachricht an den Slack-Eingang aus dem Secret `SLACK_ALERT_URL` (Kanal #hermes-betrieb) und, freiwillig als zweiten Weg, einen Vorfall an den Better-Stack-Eingang aus `BETTER_STACK_ALERT_URL`. Den Slack-Webhook legen Antonio oder Jonas in den GitHub-Secrets an, nicht der Agent. Der Schritt „Roten Staging-Deploy melden“ und die Frühwarn-Probe (`scripts/anruf-probe/probe.mjs`, verlangt mindestens eines der beiden Secrets) melden auf denselben Wegen. Fehlt ein Secret, überspringt der Schritt diesen Weg und sagt das im Lauf. Wurde das Issue „Staging-Nachtlauf rot“ vor weniger als 60 Minuten zuletzt geändert, geht auf keinem Weg eine zweite Meldung raus (Quelle: `vorfallMelden` in `tools/deploy-weg/hoertest.mjs`). Nimmt ein Weg nicht an, bleibt der Lauf wie er ist. Erster Schritt: den verlinkten Lauf öffnen.
