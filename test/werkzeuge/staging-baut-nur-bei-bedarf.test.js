@@ -181,3 +181,20 @@ test("Liegt der gebaute Lauf jenseits der Obergrenze, baut er, statt zu ueberspr
   assert.equal(ausgabe, "bauen=ja");
   assert.ok(zeilen.includes("Staging wird gebaut: unklar"));
 });
+
+test("Markdown auf oberster Ebene und tief darunter zaehlt nicht", async () => {
+  const ausgenommen = [
+    ...merges(5, ["a.md"]).map((eintrag, nummer) => ({ ...eintrag, sha: sha(400 + nummer) })),
+    ...merges(5, ["docs/a/b.md", "x/y/z.md"]).map((eintrag, nummer) => ({ ...eintrag, sha: sha(500 + nummer) })),
+  ];
+  const { ausgabe, zeilen } = await entscheiden({ commits: [...merges(2), ...ausgenommen] });
+  assert.equal(ausgabe, "bauen=nein");
+  assert.ok(zeilen.includes("Staging übersprungen: 2 von 30 Merges"));
+});
+
+test("Ein langer Pfad mit vielen Sternen im Muster wird ohne Verzoegerung ausgewertet und zaehlt", async () => {
+  const lang = "a/".repeat(2000) + "a".repeat(5000) + ".md.js";
+  const { ausgabe, zeilen } = await entscheiden({ commits: [...merges(1, [lang]), ...merges(2, ["a.mdx"]).map((eintrag, nummer) => ({ ...eintrag, sha: sha(600 + nummer) }))] });
+  assert.equal(ausgabe, "bauen=nein");
+  assert.ok(zeilen.includes("Staging übersprungen: 3 von 30 Merges"));
+});
