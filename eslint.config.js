@@ -678,7 +678,6 @@ const UHR_TESTS_BESTAND = [
   "test/gemeinsam/ausgelieferte-ablehnungen.js",
   "test/gemeinsam/bootstrap-heal-boot.test.js",
   "test/gemeinsam/budget-failure-reason.test.js",
-  "test/gemeinsam/budget-reserve-zwei-prozesse.test.js",
   "test/gemeinsam/cap-failure-reason.test.js",
   "test/gemeinsam/chatgpt-egress.test.js",
   "test/gemeinsam/eingabe-schema-webhooks.test.js",
