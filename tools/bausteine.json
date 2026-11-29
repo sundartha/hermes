@@ -106,7 +106,6 @@
       "eingaenge": [
         "src/ui/adapters/mcp-native.ts",
         "src/ui/chatgpt-egress.js",
-    "src/ui/contract.js",
         "src/ui/contract.js",
         "src/ui/registry.ts",
         "src/ui/widget-catalog.js",
@@ -519,6 +518,7 @@
     "src/telephony/voice-render.js",
     "src/tts/directive-synth.js",
     "src/ui/chatgpt-egress.js",
+    "src/ui/contract.js",
     "src/ui/widget-bind.js",
     "src/ui/widget-catalog.js",
     "src/ui/widget-i18n.js",
