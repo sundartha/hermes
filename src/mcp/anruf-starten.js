@@ -1,5 +1,5 @@
 import { text, jsonText, errText } from "./ausgabe.ts";
-import { toolErrorText } from "./fehler.js";
+import { toolErrorText } from "./fehler.ts";
 import { requireFields } from "./gateway.js";
 import {
   CALL_OUTPUT,

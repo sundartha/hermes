@@ -4,7 +4,7 @@ import { requireFields } from "./gateway.js";
 import { INBOX_OUTPUT, INCLUDE_SEEN_FIELD } from "./schemata.js";
 import { CHECK_INBOX_DESCRIPTION, LIST_ACTION_ITEMS_DESCRIPTION } from "./beschreibungen.js";
 import { TOOL_ANNOTATIONS } from "./metadaten.js";
-import { maskResultCardFields } from "./anruf-ergebnis.js";
+import { maskResultCardFields } from "./anruf-ergebnis.ts";
 
 function inboxEntryForModel(entry, formatDate) {
   const { started_at: startedAt, ...rest } = entry;

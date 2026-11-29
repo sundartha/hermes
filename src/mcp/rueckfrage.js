@@ -10,7 +10,7 @@ import {
 } from "./schemata.js";
 import { AWAIT_CALL_EVENT_DESCRIPTION, answerConsultDescription } from "./beschreibungen.js";
 import { TOOL_ANNOTATIONS } from "./metadaten.js";
-import { callOutcomeView, pickTranscript, maskedResultCard, maskedNextSteps } from "./anruf-ergebnis.js";
+import { callOutcomeView, pickTranscript, maskedResultCard, maskedNextSteps } from "./anruf-ergebnis.ts";
 
 function endeFelder(done) {
   return {

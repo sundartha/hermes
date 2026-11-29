@@ -3,7 +3,7 @@ import { CONSULT_ANSWER_MODE } from "./begriffe/rueckfrage.ts";
 import "./call-result.ts";
 import "./restricted-data.ts";
 import "./telephony/failure-reason.ts";
-import { toolErrorText } from "./mcp/fehler.js";
+import { toolErrorText } from "./mcp/fehler.ts";
 import { PLACE_CALL_HOP_TIMEOUT_MS, MCP_HOP_TIMEOUT_MS } from "./mcp/gateway.js";
 import { createToolContext } from "./mcp/kontext.js";
 import { registerPlaceCall, registerCancelCall } from "./mcp/anruf-starten.js";
@@ -17,7 +17,7 @@ import { registerAwaitCallEvent, registerAnswerConsult } from "./mcp/rueckfrage.
 import { registerCheckInbox, registerListActionItems } from "./mcp/posteingang.js";
 
 export { toolErrorText, PLACE_CALL_HOP_TIMEOUT_MS, MCP_HOP_TIMEOUT_MS };
-export { pickTranscript } from "./mcp/anruf-ergebnis.js";
+export { pickTranscript } from "./mcp/anruf-ergebnis.ts";
 
 export function registerTools(server, optionen = {}) {
   const begriffe = {

@@ -18,7 +18,7 @@ import {
 } from "./beschreibungen.js";
 import { TOOL_ANNOTATIONS } from "./metadaten.js";
 import { MS_PER_SECOND } from "../utils/timer.ts";
-import { mapStatus, callOutcomeView, pickTranscript, maskedNextSteps, maskedTranscript, stimmenMeta } from "./anruf-ergebnis.js";
+import { mapStatus, callOutcomeView, pickTranscript, maskedNextSteps, maskedTranscript, stimmenMeta } from "./anruf-ergebnis.ts";
 
 const LAST_TRANSCRIPT_LINES = 6;
 

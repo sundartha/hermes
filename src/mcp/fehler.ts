@@ -1,7 +1,17 @@
 import { MCP_ERROR_CODE, MCP_TEXTS } from "../i18n/mcp-texts.ts";
 
+type FehlerText = string | ((feldName: string) => string);
+
+interface TextTabellen {
+  errors: Readonly<Record<string, FehlerText>>;
+  denials: Readonly<Record<string, string>>;
+}
+
 export class ToolError extends Error {
-  constructor(code, field) {
+  code: string;
+  field: string | undefined;
+
+  constructor(code: string, field?: string) {
     super(code);
     this.code = code;
     this.field = field;
@@ -16,24 +26,24 @@ const CLIENT_ERROR_STATUS_MAX = 499;
 
 const DENIAL_WARN_MAX_LEN = 40;
 
-function feld(err, name) {
+function feld(err: unknown, name: string): unknown {
   return Reflect.get(Object(err), name);
 }
 
-function sanitizedDenialReason(reason) {
+function sanitizedDenialReason(reason: string): string {
   return reason
     .toLowerCase()
     .replace(/[^a-z_]/g, "")
     .slice(0, DENIAL_WARN_MAX_LEN);
 }
 
-function knownToolErrorCodeText(err, texts) {
+function knownToolErrorCodeText(err: unknown, texts: TextTabellen): FehlerText | undefined {
   const code = feld(err, "code");
   const entry = typeof code === "string" ? texts.errors[code] : undefined;
   return typeof entry === "function" ? entry(String(feld(err, "field"))) : entry;
 }
 
-function denialReasonText(err, texts) {
+function denialReasonText(err: unknown, texts: TextTabellen): FehlerText | undefined {
   const reason = feld(err, "reason");
   if (typeof reason !== "string") return undefined;
   const denialText = texts.denials[reason];
@@ -42,7 +52,7 @@ function denialReasonText(err, texts) {
   return texts.errors[MCP_ERROR_CODE.DENIAL_UNKNOWN];
 }
 
-function httpStatusClassText(httpStatus, texts) {
+function httpStatusClassText(httpStatus: unknown, texts: TextTabellen): FehlerText | undefined {
   if (httpStatus === NOT_FOUND_STATUS) return texts.errors[MCP_ERROR_CODE.NOT_FOUND];
   if (httpStatus === NOT_PERMITTED_STATUS) return texts.errors[MCP_ERROR_CODE.NOT_PERMITTED];
   if (httpStatus === TOO_MANY_REQUESTS_STATUS) return texts.errors[MCP_ERROR_CODE.TOO_MANY_REQUESTS];
@@ -53,7 +63,7 @@ function httpStatusClassText(httpStatus, texts) {
   return isClientError ? texts.errors[MCP_ERROR_CODE.REQUEST_REJECTED] : undefined;
 }
 
-function resolvedToolErrorText(err, texts) {
+function resolvedToolErrorText(err: unknown, texts: TextTabellen): FehlerText | undefined {
   const known = knownToolErrorCodeText(err, texts);
   if (known) return known;
   const denial = denialReasonText(err, texts);
@@ -68,11 +78,11 @@ function resolvedToolErrorText(err, texts) {
 
 const LAST_RESORT_ERROR_TEXT = MCP_TEXTS.en.errors[MCP_ERROR_CODE.UPSTREAM_UNREACHABLE];
 
-function withTextTables(texts) {
+function withTextTables(texts: Partial<TextTabellen> | null | undefined): TextTabellen {
   return { errors: texts?.errors ?? {}, denials: texts?.denials ?? {} };
 }
 
-export function toolErrorText(err, texts) {
+export function toolErrorText(err: unknown, texts?: Partial<TextTabellen> | null): string {
   const text = resolvedToolErrorText(err, withTextTables(texts));
   return typeof text === "string" && text.trim() !== "" ? text : LAST_RESORT_ERROR_TEXT;
 }
