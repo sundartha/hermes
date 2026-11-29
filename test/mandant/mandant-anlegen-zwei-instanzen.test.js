@@ -1,9 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { makePgStore } from "../../src/store/pg.js";
-import * as ops from "../../src/store/state-ops.js";
-import { BOOTSTRAP_TENANT_ID, makePgTestStore } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, makePgStore, makePgTestStore } from "../pg-helpers.js";
 
 const MANDANT_SCHREIBEN = /^\s*INSERT INTO tenant\b/;
 const UMGEBUNG_FEHLER = "[pg] Flush fehlgeschlagen:";
@@ -120,8 +118,7 @@ test("Mandant anlegen: ein neuer Mandant landet mit jedem Feld in der Datenbank"
   const { db, runner } = await makePgTestStore();
   const { store } = await instanzMit(runner);
   const id = neueKennung("voll");
-  ops.registerTenant(store.load(), id, {});
-  Object.assign(ops.findTenant(store.load(), id), VOLLER_MANDANT);
+  store.load().tenants.push({ id, ...VOLLER_MANDANT });
 
   await store.save();
 
@@ -141,7 +138,7 @@ test("Mandant anlegen: ein Mandant ohne weitere Felder bekommt Status active und
   const { db, runner } = await makePgTestStore();
   const { store } = await instanzMit(runner);
   const id = neueKennung("leer");
-  ops.registerTenant(store.load(), id, {});
+  store.load().tenants.push({ id, status: "active" });
 
   await store.save();
 
@@ -156,7 +153,7 @@ test("Mandant anlegen: ein neuer Mandant wird genau einmal geschrieben, auch bei
   const { runner } = await makePgTestStore();
   const { store, mitschnitt } = await instanzMit(runner);
   const id = neueKennung("einmal");
-  ops.registerTenant(store.load(), id, {});
+  store.load().tenants.push({ id, status: "active" });
 
   await store.save();
   await store.save();
@@ -180,7 +177,7 @@ test("Mandant anlegen: ein Mandant, den eine andere Instanz angelegt hat, wird n
   const a = await instanzMit(runner);
   const b = await instanzMit(runner);
   const id = neueKennung("nachgeladen");
-  ops.registerTenant(a.store.load(), id, {});
+  a.store.load().tenants.push({ id, status: "active" });
   await a.store.save();
 
   assert.equal(await b.store.ensureTenant(id), true);
@@ -206,7 +203,7 @@ test("Mandant anlegen: scheitert das Anlegen, bleibt der Mandant ungeschrieben u
   const fehlerausgabe = t.mock.method(console, "error", () => {});
   const { store, mitschnitt } = await instanzMit(runner, { scheitereBeimAnlegen: 1 });
   const id = neueKennung("fehler");
-  ops.registerTenant(store.load(), id, {});
+  store.load().tenants.push({ id, status: "active" });
 
   await store.save();
   assert.equal(await mandantZeile(db, id), undefined);
@@ -224,7 +221,7 @@ test("Mandant anlegen: nach erneutem init gilt nur, was die Datenbank dann kennt
   const { store } = await instanzMit(runner);
   await db.query("DELETE FROM tenant WHERE id = $1", [id]);
   await store.init();
-  ops.registerTenant(store.load(), id, {});
+  store.load().tenants.push({ id, status: "active" });
 
   await store.save();
 
