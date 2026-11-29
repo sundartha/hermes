@@ -25,6 +25,8 @@ const UEBERHOLT = "ueberholt";
 const STAGING_JOB = "Staging abwarten und prüfen";
 const STAGING_LAEUFE = "/actions/workflows/staging.yml/runs";
 const LAUF_SEITE = "20";
+const LAEUFE_JE_SEITE = 100;
+const LAEUFE_SEITEN_HOECHSTENS = 5;
 const GEBAUT = ["success", "failure"];
 const VERGLEICH_HOECHSTENS = 250;
 const DATEIEN_HOECHSTENS = 300;
@@ -268,14 +270,22 @@ async function jobGelaufen(github, laufId) {
   return status === HTTP_OK && jobs.some((job) => job?.name === STAGING_JOB && GEBAUT.includes(job.conclusion));
 }
 
-async function letzterGebauterCommit(github) {
-  const filter = new URLSearchParams({ branch: "master", status: "completed", per_page: LAUF_SEITE });
-  const { status, daten } = await github.lesen(STAGING_LAEUFE + "?" + filter.toString());
-  if (status !== HTTP_OK || !Array.isArray(daten?.workflow_runs)) return null;
-  for (const lauf of daten.workflow_runs) {
+async function gebauterInSeite(github, laeufe) {
+  for (const lauf of laeufe) {
     if (Number.isInteger(lauf?.id) && COMMIT_MUSTER.test(lauf.head_sha ?? "") && (await jobGelaufen(github, lauf.id))) {
       return lauf.head_sha;
     }
+  }
+  return null;
+}
+
+async function letzterGebauterCommit(github) {
+  for (let seite = 1; seite <= LAEUFE_SEITEN_HOECHSTENS; seite++) {
+    const filter = new URLSearchParams({ branch: "master", status: "completed", per_page: String(LAEUFE_JE_SEITE), page: String(seite) });
+    const { status, daten } = await github.lesen(STAGING_LAEUFE + "?" + filter.toString());
+    if (status !== HTTP_OK || !Array.isArray(daten?.workflow_runs)) return null;
+    const gefunden = await gebauterInSeite(github, daten.workflow_runs);
+    if (gefunden !== null || daten.workflow_runs.length < LAEUFE_JE_SEITE) return gefunden;
   }
   return null;
 }
