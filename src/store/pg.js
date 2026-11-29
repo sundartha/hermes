@@ -555,7 +555,10 @@ function anrufBelegMethoden({ requireState, save, runner, kostenbelege, leseAnru
     },
     async callCostEvidenceNachladen(callId) {
       const state = requireState();
-      const call = ops.getCall(state, callId) ?? (await leseAnrufUngebunden(callId));
+      const call = ops.getCall(state, callId) ?? (await leseAnrufUngebunden(callId).catch((err) => {
+        console.error("[pg] kostenbelege fehlgeschlagen:", err.message);
+        return null;
+      }));
       const gelesen = call && (await kostenbelege.nachladen(call.tenantId, callId));
       if (gelesen) belegeUebernehmen(state.callCostEvidence, gelesen);
     },

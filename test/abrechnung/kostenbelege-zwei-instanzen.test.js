@@ -271,3 +271,13 @@ test("Ein erwarteter Beleg wird zu endgueltig unbeschaffbar hochgestuft und die 
   await a.drainFlushes();
   assert.deepEqual((await zeilen()).map((zeile) => [zeile.traeger, zeile.reife]), [[SIP, REIFE.STRUKTURELL_UNBESCHAFFBAR]]);
 });
+
+test("Faellt die Datenbank beim Nachladen aus, liefert die Instanz fuer einen Anruf, den sie nie geladen hat, eine leere Liste und meldet den Fehler einmal", async () => {
+  const { b, runner, callId } = await zweiInstanzen({ bKenntAnruf: false });
+  await mitAusfallDerDatenbank(runner, async (meldungen) => {
+    const gelesen = await speicherBereiche(b).kostenbelege.callCostEvidence(callId);
+    assert.deepEqual(gelesen, []);
+    const belegMeldungen = meldungen.mock.calls.filter((aufruf) => aufruf.arguments[0] === "[pg] kostenbelege fehlgeschlagen:");
+    assert.deepEqual(belegMeldungen.map((aufruf) => aufruf.arguments), [["[pg] kostenbelege fehlgeschlagen:", "db weg"]]);
+  });
+});
