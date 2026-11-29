@@ -86,9 +86,9 @@ describe("eine Sprache je Anruf: Offenlegung und Gespraech folgen der Anrufsprac
       assert.match(gesagt(inhalt), KI_HINWEIS.de, JSON.stringify(gesagt(inhalt)));
     });
 
-  it("ohne Anrufsprache bleibt die Landessprache der Nummer fuer die Offenlegung", async () => {
+  it("ohne Anrufsprache folgt der Pflichtsatz nicht der Landessprache der Nummer", async () => {
     const inhalt = await startInhalt({ to: FR_ZIEL });
-    assert.ok(gesagt(inhalt).startsWith(disclosurePrefixFor("fr")));
+    assert.match(gesagt(inhalt), KI_HINWEIS.de, JSON.stringify(gesagt(inhalt)));
     assert.equal(inhalt.conversation_config_override.agent.language, "de");
   });
 
