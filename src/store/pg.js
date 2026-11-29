@@ -38,6 +38,7 @@ import { macheMandantSql, sperreSchreiben } from "./mandant-sql.js";
 import { macheKalenderSql } from "./kalender-sql.js";
 import { macheKostenvergleichSql } from "./kostenvergleich-sql.js";
 import { macheTenantBudgetSql } from "./tenant-budget-sql.ts";
+import { belegeUebernehmen, kostenbelegeLesen, macheKostenbelegeSql } from "./kostenbelege-sql.ts";
 import { macheTtsZaehlerSql } from "./tts-zaehler-sql.js";
 import { empfaengerAbmelden, empfaengerAnhaengen, empfaengerBestaetigen, empfaengerEntfernen } from "./newsletter-liste-sql.ts";
 import { machePlattformNutzungSql } from "./plattform-nutzung-sql.ts";
@@ -209,7 +210,7 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
 
   const suche = macheAnrufSuche({ runner, requireState, gebunden, eigene });
 
-  const kontext = { requireState, save, runner, gebunden, eigene, kostenvergleich: macheKostenvergleichSql({ einreihen }), ttsZaehler: macheTtsZaehlerSql({ einreihen, runner }), plattformNutzung: machePlattformNutzungSql({ einreihen, runner }), kalender: macheKalenderSql({ einreihen }), tenantBudget: macheTenantBudgetSql({ einreihen }), ...suche, einstellungen, profil, mandant, einreihen, anrufe: macheAnrufeSql({ runner, einreihen, lese: suche.leseAnrufUngebunden, anhaengen: suche.leseAnrufMitClient }), anrufExport: macheAnrufExport({ runner, zeilenZuAnrufen }), aktiveAnrufe: macheAktiveAnrufeSql({ runner, zeilenZuAnrufen, eigene }), anrufNummern: macheAnrufNummernSql({ runner }), anrufSuche: macheAnrufSucheSql({ runner, zeilenZuAnrufen }), posteingangAnrufe: macheAnrufePosteingangSql({ runner, zeilenZuAnrufen }), posteingang: macheAktionspunkteSql({ runner, einreihen, save, leseCallUngebunden: suche.leseAnrufUngebunden }) };
+  const kontext = { requireState, save, runner, gebunden, eigene, kostenvergleich: macheKostenvergleichSql({ einreihen }), ttsZaehler: macheTtsZaehlerSql({ einreihen, runner }), plattformNutzung: machePlattformNutzungSql({ einreihen, runner }), kalender: macheKalenderSql({ einreihen }), tenantBudget: macheTenantBudgetSql({ einreihen }), kostenbelege: macheKostenbelegeSql({ einreihen }), ...suche, einstellungen, profil, mandant, einreihen, anrufe: macheAnrufeSql({ runner, einreihen, lese: suche.leseAnrufUngebunden, anhaengen: suche.leseAnrufMitClient }), anrufExport: macheAnrufExport({ runner, zeilenZuAnrufen }), aktiveAnrufe: macheAktiveAnrufeSql({ runner, zeilenZuAnrufen, eigene }), anrufNummern: macheAnrufNummernSql({ runner }), anrufSuche: macheAnrufSucheSql({ runner, zeilenZuAnrufen }), posteingangAnrufe: macheAnrufePosteingangSql({ runner, zeilenZuAnrufen }), posteingang: macheAktionspunkteSql({ runner, einreihen, save, leseCallUngebunden: suche.leseAnrufUngebunden }) };
 
   return {
     init,
@@ -518,7 +519,7 @@ function anrufStatusMethoden({ requireState, save, gebunden, eigene, attachActiv
   };
 }
 
-function anrufBelegMethoden({ requireState, save, runner }) {
+function anrufBelegMethoden({ requireState, save, runner, kostenbelege, leseAnrufUngebunden }) {
   return {
     ...kostenAbschlussMutatoren({ requireState, save }),
     recordFailureReason(callId, reason) {
@@ -549,8 +550,14 @@ function anrufBelegMethoden({ requireState, save, runner }) {
     ...inboundTrunkBelegMutatoren({ requireState, save }),
     recordCallCostEvidence(eingabe) {
       const { evidence, changed } = ops.recordCallCostEvidence(requireState(), eingabe);
-      if (changed) save();
+      if (changed) void kostenbelege.schreiben({ ...evidence });
       return evidence;
+    },
+    async callCostEvidenceNachladen(callId) {
+      const state = requireState();
+      const call = ops.getCall(state, callId) ?? (await leseAnrufUngebunden(callId));
+      const gelesen = call && (await kostenbelege.nachladen(call.tenantId, callId));
+      if (gelesen) belegeUebernehmen(state.callCostEvidence, gelesen);
     },
     callCostEvidence(callId) {
       return ops.callCostEvidence(requireState(), callId);
@@ -1210,37 +1217,6 @@ async function hydrateTenants(client) {
   return rows.map(rowToTenant);
 }
 
-async function hydrateCallCostEvidence(client, tenantId) {
-  const rows = (
-    await client.query(
-      `SELECT id, tenant_id, call_id, traeger, reife, betrag_mikro_cents, waehrung, quelle,
-              beleg_ref, versuche, gemessen_at, abstand_zum_gespraechsende_s, detail,
-              nachreifbar
-         FROM call_cost_evidence WHERE tenant_id = $1 ORDER BY id ASC`,
-      [tenantId],
-    )
-  ).rows;
-  return rows.map((row) => ({
-    id: row.id,
-    tenantId: row.tenant_id,
-    callId: row.call_id,
-    traeger: row.traeger,
-    reife: row.reife,
-    betragMikroCents:
-      row.betrag_mikro_cents === null || row.betrag_mikro_cents === undefined
-        ? null
-        : Number(row.betrag_mikro_cents),
-    waehrung: row.waehrung ?? null,
-    quelle: row.quelle ?? null,
-    belegRef: row.beleg_ref ?? null,
-    versuche: Number(row.versuche),
-    gemessenAt: row.gemessen_at ?? null,
-    abstandZumGespraechsendeS: row.abstand_zum_gespraechsende_s ?? null,
-    detail: row.detail ?? null,
-    nachreifbar: row.nachreifbar,
-  }));
-}
-
 async function loadTenantRows(client, tenantId) {
   const settingsRows = (
     await client.query(`SELECT * FROM settings WHERE tenant_id = $1`, [tenantId])
@@ -1321,7 +1297,7 @@ async function hydrateTenantInto(client, state, tenantId) {
   state.provisioningJobs.push(...rows.jobRows.map(rowToProvisioningJob));
   state.tenantBudgets.push(...rows.budgetRows.map(rowToTenantBudget));
   state.usageEvents.push(...rows.ueRows.map(rowToUsageEvent));
-  state.callCostEvidence.push(...(await hydrateCallCostEvidence(client, tenantId)));
+  state.callCostEvidence.push(...(await kostenbelegeLesen(client, tenantId)));
 }
 
 function zeilenZuAnrufen(callRows, segRows, itemRows) {
@@ -1688,7 +1664,6 @@ async function flushTenantScope(client, state, { tenantId, geschrieben, abdrueck
   await flushNumbers(client, tenantId, state.numbers);
   await flushProvisioningJobs(client, tenantId, state.provisioningJobs);
   await flushUsageEvents(client, tenantId, state.usageEvents);
-  await flushCallCostEvidence(client, tenantId, state.callCostEvidence);
 }
 
 async function flushTenants(client, tenants) {
@@ -2104,46 +2079,6 @@ async function flushUsageEvents(client, tenantId, events) {
           e.costMicroCents ?? null,
           e.occurredAt,
           e.stripeMeterSent,
-        ],
-      ),
-  });
-}
-
-async function flushCallCostEvidence(client, tenantId, zeilen) {
-  await flushOwnScoped({
-    client,
-    tenantId,
-    table: "call_cost_evidence",
-    rows: zeilen,
-    insertRow: (zeile) =>
-      client.query(
-        `INSERT INTO call_cost_evidence
-           (id, tenant_id, call_id, traeger, reife, betrag_mikro_cents, waehrung, quelle,
-            beleg_ref, versuche, gemessen_at, abstand_zum_gespraechsende_s, detail,
-            nachreifbar)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
-         ON CONFLICT (id) DO UPDATE SET
-           reife=EXCLUDED.reife, betrag_mikro_cents=EXCLUDED.betrag_mikro_cents,
-           waehrung=EXCLUDED.waehrung, quelle=EXCLUDED.quelle,
-           beleg_ref=EXCLUDED.beleg_ref, versuche=EXCLUDED.versuche,
-           gemessen_at=EXCLUDED.gemessen_at,
-           abstand_zum_gespraechsende_s=EXCLUDED.abstand_zum_gespraechsende_s,
-           detail=EXCLUDED.detail, nachreifbar=EXCLUDED.nachreifbar`,
-        [
-          zeile.id,
-          tenantId,
-          zeile.callId,
-          zeile.traeger,
-          zeile.reife,
-          zeile.betragMikroCents ?? null,
-          zeile.waehrung ?? null,
-          zeile.quelle ?? null,
-          zeile.belegRef ?? null,
-          zeile.versuche,
-          zeile.gemessenAt ?? null,
-          zeile.abstandZumGespraechsendeS ?? null,
-          zeile.detail ? JSON.stringify(zeile.detail) : null,
-          zeile.nachreifbar,
         ],
       ),
   });
