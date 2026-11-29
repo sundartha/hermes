@@ -126,3 +126,24 @@ test("6138: ein eigener, beendeter Anruf behält nach Flush und Lesen seine Rese
   assert.equal(a.getCall(call.id).reserveReleased, false);
   assert.notEqual(id, call.id);
 });
+
+test("6138: scheitert das Lesen der Zeile, liefert leseCall die eigene unveränderte Kopie, ohne Kopie bleibt der Fehler", async () => {
+  const db = await pgliteAlsRolleOhneSuperuser();
+  await instanz(db);
+  await db.query(`SELECT set_config('app.current_tenant', $1, false)`, [KUNDE]);
+  await db.query(`INSERT INTO tenant (id, status, idp_subject) VALUES ($1, 'active', $1)`, [KUNDE]);
+  const a = await instanz(db);
+  let ausfall = false;
+  const query = async (text, params) => {
+    if (ausfall) throw new Error("lesen_scheitert");
+    return db.query(text, params);
+  };
+  const b = makePgStore({ withClient: (fn) => fn({ query, exec: (sql) => db.exec(sql) }) });
+  await b.init();
+  const call = a.createCall({ direction: "outbound", from: "+4930555000322", to: ZIEL, goal: "Test", tenantId: KUNDE });
+  await a.persistCall(call.id);
+  const kopie = await b.leseCall(call.id);
+  ausfall = true;
+  assert.equal(await b.leseCall(call.id), kopie);
+  await assert.rejects(b.leseCall("unbekannt_6138"), /lesen_scheitert/);
+});

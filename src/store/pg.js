@@ -372,7 +372,8 @@ function macheAnrufSuche({ runner, requireState, gebunden, eigene }) {
       return gelesen ? uebernehmen(state, gelesen) : null;
     } catch (err) {
       console.error("[pg] leseCall fehlgeschlagen:", err.message);
-      throw err;
+      if (!bekannt) throw err;
+      return bekannt;
     }
   }
 
@@ -393,12 +394,7 @@ function macheAnrufSuche({ runner, requireState, gebunden, eigene }) {
 
 async function anzeigeLesen({ bekannt, lese }) {
   const stand = (_state, gelesen) => (bekannt && anrufGeaendert(bekannt) ? anzeigeMitAenderungen(bekannt, gelesen) : gelesen);
-  try {
-    return (await lese(stand, (call) => Boolean(call.elNachlaufStartedAt))) ?? bekannt ?? null;
-  } catch (err) {
-    if (!bekannt) throw err;
-    return bekannt;
-  }
+  return (await lese(stand, (call) => Boolean(call.elNachlaufStartedAt))) ?? bekannt ?? null;
 }
 
 function anzeigeMitAenderungen(bekannt, gelesen) {
