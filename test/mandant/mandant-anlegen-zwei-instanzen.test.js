@@ -243,3 +243,36 @@ test("Mandant anlegen: ein Feld mit dem Wert null wird als NULL gespeichert, nic
   );
   assert.deepEqual(zeile.rows[0], { name_leer: true, liste_leer: true });
 });
+
+function parameterDesAnlegens(runner) {
+  const parameter = [];
+  const client = {
+    query: async (text, params) => {
+      if (MANDANT_SCHREIBEN.test(text) && params[0] !== BOOTSTRAP_TENANT_ID) parameter.push({ text, params });
+      return runner.withClient((echt) => echt.query(text, params));
+    },
+    exec: (sql) => runner.withClient((echt) => echt.exec(sql)),
+  };
+  return { parameter, runner: { withClient: (fn) => fn(client) } };
+}
+
+test("Mandant anlegen: Liste und Objektliste gehen als JSON-Text an die Datenbank, ohne diese Felder bleibt NULL", async () => {
+  const { runner } = await makePgTestStore();
+  const aufzeichnung = parameterDesAnlegens(runner);
+  const store = makePgStore(aufzeichnung.runner);
+  await store.init();
+  const mitFeldern = neueKennung("json");
+  const ohneFelder = neueKennung("ohnejson");
+  store.load().tenants.push({ id: mitFeldern, ...VOLLER_MANDANT }, { id: ohneFelder, status: "active" });
+
+  await store.save();
+
+  const spalten = /\(([^)]*)\)\s*VALUES/.exec(aufzeichnung.parameter[0].text)[1].split(",").map((s) => s.trim());
+  const wert = (kennung, spalte) =>
+    aufzeichnung.parameter.find(({ params }) => params[0] === kennung).params[spalten.indexOf(spalte)];
+  const erwartet = (feld) => JSON.stringify(VOLLER_MANDANT[feld]);
+  assert.equal(wert(mitFeldern, "newsletter_recipients"), erwartet("newsletterRecipients"));
+  assert.equal(wert(mitFeldern, "newsletter_confirm_mail_log"), erwartet("newsletterConfirmMailLog"));
+  assert.equal(wert(ohneFelder, "newsletter_recipients"), null);
+  assert.equal(wert(ohneFelder, "newsletter_confirm_mail_log"), null);
+});
