@@ -356,7 +356,7 @@ services:
   - type: web
     runtime: static
     name: hermes-web
-    autoDeploy: true
+    autoDeploy: false
     rootDir: apps/web
     buildCommand: npm ci && npm run build
     staticPublishPath: dist
