@@ -44,6 +44,7 @@ import { macheTtsZaehlerSql } from "./tts-zaehler-sql.js";
 import { empfaengerAbmelden, empfaengerAnhaengen, empfaengerBestaetigen, empfaengerEntfernen } from "./newsletter-liste-sql.ts";
 import { machePlattformNutzungSql } from "./plattform-nutzung-sql.ts";
 import { macheNummernSql } from "./nummern-sql.js";
+import { nummerAlsGelesen, nummernBestaetigen, nummernSchreiben } from "./nummern-schreiber-sql.ts";
 import {
   einstellungenSchreiben,
   innerhalbFrist,
@@ -443,7 +444,7 @@ function nummerMethoden({ requireState, runner, nummernSql }) {
       if (!nummer || !(await ensureTenantLaden({ requireState, runner }, nummer.tenantId))) return false;
       const state = requireState();
       const vorhanden = ops.findNumber(state, nummer.id);
-      if (vorhanden) Object.assign(vorhanden, nummer);
+      if (vorhanden) nummerAlsGelesen(Object.assign(vorhanden, nummer));
       else state.numbers.push(nummer);
       return true;
     },
@@ -1422,9 +1423,6 @@ function inboundTrunkBelegFelder(zeile) {
   if (belegtAt === null) return {};
   return { elInboundTrunkBelegtAt: belegtAt, elInboundTrunkZugangFp: zeile.el_inbound_trunk_zugang_fp ?? null };
 }
-function inboundTrunkBelegWerte(nummer) {
-  return [nummer.elInboundTrunkBelegtAt ?? null, nummer.elInboundTrunkZugangFp ?? null];
-}
 function mitSpeichernBeiAenderung(save) {
   return (ergebnis) => {
     if (ergebnis.changed) save();
@@ -1658,13 +1656,15 @@ async function flush(client, state, { preFlush, gebunden }) {
     if (preFlush) await preFlush(client);
     const geschrieben = [];
     const abdruecke = [];
+    const nummern = [];
     await flushTenants(client, state.tenants);
     for (const tenant of state.tenants) {
       await client.query(`SELECT set_config('app.current_tenant', $1, true)`, [tenant.id]);
-      await flushTenantScope(client, state, { tenantId: tenant.id, geschrieben, abdruecke, gebunden });
+      await flushTenantScope(client, state, { tenantId: tenant.id, geschrieben, abdruecke, gebunden, nummern });
     }
     await client.query("COMMIT");
     inDatenbankMerken(geschrieben);
+    nummernBestaetigen(nummern);
     for (const [call, abdruck] of abdruecke) geschriebeneAnrufe.set(call, abdruck);
     nutzungBestaetigen(state);
   } catch (err) {
@@ -1674,7 +1674,7 @@ async function flush(client, state, { preFlush, gebunden }) {
   }
 }
 
-async function flushTenantScope(client, state, { tenantId, geschrieben, abdruecke, gebunden }) {
+async function flushTenantScope(client, state, { tenantId, geschrieben, abdruecke, gebunden, nummern }) {
   await flushCalls(client, { state, tenantId, calls: ops.tenantCallScope(state, tenantId).calls, abdruecke, gebunden });
   const { callIds } = ops.tenantCallScope(state, tenantId);
   geschrieben.push(
@@ -1684,7 +1684,7 @@ async function flushTenantScope(client, state, { tenantId, geschrieben, abdrueck
     })),
   );
   await nutzungSchreiben(client, state, tenantId);
-  await flushNumbers(client, tenantId, state.numbers);
+  nummern.push(...(await nummernSchreiben(client, state.numbers, tenantId)));
   await flushProvisioningJobs(client, tenantId, state.provisioningJobs);
 }
 
@@ -1963,7 +1963,7 @@ async function flushTranscript(client, tenantId, call) {
 }
 
 function rowToNumber(r) {
-  return {
+  return nummerAlsGelesen({
     id: r.id, e164: r.e164, tenantId: r.tenant_id, provider: r.provider, status: r.status,
     providerNumberId: r.provider_number_id,
     paymentIntentId: r.payment_intent_id ?? null,
@@ -1972,7 +1972,7 @@ function rowToNumber(r) {
     ...inboundTrunkBelegFelder(r),
     ...(r.monthly_cost_cents === null || r.monthly_cost_cents === undefined
       ? {} : { monthlyCostCents: r.monthly_cost_cents }),
-  };
+  });
 }
 
 function rowToProvisioningJob(zeile) {
@@ -1996,37 +1996,6 @@ function rowToTenantBudget(zeile) {
     budgetCents: Number(zeile.budget_cents),
     hardCapCents: Number(zeile.hard_cap_cents),
   };
-}
-
-async function flushNumbers(client, tenantId, numbers) {
-  for (const n of numbers.filter((zeile) => zeile.tenantId === tenantId)) {
-    await client.query(
-      `INSERT INTO number (id, tenant_id, e164, provider, status, provider_number_id, payment_intent_id, country, monthly_cost_cents, provider_agent_phone_number_id, el_inbound_trunk_belegt_at, el_inbound_trunk_zugang_fp)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
-       ON CONFLICT (id) DO UPDATE SET
-         e164=EXCLUDED.e164, provider=EXCLUDED.provider,
-         status=EXCLUDED.status, provider_number_id=EXCLUDED.provider_number_id,
-         payment_intent_id=EXCLUDED.payment_intent_id,
-         country=EXCLUDED.country,
-         monthly_cost_cents=EXCLUDED.monthly_cost_cents,
-         provider_agent_phone_number_id=EXCLUDED.provider_agent_phone_number_id,
-         el_inbound_trunk_belegt_at=EXCLUDED.el_inbound_trunk_belegt_at,
-         el_inbound_trunk_zugang_fp=EXCLUDED.el_inbound_trunk_zugang_fp`,
-      [
-        n.id,
-        tenantId,
-        n.e164 ?? null,
-        n.provider || DEFAULT_PROVIDER,
-        n.status,
-        n.providerNumberId ?? null,
-        n.paymentIntentId ?? null,
-        n.country ?? null,
-        n.monthlyCostCents ?? null,
-        n.providerAgentPhoneNumberId ?? null,
-        ...inboundTrunkBelegWerte(n),
-      ],
-    );
-  }
 }
 
 async function flushProvisioningJobs(client, tenantId, jobs) {
