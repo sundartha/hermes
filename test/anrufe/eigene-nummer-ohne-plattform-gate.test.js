@@ -22,7 +22,6 @@ const mandant = {
   kycLevel: "card",
   ownerName: "Eve Example",
   country: "DE",
-  defaultLanguage: "de",
 };
 
 function startMit(nummern, env = {}) {

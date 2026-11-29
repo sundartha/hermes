@@ -31,7 +31,6 @@ function seedKunden() {
       kycLevel: "card",
       ownerName: "Eve Example",
       country: "US",
-      defaultLanguage: "en",
     })),
     numbers: indizes.map((index) => ({
       id: `num_queued_${index}`,

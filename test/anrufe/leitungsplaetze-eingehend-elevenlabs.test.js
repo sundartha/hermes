@@ -15,7 +15,7 @@ const zielVon = (nummer) => `+1202555${String(5100 + nummer).padStart(4, "0")}`;
 
 const seed = () =>
   seedState({
-    tenants: [{ id: KUNDE, status: "active", kycLevel: "card", ownerName: "Eve Example", country: "US", defaultLanguage: "en" }],
+    tenants: [{ id: KUNDE, status: "active", kycLevel: "card", ownerName: "Eve Example", country: "US" }],
     numbers: [
       {
         id: "num_el_ein",

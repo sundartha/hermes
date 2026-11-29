@@ -24,7 +24,6 @@ const KI_HINWEIS_DE = /KI-Assistent/;
 
 async function anrufEinerAnderenInstanz(db, ueber, bindung) {
   const [mandant] = store.load().tenants;
-  mandant.defaultLanguage = "en";
   const runner = { withClient: (arbeit) => arbeit({ query: (text, params) => db.query(text, params), exec: (sql) => db.exec(sql) }) };
   const fremd = makePgStore(runner);
   await fremd.init();

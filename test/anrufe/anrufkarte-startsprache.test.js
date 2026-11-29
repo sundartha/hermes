@@ -20,7 +20,7 @@ const VORSPANN_ENV = Object.freeze({
 
 function seed() {
   return seedState({
-    tenants: [{ id: TENANT, idpSubject: SUB, status: "active", ownerName: "Kunde", kycLevel: "card", defaultLanguage: "it" }],
+    tenants: [{ id: TENANT, idpSubject: SUB, status: "active", ownerName: "Kunde", kycLevel: "card" }],
     settings: { [TENANT]: { language: "it" } },
     profiles: { [TENANT]: planProfileFor("business") },
     numbers: [

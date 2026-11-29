@@ -21,15 +21,14 @@ before(async () => {
   ({ makeCallRoutes } = await import("../../src/routes/api-calls.ts"));
 });
 
-async function baueStore(protokoll, sprache) {
+async function baueStore(protokoll) {
   const { store: echt } = await makePgTestStore();
   const nummer = (e164) => ({ e164, tenantId: TENANT, providerAgentPhoneNumberId: "phnum_einr" });
   const frei = { unrestricted: true, allowedCountryCodes: null, maxCallsPerHour: null, allowedNumbers: [], allowConsult: false, allowLookup: false };
   const basis = {
-    tenantLanguage: () => sprache,
     countOutboundCallsSince: () => 0,
     tenantPrivateNumber: () => null,
-    tenantGeo: () => ({ country: "DE", defaultLanguage: sprache }),
+    tenantGeo: () => ({ country: "DE" }),
     load: () => ({ numbers: [vorspannSeedNummer({ tenantId: TENANT, nummer: FROM, registrierung: "phnum_einr" })] }),
     numberRecordByE164: nummer,
     kycReached: () => true,
@@ -73,7 +72,7 @@ async function postBeiVollerPlattformOhneWarteschlange(sprache) {
   app.use(
     makeCallRoutes({
       ...attrappe,
-      store: await baueStore(protokoll, sprache),
+      store: await baueStore(protokoll),
       leitungsplaetze: {
         pruefenAusgehend: async () => voll,
         belegenAusgehend: async () => ({ entscheidung: voll }),

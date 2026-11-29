@@ -31,10 +31,9 @@ const config = {
   telnyx: { telnyxElevenLabs: { voiceId: "" } },
 };
 
-function zustand({ kontoSprache, nummerSprache }) {
+function zustand({ nummerSprache }) {
   const { call, store } = baueInitZustand();
   const state = store.load();
-  state.tenants[0].defaultLanguage = kontoSprache;
   state.tenants[0].ownerName = OWNER_NAME;
   if (nummerSprache !== undefined) state.numbers[0].language = nummerSprache;
   call.language = undefined;
@@ -61,10 +60,10 @@ async function initAntwort({ store, call }) {
 }
 
 const faelle = [
-  ["Konto de, Nummer ohne Sprache", { kontoSprache: "de", nummerSprache: undefined }, "de"],
-  ["Konto de, Nummer mit leerer Sprache", { kontoSprache: "de", nummerSprache: "" }, "de"],
-  ["Konto de, Nummer mit Sprache null", { kontoSprache: "de", nummerSprache: null }, "de"],
-  ["Konto de, Nummer ausdruecklich fr", { kontoSprache: "de", nummerSprache: "fr" }, "de"],
+  ["Nummer ohne Sprache", { nummerSprache: undefined }, "de"],
+  ["Nummer mit leerer Sprache", { nummerSprache: "" }, "de"],
+  ["Nummer mit Sprache null", { nummerSprache: null }, "de"],
+  ["Nummer ausdruecklich fr", { nummerSprache: "fr" }, "de"],
 ];
 
 for (const [name, eingabe, erwartet] of faelle) {

@@ -34,7 +34,6 @@ function seedKunden(anzahl, { sprache = "en", mitBudget = false } = {}) {
       kycLevel: "card",
       ownerName: "Eve Example",
       country: "US",
-      defaultLanguage: sprache,
     })),
     numbers: indizes.map((index) => ({
       id: `num_lk_${index}`,

@@ -140,7 +140,6 @@ test("T6 tenantBudgetSnapshot loggt NICHT bei einem vergifteten Bucket - budgetE
 
 function opsBackedStore(s, cfg, nowIso) {
   return {
-    tenantLanguage: () => "de",
     budgetExceeded: (tenantId) => budgetExceeded(s, tenantId, cfg, nowIso),
     reserveExceedsBudget: (tenantId, reserveCents) => reserveExceedsBudget(s, tenantId, reserveCents, cfg, nowIso),
     tenantBudgetSnapshot: (tenantId) => tenantBudgetSnapshot(s, tenantId, cfg, nowIso),

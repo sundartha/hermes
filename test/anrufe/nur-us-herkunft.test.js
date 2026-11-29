@@ -28,7 +28,6 @@ const deutscherMandant = (id) => ({
   kycLevel: "card",
   ownerName: "Eve Example",
   country: "DE",
-  defaultLanguage: "de",
 });
 
 const nummer = (felder) => ({
