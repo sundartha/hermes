@@ -22,3 +22,30 @@ test("Mandant anlegen: ein Mandant, den die Datenbank erst nach dem Start dieser
 
   assert.deepEqual(geschrieben, []);
 });
+
+test("Mandant anlegen: nummerNachladen meldet false und legt nichts ab, wenn die Datenbank den Mandanten der Nummer nicht liefert, und true mit der Nummer, wenn doch", async () => {
+  const { db, runner } = await makePgTestStore();
+  let mandantVerborgen = true;
+  const client = {
+    query: async (text, params) => {
+      if (mandantVerborgen && /^\s*SELECT status FROM tenant WHERE id = \$1/.test(text)) return { rows: [] };
+      return runner.withClient((echt) => echt.query(text, params));
+    },
+    exec: (sql) => runner.withClient((echt) => echt.exec(sql)),
+  };
+  const store = makePgStore({ withClient: (fn) => fn(client) });
+  await store.init();
+  const id = "t_anlegen_nachladen_1";
+  const e164 = "+4915198765432";
+  await db.query("INSERT INTO tenant (id, status) VALUES ($1, 'active')", [id]);
+  await db.query("INSERT INTO number (id, tenant_id, e164, provider, status) VALUES ('num_anlegen_1', $1, $2, 'telnyx', 'active')", [id, e164]);
+
+  assert.equal(await store.nummerNachladen(e164), false);
+  assert.equal(store.load().numbers.some((n) => n.id === "num_anlegen_1"), false);
+  assert.equal(store.load().tenants.some((t) => t.id === id), false);
+
+  mandantVerborgen = false;
+  assert.equal(await store.nummerNachladen(e164), true);
+  assert.equal(store.load().numbers.some((n) => n.id === "num_anlegen_1"), true);
+  assert.equal(store.load().tenants.some((t) => t.id === id), true);
+});
