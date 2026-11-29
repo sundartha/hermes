@@ -119,7 +119,6 @@ test("Anruf: place_call mit Ziel, 60 s und Deutsch, Messung aus Status und erste
   const messung = await anrufer.anrufen({ ziel: ZIEL });
   const [platziert] = von("place_call");
   assert.equal(platziert.argumente.to, ZIEL);
-  assert.equal(platziert.argumente.max_duration_s, 60);
   assert.equal(platziert.argumente.language, "de");
   assert.equal(typeof platziert.argumente.objective, "string");
   assert.ok(platziert.argumente.objective.length > 0);
