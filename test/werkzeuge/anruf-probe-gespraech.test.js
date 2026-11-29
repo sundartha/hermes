@@ -63,7 +63,7 @@ function stagingNachstellen({ fenster, ende, unbekannt }) {
     anfrage.on("end", () => {
       const { name, arguments: argumente } = JSON.parse(Buffer.concat(teile).toString()).params;
       const werkzeug = bekannt.get(name);
-      if (!werkzeug) {
+      if (typeof werkzeug !== "function") {
         unbekannt.push(name);
         rueckgabe.writeHead(404);
         rueckgabe.end();
