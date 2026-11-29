@@ -4,11 +4,11 @@ import request from "../gemeinsam/testserver-anfrage.mjs";
 import express from "express";
 import { makePgTestStore } from "../pg-helpers.js";
 import { SESSION_COOKIE_NAME, webAuth, webAuthAllowPending, makeAccounts, makeSessions, signValue } from "../../src/web-auth.js";
-import { makeAuditStore } from "../../src/audit-store.js";
 import { makeSelfServiceRoutes } from "../../src/self-service-routes.js";
-import * as ops from "../../src/store/state-ops.js";
-import { backfillGreetingNotices } from "../../src/store/greeting-notice-migration.js";
-import { INBOUND_NOTICES } from "../../src/i18n/inbound-notice.ts";
+import fs from "node:fs";
+import path from "node:path";
+import { tempDataDir } from "../helpers.js";
+import { ladeNachNeustart } from "../gemeinsam/speicher-neustart.js";
 import { localeFor } from "../../src/i18n/locales.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 
@@ -21,11 +21,8 @@ async function setup() {
   const accounts = makeAccounts(runner);
   const sessions = makeSessions(runner);
   const s = store.load();
-  ops.registerTenant(s, TENANT, { firstName: "Kunde", lastName: "SOA" });
-  const t = s.tenants.find((x) => x.id === TENANT);
-  t.status = "active";
-  t.idpSubject = SUB;
-  t.defaultLanguage = "es";
+  const t = { id: TENANT, status: "active", idpSubject: SUB, defaultLanguage: "es", ownerName: "Kunde SOA", firstName: "Kunde" };
+  s.tenants.push(t);
   await accounts.upsertOnFirstLogin({ sub: SUB, email: "kunde@example.test" });
   await accounts.setStatus(TENANT, "active");
   const { id: sessionId } = await sessions.create({ sub: SUB, tenantId: TENANT, ttlSeconds: 3600 });
@@ -42,7 +39,6 @@ async function setup() {
       billing: {},
       accounts,
       provision: async () => {},
-      auditStore: makeAuditStore(runner),
       mailer: { sendMail: async (p) => sent.push(p) },
     }),
   );
@@ -61,6 +57,7 @@ async function setup() {
 const de = localeFor("de");
 const es = localeFor("es");
 const deNewsletter = de.newsletter;
+const deNotice = de.inboundNotice;
 
 test("Seite ohne Anruf: Self-Service-Zustand eines Mandanten mit altem defaultLanguage=es ist deutsch", async () => {
   const s = await setup();
@@ -98,15 +95,18 @@ test("Seite ohne Anruf: Newsletter-Bestaetigungsmail, Bestaetigungs- und Abmelde
   }
 });
 
-test("Seite ohne Anruf: Eroeffnungs-Migration setzt den deutschen Pflichtsatz, auch bei altem defaultLanguage=es", () => {
-  const state = {
-    settings: { t: { greeting: "Hola, soy Hermes." } },
+test("Seite ohne Anruf: Eroeffnungs-Migration setzt den deutschen Pflichtsatz, auch bei altem defaultLanguage=es", async () => {
+  const dir = tempDataDir();
+  const flat = {
+    tenants: [{ id: "t_es", defaultLanguage: "es" }],
+    settings: { t_es: { greeting: "Hola, soy Hermes." } },
+    calendar: [],
     numbers: [],
-    tenants: [{ id: "t", defaultLanguage: "es" }],
   };
-  assert.deepEqual(backfillGreetingNotices(state), ["t"]);
-  const { greeting } = state.settings.t;
-  assert.ok(greeting.startsWith(INBOUND_NOTICES.de));
+  fs.writeFileSync(path.join(dir, "store.json"), JSON.stringify(flat));
+  const geladen = await ladeNachNeustart(dir);
+  const { greeting } = geladen.settings.t_es;
+  assert.ok(greeting.startsWith(deNotice), greeting);
 });
 
 test("Seite ohne Anruf: Fehlerseiten bei ungueltigem Newsletter-Token sind deutsch", async () => {
