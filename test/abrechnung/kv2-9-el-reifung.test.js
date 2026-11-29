@@ -1,4 +1,4 @@
-import { test } from "node:test";
+import { mock, test } from "node:test";
 import assert from "node:assert/strict";
 
 import {
@@ -17,6 +17,7 @@ import { KOSTENART, KOSTENPROFIL, pflichttypenFuerProfil } from "../../src/billi
 import { SIP_TRUNKING_RECORD_TYPE } from "../../src/billing/sweep-kostenbeleg.ts";
 import { makeStubStore, fakeConfig, fakeVoiceControl, isoMinutesAgo } from "../cost-truing-harness.js";
 import { captureConsole } from "../helpers.js";
+import { legeMandantAn, makePgStore, makePgTestStore } from "../pg-helpers.js";
 import { MS_PER_MINUTE } from "../../src/utils/timer.ts";
 
 const MIN_AGE_MINUTES = 15;
@@ -538,4 +539,39 @@ test("h5a Schreibfehler mit geworfenem Text: das Log nennt diesen Text", async (
     schreibWirft: "platte voll als text",
   });
   assert.deepEqual(fehlerZeilen, [`[el-reifung] Belegschreibung fehlgeschlagen (call=${call.id}): platte voll als text`]);
+});
+
+test("Faellt die Datenbank aus, prueft reifeElBelege nach einem der Instanz unbekannten Anruf den naechsten Kandidaten weiter", async () => {
+  const mandant = "tenant_beleg_a";
+  const { store: a, runner } = await makePgTestStore();
+  await legeMandantAn(a, mandant);
+  await a.ensureTenant(mandant);
+  const unbekannt = a.createCall({ direction: "outbound", from: "+49123", to: "+49456", tenantId: mandant }).id;
+  await a.drainFlushes();
+  const b = makePgStore(runner);
+  await b.init();
+  const bekannt = b.createCall({ direction: "outbound", from: "+49123", to: "+49456", tenantId: mandant }).id;
+  b.recordCallCostEvidence({
+    callId: bekannt, traeger: KOSTENART.ELEVENLABS_CONVAI, reife: REIFE.VORLAEUFIG, betragMikroCents: ALT_MIKRO_CENTS,
+    waehrung: "USD", quelle: "el_kosten_beleg", versuche: 0, nachreifbar: true,
+  });
+  const jetztMs = Date.parse("2026-06-01T12:00:00Z");
+  const endedAt = new Date(jetztMs - STANDARD_ENDED_MINUTES_AGO * MS_PER_MINUTE).toISOString();
+  const kandidat = (id) => ({
+    id, endedAt, costProfile: KOSTENPROFIL.EL_CONVAI_SIP, elevenlabsConversationId: `conv_${id}`, tenantId: mandant,
+  });
+  const port = makePortStub(() => antwortMit(ALT_COST_FIAT));
+  const meldungen = mock.method(console, "error", () => {});
+  const datenbank = mock.method(runner, "withClient", () => Promise.reject(new Error("db weg")));
+  try {
+    const bericht = await reifeElBelege({
+      candidates: [kandidat(unbekannt), kandidat(bekannt)], store: b, elKostenRead: port, billing: BILLING, nowMs: jetztMs,
+    });
+    assert.equal(bericht.geprueft, 1);
+    assert.equal(bericht.ergebnisse.length, 1);
+  } finally {
+    datenbank.mock.restore();
+    meldungen.mock.restore();
+  }
+  assert.deepEqual(port.aufrufe, [`conv_${bekannt}`]);
 });
