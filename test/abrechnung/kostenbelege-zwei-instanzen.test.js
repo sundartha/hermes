@@ -250,3 +250,15 @@ test("Ein unveraenderter endgueltiger Beleg loest keinen Datenbankzugriff aus", 
   zugriffe.mock.restore();
   assert.equal(anzahl, 0);
 });
+
+test("Ein Beleg gleicher, nicht endgueltiger Reife wird mit den neuen Werten ueberschrieben", async () => {
+  const { a, b, callId } = await zweiInstanzen({ bKenntAnruf: false });
+  a.recordCallCostEvidence({ callId, traeger: SIP, reife: REIFE.ERWARTET, versuche: 1 });
+  await a.drainFlushes();
+  a.recordCallCostEvidence({ callId, traeger: SIP, reife: REIFE.ERWARTET, versuche: 2, detail: { tier: "zweiter-versuch" } });
+  await a.drainFlushes();
+  const gelesen = await speicherBereiche(b).kostenbelege.callCostEvidence(callId);
+  assert.deepEqual(gelesen.map((zeile) => [zeile.reife, zeile.versuche, zeile.detail]), [
+    [REIFE.ERWARTET, 2, { tier: "zweiter-versuch" }],
+  ]);
+});
