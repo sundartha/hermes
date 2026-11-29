@@ -25,7 +25,7 @@ async function starteMitGesperrterTabelle(t, gesamtfristMs) {
   t.after(() => prozess.stop());
   const sperre = await db.verbinden();
   await sperre.query("BEGIN");
-  await sperre.query("LOCK TABLE tenant IN ACCESS EXCLUSIVE MODE");
+  await sperre.query("LOCK TABLE usage IN ACCESS EXCLUSIVE MODE");
   t.after(() => sperre.query("ROLLBACK").catch(() => {}));
   return { prozess, sperre };
 }
