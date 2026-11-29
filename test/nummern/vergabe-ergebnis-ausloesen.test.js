@@ -89,3 +89,16 @@ test("Eine neue Anfrage ohne Kauffreigabe speichert den geraeumten Vermerk und w
   assert.equal(spur.vermerk, null);
   assert.deepEqual(spur.zustand.numbers.map((nummer) => nummer.id), [NUMMER]);
 });
+
+test("Die Vergabe bewertet die Wiederaufnahme zum Zeitpunkt der Uhr des Dienstes", async (t) => {
+  const zeitpunkt = "2026-11-24T08:15:00.000Z";
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse(zeitpunkt) });
+  const bewertet = [];
+
+  await ausloesen((_zustand, { tenantId, nowMs }) => {
+    bewertet.push({ tenantId, nowMs });
+    return { ok: false, fehler: "tenant_inactive" };
+  });
+
+  assert.deepEqual(bewertet, [{ tenantId: MANDANT, nowMs: Date.parse(zeitpunkt) }]);
+});
