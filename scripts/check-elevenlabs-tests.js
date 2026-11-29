@@ -3,6 +3,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { pruefeVorlageTts } from "../src/begriffe/tts-modelle.ts";
 import { befundeMeldenUndScheitern } from "./lib/befunde.mjs";
 import { EXIT_ROT, alsHauptprogramm } from "./lib/pruefskript.mjs";
 
@@ -334,6 +335,17 @@ function checkVariableVocabulary(rootDir, vocabularyByFile) {
   ];
 }
 
+function vorlagenTtsFindings(rootDir) {
+  const konfiguration = readJsonFile(rootDir, AGENT_CONFIG_REL).parsed?.agent?.conversation_config;
+  if (!konfiguration) return [];
+  try {
+    pruefeVorlageTts(konfiguration.tts);
+    return [];
+  } catch (err) {
+    return [`${AGENT_CONFIG_REL}: ${err.message}`];
+  }
+}
+
 export function checkElevenlabsTests({ rootDir = REPO_ROOT } = {}) {
   const definitionFiles = listDefinitionFiles(rootDir, TEST_CONFIGS_DIR_REL);
   const legacyFiles = listDefinitionFiles(rootDir, LEGACY_DIR_REL);
@@ -356,6 +368,7 @@ export function checkElevenlabsTests({ rootDir = REPO_ROOT } = {}) {
     ...unregisteredFindings(definitionFiles, registry.paths),
     ...contentFindings,
     ...checkVariableVocabulary(rootDir, vocabularyByFile),
+    ...vorlagenTtsFindings(rootDir),
   ];
 
   return { ok: findings.length === 0, findings };
@@ -365,7 +378,7 @@ function runCli() {
   const { ok, findings } = checkElevenlabsTests({});
   if (ok) {
     console.log(
-      `${LOG_PREFIX} OK - jede Testdefinition in ${TEST_CONFIGS_DIR_REL}/ (ausser ${TEMPLATES_DIR_NAME}/) steht in ${REGISTRY_REL} und umgekehrt, keine Platzhalter, ${LEGACY_DIR_REL}/ ohne Definition, Vokabular deckt sich mit ${AGENT_CONFIG_REL}.`,
+      `${LOG_PREFIX} OK - jede Testdefinition in ${TEST_CONFIGS_DIR_REL}/ (ausser ${TEMPLATES_DIR_NAME}/) steht in ${REGISTRY_REL} und umgekehrt, keine Platzhalter, ${LEGACY_DIR_REL}/ ohne Definition, Vokabular deckt sich mit ${AGENT_CONFIG_REL}, tts-Block passt zu TTS_MODELLE.`,
     );
     return 0;
   }

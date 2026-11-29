@@ -1,5 +1,6 @@
 import VORLAGE from "../../elevenlabs/agent_configs/outbound-agent.template.json" with { type: "json" };
 import { stimmeAusVorlage, type AgentStimme, type VorlagenTts } from "./agent-stimme.ts";
+import { pruefeVorlageTts } from "../begriffe/tts-modelle.ts";
 import { GET_CONSULT_TOOL_NAME } from "../consult/in-call.js";
 
 interface Vorlage {
@@ -23,6 +24,8 @@ const DYNAMIC_VARIABLE = /\{\{\s*[A-Za-z0-9_]+\s*\}\}/g;
 const conversationConfig = TEMPLATE.agent.conversation_config;
 const agentSection = conversationConfig.agent ?? {};
 const promptSection = agentSection.prompt ?? {};
+
+pruefeVorlageTts(conversationConfig.tts);
 
 export const AGENT_STIMME: AgentStimme = stimmeAusVorlage(conversationConfig.tts);
 
