@@ -12,20 +12,12 @@ const FAMILY_IPV6 = 6;
 const IPV4_MAX_PREFIX = 32;
 const IPV6_MAX_PREFIX = 128;
 
-interface Stand {
-  fetchedAt: unknown;
-  prefixes: readonly unknown[];
-}
-
-const feld = (wert: unknown, name: string): unknown =>
-  typeof wert === "object" && wert !== null ? Reflect.get(wert, name) : undefined;
-
-function cidrOf(entry: unknown): string | null {
-  const value = feld(entry, "ipv4Prefix") ?? feld(entry, "ipv6Prefix");
+function cidrOf(entry) {
+  const value = entry?.ipv4Prefix ?? entry?.ipv6Prefix;
   return typeof value === "string" ? value : null;
 }
 
-function parseCidr(cidr: string): { address: string; prefix: number; family: number } | null {
+function parseCidr(cidr) {
   const slashIndex = cidr.indexOf("/");
   if (slashIndex < 0) return null;
   const address = cidr.slice(0, slashIndex);
@@ -37,7 +29,7 @@ function parseCidr(cidr: string): { address: string; prefix: number; family: num
   return { address, prefix, family };
 }
 
-function addPrefixEntry(list: BlockList, entry: unknown): void {
+function addPrefixEntry(list, entry) {
   const cidr = cidrOf(entry);
   if (!cidr) return;
   const parsed = parseCidr(cidr);
@@ -48,15 +40,14 @@ function addPrefixEntry(list: BlockList, entry: unknown): void {
   }
 }
 
-function loadEgressRanges(): { list: BlockList; stand: Readonly<Stand> | undefined } {
+function loadEgressRanges() {
   const list = new BlockList();
-  let stand: Readonly<Stand> | undefined;
+  let stand;
   try {
     const raw = readFileSync(RANGES_PATH, "utf8");
-    const data: unknown = JSON.parse(raw);
-    const geladen = feld(data, "prefixes");
-    const prefixes: unknown[] = Array.isArray(geladen) ? geladen : [];
-    stand = Object.freeze({ fetchedAt: feld(data, "_fetchedAt"), prefixes: Object.freeze([...prefixes]) });
+    const data = JSON.parse(raw);
+    const prefixes = Array.isArray(data?.prefixes) ? data.prefixes : [];
+    stand = Object.freeze({ fetchedAt: data._fetchedAt, prefixes: Object.freeze([...prefixes]) });
     for (const entry of prefixes) addPrefixEntry(list, entry);
   } catch {
   }
@@ -65,9 +56,9 @@ function loadEgressRanges(): { list: BlockList; stand: Readonly<Stand> | undefin
 
 const { list: chatgptEgressList, stand: geladenerStand } = loadEgressRanges();
 
-export const chatgptEgressStand = (): Readonly<Stand> | undefined => geladenerStand;
+export const chatgptEgressStand = () => geladenerStand;
 
-export function isChatGptEgressIp(ip: unknown): boolean {
+export function isChatGptEgressIp(ip) {
   if (typeof ip !== "string" || !ip) return false;
   const family = isIP(ip);
   if (!family) return false;

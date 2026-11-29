@@ -20,7 +20,7 @@ import {
   capabilityDeclaresUi,
   uiResourceUri,
   uiServerExtension,
-} from "../../src/ui/contract.ts";
+} from "../../src/ui/contract.js";
 import { config } from "../../src/config.ts";
 
 const RESOURCE_URI_CALL = uiResourceUri(WIDGET_CALL);
