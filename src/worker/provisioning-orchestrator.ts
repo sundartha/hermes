@@ -21,6 +21,14 @@ import {
   type Nummer,
   type Zustand,
 } from "./provisioning-abgleich.ts";
+import {
+  makeProvisioningVergabe,
+  type Auftrag,
+  type JobEingabe,
+  type Vergabe,
+  type VergabeMessung,
+  type VergabeNummernkauf,
+} from "./provisioning-vergabe.ts";
 import { fehler as ablehnung, ok, type Ergebnis } from "../utils/ergebnis.ts";
 
 const TAKT_INTERVALL_MS = 30_000;
@@ -65,12 +73,6 @@ type Konfiguration = ElevenlabsKonfig & {
   };
 };
 
-interface Auftrag {
-  kind: string;
-  payload: unknown;
-  idempotencyKey: string;
-}
-
 interface Speicher {
   withStoreLock: <T>(arbeit: () => Promise<T> | T) => Promise<T>;
   load: () => Zustand;
@@ -84,30 +86,25 @@ type Wiederaufnahme = Ergebnis<
   | { reason?: undefined; number: Nummer }
 >;
 
-type JobSpur = Ergebnis<{ jobId: string }>;
-
 type Triggerergebnis = Ergebnis<{ reason: string; numberId: string; jobId?: string }>;
 
-interface NummernkaufBereich {
+interface NummernkaufBereich extends VergabeNummernkauf {
   ensureTenant: (tenantId: string) => Promise<unknown>;
   legeNummerAn: (eingabe: { tenantId: string; number: Nummer; hoechstens: number; plattformHoechstens: number }) => Promise<{ ok: boolean } | null>;
   entferneNummer: (eingabe: { tenantId: string; numberId: string }) => Promise<unknown>;
-  legeAuftragAn: (eingabe: JobEingabe & { number: Nummer; jetztIso: string }) => Promise<Bereitstellung | null>;
   ladeFremdeOffeneAuftraege: (eigene: string | null) => Promise<FremderAuftrag[] | null>;
   uebernimmAuftrag: (eingabe: { tenantId: string; jobId: string; alt: string | null; neu: string | null }) => Promise<boolean>;
 }
 
-interface Orchestrator {
+interface Orchestrator extends Vergabe {
   startQueue: () => Promise<void>;
   stopQueue: () => Promise<boolean>;
   reiheAnrufstartEin: (callId: string) => unknown;
   plane: (name: string, intervallMs: number, lauf: Lauf | LaufMitMeldung) => Promise<void>;
   ueberfaelligeZeitplaene: () => Promise<string[]>;
-  queueProvisioning: (numberId: string, tenantId: string) => Promise<JobSpur>;
   triggerTenantProvisioning: (tenantId: string) => Promise<Triggerergebnis>;
   runProvisioningDrainExclusive: () => Promise<void>;
   reconcileOrphanedProvisioning: () => Promise<void>;
-  settleDueNumberMonthMeters: (optionen?: { tenantId?: string | null }) => Promise<{ gebucht: number }>;
 }
 
 interface Abhaengigkeiten {
@@ -115,12 +112,8 @@ interface Abhaengigkeiten {
   config: Konfiguration;
   queue: Warteschlange;
   billing: NonNullable<JobDeps["billing"]>;
-  metering: {
+  metering: VergabeMessung & {
     recordNumberMonthMeter: (nummer: Nummer | undefined, jetztIso: string) => unknown;
-    recordDueNumberMonthMeters: (
-      zustand: Zustand,
-      eingabe: { nowIso: string; tenantId: string | null },
-    ) => Promise<{ faellig: number; gebucht: number; ohnePreis: number; fehler: number }>;
   };
   numberProvisioning: (anbieter: string) => JobDeps["provisioner"];
   handleProvisionJob: (zustand: Zustand, job: WarteschlangenJob, deps: LaufDeps & { opts: JobOptionen }) => Promise<JobErgebnis>;
@@ -137,12 +130,6 @@ interface Abhaengigkeiten {
   ) => { close: Bereitstellung[]; hold: { job: Bereitstellung; reason: string }[]; redrive: Bereitstellung[] };
   findNumber: (zustand: Zustand, numberId: string) => Nummer | null;
   anrufstartHandler?: ((job: WarteschlangenJob) => unknown) | null;
-}
-
-interface JobEingabe {
-  numberId: string;
-  tenantId: string;
-  idempotencyKey: string;
 }
 
 interface WarteschlangenJob {
@@ -210,20 +197,16 @@ export function makeProvisioningOrchestrator({
     return queue.enqueue(auftrag);
   }
 
-  async function jobAnlegen(zustand: Zustand, eingabe: JobEingabe) {
-    const number = findNumber(zustand, eingabe.numberId);
-    if (!number) return recordProvisioningJob(zustand, eingabe);
-    const inDatenbank = await bereiche.nummernkauf.legeAuftragAn({
-      ...eingabe,
-      number,
-      jetztIso: new Date().toISOString(),
-    });
-    if (!inDatenbank) return recordProvisioningJob(zustand, eingabe);
-    const vorhanden = zustand.provisioningJobs.find((job) => job.idempotencyKey === eingabe.idempotencyKey);
-    if (vorhanden) return vorhanden;
-    zustand.provisioningJobs.push(inDatenbank);
-    return inDatenbank;
-  }
+  const { queueProvisioning, settleDueNumberMonthMeters } = makeProvisioningVergabe({
+    store,
+    config,
+    bereiche,
+    metering,
+    findNumber,
+    recordProvisioningJob,
+    einreihen,
+    jetzt: Date.now,
+  });
 
   async function nummerUnterSperre(zustand: Zustand, ergebnis: Wiederaufnahme, tenantId: string): Promise<Ergebnis<never> | null> {
     if (!ergebnis.ok || ergebnis.wert.reason === PROVISION_REASON.REDRIVE) return null;
@@ -249,25 +232,6 @@ export function makeProvisioningOrchestrator({
     }
     zustand.numbers.splice(stelle, 0, number);
     return null;
-  }
-
-  async function queueProvisioning(numberId: string, tenantId: string): Promise<JobSpur> {
-    const idempotencyKey = `provision_${numberId}`;
-    return store
-      .withStoreLock(async (): Promise<JobSpur> => {
-        const zustand = store.load();
-        const job = await jobAnlegen(zustand, { numberId, tenantId, idempotencyKey });
-        store.save();
-        return ok({ jobId: job.id });
-      })
-      .then(async (res) => {
-        await einreihen({ kind: PROVISION_NUMBER_JOB, payload: { numberId }, idempotencyKey });
-        return res;
-      })
-      .catch((fehler: unknown): JobSpur => {
-        console.error("[provision] Job-Spur fehlgeschlagen:", Reflect.get(Object(fehler), "message"));
-        return ablehnung(PROVISION_REASON.PERSIST_ERROR);
-      });
   }
 
   async function triggerTenantProvisioning(tenantId: string): Promise<Triggerergebnis> {
@@ -445,27 +409,6 @@ export function makeProvisioningOrchestrator({
 
   const plane = (name: string, intervallMs: number, lauf: Lauf | LaufMitMeldung) => queue.plane(name, intervallMs, lauf);
   const ueberfaelligeZeitplaene = () => queue.ueberfaellige();
-
-  async function settleDueNumberMonthMeters({ tenantId = null }: { tenantId?: string | null } = {}) {
-    if (!config.billing.paymentEnabled) return { gebucht: 0 };
-    try {
-      const bilanz = await store.withStoreLock(() =>
-        metering.recordDueNumberMonthMeters(store.load(), {
-          nowIso: new Date().toISOString(),
-          tenantId,
-        }),
-      );
-      if (bilanz.faellig)
-        console.log(
-          `[number-month] faellig=${String(bilanz.faellig)} gebucht=${String(bilanz.gebucht)} ` +
-            `ohne_preis=${String(bilanz.ohnePreis)} fehler=${String(bilanz.fehler)}`,
-        );
-      return { gebucht: bilanz.gebucht };
-    } catch (fehler) {
-      console.error("[number-month] Buchung fehlgeschlagen:", Reflect.get(Object(fehler), "message"));
-      return { gebucht: 0 };
-    }
-  }
 
   const reiheAnrufstartEin = (callId: string) =>
     einreihen({ kind: ANRUFSTART_JOB, payload: { callId }, idempotencyKey: `${ANRUFSTART_JOB}_${callId}` });
