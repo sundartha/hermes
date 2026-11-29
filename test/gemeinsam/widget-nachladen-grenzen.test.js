@@ -102,6 +102,7 @@ function widgetImBrowser(sprache, status) {
       const daten = { call_id: "call_1", status, duration_s: 6, last_transcript_lines: [], failure_reason: null };
       sende({ id: letzte("get_call_status").id, result: { structuredContent: daten } });
     },
+    ergebnisFehler: () => sende({ id: letzte("get_call_result").id, error: { code: -32000, message: "kaputt" } }),
     beantworte: (daten) => {
       sende({ id: letzte("get_call_result").id, result: { structuredContent: { call_id: "call_1", outcome: null, next_step: null, ...daten } } });
     },
@@ -167,4 +168,58 @@ test("Platzhalter: bei abgeschlossenem Anruf ist unclear mit eigenem Text das en
   widget.beantworte({ result_summary: "Die Gegenseite war unentschlossen.", objective_achieved: "unclear" });
   assert.equal(widget.text(), "Die Gegenseite war unentschlossen.");
   assert.equal(widget.uhren(), 0);
+});
+
+const PLATZHALTER = { result_summary: PLATZHALTER_DE, objective_achieved: "unclear" };
+
+test("Nachladen: Fehlerantwort auf das Ergebnis bei abgeschlossenem Anruf plant den naechsten Abruf nach 3000 ms", () => {
+  const widget = widgetImBrowser("de", "completed");
+  widget.beantworte(PLATZHALTER);
+  widget.laufeAb();
+  widget.ergebnisFehler();
+  assert.equal(widget.uhren(), 2);
+  assert.equal(widget.text(), HINWEIS.warten.de);
+});
+
+for (const sprache of Object.keys(HINWEIS.stehen)) {
+  test(`Nachladen ${sprache}: Fehlerantworten bis zur Grenze zeigen Nicht mehr aktualisiert bei abgeschlossenem Anruf`, () => {
+    const widget = widgetImBrowser(sprache, "completed");
+    widget.beantworte(PLATZHALTER);
+    for (let i = 0; i < MAX_NACHLADEN; i += 1) {
+      assert.equal(widget.text(), HINWEIS.warten[sprache]);
+      widget.laufeAb();
+      widget.ergebnisFehler();
+    }
+    assert.equal(widget.uhren(), MAX_NACHLADEN);
+    assert.equal(widget.text(), HINWEIS.stehen[sprache]);
+    assert.equal(widget.anzeige(), "");
+  });
+}
+
+test("Nachladen: erneuter Platzhalter beim letzten Versuch zeigt Nicht mehr aktualisiert", () => {
+  const widget = widgetImBrowser("de", "completed");
+  widget.beantworte(PLATZHALTER);
+  for (let i = 0; i < MAX_NACHLADEN; i += 1) {
+    widget.laufeAb();
+    widget.beantworte(PLATZHALTER);
+  }
+  assert.equal(widget.text(), HINWEIS.stehen.de);
+});
+
+test("Nachladen: ein Ergebnis nach einem Fehlversuch ersetzt den Platzhalter", () => {
+  const widget = widgetImBrowser("de", "completed");
+  widget.beantworte(PLATZHALTER);
+  widget.laufeAb();
+  widget.ergebnisFehler();
+  widget.laufeAb();
+  widget.beantworte({ result_summary: "Termin gebucht.", objective_achieved: true });
+  assert.equal(widget.text(), "Termin gebucht.");
+  assert.equal(widget.uhren(), 2);
+});
+
+test("Nachladen: Statusfehler bei abgeschlossenem Anruf mit Platzhalter zeigen Nicht mehr aktualisiert", () => {
+  const widget = widgetImBrowser("de", "completed");
+  widget.beantworte(PLATZHALTER);
+  for (let i = 0; i < FEHLER_GRENZE; i += 1) widget.fehler();
+  assert.equal(widget.text(), HINWEIS.stehen.de);
 });
