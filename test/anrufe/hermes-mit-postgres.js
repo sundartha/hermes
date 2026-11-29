@@ -165,19 +165,21 @@ export async function zeilenBis(lies, genug, fristMs = SQL_FRIST_MS) {
   return zeilen;
 }
 
-export async function bisEreignis(lies, genug) {
+export async function bisEreignis(lies, genug, { signal } = {}) {
   let stand = await lies();
   while (!genug(stand)) {
+    if (signal?.aborted) throw new Error(`Abgebrochen, zuletzt gelesen: ${JSON.stringify(stand)}`);
     await echtWarten(SQL_TAKT_MS);
     stand = await lies();
   }
   return stand;
 }
 
-export async function logBis(srv, muster) {
+export async function logBis(srv, muster, { signal } = {}) {
   await bisEreignis(
     () => srv.stdout,
     (ausgabe) => muster.test(ausgabe),
+    { signal },
   );
 }
 
@@ -272,10 +274,11 @@ export async function anrufAnBis(sql, { ziel, genug, fristMs = SQL_FRIST_MS }) {
   return anruf;
 }
 
-export async function anrufAnBisEreignis(sql, { ziel, genug }) {
+export async function anrufAnBisEreignis(sql, { ziel, genug, signal }) {
   const anruf = await bisEreignis(
     async () => (await sql(ANRUF_AN_SQL, [ziel])).rows[0],
     (stand) => Boolean(stand) && genug(stand),
+    { signal },
   );
   return anruf;
 }
