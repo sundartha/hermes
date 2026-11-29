@@ -5,7 +5,7 @@ import express from "express";
 import { config } from "../../src/config.ts";
 import { wireWebLogin } from "../../src/wiring/web-login.js";
 import { SESSION_COOKIE_NAME } from "../../src/web-auth.js";
-import { starteTelemetrie } from "../../src/utils/telemetrie.js";
+import { starteTelemetrie } from "../../src/utils/telemetrie.ts";
 import { makePgTestStore } from "../pg-helpers.js";
 import { makeStripeStub, waitUntil } from "../helpers.js";
 import { webLoginBasisKonfiguration } from "../gemeinsam/web-login-konfiguration.js";

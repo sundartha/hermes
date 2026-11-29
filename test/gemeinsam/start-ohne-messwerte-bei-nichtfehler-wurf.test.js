@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test, mock } from "node:test";
 
-import { starteTelemetrie, KEINE_TELEMETRIE } from "../../src/utils/telemetrie.js";
+import { starteTelemetrie, KEINE_TELEMETRIE } from "../../src/utils/telemetrie.ts";
 import { WEB_SITZUNGS_GEHEIMNIS } from "./erfundene-geheimnisse.js";
 
 test("Wirft der Aufbau einen Wert ohne Namen, startet Hermes trotzdem ohne Messwerte", async (t) => {

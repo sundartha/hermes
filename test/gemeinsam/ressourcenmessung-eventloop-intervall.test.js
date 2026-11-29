@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { starteTelemetrie } from "../../src/utils/telemetrie.js";
+import { starteTelemetrie } from "../../src/utils/telemetrie.ts";
 import { startEmpfaenger, warteAufExport, wert } from "./otlp-empfaenger.js";
 
 import { OTLP_MESSWERTE_TOKEN as TOKEN } from "./erfundene-geheimnisse.js";

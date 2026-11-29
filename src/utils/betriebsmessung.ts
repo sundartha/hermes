@@ -1,8 +1,9 @@
 import { monitorEventLoopDelay } from "node:perf_hooks";
+import type { Observable } from "@opentelemetry/api";
 import { MS_PER_SECOND } from "./timer.ts";
 
 type Attribute = Readonly<Record<string, string>>;
-type Messgroesse = object;
+type Messgroesse = Observable;
 type Beenden = () => void;
 
 interface Zaehler {
@@ -25,7 +26,7 @@ interface HistogrammOptionen {
 interface Meter {
   createObservableGauge: (name: string, optionen?: { unit?: string }) => Messgroesse;
   addBatchObservableCallback: (
-    rueckruf: (ergebnis: Beobachtungsergebnis) => unknown,
+    rueckruf: (ergebnis: Beobachtungsergebnis) => void | Promise<void>,
     messgroessen: Messgroesse[],
   ) => void;
   createCounter: (name: string) => Zaehler;
@@ -75,7 +76,7 @@ interface Quellen {
   meter: Meter;
   poolZustand: () => PoolZustand | null;
   warteschlangeZustand: () => Promise<WarteschlangeZeile[] | null>;
-  leitungsplaetzeBelegung?: () => Promise<LeitungsZeile[]>;
+  leitungsplaetzeBelegung?: (() => Promise<LeitungsZeile[]>) | null;
 }
 
 export const NANOSEKUNDEN_JE_MS = 1_000_000;

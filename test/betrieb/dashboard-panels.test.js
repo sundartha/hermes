@@ -11,7 +11,7 @@ const SKRIPT = path.join(ROOT, "scripts", "betrieb-pruefen.mjs");
 const DASHBOARD = path.join("docs", "betrieb", "grafana", "dashboard.json");
 const REGELN = path.join("docs", "betrieb", "grafana", "alarmregeln.json");
 const SEITEN = path.join("docs", "betrieb", "alarme");
-const TELEMETRIE = path.join("src", "utils", "telemetrie.js");
+const TELEMETRIE = path.join("src", "utils", "telemetrie.ts");
 const MESSUNG = path.join("src", "utils", "betriebsmessung.ts");
 
 function kopiere() {

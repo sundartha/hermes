@@ -4,7 +4,7 @@ import { fromPglite } from "pg-boss";
 import { config } from "../../src/config.ts";
 import { createQueue } from "../../src/queue/registry.ts";
 import { diag, DiagLogLevel } from "@opentelemetry/api";
-import { starteTelemetrie } from "../../src/utils/telemetrie.js";
+import { starteTelemetrie } from "../../src/utils/telemetrie.ts";
 import { makeConfigOverrides } from ".././helpers.js";
 import { neuePglite } from ".././pglite-helfer.js";
 import { messwerte, startEmpfaenger, warteAufExport, wert } from ".././gemeinsam/otlp-empfaenger.js";

@@ -10,7 +10,7 @@ import { ROOT } from "../helpers.js";
 const SKRIPT = path.join(ROOT, "scripts", "betrieb-pruefen.mjs");
 const DASHBOARD = path.join("docs", "betrieb", "grafana", "dashboard.json");
 const REGELN = path.join("docs", "betrieb", "grafana", "alarmregeln.json");
-const TELEMETRIE = path.join("src", "utils", "telemetrie.js");
+const TELEMETRIE = path.join("src", "utils", "telemetrie.ts");
 
 function lauf(ausdruecke, kennzahlen) {
   const wurzel = fs.mkdtempSync(path.join(os.tmpdir(), "panel-token-"));

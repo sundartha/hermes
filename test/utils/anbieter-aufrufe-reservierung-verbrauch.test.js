@@ -53,7 +53,7 @@ process.env.STRIPE_SECRET_KEY = STRIPE_RESERVIERUNG_SCHLUESSEL;
 
 const { starteHermesMitPglite } = await import("../abrechnung/server-mit-testdatenbank.js");
 const { waitUntil } = await import("../helpers.js");
-const { starteTelemetrie } = await import("../../src/utils/telemetrie.js");
+const { starteTelemetrie } = await import("../../src/utils/telemetrie.ts");
 
 const laufendesHermes = await starteHermesMitPglite({ alarmPostfach: "" });
 const { config } = await import("../../src/config.ts");

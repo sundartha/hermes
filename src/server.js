@@ -61,7 +61,7 @@ import { makeAbschaltweiche } from "./abschaltweiche.js";
 import { bootServer } from "./boot.js";
 import { anfrage } from "./utils/anfrage.ts";
 import { setzeKennungInLogzeilen } from "./utils/anfrage-kennung.ts";
-import { starteTelemetrie } from "./utils/telemetrie.js";
+import { starteTelemetrie } from "./utils/telemetrie.ts";
 
 await store.oeffneSpeicher();
 
