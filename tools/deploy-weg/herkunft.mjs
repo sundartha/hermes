@@ -87,7 +87,7 @@ export async function jobGelaufen(github, laufId) {
 }
 
 async function gebaut(github, lauf) {
-  return !Number.isInteger(lauf.id) || (await jobGelaufen(github, lauf.id));
+  return Number.isInteger(lauf.id) && (await jobGelaufen(github, lauf.id));
 }
 
 async function gruenerStagingLauf(lauf, rahmen, github) {
