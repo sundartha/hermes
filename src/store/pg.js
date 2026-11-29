@@ -7,12 +7,13 @@ import { EIGENE_KENNUNG } from "./instanz-besitz.js";
 import { BOOTSTRAP_TENANT_ID, KYC_LEVEL } from "../begriffe/mandant.ts";
 import { ANRUF_ZUSTAENDE, anrufZustandVon } from "../begriffe/anruf-zustand.ts";
 import { DEFAULT_PROVIDER } from "../begriffe/nummern-vergabe.ts";
+import { emptyUsage } from "./leerzustaende.js";
 import { migrate } from "../db/migrate.js";
 import {
   hydratedCostCents,
   nutzungAuffrischen,
   nutzungGeladen,
-  nutzungSpeichern,
+  offeneNutzungSchreiben,
   anrufReserveSpiegelFreigeben,
   reserveSpiegelFreigeben,
   reserveSpiegelOffen,
@@ -158,6 +159,17 @@ export function mandantSperreGelesenVon(zustand, tenantId) {
   return mandantJeZustand.get(zustand).sperreLesen(tenantId);
 }
 
+async function flushMitNutzung(client, snapshot, optionen) {
+  let flushFehler = null;
+  try {
+    await flush(client, snapshot, optionen);
+  } catch (fehler) {
+    flushFehler = fehler;
+  }
+  const nutzungFehler = await offeneNutzungSchreiben(client, snapshot);
+  if (flushFehler || nutzungFehler) throw flushFehler ?? nutzungFehler;
+}
+
 export function makePgStore(runner, { prepareSchema = migrate, einstellungenFristMs, kennung, setTimer } = {}) {
   let state = null;
   let flushChain = Promise.resolve();
@@ -193,7 +205,7 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
   function save(preFlush) {
     const snapshot = requireState();
     flushChain = flushChain
-      .then(() => messeSpeichern(() => runner.withClient((client) => flush(client, snapshot, { preFlush, gebunden, anleger }))))
+      .then(() => messeSpeichern(() => runner.withClient((client) => flushMitNutzung(client, snapshot, { preFlush, gebunden, anleger }))))
       .then(
         () => {
           lastFlushError = null;
@@ -203,7 +215,6 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
           console.error("[pg] Flush fehlgeschlagen:", err.message);
         },
       );
-    void nutzungSpeichern({ einreihen, state: snapshot });
     return flushChain;
   }
 
@@ -1337,8 +1348,8 @@ async function hydrateTenantInto(client, state, tenantId) {
   }
   if (rows.usageRows.length) {
     Object.assign(state.usage, { [tenantId]: rowToUsage(rows.usageRows[0]) });
-    nutzungGeladen(state, tenantId, state.usage[tenantId]);
   }
+  nutzungGeladen(state, tenantId, state.usage[tenantId] ?? emptyUsage());
   state.actionItems.push(...rows.itemRows.map(rowToActionItem));
   state.notifications.push(...rows.notifRows.map(rowToNotification));
   state.numbers.push(...rows.numberRows.map(rowToNumber));

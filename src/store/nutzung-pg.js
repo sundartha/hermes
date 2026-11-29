@@ -166,7 +166,8 @@ async function nutzungSchreiben(client, state, tenantId) {
   stand.vorgemerkt.set(tenantId, aktuell);
 }
 
-async function offeneNutzungSchreiben(client, state) {
+export async function offeneNutzungSchreiben(client, state) {
+  let ersterFehler = null;
   for (const tenantId of nutzungOffen(state)) {
     try {
       await inMandantTransaktion(client, tenantId, () => nutzungSchreiben(client, state, tenantId));
@@ -174,15 +175,10 @@ async function offeneNutzungSchreiben(client, state) {
     } catch (fehler) {
       nutzungVerwerfen(state, tenantId);
       console.error("[pg] Nutzung speichern fehlgeschlagen:", fehler.message);
+      ersterFehler ??= fehler;
     }
   }
-}
-
-export function nutzungSpeichern({ einreihen, state }) {
-  if (nutzungOffen(state).length === 0) return Promise.resolve();
-  return einreihen((client) => offeneNutzungSchreiben(client, state)).catch((fehler) => {
-    console.error("[pg] Nutzung speichern fehlgeschlagen:", fehler.message);
-  });
+  return ersterFehler;
 }
 
 export async function inMandantTransaktion(client, tenantId, arbeit) {

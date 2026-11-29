@@ -169,7 +169,10 @@ test("Nutzung direkt: scheitert das Schreiben, wird der Grund gemeldet und das n
   a.trackUsage(BOOTSTRAP_TENANT_ID, TOKENS, PRICES);
   await a.save();
   assert.equal(Number((await zeile(db)).input_tokens), 0);
-  assert.deepEqual(meldungen, Array(2).fill("[pg] Nutzung speichern fehlgeschlagen: Nutzung abgelehnt"));
+  assert.deepEqual(
+    meldungen,
+    Array(2).fill(["[pg] Nutzung speichern fehlgeschlagen: Nutzung abgelehnt", "[pg] Flush fehlgeschlagen: Nutzung abgelehnt"]).flat(),
+  );
 
   await a.save();
   assert.equal(Number((await zeile(db)).input_tokens), EINGABE_GROSS);
@@ -191,10 +194,48 @@ test("Nutzung direkt: ist die Datenbank fuer das Schreiben nicht erreichbar, wir
   });
 
   a.trackUsage(BOOTSTRAP_TENANT_ID, TOKENS, PRICES);
-  verbleibend = 2;
+  verbleibend = 1;
   await a.save();
 
-  assert.ok(meldungen.includes("[pg] Nutzung speichern fehlgeschlagen: Leitung weg"));
+  assert.ok(meldungen.includes("[pg] Flush fehlgeschlagen: Leitung weg"));
   await a.save();
   assert.equal(Number((await zeile(db)).input_tokens), EINGABE_GROSS);
+});
+
+test("Nutzung direkt: scheitert nur das Schreiben der Nutzung, wirft drainFlushes, und eine Wiederholung gelingt", async (t) => {
+  t.mock.method(console, "error", () => {});
+  const { db, runner } = await makePgTestStore();
+  const a = await zweiteInstanz(mitFehlerBei(runner, /^\s*UPDATE usage\b/, 2));
+
+  a.trackUsage(BOOTSTRAP_TENANT_ID, TOKENS, PRICES);
+  await a.save();
+  await assert.rejects(() => a.drainFlushes(), /Nutzung abgelehnt/);
+  assert.equal(Number((await zeile(db)).input_tokens), 0);
+
+  await a.save();
+  await a.drainFlushes();
+  assert.equal(Number((await zeile(db)).input_tokens), EINGABE_GROSS);
+});
+
+test("Nutzung direkt: ein aus der Datenbank geladener Mandant ohne Nutzung bekommt beim Speichern keine Zeile angelegt", async () => {
+  const { db, runner } = await makePgTestStore();
+  await db.query("INSERT INTO tenant (id, status, country) VALUES ('t_ohne_nutzung', 'active', 'DE')");
+  const anlegen = [];
+  const mitschnitt = {
+    withClient: (fn) =>
+      runner.withClient((echt) =>
+        fn({
+          query: (text, params) => {
+            if (/^\s*INSERT INTO usage\b/.test(text)) anlegen.push(params[0]);
+            return echt.query(text, params);
+          },
+          exec: echt.exec,
+        }),
+      ),
+  };
+  const a = await zweiteInstanz(mitschnitt);
+
+  await a.save();
+
+  assert.deepEqual(anlegen.filter((kennung) => kennung === "t_ohne_nutzung"), []);
 });
