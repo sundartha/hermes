@@ -40,11 +40,15 @@ export const VERSAEUMTE_FRIST = Object.freeze({ annahme: "el_angenommen", abschl
 let anrufZaehler = null;
 let speichernZaehler = null;
 
+function keineAktion() {
+  return undefined;
+}
+
 function fangeFehler(messpunkt, arbeit) {
   try {
     return arbeit();
   } catch (fehler) {
-    console.warn(`[betriebsmessung] ${messpunkt} fehlgeschlagen: ${fehler?.message}`);
+    console.warn(`[betriebsmessung] ${messpunkt} fehlgeschlagen: ${String(Reflect.get(Object(fehler), "message"))}`);
     return undefined;
   }
 }
@@ -53,7 +57,7 @@ async function fangeFehlerAsync(messpunkt, arbeit) {
   try {
     await arbeit();
   } catch (fehler) {
-    console.warn(`[betriebsmessung] ${messpunkt} fehlgeschlagen: ${fehler?.message}`);
+    console.warn(`[betriebsmessung] ${messpunkt} fehlgeschlagen: ${String(Reflect.get(Object(fehler), "message"))}`);
   }
 }
 
@@ -83,6 +87,7 @@ function poolMessung(meter, poolZustand) {
     (ergebnis) =>
       fangeFehler("pool", () => {
         const zustand = poolZustand();
+        if (zustand === null) return;
         ergebnis.observe(offen, zustand.offen);
         ergebnis.observe(wartend, zustand.wartend);
       }),
@@ -198,5 +203,5 @@ export function schalteScharf({ meter, poolZustand, warteschlangeZustand, leitun
       beendeEventloop();
     };
   });
-  return beende ?? (() => {});
+  return beende ?? keineAktion;
 }
