@@ -7,24 +7,24 @@ import fs from "node:fs";
 import {
   EL_INBOUND_ACCESS_BOOT_ENV,
   OWNER_TEST_FIRST_NAME,
-  KIND_UHR_SCHRITT_MS,
-  kindUhrSekunden,
-  kindUhrUmgebung,
   makeTelnyxSigner,
+  nowSeconds,
   seedCall,
   seedState,
   startServer,
-  stelleKindUhr,
   warteBisEreignis,
 } from "../helpers.js";
 import { elInboundInitSpawnEnv } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { serverUhrUmgebung, serverUhrVersatzMs, stelleServerUhrVor } from "../helpers/server-uhr.mjs";
 
 const TENANT_ID = seedCall().tenantId;
 const HTTP_OK = 200;
 const HTTP_SERVER_FEHLER = 500;
-const WIEDERGABE_FRIST_MS = KIND_UHR_SCHRITT_MS;
-const EL_FRIST_MS = 2 * KIND_UHR_SCHRITT_MS;
+const UHR_SCHRITT_MS = 30_000;
+const MS_PRO_SEKUNDE = 1_000;
+const WIEDERGABE_FRIST_MS = UHR_SCHRITT_MS;
+const EL_FRIST_MS = 2 * UHR_SCHRITT_MS;
 const EL_FRIST_SCHRITTE = 2;
 const STANDARD_WIEDERGABE_FRIST_MS = 20_000;
 const STANDARD_EL_FRIST_MS = 30_000;
@@ -51,14 +51,22 @@ const TAKT_VORLADEN = [
   "  }, ms, ...rest);",
   "};",
 ].join("\n");
-const taktUmgebung = () => ({
-  NODE_OPTIONS: `${kindUhrUmgebung().NODE_OPTIONS} --import=data:text/javascript,${encodeURIComponent(TAKT_VORLADEN)}`,
-});
+const uhrUndTaktUmgebung = () => {
+  const uhr = serverUhrUmgebung(UHR_SCHRITT_MS, { nurDateNow: true });
+  return {
+    ...uhr,
+    NODE_OPTIONS: `${uhr.NODE_OPTIONS} --import=data:text/javascript,${encodeURIComponent(TAKT_VORLADEN)}`,
+  };
+};
 
 const warteAuf = (bedingung) =>
   warteBisEreignis([umgebung.srv.ereignisse, umgebung.attrappe.ereignisse], bedingung);
-const wiedergabeFristAblaufen = () => stelleKindUhr(umgebung.srv, EINMAL);
-const elFristAblaufen = () => stelleKindUhr(umgebung.srv, EL_FRIST_SCHRITTE);
+const wiedergabeFristAblaufen = () => stelleServerUhrVor(umgebung.srv);
+const elFristAblaufen = async () => {
+  for (let schritt = 0; schritt < EL_FRIST_SCHRITTE; schritt += 1) {
+    await stelleServerUhrVor(umgebung.srv);
+  }
+};
 const koerper = (anfrage) => JSON.parse(anfrage.roh);
 const istEl = (anfrage) => koerper(anfrage).command_id.endsWith("-el");
 const calleeVon = (callId) => `cc_callee_${callId}`;
@@ -128,7 +136,7 @@ beforeEach(async () => {
   const env = {
     ...elInboundInitSpawnEnv("agent_3365_fristen"),
     ...EL_INBOUND_ACCESS_BOOT_ENV,
-    ...taktUmgebung(),
+    ...uhrUndTaktUmgebung(),
     ELEVENLABS_OUTBOUND_ENABLED: "true",
     ELEVENLABS_OUTBOUND_UEBER_TELNYX: "true",
     ELEVENLABS_OUTBOUND_VORSPANN: "true",
@@ -194,7 +202,7 @@ function sende(callId, typ, { bein = calleeVon(callId), status = "completed" } =
       payload: { call_control_id: bein, status },
     },
   });
-  const zeit = String(kindUhrSekunden(umgebung.srv));
+  const zeit = String(nowSeconds() + serverUhrVersatzMs(umgebung.srv) / MS_PRO_SEKUNDE);
   return abrufMitFrist(`${umgebung.srv.localUrl}/voice/vorspann?callId=${callId}`, {
     method: "POST",
     headers: {
@@ -456,7 +464,7 @@ test("3365-F6: ohne EL-Annahme wird el_frist vermerkt und es werden beide Beine 
   await sende(callId, "call.playback.ended");
   await nachWiedergabeFrist();
   assert.deepEqual(aufleger(attrappe, callId), [NIE, NIE]);
-  await stelleKindUhr(umgebung.srv, EINMAL);
+  await stelleServerUhrVor(umgebung.srv);
   await warteAuf(() => gleich(attrappe, callId, [EINMAL, EINMAL]));
   assert.equal(anrufIn(callId).failureReason, "el_frist");
   assert.equal(vorkommen(srv.stdout, rueckfallLog("el_frist", callId)), EINMAL);

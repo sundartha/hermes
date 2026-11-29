@@ -1076,22 +1076,6 @@ export function postElRueckfall(srv, { callId = letzteCallId(srv), quelle = "dia
   });
 }
 
-export const KIND_UHR_SCHRITT_MS = 30_000;
-const KIND_UHR_MELDUNG = "[test-uhr] versatz_ms=";
-const KIND_UHR_VORLADEN = [
-  "const echt = Date.now;",
-  "let versatz = 0;",
-  "Date.now = () => echt() + versatz;",
-  `process.on("SIGUSR2", () => { versatz += ${KIND_UHR_SCHRITT_MS}; console.log("${KIND_UHR_MELDUNG}" + versatz); });`,
-].join("\n");
-const kindUhrVersatz = new WeakMap();
-
-export const kindUhrUmgebung = () => ({
-  NODE_OPTIONS: `--import=data:text/javascript,${encodeURIComponent(KIND_UHR_VORLADEN)}`,
-});
-
-export const kindUhrSekunden = (srv) => Math.floor(Date.now() / MS_PER_S) + (kindUhrVersatz.get(srv) ?? 0) / MS_PER_S;
-
 export function warteBisEreignis(quellen, bedingung) {
   return new Promise((resolve, reject) => {
     const abmelden = () => {
@@ -1110,15 +1094,6 @@ export function warteBisEreignis(quellen, bedingung) {
     for (const quelle of quellen) quelle.on(EREIGNIS_AENDERUNG, pruefen);
     pruefen();
   });
-}
-
-export async function stelleKindUhr(srv, schritte) {
-  for (let schritt = 0; schritt < schritte; schritt += 1) {
-    const neu = (kindUhrVersatz.get(srv) ?? 0) + KIND_UHR_SCHRITT_MS;
-    kindUhrVersatz.set(srv, neu);
-    srv.child.kill("SIGUSR2");
-    await warteBisEreignis([srv.ereignisse], () => srv.stdout.includes(`${KIND_UHR_MELDUNG}${neu}`));
-  }
 }
 
 export const VORSPANN_MESS_UHR_SCHRITT_MS = 1_000;
