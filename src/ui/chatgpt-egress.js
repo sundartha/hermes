@@ -12,8 +12,11 @@ const FAMILY_IPV6 = 6;
 const IPV4_MAX_PREFIX = 32;
 const IPV6_MAX_PREFIX = 128;
 
+const feld = (wert, name) =>
+  typeof wert === "object" && wert !== null ? Reflect.get(wert, name) : undefined;
+
 function cidrOf(entry) {
-  const value = entry?.ipv4Prefix ?? entry?.ipv6Prefix;
+  const value = feld(entry, "ipv4Prefix") ?? feld(entry, "ipv6Prefix");
   return typeof value === "string" ? value : null;
 }
 
@@ -46,8 +49,9 @@ function loadEgressRanges() {
   try {
     const raw = readFileSync(RANGES_PATH, "utf8");
     const data = JSON.parse(raw);
-    const prefixes = Array.isArray(data?.prefixes) ? data.prefixes : [];
-    stand = Object.freeze({ fetchedAt: data._fetchedAt, prefixes: Object.freeze([...prefixes]) });
+    const geladen = feld(data, "prefixes");
+    const prefixes = Array.isArray(geladen) ? geladen : [];
+    stand = Object.freeze({ fetchedAt: feld(data, "_fetchedAt"), prefixes: Object.freeze([...prefixes]) });
     for (const entry of prefixes) addPrefixEntry(list, entry);
   } catch {
   }
