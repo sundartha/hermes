@@ -138,6 +138,7 @@ ERWARTETE_SPEICHER_METHODEN.push("mitPlattformBindungen", "plattformBindungenNac
 ERWARTETE_SPEICHER_METHODEN.push("budgetVorbelegen");
 ERWARTETE_SPEICHER_METHODEN.push("callCostEvidenceNachladen");
 ERWARTETE_SPEICHER_METHODEN.push("nutzungsereignisseNachladen");
+ERWARTETE_SPEICHER_METHODEN.push("nummerAlsGelesen");
 ERWARTETE_SPEICHER_METHODEN.sort();
 
 test("Speicher-Methodenliste: der Teststore liefert genau diese Schluessel, keinen doppelt", async () => {
