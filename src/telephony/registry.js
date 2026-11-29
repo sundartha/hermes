@@ -12,13 +12,11 @@ import { umhuelleAnbieter } from "../utils/anbieter-messung.ts";
 import crypto from "node:crypto";
 
 const fakeVoice = {
-  async endCall() {},
-  async endCallViaCallControl() {},
-  async dialCallControl() {
-    return { callControlId: `fake_cc_${crypto.randomUUID()}` };
-  },
-  async playbackStart() {},
-  async bridge() {},
+  endCall: () => Promise.resolve(),
+  endCallViaCallControl: () => Promise.resolve(),
+  dialCallControl: () => Promise.resolve({ callControlId: `fake_cc_${crypto.randomUUID()}` }),
+  playbackStart: () => Promise.resolve(),
+  bridge: () => Promise.resolve(),
 };
 
 const PORT = Object.freeze({
@@ -40,7 +38,8 @@ const ADAPTERS = Object.freeze({
   [PORT.PROVIDER_CONFIG_READ]: { [PROVIDER.TELNYX]: gemessen(telnyxConfigRead) },
   [PORT.VOICE_RENDERER]: {
     [PROVIDER.TELNYX]: {
-      renderDirectives: (d) => telnyxRenderDirectives(d, { sttProfile: config.voice.sttProfile }),
+      renderDirectives: (direktiven) =>
+        telnyxRenderDirectives(direktiven, { sttProfile: config.voice.sttProfile }),
     },
   },
 });
@@ -84,8 +83,11 @@ export const providerConfigRead = (provider = PROVIDER.TELNYX) =>
 export const voiceRenderer = (provider = DEFAULT_PROVIDER) => pick(PORT.VOICE_RENDERER, provider);
 
 export function providerFromHeaders(headers) {
-  const h = headers || {};
-  if (h["telnyx-signature-ed25519"] !== undefined && h["telnyx-timestamp"] !== undefined)
+  const kopfzeilen = headers ?? {};
+  if (
+    kopfzeilen["telnyx-signature-ed25519"] !== undefined &&
+    kopfzeilen["telnyx-timestamp"] !== undefined
+  )
     return PROVIDER.TELNYX;
   return null;
 }

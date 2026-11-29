@@ -571,11 +571,6 @@
       "count": 13
     }
   },
-  "src/telephony/registry.js": {
-    "id-length": {
-      "count": 2
-    }
-  },
   "src/tts/store.ts": {
     "id-length": {
       "count": 1
