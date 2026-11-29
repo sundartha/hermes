@@ -1,13 +1,12 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
+import { applySchema } from "../../src/db/migrate.js";
 import { legeMandantAn, makePgTestStore } from "../pg-helpers.js";
 
 const MANDANT = "t_anruf_version";
 const NUMMER = "+4930555000881";
 const GEGENSTELLE = "+4915112349881";
-const MIGRATION = new URL("../../src/db/migrations/0038_anruf_version.sql", import.meta.url);
 
 async function mitAnruf() {
   const { store, db } = await makePgTestStore();
@@ -21,9 +20,15 @@ async function mitAnruf() {
     provider: "telnyx",
   });
   await store.persistCall(call.id);
-  const version = async () =>
-    (await db.query("SELECT version::int AS version FROM call WHERE id = $1", [call.id])).rows[0]?.version;
-  return { store, db, call, version };
+  const version = async () => {
+    const { rows } = await db.query("SELECT version::int AS version FROM call WHERE id = $1", [call.id]);
+    return rows[0]?.version;
+  };
+  const anzahl = async () => {
+    const { rows } = await db.query("SELECT count(*)::int AS anzahl FROM call");
+    return rows[0].anzahl;
+  };
+  return { store, db, call, version, anzahl };
 }
 
 test("Ein neu angelegter Anruf hat Version 0", async () => {
@@ -53,18 +58,17 @@ test("Das Gespraechsende zaehlt die Version um genau 1 hoch", async () => {
 });
 
 test("Ein Schreiben ohne passende Zeile legt keine Anrufzeile an", async () => {
-  const { store, db } = await mitAnruf();
-  const vorher = (await db.query("SELECT count(*)::int AS anzahl FROM call")).rows[0].anzahl;
+  const { store, anzahl } = await mitAnruf();
+  const vorher = await anzahl();
   const stand = await store.countNoSpeechTurn("call_gibt_es_nicht");
-  const nachher = (await db.query("SELECT count(*)::int AS anzahl FROM call")).rows[0].anzahl;
   assert.equal(stand, 0);
-  assert.equal(nachher, vorher);
+  assert.equal(await anzahl(), vorher);
 });
 
 test("Die Migration auf einer Tabelle ohne Versionsspalte setzt bestehende Zeilen auf 0 und zaehlt danach hoch", async () => {
   const { store, db, call, version } = await mitAnruf();
   await db.exec("DROP TRIGGER call_version_hochzaehlen ON call; ALTER TABLE call DROP COLUMN version");
-  await db.exec(readFileSync(MIGRATION, "utf8"));
+  await applySchema(db);
   assert.equal(await version(), 0);
   await store.countNoSpeechTurn(call.id);
   assert.equal(await version(), 1);
@@ -73,9 +77,8 @@ test("Die Migration auf einer Tabelle ohne Versionsspalte setzt bestehende Zeile
 test("Die Migration zweimal auszufuehren wirft nicht und aendert die Version nicht", async () => {
   const { store, db, call, version } = await mitAnruf();
   await store.countNoSpeechTurn(call.id);
-  const text = readFileSync(MIGRATION, "utf8");
-  await db.exec(text);
-  await db.exec(text);
+  await applySchema(db);
+  await applySchema(db);
   assert.equal(await version(), 1);
   await store.countNoSpeechTurn(call.id);
   assert.equal(await version(), 2);
