@@ -32,7 +32,7 @@ function anrufStand(abweichung) {
   };
 }
 
-function stagingNachstellen({ fenster, ende }) {
+function stagingNachstellen({ fenster, ende, unbekannt }) {
   const abfragen = new Map();
   let platziert = 0;
   const werkzeuge = {
@@ -56,13 +56,21 @@ function stagingNachstellen({ fenster, ende }) {
       return { structuredContent: anrufStand({ status: "in_progress", last_transcript_lines: fenster[nummer] }) };
     },
   };
+  const bekannt = new Map(Object.entries(werkzeuge));
   return createServer((anfrage, rueckgabe) => {
     const teile = [];
     anfrage.on("data", (stueck) => teile.push(stueck));
     anfrage.on("end", () => {
       const { name, arguments: argumente } = JSON.parse(Buffer.concat(teile).toString()).params;
+      const werkzeug = bekannt.get(name);
+      if (!werkzeug) {
+        unbekannt.push(name);
+        rueckgabe.writeHead(404);
+        rueckgabe.end();
+        return;
+      }
       rueckgabe.writeHead(200, { "content-type": "application/json" });
-      rueckgabe.end(JSON.stringify({ jsonrpc: "2.0", id: 1, result: werkzeuge[name](argumente) }));
+      rueckgabe.end(JSON.stringify({ jsonrpc: "2.0", id: 1, result: werkzeug(argumente) }));
     });
   });
 }
@@ -89,10 +97,12 @@ function probeStarten(basis) {
 }
 
 async function probeGegen({ fenster, ende = {} }) {
-  const staging = stagingNachstellen({ fenster, ende });
+  const unbekannt = [];
+  const staging = stagingNachstellen({ fenster, ende, unbekannt });
   await new Promise((fertig) => staging.listen(0, "127.0.0.1", fertig));
   try {
     const { code, zeilen } = await probeStarten(`http://127.0.0.1:${staging.address().port}`);
+    assert.deepEqual(unbekannt, []);
     return { code, urteil: zeilen.filter((zeile) => zeile.startsWith("Probe ")) };
   } finally {
     staging.close();
