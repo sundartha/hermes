@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { fremderSigner } from "../../scripts/last/webhooks.mjs";
 import { ausgabenSchreiben, COMMIT_MUSTER, fremdeZeilenMelden } from "./ausgabe.mjs";
 import { RENDER_AUSGENOMMENE_PFADE, STAGING_BAU_SCHWELLE, STAGING_SOFORT_PFADE } from "./einstellungen.mjs";
+import { jobGelaufen } from "./herkunft.mjs";
 import { githubZugang, hermesZugang } from "./netz.mjs";
 import { abwarten, ECHTE_UHR, STAGING_PIN_TAKTE, STAGING_TAKTE, wiederholenBisFrist } from "./takt.mjs";
 
@@ -22,12 +23,9 @@ const EXIT_NICHT_GESTARTET = 127;
 const PIN_VERLETZT = "Ziel-Pin verletzt";
 const ERREICHT = "erreicht";
 const UEBERHOLT = "ueberholt";
-const STAGING_JOB = "Staging abwarten und prüfen";
 const STAGING_LAEUFE = "/actions/workflows/staging.yml/runs";
-const LAUF_SEITE = "20";
 const LAEUFE_JE_SEITE = 100;
 const LAEUFE_SEITEN_HOECHSTENS = 5;
-const GEBAUT = ["success", "failure"];
 const VERGLEICH_HOECHSTENS = 250;
 const DATEIEN_HOECHSTENS = 300;
 const PUSH = "push";
@@ -297,12 +295,6 @@ export function stagingBauen({ ereignis, merges }) {
   const anzahl = merges.filter(zaehltAlsMerge).length;
   if (anzahl >= STAGING_BAU_SCHWELLE) return { bauen: true, bauart: "schwelle" };
   return { bauen: false, anzahl };
-}
-
-async function jobGelaufen(github, laufId) {
-  const { status, daten } = await github.lesen("/actions/runs/" + laufId + "/jobs?per_page=" + LAUF_SEITE);
-  const jobs = Array.isArray(daten?.jobs) ? daten.jobs : [];
-  return status === HTTP_OK && jobs.some((job) => job?.name === STAGING_JOB && GEBAUT.includes(job.conclusion));
 }
 
 async function gebauterInSeite(github, laeufe) {

@@ -9,6 +9,9 @@ const SEITE = "100";
 const STAGING_LAEUFE = "/actions/workflows/staging.yml/runs";
 const ERFOLG = "success";
 const ABGEBROCHEN = "cancelled";
+const STAGING_JOB = "Staging abwarten und prüfen";
+const LAUF_SEITE = "20";
+const GEBAUT = ["success", "failure"];
 
 export function grund(schluessel, werte = {}) {
   return Object.freeze({ schluessel, werte });
@@ -77,13 +80,31 @@ function handGruende(nutzlast, einstellungen) {
   return gruende;
 }
 
-function gruenerStagingLauf(lauf, { commit, repository }) {
+export async function jobGelaufen(github, laufId) {
+  const { status, daten } = await github.lesen("/actions/runs/" + laufId + "/jobs?per_page=" + LAUF_SEITE);
+  const jobs = Array.isArray(daten?.jobs) ? daten.jobs : [];
+  return status === HTTP_OK && jobs.some((job) => job?.name === STAGING_JOB && GEBAUT.includes(job.conclusion));
+}
+
+async function gebaut(github, lauf) {
+  return !Number.isInteger(lauf.id) || (await jobGelaufen(github, lauf.id));
+}
+
+async function gruenerStagingLauf(lauf, rahmen, github) {
   return (
-    lauf?.head_sha === commit &&
+    lauf?.head_sha === rahmen.commit &&
     lauf.conclusion === ERFOLG &&
     vonPushAufMaster(lauf) &&
-    imEigenenRepo(lauf, repository)
+    imEigenenRepo(lauf, rahmen.repository) &&
+    (await gebaut(github, lauf))
   );
+}
+
+async function einerGruen(laeufe, rahmen, github) {
+  for (const lauf of laeufe) {
+    if (await gruenerStagingLauf(lauf, rahmen, github)) return true;
+  }
+  return false;
 }
 
 async function stagingLaufFuer({ github, commit }) {
@@ -98,7 +119,7 @@ async function stagingLaufFuer({ github, commit }) {
   if (status !== HTTP_OK) return [githubFehler("staging_lauf", status)];
   const laeufe = Array.isArray(daten?.workflow_runs) ? daten.workflow_runs : [];
   const rahmen = { commit, repository: github.repository };
-  if (laeufe.some((lauf) => gruenerStagingLauf(lauf, rahmen))) return [];
+  if (await einerGruen(laeufe, rahmen, github)) return [];
   return [grund("rot_hand_kein_staging")];
 }
 
@@ -114,8 +135,15 @@ function zaehltAlsLetzter(lauf, repository) {
   );
 }
 
-function neuerAls(links, rechts) {
-  return (zeitpunkt(links.created_at) ?? 0) > (zeitpunkt(rechts.created_at) ?? 0);
+function nachNeuestem(links, rechts) {
+  return (zeitpunkt(rechts.created_at) ?? 0) - (zeitpunkt(links.created_at) ?? 0);
+}
+
+async function juengsterGebauter(github, laeufe) {
+  for (const lauf of [...laeufe].sort(nachNeuestem)) {
+    if (lauf.conclusion !== ERFOLG || (await gebaut(github, lauf))) return lauf;
+  }
+  return undefined;
 }
 
 export async function letzterStagingLauf({ github }) {
@@ -124,7 +152,7 @@ export async function letzterStagingLauf({ github }) {
   if (status !== HTTP_OK) return [githubFehler("staging_letzter", status)];
   const laeufe = Array.isArray(daten?.workflow_runs) ? daten.workflow_runs : [];
   const zaehlend = laeufe.filter((lauf) => zaehltAlsLetzter(lauf, github.repository));
-  const letzter = zaehlend.reduce((neu, lauf) => (neuerAls(lauf, neu) ? lauf : neu), zaehlend[0]);
+  const letzter = await juengsterGebauter(github, zaehlend);
   if (letzter === undefined) return [grund("rot_staging_kein_lauf")];
   if (letzter.conclusion === ERFOLG) return [];
   return [grund("rot_staging_letzter_rot", { status: statusWort(letzter.conclusion) })];
