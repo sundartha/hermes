@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { config } from "../config.ts";
 import { flushAnfang, startFrist } from "../utils/pg-pool.ts";
-import { messeSpeichern } from "../utils/betriebsmessung.js";
+import { messeSpeichern } from "../utils/betriebsmessung.ts";
 import * as ops from "./state-ops.js";
 import { EIGENE_KENNUNG } from "./instanz-besitz.js";
 import { tenantLanguage as tenantLanguageOf } from "./views.ts";

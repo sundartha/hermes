@@ -94,7 +94,7 @@ test("datenbank-speichern-fehlt: Abweichung an Regel oder Seite ist rot", () => 
 });
 
 test("eine Kennzahl, die die Quellen nicht mehr liefern, macht ihre Regel rot", () => {
-  const lauf = mitDatei("src/utils/betriebsmessung.js", (text) =>
+  const lauf = mitDatei("src/utils/betriebsmessung.ts", (text) =>
     text.replace('"hermes.queue.oldest_age"', '"hermes.queue.anders"'),
   );
   const befund = "warteschlange-alter: Kennzahl hermes_queue_oldest_age gibt es nicht";

@@ -1,6 +1,6 @@
 # Alarm anruf-frist-versaeumt
 
-Regel: `docs/betrieb/grafana/alarmregeln.json`, Eintrag `anruf-frist-versaeumt` (Schwelle und Fenster stehen nur dort). Messgröße: `hermes.call.deadline_missed` mit Attribut `frist`; die Werte stehen in `src/utils/betriebsmessung.js` (`VERSAEUMTE_FRIST`). Die Regel betrifft ausgehende Anrufe auf dem Weg `telnyx_vorspann`.
+Regel: `docs/betrieb/grafana/alarmregeln.json`, Eintrag `anruf-frist-versaeumt` (Schwelle und Fenster stehen nur dort). Messgröße: `hermes.call.deadline_missed` mit Attribut `frist`; die Werte stehen in `src/utils/betriebsmessung.ts` (`VERSAEUMTE_FRIST`). Die Regel betrifft ausgehende Anrufe auf dem Weg `telnyx_vorspann`.
 
 ## Symptom
 

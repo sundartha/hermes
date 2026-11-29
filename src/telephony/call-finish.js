@@ -7,7 +7,7 @@ import { reportSystematicOutage } from "./outage-report.js";
 import { AT_CAPACITY, FAILURE_REASON_BASE_TOKENS, RESULT_UNKNOWN, failureReasonBase } from "./failure-reason.ts";
 import { BRIDGE_STATE, bridgeStateOf, istOutboundElProfil, uebergabeGescheitert } from "../elevenlabs/inbound-bridge-state.ts";
 import { elevenlabsOutbound } from "../elevenlabs/registry.ts";
-import { messeAnrufEnde } from "../utils/betriebsmessung.js";
+import { messeAnrufEnde } from "../utils/betriebsmessung.ts";
 import { MS_PER_SECOND } from "../utils/timer.ts";
 import { maskiereLogText } from "../log-maske.ts";
 import { anrufZustandVon } from "../begriffe/anruf-zustand.ts";

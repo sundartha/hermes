@@ -12,7 +12,7 @@ const DASHBOARD = path.join("docs", "betrieb", "grafana", "dashboard.json");
 const REGELN = path.join("docs", "betrieb", "grafana", "alarmregeln.json");
 const SEITEN = path.join("docs", "betrieb", "alarme");
 const TELEMETRIE = path.join("src", "utils", "telemetrie.js");
-const MESSUNG = path.join("src", "utils", "betriebsmessung.js");
+const MESSUNG = path.join("src", "utils", "betriebsmessung.ts");
 
 function kopiere() {
   const wurzel = fs.mkdtempSync(path.join(os.tmpdir(), "dashboard-panels-"));

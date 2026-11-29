@@ -12,7 +12,7 @@ Neben der Zusage des Anbieters vergibt Hermes selbst nur eine begrenzte Zahl von
 
 ## Prüfen
 
-1. Belegung gegen Kapazität je Anbieter ansehen: Kennzahlen `hermes.lines.occupied` und `hermes.lines.capacity`, dazu `hermes.queue.length` (Namen in `src/utils/betriebsmessung.js`).
+1. Belegung gegen Kapazität je Anbieter ansehen: Kennzahlen `hermes.lines.occupied` und `hermes.lines.capacity`, dazu `hermes.queue.length` (Namen in `src/utils/betriebsmessung.ts`).
 2. Telnyx (K1): im Telnyx-Konto das Limit gleichzeitiger Kanäle ablesen oder schriftlich bestätigen lassen. Anrufe über ElevenLabs belegen auch Telnyx, siehe `BEDARF`.
 3. ElevenLabs (K2): im Konto den Tarif und dessen Grenze gleichzeitiger Gespräche ablesen.
 4. Anthropic (K3): in der Anthropic-Konsole die Limits für Anfragen und Token je Zeitfenster ablesen. Die Umrechnung auf gleichzeitige Anrufe braucht den gemessenen Verbrauch je Anruf; ohne Messung bleibt K3 leer.
