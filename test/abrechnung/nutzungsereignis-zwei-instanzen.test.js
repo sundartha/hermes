@@ -389,3 +389,80 @@ test("Nachladen ohne Periodenbeginn holt keine Zeile und schreibt das eigene off
   assert.deepEqual(idsDerKopie(b), [offen.id]);
   assert.deepEqual(await idsDerTabelle(zeilen), [vonA.id, offen.id].sort());
 });
+
+async function buchenUndWaehrendDesErstschreibensMarkieren(store, runner, weitereZugriffe) {
+  const { withClient: echt } = runner;
+  const datenbank = mock.method(runner, "withClient", weitereZugriffe);
+  let ereignis;
+  let markiert;
+  datenbank.mock.mockImplementationOnce((arbeit) =>
+    echt((client) =>
+      arbeit({
+        ...client,
+        query: (text, parameter) => {
+          if (text.startsWith("INSERT INTO usage_event")) markiert = store.markMeterEventsSent([ereignis.id]);
+          return client.query(text, parameter);
+        },
+      }),
+    ),
+  );
+  try {
+    ereignis = store.recordUsageEvent(minute(MANDANT, 4));
+    await store.drainFlushes();
+    assert.equal(markiert, 1);
+    assert.equal(datenbank.mock.callCount(), 2);
+  } finally {
+    datenbank.mock.restore();
+  }
+  return ereignis;
+}
+
+async function markierSchreibenScheitert(store, runner) {
+  const meldungen = mock.method(console, "error", () => {});
+  try {
+    const ereignis = await buchenUndWaehrendDesErstschreibensMarkieren(store, runner, () =>
+      Promise.reject(new Error("db weg")),
+    );
+    assert.deepEqual(erstesArgument(meldungen), [SCHREIBFEHLER_LOG, "db weg"]);
+    return ereignis;
+  } finally {
+    meldungen.mock.restore();
+  }
+}
+
+test("Scheitert das Markier-Schreiben nach einer Marke im laufenden Erstschreiben, schreibt das Nachladen die Marke nach", async () => {
+  const { a, runner, zeilen } = await zweiInstanzen();
+  await markierSchreibenScheitert(a, runner);
+  assert.deepEqual(await gesendet(zeilen), [false]);
+  await a.nutzungsereignisseNachladen(MANDANT);
+  assert.deepEqual(await gesendet(zeilen), [true]);
+});
+
+test("Nach einem gescheiterten Markier-Schreiben meldet der Zaehlerlauf der anderen Instanz nur das neue Ereignis", async () => {
+  const { a, b, runner } = await zweiInstanzen();
+  await markierSchreibenScheitert(a, runner);
+  a.recordUsageEvent(minute(MANDANT, 6));
+  await a.drainFlushes();
+  await mitMeterRoute(b, async (basis, billing) => {
+    const antwort = await abrufMitFrist(`${basis}/api/billing/flush-meters`, { method: "POST" });
+    assert.deepEqual(await antwort.json(), { sent: 1, failed: 0, skipped: 0, skipReason: null });
+    assert.deepEqual(
+      billing.meldungen.map((m) => m.quantity),
+      [6],
+    );
+  });
+});
+
+test("Gelingen Erstschreiben und Markier-Schreiben im Wettlauf, ist die Marke gespeichert und nichts bleibt vorgemerkt", async () => {
+  const { a, runner, zeilen } = await zweiInstanzen();
+  const ereignis = await buchenUndWaehrendDesErstschreibensMarkieren(a, runner, runner.withClient);
+  assert.deepEqual(await gesendet(zeilen), [true]);
+  const zugriffe = mock.method(runner, "withClient");
+  try {
+    assert.equal(a.markMeterEventsSent([ereignis.id]), 0);
+    await a.drainFlushes();
+    assert.equal(zugriffe.mock.callCount(), 0);
+  } finally {
+    zugriffe.mock.restore();
+  }
+});
