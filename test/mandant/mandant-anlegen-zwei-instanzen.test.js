@@ -228,3 +228,18 @@ test("Mandant anlegen: nach erneutem init gilt nur, was die Datenbank dann kennt
 
   assert.equal((await mandantZeile(db, id)).status, "active");
 });
+
+test("Mandant anlegen: ein Feld mit dem Wert null wird als NULL gespeichert, nicht als Text oder JSON-null", async () => {
+  const { db, runner } = await makePgTestStore();
+  const { store } = await instanzMit(runner);
+  const id = neueKennung("null");
+  store.load().tenants.push({ id, status: "active", ownerName: null, newsletterRecipients: null });
+
+  await store.save();
+
+  const zeile = await db.query(
+    "SELECT owner_name IS NULL AS name_leer, newsletter_recipients IS NULL AS liste_leer FROM tenant WHERE id = $1",
+    [id],
+  );
+  assert.deepEqual(zeile.rows[0], { name_leer: true, liste_leer: true });
+});
