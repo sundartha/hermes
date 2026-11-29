@@ -262,3 +262,12 @@ test("Ein Beleg gleicher, nicht endgueltiger Reife wird mit den neuen Werten ueb
     [REIFE.ERWARTET, 2, { tier: "zweiter-versuch" }],
   ]);
 });
+
+test("Ein erwarteter Beleg wird zu endgueltig unbeschaffbar hochgestuft und die Datenbank haelt die neue Reife", async () => {
+  const { a, callId, zeilen } = await zweiInstanzen({ bKenntAnruf: false });
+  a.recordCallCostEvidence({ callId, traeger: SIP, reife: REIFE.ERWARTET, versuche: 1 });
+  await a.drainFlushes();
+  a.recordCallCostEvidence({ callId, traeger: SIP, reife: REIFE.STRUKTURELL_UNBESCHAFFBAR, versuche: 2 });
+  await a.drainFlushes();
+  assert.deepEqual((await zeilen()).map((zeile) => [zeile.traeger, zeile.reife]), [[SIP, REIFE.STRUKTURELL_UNBESCHAFFBAR]]);
+});
