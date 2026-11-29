@@ -1,6 +1,6 @@
 import { MCP_ERROR_CODE } from "../i18n/mcp-texts.ts";
 import { RESTRICTED_CATEGORY, firstRestrictedField } from "../restricted-data.ts";
-import { ToolError } from "./fehler.js";
+import { ToolError } from "./fehler.ts";
 
 const RESTRICTED_CATEGORY_ERROR_CODE = Object.freeze({
   [RESTRICTED_CATEGORY.PAYMENT_CARD]: MCP_ERROR_CODE.RESTRICTED_PAYMENT_CARD,

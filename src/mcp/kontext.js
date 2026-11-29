@@ -1,7 +1,7 @@
 import { uiRendererFor } from "../ui/registry.js";
 import { WIDGET_CALL } from "../ui/widget-catalog.js";
 import { localeFor } from "../i18n/locales.ts";
-import { toolErrorText } from "./fehler.js";
+import { toolErrorText } from "./fehler.ts";
 import { errText, makeDateFormatter } from "./ausgabe.ts";
 import { boundedHop, placeCallHop, pollConsultHop } from "./gateway.js";
 import { withOpenAiToolMetadata, widgetResourceOptions, withWidgetLocale } from "./metadaten.js";
