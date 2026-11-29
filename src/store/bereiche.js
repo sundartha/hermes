@@ -141,8 +141,14 @@ function abgleichBereich(speicher) {
 
 function kostenbelegeBereich(speicher) {
   return {
-    callCostEvidence: async (callId) => speicher.callCostEvidence(callId),
-    recordCallCostEvidence: async (eintrag) => speicher.recordCallCostEvidence(eintrag),
+    callCostEvidence: async (callId) => {
+      await speicher.callCostEvidenceNachladen?.(callId);
+      return speicher.callCostEvidence(callId);
+    },
+    recordCallCostEvidence: async (eintrag) => {
+      await speicher.callCostEvidenceNachladen?.(eintrag.callId);
+      return speicher.recordCallCostEvidence(eintrag);
+    },
     markCostCrossCheckAttempted: async (monatsschluessel) =>
       speicher.markCostCrossCheckAttempted(monatsschluessel),
   };
