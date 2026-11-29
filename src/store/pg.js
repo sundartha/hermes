@@ -455,6 +455,7 @@ async function ensureTenantLaden({ requireState, runner }, tenantId) {
 
 function nummerMethoden({ requireState, runner, nummernSql }) {
   return {
+    nummerAlsGelesen: (nummer) => nummernSchreiber.alsGelesen(nummer),
     async nummerNachladen(e164) {
       const nummer = await nummernSql.nachladen(e164);
       if (!nummer || !(await ensureTenantLaden({ requireState, runner }, nummer.tenantId))) return false;
