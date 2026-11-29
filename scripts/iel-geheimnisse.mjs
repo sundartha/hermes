@@ -117,9 +117,9 @@ export function fehlendeSchluessel({ argumente, abh }) {
   return befehl.schluessel(argumente).filter((name) => !vorhanden[name]);
 }
 
-export function standardAbhaengigkeiten() {
+export function standardAbhaengigkeiten(schluesselbundOptionen = {}) {
   const { apiKey: konfigSchluessel, apiBase, agentId } = config.voice.elevenLabsOutbound;
-  const apiKey = elevenLabsSchluessel(konfigSchluessel);
+  const apiKey = elevenLabsSchluessel(konfigSchluessel, schluesselbundOptionen);
   return {
     fetchImpl: anfrage,
     zufall: randomBytes,
