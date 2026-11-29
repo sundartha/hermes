@@ -183,10 +183,9 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
     gebunden.clear();
     eigene.clear();
     state = await runner.withClient((client) =>
-      mitStartFrist(client, () => aufbauen(client, prepareSchema)),
+      mitStartFrist(client, () => aufbauen(client, prepareSchema, (kennungen) => anleger.zuruecksetzen(kennungen))),
     );
     inDatenbankMerken([...state.actionItems, ...state.notifications]);
-    anleger.zuruecksetzen(state.tenants.map((tenant) => tenant.id));
     const { tenantBudget } = kontext;
     tenantBudget.zeitgeberSetzen(setTimer);
     const nutzung = (tenantId) => nutzungAuffrischen({ einreihen, state, tenantId, tenantBudget });
@@ -197,14 +196,7 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
   function save(preFlush) {
     const snapshot = requireState();
     flushChain = flushChain
-      .then(() =>
-        messeSpeichern(() =>
-          runner.withClient(async (client) => {
-            await anleger.anlegen(client, snapshot.tenants);
-            await flush(client, snapshot, { preFlush, gebunden });
-          }),
-        ),
-      )
+      .then(() => messeSpeichern(() => runner.withClient((client) => flush(client, snapshot, { preFlush, gebunden, anleger }))))
       .then(
         () => {
           lastFlushError = null;
@@ -1134,10 +1126,11 @@ function verwaltungMethoden({ requireState, save, gebunden, eigene, runner, eins
   };
 }
 
-async function aufbauen(client, prepareSchema) {
+async function aufbauen(client, prepareSchema, beiGeladen) {
   await setTenant(client, BOOTSTRAP_TENANT_ID);
   await prepareSchema(client, BOOTSTRAP_TENANT_ID);
   const state = await hydrate(client);
+  beiGeladen(state.tenants.map((tenant) => tenant.id));
   if (ops.seedBootstrapIdpSubject(state, config.auth.ownerIdpSubject, BOOTSTRAP_TENANT_ID))
     await sperreSchreiben(client, BOOTSTRAP_TENANT_ID, {
       idpSubject: ops.findTenant(state, BOOTSTRAP_TENANT_ID).idpSubject,
@@ -1682,7 +1675,7 @@ function rowToNotification(r) {
   return { id: r.id, title: r.title, body: r.body, callId: r.call_id, at: r.at };
 }
 
-async function flush(client, state, { preFlush, gebunden }) {
+async function flush(client, state, { preFlush, gebunden, anleger }) {
   const [beginn, frist] = flushAnfang();
   await client.query(beginn.text);
   try {
@@ -1692,11 +1685,13 @@ async function flush(client, state, { preFlush, gebunden }) {
     const abdruecke = [];
     const nummern = [];
     const auftraege = [];
+    const angelegt = await anleger.anlegen(client, state.tenants);
     for (const tenant of state.tenants) {
       await client.query(`SELECT set_config('app.current_tenant', $1, true)`, [tenant.id]);
       await flushTenantScope(client, state, { tenantId: tenant.id, geschrieben, abdruecke, gebunden, nummern, auftraege });
     }
     await client.query("COMMIT");
+    for (const kennung of angelegt) anleger.alsBekannt(kennung);
     inDatenbankMerken(geschrieben);
     nummernSchreiber.bestaetigen(nummern);
     auftraegeSchreiber.bestaetigen(auftraege);

@@ -1,15 +1,16 @@
+import { BOOTSTRAP_TENANT_ID } from "../begriffe/mandant.ts";
 import type { Mandant } from "./zustand/mandant.ts";
 
 const ERSTER_PLATZHALTER = 1;
 
 interface Client {
-  query: (sql: string, werte: unknown[]) => Promise<unknown>;
+  query: (sql: string, werte: unknown[]) => Promise<{ rows: Array<{ id: string }> }>;
 }
 
 export interface MandantAnleger {
   zuruecksetzen: (kennungen: Iterable<string>) => void;
   alsBekannt: (kennung: string) => void;
-  anlegen: (client: Client, mandanten: Mandant[]) => Promise<void>;
+  anlegen: (client: Client, mandanten: Mandant[]) => Promise<string[]>;
 }
 
 const wertFuerSpalte = (wert: unknown): unknown => {
@@ -24,6 +25,7 @@ export function macheMandantAnleger(spalteJeFeld: Record<string, string>): Manda
   const sql = `INSERT INTO tenant (${spalten.join(", ")})
     VALUES (${platzhalter.join(", ")})
     ON CONFLICT (id) DO NOTHING`;
+
   const bekannt = new Set<string>();
 
   return {
@@ -35,11 +37,19 @@ export function macheMandantAnleger(spalteJeFeld: Record<string, string>): Manda
       bekannt.add(kennung);
     },
     async anlegen(client, mandanten) {
-      for (const mandant of mandanten.filter(({ id }) => !bekannt.has(id))) {
-        const werte = felder.map((feld) => wertFuerSpalte(mandant[feld]));
-        await client.query(sql, [mandant.id, mandant.status, ...werte]);
-        bekannt.add(mandant.id);
+      const neu = mandanten.filter(({ id }) => !bekannt.has(id));
+      await client.query(`SELECT set_config('app.current_tenant', $1, true)`, [BOOTSTRAP_TENANT_ID]);
+      const { rows } = await client.query(`SELECT id FROM tenant`, []);
+      const vorhanden = new Set(rows.map((zeile) => zeile.id));
+      const angelegt: string[] = [];
+      for (const mandant of neu) {
+        if (!vorhanden.has(mandant.id)) {
+          const werte = felder.map((feld) => wertFuerSpalte(mandant[feld]));
+          await client.query(sql, [mandant.id, mandant.status, ...werte]);
+        }
+        angelegt.push(mandant.id);
       }
+      return angelegt;
     },
   };
 }
