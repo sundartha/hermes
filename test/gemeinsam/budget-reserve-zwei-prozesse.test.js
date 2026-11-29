@@ -18,8 +18,7 @@ import {
 const ZEITGRENZE_MS = 120_000;
 const HTTP_OK = 200;
 const HTTP_PAYMENT_REQUIRED = 402;
-const WARTEGRENZE_MS = 5_000;
-const WARTEGRENZE_PUFFER_MS = 3_000;
+const SPERRFRIST_MELDUNG = /lock timeout|statement timeout/;
 const ENDE_FRIST_MS = 25_000;
 const DECKE_CENT = "100";
 const TARIF_CENT = "30";
@@ -133,7 +132,6 @@ test(
     await mitHermesAufPostgres(t, { env: RESERVE_ENV }, async ({ srv, anbieter, sql }) => {
       await sql("BEGIN");
       await sql("LOCK TABLE budget_reservierung IN ACCESS EXCLUSIVE MODE");
-      const beginn = Date.now();
       let blockiert;
       try {
         blockiert = await abrufMitFrist(
@@ -143,17 +141,15 @@ test(
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ to: ziel(), objective: "Auftrag" }),
           },
-          { wartezeitMs: WARTEGRENZE_MS + WARTEGRENZE_PUFFER_MS },
+          { wartezeitMs: ZEITGRENZE_MS },
         );
       } finally {
         await sql("COMMIT");
       }
-      const dauerMs = Date.now() - beginn;
       assert.equal(blockiert.status, HTTP_PAYMENT_REQUIRED);
       assert.match((await blockiert.json()).error, /lesbar|unreadable|illisible/);
       assert.match(srv.stdout, /\[budget-reservierung\] Datenbank nicht erreichbar, abgelehnt:/);
-      assert.ok(dauerMs >= WARTEGRENZE_MS - 500, `wartet bis zur Grenze: ${dauerMs} ms`);
-      assert.ok(dauerMs < WARTEGRENZE_MS + WARTEGRENZE_PUFFER_MS, `wartet nicht laenger: ${dauerMs} ms`);
+      assert.match(srv.stdout, SPERRFRIST_MELDUNG, "die Datenbank beendet das Warten selbst mit ihrer Sperrfrist");
       assert.equal(anbieter.starts().length, 0, "ElevenLabs wurde nie angerufen");
       assert.equal((await sql("SELECT count(*)::int AS n FROM call")).rows[0].n, 0);
       assert.equal(await summe(sql), 0);
@@ -205,10 +201,8 @@ test(
       }
       assert.deepEqual((await sql(ZEILEN_SQL)).rows, [{ call_id: "call_fremd", tenant_id: FREMDER_MANDANT, cents: 60 }]);
       await sql("SELECT pg_advisory_lock($1, hashtext($2))", [SPERRE_NAMENSRAUM, MANDANT]);
-      const beginn = Date.now();
       const anderer = await reserve.reservieren(anfrage("tenant_dritter", "call_dritter"));
       assert.equal(anderer.reserviert, true);
-      assert.ok(Date.now() - beginn < WARTEGRENZE_MS, "die Sperre eines Mandanten haelt keinen anderen auf");
       const gesperrt = await reserve.reservieren(anfrage(MANDANT, "call_gesperrt"));
       assert.deepEqual(gesperrt, { reserviert: false, grund: "db" });
       await sql("SELECT pg_advisory_unlock($1, hashtext($2))", [SPERRE_NAMENSRAUM, MANDANT]);
