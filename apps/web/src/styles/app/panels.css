@@ -260,8 +260,8 @@
 /* -------------------------------------------------------------- 6. Newsletter */
 
 /* Zwischenueberschriften im Abrechnungs-Block liegen eine Ebene unter dem
-   Abschnittstitel -- dieselbe leise Mono-Label-Ebene wie AGENT LANGUAGE /
-   PERMISSIONS im Settings-Block (Spec §3), nicht fett gesetzte Sans-Zeilen. */
+   Abschnittstitel -- dieselbe leise Mono-Label-Ebene wie PERMISSIONS im
+   Settings-Block (Spec §3), nicht fett gesetzte Sans-Zeilen. */
 .billing-section {
   margin-top: 28px;
 }
