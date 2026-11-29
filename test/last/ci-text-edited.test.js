@@ -51,12 +51,16 @@ test("ci-text-edited: opened, synchronize, reopened und Merge-Queue starten wie 
   assert.equal(laeuft("codeql", { name: "merge_group", aktion: "checks_requested" }), false);
 });
 
-test("ci-text-edited: ein Textlauf bricht laufende Läufe nicht ab, ein neuer Push bricht ihn ab", () => {
+test("ci-text-edited: Textlauf liegt in eigener Gruppe und verdrängt den Hauptlauf nie, ein neuer Push bricht Hauptläufe ab", () => {
   const regel = String(WORKFLOW.concurrency["cancel-in-progress"]);
   const bricht = (aktion) => Boolean(new Function("github", `return ${regel.replace(/^\$\{\{|\}\}$/g, "")};`)({ event_name: "pull_request", event: { action: aktion } }));
   assert.equal(bricht("edited"), false);
   assert.equal(bricht("synchronize"), true);
-  assert.match(CI, /^ {2}group: ci-\$\{\{ github\.event\.pull_request\.number \|\| github\.sha \}\}$/m);
+  const github = (aktion) => ({ sha: "s", event_name: "pull_request", event: { action: aktion, pull_request: { number: 7 } } });
+  const gruppenName = (aktion) => new Function("github", `return ${WORKFLOW.concurrency.group.split(/\$\{\{|\}\}/).map((t, i) => (i % 2 ? `(${t})` : JSON.stringify(t))).filter((t) => t !== '""').join(" + ")};`)(github(aktion));
+  assert.notEqual(gruppenName("edited"), gruppenName("synchronize"));
+  assert.equal(gruppenName("synchronize"), gruppenName("opened"));
+  assert.equal(gruppenName("synchronize"), gruppenName("reopened"));
 });
 
 function schrittRun(name) {
