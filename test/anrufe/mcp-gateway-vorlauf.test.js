@@ -2,10 +2,20 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import { test, before, after, beforeEach } from "node:test";
 
-import { MCP_TEXTS, MCP_ERROR_CODE } from "../../src/i18n/mcp-texts.ts";
+import { localeFor } from "../../src/i18n/locales.ts";
 import { captureToolHandlers } from "../gemeinsam/werkzeug-registrierung.js";
 
-const EN = MCP_TEXTS.en;
+const EN = localeFor("en").mcp;
+const MCP_ERROR_CODE = {
+  UPSTREAM_INVALID: "upstream_invalid",
+  UPSTREAM_INCOMPLETE: "upstream_incomplete",
+  UPSTREAM_UNREACHABLE: "upstream_unreachable",
+  CALL_START_UNCONFIRMED: "call_start_unconfirmed",
+  NOT_FOUND: "not_found",
+  NOT_PERMITTED: "not_permitted",
+  REQUEST_REJECTED: "request_rejected",
+  CALL_START_REJECTED: "call_start_rejected",
+};
 const PLACE_ARGS = { to: "+4915112345678", objective: "Termin vereinbaren", language: "en" };
 
 let gateway;
