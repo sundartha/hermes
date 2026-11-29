@@ -51,6 +51,7 @@ function routen(laeufe) {
     [`/repos/${REPO}/commits/${KOPF}/check-runs`, { check_runs: checks }],
     [`/repos/${REPO}/compare/master...${COMMIT}`, { status: "identical" }],
     [`/repos/${REPO}/compare/${PRODUKTION}...${COMMIT}`, { status: "ahead" }],
+    [`/repos/${REPO}/actions/runs/1/jobs`, { jobs: [{ name: "Staging abwarten und prüfen", conclusion: "success" }] }],
     [`/repos/${REPO}/actions/workflows/staging.yml/runs`, { workflow_runs: laeufe }],
   ]);
 }
@@ -72,6 +73,7 @@ async function starten(laeufe, ohneAntwort) {
 
 function lauf(conclusion, optionen = {}) {
   return {
+    id: 1,
     conclusion,
     status: "completed",
     event: optionen.event ?? "push",

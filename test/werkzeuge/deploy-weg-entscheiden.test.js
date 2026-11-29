@@ -59,6 +59,7 @@ function standardRouten(optionen) {
     [`/repos/${REPO}/commits/${KOPF}/check-runs`, { check_runs: checks }],
     [`/repos/${REPO}/compare/master...${COMMIT}`, { status: optionen.gegenMaster ?? "identical" }],
     [`/repos/${REPO}/compare/${PRODUKTION}...${COMMIT}`, { status: "ahead" }],
+    [`/repos/${REPO}/actions/runs/1/jobs`, { jobs: [{ name: "Staging abwarten und prüfen", conclusion: "success" }] }],
     [
       `/repos/${REPO}/actions/workflows/staging.yml/runs`,
       { workflow_runs: optionen.stagingLaeufe ?? [stagingLauf("success")] },
@@ -86,6 +87,7 @@ async function starten(optionen) {
 
 function stagingLauf(conclusion) {
   return {
+    id: 1,
     conclusion,
     status: "completed",
     event: "push",
