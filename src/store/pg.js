@@ -44,6 +44,7 @@ import { macheTtsZaehlerSql } from "./tts-zaehler-sql.js";
 import { empfaengerAbmelden, empfaengerAnhaengen, empfaengerBestaetigen, empfaengerEntfernen } from "./newsletter-liste-sql.ts";
 import { machePlattformNutzungSql } from "./plattform-nutzung-sql.ts";
 import { macheNummernSql } from "./nummern-sql.js";
+import { macheAuftraegeSchreiber } from "./auftraege-schreiber-sql.ts";
 import { macheNummernSchreiber } from "./nummern-schreiber-sql.ts";
 import {
   einstellungenSchreiben,
@@ -116,6 +117,8 @@ const nummernSchreiber = macheNummernSchreiber({
   elInboundTrunkBelegtAt: "el_inbound_trunk_belegt_at",
   elInboundTrunkZugangFp: "el_inbound_trunk_zugang_fp",
 });
+
+const auftraegeSchreiber = macheAuftraegeSchreiber();
 
 const mandantJeZustand = new WeakMap();
 const geschriebeneAnrufe = new WeakMap();
@@ -1670,14 +1673,16 @@ async function flush(client, state, { preFlush, gebunden }) {
     const geschrieben = [];
     const abdruecke = [];
     const nummern = [];
+    const auftraege = [];
     await flushTenants(client, state.tenants);
     for (const tenant of state.tenants) {
       await client.query(`SELECT set_config('app.current_tenant', $1, true)`, [tenant.id]);
-      await flushTenantScope(client, state, { tenantId: tenant.id, geschrieben, abdruecke, gebunden, nummern });
+      await flushTenantScope(client, state, { tenantId: tenant.id, geschrieben, abdruecke, gebunden, nummern, auftraege });
     }
     await client.query("COMMIT");
     inDatenbankMerken(geschrieben);
     nummernSchreiber.bestaetigen(nummern);
+    auftraegeSchreiber.bestaetigen(auftraege);
     for (const [call, abdruck] of abdruecke) geschriebeneAnrufe.set(call, abdruck);
     nutzungBestaetigen(state);
   } catch (err) {
@@ -1687,7 +1692,7 @@ async function flush(client, state, { preFlush, gebunden }) {
   }
 }
 
-async function flushTenantScope(client, state, { tenantId, geschrieben, abdruecke, gebunden, nummern }) {
+async function flushTenantScope(client, state, { tenantId, geschrieben, abdruecke, gebunden, nummern, auftraege }) {
   await flushCalls(client, { state, tenantId, calls: ops.tenantCallScope(state, tenantId).calls, abdruecke, gebunden });
   const { callIds } = ops.tenantCallScope(state, tenantId);
   geschrieben.push(
@@ -1698,7 +1703,7 @@ async function flushTenantScope(client, state, { tenantId, geschrieben, abdrueck
   );
   await nutzungSchreiben(client, state, tenantId);
   nummern.push(...(await nummernSchreiber.schreiben(client, state.numbers, tenantId)));
-  await flushProvisioningJobs(client, tenantId, state.provisioningJobs);
+  auftraege.push(...(await auftraegeSchreiber.schreiben(client, state.provisioningJobs, tenantId)));
 }
 
 async function flushTenants(client, tenants) {
@@ -1989,7 +1994,7 @@ function rowToNumber(r) {
 }
 
 function rowToProvisioningJob(zeile) {
-  return {
+  return auftraegeSchreiber.alsGelesen({
     id: zeile.id,
     tenantId: zeile.tenant_id,
     numberId: zeile.number_id,
@@ -2000,7 +2005,7 @@ function rowToProvisioningJob(zeile) {
     lastError: zeile.last_error ?? null,
     createdAt:
       zeile.created_at instanceof Date ? zeile.created_at.toISOString() : zeile.created_at,
-  };
+  });
 }
 
 function rowToTenantBudget(zeile) {
@@ -2009,28 +2014,6 @@ function rowToTenantBudget(zeile) {
     budgetCents: Number(zeile.budget_cents),
     hardCapCents: Number(zeile.hard_cap_cents),
   };
-}
-
-async function flushProvisioningJobs(client, tenantId, jobs) {
-  for (const j of jobs.filter((zeile) => zeile.tenantId === tenantId)) {
-    await client.query(
-      `INSERT INTO provisioning_job (id, tenant_id, number_id, kind, status, idempotency_key, attempts, last_error, created_at)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
-       ON CONFLICT (id) DO UPDATE SET
-         status=EXCLUDED.status, attempts=EXCLUDED.attempts, last_error=EXCLUDED.last_error`,
-      [
-        j.id,
-        tenantId,
-        j.numberId,
-        j.kind,
-        j.status,
-        j.idempotencyKey,
-        j.attempts,
-        j.lastError ?? null,
-        j.createdAt,
-      ],
-    );
-  }
 }
 
 function serializeObjective(value) {
