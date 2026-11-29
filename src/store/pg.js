@@ -812,7 +812,7 @@ function mandantBudgetMethoden({ requireState, save, mandant, tenantBudget, nutz
       const state = requireState();
       const sentCount = ops.markMeterEventsSent(state, eventIds);
       const ids = new Set(eventIds);
-      void nutzungsereignisse.schreiben(state.usageEvents.filter((ereignis) => ids.has(ereignis.id) && ereignis.stripeMeterSent));
+      void nutzungsereignisse.schreiben(state.usageEvents.filter((ereignis) => ids.has(ereignis.id)));
       return sentCount;
     },
 
