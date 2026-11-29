@@ -355,4 +355,15 @@ bahn 25 halt 45 "MENSCH: Geld"; echo "Nächster Schritt: Antonio fragen" >> $KET
 pruefe "mensch ohne halt-grund.txt wird nicht angestossen" "$(anstosse 25)" ""
 unset -f pgrep
 unset -f gh gitr kopf sleep
+pruefe "Bau- und Rücklauf-Auftrag tragen die PR-Text-Regel" "$(grep -cE 'sitzung bau-\$N(-ruecklauf-\$R)? "\$KEINPLAN \$PRTEXT ' $S)" "2"
+# PR-Text: der Agent legt $LOG/pr-text-<PR>.json ab, die Kette setzt ihn per PATCH (Probelauf 3374, PR 6557). Die Funktion wird aus paket.sh gelesen.
+PT=$(grep -E '^prtext_setzen\(\) \{' $S | sed 's/   # PR-Text ändern.*//'); [ -n "$PT" ] || { echo "ROT  prtext_setzen nicht in paket.sh gefunden"; exit 1; }
+eval "$PT"; LOG=$T/ptlog; mkdir -p $LOG; kopie_von() { echo ""; }
+gh() { echo "$*" >> $T/ghproto; case "$*" in *"-X PATCH"*) cp "${@: -3:1}" $T/gesendet 2>/dev/null; for a in "$@"; do [ "$v" = --input ] && cp "$a" $T/gesendet; v=$a; done; echo https://github.com/sundartha/hermes/pull/7;; *) echo paket/1-x;; esac; }
+echo '{"title":"Paket 1 neu","body":"Teil von #1 neuer Text"}' > $LOG/pr-text-7.json; : > $T/ghproto
+pt() ( prtext_setzen "$1" ) ; pt 7 > /dev/null 2>&1; rc=$?
+pruefe "gueltiger PR-Text wird per PATCH gesetzt" "$(grep -c 'api -X PATCH repos/sundartha/hermes/pulls/7 --input' $T/ghproto)$(jq -r .body $T/gesendet)" "1Teil von #1 neuer Text"
+pruefe "gesetzte Datei ist abgelegt" "$(ls $LOG | grep -c 'pr-text-7.json.gesetzt')$(ls $LOG | grep -c '^pr-text-7.json$')" "10"
+echo '{"title":"Neu","body":"Teil von #1"}' > $LOG/pr-text-8.json; : > $T/ghproto; ( prtext_setzen 8 ) > /dev/null 2>&1; rc=$?
+pruefe "falscher Titel: kein PATCH, die Kette haelt" "$(grep -c PATCH $T/ghproto) rc=$rc $(grep -c 'nicht gesetzt' $LOG/halt.txt)" "0 rc=1 1"
 exit $fehler
