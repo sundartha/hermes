@@ -359,5 +359,9 @@ pruefe "Grund nach halt_behandeln steht in verlauf.txt" "$(cut -d' ' -f2-3 $KETT
 bahn 25 halt 45 "MENSCH: Geld"; echo "Nächster Schritt: Antonio fragen" >> $KETTEN/paket-25/halt.txt
 pruefe "mensch ohne halt-grund.txt wird nicht angestossen" "$(anstosse 25)" ""
 unset -f pgrep
+JQU=$(grep -o "'\[\.statusCheckRollup | group_by(\.name)\[\] | select((\.\[0\]\.name // \"\") | startswith(\"Vorprobe Node\") | not)[^']*'" $S | head -1 | sed "s/^'//; s/'$//")
+[ -n "$JQU" ] || { echo "ROT  Umzug-Filter nicht in paket.sh gefunden"; exit 1; }
+RJ='{"statusCheckRollup":[{"name":"Freigabe-Prüfung","conclusion":"FAILURE","completedAt":"1","detailsUrl":"https://x/runs/77/job/8"},{"name":"Vorprobe Node 26 6/6","conclusion":"FAILURE","completedAt":"1","detailsUrl":"https://x/runs/9/job/1"}]}'
+pruefe "Umzug: rote Vorprobe neben roter Freigabe-Prüfung zählt nicht mit" "$(echo "$RJ" | jq -r "$JQU")" "https://x/runs/77/job/8"
 unset -f gh gitr kopf sleep
 exit $fehler
