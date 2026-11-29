@@ -2,6 +2,7 @@ import { callMaxDurationMs as computeMaxDurationMs } from "../call-duration.ts";
 import { MAX_CALL_DURATION_CAP_S } from "../begriffe/anrufe.ts";
 import type { AnrufZustand } from "../begriffe/anruf-zustand.ts";
 import { elevenLabsHangUpAction, hangUpForCall, persistEndWithReason } from "./call-termination.ts";
+import type { AbrechnungsSchritt, EndeSchritt } from "./call-termination.ts";
 import { carrierEndMsOf } from "../store/state-ops.js";
 import { inDatenbankBeendet } from "./reattach.ts";
 import { MS_PER_MINUTE } from "../utils/timer.ts";
@@ -94,13 +95,13 @@ interface CallLifecycleDeps {
   releaseReserve: (call: Call, optionen?: { wirfBeiFehler?: boolean }) => unknown;
   voiceControl: unknown;
   terminateAndBillCall: (request: {
-    persistEnd: () => unknown;
+    persistEnd: EndeSchritt;
     hangUp: HangUp;
-    bill: () => unknown;
+    bill: AbrechnungsSchritt;
     callId: string;
   }) => Promise<void>;
   hangUpAction: (voiceControl: unknown, call: Call, providerCallSid: string) => HangUp;
-  billThunk: (finishCall: unknown, store: Store, callId: string) => () => unknown;
+  billThunk: (finishCall: unknown, store: Store, callId: string) => AbrechnungsSchritt;
   endActiveCall: ((callId: string) => Promise<unknown>) | null | undefined;
   awaitAndPersistInboundElResult: (callId: string) => Promise<unknown>;
   reattachActiveCallCore: (callId: string, options: Record<string, unknown>) => Promise<ReattachResult>;
