@@ -34,6 +34,12 @@ test("Fehlertext: bekannte Kennung liefert ihren Text, eine Textfunktion bekommt
   assert.ok(mitFeld.includes("kontakt.pin"));
 });
 
+test("Fehlertext: eine Kennung, die kein Text ist, passt nicht als Schluessel", () => {
+  mitStummerKonsole(() => {
+    assert.equal(toolErrorText({ code: [CODE.NOT_FOUND] }, DE), DE.errors[CODE.UPSTREAM_UNREACHABLE]);
+  });
+});
+
 test("Fehlertext: Ablehnungsgrund nur als Text, bekannt oder unbekannt mit bereinigter Warnung", () => {
   assert.equal(toolErrorText({ reason: "frozen" }, DE), DE.denials.frozen);
   mitStummerKonsole(({ warn }) => {
