@@ -380,6 +380,21 @@ pruefe "nicht-gemergt nach halt_behandeln wird angestossen" "$(anstosse 24)" "24
 pruefe "Grund nach halt_behandeln steht in verlauf.txt" "$(cut -d' ' -f2-3 $KETTEN/paket-24/verlauf.txt)" "anstoss nicht-gemergt"
 bahn 25 halt 45 "MENSCH: Geld"; echo "Nächster Schritt: Antonio fragen" >> $KETTEN/paket-25/halt.txt
 pruefe "mensch ohne halt-grund.txt wird nicht angestossen" "$(anstosse 25)" ""
+AKT=$(awk '/^aktuell\(\) \{/{p=1} p{print} p&&/rebase\.txt; \}$/{exit}' $S)
+[ -n "$AKT" ] || { echo "ROT  aktuell nicht in paket.sh gefunden"; exit 1; }
+eval "$AKT"
+akt() { LOG=$(mktemp -d); APPU=$LOG/app.sh; : > $APPU; touch $LOG/rebase.txt $LOG/rebase-fehler.txt $LOG/graphql.txt; GQ=$1; BEHIND=$2; kopf() { printf '%040d\n' 7; }; sleep() { :; }
+  gh() { case "$*" in "pr view"*) echo NODEID;; "api graphql"*) echo "$*" >> $LOG/graphql.txt; [ "$GQ" = ok ] && echo '{}' || { echo "Resource not accessible by integration"; return 1; };; "api repos"*) echo $BEHIND;; esac; }
+  aktuell 9 > $LOG/aus.txt 2>&1; echo "$? $(grep -c REBASE $LOG/graphql.txt) $(cat $LOG/rebase.txt | wc -l | tr -d ' ') $(grep -c 'Resource not accessible' $LOG/rebase-fehler.txt)"; }
+pruefe "PR hinter master wird per GraphQL rebased und der neue Kopf vermerkt" "$(akt ok 20)" "0 1 1 0"
+pruefe "scheiternder Rebase steht im Log und liefert 1" "$(akt fail 20)" "1 1 0 1"
+pruefe "PR nicht hinter master wird nicht angefasst" "$(akt ok 0)" "1 0 0 0"
+SKIP=$(grep -o 'if \[ -n "\$PR" \] && prj \$PR.*\[ -z "\$CIROT" \] && ! aktuell \$PR; }; then' $S | head -1)
+[ -n "$SKIP" ] || { echo "ROT  Skip-Bedingung nicht in paket.sh gefunden"; exit 1; }
+skip() { PR=9; PRS=OPEN; PRK=k; CIROT=; LOG=$T/skip.log; mkdir -p $LOG; touch $LOG/.start; prj() { :; }; pass_auf_kopf() { return 0; }; ci_lage() { echo gruen; }; aktuell() { return $1; }; AK=$1; aktuell() { return $AK; }
+  eval "$SKIP echo skip; else echo bau; fi"; }
+pruefe "PASS-PR hinter master: erst rebasen, nicht ueberspringen" "$(skip 0)" "bau"
+pruefe "PASS-PR auf aktuellem master wird uebersprungen" "$(skip 1)" "skip"
 unset -f pgrep
 # PR 6605 29.11.: ein von Hand herausgenommener PR wird nicht wieder eingereiht; ein Queue-Abwurf durch roten Lauf und ein Mensch, der danach selbst einreiht, schon. Die Funktion wird aus paket.sh gelesen, gh liefert das letzte Queue-Ereignis aus einer Vorgabe.
 HAND=$(grep -E '^von_hand_heraus\(\) \{' $S | head -1 | sed 's/   # letztes Queue.*//')
