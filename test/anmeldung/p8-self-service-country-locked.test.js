@@ -19,7 +19,7 @@ async function setup() {
 
   const s = store.load();
   ops.registerTenant(s, TENANT_ID, { firstName: "P8", lastName: "Locked" });
-  ops.setTenantGeo(s, TENANT_ID, { country: "DE", defaultLanguage: "de" });
+  ops.setTenantGeo(s, TENANT_ID, { country: "DE" });
   const tenant = s.tenants.find((t) => t.id === TENANT_ID);
   tenant.status = "active";
   tenant.idpSubject = SUB;
@@ -71,7 +71,6 @@ test("{country:US} -> 409 country_change_unsupported/contact_support, Tenant-Geo
 
     const geo = ops.tenantGeo(srv.store.load(), TENANT_ID);
     assert.equal(geo.country, "DE", "Tenant-Geo bleibt unveraendert");
-    assert.equal(geo.defaultLanguage, "de");
   } finally {
     await srv.close();
   }

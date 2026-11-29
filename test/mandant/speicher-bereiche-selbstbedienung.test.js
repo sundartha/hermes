@@ -38,13 +38,13 @@ test("mandant: das Profil-Bereich fuehrt keine Mandantensprache mehr", () => {
   assert.equal(bereiche.mandantProfil.tenantLanguage, undefined);
 });
 
-test("mandant: tenantGeo liefert Land und Sprache des Mandanten, ohne Mandanten null", async () => {
+test("mandant: tenantGeo liefert das Land des Mandanten, ohne Mandanten null", async () => {
   const { speicher } = speicherMit(zustand());
   const bereiche = speicherBereiche(speicher);
   const antwort = bereiche.mandantProfil.tenantGeo("t_a");
   assert.ok(antwort instanceof Promise);
-  assert.deepEqual(await antwort, { country: "FR", defaultLanguage: "fr" });
-  assert.deepEqual(await bereiche.mandantProfil.tenantGeo("t_x"), { country: null, defaultLanguage: null });
+  assert.deepEqual(await antwort, { country: "FR" });
+  assert.deepEqual(await bereiche.mandantProfil.tenantGeo("t_x"), { country: null });
 });
 
 async function pgAufbau() {

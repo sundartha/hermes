@@ -69,10 +69,10 @@ test("setTenantGeo/tenantTimezone: selektiver Patch, tenantGeo() bleibt ohne tim
   setTenantGeo(s, A, { timezone: "Pacific/Auckland" });
   assert.equal(tenantTimezone(s, A), "Pacific/Auckland");
   assert.equal(findTenant(s, A).country, undefined, "country bleibt vom timezone-Patch unberuehrt");
-  assert.deepEqual(tenantGeo(s, A), { country: null, defaultLanguage: null });
+  assert.deepEqual(tenantGeo(s, A), { country: null });
 
-  setTenantGeo(s, A, { country: "FR", defaultLanguage: "fr" });
-  assert.deepEqual(tenantGeo(s, A), { country: "FR", defaultLanguage: "fr" });
+  setTenantGeo(s, A, { country: "FR" });
+  assert.deepEqual(tenantGeo(s, A), { country: "FR" });
   assert.equal(tenantTimezone(s, A), "Pacific/Auckland", "timezone bleibt vom geo-Patch unberuehrt");
 });
 

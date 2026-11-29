@@ -155,19 +155,15 @@ test("requestNumber: explizites country (FR) landet auf der angefragten Nummer, 
   assert.equal(res.wert.number.e164, null, "requested ohne Kauf -> e164 null (Geo aendert das nicht)");
 });
 
-test("setTenantGeo: selektiver Patch - country setzen laesst defaultLanguage unberuehrt; spaeterer Patch setzt nur language", () => {
+test("setTenantGeo: selektiver Patch - country setzen legt kein Sprachfeld an; spaeterer Patch setzt nur timezone", () => {
   const s = makeDefaultState();
   registerTenant(s, A);
   setTenantGeo(s, A, { country: "FR" });
   assert.equal(findTenant(s, A).country, "FR");
-  assert.equal(
-    "defaultLanguage" in findTenant(s, A),
-    false,
-    "defaultLanguage unberuehrt (kein undefined-Feld)",
-  );
-  setTenantGeo(s, A, { defaultLanguage: "fr" });
+  assert.equal("defaultLanguage" in findTenant(s, A), false, "kein Sprachfeld (kein undefined-Feld)");
+  setTenantGeo(s, A, { timezone: "Europe/Paris" });
   assert.equal(findTenant(s, A).country, "FR", "country bleibt erhalten");
-  assert.equal(findTenant(s, A).defaultLanguage, "fr");
+  assert.equal(findTenant(s, A).timezone, "Europe/Paris");
 });
 
 test("setTenantGeo: fehlender Tenant wirft (fail-closed, kein stilles No-Op)", () => {
@@ -192,11 +188,10 @@ test("json-Fassade exportiert setTenantGeo (Re-Export-Landmine)", () => {
   assert.equal(typeof jsonBackend.setTenantGeo, "function", "json.setTenantGeo fehlt");
 });
 
-test("json-Roundtrip: setTenantGeo via Fassade persistiert -> Tenant-Record traegt country/defaultLanguage", () => {
-  jsonBackend.setTenantGeo(BOOTSTRAP_TENANT_ID, { country: "FR", defaultLanguage: "fr" });
+test("json-Roundtrip: setTenantGeo via Fassade persistiert -> Tenant-Record traegt country", () => {
+  jsonBackend.setTenantGeo(BOOTSTRAP_TENANT_ID, { country: "FR" });
   const owner = jsonBackend.load().tenants.find((t) => t.id === BOOTSTRAP_TENANT_ID);
   assert.equal(owner.country, "FR");
-  assert.equal(owner.defaultLanguage, "fr");
 });
 
 test("pg: Number-Geo (country) ueberlebt Flush + Re-Hydrierung", async () => {
@@ -319,12 +314,11 @@ test("Geo-Backfill Regression (Review-Blocker R1 zu GAP-34) - Kauf-Land US ueber
 
 test("pg: setTenantGeo ueberlebt Flush + Re-Hydrierung (nur-nicht-null hydriert)", async () => {
   const { store, db } = await makePgTestStore();
-  store.setTenantGeo(BOOTSTRAP_TENANT_ID, { country: "FR", defaultLanguage: "fr" });
+  store.setTenantGeo(BOOTSTRAP_TENANT_ID, { country: "FR" });
   await store.save();
   const reopened = await reopen(db);
   const owner = reopened.load().tenants.find((t) => t.id === BOOTSTRAP_TENANT_ID);
   assert.equal(owner.country, "FR");
-  assert.equal(owner.defaultLanguage, "fr");
 });
 
 test("pg: Owner ohne Geo behaelt KEIN country/defaultLanguage-Feld nach Re-Hydrierung (Owner byte-identisch)", async () => {

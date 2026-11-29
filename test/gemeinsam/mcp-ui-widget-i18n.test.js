@@ -202,12 +202,11 @@ function registeredAgentStatusResource(language) {
 test("tenant.country=FR aendert die servergerenderte Widget-Resource NICHT mehr (ex UI-18, T2-02 umgebaut)", async () => {
   const s = makeDefaultState();
   registerTenant(s, "tenant_fr");
-  setTenantGeo(s, "tenant_fr", { country: "FR", defaultLanguage: "fr" });
+  setTenantGeo(s, "tenant_fr", { country: "FR" });
   const geo = tenantGeo(s, "tenant_fr");
   assert.equal(geo.country, "FR", "Server kennt das Land des Tenants");
-  assert.equal(geo.defaultLanguage, "fr", "Server kennt die abgeleitete Sprache des Tenants");
 
-  const resourceFr = registeredAgentStatusResource(geo.defaultLanguage);
+  const resourceFr = registeredAgentStatusResource("fr");
   const resourceEn = registeredAgentStatusResource("en");
   assert.ok(resourceFr, "WIDGET_AGENT_STATUS-Resource wurde registriert (fr)");
   assert.ok(resourceEn, "WIDGET_AGENT_STATUS-Resource wurde registriert (en)");

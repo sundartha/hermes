@@ -15,7 +15,7 @@ test("Web-Login-Tenant ohne Geo bekommt eine US-DID ohne Nummernsprache (ex E2E-
   registerTenant(s, TENANT_ID, { firstName: "Web", lastName: "Login" });
   const geo = tenantGeo(s, TENANT_ID);
   assert.equal(geo.country, null, "Vorbedingung: Web-Login setzt kein country");
-  assert.equal(geo.defaultLanguage, null, "Vorbedingung: Web-Login setzt kein defaultLanguage");
+  assert.deepEqual(Object.keys(geo), ["country"], "Vorbedingung: Geo kennt keine Sprache");
 
   const r = requestNumberForPaidTenant(s, {
     tenantId: TENANT_ID,
