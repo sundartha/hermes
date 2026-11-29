@@ -342,6 +342,15 @@ pgrep() { return 1; }
 bahn 21 ci 45 ""
 pruefe "in anderer Phase stehengeblieben wird angestossen" "$(anstosse 21)" "21 "
 pruefe "Grund steht in verlauf.txt der stehengebliebenen Bahn" "$(cut -d' ' -f2-3 $KETTEN/paket-21/verlauf.txt)" "anstoss stehen-geblieben"
+bahn 22 halt 45 "MENSCH: Geld"; echo mensch > $KETTEN/paket-22/halt-grund.txt; echo "Nächster Schritt: Antonio fragen" >> $KETTEN/paket-22/halt.txt
+pruefe "mensch nach halt_behandeln wird nicht angestossen" "$(anstosse 22)" ""
+bahn 23 halt 45 "Kette hat den sechsten Start ohne Merge: sechster Start"; echo startgrenze > $KETTEN/paket-23/halt-grund.txt; echo "Nächster Schritt: Start pruefen" >> $KETTEN/paket-23/halt.txt
+pruefe "startgrenze nach halt_behandeln wird nicht angestossen" "$(anstosse 23)" ""
+bahn 24 halt 45 "PR 7: nicht gemergt nach 30 Min."; echo nicht-gemergt > $KETTEN/paket-24/halt-grund.txt; echo "Nächster Schritt: PR ansehen" >> $KETTEN/paket-24/halt.txt
+pruefe "nicht-gemergt nach halt_behandeln wird angestossen" "$(anstosse 24)" "24 "
+pruefe "Grund nach halt_behandeln steht in verlauf.txt" "$(cut -d' ' -f2-3 $KETTEN/paket-24/verlauf.txt)" "anstoss nicht-gemergt"
+bahn 25 halt 45 "MENSCH: Geld"; echo "Nächster Schritt: Antonio fragen" >> $KETTEN/paket-25/halt.txt
+pruefe "mensch ohne halt-grund.txt wird nicht angestossen" "$(anstosse 25)" ""
 unset -f pgrep
 unset -f gh gitr kopf sleep
 exit $fehler

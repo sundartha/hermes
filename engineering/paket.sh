@@ -112,7 +112,7 @@ anstoss_eine() {   # 6516: eine stehende Kette (kein Prozess paket.sh <Nr>, nich
   [ -e $D/halt-bis.txt ] && return 1
   pgrep -f "paket.sh $I( |$)" > /dev/null && return 1
   [ "$P" = wartet-platz ] && grep -qs "^$I " $KETTEN/paket-warteschlange.txt && return 1
-  if [ "$P" = halt ]; then G=$(grund "$(tail -1 $D/halt.txt 2>/dev/null)"); else G=stehen-geblieben; fi
+  if [ "$P" = halt ]; then G=$(cat $D/halt-grund.txt 2>/dev/null); [ -n "$G" ] || G=$(grund "$(grep -v "^Nächster Schritt:" $D/halt.txt 2>/dev/null | tail -1)"); else G=stehen-geblieben; fi
   case $G in mensch|startgrenze) return 1 ;; esac
   H=$(( $(cat $D/gemergt.txt 2>/dev/null | wc -l) + 1 )); C=$(grep -cx "$G $H" $D/anstoss.txt 2>/dev/null); [ "${C:-0}" -ge $X ] && return 1
   echo "$G $H" >> $D/anstoss.txt; echo "$(date +%s) anstoss $G (Häppchen $H, Phase $P seit ${A}s)" >> $D/verlauf.txt
