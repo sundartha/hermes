@@ -65,6 +65,10 @@ function antwortGerissen(messung) {
   return messung.begruessungAntwort === false ? ["keine_antwort"] : [];
 }
 
+function befundeGerissen(messung) {
+  return messung.befunde ?? [];
+}
+
 export function urteilen(messung) {
   if (messung === null || typeof messung !== "object") return { gruen: false, gerissen: ["messung"] };
   const gerissen = [];
@@ -76,6 +80,7 @@ export function urteilen(messung) {
   gerissen.push(...mindestdauerGerissen(messung));
   if (messung.stillstandSekunden > STILLSTAND_GRENZE_S) gerissen.push("stillstand");
   gerissen.push(...antwortGerissen(messung));
+  gerissen.push(...befundeGerissen(messung));
   gerissen.push(...stimmeGerissen(messung));
   gerissen.push(...ergebnisGerissen(messung));
   gerissen.push(...klingelnGerissen(messung));
