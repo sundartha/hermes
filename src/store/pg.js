@@ -264,7 +264,7 @@ async function anrufAusZeile(client, row) {
 }
 
 function anrufGeaendert(call) {
-  return geschriebeneAnrufe.get(call) !== anrufAbdruck(call, call.tenantId);
+  return geschriebeneAnrufe.get(call) !== anrufAbdruck(call, call.tenantId) || call.transcript.some((zeile) => unbestaetigteZeilen.has(zeile));
 }
 
 function anrufEinsetzen({ state, gebunden }, gelesen) {

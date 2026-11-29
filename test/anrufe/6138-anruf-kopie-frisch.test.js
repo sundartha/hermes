@@ -9,8 +9,12 @@ const KUNDE = "t_6138_frisch";
 const ZIEL = "+4915112346138";
 const OK = 200;
 
-async function instanz(db) {
-  const store = makePgStore({ withClient: (fn) => fn({ query: (text, params) => db.query(text, params), exec: (sql) => db.exec(sql) }) });
+async function instanz(db, vorSchreiben = async () => {}) {
+  const query = async (text, params) => {
+    if (/INSERT INTO transcript_segment/i.test(text)) await vorSchreiben();
+    return db.query(text, params);
+  };
+  const store = makePgStore({ withClient: (fn) => fn({ query, exec: (sql) => db.exec(sql) }) });
   await store.init();
   return store;
 }
@@ -79,4 +83,33 @@ test("6138: ein Anruf, den Instanz A angelegt hat, bleibt auf A dieselbe Kopie, 
   await b.addTranscript(id, "agent", "Zeile aus B");
   assert.equal(await a.leseCall(id), eigen);
   assert.equal(a.anrufHierBewacht(id), true);
+});
+
+test("6138: scheitert das Anhängen einer Transkriptzeile auf B nach einem gleichzeitigen Lesen, bleibt die Zeile aus A in Spiegel und Datenbank", async () => {
+  const db = await pgliteAlsRolleOhneSuperuser();
+  await instanz(db);
+  await db.query(`SELECT set_config('app.current_tenant', $1, false)`, [KUNDE]);
+  await db.query(`INSERT INTO tenant (id, status, idp_subject) VALUES ($1, 'active', $1)`, [KUNDE]);
+  const a = await instanz(db);
+  let freigeben;
+  const gesperrt = new Promise((offen) => {
+    freigeben = offen;
+  });
+  const b = await instanz(db, async () => {
+    await gesperrt;
+    throw new Error("insert_scheitert");
+  });
+  const call = a.createCall({ direction: "outbound", from: "+4930555000322", to: ZIEL, goal: "Test", tenantId: KUNDE });
+  await a.persistCall(call.id);
+  await a.addTranscript(call.id, "agent", "Zeile 1 aus A");
+  await b.leseCall(call.id);
+  const anhaengen = b.addTranscript(call.id, "agent", "Zeile aus B").catch(() => {});
+  await b.leseCall(call.id);
+  freigeben();
+  await anhaengen;
+  await b.recordFailureReason(call.id, "grund");
+  await b.drainFlushes();
+  assert.deepEqual(b.getCall(call.id).transcript.map((zeile) => zeile.text), ["Zeile 1 aus A"]);
+  const zeilen = await db.query(`SELECT text FROM transcript_segment WHERE call_id = $1`, [call.id]);
+  assert.deepEqual(zeilen.rows.map((zeile) => zeile.text), ["Zeile 1 aus A"]);
 });
