@@ -147,3 +147,14 @@ test("6138: scheitert das Lesen der Zeile, liefert leseCall die eigene unveränd
   assert.equal(await b.leseCall(call.id), kopie);
   await assert.rejects(b.leseCall("unbekannt_6138"), /lesen_scheitert/);
 });
+
+test("6138: bei gleich vielen Transkriptzeilen zeigt die Anzeige die Zeilen aus der Datenbank und die eigene ungeschriebene Zusammenfassung", async () => {
+  const { a, b, id } = await zweiInstanzen();
+  await a.addTranscript(id, "agent", "Zeile aus A");
+  const eigen = await b.leseCall(id);
+  eigen.transcript[0].text = "lokal veraendert";
+  eigen.summary = "Eigene Zusammenfassung aus B";
+  const gesehen = await anzeige(b, id);
+  assert.deepEqual(gesehen.transcript.map((zeile) => zeile.text), ["Zeile aus A"]);
+  assert.equal(gesehen.summary, "Eigene Zusammenfassung aus B");
+});
