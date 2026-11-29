@@ -86,7 +86,7 @@ export function hangUpAction(
   call: Call,
   providerCallSid?: string | null,
 ): HangUp {
-  if (call.callControlId) return () => legeCallControlBeineAuf(voiceControl(call.provider), call);
+  if (call.callControlId || call.elCallControlId) return () => legeCallControlBeineAuf(voiceControl(call.provider), call);
   if (providerCallSid) return () => voiceControl(call.provider).endCall(providerCallSid);
   return null;
 }
