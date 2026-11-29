@@ -897,12 +897,17 @@ describe("IEL-B10 beleg-init mit den Standard-Abhaengigkeiten", () => {
     const welt = baueWelt(szenario({ initStatus: { ohneToken: HTTP_FORBIDDEN, mitToken: HTTP_NOT_FOUND } }));
     const zeilen = [];
     const kanal = { write: (text) => zeilen.push(text) };
+    const sicherheitsAufrufe = [];
+    const ausfuehren = (programm) => {
+      sicherheitsAufrufe.push(programm);
+      return "schluesselbund-attrappe\n";
+    };
     const echtesFetch = globalThis.fetch;
     globalThis.fetch = welt.fetchImpl;
     try {
       const code = await runCli({
         argv: ["beleg-init"],
-        abh: { ...standardAbhaengigkeiten(), stdout: kanal, stderr: kanal, renderApiKey: RENDER_SCHLUESSEL_TEST },
+        abh: { ...standardAbhaengigkeiten({ plattform: "darwin", ausfuehren }), stdout: kanal, stderr: kanal, renderApiKey: RENDER_SCHLUESSEL_TEST },
       });
       assert.equal(code, 0, zeilen.join(""));
     } finally {
@@ -911,6 +916,19 @@ describe("IEL-B10 beleg-init mit den Standard-Abhaengigkeiten", () => {
     const proben = schreibendeAufrufe(welt.aufrufe);
     assert.equal(proben.length, INIT_PROBEN);
     assert.equal(proben[1].kopf[INIT_HEADER], LESE_TOKEN);
+    assert.deepEqual(sicherheitsAufrufe.slice(0, 1), ["security"]);
+  });
+
+  it("IEL-B10-8c: ohne ELEVENLABS_API_KEY liefert die uebergebene Attrappe den Schluessel in elKonto.apiKey", async () => {
+    const { standardAbhaengigkeiten } = await import("../../scripts/iel-geheimnisse.mjs");
+    const aufrufe = [];
+    const ausfuehren = (programm, argumente) => {
+      aufrufe.push([programm, ...argumente]);
+      return "attrappen-schluessel\n";
+    };
+    const abh = standardAbhaengigkeiten({ plattform: "darwin", ausfuehren });
+    assert.equal(abh.elKonto.apiKey, "attrappen-schluessel");
+    assert.deepEqual(aufrufe, [["security", "find-generic-password", "-s", "elevenlabs", "-w"]]);
   });
 });
 
