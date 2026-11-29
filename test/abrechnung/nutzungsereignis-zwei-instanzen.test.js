@@ -328,3 +328,28 @@ test("Markieren schreibt nur das genannte Ereignis, nicht die Ereignisse anderer
     zugriffe.mock.restore();
   }
 });
+
+test("Das Schreiben setzt den Mandanten-Kontext je Mandant der vorgemerkten Ereignisse", async () => {
+  const { a, runner } = await zweiInstanzen();
+  const original = runner.withClient;
+  const kontexte = [];
+  const zugriffe = mock.method(runner, "withClient", (arbeit) =>
+    original((client) =>
+      arbeit({
+        ...client,
+        query: (text, parameter) => {
+          if (text.includes("app.current_tenant")) kontexte.push(parameter[0]);
+          return client.query(text, parameter);
+        },
+      }),
+    ),
+  );
+  try {
+    a.recordUsageEvent(minute(MANDANT));
+    a.recordUsageEvent(minute(ANDERER));
+    await a.drainFlushes();
+  } finally {
+    zugriffe.mock.restore();
+  }
+  assert.deepEqual([...new Set(kontexte)].sort(), [MANDANT, ANDERER]);
+});
