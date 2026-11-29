@@ -223,3 +223,39 @@ test("Nachladen: Statusfehler bei abgeschlossenem Anruf mit Platzhalter zeigen N
   for (let i = 0; i < FEHLER_GRENZE; i += 1) widget.fehler();
   assert.equal(widget.text(), HINWEIS.stehen.de);
 });
+
+test("Erster Abruf: Fehlerantwort ohne Platzhalter plant bei abgeschlossenem Anruf den naechsten Abruf nach 3000 ms", () => {
+  const widget = widgetImBrowser("de", "completed");
+  widget.ergebnisFehler();
+  assert.equal(widget.uhren(), 1);
+});
+
+for (const sprache of Object.keys(HINWEIS.stehen)) {
+  test(`Erster Abruf ${sprache}: Fehlerantworten bis zur Grenze zeigen Nicht mehr aktualisiert`, () => {
+    const widget = widgetImBrowser(sprache, "completed");
+    widget.ergebnisFehler();
+    for (let i = 1; i < MAX_NACHLADEN; i += 1) {
+      widget.laufeAb();
+      widget.ergebnisFehler();
+    }
+    assert.equal(widget.uhren(), MAX_NACHLADEN);
+    assert.notEqual(widget.text(), HINWEIS.stehen[sprache]);
+    widget.laufeAb();
+    widget.ergebnisFehler();
+    assert.equal(widget.uhren(), MAX_NACHLADEN);
+    assert.equal(widget.text(), HINWEIS.stehen[sprache]);
+    assert.equal(widget.anzeige(), "");
+  });
+}
+
+test("Erster Abruf: ein Ergebnis bei der Wiederholung wird angezeigt und plant nichts mehr", () => {
+  const widget = widgetImBrowser("de", "completed");
+  widget.ergebnisFehler();
+  widget.laufeAb();
+  widget.beantworte({ result_summary: "Termin gebucht.", objective_achieved: true });
+  assert.equal(widget.text(), "Termin gebucht.");
+  assert.equal(widget.uhren(), 1);
+  widget.ergebnisFehler();
+  assert.equal(widget.uhren(), 1);
+  assert.equal(widget.text(), "Termin gebucht.");
+});
