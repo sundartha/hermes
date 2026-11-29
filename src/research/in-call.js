@@ -16,8 +16,8 @@ export { LOOKUP_MAX_PER_CALL } from "./registry.js";
 export const LOOKUP_TIMEOUT_MS = 2500;
 
 export function lookupProviderFor(call) {
-  if (config.research.lookupEnabled !== true) return null;
-  if (config.tenancy.assistantContextEnabled !== true) return null;
+  if (!config.research.lookupEnabled) return null;
+  if (!config.tenancy.assistantContextEnabled) return null;
   if (call.direction !== "outbound") return null;
   if (call.status !== "active") return null;
   if (callLookups(call) >= LOOKUP_MAX_PER_CALL) return null;
@@ -56,7 +56,7 @@ export async function performLookupRequest({ call, toolUses, loopContinues }) {
   const facts = res.ok ? lookupFactsFrom(res.facts) : [];
   logLookupDone({
     callId: call.id,
-    ok: res.ok === true,
+    ok: res.ok,
     dauerMs: Date.now() - startedAt,
     fakten: facts.length,
   });

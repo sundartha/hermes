@@ -722,3 +722,14 @@ test("Synth-Fehler als Text oder als Grund mit Detail wird mit Grund und Detail 
   assert.ok(warnungen.includes("[play-tts] Synth fehlgeschlagen (no_stream) -> Azure-Fallback"));
   assert.ok(warnungen.includes("[play-tts] Synth fehlgeschlagen (http_500: boom) -> Azure-Fallback"));
 });
+
+test("Vorspann ohne Kontingentansicht im Store gilt als erschoepft und synthetisiert nicht", async () => {
+  const synth = makeDirectiveSynth({
+    config: fakeConfig({ enabled: true }),
+    ttsStore: fakeTtsStore(),
+    store: { recordTtsCharacters: () => null },
+    onQuotaWarning: noopQuotaWarning,
+  });
+  const out = await withFakeFetch(throwingFetch, () => synth.synthesizeVorspann("Hallo", "v"));
+  assert.deepEqual(out, { quotaErschoepft: true });
+});
