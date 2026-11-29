@@ -7,10 +7,10 @@ const KAUFLAND = "US";
 const PLATTFORMLAND = "DE";
 const NUMMERN_OBERGRENZE = 100;
 const ANMELDUNGEN = [
-  { gesendet: "DE", herkunft: "DE", sprache: "de" },
-  { gesendet: "FR", herkunft: "FR", sprache: "fr" },
-  { gesendet: "CA", herkunft: "CA", sprache: undefined },
-  { gesendet: undefined, herkunft: PLATTFORMLAND, sprache: "de" },
+  { gesendet: "DE", herkunft: "DE" },
+  { gesendet: "FR", herkunft: "FR" },
+  { gesendet: "CA", herkunft: "CA" },
+  { gesendet: undefined, herkunft: PLATTFORMLAND },
 ];
 const SCHALTER_WERTE = ["", "US"];
 
@@ -31,7 +31,7 @@ function betreiberAnmelden(hermes) {
   return betreiberSitzung;
 }
 
-for (const { gesendet, herkunft, sprache } of ANMELDUNGEN) {
+for (const { gesendet, herkunft } of ANMELDUNGEN) {
   for (const schalter of SCHALTER_WERTE) {
     test(`Onboard: country ${gesendet ?? "(fehlt)"} und FORCE_NUMBER_COUNTRY "${schalter}" legt Nummer mit Land US an, Antwort bleibt am Herkunftsland`, async () => {
       const hermes = laufendesHermes();
@@ -54,7 +54,7 @@ for (const { gesendet, herkunft, sprache } of ANMELDUNGEN) {
       assert.equal(antwort.status, HTTP_OK);
       const koerper = await antwort.json();
       assert.equal(koerper.country, herkunft);
-      if (sprache) assert.equal(koerper.language, sprache);
+      assert.equal("language" in koerper, false);
       const nummer = store.load().numbers.find((eintrag) => eintrag.id === koerper.numberId);
       assert.equal(nummer.country, KAUFLAND);
     });

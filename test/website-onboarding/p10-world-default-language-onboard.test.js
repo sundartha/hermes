@@ -53,27 +53,29 @@ const postJson = (app, body) =>
     body: JSON.stringify(body),
   });
 
-test("WORLD_DEFAULT_LANGUAGE_ENABLED=true (Default): Onboard mit country=ES -> language=en", async () => {
+test("WORLD_DEFAULT_LANGUAGE_ENABLED=true (Default): Onboard mit country=ES -> Antwort ohne language", async () => {
   setWorldDefaultLanguageEnabled(true);
   const app = await startOnboardApp();
   try {
     const res = await postJson(app, { tenantId: "t_es_on", country: "ES" });
     assert.equal(res.status, 200);
     const json = await res.json();
-    assert.equal(json.language, "en");
+    assert.equal(json.country, "ES");
+    assert.equal("language" in json, false);
   } finally {
     await app.close();
   }
 });
 
-test("WORLD_DEFAULT_LANGUAGE_ENABLED=false: Onboard mit country=ES -> language=de (Rueckflip ohne Deploy)", async () => {
+test("WORLD_DEFAULT_LANGUAGE_ENABLED=false: Onboard mit country=ES -> Antwort ohne language", async () => {
   setWorldDefaultLanguageEnabled(false);
   const app = await startOnboardApp();
   try {
     const res = await postJson(app, { tenantId: "t_es_off", country: "ES" });
     assert.equal(res.status, 200);
     const json = await res.json();
-    assert.equal(json.language, "de", "Schalter aus -> Vor-Flip-Verhalten, kein Deploy noetig");
+    assert.equal(json.country, "ES");
+    assert.equal("language" in json, false);
   } finally {
     setWorldDefaultLanguageEnabled(true);
     await app.close();

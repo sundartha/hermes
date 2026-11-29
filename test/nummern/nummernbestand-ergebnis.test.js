@@ -162,7 +162,7 @@ test("aufnahme: eine angenommene Anfrage antwortet unveraendert und wird gespeic
   assert.equal(status, 200);
   assert.equal(
     text,
-    JSON.stringify({ tenantId: MANDANT, numberId, status: "requested", country: "DE", language: "de", provisioning: "disabled" }),
+    JSON.stringify({ tenantId: MANDANT, numberId, status: "requested", country: "DE", provisioning: "disabled" }),
   );
   assert.equal(speicherungen, 1);
 });

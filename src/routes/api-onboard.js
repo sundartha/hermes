@@ -91,13 +91,12 @@ function onboardStandort({ config, geoLookup }, req, userCountry) {
     fallbackCountry: config.provisioning.provisioningCountry,
   });
   const geo = tenantGeoForCountry(country);
-  const language = geo.defaultLanguage;
   const numberCountry = kauflandFuer(country);
-  return { country, geo, language, numberCountry };
+  return { country, geo, numberCountry };
 }
 
 async function nummerBereitstellen({ config, audit, provisioning }, { req, res }, angebot) {
-  const { tenantId, number, country, language } = angebot;
+  const { tenantId, number, country } = angebot;
   const numberId = number.id;
   audit("onboard_request", req, `tenant=${tenantId} number=${numberId}`);
 
@@ -107,7 +106,6 @@ async function nummerBereitstellen({ config, audit, provisioning }, { req, res }
       numberId,
       status: number.status,
       country,
-      language,
       provisioning: "disabled",
     });
 
@@ -120,7 +118,6 @@ async function nummerBereitstellen({ config, audit, provisioning }, { req, res }
     numberId,
     status: number.status,
     country,
-    language,
     provisioning: "queued",
     jobId,
   });
@@ -151,7 +148,7 @@ export function makeOnboardRoutes({ store, config, audit, provisioning, operator
       return antworteFehler(res, onboardGuardHit.status, onboardGuardHit.error);
     }
 
-    const { country, geo, language, numberCountry } = onboardStandort({ config, geoLookup }, req, koerper.country);
+    const { country, geo, numberCountry } = onboardStandort({ config, geoLookup }, req, koerper.country);
 
     try {
       normalizePrivateNumber(privateNumber, country);
@@ -201,7 +198,7 @@ export function makeOnboardRoutes({ store, config, audit, provisioning, operator
         .status(ONBOARD_REASON_STATUS[numberResult.fehler] || HTTP_BAD_REQUEST)
         .json({ error: `Nummer-Anfrage abgelehnt (${numberResult.fehler})` });
     }
-    const angebot = { tenantId, number: numberResult.wert.number, country, language };
+    const angebot = { tenantId, number: numberResult.wert.number, country };
     return nummerBereitstellen({ config, audit, provisioning }, { req, res }, angebot);
   });
 

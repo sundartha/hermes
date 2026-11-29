@@ -158,7 +158,7 @@ test("S2-16: selfServiceEnabled+multiTenant mountet /api/self-service/state (401
   }
 });
 
-test("Web-Login legt den Tenant mit country/defaultLanguage/timezone an (ex LANG-02)", async () => {
+test("Web-Login legt den Tenant mit country/timezone an (ex LANG-02)", async () => {
   const runner = await makePgliteRunner();
   const deps = await makeDeps({
     config: { ...baseConfig, auth: { ...baseConfig.auth, devLoginEnabled: true } },
@@ -180,11 +180,10 @@ test("Web-Login legt den Tenant mit country/defaultLanguage/timezone an (ex LANG
 
   const tenantId = tenantIdForSubject("dev-user");
   const { rows } = await runner.withClient((c) =>
-    c.query("SELECT country, default_language, timezone FROM tenant WHERE id = $1", [tenantId]),
+    c.query("SELECT country, timezone FROM tenant WHERE id = $1", [tenantId]),
   );
   assert.equal(rows.length, 1, "Dev-Login muss den Tenant angelegt haben");
   assert.notEqual(rows[0].country, null, "Web-Login-Pfad setzt tenant.country");
-  assert.notEqual(rows[0].default_language, null, "Web-Login-Pfad setzt tenant.defaultLanguage");
   assert.notEqual(rows[0].timezone, null, "Web-Login-Pfad setzt tenant.timezone");
 });
 
