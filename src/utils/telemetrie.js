@@ -24,18 +24,24 @@ const ERLAUBTE_METHODEN = new Set(["GET", "HEAD", "POST", "PUT", "PATCH", "DELET
 const STATUS_KLASSEN_ANZAHL = 6;
 const STATUS_KLASSE_STELLE = 100;
 
+function keineAktion() {
+  return undefined;
+}
+
 export const KEINE_TELEMETRIE = Object.freeze({
   aktiv: false,
-  messeAnfrage() {},
-  messeAnbieter() {},
-  async spuele() {},
-  async stoppe() {},
+  messeAnfrage: keineAktion,
+  messeAnbieter: keineAktion,
+  spuele: () => Promise.resolve(),
+  stoppe: () => Promise.resolve(),
 });
 
 let laufendeTelemetrie = KEINE_TELEMETRIE;
 
 export const anbieterMesser = Object.freeze({
-  messeAnbieter: (aufruf) => laufendeTelemetrie.messeAnbieter(aufruf),
+  messeAnbieter: (aufruf) => {
+    laufendeTelemetrie.messeAnbieter(aufruf);
+  },
 });
 
 function routenMuster(req) {
@@ -45,7 +51,7 @@ function routenMuster(req) {
 
 function statusKlasse(code) {
   const stelle = Math.floor(code / STATUS_KLASSE_STELLE);
-  return stelle >= 1 && stelle < STATUS_KLASSEN_ANZAHL ? `${stelle}xx` : ANDERE;
+  return stelle >= 1 && stelle < STATUS_KLASSEN_ANZAHL ? `${String(stelle)}xx` : ANDERE;
 }
 
 function anfrageLabels({ route, method, status }) {
@@ -58,7 +64,10 @@ function anfrageLabels({ route, method, status }) {
 
 export function anfrageMessung(telemetrie) {
   return function anfrageMessungMiddleware(req, res, next) {
-    if (!telemetrie.aktiv) return next();
+    if (!telemetrie.aktiv) {
+      next();
+      return;
+    }
     const beginn = process.hrtime.bigint();
     res.once("close", () => {
       const dauerMs = Number(process.hrtime.bigint() - beginn) / NANOSEKUNDEN_JE_MS;
@@ -107,7 +116,7 @@ async function baueTelemetrie({
   version = "",
   intervallMs = EXPORT_INTERVALL_MS,
   poolZustand = () => null,
-  warteschlangeZustand = async () => null,
+  warteschlangeZustand = () => Promise.resolve(null),
   leitungsplaetzeBelegung = null,
 } = {}) {
   const [{ MeterProvider, PeriodicExportingMetricReader }, { resourceFromAttributes }] = await Promise.all([
@@ -162,7 +171,7 @@ export async function starteTelemetrie(einstellungen = {}) {
   try {
     return await baueTelemetrie(einstellungen);
   } catch (fehler) {
-    console.warn(`[telemetrie] Messwerte aus: Aufbau des Exporters fehlgeschlagen (${fehler?.name})`);
+    console.warn(`[telemetrie] Messwerte aus: Aufbau des Exporters fehlgeschlagen (${String(Reflect.get(Object(fehler), "name"))})`);
     return KEINE_TELEMETRIE;
   }
 }
