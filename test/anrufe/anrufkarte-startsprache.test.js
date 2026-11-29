@@ -1,0 +1,75 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { planProfileFor } from "../../src/plans.ts";
+import { mcpPost, readToolResult, seedState, startIdp, startServer, toolCall } from "../helpers.js";
+import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
+
+const TENANT = "t_anrufkarte";
+const SUB = "sub-anrufkarte";
+const SENDER = "+4915110000093";
+const PEER = "+4915112340093";
+const WIDGET_SPRACHE = "hermes/locale";
+const INHALTSSPRACHE = "hermes/content_locale";
+const VORSPANN_ENV = Object.freeze({
+  ELEVENLABS_OUTBOUND_ENABLED: "true",
+  ELEVENLABS_OUTBOUND_UEBER_TELNYX: "true",
+  ELEVENLABS_OUTBOUND_VORSPANN: "true",
+  ELEVENLABS_RESULT_POLL_MS: "150",
+});
+
+function seed() {
+  return seedState({
+    tenants: [{ id: TENANT, idpSubject: SUB, status: "active", ownerName: "Kunde", kycLevel: "card", defaultLanguage: "it" }],
+    settings: { [TENANT]: { language: "it" } },
+    profiles: { [TENANT]: planProfileFor("business") },
+    numbers: [
+      {
+        id: `num_${TENANT}`,
+        e164: SENDER,
+        tenantId: TENANT,
+        provider: "telnyx",
+        status: "active",
+        providerNumberId: null,
+        providerAgentPhoneNumberId: "phnum_h2t1_1",
+        language: "it",
+      },
+    ],
+  });
+}
+
+async function anrufkarte(eingabeZusatz) {
+  const idp = await startIdp();
+  const srv = await startServer({
+    env: {
+      MCP_AUTH: "oauth",
+      OAUTH_ISSUER_URL: idp.issuer,
+      MULTI_TENANT: "true",
+      MCP_UI_ENABLED: "true",
+      ...VORSPANN_ENV,
+      ...vorspannMandantenUmgebung([TENANT]),
+    },
+    seed: seed(),
+  });
+  try {
+    const body = toolCall("place_call", { to: PEER, objective: "Termin vereinbaren", ...eingabeZusatz });
+    const result = await readToolResult(await mcpPost(`${srv.localUrl}/mcp`, await idp.sign({ sub: SUB }), body));
+    assert.notEqual(result.isError, true, JSON.stringify(result));
+    return result;
+  } finally {
+    await srv.stop();
+    await idp.close();
+  }
+}
+
+test("AK-1: place_call mit language=fr traegt Widget- und Inhaltssprache fr", async () => {
+  const result = await anrufkarte({ language: "fr" });
+  assert.equal(result._meta[WIDGET_SPRACHE], "fr");
+  assert.equal(result._meta[INHALTSSPRACHE], "fr");
+});
+
+test("AK-2: place_call ohne language traegt Widget- und Inhaltssprache de, auch bei gespeicherter Mandantensprache", async () => {
+  const result = await anrufkarte({});
+  assert.equal(result._meta[WIDGET_SPRACHE], "de");
+  assert.equal(result._meta[INHALTSSPRACHE], "de");
+});
