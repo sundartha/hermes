@@ -277,8 +277,8 @@ test("migrate als Rolle ohne Superuser heilt die Nummer eines fremden Tenants un
   await conn.query(`INSERT INTO tenant (id, status) VALUES ($1, 'active')`, [FREMD_TENANT_ID]);
   await conn.query(`SELECT set_config('app.current_tenant', $1, false)`, [FREMD_TENANT_ID]);
   await conn.query(
-    `INSERT INTO number (id, tenant_id, e164, provider, status, country, language)
-     VALUES ('num_fremd_fr', $1, '+33123456789', 'telnyx', 'active', NULL, NULL)`,
+    `INSERT INTO number (id, tenant_id, e164, provider, status, country)
+     VALUES ('num_fremd_fr', $1, '+33123456789', 'telnyx', 'active', NULL)`,
     [FREMD_TENANT_ID],
   );
 
@@ -289,8 +289,8 @@ test("migrate als Rolle ohne Superuser heilt die Nummer eines fremden Tenants un
     erwarteteDefaults(MIGRATE_TENANT_ID),
   );
   await conn.query(`SELECT set_config('app.current_tenant', $1, false)`, [FREMD_TENANT_ID]);
-  const nummern = (await conn.query(`SELECT id, country, language FROM number`)).rows;
-  assert.deepEqual(nummern, [{ id: "num_fremd_fr", country: "FR", language: "fr" }]);
+  const nummern = (await conn.query(`SELECT id, country FROM number`)).rows;
+  assert.deepEqual(nummern, [{ id: "num_fremd_fr", country: "FR" }]);
   const fremdSettings = (await conn.query(`SELECT tenant_id FROM settings`)).rows;
   assert.deepEqual(fremdSettings, [], "der fremde Tenant bekommt keine Defaults des eigenen");
 });
