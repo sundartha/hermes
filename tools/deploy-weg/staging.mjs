@@ -3,7 +3,8 @@ import { env } from "node:process";
 import { fileURLToPath } from "node:url";
 
 import { fremderSigner } from "../../scripts/last/webhooks.mjs";
-import { COMMIT_MUSTER, fremdeZeilenMelden } from "./ausgabe.mjs";
+import { ausgabenSchreiben, COMMIT_MUSTER, fremdeZeilenMelden } from "./ausgabe.mjs";
+import { RENDER_AUSGENOMMENE_PFADE, STAGING_BAU_SCHWELLE, STAGING_SOFORT_PFADE } from "./einstellungen.mjs";
 import { githubZugang, hermesZugang } from "./netz.mjs";
 import { abwarten, ECHTE_UHR, STAGING_PIN_TAKTE, STAGING_TAKTE, wiederholenBisFrist } from "./takt.mjs";
 
@@ -21,6 +22,18 @@ const EXIT_NICHT_GESTARTET = 127;
 const PIN_VERLETZT = "Ziel-Pin verletzt";
 const ERREICHT = "erreicht";
 const UEBERHOLT = "ueberholt";
+const STAGING_JOB = "Staging abwarten und prüfen";
+const STAGING_LAEUFE = "/actions/workflows/staging.yml/runs";
+const LAUF_SEITE = "20";
+const GEBAUT = ["success", "failure"];
+const VERGLEICH_HOECHSTENS = 250;
+const DATEIEN_HOECHSTENS = 300;
+const PUSH = "push";
+const GLOB_TEILE = new Map([
+  ["**/", "(?:.*/)?"],
+  ["**", ".*"],
+  ["*", "[^/]*"],
+]);
 
 export function skriptStarten(pfad, argumente, ausgabe) {
   return new Promise((fertig) => {
@@ -222,4 +235,80 @@ export async function staging({
   const stand = await standProbieren({ hermes, einstellungen, commit, ausgabe, basis, uhr, pinTakte });
   if (absichtlichRotMelden({ einstellungen, ausgabe })) return false;
   return exit === EXIT_OK && http === HTTP_NICHT_ANGEMELDET && webhooks && stand;
+}
+
+function globRegex(muster) {
+  const quelle = muster
+    .split(/(\*\*\/|\*\*|\*)/)
+    .map((teil) => GLOB_TEILE.get(teil) ?? teil.replace(/[.+?^${}()|[\]\\]/g, "\\$&"))
+    .join("");
+  return new RegExp("^" + quelle + "$");
+}
+
+function passtZu(pfad, muster) {
+  return muster.some((eintrag) => globRegex(eintrag).test(pfad));
+}
+
+function zaehltAlsMerge(pfade) {
+  return pfade.length === 0 || pfade.some((pfad) => !passtZu(pfad, RENDER_AUSGENOMMENE_PFADE));
+}
+
+export function stagingBauen({ ereignis, merges }) {
+  if (ereignis !== PUSH) return { bauen: true, bauart: "anlass" };
+  if (merges === null) return { bauen: true, bauart: "unklar" };
+  if (merges.flat().some((pfad) => passtZu(pfad, STAGING_SOFORT_PFADE))) return { bauen: true, bauart: "pfade" };
+  const anzahl = merges.filter(zaehltAlsMerge).length;
+  if (anzahl >= STAGING_BAU_SCHWELLE) return { bauen: true, bauart: "schwelle" };
+  return { bauen: false, anzahl };
+}
+
+async function jobGelaufen(github, laufId) {
+  const { status, daten } = await github.lesen("/actions/runs/" + laufId + "/jobs?per_page=" + LAUF_SEITE);
+  const jobs = Array.isArray(daten?.jobs) ? daten.jobs : [];
+  return status === HTTP_OK && jobs.some((job) => job?.name === STAGING_JOB && GEBAUT.includes(job.conclusion));
+}
+
+async function letzterGebauterCommit(github) {
+  const filter = new URLSearchParams({ branch: "master", status: "completed", per_page: LAUF_SEITE });
+  const { status, daten } = await github.lesen(STAGING_LAEUFE + "?" + filter.toString());
+  if (status !== HTTP_OK || !Array.isArray(daten?.workflow_runs)) return null;
+  for (const lauf of daten.workflow_runs) {
+    if (Number.isInteger(lauf?.id) && COMMIT_MUSTER.test(lauf.head_sha ?? "") && (await jobGelaufen(github, lauf.id))) {
+      return lauf.head_sha;
+    }
+  }
+  return null;
+}
+
+async function mergePfade(github, commit) {
+  const { status, daten } = await github.lesen("/commits/" + commit);
+  const dateien = daten?.files;
+  if (status !== HTTP_OK || !Array.isArray(dateien) || dateien.length >= DATEIEN_HOECHSTENS) return null;
+  return dateien.map((datei) => String(datei?.filename));
+}
+
+async function mergesSeit(github, kopf) {
+  const basis = await letzterGebauterCommit(github);
+  if (basis === null) return null;
+  const { status, daten } = await github.lesen("/compare/" + basis + "..." + kopf);
+  const commits = daten?.commits;
+  const vollstaendig = Array.isArray(commits) && daten.total_commits === commits.length;
+  if (status !== HTTP_OK || !vollstaendig || commits.length > VERGLEICH_HOECHSTENS) return null;
+  const merges = [];
+  for (const eintrag of commits) {
+    if (!COMMIT_MUSTER.test(eintrag?.sha ?? "")) return null;
+    const pfade = await mergePfade(github, eintrag.sha);
+    if (pfade === null) return null;
+    merges.push(pfade);
+  }
+  return merges;
+}
+
+export async function stagingEntscheiden({ einstellungen, commit, ausgabe }) {
+  const merges = einstellungen.ereignisName === PUSH ? await mergesSeit(githubZugang(einstellungen), commit) : [];
+  const urteil = stagingBauen({ ereignis: einstellungen.ereignisName, merges });
+  if (urteil.bauen) ausgabe.melde("staging_bauen", { bauart: urteil.bauart });
+  else ausgabe.melde("staging_uebersprungen", { anzahl: urteil.anzahl, schwelle: STAGING_BAU_SCHWELLE });
+  if (einstellungen.ausgabeDatei !== null) ausgabenSchreiben(einstellungen.ausgabeDatei, { bauen: urteil.bauen });
+  return true;
 }

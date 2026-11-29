@@ -17,7 +17,7 @@ import {
   hoertestIssueAnlegenOderErsetzen,
   monatspruefung,
 } from "./deploy-weg/hoertest.mjs";
-import { staging } from "./deploy-weg/staging.mjs";
+import { staging, stagingEntscheiden } from "./deploy-weg/staging.mjs";
 import { updateNachkontrolle, VORHER, zurueckrollen } from "./deploy-weg/zurueckrollen.mjs";
 
 const EXIT_OK = 0;
@@ -108,6 +108,14 @@ const BEFEHLE = new Map([
       argumente: ["--commit"],
       ausfuehren: ({ einstellungen, werte, ausgabe }) =>
         staging({ einstellungen, commit: werte.get("--commit"), ausgabe }),
+    },
+  ],
+  [
+    "staging-entscheiden",
+    {
+      argumente: ["--commit"],
+      ausfuehren: ({ einstellungen, werte, ausgabe }) =>
+        stagingEntscheiden({ einstellungen, commit: werte.get("--commit"), ausgabe }),
     },
   ],
   ["entscheiden", { argumente: [], ausfuehren: entscheidenAusfuehren }],
