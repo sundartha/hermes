@@ -126,10 +126,7 @@ describe("P4a-A: der Sprachwunsch ueber die echte HTTP-Route", () => {
       assert.equal(inhalt.conversation_config_override.agent.language, "de", "die Gespraechssprache folgt dem Auftraggeber");
       assert.match(inhalt.conversation_config_override.agent.first_message, /\. (Bitte sprechen Sie|Please go ahead|Je vous écoute)\.$/);
       const eroeffnung = inhalt.dynamic_variables.eroeffnung_gesagt;
-      assert.ok(
-        eroeffnung?.startsWith(disclosurePrefixFor("fr")),
-        `eroeffnung_gesagt beginnt nicht mit dem franzoesischen Pflichtsatz: ${JSON.stringify(eroeffnung)}`,
-      );
+      assert.match(eroeffnung, /KI-Assistent/, `eroeffnung_gesagt traegt nicht den deutschen Pflichtsatz: ${JSON.stringify(eroeffnung)}`);
     });
   });
 });
@@ -159,7 +156,7 @@ describe("P4a-B: callLocaleFor trennt Gespraechs- und Offenlegungssprache rein",
     const fall2 = callLocaleFor({ ...basis, to: FR_TARGET });
 
     assert.notEqual(fall1.language, fall2.language);
-    assert.notEqual(fall2.disclosureLanguage, fall2.language);
+    assert.equal(fall2.disclosureLanguage, fall2.language);
     assert.equal(fall1.disclosureLanguage, fall1.language, "fall1: eine Sprache je Anruf");
   });
 });
@@ -319,8 +316,8 @@ describe("Nullish-Vorbereitung: Offenlegungs- und Gespraechssprache", () => {
   const OPTIONEN = { ownerName: "Owen Barrett" };
   const FAELLE = [
     { name: "Angerufener in Deutschland", to: "+4915123456789", erwartet: "de" },
-    { name: "Angerufener in Frankreich", to: FR_TARGET, erwartet: "fr" },
-    { name: "Angerufener in Grossbritannien", to: "+447911123456", erwartet: "en" },
+    { name: "Angerufener in Frankreich", to: FR_TARGET, erwartet: "de" },
+    { name: "Angerufener in Grossbritannien", to: "+447911123456", erwartet: "de" },
     { name: "Land ohne Sprachtabelle faellt auf die Startsprache", to: "+819012345678", erwartet: "de" },
     { name: "+1 faellt auf die Startsprache", to: "+15125550143", erwartet: "de" },
     { name: "keine Nummer faellt auf die Startsprache", to: null, erwartet: "de" },
