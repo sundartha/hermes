@@ -98,7 +98,6 @@ test("KS-P9 (3): die Sperrpraedikate der Plattform-Achse sind aus state-ops und 
 function gatesWithStore(storeOverrides = {}) {
   return makeOutboundGates({
     store: {
-      tenantLanguage: () => "de",
       budgetExceeded: () => false,
       tenantBudgetSnapshot: () => ({ capCents: 1000, spentCents: 350, remainingCents: 650 }),
       tryReserveOutboundBudget: () => true,

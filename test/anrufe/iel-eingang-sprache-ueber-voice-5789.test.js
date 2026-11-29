@@ -22,7 +22,6 @@ const ENV = {
 
 function seedMitKontoDe(nummerSprache) {
   const seed = seedWithTelnyxNumber({ language: nummerSprache });
-  seed.tenants[0].defaultLanguage = "de";
   return seed;
 }
 

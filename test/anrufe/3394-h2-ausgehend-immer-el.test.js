@@ -19,7 +19,7 @@ const SERVER_ENV = Object.freeze({
 const seed = () =>
   seedState({
     tenants: [
-      { id: MANDANT, status: "active", kycLevel: "card", ownerName: "Eve Example", country: "DE", defaultLanguage: "de" },
+      { id: MANDANT, status: "active", kycLevel: "card", ownerName: "Eve Example", country: "DE" },
     ],
     numbers: [
       {

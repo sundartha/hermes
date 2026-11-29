@@ -72,7 +72,6 @@ function seedTenantA({
   kycLevel = "card",
   ownerName = "Alice A",
   status = "active",
-  defaultLanguage,
 } = {}) {
   return seedState({
     tenants: [
@@ -83,7 +82,6 @@ function seedTenantA({
         idpSubject: SUBJECT_A,
         ...(ownerName ? { ownerName } : {}),
         ...(kycLevel ? { kycLevel } : {}),
-        ...(defaultLanguage ? { defaultLanguage } : {}),
       },
     ],
     numbers: [
@@ -461,7 +459,7 @@ test("EL-START T4 (b): Anbieter bricht die Verbindung ab -> 500, Call failed, ke
 
 test("EL-START T5 (a): der Anrufstart uebergibt owner_name und uebersteuert first_message NICHT", async (ctx) => {
   await withVorspann(
-    { seed: seedOwner({ defaultLanguage: "de" }), ownerNumber: TELNYX_TEST_OWNER_NUMBER },
+    { seed: seedOwner(), ownerNumber: TELNYX_TEST_OWNER_NUMBER },
     async ({ srv }) => {
       const inhalt = await vorspannInit(srv);
 
@@ -575,7 +573,7 @@ const rendern = (satz, variablen) =>
 
 test("EL-START T5 (d): der Offenlegungssatz haengt an keiner Variablen ohne Default - blanker Auftraggeber-Name, Satz bleibt vollstaendig (Artikel 50 EU AI Act)", async (ctx) => {
   await withVorspann(
-    { env: MULTI, seed: seedTenantA({ ownerName: OWNER_NAME_BLANK, defaultLanguage: "de" }) },
+    { env: MULTI, seed: seedTenantA({ ownerName: OWNER_NAME_BLANK }) },
     async ({ srv }) => {
       const inhalt = await vorspannInit(srv, SUBJECT_A);
       const variablen = inhalt.dynamic_variables;
@@ -1215,7 +1213,7 @@ const SHA256_HEX_LAENGE = 64;
 
 test("EL-START T11 (Thema A): opening_line reist geprueft an den Anbieter UND liegt mit Annahme-Hash am Datensatz", async () => {
   await withVorspann(
-    { env: MULTI, seed: seedTenantA({ defaultLanguage: "de" }) },
+    { env: MULTI, seed: seedTenantA() },
     async ({ srv }) => {
       const variablen = (await vorspannInit(srv, SUBJECT_A)).dynamic_variables;
 

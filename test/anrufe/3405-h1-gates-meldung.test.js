@@ -23,8 +23,7 @@ before(async () => {
 
 function kettenStore() {
   return mitSperreGelesen({
-    tenantLanguage: () => "de",
-    tenantGeo: () => ({ country: "DE", defaultLanguage: "de" }),
+    tenantGeo: () => ({ country: "DE" }),
     load: () => ({
       numbers: [vorspannSeedNummer({ tenantId: TENANT, nummer: "+491700000000", registrierung: "phnum_secp6" })],
     }),

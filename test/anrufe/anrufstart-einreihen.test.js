@@ -28,10 +28,9 @@ before(async () => {
 async function baueStore(protokoll) {
   const { store: echt } = await makePgTestStore();
   const basis = {
-    tenantLanguage: () => "de",
     countOutboundCallsSince: () => 0,
     tenantPrivateNumber: () => null,
-    tenantGeo: () => ({ country: "DE", defaultLanguage: "de" }),
+    tenantGeo: () => ({ country: "DE" }),
     load: () => ({
       numbers: [vorspannSeedNummer({ tenantId: TENANT, nummer: "+491700000000", registrierung: "phnum_einr" })],
     }),

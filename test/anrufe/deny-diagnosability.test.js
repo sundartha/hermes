@@ -9,7 +9,6 @@ const DURATION_LEAK = /(max_duration|Sekunden|Dauer|Minute)/;
 
 function defaultStore(overrides = {}) {
   return {
-    tenantLanguage: () => "de",
     budgetExceeded: () => false,
     tenantBudgetSnapshot: () => ({ capCents: 1000, spentCents: 350, remainingCents: 650 }),
     tryReserveOutboundBudget: () => true,

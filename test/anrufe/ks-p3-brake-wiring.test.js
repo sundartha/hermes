@@ -51,7 +51,6 @@ test("KS-P3: unlesbares Guthaben (D7) gibt die Obergrenze, sperrt aber weiterhin
 
   const store = {
     tenantBudgetSnapshot: () => ({ capCents: 100000, spentCents: null, remainingCents: null }),
-    tenantLanguage: () => "de",
     withStoreLock: (fn) => fn(),
     tryReserveOutboundBudget: () => false,
     reserveExceedsBudget: () => true,

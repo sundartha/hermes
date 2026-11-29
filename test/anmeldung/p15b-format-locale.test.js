@@ -17,13 +17,12 @@ const TENANTS = Object.freeze([
 
 const cookieFor = (id) => `${SESSION_COOKIE_NAME}=${encodeURIComponent(signValue(id, SECRET))}`;
 
-async function seedActiveTenant(store, accounts, { sub, tenantId, language }) {
+async function seedActiveTenant(store, accounts, { sub, tenantId }) {
   const s = store.load();
   ops.registerTenant(s, tenantId, { firstName: "Kunde", lastName: sub });
   const tenant = s.tenants.find((x) => x.id === tenantId);
   tenant.status = "active";
   tenant.idpSubject = sub;
-  ops.setTenantGeo(s, tenantId, { defaultLanguage: language });
   await accounts.upsertOnFirstLogin({ sub, email: `${sub}@kunde.de` });
   await accounts.setStatus(tenantId, "active");
 }
