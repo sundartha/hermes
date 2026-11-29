@@ -34,11 +34,14 @@ async function gegenstelle({ laeufe = [GEBAUT], commits = [], laufStatus = 200 }
   const dateien = new Map(commits.filter((eintrag) => eintrag.pfade !== null).map((eintrag) => [eintrag.sha, eintrag.pfade]));
   const antwort = createServer((anfrage, rueckgabe) => {
     const ohneRepo = anfrage.url.replace("/repos/o/r", "");
-    const pfad = ohneRepo.split("?")[0];
+    const [pfad, abfrage] = ohneRepo.split("?");
+    const parameter = new URLSearchParams(abfrage);
+    const seite = Number(parameter.get("page") ?? "1");
+    const je = Number(parameter.get("per_page") ?? "30");
     let code = 200;
     let koerper = {};
     if (pfad === "/actions/workflows/staging.yml/runs") {
-      [code, koerper] = [laufStatus, { workflow_runs: laeufe.map(({ id, head_sha }) => ({ id, head_sha })) }];
+      [code, koerper] = [laufStatus, { workflow_runs: laeufe.slice((seite - 1) * je, seite * je).map(({ id, head_sha }) => ({ id, head_sha })) }];
     } else if (pfad.startsWith("/actions/runs/")) {
       const treffer = laeufe.find((eintrag) => pfad === `/actions/runs/${eintrag.id}/jobs`);
       koerper = { jobs: treffer?.jobs ?? [] };
@@ -153,4 +156,28 @@ test("Antwortet GitHub nicht mit 200, baut er, statt zu ueberspringen", async ()
 test("Fehlen die Dateien eines Merges, baut er, statt zu ueberspringen", async () => {
   const { ausgabe } = await entscheiden({ commits: [{ sha: sha(7), pfade: null }] });
   assert.equal(ausgabe, "bauen=ja");
+});
+
+function uebersprungene(anzahl) {
+  return Array.from({ length: anzahl }, (_leer, nummer) =>
+    lauf(1000 + nummer, sha(5000 + nummer), [{ name: "Staging abwarten und prüfen", conclusion: "skipped" }]),
+  );
+}
+
+test("21 uebersprungene Laeufe nach dem Bau: gezaehlt wird trotzdem ab dem Bau, 21 von 30", async () => {
+  const { ausgabe, zeilen } = await entscheiden({ laeufe: [...uebersprungene(21), GEBAUT], commits: merges(21) });
+  assert.equal(ausgabe, "bauen=nein");
+  assert.ok(zeilen.includes("Staging übersprungen: 21 von 30 Merges"));
+});
+
+test("Der gebaute Lauf auf der dritten Seite wird gefunden", async () => {
+  const { ausgabe, zeilen } = await entscheiden({ laeufe: [...uebersprungene(230), GEBAUT], commits: merges(3) });
+  assert.equal(ausgabe, "bauen=nein");
+  assert.ok(zeilen.includes("Staging übersprungen: 3 von 30 Merges"));
+});
+
+test("Liegt der gebaute Lauf jenseits der Obergrenze, baut er, statt zu ueberspringen", async () => {
+  const { ausgabe, zeilen } = await entscheiden({ laeufe: [...uebersprungene(600), GEBAUT], commits: merges(3) });
+  assert.equal(ausgabe, "bauen=ja");
+  assert.ok(zeilen.includes("Staging wird gebaut: unklar"));
 });
