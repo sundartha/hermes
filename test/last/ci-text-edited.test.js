@@ -57,7 +57,9 @@ test("ci-text-edited: Textlauf liegt in eigener Gruppe und verdrängt den Hauptl
   assert.equal(bricht("edited"), false);
   assert.equal(bricht("synchronize"), true);
   const github = (aktion) => ({ sha: "s", event_name: "pull_request", event: { action: aktion, pull_request: { number: 7 } } });
-  const gruppenName = (aktion) => new Function("github", `return ${WORKFLOW.concurrency.group.split(/\$\{\{|\}\}/).map((t, i) => (i % 2 ? `(${t})` : JSON.stringify(t))).filter((t) => t !== '""').join(" + ")};`)(github(aktion));
+  const teile = WORKFLOW.concurrency.group.split(/\$\{\{|\}\}/);
+  const ausdruck = teile.map((t, i) => (i % 2 ? `(${t})` : JSON.stringify(t))).filter((t) => t !== '""').join(" + ");
+  const gruppenName = (aktion) => new Function("github", `return ${ausdruck};`)(github(aktion));
   assert.notEqual(gruppenName("edited"), gruppenName("synchronize"));
   assert.equal(gruppenName("synchronize"), gruppenName("opened"));
   assert.equal(gruppenName("synchronize"), gruppenName("reopened"));
