@@ -107,12 +107,13 @@ async function inhaltssprache({ tool, mandant, gateway, args = {} }) {
   });
 }
 
-test("WSP-S1: get_call_result nennt die Sprache seines Ergebnis-Texts - eigene Auswertung in der Anrufsprache, Anbieter-Text unbekannt, Platzhalter in der Mandantensprache", async () => {
+test("WSP-S1: get_call_result nennt die Sprache seines Ergebnis-Texts - eigene Auswertung in der Anrufsprache, Anbieter-Text unbekannt, Platzhalter in der Anrufsprache, ohne Anrufsprache deutsch", async () => {
   const faelle = [
     { name: "eigene Auswertung (Karte) in Anrufsprache fr", anruf: EIGENER_ANRUF, mandant: "de", erwartet: "fr" },
     { name: "Anbieter-Zusammenfassung ohne Karte", anruf: ANBIETER_ANRUF, mandant: "de", erwartet: null },
-    { name: "beendet ohne Text -> Platzhalter des Mandanten", anruf: FERTIGER_ANRUF, mandant: "de", erwartet: "de" },
-    { name: "Fehlschlag ohne Text -> Fehlertext des Mandanten", anruf: { ...FERTIGER_ANRUF, status: "failed", failureReason: "no-answer" }, mandant: "en", erwartet: "en" },
+    { name: "beendet ohne Text -> Platzhalter in Anrufsprache fr", anruf: FERTIGER_ANRUF, mandant: "de", erwartet: "fr" },
+    { name: "beendet ohne Text und ohne Anrufsprache -> Platzhalter deutsch", anruf: { ...FERTIGER_ANRUF, language: undefined }, mandant: "en", erwartet: "de" },
+    { name: "Fehlschlag ohne Text -> Fehlertext in Anrufsprache fr", anruf: { ...FERTIGER_ANRUF, status: "failed", failureReason: "no-answer" }, mandant: "en", erwartet: "fr" },
   ];
   for (const fall of faelle) {
     const { tag, hat } = await inhaltssprache({ tool: "get_call_result", mandant: fall.mandant, gateway: fall.anruf, args: { call_id: "call_1" } });
@@ -121,10 +122,10 @@ test("WSP-S1: get_call_result nennt die Sprache seines Ergebnis-Texts - eigene A
   }
 });
 
-test("WSP-S2: der Platzhalter 'noch keine Zusammenfassung' steht in der Mandantensprache, nie fest deutsch", async () => {
+test("WSP-S2: der Platzhalter 'noch keine Zusammenfassung' steht in der Anrufsprache, nie fest deutsch", async () => {
   const texte = {};
   for (const sprache of ["de", "en", "fr"]) {
-    const { result } = await inhaltssprache({ tool: "get_call_result", mandant: sprache, gateway: FERTIGER_ANRUF, args: { call_id: "call_1" } });
+    const { result } = await inhaltssprache({ tool: "get_call_result", mandant: "de", gateway: { ...FERTIGER_ANRUF, language: sprache }, args: { call_id: "call_1" } });
     texte[sprache] = result.structuredContent.result_summary;
   }
   assert.match(texte.de, /Noch keine Zusammenfassung/);
@@ -136,14 +137,15 @@ test("WSP-S2: der Platzhalter 'noch keine Zusammenfassung' steht in der Mandante
 
 test("WSP-S3: list_calls nennt die Sprache aller Zusammenfassungen - eine fremde oder unbekannte macht die ganze Liste unbekannt", async () => {
   const faelle = [
-    { name: "leere Liste -> Mandantensprache", calls: [], erwartet: "de" },
-    { name: "nur Anrufe ohne Text -> Mandantensprache", calls: [FERTIGER_ANRUF], erwartet: "de" },
+    { name: "leere Liste -> Mandantensprache", calls: [], erwartet: "en", mandant: "en" },
+    { name: "nur Anrufe ohne Text -> Anrufsprache", calls: [FERTIGER_ANRUF], erwartet: "fr", mandant: "de" },
+    { name: "nur Anrufe ohne Text und Anrufsprache -> Deutsch", calls: [{ ...FERTIGER_ANRUF, language: undefined }], erwartet: "de", mandant: "en" },
     { name: "alle eigene Auswertung in derselben Sprache", calls: [{ ...EIGENER_ANRUF, language: "de" }, { ...EIGENER_ANRUF, language: "de" }], erwartet: "de" },
     { name: "ein Anbieter-Text", calls: [{ ...EIGENER_ANRUF, language: "de" }, ANBIETER_ANRUF], erwartet: null },
     { name: "zwei Anrufsprachen", calls: [{ ...EIGENER_ANRUF, language: "de" }, EIGENER_ANRUF], erwartet: null },
   ];
   for (const fall of faelle) {
-    const { tag } = await inhaltssprache({ tool: "list_calls", mandant: "de", gateway: { calls: fall.calls } });
+    const { tag } = await inhaltssprache({ tool: "list_calls", mandant: fall.mandant ?? "de", gateway: { calls: fall.calls } });
     assert.equal(tag, fall.erwartet, fall.name);
   }
 });

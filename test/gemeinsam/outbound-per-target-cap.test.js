@@ -14,7 +14,7 @@ const postCall = (url, to) =>
   abrufMitFrist(`${url}/api/calls`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ to, objective: "Termin vereinbaren" }),
+    body: JSON.stringify({ to, objective: "Termin vereinbaren", language: "en" }),
   });
 
 test("per-Target-Cap: 3x dasselbe Ziel ok, 4. -> 429; anderes Ziel frei", async (t) => {

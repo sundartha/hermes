@@ -151,7 +151,7 @@ async function placeCallAs(srv, tenantId, to) {
   const res = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
     method: "POST",
     headers: { "Content-Type": "application/json", "X-Internal-Tenant": tenantId },
-    body: JSON.stringify({ to, objective: OBJECTIVE }),
+    body: JSON.stringify({ to, objective: OBJECTIVE, language: "en" }),
   });
   return { status: res.status, body: await res.json() };
 }
@@ -188,7 +188,7 @@ export async function gateRejectionTexts() {
 
 const TIMEOUT = Symbol("timeout");
 const reply = (status, body) => ({ status, body });
-const PLACE_ARGS = { to: TARGET, objective: OBJECTIVE };
+const PLACE_ARGS = { to: TARGET, objective: OBJECTIVE, language: "en" };
 const CALL_ROUTE = "/api/calls/c1";
 const STATE_ROUTE = "/api/state";
 const CONSULT_ROUTE = `${CALL_ROUTE}/consult/answer`;
@@ -205,12 +205,12 @@ const TOOL_FAILURES = Object.freeze([
   {
     tool: "get_call_result",
     args: CALL_ID,
-    routes: { [CALL_ROUTE]: reply(HTTP_OK, { status: "active", transcript: [] }) },
+    routes: { [CALL_ROUTE]: reply(HTTP_OK, { status: "active", language: "en", transcript: [] }) },
   },
   {
     tool: "get_call_result",
     args: CALL_ID,
-    routes: { [CALL_ROUTE]: reply(HTTP_OK, { status: "completed", transcript: [] }) },
+    routes: { [CALL_ROUTE]: reply(HTTP_OK, { status: "completed", language: "en", transcript: [] }) },
   },
   {
     tool: "place_call",
