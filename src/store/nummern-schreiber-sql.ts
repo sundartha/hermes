@@ -43,7 +43,7 @@ export function macheNummernSchreiber(spalten: Spalten): NummernSchreiber {
   }
 
   function aendern(client: Client, { nummer, geaendert, werte }: { nummer: Nummer; geaendert: string[]; werte: Werte }) {
-    const setzen = geaendert.map((feld, index) => `${spalten[feld] ?? ""} = ${parameter(index)}`).join(", ");
+    const setzen = geaendert.map((feld, index) => `${spalten[feld]} = ${parameter(index)}`).join(", ");
     return client.query(`UPDATE number SET ${setzen} WHERE tenant_id = $1 AND id = $2`, [
       nummer.tenantId,
       nummer.id,
