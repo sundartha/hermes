@@ -1676,7 +1676,7 @@ async function flush(client, state, { preFlush, gebunden }) {
 }
 
 async function verschwundeAnrufeVerwerfen(client, state, { tenantId, gebunden }) {
-  const bekannte = ops.tenantCallScope(state, tenantId).calls.filter((call) => geschriebeneAnrufe.has(call));
+  const bekannte = ops.tenantCallScope(state, tenantId).calls.filter((call) => call.status !== "active" && geschriebeneAnrufe.has(call));
   if (bekannte.length === 0) return;
   const { rows } = await client.query(`SELECT id FROM call WHERE tenant_id = $1 AND id = ANY($2)`, [
     tenantId,
