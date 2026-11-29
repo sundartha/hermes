@@ -353,3 +353,39 @@ test("Das Schreiben setzt den Mandanten-Kontext je Mandant der vorgemerkten Erei
   }
   assert.deepEqual([...new Set(kontexte)].sort(), [MANDANT, ANDERER]);
 });
+
+const PERIODENBEGINN = "2026-11-01T00:00:00.000Z";
+const KURZ_VOR_PERIODENBEGINN = "2026-10-31T23:59:59.999Z";
+
+const idsDerKopie = (store) => {
+  const { usageEvents } = store.load();
+  return usageEvents.map((ereignis) => ereignis.id).sort();
+};
+
+test("Nachladen ab Periodenbeginn holt das Ereignis am Periodenbeginn und keines davor, ohne Grenze alles", async () => {
+  const { a, b } = await zweiInstanzen();
+  const davor = a.recordUsageEvent({ ...minute(MANDANT), occurredAt: KURZ_VOR_PERIODENBEGINN });
+  const amBeginn = a.recordUsageEvent({ ...minute(MANDANT, 5), occurredAt: PERIODENBEGINN });
+  a.recordUsageEvent({ ...minute(ANDERER), occurredAt: PERIODENBEGINN });
+  await a.drainFlushes();
+  await b.nutzungsereignisseNachladen(MANDANT, { abIso: PERIODENBEGINN });
+  assert.deepEqual(idsDerKopie(b), [amBeginn.id]);
+  assert.equal(b.planMinutesExceeded(MANDANT, { includedMinutes: 5, periodStartIso: PERIODENBEGINN }), true);
+  await b.nutzungsereignisseNachladen(MANDANT);
+  assert.deepEqual(idsDerKopie(b), [davor.id, amBeginn.id].sort());
+});
+
+test("Nachladen ohne Periodenbeginn holt keine Zeile und schreibt das eigene offene Ereignis trotzdem nach", async () => {
+  const { a, b, runner, zeilen } = await zweiInstanzen();
+  const vonA = a.recordUsageEvent(minute(MANDANT));
+  await a.drainFlushes();
+  let offen;
+  await mitAusfallDerDatenbank(runner, async (_meldungen, wiederherstellen) => {
+    offen = b.recordUsageEvent(minute(MANDANT));
+    await b.drainFlushes();
+    wiederherstellen();
+  });
+  await b.nutzungsereignisseNachladen(MANDANT, { abIso: null });
+  assert.deepEqual(idsDerKopie(b), [offen.id]);
+  assert.deepEqual(await idsDerTabelle(zeilen), [vonA.id, offen.id].sort());
+});
