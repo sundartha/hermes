@@ -478,10 +478,10 @@
   },
   "src/store/pg.js": {
     "complexity": {
-      "count": 2
+      "count": 1
     },
     "id-length": {
-      "count": 13
+      "count": 12
     }
   },
   "src/store/portal.js": {

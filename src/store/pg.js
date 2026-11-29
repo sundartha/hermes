@@ -35,7 +35,7 @@ import { macheAnrufePosteingangSql } from "./posteingang-anrufe-sql.js";
 import { macheAktionspunkteSql, ausstehendeSchreiben, inDatenbankMerken } from "./posteingang-sql.js";
 import { CONSULTS_BEIM_SCHREIBEN_SQL, macheRueckfrageSql } from "./rueckfrage-sql.js";
 import { macheMandantAnleger } from "./mandant-anlegen-sql.ts";
-import { macheMandantSql, sperreSchreiben } from "./mandant-sql.js";
+import { macheMandantSql, SPALTE_JE_SCHLUESSEL, sperreSchreiben } from "./mandant-sql.js";
 import { macheKalenderSql } from "./kalender-sql.js";
 import { macheKostenvergleichSql } from "./kostenvergleich-sql.js";
 import { macheTenantBudgetSql } from "./tenant-budget-sql.ts";
@@ -167,7 +167,12 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
   let lastFlushError = null;
   const gebunden = new Set();
   const eigene = new Set();
-  const anleger = macheMandantAnleger();
+  const anleger = macheMandantAnleger({
+    ...SPALTE_JE_SCHLUESSEL,
+    ...STAMMDATEN_SPALTEN,
+    newsletterRecipients: "newsletter_recipients",
+    newsletterConfirmMailLog: "newsletter_confirm_mail_log",
+  });
 
   function requireState() {
     if (!state) throw new Error("pg-Store nicht initialisiert - erst await store.init() aufrufen");
