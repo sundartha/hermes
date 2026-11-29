@@ -141,7 +141,7 @@ nie gemessen.
   - Offenlegungssatz als erster gesprochener Satz (siehe "Identitaetsanmassung").
   - Kein Bestaetigungsschritt: `place_call` startet den Anruf sofort, sobald das Werkzeug aufgerufen
     wird; die Beschreibung sagt das dem Modell ausdruecklich ("there is no confirmation step",
-    `src/mcp/beschreibungen.js`). Den Bestaetigungscode mit Klick auf einer Karte (`prepare_call`)
+    `src/mcp/beschreibungen.ts`). Den Bestaetigungscode mit Klick auf einer Karte (`prepare_call`)
     und das Betriebsgeheimnis `CALL_CONFIRMATION_SECRET` gibt es nicht mehr (#3265). Damit fehlt
     der Klick eines Menschen je Anruf: eine Liste von Nummern bremsen nur noch die Mengen-Gates
     (Stundenlimit, Ziel-Grenze, Kostendecke), keine Bestaetigung je Anruf mehr.
@@ -152,7 +152,7 @@ nie gemessen.
     sich oder fuer jemanden bittet, fuer den er handelt, und schliesst Telemarketing,
     unaufgeforderte Werbe- und Verkaufsanrufe, Wahlkampf und die massenhafte oder automatische
     Anwahl vieler Nummern aus. Die Beschreibung von `place_call` traegt nur eine Kurzfassung
-    (`src/mcp/beschreibungen.js#PLACE_CALL_DESCRIPTION`, `src/mcp-server-info.js#CALL_PURPOSE_SHORT_RULE`), ohne Verkaufsanrufe, ohne
+    (`src/mcp/beschreibungen.ts#PLACE_CALL_DESCRIPTION`, `src/mcp-server-info.js#CALL_PURPOSE_SHORT_RULE`), ohne Verkaufsanrufe, ohne
     Massenanwahl und ohne den Auftrag fuer Dritte. Beide Fassungen entstehen aus derselben Liste
     der ausgeschlossenen Zwecke (`src/mcp-server-info.js#CALL_PURPOSE_EXCLUSIONS`); dort ist fuer jeden Zweck
     festgelegt, ob er in der Kurzfassung steht.
@@ -569,7 +569,7 @@ wirkungslos. Fuer "descriptions that match behavior" bleibt das eine Luecke.
 Arbeit, Kredit, Versicherung, Recht, Medizin). Es gibt nur einen Hinweis an das Modell: die
 Beschreibung von `place_call` beschraenkt bei Vertraegen, Krediten, Versicherungen, Miete,
 Arbeit und Rechtsfragen den Rahmen auf Terminzeiten und schliesst `accept_best` aus
-(`src/mcp/beschreibungen.js#PLACE_CALL_DESCRIPTION`; der Satz stand bis #3265 in der
+(`src/mcp/beschreibungen.ts#PLACE_CALL_DESCRIPTION`; der Satz stand bis #3265 in der
 Beschreibung von `prepare_call` und ist mit #3280 nach `place_call` gewandert):
 Werkzeugtext (place_call): "For contracts, loans, insurance, tenancy, employment or legal matters, let decide_freely cover appointment times only and do not set 'accept_best', so the agent agrees to no terms there."
 Die Beschreibung von `on_out_of_scope` sagt dazu, dass `accept_best` nur
@@ -736,7 +736,7 @@ bestehende Durchsetzung.
 1. **Keine serverseitige Zweckpruefung**: die Zweckbindung gegen Telemarketing, Werbe- und
    Verkaufsanrufe, Wahlkampf und Massenanwahl steht als Anweisung an das Modell woertlich in der
    den Server-Instructions
-   (`src/mcp-server-info.js#CALL_PURPOSE_RULE`), als Kurzfassung in `place_call` (`src/mcp/beschreibungen.js#PLACE_CALL_DESCRIPTION`); der
+   (`src/mcp-server-info.js#CALL_PURPOSE_RULE`), als Kurzfassung in `place_call` (`src/mcp/beschreibungen.ts#PLACE_CALL_DESCRIPTION`); der
    Server prueft den Zweck eines Anrufs nicht. Eine Bestaetigung je Anruf durch einen Menschen
    gibt es nicht mehr (#3265). Serverseitig gebremst wird ausserdem die Masse:
    Stundenlimit und Ziel-Grenze. Klauseln: "telemarketing", "spam", "political campaigning".
@@ -774,7 +774,7 @@ bestehende Durchsetzung.
    Recht, Medizin) (`src/mcp-tools.js#PLACE_CALL_REQUEST_SCHEMA.mandate.decide_freely`); es gibt nur
    einen Hinweis an das Modell, dort den Rahmen auf Terminzeiten zu beschraenken und `accept_best`
    nicht zu setzen, in der Beschreibung von `place_call`
-   (`src/mcp/beschreibungen.js#PLACE_CALL_DESCRIPTION`), den kein Code durchsetzt:
+   (`src/mcp/beschreibungen.ts#PLACE_CALL_DESCRIPTION`), den kein Code durchsetzt:
    Werkzeugtext (place_call): "For contracts, loans, insurance, tenancy, employment or legal matters, let decide_freely cover appointment times only and do not set 'accept_best', so the agent agrees to no terms there."
    Klausel: "automation of
    high-stakes decisions in sensitive areas without human review".

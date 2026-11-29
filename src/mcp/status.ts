@@ -3,17 +3,54 @@ import { WIDGET_MY_NUMBER } from "../ui/widget-catalog.js";
 import { jsonText } from "./ausgabe.ts";
 import { requireFields } from "./gateway.js";
 import { AGENT_STATUS_OUTPUT, MY_NUMBER_OUTPUT } from "./schemata.js";
-import { AGENT_STATUS_DESCRIPTION, GET_AGENT_NUMBER_DESCRIPTION } from "./beschreibungen.js";
+import { AGENT_STATUS_DESCRIPTION, GET_AGENT_NUMBER_DESCRIPTION } from "./beschreibungen.ts";
 import { TOOL_ANNOTATIONS } from "./metadaten.js";
 
-function permissionsSummary(settings, labels) {
+interface Einstellungen {
+  allowSummaries?: boolean | undefined;
+  allowPersonalData?: boolean | undefined;
+  allowBankData?: boolean | undefined;
+}
+
+interface Zustand {
+  agent: { number?: string | null; owner?: string | null };
+  usage: { calls: number; callsThisMonth?: number; planUsagePercent?: number | null };
+  settings: Einstellungen;
+}
+
+interface StatusTexte {
+  number: string;
+  owner: string;
+  calls: string;
+  permissions: string;
+  planUsageUnknown: string;
+  planUsage: (percent: number) => string;
+  permissionsNone: string;
+  permissionsAllowed: (items: string[]) => string;
+  permissionItems: { summaries: string; personalData: string; bankData: string };
+}
+
+interface BerechtigungsNamen {
+  summaries: string;
+  personalData: string;
+  bankData: string;
+}
+
+interface Ablage {
+  call: (method: string, path: string) => Promise<Zustand>;
+  loc: { mcp: { agentStatus: StatusTexte; permissionLabels: BerechtigungsNamen } };
+  enableWidgetUi: (widget: string) => Record<string, unknown>;
+  uiTool: (name: string, config: Record<string, unknown>, handler: () => Promise<unknown>) => void;
+}
+
+function permissionsSummary(settings: Einstellungen, labels: BerechtigungsNamen): string {
   return (
     `${labels.summaries}=${String(settings.allowSummaries)}, ${labels.personalData}=${String(settings.allowPersonalData)}, ` +
     `${labels.bankData}=${String(settings.allowBankData)}`
   );
 }
 
-function permissionsSentence(settings, agentStatusTexts) {
+function permissionsSentence(settings: Einstellungen, agentStatusTexts: StatusTexte): string {
   const items = agentStatusTexts.permissionItems;
   const allowed = [
     settings.allowSummaries === true ? items.summaries : null,
@@ -23,7 +60,7 @@ function permissionsSentence(settings, agentStatusTexts) {
   return allowed.length === 0 ? agentStatusTexts.permissionsNone : agentStatusTexts.permissionsAllowed(allowed);
 }
 
-function pickAgentStatus(state, texts) {
+function pickAgentStatus(state: Zustand, texts: { agentStatus: StatusTexte }) {
   return {
     number: state.agent.number ?? null,
     owner: state.agent.owner ?? null,
@@ -34,11 +71,11 @@ function pickAgentStatus(state, texts) {
   };
 }
 
-function pickMyNumber(state) {
+function pickMyNumber(state: Zustand) {
   return { number: state.agent.number ?? null };
 }
 
-export function registerGetAgentNumber({ call, enableWidgetUi, uiTool }) {
+export function registerGetAgentNumber({ call, enableWidgetUi, uiTool }: Pick<Ablage, "call" | "enableWidgetUi" | "uiTool">): void {
   uiTool(
     "get_agent_number",
     {
@@ -60,11 +97,11 @@ export function registerGetAgentNumber({ call, enableWidgetUi, uiTool }) {
   );
 }
 
-function planUsageLine(percent, agentStatusTexts) {
+function planUsageLine(percent: number | null, agentStatusTexts: StatusTexte): string {
   return percent === null ? agentStatusTexts.planUsageUnknown : agentStatusTexts.planUsage(percent);
 }
 
-export function registerGetAgentStatus({ call, loc, enableWidgetUi, uiTool }) {
+export function registerGetAgentStatus({ call, loc, enableWidgetUi, uiTool }: Ablage): void {
   uiTool(
     "get_agent_status",
     {

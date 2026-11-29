@@ -15,7 +15,7 @@ import {
   CALL_RESULT_DESCRIPTION,
   GET_CALL_STATUS_DESCRIPTION,
   LIST_CALLS_DESCRIPTION,
-} from "./beschreibungen.js";
+} from "./beschreibungen.ts";
 import { TOOL_ANNOTATIONS } from "./metadaten.js";
 import { MS_PER_SECOND } from "../utils/timer.ts";
 import { mapStatus, callOutcomeView, pickTranscript, maskedNextSteps, maskedTranscript, stimmenMeta } from "./anruf-ergebnis.ts";

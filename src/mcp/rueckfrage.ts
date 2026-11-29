@@ -8,11 +8,51 @@ import {
   awaitCallEventInputSchema,
   answerConsultInputSchema,
 } from "./schemata.js";
-import { AWAIT_CALL_EVENT_DESCRIPTION, answerConsultDescription } from "./beschreibungen.js";
+import { AWAIT_CALL_EVENT_DESCRIPTION, answerConsultDescription } from "./beschreibungen.ts";
 import { TOOL_ANNOTATIONS } from "./metadaten.js";
 import { callOutcomeView, pickTranscript, maskedResultCard, maskedNextSteps } from "./anruf-ergebnis.ts";
+import type { AnrufTexte } from "./anruf-ergebnis.ts";
 
-function endeFelder(done) {
+type Anruf = Parameters<typeof pickTranscript>[1];
+type Ende = ReturnType<typeof pickTranscript>;
+
+interface Rueckfrage {
+  event: string;
+  eventId?: string | null;
+  questions?: unknown;
+}
+
+interface RueckfrageTexte {
+  consultAckAccepted: string;
+  consultAnswerAccepted: (mergedFacts: number) => string;
+  consultAnswerRejected: string;
+  consultNoLongerOpen: string;
+}
+
+type AwaitTexte = RueckfrageTexte & AnrufTexte;
+
+interface WartenAbfrage {
+  call: (method: string, path: string) => Promise<Anruf>;
+  pollConsult: (path: string) => Promise<Rueckfrage>;
+  loc: { mcp: AwaitTexte };
+  uiTool: (name: string, config: Record<string, unknown>, handler: (args: { call_id: string; after_event_id?: string | undefined }) => Promise<unknown>) => void;
+}
+
+interface AntwortArgumente {
+  call_id: string;
+  event_id: string;
+  status: string;
+  answers: unknown;
+}
+
+interface AntwortAbfrage {
+  call: (method: string, path: string, body: { event_id: string; status: string; answers: unknown }) => Promise<{ merged_facts?: unknown } | null | undefined>;
+  loc: { mcp: RueckfrageTexte };
+  begriffe: { CONSULT_ANSWER_MODE: { WORKING: string }; KEY_FACTS_LIMITS: { maxLen: number } };
+  uiTool: (name: string, config: Record<string, unknown>, handler: (args: AntwortArgumente) => Promise<unknown>) => void;
+}
+
+function endeFelder(done: Ende | null) {
   return {
     result_summary: done?.result_summary ?? null,
     objective_achieved: done?.objective_achieved ?? null,
@@ -21,7 +61,7 @@ function endeFelder(done) {
   };
 }
 
-function awaitEventView({ callId, event, finished, texts }) {
+function awaitEventView({ callId, event, finished, texts }: { callId: string; event: Rueckfrage; finished: Anruf | null; texts: AwaitTexte }) {
   const done = finished ? pickTranscript(callId, finished, texts) : null;
   const result = finished?.result;
   const outcome = finished ? callOutcomeView(finished) : { status: null, failure_reason: null };
@@ -39,7 +79,7 @@ function awaitEventView({ callId, event, finished, texts }) {
 const CONSULT_ANSWER_REJECTED_STATUS = 400;
 const CONSULT_ANSWER_CONFLICT_STATUS = 409;
 
-export function registerAwaitCallEvent({ call, pollConsult, loc, uiTool }) {
+export function registerAwaitCallEvent({ call, pollConsult, loc, uiTool }: WartenAbfrage): void {
   uiTool(
     "await_call_event",
     {
@@ -62,7 +102,7 @@ export function registerAwaitCallEvent({ call, pollConsult, loc, uiTool }) {
   );
 }
 
-export function registerAnswerConsult({ call, loc, uiTool, begriffe }) {
+export function registerAnswerConsult({ call, loc, uiTool, begriffe }: AntwortAbfrage): void {
   const answerMode = begriffe.CONSULT_ANSWER_MODE;
   uiTool(
     "answer_consult",
@@ -93,7 +133,7 @@ export function registerAnswerConsult({ call, loc, uiTool, begriffe }) {
           structuredContent: { accepted: true, merged_facts: mergedFacts },
         };
       } catch (err) {
-        const httpStatus = Reflect.get(Object(err), "httpStatus");
+        const httpStatus: unknown = Reflect.get(Object(err), "httpStatus");
         if (httpStatus === CONSULT_ANSWER_REJECTED_STATUS)
           return notAccepted(loc.mcp.consultAnswerRejected);
         if (httpStatus === CONSULT_ANSWER_CONFLICT_STATUS)

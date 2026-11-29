@@ -250,7 +250,7 @@ to an external party on at least one path is `true`, even if some invocations se
 
 `place_call` starts the call as soon as it is called. Its description says so to the model ("there
 is no confirmation step, so only call it once the user has asked for this call",
-`src/mcp/beschreibungen.js#PLACE_CALL_DESCRIPTION`). There is no preview tool, no confirmation
+`src/mcp/beschreibungen.ts#PLACE_CALL_DESCRIPTION`). There is no preview tool, no confirmation
 code, no confirmation card and no server secret for such a code. What protects against an unwanted
 call is the server side, unchanged: the check of the call arguments for restricted data before
 the call starts (`src/mcp/gateway.js#placeCallHop`), the outbound permission checks
@@ -260,7 +260,7 @@ verification. What is missing compared with the former confirmation step is a hu
 call; the volume limits above are what slows a model down that works through a list of numbers.
 For contracts, loans, insurance, tenancy, employment or legal matters the same description tells
 the model to let `decide_freely` cover appointment times only and not to set `accept_best`
-(`src/mcp/beschreibungen.js#PLACE_CALL_DESCRIPTION`); this is a hint to the model only, no server
+(`src/mcp/beschreibungen.ts#PLACE_CALL_DESCRIPTION`); this is a hint to the model only, no server
 check enforces it.
 
 `cancel_call` and `answer_consult` do not get a second confirmation step. `cancel_call` only
