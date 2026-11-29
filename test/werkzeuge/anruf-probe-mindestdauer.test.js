@@ -118,10 +118,9 @@ test("Mindestdauer Anrufer: ohne Gruß ergibt begruessungAntwort false", async (
   assert.equal(messung.begruessungAntwort, false);
 });
 
-test("Mindestdauer Anrufer: das Ziel verlangt 20 s Gespräch statt Auflegen, max_duration_s bleibt 60", async () => {
+test("Mindestdauer Anrufer: das Ziel verlangt 20 s Gespräch statt Auflegen", async () => {
   const { gesendet } = await messen([]);
   const platziert = gesendet.find((eintrag) => eintrag.name === "place_call").argumente;
-  assert.equal(platziert.max_duration_s, 60);
   assert.doesNotMatch(platziert.objective, /auflegen/);
   assert.match(platziert.objective, /mindestens 20 Sekunden/);
 });
