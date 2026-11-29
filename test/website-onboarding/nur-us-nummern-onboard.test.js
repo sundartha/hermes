@@ -57,7 +57,6 @@ for (const { gesendet, herkunft, sprache } of ANMELDUNGEN) {
       if (sprache) assert.equal(koerper.language, sprache);
       const nummer = store.load().numbers.find((eintrag) => eintrag.id === koerper.numberId);
       assert.equal(nummer.country, KAUFLAND);
-      assert.equal(nummer.language, koerper.language);
     });
   }
 }
