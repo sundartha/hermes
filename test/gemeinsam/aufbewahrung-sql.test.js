@@ -67,6 +67,7 @@ test("Fristen: abgelaufene beendete Anrufe aller Mandanten verschwinden aus der 
   await anrufEinfuegen(db, { tenantId: KUNDE, id: "ohne_ende" });
 
   const removed = await store.pruneOldData(30, 7, 7);
+  await store.drainFlushes();
 
   assert.equal(removed.calls, 2);
   assert.deepEqual(await idsDerAnrufe(db, KUNDE), ["aktiv_alt", "frisch", "ohne_ende"]);
@@ -91,6 +92,7 @@ test("Fristen: Diagnose-Transkripte abgelaufener Diagnose-Anrufe werden geloesch
   await anrufEinfuegen(db, { tenantId: KUNDE, id: "diag_leer", diagnostic: true, endedAt: vorTagen(10) });
 
   const removed = await store.pruneOldData(30, 7, 0);
+  await store.drainFlushes();
 
   assert.equal(removed.diagnosticTranscripts, 2);
   assert.equal(removed.calls, 0);

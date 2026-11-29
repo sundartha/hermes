@@ -305,6 +305,7 @@ test("Ein nur im Spiegel markierter Anruf geht nicht an das Markieren in der Dat
   const { b, callId } = await markierterAnruf({
     vorQuery: (text, params) => {
       if (/UPDATE call SET inbox_seen_at/.test(text)) markierte.push(params[2]);
+      if (/INSERT INTO call\s*\(/.test(text) && params[0] !== callId) throw new Error("Spiegel-Anruf bleibt ungespeichert");
     },
   });
   const nurHier = spiegelAnruf(b, "2001-01-01T00:00:00.000Z");
