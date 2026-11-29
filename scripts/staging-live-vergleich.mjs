@@ -24,13 +24,11 @@ export function vergleiche(links, rechts) {
   return abweichungen;
 }
 
-function einstellung(env, seite) {
-  const praefix = seite.toUpperCase();
-  const basis = env[`${praefix}_BASIS`];
-  const token = env[`${praefix}_STATUS_TOKEN`];
-  if (!basis) return { fehler: `${praefix}_BASIS fehlt` };
-  if (!token) return { fehler: `${praefix}_STATUS_TOKEN fehlt` };
-  return { basis: basis.replace(/\/+$/, ""), token };
+function einstellung(eingabe, seite) {
+  const angaben = eingabe[seite] ?? {};
+  if (typeof angaben.basis !== "string" || angaben.basis === "") return { fehler: `${seite}.basis fehlt` };
+  if (typeof angaben.statusToken !== "string" || angaben.statusToken === "") return { fehler: `${seite}.statusToken fehlt` };
+  return { basis: angaben.basis.replace(/\/+$/, ""), token: angaben.statusToken };
 }
 
 async function lese({ basis, token }, fristMs) {
@@ -62,10 +60,10 @@ function maskiere(text, tokens) {
   return ergebnis;
 }
 
-export async function vergleicheUmgebungen(env = process.env) {
-  const fristMs = Number(env.VERGLEICH_FRIST_MS) || STANDARD_FRIST_MS;
-  const einstellungen = Object.fromEntries(SEITEN.map((seite) => [seite, einstellung(env, seite)]));
-  const tokens = Object.values(einstellungen).flatMap((e) => (e.token ? [e.token] : []));
+export async function vergleicheUmgebungen(eingabe) {
+  const fristMs = Number(eingabe.fristMs) || STANDARD_FRIST_MS;
+  const einstellungen = Object.fromEntries(SEITEN.map((seite) => [seite, einstellung(eingabe, seite)]));
+  const tokens = Object.values(einstellungen).flatMap((angabe) => (angabe.token ? [angabe.token] : []));
   const fehler = SEITEN.filter((seite) => einstellungen[seite].fehler).map((seite) => `${seite}: ${einstellungen[seite].fehler}`);
   if (fehler.length > 0) return { status: EXIT_UNVOLLSTAENDIG, stderr: maskiere(fehler.join("\n"), tokens), stdout: "" };
   const gelesen = await Promise.all(SEITEN.map((seite) => lese(einstellungen[seite], fristMs)));
@@ -73,12 +71,23 @@ export async function vergleicheUmgebungen(env = process.env) {
   if (lesefehler.length > 0) return { status: EXIT_UNVOLLSTAENDIG, stderr: maskiere(lesefehler.join("\n"), tokens), stdout: "" };
   const abweichungen = vergleiche(gelesen[0].werte, gelesen[1].werte);
   if (abweichungen.length === 0) return { status: EXIT_GLEICH, stdout: "keine Abweichung", stderr: "" };
-  const zeilen = abweichungen.map((a) => `${a.feld}: links=${anzeige(a.links)} rechts=${anzeige(a.rechts)}`);
+  const zeilen = abweichungen.map((abweichung) => `${abweichung.feld}: links=${anzeige(abweichung.links)} rechts=${anzeige(abweichung.rechts)}`);
   return { status: EXIT_ABWEICHUNG, stdout: maskiere(zeilen.join("\n"), tokens), stderr: "" };
 }
 
+async function leseEingabe() {
+  const stuecke = [];
+  for await (const stueck of process.stdin) stuecke.push(stueck);
+  try {
+    const eingabe = JSON.parse(Buffer.concat(stuecke).toString("utf8"));
+    return eingabe !== null && typeof eingabe === "object" ? eingabe : {};
+  } catch {
+    return {};
+  }
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const ergebnis = await vergleicheUmgebungen();
+  const ergebnis = await vergleicheUmgebungen(await leseEingabe());
   if (ergebnis.stdout) console.log(ergebnis.stdout);
   if (ergebnis.stderr) console.error(ergebnis.stderr);
   process.exitCode = ergebnis.status;
