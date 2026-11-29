@@ -9,7 +9,7 @@ export class KlammerImSprechtext extends Error {
 }
 
 export const klammerOhneTags = (text: string, modell: string | undefined): boolean =>
-  !modellHatTags(String(modell)) && /[[\]]/.test(text);
+  !modellHatTags(String(modell)) && (text.includes("[") || text.includes("]"));
 
 export function sprechtext(text: string, modell: string | undefined): string {
   if (klammerOhneTags(text, modell)) throw new KlammerImSprechtext();
