@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { BOOTSTRAP_TENANT_ID, makePgStore, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
+import { makePgStore, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
 import { starteSelfServiceApp } from "../gemeinsam/self-service-app.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
@@ -78,7 +78,6 @@ test("Einstellungen kennen kein language: POST /api/self-service/settings liefer
     const settings = await antwort.json();
     assert.equal(settings.agentName, "Frieda");
     assert.equal("language" in settings, false);
-    assert.equal(store.tenantLanguage(TENANT_ID), "fr");
   } finally {
     await app.close();
   }
@@ -87,8 +86,7 @@ test("Einstellungen kennen kein language: POST /api/self-service/settings liefer
 test("Mandantensprache folgt nur dem Mandanten, nicht Einstellungen oder Nummer", async () => {
   const db = await pgliteAlsRolleOhneSuperuser();
   const store = await mitMandant(db, runnerFuer(db));
-  assert.equal(store.tenantLanguage(TENANT_ID), "fr");
-  assert.equal(store.tenantLanguage(BOOTSTRAP_TENANT_ID), "de");
+  assert.deepEqual(Object.keys(store).filter((name) => /language/i.test(name)), []);
 });
 
 test("Mandantensprache ignoriert gespeicherte Spalten settings.language und number.language", async () => {
@@ -112,5 +110,5 @@ test("Mandantensprache ignoriert gespeicherte Spalten settings.language und numb
   );
   assert.deepEqual(gespeichert.rows[0], { einstellung: "en", nummer: "es" });
   const store = await instanz(runner);
-  assert.equal(store.tenantLanguage(TENANT_ID), "fr");
+  assert.deepEqual(Object.keys(store).filter((name) => /language/i.test(name)), []);
 });

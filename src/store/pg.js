@@ -4,7 +4,6 @@ import { flushAnfang, startFrist } from "../utils/pg-pool.ts";
 import { messeSpeichern } from "../utils/betriebsmessung.ts";
 import * as ops from "./state-ops.js";
 import { EIGENE_KENNUNG } from "./instanz-besitz.js";
-import { tenantLanguage as tenantLanguageOf } from "./views.ts";
 import { BOOTSTRAP_TENANT_ID, KYC_LEVEL } from "../begriffe/mandant.ts";
 import { ANRUF_ZUSTAENDE, anrufZustandVon } from "../begriffe/anruf-zustand.ts";
 import { DEFAULT_PROVIDER } from "../begriffe/nummern-vergabe.ts";
@@ -694,7 +693,6 @@ function rueckfrageRechercheMethoden({ requireState, save, anrufe }) {
     counterpartyMemoryGelesen: (tenantId, e164) => anrufe.gedaechtnis(requireState(), tenantId, e164),
     findTenantByNumber: (e164) => ops.findTenantByNumber(requireState(), e164),
     numberRecordByE164: (e164) => ops.numberRecordByE164(requireState(), e164),
-    tenantLanguage: (tenantId) => tenantLanguageOf(requireState(), tenantId),
   };
 }
 
