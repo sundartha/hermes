@@ -30,7 +30,7 @@ import { macheAktiveAnrufeSql } from "./aktive-anrufe-sql.js";
 import { macheAnrufNummernSql } from "./anruf-nummern-sql.js";
 import { macheAnrufSucheSql } from "./anruf-suche-sql.js";
 import { macheAnrufePosteingangSql } from "./posteingang-anrufe-sql.js";
-import { macheAktionspunkteSql, ausstehendeSchreiben, inDatenbankMerken } from "./posteingang-sql.js";
+import { macheAktionspunkteSql, offenesPosteingangSchreiben, inDatenbankMerken } from "./posteingang-sql.js";
 import { CONSULTS_BEIM_SCHREIBEN_SQL, macheRueckfrageSql } from "./rueckfrage-sql.js";
 import { macheMandantAnleger } from "./mandant-anlegen-sql.ts";
 import { macheMandantSql, SPALTE_JE_SCHLUESSEL, sperreSchreiben } from "./mandant-sql.js";
@@ -160,7 +160,7 @@ export function mandantSperreGelesenVon(zustand, tenantId) {
   return mandantJeZustand.get(zustand).sperreLesen(tenantId);
 }
 
-async function flushMitNutzung(client, snapshot, optionen) {
+async function flushMitEinzelschreibern(client, snapshot, optionen) {
   let flushFehler = null;
   try {
     await flush(client, snapshot, optionen);
@@ -168,7 +168,9 @@ async function flushMitNutzung(client, snapshot, optionen) {
     flushFehler = fehler;
   }
   const nutzungFehler = await offeneNutzungSchreiben(client, snapshot);
-  if (flushFehler || nutzungFehler) throw flushFehler ?? nutzungFehler;
+  const posteingangFehler = await offenesPosteingangSchreiben(client, snapshot);
+  const fehler = flushFehler ?? nutzungFehler ?? posteingangFehler;
+  if (fehler) throw fehler;
 }
 
 export function makePgStore(runner, { prepareSchema = migrate, einstellungenFristMs, kennung, setTimer } = {}) {
@@ -206,7 +208,7 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
   function save(preFlush) {
     const snapshot = requireState();
     flushChain = flushChain
-      .then(() => messeSpeichern(() => runner.withClient((client) => flushMitNutzung(client, snapshot, { preFlush, gebunden, anleger }))))
+      .then(() => messeSpeichern(() => runner.withClient((client) => flushMitEinzelschreibern(client, snapshot, { preFlush, gebunden, anleger }))))
       .then(
         () => {
           lastFlushError = null;
@@ -1700,18 +1702,16 @@ async function flush(client, state, { preFlush, gebunden, anleger }) {
   try {
     await client.query(frist.text, frist.params);
     if (preFlush) await preFlush(client);
-    const geschrieben = [];
     const abdruecke = [];
     const nummern = [];
     const auftraege = [];
     const angelegt = await anleger.anlegen(client, state.tenants);
     for (const tenant of state.tenants) {
       await client.query(`SELECT set_config('app.current_tenant', $1, true)`, [tenant.id]);
-      await flushTenantScope(client, state, { tenantId: tenant.id, geschrieben, abdruecke, gebunden, nummern, auftraege });
+      await flushTenantScope(client, state, { tenantId: tenant.id, abdruecke, gebunden, nummern, auftraege });
     }
     await client.query("COMMIT");
     for (const kennung of angelegt) anleger.alsBekannt(kennung);
-    inDatenbankMerken(geschrieben);
     nummernSchreiber.bestaetigen(nummern);
     auftraegeSchreiber.bestaetigen(auftraege);
     for (const [call, abdruck] of abdruecke) geschriebeneAnrufe.set(call, abdruck);
@@ -1721,25 +1721,10 @@ async function flush(client, state, { preFlush, gebunden, anleger }) {
   }
 }
 
-async function flushTenantScope(client, state, { tenantId, geschrieben, abdruecke, gebunden, nummern, auftraege }) {
+async function flushTenantScope(client, state, { tenantId, abdruecke, gebunden, nummern, auftraege }) {
   await flushCalls(client, { state, tenantId, calls: ops.tenantCallScope(state, tenantId).calls, abdruecke, gebunden });
-  const { callIds } = ops.tenantCallScope(state, tenantId);
-  geschrieben.push(
-    ...(await ausstehendeSchreiben(client, tenantId, {
-      punkte: state.actionItems.filter((item) => callIds.has(item.callId)),
-      meldungen: notificationsForTenant(state, tenantId, callIds),
-    })),
-  );
   nummern.push(...(await nummernSchreiber.schreiben(client, state.numbers, tenantId)));
   auftraege.push(...(await auftraegeSchreiber.schreiben(client, state.provisioningJobs, tenantId)));
-}
-
-function notificationsForTenant(state, tenantId, callIds) {
-  return state.notifications.filter(
-    (notification) =>
-      callIds.has(notification.callId) ||
-      (notification.callId == null && tenantId === BOOTSTRAP_TENANT_ID),
-  );
 }
 
 function anrufStammWerte(call, tenantId) {

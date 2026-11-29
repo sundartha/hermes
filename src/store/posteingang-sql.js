@@ -1,5 +1,7 @@
 import * as ops from "./state-ops.js";
 import { MAX_NOTIFICATIONS } from "../begriffe/speicher.ts";
+import { BOOTSTRAP_TENANT_ID } from "../begriffe/mandant.ts";
+import { inMandantTransaktion } from "./nutzung-pg.js";
 
 const KONTEXT_SQL = `SELECT set_config('app.current_tenant', $1, false)`;
 const SPERRE_SQL = `SELECT pg_advisory_xact_lock(hashtext($1))`;
@@ -22,6 +24,8 @@ const MELDUNG_NACHSCHREIBEN_SQL = `INSERT INTO notification (id, tenant_id, titl
 const MELDUNG_OHNE_ANRUF_NACHSCHREIBEN_SQL = `INSERT INTO notification (id, tenant_id, title, body, call_id, at)
   SELECT $1, id, $2, $3, NULL, $4 FROM tenant WHERE id = $5 ON CONFLICT (id) DO NOTHING`;
 const ERLEDIGT_SQL = `UPDATE action_item SET done = $1 WHERE id = $2 AND tenant_id = $3`;
+const PUNKT_DA_SQL = `SELECT 1 FROM action_item WHERE id = $1 AND tenant_id = $2`;
+const MELDUNG_DA_SQL = `SELECT 1 FROM notification WHERE id = $1 AND tenant_id = $2`;
 const MELDUNG_KUERZEN_SQL = `DELETE FROM notification WHERE tenant_id = $1 AND id NOT IN
   (SELECT id FROM notification WHERE tenant_id = $1 ORDER BY seq DESC LIMIT $2)`;
 
@@ -31,18 +35,51 @@ export function inDatenbankMerken(eintraege) {
   for (const eintrag of eintraege) inDatenbank.add(eintrag);
 }
 
-export async function ausstehendeSchreiben(client, tenantId, { punkte, meldungen }) {
-  const offeneMeldungen = meldungen.filter((meldung) => !inDatenbank.has(meldung));
-  const offenePunkte = punkte.filter((punkt) => !inDatenbank.has(punkt));
-  for (const it of offenePunkte.toReversed()) {
+async function nurGeschriebene(client, eintraege, sql, tenantId) {
+  const da = [];
+  for (const eintrag of eintraege) {
+    if ((await client.query(sql, [eintrag.id, tenantId])).rows.length) da.push(eintrag);
+  }
+  return da;
+}
+
+async function ausstehendeSchreiben(client, tenantId, { punkte, meldungen }) {
+  for (const it of punkte.toReversed()) {
     await client.query(PUNKT_NACHSCHREIBEN_SQL, [it.id, it.text, it.type, it.done, it.createdAt, it.callId]);
   }
-  for (const meldung of offeneMeldungen.toReversed()) {
+  for (const meldung of meldungen.toReversed()) {
     const [sql, ziel] = meldung.callId ? [MELDUNG_NACHSCHREIBEN_SQL, meldung.callId] : [MELDUNG_OHNE_ANRUF_NACHSCHREIBEN_SQL, tenantId];
     await client.query(sql, [meldung.id, meldung.title, meldung.body, meldung.at, ziel]);
   }
   await client.query(MELDUNG_KUERZEN_SQL, [tenantId, MAX_NOTIFICATIONS]);
-  return [...offenePunkte, ...offeneMeldungen];
+  return [
+    ...(await nurGeschriebene(client, punkte, PUNKT_DA_SQL, tenantId)),
+    ...(await nurGeschriebene(client, meldungen, MELDUNG_DA_SQL, tenantId)),
+  ];
+}
+
+function offenesVon(state, tenantId) {
+  const { callIds } = ops.tenantCallScope(state, tenantId);
+  const ohneAnrufHier = (meldung) => meldung.callId == null && tenantId === BOOTSTRAP_TENANT_ID;
+  return {
+    punkte: state.actionItems.filter((punkt) => callIds.has(punkt.callId) && !inDatenbank.has(punkt)),
+    meldungen: state.notifications.filter((meldung) => (callIds.has(meldung.callId) || ohneAnrufHier(meldung)) && !inDatenbank.has(meldung)),
+  };
+}
+
+export async function offenesPosteingangSchreiben(client, state) {
+  let ersterFehler = null;
+  for (const tenant of state.tenants) {
+    const offenes = offenesVon(state, tenant.id);
+    if (!offenes.punkte.length && !offenes.meldungen.length) continue;
+    try {
+      inDatenbankMerken(await inMandantTransaktion(client, tenant.id, () => ausstehendeSchreiben(client, tenant.id, offenes)));
+    } catch (fehler) {
+      console.error("[pg] Posteingang speichern fehlgeschlagen:", fehler.message);
+      ersterFehler ??= fehler;
+    }
+  }
+  return ersterFehler;
 }
 
 async function imVorgang(client, arbeit) {
