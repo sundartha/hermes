@@ -30,7 +30,12 @@ type Abrechnung = KostenBerichtArgs["billing"] &
     stripeCustomerRetryDelayMs: number;
   };
 type Zustand = NonNullable<KostenBerichtArgs["state"]> & { calls: Anrufe };
-type Speicher = KartenBindung["store"] & { load: () => Zustand; save: () => void };
+type Speicher = KartenBindung["store"] & {
+  load: () => Zustand;
+  save: () => unknown;
+  nutzungsereignisseNachladen?: (tenantId?: string) => Promise<void>;
+  markMeterEventsSent?: (ids: string[]) => number;
+};
 type Abrechner = KartenBindung["billing"] & {
   createSetupCheckoutSession: (args: {
     tenantRef: string;
@@ -67,7 +72,7 @@ interface Kostenabgleich {
 const bereicheVon: (store: Speicher) => Bereiche = speicherBereiche;
 const meldeVerbrauch: (
   state: Zustand,
-  args: { billing: Abrechner; flushEpochIso: string | null | undefined },
+  args: { billing: Abrechner; flushEpochIso: string | null | undefined; gesendet?: (ids: string[]) => boolean },
 ) => Promise<Fluss> = flushMeters;
 const pruefeRueckkehr: (
   res: Response,
@@ -141,11 +146,13 @@ export function makeBillingRoutes({
 
   operator.post("/api/billing/flush-meters", async (req: Request, res: Response) => {
     if (!requirePaymentEnabled(res, config, "metering disabled (PAYMENT_ENABLED)")) return;
+    await store.nutzungsereignisseNachladen?.();
     const result = await meldeVerbrauch(store.load(), {
       billing,
       flushEpochIso: config.billing.flushEpochIso,
+      gesendet: (ids: string[]) => (store.markMeterEventsSent?.(ids) ?? 0) > 0,
     });
-    store.save();
+    await store.save();
     audit(
       "meter_flush",
       req,

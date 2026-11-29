@@ -481,6 +481,7 @@ export const {
   planMinutesExceeded,
   pendingMeterEvents,
   markMeterEventsSent,
+  nutzungsereignisseNachladen,
   setKycLevel,
   kycReached,
   tenantActiveSubscriber,

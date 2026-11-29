@@ -31,7 +31,9 @@ function meterIdempotencyKey({ tenantId, kind, eventIds }) {
   return `meter_${tenantId}_${kind}_${minId}`;
 }
 
-export async function flushMeters(s, { billing, flushEpochIso }) {
+const nichtMerken = (ids) => ids.length === 0;
+
+export async function flushMeters(s, { billing, flushEpochIso, gesendet = nichtMerken }) {
   const { events, skipped, skipReason } = flushableMeterEvents(s, { flushEpochIso });
   if (skipReason === METER_FLUSH_SKIP.NO_EPOCH)
     console.warn(
@@ -49,6 +51,7 @@ export async function flushMeters(s, { billing, flushEpochIso }) {
         idempotencyKey: meterIdempotencyKey(agg),
       });
       markMeterEventsSent(s, agg.eventIds);
+      gesendet(agg.eventIds);
       sent++;
     } catch (err) {
       failed++;

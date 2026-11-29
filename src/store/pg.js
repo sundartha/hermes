@@ -39,6 +39,7 @@ import { macheKalenderSql } from "./kalender-sql.js";
 import { macheKostenvergleichSql } from "./kostenvergleich-sql.js";
 import { macheTenantBudgetSql } from "./tenant-budget-sql.ts";
 import { belegeUebernehmen, kostenbelegeLesen, macheKostenbelegeSql } from "./kostenbelege-sql.ts";
+import { ereignisseUebernehmen, macheNutzungsereignisSql, zeileZuNutzungsereignis } from "./nutzungsereignis-sql.ts";
 import { macheTtsZaehlerSql } from "./tts-zaehler-sql.js";
 import { empfaengerAbmelden, empfaengerAnhaengen, empfaengerBestaetigen, empfaengerEntfernen } from "./newsletter-liste-sql.ts";
 import { machePlattformNutzungSql } from "./plattform-nutzung-sql.ts";
@@ -210,7 +211,7 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
 
   const suche = macheAnrufSuche({ runner, requireState, gebunden, eigene });
 
-  const kontext = { requireState, save, runner, gebunden, eigene, kostenvergleich: macheKostenvergleichSql({ einreihen }), ttsZaehler: macheTtsZaehlerSql({ einreihen, runner }), plattformNutzung: machePlattformNutzungSql({ einreihen, runner }), kalender: macheKalenderSql({ einreihen }), tenantBudget: macheTenantBudgetSql({ einreihen }), kostenbelege: macheKostenbelegeSql({ einreihen }), ...suche, einstellungen, profil, mandant, einreihen, anrufe: macheAnrufeSql({ runner, einreihen, lese: suche.leseAnrufUngebunden, anhaengen: suche.leseAnrufMitClient }), anrufExport: macheAnrufExport({ runner, zeilenZuAnrufen }), aktiveAnrufe: macheAktiveAnrufeSql({ runner, zeilenZuAnrufen, eigene }), anrufNummern: macheAnrufNummernSql({ runner }), anrufSuche: macheAnrufSucheSql({ runner, zeilenZuAnrufen }), posteingangAnrufe: macheAnrufePosteingangSql({ runner, zeilenZuAnrufen }), posteingang: macheAktionspunkteSql({ runner, einreihen, save, leseCallUngebunden: suche.leseAnrufUngebunden }) };
+  const kontext = { requireState, save, runner, gebunden, eigene, kostenvergleich: macheKostenvergleichSql({ einreihen }), ttsZaehler: macheTtsZaehlerSql({ einreihen, runner }), plattformNutzung: machePlattformNutzungSql({ einreihen, runner }), kalender: macheKalenderSql({ einreihen }), tenantBudget: macheTenantBudgetSql({ einreihen }), kostenbelege: macheKostenbelegeSql({ einreihen }), nutzungsereignisse: macheNutzungsereignisSql({ einreihen }), ...suche, einstellungen, profil, mandant, einreihen, anrufe: macheAnrufeSql({ runner, einreihen, lese: suche.leseAnrufUngebunden, anhaengen: suche.leseAnrufMitClient }), anrufExport: macheAnrufExport({ runner, zeilenZuAnrufen }), aktiveAnrufe: macheAktiveAnrufeSql({ runner, zeilenZuAnrufen, eigene }), anrufNummern: macheAnrufNummernSql({ runner }), anrufSuche: macheAnrufSucheSql({ runner, zeilenZuAnrufen }), posteingangAnrufe: macheAnrufePosteingangSql({ runner, zeilenZuAnrufen }), posteingang: macheAktionspunkteSql({ runner, einreihen, save, leseCallUngebunden: suche.leseAnrufUngebunden }) };
 
   return {
     init,
@@ -778,7 +779,7 @@ function suspendierungSchreiben(mandant, tenantId, changed) {
     return mandant.schreibenPflicht(tenantId, ["suspendedAt"]);
 }
 
-function mandantBudgetMethoden({ requireState, save, mandant, tenantBudget }) {
+function mandantBudgetMethoden({ requireState, save, mandant, tenantBudget, nutzungsereignisse }) {
   return {
     setTenantBudget(tenantId, amounts) {
       const row = ops.setTenantBudget(requireState(), tenantId, amounts);
@@ -794,14 +795,24 @@ function mandantBudgetMethoden({ requireState, save, mandant, tenantBudget }) {
     },
     recordUsageEvent(input) {
       const event = ops.recordUsageEvent(requireState(), input);
-      save();
+      void nutzungsereignisse.schreiben([event]);
       return event;
+    },
+    async nutzungsereignisseNachladen(tenantId) {
+      const state = requireState();
+      const mandanten = tenantId ? [tenantId] : state.tenants.map((tenant) => tenant.id);
+      for (const id of mandanten) {
+        const gelesen = await nutzungsereignisse.nachladen(id);
+        if (gelesen) ereignisseUebernehmen(state.usageEvents, gelesen);
+      }
     },
     planMinutesExceeded: (tenantId, opts) => ops.planMinutesExceeded(requireState(), tenantId, opts),
     pendingMeterEvents: () => ops.pendingMeterEvents(requireState()),
     markMeterEventsSent(eventIds) {
-      const sentCount = ops.markMeterEventsSent(requireState(), eventIds);
-      if (sentCount) save();
+      const state = requireState();
+      const sentCount = ops.markMeterEventsSent(state, eventIds);
+      const ids = new Set(eventIds);
+      void nutzungsereignisse.schreiben(state.usageEvents.filter((ereignis) => ids.has(ereignis.id) && ereignis.stripeMeterSent));
       return sentCount;
     },
 
@@ -1306,7 +1317,7 @@ async function hydrateTenantInto(client, state, tenantId) {
   state.numbers.push(...rows.numberRows.map(rowToNumber));
   state.provisioningJobs.push(...rows.jobRows.map(rowToProvisioningJob));
   state.tenantBudgets.push(...rows.budgetRows.map(rowToTenantBudget));
-  state.usageEvents.push(...rows.ueRows.map(rowToUsageEvent));
+  state.usageEvents.push(...rows.ueRows.map(zeileZuNutzungsereignis));
   state.callCostEvidence.push(...(await kostenbelegeLesen(client, tenantId)));
 }
 
@@ -1673,7 +1684,6 @@ async function flushTenantScope(client, state, { tenantId, geschrieben, abdrueck
   await nutzungSchreiben(client, state, tenantId);
   await flushNumbers(client, tenantId, state.numbers);
   await flushProvisioningJobs(client, tenantId, state.provisioningJobs);
-  await flushUsageEvents(client, tenantId, state.usageEvents);
 }
 
 async function flushTenants(client, tenants) {
@@ -1950,19 +1960,6 @@ async function flushTranscript(client, tenantId, call) {
   }
 }
 
-async function flushOwnScoped({ client, tenantId, table, rows, insertRow }) {
-  const own = rows.filter((r) => r.tenantId === tenantId);
-  await deleteMissing(
-    client,
-    table,
-    tenantId,
-    own.map((r) => r.id),
-  );
-  for (const row of own) {
-    await insertRow(row);
-  }
-}
-
 function rowToNumber(r) {
   return {
     id: r.id, e164: r.e164, tenantId: r.tenant_id, provider: r.provider, status: r.status,
@@ -1996,24 +1993,6 @@ function rowToTenantBudget(zeile) {
     tenantId: zeile.tenant_id,
     budgetCents: Number(zeile.budget_cents),
     hardCapCents: Number(zeile.hard_cap_cents),
-  };
-}
-
-function rowToUsageEvent(zeile) {
-  return {
-    id: zeile.id,
-    tenantId: zeile.tenant_id,
-    callId: zeile.call_id,
-    numberId: zeile.number_id ?? null,
-    kind: zeile.kind,
-    quantity: Number(zeile.quantity),
-    costCents: Number(zeile.cost_cents),
-    costMicroCents:
-      zeile.cost_micro_cents === null || zeile.cost_micro_cents === undefined
-        ? null
-        : Number(zeile.cost_micro_cents),
-    occurredAt: zeile.occurred_at,
-    stripeMeterSent: zeile.stripe_meter_sent,
   };
 }
 
@@ -2070,33 +2049,6 @@ async function flushProvisioningJobs(client, tenantId, jobs) {
   }
 }
 
-async function flushUsageEvents(client, tenantId, events) {
-  await flushOwnScoped({
-    client,
-    tenantId,
-    table: "usage_event",
-    rows: events,
-    insertRow: (e) =>
-      client.query(
-        `INSERT INTO usage_event (id, tenant_id, call_id, number_id, kind, quantity, cost_cents, cost_micro_cents, occurred_at, stripe_meter_sent)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
-         ON CONFLICT (id) DO UPDATE SET stripe_meter_sent=EXCLUDED.stripe_meter_sent`,
-        [
-          e.id,
-          tenantId,
-          e.callId,
-          e.numberId ?? null,
-          e.kind,
-          e.quantity,
-          e.costCents,
-          e.costMicroCents ?? null,
-          e.occurredAt,
-          e.stripeMeterSent,
-        ],
-      ),
-  });
-}
-
 function serializeObjective(value) {
   if (value === null || value === undefined) return null;
   return typeof value === "string" ? value : String(value);
@@ -2106,21 +2058,6 @@ function deserializeObjective(value) {
   if (value === "true") return true;
   if (value === "false") return false;
   return value;
-}
-
-async function deleteMissing(client, table, tenantId, keepIds) {
-  await deleteMissingByText({ client, table, column: "id", tenantId, keepValues: keepIds });
-}
-
-async function deleteMissingByText({ client, table, column, tenantId, keepValues }) {
-  if (keepValues.length === 0) {
-    await client.query(`DELETE FROM ${table} WHERE tenant_id=$1`, [tenantId]);
-    return;
-  }
-  await client.query(`DELETE FROM ${table} WHERE tenant_id=$1 AND ${column} <> ALL($2::text[])`, [
-    tenantId,
-    keepValues,
-  ]);
 }
 
 const CALL_STATUS_ACTIVE = "active";
