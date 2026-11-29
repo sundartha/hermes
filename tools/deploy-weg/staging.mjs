@@ -3,10 +3,10 @@ import { env } from "node:process";
 import { fileURLToPath } from "node:url";
 
 import { fremderSigner } from "../../scripts/last/webhooks.mjs";
-import { ausgabenSchreiben, COMMIT_MUSTER, fremdeZeilenMelden } from "./ausgabe.mjs";
+import { Abbruch, ausgabenSchreiben, COMMIT_MUSTER, fremdeZeilenMelden } from "./ausgabe.mjs";
 import { RENDER_AUSGENOMMENE_PFADE, STAGING_BAU_SCHWELLE, STAGING_SOFORT_PFADE } from "./einstellungen.mjs";
 import { jobGelaufen } from "./herkunft.mjs";
-import { githubZugang, hermesZugang } from "./netz.mjs";
+import { githubZugang, hermesZugang, renderKonto, renderZugang } from "./netz.mjs";
 import { abwarten, ECHTE_UHR, STAGING_PIN_TAKTE, STAGING_TAKTE, wiederholenBisFrist } from "./takt.mjs";
 
 const PROBE_AUTH = fileURLToPath(new URL("../../scripts/probe-auth.sh", import.meta.url));
@@ -29,6 +29,9 @@ const LAEUFE_SEITEN_HOECHSTENS = 5;
 const VERGLEICH_HOECHSTENS = 250;
 const DATEIEN_HOECHSTENS = 300;
 const PUSH = "push";
+const HTTP_ANGELEGT = 201;
+const HTTP_ANGENOMMEN = 202;
+const STAGING_DIENSTE = Object.freeze(["hermes-staging", "hermes-web-staging"]);
 
 export function skriptStarten(pfad, argumente, ausgabe) {
   return new Promise((fertig) => {
@@ -351,5 +354,40 @@ export async function stagingEntscheiden({ einstellungen, commit, ausgabe }) {
   if (urteil.bauen) ausgabe.melde("staging_bauen", { bauart: urteil.bauart });
   else ausgabe.melde("staging_uebersprungen", { anzahl: urteil.anzahl, schwelle: STAGING_BAU_SCHWELLE });
   if (einstellungen.ausgabeDatei !== null) ausgabenSchreiben(einstellungen.ausgabeDatei, { bauen: urteil.bauen });
+  return true;
+}
+
+async function stagingDienste(einstellungen) {
+  const konto = renderKonto(einstellungen);
+  const dienste = [];
+  for (const name of STAGING_DIENSTE) {
+    const serviceId = await konto.dienstId(name);
+    if (serviceId === null) throw new Abbruch("staging_dienst");
+    dienste.push({ name, render: renderZugang({ ...einstellungen, serviceId }) });
+  }
+  return dienste;
+}
+
+export async function stagingBauenAusloesen({ einstellungen, commit, ausgabe }) {
+  for (const { name, render } of await stagingDienste(einstellungen)) {
+    const { status } = await render.ausloesen(commit);
+    if (status !== HTTP_ANGELEGT && status !== HTTP_ANGENOMMEN) throw new Abbruch("staging_bauen", status);
+    ausgabe.melde("staging_dienst_gebaut", { dienst: name, commit, http: status });
+  }
+  return true;
+}
+
+async function autodeployAngleichen({ name, render }, zustand, ausgabe) {
+  const stand = await render.dienst();
+  if (stand.status !== HTTP_OK) throw new Abbruch("staging_autodeploy", stand.status);
+  if (stand.daten?.autoDeployTrigger !== zustand) {
+    const { status } = await render.dienstAendern({ autoDeployTrigger: zustand });
+    if (status !== HTTP_OK) throw new Abbruch("staging_autodeploy", status);
+  }
+  ausgabe.melde("staging_autodeploy", { dienst: name, zustand });
+}
+
+export async function stagingAutodeploy({ einstellungen, zustand, ausgabe }) {
+  for (const dienst of await stagingDienste(einstellungen)) await autodeployAngleichen(dienst, zustand, ausgabe);
   return true;
 }
