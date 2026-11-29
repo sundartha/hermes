@@ -623,3 +623,49 @@ test("andere Synthesefehler als die Klammer: alle Direktiven ohne Audio, Warnung
   assert.ok(fehler.includes("[play-tts] Synthese geworfen (zaehler kaputt) -> Azure-Fallback"));
   assert.ok(!ergebnis.zeilen.some((z) => z.includes("klammer_im_sprechtext")));
 });
+
+const TEXTE_6441 = Object.freeze([
+  ["Termin [ab 10 Uhr", "Termin ab 10 Uhr"],
+  ["Termin ab 10 Uhr]", "Termin ab 10 Uhr"],
+  ["Termin [ab\n10 Uhr]", "Termin ab\n10 Uhr"],
+  ["Hallo [calm] Welt]", "Hallo Welt"],
+  ["[calm] Hallo]", "Hallo"],
+]);
+
+const synthese6441 = (direktive) => {
+  const { synth } = aufbau6184("eleven_v4_turbo");
+  return mitFetch6184(async () => ({
+    out: await synth.synthesizeDirectiveAudio(call6184, [direktive, say("Zweiter Satz")]),
+  }));
+};
+
+const gesendet6441 = (rec) => rec.calls.map(([, anfrage]) => JSON.parse(anfrage.body).text);
+
+test("Say mit einzelner oder umbrochener Klammer: keine Anbieteranfrage, Azure spricht den Wortlaut ohne Klammerzeichen", async () => {
+  for (const [roh, azure] of TEXTE_6441) {
+    const { out, rec } = await synthese6441(say(roh));
+    assert.deepEqual(gesendet6441(rec), ["Zweiter Satz"], roh);
+    assert.equal(out[0].text, azure, roh);
+    assert.equal(out[0].audioUrl, undefined, roh);
+    assert.equal(out[1].audioUrl, `${URL_PRAEFIX_6184}t1`, roh);
+  }
+});
+
+test("Gather mit einzelner oder umbrochener Klammer: keine Anbieteranfrage, Azure fragt ohne Klammerzeichen", async () => {
+  for (const [roh, azure] of TEXTE_6441) {
+    const { out, rec } = await synthese6441(gather({ promptText: roh, action: "/voice/turn" }));
+    assert.deepEqual(gesendet6441(rec), ["Zweiter Satz"], roh);
+    assert.equal(out[0].promptText, azure, roh);
+    assert.equal(out[0].promptAudioUrl, undefined, roh);
+    assert.equal(out[1].audioUrl, `${URL_PRAEFIX_6184}t1`, roh);
+  }
+});
+
+test("Vorspann mit offener Klammer wird vor jeder Anbieteranfrage mit klammer_im_sprechtext abgelehnt", async () => {
+  const { synth } = aufbau6184("eleven_v4_turbo");
+  const { rec } = await mitFetch6184(async () => {
+    await assert.rejects(synth.synthesizeVorspann("Hallo [calm", "voice_1"), { message: "klammer_im_sprechtext" });
+    return {};
+  });
+  assert.equal(rec.urls.length, 0);
+});

@@ -27,12 +27,14 @@ function klammerRueckfall(err, direktive, modell) {
   return ohneKlammern(direktive, modell);
 }
 
+const ohneKlammerzeichen = (text) => entferneKlammern(text).replace(/[[\]]/g, "");
+
 function ohneKlammern(direktive, modell) {
   console.warn(`[play-tts] ${KLAMMER_IM_SPRECHTEXT} -> Azure-Fallback ohne Klammern`);
   console.warn(`[el-tags] quelle=hermes-tts treffer=1 modell=${modell}`);
   return direktive.kind === DIRECTIVE.GATHER
-    ? { ...direktive, promptText: entferneKlammern(direktive.promptText) }
-    : { ...direktive, text: entferneKlammern(direktive.text) };
+    ? { ...direktive, promptText: ohneKlammerzeichen(direktive.promptText) }
+    : { ...direktive, text: ohneKlammerzeichen(direktive.text) };
 }
 
 const textDer = (direktive) => (direktive.kind === DIRECTIVE.GATHER ? direktive.promptText : direktive.text);
