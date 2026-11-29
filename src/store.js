@@ -7,6 +7,7 @@ import { sperreAusZustand } from "./store/mandant-sql.js";
 import { rueckfrageAusZustand, rueckfrageLeser, zustellzeitAusZustand } from "./store/rueckfrage-sql.js";
 import { leitungsplaetze as speicherLeitungsplaetze } from "./store/leitungsplaetze.js";
 import { konsultPlaetze as speicherKonsultPlaetze } from "./utils/konsult-plaetze.ts";
+import { defaultSetTimer } from "./utils/uhr-warten.ts";
 import { KEINE_DB_RESERVIERUNG } from "./store/budget-reserve.js";
 import { starteLauf } from "./store/kennzahlen.js";
 import { EIGENE_KENNUNG, besitzLage as besitzLageVon, makeInstanzTakt, uebernimmAnruf as uebernimmAnrufVon } from "./store/instanz-besitz.js";
@@ -45,7 +46,7 @@ async function createPgBackend() {
   const { makePostgresTtsAblage } = await import("./store/tts-ablage.js");
   const { makePostgresKonsultPlaetze } = await import("./store/konsult-plaetze-pg.js");
   const { runner, poolZustand } = await createPgPoolRunner(config.store.databaseUrl);
-  const store = makePgStore(runner);
+  const store = makePgStore(runner, { setTimer: defaultSetTimer });
   await store.init();
   const pruefeVerbindung = () => runner.withClient((client) => client.query("SELECT 1"));
   const zustellungsSchluessel = leiteSchluesselAb(config.auth.webhookZustellungSecret);

@@ -184,11 +184,12 @@ export async function budgetLesen(client, tenantId) {
   return { budgetCents: Number(rows[0].budget_cents), hardCapCents: Number(rows[0].hard_cap_cents) };
 }
 
-function nutzungLesen(client, state, tenantId) {
+async function nutzungLesen(client, state, { tenantId, tenantBudget }) {
+  const offeneDecke = await tenantBudget.nachschreiben(client, tenantId);
   return inMandantTransaktion(client, tenantId, async () => {
     const { rows } = await client.query(LESEN_SQL, [tenantId]);
     const budget = await budgetLesen(client, tenantId);
-    if (budget) setTenantBudget(state, tenantId, budget);
+    if (budget && !(budget.hardCapCents > offeneDecke?.hardCapCents)) setTenantBudget(state, tenantId, budget);
     const offen = await client.query(OFFENE_RESERVE_SQL, [tenantId]);
     dbStandUebernehmen(state, tenantId, { zeile: rows[0], reserveCents: offen.rows[0].cents });
   });
@@ -205,8 +206,8 @@ function binnenFrist(arbeit) {
   return Promise.race([arbeit, abgelaufen]).finally(() => clearTimeout(uhr));
 }
 
-export function nutzungAuffrischen({ einreihen, state, tenantId }) {
-  const gelesen = einreihen((client) => nutzungLesen(client, state, tenantId)).then(
+export function nutzungAuffrischen({ einreihen, state, ...ziel }) {
+  const gelesen = einreihen((client) => nutzungLesen(client, state, ziel)).then(
     () => true,
     (fehler) => {
       console.error("[nutzung] Auffrischung fehlgeschlagen, Pruefung mit dem Stand des Prozesses:", fehler.message);
