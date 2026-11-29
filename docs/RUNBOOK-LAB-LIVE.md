@@ -253,6 +253,14 @@ nennt je Zeile oben die Tests, die sie belegen.
   `npm run elevenlabs:drift`) und Render-Umgebungsvariablen. Ein Push des
   Agenten (`npm run elevenlabs:push`) wirkt sofort und unabhaengig von diesem
   Weg.
+- Agent-Konfiguration beim Deploy: Der `preDeployCommand` jedes Render-Dienstes
+  ist der Befehl `elevenlabs:push` aus `package.json` mit `--ausfuehren`. Jeder
+  Dienst schreibt mit seinem `ELEVENLABS_API_KEY` nur auf den Agenten aus
+  seiner eigenen `ELEVENLABS_AGENT_ID`; ohne diese Variable bricht der Befehl
+  ab, und bei roter Ruecklese (Exit 1) scheitert der Deploy. Handaenderungen an
+  Feldern, die die Vorlage besitzt, werden so beim naechsten Deploy
+  zurueckgedreht. Den `preDeployCommand` setzen Antonio oder Jonas im
+  Render-Dashboard (Staging zuerst, nach gruenem Staging-Deploy Live).
 - Render Free: 750 Free-Stunden je Workspace und Monat; danach setzt Render
   alle Free-Dienste bis Monatsende aus, und `staging` und `live` enden rot.
 - Bekannte Luecke: der Deploy fragt nicht nach laufenden Anrufen; ein Anruf
