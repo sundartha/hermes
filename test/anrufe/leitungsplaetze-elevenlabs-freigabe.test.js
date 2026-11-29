@@ -85,7 +85,7 @@ async function rufeAn(srv, index, nummer) {
   const res = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
     method: "POST",
     headers: { "Content-Type": "application/json", "X-Internal-Tenant": kundeVon(index) },
-    body: JSON.stringify({ to: zielVon(nummer), objective: AUFTRAG, max_duration_s: 30 }),
+    body: JSON.stringify({ to: zielVon(nummer), objective: AUFTRAG }),
   });
   return { status: res.status, body: await res.json() };
 }
@@ -220,7 +220,7 @@ async function starteElRoute(leitungsplaetze) {
           fromNumber: "+491700000000",
           outboundProvider: "telnyx",
           reserveCents: 0,
-          maxDur: Number(ctx.b.max_duration_s),
+          maxDur: LANGE_DAUER_S,
           requestedBy: "test",
         });
         return null;
@@ -261,7 +261,7 @@ async function starteElRoute(leitungsplaetze) {
     const res = await abrufMitFrist(url, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ to: `+49171123${String(4000 + nummer)}`, objective: AUFTRAG, max_duration_s: LANGE_DAUER_S }),
+      body: JSON.stringify({ to: `+49171123${String(4000 + nummer)}`, objective: AUFTRAG }),
     });
     return res.status;
   };
