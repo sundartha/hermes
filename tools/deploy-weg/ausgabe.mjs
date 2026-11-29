@@ -103,6 +103,7 @@ const EINSTELLUNGEN = new Set([
   "SLACK_ALERT_URL",
   "GITHUB_ACTIONS",
 ]);
+const BAUARTEN = new Set(["anlass", "pfade", "schwelle", "unklar"]);
 const AUSLIEFERN = new Set(["commit", "checksPass", "off"]);
 const EREIGNISSE = new Set(["workflow_run", "workflow_dispatch"]);
 
@@ -118,6 +119,8 @@ const KATALOG = new Map([
   ["abbruch_http", "Abbruch im Schritt {schritt}: HTTP {http}"],
   ["schutzgrenze", "Schutzgrenze im Schritt {schritt} erreicht nach {minuten} Minuten"],
   ["ergebnis", "Ergebnis: {ok}"],
+  ["staging_uebersprungen", "Staging übersprungen: {anzahl} von {schwelle} Merges"],
+  ["staging_bauen", "Staging wird gebaut: {bauart}"],
   ["staging_gemeldet", "Staging meldet Commit {commit}"],
   ["staging_ohne_commit", "Staging meldet noch keinen gültigen Commit"],
   ["staging_erreicht", "Staging fährt den erwarteten Commit {commit}"],
@@ -303,6 +306,8 @@ const PRUEFER = new Map([
   ["name", ausMenge(EINSTELLUNGEN)],
   ["ereignis", ausMenge(EREIGNISSE)],
   ["ausliefern", ausMenge(AUSLIEFERN)],
+  ["bauart", ausMenge(BAUARTEN)],
+  ["schwelle", ganzeZahl],
   ["http", ganzeZahl],
   ["exit", ganzeZahl],
   ["anzahl", ganzeZahl],

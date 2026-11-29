@@ -16,6 +16,23 @@ const STATUS_ELEVENLABS_STANDARD = "https://status.elevenlabs.io/api/v2/status.j
 const HEARTBEAT_NACHTLAUF = "BETTER_STACK_HEARTBEAT_NACHTLAUF";
 const HEARTBEAT_PROBE = "BETTER_STACK_HEARTBEAT_PROBE";
 
+export const STAGING_BAU_SCHWELLE = 30;
+export const STAGING_SOFORT_PFADE = Object.freeze([
+  "src/telephony/**",
+  "src/routes/**",
+  "src/elevenlabs/**",
+  "src/conversation/**",
+  "src/anrufe/**",
+  "scripts/anruf-probe/**",
+]);
+export const RENDER_AUSGENOMMENE_PFADE = Object.freeze([
+  "docs/**",
+  "**/*.md",
+  "test/**",
+  "apps/web/test/**",
+  ".github/**",
+]);
+
 function muster(ausdruck) {
   return (wert) => ausdruck.test(wert);
 }
@@ -86,6 +103,13 @@ const BEFEHLE = new Map([
     {
       pflicht: ["STAGING_URL", "STAGING_STATUS_TOKEN", "STAGING_TELNYX_PRIVATE_KEY", ...GITHUB_PFLICHT],
       freiwillig: ["GITHUB_API_URL", "ABSICHTLICH_ROT"],
+    },
+  ],
+  [
+    "staging-entscheiden",
+    {
+      pflicht: [...GITHUB_PFLICHT, "GITHUB_EVENT_NAME"],
+      freiwillig: ["GITHUB_API_URL", "GITHUB_OUTPUT"],
     },
   ],
   [
