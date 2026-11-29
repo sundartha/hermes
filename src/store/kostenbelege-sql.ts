@@ -46,7 +46,7 @@ interface Abhaengigkeiten {
 }
 
 export interface KostenbelegeSql {
-  schreiben: (zeile: CostEvidenceZeile) => Promise<boolean | null>;
+  schreiben: (zeile: CostEvidenceZeile) => Promise<void | null>;
   nachladen: (tenantId: string, callId: string) => Promise<CostEvidenceZeile[] | null>;
 }
 
@@ -106,16 +106,15 @@ function werte(zeile: CostEvidenceZeile): unknown[] {
   ];
 }
 
-async function schreibenWennVoraus(client: Client, zeile: CostEvidenceZeile): Promise<boolean> {
+async function schreibenWennVoraus(client: Client, zeile: CostEvidenceZeile): Promise<void> {
   await client.query(SPERRE_SQL, [`${zeile.callId}:${zeile.traeger}`]);
   const { rows } = await client.query(VORHANDEN_SQL, [zeile.callId, zeile.traeger]);
   const vorhanden = rows[0]?.reife;
   if (vorhanden !== undefined) {
-    if (!canSetEvidenceMaturity(vorhanden, zeile.reife)) return false;
-    if (vorhanden === zeile.reife && isTerminalMaturity(zeile.reife)) return false;
+    if (!canSetEvidenceMaturity(vorhanden, zeile.reife)) return;
+    if (vorhanden === zeile.reife && isTerminalMaturity(zeile.reife)) return;
   }
   await client.query(SCHREIBEN_SQL, werte(zeile));
-  return true;
 }
 
 export function macheKostenbelegeSql({ einreihen, protokoll = console }: Abhaengigkeiten): KostenbelegeSql {

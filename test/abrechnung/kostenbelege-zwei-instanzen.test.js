@@ -214,3 +214,39 @@ test("Faellt die Datenbank beim Nachladen aus, liest die Instanz ihre Kopie weit
     assert.deepEqual(erste.arguments, ["[pg] kostenbelege fehlgeschlagen:", "db weg"]);
   });
 });
+
+test("Ein Beleg ohne Betrag kommt auf der anderen Instanz ohne Betrag an", async () => {
+  const { a, b, callId } = await zweiInstanzen({ bKenntAnruf: false });
+  a.recordCallCostEvidence({ callId, traeger: SIP, reife: REIFE.ERWARTET });
+  await a.drainFlushes();
+  const gelesen = await speicherBereiche(b).kostenbelege.callCostEvidence(callId);
+  assert.deepEqual(gelesen.map((zeile) => [zeile.traeger, zeile.betragMikroCents]), [[SIP, null]]);
+});
+
+test("Ein Beleg eines anderen Traegers desselben Anrufs ergaenzt die Kopie, statt den vorhandenen zu ueberschreiben", async () => {
+  const { a, b, callId } = await zweiInstanzen();
+  b.recordCallCostEvidence({ callId, traeger: SIP, reife: REIFE.ERWARTET });
+  await b.drainFlushes();
+  a.recordCallCostEvidence({ callId, ...belegt(EL, 15) });
+  await a.drainFlushes();
+  const gelesen = await speicherBereiche(b).kostenbelege.callCostEvidence(callId);
+  assert.deepEqual(
+    gelesen.map((zeile) => [zeile.traeger, zeile.reife, zeile.betragMikroCents]).sort(),
+    [
+      [EL, REIFE.BELEGT, 15],
+      [SIP, REIFE.ERWARTET, null],
+    ].sort(),
+  );
+});
+
+test("Ein unveraenderter endgueltiger Beleg loest keinen Datenbankzugriff aus", async () => {
+  const { b, runner, callId } = await zweiInstanzen();
+  b.recordCallCostEvidence({ callId, traeger: SIP, reife: REIFE.STRUKTURELL_UNBESCHAFFBAR });
+  await b.drainFlushes();
+  const zugriffe = mock.method(runner, "withClient");
+  b.recordCallCostEvidence({ callId, traeger: SIP, reife: REIFE.STRUKTURELL_UNBESCHAFFBAR });
+  await b.drainFlushes();
+  const anzahl = zugriffe.mock.callCount();
+  zugriffe.mock.restore();
+  assert.equal(anzahl, 0);
+});
