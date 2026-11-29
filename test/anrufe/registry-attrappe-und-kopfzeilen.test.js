@@ -40,3 +40,23 @@ test("Anbieter aus Kopfzeilen", () => {
     assert.equal(providerFromHeaders(kopf), erwartet, JSON.stringify(kopf));
   }
 });
+
+test("Renderer: die Registry reicht das konfigurierte Sprachprofil an den Telnyx-Renderer", async () => {
+  const { config } = await import("../../src/config.ts");
+  const { voiceRenderer } = await import("../../src/telephony/registry.js");
+  const { gather } = await import("../../src/telephony/directives.ts");
+  const direktiven = [gather({ promptText: "Hallo", action: "/voice/x" })];
+  const vorher = config.voice.sttProfile;
+  try {
+    const standard = voiceRenderer("telnyx").renderDirectives(direktiven);
+    assert.match(standard, /transcriptionEngine="Deepgram"/);
+    assert.match(standard, /model="deepgram\/nova-3"/);
+    config.voice.sttProfile = "gibt-es-nicht";
+    assert.throws(
+      () => voiceRenderer("telnyx").renderDirectives(direktiven),
+      /unbekanntes sttProfile: gibt-es-nicht/,
+    );
+  } finally {
+    config.voice.sttProfile = vorher;
+  }
+});
