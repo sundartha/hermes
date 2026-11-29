@@ -31,7 +31,7 @@ import { runContractEndCleanupSweep } from "../billing/contract-end-cleanup.ts";
 import { runStripeSubscriptionReconcile } from "../billing/stripe-reconcile.ts";
 import { makeSmtpMailer } from "../smtp-mail.js";
 import { makeBrevoMailer } from "../brevo-mail.js";
-import { umhuelleAnbieter } from "../utils/anbieter-messung.js";
+import { umhuelleAnbieter } from "../utils/anbieter-messung.ts";
 import { mailerKonstruierbar } from "../boot-guard.ts";
 import { runCancellationMailSweep } from "../billing/cancellation-mail.ts";
 import { scheduleSessionRetention } from "./session-aufbewahrung.js";

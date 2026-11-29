@@ -12,7 +12,7 @@ import {
   POOL_GRENZEN,
   poolFehlerZeile,
   portalPoolOptionen,
-} from "../../src/utils/pg-pool.js";
+} from "../../src/utils/pg-pool.ts";
 import { poolAufPglite } from "../abrechnung/server-mit-testdatenbank.js";
 import { ROOT } from "../helpers.js";
 import { kindUmgebung } from "./kind-umgebung.mjs";
@@ -179,7 +179,7 @@ test("Pool-Schutz: der Flush beginnt mit BEGIN und hebt statement_timeout danach
 });
 
 test("Pool-Schutz: die Startfrist hebt die Abfragefrist der Sitzung an und gibt sie danach zurück", async () => {
-  const { startFrist } = await import("../../src/utils/pg-pool.js");
+  const { startFrist } = await import("../../src/utils/pg-pool.ts");
   const { anheben, zuruecksetzen } = startFrist();
   for (const anweisung of [anheben, zuruecksetzen]) {
     assert.match(anweisung.text, /^SELECT set_config\('statement_timeout', \$1, false\)$/);

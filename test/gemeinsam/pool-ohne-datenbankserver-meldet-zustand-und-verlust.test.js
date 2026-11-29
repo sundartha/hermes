@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { neuePglite } from "../pglite-helfer.js";
 import { poolAufPglite } from "../abrechnung/server-mit-testdatenbank.js";
 import { fehlerausgabeVon } from "./fehlerausgabe.js";
-import { hauptPoolOptionen } from "../../src/utils/pg-pool.js";
+import { hauptPoolOptionen } from "../../src/utils/pg-pool.ts";
 import { oeffneSpeicherAn } from "./speicher-oeffnen.js";
 
 const WARTENDE_ANFRAGEN = 3;

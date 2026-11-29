@@ -1,5 +1,5 @@
 import { AsyncLocalStorage } from "node:async_hooks";
-import { hauptPoolOptionen, poolFehlerZeile, ueberwacheClients } from "../utils/pg-pool.js";
+import { hauptPoolOptionen, poolFehlerZeile, ueberwacheClients } from "../utils/pg-pool.ts";
 
 const haltSpeicher = new AsyncLocalStorage();
 

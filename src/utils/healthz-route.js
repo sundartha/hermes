@@ -6,7 +6,7 @@ import {
   gemeldeterSchaden,
   macheStauPruefung,
   starteLoopWache,
-} from "./lokale-gesundheit.js";
+} from "./lokale-gesundheit.ts";
 
 const HEALTHZ_PATH = "/healthz";
 
