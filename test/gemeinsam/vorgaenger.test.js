@@ -151,11 +151,11 @@ async function zerstoerendeMigrationEinspielen(db) {
     TENANT_MIT_NUMMER,
     "+4915112345678",
   ]);
-  await verbindung.query("ALTER TABLE tenant RENAME COLUMN default_language TO sprache_standard");
+  await verbindung.query("ALTER TABLE tenant RENAME COLUMN country TO herkunftsland");
 }
 
 test(
-  "[NIE1] Nach einer zerstörenden Migration scheitert der Vorgänger am umbenannten tenant.default_language",
+  "[NIE1] Nach einer zerstörenden Migration scheitert der Vorgänger am umbenannten tenant.country",
   { timeout: ZEITGRENZE_MS },
   async (t) => {
     const neuer = await neuStarten(t);
@@ -163,7 +163,7 @@ test(
     await zerstoerendeMigrationEinspielen(neuer.db);
     await assert.rejects(
       vorgaengerStartetOhneSchemaAenderung(t, neuer.db),
-      /vorzeitig beendet[\s\S]*default_language/,
+      /vorzeitig beendet[\s\S]*column "country" does not exist/,
     );
   },
 );
