@@ -11,10 +11,8 @@ import { migrate } from "../db/migrate.js";
 import {
   hydratedCostCents,
   nutzungAuffrischen,
-  nutzungBestaetigen,
   nutzungGeladen,
-  nutzungSchreiben,
-  nutzungVerwerfen,
+  nutzungSpeichern,
   anrufReserveSpiegelFreigeben,
   reserveSpiegelFreigeben,
   reserveSpiegelOffen,
@@ -205,6 +203,7 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
           console.error("[pg] Flush fehlgeschlagen:", err.message);
         },
       );
+    void nutzungSpeichern({ einreihen, state: snapshot });
     return flushChain;
   }
 
@@ -1694,9 +1693,7 @@ async function flush(client, state, { preFlush, gebunden, anleger }) {
     nummernSchreiber.bestaetigen(nummern);
     auftraegeSchreiber.bestaetigen(auftraege);
     for (const [call, abdruck] of abdruecke) geschriebeneAnrufe.set(call, abdruck);
-    nutzungBestaetigen(state);
   } catch (err) {
-    nutzungVerwerfen(state);
     await client.query("ROLLBACK");
     throw err;
   }
@@ -1711,7 +1708,6 @@ async function flushTenantScope(client, state, { tenantId, geschrieben, abdrueck
       meldungen: notificationsForTenant(state, tenantId, callIds),
     })),
   );
-  await nutzungSchreiben(client, state, tenantId);
   nummern.push(...(await nummernSchreiber.schreiben(client, state.numbers, tenantId)));
   auftraege.push(...(await auftraegeSchreiber.schreiben(client, state.provisioningJobs, tenantId)));
 }
