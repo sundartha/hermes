@@ -46,7 +46,7 @@ interface Abhaengigkeiten {
 }
 
 export interface KostenbelegeSql {
-  schreiben: (zeile: CostEvidenceZeile) => Promise<void | null>;
+  schreiben: (zeile: CostEvidenceZeile) => Promise<unknown>;
   nachladen: (tenantId: string, callId: string) => Promise<CostEvidenceZeile[] | null>;
 }
 
