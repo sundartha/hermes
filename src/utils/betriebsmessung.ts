@@ -1,6 +1,83 @@
 import { monitorEventLoopDelay } from "node:perf_hooks";
 import { MS_PER_SECOND } from "./timer.ts";
 
+type Attribute = Readonly<Record<string, string>>;
+type Messgroesse = object;
+type Beenden = () => void;
+
+interface Zaehler {
+  add: (wert: number, attribute?: Attribute) => void;
+}
+
+interface Histogramm {
+  record: (wert: number, attribute?: Attribute) => void;
+}
+
+interface Beobachtungsergebnis {
+  observe: (messgroesse: Messgroesse, wert: number, attribute?: Attribute) => void;
+}
+
+interface HistogrammOptionen {
+  unit?: string;
+  advice?: { explicitBucketBoundaries: number[] };
+}
+
+interface Meter {
+  createObservableGauge: (name: string, optionen?: { unit?: string }) => Messgroesse;
+  addBatchObservableCallback: (
+    rueckruf: (ergebnis: Beobachtungsergebnis) => unknown,
+    messgroessen: Messgroesse[],
+  ) => void;
+  createCounter: (name: string) => Zaehler;
+  createHistogram: (name: string, optionen?: HistogrammOptionen) => Histogramm;
+}
+
+interface PoolZustand {
+  offen: number;
+  wartend: number;
+}
+
+interface WarteschlangeZeile {
+  art: string;
+  laenge: number;
+  aeltesteSekunden: number;
+}
+
+interface LeitungsZeile {
+  anbieter: string;
+  belegt: number;
+  kapazitaet: number;
+}
+
+interface AnrufZaehler {
+  gestartet: Zaehler;
+  abgelehnt: Zaehler;
+  beendet: Zaehler;
+  dauer: Histogramm;
+  annahmezeit: Histogramm;
+  fristVersaeumt: Zaehler;
+}
+
+interface SpeichernZaehler {
+  dauer: Histogramm;
+  fehlgeschlagen: Zaehler;
+}
+
+interface AnrufEnde {
+  richtung: string;
+  ergebnis: string;
+  grund: string;
+  dauerS: number | null;
+  annahmeS: number | null;
+}
+
+interface Quellen {
+  meter: Meter;
+  poolZustand: () => PoolZustand | null;
+  warteschlangeZustand: () => Promise<WarteschlangeZeile[] | null>;
+  leitungsplaetzeBelegung?: () => Promise<LeitungsZeile[]>;
+}
+
 export const NANOSEKUNDEN_JE_MS = 1_000_000;
 const P99 = 99;
 const EINHEIT_MS = "ms";
@@ -37,14 +114,14 @@ const NAMEN = Object.freeze({
 
 export const VERSAEUMTE_FRIST = Object.freeze({ annahme: "el_angenommen", abschluss: "abschluss" });
 
-let anrufZaehler = null;
-let speichernZaehler = null;
+let anrufZaehler: AnrufZaehler | null = null;
+let speichernZaehler: SpeichernZaehler | null = null;
 
-function keineAktion() {
+function keineAktion(): void {
   return undefined;
 }
 
-function fangeFehler(messpunkt, arbeit) {
+function fangeFehler<T>(messpunkt: string, arbeit: () => T): T | undefined {
   try {
     return arbeit();
   } catch (fehler) {
@@ -53,7 +130,7 @@ function fangeFehler(messpunkt, arbeit) {
   }
 }
 
-async function fangeFehlerAsync(messpunkt, arbeit) {
+async function fangeFehlerAsync(messpunkt: string, arbeit: () => Promise<void>): Promise<void> {
   try {
     await arbeit();
   } catch (fehler) {
@@ -61,7 +138,7 @@ async function fangeFehlerAsync(messpunkt, arbeit) {
   }
 }
 
-function eventloopMessung(meter) {
+function eventloopMessung(meter: Meter): Beenden {
   const histogramm = monitorEventLoopDelay();
   histogramm.enable();
   const p99 = meter.createObservableGauge(NAMEN.eventloopP99, { unit: EINHEIT_MS });
@@ -79,7 +156,7 @@ function eventloopMessung(meter) {
   return () => histogramm.disable();
 }
 
-function poolMessung(meter, poolZustand) {
+function poolMessung(meter: Meter, poolZustand: Quellen["poolZustand"]): void {
   if (poolZustand() === null) return;
   const offen = meter.createObservableGauge(NAMEN.poolOffen);
   const wartend = meter.createObservableGauge(NAMEN.poolWartend);
@@ -95,7 +172,7 @@ function poolMessung(meter, poolZustand) {
   );
 }
 
-function warteschlangeMessung(meter, warteschlangeZustand) {
+function warteschlangeMessung(meter: Meter, warteschlangeZustand: Quellen["warteschlangeZustand"]): void {
   const laenge = meter.createObservableGauge(NAMEN.warteschlangeLaenge);
   const alter = meter.createObservableGauge(NAMEN.warteschlangeAlter, { unit: "s" });
   meter.addBatchObservableCallback(
@@ -110,7 +187,7 @@ function warteschlangeMessung(meter, warteschlangeZustand) {
   );
 }
 
-function leitungenMessung(meter, leitungsplaetzeBelegung) {
+function leitungenMessung(meter: Meter, leitungsplaetzeBelegung: Quellen["leitungsplaetzeBelegung"]): void {
   if (!leitungsplaetzeBelegung) return;
   const belegt = meter.createObservableGauge(NAMEN.leitungenBelegt);
   const kapazitaet = meter.createObservableGauge(NAMEN.leitungenKapazitaet);
@@ -126,7 +203,7 @@ function leitungenMessung(meter, leitungsplaetzeBelegung) {
   );
 }
 
-function anrufMessung(meter) {
+function anrufMessung(meter: Meter): Beenden {
   anrufZaehler = {
     gestartet: meter.createCounter(NAMEN.anrufGestartet),
     abgelehnt: meter.createCounter(NAMEN.anrufAbgelehnt),
@@ -141,7 +218,7 @@ function anrufMessung(meter) {
   };
 }
 
-function speichernMessung(meter) {
+function speichernMessung(meter: Meter): Beenden {
   speichernZaehler = {
     dauer: meter.createHistogram(NAMEN.speichernDauer, {
       unit: "s",
@@ -154,7 +231,7 @@ function speichernMessung(meter) {
   };
 }
 
-export async function messeSpeichern(arbeit) {
+export async function messeSpeichern<T>(arbeit: () => Promise<T>): Promise<T> {
   const beginn = performance.now();
   let fehlgeschlagen = true;
   try {
@@ -169,19 +246,19 @@ export async function messeSpeichern(arbeit) {
   }
 }
 
-export function zaehleAnrufGestartet(richtung) {
+export function zaehleAnrufGestartet(richtung: string): void {
   fangeFehler("anruf_gestartet", () => anrufZaehler?.gestartet.add(1, { direction: richtung }));
 }
 
-export function zaehleAnrufAbgelehnt(grund) {
+export function zaehleAnrufAbgelehnt(grund: string): void {
   fangeFehler("anruf_abgelehnt", () => anrufZaehler?.abgelehnt.add(1, { grund }));
 }
 
-export function zaehleFristVersaeumt(frist, anzahl = 1) {
+export function zaehleFristVersaeumt(frist: string, anzahl = 1): void {
   fangeFehler("anruf_frist_versaeumt", () => anrufZaehler?.fristVersaeumt.add(anzahl, { frist }));
 }
 
-export function messeAnrufEnde({ richtung, ergebnis, grund, dauerS, annahmeS }) {
+export function messeAnrufEnde({ richtung, ergebnis, grund, dauerS, annahmeS }: AnrufEnde): void {
   fangeFehler("anruf_ende", () => {
     anrufZaehler?.beendet.add(1, { direction: richtung, ergebnis, grund });
     if (dauerS !== null) anrufZaehler?.dauer.record(dauerS, { direction: richtung });
@@ -189,7 +266,7 @@ export function messeAnrufEnde({ richtung, ergebnis, grund, dauerS, annahmeS }) 
   });
 }
 
-export function schalteScharf({ meter, poolZustand, warteschlangeZustand, leitungsplaetzeBelegung }) {
+export function schalteScharf({ meter, poolZustand, warteschlangeZustand, leitungsplaetzeBelegung }: Quellen): Beenden {
   const beende = fangeFehler("scharfschalten", () => {
     const beendeAnrufe = anrufMessung(meter);
     const beendeSpeichern = speichernMessung(meter);

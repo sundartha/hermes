@@ -1,4 +1,4 @@
-import { NANOSEKUNDEN_JE_MS, schalteScharf } from "./betriebsmessung.js";
+import { NANOSEKUNDEN_JE_MS, schalteScharf } from "./betriebsmessung.ts";
 import { MS_PER_MINUTE } from "./timer.ts";
 
 const ANFRAGE_DAUER_NAME = "hermes.http.server.duration";

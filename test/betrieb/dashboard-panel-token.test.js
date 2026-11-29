@@ -23,7 +23,7 @@ function lauf(ausdruecke, kennzahlen) {
     path.join(wurzel, TELEMETRIE),
     kennzahlen.map((name, i) => `export const k${i} = "${name}";\n`).join(""),
   );
-  fs.writeFileSync(path.join(wurzel, "src", "utils", "betriebsmessung.js"), "");
+  fs.writeFileSync(path.join(wurzel, "src", "utils", "betriebsmessung.ts"), "");
   const ergebnis = spawnSync(process.execPath, [SKRIPT, "--panels", "--wurzel", wurzel], {
     encoding: "utf8",
   });

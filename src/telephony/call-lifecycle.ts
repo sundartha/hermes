@@ -5,7 +5,7 @@ import { elevenLabsHangUpAction, hangUpForCall, persistEndWithReason } from "./c
 import { carrierEndMsOf } from "../store/state-ops.js";
 import { inDatenbankBeendet } from "./reattach.ts";
 import { MS_PER_MINUTE } from "../utils/timer.ts";
-import { VERSAEUMTE_FRIST, zaehleFristVersaeumt } from "../utils/betriebsmessung.js";
+import { VERSAEUMTE_FRIST, zaehleFristVersaeumt } from "../utils/betriebsmessung.ts";
 
 export const CAP_FAILURE_REASON = "max-duration-cap";
 
