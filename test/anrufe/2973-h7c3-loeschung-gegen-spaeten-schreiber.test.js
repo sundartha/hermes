@@ -195,3 +195,18 @@ test("H7C3-LAUFEND: fehlt die Zeile eines laufenden Anrufs in der Datenbank, sch
   await store.save();
   assert.deepEqual(await zeilen(), [{ status: "active", summary: null }]);
 });
+
+test("H7C3-VERWORFEN: fehlt die Zeile eines beendeten Anrufs, verwirft der Speicherlauf ihn samt Aktionspunkt und speichert die uebrigen Anrufe", async () => {
+  const { store, db, anruf, id } = await gespeicherterAnruf();
+  const anderer = store.createCall({ direction: "outbound", from: MANDANT_B.e164, to: ZIEL_B, tenantId: BOOTSTRAP_TENANT_ID });
+  await store.save();
+  await db.query(`DELETE FROM call WHERE id = $1`, [id]);
+  anruf.status = "completed";
+  store.load().actionItems.push({ id: "ai_verworfen", callId: id, text: "Rueckruf", type: "todo", done: false, createdAt: anruf.startedAt });
+  anderer.summary = "Bleibt";
+  await store.save();
+  assert.deepEqual((await db.query(`SELECT id, summary FROM call`)).rows, [{ id: anderer.id, summary: "Bleibt" }]);
+  assert.deepEqual((await db.query(`SELECT id FROM action_item`)).rows, []);
+  assert.equal(store.load().calls.some((eintrag) => eintrag.id === id), false);
+  assert.equal(store.anrufHierBewacht(id), false);
+});
