@@ -267,9 +267,13 @@ test("Mandant anlegen: Liste und Objektliste gehen als JSON-Text an die Datenban
 
   await store.save();
 
-  const spalten = /\(([^)]*)\)\s*VALUES/.exec(aufzeichnung.parameter[0].text)[1].split(",").map((s) => s.trim());
-  const wert = (kennung, spalte) =>
-    aufzeichnung.parameter.find(({ params }) => params[0] === kennung).params[spalten.indexOf(spalte)];
+  const einfuegungen = aufzeichnung.parameter;
+  const kopf = /\(([^)]*)\)\s*VALUES/.exec(einfuegungen[0].text)[1];
+  const spalten = kopf.split(",").map((s) => s.trim());
+  const wert = (kennung, spalte) => {
+    const { params } = einfuegungen.find((eintrag) => eintrag.params[0] === kennung);
+    return params[spalten.indexOf(spalte)];
+  };
   const erwartet = (feld) => JSON.stringify(VOLLER_MANDANT[feld]);
   assert.equal(wert(mitFeldern, "newsletter_recipients"), erwartet("newsletterRecipients"));
   assert.equal(wert(mitFeldern, "newsletter_confirm_mail_log"), erwartet("newsletterConfirmMailLog"));
