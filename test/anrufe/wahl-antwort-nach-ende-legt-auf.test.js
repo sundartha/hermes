@@ -16,10 +16,9 @@ const AUDIO_BYTES = 200_000;
 const EL_BEIN_ENDUNG = "-el";
 const FRIST_MS = 8_000;
 const MAX_DAUER_SPRUNG_MS = 1_900_000;
-const GELD_SPRUNG_MS = 300_000;
+const GELD_SPRUNG_MS = 240_000;
 const KOSTENDECKE_CENT = 1000;
-const RESTBUDGET_CENT = 400;
-const LAUFENDER_ANRUF_MS = (9 * 60 + 5) * 1000;
+const RESTBUDGET_CENT = 100;
 
 const BUDGET_ENV = Object.freeze({
   DEFAULT_TENANT_BUDGET_CENTS: String(KOSTENDECKE_CENT),
@@ -28,24 +27,8 @@ const BUDGET_ENV = Object.freeze({
   BUDGET_WATCHDOG_INTERVAL_MS: "200",
 });
 
-function laufenderAnrufSeed() {
-  const beginn = new Date(Date.now() - LAUFENDER_ANRUF_MS).toISOString();
-  const seed = seedState({
-    calls: [
-      {
-        id: "call_wahl_laufend",
-        direction: "outbound",
-        status: "active",
-        tenantId: BOOTSTRAP_TENANT_ID,
-        from: TELNYX_TEST_OWNER_NUMBER.e164,
-        to: "+4915112340002",
-        goal: "Laufender Anruf",
-        startedAt: beginn,
-        answeredAt: beginn,
-        maxDurationS: 1800,
-      },
-    ],
-  });
+function verbrauchSeed() {
+  const seed = seedState();
   seed.usage = { [BOOTSTRAP_TENANT_ID]: { costCents: KOSTENDECKE_CENT - RESTBUDGET_CENT } };
   return seed;
 }
@@ -102,7 +85,8 @@ async function mitHaengenderWahl({ env, seed }, lauf) {
       { wartezeitMs: 2 * FRIST_MS },
     );
     await waitUntil(() => anbieter.calleeGewaehlt(), { timeoutMs: FRIST_MS });
-    const callId = srv.readStore().calls.find((call) => call.to === ziel).id;
+    const { calls } = srv.readStore();
+    const callId = calls.find((call) => call.to === ziel).id;
     assert.equal((await hebeAb(srv, signer, callId)).status, HTTP_OK);
     await waitUntil(() => anbieter.elGewaehlt(), { timeoutMs: FRIST_MS });
     await lauf({ srv, anbieter, callId });
@@ -137,7 +121,7 @@ test("6222 AK2: endet die Max-Dauer den Anruf, waehrend die Antwort der Anbieter
 });
 
 test("6222 AK1: endet die Geld-Wache den Anruf mit budget-exhausted, waehrend die Antwort der Anbieter-Wahl aussteht, ist das EL-Bein sofort und das Callee-Bein nach der Antwort aufgelegt", async () => {
-  await mitHaengenderWahl({ env: { ...BUDGET_ENV, ...serverUhrUmgebung(GELD_SPRUNG_MS) }, seed: laufenderAnrufSeed() }, async (lauf) => {
+  await mitHaengenderWahl({ env: { ...BUDGET_ENV, ...serverUhrUmgebung(GELD_SPRUNG_MS) }, seed: verbrauchSeed() }, async (lauf) => {
     stelleServerUhrVor(lauf.srv);
     await beendetVorAntwortDerWahl(lauf, "budget-exhausted");
   });
