@@ -333,6 +333,16 @@ test("Bekommt das Beanspruchen die Verbindung erst nach Ablauf der Frist, setzt 
   });
 });
 
+async function pruefeOhneGehaltenesBegin({ sql, signer, a, mitschnitt, vorher }) {
+  await zaun(sql, signer, [a]);
+  const neue = mitschnitt.verbindungen().map((x, nr) => x.slice(vorher[nr] ?? 0));
+  assert.deepEqual(
+    neue.flat().filter((text) => text.includes(ANSPRUCH_ANWEISUNG)),
+    [],
+    "kein gehaltenes BEGIN beim Messpunkt: nach Fristablauf darf der Anspruch nicht mehr schreiben",
+  );
+}
+
 test("Nach Ablauf der Frist sendet die Anspruchsverbindung nach dem Fortsetzen nur noch ROLLBACK", FRIST, async (t) => {
   await mitGebundenemAnruf(t, { ueberRelais: true }, async ({ sql, signer, relais }) => {
     const mitschnitt = await starteAnweisungsMitschnitt(relais.adresse);
@@ -356,6 +366,7 @@ test("Nach Ablauf der Frist sendet die Anspruchsverbindung nach dem Fortsetzen n
       const gehalten = gehalteneBeginne(mitschnitt);
       relais.fortsetzen();
       await relais.abwarten();
+      if (gehalten.length === 0) return pruefeOhneGehaltenesBegin({ sql, signer, a, mitschnitt, vorher });
       const beanspruchend = await warteAufAnspruchsabschnitt(mitschnitt, vorher, gehalten);
       const spaeter = beanspruchend.flatMap((nr) => anweisungenBisZurueck(mitschnitt, nr, vorher));
       assert.ok(beanspruchend.length >= EINMAL);
@@ -392,16 +403,7 @@ test("Nach Ablauf der Frist kommt auf der wartenden Anspruchsverbindung nach dem
       const gehalten = gehalteneBeginne(mitschnitt);
       relais.fortsetzen();
       await relais.abwarten();
-      if (gehalten.length === 0) {
-        await zaun(sql, signer, [a]);
-        const neue = mitschnitt.verbindungen().map((x, nr) => x.slice(vorher[nr] ?? 0));
-        assert.deepEqual(
-          neue.flat().filter((text) => text.includes(ANSPRUCH_ANWEISUNG)),
-          [],
-          "kein gehaltenes BEGIN beim Messpunkt: nach Fristablauf darf der Anspruch nicht mehr schreiben",
-        );
-        return;
-      }
+      if (gehalten.length === 0) return pruefeOhneGehaltenesBegin({ sql, signer, a, mitschnitt, vorher });
       await mitschnitt.bisBedingung(() => gehalten.some((nr) => anweisungenBisZurueck(mitschnitt, nr, vorher).includes(ZURUECK)));
       const beanspruchend = await warteAufAnspruchsabschnitt(mitschnitt, vorher, gehalten);
       assert.ok(beanspruchend.length >= EINMAL);
