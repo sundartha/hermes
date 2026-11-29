@@ -118,7 +118,7 @@ test("6138: ein eigener, beendeter Anruf behält nach Flush und Lesen seine Rese
   const { a, id } = await zweiInstanzen();
   const call = a.createCall({ direction: "outbound", from: "+4930555000322", to: ZIEL, goal: "Reserve", tenantId: KUNDE, reserveCents: 500 });
   await a.persistCall(call.id);
-  await a.setCallEndedAt(call.id, "completed", new Date().toISOString());
+  await a.setCallEndedAt(call.id, "completed", "2026-01-01T10:00:00.000Z");
   await a.save();
   await a.drainFlushes();
   await a.leseCall(call.id);
