@@ -22,7 +22,7 @@ const POOL_GROESSE = 4;
 const DREI = 3;
 const KONTEXT = "SELECT set_config('app.current_tenant', $1, false)";
 const ALTE_NUMMER = "INSERT INTO number (id, tenant_id, status) VALUES ($1, $2, $3)";
-const NUMMERN_ZEILEN = "SELECT provider, status, country, language FROM number WHERE tenant_id = $1";
+const NUMMERN_ZEILEN = "SELECT provider, status, country FROM number WHERE tenant_id = $1";
 const SPERRE_ZEILE = "DELETE FROM tenant WHERE id = $1";
 const ZAEHLEN = "SELECT (SELECT count(*)::int FROM number) AS nummern, (SELECT count(*)::int FROM provisioning_job) AS auftraege";
 
@@ -85,7 +85,6 @@ function resolveProvisionRetry(zustand, { tenantId }) {
     tenantId,
     provider: "telnyx",
     country: "US",
-    language: "en",
     status: "requested",
     providerNumberId: null,
     paymentIntentId: null,
@@ -225,7 +224,7 @@ test("Zweites Anlegen mit demselben Schluessel auf einer anderen Instanz liefert
   assert.deepEqual(zweiter, { ok: true, wert: { jobId: erster.wert.jobId } });
   assert.deepEqual(await umgebung.zaehlen(), { nummern: 1, auftraege: 1 });
   assert.deepEqual(await umgebung.sql(NUMMERN_ZEILEN, [MANDANT]), [
-    { provider: "telnyx", status: "requested", country: "US", language: "en" },
+    { provider: "telnyx", status: "requested", country: "US" },
   ]);
   const erneut = await a.orchestrator.queueProvisioning(angelegt.wert.numberId, MANDANT);
   assert.deepEqual(erneut, { ok: true, wert: { jobId: erster.wert.jobId } });

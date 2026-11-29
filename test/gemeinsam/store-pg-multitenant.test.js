@@ -176,7 +176,6 @@ function makeNumberRow(overrides) {
     providerNumberId: null,
     paymentIntentId: null,
     country: null,
-    language: null,
     providerAgentPhoneNumberId: null,
     ...overrides,
   };
@@ -194,7 +193,6 @@ test("T-PA6-1 number: volle Lifecycle-Spalten round-trippen (Golden-Master)", as
     providerNumberId: "prov-xyz",
     paymentIntentId: "pi_b",
     country: "FR",
-    language: "fr",
   });
   s.numbers.push(full);
 
@@ -205,7 +203,7 @@ test("T-PA6-1 number: volle Lifecycle-Spalten round-trippen (Golden-Master)", as
   assert.deepEqual(
     rs.numbers.find((n) => n.id === "num_b_full"),
     full,
-    "volle Lifecycle-Spalten (provider_number_id/payment_intent_id/country/language) round-trippen",
+    "volle Lifecycle-Spalten (provider_number_id/payment_intent_id/country) round-trippen",
   );
 });
 

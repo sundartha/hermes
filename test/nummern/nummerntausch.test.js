@@ -77,7 +77,6 @@ async function mandant(tenantId, e164 = null, nummer = {}) {
       status: NUMMER.AKTIV,
       providerNumberId: `pnum_alt_${tenantId}`,
       country: "DE",
-      language: "de",
       paymentIntentId: null,
       ...nummer,
     });
@@ -123,7 +122,6 @@ test("Kriterium 5: Mandant mit +49-Nummer bekommt eine aktive +1-Nummer mit Regi
   assert.equal(ersatz.status, NUMMER.AKTIV);
   assert.ok(ersatz.e164.startsWith("+1"));
   assert.equal(ersatz.country, KAUFLAND);
-  assert.equal(ersatz.language, "de");
   assert.equal(ersatz.paymentIntentId, null, "kein Hold, keine Zahlungsabsicht");
   assert.equal(ersatz.providerAgentPhoneNumberId, `phnum_${ersatz.id}`);
   assert.deepEqual(sipRegistrar.aufrufe, [{ e164: ersatz.e164, numberId: ersatz.id }]);
