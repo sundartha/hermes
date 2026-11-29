@@ -39,8 +39,6 @@ const WARTELISTE = {
   "src/telephony/call-finish.js": GROSS,
   "src/telephony/outage-report.js": GROSS,
   "src/telephony/outbound-gates.js": GROSS,
-  "src/telephony/registry.ts": FOLGE,
-  "src/telephony/voice-render.ts": FOLGE,
   "src/tts/directive-synth.js": FOLGE,
 };
 
