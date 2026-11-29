@@ -669,3 +669,56 @@ test("Vorspann mit offener Klammer wird vor jeder Anbieteranfrage mit klammer_im
   });
   assert.equal(rec.urls.length, 0);
 });
+
+test("Antwort ohne Kopfzeilen mit lesbarem Strom -> Audio-URL, Ablage mit Inhaltstyp audio/mpeg", async () => {
+  const ttsStore = fakeTtsStore();
+  const synth = makeDirectiveSynth({
+    config: fakeConfig({ enabled: true }),
+    ttsStore,
+    store: { platformTtsUsageView: () => ({ characters: 0, quota: 1_000_000 }), recordTtsCharacters: () => null },
+    onQuotaWarning: noopQuotaWarning,
+  });
+  const ohneKopfzeilen = async () => {
+    let gelesen = false;
+    return {
+      ok: true,
+      status: 200,
+      body: {
+        getReader: () => ({
+          read: async () => {
+            if (gelesen) return { done: true, value: undefined };
+            gelesen = true;
+            return { done: false, value: new TextEncoder().encode("ID3") };
+          },
+        }),
+      },
+    };
+  };
+  const out = await withFakeFetch(ohneKopfzeilen, () => synth.synthesizeDirectiveAudio({ provider: "telnyx" }, [say("Hallo")]));
+  assert.equal(out[0].audioUrl, `${PUBLIC_URL}/voice/tts/${FIXED_TOKEN}`);
+  assert.equal(ttsStore.putCalls.length, 1);
+  assert.equal(ttsStore.putCalls[0].contentType, "audio/mpeg");
+});
+
+test("Synth-Fehler als Text oder als Grund mit Detail wird mit Grund und Detail protokolliert", async () => {
+  const synth = makeDirectiveSynth({
+    config: fakeConfig({ enabled: true }),
+    ttsStore: fakeTtsStore(),
+    store: { platformTtsUsageView: () => ({ characters: 0, quota: 1_000_000 }), recordTtsCharacters: () => null },
+    onQuotaWarning: noopQuotaWarning,
+  });
+  const warnungen = [];
+  const warnMock = mock.method(console, "warn", (zeile) => warnungen.push(String(zeile)));
+  try {
+    await withFakeFetch(async () => ({ ok: true, status: 200, body: null }), () =>
+      synth.synthesizeDirectiveAudio({ provider: "telnyx" }, [say("Hallo")]),
+    );
+    await withFakeFetch(async () => ({ ok: false, status: 500, text: async () => "boom" }), () =>
+      synth.synthesizeDirectiveAudio({ provider: "telnyx" }, [say("Hallo")]),
+    );
+  } finally {
+    warnMock.mock.restore();
+  }
+  assert.ok(warnungen.includes("[play-tts] Synth fehlgeschlagen (no_stream) -> Azure-Fallback"));
+  assert.ok(warnungen.includes("[play-tts] Synth fehlgeschlagen (http_500: boom) -> Azure-Fallback"));
+});

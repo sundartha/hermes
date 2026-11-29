@@ -82,7 +82,7 @@ export function makeDirectiveSynth({ config, ttsStore, store, onQuotaWarning }) 
     const chars = text.length;
     const result = await synthesizeSpeechStream(text, synthOptionen(cfg));
     if (!result.ok) {
-      const { reason = result.fehler, detail } = result.fehler;
+      const { reason, detail } = typeof result.fehler === "string" ? { reason: result.fehler, detail: undefined } : result.fehler;
       const zusatz = detail ? `: ${detail}` : "";
       console.warn(`[play-tts] Synth fehlgeschlagen (${reason}${zusatz}) -> Azure-Fallback`);
       return null;
