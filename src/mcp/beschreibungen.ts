@@ -14,7 +14,7 @@ const PLACE_CALL_DESCRIPTION =
 const PLACE_CALL_CONSULT_LOOP =
   'Right after this call returns, start calling await_call_event with the returned call_id and keep calling it until it returns event="done" - if the agent runs into a detail the briefing left open, its question reaches you only inside this loop, and it can ask at most once, so answer it straight away. Place the call with what you have: an open detail costs nothing, a guessed one cannot be taken back.';
 
-export function placeCallDescription(consultLoop) {
+export function placeCallDescription(consultLoop: boolean): string {
   return [PLACE_CALL_DESCRIPTION, consultLoop ? PLACE_CALL_CONSULT_LOOP : null]
     .filter(Boolean)
     .join(" ");
@@ -52,7 +52,7 @@ export const AGENT_STATUS_DESCRIPTION =
   "no quota is set), permissions (what the agent may share: summaries, personal data, bank " +
   "data).";
 
-export function answerConsultDescription(keyFactsLimits) {
+export function answerConsultDescription(keyFactsLimits: { maxLen: number }): string {
   return (
     "Answers a question the phone agent asked during a running call. " +
     "FIRST, the moment you receive the question, call this tool once with " +

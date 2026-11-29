@@ -135,7 +135,7 @@ Operator commitment: no administrator override is set for this account. Every ou
 
 There is no confirmation step: `place_call` starts the call as soon as it is called, and its
 description tells the model to call it only once the user has asked for this call
-(src/mcp/beschreibungen.js#PLACE_CALL_DESCRIPTION). The checks above run before every call.
+(src/mcp/beschreibungen.ts#PLACE_CALL_DESCRIPTION). The checks above run before every call.
 
 ### 7. Test calls
 
@@ -285,7 +285,7 @@ jedem Kunden:
 
 Es gibt keinen Bestaetigungsschritt: `place_call` startet den Anruf, sobald es aufgerufen wird, und
 seine Beschreibung weist das Modell an, es nur aufzurufen, wenn der Nutzer diesen Anruf verlangt hat
-(src/mcp/beschreibungen.js#PLACE_CALL_DESCRIPTION). Die Pruefungen oben laufen vor jedem Anruf.
+(src/mcp/beschreibungen.ts#PLACE_CALL_DESCRIPTION). Die Pruefungen oben laufen vor jedem Anruf.
 
 ### 7. Testanrufe
 
@@ -334,7 +334,7 @@ src/telephony/outbound-gates.js#numberGateError | grund: "denylist",
 src/telephony/outbound-gates.js#numberGateError | grund: "land",
 src/telephony/outbound-gates.js#tenantBudgetDenial | grund: "budget_tenant",
 src/telephony/outbound-gates.js#gate "compute_reserve" | ctx.maxDur = brakeSecondsFor(
-src/mcp/beschreibungen.js#PLACE_CALL_DESCRIPTION | there is no confirmation step
+src/mcp/beschreibungen.ts#PLACE_CALL_DESCRIPTION | there is no confirmation step
 src/telephony/call-finish.js#finishCall | store.markInboxEntry(call.id, inboxWorthy);
 src/store/state-ops.js#takeInboxEntries | .filter((call) => Boolean(call.inboxEntryAt) && (includeSeen || !call.inboxSeenAt))
 src/store/state-ops.js#keepCall | const keepCall = (c) => c.status === "active" || !c.endedAt || c.endedAt >= cutoff;

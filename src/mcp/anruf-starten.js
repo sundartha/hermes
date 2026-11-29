@@ -9,7 +9,7 @@ import {
 import {
   placeCallDescription,
   CANCEL_CALL_DESCRIPTION,
-} from "./beschreibungen.js";
+} from "./beschreibungen.ts";
 import { TOOL_ANNOTATIONS } from "./metadaten.js";
 import { callTimestamps } from "./anruf-lesen.js";
 import { textePaketFuer } from "../i18n/texte-paket.ts";
