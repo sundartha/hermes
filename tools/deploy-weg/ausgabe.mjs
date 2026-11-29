@@ -54,6 +54,9 @@ const STATUS_WOERTER = new Set([
 ]);
 const SCHRITTE = new Set([
   "einstellungen",
+  "staging_dienst",
+  "staging_bauen",
+  "staging_autodeploy",
   "staging",
   "vergleich",
   "ereignis",
@@ -103,6 +106,8 @@ const EINSTELLUNGEN = new Set([
   "SLACK_ALERT_URL",
   "GITHUB_ACTIONS",
 ]);
+const STAGING_DIENSTE = new Set(["hermes-staging", "hermes-web-staging"]);
+const AUTODEPLOY_ZUSTAENDE = new Set(["off", "commit"]);
 const BAUARTEN = new Set(["anlass", "pfade", "schwelle", "unklar"]);
 const AUSLIEFERN = new Set(["commit", "checksPass", "off"]);
 const EREIGNISSE = new Set(["workflow_run", "workflow_dispatch"]);
@@ -121,6 +126,8 @@ const KATALOG = new Map([
   ["ergebnis", "Ergebnis: {ok}"],
   ["staging_uebersprungen", "Staging übersprungen: {anzahl} von {schwelle} Merges"],
   ["staging_bauen", "Staging wird gebaut: {bauart}"],
+  ["staging_dienst_gebaut", "Staging-Dienst {dienst}: Bau für {commit} ausgelöst (HTTP {http})"],
+  ["staging_autodeploy", "Staging-Dienst {dienst}: Auto-Deploy {zustand}"],
   ["staging_gemeldet", "Staging meldet Commit {commit}"],
   ["staging_ohne_commit", "Staging meldet noch keinen gültigen Commit"],
   ["staging_erreicht", "Staging fährt den erwarteten Commit {commit}"],
@@ -307,6 +314,8 @@ const PRUEFER = new Map([
   ["ereignis", ausMenge(EREIGNISSE)],
   ["ausliefern", ausMenge(AUSLIEFERN)],
   ["bauart", ausMenge(BAUARTEN)],
+  ["dienst", ausMenge(STAGING_DIENSTE)],
+  ["zustand", ausMenge(AUTODEPLOY_ZUSTAENDE)],
   ["schwelle", ganzeZahl],
   ["http", ganzeZahl],
   ["exit", ganzeZahl],

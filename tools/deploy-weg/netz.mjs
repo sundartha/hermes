@@ -17,6 +17,7 @@ const HEALTHZ_PFAD = "/healthz";
 const ANRUFPAUSE_PFAD = "/intern/anrufpause";
 const STATUS_PFAD = "/intern/status";
 const LISTE_GROESSE = 20;
+const DIENST_ID = /^srv-[a-z0-9]{1,60}$/;
 const EREIGNIS_GROESSE = "100";
 const TOOLS_LIST = Object.freeze({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} });
 
@@ -133,6 +134,19 @@ export function renderZugang({ renderUrl, renderSchluessel, serviceId }) {
     zurueckrollen: (deployId) =>
       anfrage(dienst + "/rollback", { methode: "POST", kopf, koerper: { deployId } }),
     ereignisse: (seit) => anfrage(dienst + ereignisFilter(seit), { kopf }),
+  });
+}
+
+export function renderKonto({ renderUrl, renderSchluessel }) {
+  const kopf = { authorization: "Bearer " + renderSchluessel };
+  return Object.freeze({
+    async dienstId(name) {
+      const filter = new URLSearchParams({ name, limit: String(LISTE_GROESSE) });
+      const { status, daten } = await anfrage(renderUrl + "/services?" + filter.toString(), { kopf });
+      if (status !== HTTP_OK || !Array.isArray(daten)) return null;
+      const treffer = daten.map((eintrag) => eintrag?.service).filter((dienst) => dienst?.name === name);
+      return treffer.length === 1 && DIENST_ID.test(treffer[0].id ?? "") ? treffer[0].id : null;
+    },
   });
 }
 

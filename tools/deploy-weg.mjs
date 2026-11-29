@@ -17,7 +17,7 @@ import {
   hoertestIssueAnlegenOderErsetzen,
   monatspruefung,
 } from "./deploy-weg/hoertest.mjs";
-import { staging, stagingEntscheiden } from "./deploy-weg/staging.mjs";
+import { staging, stagingAutodeploy, stagingBauenAusloesen, stagingEntscheiden } from "./deploy-weg/staging.mjs";
 import { updateNachkontrolle, VORHER, zurueckrollen } from "./deploy-weg/zurueckrollen.mjs";
 
 const EXIT_OK = 0;
@@ -73,7 +73,17 @@ function messungGrundLesen(wert) {
   return MESSUNG_GRUND_MUSTER.test(wert) ? wert : null;
 }
 
+const AUTODEPLOY = new Map([
+  ["aus", "off"],
+  ["an", "commit"],
+]);
+
+function autodeployLesen(wert) {
+  return AUTODEPLOY.get(wert) ?? null;
+}
+
 const ARGUMENTE = new Map([
+  ["--auto", autodeployLesen],
   ["--name", anlassLesen],
   ["--commit", commitLesen],
   ["--produktion", commitLesen],
@@ -116,6 +126,22 @@ const BEFEHLE = new Map([
       argumente: ["--commit"],
       ausfuehren: ({ einstellungen, werte, ausgabe }) =>
         stagingEntscheiden({ einstellungen, commit: werte.get("--commit"), ausgabe }),
+    },
+  ],
+  [
+    "staging-bauen",
+    {
+      argumente: ["--commit"],
+      ausfuehren: ({ einstellungen, werte, ausgabe }) =>
+        stagingBauenAusloesen({ einstellungen, commit: werte.get("--commit"), ausgabe }),
+    },
+  ],
+  [
+    "staging-autodeploy",
+    {
+      argumente: ["--auto"],
+      ausfuehren: ({ einstellungen, werte, ausgabe }) =>
+        stagingAutodeploy({ einstellungen, zustand: werte.get("--auto"), ausgabe }),
     },
   ],
   ["entscheiden", { argumente: [], ausfuehren: entscheidenAusfuehren }],
