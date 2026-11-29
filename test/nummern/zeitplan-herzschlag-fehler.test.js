@@ -10,7 +10,7 @@ const LAUF_SOFORT = '() => { throw new Error("sofort"); }';
 
 const skript = (lauf) => `
 import "./src/process-guards.js";
-import { gemeldeterSchaden } from "./src/utils/lokale-gesundheit.js";
+import { gemeldeterSchaden } from "./src/utils/lokale-gesundheit.ts";
 import { makeMemoryQueue } from "./src/queue/adapters/memory/queue.ts";
 const queue = makeMemoryQueue();
 await queue.plane("aufbewahrung", 5, ${lauf});

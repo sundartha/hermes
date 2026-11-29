@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { config } from "../config.ts";
-import { flushAnfang, startFrist } from "../utils/pg-pool.js";
+import { flushAnfang, startFrist } from "../utils/pg-pool.ts";
 import { messeSpeichern } from "../utils/betriebsmessung.js";
 import * as ops from "./state-ops.js";
 import { EIGENE_KENNUNG } from "./instanz-besitz.js";

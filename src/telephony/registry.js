@@ -8,7 +8,7 @@ import { telnyxConfigRead } from "./adapters/telnyx/config-read.js";
 import { telnyxWebhookEvents } from "./adapters/telnyx/webhook-events.js";
 import { DEFAULT_PROVIDER, PROVIDER } from "../begriffe/nummern-vergabe.ts";
 import { config } from "../config.ts";
-import { umhuelleAnbieter } from "../utils/anbieter-messung.js";
+import { umhuelleAnbieter } from "../utils/anbieter-messung.ts";
 import crypto from "node:crypto";
 
 const fakeVoice = {

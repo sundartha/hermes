@@ -5,7 +5,7 @@ import pg from "pg";
 import { fehlerausgabeVon, fehlerausgabeVonAsync } from "../gemeinsam/fehlerausgabe.js";
 import { neuePglite } from "../pglite-helfer.js";
 import { assertNoBypassRls, createPortalRunner } from "../../src/portal-pool.js";
-import { portalPoolOptionen } from "../../src/utils/pg-pool.js";
+import { portalPoolOptionen } from "../../src/utils/pg-pool.ts";
 
 function stubClient(rows) {
   return { query: async () => ({ rows }) };
