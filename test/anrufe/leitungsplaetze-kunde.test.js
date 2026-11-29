@@ -60,14 +60,16 @@ function seedKunden(anzahl, { sprache = "en", mitBudget = false } = {}) {
   };
 }
 
-async function rufeAn(srv, index, ziel) {
+async function rufeAnMit(srv, index, zusatz) {
   const res = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
     method: "POST",
     headers: { "Content-Type": "application/json", "X-Internal-Tenant": kundeVon(index) },
-    body: JSON.stringify({ to: ziel, objective: AUFTRAG }),
+    body: JSON.stringify({ objective: AUFTRAG, ...zusatz }),
   });
   return { status: res.status, body: await res.json() };
 }
+
+const rufeAn = (srv, index, ziel) => rufeAnMit(srv, index, { to: ziel });
 
 const alleKunden = (anzahl) => vorspannMandantenUmgebung(Array.from({ length: anzahl }, (_, index) => kundeVon(index)));
 
@@ -109,7 +111,7 @@ test("S7: ein Kunde mit zwei laufenden ausgehenden Anrufen bekommt beim dritten 
     assert.equal(abgelehnt.body.reason, "gleichzeitig_limit");
     assert.equal(
       abgelehnt.body.error,
-      "This Hermes account already has as many calls running at once as allowed. Please wait until a running call ends.",
+      "Fuer dieses Hermes-Konto laufen bereits so viele Anrufe gleichzeitig wie erlaubt. Bitte warten, bis ein laufender Anruf endet.",
     );
     assert.equal((await rufeAn(srv, 1, zielVon(4))).status, HTTP_OK);
   });
@@ -134,7 +136,7 @@ for (const [sprache, erwartet] of Object.entries(HTTP_TEXT))
     const srv = await startServer({ env: alleKunden(1), seed: seedKunden(1, { sprache }) });
     try {
       await startePlaetze(srv, 0, 2);
-      const abgelehnt = await rufeAn(srv, 0, zielVon(3));
+      const abgelehnt = await rufeAnMit(srv, 0, { to: zielVon(3), language: sprache });
       assert.equal(abgelehnt.status, HTTP_TOO_MANY);
       assert.equal(abgelehnt.body.error, erwartet);
     } finally {
@@ -152,7 +154,7 @@ for (const [sprache, erwartet] of Object.entries(GATEWAY_ABLEHNUNG))
   test(`S8: place_call meldet gleichzeitig_limit auf ${sprache} mit dem Text des Kunden`, async () => {
     const aufruf = captureToolHandlers({ scopedTenant: "t_lk", language: sprache, consultAllowed: true }).get("place_call");
     const stub = async () => new Response(JSON.stringify({ reason: "gleichzeitig_limit" }), { status: HTTP_TOO_MANY });
-    const ergebnis = await withFetch(stub, () => aufruf({ to: zielVon(1), objective: AUFTRAG }));
+    const ergebnis = await withFetch(stub, () => aufruf({ to: zielVon(1), objective: AUFTRAG, language: sprache }));
     assert.equal(ergebnis.isError, true);
     assert.equal(ergebnis.content.map((teil) => teil.text).join("\n"), erwartet);
   });

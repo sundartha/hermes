@@ -213,7 +213,7 @@ const laufOptionen = (fall, variante) => ({ ...fall[variante], ownerNumber: fall
 
 async function assertGateBlockiert(fall) {
   await withVorspann(laufOptionen(fall, "scharf"), async ({ srv }) => {
-    const res = await placeCall(srv, fall.scharf.identity);
+    const res = await placeCall(srv, fall.scharf.identity, { language: "en" });
     assert.equal(res.status, fall.status, `Gate ${fall.id} muss ablehnen`);
     assert.match((await res.json()).error, fall.fehler, `Ablehnung aus dem Gate ${fall.id}`);
     assert.equal(

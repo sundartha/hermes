@@ -72,7 +72,7 @@ async function placeCall({ env, allowConsult = true, defaultLanguage = "de" }) {
       await mcpPost(
         `${srv.localUrl}/mcp`,
         token,
-        toolCall("place_call", { to: TARGET, objective: OBJECTIVE }),
+        toolCall("place_call", { to: TARGET, objective: OBJECTIVE, language: defaultLanguage }),
       ),
     );
     return { result, anrufe: srv.readStore().calls.length };
@@ -151,7 +151,7 @@ test("RF-H2-3 nur das In-Call-Tor zu: place_call nennt in_call neben dem Berecht
 });
 
 for (const sprache of ["en", "fr"]) {
-  test(`RF-H2-5 place_call spricht ${sprache}, wenn der Mandant ${sprache} eingestellt hat`, async () => {
+  test(`RF-H2-5 place_call spricht ${sprache}, wenn der Anruf ${sprache} als Startsprache hat`, async () => {
     const { result } = await placeCall({
       env: { ...ALLE_OFFEN, CONSULT_ENABLED: "false" },
       defaultLanguage: sprache,

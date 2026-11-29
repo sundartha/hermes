@@ -73,7 +73,7 @@ function postDe(baseUrl, to, identity) {
         "Content-Type": "application/json",
         ...(identity ? { "X-Internal-Identity": identity } : {}),
       },
-      body: JSON.stringify({ to, objective: OBJECTIVE }),
+      body: JSON.stringify({ to, objective: OBJECTIVE, language: "en" }),
     },
     { wartezeitMs: LLM_MOCK_DELAY_MS },
   );

@@ -140,7 +140,7 @@ async function postBeiVollerPlattformOhneWarteschlange(sprache) {
     const res = await abrufMitFrist(`http://127.0.0.1:${server.address().port}/api/calls`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ to: "+491711234567", objective: "Termin vereinbaren" }),
+      body: JSON.stringify({ to: "+491711234567", objective: "Termin vereinbaren", language: sprache }),
     });
     return { status: res.status, body: await res.json(), wahlversuche: attrappe.gewaehlt.length, protokoll };
   } finally {

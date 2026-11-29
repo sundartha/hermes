@@ -70,12 +70,13 @@ test("T3 (Draht HTTP /mcp, Legacy/Bootstrap): OUTBOUND_FROZEN liefert den neutra
     const placeCallArgs = {
       to: "+4915112345678",
       objective: "Termin vereinbaren",
+      language: "en",
     };
     const res = await mcpPost(`${srv.localUrl}/mcp`, null, toolCall("place_call", placeCallArgs));
     const result = await readToolResult(res);
     assert.equal(result.isError, true, "frozen ist ein Fehlerergebnis");
     const text = result.content[0].text;
-    assert.equal(text, MCP_TEXTS.en.denials.frozen, "Bootstrap/Legacy faellt auf den Weltdefault en");
+    assert.equal(text, MCP_TEXTS.en.denials.frozen, "die Startsprache des Anrufs bestimmt den Text");
     assert.doesNotMatch(text, /OUTBOUND_FROZEN/, "kein Env-Name im Tool-Text");
     assert.equal(srv.readStore().calls.length, before, "kein Call entstanden");
 
@@ -158,14 +159,14 @@ test("T4 (Draht HTTP /mcp, OAuth, echtes Minuten-Gate): erschoepfte Plan-Minuten
   try {
     const before = srv.readStore().calls.length;
     const token = await idp.sign({ sub: T4_SUB });
-    const placeCallArgs = { to: T4_TARGET, objective: "Termin vereinbaren" };
+    const placeCallArgs = { to: T4_TARGET, objective: "Termin vereinbaren", language: "en" };
     const res = await mcpPost(`${srv.localUrl}/mcp`, token, toolCall("place_call", placeCallArgs));
     const result = await readToolResult(res);
     assert.equal(result.isError, true, "erschoepfte Minuten -> Fehlerergebnis");
     assert.equal(
       result.content[0].text,
       MCP_TEXTS.en.denials.minutes,
-      "Wortlaut-Pin gegen den Tabellentext (Tenant-Sprache=en, deterministisch gesetzt)",
+      "Wortlaut-Pin gegen den Tabellentext (Startsprache en, deterministisch gesetzt)",
     );
     assert.equal(srv.readStore().calls.length, before, "kein Call entstanden");
 
@@ -272,7 +273,7 @@ test("T5 (Draht stdio, echter Kindprozess): Gate-Grund, unbekannter Grund, Netzf
       const place = () =>
         client.callTool({
           name: "place_call",
-          arguments: { to: "+4915112345678", objective: "Termin vereinbaren" },
+          arguments: { to: "+4915112345678", objective: "Termin vereinbaren", language: "en" },
         });
 
       const minutesResult = await place();
@@ -319,7 +320,7 @@ test("T5 (Draht stdio, (d) Gateway unerreichbar): kein 'fetch failed' im Client-
   await withStdioClient("http://127.0.0.1:1", async (client) => {
     const result = await client.callTool({
       name: "place_call",
-      arguments: { to: "+4915112345678", objective: "Termin vereinbaren" },
+      arguments: { to: "+4915112345678", objective: "Termin vereinbaren", language: "en" },
     });
     assert.equal(result.isError, true);
     assert.equal(result.content[0].text, MCP_TEXTS.en.errors[MCP_ERROR_CODE.UPSTREAM_UNREACHABLE]);
@@ -398,6 +399,7 @@ test("T7 (Draht, lokaler Harness): place_call-5xx ohne reason -> CALL_START_REJE
           const result = await handlers.get("place_call")({
             to: "+4915112345678",
             objective: "Termin vereinbaren",
+            language: lang,
           });
           assert.equal(result.isError, true, `status=${status}`);
           const text = result.content[0].text;
@@ -418,6 +420,7 @@ test("T7 (Draht, lokaler Harness): place_call-5xx ohne reason -> CALL_START_REJE
         const result = await handlers.get("place_call")({
           to: "+4915112345678",
           objective: "Termin vereinbaren",
+          language: lang,
         });
         assert.equal(result.isError, true);
         assert.equal(result.content[0].text, MCP_TEXTS[lang].denials.gate_error);

@@ -374,12 +374,7 @@ test("P8-K (HTTP, T2-02/S6): get_agent_number traegt _meta['hermes/locale'] in d
     assert.notEqual(resultDe.isError, true, "DE-Aufruf ist kein Fehler");
     assert.notEqual(resultEn.isError, true, "EN-Aufruf ist kein Fehler");
     assert.equal(resultDe._meta?.[WIDGET_LOCALE_META_KEY], "de", "DE-Mandant -> Sprachfeld de");
-    assert.equal(resultEn._meta?.[WIDGET_LOCALE_META_KEY], "en", "EN-Mandant -> Sprachfeld en");
-    assert.notEqual(
-      resultDe._meta?.[WIDGET_LOCALE_META_KEY],
-      resultEn._meta?.[WIDGET_LOCALE_META_KEY],
-      "Positiv-Kontrolle: zwei verschiedene Sprachen ergeben zwei verschiedene Werte",
-    );
+    assert.equal(resultEn._meta?.[WIDGET_LOCALE_META_KEY], "de", "EN-Mandant -> ohne Anruf ebenfalls Sprachfeld de");
 
     const nonWidgetRes = await mcpPost(`${srv.localUrl}/mcp`, tokenDe, toolCall("list_action_items"));
     const nonWidgetResult = await readToolResult(nonWidgetRes);

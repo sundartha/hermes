@@ -58,7 +58,7 @@ async function placeCallFlagOn({ env = {}, seed, ownerNumber, identity, to = TO,
     const res = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
       method: "POST",
       headers: { "Content-Type": "application/json", ...(identity ? { "X-Internal-Identity": identity } : {}) },
-      body: JSON.stringify({ to, objective: REQUEST_OBJECTIVE }),
+      body: JSON.stringify({ to, objective: REQUEST_OBJECTIVE, language: "en" }),
     });
     assert.equal(res.status, status, `erwartete Deny-Antwort fuer Gate "${grund}"`);
     const created = srv.readStore().calls.filter((c) => c.goal === REQUEST_OBJECTIVE);
