@@ -733,3 +733,17 @@ test("Vorspann ohne Kontingentansicht im Store gilt als erschoepft und synthetis
   const out = await withFakeFetch(throwingFetch, () => synth.synthesizeVorspann("Hallo", "v"));
   assert.deepEqual(out, { quotaErschoepft: true });
 });
+
+test("Dokument endet mit Hangup, Strom noch offen, Frist abgelaufen -> Warnzeile nennt den Azure-Fallback, kein Wurf", async () => {
+  const warn = mock.method(console, "warn", () => {});
+  try {
+    const eingangMs = Date.now() - PROVIDER_WEBHOOK_HARDCUT_MS;
+    const directives = [say("Auf Wiedersehen"), hangup()];
+    const { out } = await synthMitStrom(directives, { eingangMs, beendeStrom: endetNormal, vorher: false });
+    assert.equal(out[0], directives[0]);
+    const zeilen = warn.mock.calls.map((aufruf) => aufruf.arguments.join(" "));
+    assert.ok(zeilen.some((zeile) => /Satz vor dem Auflegen unvollstaendig oder zu spaet -> Azure-Fallback/.test(zeile)), zeilen.join("\n"));
+  } finally {
+    warn.mock.restore();
+  }
+});
