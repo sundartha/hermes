@@ -247,6 +247,12 @@ nennt je Zeile oben die Tests, die sie belegen.
   mit Aenderung unter `apps/web/` geht dort ohne weiteren Schritt live. Soll
   die Website nur von Hand live gehen, muss Auto-Deploy bei `hermes-web` im
   Render-Dashboard aus sein — vor dem Merge pruefen.
+- Welche Pfade bei Render keinen Bau ausloesen, steht in `render.yaml` unter
+  `buildFilter` bei `vodafone-agent` und `hermes-web`; die Liste ist
+  `RENDER_AUSGENOMMENE_PFADE` in `tools/deploy-weg/einstellungen.mjs`, ein Test
+  haelt beide gleich. Rueckname: den Eintrag in beiden streichen. Wird ein
+  ausgenommener Pfad doch zur Laufzeit oder im Bau gelesen, geht eine
+  Aenderung dort erst beim naechsten Bau aus anderem Anlass raus.
 - CSP beachten: keine Inline-Skripte, kein `eval`. three.js/WebGL ist mit
   `script-src 'self'` kompatibel, solange alles gebundelt ist.
 - `public/`-Assets werden nicht gehasht: bei Aenderungen Dateinamen
