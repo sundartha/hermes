@@ -11,7 +11,11 @@ interface Call extends CallRef {
   elCallControlId: string;
 }
 
-type HangUp = (() => Promise<unknown>) | null | undefined;
+export type HangUp = (() => Promise<unknown>) | null | undefined;
+
+export type EndeSchritt = () => void | Promise<void>;
+
+export type AbrechnungsSchritt = () => void | Promise<void>;
 
 interface VoiceControl {
   endCall: (providerCallSid: string) => Promise<unknown>;
@@ -19,9 +23,9 @@ interface VoiceControl {
 }
 
 interface TerminateRequest {
-  persistEnd: () => unknown;
+  persistEnd: EndeSchritt;
   hangUp?: HangUp;
-  bill: () => unknown;
+  bill: AbrechnungsSchritt;
   onHangUpError?: (fehler: unknown) => void;
   callId?: string | null;
 }
@@ -32,7 +36,7 @@ export async function warteAufOffeneAbrechnungen(): Promise<void> {
   await Promise.allSettled([...offeneAbrechnungen]);
 }
 
-function verfolgeAbrechnung(bill: () => unknown, callId: string | null | undefined): void {
+function verfolgeAbrechnung(bill: AbrechnungsSchritt, callId: string | null | undefined): void {
   const meldeFehler = (fehler: unknown) => {
     const meldung: unknown = Reflect.get(Object(fehler), "message");
     console.error(`[terminateAndBillCall] Settlement fehlgeschlagen (call=${callId ?? "unbekannt"}):`, meldung);
@@ -67,10 +71,10 @@ export async function terminateAndBillCall({
 }
 
 export function billThunk(
-  finishCall: (call: unknown) => unknown,
+  finishCall: (call: unknown) => void | Promise<void>,
   store: { getCall: (callId: string) => unknown },
   callId: string,
-): () => unknown {
+): AbrechnungsSchritt {
   return () => finishCall(store.getCall(callId));
 }
 

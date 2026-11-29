@@ -146,6 +146,20 @@ const WORT_NUR_IN_EINTRAEGE = [
       "Die Sprache eines Anrufs kommt nur aus src/anrufe/start/anrufstart.ts oder textePaketFuer(call); die Dateien dieser Liste lesen nur die Mandantensprache oder eine feste Sprache, die Liste schrumpft nur.",
   },
   {
+    name: "anrufabschluss",
+    art: "benutzung",
+    nurIn: [
+      "src/telephony/anruf-abschluss.ts",
+      "src/elevenlabs/outbound.js",
+      "src/elevenlabs/vorspann-ablauf.js",
+      "src/elevenlabs/vorspann-ohne-zustand.js",
+      "src/routes/api-calls.ts",
+      "src/telephony/call-lifecycle.ts",
+    ],
+    meldung:
+      "Einen Anruf beendet und rechnet nur beendeAnruf aus src/telephony/anruf-abschluss.ts ab; rufe diese Funktion auf, terminateAndBillCall reichst du höchstens unter demselben Namen durch. Die anderen Dateien dieser Liste sind noch nicht umgestellt, die Liste schrumpft nur.",
+  },
+  {
     name: "telnyx-belegabruf",
     nurIn: ["src/billing/cost-truing.ts", "src/telephony/adapters/telnyx/voice.js"],
     meldung:

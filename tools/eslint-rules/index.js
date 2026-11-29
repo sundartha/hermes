@@ -16,6 +16,7 @@ const WOERTER = new Map([
   ["eroeffnung-schreiben", /^(first_message|opening_line)$/],
   ["offenlegung-lesen", /^disclosure$/],
   ["anrufsprache", /^localeFor$/],
+  ["anrufabschluss", /^terminateAndBillCall$/],
   ["telnyx-belegabruf", /^(fetchCostRecordPool|assignCostRecords)$|(^|telnyx\.com)\/v2\/detail_records/],
   ["kein-anrufzeit-gate", /time_?zone|(^|\/)(time-context|nanp-area-codes)(\.[cm]?[jt]s)?$/i],
   ["trunk-beleg-felder", /^elInboundTrunk(ZugangFp|BelegtAt)$|el_inbound_trunk_(zugang_fp|belegt_at)/],
@@ -61,7 +62,34 @@ function istSchluessel(node) {
   return parent.type === "Property" && parent.key === node && !parent.computed;
 }
 
-const ART_PRUEFUNG = { aufruf: istAufgerufen, schluessel: istSchluessel };
+const WEITERGABEN = new Set(["ImportSpecifier", "ExportSpecifier"]);
+const TYP_ANGABEN = new Set(["TSTypeQuery", "TSPropertySignature", "TSMethodSignature"]);
+
+function traegerDesNamens(node) {
+  const { parent } = node;
+  const istTeil = (parent.type === "MemberExpression" && parent.property === node) || (parent.type === "AssignmentPattern" && parent.left === node);
+  return istTeil ? parent : node;
+}
+
+function bindetDenselbenNamen({ value }, node) {
+  return knotenText(value.type === "AssignmentPattern" ? value.left : value) === knotenText(node);
+}
+
+function istDurchgereicht(node) {
+  const { parent } = node;
+  if (WEITERGABEN.has(parent.type)) return knotenText(parent.local) === knotenText(parent.imported ?? parent.exported);
+  if (TYP_ANGABEN.has(parent.type)) return true;
+  if (parent.type === "FunctionDeclaration") return parent.id === node;
+  if (parent.type === "Property" && parent.key === node) return parent.parent.type === "ObjectExpression" || bindetDenselbenNamen(parent, node);
+  const wert = traegerDesNamens(node);
+  return wert.parent.type === "Property" && knotenText(wert.parent.key) === knotenText(node);
+}
+
+function istBenutzt(node) {
+  return !istDurchgereicht(node);
+}
+
+const ART_PRUEFUNG = { aufruf: istAufgerufen, schluessel: istSchluessel, benutzung: istBenutzt };
 const JEDE_ART = () => true;
 
 const EINTRAG = {

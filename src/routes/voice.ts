@@ -15,7 +15,7 @@ import { callFailureReason } from "../telephony/failure-reason.ts";
 import { BUDGET_AXIS } from "../budget-gate.js";
 import { zaehleAnrufAbgelehnt, zaehleAnrufGestartet } from "../utils/betriebsmessung.ts";
 import { logInboundPath, INBOUND_PATH } from "../telephony/inbound-path.ts";
-import { persistEndWithReason } from "../telephony/call-termination.ts";
+import { beendeAnruf } from "../telephony/anruf-abschluss.ts";
 import type { billThunk, terminateAndBillCall } from "../telephony/call-termination.ts";
 import { KOSTENPROFIL } from "../billing/kostenarten.ts";
 import { makeWebhookIdempotenz } from "../telephony/webhook-idempotenz.ts";
@@ -645,7 +645,7 @@ interface VoiceRoutenParameter {
   directiveSynth: Synthese;
   ttsStore: { takeOnce: (token: string | undefined) => Promise<{ contentType: string; bytes: Buffer } | null | undefined> };
   lifecycle: Lebenszyklus;
-  finishCall: (call: unknown) => unknown;
+  finishCall: Parameters<typeof billThunk>[0];
   webhookEvents: VoiceDeps["webhookEvents"];
   providerFromHeaders: (headers: Request["headers"]) => string | null | undefined;
   inboundSignatureVerifier: () => {
@@ -856,16 +856,15 @@ export function makeVoiceRoutes({
       await startInboundNachlauf(call.id);
       return;
     }
-    const endeSchreiben = async () => {
-      if (call.status === "active")
-        await store.endCallRecord(call.id, callStatus === "completed" ? "completed" : "failed");
-    };
-    await terminateAndBillCall({
-      persistEnd: persistEndWithReason({ store, callId: call.id, endCall: endeSchreiben, reason: callFailureReason({ status: callStatus, diagnostics }) }),
-      hangUp: null,
-      bill: billThunk(finishCall, store, call.id),
-      callId: call.id,
-    });
+    await beendeAnruf(
+      call,
+      {
+        endstatus: callStatus === "completed" ? "completed" : "failed",
+        fehlergrund: callFailureReason({ status: callStatus, diagnostics }),
+        auflegen: null,
+      },
+      { store, finishCall, terminateAndBillCall, billThunk },
+    );
   };
   router.post("/voice/status", idempotenz.forStatus, (req, res, next) => {
     verarbeiteStatus(req, res).catch(next);
