@@ -65,6 +65,7 @@ test("buildSettingsPatch baut ausschliesslich die Whitelist-Felder", () => {
   const patch = buildSettingsPatch({
     agentName: "Hermes",
     greeting: "Hallo {owner}",
+    language: "de",
     agentStyle: "warm-persoenlich",
     allowPersonalData: false,
     allowBankData: false,
@@ -107,6 +108,11 @@ test("buildSettingsPatch: explizit uebergebene Permission-Booleans reisen weiter
   assert.deepEqual(patch, { allowPersonalData: true, allowBankData: false });
 });
 
+test("buildSettingsPatch: language reist nicht mehr mit (Spracheinstellung entfaellt, Issue #5986)", () => {
+  const patch = buildSettingsPatch({ language: "fr" });
+  assert.deepEqual(patch, {});
+});
+
 test("buildSettingsPatch: Toggle-Werte werden zu Boolean normalisiert", () => {
   const patch = buildSettingsPatch({
     allowPersonalData: 1,
@@ -123,10 +129,10 @@ test("buildSettingsPatch: agentStyle fehlt, wenn der Snapshot es nicht traegt; r
 });
 
 test("settingsOutcome: uebernommene Felder -> changed, abweichende -> rejected", () => {
-  const patch = { agentName: "Neu", agentStyle: "warm-persoenlich" };
-  const saved = { agentName: "Neu", agentStyle: "warm-persoenlich" };
+  const patch = { agentName: "Neu", language: "fr", agentStyle: "warm-persoenlich" };
+  const saved = { agentName: "Neu", language: "fr", agentStyle: "warm-persoenlich" };
   const out = settingsOutcome(patch, saved);
-  assert.deepEqual(out.changed.sort(), ["agentName", "agentStyle"]);
+  assert.deepEqual(out.changed.sort(), ["agentName", "agentStyle", "language"]);
   assert.deepEqual(out.rejected, []);
 });
 
@@ -144,10 +150,10 @@ test("settingsOutcome: leerer Patch -> leere Listen", () => {
 });
 
 test("settingsOutcome: ein zurueckgesetztes optionales Override (''->null) gilt als changed, nicht rejected", () => {
-  const patch = { agentStyle: "" };
-  const saved = { agentStyle: null };
+  const patch = { language: "", agentStyle: "" };
+  const saved = { language: null, agentStyle: null };
   const out = settingsOutcome(patch, saved);
-  assert.deepEqual(out.changed.sort(), ["agentStyle"]);
+  assert.deepEqual(out.changed.sort(), ["agentStyle", "language"]);
   assert.deepEqual(out.rejected, []);
 });
 
@@ -177,10 +183,10 @@ test("settingsFrom: befuellte Felder unveraendert durch", () => {
 });
 
 test("saveSettings postet den Patch als JSON same-origin ohne Authorization-Header", async () => {
-  const saved = { agentName: "Hermes" };
+  const saved = { agentName: "Hermes", language: "de" };
   const f = stubFetch(() => fakeResponse({ ok: true, status: 200, json: saved }));
   try {
-    const patch = { agentName: "Hermes" };
+    const patch = { agentName: "Hermes", language: "de" };
     const result = await saveSettings(patch);
     assert.deepEqual(result, saved);
     const { path, options } = f.calls[0];
