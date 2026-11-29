@@ -72,7 +72,7 @@ interface Kostenabgleich {
 const bereicheVon: (store: Speicher) => Bereiche = speicherBereiche;
 const meldeVerbrauch: (
   state: Zustand,
-  args: { billing: Abrechner; flushEpochIso: string | null | undefined; gesendet?: (ids: string[]) => boolean },
+  args: { billing: Abrechner; flushEpochIso: string | null | undefined; gesendet?: (ids: string[]) => void },
 ) => Promise<Fluss> = flushMeters;
 const pruefeRueckkehr: (
   res: Response,
@@ -150,7 +150,7 @@ export function makeBillingRoutes({
     const result = await meldeVerbrauch(store.load(), {
       billing,
       flushEpochIso: config.billing.flushEpochIso,
-      gesendet: (ids: string[]) => (store.markMeterEventsSent?.(ids) ?? 0) > 0,
+      gesendet: (ids: string[]) => void store.markMeterEventsSent?.(ids),
     });
     await store.save();
     audit(
