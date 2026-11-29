@@ -603,3 +603,40 @@ test("Sperre mit Fassade: ein gesperrter Mandant lehnt ab, ein freier laesst dur
   assert.equal(await kyc(mitSperre(true)).run(baseCtx()), null);
   assert.deepEqual(gefragt, ["T", "T"]);
 });
+
+test("minutes: liest die Nutzungsereignisse des Mandanten neu, bevor es ueber die Plan-Minuten entscheidet", async () => {
+  const reihenfolge = [];
+  const { gates } = makeOutboundGates(
+    makeDeps({
+      config: { paymentEnabled: true },
+      store: {
+        nutzungsereignisseNachladen: async (tenantId) => void reihenfolge.push(["nachladen", tenantId]),
+        planMinutesExceeded: () => {
+          reihenfolge.push(["pruefen"]);
+          return reihenfolge.length > 1;
+        },
+      },
+    }),
+  );
+  const denial = await gateBy(gates, "minutes").run(baseCtx());
+  assert.equal(denial.status, 402);
+  assert.deepEqual(reihenfolge, [["nachladen", "T"], ["pruefen"]]);
+});
+
+test("minutes: ohne Bezahlung liest das Tor nichts nach und laesst durch", async () => {
+  const aufrufe = [];
+  const { gates } = makeOutboundGates(
+    makeDeps({
+      config: { paymentEnabled: false },
+      store: { nutzungsereignisseNachladen: async () => void aufrufe.push("nachladen"), planMinutesExceeded: () => true },
+    }),
+  );
+  assert.equal(await gateBy(gates, "minutes").run(baseCtx()), null);
+  assert.deepEqual(aufrufe, []);
+});
+
+test("minutes: ein Speicher ohne Nachladen entscheidet wie bisher", async () => {
+  const { gates } = makeOutboundGates(makeDeps({ config: { paymentEnabled: true } }));
+  assert.equal(await gateBy(gates, "minutes").run(baseCtx()), null);
+});
+

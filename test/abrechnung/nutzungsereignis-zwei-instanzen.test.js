@@ -5,7 +5,6 @@ import express from "express";
 
 import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
 import { makeBillingRoutes } from "../../src/routes/api-billing.ts";
-import { makeOutboundGates } from "../../src/telephony/outbound-gates.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { operatorAuthPassThrough } from "../operator-route-app.js";
@@ -286,58 +285,6 @@ test("Der Zaehlerlauf mit einem Speicher ohne Nachladen und ohne Markieren laeuf
     assert.deepEqual(await antwort.json(), { sent: 1, failed: 0, skipped: 0, skipReason: null });
   });
   assert.equal(ereignis.stripeMeterSent, true);
-});
-
-function torMitStore(store) {
-  const { gates } = makeOutboundGates({
-    store,
-    config: withConfigNamespaces({ paymentEnabled: true }),
-    requestTenant: () => MANDANT,
-    internalIdentity: () => null,
-    OWNER_ID: "owner",
-    TENANT_REJECT: "reject",
-  });
-  return gates.find((tor) => tor.name === "minutes");
-}
-
-const KONTEXT = { to: "+491711234567", tenantId: MANDANT, requestedBy: "owner", b: {}, req: {} };
-
-test("Das Minutentor liest die Ereignisse neu, bevor es ueber die Plan-Minuten entscheidet", async () => {
-  const reihenfolge = [];
-  const store = {
-    tenantSubscription: () => ({}),
-    nutzungsereignisseNachladen: async (tenantId) => void reihenfolge.push(["nachladen", tenantId]),
-    planMinutesExceeded: () => {
-      reihenfolge.push(["pruefen"]);
-      return reihenfolge.length > 1;
-    },
-  };
-  const verweigert = await torMitStore(store).run(KONTEXT);
-  assert.equal(verweigert.status, 402);
-  assert.deepEqual(reihenfolge, [["nachladen", MANDANT], ["pruefen"]]);
-});
-
-test("Das Minutentor liest ohne Bezahlung nichts nach und laesst durch", async () => {
-  const aufrufe = [];
-  const store = {
-    nutzungsereignisseNachladen: async () => void aufrufe.push("nachladen"),
-    planMinutesExceeded: () => true,
-  };
-  const { gates } = makeOutboundGates({
-    store,
-    config: withConfigNamespaces({ paymentEnabled: false }),
-    requestTenant: () => MANDANT,
-    internalIdentity: () => null,
-    OWNER_ID: "owner",
-    TENANT_REJECT: "reject",
-  });
-  assert.equal(await gates.find((tor) => tor.name === "minutes").run(KONTEXT), null);
-  assert.deepEqual(aufrufe, []);
-});
-
-test("Das Minutentor ohne Nachladen im Speicher entscheidet wie bisher", async () => {
-  const store = { tenantSubscription: () => ({}), planMinutesExceeded: () => false };
-  assert.equal(await torMitStore(store).run(KONTEXT), null);
 });
 
 test("Ein von A gesendetes Ereignis, das B nachgeladen hat, schreibt B beim Markieren nicht noch einmal", async () => {
