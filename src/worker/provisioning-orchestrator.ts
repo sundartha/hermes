@@ -23,12 +23,13 @@ import {
   type VergabeMessung,
   type VergabeNummernkauf,
 } from "./provisioning-vergabe.ts";
-import { makeProvisioningLauf, type LaufAbhaengigkeiten, type WarteschlangenJob } from "./provisioning-lauf.ts";
-
-const TAKT_INTERVALL_MS = 30_000;
-const ANRUFSTART_TAKT_MS = 2000;
-
-type Taktgeber = ReturnType<typeof setInterval>;
+import {
+  makeProvisioningLauf,
+  makeProvisioningTakt,
+  type LaufAbhaengigkeiten,
+  type TaktWarteschlange,
+  type WarteschlangenJob,
+} from "./provisioning-lauf.ts";
 
 type Konfiguration = LaufAbhaengigkeiten["config"] & {
   provisioning: {
@@ -82,11 +83,8 @@ interface Abhaengigkeiten {
   anrufstartHandler?: ((job: WarteschlangenJob) => unknown) | null;
 }
 
-interface Warteschlange {
+interface Warteschlange extends TaktWarteschlange {
   enqueue: (auftrag: Auftrag) => unknown;
-  drain: LaufAbhaengigkeiten["queue"]["drain"];
-  start?: () => Promise<unknown>;
-  stop?: () => Promise<unknown>;
   plane: (name: string, intervallMs: number, lauf: Lauf | LaufMitMeldung) => Promise<void>;
   ueberfaellige: () => Promise<string[]>;
 }
@@ -182,60 +180,6 @@ export function makeProvisioningOrchestrator({
     jetzt: Date.now,
   });
 
-  let anrufstartGestoppt = false;
-
-  async function runAnrufstartDrain() {
-    if (anrufstartGestoppt) return;
-    await queue.drain(anrufstartHandler, ANRUFSTART_JOB);
-  }
-
-  const runAnrufstartDrainExclusive = makeSingleFlight(runAnrufstartDrain);
-
-  function macheTakt(abruf: () => Promise<void>, praefix: string) {
-    let laeuft = false;
-    return function beginneTaktAbruf() {
-      if (laeuft) return;
-      laeuft = true;
-      abruf()
-        .catch((fehler: unknown) => {
-          console.error(praefix, Reflect.get(Object(fehler), "message"));
-        })
-        .finally(() => {
-          laeuft = false;
-        });
-    };
-  }
-
-  let takt: Taktgeber | undefined;
-  let anrufstartTakt: Taktgeber | undefined;
-
-  async function startQueue() {
-    if (anrufstartHandler)
-      anrufstartTakt = setInterval(
-        macheTakt(runAnrufstartDrainExclusive, "[anrufstart-takt]"),
-        ANRUFSTART_TAKT_MS,
-      ).unref();
-    if (typeof queue.start !== "function") return;
-    await queue.start();
-    if (config.provisioning.provisioningEnabled)
-      takt = setInterval(
-        macheTakt(runProvisioningDrainExclusive, "[provision-takt]"),
-        TAKT_INTERVALL_MS,
-      ).unref();
-  }
-
-  async function stopQueue() {
-    clearInterval(anrufstartTakt);
-    anrufstartGestoppt = true;
-    await runAnrufstartDrainExclusive();
-    if (typeof queue.stop !== "function") return false;
-    clearInterval(takt);
-    gestoppt = true;
-    await runProvisioningDrainExclusive();
-    await queue.stop();
-    return true;
-  }
-
   const plane = (name: string, intervallMs: number, lauf: Lauf | LaufMitMeldung) => queue.plane(name, intervallMs, lauf);
   const ueberfaelligeZeitplaene = () => queue.ueberfaellige();
 
@@ -243,8 +187,16 @@ export function makeProvisioningOrchestrator({
     einreihen({ kind: ANRUFSTART_JOB, payload: { callId }, idempotencyKey: `${ANRUFSTART_JOB}_${callId}` });
 
   return {
-    startQueue,
-    stopQueue,
+    ...makeProvisioningTakt({
+      config,
+      queue,
+      anrufstartHandler,
+      runProvisioningDrainExclusive,
+      starteTakt: setInterval,
+      merkeStopp: () => {
+        gestoppt = true;
+      },
+    }),
     reiheAnrufstartEin,
     plane,
     ueberfaelligeZeitplaene,

@@ -674,11 +674,6 @@
       "count": 4
     }
   },
-  "src/worker/provisioning-orchestrator.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "test/_outbound-harness.js": {
     "no-param-reassign": {
       "count": 3
