@@ -2,7 +2,7 @@ import { meldeAuftragBisKlingeln } from "./anrufstart-messung.ts";
 import { fristenEinstellungen } from "../config.ts";
 import { maxDurationSOf } from "../call-duration.ts";
 import { callFailureReason } from "../telephony/failure-reason.ts";
-import { VERSAEUMTE_FRIST, zaehleFristVersaeumt } from "../utils/betriebsmessung.js";
+import { VERSAEUMTE_FRIST, zaehleFristVersaeumt } from "../utils/betriebsmessung.ts";
 import { CALL_CONTROL_EREIGNIS } from "../telephony/call-control-ereignis.ts";
 import { hangUpForCall, persistEndWithReason } from "../telephony/call-termination.ts";
 import { EL_DIAL_RING_TIMEOUT_S } from "./inbound-rueckfall.ts";

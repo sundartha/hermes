@@ -45,7 +45,7 @@ import { sprachcodeOf } from "../i18n/sprachcode.ts";
 import { sprachwahlOf } from "../i18n/sprachwahl.ts";
 import { fetchPrecallBriefing } from "../precall-briefing.js";
 import { metrics } from "../metrics.ts";
-import { zaehleAnrufAbgelehnt, zaehleAnrufGestartet } from "../utils/betriebsmessung.js";
+import { zaehleAnrufAbgelehnt, zaehleAnrufGestartet } from "../utils/betriebsmessung.ts";
 import { ANRUFSTART_SPERR_TORE, makeAnrufstartAuftrag } from "../elevenlabs/anrufstart-auftrag.ts";
 import { anrufpauseGilt } from "../utils/anrufpause.ts";
 import { sleep } from "../utils/uhr-warten.ts";
