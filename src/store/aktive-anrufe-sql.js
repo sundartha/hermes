@@ -6,7 +6,7 @@ const VORHANDEN_SQL = `SELECT id FROM call WHERE tenant_id = $1 AND id = ANY($2)
 const MANDANTEN_SQL = `SELECT id FROM tenant ORDER BY id`;
 const FEHLER = "[pg] aktive anrufe lesen fehlgeschlagen:";
 
-export function macheAktiveAnrufeSql({ runner, zeilenZuAnrufen, eigene }) {
+export function macheAktiveAnrufeSql({ runner, zeilenZuAnrufen }) {
   const staende = new WeakMap();
   const ausDatenbank = (tenantId) =>
     runner
@@ -79,9 +79,9 @@ export function macheAktiveAnrufeSql({ runner, zeilenZuAnrufen, eigene }) {
       return [...gelesen, ...nurHier];
     },
     zaehlung(state, tenantId) {
-      const hier = ops.activeCallsFor(state, tenantId).filter((call) => eigene.has(call.id));
+      const hier = ops.activeCallsFor(state, tenantId);
       const stand = standVon(state, tenantId);
-      const gemerkt = stand.offen === 0 && stand.zuletztGelesen ? [] : stand.aktive.filter((call) => !eigene.has(call.id));
+      const gemerkt = stand.offen === 0 && stand.zuletztGelesen ? [] : stand.aktive.filter((call) => !ops.getCall(state, call.id));
       return [...hier, ...gemerkt];
     },
   };

@@ -1,0 +1,82 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import express from "express";
+import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { makeReadRoutes } from "../../src/routes/api-read.ts";
+import { makePgStore, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
+
+const KUNDE = "t_6138_frisch";
+const ZIEL = "+4915112346138";
+const OK = 200;
+
+async function instanz(db) {
+  const store = makePgStore({ withClient: (fn) => fn({ query: (text, params) => db.query(text, params), exec: (sql) => db.exec(sql) }) });
+  await store.init();
+  return store;
+}
+
+async function zweiInstanzen() {
+  const db = await pgliteAlsRolleOhneSuperuser();
+  await instanz(db);
+  await db.query(`SELECT set_config('app.current_tenant', $1, false)`, [KUNDE]);
+  await db.query(`INSERT INTO tenant (id, status, idp_subject) VALUES ($1, 'active', $1)`, [KUNDE]);
+  const [a, b] = [await instanz(db), await instanz(db)];
+  const call = a.createCall({ direction: "outbound", from: "+4930555000322", to: ZIEL, goal: "Test", tenantId: KUNDE });
+  await a.persistCall(call.id);
+  await b.leseCall(call.id);
+  return { a, b, id: call.id };
+}
+
+async function anzeige(store, callId) {
+  const tenant = { requestTenant: () => KUNDE, requireTenant: () => KUNDE, tenantOwnsCall: (call, tenantId) => call.tenantId === tenantId };
+  const app = express();
+  app.use(makeReadRoutes({ store, config: {}, audit: () => {}, tenant }));
+  const http = await new Promise((listening) => {
+    const server = app.listen(0, () => listening(server));
+  });
+  try {
+    const antwort = await abrufMitFrist(`http://127.0.0.1:${http.address().port}/api/calls/${callId}`);
+    assert.equal(antwort.status, OK);
+    return await antwort.json();
+  } finally {
+    await new Promise((closed) => http.close(closed));
+  }
+}
+
+test("6138: ändert Instanz A einen laufenden Anruf, zeigt GET /api/calls/:id auf B beim nächsten Abruf Transkriptzeile und Status", async () => {
+  const { a, b, id } = await zweiInstanzen();
+  assert.equal((await anzeige(b, id)).transcript.length, 0);
+  await a.addTranscript(id, "agent", "Guten Tag aus A");
+  await a.recordFailureReason(id, "grund_aus_a");
+  const gesehen = await anzeige(b, id);
+  assert.deepEqual(gesehen.transcript.map((zeile) => zeile.text), ["Guten Tag aus A"]);
+  assert.equal(gesehen.failureReason, "grund_aus_a");
+  assert.equal(gesehen.status, "active");
+});
+
+test("6138: leseCall auf B liefert nach einer Änderung auf A den neuen Stand und getCall auf B zeigt dasselbe Objekt", async () => {
+  const { a, b, id } = await zweiInstanzen();
+  await a.addTranscript(id, "agent", "Zeile aus A");
+  const gelesen = await b.leseCall(id);
+  assert.deepEqual(gelesen.transcript.map((zeile) => zeile.text), ["Zeile aus A"]);
+  assert.equal(b.getCall(id), gelesen);
+});
+
+test("6138: eine eigene, noch nicht gespeicherte Änderung auf B bleibt beim nächsten Lesen erhalten", async () => {
+  const { a, b, id } = await zweiInstanzen();
+  const eigen = await b.leseCall(id);
+  eigen.summary = "Eigene Zusammenfassung aus B";
+  await a.addTranscript(id, "agent", "Zeile aus A");
+  const gelesen = await b.leseCall(id);
+  assert.equal(gelesen, eigen);
+  assert.equal(gelesen.summary, "Eigene Zusammenfassung aus B");
+  assert.equal((await anzeige(b, id)).summary, "Eigene Zusammenfassung aus B");
+});
+
+test("6138: ein Anruf, den Instanz A angelegt hat, bleibt auf A dieselbe Kopie, auch wenn eine andere Instanz ihn ändert", async () => {
+  const { a, b, id } = await zweiInstanzen();
+  const eigen = a.getCall(id);
+  await b.addTranscript(id, "agent", "Zeile aus B");
+  assert.equal(await a.leseCall(id), eigen);
+  assert.equal(a.anrufHierBewacht(id), true);
+});
