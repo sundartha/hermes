@@ -55,11 +55,11 @@ const variablenVon = (koerper) => rumpfVon(koerper).dynamic_variables;
 const uebersteuerungVon = (koerper) => rumpfVon(koerper).conversation_config_override;
 
 function fremdZiel(sprache = "de") {
-  return { ...pinCall(), to: ZIEL_JE_SPRACHE[sprache] };
+  return { ...pinCall(), to: ZIEL_JE_SPRACHE[sprache], language: sprache };
 }
 
 function ownerZiel(sprache = "de", calleeIsOwner = true) {
-  return { ...pinCall(), to: ZIEL_JE_SPRACHE[sprache], calleeIsOwner };
+  return { ...pinCall(), to: ZIEL_JE_SPRACHE[sprache], language: sprache, calleeIsOwner };
 }
 
 describe("OC-P2-A: ein Fremd-Ziel sieht exakt den Bestands-Anfragekoerper", () => {
@@ -484,9 +484,9 @@ describe("EROEFFNUNG-3735: Variable eroeffnung am Anrufstart", () => {
   const daten = rumpfVon(await koerperFuer({ call: fremdZiel("fr") }));
   assert.equal(
     daten.dynamic_variables.eroeffnung,
-    "Bonjour, ceci est un assistant IA mandaté par Pin Testowner. Cette conversation sera résumée pour mon mandant. Es geht um Folgendes: Termin vereinbaren.",
+    "Bonjour, voici l'objet de mon appel : Termin vereinbaren – je suis Hermes, l'assistant IA de Pin Testowner, et je résume cette conversation pour Pin.",
   );
-  assert.equal(daten.conversation_config_override.agent.first_message, daten.dynamic_variables.eroeffnung);
+  assert.equal(daten.conversation_config_override.agent.first_message, undefined);
   });
 
   it("nur der Schlusspunkt des Anlasses faellt weg, Punkte mitten im Anlass bleiben", async () => {
