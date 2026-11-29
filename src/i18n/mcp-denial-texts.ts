@@ -9,6 +9,10 @@ export const MCP_DENIAL_TEXTS = Object.freeze({
     kyc:
       "Ausgehende Anrufe erfordern eine verifizierte Identitaet fuer dieses Hermes-Konto. Es " +
       "wurde kein Anruf gestartet. Bitte die Verifizierung im Hermes-Dashboard abschliessen.",
+    klammer_im_sprechtext:
+      "Der Name dieses Hermes-Kontos enthaelt eckige Klammern, die nicht gesprochen werden " +
+      "koennen (klammer_im_sprechtext). Es wurde kein Anruf gestartet. Bitte den Namen im " +
+      "Hermes-Dashboard anpassen.",
     keine_identitaet:
       "Fuer dieses Hermes-Konto ist kein Name fuer die Anruf-Offenlegung hinterlegt. Es wurde " +
       "kein Anruf gestartet. Bitte den Namen im Hermes-Dashboard eintragen.",
@@ -78,6 +82,10 @@ export const MCP_DENIAL_TEXTS = Object.freeze({
     kyc:
       "Outbound calls require a verified identity for your Hermes account. No call was " +
       "placed. Please complete the verification in the Hermes dashboard.",
+    klammer_im_sprechtext:
+      "The name on this Hermes account contains square brackets, which cannot be spoken " +
+      "(klammer_im_sprechtext). No call was started. Please change the name in the Hermes " +
+      "dashboard.",
     keine_identitaet:
       "Your Hermes account has no registered name for the call disclosure. No call was " +
       "placed. Please add your name in the Hermes dashboard.",
@@ -138,6 +146,10 @@ export const MCP_DENIAL_TEXTS = Object.freeze({
     kyc:
       "Les appels sortants nécessitent une identité vérifiée pour ce compte Hermes. Aucun " +
       "appel n'a été passé. Veuillez terminer la vérification dans le tableau de bord Hermes.",
+    klammer_im_sprechtext:
+      "Le nom de ce compte Hermes contient des crochets, qui ne peuvent pas être prononcés " +
+      "(klammer_im_sprechtext). Aucun appel n'a été lancé. Veuillez modifier le nom dans le " +
+      "tableau de bord Hermes.",
     keine_identitaet:
       "Aucun nom n'est enregistré pour ce compte Hermes pour l'annonce de l'appel. Aucun " +
       "appel n'a été passé. Veuillez ajouter votre nom dans le tableau de bord Hermes.",

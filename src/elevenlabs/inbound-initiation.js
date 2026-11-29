@@ -14,6 +14,8 @@ import {
 } from "./convai.ts";
 import { PLACEHOLDER_OPENER, auftraggeberAusdruck, dynamicVariables } from "./outbound.js";
 import { EL_CALL_BINDING_SIP_HEADER } from "./inbound-sip-uri.ts";
+import { AGENT_STIMME } from "../conversation/elevenlabs-agent-config.ts";
+import { KLAMMER_IM_SPRECHTEXT, klammerOhneTags } from "./sprechtext.ts";
 
 export { EL_CALL_BINDING_SIP_HEADER };
 export const EL_CALL_BINDING_VARIABLE = "sip_hermes_call_binding";
@@ -108,9 +110,14 @@ function inboundEroeffnungFuer({ store, call }) {
   };
 }
 
+function defekteDerEroeffnung(text, sollform) {
+  const klammer = klammerOhneTags(String(text), AGENT_STIMME.model) ? [KLAMMER_IM_SPRECHTEXT] : [];
+  return [...inboundEroeffnungDefekte({ text, ...sollform }), ...klammer];
+}
+
 export function inboundEroeffnungsDefekteFuer({ store, config, call }) {
   const { text, sollform } = inboundEroeffnungFuer({ store, config, call });
-  return inboundEroeffnungDefekte({ text, ...sollform });
+  return defekteDerEroeffnung(text, sollform);
 }
 
 const istSichererText = (wert) => TEXT.safeParse(wert).success && !wert.includes(PLACEHOLDER_OPENER);
@@ -134,7 +141,7 @@ const EROEFFNUNG_BEFUND_PRAEFIX = "eroeffnung.";
 
 function eroeffnungsDefekteDer(antwort, sollform) {
   const text = overrideValueAtPath(antwort.conversation_config_override, FIRST_MESSAGE_PFAD);
-  return inboundEroeffnungDefekte({ text, ...sollform }).map((defekt) => `${EROEFFNUNG_BEFUND_PRAEFIX}${defekt}`);
+  return defekteDerEroeffnung(text, sollform).map((defekt) => `${EROEFFNUNG_BEFUND_PRAEFIX}${defekt}`);
 }
 
 function assertAntwortSicher(antwort, { callId, sollform }) {

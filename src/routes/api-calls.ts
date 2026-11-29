@@ -34,6 +34,7 @@ import { diagnosticRetentionGranted } from "../diagnostic-retention.ts";
 import { ownerSelfCallGranted } from "../callee-is-owner.ts";
 import { hangUpForCall, persistEndWithReason } from "../telephony/call-termination.ts";
 import { elevenlabsOutbound } from "../elevenlabs/registry.ts";
+import { KLAMMER_IM_SPRECHTEXT } from "../elevenlabs/sprechtext.ts";
 import { nachlaufPolitikFuer } from "../elevenlabs/nachlauf-politik.ts";
 import { KOSTENPROFIL_FUER_WEG, meldeOutboundWeg, outboundWegFuer } from "../elevenlabs/outbound-weg.ts";
 import { meldeVorspannBereit, meldeVorspannRueckfall } from "../elevenlabs/vorspann-erzeugen.js";
@@ -82,6 +83,11 @@ const eroeffnungHolen: (args: {
   locale: unknown;
   calleeIsOwner: boolean;
 }) => Promise<{ line: string; source: string }> = fetchOpeningLine;
+const hatKlammerImSprechtext: (anfrage: {
+  store: Speicher;
+  tenantId: string;
+  language: string | undefined;
+}) => boolean = elevenlabsOutbound().anrufSprechtextHatKlammer;
 const KONSULT_OFFEN_MS: unknown = CONSULT_OPEN_MS;
 
 interface Anruf {
@@ -497,6 +503,19 @@ function beobachteAblehnung({ store, audit, denial, req, tenantId }: { store: Sp
   }
 }
 
+function sprechtextAblehnung({ store, to, tenantId, language }: { store: Speicher; to: string; tenantId: string; language: string | undefined }): Ablehnung | null {
+  if (!hatKlammerImSprechtext({ store, tenantId, language })) return null;
+  return {
+    status: HTTP_BAD_REQUEST,
+    body: { error: gateTexteVon(store, tenantId).klammerImSprechtext },
+    audit: {
+      event: "place_call_denied",
+      grund: KLAMMER_IM_SPRECHTEXT,
+      detail: `to=${to} grund=${KLAMMER_IM_SPRECHTEXT} tenant=${tenantId}`,
+    },
+  };
+}
+
 function denialResponseBody(denial: Ablehnung) {
   return denial.audit ? { ...denial.body, reason: denial.audit.grund } : denial.body;
 }
@@ -849,6 +868,11 @@ export function makeCallRoutes({
     audit("consult_emitted", req, `call=${call.id} fragen=${String(questions.length)}`);
   }
 
+  function lehneAb({ denial, tenantId, req, res }: { denial: Ablehnung; tenantId: string | undefined; req: Request; res: Response }) {
+    beobachteAblehnung({ store, audit, denial, req, tenantId });
+    return res.status(denial.status).json(denialResponseBody(denial));
+  }
+
   const legeAnrufAn = async (req: Request, res: Response) => {
     const b: Koerper = ANRUF_KOERPER.parse(pruefeKoerper(res, { schema: ANRUF_KOERPER }, req.body));
     const to = normNum(b.to);
@@ -863,12 +887,11 @@ export function makeCallRoutes({
 
     const callId = newId("call");
     const ctx: Kontext = { req, to, objective, b, callId };
+    const tenantId = requestTenant(req);
+    const klammer = sprechtextAblehnung({ store, to, tenantId, language: requestedLanguage });
+    if (klammer) return lehneAb({ denial: klammer, tenantId, req, res });
     const ergebnis = await torePruefen({ gates: outboundGates, ctx });
-    if (!(ergebnis instanceof GatesBestanden)) {
-      const denial = ergebnis;
-      beobachteAblehnung({ store, audit, denial, req, tenantId: ctx.tenantId });
-      return res.status(denial.status).json(denialResponseBody(denial));
-    }
+    if (!(ergebnis instanceof GatesBestanden)) return lehneAb({ denial: ergebnis, tenantId: ctx.tenantId, req, res });
 
     let call: Anruf;
     let wartet = false;
