@@ -4,9 +4,11 @@ import { test } from "node:test";
 
 const VORLAGE = "../../elevenlabs/agent_configs/outbound-agent.template.json";
 
-const prompt = () =>
-  JSON.parse(readFileSync(new URL(VORLAGE, import.meta.url), "utf8")).agent.conversation_config
-    .agent.prompt.prompt;
+const prompt = () => {
+  const vorlage = JSON.parse(readFileSync(new URL(VORLAGE, import.meta.url), "utf8"));
+  const agent = vorlage.agent.conversation_config.agent;
+  return agent.prompt.prompt;
+};
 
 const abschnitt = (name) => {
   const treffer = prompt().split("\n\n").find((a) => a.startsWith(`${name}:\n`));
