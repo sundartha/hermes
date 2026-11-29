@@ -298,6 +298,8 @@ pruefe "phase haengt jeden Wechsel mit Zeit und Grund an verlauf.txt" "$(cut -d'
 pruefe "Zeit in verlauf.txt ist eine Epoche" "$(cut -d' ' -f1 $LOG/verlauf.txt | grep -cE '^[0-9]{10}$')" "2"
 LOG=$T/verl-weg; phase ci "PR 6" 0
 pruefe "Schreibfehler im Verlauf bricht phase nie ab" "$?" "0"
+LOG=$T/verl-ordner; mkdir -p $LOG/verlauf.txt; phase ci "PR 6" 0; RC=$?
+pruefe "nur verlauf.txt nicht beschreibbar: phase liefert 0 und schreibt die neue Phase" "$RC|$(grep -c '"phase":"ci".*"wartet_auf":"PR 6"' $LOG/phase)" "0|1"
 HBF=$(grep -E '^halt_behandeln\(\) \{' $S)
 [ -n "$HBF" ] || { echo "ROT  halt_behandeln nicht in paket.sh gefunden"; exit 1; }
 eval "$HBF"; LOG=$T/hb; mkdir -p $LOG; echo "PR 7: nicht gemergt nach 30 Min." > $LOG/halt.txt
