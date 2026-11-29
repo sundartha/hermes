@@ -289,7 +289,6 @@ export function anruferBauen({ basis, token, ziel, sprache, auftraggeber, vornam
       const platziert = await ruf("place_call", {
         to: normalisiert(nummer),
         objective: ZIEL_OBJECTIVE,
-        max_duration_s: DAUER_GRENZE_S,
         language: SPRACHE,
       });
       let beobachtet;

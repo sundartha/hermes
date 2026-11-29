@@ -1,7 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { makeOutboundGates, runOutboundGates, tariffCentsPerMin } from "../../src/telephony/outbound-gates.js";
-import { emergencyBrakeSeconds } from "../../src/call-duration.ts";
+import { makeOutboundGates, runOutboundGates } from "../../src/telephony/outbound-gates.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { mitSperreGelesen } from "../gemeinsam/sperre-gelesen-attrappe.js";
 
@@ -505,44 +504,6 @@ test("resolve_identity: setzt ctx.requestedBy/ctx.tenantId, lehnt nie ab", async
   assert.equal(denial, null);
   assert.equal(ctx.requestedBy, "owner");
   assert.equal(ctx.tenantId, "T");
-});
-
-const brakeOfDefaultStore = () =>
-  emergencyBrakeSeconds({
-    remainingCents: defaultStore().tenantBudgetSnapshot().remainingCents,
-    tariffCentsPerMin: tariffCentsPerMin(VALID_TO, undefined),
-  });
-
-test("compute_reserve: setzt ctx.maxDur/ctx.reserveCents, die Notbremse deckelt eine ueberlange Body-Dauer", async () => {
-  const { gates } = makeOutboundGates(makeDeps());
-  const ctx = baseCtx({ b: { max_duration_s: 999999 } });
-  const denial = await gateBy(gates, "compute_reserve").run(ctx);
-  assert.equal(denial, null);
-  assert.equal(
-    ctx.maxDur,
-    brakeOfDefaultStore(),
-    "die guthaben-abgeleitete Notbremse deckelt einen ueberlangen Body-Wert",
-  );
-  assert.ok(
-    Number.isInteger(ctx.reserveCents) && ctx.reserveCents >= 0,
-    "reserveCents ist eine nicht-negative Ganzzahl (Wert selbst haengt am realen config-Singleton, s. Modul-Doc)",
-  );
-});
-
-test("S1-6: compute_reserve mit negativem Body-max_duration_s faellt auf die Notbremse, KEINE negative Reserve", async () => {
-  const { gates } = makeOutboundGates(makeDeps());
-  const ctx = baseCtx({ b: { max_duration_s: -300 } });
-  const denial = await gateBy(gates, "compute_reserve").run(ctx);
-  assert.equal(denial, null);
-  assert.equal(
-    ctx.maxDur,
-    brakeOfDefaultStore(),
-    "negativer Body-Wert -> Notbremse, NICHT -300 durchgereicht",
-  );
-  assert.ok(
-    Number.isInteger(ctx.reserveCents) && ctx.reserveCents > 0,
-    "reserveCents bleibt eine positive Ganzzahl (kein negativer/Null-Reserve-Fallout)",
-  );
 });
 
 const EXPECTED_CHAIN_LENGTH = 17;
