@@ -293,10 +293,8 @@ jobs:
       - name: Postgres starten
         uses: ./.github/actions/postgres
 
-      - name: Node 22 und npm ci
+      - name: Node 22 und npm ci (mit apps/web)
         uses: ./.github/actions/node-npm-ci
-        with:
-          web: "false"
 
       - name: Neue Tests scheitern ohne die Änderung unter src/
         id: probe
