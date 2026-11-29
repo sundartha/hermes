@@ -68,10 +68,10 @@ export async function terminateAndBillCall({
 
 export function billThunk(
   finishCall: (call: unknown) => unknown,
-  store: { getCall: (callId: string) => unknown },
+  store: { getCall: (callId: string) => unknown; leseCall?: (callId: string) => unknown },
   callId: string,
 ): () => unknown {
-  return () => finishCall(store.getCall(callId));
+  return async () => finishCall(store.getCall(callId) ?? (await store.leseCall?.(callId)));
 }
 
 async function legeCallControlBeineAuf(steuerung: VoiceControl, call: Call): Promise<void> {
