@@ -39,7 +39,7 @@ Object.assign(process.env, {
 
 const { starteHermesMitPglite, START_FRIST_MS } = await import("../abrechnung/server-mit-testdatenbank.js");
 const { fristSignal } = await import("../gemeinsam/antwortfrist.mjs");
-const { starteTelemetrie } = await import("../../src/utils/telemetrie.js");
+const { starteTelemetrie } = await import("../../src/utils/telemetrie.ts");
 
 after(async () => {
   await new Promise((fertig) => stripeStub.close(fertig));

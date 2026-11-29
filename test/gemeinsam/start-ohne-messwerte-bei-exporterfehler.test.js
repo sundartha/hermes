@@ -2,7 +2,7 @@ import { test, mock } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
 
-import { starteTelemetrie, KEINE_TELEMETRIE } from "../../src/utils/telemetrie.js";
+import { starteTelemetrie, KEINE_TELEMETRIE } from "../../src/utils/telemetrie.ts";
 
 const TOKEN = "geheimes-token-".repeat(2);
 const BENUTZER = "123456";

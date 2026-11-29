@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { reconcileOrphanAccounts } from "../../src/orphan-account-reconcile.js";
-import { starteTelemetrie } from "../../src/utils/telemetrie.js";
+import { starteTelemetrie } from "../../src/utils/telemetrie.ts";
 import { mitTelemetrie, zaehlerPunkte } from "../gemeinsam/anbieter-messung-export.mjs";
 
 function fakeAccounts(rows) {

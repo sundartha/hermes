@@ -538,7 +538,6 @@
     "src/ui/wing-image-data.js",
     "src/ui/wing-markup.js",
     "src/utils/healthz-route.js",
-    "src/utils/telemetrie.js",
     "src/web-auth.js",
     "src/wiring/operator-routes.js",
     "src/wiring/session-aufbewahrung.js",

@@ -53,7 +53,7 @@ import {
 import { makeAntwortdauerMiddleware } from "./telephony/antwortdauer.ts";
 import { OFFENE_WEICHE } from "./abschaltweiche.js";
 import { anfrageKennungMiddleware } from "./utils/anfrage-kennung.ts";
-import { KEINE_TELEMETRIE, anfrageMessung } from "./utils/telemetrie.js";
+import { KEINE_TELEMETRIE, anfrageMessung } from "./utils/telemetrie.ts";
 import { APP_PATH, LEGACY_PORTAL_PATH, LOGIN_ALIAS_PATHS, APP_ALIAS_PATHS } from "./portal-paths.js";
 import { HTTP_BAD_REQUEST, HTTP_FOUND, HTTP_NOT_FOUND, HTTP_SERVER_ERROR } from "./utils/http.ts";
 

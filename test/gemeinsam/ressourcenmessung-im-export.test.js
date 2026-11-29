@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import { startServer } from "../helpers.js";
-import { starteTelemetrie } from "../../src/utils/telemetrie.js";
+import { starteTelemetrie } from "../../src/utils/telemetrie.ts";
 import { echteDatenbank } from "./echtes-postgres.js";
 import { pgStartUmgebung } from "./pg-start-umgebung.js";
 import { messwerte, startEmpfaenger, warteAufExport, wert } from "./otlp-empfaenger.js";

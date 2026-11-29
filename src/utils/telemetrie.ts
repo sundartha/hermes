@@ -1,5 +1,41 @@
 import { NANOSEKUNDEN_JE_MS, schalteScharf } from "./betriebsmessung.ts";
 import { MS_PER_MINUTE } from "./timer.ts";
+import type { OTLPMetricExporter } from "@opentelemetry/exporter-metrics-otlp-http";
+import type { NextFunction, Request, Response } from "express";
+
+interface AnfrageMesswert {
+  route: string;
+  method: string;
+  status: number;
+  dauerMs: number;
+}
+
+interface AnbieterMesswert {
+  anbieter: string;
+  vorgang: string;
+  ergebnis: string;
+  dauerMs: number;
+}
+
+interface Telemetrie {
+  aktiv: boolean;
+  messeAnfrage: (anfrage: AnfrageMesswert) => void;
+  messeAnbieter: (aufruf: AnbieterMesswert) => void;
+  spuele: () => Promise<void>;
+  stoppe: () => Promise<void>;
+}
+
+interface Einstellungen {
+  url?: string;
+  benutzer?: string;
+  token?: string;
+  instanzKennung?: string;
+  version?: string;
+  intervallMs?: number;
+  poolZustand?: Parameters<typeof schalteScharf>[0]["poolZustand"];
+  warteschlangeZustand?: Parameters<typeof schalteScharf>[0]["warteschlangeZustand"];
+  leitungsplaetzeBelegung?: Parameters<typeof schalteScharf>[0]["leitungsplaetzeBelegung"];
+}
 
 const ANFRAGE_DAUER_NAME = "hermes.http.server.duration";
 const ANBIETER_AUFRUFE_NAME = "hermes.anbieter.aufrufe";
@@ -24,11 +60,11 @@ const ERLAUBTE_METHODEN = new Set(["GET", "HEAD", "POST", "PUT", "PATCH", "DELET
 const STATUS_KLASSEN_ANZAHL = 6;
 const STATUS_KLASSE_STELLE = 100;
 
-function keineAktion() {
+function keineAktion(): undefined {
   return undefined;
 }
 
-export const KEINE_TELEMETRIE = Object.freeze({
+export const KEINE_TELEMETRIE: Readonly<Telemetrie> = Object.freeze({
   aktiv: false,
   messeAnfrage: keineAktion,
   messeAnbieter: keineAktion,
@@ -36,25 +72,25 @@ export const KEINE_TELEMETRIE = Object.freeze({
   stoppe: () => Promise.resolve(),
 });
 
-let laufendeTelemetrie = KEINE_TELEMETRIE;
+let laufendeTelemetrie: Telemetrie = KEINE_TELEMETRIE;
 
 export const anbieterMesser = Object.freeze({
-  messeAnbieter: (aufruf) => {
+  messeAnbieter: (aufruf: AnbieterMesswert) => {
     laufendeTelemetrie.messeAnbieter(aufruf);
   },
 });
 
-function routenMuster(req) {
-  const pfad = req.route?.path;
+function routenMuster(req: Request) {
+  const pfad: unknown = Reflect.get(Object(req.route), "path");
   return typeof pfad === "string" ? pfad : UNBEKANNT;
 }
 
-function statusKlasse(code) {
+function statusKlasse(code: number) {
   const stelle = Math.floor(code / STATUS_KLASSE_STELLE);
   return stelle >= 1 && stelle < STATUS_KLASSEN_ANZAHL ? `${String(stelle)}xx` : ANDERE;
 }
 
-function anfrageLabels({ route, method, status }) {
+function anfrageLabels({ route, method, status }: AnfrageMesswert) {
   return {
     route,
     method: ERLAUBTE_METHODEN.has(method) ? method : ANDERE,
@@ -62,8 +98,8 @@ function anfrageLabels({ route, method, status }) {
   };
 }
 
-export function anfrageMessung(telemetrie) {
-  return function anfrageMessungMiddleware(req, res, next) {
+export function anfrageMessung(telemetrie: Telemetrie): (req: Request, res: Response, next: NextFunction) => void {
+  return function anfrageMessungMiddleware(req: Request, res: Response, next: NextFunction) {
     if (!telemetrie.aktiv) {
       next();
       return;
@@ -77,11 +113,11 @@ export function anfrageMessung(telemetrie) {
   };
 }
 
-function basicAnmeldung(benutzer, token) {
+function basicAnmeldung(benutzer: string, token: string) {
   return `Basic ${Buffer.from(`${benutzer}:${token}`).toString("base64")}`;
 }
 
-async function otlpAusfuehrer({ url, benutzer, token }) {
+async function otlpAusfuehrer({ url, benutzer, token }: { url: string; benutzer: string; token: string }): Promise<OTLPMetricExporter> {
   const { OTLPMetricExporter } = await import("@opentelemetry/exporter-metrics-otlp-http");
   return new OTLPMetricExporter({
     url: `${url.replace(/\/+$/, "")}${METRIKEN_PFAD}`,
@@ -92,8 +128,8 @@ async function otlpAusfuehrer({ url, benutzer, token }) {
 
 const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost"]);
 
-function sichereAdresse(text) {
-  let adresse;
+function sichereAdresse(text: string) {
+  let adresse: URL;
   try {
     adresse = new URL(text);
   } catch {
@@ -104,7 +140,7 @@ function sichereAdresse(text) {
   return adresse.protocol === "http:" && LOOPBACK_HOSTS.has(adresse.hostname);
 }
 
-function otlpKonfiguriert({ url, token }) {
+function otlpKonfiguriert({ url, token }: Einstellungen) {
   return typeof url === "string" && sichereAdresse(url) && Boolean(token);
 }
 
@@ -118,7 +154,7 @@ async function baueTelemetrie({
   poolZustand = () => null,
   warteschlangeZustand = () => Promise.resolve(null),
   leitungsplaetzeBelegung = null,
-} = {}) {
+}: Einstellungen = {}): Promise<Telemetrie> {
   const [{ MeterProvider, PeriodicExportingMetricReader }, { resourceFromAttributes }] = await Promise.all([
     import("@opentelemetry/sdk-metrics"),
     import("@opentelemetry/resources"),
@@ -137,7 +173,7 @@ async function baueTelemetrie({
     }),
   });
   const messer = anbieter.getMeter(DIENST_NAME);
-  const histogramm = (name) =>
+  const histogramm = (name: string) =>
     messer.createHistogram(name, {
       unit: "ms",
       advice: { explicitBucketBoundaries: Object.values(DAUER_GRENZEN_MS) },
@@ -146,12 +182,12 @@ async function baueTelemetrie({
   const anbieterDauer = histogramm(ANBIETER_DAUER_NAME);
   const anbieterAufrufe = messer.createCounter(ANBIETER_AUFRUFE_NAME);
   const beendeBetriebsmessung = schalteScharf({ meter: messer, poolZustand, warteschlangeZustand, leitungsplaetzeBelegung });
-  const telemetrie = {
+  const telemetrie: Telemetrie = {
     aktiv: true,
-    messeAnfrage(anfrage) {
+    messeAnfrage(anfrage: AnfrageMesswert) {
       dauer.record(anfrage.dauerMs, anfrageLabels(anfrage));
     },
-    messeAnbieter({ anbieter: name, vorgang, ergebnis, dauerMs }) {
+    messeAnbieter({ anbieter: name, vorgang, ergebnis, dauerMs }: AnbieterMesswert) {
       anbieterAufrufe.add(1, { anbieter: name, vorgang, ergebnis });
       anbieterDauer.record(dauerMs, { anbieter: name, vorgang });
     },
@@ -166,7 +202,7 @@ async function baueTelemetrie({
   return telemetrie;
 }
 
-export async function starteTelemetrie(einstellungen = {}) {
+export async function starteTelemetrie(einstellungen: Einstellungen = {}): Promise<Telemetrie> {
   if (!otlpKonfiguriert(einstellungen)) return KEINE_TELEMETRIE;
   try {
     return await baueTelemetrie(einstellungen);

@@ -34,7 +34,7 @@ const laufendesHermes = await starteHermesMitPglite({ alarmPostfach: ALARM_POSTF
 const { makeDueOutboundCall } = await import("../cost-truing-harness.js");
 const store = await import("../../src/store.js");
 const { config } = await import("../../src/config.ts");
-const { starteTelemetrie } = await import("../../src/utils/telemetrie.js");
+const { starteTelemetrie } = await import("../../src/utils/telemetrie.ts");
 
 function belegeFuer(call) {
   const zeit = call.answeredAt;

@@ -11,7 +11,7 @@ const BETRIEBSREGELN = "docs/betrieb/grafana/betriebsregeln.json";
 const BEZEICHNER = /[A-Za-z_:][A-Za-z0-9_:]*(?![A-Za-z0-9_:]|\s*\()/g;
 const NACHKOMMA = 6;
 const DASHBOARD = "docs/betrieb/grafana/dashboard.json";
-const QUELLEN = ["src/utils/telemetrie.js", "src/utils/betriebsmessung.ts"];
+const QUELLEN = ["src/utils/telemetrie.ts", "src/utils/betriebsmessung.ts"];
 const SEITEN = "docs/betrieb/alarme";
 const ABSCHNITTE = ["Symptom", "Prüfen", "Beheben", "Eskalieren"];
 

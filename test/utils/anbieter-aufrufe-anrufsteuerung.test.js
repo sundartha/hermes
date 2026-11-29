@@ -61,7 +61,7 @@ process.env.DATA_DIR = tempDataDir(
 );
 const { withConfigNamespaces } = await import("../config-namespaces-helper.js");
 const { makePgTestStore } = await import("../pg-helpers.js");
-const { starteTelemetrie } = await import("../../src/utils/telemetrie.js");
+const { starteTelemetrie } = await import("../../src/utils/telemetrie.ts");
 const { makeOnboardRoutes } = await import("../../src/routes/api-onboard.js");
 const { appOhneAbhaengigkeiten } = await import("../gemeinsam/app-ohne-abhaengigkeiten.js");
 const { handleProvisionJob } = await import("../../src/worker/provisioning.ts");

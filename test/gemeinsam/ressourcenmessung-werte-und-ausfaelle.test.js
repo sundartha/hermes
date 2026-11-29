@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import perfHooks from "node:perf_hooks";
 import { syncBuiltinESMExports } from "node:module";
 
-import { starteTelemetrie } from "../../src/utils/telemetrie.js";
+import { starteTelemetrie } from "../../src/utils/telemetrie.ts";
 import { messwerte, startEmpfaenger, warteAufExport, wert } from "./otlp-empfaenger.js";
 
 import { OTLP_MESSWERTE_TOKEN as TOKEN } from "./erfundene-geheimnisse.js";

@@ -1,6 +1,6 @@
 import { test, mock } from "node:test";
 import assert from "node:assert/strict";
-import { starteTelemetrie } from "../../src/utils/telemetrie.js";
+import { starteTelemetrie } from "../../src/utils/telemetrie.ts";
 import { config } from "../../src/config.ts";
 import { leitungsplaetze, makeLeitungsplaetze, oeffneSpeicher } from "../../src/store.js";
 import { makeConfigOverrides } from ".././helpers.js";

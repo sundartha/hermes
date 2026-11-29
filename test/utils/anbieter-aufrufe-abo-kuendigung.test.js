@@ -4,7 +4,7 @@ import express from "express";
 
 import { config } from "../../src/config.ts";
 import { wireWebLogin } from "../../src/wiring/web-login.js";
-import { starteTelemetrie } from "../../src/utils/telemetrie.js";
+import { starteTelemetrie } from "../../src/utils/telemetrie.ts";
 import { makePgTestStore } from "../pg-helpers.js";
 import { makeStripeStub } from "../helpers.js";
 import {

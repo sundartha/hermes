@@ -41,7 +41,7 @@ process.env.STRIPE_API_BASE = `http://127.0.0.1:${stripeStub.address().port}`;
 process.env.STRIPE_SECRET_KEY = STRIPE_LESEN_SCHLUESSEL;
 
 const { starteHermesMitPglite } = await import("../abrechnung/server-mit-testdatenbank.js");
-const { starteTelemetrie } = await import("../../src/utils/telemetrie.js");
+const { starteTelemetrie } = await import("../../src/utils/telemetrie.ts");
 
 const laufendesHermes = await starteHermesMitPglite({ alarmPostfach: "" });
 const { config } = await import("../../src/config.ts");

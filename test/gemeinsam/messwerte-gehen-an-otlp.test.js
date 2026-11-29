@@ -457,7 +457,7 @@ test("[NIE4] die Telefonnummer steht nicht im Export, nachdem beide Routen expor
 import os from "node:os";
 import { EventEmitter, once } from "node:events";
 
-import { KEINE_TELEMETRIE, anfrageMessung, starteTelemetrie } from "../../src/utils/telemetrie.js";
+import { KEINE_TELEMETRIE, anfrageMessung, starteTelemetrie } from "../../src/utils/telemetrie.ts";
 
 const ERLAUBTE_METHODEN = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"];
 const NICHT_ERLAUBTE_METHODE = "TRACE";

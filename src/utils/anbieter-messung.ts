@@ -1,5 +1,5 @@
 import { HTTP_TOO_MANY_REQUESTS } from "./http.ts";
-import { anbieterMesser } from "./telemetrie.js";
+import { anbieterMesser } from "./telemetrie.ts";
 
 const NANOSEKUNDEN_JE_MS = 1_000_000;
 const TELNYX_DROSSEL_CODE = "10011";
