@@ -132,3 +132,19 @@ test("(c) ueber Prozessgrenzen: nach einem Neustart bucht dasselbe Auflege-Ereig
 
   assert.deepEqual(buchungsachsen(zweiterProzess.store, call.id), einmal);
 });
+
+test("6138: ein beendeter Anruf wird auch dann gebucht, wenn zwischen Ende und Abrechnung ein Flush lief", async () => {
+  const store0 = await oeffneStore(await neuePglite());
+  const { store, finishCall } = verdrahteFinishCall(store0);
+  const call = seedeBeendetenCall(store);
+  await store.persistCall(call.id);
+  await store.save();
+  await store.drainFlushes();
+
+  await auflegeEreignis(store, finishCall, call.id)();
+
+  assert.deepEqual(buchungsachsen(store, call.id), {
+    budgetCents: erwarteteBuchungCents(call),
+    meterBelege: 1,
+  });
+});
