@@ -29,9 +29,14 @@ async function aufbau() {
 const statusIn = async (db) => (await db.query(LESEN, [NUMMER])).rows[0].status;
 const nummerVon = (store) => store.load().numbers.find((nummer) => nummer.id === NUMMER);
 
+const uebernimmAuftrag = (store) => {
+  const { nummernkauf } = speicherBereiche(store);
+  return nummernkauf.uebernimmAuftrag({ tenantId: MANDANT, jobId: JOB, alt: ALT, neu: NEU });
+};
+
 async function uebernehmen(a, db) {
   await db.query("UPDATE number SET status = 'provisioning' WHERE id = $1", [NUMMER]);
-  const ergebnis = await speicherBereiche(a).nummernkauf.uebernimmAuftrag({ tenantId: MANDANT, jobId: JOB, alt: ALT, neu: NEU });
+  const ergebnis = await uebernimmAuftrag(a);
   assert.equal(ergebnis, true);
   assert.equal(nummerVon(a).status, "provisioning");
 }
@@ -59,7 +64,7 @@ test("Uebernahme: ein Auftrag ohne Nummer im Speicher legt die gelesene Nummer n
   const { a, db } = await aufbau();
   a.load().numbers.length = 0;
   await db.query("UPDATE number SET status = 'provisioning' WHERE id = $1", [NUMMER]);
-  assert.equal(await speicherBereiche(a).nummernkauf.uebernimmAuftrag({ tenantId: MANDANT, jobId: JOB, alt: ALT, neu: NEU }), true);
+  assert.equal(await uebernimmAuftrag(a), true);
   assert.equal(nummerVon(a).status, "provisioning");
   await db.query("UPDATE number SET status = 'active' WHERE id = $1", [NUMMER]);
   await a.save();
