@@ -48,7 +48,7 @@ export function nutzungGeladen(state, tenantId, usage) {
 
 function nutzungBestaetigen(state, tenantId) {
   const stand = standVon(state);
-  if (stand.vorgemerkt.has(tenantId)) stand.geladen.set(tenantId, stand.vorgemerkt.get(tenantId));
+  stand.geladen.set(tenantId, stand.vorgemerkt.get(tenantId));
   stand.vorgemerkt.delete(tenantId);
 }
 
