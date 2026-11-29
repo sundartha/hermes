@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { test } from "node:test";
 
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 
 import { uebernehme } from "../../scripts/elevenlabs-schluessel-uebernehmen.mjs";
 import { elevenLabsSchluessel, SCHLUESSELBUND_HINWEIS } from "../../scripts/lib/schluesselbund.mjs";
@@ -14,12 +14,25 @@ const VARIABLE = "ELEVENLABS_API_KEY";
 const HINWEIS = 'Schluesselbund (Dienst "elevenlabs")';
 const UEBERNAHME = "npm run elevenlabs:uebernehmen";
 
-function skriptLauf(skript, env) {
-  return spawnSync(process.execPath, [skript, "--pruefen"], {
-    encoding: "utf8",
-    env: { PATH: process.env.PATH, NODE_ENV: "test", [VARIABLE]: "", ...env },
-  });
+function skriptUmgebung(env) {
+  const stubVerzeichnis = mkdtempSync(join(tmpdir(), "security-stub-"));
+  const stub = join(stubVerzeichnis, "security");
+  writeFileSync(stub, "#!/bin/sh\nexit 44\n");
+  chmodSync(stub, 0o755);
+  return { PATH: `${stubVerzeichnis}${delimiter}${process.env.PATH}`, NODE_ENV: "test", [VARIABLE]: "", ...env };
 }
+
+function skriptLauf(skript, env) {
+  return spawnSync(process.execPath, [skript, "--pruefen"], { encoding: "utf8", env: skriptUmgebung(env) });
+}
+
+test("Skriptlauf erreicht auf keiner Plattform den echten Schluesselbund: security endet mit 44", () => {
+  const lauf = spawnSync("security", ["find-generic-password", "-s", "elevenlabs", "-w"], {
+    encoding: "utf8",
+    env: skriptUmgebung({}),
+  });
+  assert.equal(lauf.status, 44);
+});
 
 function zaehler(antwort) {
   const aufrufe = [];
