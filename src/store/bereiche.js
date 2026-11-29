@@ -195,9 +195,9 @@ function kuendigungBereich(speicher) {
   };
 }
 
-function gleicheAn(liste, neu) {
+function gleicheAn(liste, neu, alsGelesen = (eintrag) => eintrag) {
   const vorhanden = liste.find((eintrag) => eintrag.id === neu.id);
-  if (vorhanden) Object.assign(vorhanden, neu);
+  if (vorhanden) alsGelesen(Object.assign(vorhanden, neu));
   else liste.push(neu);
 }
 
@@ -214,7 +214,7 @@ async function uebernimmAuftrag(speicher, sql, eingabe) {
   const gefunden = await sql.auftragUebernommen(eingabe);
   if (!gefunden) return false;
   const zustand = speicher.load();
-  if (gefunden.nummer) gleicheAn(zustand.numbers, gefunden.nummer);
+  if (gefunden.nummer) gleicheAn(zustand.numbers, gefunden.nummer, (nummer) => speicher.nummerAlsGelesen?.(nummer));
   gleicheAn(zustand.provisioningJobs, gefunden.job);
   return true;
 }
