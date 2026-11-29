@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { activateNumber, attachNumberPaymentIntent, attachNumberRegistration, beginProvisioning } from "../../src/store/state-ops.js";
 import { legeMandantAn, makePgStore, makePgTestStore } from "../pg-helpers.js";
 
 const MANDANT = "tenant_nr_a";
@@ -25,15 +24,19 @@ async function zweiInstanzen() {
   const b = makePgStore(runner);
   await b.init();
   const zeile = async (id = NUMMER) => (await db.query(SPALTEN, [id])).rows[0];
-  const eigene = (store, id = NUMMER) => store.load().numbers.find((nummer) => nummer.id === id);
-  return { a, b, db, zeile, eigene };
+  return { a, b, db, zeile, eigene: nummerVon };
 }
 
+const nummerVon = (store, id = NUMMER) => store.load().numbers.find((nummer) => nummer.id === id);
+
 async function aktivieren(store) {
-  const state = store.load();
-  beginProvisioning(state, NUMMER);
-  activateNumber(state, NUMMER, { e164: "+12025550101", providerNumberId: "pnum_1", monthlyCostCents: 125 });
-  attachNumberPaymentIntent(state, NUMMER, "pi_1");
+  Object.assign(nummerVon(store), {
+    status: "active",
+    e164: "+12025550101",
+    providerNumberId: "pnum_1",
+    monthlyCostCents: 125,
+    paymentIntentId: "pi_1",
+  });
   await store.save();
 }
 
@@ -53,7 +56,7 @@ test("Aktivierung: Status, Rufnummer, Anbieterkennung, Zahlungskennung und Miete
 test("Registrierungskennung und Trunk-Beleg einer Instanz stehen nach dem Speichern in der Zeile", async () => {
   const { a, zeile } = await zweiInstanzen();
   await aktivieren(a);
-  attachNumberRegistration(a.load(), NUMMER, "phnum_1");
+  nummerVon(a).providerAgentPhoneNumberId = "phnum_1";
   a.markNumberElInboundTrunkBelegt(NUMMER, { nowIso: "2026-11-01T10:00:00.000Z", zugangFp: "fp_1" });
   await a.save();
   const stand = await zeile();
@@ -86,7 +89,7 @@ test("Eine Instanz mit veralteter Kopie setzt den Status der anderen Instanz bei
 test("Eine Instanz mit veralteter Kopie schreibt nur das, was sie selbst geaendert hat", async () => {
   const { a, b, zeile, eigene } = await zweiInstanzen();
   await aktivieren(a);
-  attachNumberRegistration(b.load(), NUMMER, "phnum_b");
+  nummerVon(b).providerAgentPhoneNumberId = "phnum_b";
   await b.save();
   const stand = await zeile();
   assert.equal(stand.provider_agent_phone_number_id, "phnum_b");
@@ -145,8 +148,7 @@ test("Die Aenderung einer Nummer mit der Kennung eines fremden Mandanten uebersc
 test("Ein Schreibfehler laesst die Aenderung beim naechsten Speichern erneut versuchen", async () => {
   const { a, db, zeile } = await zweiInstanzen();
   await db.exec("ALTER TABLE number RENAME TO number_weg");
-  const state = a.load();
-  beginProvisioning(state, NUMMER);
+  nummerVon(a).status = "provisioning";
   a.save();
   await assert.rejects(a.drainFlushes());
   await db.exec("ALTER TABLE number_weg RENAME TO number");

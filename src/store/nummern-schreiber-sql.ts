@@ -1,76 +1,76 @@
 import { DEFAULT_PROVIDER } from "../begriffe/nummern-vergabe.ts";
 
-const SPALTEN = Object.freeze({
-  e164: "e164",
-  provider: "provider",
-  status: "status",
-  providerNumberId: "provider_number_id",
-  paymentIntentId: "payment_intent_id",
-  country: "country",
-  monthlyCostCents: "monthly_cost_cents",
-  providerAgentPhoneNumberId: "provider_agent_phone_number_id",
-  elInboundTrunkBelegtAt: "el_inbound_trunk_belegt_at",
-  elInboundTrunkZugangFp: "el_inbound_trunk_zugang_fp",
-});
+const ERSTER_WERT = 3;
+const PROVIDER = "provider";
 
-type Feld = keyof typeof SPALTEN;
-type Werte = Record<Feld, unknown>;
-const FELDER = Object.keys(SPALTEN) as Feld[];
+export type Spalten = Readonly<Record<string, string>>;
+type Werte = Record<string, unknown>;
 
-export interface Nummer extends Partial<Werte> {
+export interface Nummer {
   id: string;
   tenantId: string;
+  [feld: string]: unknown;
 }
 
 interface Client {
-  query: (sql: string, werte?: unknown[]) => Promise<{ rowCount?: number | null }>;
-}
-
-const bekannt = new WeakMap<object, Werte>();
-
-const alleSpalten = FELDER.map((feld) => SPALTEN[feld]).join(", ");
-const alleParameter = FELDER.map((_, index) => `$${String(index + 3)}`).join(", ");
-const ANLEGEN_SQL = `INSERT INTO number (id, tenant_id, ${alleSpalten}) VALUES ($1, $2, ${alleParameter})
-  ON CONFLICT (id) DO UPDATE SET ${FELDER.map((feld) => `${SPALTEN[feld]} = EXCLUDED.${SPALTEN[feld]}`).join(", ")}
-  WHERE number.tenant_id = EXCLUDED.tenant_id`;
-
-function werteVon(nummer: Nummer): Werte {
-  const werte = {} as Werte;
-  for (const feld of FELDER) werte[feld] = nummer[feld] ?? null;
-  werte.provider = nummer.provider || DEFAULT_PROVIDER;
-  return werte;
-}
-
-export function nummerAlsGelesen<T extends Nummer>(nummer: T): T {
-  bekannt.set(nummer, werteVon(nummer));
-  return nummer;
-}
-
-async function aendern(client: Client, nummer: Nummer, geaendert: Feld[], werte: Werte): Promise<void> {
-  const setzen = geaendert.map((feld, index) => `${SPALTEN[feld]} = $${String(index + 3)}`).join(", ");
-  await client.query(`UPDATE number SET ${setzen} WHERE tenant_id = $1 AND id = $2`, [
-    nummer.tenantId,
-    nummer.id,
-    ...geaendert.map((feld) => werte[feld]),
-  ]);
+  query: (sql: string, werte?: unknown[]) => Promise<unknown>;
 }
 
 export type Geschrieben = [Nummer, Werte];
 
-export async function nummernSchreiben(client: Client, nummern: readonly Nummer[], tenantId: string): Promise<Geschrieben[]> {
-  const geschrieben: Geschrieben[] = [];
-  for (const nummer of nummern.filter((zeile) => zeile.tenantId === tenantId)) {
-    const werte = werteVon(nummer);
-    const vorher = bekannt.get(nummer);
-    const geaendert = vorher ? FELDER.filter((feld) => vorher[feld] !== werte[feld]) : FELDER;
-    if (geaendert.length === 0) continue;
-    if (vorher) await aendern(client, nummer, geaendert, werte);
-    else await client.query(ANLEGEN_SQL, [nummer.id, nummer.tenantId, ...FELDER.map((feld) => werte[feld])]);
-    geschrieben.push([nummer, werte]);
-  }
-  return geschrieben;
+const parameter = (index: number): string => `$${String(index + ERSTER_WERT)}`;
+
+export interface NummernSchreiber {
+  alsGelesen: <T extends Nummer>(nummer: T) => T;
+  schreiben: (client: Client, nummern: readonly Nummer[], tenantId: string) => Promise<Geschrieben[]>;
+  bestaetigen: (geschrieben: readonly Geschrieben[]) => void;
 }
 
-export function nummernBestaetigen(geschrieben: readonly Geschrieben[]): void {
-  for (const [nummer, werte] of geschrieben) bekannt.set(nummer, werte);
+export function macheNummernSchreiber(spalten: Spalten): NummernSchreiber {
+  const paare = Object.entries(spalten);
+  const felder = Object.keys(spalten);
+  const bekannt = new WeakMap<object, Werte>();
+  const anlegenSql = `INSERT INTO number (id, tenant_id, ${paare.map(([, spalte]) => spalte).join(", ")})
+  VALUES ($1, $2, ${felder.map((feld, index) => parameter(index)).join(", ")})
+  ON CONFLICT (id) DO UPDATE SET ${paare.map(([, spalte]) => `${spalte} = EXCLUDED.${spalte}`).join(", ")}
+  WHERE number.tenant_id = EXCLUDED.tenant_id`;
+
+  function werteVon(nummer: Nummer): Werte {
+    const werte: Werte = {};
+    for (const feld of felder) werte[feld] = nummer[feld] ?? null;
+    werte[PROVIDER] = nummer[PROVIDER] ?? DEFAULT_PROVIDER;
+    return werte;
+  }
+
+  function aendern(client: Client, { nummer, geaendert, werte }: { nummer: Nummer; geaendert: string[]; werte: Werte }) {
+    const setzen = geaendert.map((feld, index) => `${spalten[feld] ?? ""} = ${parameter(index)}`).join(", ");
+    return client.query(`UPDATE number SET ${setzen} WHERE tenant_id = $1 AND id = $2`, [
+      nummer.tenantId,
+      nummer.id,
+      ...geaendert.map((feld) => werte[feld]),
+    ]);
+  }
+
+  return {
+    alsGelesen<T extends Nummer>(nummer: T): T {
+      bekannt.set(nummer, werteVon(nummer));
+      return nummer;
+    },
+    async schreiben(client: Client, nummern: readonly Nummer[], tenantId: string): Promise<Geschrieben[]> {
+      const geschrieben: Geschrieben[] = [];
+      for (const nummer of nummern.filter((zeile) => zeile.tenantId === tenantId)) {
+        const werte = werteVon(nummer);
+        const vorher = bekannt.get(nummer);
+        const geaendert = vorher ? felder.filter((feld) => vorher[feld] !== werte[feld]) : felder;
+        if (geaendert.length === 0) continue;
+        if (vorher) await aendern(client, { nummer, geaendert, werte });
+        else await client.query(anlegenSql, [nummer.id, nummer.tenantId, ...felder.map((feld) => werte[feld])]);
+        geschrieben.push([nummer, werte]);
+      }
+      return geschrieben;
+    },
+    bestaetigen(geschrieben: readonly Geschrieben[]): void {
+      for (const [nummer, werte] of geschrieben) bekannt.set(nummer, werte);
+    },
+  };
 }
