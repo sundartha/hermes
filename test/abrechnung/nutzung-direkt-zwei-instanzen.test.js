@@ -115,14 +115,15 @@ test("Nutzung direkt: die Kostendecke sperrt nach der Buchung einer anderen Inst
   assert.equal(b.budgetExceeded(BOOTSTRAP_TENANT_ID, PRICES), true);
 });
 
-function mitFehlerBei(runner, muster, zaehler) {
+function mitFehlerBei(runner, muster, anzahl) {
+  let verbleibend = anzahl;
   return {
     withClient: (fn) =>
       runner.withClient((echt) =>
         fn({
           query: (text, params) => {
-            if (muster.test(text) && zaehler.verbleibend > 0) {
-              zaehler.verbleibend -= 1;
+            if (muster.test(text) && verbleibend > 0) {
+              verbleibend -= 1;
               throw new Error("Nutzung abgelehnt");
             }
             return echt.query(text, params);
@@ -163,7 +164,7 @@ test("Nutzung direkt: scheitert das Schreiben, wird der Grund gemeldet und das n
   const meldungen = [];
   t.mock.method(console, "error", (...teile) => meldungen.push(teile.join(" ")));
   const { db, runner } = await makePgTestStore();
-  const a = await zweiteInstanz(mitFehlerBei(runner, /^\s*UPDATE usage\b/, { verbleibend: 2 }));
+  const a = await zweiteInstanz(mitFehlerBei(runner, /^\s*UPDATE usage\b/, 2));
 
   a.trackUsage(BOOTSTRAP_TENANT_ID, TOKENS, PRICES);
   await a.save();
@@ -178,11 +179,11 @@ test("Nutzung direkt: ist die Datenbank fuer das Schreiben nicht erreichbar, wir
   const meldungen = [];
   t.mock.method(console, "error", (...teile) => meldungen.push(teile.join(" ")));
   const { db, runner } = await makePgTestStore();
-  const zaehler = { verbleibend: 0 };
+  let verbleibend = 0;
   const a = await zweiteInstanz({
     withClient: (fn) => {
-      if (zaehler.verbleibend > 0) {
-        zaehler.verbleibend -= 1;
+      if (verbleibend > 0) {
+        verbleibend -= 1;
         return Promise.reject(new Error("Leitung weg"));
       }
       return runner.withClient(fn);
@@ -190,7 +191,7 @@ test("Nutzung direkt: ist die Datenbank fuer das Schreiben nicht erreichbar, wir
   });
 
   a.trackUsage(BOOTSTRAP_TENANT_ID, TOKENS, PRICES);
-  zaehler.verbleibend = 2;
+  verbleibend = 2;
   await a.save();
 
   assert.ok(meldungen.includes("[pg] Nutzung speichern fehlgeschlagen: Leitung weg"));
