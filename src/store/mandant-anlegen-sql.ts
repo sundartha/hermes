@@ -38,6 +38,7 @@ export function macheMandantAnleger(spalteJeFeld: Record<string, string>): Manda
     },
     async anlegen(client, mandanten) {
       const neu = mandanten.filter(({ id }) => !bekannt.has(id));
+      if (neu.length === 0) return [];
       await client.query(`SELECT set_config('app.current_tenant', $1, true)`, [BOOTSTRAP_TENANT_ID]);
       const { rows } = await client.query(`SELECT id FROM tenant`, []);
       const vorhanden = new Set(rows.map((zeile) => zeile.id));
