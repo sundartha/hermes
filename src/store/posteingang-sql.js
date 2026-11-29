@@ -35,7 +35,7 @@ export function inDatenbankMerken(eintraege) {
   for (const eintrag of eintraege) inDatenbank.add(eintrag);
 }
 
-async function nurGeschriebene(client, eintraege, sql, tenantId) {
+async function nurGeschriebene(client, eintraege, { sql, tenantId }) {
   const da = [];
   for (const eintrag of eintraege) {
     if ((await client.query(sql, [eintrag.id, tenantId])).rows.length) da.push(eintrag);
@@ -53,8 +53,8 @@ async function ausstehendeSchreiben(client, tenantId, { punkte, meldungen }) {
   }
   await client.query(MELDUNG_KUERZEN_SQL, [tenantId, MAX_NOTIFICATIONS]);
   return [
-    ...(await nurGeschriebene(client, punkte, PUNKT_DA_SQL, tenantId)),
-    ...(await nurGeschriebene(client, meldungen, MELDUNG_DA_SQL, tenantId)),
+    ...(await nurGeschriebene(client, punkte, { sql: PUNKT_DA_SQL, tenantId })),
+    ...(await nurGeschriebene(client, meldungen, { sql: MELDUNG_DA_SQL, tenantId })),
   ];
 }
 
