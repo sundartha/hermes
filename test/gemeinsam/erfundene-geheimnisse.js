@@ -129,3 +129,6 @@ export const PROBE_WERKZEUGFEHLER_EMAIL = "max.mustermann@firma.de";
 
 export const SCHLUESSELBUND_ELEVENLABS_SCHLUESSEL = "sk_schluesselbund_erfunden_0001";
 export const KEINE_SPRACHE_SITZUNGS_GEHEIMNIS = "keine-sprache-sitzung-erfunden-01";
+
+export const VERGLEICH_LINKS_STATUS_TOKEN = "vergleich-links-status-".padEnd(40, "l");
+export const VERGLEICH_RECHTS_STATUS_TOKEN = "vergleich-rechts-status-".padEnd(40, "r");
