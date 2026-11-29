@@ -279,7 +279,7 @@ test("INBOX-P3 (i, E2E): erster Aufruf liefert den Eintrag, zweiter ist eindeuti
       await mcpPost(`${srv.localUrl}/mcp`, null, toolCall("check_inbox", {})),
     );
     assert.deepEqual(second.structuredContent, { entries: [], remaining: 0 });
-    assert.equal(toolText(second), MCP_TEXTS.en.emptyInbox);
+    assert.equal(toolText(second), MCP_TEXTS.de.emptyInbox);
 
     const third = await readToolResult(
       await mcpPost(`${srv.localUrl}/mcp`, null, toolCall("check_inbox", { include_seen: true })),
