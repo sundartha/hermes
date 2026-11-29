@@ -19,7 +19,7 @@ export function createToolContext(
   const uiRenderer = uiRendererFor(uiHost);
 
   const enableWidgetUi = (widgetId) => {
-    if (!uiRenderer || !uiRenderer.hasWidget(widgetId)) return {};
+    if (!uiRenderer?.hasWidget(widgetId)) return {};
     uiRenderer.registerResource(server, widgetId, widgetResourceOptions(uiHost));
     return { _meta: uiRenderer.toolMeta(widgetId) };
   };
