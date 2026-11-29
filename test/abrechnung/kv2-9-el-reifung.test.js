@@ -1,4 +1,4 @@
-import { mock, test } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import {
@@ -541,7 +541,7 @@ test("h5a Schreibfehler mit geworfenem Text: das Log nennt diesen Text", async (
   assert.deepEqual(fehlerZeilen, [`[el-reifung] Belegschreibung fehlgeschlagen (call=${call.id}): platte voll als text`]);
 });
 
-test("Faellt die Datenbank aus, prueft reifeElBelege nach einem der Instanz unbekannten Anruf den naechsten Kandidaten weiter", async () => {
+test("Faellt die Datenbank aus, prueft reifeElBelege nach einem der Instanz unbekannten Anruf den naechsten Kandidaten weiter", async (t) => {
   const mandant = "tenant_beleg_a";
   const { store: a, runner } = await makePgTestStore();
   await legeMandantAn(a, mandant);
@@ -561,17 +561,12 @@ test("Faellt die Datenbank aus, prueft reifeElBelege nach einem der Instanz unbe
     id, endedAt, costProfile: KOSTENPROFIL.EL_CONVAI_SIP, elevenlabsConversationId: `conv_${id}`, tenantId: mandant,
   });
   const port = makePortStub(() => antwortMit(ALT_COST_FIAT));
-  const meldungen = mock.method(console, "error", () => {});
-  const datenbank = mock.method(runner, "withClient", () => Promise.reject(new Error("db weg")));
-  try {
-    const bericht = await reifeElBelege({
-      candidates: [kandidat(unbekannt), kandidat(bekannt)], store: b, elKostenRead: port, billing: BILLING, nowMs: jetztMs,
-    });
-    assert.equal(bericht.geprueft, 1);
-    assert.equal(bericht.ergebnisse.length, 1);
-  } finally {
-    datenbank.mock.restore();
-    meldungen.mock.restore();
-  }
+  t.mock.method(console, "error", () => {});
+  t.mock.method(runner, "withClient", () => Promise.reject(new Error("db weg")));
+  const bericht = await reifeElBelege({
+    candidates: [kandidat(unbekannt), kandidat(bekannt)], store: b, elKostenRead: port, billing: BILLING, nowMs: jetztMs,
+  });
+  assert.equal(bericht.geprueft, 1);
+  assert.equal(bericht.ergebnisse.length, 1);
   assert.deepEqual(port.aufrufe, [`conv_${bekannt}`]);
 });
