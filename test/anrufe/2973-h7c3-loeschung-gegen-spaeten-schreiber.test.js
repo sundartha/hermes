@@ -2,9 +2,11 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import pg from "pg";
 
-import { BOOTSTRAP_TENANT_ID, makePgStore } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, makePgStore, makePgTestStore } from "../pg-helpers.js";
 import { POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
+import { waitForLog } from "../helpers.js";
+import { starteAttrappe } from "./attrappen-server.js";
 import {
   anrufAnBis,
   mandantenAbruf,
@@ -17,6 +19,9 @@ import {
 
 const ZEITGRENZE_MS = 180_000;
 const HTTP_OK = 200;
+const HTTP_ABGEWIESEN = 401;
+const NACHLAUF_FRIST_MS = 30_000;
+const BEIDE_ZUSAMMENFASSUNGEN_GESCHEITERT = /\[summary\][\s\S]*\[summary\]/;
 const ZIEL = "+4915112340941";
 const ZIEL_B = "+4915112340942";
 const MANDANT_A = Object.freeze({ id: "tenant_h7c3_sa", sub: "sub-h7c3-sa", e164: "+4930555000341", privateNumber: ZIEL });
@@ -46,6 +51,31 @@ function adminAdresse(rollenAdresse) {
   const url = new URL(process.env[POSTGRES_VARIABLE]);
   url.pathname = new URL(rollenAdresse).pathname;
   return url.href;
+}
+
+async function starteSprachmodellMitSperre() {
+  let durchlass = Promise.resolve();
+  let meldeAnfrage = () => {};
+  const attrappe = await starteAttrappe(async (anfrage, antwort) => {
+    anfrage.resume();
+    meldeAnfrage();
+    await durchlass;
+    antwort.writeHead(HTTP_ABGEWIESEN, { "content-type": "application/json" });
+    antwort.end(JSON.stringify({ type: "error", error: { type: "authentication_error", message: "abgewiesen" } }));
+  });
+  return {
+    ...attrappe,
+    halte() {
+      const sperre = {};
+      durchlass = new Promise((loese) => {
+        sperre.loese = loese;
+      });
+      sperre.angefragt = new Promise((angekommen) => {
+        meldeAnfrage = angekommen;
+      });
+      return sperre;
+    },
+  };
 }
 
 async function loescheUeberDrittenSpeicher(db, mandantId) {
@@ -81,9 +111,11 @@ test(
     const verwaltung = new pg.Client({ connectionString: adminAdresse(db.adresse) });
     await verwaltung.connect();
     const anbieter = await starteAttrappeMitGespraechsende();
+    const sprachmodell = await starteSprachmodellMitSperre();
     const env = {
       ELEVENLABS_INBOUND_TENANT_IDS: [BOOTSTRAP_TENANT_ID, MANDANT_A.id, MANDANT_B.id].join(","),
       ELEVENLABS_RESULT_POLL_MS: "200",
+      ANTHROPIC_BASE_URL: sprachmodell.url,
     };
     const prozesse = [];
     const starte = async () => {
@@ -100,12 +132,16 @@ test(
       assert.equal((await mandantenAbruf(a, MANDANT_A.sub).rufeAn(ZIEL)).status, HTTP_OK);
       const angelegt = await anrufAnBis(sql, { ziel: ZIEL, genug: gestartet });
       await transkriptSql(sql, angelegt, VORSPANN_ZEILEN);
+      const sperre = sprachmodell.halte();
       anbieter.beendeGespraech(angelegt.konversation, GESPRAECH);
+      await sperre.angefragt;
       const fertig = await anrufAnBis(sql, { ziel: ZIEL, genug: beendet });
       await transkriptSql(sql, fertig, GESPRAECH.length + VORSPANN_ZEILEN);
 
       const entfernt = await loescheUeberDrittenSpeicher(db, MANDANT_A.id);
       assert.equal(entfernt.calls, 1);
+      sperre.loese();
+      await waitForLog(a, BEIDE_ZUSAMMENFASSUNGEN_GESCHEITERT, NACHLAUF_FRIST_MS);
 
       assert.equal((await mandantenAbruf(a, MANDANT_B.sub).rufeAn(ZIEL_B)).status, HTTP_OK);
       await anrufAnBis(sql, { ziel: ZIEL_B, genug: gestartet });
@@ -118,7 +154,44 @@ test(
     } finally {
       await Promise.all(prozesse.map((prozess) => prozess.stop()));
       await anbieter.schliessen();
+      await sprachmodell.close();
       await verwaltung.end();
     }
   },
 );
+
+async function neuerAnruf() {
+  const { store, db } = await makePgTestStore();
+  const anruf = store.createCall({ direction: "outbound", from: MANDANT_A.e164, to: ZIEL, tenantId: BOOTSTRAP_TENANT_ID });
+  const zeilen = async () => (await db.query(`SELECT status, summary FROM call WHERE id = $1`, [anruf.id])).rows;
+  return { store, db, anruf, id: anruf.id, zeilen };
+}
+
+async function gespeicherterAnruf() {
+  const neu = await neuerAnruf();
+  await neu.store.save();
+  return neu;
+}
+
+test("H7C3-BEENDET-NEU: ein Anruf, der schon vor seinem ersten Speichern beendet ist, wird in die Datenbank geschrieben", async () => {
+  const { store, anruf, zeilen } = await neuerAnruf();
+  anruf.status = "completed";
+  await store.save();
+  assert.deepEqual(await zeilen(), [{ status: "completed", summary: null }]);
+});
+
+test("H7C3-BEENDET-VORHANDEN: eine Aenderung an einem beendeten Anruf, dessen Zeile noch in der Datenbank steht, wird gespeichert", async () => {
+  const { store, id, zeilen } = await gespeicherterAnruf();
+  await store.endCallRecord(id, "completed");
+  await store.save();
+  store.getCall(id).summary = "Nachgetragen";
+  await store.save();
+  assert.deepEqual(await zeilen(), [{ status: "completed", summary: "Nachgetragen" }]);
+});
+
+test("H7C3-LAUFEND: fehlt die Zeile eines laufenden Anrufs in der Datenbank, schreibt der naechste Speicherlauf sie wieder", async () => {
+  const { store, db, id, zeilen } = await gespeicherterAnruf();
+  await db.query(`DELETE FROM call WHERE id = $1`, [id]);
+  await store.save();
+  assert.deepEqual(await zeilen(), [{ status: "active", summary: null }]);
+});
