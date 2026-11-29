@@ -5,6 +5,7 @@ import pg from "pg";
 import { randomUUID } from "node:crypto";
 
 import { config as basisKonfiguration } from "../../src/config.ts";
+import { flushAnfang } from "../../src/utils/pg-pool.ts";
 import { createQueue } from "../../src/queue/registry.ts";
 import { makeProvisioningOrchestrator } from "../../src/worker/provisioning-orchestrator.ts";
 import { handleProvisionJob } from "../../src/worker/provisioning.ts";
@@ -21,7 +22,7 @@ const E164 = "+12025550178";
 const POOL_GROESSE = 4;
 const KONTEXT = "SELECT set_config('app.current_tenant', $1, false)";
 const ZAEHLEN = `SELECT (SELECT count(*)::int FROM number) AS nummern, (SELECT count(*)::int FROM provisioning_job) AS auftraege`;
-const FLUSH_ANFANG = "INSERT INTO tenant (id, status";
+const FLUSH_ANFANG = flushAnfang()[1].text;
 const TOR_SPERRE = "SELECT id FROM tenant WHERE id = $1 FOR UPDATE";
 const ABSCHLUSS = "COMMIT";
 

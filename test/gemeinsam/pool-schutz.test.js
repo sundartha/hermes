@@ -75,6 +75,8 @@ await probe.connect();
 await probe.query("CREATE TABLE frist_protokoll (frist text)");
 await probe.query("CREATE FUNCTION frist_merken() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN INSERT INTO frist_protokoll VALUES (current_setting('statement_timeout')); RETURN NEW; END $$");
 await probe.query("CREATE TRIGGER frist_merken AFTER INSERT OR UPDATE ON tenant FOR EACH ROW EXECUTE FUNCTION frist_merken()");
+const { registerTenant } = await import("./src/store/state-ops.js");
+registerTenant(speicher.load(), "frist-protokoll-mandant", {});
 await speicher.save();
 await speicher.drainFlushes();
 const { rows } = await probe.query("SELECT frist FROM frist_protokoll");
