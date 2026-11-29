@@ -298,5 +298,11 @@ pruefe "phase haengt jeden Wechsel mit Zeit und Grund an verlauf.txt" "$(cut -d'
 pruefe "Zeit in verlauf.txt ist eine Epoche" "$(cut -d' ' -f1 $LOG/verlauf.txt | grep -cE '^[0-9]{10}$')" "2"
 LOG=$T/verl-weg; phase ci "PR 6" 0
 pruefe "Schreibfehler im Verlauf bricht phase nie ab" "$?" "0"
+HBF=$(grep -E '^halt_behandeln\(\) \{' $S)
+[ -n "$HBF" ] || { echo "ROT  halt_behandeln nicht in paket.sh gefunden"; exit 1; }
+eval "$HBF"; LOG=$T/hb; mkdir -p $LOG; echo "PR 7: nicht gemergt nach 30 Min." > $LOG/halt.txt
+entscheiden() { return 1; }; selbstneustart() { return 1; }; naechster() { echo weiter; }; melden() { :; }
+halt_behandeln
+pruefe "halt_behandeln schreibt das Kennwort in die Phase" "$(tail -1 $LOG/verlauf.txt | cut -d' ' -f2-)" "halt nicht-gemergt: PR 7: nicht gemergt nach 30 Min."
 unset -f gh gitr kopf sleep
 exit $fehler
