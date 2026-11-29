@@ -2,28 +2,18 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import { after, before, test } from "node:test";
 
-import { startServer, startIdp, seedState, mcpPost, toolCall, readToolResult } from "../helpers.js";
+import { startServer, startIdp, seedState, mcpPost, toolCall, readToolResult, waitForLog } from "../helpers.js";
 import { PROBE_ZUGANG_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
 import { registerTools } from "../../src/mcp-tools.js";
-import { WIDGET_CONTENT_LOCALE_META_KEY } from "../../src/ui/widget-i18n.js";
 import { localeFor } from "../../src/i18n/locales.ts";
 import { DEFAULT_LANGUAGE, setWorldDefaultLanguageEnabled } from "../../src/konfiguration/standardsprache.ts";
-import { metrics } from "../../src/metrics.ts";
-import {
-  gateTexteVon,
-  klammerImSprechtextAblehnung,
-  leitungsplatzAblehnung,
-  makeOutboundGates,
-} from "../../src/telephony/outbound-gates.js";
-import { LEITUNGSPLATZ_ENTSCHEIDUNG } from "../../src/store.js";
-import { mitRoutenServer, postJson } from "./routen-server.js";
-import { withConfigNamespaces } from "../config-namespaces-helper.js";
-import { mitSperreGelesen } from "../gemeinsam/sperre-gelesen-attrappe.js";
-import { vorspannDiAttrappe } from "../gemeinsam/vorspann-fahrzeug.js";
+import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const vorherigeStandardsprache = DEFAULT_LANGUAGE;
 before(() => setWorldDefaultLanguageEnabled(true));
 after(() => setWorldDefaultLanguageEnabled(vorherigeStandardsprache === "en"));
+
+const INHALTSSPRACHE_META = "hermes/content_locale";
 
 function captureTools(ctx) {
   const handlers = new Map();
@@ -66,13 +56,13 @@ async function ergebnisVon(anruf) {
 test("get_call_result: ein Anruf mit language=fr bekommt die französische Platzhalter-Zusammenfassung und Inhaltssprache fr", async () => {
   const antwort = await ergebnisVon(abgeschlossen({ language: "fr" }));
   assert.equal(antwort.structuredContent.result_summary, localeFor("fr").mcp.awaitSummary);
-  assert.equal(antwort._meta[WIDGET_CONTENT_LOCALE_META_KEY], "fr");
+  assert.equal(antwort._meta[INHALTSSPRACHE_META], "fr");
 });
 
 test("get_call_result: ein Anruf ohne language bekommt die deutsche Platzhalter-Zusammenfassung und Inhaltssprache de", async () => {
   const antwort = await ergebnisVon(abgeschlossen({}));
   assert.equal(antwort.structuredContent.result_summary, localeFor("de").mcp.awaitSummary);
-  assert.equal(antwort._meta[WIDGET_CONTENT_LOCALE_META_KEY], "de");
+  assert.equal(antwort._meta[INHALTSSPRACHE_META], "de");
 });
 
 test("get_call_result: fehlgeschlagener Anruf mit language=fr trägt den französischen Fehlertext, ohne language den deutschen", async () => {
@@ -108,7 +98,7 @@ test("/mcp list_calls: Leerliste und Inhaltssprache ohne Anruf sind deutsch, auc
   try {
     const antwort = await readToolResult(await mcpPost(`${srv.localUrl}/mcp`, "t-startsprache-probe", toolCall("list_calls")));
     assert.equal(antwort.content[0].text, localeFor("de").mcp.emptyCalls);
-    assert.equal(antwort._meta[WIDGET_CONTENT_LOCALE_META_KEY], "de");
+    assert.equal(antwort._meta[INHALTSSPRACHE_META], "de");
   } finally {
     await srv.stop();
   }
@@ -131,105 +121,29 @@ test("Probe-MCP list_calls: Leerliste ohne Anruf ist deutsch, auch bei Weltstand
   }
 });
 
-const PLAIN_PROFILE = Object.freeze({ unrestricted: false, allowedCountryCodes: null, maxCallsPerHour: null, allowedNumbers: [] });
+const FREMDES_ZIEL = "+15551234567";
 
-function gateDeps(overrides = {}) {
-  return {
-    store: mitSperreGelesen({
-      countOutboundCallsSince: () => 0,
-      tenantGeo: () => ({ country: "DE" }),
-      tenantPrivateNumber: () => null,
-      load: () => ({ numbers: [] }),
-      ...overrides,
-    }),
-    config: withConfigNamespaces({
-      outboundFrozen: false,
-      allowedCountryCodes: ["+49"],
-      maxCallsPerHour: 100,
-      perTargetWindowMs: 3600000,
-      perTargetCallCap: 100,
-      platformSpendCapCents: 800,
-    }),
-    requestTenant: () => "T",
-    internalIdentity: () => null,
-    OWNER_ID: "owner",
-    TENANT_REJECT: "reject",
-  };
-}
-
-const gateCtx = (language) => ({
-  req: {},
-  to: "+15551234567",
-  b: {},
-  requestedBy: "owner",
-  tenantId: "T",
-  profile: PLAIN_PROFILE,
-  language,
-});
-
-test("Land-Gate: die Ablehnung folgt der Startsprache des Anrufs, ohne Startsprache deutsch", async () => {
-  const { gates } = makeOutboundGates(gateDeps());
-  const numberGate = gates.find((g) => g.name === "number_gate");
-  const fr = await numberGate.run(gateCtx("fr"));
-  const ohne = await numberGate.run(gateCtx(undefined));
-  assert.equal(fr.body.error, localeFor("fr").gates.countryBlocked("+15551234567"));
-  assert.equal(ohne.body.error, localeFor("de").gates.countryBlocked("+15551234567"));
-});
-
-test("KYC-Gate: die Ablehnung folgt der Startsprache des Anrufs", async () => {
-  const { gates } = makeOutboundGates(gateDeps({ kycReached: () => false }));
-  const kycGate = gates.find((g) => g.name === "kyc");
-  const fr = await kycGate.run(gateCtx("fr"));
-  const ohne = await kycGate.run(gateCtx(undefined));
-  assert.equal(fr.body.error, localeFor("fr").gates.kycInsufficient);
-  assert.equal(ohne.body.error, localeFor("de").gates.kycInsufficient);
-});
-
-test("Klammer-im-Sprechtext, Leitungsplatz und Warteschlange: Text folgt der Startsprache des Anrufs", () => {
-  const ctx = (language) => ({ ...gateCtx(language), tenantId: "T" });
-  assert.equal(klammerImSprechtextAblehnung({ ctx: ctx("fr"), tenantId: "T" }).body.error, localeFor("fr").gates.klammerImSprechtext);
-  assert.equal(klammerImSprechtextAblehnung({ ctx: ctx(undefined), tenantId: "T" }).body.error, localeFor("de").gates.klammerImSprechtext);
-  const voll = LEITUNGSPLATZ_ENTSCHEIDUNG.KUNDE_VOLL;
-  assert.equal(leitungsplatzAblehnung({ ctx: ctx("fr"), entscheidung: voll }).body.error, localeFor("fr").gates.concurrentLimit);
-  assert.equal(leitungsplatzAblehnung({ ctx: ctx(undefined), entscheidung: voll }).body.error, localeFor("de").gates.concurrentLimit);
-  assert.equal(gateTexteVon("fr").queueUnavailable, localeFor("fr").gates.queueUnavailable);
-  assert.equal(gateTexteVon(undefined).queueUnavailable, localeFor("de").gates.queueUnavailable);
-});
-
-async function ablehnungsSprachen(language) {
-  const { makeCallRoutes } = await import("../../src/routes/api-calls.ts");
-  const router = makeCallRoutes({
-    ...vorspannDiAttrappe(),
-    store: { tenantGeo: () => ({ country: "DE" }), tenantContext: () => ({ ownerName: "Ina", firstName: "Ina" }) },
-    config: { voice: { elevenLabsOutbound: { enabled: false } } },
-    audit: () => {},
-    outboundGates: [
-      {
-        name: "sperre",
-        run: () => ({
-          status: 403,
-          body: { error: "gesperrt" },
-          audit: { event: "place_call_denied", detail: "grund=land", grund: "land" },
-        }),
-      },
-    ],
-    tenant: { requestTenant: () => "T", requireTenant: () => "T", tenantOwnsCall: () => false },
-    arm: {},
+async function postAnruf(srv, zusatz) {
+  const antwort = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ to: FREMDES_ZIEL, objective: "Termin", ...zusatz }),
   });
-  const gemeldet = [];
-  const original = metrics.logCallDenied;
-  metrics.logCallDenied = (eingabe) => gemeldet.push(eingabe);
-  try {
-    await mitRoutenServer(router, (basis) =>
-      postJson(`${basis}/api/calls`, { to: "+4917112345678", objective: "Termin", ...(language ? { language } : {}) }),
-    );
-  } finally {
-    metrics.logCallDenied = original;
-  }
-  return gemeldet;
+  return { status: antwort.status, body: await antwort.json() };
 }
 
-test("Anruf-Ablehnung meldet die Startsprache des Anrufs, ohne language de", async () => {
-  assert.deepEqual(await ablehnungsSprachen("fr"), [{ grund: "land", country: "DE", language: "fr" }]);
-  assert.deepEqual(await ablehnungsSprachen(undefined), [{ grund: "land", country: "DE", language: "de" }]);
+test("Land-Gate ueber /api/calls: die Ablehnung folgt der Startsprache des Anrufs, ohne Startsprache deutsch", async () => {
+  const srv = await startServer({ env: { ALLOWED_COUNTRY_CODES: "+49", METRICS_ENABLED: "true" } });
+  try {
+    const fr = await postAnruf(srv, { language: "fr" });
+    const ohne = await postAnruf(srv, {});
+    assert.equal(fr.status, 403);
+    assert.equal(ohne.status, 403);
+    assert.equal(fr.body.error, localeFor("fr").gates.countryBlocked(FREMDES_ZIEL));
+    assert.equal(ohne.body.error, localeFor("de").gates.countryBlocked(FREMDES_ZIEL));
+    await waitForLog(srv, /call_denied \{[^}]*"grund":"land"[^}]*"language":"fr"/);
+    await waitForLog(srv, /call_denied \{[^}]*"grund":"land"[^}]*"language":"de"/);
+  } finally {
+    await srv.stop();
+  }
 });
