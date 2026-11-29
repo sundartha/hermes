@@ -136,7 +136,7 @@ function nutzungOffen(state) {
   const { geladen } = standVon(state);
   return state.tenants
     .map((tenant) => tenant.id)
-    .filter((tenantId) => !geladen.has(tenantId) || !unveraendert(bildOderLeer(state, tenantId), geladen.get(tenantId)));
+    .filter((tenantId) => !geladen.has(tenantId) || tenantId in state.usage || !unveraendert(bildOderLeer(state, tenantId), geladen.get(tenantId)));
 }
 
 async function nutzungSchreiben(client, state, tenantId) {
