@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { activateNumber, attachNumberPaymentIntent, attachNumberRegistration, beginProvisioning } from "../../src/store/zustand/nummern.ts";
+import { activateNumber, attachNumberPaymentIntent, attachNumberRegistration, beginProvisioning } from "../../src/store/state-ops.js";
 import { legeMandantAn, makePgStore, makePgTestStore } from "../pg-helpers.js";
 
 const MANDANT = "tenant_nr_a";
