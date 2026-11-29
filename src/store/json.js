@@ -43,6 +43,8 @@ export async function nummerNachladen() {
 
 export function nummerAlsGelesen() {}
 
+export function auftragAlsGelesen() {}
+
 export async function newsletterAbgleichen() {}
 export async function plattformBindungenNachladen() {}
 
