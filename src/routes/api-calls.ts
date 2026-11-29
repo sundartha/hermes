@@ -904,7 +904,7 @@ export function makeCallRoutes({
 
       const { ownerName } = await bereiche.mandant.tenantContext(ctx.tenantId);
       const callLocale = anrufSprache({
-        call: { to: ctx.to, language: requestedLanguage },
+        call: { language: requestedLanguage },
         ownerName,
       });
       const opening = await eroeffnungHolen({
