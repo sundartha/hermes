@@ -6,7 +6,7 @@ import { gesendeteAnfrage } from "../gemeinsam/gesendete-anfrage.mjs";
 process.env.TELNYX_API_BASE = "https://telnyx.test";
 process.env.TELNYX_API_KEY = "KEYtest-nummernsuche-anfrage";
 
-const { numberProvisioning } = await import("../../src/telephony/registry.js");
+const { numberProvisioning } = await import("../../src/telephony/registry.ts");
 
 async function sucheMit(suche) {
   const { urls } = await gesendeteAnfrage({ data: [] }, () =>

@@ -4,7 +4,7 @@ import { test } from "node:test";
 import express from "express";
 
 import { makeVoiceRoutes } from "../../src/routes/voice.ts";
-import { webhookEvents } from "../../src/telephony/registry.js";
+import { webhookEvents } from "../../src/telephony/registry.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { makePgStore, pgliteAlsRolleOhneSuperuser, schemaErneutAnwenden } from "../pg-helpers.js";

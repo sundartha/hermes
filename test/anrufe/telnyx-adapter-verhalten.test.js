@@ -14,7 +14,7 @@ process.env.TELNYX_CONNECTION_ID = CONNECTION_ID;
 process.env.TELNYX_ACCOUNT_SID = ACCOUNT_SID;
 
 const { config } = await import("../../src/config.ts");
-const registry = await import("../../src/telephony/registry.js");
+const registry = await import("../../src/telephony/registry.ts");
 
 const { withConfig } = makeConfigOverrides(config);
 const voice = registry.voiceControl("telnyx");

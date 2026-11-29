@@ -62,7 +62,7 @@ export function makeInternStatusRoutes({ config, store, datenbankFristMs = DATEN
       if ((await store.letzterFlushGelungen()) !== true) throw new Error("flush");
     })();
     const [datenbank, flush] = await innerhalbDerFrist([probeDerDatenbank(), flushAbfrage], datenbankFristMs);
-    const { inboundSignatureVerifier } = await import("../telephony/registry.js");
+    const { inboundSignatureVerifier } = await import("../telephony/registry.ts");
     const telnyxSignaturSchluessel = inboundSignatureVerifier().schluesselGueltig(config.telephony?.telnyxPublicKey) ? "ok" : "fehlt";
     return { datenbank, flush, commit: config.server.deployedCommit, telnyxSignaturSchluessel, ...fruehwarnung(store, Date.now()) };
   }

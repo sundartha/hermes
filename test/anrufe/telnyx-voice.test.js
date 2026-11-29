@@ -14,7 +14,7 @@ process.env.TELNYX_CONNECTION_ID = CONNECTION_ID;
 process.env.TELNYX_ACCOUNT_SID = ACCOUNT_SID;
 
 const { telnyxVoice } = await import("../../src/telephony/adapters/telnyx/voice.js");
-const { voiceControl } = await import("../../src/telephony/registry.js");
+const { voiceControl } = await import("../../src/telephony/registry.ts");
 const { DEFAULT_PROVIDER, PROVIDER } = await import("../../src/begriffe/nummern-vergabe.ts");
 const { config } = await import("../../src/config.ts");
 

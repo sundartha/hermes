@@ -38,7 +38,7 @@ const { starteTelemetrie } = await import("../../src/utils/telemetrie.ts");
 const { makeOnboardRoutes } = await import("../../src/routes/api-onboard.js");
 const { handleProvisionJob } = await import("../../src/worker/provisioning.ts");
 const { voiceControl, messaging, numberProvisioning, providerConfigRead } = await import(
-  "../../src/telephony/registry.js"
+  "../../src/telephony/registry.ts"
 );
 
 after(() => new Promise((fertig) => telnyxStub.close(fertig)));

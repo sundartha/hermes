@@ -7,7 +7,7 @@ import { withFetch } from "../helpers.js";
 process.env.TELNYX_API_BASE = "https://telnyx.test";
 process.env.TELNYX_API_KEY = "KEYtest-lesefrist";
 
-const { providerConfigRead } = await import("../../src/telephony/registry.js");
+const { providerConfigRead } = await import("../../src/telephony/registry.ts");
 
 const ANI = "+15739090177";
 const TELNYX_LESEFRIST_MS = 4000;
