@@ -114,3 +114,86 @@ test("Nutzung direkt: die Kostendecke sperrt nach der Buchung einer anderen Inst
 
   assert.equal(b.budgetExceeded(BOOTSTRAP_TENANT_ID, PRICES), true);
 });
+
+function mitFehlerBei(runner, muster, zaehler) {
+  return {
+    withClient: (fn) =>
+      runner.withClient((echt) =>
+        fn({
+          query: (text, params) => {
+            if (muster.test(text) && zaehler.verbleibend > 0) {
+              zaehler.verbleibend -= 1;
+              throw new Error("Nutzung abgelehnt");
+            }
+            return echt.query(text, params);
+          },
+          exec: echt.exec,
+        }),
+      ),
+  };
+}
+
+test("Nutzung direkt: ein neuer Mandant bekommt seine Nutzungszeile genau einmal angelegt", async () => {
+  const { db, runner } = await makePgTestStore();
+  const anlegen = [];
+  const mitschnitt = {
+    withClient: (fn) =>
+      runner.withClient((echt) =>
+        fn({
+          query: (text, params) => {
+            if (/^\s*INSERT INTO usage\b/.test(text)) anlegen.push(params[0]);
+            return echt.query(text, params);
+          },
+          exec: echt.exec,
+        }),
+      ),
+  };
+  const a = await zweiteInstanz(mitschnitt);
+  a.load().tenants.push({ id: "t_nutzung_neu", status: "active" });
+
+  await a.save();
+  await a.save();
+
+  assert.deepEqual(anlegen.filter((kennung) => kennung === "t_nutzung_neu"), ["t_nutzung_neu"]);
+  const gespeichert = await db.query("SELECT calls FROM usage WHERE tenant_id = $1", ["t_nutzung_neu"]);
+  assert.equal(gespeichert.rows.length, 1);
+});
+
+test("Nutzung direkt: scheitert das Schreiben, wird der Grund gemeldet und das naechste Speichern holt die Buchung nach", async (t) => {
+  const meldungen = [];
+  t.mock.method(console, "error", (...teile) => meldungen.push(teile.join(" ")));
+  const { db, runner } = await makePgTestStore();
+  const a = await zweiteInstanz(mitFehlerBei(runner, /^\s*UPDATE usage\b/, { verbleibend: 2 }));
+
+  a.trackUsage(BOOTSTRAP_TENANT_ID, TOKENS, PRICES);
+  await a.save();
+  assert.equal(Number((await zeile(db)).input_tokens), 0);
+  assert.deepEqual(meldungen, Array(2).fill("[pg] Nutzung speichern fehlgeschlagen: Nutzung abgelehnt"));
+
+  await a.save();
+  assert.equal(Number((await zeile(db)).input_tokens), EINGABE_GROSS);
+});
+
+test("Nutzung direkt: ist die Datenbank fuer das Schreiben nicht erreichbar, wird der Grund gemeldet", async (t) => {
+  const meldungen = [];
+  t.mock.method(console, "error", (...teile) => meldungen.push(teile.join(" ")));
+  const { db, runner } = await makePgTestStore();
+  const zaehler = { verbleibend: 0 };
+  const a = await zweiteInstanz({
+    withClient: (fn) => {
+      if (zaehler.verbleibend > 0) {
+        zaehler.verbleibend -= 1;
+        return Promise.reject(new Error("Leitung weg"));
+      }
+      return runner.withClient(fn);
+    },
+  });
+
+  a.trackUsage(BOOTSTRAP_TENANT_ID, TOKENS, PRICES);
+  zaehler.verbleibend = 2;
+  await a.save();
+
+  assert.ok(meldungen.includes("[pg] Nutzung speichern fehlgeschlagen: Leitung weg"));
+  await a.save();
+  assert.equal(Number((await zeile(db)).input_tokens), EINGABE_GROSS);
+});
