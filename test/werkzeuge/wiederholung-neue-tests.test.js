@@ -70,8 +70,9 @@ const zehnmal = (aufruf) => Array.from({ length: LAEUFE }, () => aufruf);
 test("Neue und geänderte Web-Tests laufen 10 mal mit eigener Gateway-Adresse, zusätzlich zu den Tests unter test/ ohne sie", () => {
   const { status, stdout, aufrufe } = wiederholungMit(["apps/web/test/neu.test.js", "apps/web/test/alt.test.js", "apps/web/test/lang-helper.js", "test/b/a.test.js"]);
   assert.equal(status, 0, stdout);
-  assert.deepEqual(aufrufe.filter((zeile) => zeile.startsWith(WEB_ADRESSE)), zehnmal(`${WEB_ADRESSE}|test -- apps/web/test/alt.test.js apps/web/test/neu.test.js -- --test-concurrency=4`));
-  assert.deepEqual(aufrufe.filter((zeile) => !zeile.startsWith(WEB_ADRESSE)), zehnmal(`${OHNE_ADRESSE}|test -- test/b/a.test.js -- --test-concurrency=4`));
+  const web = `${WEB_ADRESSE}|test -- apps/web/test/alt.test.js apps/web/test/neu.test.js -- --test-concurrency=4`;
+  const ohne = `${OHNE_ADRESSE}|test -- test/b/a.test.js -- --test-concurrency=4`;
+  assert.deepEqual(aufrufe.toSorted(), [...zehnmal(web), ...zehnmal(ohne)].toSorted());
   assert.match(stdout, /Wiederholung: 3 Testdateien 10 mal hintereinander grün\./);
 });
 
@@ -92,7 +93,8 @@ test("Ein roter Web-Lauf beendet die Wiederholung rot und nennt die Nummer", () 
   assert.notEqual(status, 0, stdout);
   assert.match(stdout, /Wiederholung 3\/10 rot/);
   assert.doesNotMatch(stdout, /Wiederholung 4\/10/);
-  assert.equal(aufrufe.filter((zeile) => zeile.startsWith(WEB_ADRESSE)).length, ROTER_LAUF);
+  const web = `${WEB_ADRESSE}|test -- apps/web/test/neu.test.js -- --test-concurrency=4`;
+  assert.equal(aufrufe.filter((zeile) => zeile === web).length, ROTER_LAUF);
 });
 
 test("Der Job Rotprobe installiert die Pakete unter apps/web, bevor er die Tests wiederholt", () => {
