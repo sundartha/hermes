@@ -376,21 +376,17 @@ async function anzeigeAbgleich({ runner, eigene, lese, anrufLesen }, id) {
   }
 }
 
+function beendeteKopieStand(bekannt, gelesen) {
+  const stand = { ...bekannt, transcript: gelesen.transcript };
+  for (const feld of ["answeredAt", "endedAt", "summary", "failureReason"]) stand[feld] = bekannt[feld] || gelesen[feld];
+  return stand;
+}
+
 function anzeigeStand(bekannt, gelesen) {
   const mitNachlauf = gelesen?.elNachlaufStartedAt ? { ...bekannt, elNachlaufStartedAt: gelesen.elNachlaufStartedAt } : bekannt;
   if (!gelesen || gelesen.status === "active") return mitNachlauf;
   if (bekannt.status !== "active" && gelesen.transcript.length <= bekannt.transcript.length) return mitNachlauf;
-  if (bekannt.status !== "active") {
-    const { answeredAt, endedAt, summary, failureReason, transcript } = gelesen;
-    return {
-      ...mitNachlauf,
-      answeredAt: bekannt.answeredAt || answeredAt,
-      endedAt: bekannt.endedAt || endedAt,
-      summary: bekannt.summary || summary,
-      failureReason: bekannt.failureReason || failureReason,
-      transcript,
-    };
-  }
+  if (bekannt.status !== "active") return beendeteKopieStand(mitNachlauf, gelesen);
   const { status, answeredAt, endedAt, summary, failureReason, transcript } = gelesen;
   return { ...mitNachlauf, status, answeredAt, endedAt, summary, failureReason, transcript };
 }
