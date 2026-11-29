@@ -116,11 +116,11 @@ function gemessen<F extends (...argumente: unknown[]) => unknown>(
   };
 }
 
-export function umhuelleAnbieter<T extends object>(anbieter: Anbietername, objekt: T): T {
+export function umhuelleAnbieter<T extends object>(anbieter: Anbietername, objekt: T): T;
+export function umhuelleAnbieter(anbieter: Anbietername, objekt: object): object {
   const ersetzt: Record<string, unknown> = {};
-  const quelle: object = objekt;
   for (const [methode, vorgang] of Object.entries(beschreibungVon(anbieter).vorgaenge)) {
-    if (methode in quelle) ersetzt[methode] = gemessen({ anbieter, vorgang }, quelle, Reflect.get(quelle, methode));
+    if (methode in objekt) ersetzt[methode] = gemessen({ anbieter, vorgang }, objekt, Reflect.get(objekt, methode));
   }
   return Object.assign(objekt, ersetzt);
 }
