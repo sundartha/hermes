@@ -27,6 +27,8 @@ import { permanentErrorStreakExceeded } from "./fehlerserie.ts";
 import { anrufFuehrtTelnyxSip, recordElevenLabsKostenBelege } from "./kosten-beleg.ts";
 import { NICHT_ANGENOMMEN_GRUND, nichtErreichtNachFrist } from "./nicht-erreicht-frist.ts";
 import { meldeAgentErsteRede } from "./anrufstart-messung.ts";
+import { AGENT_STIMME } from "../conversation/elevenlabs-agent-config.ts";
+import { KlammerImSprechtext, sprechtext } from "./sprechtext.ts";
 import { meldeVorspannEroeffnung } from "./vorspann-erzeugen.js";
 import { ermittleStimmenAnzahl } from "./wirksame-stimme.ts";
 
@@ -473,6 +475,14 @@ export function eroeffnungFuerAnruf({ store, call }) {
   return { text, pflichtsatz, voiceId: locale.voiceId };
 }
 
+function nurSprechtext(inhalt) {
+  const { agent } = inhalt.conversation_config_override;
+  const variablen = inhalt.dynamic_variables;
+  const gesprochen = [agent.first_message, variablen.eroeffnung, variablen.opening_line, variablen.voicemail_line];
+  for (const text of gesprochen.filter(Boolean)) sprechtext(text, AGENT_STIMME.model);
+  return inhalt;
+}
+
 export function initiationContent({
   call,
   ownerName,
@@ -496,7 +506,7 @@ export function initiationContent({
     eroeffnungGesagt: Boolean(eroeffnungGesagt),
     folgesatz: eroeffnungGesagt ? anschlussSatz({ language: locale.language, anlass: openingLine }) : "",
   });
-  return {
+  return nurSprechtext({
     dynamic_variables: dynamicVariables({
       call,
       owner,
@@ -513,7 +523,18 @@ export function initiationContent({
     }),
     conversation_config_override: start.override,
     ...(environment === "production" ? {} : { environment }),
-  };
+  });
+}
+
+export function anrufSprechtextHatKlammer({ store, tenantId, language }) {
+  try {
+    const { ownerName, firstName } = store.tenantContext(tenantId);
+    const call = { language };
+    initiationContent({ call, ownerName, firstName, time: {}, locale: callLocaleOf({ call, ownerName }) });
+    return false;
+  } catch (fehler) {
+    return fehler instanceof KlammerImSprechtext;
+  }
 }
 
 function carrierEndeIso(call, nowMs) {
