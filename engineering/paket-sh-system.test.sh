@@ -226,6 +226,7 @@ kopf() { echo 256de60c953363f8ec35596801cdd4df874929b2; }
 gitr() { echo "gitr $*" >> $KULOG; }
 gh() { case "$*" in
   "pr view 6411 "*"headRefName"*) echo system/6183-6c ;;
+  "pr view 6411 "*"files"*) echo ${DATEIEN:-0} ;;
   "pr view 6411 "*"body"*) echo "Teil von #6183" ;;
   "pr view 6411 "*"title"*) echo "Paket 6183-6c" ;;
   "pr list "*"--head system/6183-6c-2 "*) ;;
@@ -242,6 +243,7 @@ pruefe "alter PR und paket/-Zwilling werden mit Verweis geschlossen" "$(grep 'pr
 pruefe "paket.sh ruft konto_umzug statt zu halten, wenn der PR Antonio20045 gehört" "$(grep -c '\[ "\$A" = Antonio20045 \] && konto_umzug \$PR && PR=\$NEU' $S)" "1"
 gh() { case "$*" in
   "pr view 6411 "*"headRefName"*) echo system/6183-6c ;;
+  "pr view 6411 "*"files"*) echo ${DATEIEN:-0} ;;
   "pr view 6411 "*"body"*) echo "Teil von #6183" ;;
   "pr view 6411 "*"title"*) echo "Paket 6183-6c" ;;
   "pr list "*"--head system/6183-6c-2 "*) echo 6500 ;;
@@ -254,5 +256,17 @@ esac; }
 pruefe "Ziel-PR liegt schon vor: er wird weiterverwendet" "$NEU" "6500"
 pruefe "Ziel-PR liegt schon vor: weder Push noch neuer PR" "$(grep -c 'push\|pr create' $KULOG)" "0"
 pruefe "Ziel-PR liegt schon vor: der Ziel-PR bleibt offen" "$(grep -c 'pr close 6500' $KULOG)" "0"
+DATEIEN=1; : > $KULOG; NEU=; konto_umzug 6411; RC=$?
+pruefe "PR mit Änderung unter src/ wird nicht auf die App übernommen" "$RC|$NEU|$(grep -c 'push\|pr create\|pr close' $KULOG)" "1||0"
+unset DATEIEN
+gitr() { git -C "$REPO" "$@"; }; LOG=$T/kv; mkdir -p $LOG; : > $LOG/nachgetragen.txt
+git -C $REPO worktree add -q $T/wt-b -b paket/6174-begriffe >/dev/null; git -C $REPO worktree add -q $T/wt-b2 -b paket/6174-begriffe-2 >/dev/null
+W1=$(cd $T/wt-b && pwd -P); W2=$(cd $T/wt-b2 && pwd -P)
+pruefe "paket/<name>-2 findet den eigenen Worktree, nicht den ohne -2" "$(kopie_von paket/6174-begriffe-2)" "$W2"
+pruefe "system/<name>-2 ohne Umzugs-Eintrag findet den eigenen Worktree" "$(kopie_von system/6174-begriffe-2)" "$W2"
+git -C $REPO worktree remove --force $T/wt-b2; git -C $REPO branch -q -D paket/6174-begriffe-2
+pruefe "ohne Umzugs-Eintrag fällt -2 nie auf den Worktree ohne -2 zurück" "$(kopie_von system/6174-begriffe-2)" ""
+echo "PR 9: unter Antonios Konto, übernommen auf system/6174-begriffe-2 als #9" >> $LOG/nachgetragen.txt
+pruefe "mit Umzugs-Eintrag findet system/<name>-2 den Worktree ohne -2" "$(kopie_von system/6174-begriffe-2)" "$W1"
 unset -f gh gitr kopf sleep
 exit $fehler
