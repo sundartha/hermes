@@ -15,7 +15,7 @@ permissions:
 run-name: ${{ github.event.action == 'edited' && 'CI-Text-Lauf' || github.event.pull_request.title || github.event.merge_group.head_commit.message || github.event.head_commit.message }}
 
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.sha }}
+  group: ci-${{ github.event.pull_request.number || github.sha }}${{ github.event.action == 'edited' && '-text' || '' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' && github.event.action != 'edited' }}
 
 env:
