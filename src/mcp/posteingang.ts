@@ -1,9 +1,9 @@
 import { maskRestrictedText } from "../restricted-data.ts";
 import { text } from "./ausgabe.ts";
-import { requireFields } from "./gateway.js";
+import { requireFields } from "./gateway.ts";
 import { INBOX_OUTPUT, INCLUDE_SEEN_FIELD } from "./schemata.js";
 import { CHECK_INBOX_DESCRIPTION, LIST_ACTION_ITEMS_DESCRIPTION } from "./beschreibungen.ts";
-import { TOOL_ANNOTATIONS } from "./metadaten.js";
+import { TOOL_ANNOTATIONS } from "./metadaten.ts";
 import { maskResultCardFields } from "./anruf-ergebnis.ts";
 
 type Karte = Parameters<typeof maskResultCardFields>[0];

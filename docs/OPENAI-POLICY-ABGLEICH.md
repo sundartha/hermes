@@ -101,7 +101,7 @@ nie gemessen.
   Stundenlimit und Ziel-Grenze (`src/telephony/outbound-gates.js#callQuotaError`,
   `src/telephony/outbound-gates.js#perTargetCapReached`), Kostendecke (`src/telephony/outbound-gates.js#gate "budget"`),
   globaler Notaus (`src/telephony/outbound-gates.js#gate "outbound_frozen"`) und die Ablehnung eingeschraenkter
-  Daten in den Anruf-Argumenten (`src/mcp/gateway.js#placeCallHop`).
+  Daten in den Anruf-Argumenten (`src/mcp/gateway.ts#placeCallHop`).
 - Keine inhaltliche Zweckpruefung durch den Server, bewusst: der Server liest den Zweck eines
   Anrufs nicht. Eine Stichwortpruefung des Anliegens liesse sich durch Umformulieren umgehen
   und traefe zugleich zulaessige Anrufe wie eine Reklamation oder die Frage nach einem Angebot
@@ -162,7 +162,7 @@ nie gemessen.
   das Modell im Chat, keine Pruefung: der Server
   liest den Zweck eines Anrufs nicht. Serverseitig abgelehnt wird ein Anruf wegen seines
   Inhalts nur, wenn die Argumente eingeschraenkte Daten enthalten (Zahlungskartennummern,
-  beschriftete amtliche Kennnummern, Zugangsdaten; `src/mcp/gateway.js#placeCallHop`, siehe
+  beschriftete amtliche Kennnummern, Zugangsdaten; `src/mcp/gateway.ts#placeCallHop`, siehe
   "Eingeschraenkte und besonders schutzwuerdige Daten") - nie wegen seines Zwecks. Beleg:
   `grep -ciE 'telemarket|advertis|cold.?call|sales|political|campaign|marketing' <datei>`
   liefert je Datei 0 in `src/telephony/outbound-gates.js` (Gate-Kette),
@@ -421,7 +421,7 @@ nie gemessen.
   Authentifizierungsgeheimnisse.
 - Mechanismus, Eingabe: `place_call` prueft alle Argumente ausser den Schluesseln in
   `src/mcp/eingabe.ts#CALL_ARGS_EXEMPT_KEYS` (`to`, `language`, dazu ein Altschluessel
-  `confirmation_code`), bevor ein Anruf gestartet wird (`src/mcp/gateway.js#placeCallHop`); `answer_consult` prueft
+  `confirmation_code`), bevor ein Anruf gestartet wird (`src/mcp/gateway.ts#placeCallHop`); `answer_consult` prueft
   die Antworten (`src/mcp-tools.js#uiTool("answer_consult")`). Ein Treffer ergibt einen Werkzeugfehler, der Feld
   und Kategorie nennt, nie den Wert; es entsteht kein Anruf.
 - Mechanismus, Ausgabe: dieselbe Erkennung maskiert Treffer in `get_call_status`,
@@ -848,7 +848,7 @@ bestehende Durchsetzung.
 <!-- ANKER-BEGIN
 src/mcp-tools.js#pickCallStatus.last_transcript_lines | maskRestrictedText(
 src/mcp/eingabe.ts#CALL_ARGS_EXEMPT_KEYS | export const CALL_ARGS_EXEMPT_KEYS = Object.freeze(["to", "confirmation_code", "language"]);
-src/mcp/gateway.js#placeCallHop | rejectRestrictedData(body, CALL_ARGS_EXEMPT_KEYS);
+src/mcp/gateway.ts#placeCallHop | rejectRestrictedData(body, CALL_ARGS_EXEMPT_KEYS);
 src/mcp-tools.js#uiTool("answer_consult") | rejectRestrictedData({ answers }, []);
 src/restricted-data.ts#maskRestrictedText | export function maskRestrictedText(text)
 src/restricted-data.ts#luhnValid | function luhnValid(digits)

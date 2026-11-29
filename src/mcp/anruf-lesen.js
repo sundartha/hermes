@@ -4,7 +4,7 @@ import { textePaketFuer } from "../i18n/texte-paket.ts";
 import { STARTSPRACHE } from "../konfiguration/standardsprache.ts";
 import { maskRestrictedText } from "../restricted-data.ts";
 import { jsonText, errText } from "./ausgabe.ts";
-import { requireFields } from "./gateway.js";
+import { requireFields } from "./gateway.ts";
 import {
   CALL_STATUS_OUTPUT,
   CALL_RESULT_OUTPUT,
@@ -16,7 +16,7 @@ import {
   GET_CALL_STATUS_DESCRIPTION,
   LIST_CALLS_DESCRIPTION,
 } from "./beschreibungen.ts";
-import { TOOL_ANNOTATIONS } from "./metadaten.js";
+import { TOOL_ANNOTATIONS } from "./metadaten.ts";
 import { MS_PER_SECOND } from "../utils/timer.ts";
 import { mapStatus, callOutcomeView, pickTranscript, maskedNextSteps, maskedTranscript, stimmenMeta } from "./anruf-ergebnis.ts";
 

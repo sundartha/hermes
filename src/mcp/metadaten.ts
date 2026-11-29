@@ -1,6 +1,28 @@
 import { UI_META_KEY } from "../ui/contract.js";
 import { WIDGET_LOCALE_META_KEY, WIDGET_CONTENT_LOCALE_META_KEY } from "../ui/widget-i18n.js";
 
+interface WidgetMeta {
+  ui?: { resourceUri?: string | undefined } | undefined;
+}
+
+type MetaBlock = WidgetMeta & Record<string, unknown>;
+
+export interface ToolKonfiguration {
+  annotations?: { title?: string | undefined } | undefined;
+  _meta?: MetaBlock | undefined;
+}
+
+export interface ToolErgebnis {
+  isError?: boolean | undefined;
+  _meta?: MetaBlock | undefined;
+  [feld: string]: unknown;
+}
+
+interface Einblendung {
+  invoking: string;
+  invoked: string;
+}
+
 export const TOOL_ANNOTATIONS = {
   place_call: {
     title: "Place a phone call",
@@ -77,7 +99,7 @@ export const TOOL_ANNOTATIONS = {
 
 const OPENAI_INVOKING_KEY = "openai/toolInvocation/invoking";
 const OPENAI_INVOKED_KEY = "openai/toolInvocation/invoked";
-const TOOL_INVOCATION_STATUS = {
+const TOOL_INVOCATION_STATUS: Readonly<Record<string, Einblendung>> = {
   place_call: { invoking: "Placing the call", invoked: "Call started" },
   await_call_event: {
     invoking: "Waiting for the next call event",
@@ -100,7 +122,10 @@ const TOOL_INVOCATION_STATUS = {
   get_agent_status: { invoking: "Checking the agent status", invoked: "Agent status read" },
 };
 
-export const withOpenAiToolMetadata = (name, config) => {
+export const withOpenAiToolMetadata = <K extends ToolKonfiguration>(
+  name: string,
+  config: K,
+): K & { title: string | undefined; _meta: MetaBlock } => {
   const status = TOOL_INVOCATION_STATUS[name];
   const statusMeta = status
     ? { [OPENAI_INVOKING_KEY]: status.invoking, [OPENAI_INVOKED_KEY]: status.invoked }
@@ -112,15 +137,19 @@ export const withOpenAiToolMetadata = (name, config) => {
   };
 };
 
-export function widgetResourceOptions(uiHost) {
+export function widgetResourceOptions(uiHost: { chatgptEgress?: unknown } | null): { chatgptEgress: boolean } {
   return { chatgptEgress: uiHost?.chatgptEgress === true };
 }
 
-export function withWidgetLocale(config, handler, language) {
+export function withWidgetLocale<A extends unknown[], R extends ToolErgebnis>(
+  config: ToolKonfiguration,
+  handler: (...args: A) => Promise<R>,
+  language: string,
+): (...args: A) => Promise<R> {
   const resourceUri = config._meta?.[UI_META_KEY]?.resourceUri;
   if (!resourceUri) return handler;
   const tenantMeta = { [WIDGET_LOCALE_META_KEY]: language, [WIDGET_CONTENT_LOCALE_META_KEY]: language };
-  return async (...args) => {
+  return async (...args: A) => {
     const result = await handler(...args);
     if (result.isError) return result;
     return { ...result, _meta: { ...tenantMeta, ...result._meta } };

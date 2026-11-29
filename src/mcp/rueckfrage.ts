@@ -9,7 +9,7 @@ import {
   answerConsultInputSchema,
 } from "./schemata.js";
 import { AWAIT_CALL_EVENT_DESCRIPTION, answerConsultDescription } from "./beschreibungen.ts";
-import { TOOL_ANNOTATIONS } from "./metadaten.js";
+import { TOOL_ANNOTATIONS } from "./metadaten.ts";
 import { callOutcomeView, pickTranscript, maskedResultCard, maskedNextSteps } from "./anruf-ergebnis.ts";
 import type { AnrufTexte } from "./anruf-ergebnis.ts";
 

@@ -1,6 +1,6 @@
 import { text, jsonText, errText } from "./ausgabe.ts";
 import { toolErrorText } from "./fehler.ts";
-import { requireFields } from "./gateway.js";
+import { requireFields } from "./gateway.ts";
 import {
   CALL_OUTPUT,
   placeCallRequestSchema,
@@ -10,13 +10,58 @@ import {
   placeCallDescription,
   CANCEL_CALL_DESCRIPTION,
 } from "./beschreibungen.ts";
-import { TOOL_ANNOTATIONS } from "./metadaten.js";
+import { TOOL_ANNOTATIONS } from "./metadaten.ts";
 import { callTimestamps } from "./anruf-lesen.js";
 import { textePaketFuer } from "../i18n/texte-paket.ts";
 import { WIDGET_LOCALE_META_KEY, WIDGET_CONTENT_LOCALE_META_KEY } from "../ui/widget-i18n.js";
 import { STARTSPRACHE } from "../konfiguration/standardsprache.ts";
 
-function normalizeContextReceived(cr) {
+interface KontextEmpfangen {
+  active?: unknown;
+  summary?: unknown;
+  key_facts_count?: unknown;
+  recipient_relationship?: unknown;
+  desired_outcome?: unknown;
+}
+
+interface PlaceCallArgumente {
+  to?: string;
+  language?: string;
+  recipient_name?: string;
+}
+
+interface Platziert {
+  callId: string;
+  to?: string | null;
+  objective?: string | null;
+  startedAt?: string | number | null;
+  context_received?: KontextEmpfangen | null;
+  deduplicated?: unknown;
+}
+
+interface PlaceCallKontext {
+  consultAllowed: boolean;
+  consultTore: Readonly<Record<string, boolean>>;
+  placeCallHopCall: (body: PlaceCallArgumente) => Promise<Platziert>;
+  uiTool: (
+    name: string,
+    config: Record<string, unknown>,
+    handler: (args: PlaceCallArgumente) => Promise<unknown>,
+  ) => unknown;
+  callWidgetUi: Record<string, unknown>;
+  begriffe: Parameters<typeof placeCallRequestSchema>[0];
+}
+
+interface CancelCallKontext {
+  call: (method: string, path: string) => Promise<unknown>;
+  uiTool: (
+    name: string,
+    config: Record<string, unknown>,
+    handler: (args: { call_id: string }) => Promise<unknown>,
+  ) => unknown;
+}
+
+function normalizeContextReceived(cr: KontextEmpfangen | null | undefined) {
   return {
     active: !!cr?.active,
     summary: !!cr?.summary,
@@ -26,7 +71,7 @@ function normalizeContextReceived(cr) {
   };
 }
 
-function bereinigterName(name) {
+function bereinigterName(name: string | undefined): string | null {
   const bereinigt = name?.trim() ?? "";
   return bereinigt === "" ? null : bereinigt;
 }
@@ -38,7 +83,7 @@ export function registerPlaceCall({
   uiTool,
   callWidgetUi,
   begriffe,
-}) {
+}: PlaceCallKontext): void {
   uiTool(
     "place_call",
     {
@@ -48,10 +93,10 @@ export function registerPlaceCall({
       outputSchema: CALL_OUTPUT,
       ...callWidgetUi,
     },
-    async (args) => {
+    async (args: PlaceCallArgumente) => {
       const startsprache = args.language ?? STARTSPRACHE;
       const loc = textePaketFuer({ language: startsprache });
-      let placed;
+      let placed: Platziert;
       try {
         placed = await placeCallHopCall(args);
       } catch (err) {
@@ -91,7 +136,7 @@ export function registerPlaceCall({
   );
 }
 
-export function registerCancelCall({ call, uiTool }) {
+export function registerCancelCall({ call, uiTool }: CancelCallKontext): void {
   uiTool(
     "cancel_call",
     {
@@ -99,6 +144,6 @@ export function registerCancelCall({ call, uiTool }) {
       annotations: TOOL_ANNOTATIONS.cancel_call,
       inputSchema: callIdInputSchema(),
     },
-    async ({ call_id }) => text(await call("POST", `/api/calls/${call_id}/cancel`)),
+    async ({ call_id }: { call_id: string }) => text(await call("POST", `/api/calls/${call_id}/cancel`)),
   );
 }

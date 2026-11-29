@@ -41,7 +41,7 @@ export function rohwerteLlm(
   llmBreakerCooldownMs: number | undefined;
   llmBillingLatchCooldownMs: number;
   briefingModel: string;
-  briefingTimeoutMs: number | undefined;
+  briefingTimeoutMs: number;
   summaryTimeoutMs: number | undefined;
 } {
   return {
