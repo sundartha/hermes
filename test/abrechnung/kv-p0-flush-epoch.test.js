@@ -216,8 +216,7 @@ test("KV-P0-7: nicht-String-Stichtag ist fail-closed (new Date(null) ist gueltig
 
 test("KV-P0-8: pg-Backend filtert nach Re-Hydrierung identisch (Zwei-Backend-Beleg)", async () => {
   const { store, runner } = await makePgTestStore();
-  const s = store.load();
-  recordUsageEvent(s, {
+  store.recordUsageEvent({
     tenantId: BOOTSTRAP_TENANT_ID,
     callId: "c1",
     kind: USAGE_EVENT_KIND.VOICE_MINUTE,
@@ -225,7 +224,7 @@ test("KV-P0-8: pg-Backend filtert nach Re-Hydrierung identisch (Zwei-Backend-Bel
     costCents: 100,
     occurredAt: VOR_EPOCH,
   });
-  recordUsageEvent(s, {
+  store.recordUsageEvent({
     tenantId: BOOTSTRAP_TENANT_ID,
     callId: "c2",
     kind: USAGE_EVENT_KIND.VOICE_MINUTE,

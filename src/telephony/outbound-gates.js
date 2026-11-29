@@ -548,13 +548,10 @@ export function makeOutboundGates({
     },
     {
       name: "minutes",
-      run(ctx) {
-        if (
-          !config.billing.paymentEnabled ||
-          ctx.tenantId === BOOTSTRAP_TENANT_ID ||
-          !planMinutesExhausted(ctx.tenantId)
-        )
-          return null;
+      async run(ctx) {
+        if (!config.billing.paymentEnabled || ctx.tenantId === BOOTSTRAP_TENANT_ID) return null;
+        await store.nutzungsereignisseNachladen?.(ctx.tenantId);
+        if (!planMinutesExhausted(ctx.tenantId)) return null;
         return deny(
           402,
           {
