@@ -95,7 +95,6 @@ const tenantRow = (fall, index) => ({
   kycLevel: "card",
   ownerName: "Eve Example",
   country: "US",
-  defaultLanguage: "en",
   ...fall.tenant,
 });
 

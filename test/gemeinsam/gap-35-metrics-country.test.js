@@ -64,7 +64,6 @@ test("das Ablehnungs-Ereignis schweigt bei METRICS_ENABLED=false (GAP-35)", () =
 
 function defaultStore() {
   return {
-    tenantLanguage: () => "de",
     countOutboundCallsSince: () => 0,
     tenantPrivateNumber: () => null,
     load: () => ({
@@ -170,7 +169,6 @@ test("eine Land-Ablehnung erzeugt eine call_denied-Zeile mit Land und Sprache (G
         firstName: "Jonas",
         ownerName: "Jonas Beispiel",
         country: "DE",
-        defaultLanguage: "de",
       },
     ],
   });

@@ -24,7 +24,6 @@ const VOLLER_MANDANT = {
   stripeCurrentPeriodStart: PERIODE_START,
   stripeNumberSetupFeeExempt: true,
   country: "DE",
-  defaultLanguage: "de",
   timezone: "Europe/Berlin",
   privateNumber: "+4915112345678",
   numberProvisionSkipReason: "grund_anlegen",
