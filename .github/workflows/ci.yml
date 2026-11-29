@@ -386,7 +386,7 @@ jobs:
         with:
           web: "false"
 
-      - name: Mutanten zählen, höchstens 4 je Teil, und messen, welche Mutanten ein Zwölftel aller Testdateien ausführt
+      - name: Mutanten zählen, höchstens 2 je Teil, und messen, welche Mutanten ein Zwölftel aller Testdateien ausführt
         id: zaehlen
         env:
           TEIL: ${{ strategy.job-index }}
