@@ -1,11 +1,17 @@
+import { makeSingleFlight } from "../single-flight.ts";
 import type { handleProvisionJob as HandleProvisionJob } from "./provisioning.ts";
 import { NUMBER_STATUS, PROVISIONING_JOB_STATUS } from "../begriffe/nummern.ts";
 import { PROVIDER, PROVISION_NUMBER_JOB } from "../begriffe/nummern-vergabe.ts";
 import { searchParamsForCountry, holdAmountForCountry } from "../telephony/provisioning-geo.ts";
 import { elevenlabsNummern } from "../elevenlabs/nummern-port.ts";
+import { ANRUFSTART_JOB } from "../begriffe/anrufe.ts";
 import type { Nummer, Zustand } from "./provisioning-abgleich.ts";
 
 const ABGESCHALTET_MELDUNG = "Warteschlange gestoppt - Auftrag wird zurueckgestellt";
+const TAKT_INTERVALL_MS = 30_000;
+const ANRUFSTART_TAKT_MS = 2000;
+
+type Taktgeber = ReturnType<typeof setInterval>;
 
 type JobDeps = Parameters<typeof HandleProvisionJob> extends [unknown, unknown, infer Deps] ? Deps : never;
 interface JobErgebnis {
@@ -135,4 +141,83 @@ export function makeProvisioningLauf({
   }
 
   return runProvisioningDrain;
+}
+
+export type TaktWarteschlange = LaufAbhaengigkeiten["queue"] & {
+  start?: () => Promise<unknown>;
+  stop?: () => Promise<unknown>;
+};
+
+interface TaktAbhaengigkeiten {
+  config: { provisioning: { provisioningEnabled: boolean } };
+  queue: TaktWarteschlange;
+  anrufstartHandler: ((job: WarteschlangenJob) => unknown) | null;
+  runProvisioningDrainExclusive: () => Promise<void>;
+  starteTakt: typeof setInterval;
+  merkeStopp: () => void;
+}
+
+export function makeProvisioningTakt({
+  config,
+  queue,
+  anrufstartHandler,
+  runProvisioningDrainExclusive,
+  starteTakt,
+  merkeStopp,
+}: TaktAbhaengigkeiten): { startQueue: () => Promise<void>; stopQueue: () => Promise<boolean> } {
+  let anrufstartGestoppt = false;
+
+  async function runAnrufstartDrain() {
+    if (anrufstartGestoppt) return;
+    await queue.drain(anrufstartHandler, ANRUFSTART_JOB);
+  }
+
+  const runAnrufstartDrainExclusive = makeSingleFlight(runAnrufstartDrain);
+
+  function macheTakt(abruf: () => Promise<void>, praefix: string) {
+    let laeuft = false;
+    return function beginneTaktAbruf() {
+      if (laeuft) return;
+      laeuft = true;
+      abruf()
+        .catch((fehler: unknown) => {
+          console.error(praefix, Reflect.get(Object(fehler), "message"));
+        })
+        .finally(() => {
+          laeuft = false;
+        });
+    };
+  }
+
+  let takt: Taktgeber | undefined;
+  let anrufstartTakt: Taktgeber | undefined;
+
+  async function startQueue() {
+    if (anrufstartHandler)
+      anrufstartTakt = starteTakt(
+        macheTakt(runAnrufstartDrainExclusive, "[anrufstart-takt]"),
+        ANRUFSTART_TAKT_MS,
+      ).unref();
+    if (typeof queue.start !== "function") return;
+    await queue.start();
+    if (config.provisioning.provisioningEnabled)
+      takt = starteTakt(
+        macheTakt(runProvisioningDrainExclusive, "[provision-takt]"),
+        TAKT_INTERVALL_MS,
+      ).unref();
+  }
+
+  async function stopQueue() {
+    clearInterval(anrufstartTakt);
+    anrufstartGestoppt = true;
+    await runAnrufstartDrainExclusive();
+    if (typeof queue.stop !== "function") return false;
+    clearInterval(takt);
+    merkeStopp();
+    await runProvisioningDrainExclusive();
+    await queue.stop();
+    return true;
+  }
+
+  return { startQueue, stopQueue };
 }
