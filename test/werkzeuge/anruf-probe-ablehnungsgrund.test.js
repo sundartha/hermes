@@ -22,19 +22,19 @@ const STAGING = "https://hermes-staging-erpv.onrender.com";
 const ZIEL = OWNER_TEST_NUMBER.e164;
 const ERSTER_SCHLUESSEL = Object.freeze({ allowlist: "abo", reserve_erschoepft: "budget_tenant" });
 
-function ohneAuftraggeberName(mandant = {}) {
+function ohneAuftraggeberName() {
   return seedState({
-    tenants: [{ id: "owner", status: "active", ...mandant }],
+    tenants: [{ id: "owner", status: "active" }],
     numbers: [
       vorspannSeedNummer({ tenantId: "owner", nummer: ZIEL, id: "num_owner_seed", registrierung: OWNER_TEST_REGISTRIERUNG }),
     ],
   });
 }
 
-async function mitStaging({ env = {}, mandant }, lauf) {
+async function mitStaging({ env = {} }, lauf) {
   const srv = await startServer({
     env: { MULTI_TENANT: "true", HERMES_PROBE_TOKEN: TOKEN, ...EL_OUTBOUND_BOOT_ENV, ...env },
-    seed: ohneAuftraggeberName(mandant),
+    seed: ohneAuftraggeberName(),
     ownerNumber: null,
   });
   try {
@@ -117,8 +117,8 @@ test("Probe: ohne Auftraggeber-Namen des Mandanten endet sie mit grund keine_ide
   });
 });
 
-test("Probe-Anrufer: OUTBOUND_FROZEN ergibt bei englischer Mandantensprache den Grund frozen", async () => {
-  await mitStaging({ env: { OUTBOUND_FROZEN: "true" }, mandant: { defaultLanguage: "en" } }, async (srv) => {
+test("Probe-Anrufer: OUTBOUND_FROZEN ergibt bei englischer Anrufsprache den Grund frozen", async () => {
+  await mitStaging({ env: { OUTBOUND_FROZEN: "true" } }, async (srv) => {
     const antworten = [];
     const anrufer = anruferMit(srv.localUrl, async (url, optionen) => {
       const anfrage = JSON.parse(optionen.body);

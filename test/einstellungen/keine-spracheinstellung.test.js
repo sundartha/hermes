@@ -24,10 +24,7 @@ async function instanz(runner) {
 async function mitMandant(db, runner) {
   await instanz(runner);
   await db.query(`SELECT set_config('app.current_tenant', $1, false)`, [TENANT_ID]);
-  await db.query(`INSERT INTO tenant (id, status, idp_subject, default_language) VALUES ($1, 'active', $2, 'fr')`, [
-    TENANT_ID,
-    SUB,
-  ]);
+  await db.query(`INSERT INTO tenant (id, status, idp_subject) VALUES ($1, 'active', $2)`, [TENANT_ID, SUB]);
   return instanz(runner);
 }
 

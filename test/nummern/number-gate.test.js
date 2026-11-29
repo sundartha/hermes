@@ -202,7 +202,6 @@ test("Denylist-Audit nennt die getroffene Sub-Range (GAP-18)", async () => {
   const to = "+19005550123";
   const { gates } = makeOutboundGates({
     store: {
-      tenantLanguage: () => "de",
       countOutboundCallsSince: () => 0,
       tenantPrivateNumber: () => null,
       load: () => ({

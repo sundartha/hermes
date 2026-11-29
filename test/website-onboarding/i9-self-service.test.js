@@ -45,7 +45,6 @@ async function seedActiveTenant(store, accounts, { sub, tenantId, bankData }) {
   const t = s.tenants.find((x) => x.id === tenantId);
   t.status = "active";
   t.idpSubject = sub;
-  t.defaultLanguage = "de";
   const bucket = ops.settingsFor(s, tenantId);
   if (bankData !== undefined) bucket.allowBankData = bankData;
   await accounts.upsertOnFirstLogin({ sub, email: `${sub}@kunde.de` });
@@ -172,11 +171,11 @@ test("(w1) /state liefert die aufgeloeste Tenant-Sprache (Quelle des lang-Attrib
   try {
     const { tenants } = s.store.load();
     const tenantB = tenants.find((t) => t.id === TENANT_B);
-    tenantB.defaultLanguage = "en";
+    tenantB.country = "US";
     const en = JSON.parse((await getState(s)).body);
     assert.equal(en.language, "de");
     assert.deepEqual(en.greetingTemplates, greetingTemplatesFor("de"), "eine Aufloesung fuer beides (G5)");
-    tenantB.defaultLanguage = "fr";
+    tenantB.country = "FR";
     const fr = JSON.parse((await getState(s)).body);
     assert.equal(fr.language, "de");
   } finally {

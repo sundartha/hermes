@@ -109,8 +109,8 @@ test("MCP-14 (Mechanismus, gruen) - der Stufe-0-Text ist host-unabhaengig: ein r
   });
 });
 
-const MCP_TENANT_DE = { id: "t_mcp_de", sub: "sub-mcp-de", language: "de", e164: "+4915100000201" };
-const MCP_TENANT_EN = { id: "t_mcp_en", sub: "sub-mcp-en", language: "en", e164: "+12025550201" };
+const MCP_TENANT_DE = { id: "t_mcp_de", sub: "sub-mcp-de", country: "DE", e164: "+4915100000201" };
+const MCP_TENANT_EN = { id: "t_mcp_en", sub: "sub-mcp-en", country: "US", e164: "+12025550201" };
 
 function twoLanguageTenantSeed() {
   const state = makeDefaultState();
@@ -124,7 +124,7 @@ function twoLanguageTenantSeed() {
   });
   for (const tenant of [MCP_TENANT_DE, MCP_TENANT_EN]) {
     registerTenant(state, tenant.id, { idpSubject: tenant.sub });
-    setTenantGeo(state, tenant.id, { defaultLanguage: tenant.language });
+    setTenantGeo(state, tenant.id, { country: tenant.country });
     state.numbers.push({
       id: `num_${tenant.id}`,
       e164: tenant.e164,
@@ -155,8 +155,8 @@ test("MCP-16 (Mechanismus, gruen) - parallele /mcp-Requests zweier Tenants leake
     const textDe = (await readToolResult(resDe)).content[0].text;
     const textEn = (await readToolResult(resEn)).content[0].text;
     assert.match(textDe, /Noch keine Anrufe/);
-    assert.match(textEn, /No calls yet/);
-    assert.doesNotMatch(textEn, /Noch keine Anrufe/, "kein Sprach-Leak vom parallelen DE-Request");
+    assert.match(textEn, /Noch keine Anrufe/, "ohne Anruf antwortet auch der US-Mandant deutsch");
+    assert.doesNotMatch(textEn, /No calls yet/);
   } finally {
     await srv.stop();
     await idp.close();

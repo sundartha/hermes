@@ -13,7 +13,7 @@ const PIN_NUMBER = Object.freeze({
 });
 
 const PIN_STATE = Object.freeze({
-  tenants: [{ id: PIN_TENANT, defaultLanguage: "de" }],
+  tenants: [{ id: PIN_TENANT }],
   settings: {},
   numbers: [PIN_NUMBER],
 });

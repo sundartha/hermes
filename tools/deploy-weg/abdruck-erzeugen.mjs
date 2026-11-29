@@ -92,7 +92,7 @@ async function anrufstartTeile(wurzel) {
     teile[fall.name] = await sicher(async () => {
       const { makeElevenLabsOutbound } = await import(modulAdresse(wurzel, PFADE.anrufstart));
       const { initInhaltFor } = makeElevenLabsOutbound({
-        store: abdruckSpeicher(fall.speicherSprache),
+        store: abdruckSpeicher(),
         config: abdruckEinstellungen(),
         terminateAndBillCall: async () => undefined,
         billThunk: () => async () => undefined,
@@ -111,7 +111,7 @@ async function eingangsTeile(wurzel) {
     teile[fall.name] = await sicher(async () => {
       const { buildInitiationResponse } = await import(modulAdresse(wurzel, PFADE.eingangsstart));
       const antwort = buildInitiationResponse({
-        store: abdruckSpeicher(fall.speicherSprache),
+        store: abdruckSpeicher(),
         config: abdruckEinstellungen(),
         call: fall.anruf,
         jetzt: () => new Date(),
