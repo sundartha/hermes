@@ -366,7 +366,7 @@ test("Nach Ablauf der Frist sendet die Anspruchsverbindung nach dem Fortsetzen n
       const gehalten = gehalteneBeginne(mitschnitt);
       relais.fortsetzen();
       await relais.abwarten();
-      if (gehalten.length === 0) return pruefeOhneGehaltenesBegin({ sql, signer, a, mitschnitt, vorher });
+      if (gehalten.length === 0) return await pruefeOhneGehaltenesBegin({ sql, signer, a, mitschnitt, vorher });
       const beanspruchend = await warteAufAnspruchsabschnitt(mitschnitt, vorher, gehalten);
       const spaeter = beanspruchend.flatMap((nr) => anweisungenBisZurueck(mitschnitt, nr, vorher));
       assert.ok(beanspruchend.length >= EINMAL);
@@ -403,7 +403,7 @@ test("Nach Ablauf der Frist kommt auf der wartenden Anspruchsverbindung nach dem
       const gehalten = gehalteneBeginne(mitschnitt);
       relais.fortsetzen();
       await relais.abwarten();
-      if (gehalten.length === 0) return pruefeOhneGehaltenesBegin({ sql, signer, a, mitschnitt, vorher });
+      if (gehalten.length === 0) return await pruefeOhneGehaltenesBegin({ sql, signer, a, mitschnitt, vorher });
       await mitschnitt.bisBedingung(() => gehalten.some((nr) => anweisungenBisZurueck(mitschnitt, nr, vorher).includes(ZURUECK)));
       const beanspruchend = await warteAufAnspruchsabschnitt(mitschnitt, vorher, gehalten);
       assert.ok(beanspruchend.length >= EINMAL);
