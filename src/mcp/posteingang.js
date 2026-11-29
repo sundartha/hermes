@@ -20,7 +20,7 @@ function inboxEntryForModel(entry, formatDate) {
 function inboxTextLine(entry, texts) {
   const summaryText = entry.summary ?? texts.inboxSummaryUnavailable;
   const actions = entry.action_items.map((item) => `\n  - ${item}`).join("");
-  return `[${entry.call_id}] ${entry.caller} | ${entry.at} | ${summaryText}${actions}`;
+  return `[${entry.call_id}] ${entry.caller} | ${String(entry.at)} | ${summaryText}${actions}`;
 }
 
 function actionItemsText(items, texts) {

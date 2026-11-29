@@ -8,8 +8,8 @@ import { TOOL_ANNOTATIONS } from "./metadaten.js";
 
 function permissionsSummary(settings, labels) {
   return (
-    `${labels.summaries}=${settings.allowSummaries}, ${labels.personalData}=${settings.allowPersonalData}, ` +
-    `${labels.bankData}=${settings.allowBankData}`
+    `${labels.summaries}=${String(settings.allowSummaries)}, ${labels.personalData}=${String(settings.allowPersonalData)}, ` +
+    `${labels.bankData}=${String(settings.allowBankData)}`
   );
 }
 
@@ -84,8 +84,8 @@ export function registerGetAgentStatus({ call, loc, enableWidgetUi, uiTool }) {
           {
             type: "text",
             text:
-              `${agentStatusTexts.number}: ${data.number}\n${agentStatusTexts.owner}: ${data.owner}\n` +
-              `${agentStatusTexts.calls}: ${data.calls}\n` +
+              `${agentStatusTexts.number}: ${String(data.number)}\n${agentStatusTexts.owner}: ${String(data.owner)}\n` +
+              `${agentStatusTexts.calls}: ${String(data.calls)}\n` +
               `${planUsageLine(data.planUsagePercent, agentStatusTexts)}\n` +
               `${agentStatusTexts.permissions}: ${permissionsSummary(state.settings, loc.mcp.permissionLabels)}`,
           },

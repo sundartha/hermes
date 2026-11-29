@@ -93,9 +93,10 @@ export function registerAnswerConsult({ call, loc, uiTool, begriffe }) {
           structuredContent: { accepted: true, merged_facts: mergedFacts },
         };
       } catch (err) {
-        if (err?.httpStatus === CONSULT_ANSWER_REJECTED_STATUS)
+        const httpStatus = Reflect.get(Object(err), "httpStatus");
+        if (httpStatus === CONSULT_ANSWER_REJECTED_STATUS)
           return notAccepted(loc.mcp.consultAnswerRejected);
-        if (err?.httpStatus === CONSULT_ANSWER_CONFLICT_STATUS)
+        if (httpStatus === CONSULT_ANSWER_CONFLICT_STATUS)
           return notAccepted(loc.mcp.consultNoLongerOpen);
         throw err;
       }
