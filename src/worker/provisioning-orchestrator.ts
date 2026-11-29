@@ -1,12 +1,8 @@
 import { makeSingleFlight } from "../single-flight.ts";
 import type { Lauf, LaufMitMeldung } from "../utils/zeitplan-im-prozess.ts";
-import type { handleProvisionJob as HandleProvisionJob } from "./provisioning.ts";
-import { NUMBER_STATUS, PROVISIONING_JOB_STATUS } from "../begriffe/nummern.ts";
-import { PROVIDER, PROVISION_NUMBER_JOB } from "../begriffe/nummern-vergabe.ts";
+import { PROVISION_NUMBER_JOB } from "../begriffe/nummern-vergabe.ts";
 import { ANRUFSTART_JOB } from "../begriffe/anrufe.ts";
-import { searchParamsForCountry, holdAmountForCountry } from "../telephony/provisioning-geo.ts";
 import { speicherBereiche } from "../store.js";
-import { elevenlabsNummern } from "../elevenlabs/nummern-port.ts";
 import {
   makeProvisioningAbgleich,
   type Bereitstellung,
@@ -27,41 +23,14 @@ import {
   type VergabeMessung,
   type VergabeNummernkauf,
 } from "./provisioning-vergabe.ts";
+import { makeProvisioningLauf, type LaufAbhaengigkeiten, type WarteschlangenJob } from "./provisioning-lauf.ts";
 
 const TAKT_INTERVALL_MS = 30_000;
 const ANRUFSTART_TAKT_MS = 2000;
-const ABGESCHALTET_MELDUNG = "Warteschlange gestoppt - Auftrag wird zurueckgestellt";
 
-type JobDeps = Parameters<typeof HandleProvisionJob> extends [unknown, unknown, infer Deps] ? Deps : never;
-interface JobErgebnis {
-  skipped?: boolean;
-  status?: string | null;
-  number?: Nummer;
-}
-type NummernPort = ReturnType<typeof elevenlabsNummern>;
-type SipRegistrar = ReturnType<NummernPort["sipRegistrarWennAktiv"]>;
-type TrunkSchreiber = ReturnType<NummernPort["inboundTrunkSchreiberWennErlaubt"]>;
-
-interface LaufDeps {
-  provisioner: JobDeps["provisioner"];
-  billing?: JobDeps["billing"];
-  sipRegistrar?: SipRegistrar;
-  inboundTrunkSchreiber?: TrunkSchreiber;
-}
-type JobOptionen = ReturnType<typeof jobOptionsFor>;
 type Taktgeber = ReturnType<typeof setInterval>;
 
-type ElevenlabsKonfig = Parameters<ReturnType<typeof elevenlabsNummern>["sipRegistrarWennAktiv"]>[0] &
-  Parameters<ReturnType<typeof elevenlabsNummern>["inboundTrunkSchreiberWennErlaubt"]>[0];
-
-interface BillingKonfig {
-  paymentEnabled: boolean;
-  numberSetupFeeCents: number;
-  paymentCurrency: string | undefined;
-}
-
-type Konfiguration = ElevenlabsKonfig & {
-  billing: BillingKonfig;
+type Konfiguration = LaufAbhaengigkeiten["config"] & {
   provisioning: {
     maxNumbers: number;
     maxNumbersPerTenant: number;
@@ -97,12 +66,10 @@ interface Abhaengigkeiten {
   store: Speicher;
   config: Konfiguration;
   queue: Warteschlange;
-  billing: NonNullable<JobDeps["billing"]>;
-  metering: VergabeMessung & {
-    recordNumberMonthMeter: (nummer: Nummer | undefined, jetztIso: string) => unknown;
-  };
-  numberProvisioning: (anbieter: string) => JobDeps["provisioner"];
-  handleProvisionJob: (zustand: Zustand, job: WarteschlangenJob, deps: LaufDeps & { opts: JobOptionen }) => Promise<JobErgebnis>;
+  billing: LaufAbhaengigkeiten["billing"];
+  metering: VergabeMessung & LaufAbhaengigkeiten["metering"];
+  numberProvisioning: LaufAbhaengigkeiten["numberProvisioning"];
+  handleProvisionJob: LaufAbhaengigkeiten["handleProvisionJob"];
   resolveProvisionRetry: AusloeserDeps["resolveProvisionRetry"];
   audit: AusloeserDeps["audit"];
   recordProvisioningJob: (zustand: Zustand, eingabe: JobEingabe) => Bereitstellung;
@@ -115,37 +82,13 @@ interface Abhaengigkeiten {
   anrufstartHandler?: ((job: WarteschlangenJob) => unknown) | null;
 }
 
-interface WarteschlangenJob {
-  idempotencyKey: string;
-  payload: { numberId: string };
-}
-
 interface Warteschlange {
   enqueue: (auftrag: Auftrag) => unknown;
-  drain: (handler: ((job: WarteschlangenJob) => unknown) | null, art?: string) => Promise<unknown>;
+  drain: LaufAbhaengigkeiten["queue"]["drain"];
   start?: () => Promise<unknown>;
   stop?: () => Promise<unknown>;
   plane: (name: string, intervallMs: number, lauf: Lauf | LaufMitMeldung) => Promise<void>;
   ueberfaellige: () => Promise<string[]>;
-}
-
-function jobOptionsFor(number: Nummer | null, billingConfig: BillingKonfig) {
-  const country = number?.country;
-  const geo = searchParamsForCountry(country);
-  if (!billingConfig.paymentEnabled) return geo;
-  return {
-    ...geo,
-    holdAmountCents: holdAmountForCountry(country, billingConfig.numberSetupFeeCents),
-    currency: billingConfig.paymentCurrency,
-  };
-}
-
-function skippedOverFailedNumber(result: JobErgebnis) {
-  return Boolean(result.skipped && result.status === NUMBER_STATUS.FAILED);
-}
-
-function isNewPaidNumber(result: JobErgebnis, billingConfig: BillingKonfig) {
-  return Boolean(billingConfig.paymentEnabled && result.number);
 }
 
 function enqueueProvisioningJob(einreihen: (auftrag: Auftrag) => unknown, job: Bereitstellung) {
@@ -191,54 +134,19 @@ export function makeProvisioningOrchestrator({
     jetzt: Date.now,
   });
 
-  async function runQueuedJob(state: Zustand, queuedJob: WarteschlangenJob, deps: LaufDeps) {
-    if (gestoppt) throw new Error(ABGESCHALTET_MELDUNG);
-    const record = state.provisioningJobs.find(
-      (eintrag) => eintrag.idempotencyKey === queuedJob.idempotencyKey,
-    );
-    const opts = jobOptionsFor(findNumber(state, queuedJob.payload.numberId), config.billing);
-    let result;
-    try {
-      result = await handleProvisionJob(state, queuedJob, { ...deps, opts });
-      if (skippedOverFailedNumber(result)) return;
-      if (record) markProvisioningJob(state, record.id, PROVISIONING_JOB_STATUS.DONE);
-      store.save();
-    } catch (fehler) {
-      if (record)
-        markProvisioningJob(
-          state,
-          record.id,
-          PROVISIONING_JOB_STATUS.FAILED,
-          Reflect.get(Object(fehler), "message"),
-        );
-      store.save();
-      console.error("[provision-worker]", Reflect.get(Object(fehler), "message"));
-      throw fehler;
-    }
-    meterNewNumber(result);
-  }
-
-  function meterNewNumber(result: JobErgebnis) {
-    if (!isNewPaidNumber(result, config.billing)) return;
-    try {
-      metering.recordNumberMonthMeter(result.number, new Date().toISOString());
-    } catch (fehler) {
-      console.error(
-        "[provision-worker] Monatsbeleg fehlgeschlagen:",
-        Reflect.get(Object(fehler), "message"),
-      );
-    }
-  }
-
-  async function runProvisioningDrain() {
-    if (gestoppt) return;
-    const state = store.load();
-    const deps: LaufDeps = { provisioner: numberProvisioning(PROVIDER.TELNYX) };
-    deps.sipRegistrar = elevenlabsNummern().sipRegistrarWennAktiv(config);
-    deps.inboundTrunkSchreiber = elevenlabsNummern().inboundTrunkSchreiberWennErlaubt(config);
-    if (config.billing.paymentEnabled) deps.billing = billing;
-    await queue.drain((queuedJob) => runQueuedJob(state, queuedJob, deps), PROVISION_NUMBER_JOB);
-  }
+  const runProvisioningDrain = makeProvisioningLauf({
+    store,
+    config,
+    queue,
+    billing,
+    metering,
+    numberProvisioning,
+    handleProvisionJob,
+    markProvisioningJob,
+    findNumber,
+    istGestoppt: () => gestoppt,
+    jetzt: Date.now,
+  });
 
   const runProvisioningDrainExclusive = makeSingleFlight(runProvisioningDrain);
 
