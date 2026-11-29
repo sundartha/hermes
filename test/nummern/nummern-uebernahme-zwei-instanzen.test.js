@@ -78,8 +78,9 @@ test("Uebernahme: ein Auftrag ohne Nummer in der Datenbank wird trotzdem ueberno
   const { a, db } = await aufbau();
   await db.query("ALTER TABLE provisioning_job DROP CONSTRAINT provisioning_job_number_id_fkey");
   await db.query("UPDATE provisioning_job SET number_id = 'num_fehlt' WHERE id = $1", [JOB]);
-  const vorher = a.load().numbers.length;
+  const zustand = a.load();
+  const vorher = zustand.numbers.length;
   assert.equal(await uebernimmAuftrag(a), true);
-  assert.equal(a.load().numbers.length, vorher);
-  assert.equal(a.load().provisioningJobs.find((auftrag) => auftrag.id === JOB).id, JOB);
+  assert.equal(zustand.numbers.length, vorher);
+  assert.equal(zustand.provisioningJobs.find((auftrag) => auftrag.id === JOB).id, JOB);
 });
