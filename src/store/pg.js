@@ -400,6 +400,7 @@ async function anzeigeLesen({ bekannt, lese }) {
 function anzeigeMitAenderungen(bekannt, gelesen) {
   const stand = { ...gelesen, ...bekannt };
   if (bekannt.transcript.length <= gelesen.transcript.length) stand.transcript = gelesen.transcript;
+  if (gelesen.status === "active") return stand;
   for (const feld of ["answeredAt", "endedAt", "summary", "failureReason"]) stand[feld] = bekannt[feld] || gelesen[feld];
   return stand;
 }
@@ -500,7 +501,7 @@ function anrufStatusMethoden({ requireState, save, gebunden, attachActiveCallRow
     },
     getCall(id) {
       const treffer = ops.getCall(requireState(), id);
-      return treffer ?? null;
+      return treffer && (gebunden.has(treffer.id) || anrufGeaendert(treffer)) ? treffer : null;
     },
     anrufHierBewacht: (id) => gebunden.has(id),
     leseCall: leseAnruf,

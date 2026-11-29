@@ -58,12 +58,12 @@ test("6138: ändert Instanz A einen laufenden Anruf, zeigt GET /api/calls/:id au
   assert.equal(gesehen.status, "active");
 });
 
-test("6138: leseCall auf B liefert nach einer Änderung auf A den neuen Stand und getCall auf B zeigt dasselbe Objekt", async () => {
+test("6138: leseCall auf B liefert nach einer Änderung auf A den neuen Stand und getCall auf B liefert die ungebundene, ungeänderte Kopie nicht", async () => {
   const { a, b, id } = await zweiInstanzen();
   await a.addTranscript(id, "agent", "Zeile aus A");
   const gelesen = await b.leseCall(id);
   assert.deepEqual(gelesen.transcript.map((zeile) => zeile.text), ["Zeile aus A"]);
-  assert.equal(b.getCall(id), gelesen);
+  assert.equal(b.getCall(id), null);
 });
 
 test("6138: eine eigene, noch nicht gespeicherte Änderung auf B bleibt beim nächsten Lesen erhalten", async () => {
@@ -109,7 +109,7 @@ test("6138: scheitert das Anhängen einer Transkriptzeile auf B nach einem gleic
   await anhaengen;
   await b.recordFailureReason(call.id, "grund");
   await b.drainFlushes();
-  assert.deepEqual(b.getCall(call.id).transcript.map((zeile) => zeile.text), ["Zeile 1 aus A"]);
+  assert.deepEqual((await b.leseCall(call.id)).transcript.map((zeile) => zeile.text), ["Zeile 1 aus A"]);
   const zeilen = await db.query(`SELECT text FROM transcript_segment WHERE call_id = $1`, [call.id]);
   assert.deepEqual(zeilen.rows.map((zeile) => zeile.text), ["Zeile 1 aus A"]);
 });
