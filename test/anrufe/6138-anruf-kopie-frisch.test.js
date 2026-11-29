@@ -113,3 +113,16 @@ test("6138: scheitert das Anhängen einer Transkriptzeile auf B nach einem gleic
   const zeilen = await db.query(`SELECT text FROM transcript_segment WHERE call_id = $1`, [call.id]);
   assert.deepEqual(zeilen.rows.map((zeile) => zeile.text), ["Zeile 1 aus A"]);
 });
+
+test("6138: ein eigener, beendeter Anruf behält nach Flush und Lesen seine Reserve, die noch nicht freigegeben ist", async () => {
+  const { a, id } = await zweiInstanzen();
+  const call = a.createCall({ direction: "outbound", from: "+4930555000322", to: ZIEL, goal: "Reserve", tenantId: KUNDE, reserveCents: 500 });
+  await a.persistCall(call.id);
+  await a.setCallEndedAt(call.id, "completed", new Date().toISOString());
+  await a.save();
+  await a.drainFlushes();
+  await a.leseCall(call.id);
+  assert.equal(a.getCall(call.id).reserveCents, 500);
+  assert.equal(a.getCall(call.id).reserveReleased, false);
+  assert.notEqual(id, call.id);
+});

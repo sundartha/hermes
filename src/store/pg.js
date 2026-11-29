@@ -277,8 +277,9 @@ function anrufEinsetzen({ state, gebunden, eigene }, gelesen) {
     return gelesen;
   }
   if (gebunden.has(vorhanden.id) || anrufGeaendert(vorhanden)) return vorhanden;
+  const { reserveCents, reserveReleased } = vorhanden;
   for (const feld of Object.keys(vorhanden)) delete vorhanden[feld];
-  return anrufAlsGelesen(Object.assign(vorhanden, gelesen));
+  return anrufAlsGelesen(Object.assign(vorhanden, gelesen, { reserveCents, reserveReleased }));
 }
 
 async function anrufAnhaengen({ client, state, gebunden, eigene }, row) {
