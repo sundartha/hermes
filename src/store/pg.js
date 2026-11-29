@@ -1854,7 +1854,7 @@ async function flushCalls(client, { state, tenantId, calls, abdruecke, gebunden 
   for (const c of calls) {
     const abdruck = anrufAbdruck(c, tenantId);
     if (!gebunden.has(c.id) && geschriebeneAnrufe.get(c) === abdruck) continue;
-    if (c.status !== "active" && geschriebeneAnrufe.has(c) && (await client.query(`SELECT 1 FROM call WHERE tenant_id = $1 AND id = $2`, [tenantId, c.id])).rows.length === 0) {
+    if (c.status !== "active" && geschriebeneAnrufe.has(c) && (await client.query(`SELECT 1 FROM call WHERE tenant_id = $1 AND id = $2 FOR KEY SHARE`, [tenantId, c.id])).rows.length === 0) {
       state.calls.splice(state.calls.indexOf(c), 1);
       gebunden.delete(c.id);
       continue;
