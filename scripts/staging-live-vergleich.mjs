@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 import { pathToFileURL } from "node:url";
 
+import { besesseneFeldNamen, eintraegeAus, kuerzeText, vergleicheBesitz, wertAnPfad } from "./lib/elevenlabs-besitz.mjs";
+
 const EXIT_GLEICH = 0;
 const EXIT_ABWEICHUNG = 1;
 const EXIT_UNVOLLSTAENDIG = 2;
@@ -12,6 +14,12 @@ const HTTP_SERVICE_UNAVAILABLE = 503;
 const FEHLT = "fehlt";
 const SEITEN = ["links", "rechts"];
 const TELEFONNUMMER = /\+\d[\d ()-]{5,}\d/g;
+const SPRACHE_PFAD = "conversation_config.agent.language";
+const SPRACH_PRESETS_PFAD = "conversation_config.language_presets";
+const WIE_VORLAGE = "wie Vorlage";
+const VERBORGEN = "<verborgen>";
+const VERBORGENE_FELDER = new Set(["werkzeug_api_header"]);
+const OHNE_AGENTEN = "Agent-Felder nicht verglichen: links.agentId und rechts.agentId fehlen";
 
 export function vergleiche(links, rechts) {
   const felder = [...new Set([...Object.keys(links), ...Object.keys(rechts)])];
@@ -24,11 +32,27 @@ export function vergleiche(links, rechts) {
   return abweichungen;
 }
 
+export function vorlagenUrteil({ abweichungen, verletzungen, nichtPruefbar, fehler }) {
+  if (abweichungen.length > 0 || verletzungen.length > 0) return "ja";
+  return nichtPruefbar.length > 0 || fehler.length > 0 ? "nicht pruefbar" : "nein";
+}
+
+function istAngabe(wert) {
+  return typeof wert === "string" && wert !== "";
+}
+
 function einstellung(eingabe, seite) {
   const angaben = eingabe[seite] ?? {};
-  if (typeof angaben.basis !== "string" || angaben.basis === "") return { fehler: `${seite}.basis fehlt` };
-  if (typeof angaben.statusToken !== "string" || angaben.statusToken === "") return { fehler: `${seite}.statusToken fehlt` };
+  if (!istAngabe(angaben.basis)) return { fehler: `${seite}.basis fehlt` };
+  if (!istAngabe(angaben.statusToken)) return { fehler: `${seite}.statusToken fehlt` };
   return { basis: angaben.basis.replace(/\/+$/, ""), token: angaben.statusToken };
+}
+
+function agentAngaben(eingabe) {
+  const ids = SEITEN.map((seite) => eingabe[seite]?.agentId);
+  const gewuenscht = ids.some(istAngabe);
+  const ohneId = gewuenscht ? SEITEN.filter((seite) => !istAngabe(eingabe[seite]?.agentId)) : [];
+  return { ids, gewuenscht, fehler: ohneId.map((seite) => `${seite}: ${seite}.agentId fehlt`) };
 }
 
 async function lese({ basis, token }, fristMs) {
@@ -60,19 +84,93 @@ function maskiere(text, tokens) {
   return ergebnis;
 }
 
+function sprachliste(live) {
+  const sprachen = eintraegeAus(wertAnPfad(live, SPRACH_PRESETS_PFAD).wert).map(([name]) => name);
+  const haupt = wertAnPfad(live, SPRACHE_PFAD);
+  if (haupt.gefunden) sprachen.push(haupt.wert);
+  return [...new Set(sprachen)].sort();
+}
+
+function feldText(abweichung, maske) {
+  if (VERBORGENE_FELDER.has(abweichung.feld)) return VERBORGEN;
+  if (!abweichung.ist.vorhanden) return FEHLT;
+  return kuerzeText(maske(JSON.stringify(abweichung.ist.wert)));
+}
+
+function agentBild({ vorlage, live, maske }) {
+  const befund = vergleicheBesitz({ vorlage, live });
+  const werte = {
+    begruessungsversion: live.version_id ?? FEHLT,
+    sprachliste: sprachliste(live),
+    ...Object.fromEntries(besesseneFeldNamen(vorlage).map((feld) => [`besitz.${feld}`, WIE_VORLAGE])),
+    verbote: befund.verletzungen,
+    nicht_pruefbar: [...befund.nichtPruefbar, ...befund.fehler],
+  };
+  const texte = {};
+  for (const abweichung of befund.abweichungen) {
+    werte[`besitz.${abweichung.feld}`] = abweichung.ist;
+    texte[`besitz.${abweichung.feld}`] = feldText(abweichung, maske);
+  }
+  return { werte, texte, urteil: vorlagenUrteil(befund) };
+}
+
+async function agentenZugang(tokens) {
+  const anbieter = await import("./lib/elevenlabs-agent-lesen.mjs");
+  const maske = (text) => anbieter.ohneSchluessel(maskiere(text, tokens));
+  const lies = async (agentId, fristMs) => {
+    try {
+      const live = await anbieter.holeLiveAgenten(agentId, fristMs);
+      return agentBild({ vorlage: anbieter.ladeVorlage(), live, maske });
+    } catch (err) {
+      return { fehler: `Agent nicht lesbar: ${err.message}` };
+    }
+  };
+  return { maske, lies, schluesselGrund: anbieter.schluesselFehlt() };
+}
+
+async function leseSeite({ angabe, agentId, fristMs, agenten }) {
+  const zustand = await lese(angabe, fristMs);
+  if (zustand.fehler || !agenten) return zustand;
+  const agent = await agenten.lies(agentId, fristMs);
+  if (agent.fehler) return agent;
+  return { ...agent, werte: { ...zustand.werte, ...agent.werte } };
+}
+
+function abweichungsZeile(abweichung, gelesen) {
+  const [links, rechts] = SEITEN.map((seite, i) => gelesen[i].texte?.[abweichung.feld] ?? anzeige(abweichung[seite]));
+  return `${abweichung.feld}: links=${links} rechts=${rechts}`;
+}
+
+function bericht(gelesen, mitAgenten) {
+  const abweichungen = vergleiche(gelesen[0].werte, gelesen[1].werte);
+  const gleich = abweichungen.length === 0;
+  const zeilen = gleich ? ["keine Abweichung"] : abweichungen.map((abweichung) => abweichungsZeile(abweichung, gelesen));
+  if (mitAgenten) zeilen.push(...SEITEN.map((seite, i) => `${seite}: weicht von der Repo-Vorlage ab: ${gelesen[i].urteil}`));
+  return { status: gleich ? EXIT_GLEICH : EXIT_ABWEICHUNG, stdout: zeilen.join("\n"), stderr: mitAgenten ? "" : OHNE_AGENTEN };
+}
+
+function unvollstaendig(zeilen, maske) {
+  return { status: EXIT_UNVOLLSTAENDIG, stderr: maske(zeilen.join("\n")), stdout: "" };
+}
+
 export async function vergleicheUmgebungen(eingabe) {
   const fristMs = Number(eingabe.fristMs) || STANDARD_FRIST_MS;
   const einstellungen = Object.fromEntries(SEITEN.map((seite) => [seite, einstellung(eingabe, seite)]));
   const tokens = Object.values(einstellungen).flatMap((angabe) => (angabe.token ? [angabe.token] : []));
+  const { ids, gewuenscht, fehler: agentFehler } = agentAngaben(eingabe);
+  const nurTokens = (text) => maskiere(text, tokens);
   const fehler = SEITEN.filter((seite) => einstellungen[seite].fehler).map((seite) => `${seite}: ${einstellungen[seite].fehler}`);
-  if (fehler.length > 0) return { status: EXIT_UNVOLLSTAENDIG, stderr: maskiere(fehler.join("\n"), tokens), stdout: "" };
-  const gelesen = await Promise.all(SEITEN.map((seite) => lese(einstellungen[seite], fristMs)));
+  if (fehler.length + agentFehler.length > 0) return unvollstaendig([...fehler, ...agentFehler], nurTokens);
+  const agenten = gewuenscht ? await agentenZugang(tokens) : null;
+  const maske = agenten?.maske ?? nurTokens;
+  if (agenten?.schluesselGrund) return unvollstaendig(SEITEN.map((seite) => `${seite}: ${agenten.schluesselGrund}`), maske);
+  const gelesen = await Promise.all(
+    SEITEN.map((seite, i) => leseSeite({ angabe: einstellungen[seite], agentId: ids[i], fristMs, agenten })),
+  );
   const lesefehler = SEITEN.flatMap((seite, i) => (gelesen[i].fehler ? [`${seite}: ${gelesen[i].fehler}`] : []));
-  if (lesefehler.length > 0) return { status: EXIT_UNVOLLSTAENDIG, stderr: maskiere(lesefehler.join("\n"), tokens), stdout: "" };
-  const abweichungen = vergleiche(gelesen[0].werte, gelesen[1].werte);
-  if (abweichungen.length === 0) return { status: EXIT_GLEICH, stdout: "keine Abweichung", stderr: "" };
-  const zeilen = abweichungen.map((abweichung) => `${abweichung.feld}: links=${anzeige(abweichung.links)} rechts=${anzeige(abweichung.rechts)}`);
-  return { status: EXIT_ABWEICHUNG, stdout: maskiere(zeilen.join("\n"), tokens), stderr: "" };
+  if (lesefehler.length > 0) return unvollstaendig(lesefehler, maske);
+  const ergebnis = bericht(gelesen, gewuenscht);
+  return { ...ergebnis, stdout: maske(ergebnis.stdout) };
 }
 
 async function leseEingabe() {
