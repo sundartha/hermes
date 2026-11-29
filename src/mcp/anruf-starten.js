@@ -1,4 +1,4 @@
-import { text, jsonText, errText } from "./ausgabe.js";
+import { text, jsonText, errText } from "./ausgabe.ts";
 import { toolErrorText } from "./fehler.js";
 import { requireFields } from "./gateway.js";
 import {

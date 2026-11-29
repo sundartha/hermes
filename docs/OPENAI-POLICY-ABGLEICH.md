@@ -420,7 +420,7 @@ nie gemessen.
   beiden oben zitierten sind das Zahlungskartendaten (PCI DSS) und Zugangsdaten bzw.
   Authentifizierungsgeheimnisse.
 - Mechanismus, Eingabe: `place_call` prueft alle Argumente ausser den Schluesseln in
-  `src/mcp/eingabe.js#CALL_ARGS_EXEMPT_KEYS` (`to`, `language`, dazu ein Altschluessel
+  `src/mcp/eingabe.ts#CALL_ARGS_EXEMPT_KEYS` (`to`, `language`, dazu ein Altschluessel
   `confirmation_code`), bevor ein Anruf gestartet wird (`src/mcp/gateway.js#placeCallHop`); `answer_consult` prueft
   die Antworten (`src/mcp-tools.js#uiTool("answer_consult")`). Ein Treffer ergibt einen Werkzeugfehler, der Feld
   und Kategorie nennt, nie den Wert; es entsteht kein Anruf.
@@ -847,7 +847,7 @@ bestehende Durchsetzung.
 
 <!-- ANKER-BEGIN
 src/mcp-tools.js#pickCallStatus.last_transcript_lines | maskRestrictedText(
-src/mcp/eingabe.js#CALL_ARGS_EXEMPT_KEYS | export const CALL_ARGS_EXEMPT_KEYS = Object.freeze(["to", "confirmation_code", "language"]);
+src/mcp/eingabe.ts#CALL_ARGS_EXEMPT_KEYS | export const CALL_ARGS_EXEMPT_KEYS = Object.freeze(["to", "confirmation_code", "language"]);
 src/mcp/gateway.js#placeCallHop | rejectRestrictedData(body, CALL_ARGS_EXEMPT_KEYS);
 src/mcp-tools.js#uiTool("answer_consult") | rejectRestrictedData({ answers }, []);
 src/restricted-data.ts#maskRestrictedText | export function maskRestrictedText(text)

@@ -3,7 +3,7 @@ import { resolveGatewayUrl, config } from "../config.ts";
 import { placeCallHopFristMs } from "../telephony/anruf-fristen.ts";
 import { MCP_ERROR_CODE } from "../i18n/mcp-texts.ts";
 import { ToolError } from "./fehler.js";
-import { CALL_ARGS_EXEMPT_KEYS, rejectRestrictedData } from "./eingabe.js";
+import { CALL_ARGS_EXEMPT_KEYS, rejectRestrictedData } from "./eingabe.ts";
 import { anfrage } from "../utils/anfrage.ts";
 import { MS_PER_MINUTE } from "../utils/timer.ts";
 

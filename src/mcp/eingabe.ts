@@ -10,7 +10,7 @@ const RESTRICTED_CATEGORY_ERROR_CODE = Object.freeze({
 
 export const CALL_ARGS_EXEMPT_KEYS = Object.freeze(["to", "confirmation_code", "language"]);
 
-export function rejectRestrictedData(body, exemptKeys) {
+export function rejectRestrictedData(body: unknown, exemptKeys: readonly string[]): void {
   const hit = firstRestrictedField(body, exemptKeys);
   if (hit) throw new ToolError(RESTRICTED_CATEGORY_ERROR_CODE[hit.category], hit.field);
 }
