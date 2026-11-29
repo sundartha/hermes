@@ -135,8 +135,9 @@ export function macheNutzungsereignisSql({ einreihen, protokoll = console }: Abh
     nachladen: async (tenantId) => {
       await offeneSchreiben();
       const zeilen = await ausfuehren(tenantId, (client) => client.query(LESEN_SQL, [tenantId]));
-      const gelesen = zeilen === null ? null : zeilen.rows.map(zeileZuNutzungsereignis);
-      for (const ereignis of gelesen ?? []) if (ereignis.stripeMeterSent) bestaetigt.add(ereignis.id);
+      if (zeilen === null) return null;
+      const gelesen = zeilen.rows.map(zeileZuNutzungsereignis);
+      for (const ereignis of gelesen) if (ereignis.stripeMeterSent) bestaetigt.add(ereignis.id);
       return gelesen;
     },
   };

@@ -303,3 +303,28 @@ test("Ein von A gesendetes Ereignis, das B nachgeladen hat, schreibt B beim Mark
     zugriffe.mock.restore();
   }
 });
+
+test("Nachladen setzt ein Ereignis, das bei der anderen Instanz noch offen ist, nicht auf gesendet", async () => {
+  const { a, b } = await zweiInstanzen();
+  a.recordUsageEvent(minute(MANDANT));
+  await a.drainFlushes();
+  await b.nutzungsereignisseNachladen(MANDANT);
+  await b.nutzungsereignisseNachladen(MANDANT);
+  assert.equal(b.pendingMeterEvents().length, 1);
+});
+
+test("Markieren schreibt nur das genannte Ereignis, nicht die Ereignisse anderer Mandanten", async () => {
+  const { a, b, runner } = await zweiInstanzen();
+  const erstes = a.recordUsageEvent(minute(MANDANT));
+  a.recordUsageEvent(minute(ANDERER));
+  await a.drainFlushes();
+  await b.nutzungsereignisseNachladen();
+  const zugriffe = mock.method(runner, "withClient");
+  try {
+    b.markMeterEventsSent([erstes.id]);
+    await b.drainFlushes();
+    assert.equal(zugriffe.mock.callCount(), 1);
+  } finally {
+    zugriffe.mock.restore();
+  }
+});
