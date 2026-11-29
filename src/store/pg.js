@@ -798,11 +798,11 @@ function mandantBudgetMethoden({ requireState, save, mandant, tenantBudget, nutz
       void nutzungsereignisse.schreiben([event]);
       return event;
     },
-    async nutzungsereignisseNachladen(tenantId) {
+    async nutzungsereignisseNachladen(tenantId, { abIso } = {}) {
       const state = requireState();
       const mandanten = tenantId ? [tenantId] : state.tenants.map((tenant) => tenant.id);
       for (const id of mandanten) {
-        const gelesen = await nutzungsereignisse.nachladen(id);
+        const gelesen = await nutzungsereignisse.nachladen(id, abIso);
         if (gelesen) ereignisseUebernehmen(state.usageEvents, gelesen);
       }
     },
