@@ -306,6 +306,7 @@
     var callResultFetched = false;
     var resultRetries = 0;
     var resultPending = false;
+    var resultFinal = false;
     var recipientName = "";
     var pendingRequests = {}; // rpcId -> Tool-Name (Antwort-Zuordnung, s. handleMessage)
     var consecutiveRpcErrors = 0;
@@ -698,8 +699,12 @@
       setKeyedText(el, key);
     }
 
+    function resultOutstanding() {
+      return resultPending || !resultFinal;
+    }
+
     function showUpdatesStopped() {
-      if (isTerminalStatus(currentStatus) && !(currentStatus === "completed" && resultPending)) return;
+      if (isTerminalStatus(currentStatus) && !(currentStatus === "completed" && resultOutstanding())) return;
       setKeyedText(slot("result_summary"), "No longer updating");
       setRowVisible("summary", true);
     }
@@ -710,6 +715,7 @@
       if (data.call_id) setSlotText("call_id", data.call_id);
       var awaiting = isAwaitPlaceholder(data);
       resultPending = awaiting;
+      resultFinal = !awaiting;
       applySummaryRow(data, awaiting);
       applyStateRow(data, awaiting);
       if (awaiting) scheduleResultRetry();
@@ -832,7 +838,7 @@
       roundTripMs = Math.max(0, monotonicNow() - sentAtById[m.id]);
       delete sentAtById[m.id];
       if (isRecord(m.result)) observeLocale(m.result._meta);
-      if (m.error && pendingTool === TOOL_GET_CALL_RESULT && resultPending) {
+      if (m.error && pendingTool === TOOL_GET_CALL_RESULT && (resultPending || (currentStatus === "completed" && !resultFinal))) {
         scheduleResultRetry();
         return;
       }
