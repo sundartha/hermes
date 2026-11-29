@@ -110,17 +110,16 @@ export function macheNutzungsereignisSql({ einreihen, protokoll = console }: Abh
     const jeMandant = Map.groupBy([...offen.values()], (ereignis) => ereignis.tenantId);
     await Promise.all(
       [...jeMandant].map(async ([tenantId, ereignisse]) => {
-        const gesendet: string[] = [];
+        const staende = ereignisse.map((ereignis) => ({ ...ereignis }));
         const geschrieben = await ausfuehren(tenantId, async (client) => {
-          for (const ereignis of ereignisse) {
-            await client.query(SCHREIBEN_SQL, werte(ereignis));
-            if (ereignis.stripeMeterSent) gesendet.push(ereignis.id);
-          }
+          for (const stand of staende) await client.query(SCHREIBEN_SQL, werte(stand));
           return true;
         });
         if (!geschrieben) return;
-        for (const ereignis of ereignisse) offen.delete(ereignis.id);
-        for (const id of gesendet) bestaetigt.add(id);
+        for (const { id, stripeMeterSent } of staende) {
+          if (offen.get(id)?.stripeMeterSent === stripeMeterSent) offen.delete(id);
+          if (stripeMeterSent) bestaetigt.add(id);
+        }
       }),
     );
   }
