@@ -36,7 +36,7 @@ interface SynthAntwort {
   status: number;
   text?: () => Promise<string>;
   body?: { getReader?: () => SynthLeser | undefined } | null;
-  headers: { get: (name: string) => string | null | undefined };
+  headers?: { get: (name: string) => string | null | undefined } | undefined;
 }
 
 interface Frist {
@@ -130,7 +130,7 @@ async function openAudioStream(text: string, opts: SynthOptionen, signal: AbortS
   if (!res.ok) return fehler({ reason: `http_${String(res.status)}`, detail: await errorDetail(res) });
   const reader = res.body?.getReader?.();
   if (!reader) return fehler("no_stream");
-  return ok({ reader, contentType: contentTypeOderVorgabe(res.headers.get("content-type")) });
+  return ok({ reader, contentType: contentTypeOderVorgabe(res.headers?.get("content-type")) });
 }
 
 export async function synthesizeSpeechStream(text: string, opts: SynthOptionen): Promise<SynthErgebnis> {
