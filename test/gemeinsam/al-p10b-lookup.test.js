@@ -146,3 +146,19 @@ test("AL-P10c-3: die Suchgebuehr deckt die Exa-Preisliste fuer die tatsaechlich 
       `fuer LOOKUP_MAX_FACTS=${LOOKUP_MAX_FACTS} nicht (noetig: ${needed} Cent)`,
   );
 });
+
+test("AL-P10b-6: lookupProviderFor liefert nur mit lookupEnabled und Kontext-Kanal einen Provider", async () => {
+  const call = store.getCall("call_alp10b_6");
+  assert.equal(call.direction, "outbound");
+  assert.equal(call.status, "active");
+  assert.notEqual(inCall.lookupProviderFor(call), null, "alle Faktoren an");
+  await withConfig("lookupEnabled", false, async () => {
+    assert.equal(config.tenancy.assistantContextEnabled, true);
+    assert.equal(inCall.lookupProviderFor(call), null, "ohne lookupEnabled");
+  });
+  await withConfig("assistantContextEnabled", false, async () => {
+    assert.equal(config.research.lookupEnabled, true);
+    assert.equal(inCall.lookupProviderFor(call), null, "ohne Kontext-Kanal");
+  });
+  assert.notEqual(inCall.lookupProviderFor(call), null, "Werte wiederhergestellt");
+});
