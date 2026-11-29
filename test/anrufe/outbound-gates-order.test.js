@@ -640,3 +640,34 @@ test("minutes: ein Speicher ohne Nachladen entscheidet wie bisher", async () => 
   assert.equal(await gateBy(gates, "minutes").run(baseCtx()), null);
 });
 
+
+const PERIODENBEGINN_SEKUNDEN = Date.UTC(2026, 10, 1) / 1000;
+
+async function nachladenDesMinutentors(abos) {
+  const reihenfolge = [];
+  const { gates } = makeOutboundGates(
+    makeDeps({
+      config: { paymentEnabled: true },
+      store: {
+        tenantSubscription: (tenantId) => abos[tenantId] ?? {},
+        nutzungsereignisseNachladen: async (...argumente) => void reihenfolge.push(["nachladen", ...argumente]),
+        planMinutesExceeded: () => {
+          reihenfolge.push(["pruefen"]);
+          return false;
+        },
+      },
+    }),
+  );
+  await gateBy(gates, "minutes").run(baseCtx());
+  return reihenfolge;
+}
+
+test("minutes: laedt vor der Pruefung nur ab dem Periodenbeginn des Abos nach", async () => {
+  const reihenfolge = await nachladenDesMinutentors({ T: { currentPeriodStart: PERIODENBEGINN_SEKUNDEN } });
+  assert.deepEqual(reihenfolge, [["nachladen", "T", { abIso: "2026-11-01T00:00:00.000Z" }], ["pruefen"]]);
+});
+
+test("minutes: ohne Periodenbeginn laedt das Tor mit leerer Grenze nach", async () => {
+  const reihenfolge = await nachladenDesMinutentors({});
+  assert.deepEqual(reihenfolge, [["nachladen", "T", { abIso: null }], ["pruefen"]]);
+});

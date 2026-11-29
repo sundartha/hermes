@@ -46,7 +46,7 @@ interface Abhaengigkeiten {
 
 export interface NutzungsereignisSql {
   schreiben: (ereignisse: Nutzungsereignis[]) => Promise<void>;
-  nachladen: (tenantId: string) => Promise<Nutzungsereignis[] | null>;
+  nachladen: (tenantId: string, abIso?: string | null) => Promise<Nutzungsereignis[] | null>;
 }
 
 type InTransaktion = <T>(client: Client, tenantId: string, arbeit: (client: Client) => Promise<T>) => Promise<T>;
@@ -132,9 +132,16 @@ export function macheNutzungsereignisSql({ einreihen, protokoll = console }: Abh
       }
       return offeneSchreiben();
     },
-    nachladen: async (tenantId) => {
+    nachladen: async (tenantId, abIso) => {
       await offeneSchreiben();
-      const zeilen = await ausfuehren(tenantId, (client) => client.query(LESEN_SQL, [tenantId]));
+      const zeilen = await ausfuehren(tenantId, (client) =>
+        abIso === undefined
+          ? client.query(LESEN_SQL, [tenantId])
+          : client.query(
+              `SELECT * FROM (${LESEN_SQL}) AS periode WHERE occurred_at COLLATE "C" >= $2 ORDER BY id ASC`,
+              [tenantId, abIso],
+            ),
+      );
       if (zeilen === null) return null;
       const gelesen = zeilen.rows.map(zeileZuNutzungsereignis);
       for (const ereignis of gelesen) if (ereignis.stripeMeterSent) bestaetigt.add(ereignis.id);
