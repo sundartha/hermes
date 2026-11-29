@@ -120,8 +120,10 @@ test("Probe: ohne Auftraggeber-Namen des Mandanten endet sie mit grund keine_ide
 test("Probe-Anrufer: OUTBOUND_FROZEN ergibt bei englischer Mandantensprache den Grund frozen", async () => {
   await mitStaging({ env: { OUTBOUND_FROZEN: "true" }, mandant: { defaultLanguage: "en" } }, async (srv) => {
     const antworten = [];
-    const anrufer = anruferMit(srv.localUrl, async (...argumente) => {
-      const antwort = await abrufMitFrist(...argumente);
+    const anrufer = anruferMit(srv.localUrl, async (url, optionen) => {
+      const anfrage = JSON.parse(optionen.body);
+      anfrage.params.arguments.language = "en";
+      const antwort = await abrufMitFrist(url, { ...optionen, body: JSON.stringify(anfrage) });
       antworten.push(await antwort.clone().text());
       return antwort;
     });

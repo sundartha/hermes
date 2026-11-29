@@ -51,7 +51,7 @@ const placeCall = (srv, identity, to = TO) =>
       "Content-Type": "application/json",
       ...(identity ? { "X-Internal-Identity": identity } : {}),
     },
-    body: JSON.stringify({ to, objective: "Termin vereinbaren" }),
+    body: JSON.stringify({ to, objective: "Termin vereinbaren", language: "en" }),
   });
 
 const outboundCalls = (srv) => srv.readStore().calls.filter((c) => c.direction === "outbound");

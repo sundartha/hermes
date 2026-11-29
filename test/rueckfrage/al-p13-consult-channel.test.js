@@ -919,11 +919,11 @@ test("AL-P13-43: der Berechtigungs-Hinweis haengt EINMAL am place_call-Ergebnis"
     async () => {
     const withConsult = await captureRegistrations({ consultAllowed: true, language: "en" })
       .get("place_call")
-      .handler({ to: "+4915112345678", objective: "Test" });
+      .handler({ to: "+4915112345678", objective: "Test", language: "en" });
     assert.ok(withConsult.content[0].text.includes(hint));
     const plain = await captureRegistrations({ language: "en" })
       .get("place_call")
-      .handler({ to: "+4915112345678", objective: "Test" });
+      .handler({ to: "+4915112345678", objective: "Test", language: "en" });
     assert.ok(!plain.content[0].text.includes(hint), "ohne Kanal byte-identisch zum Bestand");
   });
 });

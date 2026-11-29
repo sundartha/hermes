@@ -231,6 +231,7 @@ async function placeCallText({ consultAllowed, language }) {
     const result = await handlers.get("place_call")({
       to: "+4915112345678",
       objective: "Test",
+      language,
     });
     return result.content[0].text;
   });

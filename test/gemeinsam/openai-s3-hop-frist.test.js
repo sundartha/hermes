@@ -52,7 +52,7 @@ test("3: ein Zeitablauf auf place_call wird zu call_start_unconfirmed, sprachabh
   try {
     for (const language of SUPPORTED_LANGUAGES) {
       const handlers = captureTools({ identity: null, scopedTenant: "tenant_hopfrist", language });
-      const result = await handlers.get("place_call")({ to: "+491511234", objective: "Test" });
+      const result = await handlers.get("place_call")({ to: "+491511234", objective: "Test", language });
       assert.equal(result.isError, true, `language=${language} muss isError sein`);
       const expected = MCP_TEXTS[language].errors.call_start_unconfirmed;
       assert.equal(result.content[0].text, expected, `language=${language}`);
