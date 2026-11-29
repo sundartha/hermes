@@ -34,6 +34,7 @@ import { macheAnrufSucheSql } from "./anruf-suche-sql.js";
 import { macheAnrufePosteingangSql } from "./posteingang-anrufe-sql.js";
 import { macheAktionspunkteSql, ausstehendeSchreiben, inDatenbankMerken } from "./posteingang-sql.js";
 import { CONSULTS_BEIM_SCHREIBEN_SQL, macheRueckfrageSql } from "./rueckfrage-sql.js";
+import { macheMandantAnleger } from "./mandant-anlegen-sql.ts";
 import { macheMandantSql, sperreSchreiben } from "./mandant-sql.js";
 import { macheKalenderSql } from "./kalender-sql.js";
 import { macheKostenvergleichSql } from "./kostenvergleich-sql.js";
@@ -166,6 +167,7 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
   let lastFlushError = null;
   const gebunden = new Set();
   const eigene = new Set();
+  const anleger = macheMandantAnleger();
 
   function requireState() {
     if (!state) throw new Error("pg-Store nicht initialisiert - erst await store.init() aufrufen");
@@ -179,6 +181,7 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
       mitStartFrist(client, () => aufbauen(client, prepareSchema)),
     );
     inDatenbankMerken([...state.actionItems, ...state.notifications]);
+    anleger.zuruecksetzen(state.tenants.map((tenant) => tenant.id));
     const { tenantBudget } = kontext;
     tenantBudget.zeitgeberSetzen(setTimer);
     const nutzung = (tenantId) => nutzungAuffrischen({ einreihen, state, tenantId, tenantBudget });
@@ -189,7 +192,14 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
   function save(preFlush) {
     const snapshot = requireState();
     flushChain = flushChain
-      .then(() => messeSpeichern(() => runner.withClient((client) => flush(client, snapshot, { preFlush, gebunden }))))
+      .then(() =>
+        messeSpeichern(() =>
+          runner.withClient(async (client) => {
+            await anleger.anlegen(client, snapshot.tenants);
+            await flush(client, snapshot, { preFlush, gebunden });
+          }),
+        ),
+      )
       .then(
         () => {
           lastFlushError = null;
@@ -230,7 +240,7 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
 
   const suche = macheAnrufSuche({ runner, requireState, gebunden, eigene });
 
-  const kontext = { requireState, save, runner, gebunden, eigene, kostenvergleich: macheKostenvergleichSql({ einreihen }), ttsZaehler: macheTtsZaehlerSql({ einreihen, runner }), plattformNutzung: machePlattformNutzungSql({ einreihen, runner }), kalender: macheKalenderSql({ einreihen }), tenantBudget: macheTenantBudgetSql({ einreihen }), kostenbelege: macheKostenbelegeSql({ einreihen }), nutzungsereignisse: macheNutzungsereignisSql({ einreihen }), ...suche, einstellungen, profil, mandant, einreihen, anrufe: macheAnrufeSql({ runner, einreihen, lese: suche.leseAnrufUngebunden, anhaengen: suche.leseAnrufMitClient }), anrufExport: macheAnrufExport({ runner, zeilenZuAnrufen }), aktiveAnrufe: macheAktiveAnrufeSql({ runner, zeilenZuAnrufen, eigene }), anrufNummern: macheAnrufNummernSql({ runner }), anrufSuche: macheAnrufSucheSql({ runner, zeilenZuAnrufen }), posteingangAnrufe: macheAnrufePosteingangSql({ runner, zeilenZuAnrufen }), posteingang: macheAktionspunkteSql({ runner, einreihen, save, leseCallUngebunden: suche.leseAnrufUngebunden }) };
+  const kontext = { requireState, save, runner, gebunden, eigene, anleger, kostenvergleich: macheKostenvergleichSql({ einreihen }), ttsZaehler: macheTtsZaehlerSql({ einreihen, runner }), plattformNutzung: machePlattformNutzungSql({ einreihen, runner }), kalender: macheKalenderSql({ einreihen }), tenantBudget: macheTenantBudgetSql({ einreihen }), kostenbelege: macheKostenbelegeSql({ einreihen }), nutzungsereignisse: macheNutzungsereignisSql({ einreihen }), ...suche, einstellungen, profil, mandant, einreihen, anrufe: macheAnrufeSql({ runner, einreihen, lese: suche.leseAnrufUngebunden, anhaengen: suche.leseAnrufMitClient }), anrufExport: macheAnrufExport({ runner, zeilenZuAnrufen }), aktiveAnrufe: macheAktiveAnrufeSql({ runner, zeilenZuAnrufen, eigene }), anrufNummern: macheAnrufNummernSql({ runner }), anrufSuche: macheAnrufSucheSql({ runner, zeilenZuAnrufen }), posteingangAnrufe: macheAnrufePosteingangSql({ runner, zeilenZuAnrufen }), posteingang: macheAktionspunkteSql({ runner, einreihen, save, leseCallUngebunden: suche.leseAnrufUngebunden }) };
 
   return {
     init,
@@ -249,7 +259,7 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
     ...aboAbrechnungMethoden(kontext),
     ...mandantEinstellungenMethoden(kontext),
     ...verwaltungMethoden(kontext),
-    ...nummerMethoden({ requireState, runner, nummernSql }),
+    ...nummerMethoden({ requireState, runner, nummernSql, anleger }),
     ...plattformBindungMethoden(kontext),
   };
 }
@@ -422,7 +432,7 @@ function entbindeEntfernte(mengen, state) {
     for (const callId of menge) if (!ops.getCall(state, callId)) menge.delete(callId);
 }
 
-async function ensureTenantLaden({ requireState, runner }, tenantId) {
+async function ensureTenantLaden({ requireState, runner, anleger }, tenantId) {
   try {
     const state = requireState();
     return await runner.withClient(async (client) => {
@@ -430,6 +440,7 @@ async function ensureTenantLaden({ requireState, runner }, tenantId) {
         await client.query(`SELECT status FROM tenant WHERE id = $1`, [tenantId])
       ).rows;
       if (statusRows.length === 0) return false;
+      anleger.alsBekannt(tenantId);
       const present = ops.findTenant(state, tenantId);
       if (present) {
         present.status = statusRows[0].status;
@@ -453,13 +464,13 @@ async function ensureTenantLaden({ requireState, runner }, tenantId) {
   }
 }
 
-function nummerMethoden({ requireState, runner, nummernSql }) {
+function nummerMethoden({ requireState, runner, nummernSql, anleger }) {
   return {
     nummerAlsGelesen: (nummer) => nummernSchreiber.alsGelesen(nummer),
     auftragAlsGelesen: (auftrag) => auftraegeSchreiber.alsGelesen(auftrag),
     async nummerNachladen(e164) {
       const nummer = await nummernSql.nachladen(e164);
-      if (!nummer || !(await ensureTenantLaden({ requireState, runner }, nummer.tenantId))) return false;
+      if (!nummer || !(await ensureTenantLaden({ requireState, runner, anleger }, nummer.tenantId))) return false;
       const state = requireState();
       const vorhanden = ops.findNumber(state, nummer.id);
       if (vorhanden) nummernSchreiber.alsGelesen(Object.assign(vorhanden, nummer));
@@ -1042,7 +1053,7 @@ function mandantEinstellungenMethoden({ requireState, save, posteingang, mandant
   };
 }
 
-function verwaltungMethoden({ requireState, save, gebunden, eigene, runner, einstellungen, profil, anrufe, anrufExport, posteingang, mandant }) {
+function verwaltungMethoden({ requireState, save, gebunden, eigene, runner, einstellungen, profil, anrufe, anrufExport, posteingang, mandant, anleger }) {
   return {
     async pruneOldData(
       days = config.privacy.retentionDays,
@@ -1103,7 +1114,7 @@ function verwaltungMethoden({ requireState, save, gebunden, eigene, runner, eins
     resolveTenant: (idpSubject) => ops.resolveTenant(requireState(), idpSubject),
     bindSubToTenant: (sub, tenantId) => ops.bindSubToTenant(requireState(), sub, tenantId),
 
-    ensureTenant: (tenantId) => ensureTenantLaden({ requireState, runner }, tenantId),
+    ensureTenant: (tenantId) => ensureTenantLaden({ requireState, runner, anleger }, tenantId),
     listProfiles: () => ops.listProfiles(requireState()),
     setProfile(tenantId, patch) {
       const result = ops.setProfile(requireState(), tenantId, patch);
@@ -1676,7 +1687,6 @@ async function flush(client, state, { preFlush, gebunden }) {
     const abdruecke = [];
     const nummern = [];
     const auftraege = [];
-    await flushTenants(client, state.tenants);
     for (const tenant of state.tenants) {
       await client.query(`SELECT set_config('app.current_tenant', $1, true)`, [tenant.id]);
       await flushTenantScope(client, state, { tenantId: tenant.id, geschrieben, abdruecke, gebunden, nummern, auftraege });
@@ -1706,52 +1716,6 @@ async function flushTenantScope(client, state, { tenantId, geschrieben, abdrueck
   await nutzungSchreiben(client, state, tenantId);
   nummern.push(...(await nummernSchreiber.schreiben(client, state.numbers, tenantId)));
   auftraege.push(...(await auftraegeSchreiber.schreiben(client, state.provisioningJobs, tenantId)));
-}
-
-async function flushTenants(client, tenants) {
-  for (const t of tenants) {
-    await client.query(
-      `INSERT INTO tenant (id, status, owner_name, first_name, idp_subject, kyc_level, stripe_customer_id, stripe_payment_method_id, stripe_payment_method_type, stripe_subscription_id, stripe_plan_slug, stripe_current_period_end, stripe_current_period_start, stripe_number_setup_fee_exempt, country, default_language, timezone, private_number, number_provision_skip_reason, number_provision_skip_at, suspended_at, stripe_activation_pending, stripe_billing_hold, stripe_billing_hold_due_at, stripe_period_credit_revoked, stripe_cancel_at_period_end, number_release_pending, workos_delete_pending, cancellation_mail_pending, cancellation_mail_received_at, newsletter_consent, newsletter_consent_at, newsletter_recipients, newsletter_confirm_mail_log)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34)
-       ON CONFLICT (id) DO UPDATE SET id=EXCLUDED.id`,
-      [
-        t.id,
-        t.status,
-        t.ownerName ?? null,
-        t.firstName ?? null,
-        t.idpSubject ?? null,
-        t.kycLevel ?? null,
-        t.stripeCustomerId ?? null,
-        t.stripePaymentMethodId ?? null,
-        t.stripePaymentMethodType ?? null,
-        t.stripeSubscriptionId ?? null,
-        t.stripePlanSlug ?? null,
-        t.stripeCurrentPeriodEnd ?? null,
-        t.stripeCurrentPeriodStart ?? null,
-        t.stripeNumberSetupFeeExempt ?? null,
-        t.country ?? null,
-        t.defaultLanguage ?? null,
-        t.timezone ?? null,
-        t.privateNumber ?? null,
-        t.numberProvisionSkipReason ?? null,
-        t.numberProvisionSkipAt ?? null,
-        t.suspendedAt ?? null,
-        t.stripeActivationPending ?? null,
-        t.billingHold ?? null,
-        t.billingHoldDueAt ?? null,
-        t.stripePeriodCreditRevoked ?? null,
-        t.stripeCancelAtPeriodEnd ?? null,
-        t.numberReleasePending ?? null,
-        t.workosDeletePending ?? null,
-        t.cancellationMailPending ?? null,
-        t.cancellationMailReceivedAt ?? null,
-        t.newsletterConsent ?? null,
-        t.newsletterConsentAt ?? null,
-        t.newsletterRecipients ? JSON.stringify(t.newsletterRecipients) : null,
-        t.newsletterConfirmMailLog ? JSON.stringify(t.newsletterConfirmMailLog) : null,
-      ],
-    );
-  }
 }
 
 function notificationsForTenant(state, tenantId, callIds) {
