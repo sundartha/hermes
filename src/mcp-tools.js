@@ -4,9 +4,9 @@ import "./call-result.ts";
 import "./restricted-data.ts";
 import "./telephony/failure-reason.ts";
 import { toolErrorText } from "./mcp/fehler.ts";
-import { PLACE_CALL_HOP_TIMEOUT_MS, MCP_HOP_TIMEOUT_MS } from "./mcp/gateway.js";
+import { PLACE_CALL_HOP_TIMEOUT_MS, MCP_HOP_TIMEOUT_MS } from "./mcp/gateway.ts";
 import { createToolContext } from "./mcp/kontext.js";
-import { registerPlaceCall, registerCancelCall } from "./mcp/anruf-starten.js";
+import { registerPlaceCall, registerCancelCall } from "./mcp/anruf-starten.ts";
 import { registerGetAgentNumber, registerGetAgentStatus } from "./mcp/status.ts";
 import {
   registerGetCallStatus,

@@ -9,10 +9,35 @@ import { MS_PER_MINUTE } from "../utils/timer.ts";
 
 const BAD_REQUEST_STATUS = 400;
 
-const anfrage = anfrageJs;
+type FeldArt = "array" | "object" | "string" | "number" | "boolean";
 
-async function api({ method, path, body, identity, scopedTenant, timeoutMs }) {
-  const headers = { "Content-Type": "application/json" };
+interface HopAnfrage {
+  method: string;
+  path: string;
+  body?: unknown;
+  identity: string | null;
+  scopedTenant: string | null;
+}
+
+interface HopFehler extends Error {
+  httpStatus?: number;
+  reason?: string;
+  inputHint?: string;
+}
+
+interface HopAntwort {
+  ok: boolean;
+  status: number;
+  json(): Promise<unknown>;
+}
+
+const anfrage: (
+  url: string,
+  optionen: { method: string; headers: Record<string, string>; body: string | null; fristMs: number },
+) => Promise<HopAntwort> = anfrageJs;
+
+async function api({ method, path, body, identity, scopedTenant, timeoutMs }: HopAnfrage & { timeoutMs: number }): Promise<unknown> {
+  const headers: Record<string, string> = { "Content-Type": "application/json" };
   if (identity) headers["X-Internal-Identity"] = identity;
   if (scopedTenant) headers["X-Internal-Tenant"] = scopedTenant;
   const res = await anfrage(resolveGatewayUrl() + path, {
@@ -21,9 +46,9 @@ async function api({ method, path, body, identity, scopedTenant, timeoutMs }) {
     body: body ? JSON.stringify(body) : null,
     fristMs: timeoutMs,
   });
-  const json = await res.json().catch(() => ({}));
+  const json: unknown = await res.json().catch(() => ({}));
   if (!res.ok) {
-    const err = new Error("upstream_status");
+    const err: HopFehler = new Error("upstream_status");
     err.httpStatus = res.status;
     const reason = feld(json, "reason");
     const hinweis = feld(json, "error");
@@ -34,7 +59,7 @@ async function api({ method, path, body, identity, scopedTenant, timeoutMs }) {
   return json;
 }
 
-export function requireFields(obj, specs) {
+export function requireFields<T>(obj: T, specs: Readonly<Record<string, FeldArt>>): T {
   if (obj == null || typeof obj !== "object") throw new ToolError(MCP_ERROR_CODE.UPSTREAM_INVALID);
   for (const [field, type] of Object.entries(specs)) {
     const value = feld(obj, field);
@@ -50,13 +75,13 @@ export function requireFields(obj, specs) {
 }
 
 const ABORT_ERROR_NAMES = new Set(["AbortError", "TimeoutError"]);
-const isAbortError = (err) => ABORT_ERROR_NAMES.has(String(feld(err, "name")));
+const isAbortError = (err: unknown): boolean => ABORT_ERROR_NAMES.has(String(feld(err, "name")));
 
 export const PLACE_CALL_HOP_TIMEOUT_MS = placeCallHopFristMs(config.llm.briefingTimeoutMs);
 
 export const MCP_HOP_TIMEOUT_MS = MS_PER_MINUTE;
 
-export async function boundedHop(request) {
+export async function boundedHop(request: HopAnfrage): Promise<unknown> {
   try {
     return await api({ ...request, timeoutMs: MCP_HOP_TIMEOUT_MS });
   } catch (err) {
@@ -68,7 +93,7 @@ export async function boundedHop(request) {
 const SERVER_ERROR_STATUS_MIN = 500;
 const SERVER_ERROR_STATUS_MAX = 599;
 
-function isServerErrorWithoutReason(err) {
+function isServerErrorWithoutReason(err: unknown): boolean {
   const httpStatus = feld(err, "httpStatus");
   return (
     typeof feld(err, "reason") !== "string" &&
@@ -78,7 +103,7 @@ function isServerErrorWithoutReason(err) {
   );
 }
 
-export async function placeCallHop({ identity, scopedTenant, body }) {
+export async function placeCallHop({ identity, scopedTenant, body }: Omit<HopAnfrage, "method" | "path">): Promise<unknown> {
   rejectRestrictedData(body, CALL_ARGS_EXEMPT_KEYS);
   try {
     return await api({
@@ -102,7 +127,7 @@ const NO_CONSULT_EVENT = Object.freeze({
   questions: [],
 });
 
-export async function pollConsultHop({ identity, scopedTenant, path }) {
+export async function pollConsultHop({ identity, scopedTenant, path }: Omit<HopAnfrage, "method" | "body">): Promise<unknown> {
   try {
     return await api({
       method: "GET",
