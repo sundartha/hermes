@@ -30,9 +30,9 @@ const EXPECTED_RESOURCE_META = {
   "openai/widgetDomain": EXPECTED_WIDGET_DOMAIN,
 };
 const EXPECTED_TOOLS_RESOURCES_READS_HASH_HTTP =
-  "a529a71d6211bbe1c5e292a878b095fa6ad167e7ed9abe5dbb836ae3b05b7d60";
+  "5a63a9cc86acc92451b7bf7d8b7b0cefb7097d0f1cfb77dc4ddaea76ef014553";
 const EXPECTED_TOOLS_RESOURCES_READS_HASH_STDIO =
-  "a529a71d6211bbe1c5e292a878b095fa6ad167e7ed9abe5dbb836ae3b05b7d60";
+  "5a63a9cc86acc92451b7bf7d8b7b0cefb7097d0f1cfb77dc4ddaea76ef014553";
 
 const ANY = z.object({}).passthrough();
 
