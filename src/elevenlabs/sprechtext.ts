@@ -11,14 +11,12 @@ export const KLAMMER_IM_SPRECHTEXT = "klammer_im_sprechtext";
 export class KlammerImSprechtext extends Error {
   constructor() {
     super(KLAMMER_IM_SPRECHTEXT);
-    this.name = "KlammerImSprechtext";
   }
 }
 
-const hatTags = (modell: string | undefined): boolean =>
-  modell !== undefined && Object.hasOwn(TTS_MODELLE, modell) && TTS_MODELLE[modell]?.tags === true;
+const hatTags = (modell: string): boolean => TTS_MODELLE[modell]?.tags === true;
 
 export function sprechtext(text: string, modell: string | undefined): string {
-  if (!hatTags(modell) && text.search(KLAMMER_GRUPPE) >= 0) throw new KlammerImSprechtext();
+  if (!hatTags(String(modell)) && text.search(KLAMMER_GRUPPE) >= 0) throw new KlammerImSprechtext();
   return text;
 }
