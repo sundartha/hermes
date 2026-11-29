@@ -37,7 +37,7 @@ export function elevenLabsLookupProviderFor(call, resolveProfile) {
   if (call?.direction !== "outbound") return null;
   if (call?.status !== "active") return null;
   return inCallSearchProvider({
-    tenantAllows: resolveProfile(call.tenantId)?.allowLookup === true,
+    tenantAllows: Reflect.get(Object(resolveProfile(call.tenantId)), "allowLookup") === true,
   });
 }
 

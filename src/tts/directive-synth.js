@@ -55,7 +55,7 @@ export function makeDirectiveSynth({ config, ttsStore, store, onQuotaWarning }) 
       for (const direktive of directives) out.push(await withPlayAudio(direktive, cfg, ablage));
       return out;
     } catch (err) {
-      console.error(`[play-tts] Synthese geworfen (${err.message}) -> Azure-Fallback`);
+      console.error(`[play-tts] Synthese geworfen (${Reflect.get(Object(err), "message")}) -> Azure-Fallback`);
       return directives;
     }
   }

@@ -17,12 +17,15 @@ const ADAPTERS = Object.freeze({
   }),
 });
 
+const ADAPTER_BY_PROVIDER = new Map(Object.entries(ADAPTERS));
+
 function adapterEntry(provider) {
-  if (!Object.hasOwn(ADAPTERS, provider))
+  const entry = ADAPTER_BY_PROVIDER.get(provider);
+  if (!entry)
     throw new Error(
       `LLM_PROVIDER '${provider}' nicht unterstuetzt (gueltig: ${LLM_PROVIDER_VALUES.join("|")})`,
     );
-  return ADAPTERS[provider];
+  return entry;
 }
 
 function fallbackProviderId() {
@@ -45,8 +48,8 @@ function buildAdapter(provider, options) {
   return entry.create({ ...options, apiKey: entry.apiKey() });
 }
 
-function makeLatchRoutedProvider(adapterByProvider) {
-  const current = () => adapterByProvider.get(routedProviderId(Date.now()));
+function makeLatchRoutedProvider({ primary, primaryAdapter, fallbackAdapter }) {
+  const current = () => (routedProviderId(Date.now()) === primary ? primaryAdapter : fallbackAdapter);
   return {
     complete: (request) => current().complete(request),
     completeStream: (request, sink) => current().completeStream(request, sink),
@@ -62,12 +65,11 @@ export function createLlmProvider(options = {}) {
   const fallback = fallbackProviderId();
   const primaryAdapter = buildAdapter(primary, options);
   if (!fallback) return primaryAdapter;
-  return makeLatchRoutedProvider(
-    new Map([
-      [primary, primaryAdapter],
-      [fallback, buildAdapter(fallback, options)],
-    ]),
-  );
+  return makeLatchRoutedProvider({
+    primary,
+    primaryAdapter,
+    fallbackAdapter: buildAdapter(fallback, options),
+  });
 }
 
 export function activeLlmErrors() {
