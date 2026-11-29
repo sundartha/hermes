@@ -41,6 +41,8 @@ export async function nummerNachladen() {
   return false;
 }
 
+export function nummerAlsGelesen() {}
+
 export async function newsletterAbgleichen() {}
 export async function plattformBindungenNachladen() {}
 
