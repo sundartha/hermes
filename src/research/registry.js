@@ -35,7 +35,7 @@ export const LOOKUP_MAX_PER_CALL = 2;
 
 export function elevenLabsLookupProviderFor(call, resolveProfile) {
   if (call?.direction !== "outbound") return null;
-  if (call?.status !== "active") return null;
+  if (call.status !== "active") return null;
   return inCallSearchProvider({
     tenantAllows: Reflect.get(Object(resolveProfile(call.tenantId)), "allowLookup") === true,
   });

@@ -63,7 +63,7 @@ export function makeDirectiveSynth({ config, ttsStore, store, onQuotaWarning }) 
   async function withPlayAudio(direktive, cfg, ablage) {
     const text = textDer(direktive);
     if (!text) return direktive;
-    const voiceId = direktive.voiceId || EINE_STIMME_ID;
+    const voiceId = direktive.voiceId?.length ? direktive.voiceId : EINE_STIMME_ID;
     const url = await synthToServeUrl(text, { ...cfg, voiceId }, ablage).catch((err) => klammerRueckfall(err, direktive, cfg.model));
     if (typeof url !== "string") return url ?? direktive;
     return direktive.kind === DIRECTIVE.GATHER
@@ -98,7 +98,8 @@ export function makeDirectiveSynth({ config, ttsStore, store, onQuotaWarning }) 
 
   async function synthesizeVorspann(text, voiceId) {
     const nowIso = new Date().toISOString();
-    if (ttsQuotaExhausted(await store.platformTtsUsageView(nowIso))) return { quotaErschoepft: true };
+    const usage = await store.platformTtsUsageView?.(nowIso);
+    if (!usage || ttsQuotaExhausted(usage)) return { quotaErschoepft: true };
     const stimme = {
       ...config.voice.elevenLabsPlayTts,
       voiceId,
@@ -120,7 +121,7 @@ export function makeDirectiveSynth({ config, ttsStore, store, onQuotaWarning }) 
   async function ablegenVollstaendig(result, abgabeMs) {
     const audio = loggedAudio(result);
     const fertig = await ergebnisOderNull(audio, abgabeMs - Date.now());
-    if (fertig === null || !fertig.complete) {
+    if (!fertig?.complete) {
       console.warn("[play-tts] Satz vor dem Auflegen unvollstaendig oder zu spaet -> Azure-Fallback");
       return null;
     }
