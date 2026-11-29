@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 process.env.FAKE_ORIGINATE = "true";
-const { voiceControl, providerFromHeaders } = await import("../../src/telephony/registry.js");
+const { voiceControl, providerFromHeaders } = await import("../../src/telephony/registry.ts");
 
 const SIGNATUR = "telnyx-signature-ed25519";
 const ZEITSTEMPEL = "telnyx-timestamp";
@@ -43,7 +43,7 @@ test("Anbieter aus Kopfzeilen", () => {
 
 test("Renderer: die Registry reicht das konfigurierte Sprachprofil an den Telnyx-Renderer", async () => {
   const { config } = await import("../../src/config.ts");
-  const { voiceRenderer } = await import("../../src/telephony/registry.js");
+  const { voiceRenderer } = await import("../../src/telephony/registry.ts");
   const { gather } = await import("../../src/telephony/directives.ts");
   const direktiven = [gather({ promptText: "Hallo", action: "/voice/x" })];
   const vorher = config.voice.sttProfile;
