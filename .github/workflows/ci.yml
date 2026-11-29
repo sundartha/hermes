@@ -273,7 +273,7 @@ jobs:
     name: Rotprobe
     if: github.event_name == 'pull_request' && (github.event.action != 'edited' || github.event.changes.body != null)
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 25
     permissions:
       contents: read
       pull-requests: read
@@ -346,6 +346,11 @@ jobs:
             exit 1
           fi
           echo "Rotprobe: Alle ${#neu[@]} neuen Testdateien scheitern ohne die Änderung unter src/, wie erwartet."
+
+      - name: Neue und geänderte Tests wiederholen
+        if: github.event.action != 'edited'
+        timeout-minutes: 15
+        run: node tools/pruefen.mjs wiederholung --basis "$BASIS"
 
   abdeckung:
     name: Abdeckung ${{ matrix.teil }}/${{ strategy.job-total }}
