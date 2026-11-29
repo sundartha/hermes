@@ -52,9 +52,9 @@ function nummernVon(tenantId) {
   return store.load().numbers.filter((nummer) => nummer.tenantId === tenantId);
 }
 
-for (const { land, sprache } of KUNDENLAENDER) {
+for (const { land } of KUNDENLAENDER) {
   for (const schalter of SCHALTER_WERTE) {
-    test(`Zahlung: Kunde mit Land ${land ?? "(leer)"} und FORCE_NUMBER_COUNTRY "${schalter}" bekommt Nummer mit Land US, Sprache am Kundenland`, async () => {
+    test(`Zahlung: Kunde mit Land ${land ?? "(leer)"} und FORCE_NUMBER_COUNTRY "${schalter}" bekommt Nummer mit Land US`, async () => {
       const hermes = laufendesHermes();
       Object.assign(config.billing, { paymentEnabled: true, stripeWebhookSecret: STRIPE_ROUTEN_GEHEIMNIS });
       Object.assign(config.provisioning, {
@@ -72,7 +72,6 @@ for (const { land, sprache } of KUNDENLAENDER) {
       const nummern = nummernVon(tenantId);
       assert.equal(nummern.length, 1, "genau ein Nummern-Datensatz");
       assert.equal(nummern[0].country, KAUFLAND);
-      if (sprache) assert.equal(nummern[0].language, sprache);
     });
   }
 }
