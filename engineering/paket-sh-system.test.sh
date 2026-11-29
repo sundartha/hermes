@@ -275,5 +275,28 @@ git -C $REPO worktree remove --force $T/wt-b2; git -C $REPO branch -q -D paket/6
 pruefe "ohne Umzugs-Eintrag fällt -2 nie auf den Worktree ohne -2 zurück" "$(kopie_von system/6174-begriffe-2)" ""
 echo "PR 9: unter Antonios Konto, übernommen auf system/6174-begriffe-2 als #9" >> $LOG/nachgetragen.txt
 pruefe "mit Umzugs-Eintrag findet system/<name>-2 den Worktree ohne -2" "$(kopie_von system/6174-begriffe-2)" "$W1"
+GRUNDF=$(grep -E '^grund\(\) \{' $S | sed 's/   # festes Kennwort.*//')
+[ -n "$GRUNDF" ] || { echo "ROT  grund nicht in paket.sh gefunden"; exit 1; }
+eval "$GRUNDF"
+pruefe "Halt 'nicht gemergt nach' hat ein eigenes Kennwort" "$(grund 'PR 7: nicht gemergt nach 30 Min.')" "nicht-gemergt"
+pruefe "Halt 'Pflicht-Checks nicht ausgelöst' hat ein eigenes Kennwort" "$(grund 'PR 7: Pflicht-Checks auf Kopf abc nicht ausgelöst')" "checks-nicht-ausgeloest"
+pruefe "Halt 'Nachbesserungsgrenze' hat ein eigenes Kennwort" "$(grund 'PR 7: Nachbesserungsgrenze erreicht')" "nachbesserungsgrenze"
+pruefe "Halt 'Freigabe nicht ausgeführt' hat ein eigenes Kennwort" "$(grund 'PR 7: Freigabe nicht ausgeführt')" "freigabe-fehlt"
+pruefe "Halt 'Bau ohne PR-Nummer' hat ein eigenes Kennwort" "$(grund 'Bau ohne PR-Nummer')" "bau-ohne-pr"
+pruefe "Halt 'unverändertem Kopf' hat ein eigenes Kennwort" "$(grund 'PR 7: Prüfer mit unverändertem Kopf')" "ohne-fortschritt"
+pruefe "Halt 'Rebase ohne neuen Stand' hat ein eigenes Kennwort" "$(grund 'PR 7: Rebase ohne neuen Stand')" "ohne-fortschritt"
+pruefe "Halt 'URSACHE:' hat ein eigenes Kennwort" "$(grund 'URSACHE: Test rot')" "ursache-genannt"
+pruefe "Halt mit genannter Ursache hat ein eigenes Kennwort" "$(grund 'Nächster Schritt: Die genannte Ursache beheben (Plan)')" "ursache-genannt"
+pruefe "mensch bleibt mensch" "$(grund 'MENSCH: Entscheidung')" "mensch"
+pruefe "sechster Start bleibt startgrenze" "$(grund 'sechster Start')" "startgrenze"
+pruefe "unbekannter Halt bleibt sonst" "$(grund 'etwas ganz anderes')" "sonst"
+PHF=$(grep -E '^phase\(\) \{' $S | sed 's/   # LAGE-1115.*//')
+[ -n "$PHF" ] || { echo "ROT  phase nicht in paket.sh gefunden"; exit 1; }
+eval "$PHF"; LOG=$T/verl; mkdir -p $LOG
+phase ci "PR 5" 60; phase halt "sonst: PR 5 haengt" 0
+pruefe "phase haengt jeden Wechsel mit Zeit und Grund an verlauf.txt" "$(cut -d' ' -f2- $LOG/verlauf.txt | tr '\n' '|')" "ci PR 5|halt sonst: PR 5 haengt|"
+pruefe "Zeit in verlauf.txt ist eine Epoche" "$(cut -d' ' -f1 $LOG/verlauf.txt | grep -cE '^[0-9]{10}$')" "2"
+LOG=$T/verl-weg; phase ci "PR 6" 0
+pruefe "Schreibfehler im Verlauf bricht phase nie ab" "$?" "0"
 unset -f gh gitr kopf sleep
 exit $fehler
