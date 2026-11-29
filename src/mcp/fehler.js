@@ -16,23 +16,29 @@ const CLIENT_ERROR_STATUS_MAX = 499;
 
 const DENIAL_WARN_MAX_LEN = 40;
 
+function feld(err, name) {
+  return Reflect.get(Object(err), name);
+}
+
 function sanitizedDenialReason(reason) {
-  return String(reason)
+  return reason
     .toLowerCase()
     .replace(/[^a-z_]/g, "")
     .slice(0, DENIAL_WARN_MAX_LEN);
 }
 
 function knownToolErrorCodeText(err, texts) {
-  const entry = err?.code ? texts.errors[err.code] : undefined;
-  return typeof entry === "function" ? entry(err.field) : entry;
+  const code = feld(err, "code");
+  const entry = typeof code === "string" ? texts.errors[code] : undefined;
+  return typeof entry === "function" ? entry(String(feld(err, "field"))) : entry;
 }
 
 function denialReasonText(err, texts) {
-  if (typeof err?.reason !== "string") return undefined;
-  const denialText = texts.denials[err.reason];
+  const reason = feld(err, "reason");
+  if (typeof reason !== "string") return undefined;
+  const denialText = texts.denials[reason];
   if (denialText) return denialText;
-  console.warn("[mcp] unbekannter Ablehnungsgrund:", sanitizedDenialReason(err.reason));
+  console.warn("[mcp] unbekannter Ablehnungsgrund:", sanitizedDenialReason(reason));
   return texts.errors[MCP_ERROR_CODE.DENIAL_UNKNOWN];
 }
 
@@ -52,10 +58,11 @@ function resolvedToolErrorText(err, texts) {
   if (known) return known;
   const denial = denialReasonText(err, texts);
   if (denial) return denial;
-  if (typeof err?.inputHint === "string") return err.inputHint;
-  const statusText = httpStatusClassText(err?.httpStatus, texts);
+  const inputHint = feld(err, "inputHint");
+  if (typeof inputHint === "string") return inputHint;
+  const statusText = httpStatusClassText(feld(err, "httpStatus"), texts);
   if (statusText) return statusText;
-  console.error("[mcp] Tool-Fehler ohne bekannte Kennung:", err?.name, err?.message);
+  console.error("[mcp] Tool-Fehler ohne bekannte Kennung:", feld(err, "name"), feld(err, "message"));
   return texts.errors[MCP_ERROR_CODE.UPSTREAM_UNREACHABLE];
 }
 
@@ -65,11 +72,7 @@ function withTextTables(texts) {
   return { errors: texts?.errors ?? {}, denials: texts?.denials ?? {} };
 }
 
-function isNonEmptyText(text) {
-  return typeof text === "string" && text.trim() !== "";
-}
-
 export function toolErrorText(err, texts) {
   const text = resolvedToolErrorText(err, withTextTables(texts));
-  return isNonEmptyText(text) ? text : LAST_RESORT_ERROR_TEXT;
+  return typeof text === "string" && text.trim() !== "" ? text : LAST_RESORT_ERROR_TEXT;
 }

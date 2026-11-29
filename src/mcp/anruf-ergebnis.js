@@ -17,12 +17,23 @@ export function stimmenMeta(call) {
 
 const AWAIT_SUMMARY_PLACEHOLDER = localeFor("de").mcp.awaitSummary;
 
+function ersterText(kandidaten) {
+  for (const kandidat of kandidaten) {
+    if (typeof kandidat === "string" && kandidat !== "") return kandidat;
+  }
+  return undefined;
+}
+
+function maskedOrNull(text) {
+  return text === null ? null : maskRestrictedText(text);
+}
+
 export function pickTranscript(callId, call, texts = null) {
   const failureSummary =
     texts && mapStatus(call) === "failed" ? texts.callFailedSummary(call.failureReason) : null;
   return {
     call_id: callId,
-    result_summary: maskRestrictedText(call.summary || failureSummary || texts?.awaitSummary || AWAIT_SUMMARY_PLACEHOLDER),
+    result_summary: maskRestrictedText(ersterText([call.summary, failureSummary, texts?.awaitSummary]) ?? AWAIT_SUMMARY_PLACEHOLDER),
     objective_achieved: call.objectiveAchieved ?? "unclear",
     ...ergebnisZustand(call),
     ...maskedResultCard(call.result),
@@ -46,11 +57,11 @@ export function maskedTranscript(lines) {
 
 export function maskResultCardFields(card) {
   return {
-    outcome: maskRestrictedText(card.outcome),
+    outcome: maskedOrNull(card.outcome),
     commitments: card.commitments.map(maskRestrictedText),
     counterparty_commitments: card.counterparty_commitments.map(maskRestrictedText),
     open_points: card.open_points.map(maskRestrictedText),
-    next_step: maskRestrictedText(card.next_step),
+    next_step: maskedOrNull(card.next_step),
   };
 }
 
