@@ -90,3 +90,27 @@ test("Mandantensprache folgt nur dem Mandanten, nicht Einstellungen oder Nummer"
   assert.equal(store.tenantLanguage(TENANT_ID), "fr");
   assert.equal(store.tenantLanguage(BOOTSTRAP_TENANT_ID), "de");
 });
+
+test("Mandantensprache ignoriert gespeicherte Spalten settings.language und number.language", async () => {
+  const db = await pgliteAlsRolleOhneSuperuser();
+  const runner = runnerFuer(db);
+  await mitMandant(db, runner);
+  await db.query(`SELECT set_config('app.current_tenant', $1, false)`, [TENANT_ID]);
+  await db.query(
+    `INSERT INTO settings (tenant_id, agent_name, greeting, allow_calendar, allow_booking, allow_summaries, allow_personal_data, allow_bank_data, language)
+     VALUES ($1, 'Frieda', 'Hallo', false, false, false, false, false, 'en')
+     ON CONFLICT (tenant_id) DO UPDATE SET language = 'en'`,
+    [TENANT_ID],
+  );
+  await db.query(
+    `INSERT INTO number (id, tenant_id, e164, provider, status, language) VALUES ('n_sprache', $1, '+4915100000001', 'telnyx', 'active', 'es')`,
+    [TENANT_ID],
+  );
+  const gespeichert = await db.query(
+    `SELECT (SELECT language FROM settings WHERE tenant_id = $1) AS einstellung, (SELECT language FROM number WHERE id = 'n_sprache') AS nummer`,
+    [TENANT_ID],
+  );
+  assert.deepEqual(gespeichert.rows[0], { einstellung: "en", nummer: "es" });
+  const store = await instanz(runner);
+  assert.equal(store.tenantLanguage(TENANT_ID), "fr");
+});
