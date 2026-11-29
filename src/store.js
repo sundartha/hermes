@@ -356,6 +356,7 @@ export const {
   ausfallSql,
   nummernSql,
   nummerNachladen,
+  nummerAlsGelesen,
   newsletterAbgleichen,
   plattformBindungenNachladen,
   plattformBindungenSchreiben,
