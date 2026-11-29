@@ -1,0 +1,94 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { delimiter, join } from "node:path";
+import { test } from "node:test";
+import { parse } from "yaml";
+
+const WORKFLOW = parse(
+  readFileSync(new URL("../../.github/workflows/ci.yml", import.meta.url), "utf8"),
+);
+const SCHRITTE = WORKFLOW.jobs.tests.steps;
+const AUSFUEHRBAR = 0o755;
+const REGRESSION = ".pruefung/regression.log";
+const POSTGRES = ".pruefung/postgres.log";
+const AUSGABE = "LOG:  Zeile auf stdout";
+const FEHLERAUSGABE = "ERROR:  deadlock detected auf stderr";
+const DOCKER = `#!/bin/sh
+if [ "$*" != "logs postgres" ]; then
+  echo "unerwarteter Aufruf: docker $*"
+  exit 64
+fi
+echo "${AUSGABE}"
+echo "${FEHLERAUSGABE}" >&2
+`;
+
+function hochladen() {
+  const index = SCHRITTE.findIndex((schritt) =>
+    String(schritt.uses).startsWith("actions/upload-artifact@"),
+  );
+  assert.ok(index >= 0, "Der Job tests lädt kein Artefakt hoch");
+  const schritt = SCHRITTE[index];
+  const zeilen = String(schritt.with.path).split("\n");
+  const pfade = zeilen.map((zeile) => zeile.trim()).filter(Boolean);
+  return { schritt, pfade, davor: SCHRITTE.slice(0, index) };
+}
+
+function mitRotemJob(pruefe) {
+  const stellvertreter = mkdtempSync(join(tmpdir(), "docker-"));
+  const arbeit = mkdtempSync(join(tmpdir(), "roter-job-"));
+  try {
+    writeFileSync(join(stellvertreter, "docker"), DOCKER);
+    chmodSync(join(stellvertreter, "docker"), AUSFUEHRBAR);
+    pruefe(arbeit, () => {
+      const umgebung = { ...process.env, PATH: `${stellvertreter}${delimiter}${process.env.PATH}` };
+      for (const schritt of hochladen().davor.filter(
+        (kandidat) => kandidat.if === "failure()" && kandidat.run,
+      )) {
+        const lauf = spawnSync("bash", ["-e", "-c", schritt.run], {
+          cwd: arbeit,
+          env: umgebung,
+          encoding: "utf8",
+        });
+        assert.equal(lauf.status, 0, `${schritt.name}: ${lauf.stderr}`);
+      }
+    });
+  } finally {
+    rmSync(stellvertreter, { recursive: true, force: true });
+    rmSync(arbeit, { recursive: true, force: true });
+  }
+}
+
+function postgresProtokoll(arbeit) {
+  assert.ok(
+    hochladen().pfade.includes(POSTGRES),
+    `Das Artefakt nennt ${POSTGRES} nicht: ${hochladen().pfade.join(", ")}`,
+  );
+  return readFileSync(join(arbeit, POSTGRES), "utf8");
+}
+
+test("Roter Testjob: das Artefakt trägt neben regression.log das Server-Log von Postgres samt stderr", () => {
+  mitRotemJob((arbeit, jobWirdRot) => {
+    mkdirSync(join(arbeit, ".pruefung"));
+    writeFileSync(join(arbeit, REGRESSION), "roter Test\n");
+
+    jobWirdRot();
+
+    assert.equal(postgresProtokoll(arbeit), `${AUSGABE}\n${FEHLERAUSGABE}\n`);
+    assert.equal(readFileSync(join(arbeit, REGRESSION), "utf8"), "roter Test\n");
+    const { schritt, pfade } = hochladen();
+    assert.deepEqual(pfade.toSorted(), [POSTGRES, REGRESSION]);
+    assert.equal(schritt.if, "failure()");
+    assert.equal(schritt.with.name, "protokoll-tests-${{ matrix.teil }}");
+    assert.equal(schritt.with["retention-days"], 14);
+  });
+});
+
+test("Roter Testjob ohne Verzeichnis .pruefung: das Server-Log von Postgres entsteht trotzdem", () => {
+  mitRotemJob((arbeit, jobWirdRot) => {
+    jobWirdRot();
+
+    assert.equal(postgresProtokoll(arbeit), `${AUSGABE}\n${FEHLERAUSGABE}\n`);
+  });
+});
