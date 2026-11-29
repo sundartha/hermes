@@ -13,9 +13,8 @@ const DENIED_TO = "+870123456789";
 const FOREIGN_TO = "+15551234567";
 const HTTP_BAD_REQUEST = 400;
 
-function defaultStore(language, overrides = {}) {
+function defaultStore(overrides = {}) {
   return {
-    tenantLanguage: () => language,
     countOutboundCallsSince: () => 0,
     kycReached: () => true,
     tenantInactive: () => false,
@@ -31,9 +30,9 @@ function defaultStore(language, overrides = {}) {
   };
 }
 
-function makeDeps(language, o = {}) {
+function makeDeps(o = {}) {
   return {
-    store: mitSperreGelesen(defaultStore(language, o.store)),
+    store: mitSperreGelesen(defaultStore(o.store)),
     config: withConfigNamespaces({
       outboundFrozen: false,
       allowedCountryCodes: ["+49"],
@@ -197,12 +196,12 @@ const CASES = [
 ];
 
 async function denialFor(testCase, language) {
-  const { gates } = makeOutboundGates(makeDeps(language, testCase.deps));
-  return gateBy(gates, testCase.gate).run(baseCtx(testCase.ctx));
+  const { gates } = makeOutboundGates(makeDeps(testCase.deps));
+  return gateBy(gates, testCase.gate).run(baseCtx({ ...testCase.ctx, language }));
 }
 
 for (const testCase of CASES) {
-  test(`Gate-Ablehnung ${testCase.label}: Text folgt der Tenant-Sprache, grund/status bleiben sprachfrei`, async () => {
+  test(`Gate-Ablehnung ${testCase.label}: Text folgt der Startsprache des Anrufs, grund/status bleiben sprachfrei`, async () => {
     const texts = [];
     for (const language of SUPPORTED_LANGUAGES) {
       const denial = await denialFor(testCase, language);
@@ -236,13 +235,13 @@ test("budgetUnreadable traegt in KEINER Sprache eine Ziffer", () => {
 
 test("Formatfehler (400): sprach-unabhaengiger E164_FORMAT_ERROR, kein Audit", async () => {
   for (const language of SUPPORTED_LANGUAGES) {
-    const { gates } = makeOutboundGates(makeDeps(language));
-    const formatDenial = await gateBy(gates, "number_gate").run(baseCtx({ to: "keine-nummer" }));
+    const { gates } = makeOutboundGates(makeDeps());
+    const formatDenial = await gateBy(gates, "number_gate").run(baseCtx({ to: "keine-nummer", language }));
     assert.equal(formatDenial.status, 400);
     assert.equal(formatDenial.audit, null);
     assert.equal(formatDenial.body.error, E164_FORMAT_ERROR);
     const trunkDenial = await gateBy(gates, "trunk_zero_normalized").run(
-      baseCtx({ to: "+4901737123456" }),
+      baseCtx({ to: "+4901737123456", language }),
     );
     assert.equal(trunkDenial.status, 400);
     assert.equal(trunkDenial.audit, null);

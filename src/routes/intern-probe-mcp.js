@@ -7,7 +7,7 @@ import { applyToolSecuritySchemes } from "../mcp-security-schemes.js";
 import { AUTH_FAILED_GRUND } from "../util.ts";
 import { createRateLimiter } from "../middleware.ts";
 import { BOOTSTRAP_TENANT_ID } from "../begriffe/mandant.ts";
-import { speicherBereiche } from "../store.js";
+import { STARTSPRACHE } from "../konfiguration/standardsprache.ts";
 
 export const PROBE_MCP_PATH = "/intern/probe/mcp";
 export const PROBE_WERKZEUGE = Object.freeze([
@@ -30,10 +30,9 @@ function nurProbeWerkzeuge(server) {
   };
 }
 
-export function makeInternProbeMcpRoutes({ config, store, bearerAbgewiesen }) {
+export function makeInternProbeMcpRoutes({ config, bearerAbgewiesen }) {
   const router = Router();
   const begrenzer = createRateLimiter(ABRUFE_PRO_MINUTE);
-  const bereiche = speicherBereiche(store);
   const schluessel = () => ({
     erwartet: config.auth.probeToken,
     mindestLaenge: PROBE_TOKEN_MIN_LENGTH,
@@ -41,13 +40,12 @@ export function makeInternProbeMcpRoutes({ config, store, bearerAbgewiesen }) {
   });
 
   async function bediene(req, res) {
-    const language = await bereiche.mandantProfil.tenantLanguage(BOOTSTRAP_TENANT_ID);
     const server = new McpServer(HERMES_SERVER_INFO, { instructions: MCP_BASE_INSTRUCTIONS });
     registerTools(nurProbeWerkzeuge(server), {
       identity: PROBE_IDENTITAET,
       scopedTenant: BOOTSTRAP_TENANT_ID,
       consultAllowed: false,
-      language,
+      language: STARTSPRACHE,
     });
     applyToolSecuritySchemes(server);
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });

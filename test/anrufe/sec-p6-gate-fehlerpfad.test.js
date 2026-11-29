@@ -33,7 +33,6 @@ before(async () => {
 
 function kettenStore(overrides = {}) {
   return {
-    tenantLanguage: () => "de",
     countOutboundCallsSince: () => 0,
     tenantPrivateNumber: () => null,
     tenantGeo: () => ({ country: "DE", defaultLanguage: "de" }),
@@ -209,7 +208,6 @@ const KETTEN_QUELLEN = Object.freeze({
   tryReserveOutboundBudget: VARIANTE.STANDARD,
   tenantActiveSubscriber: VARIANTE.EINGESCHRAENKT,
   reserveExceedsBudget: VARIANTE.RESERVE_SCHEITERT,
-  tenantLanguage: VARIANTE.RESERVE_SCHEITERT,
   activeCallsForSql: VARIANTE.STANDARD,
 });
 

@@ -19,7 +19,7 @@ const postCall = (url, to, identity) =>
       "Content-Type": "application/json",
       ...(identity ? { "X-Internal-Identity": identity } : {}),
     },
-    body: JSON.stringify({ to, objective: "Test" }),
+    body: JSON.stringify({ to, objective: "Test", language: "en" }),
   });
 
 const outboundCalls = (srv) => srv.readStore().calls.filter((c) => c.direction === "outbound");

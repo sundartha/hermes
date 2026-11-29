@@ -1,4 +1,5 @@
-import { text, jsonText } from "./ausgabe.js";
+import { text, jsonText, errText } from "./ausgabe.js";
+import { toolErrorText } from "./fehler.js";
 import { requireFields } from "./gateway.js";
 import {
   CALL_OUTPUT,
@@ -11,6 +12,8 @@ import {
 } from "./beschreibungen.js";
 import { TOOL_ANNOTATIONS } from "./metadaten.js";
 import { callTimestamps } from "./anruf-lesen.js";
+import { textePaketFuer } from "../i18n/texte-paket.ts";
+import { STARTSPRACHE } from "../konfiguration/standardsprache.ts";
 
 function normalizeContextReceived(cr) {
   return {
@@ -26,7 +29,6 @@ export function registerPlaceCall({
   consultAllowed,
   consultTore,
   placeCallHopCall,
-  loc,
   uiTool,
   callWidgetUi,
   begriffe,
@@ -41,7 +43,13 @@ export function registerPlaceCall({
       ...callWidgetUi,
     },
     async (args) => {
-      const placed = await placeCallHopCall(args);
+      const loc = textePaketFuer({ language: args.language ?? STARTSPRACHE });
+      let placed;
+      try {
+        placed = await placeCallHopCall(args);
+      } catch (err) {
+        return errText(toolErrorText(err, loc.mcp));
+      }
       requireFields(placed, { callId: "string" });
       const data = {
         call_id: placed.callId,

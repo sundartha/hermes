@@ -4,6 +4,15 @@ import { homeCountryCode, normalizeDialTarget, normNum, E164 } from "../../src/b
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { startServer, seedState, OWNER_TEST_NUMBER, placeCall } from "../helpers.js";
 import { starteAbbrechendeAttrappe } from "./vorspann-fahrzeug.js";
+import { abrufMitFrist } from "./antwortfrist.mjs";
+
+const placeCallEnglisch = (srv, to) =>
+  abrufMitFrist(`${srv.localUrl}/api/calls`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ to, objective: "Test", language: "en" }),
+  });
+
 
 const abbrechend = await starteAbbrechendeAttrappe("wahl", [BOOTSTRAP_TENANT_ID]);
 after(() => abbrechend.close());
@@ -228,7 +237,7 @@ test("POST /api/calls: nationale Schreibweise wird deterministisch normalisiert"
   await t.test("NANP-Tenant: 9005550123 wird zu +1900... und dort von der Denylist gestoppt", async () => {
     const srv = await startServer({ env: { ...abbrechend.env }, seed: seedNanpTenant });
     try {
-      const res = await placeCall(srv, "9005550123");
+      const res = await placeCallEnglisch(srv, "9005550123");
       assert.equal(res.status, 403);
       assert.match((await res.json()).error, /is blocked/);
     } finally {

@@ -1,6 +1,7 @@
 import { WIDGET_CONTENT_LOCALE_META_KEY } from "../ui/widget-i18n.js";
 import { WIDGET_CALLS } from "../ui/widget-catalog.js";
 import { textePaketFuer } from "../i18n/texte-paket.ts";
+import { STARTSPRACHE } from "../konfiguration/standardsprache.ts";
 import { maskRestrictedText } from "../restricted-data.ts";
 import { jsonText, errText } from "./ausgabe.js";
 import { requireFields } from "./gateway.js";
@@ -85,12 +86,17 @@ function callTextLine(entry) {
   return `[${entry.id}] ${arrow} ${entry.counterparty} | ${entry.status} | ${entry.startedAt}${entry.summary ? " | " + entry.summary : ""}`;
 }
 
-function summaryLanguageOf(callRecord, tenantLanguage) {
-  if (callRecord.result) return textePaketFuer(callRecord).language;
-  return callRecord.summary ? null : tenantLanguage;
+const callMitStartsprache = (callRecord) => ({ language: callRecord.language ?? STARTSPRACHE });
+
+const texteDesAnrufs = (callRecord) => textePaketFuer(callMitStartsprache(callRecord));
+
+function summaryLanguageOf(callRecord) {
+  if (callRecord.result) return texteDesAnrufs(callRecord).language;
+  return callRecord.summary ? null : texteDesAnrufs(callRecord).language;
 }
 
-function callResultReply(callId, callRecord, loc) {
+function callResultReply(callId, callRecord) {
+  const loc = texteDesAnrufs(callRecord);
   const data = {
     ...pickTranscript(callId, callRecord, loc.mcp),
     ...callSubjectView(callRecord),
@@ -129,19 +135,17 @@ function callsListReply(calls, loc, formatDate) {
   };
 }
 
-function summaryContentMeta(calls, tenantLanguage) {
-  const languages = new Set(
-    calls.map((callRecord) => summaryLanguageOf(callRecord, tenantLanguage)),
-  );
+function summaryContentMeta(calls, leereListeSprache) {
+  const languages = new Set(calls.map(summaryLanguageOf));
   const language =
-    languages.size === 0 ? tenantLanguage : languages.size === 1 ? [...languages][0] : null;
+    languages.size === 0 ? leereListeSprache : languages.size === 1 ? [...languages][0] : null;
   return { [WIDGET_CONTENT_LOCALE_META_KEY]: language };
 }
 
-async function callStatusResult({ call, loc }, callId) {
+async function callStatusResult({ call }, callId) {
   const callRecord = await call("GET", `/api/calls/${callId}`);
   requireFields(callRecord, { transcript: "array" });
-  const data = pickCallStatus(callId, callRecord, loc.mcp);
+  const data = pickCallStatus(callId, callRecord, texteDesAnrufs(callRecord).mcp);
   const meta = stimmenMeta(callRecord);
   return {
     content: [
@@ -172,7 +176,7 @@ export function registerGetCallStatus(ctx) {
   );
 }
 
-export function registerGetCallResult({ call, loc, uiTool }) {
+export function registerGetCallResult({ call, uiTool }) {
   uiTool(
     "get_call_result",
     {
@@ -183,9 +187,9 @@ export function registerGetCallResult({ call, loc, uiTool }) {
     },
     async ({ call_id }) => {
       const callRecord = await call("GET", `/api/calls/${call_id}`);
-      if (callRecord.status === "active") return errText(loc.mcp.callStillRunning);
+      if (callRecord.status === "active") return errText(texteDesAnrufs(callRecord).mcp.callStillRunning);
       requireFields(callRecord, { transcript: "array" });
-      return callResultReply(call_id, callRecord, loc);
+      return callResultReply(call_id, callRecord);
     },
   );
 }

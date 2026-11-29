@@ -102,7 +102,7 @@ test("Transkript-Rollen-Praefix folgt der Tenant-Sprache (ex MCP-06)", async () 
     ["de", "Gegenseite:"],
   ];
   for (const [language, prefix] of cases) {
-    await withGateway(RICH_CALL(CALL_LINES_EN), async () => {
+    await withGateway({ ...RICH_CALL(CALL_LINES_EN), language }, async () => {
       const handlers = captureTools({ identity: null, scopedTenant: `tenant-${language}`, language });
       const result = await handlers.get("get_call_status")({ call_id: "call_1" });
       const lines = result.structuredContent.last_transcript_lines;
@@ -178,7 +178,7 @@ test("Tenant mit language=de bleibt im MCP-Kanal deutsch, auch bei scharfem Welt
         "Der Telefon-Agent hat eine unvollstaendige Antwort geliefert. Bitte spaeter erneut versuchen.",
       );
     });
-    await withGateway(RICH_CALL(CALL_LINES_EN), async () => {
+    await withGateway({ ...RICH_CALL(CALL_LINES_EN), language: "de" }, async () => {
       const handlers = captureTools({ identity: null, scopedTenant: "tenant-de", language: "de" });
       const result = await handlers.get("get_call_status")({ call_id: "call_1" });
       assert.ok(result.structuredContent.last_transcript_lines.some((line) => line.startsWith("Gegenseite:")));
@@ -262,10 +262,9 @@ test("MCP_TEXTS ist fuer jede unterstuetzte Sprache vollstaendig", () => {
   }
 });
 
-test("/mcp loest die Sprache aus dem Tenant-Feld auf (Wiring, Spawn)", async () => {
+test("/mcp loest die Sprache aus dem Startsprache-Feld des Anrufs auf (Wiring, Spawn)", async () => {
   const seed = seedState({
-    settings: { language: "en" },
-    calls: [seedCall({ transcript: [{ role: "agent", text: "Hello" }, { role: "callee", text: "Hi" }] })],
+    calls: [seedCall({ language: "en", transcript: [{ role: "agent", text: "Hello" }, { role: "callee", text: "Hi" }] })],
   });
   const srv = await startServer({ seed });
   try {
@@ -309,13 +308,15 @@ test("list_calls: Leertext folgt der Tenant-Sprache; DE byte-identisch (P15/T3a)
 });
 
 test("get_call_result bei laufendem Anruf: Hinweistext folgt der Tenant-Sprache (P15/T3a)", async () => {
-  await withGateway({ status: "active" }, async () => {
-    for (const language of SUPPORTED_LANGUAGES) {
-      const result = await captureTools({ identity: null, scopedTenant: `tenant-${language}`, language })
+  for (const language of SUPPORTED_LANGUAGES) {
+    await withGateway({ status: "active", language }, async () => {
+      const result = await captureTools({ identity: null, scopedTenant: `tenant-${language}` })
         .get("get_call_result")({ call_id: "call_1" });
       assert.equal(result.isError, true, `isError fuer Sprache ${language}`);
       assert.equal(toolText(result), MCP_TEXTS[language].callStillRunning);
-    }
+    });
+  }
+  await withGateway({ status: "active" }, async () => {
     const de = await captureTools({ identity: null, scopedTenant: "tenant-de", language: "de" })
       .get("get_call_result")({ call_id: "call_1" });
     assert.equal(de.isError, true, "isError fuer DE");

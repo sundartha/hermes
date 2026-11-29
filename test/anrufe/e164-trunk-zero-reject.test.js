@@ -5,6 +5,15 @@ import { isTrunkZeroFormatError } from "../../src/telephony/outbound-gates.js";
 import { startServer, placeCall } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
 import { starteAblehnendeAttrappe } from "../gemeinsam/vorspann-fahrzeug.js";
+import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+
+const placeCallEnglisch = (srv, to) =>
+  abrufMitFrist(`${srv.localUrl}/api/calls`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ to, objective: "Test", language: "en" }),
+  });
+
 
 test("hasTrunkZeroAfterCountryCode (Praedikat)", async (t) => {
   await t.test("Trunk-0 nach +49/+33/+44 -> true", () => {
@@ -90,7 +99,7 @@ test("POST /api/calls: denied UND trunk-0-foermig bleibt 403 denylist (C4-Bypass
     env: { ALLOWED_NUMBERS: "+4915112345678", ALLOWED_COUNTRY_CODES: "*" },
   });
   const blockedByDenylist = async (to) => {
-    const res = await placeCall(srv, to);
+    const res = await placeCallEnglisch(srv, to);
     assert.equal(res.status, 403, `${to} muss am Denylist-Gate sperren (nicht 400)`);
     assert.match((await res.json()).error, /is blocked/, `${to} muss grund=denylist sein`);
   };

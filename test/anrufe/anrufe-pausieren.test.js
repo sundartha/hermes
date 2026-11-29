@@ -34,7 +34,7 @@ const PAUSE_PFAD = "/intern/anrufpause";
 const LAUFEND_PFAD = "/intern/anrufe-laufend";
 const ZWEI_MINUTEN_MS = 120_000;
 const PAUSENTEXT =
-  "Outbound calls are temporarily paused by the Hermes operator. No call was placed. Please try again later.";
+  "Ausgehende Anrufe sind derzeit vom Hermes-Betreiber pausiert. Es wurde kein Anruf gestartet. Bitte spaeter erneut versuchen.";
 const AUFTRAG = { to: ZIEL, objective: "Termin vereinbaren" };
 const REST_PAUSENFEHLER = { error: "Ausgehende Anrufe sind pausiert (Anrufpause).", reason: "frozen" };
 

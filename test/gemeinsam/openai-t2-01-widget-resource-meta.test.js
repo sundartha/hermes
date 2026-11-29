@@ -173,7 +173,7 @@ test("T1 (HTTP OAuth): alle 5 Widget-Resources tragen den Sollwert, identisch ue
       httpWidgetLocale(srv.externalUrl, tokenEn),
     ]);
     assert.equal(localeDe, "de", "Positiv-Kontrolle: DE-Mandant meldet de");
-    assert.equal(localeEn, "en", "Positiv-Kontrolle: EN-Mandant meldet en");
+    assert.equal(localeEn, "de", "ohne Anruf meldet auch ein Mandant mit alter Sprache en de");
 
     for (const uri of Object.keys(readsDe)) {
       assert.equal(

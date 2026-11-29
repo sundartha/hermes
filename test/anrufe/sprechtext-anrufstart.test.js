@@ -160,7 +160,7 @@ test("ausgehend: Klammer im Namen wird vor Budget-Reservierung und Anbieteraufru
       ["t_vorname", "en"],
       ["t_french", "fr"],
     ]) {
-      const abgelehnt = await legeAnruf(srv, tenantId);
+      const abgelehnt = await legeAnruf(srv, tenantId, { language: sprache });
       assert.deepEqual(abgelehnt.body, { error: ABLEHNUNG[sprache], reason: GRUND }, tenantId);
       assert.equal(abgelehnt.status, HTTP_BAD_REQUEST, tenantId);
       await waitForLog(

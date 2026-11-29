@@ -141,6 +141,7 @@ interface Kontext {
   objective: unknown;
   b: Koerper;
   callId: string;
+  language: string;
   tenantId?: string | undefined;
   numberRecord?: unknown;
   context?: AnrufKontext | undefined;
@@ -185,8 +186,7 @@ interface Konfiguration {
 }
 
 interface Speicher {
-  tenantLanguage: (tenantId: string | undefined) => string;
-  tenantGeo: (tenantId: string | undefined) => { country: string; defaultLanguage: string };
+  tenantGeo: (tenantId: string | undefined) => { country: string };
   activeCallsForSql: (tenantId: string | undefined) => Promise<Anruf[]>;
   createCall: (felder: object) => Anruf;
   persistCall: (callId: string) => Promise<unknown>;
@@ -487,17 +487,17 @@ async function resolveCallPrivacyFlags({ bereiche, audit, config, ctx }: { berei
   return { diagnostic, calleeIsOwnerOfThisCall };
 }
 
-function denialDimensions({ store, grund, tenantId }: { store: Speicher; grund: string; tenantId: string | undefined }) {
-  const { country, defaultLanguage } = store.tenantGeo(tenantId);
-  return { grund, country, language: defaultLanguage };
+function denialDimensions({ store, grund, tenantId, language }: { store: Speicher; grund: string; tenantId: string | undefined; language: string | undefined }) {
+  const { country } = store.tenantGeo(tenantId);
+  return { grund, country, language };
 }
 
-function beobachteAblehnung({ store, audit, denial, req, tenantId }: { store: Speicher; audit: Protokoll; denial: Ablehnung; req: Request; tenantId: string | undefined }) {
+function beobachteAblehnung({ store, audit, denial, req, tenantId, language }: { store: Speicher; audit: Protokoll; denial: Ablehnung; req: Request; tenantId: string | undefined; language: string | undefined }) {
   if (!denial.audit) return;
   zaehleAnrufAbgelehnt(denial.audit.grund);
   try {
     audit(denial.audit.event, req, denial.audit.detail);
-    metrics.logCallDenied(denialDimensions({ store, grund: denial.audit.grund, tenantId }));
+    metrics.logCallDenied(denialDimensions({ store, grund: denial.audit.grund, tenantId, language }));
   } catch (fehler) {
     console.error("[place_call] Ablehnung nicht protokollierbar:", nachrichtOf(fehler));
   }
@@ -505,7 +505,7 @@ function beobachteAblehnung({ store, audit, denial, req, tenantId }: { store: Sp
 
 function sprechtextAblehnung({ store, ctx, tenantId, language }: { store: Speicher; ctx: Kontext; tenantId: string; language: string | undefined }): Ablehnung | null {
   if (!hatKlammerImSprechtext({ store, tenantId, language })) return null;
-  return klammerImSprechtextAblehnung({ store, ctx, tenantId });
+  return klammerImSprechtextAblehnung({ ctx, tenantId });
 }
 
 function denialResponseBody(denial: Ablehnung) {
@@ -535,7 +535,7 @@ async function vorabAblehnung({ store, leitungsplaetze, ctx }: { store: Speicher
   const entscheidung = await leitungsplaetze.pruefenAusgehend(platzAnfrage(ctx));
   if (entscheidung === LEITUNGSPLATZ_ENTSCHEIDUNG.FREI) return null;
   if (entscheidung === LEITUNGSPLATZ_ENTSCHEIDUNG.ANBIETER_VOLL) return { wartet: true };
-  return { denial: leitungsplatzAblehnung({ store, ctx, entscheidung }) };
+  return { denial: leitungsplatzAblehnung({ ctx, entscheidung }) };
 }
 
 async function belegePlatzOderWarte({
@@ -591,7 +591,7 @@ async function claimCallRecord({
   if (vorab) return vorab;
   const platz = await belegePlatzOderWarte({ leitungsplaetze, ctx, felder, wartet });
   if (platz.abgelehnt)
-    return { denial: leitungsplatzAblehnung({ store, ctx, entscheidung: platz.abgelehnt }), created: false };
+    return { denial: leitungsplatzAblehnung({ ctx, entscheidung: platz.abgelehnt }), created: false };
   const call = await store.withStoreLock(async () => {
     const angelegt = store.createCall(felder);
     await store.persistCall(angelegt.id);
@@ -618,7 +618,7 @@ function placeCallResponseBody({ call, ctx, config, deduplicated }: { call: Anru
 
 function antwortOhneNeuenAnruf({ claim, ctx, req, store, audit, config }: { claim: Anspruch; ctx: Kontext; req: Request; store: Speicher; audit: Protokoll; config: Konfiguration }) {
   if (claim.denial) {
-    beobachteAblehnung({ store, audit, denial: claim.denial, req, tenantId: ctx.tenantId });
+    beobachteAblehnung({ store, audit, denial: claim.denial, req, tenantId: ctx.tenantId, language: ctx.language });
     return { status: claim.denial.status, body: denialResponseBody(claim.denial) };
   }
   const { call } = claim;
@@ -846,7 +846,7 @@ export function makeCallRoutes({
     } catch (fehler) {
       console.error(`[place_call] Warteschlange nicht erreichbar call=${call.id}:`, nachrichtOf(fehler));
       await beendeOhneAnbieter(call.id, `${NOT_PLACED}:${GRUND_WARTESCHLANGE}`);
-      const { queueUnavailable } = gateTexteVon(store, ctx.tenantId);
+      const { queueUnavailable } = gateTexteVon(ctx.language);
       return res.status(HTTP_SERVICE_UNAVAILABLE).json({ error: queueUnavailable });
     }
     return res.json(placeCallResponseBody({ call, ctx, config, deduplicated: false }));
@@ -860,8 +860,8 @@ export function makeCallRoutes({
     audit("consult_emitted", req, `call=${call.id} fragen=${String(questions.length)}`);
   }
 
-  function lehneAb({ denial, tenantId, req, res }: { denial: Ablehnung; tenantId: string | undefined; req: Request; res: Response }) {
-    beobachteAblehnung({ store, audit, denial, req, tenantId });
+  function lehneAb({ denial, tenantId, language, req, res }: { denial: Ablehnung; tenantId: string | undefined; language: string; req: Request; res: Response }) {
+    beobachteAblehnung({ store, audit, denial, req, tenantId, language });
     return res.status(denial.status).json(denialResponseBody(denial));
   }
 
@@ -878,12 +878,12 @@ export function makeCallRoutes({
     const requestedLanguage = gewaehlt?.wert;
 
     const callId = newId("call");
-    const ctx: Kontext = { req, to, objective, b, callId };
+    const ctx: Kontext = { req, to, objective, b, callId, language: requestedLanguage ?? STARTSPRACHE };
     const tenantId = requestTenant(req);
     const klammer = sprechtextAblehnung({ store, ctx, tenantId, language: requestedLanguage });
-    if (klammer) return lehneAb({ denial: klammer, tenantId, req, res });
+    if (klammer) return lehneAb({ denial: klammer, tenantId, language: ctx.language, req, res });
     const ergebnis = await torePruefen({ gates: outboundGates, ctx });
-    if (!(ergebnis instanceof GatesBestanden)) return lehneAb({ denial: ergebnis, tenantId: ctx.tenantId, req, res });
+    if (!(ergebnis instanceof GatesBestanden)) return lehneAb({ denial: ergebnis, tenantId: ctx.tenantId, language: ctx.language, req, res });
 
     let call: Anruf;
     let wartet = false;
@@ -892,7 +892,7 @@ export function makeCallRoutes({
       if (vorab?.denial) return await antwortOhneAnruf({ claim: vorab, ctx, req, res, store, budgetReservierung, audit, config });
       wartet = vorab?.wartet === true;
       await store.einstellungenNachladen?.(ctx.tenantId);
-      const language = requestedLanguage ?? STARTSPRACHE;
+      const { language } = ctx;
       const wahl = sprachwahlOf(language);
       const { code, texte } = wahl.ok ? wahl.wert : wahl.fehler;
       console.log(`[startsprache] startsprache=${code} texte=${texte}`);

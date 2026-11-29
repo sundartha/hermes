@@ -19,6 +19,7 @@ import { resolvePeriodStartIso } from "../billing/period.ts";
 import { includedMinutesFor } from "../billing/plan-caps.ts";
 import { deniedPrefix, isDenied } from "./number-denylist.ts";
 import { localeFor } from "../i18n/locales.ts";
+import { STARTSPRACHE } from "../konfiguration/standardsprache.ts";
 import { anrufpauseGilt } from "../utils/anrufpause.ts";
 import { HTTP_BAD_REQUEST, HTTP_FORBIDDEN, HTTP_SERVICE_UNAVAILABLE, HTTP_TOO_MANY_REQUESTS } from "../utils/http.ts";
 import { KEINE_DB_RESERVIERUNG, LEITUNGSPLATZ_ENTSCHEIDUNG, RESERVIERUNG_GRUND } from "../store.js";
@@ -100,8 +101,8 @@ export function resolveDialTarget({ store, tenantId, to }) {
   return normalizeDialTarget(to, homeCountry);
 }
 
-export function leitungsplatzAblehnung({ store, ctx, entscheidung }) {
-  const gates = localeFor(store.tenantLanguage(ctx.tenantId)).gates;
+export function leitungsplatzAblehnung({ ctx, entscheidung }) {
+  const gates = gateTexteVon(ctx.language);
   const zusatz = ` tenant=${ctx.tenantId} requestedBy=${ctx.requestedBy}`;
   if (entscheidung === LEITUNGSPLATZ_ENTSCHEIDUNG.KUNDE_VOLL)
     return {
@@ -133,12 +134,12 @@ export async function runOutboundGates({ gates, ctx }) {
   return await fuehreToreAus(gates, ctx, torFehlerAblehnung);
 }
 
-export const gateTexteVon = (store, tenantId) => localeFor(store.tenantLanguage(tenantId)).gates;
+export const gateTexteVon = (language = STARTSPRACHE) => localeFor(language).gates;
 
-export function klammerImSprechtextAblehnung({ store, ctx, tenantId }) {
+export function klammerImSprechtextAblehnung({ ctx, tenantId }) {
   return {
     status: HTTP_BAD_REQUEST,
-    body: { error: gateTexteVon(store, tenantId).klammerImSprechtext },
+    body: { error: gateTexteVon(ctx.language).klammerImSprechtext },
     audit: denialAudit("klammer_im_sprechtext", ctx, ` tenant=${tenantId}`),
   };
 }
@@ -185,8 +186,6 @@ export function makeOutboundGates({
     );
   }
 
-  const gateTexts = (tenantId) => gateTexteVon(store, tenantId);
-
   const sperrenJeAnfrage = new WeakMap();
 
   function sperreVon(ctx) {
@@ -196,29 +195,28 @@ export function makeOutboundGates({
   }
 
   async function kycGateError(ctx) {
-    const { tenantId } = ctx;
     if ((await sperreVon(ctx)).kycReached(KYC_OUTBOUND_MIN)) return null;
     return {
       status: 403,
       grund: "kyc",
-      message: gateTexts(tenantId).kycInsufficient,
+      message: gateTexteVon(ctx.language).kycInsufficient,
     };
   }
 
-  async function allowlistError(to, { profile, tenantId, ctx }) {
+  async function allowlistError(to, { profile, ctx }) {
     const sperre = await sperreVon(ctx);
     if (sperre.inactive())
       return {
         status: 403,
         grund: "abo",
-        message: gateTexts(tenantId).subscriptionInactive,
+        message: gateTexteVon(ctx.language).subscriptionInactive,
       };
     const hold = sperre.billingHold();
     if (hold)
       return {
         status: 403,
         grund: "billing_hold",
-        message: gateTexts(tenantId).billingHold,
+        message: gateTexteVon(ctx.language).billingHold,
       };
     if (profile.unrestricted) return null;
     if (profile.allowedNumbers?.includes(to)) return null;
@@ -226,7 +224,7 @@ export function makeOutboundGates({
     return {
       status: 403,
       grund: "allowlist",
-      message: gateTexts(tenantId).notAuthorized,
+      message: gateTexteVon(ctx.language).notAuthorized,
     };
   }
 
@@ -240,35 +238,35 @@ export function makeOutboundGates({
   }
 
   async function callQuotaError(to, caller) {
-    const { profile, tenantId } = caller;
+    const { profile, tenantId, ctx } = caller;
     if (await tenantHourReached(profile, tenantId))
-      return { status: 429, grund: "stundenlimit", message: gateTexts(tenantId).hourLimit };
+      return { status: 429, grund: "stundenlimit", message: gateTexteVon(ctx.language).hourLimit };
     if (await perTargetCapReached(tenantId, to))
-      return { status: 429, grund: "ziel_limit", message: gateTexts(tenantId).perTargetLimit };
+      return { status: 429, grund: "ziel_limit", message: gateTexteVon(ctx.language).perTargetLimit };
     return null;
   }
 
   async function callQuotaDenial(ctx) {
-    const fehler = await callQuotaError(ctx.to, { profile: ctx.profile, tenantId: ctx.tenantId });
+    const fehler = await callQuotaError(ctx.to, { profile: ctx.profile, tenantId: ctx.tenantId, ctx });
     return fehler ? quotaDenialOf(fehler, ctx) : null;
   }
 
   async function numberGateError(to, caller) {
-    const { profile, tenantId } = caller;
+    const { profile, ctx } = caller;
     const denied = deniedPrefix(to);
     if (denied)
       return {
         status: 403,
         grund: "denylist",
         praefix: denied,
-        message: gateTexts(tenantId).deniedNumber(to),
+        message: gateTexteVon(ctx.language).deniedNumber(to),
       };
     if (!E164.test(to)) return { status: 400, grund: "format", message: E164_FORMAT_ERROR };
     if (!countryGateAllowed(to, profile))
       return {
         status: 403,
         grund: "land",
-        message: gateTexts(tenantId).countryBlocked(to),
+        message: gateTexteVon(ctx.language).countryBlocked(to),
       };
     return (await callQuotaError(to, caller)) ?? (await allowlistError(to, caller));
   }
@@ -294,9 +292,9 @@ export function makeOutboundGates({
     };
   }
 
-  function tenantBudgetDenial(tenantId) {
-    const snapshot = store.tenantBudgetSnapshot(tenantId, config.billing);
-    const texts = gateTexts(tenantId);
+  function tenantBudgetDenial(ctx) {
+    const snapshot = store.tenantBudgetSnapshot(ctx.tenantId, config.billing);
+    const texts = gateTexteVon(ctx.language);
     if (snapshot.spentCents === null)
       return { grund: "budget_tenant", message: texts.budgetUnreadable };
     return {
@@ -305,15 +303,15 @@ export function makeOutboundGates({
     };
   }
 
-  const reserveUnreadableDenial = (tenantId) => ({
+  const reserveUnreadableDenial = (ctx) => ({
     grund: "reserve_erschoepft",
-    message: gateTexts(tenantId).budgetUnreadable,
+    message: gateTexteVon(ctx.language).budgetUnreadable,
   });
 
-  function tenantReserveDenial(tenantId, reserveCents, remainingCents) {
-    const texts = gateTexts(tenantId);
-    if (remainingCents === null) return reserveUnreadableDenial(tenantId);
-    const missingEur = eurText(reserveCents - remainingCents);
+  function tenantReserveDenial(ctx, remainingCents) {
+    const texts = gateTexteVon(ctx.language);
+    if (remainingCents === null) return reserveUnreadableDenial(ctx);
+    const missingEur = eurText(ctx.reserveCents - remainingCents);
     const monthEnd = spendMonthEndDate(Date.now());
     if (remainingCents > 0)
       return {
@@ -339,9 +337,9 @@ export function makeOutboundGates({
     if (store.tryReserveOutboundBudget(ctx.tenantId, ctx.reserveCents, config.billing)) return { reserved: true };
     if (store.reserveExceedsBudget(ctx.tenantId, ctx.reserveCents, config.billing)) {
       const { remainingCents } = store.tenantBudgetSnapshot(ctx.tenantId, config.billing);
-      return { reserved: false, ...tenantReserveDenial(ctx.tenantId, ctx.reserveCents, remainingCents) };
+      return { reserved: false, ...tenantReserveDenial(ctx, remainingCents) };
     }
-    return { reserved: false, ...reserveUnreadableDenial(ctx.tenantId) };
+    return { reserved: false, ...reserveUnreadableDenial(ctx) };
   }
 
   const reserveGraceS = () => Math.ceil(config.safety.reserveReleaseGraceMs / MS_PER_SECOND);
@@ -363,9 +361,9 @@ export function makeOutboundGates({
     if (inDatenbank.grund === RESERVIERUNG_GRUND.DECKE)
       return {
         reserved: false,
-        ...tenantReserveDenial(ctx.tenantId, ctx.reserveCents, inDatenbank.verbleibendCents),
+        ...tenantReserveDenial(ctx, inDatenbank.verbleibendCents),
       };
-    return { reserved: false, ...reserveUnreadableDenial(ctx.tenantId) };
+    return { reserved: false, ...reserveUnreadableDenial(ctx) };
   }
 
   function emitPlatformSpendWarning(warning) {
@@ -542,7 +540,7 @@ export function makeOutboundGates({
       name: "budget",
       run(ctx) {
         if (!store.budgetExceeded(ctx.tenantId, config.billing)) return null;
-        const { grund, message } = tenantBudgetDenial(ctx.tenantId);
+        const { grund, message } = tenantBudgetDenial(ctx);
         return deny(402, { error: message }, denialAudit(grund, ctx, ` tenant=${ctx.tenantId}`));
       },
     },

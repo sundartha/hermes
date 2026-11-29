@@ -20,6 +20,7 @@ import {
 } from "../middleware.ts";
 import { isChatGptEgressIp } from "../ui/chatgpt-egress.js";
 import { HTTP_FORBIDDEN, HTTP_METHOD_NOT_ALLOWED, HTTP_SERVER_ERROR } from "../utils/http.ts";
+import { STARTSPRACHE } from "../konfiguration/standardsprache.ts";
 
 const WERKZEUGNAME = z.string().min(1);
 
@@ -95,7 +96,6 @@ export function makeMcpRoutes({ config, store, requestTenant, mcpDrosseln, bodyP
     if (rejectIfNoTenant(scopedTenant, req, res)) return;
     const identity = logAndResolveIdentity({ req, scopedTenant });
     const profile = await bereiche.einstellungen.resolveProfile(scopedTenant);
-    const language = await bereiche.mandantProfil.tenantLanguage(scopedTenant);
     try {
       const consultLoop = consultAllowedFor(profile);
       const serverOptions = mcpServerOptions({
@@ -115,7 +115,7 @@ export function makeMcpRoutes({ config, store, requestTenant, mcpDrosseln, bodyP
         consultAllowed: consultLoop,
         consultTore: consultToreFor(profile),
         uiHost,
-        language,
+        language: STARTSPRACHE,
       });
       applyToolSecuritySchemes(server);
       const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
