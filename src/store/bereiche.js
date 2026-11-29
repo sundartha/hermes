@@ -2,7 +2,6 @@ import { NUMBER_STATUS } from "../begriffe/nummern.ts";
 import { SKIP_VERMERK_SCHLUESSEL } from "../begriffe/nummern-vergabe.ts";
 import * as ausfall from "./zustand/ausfall.js";
 import { expireOrphanedConsults } from "./state-ops.js";
-import { tenantLanguage } from "./views.ts";
 import * as kostenabgleich from "./zustand/kostenabgleich.js";
 import {
   allTenantIds,
@@ -54,7 +53,6 @@ function unterSperre(speicher, block) {
 
 function mandantProfilBereich(speicher) {
   return {
-    tenantLanguage: async (tenantId) => tenantLanguage(speicher.load(), tenantId),
     tenantGeo: async (tenantId) => tenantGeo(speicher.load(), tenantId),
     identitaetSetzen: async (tenantId, identitaet) =>
       speicher.withStoreLock(() => {

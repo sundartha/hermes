@@ -82,13 +82,13 @@ test("P15b/C2: /api/self-service/state liefert formatLocale = localeFor(language
       const res = await getState(s, s.cookies[tenant.tenantId]);
       assert.equal(res.status, 200);
       const body = JSON.parse(res.body);
-      assert.equal(body.language, tenant.language, `${tenant.tenantId}: aufgeloeste Sprache`);
+      assert.equal(body.language, "de", `${tenant.tenantId}: Seite ohne Anruf ist deutsch`);
       assert.equal(
         body.formatLocale,
         localeFor(body.language).dateLocale,
         `${tenant.tenantId}: formatLocale stammt aus DERSELBEN Aufloesung wie language`,
       );
-      assert.equal(body.formatLocale, tenant.formatLocale, `${tenant.tenantId}: konkreter Wert`);
+      assert.equal(body.formatLocale, "de-DE", `${tenant.tenantId}: konkreter Wert`);
     }
   } finally {
     await s.close();
