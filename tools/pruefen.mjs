@@ -22,6 +22,8 @@ const AUSGELIEFERT = /^src\/ui\//;
 const OHNE_LOKALE_SPERRE = 20;
 const LOKALE_SCHRITTE = ["lint", "bestaende", "typen", "architektur", "katalog", "testschutz", "tests"];
 const LOKALE_PROZESSE = "--test-concurrency=2";
+const WIEDERHOLUNGEN = 10;
+const WIEDERHOLUNG_PROZESSE = "--test-concurrency=4";
 export const SEMGREP_REGELN = ["p/javascript", "p/typescript", "p/nodejsscan", "p/expressjs"];
 const SEMGREP_PUFFER = 268435456;
 export const SEMGREP_AUSNAHME = {
@@ -1070,6 +1072,27 @@ const SCHRITTE = {
   },
 };
 
+export function wiederholungsTests(dateien) {
+  return dateien.filter((pfad) => TESTDATEI.test(pfad)).sort();
+}
+
+function wiederholungPruefen(basis) {
+  const dateien = wiederholungsTests(geaendert(basis));
+  if (dateien.length === 0) {
+    console.log("Wiederholung: keine neue oder geänderte Testdatei.");
+    return true;
+  }
+  for (let nr = 1; nr <= WIEDERHOLUNGEN; nr += 1) {
+    console.log(`Wiederholung ${nr}/${WIEDERHOLUNGEN}: ${dateien.length} Testdateien`);
+    if (!lauf("npm", ["test", "--", ...dateien, "--", WIEDERHOLUNG_PROZESSE])) {
+      console.log(`Wiederholung ${nr}/${WIEDERHOLUNGEN} rot: Ein Test, der mit demselben Code mal rot und mal grün ist, wackelt. Behebe die Ursache, nicht die Frist.`);
+      return false;
+    }
+  }
+  console.log(`Wiederholung: ${dateien.length} Testdateien ${WIEDERHOLUNGEN} mal hintereinander grün.`);
+  return true;
+}
+
 async function rotePruefschritte(namen, basis) {
   const rot = [];
   for (const name of namen) {
@@ -1082,7 +1105,7 @@ async function rotePruefschritte(namen, basis) {
 async function main() {
   pruefeTiefe("tools/pruefen.mjs");
   const [, , gewuenscht] = process.argv;
-  const mutation = { mutant: mutantPruefen, mutation: () => mutationTeil(process.argv), "rotprobe-ausnahmen": rotprobeAusnahmenAusgeben, "fehlerfall-pflicht": () => fehlerfallPruefen(basisAus(process.argv), env.PR_TEXT) }[gewuenscht];
+  const mutation = { mutant: mutantPruefen, mutation: () => mutationTeil(process.argv), "rotprobe-ausnahmen": rotprobeAusnahmenAusgeben, wiederholung: () => wiederholungPruefen(basisAus(process.argv)), "fehlerfall-pflicht": () => fehlerfallPruefen(basisAus(process.argv), env.PR_TEXT) }[gewuenscht];
   if (mutation !== undefined) {
     if (!(await mutation())) process.exitCode = EXIT_ROT;
     return;
