@@ -593,3 +593,16 @@ test("settleDueNumberMonthMeters bucht zum Zeitpunkt der Uhr des Dienstes", asyn
 
   assert.deepEqual(metering.laeufe, [{ nowIso: buchungszeit, tenantId: null }]);
 });
+
+test("Der Monatsbeleg einer neu gekauften Nummer traegt den Zeitpunkt der Uhr des Dienstes", async (t) => {
+  const zeitpunkt = "2026-11-24T08:15:00.000Z";
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse(zeitpunkt) });
+  const nummer = makeNumber("num1", "t1");
+  const metering = meteringStub();
+  const { orchestrator } = makeOrchestrator(makeFakeStore(withNumbers(nummer)), { paymentEnabled: true, metering });
+
+  await orchestrator.queueProvisioning("num1", "t1");
+  await orchestrator.runProvisioningDrainExclusive();
+
+  assert.deepEqual(metering.belege, [[nummer, zeitpunkt]]);
+});
