@@ -23,6 +23,7 @@ import {
   E164_FORMAT_ERROR,
   gateTexteVon,
   isTrunkZeroFormatError,
+  klammerImSprechtextAblehnung,
   leitungsplatzAblehnung,
   runOutboundGates,
 } from "../telephony/outbound-gates.js";
@@ -34,7 +35,6 @@ import { diagnosticRetentionGranted } from "../diagnostic-retention.ts";
 import { ownerSelfCallGranted } from "../callee-is-owner.ts";
 import { hangUpForCall, persistEndWithReason } from "../telephony/call-termination.ts";
 import { elevenlabsOutbound } from "../elevenlabs/registry.ts";
-import { KLAMMER_IM_SPRECHTEXT } from "../elevenlabs/sprechtext.ts";
 import { nachlaufPolitikFuer } from "../elevenlabs/nachlauf-politik.ts";
 import { KOSTENPROFIL_FUER_WEG, meldeOutboundWeg, outboundWegFuer } from "../elevenlabs/outbound-weg.ts";
 import { meldeVorspannBereit, meldeVorspannRueckfall } from "../elevenlabs/vorspann-erzeugen.js";
@@ -503,17 +503,9 @@ function beobachteAblehnung({ store, audit, denial, req, tenantId }: { store: Sp
   }
 }
 
-function sprechtextAblehnung({ store, to, tenantId, language }: { store: Speicher; to: string; tenantId: string; language: string | undefined }): Ablehnung | null {
+function sprechtextAblehnung({ store, ctx, tenantId, language }: { store: Speicher; ctx: Kontext; tenantId: string; language: string | undefined }): Ablehnung | null {
   if (!hatKlammerImSprechtext({ store, tenantId, language })) return null;
-  return {
-    status: HTTP_BAD_REQUEST,
-    body: { error: gateTexteVon(store, tenantId).klammerImSprechtext },
-    audit: {
-      event: "place_call_denied",
-      grund: KLAMMER_IM_SPRECHTEXT,
-      detail: `to=${to} grund=${KLAMMER_IM_SPRECHTEXT} tenant=${tenantId}`,
-    },
-  };
+  return klammerImSprechtextAblehnung({ store, ctx, tenantId });
 }
 
 function denialResponseBody(denial: Ablehnung) {
@@ -888,7 +880,7 @@ export function makeCallRoutes({
     const callId = newId("call");
     const ctx: Kontext = { req, to, objective, b, callId };
     const tenantId = requestTenant(req);
-    const klammer = sprechtextAblehnung({ store, to, tenantId, language: requestedLanguage });
+    const klammer = sprechtextAblehnung({ store, ctx, tenantId, language: requestedLanguage });
     if (klammer) return lehneAb({ denial: klammer, tenantId, req, res });
     const ergebnis = await torePruefen({ gates: outboundGates, ctx });
     if (!(ergebnis instanceof GatesBestanden)) return lehneAb({ denial: ergebnis, tenantId: ctx.tenantId, req, res });
