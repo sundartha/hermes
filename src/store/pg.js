@@ -380,6 +380,17 @@ function anzeigeStand(bekannt, gelesen) {
   const mitNachlauf = gelesen?.elNachlaufStartedAt ? { ...bekannt, elNachlaufStartedAt: gelesen.elNachlaufStartedAt } : bekannt;
   if (!gelesen || gelesen.status === "active") return mitNachlauf;
   if (bekannt.status !== "active" && gelesen.transcript.length <= bekannt.transcript.length) return mitNachlauf;
+  if (bekannt.status !== "active") {
+    const { answeredAt, endedAt, summary, failureReason, transcript } = gelesen;
+    return {
+      ...mitNachlauf,
+      answeredAt: bekannt.answeredAt || answeredAt,
+      endedAt: bekannt.endedAt || endedAt,
+      summary: bekannt.summary || summary,
+      failureReason: bekannt.failureReason || failureReason,
+      transcript,
+    };
+  }
   const { status, answeredAt, endedAt, summary, failureReason, transcript } = gelesen;
   return { ...mitNachlauf, status, answeredAt, endedAt, summary, failureReason, transcript };
 }
