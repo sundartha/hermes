@@ -330,3 +330,14 @@ test("SEC-P6-6b: eine sterbende Fruehwarnung lehnt NICHT ab (eigener try/catch b
   assert.equal(status, HTTP_OK, "eine Warnung darf nie ablehnen");
   assert.equal(wahlversuche, 1);
 });
+
+test("SEC-P6-7: ein nicht lesbarer Auftraggeber-Name wird nicht als Klammer im Sprechtext abgelehnt, die Kette lehnt mit gate_error ab", async () => {
+  const { status, body, wahlversuche } = await postMitWerfenderQuelle(
+    "tenantContext",
+    VARIANTE.STANDARD,
+  );
+  assert.equal(status, HTTP_SERVICE_UNAVAILABLE);
+  assert.equal(body.error, GATE_ERROR_MESSAGE);
+  assert.equal(body.reason, GATE_ERROR_GRUND);
+  assert.equal(wahlversuche, 0);
+});
