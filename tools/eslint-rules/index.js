@@ -33,6 +33,9 @@ const WOERTER = new Map([
   ["inbound-geheimnis", /^elevenLabsInbound$/],
   ["speicher-import", /src\/store/],
   ["begriffe-sammeldatei", /^src\/store\/defaults(\.[cm]?[jt]s)?$/],
+  ["hermes-tts-aufruf", /^synthesizeSpeechStream$/],
+  ["tts-anbieterpfad", /v1\/text-to-speech/],
+  ["el-override-schreiben", /^conversation_config_override$/],
 ]);
 
 const AUFGELOEST = new Set(["begriffe-sammeldatei"]);

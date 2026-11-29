@@ -237,6 +237,25 @@ const WORT_NUR_IN_EINTRAEGE = [
     meldung:
       "Das alte Dashboard /tenant.html gibt es nicht mehr (P14); Ziele zeigen auf die App-Shell, den Altpfad kennt nur src/portal-paths.js.",
   },
+  {
+    name: "hermes-tts-aufruf",
+    nurIn: ["src/tts/synth.ts", "src/tts/directive-synth.js"],
+    meldung:
+      "Hermes-TTS ruft nur src/tts/directive-synth.js auf (synthesizeSpeechStream aus src/tts/synth.ts); jeder Sprechtext geht vorher durch sprechtext() aus src/elevenlabs/sprechtext.ts. Nutze den Weg über src/tts/directive-synth.js.",
+  },
+  {
+    name: "tts-anbieterpfad",
+    nurIn: ["src/tts/synth.ts"],
+    meldung:
+      "Den Anbieterpfad v1/text-to-speech kennt nur src/tts/synth.ts; ein zweiter Weg zum Anbieter umgeht sprechtext() aus src/elevenlabs/sprechtext.ts. Nutze den Weg über src/tts/directive-synth.js.",
+  },
+  {
+    name: "el-override-schreiben",
+    art: "schluessel",
+    nurIn: ["src/elevenlabs/outbound.js", "src/elevenlabs/inbound-initiation.js", "src/elevenlabs/wirksame-stimme.ts"],
+    meldung:
+      "conversation_config_override schreiben nur der Anrufstart (src/elevenlabs/outbound.js), die Init-Antwort (src/elevenlabs/inbound-initiation.js) und das Schema in src/elevenlabs/wirksame-stimme.ts; seine Sprechtexte prüft src/elevenlabs/sprechtext.ts. Lesen bleibt überall erlaubt.",
+  },
 ];
 const WORT_NUR_IN = WORT_NUR_IN_EINTRAEGE.map((eintrag) => ({
   ...eintrag,
