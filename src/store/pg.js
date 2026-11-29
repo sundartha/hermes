@@ -358,7 +358,7 @@ function macheAnrufSuche({ runner, requireState, gebunden }) {
     return rows.length > 0 ? await anrufAusZeile(client, rows[0]) : null;
   }
 
-  async function leseAusDatenbank(id, uebernehmen, client, behalten = (call) => gebunden.has(call.id) || anrufGeaendert(call)) {
+  async function leseAusDatenbank(id, uebernehmen, { client, behalten = (call) => gebunden.has(call.id) || anrufGeaendert(call) } = {}) {
     const state = requireState();
     const bekannt = ops.getCall(state, id);
     if (bekannt && behalten(bekannt)) return bekannt;
@@ -372,7 +372,7 @@ function macheAnrufSuche({ runner, requireState, gebunden }) {
     }
   }
 
-  const leseAnrufMitClient = (id, client) => leseAusDatenbank(id, (state, gelesen) => anrufEinsetzen({ state, gebunden }, gelesen), client);
+  const leseAnrufMitClient = (id, client) => leseAusDatenbank(id, (state, gelesen) => anrufEinsetzen({ state, gebunden }, gelesen), { client });
   const leseAnruf = (id) => leseAnrufMitClient(id);
   const leseAnrufUngebunden = (id) => leseAusDatenbank(id, (_state, gelesen) => gelesen);
   const leseAnrufAusDatenbank = async (id) => {
@@ -383,17 +383,18 @@ function macheAnrufSuche({ runner, requireState, gebunden }) {
       throw err;
     }
   };
-  const leseAnrufFuerAnzeige = async (id) => {
-    const bekannt = ops.getCall(requireState(), id);
-    try {
-      const stand = (_state, gelesen) => (bekannt && anrufGeaendert(bekannt) ? anzeigeMitAenderungen(bekannt, gelesen) : gelesen);
-      return await leseAusDatenbank(id, stand, undefined, (call) => Boolean(call.elNachlaufStartedAt)) ?? bekannt ?? null;
-    } catch (err) {
-      if (!bekannt) throw err;
-      return bekannt;
-    }
-  };
+  const leseAnrufFuerAnzeige = (id) => anzeigeLesen({ bekannt: ops.getCall(requireState(), id), lese: (uebernehmen, behalten) => leseAusDatenbank(id, uebernehmen, { behalten }) });
   return { attachActiveCallRow, attachActiveCallImMandanten, attachActiveCallByKey, leseAnruf, leseAnrufMitClient, leseAnrufUngebunden, leseAnrufAusDatenbank, leseAnrufFuerAnzeige };
+}
+
+async function anzeigeLesen({ bekannt, lese }) {
+  const stand = (_state, gelesen) => (bekannt && anrufGeaendert(bekannt) ? anzeigeMitAenderungen(bekannt, gelesen) : gelesen);
+  try {
+    return (await lese(stand, (call) => Boolean(call.elNachlaufStartedAt))) ?? bekannt ?? null;
+  } catch (err) {
+    if (!bekannt) throw err;
+    return bekannt;
+  }
 }
 
 function anzeigeMitAenderungen(bekannt, gelesen) {
