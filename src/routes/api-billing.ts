@@ -72,7 +72,7 @@ interface Kostenabgleich {
 const bereicheVon: (store: Speicher) => Bereiche = speicherBereiche;
 const meldeVerbrauch: (
   state: Zustand,
-  args: { billing: Abrechner; flushEpochIso: string | null | undefined; gesendet?: (ids: string[]) => void },
+  args: { billing: Abrechner; flushEpochIso: string | null | undefined; gesendet: (ids: string[]) => void },
 ) => Promise<Fluss> = flushMeters;
 const pruefeRueckkehr: (
   res: Response,
