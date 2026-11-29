@@ -142,20 +142,75 @@ test("Ein unbekannter Anruf hat keine Belege und das Nachladen wirft nicht", asy
   assert.deepEqual(await speicherBereiche(b).kostenbelege.callCostEvidence("call_gibt_es_nicht"), []);
 });
 
-test("Faellt die Datenbank beim Nachladen aus, liest die Instanz ihre Kopie weiter", async () => {
+async function mitAusfallDerDatenbank(runner, arbeit) {
+  const meldungen = mock.method(console, "error", () => {});
+  const datenbank = mock.method(runner, "withClient", () => Promise.reject(new Error("db weg")));
+  try {
+    await arbeit(meldungen);
+  } finally {
+    datenbank.mock.restore();
+    meldungen.mock.restore();
+  }
+}
+
+test("Faellt die Datenbank beim Schreiben aus, steht der Fehler im Log und die Instanz behaelt den Wert", async () => {
+  const { b, runner, callId, zeilen } = await zweiInstanzen();
+  await mitAusfallDerDatenbank(runner, async (meldungen) => {
+    const beleg = b.recordCallCostEvidence({ callId, ...belegt(SIP, 8) });
+    await b.drainFlushes();
+    const [erste] = meldungen.mock.calls;
+    assert.deepEqual(erste.arguments, ["[pg] kostenbelege fehlgeschlagen:", "db weg"]);
+    assert.equal(beleg.betragMikroCents, 8);
+  });
+  assert.deepEqual(await zeilen(), []);
+  assert.deepEqual(b.callCostEvidence(callId).map((zeile) => zeile.betragMikroCents), [8]);
+});
+
+test("Eine Kopie, die weiter ist als die Datenbank, bleibt beim Nachladen unveraendert", async () => {
+  const { a, b, runner, callId } = await zweiInstanzen();
+  a.recordCallCostEvidence({ callId, traeger: SIP, reife: REIFE.ERWARTET });
+  await a.drainFlushes();
+  await mitAusfallDerDatenbank(runner, async () => {
+    b.recordCallCostEvidence({ callId, ...belegt(SIP, 60) });
+    await b.drainFlushes();
+  });
+  const gelesen = await speicherBereiche(b).kostenbelege.callCostEvidence(callId);
+  assert.deepEqual(gelesen.map((zeile) => [zeile.reife, zeile.betragMikroCents]), [[REIFE.BELEGT, 60]]);
+});
+
+test("Gleich weit uebernimmt die Kopie die Werte der anderen Instanz", async () => {
+  const { a, b, callId } = await zweiInstanzen();
+  const vorlaeufig = (betrag) => ({ callId, traeger: EL, reife: REIFE.VORLAEUFIG, betragMikroCents: betrag, waehrung: "EUR" });
+  b.recordCallCostEvidence(vorlaeufig(1));
+  await b.drainFlushes();
+  a.recordCallCostEvidence(vorlaeufig(2));
+  await a.drainFlushes();
+  const gelesen = await speicherBereiche(b).kostenbelege.callCostEvidence(callId);
+  assert.deepEqual(gelesen.map((zeile) => zeile.betragMikroCents), [2]);
+});
+
+test("Die Belege eines Mandanten stehen unter seinem Mandanten und der Anruf des Nachbarn zeigt nur seine eigenen", async () => {
+  const { a, b, callId, fremderCall, zeilen } = await zweiInstanzen();
+  await b.leseCall(fremderCall);
+  a.recordCallCostEvidence({ callId, ...belegt(SIP, 1) });
+  a.recordCallCostEvidence({ callId: fremderCall, ...belegt(SIP, 2) });
+  await a.drainFlushes();
+  assert.equal((await zeilen()).length, 2);
+  const bereich = speicherBereiche(b).kostenbelege;
+  const eigene = await bereich.callCostEvidence(callId);
+  const fremde = await bereich.callCostEvidence(fremderCall);
+  assert.deepEqual(eigene.map((zeile) => [zeile.tenantId, zeile.betragMikroCents]), [[MANDANT, 1]]);
+  assert.deepEqual(fremde.map((zeile) => [zeile.tenantId, zeile.betragMikroCents]), [[ANDERER, 2]]);
+});
+
+test("Faellt die Datenbank beim Nachladen aus, liest die Instanz ihre Kopie weiter und meldet den Fehler", async () => {
   const { b, runner, callId } = await zweiInstanzen();
   b.recordCallCostEvidence({ callId, ...belegt(SIP, 31) });
   await b.drainFlushes();
-  const meldungen = mock.method(console, "error", () => {});
-  const heil = runner.withClient;
-  runner.withClient = () => Promise.reject(new Error("db weg"));
-  try {
+  await mitAusfallDerDatenbank(runner, async (meldungen) => {
     const gelesen = await speicherBereiche(b).kostenbelege.callCostEvidence(callId);
     assert.deepEqual(gelesen.map((zeile) => zeile.betragMikroCents), [31]);
     const [erste] = meldungen.mock.calls;
     assert.deepEqual(erste.arguments, ["[pg] kostenbelege fehlgeschlagen:", "db weg"]);
-  } finally {
-    runner.withClient = heil;
-    meldungen.mock.restore();
-  }
+  });
 });
