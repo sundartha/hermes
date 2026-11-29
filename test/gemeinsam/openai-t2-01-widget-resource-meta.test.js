@@ -15,7 +15,7 @@ import {
 import { makeDefaultState, registerTenant, setTenantGeo } from "../../src/store/state-ops.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { widgetHtml } from "../../src/ui/widget-catalog.js";
-import { chatgptEgressStand } from "../../src/ui/registry.js";
+import { chatgptEgressStand } from "../../src/ui/registry.ts";
 import { WIDGET_LOCALE_META_KEY } from "../../src/ui/widget-i18n.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 

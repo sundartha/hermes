@@ -1,4 +1,4 @@
-import { WIDGET_AGENT_STATUS } from "../ui/adapters/mcp-native.js";
+import { WIDGET_AGENT_STATUS } from "../ui/adapters/mcp-native.ts";
 import { WIDGET_MY_NUMBER } from "../ui/widget-catalog.js";
 import { jsonText } from "./ausgabe.ts";
 import { requireFields } from "./gateway.js";
