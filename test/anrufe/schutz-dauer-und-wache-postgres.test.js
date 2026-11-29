@@ -55,7 +55,7 @@ function laufenderAnrufBeiVerbrauch(ziel, verbraucht) {
 }
 
 async function aufgelegt(anbieter, anruf) {
-  await waitUntil(() => anbieter.beendetGespraech(anruf.konversation), {
+  await waitUntil(() => anbieter.beendetAnruf(anruf.id), {
     timeoutMs: AUFLEGEN_FRIST_MS,
   });
 }
