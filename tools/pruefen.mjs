@@ -17,6 +17,7 @@ import { testschutzBefunde, TESTSCHUTZ_AUSWEG } from "./testschutz.mjs";
 const REMOTES = ["hermes/master", "upstream/master", "origin/master"];
 const CODE = /\.(?:[cm]?js|ts)$/;
 const TESTDATEI = /^test\/.*\.test\.[cm]?[jt]s$/;
+const WEB_TESTDATEI = /^apps\/web\/test\/.*\.test\.js$/;
 const WIDGET_LADER = "test/gemeinsam/ausgelieferte-widgets.js";
 const AUSGELIEFERT = /^src\/ui\//;
 const OHNE_LOKALE_SPERRE = 20;
@@ -24,6 +25,7 @@ const LOKALE_SCHRITTE = ["lint", "bestaende", "typen", "architektur", "katalog",
 const LOKALE_PROZESSE = "--test-concurrency=2";
 const WIEDERHOLUNGEN = 10;
 const WIEDERHOLUNG_PROZESSE = "--test-concurrency=4";
+const WEB_TEST_UMGEBUNG = { PUBLIC_GATEWAY_URL: "https://gateway.example" };
 export const SEMGREP_REGELN = ["p/javascript", "p/typescript", "p/nodejsscan", "p/expressjs"];
 const SEMGREP_PUFFER = 268435456;
 export const SEMGREP_AUSNAHME = {
@@ -1073,7 +1075,15 @@ const SCHRITTE = {
 };
 
 export function wiederholungsTests(dateien) {
-  return dateien.filter((pfad) => TESTDATEI.test(pfad)).sort();
+  return dateien.filter((pfad) => TESTDATEI.test(pfad) || WEB_TESTDATEI.test(pfad)).sort();
+}
+
+function wiederholungsAufrufe(dateien) {
+  const aufrufe = [
+    { dateien: dateien.filter((pfad) => TESTDATEI.test(pfad)), umgebung: env },
+    { dateien: dateien.filter((pfad) => WEB_TESTDATEI.test(pfad)), umgebung: { ...env, ...WEB_TEST_UMGEBUNG } },
+  ];
+  return aufrufe.filter((aufruf) => aufruf.dateien.length > 0);
 }
 
 function wiederholungPruefen(basis) {
@@ -1082,9 +1092,10 @@ function wiederholungPruefen(basis) {
     console.log("Wiederholung: keine neue oder geänderte Testdatei.");
     return true;
   }
+  const aufrufe = wiederholungsAufrufe(dateien);
   for (let nr = 1; nr <= WIEDERHOLUNGEN; nr += 1) {
     console.log(`Wiederholung ${nr}/${WIEDERHOLUNGEN}: ${dateien.length} Testdateien`);
-    if (!lauf("npm", ["test", "--", ...dateien, "--", WIEDERHOLUNG_PROZESSE])) {
+    if (!aufrufe.every((aufruf) => lauf("npm", ["test", "--", ...aufruf.dateien, "--", WIEDERHOLUNG_PROZESSE], { env: aufruf.umgebung }))) {
       console.log(`Wiederholung ${nr}/${WIEDERHOLUNGEN} rot: Ein Test, der mit demselben Code mal rot und mal grün ist, wackelt. Behebe die Ursache, nicht die Frist.`);
       return false;
     }
