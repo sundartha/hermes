@@ -71,14 +71,13 @@ const mandant = (id, felder) => ({
   ownerName: NAME_SAUBER,
   firstName: "Jonas",
   country: "DE",
-  defaultLanguage: "de",
   ...felder,
 });
 
 const WAHL_MANDANTEN = Object.freeze([
   mandant("t_name", { ownerName: NAME_MIT_KLAMMER }),
-  mandant("t_vorname", { firstName: VORNAME_MIT_KLAMMER, defaultLanguage: "en" }),
-  mandant("t_french", { ownerName: NAME_MIT_KLAMMER, defaultLanguage: "fr" }),
+  mandant("t_vorname", { firstName: VORNAME_MIT_KLAMMER }),
+  mandant("t_french", { ownerName: NAME_MIT_KLAMMER }),
   mandant("t_fremdsprache", { firstName: VORNAME_MIT_KLAMMER }),
   mandant("t_sauber", {}),
 ]);

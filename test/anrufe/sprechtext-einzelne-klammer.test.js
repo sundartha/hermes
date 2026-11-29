@@ -63,7 +63,7 @@ async function amServer({ seed, env = {} }, lauf) {
 
 const mandantSeed = (ownerName) =>
   seedState({
-    tenants: [{ id: MANDANT, status: "active", kycLevel: "card", ownerName, firstName: "Jonas", country: "DE", defaultLanguage: "de" }],
+    tenants: [{ id: MANDANT, status: "active", kycLevel: "card", ownerName, firstName: "Jonas", country: "DE" }],
     numbers: [vorspannSeedNummer({ tenantId: MANDANT, nummer: "+4915112464410" })],
     profiles: { [MANDANT]: { maxCallsPerHour: ANRUFE_JE_STUNDE } },
   });

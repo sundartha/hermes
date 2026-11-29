@@ -35,7 +35,7 @@ function kettenStore(overrides = {}) {
   return {
     countOutboundCallsSince: () => 0,
     tenantPrivateNumber: () => null,
-    tenantGeo: () => ({ country: "DE", defaultLanguage: "de" }),
+    tenantGeo: () => ({ country: "DE" }),
     load: () => ({
       numbers: [vorspannSeedNummer({ tenantId: TENANT, nummer: "+491700000000", registrierung: "phnum_secp6" })],
     }),

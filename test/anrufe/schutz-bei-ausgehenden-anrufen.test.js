@@ -142,7 +142,6 @@ const eigeneNummerSeed = () =>
         firstName: OWNER_TEST_FIRST_NAME,
         ownerName: AUFTRAGGEBER,
         privateNumber: EIGENE_NUMMER,
-        defaultLanguage: "de",
       },
     ],
   });
