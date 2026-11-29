@@ -122,7 +122,7 @@ test("Wird ausgewertet: nach fuenf Wiederholungen bleibt der Hinweis und es gibt
   }
   assert.equal(widget.abrufe().length, 1 + MAX_NACHLADEN);
   assert.equal(widget.anzeige(), "");
-  assert.equal(widget.text(), HINWEIS.de);
+  assert.equal(widget.text(), "Nicht mehr aktualisiert");
 });
 
 test("Wird ausgewertet: ohne abgeschlossenen Anruf bleibt die Ergebnis-Zeile verborgen", () => {

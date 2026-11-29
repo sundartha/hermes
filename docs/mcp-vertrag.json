@@ -56,7 +56,7 @@
       ],
       "sicherheitsschemata": {},
       "widgets": {
-        "place_call": "ui://hermes/call/v53.html",
+        "place_call": "ui://hermes/call/v54.html",
         "get_agent_number": "ui://hermes/my-number/v37.html",
         "list_calls": "ui://hermes/calls/v37.html",
         "get_agent_status": "ui://hermes/agent-status/v36.html"
@@ -67,7 +67,7 @@
           "mimeType": "text/html;profile=mcp-app"
         },
         {
-          "uri": "ui://hermes/call/v53.html",
+          "uri": "ui://hermes/call/v54.html",
           "mimeType": "text/html;profile=mcp-app"
         },
         {
@@ -459,7 +459,7 @@
         ]
       },
       "widgets": {
-        "place_call": "ui://hermes/call/v53.html",
+        "place_call": "ui://hermes/call/v54.html",
         "get_agent_number": "ui://hermes/my-number/v37.html",
         "list_calls": "ui://hermes/calls/v37.html",
         "get_agent_status": "ui://hermes/agent-status/v36.html"
@@ -470,7 +470,7 @@
           "mimeType": "text/html;profile=mcp-app"
         },
         {
-          "uri": "ui://hermes/call/v53.html",
+          "uri": "ui://hermes/call/v54.html",
           "mimeType": "text/html;profile=mcp-app"
         },
         {
@@ -588,7 +588,7 @@
         ]
       },
       "widgets": {
-        "place_call": "ui://hermes/call/v53.html",
+        "place_call": "ui://hermes/call/v54.html",
         "get_agent_number": "ui://hermes/my-number/v37.html",
         "list_calls": "ui://hermes/calls/v37.html",
         "get_agent_status": "ui://hermes/agent-status/v36.html"
@@ -599,7 +599,7 @@
           "mimeType": "text/html;profile=mcp-app"
         },
         {
-          "uri": "ui://hermes/call/v53.html",
+          "uri": "ui://hermes/call/v54.html",
           "mimeType": "text/html;profile=mcp-app"
         },
         {
@@ -824,7 +824,7 @@
         ]
       },
       "widgets": {
-        "place_call": "ui://hermes/call/v53.html",
+        "place_call": "ui://hermes/call/v54.html",
         "get_agent_number": "ui://hermes/my-number/v37.html",
         "list_calls": "ui://hermes/calls/v37.html",
         "get_agent_status": "ui://hermes/agent-status/v36.html"
@@ -835,7 +835,7 @@
           "mimeType": "text/html;profile=mcp-app"
         },
         {
-          "uri": "ui://hermes/call/v53.html",
+          "uri": "ui://hermes/call/v54.html",
           "mimeType": "text/html;profile=mcp-app"
         },
         {
@@ -894,7 +894,7 @@
       ],
       "sicherheitsschemata": {},
       "widgets": {
-        "place_call": "ui://hermes/call/v53.html",
+        "place_call": "ui://hermes/call/v54.html",
         "get_agent_number": "ui://hermes/my-number/v37.html",
         "list_calls": "ui://hermes/calls/v37.html",
         "get_agent_status": "ui://hermes/agent-status/v36.html"
@@ -905,7 +905,7 @@
           "mimeType": "text/html;profile=mcp-app"
         },
         {
-          "uri": "ui://hermes/call/v53.html",
+          "uri": "ui://hermes/call/v54.html",
           "mimeType": "text/html;profile=mcp-app"
         },
         {
@@ -2192,6 +2192,12 @@
       "art": "bruch",
       "begruendung": "Widget-URIs agent-status v36, my-number v37, calls v37, call v53: Anrufkarte zeigt Zustand und Grund des Ergebnisses als eigene Zeile (#4059, Haeppchen 4). Noch nichts veroeffentlicht.",
       "stand_sha256": "26917487b0322f510fde1948a09f85dc966de5dc4db19afebc15f0cf278a8e41"
+    },
+    {
+      "datum": "2026-11-29",
+      "art": "bruch",
+      "begruendung": "Widget-URI call v54: Anrufkarte zeigt nach fehlgeschlagenem Nachladen eines abgeschlossenen Anrufs Nicht mehr aktualisiert statt dauerhaft Wird ausgewertet (#6286). Noch nichts veroeffentlicht.",
+      "stand_sha256": "3e4e398bfd2278528a675d671ed6940576e3f7a9a5a10548ea37948674fe837b"
     }
   ]
 }
