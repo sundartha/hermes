@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { flushAnfang } from "../../src/utils/pg-pool.ts";
-import { BOOTSTRAP_TENANT_ID, makePgStore, makePgTestStore } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, legeMandantAn, makePgStore, makePgTestStore } from "../pg-helpers.js";
 
 const FLUSH_FRIST = flushAnfang()[1].text;
 const MAX_MELDUNGEN = 50;
@@ -136,4 +136,56 @@ test("Posteingang direkt: offene Meldungen werden geschrieben und auf das Maximu
   const stehen = await meldungen(db);
   assert.equal(stehen.length, MAX_MELDUNGEN);
   assert.equal(stehen[0].title, "Meldung 3");
+});
+
+const FREMDER_MANDANT = "t_fremd_posteingang";
+
+async function aufbauMitFremdemMandant({ flushAbgelehnt, mitschrift = [] }) {
+  const { store: basis, db, runner } = await makePgTestStore();
+  await legeMandantAn(basis, FREMDER_MANDANT);
+  const a = await instanz(runnerMit(runner, { flushAbgelehnt, mitschrift }));
+  const state = a.load();
+  const fremd = state.tenants.find((tenant) => tenant.id === FREMDER_MANDANT);
+  state.tenants = [fremd, ...state.tenants.filter((tenant) => tenant !== fremd)];
+  return { a, db };
+}
+
+test("Posteingang direkt: eine Meldung ohne Anruf wird nur beim Standard-Mandanten geschrieben, nie bei einem anderen", async (t) => {
+  t.mock.method(console, "error", () => {});
+  const { a, db } = await aufbauMitFremdemMandant({ flushAbgelehnt: () => true });
+  assert.equal(a.load().tenants[0].id, FREMDER_MANDANT);
+  neueMeldung(a, { id: "n_ohne_anruf", title: "Hinweis ohne Anruf" });
+  await a.save();
+  const zeilen = (await db.query(`SELECT id, tenant_id FROM notification`)).rows;
+  assert.deepEqual(zeilen, [{ id: "n_ohne_anruf", tenant_id: BOOTSTRAP_TENANT_ID }]);
+});
+
+test("Posteingang direkt: eine Meldung zu einem Anruf eines anderen Mandanten landet bei diesem Mandanten", async (t) => {
+  t.mock.method(console, "error", () => {});
+  const { a, db } = await aufbauMitFremdemMandant({ flushAbgelehnt: () => false });
+  const call = a.createCall({ direction: "inbound", from: "+4915112345678", to: "+49", tenantId: FREMDER_MANDANT });
+  await a.persistCall(call.id);
+  neueMeldung(a, { callId: call.id, id: "n_fremd", title: "Zusammenfassung" });
+  neueMeldung(a, { id: "n_standard", title: "Hinweis ohne Anruf" });
+  await a.save();
+  const zeilen = (await db.query(`SELECT id, tenant_id FROM notification ORDER BY id`)).rows;
+  assert.deepEqual(zeilen, [
+    { id: "n_fremd", tenant_id: FREMDER_MANDANT },
+    { id: "n_standard", tenant_id: BOOTSTRAP_TENANT_ID },
+  ]);
+});
+
+test("Posteingang direkt: eine bereits geschriebene Meldung wird beim naechsten Speichern nicht erneut angefasst", async () => {
+  const { runner } = await makePgTestStore();
+  const mitschrift = [];
+  const a = await instanz(runnerMit(runner, { mitschrift }));
+  neueMeldung(a, { id: "n_einmal", title: "Einmal" });
+  await a.save();
+  assert.ok(mitschrift.some((text) => /INSERT INTO notification/.test(text)));
+  mitschrift.length = 0;
+  await a.save();
+  assert.deepEqual(
+    mitschrift.filter((text) => /notification|action_item/.test(text)),
+    [],
+  );
 });
