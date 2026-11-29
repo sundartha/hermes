@@ -1,5 +1,5 @@
-const SPALTEN = { status: "status", attempts: "attempts", lastError: "last_error" } as const;
-type Feld = keyof typeof SPALTEN;
+type Feld = "status" | "attempts" | "lastError";
+const SPALTEN: Record<Feld, string> = { status: "status", attempts: "attempts", lastError: "last_error" };
 type Werte = Record<Feld, unknown>;
 
 export interface Auftrag {
@@ -20,7 +20,7 @@ interface Client {
 
 export type Geschrieben = [Auftrag, Werte];
 
-const FELDER = Object.keys(SPALTEN) as Feld[];
+const FELDER: Feld[] = ["status", "attempts", "lastError"];
 const FESTE_SPALTEN = 6;
 const ERSTER_WERT = 3;
 const spalte = (feld: Feld): string => SPALTEN[feld];
