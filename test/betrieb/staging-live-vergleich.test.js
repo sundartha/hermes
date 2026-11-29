@@ -42,19 +42,16 @@ function startePartei({ zustand, token, anrufe = "gesperrt", statuscode = 200, h
 }
 
 function lauf(links, rechts, zusatz = {}) {
-  const env = {
-    PATH: process.env.PATH,
-    LINKS_BASIS: links?.basis,
-    LINKS_STATUS_TOKEN: links?.token,
-    RECHTS_BASIS: rechts?.basis,
-    RECHTS_STATUS_TOKEN: rechts?.token,
+  const eingabe = {
+    links: { basis: links?.basis, statusToken: links?.token },
+    rechts: { basis: rechts?.basis, statusToken: rechts?.token },
     ...zusatz,
   };
-  for (const [name, wert] of Object.entries(env)) if (wert === undefined) delete env[name];
   return new Promise((fertig) => {
-    execFile(process.execPath, [SKRIPT], { cwd: REPO, env, encoding: "utf8" }, (fehler, stdout, stderr) => {
+    const kind = execFile(process.execPath, [SKRIPT], { cwd: REPO, env: { PATH: process.env.PATH }, encoding: "utf8" }, (fehler, stdout, stderr) => {
       fertig({ status: fehler ? fehler.code : 0, stdout, stderr });
     });
+    kind.stdin.end(typeof zusatz.roh === "string" ? zusatz.roh : JSON.stringify(eingabe));
   });
 }
 
@@ -136,6 +133,9 @@ describe("staging-live-vergleich als Befehl", () => {
     assert.match(ergebnis.stdout, /commit: links=<geheim> rechts=<geheim> <nummer>/);
   });
 
+});
+
+describe("staging-live-vergleich: Fehlerwege", () => {
   it("falsches Token: Seite genannt, Exit 2", async () => {
     const links = await startePartei({ zustand: GRUNDZUSTAND, token: VERGLEICH_LINKS_STATUS_TOKEN });
     const rechts = await startePartei({ zustand: GRUNDZUSTAND, token: VERGLEICH_RECHTS_STATUS_TOKEN });
@@ -148,7 +148,7 @@ describe("staging-live-vergleich als Befehl", () => {
   it("Seite antwortet nicht innerhalb der Frist: Seite genannt, Exit 2", async () => {
     const links = await startePartei({ zustand: GRUNDZUSTAND, token: VERGLEICH_LINKS_STATUS_TOKEN });
     const rechts = await startePartei({ zustand: GRUNDZUSTAND, token: VERGLEICH_RECHTS_STATUS_TOKEN, haengt: true });
-    const ergebnis = await lauf(links, rechts, { VERGLEICH_FRIST_MS: "300" });
+    const ergebnis = await lauf(links, rechts, { fristMs: 300 });
     assert.equal(ergebnis.status, 2);
     assert.match(ergebnis.stderr, /rechts: nicht erreichbar/);
   });
@@ -157,7 +157,7 @@ describe("staging-live-vergleich als Befehl", () => {
     const links = await startePartei({ zustand: GRUNDZUSTAND, token: VERGLEICH_LINKS_STATUS_TOKEN });
     const ergebnis = await lauf(links, { basis: undefined, token: VERGLEICH_RECHTS_STATUS_TOKEN });
     assert.equal(ergebnis.status, 2);
-    assert.match(ergebnis.stderr, /rechts: RECHTS_BASIS fehlt/);
+    assert.match(ergebnis.stderr, /rechts\.basis fehlt/);
     assert.equal(links.anfragen.length, 0);
   });
 
@@ -177,11 +177,17 @@ describe("staging-live-vergleich als Befehl", () => {
     assert.equal(ergebnis.stderr.trim(), "rechts: Antwort 200 ohne lesbaren Inhalt");
   });
 
+  it("Eingabe ohne lesbares JSON: beide Seiten genannt, Exit 2", async () => {
+    const ergebnis = await lauf(undefined, undefined, { roh: "kein json" });
+    assert.equal(ergebnis.status, 2);
+    assert.deepEqual(ergebnis.stderr.trim().split("\n"), ["links: links.basis fehlt", "rechts: rechts.basis fehlt"]);
+  });
+
   it("fehlendes Token: Seite genannt, Exit 2", async () => {
     const links = await startePartei({ zustand: GRUNDZUSTAND, token: VERGLEICH_LINKS_STATUS_TOKEN });
     const rechts = await startePartei({ zustand: GRUNDZUSTAND, token: VERGLEICH_RECHTS_STATUS_TOKEN });
     const ergebnis = await lauf(links, { ...rechts, token: undefined });
     assert.equal(ergebnis.status, 2);
-    assert.match(ergebnis.stderr, /rechts: RECHTS_STATUS_TOKEN fehlt/);
+    assert.match(ergebnis.stderr, /rechts\.statusToken fehlt/);
   });
 });
