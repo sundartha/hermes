@@ -31,11 +31,6 @@ const GEBAUT = ["success", "failure"];
 const VERGLEICH_HOECHSTENS = 250;
 const DATEIEN_HOECHSTENS = 300;
 const PUSH = "push";
-const GLOB_TEILE = new Map([
-  ["**/", "(?:.*/)?"],
-  ["**", ".*"],
-  ["*", "[^/]*"],
-]);
 
 export function skriptStarten(pfad, argumente, ausgabe) {
   return new Promise((fertig) => {
@@ -239,16 +234,56 @@ export async function staging({
   return exit === EXIT_OK && http === HTTP_NICHT_ANGEMELDET && webhooks && stand;
 }
 
-function globRegex(muster) {
-  const quelle = muster
-    .split(/(\*\*\/|\*\*|\*)/)
-    .map((teil) => GLOB_TEILE.get(teil) ?? teil.replace(/[.+?^${}()|[\]\\]/g, "\\$&"))
-    .join("");
-  return new RegExp("^" + quelle + "$");
+function segmentPasst(segment, muster) {
+  let zs = 0;
+  let mz = 0;
+  let stern = -1;
+  let marke = 0;
+  while (zs < segment.length) {
+    if (muster[mz] === "*") {
+      stern = mz++;
+      marke = zs;
+    } else if (mz < muster.length && muster[mz] === segment[zs]) {
+      mz++;
+      zs++;
+    } else if (stern >= 0) {
+      mz = stern + 1;
+      zs = ++marke;
+    } else {
+      return false;
+    }
+  }
+  while (muster[mz] === "*") mz++;
+  return mz === muster.length;
+}
+
+function globPasst(pfad, muster) {
+  const teile = pfad.split("/");
+  const regeln = muster.split("/");
+  let tz = 0;
+  let rz = 0;
+  let doppel = -1;
+  let marke = 0;
+  while (tz < teile.length) {
+    if (regeln[rz] === "**") {
+      doppel = rz++;
+      marke = tz;
+    } else if (rz < regeln.length && segmentPasst(teile[tz], regeln[rz])) {
+      rz++;
+      tz++;
+    } else if (doppel >= 0) {
+      rz = doppel + 1;
+      tz = ++marke;
+    } else {
+      return false;
+    }
+  }
+  while (regeln[rz] === "**") rz++;
+  return rz === regeln.length;
 }
 
 function passtZu(pfad, muster) {
-  return muster.some((eintrag) => globRegex(eintrag).test(pfad));
+  return muster.some((eintrag) => globPasst(pfad, eintrag));
 }
 
 function zaehltAlsMerge(pfade) {
