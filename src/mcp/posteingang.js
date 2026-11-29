@@ -1,5 +1,5 @@
 import { maskRestrictedText } from "../restricted-data.ts";
-import { text } from "./ausgabe.js";
+import { text } from "./ausgabe.ts";
 import { requireFields } from "./gateway.js";
 import { INBOX_OUTPUT, INCLUDE_SEEN_FIELD } from "./schemata.js";
 import { CHECK_INBOX_DESCRIPTION, LIST_ACTION_ITEMS_DESCRIPTION } from "./beschreibungen.js";

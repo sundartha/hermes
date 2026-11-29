@@ -3,7 +3,7 @@ import { WIDGET_CALLS } from "../ui/widget-catalog.js";
 import { textePaketFuer } from "../i18n/texte-paket.ts";
 import { STARTSPRACHE } from "../konfiguration/standardsprache.ts";
 import { maskRestrictedText } from "../restricted-data.ts";
-import { jsonText, errText } from "./ausgabe.js";
+import { jsonText, errText } from "./ausgabe.ts";
 import { requireFields } from "./gateway.js";
 import {
   CALL_STATUS_OUTPUT,

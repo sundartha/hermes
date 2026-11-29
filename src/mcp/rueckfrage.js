@@ -1,7 +1,7 @@
 import { CONSULT_EVENT } from "../consult/delivery.ts";
 import { maskRestrictedText } from "../restricted-data.ts";
-import { jsonText, notAccepted } from "./ausgabe.js";
-import { rejectRestrictedData } from "./eingabe.js";
+import { jsonText, notAccepted } from "./ausgabe.ts";
+import { rejectRestrictedData } from "./eingabe.ts";
 import {
   AWAIT_EVENT_OUTPUT,
   ANSWER_CONSULT_OUTPUT,
