@@ -20,7 +20,7 @@ import { includedMinutesFor } from "../billing/plan-caps.ts";
 import { deniedPrefix, isDenied } from "./number-denylist.ts";
 import { localeFor } from "../i18n/locales.ts";
 import { anrufpauseGilt } from "../utils/anrufpause.ts";
-import { HTTP_FORBIDDEN, HTTP_SERVICE_UNAVAILABLE, HTTP_TOO_MANY_REQUESTS } from "../utils/http.ts";
+import { HTTP_BAD_REQUEST, HTTP_FORBIDDEN, HTTP_SERVICE_UNAVAILABLE, HTTP_TOO_MANY_REQUESTS } from "../utils/http.ts";
 import { KEINE_DB_RESERVIERUNG, LEITUNGSPLATZ_ENTSCHEIDUNG, RESERVIERUNG_GRUND } from "../store.js";
 import { fuehreToreAus } from "./gates-bestanden.ts";
 import { MS_PER_HOUR, MS_PER_SECOND } from "../utils/timer.ts";
@@ -134,6 +134,14 @@ export async function runOutboundGates({ gates, ctx }) {
 }
 
 export const gateTexteVon = (store, tenantId) => localeFor(store.tenantLanguage(tenantId)).gates;
+
+export function klammerImSprechtextAblehnung({ store, ctx, tenantId }) {
+  return {
+    status: HTTP_BAD_REQUEST,
+    body: { error: gateTexteVon(store, tenantId).klammerImSprechtext },
+    audit: denialAudit("klammer_im_sprechtext", ctx, ` tenant=${tenantId}`),
+  };
+}
 
 export function makeOutboundGates({
   store,

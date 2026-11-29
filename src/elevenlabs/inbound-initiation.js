@@ -14,7 +14,7 @@ import {
 } from "./convai.ts";
 import { PLACEHOLDER_OPENER, auftraggeberAusdruck, dynamicVariables } from "./outbound.js";
 import { EL_CALL_BINDING_SIP_HEADER } from "./inbound-sip-uri.ts";
-import { AGENT_STIMME } from "../conversation/elevenlabs-agent-config.ts";
+import { agentTtsModell } from "../conversation/agent-stimme.ts";
 import { KLAMMER_IM_SPRECHTEXT, klammerOhneTags } from "./sprechtext.ts";
 
 export { EL_CALL_BINDING_SIP_HEADER };
@@ -111,7 +111,7 @@ function inboundEroeffnungFuer({ store, call }) {
 }
 
 function defekteDerEroeffnung(text, sollform) {
-  const klammer = klammerOhneTags(String(text), AGENT_STIMME.model) ? [KLAMMER_IM_SPRECHTEXT] : [];
+  const klammer = klammerOhneTags(String(text), agentTtsModell()) ? [KLAMMER_IM_SPRECHTEXT] : [];
   return [...inboundEroeffnungDefekte({ text, ...sollform }), ...klammer];
 }
 
