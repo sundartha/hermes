@@ -68,7 +68,3 @@ export function makePgStoreMitSperre(runner, optionen) {
 
 export const schemaErneutAnwenden = (db) =>
   applySchema({ query: (text, werte) => db.query(text, werte), exec: (sql) => db.exec(sql) });
-
-export function schemaErneutAnwenden(db) {
-  return applySchema(db);
-}
