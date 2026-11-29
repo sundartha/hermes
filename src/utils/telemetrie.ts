@@ -80,8 +80,8 @@ export const anbieterMesser = Object.freeze({
   },
 });
 
-function routenMuster(req: Request) {
-  const pfad: unknown = Reflect.get(Object(req.route), "path");
+function routenMuster(req: { route?: { path?: unknown } }) {
+  const pfad = req.route?.path;
   return typeof pfad === "string" ? pfad : UNBEKANNT;
 }
 
