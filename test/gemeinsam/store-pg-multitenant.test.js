@@ -270,29 +270,30 @@ test("T-PA6-3 usage_event: Cross-Tenant own-Filter + volle Spalten round-trippen
   const { store, db } = await makePgTestStore();
   const s = store.load();
   ops.registerTenant(s, TENANT_B, { firstName: "Maria" });
+  await store.save();
 
-  const ownerEvent = ops.recordUsageEvent(s, {
+  const ownerEvent = store.recordUsageEvent({
     tenantId: BOOTSTRAP_TENANT_ID,
     callId: null,
     kind: USAGE_EVENT_KIND.NUMBER_MONTH,
     quantity: 1,
     costCents: 500,
   });
-  const bEvent1 = ops.recordUsageEvent(s, {
+  const bEvent1 = store.recordUsageEvent({
     tenantId: TENANT_B,
     callId: null,
     kind: USAGE_EVENT_KIND.NUMBER_MONTH,
     quantity: 1,
     costCents: 500,
   });
-  const bEvent2 = ops.recordUsageEvent(s, {
+  const bEvent2 = store.recordUsageEvent({
     tenantId: TENANT_B,
     callId: null,
     kind: USAGE_EVENT_KIND.VOICE_MINUTE,
     quantity: 7,
     costCents: 42,
   });
-  ops.markMeterEventsSent(s, [bEvent1.id]);
+  store.markMeterEventsSent([bEvent1.id]);
 
   await store.save();
   const r = await reopen(db);
@@ -324,22 +325,23 @@ test("T-PA6-4 usage_event Downstream: planMinutesExceeded + aggregateMeterEvents
   const { store, db } = await makePgTestStore();
   const s = store.load();
   ops.registerTenant(s, TENANT_B, { firstName: "Maria" });
+  await store.save();
 
-  const sentEvent = ops.recordUsageEvent(s, {
+  const sentEvent = store.recordUsageEvent({
     tenantId: TENANT_B,
     callId: null,
     kind: USAGE_EVENT_KIND.VOICE_MINUTE,
     quantity: 5,
     costCents: 30,
   });
-  ops.recordUsageEvent(s, {
+  store.recordUsageEvent({
     tenantId: TENANT_B,
     callId: null,
     kind: USAGE_EVENT_KIND.VOICE_MINUTE,
     quantity: 7,
     costCents: 42,
   });
-  ops.markMeterEventsSent(s, [sentEvent.id]);
+  store.markMeterEventsSent([sentEvent.id]);
 
   await store.save();
   const r = await reopen(db);
