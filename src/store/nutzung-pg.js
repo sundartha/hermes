@@ -46,14 +46,14 @@ export function nutzungGeladen(state, tenantId, usage) {
   standVon(state).geladen.set(tenantId, bildVon(usage));
 }
 
-export function nutzungBestaetigen(state) {
+function nutzungBestaetigen(state, tenantId) {
   const stand = standVon(state);
-  for (const [tenantId, bild] of stand.vorgemerkt) stand.geladen.set(tenantId, bild);
-  stand.vorgemerkt.clear();
+  if (stand.vorgemerkt.has(tenantId)) stand.geladen.set(tenantId, stand.vorgemerkt.get(tenantId));
+  stand.vorgemerkt.delete(tenantId);
 }
 
-export function nutzungVerwerfen(state) {
-  standVon(state).vorgemerkt.clear();
+function nutzungVerwerfen(state, tenantId) {
+  standVon(state).vorgemerkt.delete(tenantId);
 }
 
 export function hydratedCostCents(costEur) {
@@ -130,12 +130,24 @@ function zusammenfuehren(stand) {
 
 const unveraendert = (aktuell, basis) => FELDER.every((feld) => aktuell[feld] === basis[feld]);
 
-export async function nutzungSchreiben(client, state, tenantId) {
-  const aktuell = bildVon(usageFor(state, tenantId));
+const bildOderLeer = (state, tenantId) => bildVon(state.usage[tenantId] ?? emptyUsage());
+
+function nutzungOffen(state) {
+  const { geladen } = standVon(state);
+  return state.tenants
+    .map((tenant) => tenant.id)
+    .filter((tenantId) => !geladen.has(tenantId) || !unveraendert(bildOderLeer(state, tenantId), geladen.get(tenantId)));
+}
+
+async function nutzungSchreiben(client, state, tenantId) {
+  const aktuell = bildOderLeer(state, tenantId);
   const stand = standVon(state);
   const basis = stand.geladen.get(tenantId) ?? bildVon(emptyUsage());
   await client.query(ANLEGEN_SQL, [tenantId]);
-  if (unveraendert(aktuell, basis)) return;
+  if (unveraendert(aktuell, basis)) {
+    stand.vorgemerkt.set(tenantId, aktuell);
+    return;
+  }
   const { rows } = await client.query(SPERREN_SQL, [tenantId]);
   const neu = zusammenfuehren({ db: ausZeile(rows[0]), aktuell, basis });
   await client.query(SCHREIBEN_SQL, [
@@ -152,6 +164,25 @@ export async function nutzungSchreiben(client, state, tenantId) {
     neu.budgetPeriodBaselineCents,
   ]);
   stand.vorgemerkt.set(tenantId, aktuell);
+}
+
+async function offeneNutzungSchreiben(client, state) {
+  for (const tenantId of nutzungOffen(state)) {
+    try {
+      await inMandantTransaktion(client, tenantId, () => nutzungSchreiben(client, state, tenantId));
+      nutzungBestaetigen(state, tenantId);
+    } catch (fehler) {
+      nutzungVerwerfen(state, tenantId);
+      console.error("[pg] Nutzung speichern fehlgeschlagen:", fehler.message);
+    }
+  }
+}
+
+export function nutzungSpeichern({ einreihen, state }) {
+  if (nutzungOffen(state).length === 0) return Promise.resolve();
+  return einreihen((client) => offeneNutzungSchreiben(client, state)).catch((fehler) => {
+    console.error("[pg] Nutzung speichern fehlgeschlagen:", fehler.message);
+  });
 }
 
 export async function inMandantTransaktion(client, tenantId, arbeit) {

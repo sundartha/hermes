@@ -229,7 +229,7 @@ test("K1: nach einem fehlgeschlagenen Speichern geht die Buchung beim naechsten 
   await a.save(() => {
     throw new Error("Abbruch vor dem Schreiben");
   });
-  assert.equal((await zeile(runner)).cost_eur, 0);
+  assert.equal((await zeile(runner)).cost_eur, 0.4);
   await a.save();
   assert.equal((await zeile(runner)).cost_eur, 0.4);
 });
