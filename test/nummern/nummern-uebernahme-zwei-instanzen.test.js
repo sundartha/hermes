@@ -26,6 +26,7 @@ async function aufbau() {
   return { a, andere, db };
 }
 
+const statusIn = async (db) => (await db.query(LESEN, [NUMMER])).rows[0].status;
 const nummerVon = (store) => store.load().numbers.find((nummer) => nummer.id === NUMMER);
 
 async function uebernehmen(a, db) {
@@ -51,7 +52,7 @@ test("Uebernahme: eine Spalte, die diese Instanz nach der Uebernahme selbst aend
   await uebernehmen(a, db);
   nummerVon(a).status = "failed";
   await a.save();
-  assert.equal((await db.query(LESEN, [NUMMER])).rows[0].status, "failed");
+  assert.equal(await statusIn(db), "failed");
 });
 
 test("Uebernahme: ein Auftrag ohne Nummer im Speicher legt die gelesene Nummer neu an", async () => {
@@ -62,5 +63,5 @@ test("Uebernahme: ein Auftrag ohne Nummer im Speicher legt die gelesene Nummer n
   assert.equal(nummerVon(a).status, "provisioning");
   await db.query("UPDATE number SET status = 'active' WHERE id = $1", [NUMMER]);
   await a.save();
-  assert.equal((await db.query(LESEN, [NUMMER])).rows[0].status, "active");
+  assert.equal(await statusIn(db), "active");
 });
