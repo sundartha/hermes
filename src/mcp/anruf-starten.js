@@ -13,6 +13,7 @@ import {
 import { TOOL_ANNOTATIONS } from "./metadaten.js";
 import { callTimestamps } from "./anruf-lesen.js";
 import { textePaketFuer } from "../i18n/texte-paket.ts";
+import { WIDGET_LOCALE_META_KEY, WIDGET_CONTENT_LOCALE_META_KEY } from "../ui/widget-i18n.js";
 import { STARTSPRACHE } from "../konfiguration/standardsprache.ts";
 
 function normalizeContextReceived(cr) {
@@ -43,7 +44,8 @@ export function registerPlaceCall({
       ...callWidgetUi,
     },
     async (args) => {
-      const loc = textePaketFuer({ language: args.language ?? STARTSPRACHE });
+      const startsprache = args.language ?? STARTSPRACHE;
+      const loc = textePaketFuer({ language: startsprache });
       let placed;
       try {
         placed = await placeCallHopCall(args);
@@ -78,6 +80,7 @@ export function registerPlaceCall({
       return {
         content: [{ type: "text", text: [started, ...hinweise].join("\n") }],
         structuredContent: data,
+        _meta: { [WIDGET_LOCALE_META_KEY]: startsprache, [WIDGET_CONTENT_LOCALE_META_KEY]: startsprache },
       };
     },
   );
