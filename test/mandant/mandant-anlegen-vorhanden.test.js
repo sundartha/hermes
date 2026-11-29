@@ -67,3 +67,28 @@ test("Mandant anlegen: nach dem Speichern gelten nur die gespeicherten Mandanten
   const zeilen = await db.query("SELECT id FROM tenant WHERE id = $1", [id]);
   assert.equal(zeilen.rows.length, 1);
 });
+
+test("Mandant anlegen: ein per ensureTenant geladener Mandant, der danach aus der Datenbank verschwindet, wird beim Speichern nicht wieder angelegt", async () => {
+  const { db, runner } = await makePgTestStore();
+  const geschrieben = [];
+  const client = {
+    query: async (text, params) => {
+      if (/^\s*INSERT INTO tenant\b/.test(text) && params[0] !== BOOTSTRAP_TENANT_ID) geschrieben.push(params[0]);
+      return runner.withClient((echt) => echt.query(text, params));
+    },
+    exec: (sql) => runner.withClient((echt) => echt.exec(sql)),
+  };
+  const store = makePgStore({ withClient: (fn) => fn(client) });
+  await store.init();
+  const id = "t_anlegen_geladen_1";
+  await db.query("INSERT INTO tenant (id, status) VALUES ($1, 'active')", [id]);
+  await store.ensureTenant(id);
+  assert.equal(store.load().tenants.some((t) => t.id === id), true);
+  await db.query("DELETE FROM tenant WHERE id = $1", [id]);
+
+  await store.save();
+
+  assert.deepEqual(geschrieben, []);
+  const zeilen = await db.query("SELECT id FROM tenant WHERE id = $1", [id]);
+  assert.equal(zeilen.rows.length, 0);
+});
