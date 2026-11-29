@@ -44,7 +44,7 @@ import { macheTtsZaehlerSql } from "./tts-zaehler-sql.js";
 import { empfaengerAbmelden, empfaengerAnhaengen, empfaengerBestaetigen, empfaengerEntfernen } from "./newsletter-liste-sql.ts";
 import { machePlattformNutzungSql } from "./plattform-nutzung-sql.ts";
 import { macheNummernSql } from "./nummern-sql.js";
-import { nummerAlsGelesen, nummernBestaetigen, nummernSchreiben } from "./nummern-schreiber-sql.ts";
+import { macheNummernSchreiber } from "./nummern-schreiber-sql.ts";
 import {
   einstellungenSchreiben,
   innerhalbFrist,
@@ -103,6 +103,19 @@ export function anrufpauseSetzen(speicher, an) {
   const { schreiben } = anrufpauseJeZustand.get(speicher.load());
   return ops.anrufpauseSetzen(speicher, an, schreiben);
 }
+
+const nummernSchreiber = macheNummernSchreiber({
+  e164: "e164",
+  provider: "provider",
+  status: "status",
+  providerNumberId: "provider_number_id",
+  paymentIntentId: "payment_intent_id",
+  country: "country",
+  monthlyCostCents: "monthly_cost_cents",
+  providerAgentPhoneNumberId: "provider_agent_phone_number_id",
+  elInboundTrunkBelegtAt: "el_inbound_trunk_belegt_at",
+  elInboundTrunkZugangFp: "el_inbound_trunk_zugang_fp",
+});
 
 const mandantJeZustand = new WeakMap();
 const geschriebeneAnrufe = new WeakMap();
@@ -444,7 +457,7 @@ function nummerMethoden({ requireState, runner, nummernSql }) {
       if (!nummer || !(await ensureTenantLaden({ requireState, runner }, nummer.tenantId))) return false;
       const state = requireState();
       const vorhanden = ops.findNumber(state, nummer.id);
-      if (vorhanden) nummerAlsGelesen(Object.assign(vorhanden, nummer));
+      if (vorhanden) nummernSchreiber.alsGelesen(Object.assign(vorhanden, nummer));
       else state.numbers.push(nummer);
       return true;
     },
@@ -1664,7 +1677,7 @@ async function flush(client, state, { preFlush, gebunden }) {
     }
     await client.query("COMMIT");
     inDatenbankMerken(geschrieben);
-    nummernBestaetigen(nummern);
+    nummernSchreiber.bestaetigen(nummern);
     for (const [call, abdruck] of abdruecke) geschriebeneAnrufe.set(call, abdruck);
     nutzungBestaetigen(state);
   } catch (err) {
@@ -1684,7 +1697,7 @@ async function flushTenantScope(client, state, { tenantId, geschrieben, abdrueck
     })),
   );
   await nutzungSchreiben(client, state, tenantId);
-  nummern.push(...(await nummernSchreiben(client, state.numbers, tenantId)));
+  nummern.push(...(await nummernSchreiber.schreiben(client, state.numbers, tenantId)));
   await flushProvisioningJobs(client, tenantId, state.provisioningJobs);
 }
 
@@ -1963,7 +1976,7 @@ async function flushTranscript(client, tenantId, call) {
 }
 
 function rowToNumber(r) {
-  return nummerAlsGelesen({
+  return nummernSchreiber.alsGelesen({
     id: r.id, e164: r.e164, tenantId: r.tenant_id, provider: r.provider, status: r.status,
     providerNumberId: r.provider_number_id,
     paymentIntentId: r.payment_intent_id ?? null,
