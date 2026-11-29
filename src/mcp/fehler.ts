@@ -8,8 +8,8 @@ interface TextTabellen {
 }
 
 export class ToolError extends Error {
-  code: string;
-  field: string | undefined;
+  declare code: string;
+  declare field: string | undefined;
 
   constructor(code: string, field?: string) {
     super(code);
