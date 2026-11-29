@@ -12,19 +12,19 @@ process.env.ELEVENLABS_AGENT_ID = DEPLOY_AGENT;
 const { runCli } = await import("../../scripts/push-elevenlabs.mjs");
 
 function mische(ziel, patch) {
+  const ergebnis = { ...ziel };
   for (const [schluessel, wert] of Object.entries(patch)) {
     const istDict = wert && typeof wert === "object" && !Array.isArray(wert);
-    ziel[schluessel] = istDict ? mische(ziel[schluessel] ?? {}, wert) : wert;
+    ergebnis[schluessel] = istDict ? mische(ziel[schluessel] ?? {}, wert) : wert;
   }
-  return ziel;
+  return ergebnis;
 }
 
 function anbieter({ nachSchreiben = (stand) => stand } = {}) {
-  const stand = structuredClone(LIVE_MIT_DATENSCHUTZ);
+  let stand = structuredClone(LIVE_MIT_DATENSCHUTZ);
   return (aufruf) => {
-    if (aufruf.methode === "PATCH") mische(stand, JSON.parse(aufruf.koerper));
-    const sichtbar = aufruf.methode === "GET" ? nachSchreiben(structuredClone(stand)) : stand;
-    return { status: HTTP_OK, koerper: sichtbar };
+    if (aufruf.methode === "PATCH") stand = mische(stand, JSON.parse(aufruf.koerper));
+    return { status: HTTP_OK, koerper: aufruf.methode === "GET" ? nachSchreiben(stand) : stand };
   };
 }
 
@@ -49,10 +49,7 @@ describe("Deploy-Push ohne Argument: nur ELEVENLABS_AGENT_ID und ELEVENLABS_API_
   it("endet mit Exit 1 und nennt das Feld, wenn die Rücklese abweicht", async () => {
     let schreibt = false;
     const basis = anbieter({
-      nachSchreiben: (stand) => {
-        if (schreibt) stand.conversation_config.tts = { ...stand.conversation_config.tts, model_id: VERDREHT };
-        return stand;
-      },
+      nachSchreiben: (stand) => (schreibt ? mische(stand, { conversation_config: { tts: { model_id: VERDREHT } } }) : stand),
     });
     const lauf = await deploy((aufruf) => {
       if (aufruf.methode === "PATCH") schreibt = true;
