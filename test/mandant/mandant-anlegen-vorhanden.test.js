@@ -49,3 +49,21 @@ test("Mandant anlegen: nummerNachladen meldet false und legt nichts ab, wenn die
   assert.equal(store.load().numbers.some((n) => n.id === "num_anlegen_1"), true);
   assert.equal(store.load().tenants.some((t) => t.id === id), true);
 });
+
+test("Mandant anlegen: nach dem Speichern gelten nur die gespeicherten Mandanten als bekannt, ein neuer Mandant wird beim nächsten Speichern geschrieben", async () => {
+  const { db, runner } = await makePgTestStore();
+  const client = {
+    query: (text, params) => runner.withClient((echt) => echt.query(text, params)),
+    exec: (sql) => runner.withClient((echt) => echt.exec(sql)),
+  };
+  const store = makePgStore({ withClient: (fn) => fn(client) });
+  await store.init();
+  await store.save();
+  const id = "Stryker was here";
+  store.load().tenants.push({ id, status: "active" });
+
+  await store.save();
+
+  const zeilen = await db.query("SELECT id FROM tenant WHERE id = $1", [id]);
+  assert.equal(zeilen.rows.length, 1);
+});
