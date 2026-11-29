@@ -7,7 +7,7 @@ import {
   tenantInactive,
 } from "./zustand/mandant.ts";
 
-const SPALTE_JE_SCHLUESSEL = Object.freeze({
+export const SPALTE_JE_SCHLUESSEL = Object.freeze({
   idpSubject: "idp_subject",
   kycLevel: "kyc_level",
   suspendedAt: "suspended_at",

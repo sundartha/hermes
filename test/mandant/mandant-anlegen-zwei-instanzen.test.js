@@ -177,7 +177,8 @@ test("Mandant anlegen: ein Mandant, den eine andere Instanz angelegt hat, wird n
   const a = await instanzMit(runner);
   const b = await instanzMit(runner);
   const id = neueKennung("nachgeladen");
-  a.store.load().tenants.push({ id, status: "active" });
+  const { tenants } = a.store.load();
+  tenants.push({ id, status: "active" });
   await a.store.save();
 
   assert.equal(await b.store.ensureTenant(id), true);
