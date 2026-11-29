@@ -36,6 +36,25 @@ const AUDIO_BYTES = 200_000;
 const NUR_LESEN = 0o555;
 const SCHREIBBAR = 0o755;
 
+const TAKT_MS = 200;
+const TAKT_LAEUFE_VOR_PRUEFUNG = 3;
+const TAKT_MELDUNG = "[test-takt] lauf=";
+const TAKT_VORLADEN = [
+  "const echt = globalThis.setInterval;",
+  "let laeufe = 0;",
+  "globalThis.setInterval = (funktion, ms, ...rest) => {",
+  `  if (ms !== ${TAKT_MS}) return echt(funktion, ms, ...rest);`,
+  "  return echt((...args) => {",
+  "    const ergebnis = funktion(...args);",
+  `    setImmediate(() => { laeufe += 1; console.log("${TAKT_MELDUNG}" + laeufe); });`,
+  "    return ergebnis;",
+  "  }, ms, ...rest);",
+  "};",
+].join("\n");
+const taktUmgebung = () => ({
+  NODE_OPTIONS: `${kindUhrUmgebung().NODE_OPTIONS} --import=data:text/javascript,${encodeURIComponent(TAKT_VORLADEN)}`,
+});
+
 const warteAuf = (bedingung) =>
   warteBisEreignis([umgebung.srv.ereignisse, umgebung.attrappe.ereignisse], bedingung);
 const wiedergabeFristAblaufen = () => stelleKindUhr(umgebung.srv, EINMAL);
@@ -109,7 +128,7 @@ beforeEach(async () => {
   const env = {
     ...elInboundInitSpawnEnv("agent_3365_fristen"),
     ...EL_INBOUND_ACCESS_BOOT_ENV,
-    ...kindUhrUmgebung(),
+    ...taktUmgebung(),
     ELEVENLABS_OUTBOUND_ENABLED: "true",
     ELEVENLABS_OUTBOUND_UEBER_TELNYX: "true",
     ELEVENLABS_OUTBOUND_VORSPANN: "true",
@@ -378,6 +397,7 @@ test("3365-F11c: nach der EL-Frist bleibt el_frist der Grund und der Anruf faile
 test("3365-F2a: vor der Wiedergabe-Frist wird noch nichts aufgelegt", async () => {
   const { attrappe } = umgebung;
   const callId = await abgehobenerAnruf();
+  await warteAuf(() => umgebung.srv.stdout.includes(`${TAKT_MELDUNG}${TAKT_LAEUFE_VOR_PRUEFUNG}`));
   assert.deepEqual(aufleger(attrappe, callId), [NIE, NIE]);
   await wiedergabeFristAblaufen();
   await warteAuf(() => gleich(attrappe, callId, [EINMAL, EINMAL]));
