@@ -50,6 +50,7 @@ const ERWARTETE_MIGRATIONEN = [
   { version: "35", name: "0035_offener_auftrag_schluessel" },
   { version: "36", name: "0036_anruf_fehlerserie" },
   { version: "37", name: "0037_anruf_sprache_ausdruecklich" },
+  { version: "38", name: "0038_anruf_version" },
 ];
 
 async function kontenZaehlen(verbindung) {
@@ -171,6 +172,7 @@ test(
         "0035_offener_auftrag_schluessel",
         "0036_anruf_fehlerserie",
         "0037_anruf_sprache_ausdruecklich",
+        "0038_anruf_version",
       ],
       "ein Name je Datei: 0001_ausgang",
     );

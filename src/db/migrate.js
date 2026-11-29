@@ -46,6 +46,7 @@ const NUMMER_LEBEND_NAME = "0034_nummer_lebend.sql";
 const OFFENER_AUFTRAG_SCHLUESSEL_NAME = "0035_offener_auftrag_schluessel.sql";
 const ANRUF_FEHLERSERIE_NAME = "0036_anruf_fehlerserie.sql";
 const ANRUF_SPRACHE_AUSDRUECKLICH_NAME = "0037_anruf_sprache_ausdruecklich.sql";
+const ANRUF_VERSION_NAME = "0038_anruf_version.sql";
 
 const TAKEOVER_LOCK_TIMEOUT = "2s";
 
@@ -214,6 +215,10 @@ const MIGRATION_READERS = [
   {
     name: ANRUF_SPRACHE_AUSDRUECKLICH_NAME,
     read: () => fs.readFileSync(path.join(__dirname, "migrations", ANRUF_SPRACHE_AUSDRUECKLICH_NAME), "utf8"),
+  },
+  {
+    name: ANRUF_VERSION_NAME,
+    read: () => fs.readFileSync(path.join(__dirname, "migrations", ANRUF_VERSION_NAME), "utf8"),
   },
 ];
 
