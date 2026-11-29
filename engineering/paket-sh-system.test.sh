@@ -304,5 +304,44 @@ eval "$HBF"; LOG=$T/hb; mkdir -p $LOG; echo "PR 7: nicht gemergt nach 30 Min." >
 entscheiden() { return 1; }; selbstneustart() { return 1; }; naechster() { echo weiter; }; melden() { :; }
 halt_behandeln
 pruefe "halt_behandeln schreibt das Kennwort in die Phase" "$(tail -1 $LOG/verlauf.txt | cut -d' ' -f2-)" "halt nicht-gemergt: PR 7: nicht gemergt nach 30 Min."
+# 6516 Häppchen 2: eine stehende Kette (kein Prozess, nicht fertig, nicht abgelegt, Phase älter als Regel anstoss_min) wird mit paket-start angestoßen; mensch und startgrenze nie; je Grund und Häppchen höchstens anstoss_max Anstöße; jeder Anstoß steht in verlauf.txt. Die Stellen werden aus paket.sh gelesen.
+REGF=$(sed -n '/^regel() {/,/^}$/p' $S); GRF=$(grep -E '^grund\(\) \{' $S); ANF=$(sed -n '/^anstoss_eine() {/,/^}$/p' $S)
+pruefe "anstoss_eine, regel und grund stehen in paket.sh" "$([ -n "$REGF" ] && [ -n "$GRF" ] && [ -n "$ANF" ] && echo ja)" "ja"
+eval "$REGF"; eval "$GRF"; eval "$ANF"
+REGELN=$T/regeln-anstoss; printf 'anstoss_min 30\nanstoss_max 3\nbahnen_alt_tage 14\n' > $REGELN; KETTEN=$T/ketten-anstoss; mkdir -p $KETTEN
+PAKET_START=$T/start-mock.sh; printf '#!/bin/sh\necho "$1" >> %s/gestartet.txt\n' $T > $PAKET_START; chmod +x $PAKET_START
+pgrep() { return 1; }
+bahn() { local D=$KETTEN/paket-$1; rm -rf $D; mkdir -p $D; printf '{"phase":"%s","seit":0,"wartet_auf":"","frist":null,"pid":1}' $2 > $D/phase; touch -d "$3 minutes ago" $D/phase; [ -n "$4" ] && echo "$4" > $D/halt.txt; return 0; }
+anstosse() { rm -f $T/gestartet.txt; anstoss_eine $KETTEN/paket-$1; cat $T/gestartet.txt 2>/dev/null | tr '\n' ' '; }
+bahn 11 halt 45 "PR 7: nicht gemergt nach 30 Min."
+pruefe "stehende Kette mit nicht-gemergt wird angestossen" "$(anstosse 11)" "11 "
+pruefe "Anstoss steht mit Zeit und Grund in verlauf.txt" "$(cut -d' ' -f2-3 $KETTEN/paket-11/verlauf.txt)" "anstoss nicht-gemergt"
+pruefe "Zeit des Anstosses ist eine Epoche" "$(cut -d' ' -f1 $KETTEN/paket-11/verlauf.txt | grep -cE '^[0-9]{10}$')" "1"
+pruefe "ohne neue Phase kein zweiter Anstoss" "$(anstosse 11)" ""
+bahn 12 halt 45 "PR 7: nicht gemergt nach 30 Min."; printf 'nicht-gemergt 1\nnicht-gemergt 1\n' > $KETTEN/paket-12/anstoss.txt; touch -d "50 minutes ago" $KETTEN/paket-12/anstoss.txt
+pruefe "dritter Anstoss ohne Fortschritt noch erlaubt" "$(anstosse 12)" "12 "
+bahn 13 halt 45 "PR 7: nicht gemergt nach 30 Min."; printf 'nicht-gemergt 1\nnicht-gemergt 1\nnicht-gemergt 1\n' > $KETTEN/paket-13/anstoss.txt; touch -d "50 minutes ago" $KETTEN/paket-13/anstoss.txt
+pruefe "nach anstoss_max ohne Fortschritt kein Anstoss mehr" "$(anstosse 13)" ""
+echo "PR 5 gemergt" > $KETTEN/paket-13/gemergt.txt
+pruefe "ein gemergtes Haeppchen gibt neue Anstoesse frei" "$(anstosse 13)" "13 "
+bahn 14 halt 45 "MENSCH: Geld"
+pruefe "Halt mit Kennwort mensch wird nicht angestossen" "$(anstosse 14)" ""
+bahn 15 halt 45 "Kette hat den sechsten Start ohne Merge: sechster Start"
+pruefe "Halt mit Kennwort startgrenze wird nicht angestossen" "$(anstosse 15)" ""
+bahn 16 halt 20 "PR 7: nicht gemergt nach 30 Min."
+pruefe "Phase juenger als anstoss_min wird nicht angestossen" "$(anstosse 16)" ""
+bahn 17 halt 45 "PR 7: nicht gemergt nach 30 Min."; echo "$(date -u +%FT%TZ) erledigt" > $KETTEN/paket-17/abgelegt.txt
+pruefe "abgelegte Bahn wird nicht angestossen" "$(anstosse 17)" ""
+bahn 18 halt $((15 * 1440 + 5)) "PR 7: nicht gemergt nach 30 Min."
+pruefe "Bahn aelter als bahnen_alt_tage wird nicht angestossen" "$(anstosse 18)" ""
+bahn 19 fertig 45 ""
+pruefe "fertige Bahn wird nicht angestossen" "$(anstosse 19)" ""
+bahn 20 halt 45 "PR 7: nicht gemergt nach 30 Min."; pgrep() { return 0; }
+pruefe "laufende Kette wird nicht angestossen" "$(anstosse 20)" ""
+pgrep() { return 1; }
+bahn 21 ci 45 ""
+pruefe "in anderer Phase stehengeblieben wird angestossen" "$(anstosse 21)" "21 "
+pruefe "Grund steht in verlauf.txt der stehengebliebenen Bahn" "$(cut -d' ' -f2-3 $KETTEN/paket-21/verlauf.txt)" "anstoss stehen-geblieben"
+unset -f pgrep
 unset -f gh gitr kopf sleep
 exit $fehler
