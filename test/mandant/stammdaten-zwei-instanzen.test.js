@@ -5,7 +5,7 @@ import { speicherBereiche } from "../../src/store.js";
 import { makePgStoreMitSperre, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
 const SCHREIBFEHLER_LOG = "[pg] mandant-sperre schreiben fehlgeschlagen:";
-const STAMMDATEN_SQL = `SELECT owner_name, first_name, country, default_language, timezone, private_number FROM tenant WHERE id = $1`;
+const STAMMDATEN_SQL = `SELECT owner_name, first_name, country, timezone, private_number FROM tenant WHERE id = $1`;
 const EIGENE_NUMMER = "+4915123456789";
 const ZWEITE_NUMMER = "+4915198765432";
 
@@ -61,11 +61,11 @@ test("Kriterium 1: Name von A und eigene Nummer von B stehen nach den letzten Fl
   assert.equal(stand.private_number, EIGENE_NUMMER);
 });
 
-test("Kriterium 2: ein letzter Flush einer veralteten Instanz setzt Name, Land, Zeitzone, Sprache und Nummer nicht zurück", async () => {
+test("Kriterium 2: ein letzter Flush einer veralteten Instanz setzt Name, Land, Zeitzone und Nummer nicht zurück", async () => {
   const { a, b, tenant } = await zweiInstanzen();
 
   await nameSetzen(a, tenant);
-  a.setTenantGeo(tenant, { country: "DE", defaultLanguage: "en", timezone: "Europe/Vienna" });
+  a.setTenantGeo(tenant, { country: "DE", timezone: "Europe/Vienna" });
   a.setPrivateNumber(tenant, EIGENE_NUMMER);
   await a.drainFlushes();
   b.save();
@@ -75,7 +75,6 @@ test("Kriterium 2: ein letzter Flush einer veralteten Instanz setzt Name, Land, 
     owner_name: "Ada Lovelace",
     first_name: "Ada",
     country: "DE",
-    default_language: "en",
     timezone: "Europe/Vienna",
     private_number: EIGENE_NUMMER,
   });
@@ -96,7 +95,7 @@ test("Kriterium 2: das Löschen der eigenen Nummer überlebt den letzten Flush e
 
 test("Kriterium 2: ein Teil-Patch der Geodaten ändert nur die genannten Spalten", async () => {
   const { a, tenant } = await zweiInstanzen();
-  a.setTenantGeo(tenant, { country: "AT", defaultLanguage: "en", timezone: "Europe/Vienna" });
+  a.setTenantGeo(tenant, { country: "AT", timezone: "Europe/Vienna" });
   await a.drainFlushes();
 
   a.setTenantGeo(tenant, { timezone: "Europe/Berlin" });
@@ -105,7 +104,6 @@ test("Kriterium 2: ein Teil-Patch der Geodaten ändert nur die genannten Spalten
   const stand = await zeile(tenant);
   assert.equal(stand.timezone, "Europe/Berlin");
   assert.equal(stand.country, "AT");
-  assert.equal(stand.default_language, "en");
 });
 
 test("Kriterium 2: eine zweite Nummer von A bleibt vor dem Flush von B bestehen", async () => {

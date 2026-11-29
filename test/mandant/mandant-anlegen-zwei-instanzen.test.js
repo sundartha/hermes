@@ -60,7 +60,6 @@ const SPALTE_JE_FELD = {
   stripeCurrentPeriodStart: "stripe_current_period_start",
   stripeNumberSetupFeeExempt: "stripe_number_setup_fee_exempt",
   country: "country",
-  defaultLanguage: "default_language",
   timezone: "timezone",
   privateNumber: "private_number",
   numberProvisionSkipReason: "number_provision_skip_reason",

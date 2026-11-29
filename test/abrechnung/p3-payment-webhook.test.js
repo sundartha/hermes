@@ -270,11 +270,11 @@ test("B(f) tenantGeo: gesetzt -> Werte, fehlend -> {null,null}", () => {
   registerTenant(s, "t_g", {});
   assert.deepEqual(
     tenantGeo(s, "t_g"),
-    { country: null, defaultLanguage: null },
+    { country: null },
     "fehlend -> null",
   );
-  setTenantGeo(s, "t_g", { country: "FR", defaultLanguage: "fr" });
-  assert.deepEqual(tenantGeo(s, "t_g"), { country: "FR", defaultLanguage: "fr" });
+  setTenantGeo(s, "t_g", { country: "FR" });
+  assert.deepEqual(tenantGeo(s, "t_g"), { country: "FR" });
 });
 
 test("B(g) Outbound-Gate offen: aktiver Tenant + setKycLevel(card) -> tenantActiveSubscriber true", () => {
@@ -444,9 +444,9 @@ test("C(g) normalizePrivateNumber: leer -> null, ungueltig wirft", () => {
   assert.throws(() => normalizePrivateNumber(12345, "DE"), /ungueltiges E\.164-Format/);
 });
 
-test("C(g) tenantGeo: unbekannter Mandant liefert Land und Sprache null", () => {
+test("C(g) tenantGeo: unbekannter Mandant liefert Land null", () => {
   const zustand = makeDefaultState();
-  assert.deepEqual(tenantGeo(zustand, UNBEKANNTER_MANDANT), { country: null, defaultLanguage: null });
+  assert.deepEqual(tenantGeo(zustand, UNBEKANNTER_MANDANT), { country: null });
 });
 
 test("C(h) Schreiber geben den gespeicherten Mandantensatz zurueck", () => {

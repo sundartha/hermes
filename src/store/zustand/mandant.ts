@@ -18,7 +18,6 @@ export interface Mandant extends MandantRef {
   billingHoldDueAt?: string | null;
   privateNumber?: string;
   country?: string | null;
-  defaultLanguage?: string | null;
   timezone?: string | null;
   stripeCustomerId?: string | null;
   stripePaymentMethodId?: string | null;
@@ -312,16 +311,11 @@ export function tenantPrivateNumber(state: MandantZustand, tenantId: string): st
 export function setTenantGeo(
   state: MandantZustand,
   tenantId: string,
-  {
-    country,
-    defaultLanguage,
-    timezone,
-  }: { country?: string | null; defaultLanguage?: string | null; timezone?: string | null } = {},
+  { country, timezone }: { country?: string | null; timezone?: string | null } = {},
 ): Mandant {
   const tenant = findTenant(state, tenantId);
   if (!tenant) throw new Error(`setTenantGeo: Tenant ${tenantId} nicht gefunden`);
   if (country !== undefined) tenant.country = country;
-  if (defaultLanguage !== undefined) tenant.defaultLanguage = defaultLanguage;
   if (timezone !== undefined) tenant.timezone = timezone;
   return tenant;
 }
@@ -329,9 +323,9 @@ export function setTenantGeo(
 export function tenantGeo(
   state: MandantZustand,
   tenantId: string,
-): { country: string | null; defaultLanguage: string | null } {
+): { country: string | null } {
   const tenant = findTenant(state, tenantId);
-  return { country: tenant?.country ?? null, defaultLanguage: tenant?.defaultLanguage ?? null };
+  return { country: tenant?.country ?? null };
 }
 
 export function tenantTimezone(state: MandantZustand, tenantId: string): string | null {

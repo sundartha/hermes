@@ -136,7 +136,6 @@ const STAMMDATEN_SPALTEN = Object.freeze({
   ownerName: "owner_name",
   firstName: "first_name",
   country: "country",
-  defaultLanguage: "default_language",
   timezone: "timezone",
   privateNumber: "private_number",
   newsletterConsent: "newsletter_consent",
@@ -965,7 +964,6 @@ function aboAbrechnungMethoden({ requireState, save, mandant, tenantBudget }) {
 
 const GEO_SCHLUESSEL = [
   ["country", "country"],
-  ["defaultLanguage", "defaultLanguage"],
   ["timezone", "timezone"],
 ];
 
@@ -1217,7 +1215,7 @@ const TENANT_COLUMNS =
   "id, status, owner_name, first_name, idp_subject, kyc_level, stripe_customer_id, " +
   "stripe_payment_method_id, stripe_payment_method_type, stripe_subscription_id, stripe_plan_slug, " +
   "stripe_current_period_end, stripe_current_period_start, stripe_number_setup_fee_exempt, " +
-  "country, default_language, timezone, private_number, number_provision_skip_reason, number_provision_skip_at, " +
+  "country, timezone, private_number, number_provision_skip_reason, number_provision_skip_at, " +
   "suspended_at, stripe_activation_pending, stripe_billing_hold, stripe_billing_hold_due_at, " +
   "stripe_period_credit_revoked, stripe_cancel_at_period_end, " +
   "number_release_pending, workos_delete_pending, " +
@@ -1244,7 +1242,6 @@ function rowToTenant(r) {
   if (r.stripe_number_setup_fee_exempt != null)
     tenant.stripeNumberSetupFeeExempt = r.stripe_number_setup_fee_exempt;
   if (r.country != null) tenant.country = r.country;
-  if (r.default_language != null) tenant.defaultLanguage = r.default_language;
   if (r.timezone != null) tenant.timezone = r.timezone;
   if (r.private_number != null) tenant.privateNumber = r.private_number;
   if (r.number_provision_skip_reason != null)
