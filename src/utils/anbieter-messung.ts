@@ -6,6 +6,20 @@ const TELNYX_DROSSEL_CODE = "10011";
 const BREVO_DROSSEL_CODE = "http_429";
 const FRIST_FEHLERNAME = "TimeoutError";
 
+type Anbietername = "telnyx" | "brevo" | "stripe" | "workos";
+
+interface Beschreibung {
+  vorgaenge: Readonly<Record<string, string>>;
+  istDrosselung: (fehler: unknown) => boolean;
+}
+
+interface Messung {
+  anbieter: Anbietername;
+  vorgang: string;
+  ergebnis: string;
+  dauerMs: number;
+}
+
 const ERGEBNIS = Object.freeze({
   OK: "ok",
   FEHLER: "fehler",
@@ -14,7 +28,7 @@ const ERGEBNIS = Object.freeze({
   KANALGRENZE: "kanalgrenze",
 });
 
-const ANBIETER = Object.freeze({
+const ANBIETER: Readonly<Record<Anbietername, Readonly<Beschreibung>>> = Object.freeze({
   telnyx: Object.freeze({
     vorgaenge: Object.freeze({
       endCall: "anruf-beenden",
@@ -26,13 +40,13 @@ const ANBIETER = Object.freeze({
       releaseNumber: "nummer-freigeben",
       findPhoneNumber: "nummer-nachschlagen",
     }),
-    istDrosselung: (fehler) =>
+    istDrosselung: (fehler: unknown) =>
       Reflect.get(Object(fehler), "providerStatus") === HTTP_TOO_MANY_REQUESTS ||
       Reflect.get(Object(fehler), "providerCode") === TELNYX_DROSSEL_CODE,
   }),
   brevo: Object.freeze({
     vorgaenge: Object.freeze({ sendMail: "mail-senden" }),
-    istDrosselung: (fehler) => Reflect.get(Object(fehler), "code") === BREVO_DROSSEL_CODE,
+    istDrosselung: (fehler: unknown) => Reflect.get(Object(fehler), "code") === BREVO_DROSSEL_CODE,
   }),
   stripe: Object.freeze({
     vorgaenge: Object.freeze({
@@ -52,7 +66,7 @@ const ANBIETER = Object.freeze({
       retrievePaymentMethodType: "zahlart-lesen",
       retrievePriceAmount: "preis-lesen",
     }),
-    istDrosselung: (fehler) => Reflect.get(Object(fehler), "providerStatus") === HTTP_TOO_MANY_REQUESTS,
+    istDrosselung: (fehler: unknown) => Reflect.get(Object(fehler), "providerStatus") === HTTP_TOO_MANY_REQUESTS,
   }),
   workos: Object.freeze({
     vorgaenge: Object.freeze({
@@ -64,17 +78,17 @@ const ANBIETER = Object.freeze({
   }),
 });
 
-function beschreibungVon(anbieter) {
+function beschreibungVon(anbieter: Anbietername): Readonly<Beschreibung> {
   return ANBIETER[anbieter];
 }
 
-function ergebnisVon(anbieter, fehler) {
+function ergebnisVon(anbieter: Anbietername, fehler: unknown) {
   if (Reflect.get(Object(fehler), "name") === FRIST_FEHLERNAME) return ERGEBNIS.ZEITUEBERSCHREITUNG;
   if (beschreibungVon(anbieter).istDrosselung(fehler)) return ERGEBNIS.DROSSELUNG;
   return ERGEBNIS.FEHLER;
 }
 
-function erfasse(aufruf) {
+function erfasse(aufruf: Messung) {
   try {
     anbieterMesser.messeAnbieter(aufruf);
   } catch {
@@ -82,8 +96,12 @@ function erfasse(aufruf) {
   }
 }
 
-function gemessen({ anbieter, vorgang }, objekt, original) {
-  return async function gemessenerAufruf(...argumente) {
+function gemessen<F extends (...argumente: unknown[]) => unknown>(
+  { anbieter, vorgang }: { anbieter: Anbietername; vorgang: string },
+  objekt: object,
+  original: F,
+) {
+  return async function gemessenerAufruf(...argumente: Parameters<F>) {
     const beginn = process.hrtime.bigint();
     const dauerMs = () => Number(process.hrtime.bigint() - beginn) / NANOSEKUNDEN_JE_MS;
     let ergebnis;
@@ -98,10 +116,11 @@ function gemessen({ anbieter, vorgang }, objekt, original) {
   };
 }
 
-export function umhuelleAnbieter(anbieter, objekt) {
-  const ersetzt = {};
+export function umhuelleAnbieter<T extends object>(anbieter: Anbietername, objekt: T): T {
+  const ersetzt: Record<string, unknown> = {};
+  const quelle: object = objekt;
   for (const [methode, vorgang] of Object.entries(beschreibungVon(anbieter).vorgaenge)) {
-    if (methode in objekt) ersetzt[methode] = gemessen({ anbieter, vorgang }, objekt, Reflect.get(objekt, methode));
+    if (methode in quelle) ersetzt[methode] = gemessen({ anbieter, vorgang }, quelle, Reflect.get(quelle, methode));
   }
   return Object.assign(objekt, ersetzt);
 }

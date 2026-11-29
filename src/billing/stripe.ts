@@ -4,12 +4,11 @@ import { paymentMethodIdOf, paymentMethodTypeOf, periodFieldsOf } from "./webhoo
 import { CustomerMissingError, PaymentAuthenticationRequiredError } from "./errors.ts";
 import { declineOf, declineDetail, attachProviderDecline } from "./decline.ts";
 import { anfrage as anfrageJs } from "../utils/anfrage.ts";
-import { umhuelleAnbieter } from "../utils/anbieter-messung.js";
+import { umhuelleAnbieter } from "../utils/anbieter-messung.ts";
 
 const paymentMethodIdVon: (paymentMethod: unknown) => string | null = paymentMethodIdOf;
 const paymentMethodTypeVon: (paymentMethod: unknown) => string | null = paymentMethodTypeOf;
 const periodFieldsVon: (sub: unknown) => { currentPeriodStart: unknown; currentPeriodEnd: unknown } = periodFieldsOf;
-const umhuelleVon: <T extends object>(anbieter: string, objekt: T) => T = umhuelleAnbieter;
 const anfrage: (
   url: string,
   optionen: { method: string; headers: Kopfzeilen; body?: URLSearchParams; fristMs: number },
@@ -197,7 +196,7 @@ async function assertOkWithDetail(res: Antwort, op: string): Promise<void> {
 
 const url = (path: string): string => stripeKonfig().stripeApiBase + path;
 
-export const stripeBilling = umhuelleVon("stripe", {
+export const stripeBilling = umhuelleAnbieter("stripe", {
   async placeHold({
     tenantRef,
     amountCents,

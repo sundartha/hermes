@@ -2,17 +2,31 @@ export const SCHADEN_FEHLER = "fehler";
 export const SCHADEN_EVENT_LOOP = "event-loop";
 export const SCHADEN_POOL = "pool";
 
-const gemeldet = new Set();
+const gemeldet = new Set<string>();
 
-export function meldeSchaden(grund) {
+export function meldeSchaden(grund: string): void {
   gemeldet.add(grund);
 }
 
-export function gemeldeterSchaden() {
+export function gemeldeterSchaden(): string | null {
   return gemeldet.values().next().value ?? null;
 }
 
-export function starteLoopWache({ taktMs, taktJeFenster, grenzeMs, fensterFolge, uhr }) {
+interface LoopWacheEinstellung {
+  taktMs: number;
+  taktJeFenster: number;
+  grenzeMs: number;
+  fensterFolge: number;
+  uhr: () => number;
+}
+
+export function starteLoopWache({
+  taktMs,
+  taktJeFenster,
+  grenzeMs,
+  fensterFolge,
+  uhr,
+}: LoopWacheEinstellung): () => boolean {
   let letzterTakt = uhr();
   let taktImFenster = 0;
   let groessterVerzug = 0;
@@ -30,8 +44,14 @@ export function starteLoopWache({ taktMs, taktJeFenster, grenzeMs, fensterFolge,
   return () => schlechteFenster >= fensterFolge;
 }
 
-export function macheStauPruefung({ zustand, grenzeMs, uhr }) {
-  let stauSeit = null;
+interface StauEinstellung {
+  zustand?: () => { wartend: number } | null | undefined;
+  grenzeMs: number;
+  uhr: () => number;
+}
+
+export function macheStauPruefung({ zustand, grenzeMs, uhr }: StauEinstellung): () => boolean {
+  let stauSeit: number | null = null;
   return () => {
     const pool = zustand?.();
     if (!pool || pool.wartend === 0) {

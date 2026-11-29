@@ -5,7 +5,7 @@ import express from "express";
 
 import { registerPublicRoutes } from "../../src/app.js";
 
-import { ueberwacheClients } from "../../src/utils/pg-pool.js";
+import { ueberwacheClients } from "../../src/utils/pg-pool.ts";
 import { mitRoutenServer } from "../anrufe/routen-server.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
