@@ -672,7 +672,6 @@ const UHR_TESTS_BESTAND = [
   "test/conversation-driver-contract.js",
   "test/cost-truing-harness.js",
   "test/gemeinsam/3365-vorspann-el-bein.test.js",
-  "test/gemeinsam/3365-vorspann-fristen.test.js",
   "test/gemeinsam/al-p10b-lookup.test.js",
   "test/gemeinsam/aufbewahrung-sql.test.js",
   "test/gemeinsam/ausfall-server-wiring.test.js",
