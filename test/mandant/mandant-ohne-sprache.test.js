@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { makeDefaultState, registerTenant, setTenantGeo, tenantGeo, findTenant } from "../../src/store/state-ops.js";
 import { makePgStore, makePgTestStore } from "../pg-helpers.js";
 
 const MANDANT = "t_ohne_sprache";
@@ -15,21 +14,20 @@ async function neuOeffnen(db) {
   return store;
 }
 
-test("tenantGeo liefert nur das Land, auch wenn eine alte Sprache am Mandanten steht", () => {
-  const s = makeDefaultState();
-  registerTenant(s, MANDANT);
-  assert.deepEqual(tenantGeo(s, MANDANT), { country: null });
-  findTenant(s, MANDANT).defaultLanguage = "fr";
-  findTenant(s, MANDANT).country = "FR";
-  assert.deepEqual(tenantGeo(s, MANDANT), { country: "FR" });
-  assert.deepEqual(tenantGeo(s, "unbekannt"), { country: null });
+test("tenantGeo liefert nur das Land, auch wenn eine alte Sprache am Mandanten steht", async () => {
+  const { store } = await makePgTestStore();
+  store.load().tenants.push({ id: MANDANT, status: "active" });
+  assert.deepEqual(store.tenantGeo(MANDANT), { country: null });
+  Object.assign(store.load().tenants.find((t) => t.id === MANDANT), { defaultLanguage: "fr", country: "FR" });
+  assert.deepEqual(store.tenantGeo(MANDANT), { country: "FR" });
+  assert.deepEqual(store.tenantGeo("unbekannt"), { country: null });
 });
 
-test("setTenantGeo speichert Land und Zeitzone, eine mitgegebene Sprache nicht", () => {
-  const s = makeDefaultState();
-  registerTenant(s, MANDANT);
-  setTenantGeo(s, MANDANT, { country: "AT", defaultLanguage: "fr", timezone: "Europe/Vienna" });
-  const mandant = findTenant(s, MANDANT);
+test("setTenantGeo speichert Land und Zeitzone, eine mitgegebene Sprache nicht", async () => {
+  const { store } = await makePgTestStore();
+  store.load().tenants.push({ id: MANDANT, status: "active" });
+  store.setTenantGeo(MANDANT, { country: "AT", defaultLanguage: "fr", timezone: "Europe/Vienna" });
+  const mandant = store.load().tenants.find((t) => t.id === MANDANT);
   assert.equal(mandant.country, "AT");
   assert.equal(mandant.timezone, "Europe/Vienna");
   assert.equal("defaultLanguage" in mandant, false);
