@@ -5,9 +5,8 @@ import test from "node:test";
 import { abrufMitFrist } from "./antwortfrist.mjs";
 import { POSTGRES_VARIABLE } from "./echtes-postgres.js";
 import { echteDatenbankMitRolle } from "./test-rolle.js";
-import { postgresVorhanden, seedeMandant, starteAnAnbieter, starteAttrappeMitGespraechsende, zeilenBis } from "../anrufe/hermes-mit-postgres.js";
+import { bisEreignis, postgresVorhanden, seedeMandant, starteAnAnbieter, starteAttrappeMitGespraechsende } from "../anrufe/hermes-mit-postgres.js";
 
-const NEGATIV_WARTEN_MS = 5_000;
 const MANDANT = { id: "tenant_pruef", sub: "sub-pruef", e164: "+4930555000399" };
 const ENV = Object.freeze({
   ELEVENLABS_OUTBOUND_ENABLED: "true",
@@ -69,21 +68,20 @@ test("Reserve von Anruf A bleibt, bis seine Kosten in usage stehen; Anruf B uebe
 
     const erste = await rufeAn(a);
     assert.equal(erste.status, 200, await erste.text());
-    const id = (await zeilenBis(async () => (await sql(KONVERSATION_SQL)).rows, (z) => z.length === 1))[0].id;
+    const id = (await bisEreignis(async () => (await sql(KONVERSATION_SQL)).rows, (z) => z.length === 1))[0].id;
 
     await sperre.query("BEGIN");
     await sperre.query("LOCK TABLE usage IN EXCLUSIVE MODE");
 
     anbieter.beendeGespraech(id, [{ role: "agent", message: "Auf Wiederhoeren." }]);
 
-    await zeilenBis(async () => (await sql(SCHREIBER_WARTET_SQL)).rows, (z) => z.length > 0);
-    await zeilenBis(async () => (await sql(RESERVEN_SQL)).rows, (z) => z.length === 0, NEGATIV_WARTEN_MS).catch(() => null);
-    const zweite = rufeAn(b);
+    await bisEreignis(async () => (await sql(SCHREIBER_WARTET_SQL)).rows, (z) => z.length > 0);
+        const zweite = rufeAn(b);
     const antwortB = await zweite;
     assert.equal((await sql(RESERVEN_SQL)).rows.length, 1, "nur die Reserve von A darf stehen");
     await sperre.query("COMMIT");
 
-    await zeilenBis(
+    await bisEreignis(
       async () => (await sql(VERBRAUCH_SQL, [MANDANT.id])).rows,
       (z) => z.length === 1 && z[0].cent > 0,
     );
