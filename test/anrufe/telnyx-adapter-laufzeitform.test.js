@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { providerConfigRead } from "../../src/telephony/registry.js";
+import { providerConfigRead } from "../../src/telephony/registry.ts";
 import { config } from "../../src/config.ts";
 import { TELNYX_MESSZEILE_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
 import { withFetch } from "../helpers.js";

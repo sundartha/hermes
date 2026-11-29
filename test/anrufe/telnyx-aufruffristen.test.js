@@ -9,7 +9,7 @@ process.env.TELNYX_API_KEY = "KEYtest-aufruffristen";
 process.env.TELNYX_CONNECTION_ID = "conn_aufruffristen";
 process.env.TELNYX_ACCOUNT_SID = "acct_aufruffristen";
 
-const { voiceControl, messaging } = await import("../../src/telephony/registry.js");
+const { voiceControl, messaging } = await import("../../src/telephony/registry.ts");
 
 const CALL_SID = "call_sid_1";
 const CALL_CONTROL_ID = "v3:call-control-1";

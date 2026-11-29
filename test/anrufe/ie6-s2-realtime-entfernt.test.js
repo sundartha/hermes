@@ -180,6 +180,6 @@ test("IE6-S2-8: Config/Registry kennen die Realtime-Felder nicht mehr", async ()
   assert.throws(() => config.voice.openaiApiKey, TypeError);
   assert.deepEqual(Object.values(VOICE_ENGINE), ["budget"]);
   assert.equal(config.voice.voiceEngine, "budget");
-  const registry = await import("../../src/telephony/registry.js");
+  const registry = await import("../../src/telephony/registry.ts");
   assert.ok(!("mediaTransport" in registry));
 });

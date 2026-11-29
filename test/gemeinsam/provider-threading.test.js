@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { providerFromHeaders } from "../../src/telephony/registry.js";
+import { providerFromHeaders } from "../../src/telephony/registry.ts";
 import { makeDefaultState, createCall } from "../../src/store/state-ops.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { PROVIDER, DEFAULT_PROVIDER } from "../../src/begriffe/nummern-vergabe.ts";

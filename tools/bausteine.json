@@ -341,7 +341,7 @@
         "src/telephony/number-denylist.ts",
         "src/telephony/outage-report.js",
         "src/telephony/outbound-gates.js",
-        "src/telephony/registry.js",
+        "src/telephony/registry.ts",
         "src/telephony/sip-call-id.ts",
         "src/telephony/stt-profile.ts"
       ],
@@ -514,8 +514,6 @@
     "src/telephony/call-finish.js",
     "src/telephony/outage-report.js",
     "src/telephony/outbound-gates.js",
-    "src/telephony/registry.js",
-    "src/telephony/voice-render.js",
     "src/tts/directive-synth.js",
     "src/ui/chatgpt-egress.js",
     "src/ui/contract.js",

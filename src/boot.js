@@ -67,7 +67,7 @@ import { diagnosticRetentionEnabled } from "./diagnostic-retention.ts";
 import { probeMailBoot } from "./mail-boot-probe.js";
 import { elevenlabsNummern } from "./elevenlabs/nummern-port.ts";
 import { starteNummerntausch } from "./worker/nummerntausch.ts";
-import { numberProvisioning, inboundSignatureVerifier } from "./telephony/registry.js";
+import { numberProvisioning, inboundSignatureVerifier } from "./telephony/registry.ts";
 import { makeGracefulShutdown } from "./abschalten.js";
 import { warteAufOffeneAbrechnungen } from "./telephony/call-termination.ts";
 import { starteAufbewahrung, starteSweepTakt, starteFristenTakt } from "./zeitsteuerung.js";

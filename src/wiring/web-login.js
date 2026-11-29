@@ -17,7 +17,7 @@ import { mountSelfServiceRoutes } from "../self-service-routes.js";
 import { createGeteilterRateLimiter, createRateLimiter } from "../middleware.ts";
 import { speicherBereiche } from "../store.js";
 import { runReleaseReconcile } from "../release-reconcile.ts";
-import { numberProvisioning } from "../telephony/registry.js";
+import { numberProvisioning } from "../telephony/registry.ts";
 import { PROVIDER } from "../begriffe/nummern-vergabe.ts";
 import { elevenlabsNummern } from "../elevenlabs/nummern-port.ts";
 import { HTTP_SERVER_ERROR } from "../utils/http.ts";

@@ -28,9 +28,20 @@ const PORT = Object.freeze({
   VOICE_RENDERER: "voiceRenderer",
 });
 
-const gemessen = (objekt) => umhuelleAnbieter(PROVIDER.TELNYX, objekt);
+const gemessen = <T extends object>(objekt: T): T => umhuelleAnbieter(PROVIDER.TELNYX, objekt);
 
-const ADAPTERS = Object.freeze({
+type RenderAdapter = { renderDirectives: (direktiven: Parameters<typeof telnyxRenderDirectives>[0]) => ReturnType<typeof telnyxRenderDirectives> };
+
+interface AdapterTabellen {
+  readonly [PORT.VOICE_CONTROL]?: Readonly<Record<string, typeof telnyxVoice>>;
+  readonly [PORT.MESSAGING]?: Readonly<Record<string, typeof telnyxMessaging>>;
+  readonly [PORT.WEBHOOK_EVENTS]?: Readonly<Record<string, typeof telnyxWebhookEvents>>;
+  readonly [PORT.NUMBER_PROVISIONING]?: Readonly<Record<string, typeof telnyxNumberProvisioning>>;
+  readonly [PORT.PROVIDER_CONFIG_READ]?: Readonly<Record<string, typeof telnyxConfigRead>>;
+  readonly [PORT.VOICE_RENDERER]?: Readonly<Record<string, RenderAdapter>>;
+}
+
+const ADAPTERS: AdapterTabellen = Object.freeze({
   [PORT.VOICE_CONTROL]: { [PROVIDER.TELNYX]: gemessen(telnyxVoice) },
   [PORT.MESSAGING]: { [PROVIDER.TELNYX]: gemessen(telnyxMessaging) },
   [PORT.WEBHOOK_EVENTS]: { [PROVIDER.TELNYX]: telnyxWebhookEvents },
@@ -38,13 +49,18 @@ const ADAPTERS = Object.freeze({
   [PORT.PROVIDER_CONFIG_READ]: { [PROVIDER.TELNYX]: gemessen(telnyxConfigRead) },
   [PORT.VOICE_RENDERER]: {
     [PROVIDER.TELNYX]: {
-      renderDirectives: (direktiven) =>
-        telnyxRenderDirectives(direktiven, { sttProfile: config.voice.sttProfile }),
+      renderDirectives: (direktiven: Parameters<typeof telnyxRenderDirectives>[0]) => telnyxRenderDirectives(direktiven, { sttProfile: config.voice.sttProfile }),
     },
   },
 });
 
-function pick(port, provider) {
+function pick(port: typeof PORT.VOICE_CONTROL, provider: string): typeof telnyxVoice;
+function pick(port: typeof PORT.MESSAGING, provider: string): typeof telnyxMessaging;
+function pick(port: typeof PORT.WEBHOOK_EVENTS, provider: string): typeof telnyxWebhookEvents;
+function pick(port: typeof PORT.NUMBER_PROVISIONING, provider: string): typeof telnyxNumberProvisioning;
+function pick(port: typeof PORT.PROVIDER_CONFIG_READ, provider: string): typeof telnyxConfigRead;
+function pick(port: typeof PORT.VOICE_RENDERER, provider: string): RenderAdapter;
+function pick(port: keyof AdapterTabellen, provider: string): unknown {
   const impl = ADAPTERS[port]?.[provider];
   if (impl === undefined)
     throw new Error(`Provider '${provider}' fuer Port '${port}' nicht unterstuetzt`);
@@ -55,34 +71,34 @@ export const CAPABILITY = Object.freeze({
   PLAY_AUDIO_TTS: "playAudioTts",
 });
 
-const PROVIDER_CAPABILITIES = Object.freeze({
+const PROVIDER_CAPABILITIES: Readonly<Record<string, Readonly<Record<string, boolean>>>> = Object.freeze({
   [PROVIDER.TELNYX]: Object.freeze({
     [CAPABILITY.PLAY_AUDIO_TTS]: true,
   }),
 });
 
-export function providerSupports(provider, capability) {
+export function providerSupports(provider: string, capability: string) {
   return PROVIDER_CAPABILITIES[provider]?.[capability] === true;
 }
 
-export const voiceControl = (provider = DEFAULT_PROVIDER) => {
+export const voiceControl = (provider: string = DEFAULT_PROVIDER) => {
   if (config.safety.fakeOriginate) return fakeVoice;
   return pick(PORT.VOICE_CONTROL, provider);
 };
 
-export const messaging = (provider = DEFAULT_PROVIDER) => pick(PORT.MESSAGING, provider);
+export const messaging = (provider: string = DEFAULT_PROVIDER) => pick(PORT.MESSAGING, provider);
 
-export const webhookEvents = (provider = DEFAULT_PROVIDER) => pick(PORT.WEBHOOK_EVENTS, provider);
+export const webhookEvents = (provider: string = DEFAULT_PROVIDER) => pick(PORT.WEBHOOK_EVENTS, provider);
 
-export const numberProvisioning = (provider = PROVIDER.TELNYX) =>
+export const numberProvisioning = (provider: string = PROVIDER.TELNYX) =>
   pick(PORT.NUMBER_PROVISIONING, provider);
 
-export const providerConfigRead = (provider = PROVIDER.TELNYX) =>
+export const providerConfigRead = (provider: string = PROVIDER.TELNYX) =>
   pick(PORT.PROVIDER_CONFIG_READ, provider);
 
-export const voiceRenderer = (provider = DEFAULT_PROVIDER) => pick(PORT.VOICE_RENDERER, provider);
+export const voiceRenderer = (provider: string = DEFAULT_PROVIDER) => pick(PORT.VOICE_RENDERER, provider);
 
-export function providerFromHeaders(headers) {
+export function providerFromHeaders(headers: Readonly<Record<string, unknown>> | null | undefined) {
   const kopfzeilen = headers ?? {};
   if (
     kopfzeilen["telnyx-signature-ed25519"] !== undefined &&
@@ -93,10 +109,10 @@ export function providerFromHeaders(headers) {
 }
 
 export const inboundSignatureVerifier = () => ({
-  verifyInboundSignature(req) {
+  verifyInboundSignature(req: Parameters<typeof telnyxVerify>[0]) {
     const provider = providerFromHeaders(req.headers);
     if (provider === PROVIDER.TELNYX) return telnyxVerify(req);
     return false;
   },
-  schluesselGueltig: (roh) => telnyxSchluesselGueltig(roh),
+  schluesselGueltig: (roh: unknown) => telnyxSchluesselGueltig(roh),
 });

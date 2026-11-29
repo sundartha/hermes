@@ -1,7 +1,7 @@
 import { AGENT_STIMME } from "../conversation/elevenlabs-agent-config.ts";
 import { anfrage } from "../utils/anfrage.ts";
 import { synthesizeSpeechStream } from "./synth.ts";
-import { providerSupports, CAPABILITY } from "../telephony/registry.js";
+import { providerSupports, CAPABILITY } from "../telephony/registry.ts";
 import { DIRECTIVE } from "../telephony/directives.ts";
 import { ergebnisOderNull } from "../telephony/ergebnis-oder-null.ts";
 import { ttsQuotaExhausted } from "../store/state-ops.js";

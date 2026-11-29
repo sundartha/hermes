@@ -7,7 +7,7 @@ import { withFetch } from "../helpers.js";
 process.env.TELNYX_API_BASE = "https://telnyx.test";
 process.env.TELNYX_API_KEY = "KEYtest-nummernfristen";
 
-const { numberProvisioning } = await import("../../src/telephony/registry.js");
+const { numberProvisioning } = await import("../../src/telephony/registry.ts");
 
 const E164 = "+12025550100";
 const HTTP_OK = 200;
