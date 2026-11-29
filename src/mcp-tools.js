@@ -7,14 +7,14 @@ import { toolErrorText } from "./mcp/fehler.ts";
 import { PLACE_CALL_HOP_TIMEOUT_MS, MCP_HOP_TIMEOUT_MS } from "./mcp/gateway.js";
 import { createToolContext } from "./mcp/kontext.js";
 import { registerPlaceCall, registerCancelCall } from "./mcp/anruf-starten.js";
-import { registerGetAgentNumber, registerGetAgentStatus } from "./mcp/status.js";
+import { registerGetAgentNumber, registerGetAgentStatus } from "./mcp/status.ts";
 import {
   registerGetCallStatus,
   registerGetCallResult,
   registerListCalls,
 } from "./mcp/anruf-lesen.js";
-import { registerAwaitCallEvent, registerAnswerConsult } from "./mcp/rueckfrage.js";
-import { registerCheckInbox, registerListActionItems } from "./mcp/posteingang.js";
+import { registerAwaitCallEvent, registerAnswerConsult } from "./mcp/rueckfrage.ts";
+import { registerCheckInbox, registerListActionItems } from "./mcp/posteingang.ts";
 
 export { toolErrorText, PLACE_CALL_HOP_TIMEOUT_MS, MCP_HOP_TIMEOUT_MS };
 export { pickTranscript } from "./mcp/anruf-ergebnis.ts";

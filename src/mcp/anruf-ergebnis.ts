@@ -18,7 +18,7 @@ type AnrufAnsicht = Parameters<typeof ergebnisZustand>[0] & {
   result?: Ergebnis;
 };
 
-interface AnrufTexte {
+export interface AnrufTexte {
   callFailedSummary: (failureReason?: string | null) => string | null;
   awaitSummary?: string;
 }

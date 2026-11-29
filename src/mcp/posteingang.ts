@@ -2,11 +2,57 @@ import { maskRestrictedText } from "../restricted-data.ts";
 import { text } from "./ausgabe.ts";
 import { requireFields } from "./gateway.js";
 import { INBOX_OUTPUT, INCLUDE_SEEN_FIELD } from "./schemata.js";
-import { CHECK_INBOX_DESCRIPTION, LIST_ACTION_ITEMS_DESCRIPTION } from "./beschreibungen.js";
+import { CHECK_INBOX_DESCRIPTION, LIST_ACTION_ITEMS_DESCRIPTION } from "./beschreibungen.ts";
 import { TOOL_ANNOTATIONS } from "./metadaten.js";
 import { maskResultCardFields } from "./anruf-ergebnis.ts";
 
-function inboxEntryForModel(entry, formatDate) {
+type Karte = Parameters<typeof maskResultCardFields>[0];
+
+interface PosteingangEintrag extends Karte {
+  call_id: string;
+  caller: string;
+  started_at?: string | number | null;
+  summary: string;
+  action_items: string[];
+}
+
+interface Aktionspunkt {
+  type: string;
+  text: string;
+  done?: boolean;
+}
+
+interface PosteingangTexte {
+  inboxSummaryUnavailable: string;
+  appointmentPrefix: string;
+  emptyInbox: string;
+  emptyActionItems: string;
+}
+
+interface InboxZeile {
+  call_id: string;
+  caller: string;
+  at: string | null;
+  summary: string | null;
+  action_items: string[];
+}
+
+type Datumsformat = (iso: string | number | Date) => string;
+
+interface PosteingangAbfrage {
+  call: (method: string, path: string, body: { include_seen: boolean }) => Promise<{ entries: PosteingangEintrag[]; remaining: number }>;
+  loc: { mcp: PosteingangTexte };
+  formatDate: Datumsformat;
+  uiTool: (name: string, config: Record<string, unknown>, handler: (args?: { include_seen?: boolean }) => Promise<unknown>) => void;
+}
+
+interface AktionspunkteAbfrage {
+  call: (method: string, path: string) => Promise<{ actionItems: Aktionspunkt[] }>;
+  loc: { mcp: PosteingangTexte };
+  uiTool: (name: string, config: Record<string, unknown>, handler: () => Promise<unknown>) => void;
+}
+
+function inboxEntryForModel(entry: PosteingangEintrag, formatDate: Datumsformat) {
   const { started_at: startedAt, ...rest } = entry;
   return {
     ...rest,
@@ -17,13 +63,13 @@ function inboxEntryForModel(entry, formatDate) {
   };
 }
 
-function inboxTextLine(entry, texts) {
+function inboxTextLine(entry: InboxZeile, texts: PosteingangTexte): string {
   const summaryText = entry.summary ?? texts.inboxSummaryUnavailable;
-  const actions = entry.action_items.map((item) => `\n  - ${item}`).join("");
-  return `[${entry.call_id}] ${entry.caller} | ${entry.at} | ${summaryText}${actions}`;
+  const actions = entry.action_items.map((item: string) => `\n  - ${item}`).join("");
+  return `[${entry.call_id}] ${entry.caller} | ${String(entry.at)} | ${summaryText}${actions}`;
 }
 
-function actionItemsText(items, texts) {
+function actionItemsText(items: Aktionspunkt[], texts: PosteingangTexte): string {
   return items
     .map(
       (item) =>
@@ -32,7 +78,7 @@ function actionItemsText(items, texts) {
     .join("\n");
 }
 
-export function registerCheckInbox({ call, loc, formatDate, uiTool }) {
+export function registerCheckInbox({ call, loc, formatDate, uiTool }: PosteingangAbfrage): void {
   uiTool(
     "check_inbox",
     {
@@ -56,7 +102,7 @@ export function registerCheckInbox({ call, loc, formatDate, uiTool }) {
   );
 }
 
-export function registerListActionItems({ call, loc, uiTool }) {
+export function registerListActionItems({ call, loc, uiTool }: AktionspunkteAbfrage): void {
   uiTool(
     "list_action_items",
     {
