@@ -79,7 +79,6 @@ export function makeDirectiveSynth({ config, ttsStore, store, onQuotaWarning }) 
       warnQuotaDegradation(usage);
       return null;
     }
-    const chars = text.length;
     const result = await synthesizeSpeechStream(text, synthOptionen(cfg));
     if (!result.ok) {
       const { reason, detail } = typeof result.fehler === "string" ? { reason: result.fehler, detail: undefined } : result.fehler;
@@ -87,7 +86,7 @@ export function makeDirectiveSynth({ config, ttsStore, store, onQuotaWarning }) 
       console.warn(`[play-tts] Synth fehlgeschlagen (${reason}${zusatz}) -> Azure-Fallback`);
       return null;
     }
-    const warning = await store.recordTtsCharacters(chars, nowIso);
+    const warning = await store.recordTtsCharacters(text.length, nowIso);
     if (warning?.exhausted) {
       warnQuotaDegradation(warning);
       return null;
