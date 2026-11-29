@@ -59,7 +59,7 @@ export function answerConsultDescription(keyFactsLimits) {
     'status="working" and no answers - that tells the agent someone is on it. ' +
     'THEN send the real answer with status="final" (the default). ' +
     "Give SHORT factual answers - one entry per question, each at most " +
-    keyFactsLimits.maxLen +
+    String(keyFactsLimits.maxLen) +
     " characters; longer answers are REJECTED and the question stays open. Do NOT invent " +
     "facts: if you do not know, say so honestly here instead of guessing. Answers reach " +
     "the agent as background information. The agent may relay your answer to the person " +
