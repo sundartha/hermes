@@ -44,10 +44,9 @@ async function leereAnbieter(plaetze) {
 async function baueStore(protokoll) {
   const { store: echt } = await makePgTestStore();
   const basis = {
-    tenantLanguage: () => "de",
     countOutboundCallsSince: () => 0,
     tenantPrivateNumber: () => null,
-    tenantGeo: () => ({ country: "DE", defaultLanguage: "de" }),
+    tenantGeo: () => ({ country: "DE" }),
     load: () => ({ numbers: [vorspannSeedNummer({ tenantId: "T", nummer: "+491700000000", registrierung: "phnum_w" })] }),
     numberRecordByE164: (e164) => ({ e164, tenantId: "T", providerAgentPhoneNumberId: "phnum_w" }),
     kycReached: () => true,

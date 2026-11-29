@@ -30,7 +30,6 @@ const GLOBAL_CODES_INCLUDING_NANP = ["+49", "+33", "+44", "+1"];
 
 function defaultStore() {
   return {
-    tenantLanguage: () => "de",
     countOutboundCallsSince: () => 0,
     tenantPrivateNumber: () => null,
     tenantGeo: () => ({ country: "DE" }),

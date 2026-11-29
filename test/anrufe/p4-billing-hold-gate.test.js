@@ -8,7 +8,6 @@ const VALID_TO = "+491711234567";
 
 function defaultStore(overrides = {}) {
   return {
-    tenantLanguage: () => "de",
     countOutboundCallsSince: () => 0,
     tenantPrivateNumber: () => null,
     load: () => ({

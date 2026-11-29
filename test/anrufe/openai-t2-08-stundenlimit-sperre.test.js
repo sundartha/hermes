@@ -212,9 +212,8 @@ function makeMemoryStore({ numbers, throwOnCreateCall = { value: false } } = {})
   const calls = [];
   return mitSperreGelesen({
     calls,
-    tenantLanguage: () => "de",
     tenantPrivateNumber: () => null,
-    tenantGeo: () => ({ country: "DE", defaultLanguage: "de" }),
+    tenantGeo: () => ({ country: "DE" }),
     load: () => ({
       numbers: numbers.map((number) => ({ ...number, provider: "telnyx", status: "active", providerAgentPhoneNumberId: "phnum_t208" })),
     }),

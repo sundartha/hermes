@@ -52,7 +52,6 @@ const mandant = (name, extra = {}) => ({
   idpSubject: `sub-${name}`,
   ownerName: `Inhaber ${name}`,
   kycLevel: "card",
-  defaultLanguage: "de",
   ...extra,
 });
 
@@ -342,7 +341,7 @@ test("3395-R4: Texte und Auftrag - Laengengrenzen und Typ werden vor dem Anruf g
 });
 
 const deutschSeed = () =>
-  seedState({ tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active", ownerName: "Jonas Beispiel", defaultLanguage: "de" }] });
+  seedState({ tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active", ownerName: "Jonas Beispiel" }] });
 
 test("3395-R4: place_call ueber MCP - Betreiber-Sperre und gesperrte Nummer nennen den Grund, kein Anruf entsteht", async () => {
   const env = { ...BASIS_ENV, MULTI_TENANT: "false", OUTBOUND_FROZEN: "true" };
