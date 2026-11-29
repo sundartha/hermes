@@ -27,7 +27,7 @@ import { permanentErrorStreakExceeded } from "./fehlerserie.ts";
 import { anrufFuehrtTelnyxSip, recordElevenLabsKostenBelege } from "./kosten-beleg.ts";
 import { NICHT_ANGENOMMEN_GRUND, nichtErreichtNachFrist } from "./nicht-erreicht-frist.ts";
 import { meldeAgentErsteRede } from "./anrufstart-messung.ts";
-import { AGENT_STIMME } from "../conversation/elevenlabs-agent-config.ts";
+import { agentTtsModell } from "../conversation/agent-stimme.ts";
 import { KlammerImSprechtext, sprechtext } from "./sprechtext.ts";
 import { meldeVorspannEroeffnung } from "./vorspann-erzeugen.js";
 import { ermittleStimmenAnzahl } from "./wirksame-stimme.ts";
@@ -479,7 +479,7 @@ function nurSprechtext(inhalt) {
   const { agent } = inhalt.conversation_config_override;
   const variablen = inhalt.dynamic_variables;
   const gesprochen = [agent.first_message, variablen.eroeffnung, variablen.opening_line, variablen.voicemail_line];
-  for (const text of gesprochen.filter(Boolean)) sprechtext(text, AGENT_STIMME.model);
+  for (const text of gesprochen.filter(Boolean)) sprechtext(text, agentTtsModell());
   return inhalt;
 }
 

@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { test } from "node:test";
 
+import VORLAGE from "../../elevenlabs/agent_configs/outbound-agent.template.json" with { type: "json" };
 import { KOSTENPROFIL } from "../../src/billing/kostenarten.ts";
+import * as agentStimme from "../../src/conversation/agent-stimme.ts";
 import { EL_CALL_BINDING_SIP_HEADER } from "../../src/elevenlabs/inbound-sip-uri.ts";
 import { localeFor } from "../../src/i18n/locales.ts";
 import { toolErrorText } from "../../src/mcp-tools.js";
@@ -287,4 +289,9 @@ test("eingehend: Klammer in der Begruessung bricht den Webhook nicht ab, es spri
       [],
     );
   });
+});
+
+test("Anrufstart prueft gegen das TTS-Modell aus der Agent-Vorlage", () => {
+  const { tts } = VORLAGE.agent.conversation_config;
+  assert.equal(agentStimme.agentTtsModell(), tts.model_id);
 });
