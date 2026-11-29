@@ -29,7 +29,7 @@ test("Schritt 1a: Onboard country=US + passende US-Privatnummer darf nicht am +4
   }
 });
 
-test("Schritt 1b: Onboard country=US liefert language=en ueber den Weltdefault (ex E2E-05)", async () => {
+test("Schritt 1b: Onboard country=US liefert Land und Zeitzone ohne Sprache (ex E2E-05)", async () => {
   setWorldDefaultLanguageEnabled(true);
   try {
     const country = resolveOnboardCountry({
@@ -39,21 +39,17 @@ test("Schritt 1b: Onboard country=US liefert language=en ueber den Weltdefault (
     });
     assert.equal(country, "US");
     const geo = tenantGeoForCountry(country);
-    assert.equal(
-      geo.defaultLanguage,
-      "en",
-      `SOLL: ein US-Onboard muss language=en liefern (gemessen: "${geo.defaultLanguage}")`,
-    );
+    assert.deepEqual(geo, { country: "US", timezone: "America/New_York" });
 
     const srv = await startServer({
       env: prodEnv({ WORLD_DEFAULT_LANGUAGE_ENABLED: "true" }),
       seed: seedState({
-        tenants: [{ id: "t_e2e05b", status: "active", country, defaultLanguage: geo.defaultLanguage }],
+        tenants: [{ id: "t_e2e05b", status: "active", ...geo }],
       }),
     });
     try {
       const health = await abrufMitFrist(`${srv.localUrl}/healthz`);
-      assert.equal(health.status, 200, "Server bootet unter Produktionswerten mit einem US/en-Tenant");
+      assert.equal(health.status, 200, "Server bootet unter Produktionswerten mit einem US-Tenant");
     } finally {
       await srv.stop();
     }

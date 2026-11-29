@@ -41,18 +41,15 @@ test("timezoneForCountry: bekannte Laender -> ihre Zone, unbekannt/leer -> DEFAU
   assert.equal(timezoneForCountry(""), DEFAULT_TIMEZONE);
 });
 
-test("tenantGeoForCountry: DE liefert das volle Tripel", () => {
+test("tenantGeoForCountry: DE liefert Land und Zeitzone", () => {
   assert.deepEqual(tenantGeoForCountry("DE"), {
     country: "DE",
-    defaultLanguage: "de",
     timezone: "Europe/Berlin",
   });
 });
 
-test("tenantGeoForCountry: US -> defaultLanguage 'en' (Weltdefault) + America/New_York", () => {
-  const geo = tenantGeoForCountry("US");
-  assert.equal(geo.defaultLanguage, "en");
-  assert.equal(geo.timezone, "America/New_York");
+test("tenantGeoForCountry: US -> Land + America/New_York, ohne Sprache", () => {
+  assert.deepEqual(tenantGeoForCountry("US"), { country: "US", timezone: "America/New_York" });
 });
 
 test("resolveTimezone: gueltige IANA-Zone durchgereicht, Muell/leer/non-string -> DEFAULT_TIMEZONE, kein Throw", () => {

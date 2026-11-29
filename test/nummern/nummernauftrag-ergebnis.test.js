@@ -143,7 +143,6 @@ test("nummernauftrag: die Aufnahme antwortet mit der Auftragskennung und schreib
       numberId,
       status: "requested",
       country: "DE",
-      language: "de",
       provisioning: "queued",
       jobId,
     }),

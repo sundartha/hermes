@@ -315,10 +315,10 @@ async function resolveOrCreateTenant(c, { sub, email, geo }) {
   if (existing.rows.length > 0) return existing.rows[0].tenant_id;
   const tenantId = tenantIdForSubject(sub);
   await c.query(
-    `INSERT INTO tenant (id, status, idp_subject, country, default_language, timezone)
-     VALUES ($1, '${TENANT_STATUS.SUSPENDED}', $2, $3, $4, $5)
+    `INSERT INTO tenant (id, status, idp_subject, country, timezone)
+     VALUES ($1, '${TENANT_STATUS.SUSPENDED}', $2, $3, $4)
      ON CONFLICT (id) DO UPDATE SET idp_subject = EXCLUDED.idp_subject`,
-    [tenantId, sub, geo.country, geo.defaultLanguage, geo.timezone],
+    [tenantId, sub, geo.country, geo.timezone],
   );
   return tenantId;
 }
