@@ -33,7 +33,8 @@ const GEBAUT = lauf(1, BASIS, [{ name: "Staging abwarten und prüfen", conclusio
 async function gegenstelle({ laeufe = [GEBAUT], commits = [], laufStatus = 200 }) {
   const dateien = new Map(commits.filter((eintrag) => eintrag.pfade !== null).map((eintrag) => [eintrag.sha, eintrag.pfade]));
   const antwort = createServer((anfrage, rueckgabe) => {
-    const pfad = anfrage.url.replace("/repos/o/r", "").split("?")[0];
+    const ohneRepo = anfrage.url.replace("/repos/o/r", "");
+    const pfad = ohneRepo.split("?")[0];
     let code = 200;
     let koerper = {};
     if (pfad === "/actions/workflows/staging.yml/runs") {

@@ -287,17 +287,21 @@ async function mergePfade(github, commit) {
   return dateien.map((datei) => String(datei?.filename));
 }
 
-async function mergesSeit(github, kopf) {
-  const basis = await letzterGebauterCommit(github);
-  if (basis === null) return null;
+async function vergleichCommits(github, basis, kopf) {
   const { status, daten } = await github.lesen("/compare/" + basis + "..." + kopf);
   const commits = daten?.commits;
   const vollstaendig = Array.isArray(commits) && daten.total_commits === commits.length;
   if (status !== HTTP_OK || !vollstaendig || commits.length > VERGLEICH_HOECHSTENS) return null;
+  return commits.map((eintrag) => eintrag?.sha);
+}
+
+async function mergesSeit(github, kopf) {
+  const basis = await letzterGebauterCommit(github);
+  const commits = basis === null ? null : await vergleichCommits(github, basis, kopf);
+  if (commits === null || !commits.every((kennung) => COMMIT_MUSTER.test(kennung ?? ""))) return null;
   const merges = [];
-  for (const eintrag of commits) {
-    if (!COMMIT_MUSTER.test(eintrag?.sha ?? "")) return null;
-    const pfade = await mergePfade(github, eintrag.sha);
+  for (const kennung of commits) {
+    const pfade = await mergePfade(github, kennung);
     if (pfade === null) return null;
     merges.push(pfade);
   }
