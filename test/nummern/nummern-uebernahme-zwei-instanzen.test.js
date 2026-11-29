@@ -26,7 +26,10 @@ async function aufbau() {
   return { a, andere, db };
 }
 
-const statusIn = async (db) => (await db.query(LESEN, [NUMMER])).rows[0].status;
+const statusIn = async (db) => {
+  const { rows } = await db.query(LESEN, [NUMMER]);
+  return rows[0].status;
+};
 const nummerVon = (store) => store.load().numbers.find((nummer) => nummer.id === NUMMER);
 
 const uebernimmAuftrag = (store) => {
