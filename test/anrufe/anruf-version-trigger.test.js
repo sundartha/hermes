@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { applySchema } from "../../src/db/migrate.js";
-import { legeMandantAn, makePgTestStore } from "../pg-helpers.js";
+import { legeMandantAn, makePgTestStore, schemaErneutAnwenden } from "../pg-helpers.js";
 
 const MANDANT = "t_anruf_version";
 const NUMMER = "+4930555000881";
@@ -68,7 +67,7 @@ test("Ein Schreiben ohne passende Zeile legt keine Anrufzeile an", async () => {
 test("Die Migration auf einer Tabelle ohne Versionsspalte setzt bestehende Zeilen auf 0 und zaehlt danach hoch", async () => {
   const { store, db, call, version } = await mitAnruf();
   await db.exec("DROP TRIGGER call_version_hochzaehlen ON call; ALTER TABLE call DROP COLUMN version");
-  await applySchema(db);
+  await schemaErneutAnwenden(db);
   assert.equal(await version(), 0);
   await store.countNoSpeechTurn(call.id);
   assert.equal(await version(), 1);
@@ -77,8 +76,8 @@ test("Die Migration auf einer Tabelle ohne Versionsspalte setzt bestehende Zeile
 test("Die Migration zweimal auszufuehren wirft nicht und aendert die Version nicht", async () => {
   const { store, db, call, version } = await mitAnruf();
   await store.countNoSpeechTurn(call.id);
-  await applySchema(db);
-  await applySchema(db);
+  await schemaErneutAnwenden(db);
+  await schemaErneutAnwenden(db);
   assert.equal(await version(), 1);
   await store.countNoSpeechTurn(call.id);
   assert.equal(await version(), 2);
