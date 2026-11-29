@@ -582,3 +582,14 @@ test("Scheitert die Monatsbuchung der Nummern, wird die Meldung mit [number-mont
   assert.deepEqual(res, { gebucht: 0 });
   assert.deepEqual(loggedErrors(errors), ["[number-month] Buchung fehlgeschlagen: Store nicht schreibbar"]);
 });
+
+test("settleDueNumberMonthMeters bucht zum Zeitpunkt der Uhr des Dienstes", async (t) => {
+  const buchungszeit = "2026-11-24T08:15:00.000Z";
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse(buchungszeit) });
+  const metering = meteringStub();
+  const { orchestrator } = makeOrchestrator(makeFakeStore(makeDefaultState()), { paymentEnabled: true, metering });
+
+  await orchestrator.settleDueNumberMonthMeters();
+
+  assert.deepEqual(metering.laeufe, [{ nowIso: buchungszeit, tenantId: null }]);
+});
