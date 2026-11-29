@@ -4,7 +4,7 @@ import type { Mandant } from "./zustand/mandant.ts";
 const ERSTER_PLATZHALTER = 1;
 
 interface Client {
-  query: (sql: string, werte: unknown[]) => Promise<{ rows: Array<{ id: string }> }>;
+  query: (sql: string, werte: unknown[]) => Promise<{ rows: { id: string }[] }>;
 }
 
 export interface MandantAnleger {
