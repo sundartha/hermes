@@ -567,3 +567,59 @@ test("K1: auch bei erschoepftem Kontingent geht der Azure-Text ohne Klammer hina
   }));
   assert.equal(out[0].text, "Hallo");
 });
+
+test("K5: Modell eleven_v3_conversational laesst Klammer durch, eleven_v4_turbo und unbekannte Modelle nicht", async () => {
+  const ergebnis = {};
+  for (const modell of ["eleven_v4_turbo", "eleven_v3", "eleven_v3_conversational", "staging_modell_x", undefined]) {
+    const { synth } = aufbau6184(modell);
+    const { out, rec } = await mitFetch6184(async () => ({
+      out: await synth.synthesizeDirectiveAudio(call6184, [say("Hallo [calm]")]),
+    }));
+    ergebnis[String(modell)] = { anfragen: rec.urls.length, audio: out[0].audioUrl !== undefined };
+  }
+  assert.deepEqual(ergebnis, {
+    eleven_v4_turbo: { anfragen: 0, audio: false },
+    eleven_v3: { anfragen: 1, audio: true },
+    eleven_v3_conversational: { anfragen: 1, audio: true },
+    staging_modell_x: { anfragen: 0, audio: false },
+    undefined: { anfragen: 0, audio: false },
+  });
+});
+
+test("K1: Klammer am Textanfang bei eleven_v4_turbo -> keine Anbieteranfrage, Azure-Text ohne Klammer", async () => {
+  const { synth } = aufbau6184("eleven_v4_turbo");
+  const { out, rec } = await mitFetch6184(async () => ({
+    out: await synth.synthesizeDirectiveAudio(call6184, [say("[calm] Hallo")]),
+  }));
+  assert.equal(rec.urls.length, 0);
+  assert.equal(out[0].text, "Hallo");
+  assert.equal(out[0].audioUrl, undefined);
+});
+
+test("andere Synthesefehler als die Klammer: alle Direktiven ohne Audio, Warnung Synthese geworfen, kein klammer_im_sprechtext", async () => {
+  const synth = makeDirectiveSynth({
+    config: fakeConfig({ enabled: true }),
+    ttsStore: { put: () => "t" },
+    store: {
+      platformTtsUsageView: () => ({ characters: 0, quota: 1_000_000 }),
+      recordTtsCharacters: () => {
+        throw new Error("zaehler kaputt");
+      },
+    },
+    onQuotaWarning: () => {},
+  });
+  const fehler = [];
+  const err = mock.method(console, "error", (zeile) => fehler.push(String(zeile)));
+  let ergebnis;
+  try {
+    ergebnis = await mitFetch6184(async () => ({
+      out: await synth.synthesizeDirectiveAudio(call6184, [say("Erster Satz"), say("Zweiter Satz")]),
+    }));
+  } finally {
+    err.mock.restore();
+  }
+  assert.equal(ergebnis.out[0].audioUrl, undefined);
+  assert.equal(ergebnis.out[1].audioUrl, undefined);
+  assert.ok(fehler.includes("[play-tts] Synthese geworfen (zaehler kaputt) -> Azure-Fallback"));
+  assert.ok(!ergebnis.zeilen.some((z) => z.includes("klammer_im_sprechtext")));
+});
