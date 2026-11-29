@@ -1685,8 +1685,10 @@ async function verschwundeAnrufeVerwerfen(client, state, { tenantId, gebunden })
   const vorhanden = new Set(rows.map((zeile) => zeile.id));
   const verschwunden = new Set(bekannte.filter((call) => !vorhanden.has(call.id)));
   if (verschwunden.size === 0) return;
-  state.calls = state.calls.filter((call) => !verschwunden.has(call));
-  for (const call of verschwunden) gebunden.delete(call.id);
+  for (const call of verschwunden) {
+    state.calls.splice(state.calls.indexOf(call), 1);
+    gebunden.delete(call.id);
+  }
 }
 
 async function flushTenantScope(client, state, { tenantId, geschrieben, abdruecke, gebunden }) {
