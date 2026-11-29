@@ -1675,26 +1675,9 @@ async function flush(client, state, { preFlush, gebunden }) {
   }
 }
 
-async function verschwundeAnrufeVerwerfen(client, state, { tenantId, gebunden }) {
-  const bekannte = ops.tenantCallScope(state, tenantId).calls.filter((call) => call.status !== "active" && geschriebeneAnrufe.has(call));
-  if (bekannte.length === 0) return;
-  const { rows } = await client.query(`SELECT id FROM call WHERE tenant_id = $1 AND id = ANY($2)`, [
-    tenantId,
-    bekannte.map((call) => call.id),
-  ]);
-  const vorhanden = new Set(rows.map((zeile) => zeile.id));
-  const verschwunden = new Set(bekannte.filter((call) => !vorhanden.has(call.id)));
-  if (verschwunden.size === 0) return;
-  for (const call of verschwunden) {
-    state.calls.splice(state.calls.indexOf(call), 1);
-    gebunden.delete(call.id);
-  }
-}
-
 async function flushTenantScope(client, state, { tenantId, geschrieben, abdruecke, gebunden }) {
-  await verschwundeAnrufeVerwerfen(client, state, { tenantId, gebunden });
-  const { calls, callIds } = ops.tenantCallScope(state, tenantId);
-  await flushCalls(client, { tenantId, calls, abdruecke, gebunden });
+  await flushCalls(client, { state, tenantId, calls: ops.tenantCallScope(state, tenantId).calls, abdruecke, gebunden });
+  const { callIds } = ops.tenantCallScope(state, tenantId);
   geschrieben.push(
     ...(await ausstehendeSchreiben(client, tenantId, {
       punkte: state.actionItems.filter((item) => callIds.has(item.callId)),
@@ -1867,10 +1850,15 @@ function callRowValues(call, tenantId) {
   ];
 }
 
-async function flushCalls(client, { tenantId, calls, abdruecke, gebunden }) {
+async function flushCalls(client, { state, tenantId, calls, abdruecke, gebunden }) {
   for (const c of calls) {
     const abdruck = anrufAbdruck(c, tenantId);
     if (!gebunden.has(c.id) && geschriebeneAnrufe.get(c) === abdruck) continue;
+    if (c.status !== "active" && geschriebeneAnrufe.has(c) && (await client.query(`SELECT 1 FROM call WHERE tenant_id = $1 AND id = $2`, [tenantId, c.id])).rows.length === 0) {
+      state.calls.splice(state.calls.indexOf(c), 1);
+      gebunden.delete(c.id);
+      continue;
+    }
     await schreibeAnrufZeile(client, tenantId, c);
     await flushTranscript(client, tenantId, c);
     abdruecke.push([c, abdruck]);
