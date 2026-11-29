@@ -357,3 +357,12 @@ test("Nummernkauf: ist beim Abgleich kein offener Auftrag abzuschliessen, speich
   assert.equal(speicherungen.mock.callCount(), 0);
   assert.equal(await besitzerDesAuftrags(umgebung.db), KENNUNG_A);
 });
+
+test("Nummernkauf: ein neuer Auftrag traegt als Anlagezeit die Uhr des Dienstes", async (t) => {
+  const anlagezeit = "2026-11-24T08:15:00.000Z";
+  const umgebung = await aufbau();
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse(anlagezeit) });
+  const a = await auftragVonA(umgebung);
+  const [auftrag] = a.store.load().provisioningJobs;
+  assert.equal(auftrag.createdAt, anlagezeit);
+});
