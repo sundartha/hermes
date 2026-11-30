@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
+import path from "node:path";
+import { QUELLORDNER } from "../config.ts";
 import { BIND_SCRIPT } from "./widget-bind.js";
 import { I18N_SCRIPT } from "./widget-i18n.js";
 import {
@@ -22,7 +23,7 @@ const WING_ASSETS_BY_VARIANT = {
 };
 
 const WING_ENGINE_JS = readFileSync(
-  fileURLToPath(new URL("./wing-canvas-engine.js", import.meta.url)),
+  path.join(QUELLORDNER, "ui", "wing-canvas-engine.js"),
   "utf8",
 );
 const WING_ENGINE_PLACEHOLDER = "<!--__WING_ENGINE__-->";
@@ -34,7 +35,7 @@ export function withWingEngine(html) {
 }
 
 const WING_CANVAS_MOUNT_IDLE_JS = readFileSync(
-  fileURLToPath(new URL("./wing-canvas-mount-idle.js", import.meta.url)),
+  path.join(QUELLORDNER, "ui", "wing-canvas-mount-idle.js"),
   "utf8",
 );
 const WING_CANVAS_MOUNT_PLACEHOLDER = "<!--__WING_CANVAS_MOUNT__-->";
@@ -89,7 +90,7 @@ function withWingAssets(html, def) {
   return html.replace(WING_CSS_PLACEHOLDER, assets.css).replace(WING_MARKUP_PLACEHOLDER, assets.markup);
 }
 
-const widgetDir = fileURLToPath(new URL("./widgets/", import.meta.url));
+const widgetDir = path.join(QUELLORDNER, "ui", "widgets") + path.sep;
 const WIDGET_BASE_HTML = Object.fromEntries(
   Object.entries(WIDGET_DEFS).map(([id, def]) => {
     const raw = readFileSync(widgetDir + def.file, "utf8");
@@ -102,7 +103,7 @@ const WIDGET_BASE_HTML = Object.fromEntries(
   }),
 );
 
-const WIDGET_VERSIONS_PATH = fileURLToPath(new URL("./widget-versions.json", import.meta.url));
+const WIDGET_VERSIONS_PATH = path.join(QUELLORDNER, "ui", "widget-versions.json");
 const WIDGET_VERSIONS = JSON.parse(readFileSync(WIDGET_VERSIONS_PATH, "utf8"));
 
 export function widgetVersion(widgetId) {
