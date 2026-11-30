@@ -7,6 +7,7 @@ import pgTreiber from "pg";
 
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { STRIPE_ROUTEN_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
+import { pgStartUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 import { oeffneSpeicherAn } from "../gemeinsam/speicher-oeffnen.js";
 import { importNachUmgebung } from "../gemeinsam/umgebung-import.js";
 
@@ -37,7 +38,7 @@ let poolAufPglite;
 
 before(async () => {
   [pg, { poolAufPglite }, { makeStripeWebhookRoute }] = await importNachUmgebung(
-    { VOICE_TARIFF_DEFAULT_CENTS: "6", STORE_BACKEND: "pg", DATABASE_URL: "postgres://attrappe.invalid/hermes" },
+    pgStartUmgebung("postgres://attrappe.invalid/hermes", { VOICE_TARIFF_DEFAULT_CENTS: "6" }),
     () => import("../pg-helpers.js"),
     () => import("./server-mit-testdatenbank.js"),
     () => import("../../src/routes/stripe-webhook.ts"),
