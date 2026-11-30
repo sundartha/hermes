@@ -520,6 +520,8 @@ export const {
   bootstrapTenant,
   setNewsletterConsent,
   tenantNewsletterConsent,
+  widerrufBeginnErfassen,
+  tenantWiderrufBeginn,
   tenantNewsletterRecipients,
   confirmedNewsletterRecipients,
   dailyNewsletterConfirmMailCount,

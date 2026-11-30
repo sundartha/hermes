@@ -32,6 +32,27 @@ export function cancellationMailPending(state, tenantId) {
   };
 }
 
+const WIDERRUF_WIEDERVERWENDUNG_MS = MS_PER_DAY;
+
+export function tenantWiderrufBeginn(state, tenantId) {
+  const tenant = findTenant(state, tenantId);
+  if (!tenant?.widerrufBeginnAt || !tenant.widerrufBeginnVersion) return null;
+  return { at: tenant.widerrufBeginnAt, version: tenant.widerrufBeginnVersion };
+}
+
+export function widerrufBeginnErfassen(state, tenantId, { nowMs, version }) {
+  const tenant = findTenant(state, tenantId);
+  if (!tenant) throw new Error(`widerrufBeginnErfassen: Tenant ${tenantId} nicht gefunden`);
+  const vorhanden = tenantWiderrufBeginn(state, tenantId);
+  const alterMs = vorhanden ? nowMs - Date.parse(vorhanden.at) : Number.NaN;
+  if (vorhanden?.version === version && alterMs >= 0 && alterMs < WIDERRUF_WIEDERVERWENDUNG_MS) {
+    return { beginn: vorhanden, neu: false };
+  }
+  tenant.widerrufBeginnAt = new Date(nowMs).toISOString();
+  tenant.widerrufBeginnVersion = version;
+  return { beginn: { at: tenant.widerrufBeginnAt, version }, neu: true };
+}
+
 export function tenantsPendingCancellationMail(state) {
   return tenantsOf(state).filter((tenant) => tenant.cancellationMailPending);
 }
