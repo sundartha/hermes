@@ -1,4 +1,5 @@
 import type { AnrufZustand } from "../begriffe/anruf-zustand.ts";
+import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
 import { classifyCallTime } from "../store/state-ops.js";
 import { makeKeyedSingleFlight } from "../single-flight.ts";
 
@@ -42,7 +43,7 @@ async function runReattach(
   } catch {
     return { call: null, logUnknown: false, fehlgeschlagen: true };
   }
-  if (call?.status !== "active") return { call: null, logUnknown: true };
+  if (call?.status !== ANRUF_AKTIV) return { call: null, logUnknown: true };
   const { remaining, expired } = classifyCallTime(call, Date.now(), maxCallDurationS);
   if (expired) {
     await terminateCappedCall(call.id, call.twilioSid, "failed");
@@ -61,7 +62,7 @@ export async function uebernehmeOhneArmierung(
   attachActiveCall: ReattachAbhaengigkeiten["attachActiveCall"],
 ): Promise<AktiverAnruf | null> {
   const call = await attachActiveCall(callId);
-  return call?.status === "active" ? call : null;
+  return call?.status === ANRUF_AKTIV ? call : null;
 }
 
 export async function inDatenbankBeendet(

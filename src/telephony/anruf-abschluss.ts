@@ -1,4 +1,5 @@
 import type { AnrufZustand } from "../begriffe/anruf-zustand.ts";
+import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
 import { persistEndWithReason } from "./call-termination.ts";
 import type { AbrechnungsSchritt, EndeSchritt, HangUp, HangUpFehler } from "./call-termination.ts";
 
@@ -64,7 +65,7 @@ export function ergebnisSchreiben(callId: string, ergebnis: Anrufergebnis, store
 
 function vermerkSchritt(call: Anruf, vermerk: Endevermerk, store: Endespeicher): EndeSchritt {
   const endCall = async () => {
-    if (!vermerk.nurWennNochAktiv || call.status === "active") await endeSchreiben(call.id, vermerk, store);
+    if (!vermerk.nurWennNochAktiv || call.status === ANRUF_AKTIV) await endeSchreiben(call.id, vermerk, store);
   };
   return persistEndWithReason({ store, callId: call.id, reason: vermerk.fehlergrund, endCall });
 }

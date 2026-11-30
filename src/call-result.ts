@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { lastDayOfMonth } from "./utils/month.ts";
+import { ANRUF_AKTIV } from "./begriffe/anruf-zustand.ts";
 
 export const RESULT_LIST_MAX_ITEMS = 3;
 export const RESULT_TEXT_MAX_CHARS = 200;
@@ -173,6 +174,6 @@ export function resultCardView(result: Partial<ErgebnisKarte> | null | undefined
 }
 
 export function mapStatus(call: { status: string; answeredAt?: string | null; queued?: boolean }): string {
-  if (call.status === "active") return call.answeredAt ? "in_progress" : call.queued ? "queued" : "dialing";
+  if (call.status === ANRUF_AKTIV) return call.answeredAt ? "in_progress" : call.queued ? "queued" : "dialing";
   return call.status;
 }

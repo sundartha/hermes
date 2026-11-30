@@ -3,6 +3,7 @@ import { WIDGET_CALLS } from "../ui/widget-catalog.js";
 import { textePaketFuer } from "../i18n/texte-paket.ts";
 import { STARTSPRACHE } from "../konfiguration/standardsprache.ts";
 import { maskRestrictedText } from "../restricted-data.ts";
+import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
 import { jsonText, errText } from "./ausgabe.ts";
 import { requireFields } from "./gateway.ts";
 import {
@@ -216,7 +217,7 @@ export function registerGetCallResult({ call, uiTool }: { call: Abrufer; uiTool:
     },
     async ({ call_id }) => {
       const callRecord = await call("GET", `/api/calls/${call_id}`);
-      if (callRecord.status === "active") return errText(texteDesAnrufs(callRecord).mcp.callStillRunning);
+      if (callRecord.status === ANRUF_AKTIV) return errText(texteDesAnrufs(callRecord).mcp.callStillRunning);
       requireFields(callRecord, { transcript: "array" });
       return callResultReply(call_id, callRecord);
     },

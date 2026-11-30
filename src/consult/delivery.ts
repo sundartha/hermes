@@ -1,4 +1,5 @@
 import { makeKonsultPlaetze } from "../utils/konsult-plaetze.ts";
+import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
 
 interface KonsultPlaetze {
   belegen(anfrage: {
@@ -137,7 +138,7 @@ export function makeConsultDelivery({
         eventId: consult.id,
         questions: consult.questions,
       };
-    return status !== null && status !== "active" ? DONE_EVENT : NO_EVENT;
+    return status !== null && status !== ANRUF_AKTIV ? DONE_EVENT : NO_EVENT;
   }
 
   async function awaitsSummary(callId: string) {

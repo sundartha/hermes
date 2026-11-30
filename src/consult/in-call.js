@@ -6,6 +6,7 @@ import { MS_PER_MINUTE } from "../utils/timer.ts";
 import { CONSULT_POLL_ABORT_MS } from "./delivery.ts";
 import { consultAllowedFor } from "./gate.ts";
 import { CONSULT_WAIT } from "../begriffe/rueckfrage.ts";
+import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
 import {
   callStartAnchorMs,
   consultAnswerAwaitingDelivery as consultAnswerAwaitingDeliveryOp,
@@ -43,7 +44,7 @@ export function consultAvailableFor(call, nowMs = Date.now()) {
     config.tenancy.inCallConsultEnabled &&
     consultAllowedFor(speicher.resolveProfile(call.tenantId)) &&
     call.direction === "outbound" &&
-    call.status === "active" &&
+    call.status === ANRUF_AKTIV &&
     callAnswered(call) &&
     consultClientIsPolling(call, nowMs) &&
     consultQuotaUsed(call) < MAX_IN_CALL_CONSULTS_PER_CALL
