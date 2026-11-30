@@ -119,6 +119,9 @@ export const STRINGS = {
     usage: "Usage",
     choosePlan: "Choose your plan",
     billingFootnote: "Payments are processed securely via Stripe.",
+    widerrufBeginnLabel:
+      "I expressly request that Sundartha begins providing the service before the withdrawal period expires. I understand that if I withdraw, I must pay a proportionate amount for the service provided up to that point, and that my right of withdrawal expires once the service has been fully performed.",
+    widerrufBeginnHint: "Please confirm the start of service before the withdrawal period expires to continue.",
     billingSessionExpired: "Session expired - please sign in again.",
     checkoutError: "Couldn't start checkout.",
     cardSaved: "Card saved.",
@@ -204,6 +207,9 @@ export const STRINGS = {
     usage: "Verbrauch",
     choosePlan: "Tarif wählen",
     billingFootnote: "Zahlungen werden sicher über Stripe abgewickelt.",
+    widerrufBeginnLabel:
+      "Ich verlange ausdrücklich, dass Sundartha vor Ablauf der Widerrufsfrist mit der Leistung beginnt. Mir ist bekannt, dass ich bei Widerruf einen anteiligen Wertersatz für die bis dahin erbrachte Leistung zahle und mein Widerrufsrecht bei vollständiger Erfüllung erlischt.",
+    widerrufBeginnHint: "Bitte bestätige den Leistungsbeginn vor Ablauf der Widerrufsfrist, um fortzufahren.",
     billingSessionExpired: "Sitzung abgelaufen - bitte erneut anmelden.",
     checkoutError: "Checkout konnte nicht gestartet werden.",
     cardSaved: "Karte gespeichert.",

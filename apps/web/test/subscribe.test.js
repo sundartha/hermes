@@ -1175,3 +1175,103 @@ test("DE-Modus: wireNewsletterRecipientAdd/newsletterRecipientRemove melden deut
     }
   });
 });
+
+function consentTeile(zugestimmt) {
+  const box = { checked: zugestimmt, listeners: {}, addEventListener(name, fn) { this.listeners[name] = fn; } };
+  const hint = { hidden: false };
+  const buttons = [{ disabled: false }, { disabled: false }];
+  const container = { ...fakeContainer(), querySelectorAll: () => buttons };
+  return { box, hint, buttons, container };
+}
+
+test("wireSubscribe mit Zustimmung: ohne Haken kein Aufruf, Hinweis statt Checkout", async () => {
+  const f = stubFetch(() => fakeResponse({ ok: true, status: 200, json: { url: "https://stripe.test/x" } }));
+  try {
+    const teile = consentTeile(false);
+    const opts = spyOpts();
+    wireSubscribe(teile.container, { ...opts, consent: { box: teile.box, hint: teile.hint } });
+    await teile.container.click("starter");
+    assert.equal(f.calls.length, 0);
+    assert.deepEqual(opts.messages, [{ text: SUBSCRIBE_MESSAGES.consentRequired, ok: false }]);
+    assert.deepEqual(opts.navigated, []);
+  } finally {
+    f.restore();
+  }
+});
+
+test("wireSubscribe mit Haken: setup-checkout bekommt plan und widerrufBeginn true", async () => {
+  const f = stubFetch(() => fakeResponse({ ok: true, status: 200, json: { url: "https://stripe.test/x" } }));
+  try {
+    const teile = consentTeile(true);
+    const opts = spyOpts();
+    wireSubscribe(teile.container, { ...opts, consent: { box: teile.box, hint: teile.hint } });
+    await teile.container.click("business");
+    assert.deepEqual(JSON.parse(f.calls[0].options.body), { plan: "business", widerrufBeginn: true });
+    assert.deepEqual(opts.navigated, ["https://stripe.test/x"]);
+  } finally {
+    f.restore();
+  }
+});
+
+test("wireSubscribe: Haken schaltet Buttons und Hinweis, Anfangszustand ohne Haken ist gesperrt mit Grund", () => {
+  const teile = consentTeile(false);
+  const sync = wireSubscribe(teile.container, { ...spyOpts(), consent: { box: teile.box, hint: teile.hint } });
+  sync();
+  assert.deepEqual(teile.buttons.map((b) => b.disabled), [true, true]);
+  assert.equal(teile.hint.hidden, false);
+  teile.box.checked = true;
+  teile.box.listeners.change();
+  assert.deepEqual(teile.buttons.map((b) => b.disabled), [false, false]);
+  assert.equal(teile.hint.hidden, true);
+  teile.box.checked = false;
+  teile.box.listeners.change();
+  assert.deepEqual(teile.buttons.map((b) => b.disabled), [true, true]);
+  assert.equal(teile.hint.hidden, false);
+});
+
+test("wireSubscribe: Server-400 consent_required zeigt den Zustimmungs-Hinweis", async () => {
+  const f = stubFetch(() => fakeResponse({ ok: false, status: 400, json: { error: "consent_required" } }));
+  try {
+    const teile = consentTeile(true);
+    const opts = spyOpts();
+    wireSubscribe(teile.container, { ...opts, consent: { box: teile.box, hint: teile.hint } });
+    await teile.container.click("starter");
+    assert.deepEqual(opts.messages, [{ text: SUBSCRIBE_MESSAGES.consentRequired, ok: false }]);
+  } finally {
+    f.restore();
+  }
+});
+
+test("wireSubscribe: ein anderer 400 bleibt der allgemeine Checkout-Fehler", async () => {
+  const f = stubFetch(() => fakeResponse({ ok: false, status: 400, json: { error: "x" } }));
+  try {
+    const container = fakeContainer();
+    const opts = spyOpts();
+    wireSubscribe(container, opts);
+    await container.click("starter");
+    assert.deepEqual(opts.messages, [{ text: SUBSCRIBE_MESSAGES.checkoutFailed, ok: false }]);
+  } finally {
+    f.restore();
+  }
+});
+
+test("Checkbox-Markup: nicht vorangekreuzt, in beiden Seiten eingebunden, Wortlaut deutsch und englisch", async () => {
+  const { readFileSync } = await import("node:fs");
+  const lesen = (pfad) => readFileSync(new URL(pfad, import.meta.url), "utf8");
+  const komponente = lesen("../src/components/app/WiderrufZustimmung.astro");
+  assert.match(komponente, /type="checkbox"/);
+  assert.doesNotMatch(komponente, /\bchecked\b/);
+  assert.match(lesen("../src/components/app/BillingIsland.astro"), /<WiderrufZustimmung prefix="billing" \/>/);
+  assert.match(lesen("../src/pages/app/index.astro"), /<WiderrufZustimmung prefix="pending" \/>/);
+  const { t, setLang } = await import("../src/lib/i18n.js");
+  withLang("de", () => {
+    assert.match(t("widerrufBeginnLabel"), /vor Ablauf der Widerrufsfrist mit der Leistung beginnt/);
+    assert.match(t("widerrufBeginnLabel"), /anteiligen Wertersatz/);
+    assert.match(t("widerrufBeginnLabel"), /bei vollständiger Erfüllung erlischt/);
+  });
+  withLang("en", () => {
+    assert.match(t("widerrufBeginnLabel"), /before the withdrawal period expires/);
+    assert.match(t("widerrufBeginnLabel"), /proportionate amount/);
+  });
+  assert.equal(typeof setLang, "function");
+});
