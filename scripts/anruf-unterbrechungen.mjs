@@ -2,8 +2,10 @@
 import { fileURLToPath } from "node:url";
 
 import { config } from "../src/config.ts";
+import { elevenLabsSchluessel } from "./lib/schluesselbund.mjs";
 
-const { apiKey, apiBase } = config.voice.elevenLabsPlayTts;
+const { apiBase } = config.voice.elevenLabsPlayTts;
+const apiKey = elevenLabsSchluessel(config.voice.elevenLabsPlayTts.apiKey);
 
 const GESPRAECHS_PFAD = "/v1/convai/conversations/";
 const API_SCHLUESSEL_KOPFZEILE = "xi-api-key";

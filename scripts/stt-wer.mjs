@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 import WebSocket from "ws";
 
 import { config } from "../src/config.ts";
+import { elevenLabsSchluessel } from "./lib/schluesselbund.mjs";
 import { assertTelnyxOk } from "../src/telephony/adapters/telnyx/errors.ts";
 
 const execFileAsync = promisify(execFile);
@@ -325,7 +326,7 @@ function reportTurns(turns, trailing) {
 async function measure(options) {
   const { conversationOverride, keepAudio } = options;
   const telnyx = { apiKey: config.telephony.telnyxApiKey, apiBase: config.telephony.telnyxApiBase };
-  const elevenLabs = config.voice.elevenLabsPlayTts;
+  const elevenLabs = { ...config.voice.elevenLabsPlayTts, apiKey: elevenLabsSchluessel(config.voice.elevenLabsPlayTts.apiKey) };
   if (!telnyx.apiKey) throw new Error("TELNYX_API_KEY fehlt - ohne Key kein Netzzugriff.");
   if (!elevenLabs.apiKey) throw new Error("ELEVENLABS_API_KEY fehlt - ohne Referenz keine Messung.");
 

@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { config, stripTrailingSlash } from "../src/config.ts";
+import { elevenLabsSchluessel } from "./lib/schluesselbund.mjs";
 
 const LOG_PREFIX = "[spike1-setup]";
 const CLI_ARGS_START_INDEX = 2;
@@ -19,7 +20,8 @@ const AGENT_TEMPERATURE = 0;
 const AGENT_LLM = "gpt-4o-mini";
 const AGENT_LANGUAGE = "de";
 
-const { apiKey, apiBase } = config.voice.elevenLabsPlayTts;
+const { apiBase } = config.voice.elevenLabsPlayTts;
+const apiKey = elevenLabsSchluessel(config.voice.elevenLabsPlayTts.apiKey);
 
 const CLIENT_EVENTS = [
   "conversation_initiation_metadata",

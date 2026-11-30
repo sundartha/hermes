@@ -2,6 +2,7 @@
 import { createWriteStream } from "node:fs";
 import WebSocket from "ws";
 import { config } from "../src/config.ts";
+import { elevenLabsSchluessel } from "./lib/schluesselbund.mjs";
 
 const LOG_PREFIX = "[spike1-ws-probe]";
 const CLI_ARGS_START_INDEX = 2;
@@ -54,7 +55,8 @@ const PHASE = Object.freeze({
 
 const USER_MESSAGE_PREFIX = "Bitte frag meinen Assistenten nach, benutze wait_seconds gleich ";
 
-const { apiKey, apiBase } = config.voice.elevenLabsPlayTts;
+const { apiBase } = config.voice.elevenLabsPlayTts;
+const apiKey = elevenLabsSchluessel(config.voice.elevenLabsPlayTts.apiKey);
 
 function delay(ms) {
   return new Promise((settle) => setTimeout(settle, ms));
