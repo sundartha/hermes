@@ -60,6 +60,7 @@ interface Speicher extends Ergebnisspeicher {
   releaseOutboundReserve: (call: Anruf) => Promise<unknown>;
   markBilled: (callId: string) => Promise<unknown>;
   markInboxEntry: (callId: string, wuerdig: boolean) => Promise<unknown>;
+  getCall?: (callId: string) => Anruf | null | undefined;
   save: () => unknown;
 }
 
@@ -207,8 +208,9 @@ async function summaryOf({ store, config, summarizeCall, call }: {
   call: Anruf;
 }): Promise<Zusammenfassung | null> {
   try {
-    return call.summary
-      ? { summary: call.summary, actionItems: await storedActionItemTexts(store, call.id) }
+    const summary = call.summary || store.getCall?.(call.id)?.summary;
+    return summary
+      ? { summary, actionItems: await storedActionItemTexts(store, call.id) }
       : await summarizeCall(call);
   } catch (err) {
     if (!keepsTranscriptForDiagnosis(call, config.privacy)) {
