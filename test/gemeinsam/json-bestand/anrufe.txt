@@ -1,13 +1,7 @@
-obergrenze 320
+obergrenze 304
 test/anrufe/2940-h1-consult-profil.test.js
 test/anrufe/2970-anruf-hier-bewacht-json.test.js
 test/anrufe/2973-h7b-nummer-json.test.js
-test/anrufe/2973-h7b-start-helfer.js
-test/anrufe/2973-h7b-start-liest-rueckfragen-per-sql.test.js
-test/anrufe/2973-h7b-start-schliesst-rueckfragen-per-sql.test.js
-test/anrufe/2973-h7c2b4b1-boot-abdeckung-lesefehler.test.js
-test/anrufe/2973-h7c2b4b1-boot-abdeckung.test.js
-test/anrufe/2973-h7c2b4b1-start-helfer.js
 test/anrufe/2973-h7c2b4b3-anrufstart-mail-json.test.js
 test/anrufe/2973-h7c2b4b5b-hydrate-ohne-anrufe.test.js
 test/anrufe/3266-a3-init-bearbeitungszeit.test.js
@@ -33,12 +27,9 @@ test/anrufe/4648-flush-loescht-fremde-anrufe-nicht.test.js
 test/anrufe/4755-nicht-erreicht-frist.test.js
 test/anrufe/5183-uebergabe-einmal-eine-stimme.test.js
 test/anrufe/5434-anrufe-fenster-json.test.js
-test/anrufe/5877-uebernahme-liest-nur-aktive.test.js
-test/anrufe/6142-fehlerserie-in-zeile.test.js
 test/anrufe/6161-vorspann-diagnosezeilen.test.js
 test/anrufe/6166-init-messung.test.js
 test/anrufe/6183-laender-record.test.js
-test/anrufe/6184-el-tags-zaehlung.test.js
 test/anrufe/6392-pflichtsatz-anrufsprache.test.js
 test/anrufe/al-d1-cause-diagnostics.test.js
 test/anrufe/al-p10-precall-research.test.js
@@ -56,7 +47,6 @@ test/anrufe/anruf-lesen-sieht-aenderung-anderer-instanz-postgres.test.js
 test/anrufe/anruf-name-am-datensatz.test.js
 test/anrufe/anruf-nummer-auftrag.test.js
 test/anrufe/anruf-ohne-bestaetigung.test.js
-test/anrufe/anruf-sperre-verbindung-verwerfen.test.js
 test/anrufe/anruf-zeitpunkte-fuer-anzeige.test.js
 test/anrufe/anrufe-mandanten-postgres.test.js
 test/anrufe/anrufe-ohne-datenbank-postgres.test.js
@@ -155,18 +145,13 @@ test/anrufe/frist-beim-anrufstart.test.js
 test/anrufe/frist-ende-bewertung.test.js
 test/anrufe/frist-meldung-nennt-instanzen.test.js
 test/anrufe/fristen-abfrage-boot-json.test.js
-test/anrufe/fristen-abfrage-boot.test.js
-test/anrufe/fristen-boot-ende-zu-ende.test.js
 test/anrufe/fristen-boot-json.test.js
 test/anrufe/fristen-geld-aus-boot-json.test.js
 test/anrufe/fristen-geld-boot-json.test.js
-test/anrufe/fristen-geld-boot.test.js
 test/anrufe/fristen-lesefehler-boot-json.test.js
 test/anrufe/fristen-lesefehler-nur-abgelaufene.test.js
 test/anrufe/fristen-reserve-boot-json.test.js
 test/anrufe/fristen-reserve-fehler-boot-json.test.js
-test/anrufe/fristen-uebergabe-boot.test.js
-test/anrufe/fristen-uebergabe-ohne-takt-zuschlag.test.js
 test/anrufe/g1-identity-binding.test.js
 test/anrufe/g2-opening-turn.test.js
 test/anrufe/geld-boot-json-aufbau.mjs
@@ -184,7 +169,6 @@ test/anrufe/iel-b10-geheimnisse.test.js
 test/anrufe/iel-b4a-brueckenzustand.test.js
 test/anrufe/iel-b5-status-ende.test.js
 test/anrufe/iel-b8-weiche.test.js
-test/anrufe/iel-b9-cutover-skripte.test.js
 test/anrufe/iel-eingang-kontosprache-ueber-voice-5792.test.js
 test/anrufe/iel-eingang-sprache-ueber-voice-5789.test.js
 test/anrufe/iel-inbound-bridges.test.js

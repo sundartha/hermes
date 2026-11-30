@@ -4,7 +4,7 @@ import test from "node:test";
 
 import { POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
-import { pgStartUmgebung } from "../gemeinsam/pg-start-umgebung.js";
+import { pgSpeicherKonfiguration, pgStartUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 import { importNachKonfiguration } from "../gemeinsam/umgebung-import.js";
 import { postgresVorhanden } from "./hermes-mit-postgres.js";
 import { startServer } from "../helpers.js";
@@ -23,7 +23,7 @@ test("Mit Postgres schreibt die Fassade den Anrufstart-Marker in die Datenbank",
   t.after(() => verwaltung.end().catch(() => {}));
   const [{ anrufstartMarker, createCall, oeffneSpeicher, persistCall }] = await importNachKonfiguration(
     {},
-    { store: { storeBackend: "pg", databaseUrl: db.adresse } },
+    { store: pgSpeicherKonfiguration(db.adresse) },
     () => import("../../src/store.js"),
   );
   await oeffneSpeicher();
@@ -34,4 +34,5 @@ test("Mit Postgres schreibt die Fassade den Anrufstart-Marker in die Datenbank",
   assert.equal(await anrufstartMarker.setze({ callId: call.id, tenantId: MANDANT, jetztIso: ZEITPUNKT }), true);
   assert.equal(await anrufstartMarker.setze({ callId: call.id, tenantId: MANDANT, jetztIso: ZEITPUNKT }), false);
   assert.equal(await anrufstartMarker.lies(call.id), ZEITPUNKT);
+  assert.deepEqual((await verwaltung.query("SELECT call_id FROM anrufstart_marker")).rows, [{ call_id: call.id }]);
 });
