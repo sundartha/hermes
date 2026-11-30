@@ -304,11 +304,11 @@ test("K7: eine abgelehnte Anlage gilt nicht als gelesen, das Speichern legt die 
 });
 
 test("K7: ohne Datenbankweg legt der Nummernkauf nichts in der Datenbank an", async () => {
-  const { nummernkauf } = speicherBereiche({ nummernSql: () => null });
-  assert.equal(
-    await nummernkauf.legeNummerAn({ tenantId: "t_ohne", number: nummer("t_ohne", "num_ohne") }),
-    null,
-  );
+  for (const speicherOhneWeg of [{}, { nummernSql: () => null }]) {
+    const { nummernkauf } = speicherBereiche(speicherOhneWeg);
+    const eingabe = { tenantId: "t_ohne", number: nummer("t_ohne", "num_ohne") };
+    assert.equal(await nummernkauf.legeNummerAn(eingabe), null);
+  }
 });
 
 test("K7: ein in der Datenbank angelegter Auftrag gilt als gelesen und setzt den Stand einer anderen Instanz nicht zurueck", async () => {
