@@ -181,11 +181,17 @@ test("Ein auf dieser Instanz beendeter Anruf bleibt beendet, auch wenn die Daten
   });
 });
 
+const NEUANLAGE_SPERREN_SQL = `CREATE FUNCTION anrufzeile_bleibt_weg() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NULL; END $$;
+  CREATE TRIGGER anrufzeile_bleibt_weg BEFORE INSERT ON call FOR EACH ROW EXECUTE FUNCTION anrufzeile_bleibt_weg()`;
+
+async function loescheAnrufzeileEndgueltig(sql, callId) {
+  await sql(NEUANLAGE_SPERREN_SQL);
+  await sql("DELETE FROM call WHERE id = $1", [callId]);
+}
+
 test("Fehlt die Anrufzeile in der Datenbank, tut das Auflegen still nichts", { timeout: ZEITGRENZE_MS }, async (t) => {
   if (!postgresVorhanden()) return;
   await mitAnbieter(t, {}, async (lauf) => {
-    await spaetesAuflegenAufA(lauf, async (callId) => {
-      await lauf.sql("DELETE FROM call WHERE id = $1", [callId]);
-    });
+    await spaetesAuflegenAufA(lauf, (callId) => loescheAnrufzeileEndgueltig(lauf.sql, callId));
   });
 });
