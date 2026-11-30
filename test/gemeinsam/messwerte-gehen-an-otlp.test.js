@@ -548,7 +548,7 @@ test("Messwerte direkt: ohne Messung ruft anfrageMessung next, haengt nichts an 
   let weitergegeben = 0;
   anfrageMessung(KEINE_TELEMETRIE)({}, res, () => (weitergegeben += 1));
   assert.equal(weitergegeben, 1);
-  assert.equal(res.listenerCount("close"), 0, "keine Messung an der Antwort");
+  assert.equal(res.listenerCount("close"), 1, "die Antwort wird auch ohne Messung fuer die Langsam-Zeile beobachtet");
 });
 
 test("Messwerte direkt: eine Antwort, die nach etwa 30 ms schliesst, wird in Millisekunden gemessen", async () => {
