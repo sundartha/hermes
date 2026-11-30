@@ -380,6 +380,7 @@
     "src/app.js",
     "src/audit-store.js",
     "src/auth.js",
+    "src/billing/meter.js",
     "src/boot.js",
     "src/brand-icon-data.js",
     "src/brevo-mail.js",
