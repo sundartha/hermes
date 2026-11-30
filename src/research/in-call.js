@@ -7,6 +7,7 @@ import { callLookups } from "../store/state-ops.js";
 import { LOOKUP_MAX_PER_CALL, inCallSearchProvider } from "./registry.js";
 import { lookupFactsFrom, sanitizeLookupQuery } from "./lookup-guard.ts";
 
+const speicher = store;
 const bereiche = speicherBereiche(store);
 
 export const LOOK_UP_TOOL_NAME = "look_up";
@@ -22,7 +23,7 @@ export function lookupProviderFor(call) {
   if (call.status !== "active") return null;
   if (callLookups(call) >= LOOKUP_MAX_PER_CALL) return null;
   return inCallSearchProvider({
-    tenantAllows: store.resolveProfile(call.tenantId)?.allowLookup === true,
+    tenantAllows: speicher.resolveProfile(call.tenantId)?.allowLookup === true,
   });
 }
 
@@ -33,7 +34,7 @@ function logLookupBlocked(callId) {
 }
 
 function logLookupDone({ callId, ok, dauerMs, fakten }) {
-  console.log(`[lookup] fertig call=${callId} ok=${ok} dauer_ms=${dauerMs} fakten=${fakten}`);
+  console.log(`[lookup] fertig call=${callId} ok=${String(ok)} dauer_ms=${String(dauerMs)} fakten=${String(fakten)}`);
 }
 
 export async function performLookupRequest({ call, toolUses, loopContinues }) {
@@ -49,7 +50,7 @@ export async function performLookupRequest({ call, toolUses, loopContinues }) {
     logLookupBlocked(call.id);
     return declined;
   }
-  await store.countCallLookup(call.id);
+  await speicher.countCallLookup(call.id);
   bookLookupSearchFee({ tenantId: call.tenantId });
   const startedAt = Date.now();
   const res = await provider.searchFacts({ query, timeoutMs: LOOKUP_TIMEOUT_MS });
