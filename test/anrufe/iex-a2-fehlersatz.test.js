@@ -177,6 +177,7 @@ function baueRouteStore(state, spione = neueSpione()) {
   const fassade = storeOpsFacade(state);
   return {
     ...fassade,
+    persistCall: async () => {},
     markAnswered: (id) => ops.markAnswered(state, id),
     markInboundElFallback: (id, iso) => {
       spione.marker.push(id);

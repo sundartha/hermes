@@ -53,6 +53,14 @@ async function zeileLoeschen(runner, id) {
   });
 }
 
+async function legeBeendetAndernortsAn(runner, id) {
+  const andere = makePgStore(runner);
+  await andere.init();
+  andere.createCall({ id, direction: "outbound", from: ABSENDER, to: ZIEL, goal: "Test", tenantId: BOOTSTRAP_TENANT_ID });
+  await andere.persistCall(id);
+  await andere.endCallRecord(id, "completed");
+}
+
 async function aufbau() {
   const { runner } = await makePgTestStore();
   const hook = { schreibe: async () => {} };
@@ -78,10 +86,10 @@ test("5271-1: ein eigener Anruf, der zwischen den beiden Abfragen als active ges
 });
 
 test("5271-2: ein eigener Anruf, den die Datenbank als beendet kennt, fällt aus aktiveAnrufeAlle heraus", async () => {
-  const { a, call, hook } = await aufbau();
+  const { a, call, hook, runner } = await aufbau();
   hook.schreibe = async () => {
     call.status = "completed";
-    await a.persistCall(call.id);
+    await legeBeendetAndernortsAn(runner, call.id);
   };
   assert.deepEqual(await a.aktiveAnrufeAlle(), []);
 });

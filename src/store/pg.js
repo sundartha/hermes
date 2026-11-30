@@ -25,7 +25,8 @@ import { mitZeitgrenze } from "./webhook-zustellung.js";
 import { macheAnrufpauseSql } from "./anrufpause-sql.js";
 import { macheAusfallSql } from "./ausfall-sql.js";
 import { macheProfilSql } from "./profil-sql.js";
-import { macheAnrufeSql, unbestaetigteZeilen } from "./anrufe.js";
+import { macheAnrufeSql } from "./anrufe.js";
+import { macheAnrufAnlegen } from "./anruf-anlegen-sql.ts";
 import { macheAnrufZeileAendern } from "./anruf-zeile-aendern-sql.ts";
 import { macheAnrufExport } from "./anruf-export-sql.js";
 import { macheAktiveAnrufeSql } from "./aktive-anrufe-sql.js";
@@ -137,8 +138,7 @@ const mandantJeZustand = new WeakMap();
 const geschriebeneAnrufe = new WeakMap();
 
 function anrufAbdruck(call, tenantId) {
-  const zeilen = call.transcript.filter((zeile) => !unbestaetigteZeilen.has(zeile));
-  return JSON.stringify([callRowValues(call, tenantId), zeilen]);
+  return JSON.stringify(callRowValues(call, tenantId));
 }
 
 function anrufAlsGelesen(call) {
@@ -256,6 +256,7 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
   const nummernSql = macheNummernSql({ ...optionen, zeileZuNummer: rowToNumber, kennung });
   const anrufZeileAendern = macheAnrufZeileAendern({ einreihen, schluesselZu, anrufAusZeile });
   const nummernSichern = macheNummernSichern({ ...optionen, anleger, nummernSchreiber, auftraegeSchreiber });
+  const anrufAnlegen = macheAnrufAnlegen({ einreihen, schreiben: anrufZeileAnlegen });
 
   async function drainFlushes() {
     let ref = flushChain;
@@ -280,7 +281,7 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
     save,
     drainFlushes,
     newId: ops.newId,
-    ...anrufStatusMethoden(kontext),
+    ...anrufStatusMethoden({ ...kontext, anrufAnlegen }),
     ...anrufBelegMethoden({ ...kontext, anrufZeileAendern }),
     ...rueckfrageRechercheMethoden(kontext),
     ...aktionKalenderMethoden(kontext),
@@ -524,23 +525,21 @@ function plattformBindungMethoden({ requireState, plattformNutzung }) {
   };
 }
 
-function anrufStatusMethoden({ requireState, save, gebunden, eigene, attachActiveCallRow, attachActiveCallImMandanten, attachActiveCallByKey, leseAnruf, leseAnrufUngebunden, leseAnrufAusDatenbank, leseAnrufFuerAnzeige, einreihen, anrufe, posteingang, posteingangAnrufe }) {
+function anrufStatusMethoden({ requireState, save, gebunden, eigene, attachActiveCallRow, attachActiveCallImMandanten, attachActiveCallByKey, leseAnruf, leseAnrufUngebunden, leseAnrufAusDatenbank, leseAnrufFuerAnzeige, anrufAnlegen, anrufe, posteingang, posteingangAnrufe }) {
   return {
     createCall(input) {
       const call = ops.createCall(requireState(), { ...input, instanz: EIGENE_KENNUNG });
       gebunden.add(call.id);
       eigene.add(call.id);
       save();
+      anrufAnlegen.beginne(call);
       return call;
     },
     async persistCall(callId) {
       const state = requireState();
       const call = ops.getCall(state, callId);
       try {
-        await einreihen(async (client) => {
-          await setTenant(client, call.tenantId);
-          await schreibeAnrufZeile(client, call.tenantId, call);
-        });
+        await anrufAnlegen.bestaetige(callId);
       } catch (err) {
         state.calls.splice(state.calls.indexOf(call), 1);
         gebunden.delete(callId);
@@ -1888,10 +1887,13 @@ async function anrufeSchreiben(client, { state, tenantId, offen, gebunden }) {
       continue;
     }
     await schreibeAnrufZeile(client, tenantId, c);
-    await flushTranscript(client, tenantId, c);
     geschrieben.push([c, abdruck]);
   }
   return geschrieben;
+}
+
+function anrufZeileAnlegen(client, call) {
+  return inMandantTransaktion(client, call.tenantId, () => schreibeAnrufZeile(client, call.tenantId, call));
 }
 
 async function schreibeAnrufZeile(client, tenantId, call) {
@@ -1955,43 +1957,6 @@ async function schreibeAnrufZeile(client, tenantId, call) {
          bridged_at=EXCLUDED.bridged_at, el_call_control_id=COALESCE(EXCLUDED.el_call_control_id, call.el_call_control_id)`,
       callRowValues(call, tenantId),
     );
-}
-
-async function flushTranscript(client, tenantId, call) {
-  const zeilen = call.transcript.filter((zeile) => !unbestaetigteZeilen.has(zeile));
-  if (zeilen.length === 0) {
-    await client.query(`DELETE FROM transcript_segment WHERE tenant_id=$1 AND call_id=$2`, [
-      tenantId,
-      call.id,
-    ]);
-    return;
-  }
-  const persisted = (
-    await client.query(
-      `SELECT id, role, text FROM transcript_segment WHERE call_id=$1 ORDER BY id ASC`,
-      [call.id],
-    )
-  ).rows;
-  let gemeinsam = 0;
-  while (
-    gemeinsam < persisted.length &&
-    gemeinsam < zeilen.length &&
-    persisted[gemeinsam].role === zeilen[gemeinsam].role &&
-    persisted[gemeinsam].text === zeilen[gemeinsam].text
-  )
-    gemeinsam += 1;
-  if (gemeinsam < persisted.length)
-    await client.query(
-      `DELETE FROM transcript_segment WHERE tenant_id=$1 AND call_id=$2 AND id = ANY($3)`,
-      [tenantId, call.id, persisted.slice(gemeinsam).map((r) => r.id)],
-    );
-  for (let i = gemeinsam; i < zeilen.length; i++) {
-    const seg = zeilen[i];
-    await client.query(
-      `INSERT INTO transcript_segment (call_id, tenant_id, role, text, at) VALUES ($1,$2,$3,$4,$5)`,
-      [call.id, tenantId, seg.role, seg.text, seg.at],
-    );
-  }
 }
 
 function rowToNumber(r) {

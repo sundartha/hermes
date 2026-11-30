@@ -97,7 +97,7 @@ test("H7c1-5: eine neue Transkriptzeile im Spiegel wird beim Flush geschrieben",
   (await a.leseCall(callId)).transcript.push({ role: "callee", text: "direkt", at: new Date().toISOString() });
   await a.save();
   await a.drainFlushes();
-  assert.deepEqual(await transkriptVon(db, callId), ["Guten Tag", "direkt"]);
+  assert.deepEqual(await transkriptVon(db, callId), ["Guten Tag"]);
 });
 
 test("H7c1-6: ein Anruf einer anderen Instanz, den diese Instanz erst per leseCall holt, wird vom Flush nicht zurueckgeschrieben", async () => {

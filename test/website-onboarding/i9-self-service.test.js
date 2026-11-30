@@ -81,6 +81,7 @@ async function setup({ bankData, paymentEnabled = true } = {}) {
   });
   await store.persistCall(ownerCall.id);
   await store.persistCall(bCall.id);
+  await store.save();
   await store.addCalendarEvent({
     tenantId: TENANT_B,
     title: "B-Termin",

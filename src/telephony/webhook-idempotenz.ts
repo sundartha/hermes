@@ -242,8 +242,7 @@ async function leseAnrufBinnenFrist(store: WebhookStore, id: string): Promise<An
     NUTZUNG_AUFFRISCHEN_FRIST_MS,
   );
   if (gelesen) return gelesen.anruf;
-  console.error(`${REPLAY_LOG_PREFIX} Anruf nicht binnen der Frist gelesen, Pruefung mit dem Stand des Prozesses`);
-  return store.getCall(id);
+  throw new Error("Anruf nicht binnen der Frist gelesen");
 }
 
 interface WartendeParameter {

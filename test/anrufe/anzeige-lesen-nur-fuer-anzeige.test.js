@@ -149,7 +149,7 @@ async function beendetVonAnderer(status) {
   const fremd = await b.leseCall(call.id);
   fremd.summary = "Termin vereinbart";
   fremd.answeredAt = "2026-11-22T18:51:00.000Z";
-  fremd.transcript.push({ role: "agent", text: "Guten Tag", at: JETZT });
+  await b.addTranscript(call.id, "agent", "Guten Tag");
   await b.persistCall(call.id);
   await b.save();
   await b.recordFailureReason(call.id, "el_uebergabe_gescheitert");
@@ -251,8 +251,8 @@ test("Anzeige: Kopie schon beendet und Zeile mit gleich vielen Transkriptzeilen 
   await anrufAnlegen(db);
   const a = await neueInstanz(db);
   const call = a.createCall({ direction: "outbound", from: "+4930555000322", to: ZIEL, goal: "Test", tenantId: KUNDE });
-  call.transcript.push({ role: "agent", text: "Eigener Satz", at: JETZT });
   await a.persistCall(call.id);
+  await a.addTranscript(call.id, "agent", "Eigener Satz");
   call.summary = "Eigene Zusammenfassung";
   await a.endCallRecord(call.id, "completed");
   await db.query(`UPDATE call SET summary = 'Fremde Zusammenfassung' WHERE id = $1`, [call.id]);
