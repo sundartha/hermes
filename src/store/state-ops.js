@@ -195,6 +195,8 @@ export {
   tenantsForPaymentMethodTypeReconcile,
   setNewsletterConsent,
   tenantNewsletterConsent,
+  widerrufBeginnErfassen,
+  tenantWiderrufBeginn,
   tenantNewsletterRecipients,
   confirmedNewsletterRecipients,
   dailyNewsletterConfirmMailCount,
