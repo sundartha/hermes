@@ -6,6 +6,7 @@ import { pruefeAbfrage, pruefeKoerper } from "../utils/eingabe-pruefen.ts";
 import { STARTSPRACHE } from "../konfiguration/standardsprache.ts";
 import { normNum } from "../begriffe/rufnummern.ts";
 import { RECIPIENT_NAME_MAX_LENGTH } from "../begriffe/anrufe.ts";
+import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
 import { CONSULT_ANSWER, CONSULT_ANSWER_MODE } from "../begriffe/rueckfrage.ts";
 import { validateAssistantContext } from "../i18n/anruf-eingabe-texte.ts";
 import { consultAllowedFor } from "../consult/gate.ts";
@@ -765,7 +766,7 @@ export function makeCallRoutes({
   const sperren = {
     eingefroren: () => config.safety.outboundFrozen,
     pausiert: () => anrufpauseGilt(store),
-    abgebrochen: (call: Anruf) => call.status !== "active",
+    abgebrochen: (call: Anruf) => call.status !== ANRUF_AKTIV,
     abschaltend,
   };
 
@@ -1050,7 +1051,7 @@ export function makeCallRoutes({
     if (callId === undefined) return undefined;
     const call = sichtbarerAnruf(await leseAnruf(store, callId), requestTenant(req));
     if (!call) return antworteFehler(res, HTTP_NOT_FOUND, "not found");
-    if (call.status !== "active") return res.json({ status: call.status });
+    if (call.status !== ANRUF_AKTIV) return res.json({ status: call.status });
     audit("cancel_call", req, `call=${call.id} requestedBy=${internalIdentity(req) ?? OWNER_ID}`);
     const providerHangUp = hangUpAction(voiceControl, call, call.twilioSid);
     const isElevenLabsCall = !providerHangUp;

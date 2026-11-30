@@ -1,3 +1,4 @@
+import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
 import { meldeVorspannAbgespielt, meldeVorspannMessung, meldeVorspannRueckfall, statusUrsache } from "./vorspann-erzeugen.js";
 import { VORSPANN_WAHL_GRUND } from "./vorspann-pruefung.js";
 
@@ -38,7 +39,7 @@ export function makeVorspannBruecke({ voiceControl, store, ttsStore, vorspannZus
   async function bruecke({ call, zustand }) {
     const { stand } = zustand;
     if (!stand.has(STAND.WIEDERGABE) || !stand.has(STAND.EL_BEIN) || stand.has(STAND.BRUECKE) || stand.has(STAND.ABGEBROCHEN)) return;
-    if (call.status !== "active") return;
+    if (call.status !== ANRUF_AKTIV) return;
     if (!(await beanspruche({ call, zustand, marke: STAND.BRUECKE }))) return;
     const steuerung = voiceControl(call.provider);
     try {
