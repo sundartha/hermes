@@ -4,7 +4,7 @@ import {
   initWebhookUrl,
   renderDienstZiel,
   zielUrteil,
-} from "../src/elevenlabs/init-webhook-ziel.js";
+} from "../src/elevenlabs/init-webhook-ziel.ts";
 import { fetchAgent } from "../src/elevenlabs/convai.ts";
 import { INIT_WEBHOOK_TOKEN_MIN_LENGTH } from "../src/elevenlabs/inbound-path-decision.ts";
 import { INIT_TOKEN_HEADER } from "../src/routes/webhooks-elevenlabs-init.ts";

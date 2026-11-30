@@ -298,7 +298,7 @@ const WEB_WORT_NUR_IN = [
   },
 ];
 const SKRIPT_MELDUNG_ADRESSE =
-  "Die öffentliche Adresse des Dienstes liest dieses Skript nicht selbst (IEL-B9-24, IEL-B10-15); das Webhook-Ziel kommt aus src/elevenlabs/init-webhook-ziel.js.";
+  "Die öffentliche Adresse des Dienstes liest dieses Skript nicht selbst (IEL-B9-24, IEL-B10-15); das Webhook-Ziel kommt aus src/elevenlabs/init-webhook-ziel.ts.";
 const WAHLSKRIPT_WORT_NUR_IN = [
   {
     name: "zugangsdaten",

@@ -38,8 +38,8 @@ interface Status {
 interface EnvVarWert extends Status {
   wert: string | null;
 }
-interface DienstKoerper extends Status {
-  koerper: unknown;
+interface DienstKoerper<K> extends Status {
+  koerper: K | null;
 }
 
 export function renderDienstPfad(serviceId: string): string {
@@ -81,7 +81,7 @@ export async function schreibeRenderEnvVar({ fetchImpl, apiKey, serviceId, schlu
   return { status: antwort.status };
 }
 
-export async function leseRenderDienst({ fetchImpl, apiKey, serviceId }: DienstZugang<unknown>): Promise<DienstKoerper> {
+export async function leseRenderDienst<K>({ fetchImpl, apiKey, serviceId }: DienstZugang<K>): Promise<DienstKoerper<K>> {
   const antwort = await renderAnfrage({ fetchImpl, apiKey, pfad: renderDienstPfad(serviceId) });
   if (antwort.status !== HTTP_OK) return { status: antwort.status, koerper: null };
   return { status: antwort.status, koerper: await antwort.json() };

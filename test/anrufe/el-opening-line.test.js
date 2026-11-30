@@ -99,7 +99,7 @@ before(async () => {
     OPENING_LINE_MAX_CHARS,
     OPENING_QUESTION_MAX_CHARS,
   } = await import("../../src/elevenlabs/opening-line.ts"));
-  ({ fetchOpeningLine } = await import("../../src/elevenlabs/opening-line-llm.js"));
+  ({ fetchOpeningLine } = await import("../../src/elevenlabs/opening-line-llm.ts"));
   ({ openingLineHash } = await import("../../src/store/state-ops.js"));
 });
 

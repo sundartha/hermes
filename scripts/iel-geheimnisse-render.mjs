@@ -1,4 +1,4 @@
-import { HERMES_RENDER_SERVICE_ID } from "../src/elevenlabs/init-webhook-ziel.js";
+import { HERMES_RENDER_SERVICE_ID } from "../src/elevenlabs/init-webhook-ziel.ts";
 import { leseRenderDienst, leseRenderEnvVar, schreibeRenderEnvVar } from "../src/render-api.ts";
 
 export const RENDER_SCHLUESSEL = Object.freeze({
