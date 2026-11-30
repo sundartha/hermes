@@ -42,7 +42,7 @@ import { makeProvisioningOrchestrator } from "./worker/provisioning-orchestrator
 import { resolveProvisionRetry } from "./billing/provision-trigger.ts";
 import { createQueue } from "./queue/registry.ts";
 import { stripeBilling } from "./billing/stripe.ts";
-import { makeMetering } from "./billing/metering.js";
+import { makeMetering } from "./billing/metering.ts";
 import { makeCostTruing } from "./billing/cost-truing.ts";
 import { elevenlabsConvai, elevenlabsOutbound } from "./elevenlabs/registry.ts";
 import { elevenlabsNummern } from "./elevenlabs/nummern-port.ts";

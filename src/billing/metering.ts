@@ -6,36 +6,84 @@ import { fehlerText } from "../utils/fehler-text.ts";
 import { MS_PER_MINUTE } from "../utils/timer.ts";
 import { KOSTENPROFIL } from "./kostenarten.ts";
 
-export function voiceMinutesOf(call) {
+interface Tarifanruf {
+  to: string;
+  from: string;
+  direction?: string | undefined;
+  costProfile?: string | undefined;
+}
+
+interface Minutenanruf {
+  answeredAt?: string | null | undefined;
+  endedAt?: string | null | undefined;
+}
+
+type Anruf = Tarifanruf & Minutenanruf & { id: string; tenantId: string };
+
+interface Nummer {
+  id: string;
+  tenantId: string;
+  monthlyCostCents?: number;
+}
+
+interface Speicher {
+  recordUsageEvent: (ereignis: {
+    tenantId: string;
+    callId?: string;
+    numberId?: string;
+    kind: string;
+    quantity: number;
+    costCents: number | undefined;
+    occurredAt?: string;
+  }) => unknown;
+  addVoiceUsageCostCents: (tenantId: string, costCents: number) => { spendMonthKey: string; budgetPeriodKey: string };
+  recordCallEstimatedCostCents: (
+    callId: string,
+    beleg: { costCents: number; chargeAnchors: { spendMonthKey: string; periodKey: string } },
+  ) => Promise<unknown>;
+}
+
+export function voiceMinutesOf(call: Minutenanruf): number {
   if (!call.answeredAt || !call.endedAt) return 0;
   const minutes = Math.ceil((new Date(call.endedAt).getTime() - new Date(call.answeredAt).getTime()) / MS_PER_MINUTE);
   return Number.isFinite(minutes) ? minutes : 0;
 }
 
-export function callTariffCentsPerMin(call) {
+export function callTariffCentsPerMin(call: Tarifanruf): number {
   if (billsCalibratedInboundRate(call)) return defaultConfig.billing.voiceTariffInboundCents;
   return tariffCentsPerMin(call.to, call.from);
 }
 
-function billsCalibratedInboundRate(call) {
+function billsCalibratedInboundRate(call: Tarifanruf): boolean {
   return call.direction === "inbound" && call.costProfile !== KOSTENPROFIL.TELNYX_INBOUND_EL_CONVAI;
 }
 
-function liveVoiceMinutesOf(call, nowMs) {
+function liveVoiceMinutesOf(call: Tarifanruf, nowMs: number): number {
   const elapsedMs = carrierEndMsOf(call, nowMs) - callStartAnchorMs(call);
   if (!Number.isFinite(elapsedMs)) return NaN;
   return Math.max(0, Math.ceil(elapsedMs / MS_PER_MINUTE));
 }
 
-export function liveVoiceSpendCents(activeCalls, nowMs) {
+export function liveVoiceSpendCents(activeCalls: Tarifanruf[], nowMs: number): number {
   return activeCalls.reduce(
     (sum, call) => sum + liveVoiceMinutesOf(call, nowMs) * callTariffCentsPerMin(call),
     0,
   );
 }
 
-export function makeMetering({ store }) {
-  function recordVoiceMinuteMeter(call) {
+interface Messung {
+  voiceMinutesOf: typeof voiceMinutesOf;
+  recordVoiceMinuteMeter: (call: Anruf) => void;
+  reconcileVoiceBudget: (call: Anruf) => Promise<void>;
+  recordNumberMonthMeter: (number: Nummer | null | undefined, nowIso: string) => boolean;
+  recordDueNumberMonthMeters: (
+    s: Parameters<typeof numbersDueForMonthMeter>[0],
+    auswahl: { nowIso: string; tenantId?: string | null },
+  ) => { faellig: number; gebucht: number; ohnePreis: number; fehler: number };
+}
+
+export function makeMetering({ store }: { store: Speicher }): Messung {
+  function recordVoiceMinuteMeter(call: Anruf): void {
     const minutes = voiceMinutesOf(call);
     if (minutes <= 0) return;
     store.recordUsageEvent({
@@ -47,7 +95,7 @@ export function makeMetering({ store }) {
     });
   }
 
-  async function reconcileVoiceBudget(call) {
+  async function reconcileVoiceBudget(call: Anruf): Promise<void> {
     const minutes = voiceMinutesOf(call);
     if (minutes <= 0) return;
     const estimatedCostCents = minutes * callTariffCentsPerMin(call);
@@ -58,11 +106,11 @@ export function makeMetering({ store }) {
     });
   }
 
-  function monthlyRentCents(number) {
+  function monthlyRentCents(number: Nummer): number | null | undefined {
     return Number.isInteger(number.monthlyCostCents) ? number.monthlyCostCents : null;
   }
 
-  function recordNumberMonthMeter(number, nowIso) {
+  function recordNumberMonthMeter(number: Nummer | null | undefined, nowIso: string): boolean {
     if (!number) return false;
     const costCents = monthlyRentCents(number);
     if (costCents === null) return false;
@@ -77,7 +125,10 @@ export function makeMetering({ store }) {
     return true;
   }
 
-  function recordDueNumberMonthMeters(s, { nowIso, tenantId = null }) {
+  function recordDueNumberMonthMeters(
+    s: Parameters<typeof numbersDueForMonthMeter>[0],
+    { nowIso, tenantId = null }: { nowIso: string; tenantId?: string | null },
+  ) {
     const faellige = numbersDueForMonthMeter(s, { nowIso, tenantId });
     let gebucht = 0;
     let ohnePreis = 0;

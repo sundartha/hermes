@@ -1,4 +1,4 @@
-import { Router, type Request, type Response } from "express";
+import { Router, type Request, type RequestHandler, type Response } from "express";
 import { z } from "zod";
 import { flushMeters } from "../billing/meter.js";
 import { bindCardFromSession, startCheckoutWithStaleCustomerHeal } from "../billing/card-setup.ts";
@@ -9,7 +9,7 @@ import { providerMicroCentsToBucketCents, tariffDriftReportFromConfig } from "..
 import { MICRO_CENTS_PER_CENT } from "../begriffe/abrechnung.ts";
 import { speicherBereiche } from "../store.js";
 import { CHECKOUT_RETURN } from "../portal-paths.js";
-import { operatorRoutes } from "../wiring/operator-routes.js";
+import { operatorRoutes } from "../wiring/operator-routes.ts";
 import { createRateLimiter } from "../middleware.ts";
 import { internalOnly } from "../wiring/internal-only.ts";
 import { pruefeAbfrage } from "../utils/eingabe-pruefen.ts";
@@ -86,7 +86,7 @@ interface Abhaengigkeiten {
   billing: Abrechner;
   tenant: { requireTenant: (req: Request, res: Response) => string | null | undefined };
   costTruing: Kostenabgleich;
-  operatorAuth: { webAuthMw: unknown; adminMw: unknown } | null | undefined;
+  operatorAuth: { webAuthMw: RequestHandler; adminMw: RequestHandler } | null | undefined;
 }
 
 const RUECKKEHR_ABFRAGE = z.object({ session_id: z.string().min(1) });

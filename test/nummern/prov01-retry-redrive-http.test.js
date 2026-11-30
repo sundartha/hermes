@@ -11,7 +11,7 @@ import { makeProvisioningOrchestrator } from "../../src/worker/provisioning-orch
 import { handleProvisionJob } from "../../src/worker/provisioning.ts";
 import { resolveProvisionRetry } from "../../src/billing/provision-trigger.ts";
 import { numberProvisioning } from "../../src/telephony/registry.ts";
-import { makeMetering } from "../../src/billing/metering.js";
+import { makeMetering } from "../../src/billing/metering.ts";
 import {
   makeDefaultState,
   registerTenant,

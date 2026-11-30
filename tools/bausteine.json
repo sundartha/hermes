@@ -205,7 +205,7 @@
         "src/billing/cost-calibration.ts",
         "src/billing/kostenarten.ts",
         "src/billing/meter.js",
-        "src/billing/metering.js",
+        "src/billing/metering.ts",
         "src/billing/payment-gate.ts",
         "src/billing/payment-method-eligibility.ts",
         "src/billing/period.ts",
@@ -263,7 +263,7 @@
         "src/request-tenant.js",
         "src/routes/_tenant.js",
         "src/wiring/internal-only.ts",
-        "src/wiring/operator-routes.js"
+        "src/wiring/operator-routes.ts"
       ],
       "nutzt": []
     },
@@ -380,8 +380,6 @@
     "src/app.js",
     "src/audit-store.js",
     "src/auth.js",
-    "src/billing/meter.js",
-    "src/billing/metering.js",
     "src/boot.js",
     "src/brand-icon-data.js",
     "src/brevo-mail.js",
@@ -515,8 +513,6 @@
     "src/ui/wing-markup.js",
     "src/utils/healthz-route.js",
     "src/web-auth.js",
-    "src/wiring/operator-routes.js",
-    "src/wiring/session-aufbewahrung.js",
     "src/wiring/web-login.js",
     "src/workos-management.js",
     "src/zeitsteuerung.js"

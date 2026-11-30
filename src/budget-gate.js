@@ -1,4 +1,4 @@
-import { liveVoiceSpendCents } from "./billing/metering.js";
+import { liveVoiceSpendCents } from "./billing/metering.ts";
 import { NUTZUNG_AUFFRISCHEN_FRIST_MS } from "./begriffe/speicher.ts";
 
 export const BUDGET_AXIS = Object.freeze({

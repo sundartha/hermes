@@ -15,7 +15,7 @@ import {
   normalizePrivateNumber,
   requestNumber,
 } from "../store/state-ops.js";
-import { operatorRoutes } from "../wiring/operator-routes.js";
+import { operatorRoutes } from "../wiring/operator-routes.ts";
 import { fehler } from "../utils/ergebnis.ts";
 import {
   HTTP_BAD_REQUEST,

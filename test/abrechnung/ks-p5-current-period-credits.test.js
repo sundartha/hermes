@@ -18,7 +18,7 @@ import {
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { emptyUsage } from "../../src/store.js";
 import { USAGE_CORRUPT_REASON } from "../../src/begriffe/abrechnung.ts";
-import { callTariffCentsPerMin, makeMetering } from "../../src/billing/metering.js";
+import { callTariffCentsPerMin, makeMetering } from "../../src/billing/metering.ts";
 import { makeCostTruing, SWEEP_TRIGGER } from "../../src/billing/cost-truing.ts";
 import { makeStubStore, fakeConfig, makeDueOutboundCall } from "../cost-truing-harness.js";
 import { PRICES } from "../_prices.js";

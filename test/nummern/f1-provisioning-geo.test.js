@@ -5,7 +5,7 @@ import { handleProvisionJob } from "../../src/worker/provisioning.ts";
 import { searchParamsForCountry, holdAmountForCountry } from "../../src/telephony/provisioning-geo.ts";
 import { config } from "../../src/config.ts";
 import { fakeProvisioner } from "../helpers.js";
-import { makeMetering } from "../../src/billing/metering.js";
+import { makeMetering } from "../../src/billing/metering.ts";
 import {
   makeDefaultState,
   registerTenant,
