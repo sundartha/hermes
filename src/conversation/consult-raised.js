@@ -3,6 +3,7 @@ import { CONSULT_POLL_TICK_MS } from "../consult/delivery.ts";
 import { sanitizeConsultQuestion } from "../consult/question.ts";
 import { CONSULT_STATUS, CONSULT_TIMEOUT_REASON } from "../begriffe/rueckfrage.ts";
 import { speicherBereiche } from "../store.js";
+import { fehlerText } from "../utils/fehler-text.ts";
 
 export const CONSULT_RESULT = Object.freeze({
   ANSWERED: "answered",
@@ -56,19 +57,19 @@ function expiredStage(consult, ageMs, stages) {
 function logConsultRaised(callId, consultId, stages) {
   console.log(
     `[consult-raised] gestellt call=${callId} event=${consultId} ` +
-      `zustellung_ms=${stages.deliveryDeadlineMs} quittung_ms=${stages.ackDeadlineMs} ` +
-      `antwort_ms=${stages.answerDeadlineMs}`,
+      `zustellung_ms=${String(stages.deliveryDeadlineMs)} quittung_ms=${String(stages.ackDeadlineMs)} ` +
+      `antwort_ms=${String(stages.answerDeadlineMs)}`,
   );
 }
 
 function keyFactsOf(call) {
-  const context = call?.context;
+  const context = call.context;
   return Array.isArray(context?.key_facts) ? context.key_facts : [];
 }
 
 function consultById(call, consultId) {
-  const chain = Array.isArray(call?.consults) ? call.consults : [];
-  return chain.find((consult) => consult.id === consultId) || null;
+  const chain = Array.isArray(call.consults) ? call.consults : [];
+  return chain.find((consult) => consult.id === consultId) ?? null;
 }
 
 export function makeConsultRaised({
@@ -82,7 +83,7 @@ export function makeConsultRaised({
   async function raise(callId, question) {
     const call = await bereiche.rueckfrage.emitConsult(callId, [question]);
     const chain = Array.isArray(call?.consults) ? call.consults : [];
-    return chain.at(-1) || null;
+    return chain.at(-1) ?? null;
   }
 
   function answeredFacts(call, consult) {
@@ -91,14 +92,13 @@ export function makeConsultRaised({
     return keyFactsOf(call).slice(from, from + consult.answeredFacts);
   }
 
-  async function zustellzeitUebernehmen(call, consultId) {
-    const consult = consultById(call, consultId);
-    if (consult.askDeliveredAt) return;
+  async function zustellzeitLesen(call, consult) {
+    if (consult.askDeliveredAt) return null;
     try {
-      const gelesen = await bereiche.rueckfrageAbschluss.zustellzeitGelesen(call.id, call.tenantId, consultId);
-      if (gelesen) consult.askDeliveredAt = gelesen;
+      return await bereiche.rueckfrageAbschluss.zustellzeitGelesen(call.id, call.tenantId, consult.id);
     } catch (fehler) {
-      console.error(ZUSTELLZEIT_FEHLER, fehler.message);
+      console.error(ZUSTELLZEIT_FEHLER, fehlerText(fehler));
+      return null;
     }
   }
 
@@ -106,13 +106,14 @@ export function makeConsultRaised({
     const startedAtMs = Date.now();
     for (;;) {
       const call = await bereiche.gespraech.getCall(callId);
-      if (!call || call.status !== "active") return timedOut("anruf_beendet");
+      if (call?.status !== "active") return timedOut("anruf_beendet");
       const consult = consultById(call, consultId);
       if (!consult) return timedOut("consult_verschwunden");
       if (consult.status === CONSULT_STATUS.ANSWERED)
         return { kind: CONSULT_RESULT.ANSWERED, facts: answeredFacts(call, consult) };
       if (consult.status !== CONSULT_STATUS.OPEN) return timedOut(consult.status);
-      await zustellzeitUebernehmen(call, consultId);
+      const gelesen = await zustellzeitLesen(call, consult);
+      if (gelesen) consult.askDeliveredAt = gelesen;
       const nowMs = Date.now();
       const ageMs = nowMs - startedAtMs;
       const stage = expiredStage(consult, ageMs, stages);

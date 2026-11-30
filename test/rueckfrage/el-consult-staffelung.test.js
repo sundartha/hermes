@@ -356,3 +356,35 @@ test("P2-12: Drain markiert nur die Rueckfrage innerhalb der Antwortfrist als ve
   assert.ok(mittel.orphanedAt, "Rueckfrage innerhalb der Antwortfrist traegt orphanedAt");
   assert.equal(alt.orphanedAt, undefined);
 });
+
+test("P2-13: die Betreiberzeile der gestellten Rueckfrage nennt Anruf, Rueckfrage und die drei Fristen", async (t) => {
+  const { store, cleanup } = storeDouble({ zustellenNachMs: FRUEH_MARKIERT_MS, antwortNachMs: ANTWORT_VOR_QUITTUNGSFRIST_MS });
+  const zeilen = [];
+  t.mock.method(console, "log", (...teile) => zeilen.push(teile.join(" ")));
+  const onConsultRaised = makeConsultRaised({ store, stages: STAGES, tickMs: TICK_MS });
+  await onConsultRaised({ callId: CALL_ID, question: QUESTION });
+  cleanup();
+  assert.deepEqual(zeilen, [
+    `[consult-raised] gestellt call=${CALL_ID} event=${CONSULT_ID} zustellung_ms=60 quittung_ms=120 antwort_ms=240`,
+  ]);
+});
+
+for (const [fall, beenden] of [
+  ["endet", (calls) => calls.forEach((call) => Object.assign(call, { status: "ended" }))],
+  ["verschwindet", (calls) => calls.splice(0)],
+]) {
+  test(`P2-14: ${fall} der Anruf waehrend des Wartens, endet das Warten sofort mit anruf_beendet`, async () => {
+    const { state, store, cleanup } = storeDouble();
+    const emit = store.emitConsult;
+    store.emitConsult = (callId, questions) => {
+      const call = emit(callId, questions);
+      beenden(state.calls);
+      return call;
+    };
+    const onConsultRaised = makeConsultRaised({ store, stages: STAGES, tickMs: TICK_MS });
+    const result = await onConsultRaised({ callId: CALL_ID, question: QUESTION });
+    cleanup();
+    assert.equal(result.kind, CONSULT_RESULT.TIMEOUT);
+    assert.equal(result.reason, "anruf_beendet");
+  });
+}
