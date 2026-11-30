@@ -139,7 +139,7 @@ async function vermerkeElFehler({ call, store, inboundBridges, now, ohneAnnahme,
     if ((await store.leseCall(call.id)).status !== ANRUF_AKTIV) return;
     meldeVorspannRueckfall({ callId: call.id, grund: rueckfall });
     if (ohneAnnahme) zaehleFristVersaeumt(VERSAEUMTE_FRIST.annahme);
-    vermerkeUebergabeGescheitert({ callId: call.id, grund, nowMs: now() }, { store, inboundBridges });
+    vermerkeUebergabeGescheitert({ callId: call.id, grund, nowMs: now() }, { store, inboundBridges }).catch(fehlerMelder("vermerk", call.id));
   } catch (fehler) {
     logFehler("vermerk", call.id, fehler);
   }
@@ -158,8 +158,9 @@ async function vermerkeElNichtAngenommen({ ereignis = {}, stand, ...args }) {
 const vermerkeElFrist = (args) =>
   vermerkeElFehler({ ...args, ohneAnnahme: true, rueckfall: VORSPANN_WAHL_GRUND.EL_FRIST, grund: VORSPANN_WAHL_GRUND.EL_FRIST });
 
-const vermerkeNichtAbgespielt = ({ call, store }) =>
-  vermerkeFehlergrund({ store, callId: call.id, reason: VORSPANN_WAHL_GRUND.NICHT_ABGESPIELT, beiFehler: fehlerMelder("vermerk", call.id) });
+const vermerkeNichtAbgespielt = ({ call, store }) => {
+  vermerkeFehlergrund({ store, callId: call.id, reason: VORSPANN_WAHL_GRUND.NICHT_ABGESPIELT, beiFehler: fehlerMelder("vermerk", call.id) }).catch(fehlerMelder("vermerk", call.id));
+};
 
 const meldeNichtAbgespielt = ({ call, store }) => {
   meldeVorspannRueckfall({ callId: call.id, grund: VORSPANN_WAHL_GRUND.NICHT_ABGESPIELT, ursache: NICHT_ABGESPIELT_URSACHE.KEIN_ENDE_EREIGNIS });
