@@ -3,12 +3,11 @@ import assert from "node:assert/strict";
 import { starteTelemetrie } from "../../src/utils/telemetrie.ts";
 import { config } from "../../src/config.ts";
 import { leitungsplaetze, makeLeitungsplaetze, oeffneSpeicher } from "../../src/store.js";
-import { makeConfigOverrides } from ".././helpers.js";
 import { mitVerbindung } from ".././gemeinsam/echtes-postgres.js";
 import { echteDatenbankMitRolle } from ".././gemeinsam/test-rolle.js";
 import { startEmpfaenger, warteAufExport } from ".././gemeinsam/otlp-empfaenger.js";
+import { pgSpeicherKonfiguration } from ".././gemeinsam/pg-start-umgebung.js";
 
-const { withConfig } = makeConfigOverrides(config);
 const TOKEN = "t".repeat(20);
 const BELEGT = "hermes.lines.occupied";
 const KAPAZITAET = "hermes.lines.capacity";
@@ -50,7 +49,13 @@ const jeAnbieter = (punkte) => Object.fromEntries(punkte.map((p) => [anbieterVon
 async function postgresPlaetze(t) {
   const db = await echteDatenbankMitRolle(t);
   if (!db) return null;
-  await withConfig("storeBackend", "pg", () => withConfig("databaseUrl", db.adresse, oeffneSpeicher));
+  const bisher = { ...config.store };
+  Object.assign(config.store, pgSpeicherKonfiguration(db.adresse));
+  try {
+    await oeffneSpeicher();
+  } finally {
+    Object.assign(config.store, bisher);
+  }
   const verwaltung = new URL(process.env.HERMES_TEST_POSTGRES_URL);
   verwaltung.pathname = new URL(db.adresse).pathname;
   return {

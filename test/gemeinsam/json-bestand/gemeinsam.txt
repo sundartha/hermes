@@ -1,5 +1,4 @@
-obergrenze 302
-test/gemeinsam/2662-status-wiederanbindung.test.js
+obergrenze 290
 test/gemeinsam/3303-outbound-ueber-telnyx.test.js
 test/gemeinsam/3322-outbound-el-uebergabe-meldung.test.js
 test/gemeinsam/3329-erholung-outbound-el.test.js
@@ -19,7 +18,6 @@ test/gemeinsam/al-p10b-lookup.test.js
 test/gemeinsam/al-p16-boot-probes.test.js
 test/gemeinsam/al-p4-side-effect-tool-loop.test.js
 test/gemeinsam/al-p7b-prompt.test.js
-test/gemeinsam/alarm-eingang-startpruefung.test.js
 test/gemeinsam/anfrage-kennung-im-server.test.js
 test/gemeinsam/anruf-abschluss-ueber-status-webhook.test.js
 test/gemeinsam/anruf-sperre-zwei-prozesse.test.js
@@ -85,16 +83,13 @@ test/gemeinsam/iel-inbound-werkzeuge.test.js
 test/gemeinsam/inbound-routing.test.js
 test/gemeinsam/json-speicher-im-datenordner.js
 test/gemeinsam/json-speicher-nutzung.js
-test/gemeinsam/k4-leitungsbelegung-messwerte.test.js
 test/gemeinsam/k4-verdrahtung-serverstart.test.js
 test/gemeinsam/kauf-zwei-instanzen-aufbau.js
 test/gemeinsam/kennzahlen-lauf-ohne-postgres.test.js
 test/gemeinsam/kennzahlen-lauf-startet-nicht-mit-dateispeicher.test.js
 test/gemeinsam/kennzahlen-lauf-wiederholt-sich-jede-minute.test.js
 test/gemeinsam/kind-umgebung.test.js
-test/gemeinsam/konfiguration-issuer-am-eingang.test.js
 test/gemeinsam/konfiguration-oberflaeche.test.js
-test/gemeinsam/konfiguration-pruefungen-produktion.test.js
 test/gemeinsam/konfiguration-startpruefung.test.js
 test/gemeinsam/konfiguration-umgebungswerte.test.js
 test/gemeinsam/kv-m0-boot-banner-config.test.js
@@ -163,14 +158,10 @@ test/gemeinsam/outbound-tenant.test.js
 test/gemeinsam/owner-number-seed.test.js
 test/gemeinsam/p11-greeting-language.test.js
 test/gemeinsam/parallelstart.js
-test/gemeinsam/pg-runner-halten.test.js
 test/gemeinsam/pg-start-umgebung.js
-test/gemeinsam/pg-start-und-flush.test.js
 test/gemeinsam/place-call-context-bridge.test.js
 test/gemeinsam/platform-spend-warning.test.js
 test/gemeinsam/pool-schutz-portal.test.js
-test/gemeinsam/pool-schutz.test.js
-test/gemeinsam/postgres-echt.test.js
 test/gemeinsam/probe-as-faehigkeiten.test.js
 test/gemeinsam/process-guards.test.js
 test/gemeinsam/prod-config-smoke.test.js
@@ -201,7 +192,6 @@ test/gemeinsam/spike1-consult-echo.test.js
 test/gemeinsam/start-verweigert-gleiche-schluessel.test.js
 test/gemeinsam/status-monatszaehlung.test.js
 test/gemeinsam/statusroute-meldet-anrufe.test.js
-test/gemeinsam/statusroute-meldet-datenbank.test.js
 test/gemeinsam/statusroute-meldet-flush.test.js
 test/gemeinsam/statusroute-meldet-fruehwarnung.test.js
 test/gemeinsam/stopp-gesamtfrist-haengender-flush.test.js
@@ -231,7 +221,6 @@ test/gemeinsam/voice-speak-status.test.js
 test/gemeinsam/voice-tariff-full-cost-guard.test.js
 test/gemeinsam/vorgaenger.js
 test/gemeinsam/vorgaenger.test.js
-test/gemeinsam/vorspann-bruecke-spalten-pg.test.js
 test/gemeinsam/vorspann-fahrzeug.js
 test/gemeinsam/vorspann-fristen-spiegel.test.js
 test/gemeinsam/vorspann-fristen-zwei-prozesse.test.js
@@ -241,7 +230,6 @@ test/gemeinsam/vorspann-zustand-speicher.test.js
 test/gemeinsam/voucher-fee-b-exempt-flag.test.js
 test/gemeinsam/w5-abo-allowlist-gate.test.js
 test/gemeinsam/warte-auf-ereignis.test.js
-test/gemeinsam/web-login-konfiguration.js
 test/gemeinsam/widget-abfragetakt.test.js
 test/gemeinsam/widget-anruf-bewegung.test.js
 test/gemeinsam/widget-anruf-entwurf.test.js

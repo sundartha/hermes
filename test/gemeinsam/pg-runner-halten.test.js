@@ -2,9 +2,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import pg from "pg";
 
-import { BASE_ENV, tempDataDir } from "../helpers.js";
+import { BASE_ENV } from "../helpers.js";
 import { aufraeumenVormerken, vorlage } from "../pglite-helfer.js";
 import { poolAufPglite } from "../abrechnung/server-mit-testdatenbank.js";
+import { pgSpeicherUmgebung } from "./pg-start-umgebung.js";
 
 const MANDANT = "tenant_halten";
 const SPERRE_NAMENSRAUM = 2667;
@@ -35,9 +36,7 @@ async function beobachtet(text, parameter, ausfuehren) {
 
 async function datenbankAnlegen() {
   Object.assign(process.env, BASE_ENV, {
-    DATA_DIR: tempDataDir(),
-    STORE_BACKEND: "pg",
-    DATABASE_URL: "postgres://halten-attrappe.invalid/hermes",
+    ...pgSpeicherUmgebung("postgres://halten-attrappe.invalid/hermes"),
     SESSION_SECRET: "halten-signierwert",
   });
   const anlegen = aufraeumenVormerken(() => store);

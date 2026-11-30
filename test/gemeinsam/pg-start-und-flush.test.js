@@ -5,6 +5,7 @@ import pg from "pg";
 import { poolAufPglite } from "../abrechnung/server-mit-testdatenbank.js";
 import { neuePglite } from "../pglite-helfer.js";
 import { oeffneSpeicherAn } from "./speicher-oeffnen.js";
+import { pgSpeicherUmgebung } from "./pg-start-umgebung.js";
 
 const BOOTSTRAP_MANDANT = "owner";
 const FREMDER_MANDANT = "fremd-a";
@@ -30,8 +31,7 @@ function aufzeichnen(db, protokoll) {
 
 async function mitAttrappenPool(db, aufgabe) {
   const echterPool = pg.Pool;
-  process.env.STORE_BACKEND = "pg";
-  process.env.DATABASE_URL = "postgres://attrappe.invalid/hermes";
+  Object.assign(process.env, pgSpeicherUmgebung("postgres://attrappe.invalid/hermes"));
   process.env.OWNER_IDP_SUBJECT = EIGENER_ZUGANG;
   const pools = poolAufPglite(db);
   try {
