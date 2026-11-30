@@ -1,10 +1,11 @@
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 
-import { BASE_ENV, OWNER_TEST_NUMBER, tempDataDir, waitUntil } from "../helpers.js";
+import { BASE_ENV, OWNER_TEST_NUMBER, waitUntil } from "../helpers.js";
 import { neuePglite } from "../pglite-helfer.js";
 import { poolAufPglite, serverImportieren } from "./server-mit-testdatenbank.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 
 const HTTP_OK = 200;
 const WARTE_MS = 5000;
@@ -12,9 +13,7 @@ const KURZE_HOECHSTDAUER_S = 8;
 const DECKE_CENT = 100;
 
 Object.assign(process.env, BASE_ENV, {
-  DATA_DIR: tempDataDir(),
-  STORE_BACKEND: "pg",
-  DATABASE_URL: "postgres://reattach-auffrischung.invalid/hermes",
+  ...pgSpeicherUmgebung("postgres://reattach-auffrischung.invalid/hermes"),
   SESSION_SECRET: "x",
   DEFAULT_TENANT_BUDGET_CENTS: String(DECKE_CENT),
 });
