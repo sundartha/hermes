@@ -358,7 +358,7 @@ async function paketPrEingabe(argumente) {
   return { api: values.api, appId: values["app-id"], schluessel, eigentuemer: repo[1], name: repo[2], branch: values.branch, fristMs: Number(values["frist-ms"]) };
 }
 
-async function githubAufruf(eingabe, token, methode, pfad, koerper) {
+async function githubAufruf(eingabe, token, { methode, pfad, koerper }) {
   const kopf = { authorization: `Bearer ${token}`, accept: "application/vnd.github+json", "x-github-api-version": "2022-11-28" };
   const antwort = await fetch(`${eingabe.api}${pfad}`, {
     method: methode,
@@ -372,7 +372,7 @@ async function githubAufruf(eingabe, token, methode, pfad, koerper) {
 
 async function paketPrAnlegen(eingabe, token) {
   const repo = `/repos/${eingabe.eigentuemer}/${eingabe.name}`;
-  const rufe = (methode, pfad, koerper) => githubAufruf(eingabe, token, methode, pfad, koerper);
+  const rufe = (methode, pfad, koerper) => githubAufruf(eingabe, token, { methode, pfad, koerper });
   const kopf = encodeURIComponent(`${eingabe.eigentuemer}:${eingabe.branch}`);
   const [offen] = await rufe("GET", `${repo}/pulls?state=open&head=${kopf}&per_page=1`);
   if (offen) return console.log(`Für ${eingabe.branch} gibt es schon den PR #${offen.number}.`);
@@ -385,12 +385,12 @@ async function paketPrAnlegen(eingabe, token) {
 async function paketPr(argumente) {
   const eingabe = await paketPrEingabe(argumente);
   const jwt = appJwt(eingabe.appId, eingabe.schluessel);
-  const { id } = await githubAufruf(eingabe, jwt, "GET", `/repos/${eingabe.eigentuemer}/${eingabe.name}/installation`);
-  const { token } = await githubAufruf(eingabe, jwt, "POST", `/app/installations/${id}/access_tokens`, { repositories: [eingabe.name], permissions: TOKEN_RECHTE });
+  const { id } = await githubAufruf(eingabe, jwt, { methode: "GET", pfad: `/repos/${eingabe.eigentuemer}/${eingabe.name}/installation` });
+  const { token } = await githubAufruf(eingabe, jwt, { methode: "POST", pfad: `/app/installations/${id}/access_tokens`, koerper: { repositories: [eingabe.name], permissions: TOKEN_RECHTE } });
   try {
     await paketPrAnlegen(eingabe, token);
   } finally {
-    await githubAufruf(eingabe, token, "DELETE", "/installation/token").catch(() => console.error("Token konnte nicht widerrufen werden."));
+    await githubAufruf(eingabe, token, { methode: "DELETE", pfad: "/installation/token" }).catch(() => console.error("Token konnte nicht widerrufen werden."));
   }
 }
 

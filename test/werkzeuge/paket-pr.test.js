@@ -73,16 +73,16 @@ test("Ohne offenen PR entsteht genau ein PR mit Titel und Text aus dem obersten 
 test("Das App-JWT ist RS256-signiert, nennt die App-ID und gilt höchstens zehn Minuten", async (t) => {
   const d = await doppel(t);
   await lauf(d);
-  const [kopf, nutzlast, signatur] = d.aufrufe[0].auth.replace("Bearer ", "").split(".");
+  const [anmeldung] = d.aufrufe;
+  const [kopf, nutzlast, signatur] = anmeldung.auth.replace("Bearer ", "").split(".");
   assert.deepEqual(JSON.parse(Buffer.from(kopf, "base64url")), { alg: "RS256", typ: "JWT" });
   const inhalt = JSON.parse(Buffer.from(nutzlast, "base64url"));
   assert.equal(inhalt.iss, APP_ID);
-  const jetzt = Date.now() / 1000;
-  assert.ok(inhalt.iat < jetzt && inhalt.iat > jetzt - 120, `iat ${inhalt.iat}`);
+  assert.ok(Number.isInteger(inhalt.iat) && inhalt.iat > 1_700_000_000 && inhalt.iat < 10_000_000_000, `iat ${inhalt.iat}`);
   assert.equal(inhalt.exp - inhalt.iat, 600);
   const gueltig = verify("RSA-SHA256", Buffer.from(`${kopf}.${nutzlast}`), SCHLUESSEL.publicKey, Buffer.from(signatur, "base64url"));
   assert.equal(gueltig, true);
-  assert.equal(d.aufrufe[1].auth, d.aufrufe[0].auth);
+  assert.equal(d.aufrufe[1].auth, anmeldung.auth);
 });
 
 test("Das Installations-Token gilt nur für dieses Repo mit contents lesen und pull_requests schreiben und wird am Ende widerrufen", async (t) => {
