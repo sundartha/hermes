@@ -47,10 +47,10 @@ async function schliesseVorfall({ bereiche, config, bucket, zeile, nowMs }) {
   await bereiche.ausfall.markerSchliessen({ code: bucket, nowMs });
 }
 
-async function markOnly({ urteil, bucket, zahlen, nowMs, store, config, audit }) {
-  const zeile = `${AUDIT_ACTION[urteil]} klasse=${bucket} fehler=${zahlen.fehler} versuche=${zahlen.versuche}`;
+async function markOnly({ urteil, aktion, bucket, zahlen, nowMs, store, config, audit }) {
+  const zeile = `${aktion} klasse=${bucket} fehler=${String(zahlen.fehler)} versuche=${String(zahlen.versuche)}`;
   console.warn(`[outage] ${zeile}`);
-  audit(AUDIT_ACTION[urteil], null, zeile);
+  audit(aktion, null, zeile);
   const bereiche = await bereicheVon(store);
   if (urteil === OUTAGE_VERDICT.RECOVERED) await schliesseVorfall({ bereiche, config, bucket, zeile, nowMs });
   else await bereiche.ausfall.notizClaimen({ code: bucket, nowMs });
@@ -100,8 +100,8 @@ async function sendAlert({ bucket, zahlen, nowMs, store, config, audit, messagin
 }
 
 const VERDICT_HANDLERS = Object.freeze({
-  [OUTAGE_VERDICT.FIRST]: markOnly,
-  [OUTAGE_VERDICT.RECOVERED]: markOnly,
+  [OUTAGE_VERDICT.FIRST]: (kontext) => markOnly({ ...kontext, aktion: AUDIT_ACTION[OUTAGE_VERDICT.FIRST] }),
+  [OUTAGE_VERDICT.RECOVERED]: (kontext) => markOnly({ ...kontext, aktion: AUDIT_ACTION[OUTAGE_VERDICT.RECOVERED] }),
   [OUTAGE_VERDICT.ALERT]: sendAlert,
 });
 
@@ -126,8 +126,9 @@ async function claimVerdict({ store, bucket, schwellen, zaehlweise, nowMs }) {
 function outboundTrefferAmAnrufEnde(call) {
   if (bridgeStateOf(call) === BRIDGE_STATE.RUECKFALL && istOutboundElProfil(call))
     return { klasse: AUSFALL_KLASSE.OUTBOUND_EL, bucket: OUTBOUND_EL_OUTAGE_CODE };
-  return meldetAlsNichtGestartet(call.failureReason)
-    ? { klasse: AUSFALL_KLASSE.OUTBOUND, bucket: outageBucket(call.failureReason) }
+  const bucket = outageBucket(call.failureReason);
+  return bucket !== null && meldetAlsNichtGestartet(call.failureReason)
+    ? { klasse: AUSFALL_KLASSE.OUTBOUND, bucket }
     : null;
 }
 
@@ -148,15 +149,16 @@ export async function reportSystematicOutage({ store, config, call, audit, messa
     const { urteil, zahlen } = await claimVerdict({ store, bucket, schwellen, zaehlweise: klasse.zaehlweise, nowMs });
     await applyOutageVerdict({ urteil, bucket, zahlen, schwellen, nowMs, store, config, audit, messaging, mailer });
   } catch (err) {
-    console.error("[outage] Ausfall-Melder fehlgeschlagen:", err.message);
+    console.error("[outage] Ausfall-Melder fehlgeschlagen:", err instanceof Error ? err.message : String(err));
   }
 }
 
 function offeneAusfallMarker(outageAlerts) {
   const offene = outageAlerts.filter((alert) => alert.closedAt === null);
-  return offene
-    .map((marker) => ({ marker, klasse: ausfallKlasseVonMarker(marker.code) }))
-    .filter((eintrag) => eintrag.klasse !== null);
+  return offene.flatMap((marker) => {
+    const klasse = ausfallKlasseVonMarker(marker.code);
+    return klasse === null ? [] : [{ marker, klasse }];
+  });
 }
 
 export async function runOutageRecoverySweep({ store, config, audit, nowMs = Date.now() }) {
@@ -169,7 +171,7 @@ export async function runOutageRecoverySweep({ store, config, audit, nowMs = Dat
     });
     const { urteil } = beurteileAusfall({ fenster, marker, schwellen, nowMs });
     if (urteil !== OUTAGE_VERDICT.RECOVERED) continue;
-    await markOnly({ urteil, bucket: marker.code, zahlen: fenster, nowMs, store, config, audit });
+    await markOnly({ urteil, aktion: AUDIT_ACTION[OUTAGE_VERDICT.RECOVERED], bucket: marker.code, zahlen: fenster, nowMs, store, config, audit });
   }
 }
 
@@ -187,7 +189,7 @@ function ausfallKlasseVonMarker(code) {
 
 function selfTestFaellig(marker, nowMs, intervalMs) {
   if (intervalMs <= 0) return false;
-  if (!marker || !marker.lastAttemptAt) return true;
+  if (!marker?.lastAttemptAt) return true;
   return nowMs - Date.parse(marker.lastAttemptAt) >= intervalMs;
 }
 
@@ -206,7 +208,7 @@ export async function runAlertChannelSelfTest({ store, config, audit, nowMs = Da
     audit("alert_channel_self_test", null, zeile);
     await sendeUeberBetterStack({ store, config, code: SELF_TEST_BUCKET, zeile, nowMs });
   } catch (err) {
-    console.error("[outage] Alarmkanal-Selbsttest fehlgeschlagen:", err.message);
+    console.error("[outage] Alarmkanal-Selbsttest fehlgeschlagen:", err instanceof Error ? err.message : String(err));
   }
 }
 
@@ -221,7 +223,7 @@ function holdEskalationsZahlen(candidates) {
 function holdZeile({ kuendigungen, nummern }) {
   return (
     "Hermes Betriebsmeldung\n" +
-    `klasse=${NUMBER_HOLD_REASON.PLATFORM_IN_USE} kuendigungen=${kuendigungen} nummern=${nummern} ` +
+    `klasse=${NUMBER_HOLD_REASON.PLATFORM_IN_USE} kuendigungen=${String(kuendigungen)} nummern=${String(nummern)} ` +
     "warten seit ueber der Eskalations-Schwelle auf die Freigabe einer Rufnummer"
   );
 }
@@ -255,7 +257,7 @@ export async function runPlatformHoldEscalationSweep({ store, config, audit, mes
     for (const number of candidates)
       await meldeHoldEskalation({ store, config, audit, messaging, mailer, numberId: number.id, zahlen, nowMs });
   } catch (err) {
-    console.error("[outage] HOLD-Eskalation fehlgeschlagen:", err.message);
+    console.error("[outage] HOLD-Eskalation fehlgeschlagen:", err instanceof Error ? err.message : String(err));
   }
 }
 
