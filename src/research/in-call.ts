@@ -3,6 +3,7 @@ import * as store from "../store.js";
 import { speicherBereiche } from "../store.js";
 import { textePaketFuer } from "../i18n/texte-paket.ts";
 import { bookLookupSearchFee } from "../llm-usage.js";
+import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
 import { callLookups } from "../store/state-ops.js";
 import { LOOKUP_MAX_PER_CALL, inCallSearchProvider } from "./registry.ts";
 import type { TranscriptLine } from "../utils/text.ts";
@@ -53,7 +54,7 @@ export function lookupProviderFor(call: LookupAnruf): Suchanbieter | null {
   if (!config.research.lookupEnabled) return null;
   if (!config.tenancy.assistantContextEnabled) return null;
   if (call.direction !== "outbound") return null;
-  if (call.status !== "active") return null;
+  if (call.status !== ANRUF_AKTIV) return null;
   if (callLookups(call) >= LOOKUP_MAX_PER_CALL) return null;
   return inCallSearchProvider({
     tenantAllows: speicher.resolveProfile(call.tenantId)?.allowLookup === true,

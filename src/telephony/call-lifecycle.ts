@@ -1,6 +1,7 @@
 import { callMaxDurationMs as computeMaxDurationMs } from "../call-duration.ts";
 import { MAX_CALL_DURATION_CAP_S } from "../begriffe/anrufe.ts";
 import type { AnrufZustand } from "../begriffe/anruf-zustand.ts";
+import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
 import { beendeAnruf, beendeOhneAbrechnung } from "./anruf-abschluss.ts";
 import type { Endespeicher } from "./anruf-abschluss.ts";
 import { elevenLabsHangUpAction, hangUpForCall } from "./call-termination.ts";
@@ -22,8 +23,6 @@ export const BUDGET_TERMINATION_ORIGIN = Object.freeze({
   REATTACH: "re-attach",
   WATCHDOG: "wache",
 });
-
-const ACTIVE_CALL_STATUS: AnrufZustand = "active";
 
 const EL_ENDE_FEHLER = "[fristen] EL-Konversation loeschen fehlgeschlagen:";
 
@@ -160,7 +159,7 @@ async function loescheOhneAuflegeweg(
 }
 
 function activeCallsOf(store: Store): Call[] {
-  return store.load().calls.filter((call) => call.status === ACTIVE_CALL_STATUS);
+  return store.load().calls.filter((call) => call.status === ANRUF_AKTIV);
 }
 
 function abgelaufeneVon(store: Store, classifyCallTime: CallLifecycleDeps["classifyCallTime"]): Call[] {
@@ -220,9 +219,9 @@ export function makeCallLifecycle({
       const gelesen = await readCallOrNull(store, callId);
       if (!gelesen) return;
       const { call } = gelesen;
-      if (call?.status !== "active") return;
+      if (call?.status !== ANRUF_AKTIV) return;
       if (await inDatenbankBeendet(callId, store.attachActiveCall, call.tenantId)) {
-        if (store.getCall(callId)?.status === ACTIVE_CALL_STATUS) {
+        if (store.getCall(callId)?.status === ANRUF_AKTIV) {
           const ende = { endstatus: status, fehlergrund: failureReason, zeitpunkt: new Date().toISOString() };
           await beendeOhneAbrechnung({ id: callId }, ende, { store });
         }

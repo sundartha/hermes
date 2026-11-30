@@ -2,6 +2,7 @@ import { config } from "../config.ts";
 import { CONSULT_POLL_TICK_MS } from "../consult/delivery.ts";
 import { sanitizeConsultQuestion } from "../consult/question.ts";
 import { CONSULT_STATUS, CONSULT_TIMEOUT_REASON } from "../begriffe/rueckfrage.ts";
+import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
 import { speicherBereiche } from "../store.js";
 import { fehlerText } from "../utils/fehler-text.ts";
 
@@ -106,7 +107,7 @@ export function makeConsultRaised({
     const startedAtMs = Date.now();
     for (;;) {
       const call = await bereiche.gespraech.getCall(callId);
-      if (call?.status !== "active") return timedOut("anruf_beendet");
+      if (call?.status !== ANRUF_AKTIV) return timedOut("anruf_beendet");
       const consult = consultById(call, consultId);
       if (!consult) return timedOut("consult_verschwunden");
       if (consult.status === CONSULT_STATUS.ANSWERED)
