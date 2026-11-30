@@ -3,7 +3,6 @@ import { mock, test } from "node:test";
 
 import request from "../gemeinsam/testserver-anfrage.mjs";
 import { makePgTestStore } from "../pg-helpers.js";
-import * as ops from "../../src/store/state-ops.js";
 import { speicherBereiche } from "../../src/store.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { starteSelfServiceApp } from "../gemeinsam/self-service-app.js";
@@ -40,12 +39,12 @@ function fakeBilling(spy) {
 
 async function setup({ subscribed = false, configPatch = {}, vorherVorMs = null } = {}) {
   const { store, runner } = await makePgTestStore();
-  const s = store.load();
-  ops.registerTenant(s, TENANT, { firstName: "Kunde", lastName: "Widerruf", idpSubject: SUB });
-  ops.setTenantStripe(s, TENANT, { customerId: CUSTOMER });
+  store.load().tenants.push({ id: TENANT, status: "active", idpSubject: SUB });
+  store.setTenantStripe(TENANT, { customerId: CUSTOMER });
   if (subscribed)
-    ops.setTenantSubscription(s, TENANT, { subscriptionId: "sub_old", planSlug: "starter", currentPeriodEnd: 1893456000 });
-  if (vorherVorMs !== null) ops.widerrufBeginnErfassen(s, TENANT, { nowMs: JETZT_MS - vorherVorMs, version: VERSION });
+    store.setTenantSubscription(TENANT, { subscriptionId: "sub_old", planSlug: "starter", currentPeriodEnd: 1893456000 });
+  if (vorherVorMs !== null)
+    await store.widerrufBeginnErfassen(TENANT, { nowMs: JETZT_MS - vorherVorMs, version: VERSION });
   const spy = { sessions: [], setup: [] };
   const app = await starteSelfServiceApp({
     store,
