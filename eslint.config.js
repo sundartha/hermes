@@ -178,7 +178,7 @@ const WORT_NUR_IN_EINTRAEGE = [
     nurIn: [
       "src/billing/cancellation-mail.ts",
       "src/claude.js",
-      "src/elevenlabs/inbound-initiation.js",
+      "src/elevenlabs/inbound-initiation.ts",
       "src/elevenlabs/nanp-area-codes.ts",
       "src/elevenlabs/outbound.js",
       "src/elevenlabs/time-context.ts",
@@ -274,9 +274,9 @@ const WORT_NUR_IN_EINTRAEGE = [
   {
     name: "el-override-schreiben",
     art: "schluessel",
-    nurIn: ["src/elevenlabs/outbound.js", "src/elevenlabs/inbound-initiation.js", "src/elevenlabs/wirksame-stimme.ts"],
+    nurIn: ["src/elevenlabs/outbound.js", "src/elevenlabs/inbound-initiation.ts", "src/elevenlabs/wirksame-stimme.ts"],
     meldung:
-      "conversation_config_override schreiben nur der Anrufstart (src/elevenlabs/outbound.js), die Init-Antwort (src/elevenlabs/inbound-initiation.js) und das Schema in src/elevenlabs/wirksame-stimme.ts; seine Sprechtexte prüft src/elevenlabs/sprechtext.ts. Lesen bleibt überall erlaubt.",
+      "conversation_config_override schreiben nur der Anrufstart (src/elevenlabs/outbound.js), die Init-Antwort (src/elevenlabs/inbound-initiation.ts) und das Schema in src/elevenlabs/wirksame-stimme.ts; seine Sprechtexte prüft src/elevenlabs/sprechtext.ts. Lesen bleibt überall erlaubt.",
   },
 ];
 const WORT_NUR_IN = WORT_NUR_IN_EINTRAEGE.map((eintrag) => ({
@@ -467,7 +467,7 @@ const hermesBloecke = [
     files: [
       "src/telephony/adapters/telnyx/{webhook-events.js,speak-events.ts}",
       "src/billing/webhook.ts",
-      "src/elevenlabs/inbound-initiation.js",
+      "src/elevenlabs/inbound-initiation.ts",
     ],
     rules: { "hermes/eingabe-nur-mit-schema": ["error", { nutzlast: true }] },
   },

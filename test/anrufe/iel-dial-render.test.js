@@ -29,7 +29,7 @@ const { telnyxVoice } = await import("../../src/telephony/adapters/telnyx/voice.
 const { renderDirectives } = await import("../../src/telephony/adapters/telnyx/render.ts");
 const { say, redirect, dialSip } = await import("../../src/telephony/directives.ts");
 const { elSipUri, EL_CALL_BINDING_SIP_HEADER } = await import("../../src/elevenlabs/inbound-sip-uri.ts");
-const initiation = await import("../../src/elevenlabs/inbound-initiation.js");
+const initiation = await import("../../src/elevenlabs/inbound-initiation.ts");
 const { config } = await import("../../src/config.ts");
 
 const { withBlankedConfig } = makeConfigOverrides(config);

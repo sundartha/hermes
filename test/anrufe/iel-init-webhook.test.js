@@ -12,7 +12,7 @@ import {
   buildInitiationResponse,
   callBindingTokenOf,
   sipHeadersFormOf,
-} from "../../src/elevenlabs/inbound-initiation.js";
+} from "../../src/elevenlabs/inbound-initiation.ts";
 import { elevenlabsOutbound } from "../../src/elevenlabs/registry.ts";
 import { INIT_WEBHOOK_TOKEN_MIN_LENGTH, zugangsFingerabdruck } from "../../src/elevenlabs/inbound-path-decision.ts";
 import { hasInboundNotice } from "../../src/i18n/inbound-notice.ts";

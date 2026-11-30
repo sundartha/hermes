@@ -9,7 +9,9 @@ import {
   callBindingTokenOf,
   inboundEroeffnungsDefekteFuer,
   sipHeadersFormOf,
-} from "../elevenlabs/inbound-initiation.js";
+  type Bindungskoerper,
+  type InitiationsSpeicher,
+} from "../elevenlabs/inbound-initiation.ts";
 import { eroeffnungsFelder, meldeFirstMessageErgebnis } from "../elevenlabs/anrufstart-messung.ts";
 import { msSeitAnnahme } from "../elevenlabs/inbound-rueckfall.ts";
 import { RATE_WINDOW_MS, respondTooManyRequests } from "../middleware.ts";
@@ -32,7 +34,7 @@ interface Anruf {
   elevenlabsConversationId?: unknown;
 }
 
-interface InitKoerper {
+interface InitKoerper extends Bindungskoerper {
   agent_id?: unknown;
   called_number?: unknown;
   conversation_id?: unknown;
@@ -52,12 +54,11 @@ interface Bindung {
   dauerhaft?: Promise<unknown>;
 }
 
-interface Speicher {
+interface Speicher extends InitiationsSpeicher {
   aktiveAnrufeAlle(): Promise<Anruf[]>;
   getCall(callId: string): Anruf | null | undefined;
   attachActiveCall(callId: string): Promise<Anruf | null | undefined>;
   numberRecordByE164(e164: string): NummernSatz;
-  tenantContext(tenantId: string): { ownerName: unknown; firstName: unknown };
   bindInboundElConversation(callId: string, bindung: { conversationId: unknown; nowIso: string; stand?: Anruf }): Bindung;
 }
 
