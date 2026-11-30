@@ -15,6 +15,7 @@ import {
   normalizePrivateNumber,
   requestNumber,
 } from "../store/state-ops.js";
+import { speicherBereiche } from "../store.js";
 import { operatorRoutes } from "../wiring/operator-routes.ts";
 import { fehler } from "../utils/ergebnis.ts";
 import {
@@ -98,6 +99,21 @@ function onboardStandort({ config, geoLookup }, req, userCountry) {
 function persistFehler(ursache) {
   console.error("[onboard] Persistenz fehlgeschlagen:", ursache.message);
   return fehler("persist_error");
+}
+
+async function nummerZuruecknehmen(store, { tenantId, id }) {
+  await speicherBereiche(store).nummernkauf.entferneNummer({ tenantId, numberId: id });
+  const zustand = store.load();
+  zustand.numbers = zustand.numbers.filter((nummer) => nummer.id !== id);
+}
+
+async function nummerUndDeckeSichern(store, tenantId, angefragt) {
+  const nummerGeschrieben = Promise.resolve(store.nummernSichern?.(tenantId));
+  const deckeGeschrieben = Promise.resolve(store.budgetVorbelegen?.(tenantId)).catch(persistFehler);
+  await nummerGeschrieben;
+  const deckenfehler = await deckeGeschrieben;
+  if (deckenfehler && angefragt) await nummerZuruecknehmen(store, angefragt);
+  return deckenfehler;
 }
 
 async function nummerBereitstellen({ config, audit, provisioning }, { req, res }, angebot) {
@@ -187,8 +203,7 @@ export function makeOnboardRoutes({ store, config, audit, provisioning, operator
         });
         if (shouldPersistProvisionResult({ ok: r.ok, reason: r.fehler })) {
           store.save();
-          gesichert = store.nummernSichern?.(tenantId);
-          void store.budgetVorbelegen?.(tenantId);
+          gesichert = nummerUndDeckeSichern(store, tenantId, r.wert?.number);
           store.stammdatenSchreiben?.(tenantId, [...(sub ? ["idpSubject"] : []), ...SKIP_VERMERK_SCHLUESSEL]);
         }
         return r;

@@ -90,12 +90,12 @@ export function macheTenantBudgetSql({ einreihen, protokoll = console }: Abhaeng
   const schreiben = (tenantId: string, decke: Decke): Promise<unknown> =>
     Promise.allSettled([schreibenPflicht(tenantId, decke)]);
 
-  async function ausfuehren<T>(tenantId: string, arbeit: (client: Client) => Promise<T>): Promise<T | null> {
+  async function ausfuehren<T>(tenantId: string, arbeit: (client: Client) => Promise<T>): Promise<T> {
     try {
       return await einreihen((client) => inTransaktion(client, tenantId, arbeit));
     } catch (fehler) {
       melden(fehler);
-      return null;
+      throw fehler;
     }
   }
 
