@@ -1,0 +1,125 @@
+import assert from "node:assert/strict";
+import { after, before, test } from "node:test";
+
+import { makeJsonMessage, text } from "../anthropic-sse-fixtures.js";
+import { starteAnbieterServer } from "../gemeinsam/anbieter-attrappe.mjs";
+import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { seedCall, seedState, startServer, tempDataDir, waitForStoreState } from "../helpers.js";
+
+const FRIST_MS = 15000;
+const ENDE = "2026-03-03T10:00:00.000Z";
+const SPAETERES_ENDE = "2026-03-03T11:00:00.000Z";
+const BEGINN = "2026-03-03T09:55:00.000Z";
+const TENANT = seedCall().tenantId;
+const TRANSCRIPT = [{ role: "caller", text: "Guten Tag, Dienstag passt.", at: BEGINN }];
+const KENNUNGEN = {
+  setzen: "call_felder_setzen",
+  ende: "call_felder_ende",
+  abschluss: "call_felder_abschluss",
+  anbieter: "call_felder_anbieter",
+};
+const MODELL = {
+  call_felder_neu: { marke: "Auftrag neu.", antwort: { summary: "Termin [Dienstag] steht.", actionItems: [] } },
+  call_felder_leer: { marke: "Auftrag leer.", antwort: { actionItems: [] } },
+};
+
+let store;
+let modell;
+let srv;
+let nachDemAbschluss;
+
+function antworteWieModell({ body, res }) {
+  const fall = Object.values(MODELL).find(({ marke }) => body.includes(marke));
+  res.setHeader("content-type", "application/json");
+  res.end(JSON.stringify(makeJsonMessage("msg_anruf_felder")([text(JSON.stringify(fall?.antwort ?? {}))])));
+}
+
+const beendet = ([id, { marke }]) =>
+  seedCall({
+    id,
+    goal: marke,
+    direction: "inbound",
+    status: "completed",
+    answeredAt: BEGINN,
+    endedAt: ENDE,
+    summary: "",
+    transcript: TRANSCRIPT,
+  });
+
+async function zusammenfassungenNachDemAbschluss() {
+  const calls = Object.entries(MODELL).map(beendet);
+  srv = await startServer({
+    env: { ANTHROPIC_BASE_URL: modell.url, ANTHROPIC_API_KEY: "test-anruf-felder-key" },
+    seed: seedState({
+      tenants: [{ id: TENANT, status: "active", ownerName: "Jonas Beispiel" }],
+      settings: { allowSummaries: true },
+      calls,
+    }),
+  });
+  for (const call of calls) {
+    await abrufMitFrist(`${srv.localUrl}/voice/status?callId=${call.id}`, {
+      method: "POST",
+      body: new URLSearchParams({ CallStatus: "completed" }),
+    });
+  }
+  return waitForStoreState(srv, (s) => calls.every((c) => s.notifications.some((m) => m.callId === c.id)), FRIST_MS);
+}
+
+before(async () => {
+  process.env.DATA_DIR = tempDataDir(seedState({ calls: Object.values(KENNUNGEN).map((id) => seedCall({ id })) }));
+  store = await import("../../src/store.js");
+  modell = await starteAnbieterServer((anfrage) => antworteWieModell(anfrage));
+  nachDemAbschluss = await zusammenfassungenNachDemAbschluss();
+});
+
+after(async () => {
+  await srv?.stop();
+  await modell?.close();
+});
+
+const zusammenfassungVon = (callId) => nachDemAbschluss.calls.find((call) => call.id === callId).summary;
+
+test("anruf-felder: der Speicher setzt eine Zusammenfassung ohne Klammerfilter", () => {
+  assert.equal(typeof store.setzeZusammenfassung, "function");
+  const call = store.getCall(KENNUNGEN.setzen);
+  store.setzeZusammenfassung(call, "[leise] Termin steht.");
+  assert.equal(store.getCall(KENNUNGEN.setzen).summary, "[leise] Termin steht.");
+  store.setzeZusammenfassung(call, null);
+  assert.equal(store.getCall(KENNUNGEN.setzen).summary, null);
+});
+
+test("anruf-felder: ein Ende setzt Status und Zeitpunkt genau einmal", async () => {
+  await store.setCallEndedAt(KENNUNGEN.ende, "no-answer", ENDE);
+  assert.equal(store.getCall(KENNUNGEN.ende).status, "no-answer");
+  assert.equal(store.getCall(KENNUNGEN.ende).endedAt, ENDE);
+  await store.setCallEndedAt(KENNUNGEN.ende, "failed", SPAETERES_ENDE);
+  assert.equal(store.getCall(KENNUNGEN.ende).status, "no-answer");
+  assert.equal(store.getCall(KENNUNGEN.ende).endedAt, ENDE);
+});
+
+test("anruf-felder: ein Abschluss ohne Status endet als completed mit Zeitpunkt", async () => {
+  await store.endCallRecord(KENNUNGEN.abschluss);
+  const call = store.getCall(KENNUNGEN.abschluss);
+  assert.equal(call.status, "completed");
+  assert.equal(new Date(call.endedAt).toISOString(), call.endedAt);
+});
+
+test("anruf-felder: das Anbieter-Ergebnis speichert die Zusammenfassung ohne Klammern", () => {
+  store.recordProviderCallResult(KENNUNGEN.anbieter, { summary: "[laughs] Termin steht.", objectiveAchieved: true });
+  assert.equal(store.getCall(KENNUNGEN.anbieter).summary, "Termin steht.");
+  assert.equal(store.getCall(KENNUNGEN.anbieter).objectiveAchieved, true);
+});
+
+test("anruf-felder: ein Anbieter-Ergebnis ohne Zusammenfassung speichert null", () => {
+  store.recordProviderCallResult(KENNUNGEN.anbieter, { summary: null, objectiveAchieved: false });
+  assert.equal(store.getCall(KENNUNGEN.anbieter).summary, null);
+  assert.equal(store.getCall(KENNUNGEN.anbieter).objectiveAchieved, false);
+});
+
+test("anruf-felder: die Zusammenfassung des Modells steht nach dem Anrufende mit Klammern am Anruf", () => {
+  assert.equal(zusammenfassungVon("call_felder_neu"), "Termin [Dienstag] steht.");
+});
+
+test("anruf-felder: ohne neue und ohne vorhandene Zusammenfassung steht null am Anruf", () => {
+  assert.equal(zusammenfassungVon("call_felder_leer"), null);
+});
