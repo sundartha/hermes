@@ -33,7 +33,9 @@ import { findDuplicateOutboundCall } from "../telephony/call-dedup.ts";
 import { mapStatus } from "../call-result.ts";
 import { diagnosticRetentionGranted } from "../diagnostic-retention.ts";
 import { ownerSelfCallGranted } from "../callee-is-owner.ts";
+import { beendeAnruf } from "../telephony/anruf-abschluss.ts";
 import { hangUpForCall, persistEndWithReason } from "../telephony/call-termination.ts";
+import type { billThunk, terminateAndBillCall } from "../telephony/call-termination.ts";
 import { elevenlabsOutbound } from "../elevenlabs/registry.ts";
 import { nachlaufPolitikFuer } from "../elevenlabs/nachlauf-politik.ts";
 import { KOSTENPROFIL_FUER_WEG, meldeOutboundWeg, outboundWegFuer } from "../elevenlabs/outbound-weg.ts";
@@ -196,7 +198,8 @@ interface Speicher {
   leseCall?: (callId: string) => Promise<Anruf | null | undefined>;
   getCall: (callId: string) => Anruf | null | undefined;
   endCallRecord: (callId: string, status: string) => unknown;
-  recordFailureReason: (callId: string, reason: string) => unknown;
+  setCallEndedAt: (callId: string, status: string, zeitpunkt: string) => unknown;
+  recordFailureReason: (callId: string, reason: string | null) => unknown;
   resolveProfile: (tenantId: string | undefined) => unknown;
   einstellungenNachladen?: (tenantId: string | undefined) => Promise<unknown>;
   save: () => unknown;
@@ -282,13 +285,13 @@ interface Abhaengigkeiten {
     pruefe: (anfrage: { call: Anruf }) => Promise<{ grund?: string | null }>;
     waehle: (anfrage: { call: Anruf; vorspann: Vorspann }) => Promise<{ callControlId: string }>;
   };
-  terminateAndBillCall: Abwicklung;
+  terminateAndBillCall: typeof terminateAndBillCall;
   hangUpAction: (voiceControl: (provider: string | undefined) => VoiceControl, call: Anruf, sid: string | undefined) => (() => Promise<unknown>) | null;
   elevenLabsHangUpAction?: (endActiveCall: (callId: string) => Promise<unknown>, call: Anruf) => (() => Promise<unknown>) | null;
   endActiveCall: (callId: string) => Promise<unknown>;
   awaitAndPersistInboundElResult: (callId: string) => Promise<unknown>;
-  billThunk: (finishCall: (call: unknown) => unknown, store: Speicher, callId: string) => () => unknown;
-  finishCall: (call: unknown) => unknown;
+  billThunk: typeof billThunk;
+  finishCall: Parameters<typeof billThunk>[0];
   arm: {
     armMaxDurationTimer: (call: Anruf, sid: string | null | undefined) => unknown;
     armReserveReleaseTimer: (call: Anruf) => unknown;
@@ -318,14 +321,6 @@ interface VoiceControl {
 }
 
 type Protokoll = (aktion: string, req: Request, detail: string) => unknown;
-type Abwicklung = (anfrage: {
-  persistEnd: () => unknown;
-  hangUp: (() => Promise<unknown>) | null | undefined;
-  bill: () => unknown;
-  onHangUpError?: (fehler: unknown) => void;
-  callId: string;
-}) => Promise<void>;
-
 function contextReceivedMeta(context: AnrufKontext | null | undefined, config: Konfiguration) {
   return {
     active: config.tenancy.assistantContextEnabled,
@@ -709,6 +704,8 @@ export function makeCallRoutes({
   const bereiche: Bereiche = speicherBereiche(store);
   const { einreihen, macheAuftrag, verdrahtung, uhr, abschaltend } = { ...ANRUFSTART_UNVERDRAHTET, ...anrufstart };
 
+  const abschlusswege = { store, finishCall, terminateAndBillCall, billThunk };
+
   function sichtbarerAnruf<T extends AnrufKern>(call: T | null | undefined, tenantId: string | undefined) {
     return call && tenantOwnsCall(call, tenantId) ? call : null;
   }
@@ -727,15 +724,11 @@ export function makeCallRoutes({
       reason,
       endCall: () => store.endCallRecord(callId, "failed"),
     });
-    return terminateAndBillCall({
-      persistEnd: async () => {
-        await leseAnruf(store, callId);
-        await haltGrundUndEnde();
-      },
-      hangUp: null,
-      bill: billThunk(finishCall, store, callId),
-      callId,
-    });
+    const ende = async () => {
+      await leseAnruf(store, callId);
+      await haltGrundUndEnde();
+    };
+    return beendeAnruf({ id: callId }, { ende, auflegen: null }, abschlusswege);
   }
 
   async function brichVorWahlAb({ call, grund, res }: { call: Anruf; grund: string; res: Response }) {
@@ -765,12 +758,8 @@ export function makeCallRoutes({
 
   async function beendeNachStartFehler(call: Anruf, err: unknown) {
     const providerStatus = providerStatusOf(err);
-    await terminateAndBillCall({
-      persistEnd: endFailedCallWithReason(store, call.id, providerStatus),
-      hangUp: null,
-      bill: billThunk(finishCall, store, call.id),
-      callId: call.id,
-    });
+    const ende = endFailedCallWithReason(store, call.id, providerStatus);
+    await beendeAnruf(call, { ende, auflegen: null }, abschlusswege);
     console.error(`[place_call] originate fehlgeschlagen call=${call.id}:`, beschreibungOf(err));
     return providerStatus;
   }
@@ -1069,18 +1058,20 @@ export function makeCallRoutes({
     const isElevenLabsCall = !providerHangUp;
     const elHangUp = isElevenLabsCall ? elevenLabsHangUpAction(endActiveCall, call) : null;
     let auflegenGescheitert = false;
-    await terminateAndBillCall({
-      persistEnd: elevenlabsOutbound().endeSchreiberFuer({
-        store, callId: call.id, status: "cancelled", politik: nachlaufPolitikFuer(call), nowMs: Date.now(),
-      }),
-      hangUp: hangUpForCall({ call, hangUp: providerHangUp ?? elHangUp, awaitAndPersistInboundElResult }),
-      bill: billThunk(finishCall, store, call.id),
-      onHangUpError: (e) => {
-        auflegenGescheitert = true;
-        console.error("[cancel]", nachrichtOf(e));
+    await beendeAnruf(
+      call,
+      {
+        ende: elevenlabsOutbound().endeSchreiberFuer({
+          store, callId: call.id, status: "cancelled", politik: nachlaufPolitikFuer(call), nowMs: Date.now(),
+        }),
+        auflegen: hangUpForCall({ call, hangUp: providerHangUp ?? elHangUp, awaitAndPersistInboundElResult }),
+        beiAuflegefehler: (e) => {
+          auflegenGescheitert = true;
+          console.error("[cancel]", nachrichtOf(e));
+        },
       },
-      callId: call.id,
-    });
+      abschlusswege,
+    );
     gibPlatzNachAuflegenFrei({ leitungsplaetze, callId: call.id, aufgelegt: Boolean(providerHangUp) && !auflegenGescheitert });
     if (isElevenLabsCall)
       return res.json({

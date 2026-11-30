@@ -153,11 +153,15 @@ const WORT_NUR_IN_EINTRAEGE = [
       "src/elevenlabs/outbound.js",
       "src/elevenlabs/vorspann-ablauf.js",
       "src/elevenlabs/vorspann-ohne-zustand.js",
-      "src/routes/api-calls.ts",
-      "src/telephony/call-lifecycle.ts",
     ],
     meldung:
       "Einen Anruf beendet und rechnet nur beendeAnruf aus src/telephony/anruf-abschluss.ts ab; rufe diese Funktion auf, terminateAndBillCall reichst du höchstens unter demselben Namen durch. Die anderen Dateien dieser Liste sind noch nicht umgestellt, die Liste schrumpft nur.",
+  },
+  {
+    name: "ende-ohne-abrechnung",
+    nurIn: ["src/telephony/anruf-abschluss.ts", "src/routes/voice.ts", "src/telephony/call-lifecycle.ts"],
+    meldung:
+      "Ein Anrufende ohne Abrechnung schreiben nur src/routes/voice.ts und src/telephony/call-lifecycle.ts; jeder andere Weg ruft beendeAnruf aus src/telephony/anruf-abschluss.ts auf, damit der Anruf abgerechnet wird.",
   },
   {
     name: "telnyx-belegabruf",

@@ -17,6 +17,7 @@ const WOERTER = new Map([
   ["offenlegung-lesen", /^disclosure$/],
   ["anrufsprache", /^localeFor$/],
   ["anrufabschluss", /^terminateAndBillCall$/],
+  ["ende-ohne-abrechnung", /^beendeOhneAbrechnung$/],
   ["telnyx-belegabruf", /^(fetchCostRecordPool|assignCostRecords)$|(^|telnyx\.com)\/v2\/detail_records/],
   ["kein-anrufzeit-gate", /time_?zone|(^|\/)(time-context|nanp-area-codes)(\.[cm]?[jt]s)?$/i],
   ["trunk-beleg-felder", /^elInboundTrunk(ZugangFp|BelegtAt)$|el_inbound_trunk_(zugang_fp|belegt_at)/],
