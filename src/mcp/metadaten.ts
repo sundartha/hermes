@@ -1,4 +1,4 @@
-import { UI_META_KEY } from "../ui/contract.js";
+import { UI_META_KEY } from "../ui/contract.ts";
 import { WIDGET_LOCALE_META_KEY, WIDGET_CONTENT_LOCALE_META_KEY } from "../ui/widget-i18n.js";
 
 interface WidgetMeta {

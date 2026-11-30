@@ -359,7 +359,7 @@ Der Vertragstest erzwingt:
 
 Heutiger Code-Stand: der Server liefert je Widget nur die aktuelle Version aus. Die URI
 traegt die Version (`ui://hermes/<widget>/v<version>.html`, `uiResourceUri` in
-`src/ui/contract.js`), die aktuelle Version ist die hoechste in
+`src/ui/contract.ts`), die aktuelle Version ist die hoechste in
 `src/ui/widget-versions.json` (`widgetVersion` in `src/ui/widget-catalog.js`); eine
 aeltere URI ist nach einem Versionssprung nicht mehr lesbar. Solange nichts
 veroeffentlicht ist, genuegt das. Der erste Versionssprung eines Widgets, dessen URI der
