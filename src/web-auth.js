@@ -548,6 +548,7 @@ export function makeAdminRoutes({ accounts, sessions, audit, webAuthMw, adminMw,
         tenantId: req.params.id,
         action: "tenant_suspend",
       });
+      await store.tarifDeckeSchreiben?.(req.params.id);
       res.json({ tenantId: req.params.id, status: TENANT_STATUS.SUSPENDED });
     } catch (e) {
       console.error("[admin] suspend", e.message);
