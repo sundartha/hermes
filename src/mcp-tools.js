@@ -5,14 +5,14 @@ import "./restricted-data.ts";
 import "./telephony/failure-reason.ts";
 import { toolErrorText } from "./mcp/fehler.ts";
 import { PLACE_CALL_HOP_TIMEOUT_MS, MCP_HOP_TIMEOUT_MS } from "./mcp/gateway.ts";
-import { createToolContext } from "./mcp/kontext.js";
+import { createToolContext } from "./mcp/kontext.ts";
 import { registerPlaceCall, registerCancelCall } from "./mcp/anruf-starten.ts";
 import { registerGetAgentNumber, registerGetAgentStatus } from "./mcp/status.ts";
 import {
   registerGetCallStatus,
   registerGetCallResult,
   registerListCalls,
-} from "./mcp/anruf-lesen.js";
+} from "./mcp/anruf-lesen.ts";
 import { registerAwaitCallEvent, registerAnswerConsult } from "./mcp/rueckfrage.ts";
 import { registerCheckInbox, registerListActionItems } from "./mcp/posteingang.ts";
 

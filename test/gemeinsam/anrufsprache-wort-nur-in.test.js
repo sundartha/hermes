@@ -36,7 +36,7 @@ for (const quelltext of VERSTOESSE) {
 const MANDANTENSPRACHE = [
   "src/mcp-no-tenant.js",
   "src/mcp/anruf-ergebnis.ts",
-  "src/mcp/kontext.js",
+  "src/mcp/kontext.ts",
   "src/self-service-routes.js",
   "src/store/greeting-notice-migration.js",
   "src/telephony/outbound-gates.js",

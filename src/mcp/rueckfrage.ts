@@ -7,7 +7,7 @@ import {
   ANSWER_CONSULT_OUTPUT,
   awaitCallEventInputSchema,
   answerConsultInputSchema,
-} from "./schemata.js";
+} from "./schemata.ts";
 import { AWAIT_CALL_EVENT_DESCRIPTION, answerConsultDescription } from "./beschreibungen.ts";
 import { TOOL_ANNOTATIONS } from "./metadaten.ts";
 import { callOutcomeView, pickTranscript, maskedResultCard, maskedNextSteps } from "./anruf-ergebnis.ts";
@@ -48,7 +48,7 @@ interface AntwortArgumente {
 interface AntwortAbfrage {
   call: (method: string, path: string, body: { event_id: string; status: string; answers: unknown }) => Promise<{ merged_facts?: unknown } | null | undefined>;
   loc: { mcp: RueckfrageTexte };
-  begriffe: { CONSULT_ANSWER_MODE: { WORKING: string }; KEY_FACTS_LIMITS: { maxLen: number } };
+  begriffe: { CONSULT_ANSWER_MODE: { WORKING: string; FINAL: string }; KEY_FACTS_LIMITS: { maxLen: number } };
   uiTool: (name: string, config: Record<string, unknown>, handler: (args: AntwortArgumente) => Promise<unknown>) => void;
 }
 

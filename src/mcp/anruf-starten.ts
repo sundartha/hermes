@@ -5,13 +5,13 @@ import {
   CALL_OUTPUT,
   placeCallRequestSchema,
   callIdInputSchema,
-} from "./schemata.js";
+} from "./schemata.ts";
 import {
   placeCallDescription,
   CANCEL_CALL_DESCRIPTION,
 } from "./beschreibungen.ts";
 import { TOOL_ANNOTATIONS } from "./metadaten.ts";
-import { callTimestamps } from "./anruf-lesen.js";
+import { callTimestamps } from "./anruf-lesen.ts";
 import { textePaketFuer } from "../i18n/texte-paket.ts";
 import { WIDGET_LOCALE_META_KEY, WIDGET_CONTENT_LOCALE_META_KEY } from "../ui/widget-i18n.js";
 import { STARTSPRACHE } from "../konfiguration/standardsprache.ts";
