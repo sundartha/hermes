@@ -23,7 +23,7 @@ const { BOOTSTRAP_TENANT_ID } = await import("../../src/begriffe/mandant.ts");
 const anbieterAufrufe = [];
 const vorherigeAussenwelt = globalThis.fetch;
 mock.method(globalThis, "fetch", async (url, optionen) => {
-  if (String(url).startsWith(ANBIETER)) {
+  if (new URL(String(url)).origin === ANBIETER) {
     anbieterAufrufe.push(String(url));
     return new Response("{}", { status: HTTP_SERVICE_UNAVAILABLE });
   }
