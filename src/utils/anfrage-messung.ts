@@ -8,19 +8,17 @@ const ANDERE = "andere";
 const MAX_MUSTER_OHNE_ROUTE = 50;
 const MAX_SEGMENTE = 3;
 const PLATZHALTER = ":id";
-const KURZ_SEGMENT = /^[A-Za-z_-]{1,15}$/;
 const NAME_SEGMENT = /^[A-Za-z_.-]{1,40}$/;
 const TOKEN_STRECKE = /[A-Za-z0-9_-]{16,}/;
 
 function segmentMuster(segment: string) {
-  if (KURZ_SEGMENT.test(segment)) return segment;
   if (!NAME_SEGMENT.test(segment) || TOKEN_STRECKE.test(segment)) return PLATZHALTER;
   return segment;
 }
 
 function pfadMuster(url: unknown) {
   if (typeof url !== "string") return UNBEKANNT;
-  const pfad = url.split(/[?#]/)[0] ?? "";
+  const pfad = url.replace(/[?#].*$/s, "");
   const segmente = pfad.split("/").filter(Boolean);
   const abgebildet = segmente.map(segmentMuster);
   const gezeigt = abgebildet.slice(0, MAX_SEGMENTE);
