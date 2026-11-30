@@ -10,6 +10,7 @@ const KUNDE = "t_6759_h2_kunde";
 const HTTP_OK = 200;
 const HTTP_SERVER_ERROR = 500;
 const GEGENPROBEN = 5;
+const KOSTENPROFIL_EINGANG = "telnyx_inbound_el_convai";
 const JETZT = "2026-11-30T09:00:00.000Z";
 const TECHNISCHES_ENDE = /<Say [^>]*>[^<]*technisches Problem[^<]*<\/Say><Hangup\/><\/Response>$/;
 const ABGELEHNT = /anlegen gesperrt/;
@@ -41,7 +42,7 @@ async function zeilenMitSid(sid) {
   const treffer = [];
   for (const { id } of (await db.query("SELECT id FROM tenant")).rows) {
     await alsKunde(db, id);
-    treffer.push(...(await db.query("SELECT id, status FROM call WHERE twilio_sid = $1", [sid])).rows);
+    treffer.push(...(await db.query("SELECT id, status, cost_profile FROM call WHERE twilio_sid = $1", [sid])).rows);
   }
   return treffer;
 }
@@ -129,6 +130,15 @@ test("6759 F4: laesst sich der Anruf bei der Wiederholungs-Pruefung nicht binnen
   assert.equal(zweite.status, HTTP_OK);
   assert.doesNotMatch(zweite.xml, TECHNISCHES_ENDE);
   assert.equal((await zeilenMitSid(sid)).length, 1);
+});
+
+test("6759 K4: beim Antworten traegt die Anrufzeile schon das Kostenprofil, auch wenn spaetere Schreiben noch offen sind", async (t) => {
+  const sid = "v3:6759-h2-profil";
+  const halt = halteAbfragen(t, (text) => text.includes("UPDATE call SET answered_at"));
+  assert.equal((await eingang(sid)).status, HTTP_OK);
+  const [zeile] = await zeilenMitSid(sid);
+  assert.equal(zeile?.cost_profile, KOSTENPROFIL_EINGANG);
+  halt.oeffnen();
 });
 
 async function mitKunde() {

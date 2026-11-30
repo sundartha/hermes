@@ -486,7 +486,7 @@ test("Kriterium 6 (place_call): ein Auftrag ohne language ueber B nimmt die Spra
 });
 
 test("Kriterium 9 (Eingang): haengt die Datenbank, antwortet /voice/incoming im normalen Pfad, meldet es im Log und der naechste Eingang heilt", async (t) => {
-  await mitInstanzHinterRelais(t, { env: GEPINNTER_TENANT }, async ({ a, sql, signer, relais }) => {
+  await mitInstanzHinterRelais(t, { env: GEPINNTER_TENANT }, async ({ a, sql, signer }) => {
     const erster = await eingangAuf(a, signer, "CAlesen_basis");
     assert.equal(erster.status, HTTP_OK);
     await zeilenBis(
@@ -496,13 +496,13 @@ test("Kriterium 9 (Eingang): haengt die Datenbank, antwortet /voice/incoming im 
     assert.doesNotMatch(a.stdout, /\[pg\] einstellungen nachladen fehlgeschlagen/);
     await setzeSprache(sql, "fr");
 
-    relais.anhalten();
+    await sql("BEGIN");
+    await sql("LOCK TABLE settings IN ACCESS EXCLUSIVE MODE");
     let zweiter;
     try {
       zweiter = await eingangAuf(a, signer, "CAlesen_haengt");
     } finally {
-      relais.fortsetzen();
-      await relais.abwarten();
+      await sql("COMMIT");
     }
 
     assert.equal(zweiter.status, HTTP_OK);
