@@ -32,5 +32,5 @@ test("anrufabschluss: der Vorspann-Ablauf schliesst keinen Anruf selbst ab", asy
 });
 
 test("anrufabschluss: der Vorspann ohne Zustand schliesst keinen Anruf selbst ab", async () => {
-  await istSelbstAbschliessenRot("src/elevenlabs/vorspann-ohne-zustand.js");
+  await istSelbstAbschliessenRot("src/elevenlabs/vorspann-ohne-zustand.ts");
 });
