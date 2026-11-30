@@ -45,6 +45,7 @@ import { macheTtsZaehlerSql } from "./tts-zaehler-sql.js";
 import { empfaengerAbmelden, empfaengerAnhaengen, empfaengerBestaetigen, empfaengerEntfernen } from "./newsletter-liste-sql.ts";
 import { machePlattformNutzungSql } from "./plattform-nutzung-sql.ts";
 import { macheNummernSql } from "./nummern-sql.js";
+import { macheNummernSichern } from "./nummern-sichern-sql.ts";
 import { macheAuftraegeSchreiber } from "./auftraege-schreiber-sql.ts";
 import { macheNummernSchreiber } from "./nummern-schreiber-sql.ts";
 import {
@@ -241,6 +242,7 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
   const ausfallSql = macheAusfallSql(optionen);
   const nummernSql = macheNummernSql({ ...optionen, zeileZuNummer: rowToNumber, kennung });
   const anrufZeileAendern = macheAnrufZeileAendern({ einreihen, schluesselZu, anrufAusZeile });
+  const nummernSichern = macheNummernSichern({ ...optionen, anleger, nummernSchreiber, auftraegeSchreiber });
 
   async function drainFlushes() {
     let ref = flushChain;
@@ -260,6 +262,7 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
     init,
     ausfallSql: () => ausfallSql,
     nummernSql: () => nummernSql,
+    nummernSichern,
     load: () => requireState(),
     save,
     drainFlushes,

@@ -95,6 +95,11 @@ function onboardStandort({ config, geoLookup }, req, userCountry) {
   return { country, geo, numberCountry };
 }
 
+function persistFehler(ursache) {
+  console.error("[onboard] Persistenz fehlgeschlagen:", ursache.message);
+  return fehler("persist_error");
+}
+
 async function nummerBereitstellen({ config, audit, provisioning }, { req, res }, angebot) {
   const { tenantId, number, country } = angebot;
   const numberId = number.id;
@@ -160,6 +165,7 @@ export function makeOnboardRoutes({ store, config, audit, provisioning, operator
       );
     }
 
+    let gesichert;
     const numberResult = await store
       .withStoreLock(() => {
         const s = store.load();
@@ -181,16 +187,15 @@ export function makeOnboardRoutes({ store, config, audit, provisioning, operator
         });
         if (shouldPersistProvisionResult({ ok: r.ok, reason: r.fehler })) {
           store.save();
+          gesichert = store.nummernSichern?.(tenantId);
           void store.budgetVorbelegen?.(tenantId);
           store.stammdatenSchreiben?.(tenantId, [...(sub ? ["idpSubject"] : []), ...SKIP_VERMERK_SCHLUESSEL]);
         }
         return r;
       })
-      .catch((e) => {
-        console.error("[onboard] Persistenz fehlgeschlagen:", e.message);
-        return fehler("persist_error");
-      });
-    if (!numberResult.ok && numberResult.fehler === "persist_error")
+      .catch(persistFehler);
+    const schreibfehler = await Promise.resolve(gesichert).catch(persistFehler);
+    if (schreibfehler || (!numberResult.ok && numberResult.fehler === "persist_error"))
       return antworteFehler(res, HTTP_SERVICE_UNAVAILABLE, "Persistenz fehlgeschlagen");
     if (!numberResult.ok) {
       audit("onboard_denied", req, `tenant=${tenantId} grund=${numberResult.fehler}`);

@@ -322,6 +322,9 @@ const backend = new Proxy(
 export const zustellungSchreiben = async (...argumente) =>
   geoeffnetesBackend().zustellungSchreiben?.(...argumente);
 
+export const nummernSichern = async (...argumente) =>
+  geoeffnetesBackend().nummernSichern?.(...argumente);
+
 export let webhookZustellung = null;
 export let stripeEreignisRegister = null;
 
