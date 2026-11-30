@@ -522,7 +522,7 @@ export function makeAdminRoutes({ accounts, sessions, audit, webAuthMw, adminMw,
   });
   router.post("/api/admin/tenants/:id/approve", webAuthMw, adminMw, async (req, res) => {
     try {
-      const ok = await accounts.setStatus(req.params.id, "active");
+      const ok = await accounts.setStatus(req.params.id, TENANT_STATUS.ACTIVE);
       if (!ok) return res.status(HTTP_NOT_FOUND).json({ error: "Tenant nicht gefunden" });
       await store.clearSuspendedAt(req.params.id);
       await audit.record({
@@ -530,7 +530,7 @@ export function makeAdminRoutes({ accounts, sessions, audit, webAuthMw, adminMw,
         tenantId: req.params.id,
         action: "tenant_approve",
       });
-      res.json({ tenantId: req.params.id, status: "active" });
+      res.json({ tenantId: req.params.id, status: TENANT_STATUS.ACTIVE });
     } catch (e) {
       console.error("[admin] approve", e.message);
       res.status(HTTP_SERVER_ERROR).json({ error: "interner Fehler" });
