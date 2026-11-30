@@ -7,7 +7,7 @@ import path from "node:path";
 import { describe, it } from "node:test";
 import { pathToFileURL } from "node:url";
 
-import { HERMES_RENDER_SERVICE_ID, initWebhookUrl } from "../../src/elevenlabs/init-webhook-ziel.js";
+import { HERMES_RENDER_SERVICE_ID, initWebhookUrl } from "../../src/elevenlabs/init-webhook-ziel.ts";
 import { RENDER_API_BASE, schreibeRenderEnvVar } from "../../src/render-api.ts";
 import { makeAusgabeWaechter } from "../../scripts/iel-geheimnisse-ausgabe.mjs";
 import { stimmenUrteil } from "../../scripts/iel-geheimnisse-belege.mjs";

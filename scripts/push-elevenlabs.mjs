@@ -13,7 +13,7 @@ import {
   initWebhookUrl,
   renderDienstZiel,
   zielUrteil,
-} from "../src/elevenlabs/init-webhook-ziel.js";
+} from "../src/elevenlabs/init-webhook-ziel.ts";
 import { INIT_TOKEN_HEADER } from "../src/routes/webhooks-elevenlabs-init.ts";
 
 import {

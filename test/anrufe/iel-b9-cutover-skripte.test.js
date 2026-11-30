@@ -17,7 +17,7 @@ import {
   initWebhookUrl,
   renderDienstZiel,
   zielUrteil,
-} from "../../src/elevenlabs/init-webhook-ziel.js";
+} from "../../src/elevenlabs/init-webhook-ziel.ts";
 import { e164Endung } from "../../src/elevenlabs/inbound-path-decision.ts";
 import {
   REGISTRIERUNG_KLASSE,
@@ -207,7 +207,7 @@ function renderFake(szenario) {
 }
 
 const INIT_ADRESSE_AUSGEBEN =
-  "import(\"./src/elevenlabs/init-webhook-ziel.js\").then((modul) => process.stdout.write(modul.initWebhookUrl()));";
+  "import(\"./src/elevenlabs/init-webhook-ziel.ts\").then((modul) => process.stdout.write(modul.initWebhookUrl()));";
 
 describe("IEL-B9 A: Ziel-Urteil", () => {
   it("IEL-B9-1: zielUrteil - GRUEN nur bei erlaubtem https-Origin und zugeordneter Init-Domain", () => {

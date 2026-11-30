@@ -43,7 +43,7 @@ import { nachlaufPolitikFuer } from "../elevenlabs/nachlauf-politik.ts";
 import { KOSTENPROFIL_FUER_WEG, meldeOutboundWeg, outboundWegFuer } from "../elevenlabs/outbound-weg.ts";
 import { meldeVorspannBereit, meldeVorspannRueckfall } from "../elevenlabs/vorspann-erzeugen.ts";
 import { beginneAnrufstartMessung } from "../elevenlabs/anrufstart-messung.ts";
-import { fetchOpeningLine } from "../elevenlabs/opening-line-llm.js";
+import { fetchOpeningLine } from "../elevenlabs/opening-line-llm.ts";
 import { textePaketFuer } from "../i18n/texte-paket.ts";
 import { sprachcodeOf } from "../i18n/sprachcode.ts";
 import { sprachwahlOf } from "../i18n/sprachwahl.ts";
@@ -84,7 +84,7 @@ const anrufSprache = elevenlabsOutbound().callLocaleOf;
 const eroeffnungHolen: (args: {
   objective: unknown;
   tenantId: string | undefined;
-  locale: unknown;
+  locale: ReturnType<typeof textePaketFuer>;
   calleeIsOwner: boolean;
 }) => Promise<{ line: string; source: string }> = fetchOpeningLine;
 const hatKlammerImSprechtext: (anfrage: {
