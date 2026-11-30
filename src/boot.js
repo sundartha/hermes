@@ -54,7 +54,7 @@ import {
   tenantsOf,
   syncPlatformBindings,
 } from "./store/state-ops.js";
-import { CONSULT_OPEN_MS } from "./consult/in-call.js";
+import { CONSULT_OPEN_MS } from "./consult/in-call.ts";
 import { costTruingCoveragePercent } from "./billing/cost-truing.ts";
 import { tariffDriftReportFromConfig, driftLine, tarifpaarReport, tarifpaarZeile } from "./billing/cost-calibration.ts";
 import { CATALOG_SLUGS } from "./plans.ts";

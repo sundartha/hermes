@@ -166,12 +166,12 @@
     {
       "baustein": "rueckfrage",
       "zweck": "Rückfragen während des Anrufs.",
-      "quellen": ["src/consult/", "src/conversation/consult-raised.js"],
+      "quellen": ["src/consult/", "src/conversation/consult-raised.ts"],
       "eingaenge": [
         "src/consult/delivery.ts",
         "src/consult/gate.ts",
-        "src/consult/in-call.js",
-        "src/conversation/consult-raised.js"
+        "src/consult/in-call.ts",
+        "src/conversation/consult-raised.ts"
       ],
       "nutzt": []
     },
@@ -388,8 +388,6 @@
     "src/chain-mutex.js",
     "src/claude.js",
     "src/config-fingerprint.js",
-    "src/consult/in-call.js",
-    "src/conversation/consult-raised.js",
     "src/cookie-consent-log.js",
     "src/db/migrate.js",
     "src/durable-audit.js",

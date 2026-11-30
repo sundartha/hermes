@@ -89,7 +89,7 @@ before(async () => {
   ({ makePgStore } = await import("../../src/store/pg.js"));
   jsonStore = await import("../../src/store/json.js");
   ({ MAX_IN_CALL_CONSULTS_PER_CALL: maxConsultsPerCall } = await import(
-    "../../src/consult/in-call.js"
+    "../../src/consult/in-call.ts"
   ));
 });
 
@@ -205,7 +205,7 @@ test("EL-CONSULT BL-3: ein INBOUND-Anruf wird abgelehnt, auch bei gueltigem Toke
       assert.equal(
         res.status,
         HTTP_NOT_FOUND,
-        "call.direction === 'outbound' ist der Sicherheitskern (consult/in-call.js)",
+        "call.direction === 'outbound' ist der Sicherheitskern (consult/in-call.ts)",
       );
       assert.equal(consultCount(callOf(srv, INBOUND_CALL_ID)), 0, "kein Consult am Inbound-Anruf");
     });

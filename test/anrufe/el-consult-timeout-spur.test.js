@@ -10,7 +10,7 @@ process.env.IN_CALL_CONSULT_ENABLED = "true";
 
 const { makeElevenLabsWebhookRoutes } = await import("../../src/routes/webhooks-elevenlabs.ts");
 const { makeConsultRaised, CONSULT_RESULT } = await import(
-  "../../src/conversation/consult-raised.js"
+  "../../src/conversation/consult-raised.ts"
 );
 const { makeDurableAudit } = await import("../../src/durable-audit.js");
 const ops = await import("../../src/store/state-ops.js");

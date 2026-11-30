@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { makeConsultRaised, CONSULT_RESULT } from "../../src/conversation/consult-raised.js";
+import { makeConsultRaised, CONSULT_RESULT } from "../../src/conversation/consult-raised.ts";
 import { CONSULT_STATUS, CONSULT_TIMEOUT_REASON, CONSULT_ANSWER } from "../../src/begriffe/rueckfrage.ts";
 import * as ops from "../../src/store/state-ops.js";
 
