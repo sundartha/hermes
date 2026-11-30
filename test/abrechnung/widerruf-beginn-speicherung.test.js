@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
 import { before, test } from "node:test";
 
 import { seedState, tempDataDir } from "../helpers.js";
@@ -15,6 +17,7 @@ function vorMs(ms) {
 
 const TABELLE = [
   { id: "t_wb_1ms", name: "eine Millisekunde alt: wiederverwendet", at: vorMs(1), version: VERSION, neu: false },
+  { id: "t_wb_gleich", name: "gleicher Zeitpunkt (0 ms alt): wiederverwendet", at: vorMs(0), version: VERSION, neu: false },
   { id: "t_wb_knapp", name: "knapp unter 24 h: wiederverwendet", at: vorMs(MS_PER_DAY - 1), version: VERSION, neu: false },
   { id: "t_wb_genau", name: "genau 24 h: neu", at: vorMs(MS_PER_DAY), version: VERSION, neu: true },
   { id: "t_wb_25h", name: "25 h: neu", at: vorMs(MS_PER_DAY + 3_600_000), version: VERSION, neu: true },
@@ -24,6 +27,7 @@ const TABELLE = [
 ];
 const OHNE = "t_wb_ohne";
 const UNBERUEHRT = "t_wb_unberuehrt";
+const PLATTE = "t_wb_platte";
 
 let bereiche;
 
@@ -39,6 +43,7 @@ before(async () => {
         })),
         { id: OHNE, status: "active" },
         { id: UNBERUEHRT, status: "active" },
+        { id: PLATTE, status: "active" },
       ],
     }),
   );
@@ -69,4 +74,15 @@ for (const fall of TABELLE) {
 test("unbekannter Mandant: Erfassen wirft, nichts wird ohne Nachweis angenommen", async () => {
   await assert.rejects(bereiche.widerruf.erfassen(FREMD, EINGABE), /nicht gefunden/);
   assert.equal(await bereiche.widerruf.tenantWiderrufBeginn(FREMD), null);
+});
+
+test("neu erfasster Zeitpunkt steht mit Version auf der Platte, Wiederverwendung schreibt nichts", async () => {
+  const datei = path.join(process.env.DATA_DIR, "store.json");
+  fs.rmSync(datei);
+  await bereiche.widerruf.erfassen("t_wb_1ms", EINGABE);
+  assert.equal(fs.existsSync(datei), false);
+  await bereiche.widerruf.erfassen(PLATTE, EINGABE);
+  const gespeichert = JSON.parse(fs.readFileSync(datei, "utf8")).tenants.find((t) => t.id === PLATTE);
+  assert.equal(gespeichert.widerrufBeginnAt, JETZT_ISO);
+  assert.equal(gespeichert.widerrufBeginnVersion, VERSION);
 });
