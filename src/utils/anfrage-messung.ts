@@ -1,4 +1,5 @@
 import { NANOSEKUNDEN_JE_MS } from "./betriebsmessung.ts";
+import { MS_PER_HOUR } from "./timer.ts";
 import type { Telemetrie } from "./telemetrie.ts";
 import type { NextFunction, Request, Response } from "express";
 
@@ -7,6 +8,8 @@ const UNBEKANNT = "unbekannt";
 const ANDERE = "andere";
 const MAX_MUSTER_OHNE_ROUTE = 50;
 const MAX_SEGMENTE = 3;
+const LANGSAM_AB_MS = 250;
+const MAX_LANGSAM_JE_STUNDE = 20;
 const PLATZHALTER = ":id";
 const NAME_SEGMENT = /^[A-Za-z_.-]{1,40}$/;
 const TOKEN_STRECKE = /[A-Za-z0-9_-]{16,}/;
@@ -38,17 +41,35 @@ function routenMuster(req: { route?: { path?: unknown }; originalUrl?: unknown }
   return muster;
 }
 
-export function anfrageMessung(telemetrie: Telemetrie): (req: Request, res: Response, next: NextFunction) => void {
+type Zeit = { hrtime: () => bigint; jetzt: () => number };
+type Optionen = { zeit?: Zeit; schreibe?: (zeile: string) => void };
+
+const ECHTE_ZEIT: Zeit = { hrtime: () => process.hrtime.bigint(), jetzt: () => Date.now() };
+
+function schreibeInsLog(zeile: string) {
+  console.log(zeile);
+}
+
+function langsamZeile(route: string, method: string, status: number, dauerMs: number) {
+  return `[langsam] ${JSON.stringify({ route, method, status, dauerMs: Math.round(dauerMs) })}`;
+}
+
+export function anfrageMessung(telemetrie: Telemetrie, optionen: Optionen = {}): (req: Request, res: Response, next: NextFunction) => void {
+  const { zeit = ECHTE_ZEIT, schreibe = schreibeInsLog } = optionen;
   const bekannte = new Set<string>();
+  const stunde = { nummer: -1, anzahl: 0 };
   return function anfrageMessungMiddleware(req: Request, res: Response, next: NextFunction) {
-    if (!telemetrie.aktiv) {
-      next();
-      return;
-    }
-    const beginn = process.hrtime.bigint();
+    const beginn = zeit.hrtime();
     res.once("close", () => {
-      const dauerMs = Number(process.hrtime.bigint() - beginn) / NANOSEKUNDEN_JE_MS;
-      telemetrie.messeAnfrage({ route: routenMuster(req, bekannte), method: req.method, status: res.statusCode, dauerMs });
+      const dauerMs = Number(zeit.hrtime() - beginn) / NANOSEKUNDEN_JE_MS;
+      const route = routenMuster(req, bekannte);
+      if (telemetrie.aktiv) telemetrie.messeAnfrage({ route, method: req.method, status: res.statusCode, dauerMs });
+      if (dauerMs <= LANGSAM_AB_MS) return;
+      const nummer = Math.floor(zeit.jetzt() / MS_PER_HOUR);
+      if (nummer !== stunde.nummer) Object.assign(stunde, { nummer, anzahl: 0 });
+      if (stunde.anzahl >= MAX_LANGSAM_JE_STUNDE) return;
+      stunde.anzahl += 1;
+      schreibe(langsamZeile(route, req.method, res.statusCode, dauerMs));
     });
     next();
   };
