@@ -9,6 +9,15 @@ runs:
         POSTGRES_IMAGE: postgres:16.15@sha256:a902560563d3a5661228585f53474c5065e7f273b21ffd77e555a8b5682c5690
       run: |
         set -euo pipefail
+        abruf=1
+        until docker pull --quiet "$POSTGRES_IMAGE"; do
+          if [ "$abruf" -ge 4 ]; then
+            echo "Postgres-Image nach $abruf Abrufen nicht geladen"
+            exit 1
+          fi
+          sleep $((abruf * 5))
+          abruf=$((abruf + 1))
+        done
         docker run --detach --name postgres --publish 5432:5432 --env POSTGRES_HOST_AUTH_METHOD=trust "$POSTGRES_IMAGE" > /dev/null
         for _ in $(seq 1 60); do
           if docker exec postgres pg_isready --quiet --host localhost --port 5432; then
