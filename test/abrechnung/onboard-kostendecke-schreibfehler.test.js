@@ -6,7 +6,6 @@ import express from "express";
 import { config as basisKonfiguration } from "../../src/config.ts";
 import { createQueue } from "../../src/queue/registry.ts";
 import { makeOnboardRoutes } from "../../src/routes/api-onboard.js";
-import { findNumber, markProvisioningJob, recordProvisioningJob } from "../../src/store/state-ops.js";
 import { makeProvisioningOrchestrator } from "../../src/worker/provisioning-orchestrator.ts";
 import { OHNE_EL_ZUGANG, withConfigNamespaces } from "../config-namespaces-helper.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
@@ -58,6 +57,12 @@ function stoerbar(runner, stoerung) {
   };
 }
 
+function auftragNurInDerDatenbank() {
+  throw new Error("Testaufbau: der Auftrag entsteht in der Datenbank");
+}
+
+const nummerMitKennung = (zustand, id) => zustand.numbers.find((nummer) => nummer.id === id) ?? null;
+
 function konfiguration({ provisioningEnabled, maxNumbers }) {
   return withConfigNamespaces({
     ...OHNE_EL_ZUGANG,
@@ -90,10 +95,10 @@ async function instanz(t, runner, { provisioningEnabled = true, maxNumbers = PLA
     handleProvisionJob: async () => ({}),
     resolveProvisionRetry: () => ({ ok: false, fehler: "unbenutzt" }),
     audit: () => {},
-    recordProvisioningJob,
-    markProvisioningJob,
+    recordProvisioningJob: auftragNurInDerDatenbank,
+    markProvisioningJob: () => null,
     classifyQueuedProvisioningJobs: () => ({ close: [], hold: [], redrive: [] }),
-    findNumber,
+    findNumber: nummerMitKennung,
   });
   const protokoll = [];
   const router = express.Router();
