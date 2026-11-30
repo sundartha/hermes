@@ -519,5 +519,6 @@ test("Ausfall-Melder: Erholung am Anrufende schliesst den Marker und schreibt ou
   await reportSystematicOutage({ store, config: CONFIG, call: ende, audit: spies.audit, messaging: spies.messaging, mailer: spies.mailer });
   assert.equal(spies.auditCalls.length, 1);
   assert.equal(spies.auditCalls[0].action, "outage_recovered");
-  assert.ok(store.load().outageAlerts[0].closedAt, "der Marker ist geschlossen");
+  const [marker] = store.load().outageAlerts;
+  assert.ok(marker.closedAt, "der Marker ist geschlossen");
 });
