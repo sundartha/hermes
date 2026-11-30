@@ -6,7 +6,7 @@ import { callFailureReason } from "../telephony/failure-reason.ts";
 import { VERSAEUMTE_FRIST, zaehleFristVersaeumt } from "../utils/betriebsmessung.ts";
 import { CALL_CONTROL_EREIGNIS } from "../telephony/call-control-ereignis.ts";
 import { beendeAnruf, endeSchreiben } from "../telephony/anruf-abschluss.ts";
-import { hangUpForCall, persistEndWithReason } from "../telephony/call-termination.ts";
+import { hangUpForCall, persistEndWithReason, vermerkeFehlergrund } from "../telephony/call-termination.ts";
 import { EL_DIAL_RING_TIMEOUT_S } from "./inbound-rueckfall.ts";
 import { INBOUND_EL_GRUND, vermerkeUebergabeGescheitert } from "./inbound-uebergabe-gescheitert.ts";
 import { EL_CALL_BINDING_SIP_HEADER, elSipZiel } from "./inbound-sip-uri.ts";
@@ -158,13 +158,8 @@ async function vermerkeElNichtAngenommen({ ereignis = {}, stand, ...args }) {
 const vermerkeElFrist = (args) =>
   vermerkeElFehler({ ...args, ohneAnnahme: true, rueckfall: VORSPANN_WAHL_GRUND.EL_FRIST, grund: VORSPANN_WAHL_GRUND.EL_FRIST });
 
-const vermerkeNichtAbgespielt = ({ call, store }) => {
-  try {
-    store.recordFailureReason(call.id, VORSPANN_WAHL_GRUND.NICHT_ABGESPIELT);
-  } catch (fehler) {
-    logFehler("vermerk", call.id, fehler);
-  }
-};
+const vermerkeNichtAbgespielt = ({ call, store }) =>
+  vermerkeFehlergrund({ store, callId: call.id, reason: VORSPANN_WAHL_GRUND.NICHT_ABGESPIELT, beiFehler: fehlerMelder("vermerk", call.id) });
 
 const meldeNichtAbgespielt = ({ call, store }) => {
   meldeVorspannRueckfall({ callId: call.id, grund: VORSPANN_WAHL_GRUND.NICHT_ABGESPIELT, ursache: NICHT_ABGESPIELT_URSACHE.KEIN_ENDE_EREIGNIS });

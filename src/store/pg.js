@@ -26,6 +26,7 @@ import { macheAnrufpauseSql } from "./anrufpause-sql.js";
 import { macheAusfallSql } from "./ausfall-sql.js";
 import { macheProfilSql } from "./profil-sql.js";
 import { macheAnrufeSql, unbestaetigteZeilen } from "./anrufe.js";
+import { macheAnrufZeileAendern } from "./anruf-zeile-aendern-sql.ts";
 import { macheAnrufExport } from "./anruf-export-sql.js";
 import { macheAktiveAnrufeSql } from "./aktive-anrufe-sql.js";
 import { macheAnrufNummernSql } from "./anruf-nummern-sql.js";
@@ -239,6 +240,7 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
   const profil = macheProfilSql({ ...optionen, innerhalbFrist });
   const ausfallSql = macheAusfallSql(optionen);
   const nummernSql = macheNummernSql({ ...optionen, zeileZuNummer: rowToNumber, kennung });
+  const anrufZeileAendern = macheAnrufZeileAendern({ einreihen, schluesselZu, anrufAusZeile });
 
   async function drainFlushes() {
     let ref = flushChain;
@@ -263,7 +265,7 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
     drainFlushes,
     newId: ops.newId,
     ...anrufStatusMethoden(kontext),
-    ...anrufBelegMethoden(kontext),
+    ...anrufBelegMethoden({ ...kontext, anrufZeileAendern }),
     ...rueckfrageRechercheMethoden(kontext),
     ...aktionKalenderMethoden(kontext),
     ...kostenBudgetMethoden(kontext),
@@ -571,12 +573,15 @@ function anrufStatusMethoden({ requireState, save, gebunden, eigene, attachActiv
   };
 }
 
-function anrufBelegMethoden({ requireState, save, runner, kostenbelege, leseAnrufUngebunden }) {
+function anrufBelegMethoden({ requireState, save, runner, kostenbelege, leseAnrufUngebunden, anrufZeileAendern }) {
   return {
     ...kostenAbschlussMutatoren({ requireState, save }),
-    recordFailureReason(callId, reason) {
-      const { call, changed } = ops.recordFailureReason(requireState(), callId, reason);
-      if (changed) save();
+    async recordFailureReason(callId, reason) {
+      const { call } = ops.recordFailureReason(requireState(), callId, reason);
+      if (!reason) return call;
+      const anwenden = (bestand, id) => ops.recordFailureReason(bestand, id, reason);
+      const zeile = await anrufZeileAendern({ callId, feld: "failureReason", anwenden });
+      if (call && zeile) call.failureReason = zeile.failureReason;
       return call;
     },
     recordElevenlabsConversationId(callId, conversationId) {
@@ -1901,7 +1906,7 @@ async function schreibeAnrufZeile(client, tenantId, call) {
          ended_at=CASE WHEN call.status = 'active' THEN EXCLUDED.ended_at ELSE call.ended_at END,
          summary=EXCLUDED.summary,
          objective_achieved=EXCLUDED.objective_achieved, provider=EXCLUDED.provider,
-         summary_sms_sent_at=COALESCE(call.summary_sms_sent_at, EXCLUDED.summary_sms_sent_at), failure_reason=EXCLUDED.failure_reason,
+         summary_sms_sent_at=COALESCE(call.summary_sms_sent_at, EXCLUDED.summary_sms_sent_at),
          billed_at=COALESCE(call.billed_at, EXCLUDED.billed_at),
          call_control_id=EXCLUDED.call_control_id, assistant_id=EXCLUDED.assistant_id,
          estimated_cost_cents=COALESCE(EXCLUDED.estimated_cost_cents, call.estimated_cost_cents),

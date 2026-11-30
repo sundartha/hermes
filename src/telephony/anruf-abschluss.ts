@@ -1,6 +1,6 @@
 import type { AnrufZustand } from "../begriffe/anruf-zustand.ts";
 import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
-import { persistEndWithReason } from "./call-termination.ts";
+import { persistEndWithReason, vermerkeFehlergrund } from "./call-termination.ts";
 import type { AbrechnungsSchritt, EndeSchritt, HangUp, HangUpFehler } from "./call-termination.ts";
 
 interface Anruf {
@@ -89,6 +89,7 @@ export async function beendeOhneAbrechnung(
   { fehlergrund, ...ende }: Ende & { fehlergrund?: string },
   { store }: { store: Endespeicher },
 ): Promise<void> {
-  if (fehlergrund !== undefined) store.recordFailureReason(call.id, fehlergrund);
+  const geschrieben = fehlergrund === undefined ? undefined : vermerkeFehlergrund({ store, callId: call.id, reason: fehlergrund });
   await endeSchreiben(call.id, ende, store);
+  await geschrieben;
 }
