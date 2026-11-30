@@ -1,4 +1,4 @@
-import { UI_MIME, UI_META_KEY, makeUiRenderer } from "../contract.js";
+import { UI_MIME, UI_META_KEY, makeUiRenderer } from "../contract.ts";
 import { WIDGET_AGENT_STATUS, WIDGET_CALL } from "../widget-catalog.js";
 
 export { WIDGET_AGENT_STATUS, WIDGET_CALL };
