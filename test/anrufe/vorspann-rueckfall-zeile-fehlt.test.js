@@ -118,3 +118,74 @@ test("Ist die Zeile nicht lesbar, bleibt der Anruf aktiv, nichts wird aufgelegt 
     assert.deepEqual(aufrufe.wiedergaben, []);
   });
 });
+
+const verarbeitet = (srv, callId, name) => srv.stdout.split(`[vorspann] verarbeitet ${JSON.stringify({ callId, ereignis: name })}`).length - 1;
+const LESEN_FEHLT = "[el-vorspann] lesen fehlgeschlagen";
+
+function meldeEreignis({ signer, srv, callId }, { art, payload }) {
+  const rumpf = JSON.stringify({ data: { id: `evt-6579-${art}-${callId}-${payload.call_control_id}`, event_type: art, payload } });
+  const zeitstempel = String(nowSeconds());
+  return abrufMitFrist(`${srv.localUrl}/voice/vorspann?callId=${callId}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "telnyx-signature-ed25519": signer.sign(zeitstempel, rumpf), "telnyx-timestamp": zeitstempel },
+    body: rumpf,
+  });
+}
+
+async function platziereOhneZustand({ a, sql }) {
+  assert.equal((await platziere(a)).status, HTTP_OK);
+  const callId = await callIdVon(sql);
+  await sql("DELETE FROM vorspann_zustand WHERE call_id = $1", [callId]);
+  return callId;
+}
+
+test("Ohne Zustandszeile beendet ein unbekanntes, kennungsloses oder fremdes Ereignis den Anruf nicht", { timeout: ZEITGRENZE_MS }, async (t) => {
+  if (!postgresVorhanden()) return;
+  await mitAnbieter(t, {}, async (lauf) => {
+    const { b, sql, signer, aufrufe } = lauf;
+    const callId = await platziereOhneZustand(lauf);
+    const pruefe = async ({ art, payload, name, mal }) => {
+      assert.equal((await meldeEreignis({ signer, srv: b, callId }, { art, payload })).status, HTTP_OK);
+      await zeilenBis(async () => verarbeitet(b, callId, name), (zahl) => zahl === mal);
+      assert.deepEqual((await sql(STATUS_SQL, [callId])).rows, [{ status: "active", failure_reason: null }], art);
+    };
+    await pruefe({ art: "call.initiated", payload: { call_control_id: CALLEE_BEIN }, name: null, mal: 1 });
+    await pruefe({ art: "call.answered", payload: { call_control_id: "cc_fremd" }, name: "abgehoben", mal: 1 });
+    await sql("UPDATE call SET call_control_id = NULL, el_call_control_id = NULL WHERE id = $1", [callId]);
+    await pruefe({ art: "call.answered", payload: {}, name: "abgehoben", mal: 2 });
+    assert.equal(zaehleMarke([b], ZUSTAND_FEHLT), 0);
+    assert.deepEqual(aufrufe.auflegen, []);
+  });
+});
+
+async function spaetesAuflegenAufA(lauf, vorbereiten) {
+  const { a, signer } = lauf;
+  const callId = await platziereOhneZustand(lauf);
+  await vorbereiten(callId);
+  assert.equal((await ereignis(signer, a, { callId, art: "call.hangup" })).status, HTTP_OK);
+  await zeilenBis(async () => verarbeitet(a, callId, "aufgelegt"), (zahl) => zahl === 1);
+  assert.equal(zaehleMarke([a], ZUSTAND_FEHLT), 0);
+  assert.equal(zaehleMarke([a], LESEN_FEHLT), 0);
+}
+
+test("Ein auf dieser Instanz beendeter Anruf bleibt beendet, auch wenn die Datenbank ihn noch laufend fuehrt", { timeout: ZEITGRENZE_MS }, async (t) => {
+  if (!postgresVorhanden()) return;
+  await mitAnbieter(t, {}, async (lauf) => {
+    const { a, sql } = lauf;
+    await spaetesAuflegenAufA(lauf, async (callId) => {
+      const abbruch = await abrufMitFrist(`${a.localUrl}/api/calls/${callId}/cancel`, { method: "POST" });
+      assert.equal(abbruch.status, HTTP_OK);
+      await zeilenBis(async () => (await sql("SELECT billed_at FROM call WHERE id = $1", [callId])).rows, (zeilen) => Boolean(zeilen[0].billed_at));
+      await sql("UPDATE call SET status = 'active', ended_at = NULL WHERE id = $1", [callId]);
+    });
+  });
+});
+
+test("Fehlt die Anrufzeile in der Datenbank, tut das Auflegen still nichts", { timeout: ZEITGRENZE_MS }, async (t) => {
+  if (!postgresVorhanden()) return;
+  await mitAnbieter(t, {}, async (lauf) => {
+    await spaetesAuflegenAufA(lauf, async (callId) => {
+      await lauf.sql("DELETE FROM call WHERE id = $1", [callId]);
+    });
+  });
+});
