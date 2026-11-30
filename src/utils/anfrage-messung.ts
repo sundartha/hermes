@@ -63,7 +63,7 @@ function langsamZeile(angaben: { route: string; method: string; status: number; 
 export function anfrageMessung(telemetrie: Telemetrie, optionen: Optionen = {}): (req: Request, res: Response, next: NextFunction) => void {
   const { zeit = ECHTE_ZEIT, schreibe = schreibeInsLog } = optionen;
   const bekannte = new Set<string>();
-  const stunde = { nummer: -1, anzahl: 0 };
+  let stunde: { nummer: number; anzahl: number } | undefined;
   return function anfrageMessungMiddleware(req: Request, res: Response, next: NextFunction) {
     const beginn = zeit.hrtime();
     res.once("close", () => {
@@ -72,7 +72,7 @@ export function anfrageMessung(telemetrie: Telemetrie, optionen: Optionen = {}):
       if (telemetrie.aktiv) telemetrie.messeAnfrage({ route, method: req.method, status: res.statusCode, dauerMs });
       if (dauerMs <= LANGSAM_AB_MS) return;
       const nummer = Math.floor(zeit.jetzt() / MS_PER_HOUR);
-      if (nummer !== stunde.nummer) Object.assign(stunde, { nummer, anzahl: 0 });
+      if (stunde?.nummer !== nummer) stunde = { nummer, anzahl: 0 };
       if (stunde.anzahl >= MAX_LANGSAM_JE_STUNDE) return;
       stunde.anzahl += 1;
       schreibe(langsamZeile({ route, method: req.method, status: res.statusCode, dauerMs }));

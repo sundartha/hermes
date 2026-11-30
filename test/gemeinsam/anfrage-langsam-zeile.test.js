@@ -115,3 +115,18 @@ test("Ohne eingespeisten Schreibweg geht die Zeile genau einmal an console.log",
     log.mock.restore();
   }
 });
+
+test("Ohne eingespeiste Zeit misst die echte Uhr eine endliche Dauer und schreibt bei schneller Anfrage nichts", () => {
+  const gemessen = [];
+  const zeilen = [];
+  const telemetrie = { ...KEINE_TELEMETRIE, aktiv: true, messeAnfrage: (m) => gemessen.push(m) };
+  const middleware = anfrageMessung(telemetrie, { schreibe: (zeile) => zeilen.push(zeile) });
+  const res = new EventEmitter();
+  res.statusCode = 200;
+  middleware({ method: "GET", originalUrl: "/x" }, res, () => {});
+  res.emit("close");
+  assert.equal(gemessen.length, 1);
+  assert.ok(Number.isFinite(gemessen[0].dauerMs));
+  assert.ok(gemessen[0].dauerMs >= 0);
+  assert.deepEqual(zeilen, []);
+});
