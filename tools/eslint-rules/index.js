@@ -39,6 +39,7 @@ const WOERTER = new Map([
   ["hermes-tts-aufruf", /^synthesizeSpeechStream$/],
   ["tts-anbieterpfad", /v1\/text-to-speech/],
   ["el-override-schreiben", /^conversation_config_override$/],
+  ["zustand-aktiv", /^active$/],
 ]);
 
 const AUFGELOEST = new Set(["begriffe-sammeldatei"]);
@@ -91,7 +92,13 @@ function istBenutzt(node) {
   return !istDurchgereicht(node);
 }
 
-const ART_PRUEFUNG = { aufruf: istAufgerufen, schluessel: istSchluessel, benutzung: istBenutzt };
+function istZeichenkettenwert(node) {
+  const { parent, type } = node;
+  if (type === "TemplateElement") return parent.expressions?.length === 0;
+  return type === "Literal" && !(parent.key === node && !parent.computed);
+}
+
+const ART_PRUEFUNG = { aufruf: istAufgerufen, schluessel: istSchluessel, benutzung: istBenutzt, zeichenkette: istZeichenkettenwert };
 const JEDE_ART = () => true;
 
 const EINTRAG = {

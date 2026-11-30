@@ -168,6 +168,13 @@ const WORT_NUR_IN_EINTRAEGE = [
       "endCallRecord, setCallEndedAt und recordProviderCallResult nennen außerhalb von src/store.js und src/store/ nur src/telephony/anruf-abschluss.ts; rufe endeSchreiben oder ergebnisSchreiben von dort auf und beziehe den Speichertyp als Endespeicher von dort.",
   },
   {
+    name: "zustand-aktiv",
+    art: "zeichenkette",
+    nurIn: ["src/begriffe/anruf-zustand.ts", "src/begriffe/mandant.ts", "src/begriffe/nummern.ts", "src/billing/webhook.ts"],
+    meldung:
+      "Den Zustandswert für laufend nennen unter src/ nur die Begriffsdateien und src/billing/webhook.ts (Wortschatz von Stripe); beziehe ANRUF_AKTIV aus src/begriffe/anruf-zustand.ts, TENANT_STATUS.ACTIVE aus src/begriffe/mandant.ts oder NUMBER_STATUS.ACTIVE und NUMBER_DISPLAY_STATUS.ACTIVE aus src/begriffe/nummern.ts.",
+  },
+  {
     name: "telnyx-belegabruf",
     nurIn: ["src/billing/cost-truing.ts", "src/telephony/adapters/telnyx/voice.js"],
     meldung:
