@@ -212,11 +212,10 @@ export async function budgetLesen(client, tenantId) {
 }
 
 async function nutzungLesen(client, state, { tenantId, tenantBudget }) {
-  const offeneDecke = await tenantBudget.nachschreiben(client, tenantId);
   return inMandantTransaktion(client, tenantId, async () => {
     const { rows } = await client.query(LESEN_SQL, [tenantId]);
     const budget = await budgetLesen(client, tenantId);
-    if (budget && !(budget.hardCapCents > offeneDecke?.hardCapCents)) setTenantBudget(state, tenantId, budget);
+    if (budget && tenantBudget.zeileGilt(tenantId, budget)) setTenantBudget(state, tenantId, budget);
     const offen = await client.query(OFFENE_RESERVE_SQL, [tenantId]);
     dbStandUebernehmen(state, tenantId, { zeile: rows[0], reserveCents: offen.rows[0].cents });
   });

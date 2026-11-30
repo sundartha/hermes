@@ -117,12 +117,12 @@ async function gescheiterteSenkung(t) {
   return aufbau;
 }
 
-test("Nach einem einmal gescheiterten Schreiben gilt nach dem Auffrischen die niedrigere Decke in Instanz, Tabelle und Reserve", async (t) => {
+test("Nach einem einmal gescheiterten Schreiben rechnet die Instanz mit der niedrigeren Decke, Tabelle und Reserve behalten die alte", async (t) => {
   const { a, b, runner, stoerung, zeilen } = await gescheiterteSenkung(t);
   stoerung.schreiben = false;
   assert.equal(await auffrischen(a), true);
   assert.equal(decke(a), STARTER);
-  assert.deepEqual(await zeilen(), [zeile(STARTER)]);
+  assert.deepEqual(await zeilen(), [zeile(BUSINESS)]);
   const reserve = await speicher.makePostgresBudgetReserve(runner);
   const antwort = await reserve.reservieren({
     callId: "call_nachschreiben",
@@ -132,10 +132,10 @@ test("Nach einem einmal gescheiterten Schreiben gilt nach dem Auffrischen die ni
     ablaufS: 60,
     cfg: { budgetMonthEnabled: false },
   });
-  assert.deepEqual(antwort, { reserviert: false, grund: "decke", verbleibendCents: STARTER });
+  assert.deepEqual(antwort, { reserviert: true });
   await setzen(b, BUSINESS);
   assert.equal(await auffrischen(a), true);
-  assert.equal(decke(a), BUSINESS);
+  assert.equal(decke(a), STARTER);
 });
 
 test("Solange das Schreiben scheitert, geht die Instanz ueber mehrere Auffrischungen nie auf die hoehere Decke zurueck", async (t) => {
@@ -143,12 +143,12 @@ test("Solange das Schreiben scheitert, geht die Instanz ueber mehrere Auffrischu
   for (const durchlauf of [1, 2, 3]) {
     assert.equal(await auffrischen(a), true);
     assert.equal(decke(a), STARTER);
-    assert.equal(meldungen().length, durchlauf + 1);
+    assert.equal(meldungen().length, 1, `Auffrischung ${durchlauf}`);
   }
   assert.deepEqual(await zeilen(), [zeile(BUSINESS)]);
   stoerung.schreiben = false;
   assert.equal(await auffrischen(a), true);
-  assert.deepEqual(await zeilen(), [zeile(STARTER)]);
+  assert.deepEqual(await zeilen(), [zeile(BUSINESS)]);
   assert.equal(decke(a), STARTER);
 });
 
@@ -170,44 +170,44 @@ test("Eine gleich hohe Decke der Tabelle uebernimmt die Instanz bei offener Senk
   );
 });
 
-test("Ohne Auffrischung steht die Decke nach 30 Sekunden in der Tabelle und gilt fuer die zweite Instanz", async (t) => {
+test("Ohne neuen Ausloeser bleibt nach 30 Sekunden die alte Decke in der Tabelle und gilt fuer die zweite Instanz", async (t) => {
   const { a, b, uhr, stoerung, zeilen } = await gescheiterteSenkung(t);
   stoerung.schreiben = false;
+  const versuche = stoerung.versuche.length;
   await weiter(uhr, a, ABSTAND_MS - 1);
   assert.deepEqual(await zeilen(), [zeile(BUSINESS)]);
   await weiter(uhr, a, 1);
-  assert.deepEqual(await zeilen(), [zeile(STARTER)]);
+  assert.deepEqual(await zeilen(), [zeile(BUSINESS)]);
   assert.equal(await auffrischen(b), true);
-  assert.equal(decke(b), STARTER);
-  const versuche = stoerung.versuche.length;
+  assert.equal(decke(b), BUSINESS);
   await weiter(uhr, a);
   assert.equal(stoerung.versuche.length, versuche);
 });
 
-test("Scheitert die Wiederholung, folgt alle 30 Sekunden die naechste, bis sie gelingt", async (t) => {
+test("Nach einem Schreibfehler versucht die Instanz auch nach mehreren Abstaenden nichts erneut", async (t) => {
   const { a, uhr, stoerung, meldungen, zeilen } = await gescheiterteSenkung(t);
   for (const durchlauf of [1, 2]) {
     await weiter(uhr, a, ABSTAND_MS - 1);
-    assert.equal(meldungen().length, durchlauf);
+    assert.equal(meldungen().length, 1, `vor Abstand ${durchlauf}`);
     await weiter(uhr, a, 1);
     assert.deepEqual(meldungen().at(-1), [SCHREIBFEHLER_LOG, "Datenbank weg"]);
-    assert.equal(meldungen().length, durchlauf + 1);
+    assert.equal(meldungen().length, 1, `nach Abstand ${durchlauf}`);
   }
   stoerung.schreiben = false;
   await weiter(uhr, a);
-  assert.deepEqual(await zeilen(), [zeile(STARTER)]);
+  assert.deepEqual(await zeilen(), [zeile(BUSINESS)]);
 });
 
-test("Faellt bei der Wiederholung die Datenbankverbindung weg, folgt trotzdem die naechste", async (t) => {
+test("Ohne Datenbankverbindung folgt auf einen Schreibfehler kein weiterer Schreibversuch", async (t) => {
   const { a, uhr, stoerung, meldungen, zeilen } = await gescheiterteSenkung(t);
   stoerung.schreiben = false;
   stoerung.verbindung = true;
   await weiter(uhr, a);
-  assert.deepEqual(meldungen().at(-1), [SCHREIBFEHLER_LOG, "Verbindung weg"]);
+  assert.deepEqual(meldungen(), [[SCHREIBFEHLER_LOG, "Datenbank weg"]]);
   assert.deepEqual(await zeilen(), [zeile(BUSINESS)]);
   stoerung.verbindung = false;
   await weiter(uhr, a);
-  assert.deepEqual(await zeilen(), [zeile(STARTER)]);
+  assert.deepEqual(await zeilen(), [zeile(BUSINESS)]);
 });
 
 function poolStoerbar(db) {
@@ -239,7 +239,7 @@ async function dienstUndZweiteInstanz() {
 
 const laufendeUhren = () => process.getActiveResourcesInfo().filter((art) => art === "Timeout").length;
 
-test("Der Speicher des Dienstes schreibt nach 30 Sekunden nach und sein Zeitgeber haelt den Prozess nicht am Leben", async (t) => {
+test("Der Speicher des Dienstes schreibt nach 30 Sekunden nichts nach und ein Schreibfehler stellt keinen Zeitgeber", async (t) => {
   const { dienst, b, stoerung } = await dienstUndZweiteInstanz();
   t.mock.method(console, "error", () => {});
   await setzen(dienst, BUSINESS);
@@ -252,7 +252,7 @@ test("Der Speicher des Dienstes schreibt nach 30 Sekunden nach und sein Zeitgebe
   t.mock.timers.tick(ABSTAND_MS);
   await dienst.drainFlushes();
   assert.equal(await auffrischen(b), true);
-  assert.equal(decke(b), STARTER);
+  assert.equal(decke(b), BUSINESS);
   t.mock.timers.reset();
   t.after(() => {
     stoerung.schreiben = false;
@@ -263,7 +263,7 @@ test("Der Speicher des Dienstes schreibt nach 30 Sekunden nach und sein Zeitgebe
   assert.ok(laufendeUhren() <= vorher);
 });
 
-test("Ohne Zeile in der Tabelle legt die Wiederholung die Zeile an", async (t) => {
+test("Ohne Zeile in der Tabelle legt die Instanz nach einem Schreibfehler spaeter keine an", async (t) => {
   const { a, uhr, stoerung, zeilen } = await zweiInstanzen(t);
   stoerung.schreiben = true;
   await setzen(a, STARTER);
@@ -272,7 +272,7 @@ test("Ohne Zeile in der Tabelle legt die Wiederholung die Zeile an", async (t) =
   assert.deepEqual(await zeilen(), []);
   stoerung.schreiben = false;
   await weiter(uhr, a);
-  assert.deepEqual(await zeilen(), [zeile(STARTER)]);
+  assert.deepEqual(await zeilen(), []);
 });
 
 test("Die Wiederholung hebt die Decke einer anderen Instanz nie an", async (t) => {
@@ -321,15 +321,17 @@ test("Eine spaetere gelungene Decke wird von keiner alten Wiederholung ueberschr
   assert.equal(stoerung.versuche.length, versuche);
 });
 
-test("Von zwei gescheiterten Decken wird die juengste nachgeschrieben", async (t) => {
+test("Von zwei gescheiterten Decken sperrt die juengste, nachgeschrieben wird keine", async (t) => {
   const { a, uhr, stoerung, zeilen } = await gescheiterteSenkung(t);
   await setzen(a, 600);
   stoerung.schreiben = false;
   await weiter(uhr, a);
-  assert.deepEqual(await zeilen(), [zeile(600)]);
+  assert.deepEqual(await zeilen(), [zeile(BUSINESS)]);
+  assert.equal(await auffrischen(a), true);
+  assert.equal(decke(a), 600);
 });
 
-test("Die Wiederholung betrifft nur den Mandanten, dessen Schreiben scheiterte", async (t) => {
+test("Die Sperre betrifft nur den Mandanten, dessen Schreiben scheiterte, und schreibt nichts", async (t) => {
   const { a, b, uhr, stoerung, zeilen } = await gescheiterteSenkung(t);
   await setzen(b, 500, ANDERER);
   assert.equal(await auffrischen(a, ANDERER), true);
@@ -337,19 +339,19 @@ test("Die Wiederholung betrifft nur den Mandanten, dessen Schreiben scheiterte",
   stoerung.schreiben = false;
   stoerung.versuche.length = 0;
   await weiter(uhr, a);
-  assert.deepEqual(stoerung.versuche, [MANDANT]);
-  assert.deepEqual(await zeilen(), [zeile(STARTER), zeile(500, ANDERER)]);
+  assert.deepEqual(stoerung.versuche, []);
+  assert.deepEqual(await zeilen(), [zeile(BUSINESS), zeile(500, ANDERER)]);
 });
 
-test("Gescheiterte Decken zweier Mandanten werden beide nachgeschrieben", async (t) => {
+test("Gescheiterte Decken zweier Mandanten werden beide nicht nachgeschrieben", async (t) => {
   const { a, uhr, stoerung, zeilen } = await gescheiterteSenkung(t);
   await setzen(a, 500, ANDERER);
   stoerung.schreiben = false;
   await weiter(uhr, a);
-  assert.deepEqual(await zeilen(), [zeile(STARTER), zeile(500, ANDERER)]);
+  assert.deepEqual(await zeilen(), [zeile(BUSINESS)]);
 });
 
-test("Ohne Zeitgeber gelingt das Auffrischen trotz Schreibfehler und schreibt die Decke spaeter nach", async (t) => {
+test("Ohne Zeitgeber gelingt das Auffrischen trotz Schreibfehler und schreibt die Decke nicht nach", async (t) => {
   const { a, stoerung, meldungen, zeilen } = await zweiInstanzen(t, { mitUhr: false });
   stoerung.schreiben = true;
   await setzen(a, STARTER);
@@ -358,7 +360,7 @@ test("Ohne Zeitgeber gelingt das Auffrischen trotz Schreibfehler und schreibt di
   assert.equal(decke(a), STARTER);
   stoerung.schreiben = false;
   assert.equal(await auffrischen(a), true);
-  assert.deepEqual(await zeilen(), [zeile(STARTER)]);
+  assert.deepEqual(await zeilen(), []);
 });
 
 test("Ohne gescheitertes Schreiben schreibt eine Instanz nie eine Decke nach", async (t) => {
