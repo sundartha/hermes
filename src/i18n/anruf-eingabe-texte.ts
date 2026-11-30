@@ -6,7 +6,7 @@ interface Grenzen {
   maxLen: number;
 }
 type Felder = Record<string, unknown>;
-type Teilobjekt = { value: Felder | null } | { error: string };
+type Teilobjekt = { value: Felder | null; error?: undefined } | { error: string; value?: undefined };
 
 const OPEN_QUESTIONS_LIMITS = { maxItems: 10, maxLen: 300 };
 

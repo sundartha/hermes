@@ -43,7 +43,7 @@ const UHR_BESTAND = [
   "src/telephony/adapters/telnyx/signature.ts",
   "src/telephony/call-lifecycle.ts",
   "src/telephony/outage-report.ts",
-  "src/telephony/outbound-gates.js",
+  "src/telephony/outbound-gates.ts",
   "src/telephony/reattach.ts",
 ];
 const UHR_QUELLEN_ORDNER = ["store", "routes", "billing", "queue", "worker", "consult", "conversation"];
@@ -143,7 +143,7 @@ const WORT_NUR_IN_EINTRAEGE = [
       "src/mcp/kontext.js",
       "src/self-service-routes.js",
       "src/store/greeting-notice-migration.js",
-      "src/telephony/outbound-gates.js",
+      "src/telephony/outbound-gates.ts",
     ],
     meldung:
       "Die Sprache eines Anrufs kommt nur aus src/anrufe/start/anrufstart.ts oder textePaketFuer(call); die Dateien dieser Liste lesen nur die Mandantensprache oder eine feste Sprache, die Liste schrumpft nur.",

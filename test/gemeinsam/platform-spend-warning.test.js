@@ -7,7 +7,7 @@ import {
   claimPlatformSpendWarning,
 } from "../../src/store/state-ops.js";
 import { emptyUsage } from "../../src/store.js";
-import { makeOutboundGates } from "../../src/telephony/outbound-gates.js";
+import { makeOutboundGates } from "../../src/telephony/outbound-gates.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { tempDataDir } from "../helpers.js";
 import { starteBetterStackAttrappe } from "./better-stack-attrappe.mjs";
