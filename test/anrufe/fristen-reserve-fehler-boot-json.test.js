@@ -44,7 +44,7 @@ test("Reserve-Frist bleibt gesetzt, solange die Freigabe der Reserve scheitert, 
 });
 
 test("Anrufende bleibt fehlertolerant: scheitert die Freigabe, loggt releaseReserve ohne Option und wirft nicht", async (t) => {
-  const { makeCallFinish } = await import("../../src/telephony/call-finish.js");
+  const { makeCallFinish } = await import("../../src/telephony/call-finish.ts");
   const zeilen = [];
   t.mock.method(console, "error", (...teile) => zeilen.push(teile.join(" ")));
   const { releaseReserve } = makeCallFinish({

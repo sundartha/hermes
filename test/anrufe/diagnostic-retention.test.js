@@ -10,7 +10,7 @@ import {
   purgeExpiredDiagnosticTranscripts,
   pruneOldData,
 } from "../../src/store/state-ops.js";
-import { makeCallFinish } from "../../src/telephony/call-finish.js";
+import { makeCallFinish } from "../../src/telephony/call-finish.ts";
 import { tempDataDir, seedState, seedCall } from "../helpers.js";
 
 const OWN = "+491713920012";

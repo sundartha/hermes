@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { quelltexteUnter } from "../helpers.js";
 
-const DIREKTLESER = ["src/telephony/call-finish.js", "src/mcp/anruf-lesen.ts"];
+const DIREKTLESER = ["src/telephony/call-finish.ts", "src/mcp/anruf-lesen.ts"];
 
 test("Nachbereitung und MCP-Lesen lesen die Anrufsprache nie selbst aus localeFor(call", () => {
   const quellen = Object.fromEntries(quelltexteUnter("src"));
