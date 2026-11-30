@@ -118,13 +118,23 @@ test("Anrufe direkt: eine beendete Anrufzeile, die in der Datenbank fehlt, wird 
   assert.equal(a.load().calls.includes(call), false);
 });
 
-test("Anrufe direkt: ein aktiver Anruf, dessen Zeile fehlt, wird wieder geschrieben", async () => {
+test("Anrufe direkt: ein laufender Anruf, dessen Mandantendaten eine andere Instanz geloescht hat, wird nicht wieder angelegt", async () => {
   const { db, runner } = await makePgTestStore();
   const a = await instanz(runner);
-  const call = await neuerAnruf(a);
-  await a.save();
-  await db.query(`DELETE FROM call WHERE id = $1`, [call.id]);
-  a.recordFailureReason(call.id, "sip-nach-loeschen");
+  const b = await instanz(runner);
+  const call = await neuerAnruf(b);
+  await b.save();
+  assert.deepEqual((await a.eraseTenantData(BOOTSTRAP_TENANT_ID)).calls, 1);
+  b.recordFailureReason(call.id, "sip-nach-loeschen");
+  await b.save();
+  assert.deepEqual(await zeilen(db), []);
+  assert.equal(b.load().calls.includes(call), false);
+});
+
+test("Anrufe direkt: ein laufender Anruf, der noch nie geschrieben wurde, wird angelegt", async () => {
+  const { db, runner } = await makePgTestStore();
+  const a = await instanz(runner);
+  const call = a.createCall({ direction: "inbound", from: "+4915112345678", to: "+49", tenantId: BOOTSTRAP_TENANT_ID });
   await a.save();
   assert.deepEqual((await zeilen(db)).map((zeile) => zeile.id), [call.id]);
 });
