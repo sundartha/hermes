@@ -42,7 +42,7 @@ const UHR_BESTAND = [
   "src/telephony/adapters/telnyx/rate-limit.ts",
   "src/telephony/adapters/telnyx/signature.ts",
   "src/telephony/call-lifecycle.ts",
-  "src/telephony/outage-report.js",
+  "src/telephony/outage-report.ts",
   "src/telephony/outbound-gates.js",
   "src/telephony/reattach.ts",
 ];

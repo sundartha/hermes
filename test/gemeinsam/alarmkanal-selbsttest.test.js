@@ -1,6 +1,6 @@
 import test, { afterEach } from "node:test";
 import assert from "node:assert/strict";
-import { runAlertChannelSelfTest, runOutageRecoverySweep } from "../../src/telephony/outage-report.js";
+import { runAlertChannelSelfTest, runOutageRecoverySweep } from "../../src/telephony/outage-report.ts";
 import { PLATFORM_NUMBER_PURPOSE } from "../../src/begriffe/nummern-vergabe.ts";
 
 const CONFIG = Object.freeze({

@@ -9,7 +9,7 @@ const vorhandenesModul = (modul) => {
   return !vorhanden(modul) && vorhanden(zwilling) ? zwilling : modul;
 };
 const SERVER_PFLICHT_MODULE = [
-  ["ausfall-meldung", "src/telephony/outage-report.js"],
+  ["ausfall-meldung", "src/telephony/outage-report.ts"],
   ["bezahlt-ohne-nummer", "src/billing/paid-without-number-watch.ts"],
   ["preisdrift", "src/billing/price-drift-watch.ts"],
   ["bereitstellung-wiederholen", "src/billing/provision-retry-sweep.ts"],
