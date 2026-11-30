@@ -144,6 +144,7 @@ ERWARTETE_SPEICHER_METHODEN.push("widerrufBeginnErfassen");
 ERWARTETE_SPEICHER_METHODEN.push("tenantWiderrufBeginn");
 ERWARTETE_SPEICHER_METHODEN.push("tenantAboBestaetigung");
 ERWARTETE_SPEICHER_METHODEN.push("aboBestaetigungMarkieren");
+ERWARTETE_SPEICHER_METHODEN.push("nummernSichern");
 ERWARTETE_SPEICHER_METHODEN.sort();
 
 test("Speicher-Methodenliste: der Teststore liefert genau diese Schluessel, keinen doppelt", async () => {
