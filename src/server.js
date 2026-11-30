@@ -7,7 +7,7 @@ import { qualifiesAsInboxEntry } from "./inbox-entry.ts";
 import { makeAblageBisFreigabe } from "./tts/ablage-bis-freigabe.ts";
 import { createTtsStore } from "./tts/store.ts";
 import { makeDirectiveSynth } from "./tts/directive-synth.ts";
-import { makeVorspannAblauf } from "./elevenlabs/vorspann-ablauf.js";
+import { makeVorspannAblauf } from "./elevenlabs/vorspann-ablauf.ts";
 import { audit } from "./util.ts";
 import { makeDurableAudit } from "./durable-audit.js";
 import { voiceControl, messaging, numberProvisioning } from "./telephony/registry.ts";
