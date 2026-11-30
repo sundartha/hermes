@@ -30,7 +30,11 @@ export const E164_FORMAT_ERROR = "'to' must be E.164, e.g. +4917212345678";
 
 const PLATFORM_WARN_EVENT = "platform_spend_warning";
 
-const logWarningFailure = (e) => console.error(`[${PLATFORM_WARN_EVENT}]`, e.message);
+const fehlerText = (err) => (err instanceof Error ? err.message : String(err));
+
+const logWarningFailure = (err) => {
+  console.error(`[${PLATFORM_WARN_EVENT}]`, fehlerText(err));
+};
 
 const warningDetail = (w) => `summe_cents=${w.totalCents} monat=${w.monthKey}`;
 
@@ -50,7 +54,10 @@ export async function ausgehendGesperrt(config, store) {
   return null;
 }
 
-const liesSperre = async (store, tenantId) => store.mandantSperreGelesen(tenantId);
+const liesSperre = async (store, tenantId) => {
+  const sperre = await store.mandantSperreGelesen(tenantId);
+  return sperre;
+};
 
 const matchesPrefix = (to, codes) => codes.includes("*") || codes.some((c) => to.startsWith(c));
 const hourWindowStart = () => new Date(Date.now() - MS_PER_HOUR).toISOString();
@@ -157,7 +164,7 @@ export function makeOutboundGates({
   function countryGateAllowed(to, profile) {
     if (!matchesPrefix(to, config.safety.allowedCountryCodes)) return false;
     const p = profile.allowedCountryCodes;
-    return !p || !p.length || matchesPrefix(to, p);
+    return !p?.length || matchesPrefix(to, p);
   }
 
   const perTargetWindowStart = () =>
