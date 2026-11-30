@@ -149,8 +149,6 @@ async function aufbewahrenJeMandant(client, { retentionDays, diagnosticRetention
   return summe;
 }
 
-export const unbestaetigteZeilen = new WeakSet();
-
 export function macheAnrufeSql({ runner, einreihen, lese, anhaengen }) {
   const nachlesen = (callId) => einreihen((client) => anhaengen(callId, client));
   const schreibart = (tabelle, art) => async (state, callId, ...args) => {
@@ -194,7 +192,6 @@ export function macheAnrufeSql({ runner, einreihen, lese, anhaengen }) {
       if (!call) return undefined;
       ops.addTranscript(state, callId, role, text);
       const zeile = call.transcript.at(-1);
-      unbestaetigteZeilen.add(zeile);
       return einreihen(async (client) => {
         try {
           await client.query(KONTEXT_SQL, [call.tenantId]);
@@ -202,8 +199,6 @@ export function macheAnrufeSql({ runner, einreihen, lese, anhaengen }) {
         } catch (err) {
           call.transcript.splice(call.transcript.indexOf(zeile), 1);
           throw err;
-        } finally {
-          unbestaetigteZeilen.delete(zeile);
         }
       });
     },

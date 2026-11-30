@@ -107,6 +107,7 @@ interface Speicher extends Endespeicher {
   budgetExceeded: (tenantId: string, billing: unknown) => boolean;
   einstellungenNachladen?: (tenantId: string) => Promise<unknown>;
   createCall: (felder: object) => Anruf;
+  persistCall: (callId: string) => Promise<unknown>;
   markAnswered: (callId: string) => unknown;
   markInboundElFallback: (callId: string, zeitpunkt: string) => unknown;
   recordWebhookAnchors: (callId: unknown, anchors: string[]) => unknown;
@@ -795,6 +796,7 @@ export function makeVoiceRoutes({
       const maxDurationS = brakeSecondsFor(inboundLeg);
       const angelegt = erzeugeInboundCall({ leg: inboundLeg, maxDurationS }, voiceDeps);
       call = angelegt;
+      await store.persistCall(angelegt.id);
       store.leitungsplaetze.belegenEingehend({ callId: angelegt.id, tenantId, weg: pfad.weg, maxDauerS: maxDurationS });
       const abheben = Promise.resolve(store.markAnswered(angelegt.id));
       const abgehobenUm = angelegt.answeredAt;

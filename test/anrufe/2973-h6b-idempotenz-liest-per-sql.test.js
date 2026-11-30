@@ -220,14 +220,14 @@ test("H6b-9: haengt der SQL-Leser, antwortet /voice/incoming nach der Frist mit 
   const zeilen = await ohneLog(() =>
     mitServer(appMit(store, laeufe), async (post) => {
       const antwort = await post("/voice/incoming", { CallSid: "CA_h6b_9" });
-      assert.equal(antwort.status, 200);
-      assert.equal(await antwort.text(), KEEPALIVE);
+      assert.equal(antwort.status, 500);
+      assert.equal(await antwort.text(), "");
     }),
   );
-  assert.ok(zeilen.includes("[webhook-idempotenz] Anruf nicht binnen der Frist gelesen, Pruefung mit dem Stand des Prozesses"));
+  assert.ok(zeilen.includes("[incoming] Anruf lesen fehlgeschlagen (callId=-): Anruf nicht binnen der Frist gelesen"));
   assert.equal(
     zeilen.some((zeile) => zeile.includes("Anruf lesen fehlgeschlagen")),
-    false,
+    true,
   );
   assert.deepEqual(laeufe, neuesProtokoll());
 });

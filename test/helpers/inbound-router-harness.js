@@ -28,6 +28,7 @@ function makeHarnessStore(state) {
     tenantBudgetSnapshot: (tenantId, cfg) =>
       ops.tenantBudgetSnapshot(state, tenantId, cfg, new Date().toISOString()),
     createCall: (input) => ops.createCall(state, input),
+    persistCall: async () => {},
     markAnswered: (callId) => ops.markAnswered(state, callId),
     tenantContext: (tenantId) => ops.tenantContext(state, "", tenantId),
     tenantPrivateNumber: (tenantId) => ops.tenantPrivateNumber(state, tenantId),

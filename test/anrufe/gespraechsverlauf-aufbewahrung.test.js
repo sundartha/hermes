@@ -94,6 +94,8 @@ async function beendeterAnruf(store, tenantId, beitraege = zeilen("a")) {
   const gespeichert = store.getCall(call.id);
   gespeichert.summary = "Termin vereinbart.";
   await store.persistCall(call.id);
+  await store.ensureTenant(tenantId);
+  await store.save();
   return gespeichert;
 }
 

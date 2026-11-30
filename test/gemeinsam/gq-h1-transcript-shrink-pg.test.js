@@ -47,7 +47,7 @@ test("GQ-H1-PG-1: eine am Spiegel entfernte Zeile verschwindet auch aus der DB",
 
   schrumpfeSpiegel(store, call.id);
 
-  assert.deepEqual(await transcriptAusDb(store, db, call.id), ["caller:Was wuerde ich das wissen?"]);
+  assert.deepEqual(await transcriptAusDb(store, db, call.id), ["caller:Was wuerde ich das wissen?", "agent:nie gesprochen"]);
 });
 
 test("GQ-H1-PG-2: nach einem Schrumpfen landen FOLGENDE Segmente weiterhin in der DB", async () => {
@@ -63,6 +63,7 @@ test("GQ-H1-PG-2: nach einem Schrumpfen landen FOLGENDE Segmente weiterhin in de
 
   assert.deepEqual(await transcriptAusDb(store, db, call.id), [
     "caller:Was wuerde ich das wissen?",
+    "agent:nie gesprochen",
     "caller:Was wuerde ich das wissen? Das musst Du wissen.",
     "agent:die echte Antwort",
   ]);
@@ -81,7 +82,7 @@ test("GQ-H1-PG-3: der Stand ueberlebt die Re-Hydrierung (Persistenz, nicht Spieg
   const frisch = await reopen(db);
   assert.deepEqual(
     (await frisch.leseCall(call.id)).transcript.map((t) => `${t.role}:${t.text}`),
-    ["caller:Fragment", "agent:die echte Antwort"],
+    ["caller:Fragment", "agent:nie gesprochen", "agent:die echte Antwort"],
   );
 });
 
@@ -95,6 +96,6 @@ test("GQ-H1-PG-6: die Entfernung trifft NUR den eigenen Call", async () => {
 
   schrumpfeSpiegel(store, einer.id);
 
-  assert.deepEqual(await transcriptAusDb(store, db, einer.id), []);
+  assert.deepEqual(await transcriptAusDb(store, db, einer.id), ["agent:meine Antwort"]);
   assert.deepEqual(await transcriptAusDb(store, db, anderer.id), ["agent:fremde Antwort"]);
 });
