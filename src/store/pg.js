@@ -501,14 +501,14 @@ async function ensureTenantLaden({ requireState, runner, anleger }, tenantId) {
 
 function nummerMethoden({ requireState, runner, nummernSql, anleger }) {
   return {
-    nummerAlsGelesen: (nummer) => nummernSchreiber.alsGelesen(nummer),
-    auftragAlsGelesen: (auftrag) => auftraegeSchreiber.alsGelesen(auftrag),
+    nummerAlsGelesen: nummernSchreiber.alsGelesen,
+    auftragAlsGelesen: auftraegeSchreiber.alsGelesen,
     async nummerNachladen(e164) {
       const nummer = await nummernSql.nachladen(e164);
       if (!nummer || !(await ensureTenantLaden({ requireState, runner, anleger }, nummer.tenantId))) return false;
       const state = requireState();
       const vorhanden = ops.findNumber(state, nummer.id);
-      if (vorhanden) nummernSchreiber.alsGelesen(Object.assign(vorhanden, nummer));
+      if (vorhanden) nummernSchreiber.alsGelesen(vorhanden, nummer);
       else state.numbers.push(nummer);
       return true;
     },
@@ -1753,8 +1753,8 @@ async function flush(client, state, { preFlush, anleger }) {
 }
 
 async function flushTenantScope(client, state, { tenantId, nummern, auftraege }) {
-  nummern.push(...(await nummernSchreiber.schreiben(client, state.numbers, tenantId)));
-  auftraege.push(...(await auftraegeSchreiber.schreiben(client, state.provisioningJobs, tenantId)));
+  nummern.push(...(await nummernSchreiber.schreiben(client, state.numbers, { tenantId })));
+  auftraege.push(...(await auftraegeSchreiber.schreiben(client, state.provisioningJobs, { tenantId })));
 }
 
 function anrufStammWerte(call, tenantId) {
