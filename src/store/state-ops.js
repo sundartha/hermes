@@ -197,6 +197,8 @@ export {
   tenantNewsletterConsent,
   widerrufBeginnErfassen,
   tenantWiderrufBeginn,
+  tenantAboBestaetigung,
+  aboBestaetigungMarkieren,
   tenantNewsletterRecipients,
   confirmedNewsletterRecipients,
   dailyNewsletterConfirmMailCount,

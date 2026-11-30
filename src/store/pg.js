@@ -142,6 +142,7 @@ const STAMMDATEN_SPALTEN = Object.freeze({
   newsletterConsentAt: "newsletter_consent_at",
   widerrufBeginnAt: "widerruf_beginn_at",
   widerrufBeginnVersion: "widerruf_beginn_version",
+  widerrufBestaetigtAbo: "widerruf_bestaetigt_abo",
 });
 
 function anbinden(zustand, { einstellungen, profil, anrufpause, mandant, nutzung }) {
@@ -1010,6 +1011,12 @@ function mandantEinstellungenMethoden({ requireState, save, posteingang, mandant
       return ergebnis;
     },
     tenantWiderrufBeginn: (tenantId) => ops.tenantWiderrufBeginn(requireState(), tenantId),
+    tenantAboBestaetigung: (tenantId) => ops.tenantAboBestaetigung(requireState(), tenantId),
+    async aboBestaetigungMarkieren(tenantId, subscriptionId) {
+      ops.aboBestaetigungMarkieren(requireState(), tenantId, subscriptionId);
+      save();
+      await mandant.schreibenPflicht(tenantId, ["widerrufBestaetigtAbo"]);
+    },
 
     tenantNewsletterRecipients: (tenantId) => ops.tenantNewsletterRecipients(requireState(), tenantId),
     confirmedNewsletterRecipients: (tenantId) =>
@@ -1234,7 +1241,7 @@ const TENANT_COLUMNS =
   "number_release_pending, workos_delete_pending, " +
   "cancellation_mail_pending, cancellation_mail_received_at, " +
   "newsletter_consent, newsletter_consent_at, " +
-  "widerruf_beginn_at, widerruf_beginn_version, " +
+  "widerruf_beginn_at, widerruf_beginn_version, widerruf_bestaetigt_abo, " +
   "newsletter_recipients, newsletter_confirm_mail_log";
 
 function rowToTenant(r) {
@@ -1278,6 +1285,7 @@ function rowToTenant(r) {
   if (r.newsletter_consent_at != null) tenant.newsletterConsentAt = r.newsletter_consent_at;
   if (r.widerruf_beginn_at != null) tenant.widerrufBeginnAt = r.widerruf_beginn_at;
   if (r.widerruf_beginn_version != null) tenant.widerrufBeginnVersion = r.widerruf_beginn_version;
+  if (r.widerruf_bestaetigt_abo != null) tenant.widerrufBestaetigtAbo = r.widerruf_bestaetigt_abo;
   if (r.newsletter_recipients != null) tenant.newsletterRecipients = r.newsletter_recipients;
   if (r.newsletter_confirm_mail_log != null)
     tenant.newsletterConfirmMailLog = r.newsletter_confirm_mail_log;

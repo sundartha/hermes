@@ -522,6 +522,8 @@ export const {
   tenantNewsletterConsent,
   widerrufBeginnErfassen,
   tenantWiderrufBeginn,
+  tenantAboBestaetigung,
+  aboBestaetigungMarkieren,
   tenantNewsletterRecipients,
   confirmedNewsletterRecipients,
   dailyNewsletterConfirmMailCount,
