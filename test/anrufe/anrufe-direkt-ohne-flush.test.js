@@ -105,6 +105,24 @@ test("Anrufe direkt: Speichern ohne Aenderung schreibt keine Anrufzeile erneut",
   assert.deepEqual(mitschrift.filter((text) => /INSERT INTO call\b/.test(text)), []);
 });
 
+test("Anrufe direkt: fuer einen Mandanten ohne offenen Anruf oeffnet das Speichern keine Transaktion", async (t) => {
+  t.mock.method(console, "error", () => {});
+  const { store: basis, runner } = await makePgTestStore();
+  await legeMandantAn(basis, FREMDER_MANDANT);
+  const transaktionen = [];
+  const merkeMandant = (text, params) => {
+    if (text.includes("app.current_tenant")) transaktionen.push(params[0]);
+    return false;
+  };
+  const a = await instanz(runnerMit(runner, { flushAbgelehnt: () => true, abgelehnt: merkeMandant }));
+  await a.save();
+  transaktionen.length = 0;
+  await a.save();
+  assert.equal(transaktionen.includes(FREMDER_MANDANT), false);
+  await neuerAnruf(a, FREMDER_MANDANT);
+  assert.equal(transaktionen.includes(FREMDER_MANDANT), true);
+});
+
 test("Anrufe direkt: eine beendete Anrufzeile, die in der Datenbank fehlt, wird nicht wieder angelegt", async () => {
   const { db, runner } = await makePgTestStore();
   const a = await instanz(runner);
