@@ -103,7 +103,7 @@ async function auslassen(auditStore: AuditStore, tenantId: string, reason: strin
 async function senden({ store, mailer, accounts, config, auditStore, tenantId }: Deps): Promise<void> {
   const bereiche: Bereiche = speicherBereiche(store);
   const { subscriptionId, planSlug } = await bereiche.konto.tenantSubscription(tenantId);
-  const plan = planSlug ? findPlan(planSlug) : null;
+  const plan = findPlan(planSlug ?? "");
   if (!subscriptionId || !plan) return;
   if ((await bereiche.widerruf.bestaetigtesAbo(tenantId)) === subscriptionId) return;
   const beginn = await bereiche.widerruf.tenantWiderrufBeginn(tenantId);

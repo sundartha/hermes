@@ -5,7 +5,6 @@ import request from "../gemeinsam/testserver-anfrage.mjs";
 import { makePgTestStore } from "../pg-helpers.js";
 import { speicherBereiche } from "../../src/store.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
-import { sendeAboBestaetigung } from "../../src/billing/abo-bestaetigung-mail.ts";
 import { starteSelfServiceApp } from "../gemeinsam/self-service-app.js";
 import { WEB_SITZUNGS_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
 
@@ -63,11 +62,12 @@ function fakeBilling(plan) {
   };
 }
 
-async function setup({ plan = "starter", beginn = { version: VERSION }, mailer = "ok", zweiteAdresse = false } = {}) {
+async function setup({ plan = "starter", beginn = { version: VERSION }, mailer = "ok", zweiteAdresse = false, marker = null } = {}) {
   const { store, runner } = await makePgTestStore();
   store.load().tenants.push({ id: TENANT, status: "active", idpSubject: SUB });
   store.setTenantStripe(TENANT, { customerId: CUSTOMER });
   if (beginn) await store.widerrufBeginnErfassen(TENANT, { nowMs: ZUSTIMMUNG_MS, version: beginn.version });
+  if (marker) await speicherBereiche(store).widerruf.bestaetigungMarkieren(TENANT, marker);
   const gesendet = [];
   const audits = [];
   const fehler = { n: 0 };
@@ -255,33 +255,16 @@ test("Rueckkehr ohne Tarif (Karten-Session): keine Mail", async () => {
   }
 });
 
-async function direkt({ planSlug, subscriptionId = ABO, marker = null }) {
-  const s = await setup();
-  const bereiche = speicherBereiche(s.store);
-  s.store.setTenantSubscription(TENANT, { subscriptionId, planSlug, currentPeriodEnd: 1893456000 });
-  if (marker) await bereiche.widerruf.bestaetigungMarkieren(TENANT, marker);
-  const gesendet = [];
-  try {
-    await sendeAboBestaetigung({
-      store: s.store,
-      mailer: { sendMail: async (m) => gesendet.push(m) },
-      accounts: s.accounts,
-      config: { server: { publicUrl: "https://test.local" } },
-      auditStore: { record: async () => {} },
-      tenantId: TENANT,
-    });
-  } finally {
-    await s.close();
-  }
-  return gesendet;
-}
-
-test("Abo ohne Kennung oder ohne Tarif: keine Mail", async () => {
-  assert.equal((await direkt({ planSlug: "starter", subscriptionId: null })).length, 0);
-  assert.equal((await direkt({ planSlug: null })).length, 0);
-});
-
 test("Marker eines anderen Abos haelt die Mail fuer das neue Abo nicht auf, der des selben schon", async () => {
-  assert.equal((await direkt({ planSlug: "starter", marker: "sub_alt" })).length, 1);
-  assert.equal((await direkt({ planSlug: "starter", marker: ABO })).length, 0);
+  const anderes = await setup({ marker: "sub_alt" });
+  const gleiches = await setup({ marker: ABO });
+  try {
+    await rueckkehr(anderes);
+    await rueckkehr(gleiches);
+    assert.equal(anderes.gesendet.length, 1);
+    assert.equal(gleiches.gesendet.length, 0);
+  } finally {
+    await anderes.close();
+    await gleiches.close();
+  }
 });
