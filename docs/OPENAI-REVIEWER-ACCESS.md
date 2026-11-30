@@ -115,7 +115,7 @@ src/mcp-tools.js#pickCallStatus.duration_s, src/mcp-tools.js#pickCallStatus.last
 
 The tool `check_inbox` returns an empty inbox in this account unless a real incoming call has
 reached the account's phone number. It lists only incoming calls that the live call handling has
-finished and marked for the inbox (src/telephony/call-finish.js#finishCall,
+finished and marked for the inbox (src/telephony/call-finish.ts#finishCall,
 src/store/state-ops.js#takeInboxEntries). The example calls were not created by the live call handling; they
 appear in `list_calls` only, not in `check_inbox`.
 
@@ -264,7 +264,7 @@ von 0 Sekunden, weil die Eintraege bereits als beendet angelegt werden
 Das Werkzeug `check_inbox` liefert in diesem Konto einen leeren Posteingang, solange kein echter
 eingehender Anruf die Telefonnummer des Kontos erreicht hat. Es listet nur eingehende Anrufe, die
 die Live-Anrufverarbeitung beendet und fuer den Posteingang markiert hat
-(src/telephony/call-finish.js#finishCall, src/store/state-ops.js#takeInboxEntries). Die Beispielanrufe sind nicht ueber
+(src/telephony/call-finish.ts#finishCall, src/store/state-ops.js#takeInboxEntries). Die Beispielanrufe sind nicht ueber
 die Live-Anrufverarbeitung entstanden; sie erscheinen nur in `list_calls`, nicht in `check_inbox`.
 
 ### 6. Dieselben Sicherungen wie fuer jeden Kunden
@@ -335,7 +335,7 @@ src/telephony/outbound-gates.js#numberGateError | grund: "land",
 src/telephony/outbound-gates.js#tenantBudgetDenial | grund: "budget_tenant",
 src/telephony/outbound-gates.js#gate "compute_reserve" | ctx.maxDur = brakeSecondsFor(
 src/mcp/beschreibungen.ts#PLACE_CALL_DESCRIPTION | there is no confirmation step
-src/telephony/call-finish.js#finishCall | store.markInboxEntry(call.id, inboxWorthy);
+src/telephony/call-finish.ts#finishCall | store.markInboxEntry(call.id, inboxWorthy);
 src/store/state-ops.js#takeInboxEntries | .filter((call) => Boolean(call.inboxEntryAt) && (includeSeen || !call.inboxSeenAt))
 src/store/state-ops.js#keepCall | const keepCall = (c) => c.status === "active" || !c.endedAt || c.endedAt >= cutoff;
 ANKER-END -->
