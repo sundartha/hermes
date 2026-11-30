@@ -270,7 +270,7 @@ test("6585: zwei Werkzeugaufrufe gleichzeitig werden abgelehnt, ohne dass eine R
 });
 
 test("6585: eine Rueckfrage ausserhalb der Abrechnungsminute wird abgelehnt", async () => {
-  const call = pollendeCall(59_999);
+  const call = pollendeCall(60_000 - inCall.CONSULT_WAIT_MS / 2);
   const entscheid = await inCall.decideConsultRequest(call, [FRAGE_AUFRUF()]);
   assert.deepEqual(entscheid, abgelehnt());
   assert.equal(gestellteRueckfragen(call), 0);
