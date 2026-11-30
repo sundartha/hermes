@@ -25,7 +25,7 @@ import { umleitenOderAuflegen } from "./elevenlabs/inbound-bridges.ts";
 import { makeInboundBridges } from "./elevenlabs/inbound-fristen.ts";
 import { makeTrunkSweep } from "./elevenlabs/inbound-trunk-beleg.ts";
 import { selectMailer } from "./wiring/web-login.js";
-import { makeOutboundGates, ausgehendGesperrt } from "./telephony/outbound-gates.js";
+import { makeOutboundGates, ausgehendGesperrt } from "./telephony/outbound-gates.ts";
 import { reattachActiveCall as reattachActiveCallCore } from "./telephony/reattach.ts";
 import { makeCallLifecycle } from "./telephony/call-lifecycle.ts";
 import { blockingBudgetAxisFrisch } from "./budget-gate.js";

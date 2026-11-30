@@ -39,7 +39,7 @@ const MANDANTENSPRACHE = [
   "src/mcp/kontext.ts",
   "src/self-service-routes.js",
   "src/store/greeting-notice-migration.js",
-  "src/telephony/outbound-gates.js",
+  "src/telephony/outbound-gates.ts",
 ];
 
 for (const datei of MANDANTENSPRACHE) {
