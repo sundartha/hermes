@@ -117,6 +117,10 @@ export function makeProvisioningLauf({
       throw fehler;
     }
     meterNewNumber(result);
+    await sichereMandant(state, queuedJob, record);
+  }
+
+  async function sichereMandant(state: Zustand, queuedJob: WarteschlangenJob, record: { tenantId: string } | undefined) {
     const mandant = record?.tenantId ?? findNumber(state, queuedJob.payload.numberId)?.tenantId;
     if (mandant) await store.nummernSichern?.(mandant);
   }

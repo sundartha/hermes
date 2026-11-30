@@ -16,7 +16,6 @@ const { OHNE_EL_ZUGANG, withConfigNamespaces } = await import("../config-namespa
 const { fakeBilling, fakeProvisioner } = await import("../helpers.js");
 const speicher = await import("../../src/store.js");
 const { BOOTSTRAP_TENANT_ID } = await import("../../src/begriffe/mandant.ts");
-const { createQueue } = await import("../../src/queue/registry.ts");
 const { makeProvisioningOrchestrator } = await import("../../src/worker/provisioning-orchestrator.ts");
 const { handleProvisionJob } = await import("../../src/worker/provisioning.ts");
 const { PROVISION_NUMBER_JOB } = await import("../../src/begriffe/nummern-vergabe.ts");
@@ -44,8 +43,8 @@ function recordProvisioningJob(zustand, { numberId, tenantId, idempotencyKey }) 
   return job;
 }
 
-function markProvisioningJob(zustand, id, status, lastError) {
-  Object.assign(zustand.provisioningJobs.find((job) => job.id === id), { status, lastError: lastError ?? null });
+function markProvisioningJob(zustand, id, status) {
+  Object.assign(zustand.provisioningJobs.find((job) => job.id === id), { status });
 }
 
 const classifyQueuedProvisioningJobs = (zustand) => ({
@@ -53,6 +52,9 @@ const classifyQueuedProvisioningJobs = (zustand) => ({
   hold: [],
   redrive: [],
 });
+
+const warnungstexte = ({ mock: attrappe }) => attrappe.calls.map(({ arguments: argumente }) => argumente[0]).join("\n");
+const auftragImSpeicher = (id) => speicher.load().provisioningJobs.find((job) => job.id === id);
 
 const auftragMitNummer = (tenantId, nummernId, status) => ({
   id: `job_${tenantId}`,
@@ -262,12 +264,12 @@ test("K10: scheitert das Schreiben nach gelungenem Kauf, wird der Auftrag nicht 
   await assert.rejects(lauf.kaufen(nummer, auftrag), /gesperrt/);
   warnungen.mock.restore();
   assert.match(
-    warnungen.mock.calls.map((aufruf) => aufruf.arguments[0]).join("\n"),
+    warnungstexte(warnungen),
     new RegExp(`\\[nummern-sichern\\] FEHLGESCHLAGEN number=${nummer.id}: .*gesperrt.* - Stand bleibt im Speicher, die Wiederholung schreibt ihn`),
   );
 
   assert.equal(findNumber(speicher.load(), nummer.id).status, "active");
-  assert.equal(speicher.load().provisioningJobs.find((job) => job.id === auftrag.id).status, "done");
+  assert.equal(auftragImSpeicher(auftrag.id).status, "done");
   assert.deepEqual(belege, [nummer.id]);
   assert.deepEqual((await auftragZeilen(MANDANT_NACH_KAUF)).map((zeile) => zeile.status), ["queued"]);
 
