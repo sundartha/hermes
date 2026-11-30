@@ -294,3 +294,12 @@ test("K9: der Abgleich schreibt den Abschluss eines erledigten Auftrags in die D
 
   assert.deepEqual(await auftragZeilen(MANDANT_ABGLEICH), [{ id: auftrag.id, number_id: nummer.id, status: "done" }]);
 });
+
+test("K9: Sichern für einen Mandanten, den der Speicher nicht kennt, schreibt nichts und wirft nicht", async () => {
+  const unbekannt = "t_k9_unbekannt";
+  speicher.load().numbers.push({ id: "num_k9_unbekannt", tenantId: unbekannt, status: "requested", e164: null, country: "US" });
+
+  await speicher.nummernSichern(unbekannt);
+
+  assert.deepEqual(await abfrage("SELECT id FROM tenant WHERE id = $1", [unbekannt]), []);
+});
