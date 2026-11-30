@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { makeOutageWatch } from "../../src/telephony/outage-report.js";
+import { makeOutageWatch } from "../../src/telephony/outage-report.ts";
 import { makePaidWithoutNumberWatch } from "../../src/billing/paid-without-number-watch.ts";
 import { makeProvisionRetryWatch } from "../../src/billing/provision-retry-sweep.ts";
 import { makePriceDriftWatch } from "../../src/billing/price-drift-watch.ts";
