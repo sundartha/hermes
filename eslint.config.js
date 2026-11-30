@@ -333,6 +333,21 @@ const STEUERUNG_AUSNAHMEN = [
       "isBillingError liest die Marke des LLM-Anbieters für ‚Guthaben leer‘; das ist die LLM-Naht, nicht der Geldpfad.",
   },
 ].map((ausnahme) => ({ ...ausnahme, datei: vorhandenerPfad(ausnahme.datei) }));
+const ANRUF_FELDER_NUR_IN = {
+  eingang: "src/store/anruf-ende.ts",
+  ausnahmen: [
+    { datei: "src/claude.js", objekt: "parsed", begriff: "geparste Modellantwort" },
+    { datei: "src/llm/adapters/deepseek.ts", objekt: "Error", begriff: "Fehlerobjekt des Anbieters" },
+    { datei: "src/mcp/anruf-lesen.js", objekt: "entry", begriff: "Anzeige-Eintrag für die MCP-Ausgabe, kein gespeicherter Anruf" },
+    { datei: "src/queue/adapters/memory/queue.ts", objekt: "job", begriff: "Auftrag der Warteschlange" },
+    { datei: "src/store/pg.js", objekt: "present", begriff: "Mandant" },
+    { datei: "src/store/pg.js", objekt: "raced", begriff: "Mandant" },
+    { datei: "src/store/state-ops.js", objekt: "consult", begriff: "Rückfrage" },
+    { datei: "src/store/zustand/listen.js", objekt: "match", begriff: "Newsletter-Empfänger eines Mandanten" },
+    { datei: "src/store/zustand/nummern.ts", objekt: "number", begriff: "Nummer" },
+    { datei: "src/store/zustand/nummern.ts", objekt: "job", begriff: "Bereitstellungsauftrag" },
+  ].map((paar) => ({ ...paar, datei: vorhandenerPfad(paar.datei) })),
+};
 const PROZESS_WAECHTER = "./process-guards.js";
 const KONFIG_GRUPPEN = ["telnyxElevenLabs", "elevenLabsPlayTts"];
 const KONFIG_SKRIPTE_MIT_BLATT = [
@@ -410,6 +425,11 @@ const hermesBloecke = [
     name: "hermes-ablehnungsgruende",
     files: [`src/telephony/outbound-gates.${ENDUNGEN}`],
     rules: { "hermes/ablehnungsgruende": ["error", ABLEHNUNGS_TABELLE] },
+  },
+  {
+    name: "hermes-anruf-felder-nur-in",
+    files: [QUELL_DATEIEN],
+    rules: { "hermes/anruf-felder-nur-in": ["error", ANRUF_FELDER_NUR_IN] },
   },
   {
     name: "hermes-speicher-fassade",
