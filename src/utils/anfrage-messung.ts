@@ -50,7 +50,7 @@ interface Optionen {
   schreibe?: (zeile: string) => void;
 }
 
-const ECHTE_ZEIT: Zeit = { hrtime: () => process.hrtime.bigint(), jetzt: () => Date.now() };
+export const ECHTE_ZEIT: Zeit = { hrtime: () => process.hrtime.bigint(), jetzt: () => Date.now() };
 
 function schreibeInsLog(zeile: string) {
   console.log(zeile);
