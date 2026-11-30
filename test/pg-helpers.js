@@ -4,7 +4,6 @@ import { EventEmitter, on, once } from "node:events";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { PGlite } from "@electric-sql/pglite";
 import * as pgSpeicher from "../src/store/pg.js";
 import { makePgStore, BOOTSTRAP_TENANT_ID, anrufpauseSetzen } from "../src/store/pg.js";
 import { macheSpeicherSperre } from "../src/store/pg.js";
@@ -78,7 +77,8 @@ export const schemaErneutAnwenden = (db) =>
   applySchema({ query: (text, werte) => db.query(text, werte), exec: (sql) => db.exec(sql) });
 
 export async function neueHermesDatenbank() {
-  const db = await PGlite.create({ loadDataDir: await schemaVorlageHolen() });
+  const anlegen = aufraeumenVormerken();
+  const db = await anlegen(await schemaVorlageHolen());
   await migrate({ query: (text, werte) => db.query(text, werte), exec: (sql) => db.exec(sql) }, BOOTSTRAP_TENANT_ID);
   return db;
 }
