@@ -4,16 +4,20 @@ on:
   schedule:
     - cron: "17 5 * * 1"
   workflow_dispatch:
+  workflow_run:
+    workflows: [paket-gemeldet]
+    types: [completed]
 
 permissions: {}
 
 concurrency:
-  group: node-erkennung
+  group: node-erkennung-${{ github.event_name == 'workflow_run' && github.run_id || 'woche' }}
   cancel-in-progress: false
 
 jobs:
   erkennen:
     name: Neue Node-Hauptversion erkennen
+    if: github.event_name != 'workflow_run'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -39,3 +43,29 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.UPDATE_WORKFLOW_TOKEN }}
         run: node tools/mutation-laeufe.mjs node-erkennung
+
+  paket-pr:
+    name: Paket-PR
+    if: github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.actor.login != 'sundartha-agent[bot]' && github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    environment: paket-pr
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Node 22
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version: 22
+
+      - name: PR anlegen
+        env:
+          APP_ID: ${{ secrets.SUNDARTHA_AGENT_APP_ID }}
+          APP_KEY: ${{ secrets.SUNDARTHA_AGENT_PRIVATE_KEY }}
+          BRANCH: ${{ github.event.workflow_run.head_branch }}
+          REPO: ${{ github.repository }}
+        run: printf '%s' "$APP_KEY" | node tools/mutation-laeufe.mjs paket-pr --app-id "$APP_ID" --repo "$REPO" --branch "$BRANCH"
