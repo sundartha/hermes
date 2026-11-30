@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 
 import { echteDatenbank } from "./echtes-postgres.js";
 import { fehlerausgabeVonAsync } from "./fehlerausgabe.js";
+import { pgSpeicherUmgebung } from "./pg-start-umgebung.js";
 import { oeffneSpeicherAn } from "./speicher-oeffnen.js";
 
 const WARTE_FRIST_MS = 10_000;
@@ -22,8 +23,7 @@ async function bisErfuellt(bedingung) {
 test("B8-Pool: der Speicher meldet den Pool; verlorene Leerlauf-Verbindungen werden geloggt statt den Prozess zu stuerzen", async (t) => {
   const db = await echteDatenbank(t);
   if (!db) return;
-  process.env.STORE_BACKEND = "pg";
-  process.env.DATABASE_URL = db.adresse;
+  Object.assign(process.env, pgSpeicherUmgebung(db.adresse));
   const speicher = await import("../../src/store.js").then(oeffneSpeicherAn);
   const zustand = speicher.poolZustand();
   assert.equal(zustand.wartend, 0);

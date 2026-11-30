@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
+import { pgSpeicherUmgebung } from "./pg-start-umgebung.js";
 import { oeffneSpeicherAn } from "./speicher-oeffnen.js";
 import { makeFristenLauf } from "../../src/telephony/fristen-lauf.ts";
 
@@ -9,8 +10,7 @@ const B = "t_fr_b";
 const LEASE_MS = 60_000;
 const ANFRAGE = { art: "reserve", limitJeMandant: 10, leaseMs: LEASE_MS };
 
-process.env.STORE_BACKEND = "pg";
-process.env.DATABASE_URL = "postgres://attrappe.invalid/hermes";
+Object.assign(process.env, pgSpeicherUmgebung("postgres://attrappe.invalid/hermes"));
 const { pgliteAlsRolleOhneSuperuser } = await import("../pg-helpers.js");
 const { poolAufPglite } = await import("../abrechnung/server-mit-testdatenbank.js");
 const db = await pgliteAlsRolleOhneSuperuser();
