@@ -189,11 +189,11 @@ test("H7C3-BEENDET-VORHANDEN: eine Aenderung an einem beendeten Anruf, dessen Ze
   assert.deepEqual(await zeilen(), [{ status: "completed", summary: "Nachgetragen" }]);
 });
 
-test("H7C3-LAUFEND: fehlt die Zeile eines laufenden Anrufs in der Datenbank, schreibt der naechste Speicherlauf sie wieder", async () => {
+test("H7C3-LAUFEND: fehlt die Zeile eines laufenden, schon geschriebenen Anrufs in der Datenbank, legt der naechste Speicherlauf sie nicht wieder an", async () => {
   const { store, db, id, zeilen } = await gespeicherterAnruf();
   await db.query(`DELETE FROM call WHERE id = $1`, [id]);
   await store.save();
-  assert.deepEqual(await zeilen(), [{ status: "active", summary: null }]);
+  assert.deepEqual(await zeilen(), []);
 });
 
 test("H7C3-VERWORFEN: fehlt die Zeile eines beendeten Anrufs, verwirft der Speicherlauf ihn samt Aktionspunkt und speichert die uebrigen Anrufe", async () => {

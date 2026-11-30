@@ -1861,7 +1861,7 @@ async function offeneAnrufeSchreiben(client, state, gebunden) {
 async function anrufeSchreiben(client, { state, tenantId, offen, gebunden }) {
   const geschrieben = [];
   for (const [c, abdruck] of offen) {
-    if (c.status !== "active" && geschriebeneAnrufe.has(c) && (await client.query(`SELECT 1 FROM call WHERE tenant_id = $1 AND id = $2 FOR KEY SHARE`, [tenantId, c.id])).rows.length === 0) {
+    if (geschriebeneAnrufe.has(c) && (await client.query(`SELECT 1 FROM call WHERE tenant_id = $1 AND id = $2 FOR KEY SHARE`, [tenantId, c.id])).rows.length === 0) {
       state.calls.splice(state.calls.indexOf(c), 1);
       gebunden.delete(c.id);
       continue;
