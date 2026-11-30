@@ -507,3 +507,17 @@ for (const [art, wurf, text] of SPEICHER_FEHLER) {
     assert.deepEqual(zeilen, [["[outage] Ausfall-Melder fehlgeschlagen:", text]]);
   });
 }
+
+test("Ausfall-Melder: Erholung am Anrufende schliesst den Marker und schreibt outage_recovered", async () => {
+  const spies = makeSpies();
+  const erfolg = callRow({
+    id: "call_ok", tenantId: "t_user_01ABC", endedAt: "2026-08-27T16:44:00Z",
+    answeredAt: "2026-08-27T16:43:50Z", failureReason: null,
+  });
+  const store = makeStore({ calls: [erfolg], outageAlerts: withOpenMarker() });
+  const ende = callRow({ id: "call_ende", tenantId: "t_user_01ABC", endedAt: NOW_ISO });
+  await reportSystematicOutage({ store, config: CONFIG, call: ende, audit: spies.audit, messaging: spies.messaging, mailer: spies.mailer });
+  assert.equal(spies.auditCalls.length, 1);
+  assert.equal(spies.auditCalls[0].action, "outage_recovered");
+  assert.ok(store.load().outageAlerts[0].closedAt, "der Marker ist geschlossen");
+});
