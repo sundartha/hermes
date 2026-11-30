@@ -554,7 +554,7 @@
   },
   "src/telephony/outbound-gates.js": {
     "id-length": {
-      "count": 14
+      "count": 13
     },
     "max-lines-per-function": {
       "count": 1
