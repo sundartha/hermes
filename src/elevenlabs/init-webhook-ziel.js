@@ -33,7 +33,7 @@ function unlesbar(grund, status) {
 
 function urlVon(adresse) {
   try {
-    return new URL(adresse);
+    return new URL(String(adresse));
   } catch {
     return null;
   }
@@ -42,7 +42,7 @@ function urlVon(adresse) {
 function dienstHostsAus({ serviceUrl, domains }) {
   const verifiziert = domains
     .filter((eintrag) => eintrag?.customDomain?.verificationStatus === DOMAIN_VERIFIZIERT)
-    .map((eintrag) => eintrag.customDomain.name);
+    .map((eintrag) => eintrag?.customDomain?.name);
   return [urlVon(serviceUrl)?.host, ...verifiziert].filter((host) => typeof host === "string" && host !== "");
 }
 
@@ -60,7 +60,7 @@ async function lesePublicUrlEnv(zugriff) {
 }
 
 async function leseCustomDomains({ fetchImpl, apiKey, serviceId }) {
-  const pfad = `${renderDienstPfad(serviceId)}/custom-domains?limit=${RENDER_CUSTOM_DOMAINS_LIMIT}`;
+  const pfad = `${renderDienstPfad(serviceId)}/custom-domains?limit=${String(RENDER_CUSTOM_DOMAINS_LIMIT)}`;
   const antwort = await renderAnfrage({ fetchImpl, apiKey, pfad });
   if (antwort.status !== HTTP_OK) return { fehler: unlesbar(ZIEL_GRUND.RENDER_STATUS, antwort.status) };
   const eintraege = await antwort.json();
@@ -100,7 +100,7 @@ function rot({ grund, wirksamerOrigin = null, status }) {
 
 export function zielUrteil(dienst) {
   if (!dienst.lesbar) return rot({ grund: dienst.grund, status: dienst.status });
-  const wirksam = dienst.publicUrlEnv || dienst.serviceUrl;
+  const wirksam = (dienst.publicUrlEnv ?? "") || dienst.serviceUrl;
   if (!wirksam) return rot({ grund: ZIEL_GRUND.ORIGIN_LEER });
   const adresse = urlVon(wirksam);
   if (!adresse) return rot({ grund: ZIEL_GRUND.ORIGIN_UNGUELTIG });

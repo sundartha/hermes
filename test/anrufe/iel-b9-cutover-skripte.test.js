@@ -282,6 +282,14 @@ describe("IEL-B9 A: Ziel-Urteil", () => {
     assert.deepEqual(ergebnis, { lesbar: false, grund: ZIEL_GRUND.RENDER_NICHT_ERREICHBAR });
   });
 
+  it("IEL-B9-2c: Domains werden mit Obergrenze abgefragt, ohne Dienst-URL zaehlen nur verifizierte Domains", async () => {
+    const domains = [null, domainEintrag("offen.sundartha.com", "unverified"), domainEintrag(SUNDARTHA_HOST)];
+    const { fetchImpl, aufrufe } = renderFake({ ...DIENST_GRUEN, serviceUrl: null, domains });
+    const gelesen = await renderDienstZiel({ fetchImpl, apiKey: RENDER_TEST_SCHLUESSEL, serviceId: HERMES_RENDER_SERVICE_ID });
+    assert.deepEqual(gelesen.dienstHosts, [SUNDARTHA_HOST]);
+    assert.equal(aufrufe.at(-1).adresse, `${RENDER_API}${HERMES_RENDER_SERVICE_ID}/custom-domains?limit=${DOMAINS_LIMIT}`);
+  });
+
   it("IEL-B9-3: initWebhookUrl ist die Repo-Konstante, und die Werkzeug-URLs der Vorlage teilen ihren Origin", () => {
     assert.equal(initWebhookUrl(), "https://app.sundartha.com/webhooks/elevenlabs/init");
     assert.ok(HERMES_GATEWAY_ORIGINS.includes(INIT_WEBHOOK_ORIGIN));
