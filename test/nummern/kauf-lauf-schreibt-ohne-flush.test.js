@@ -20,7 +20,6 @@ const { createQueue } = await import("../../src/queue/registry.ts");
 const { makeProvisioningOrchestrator } = await import("../../src/worker/provisioning-orchestrator.ts");
 const { handleProvisionJob } = await import("../../src/worker/provisioning.ts");
 const { PROVISION_NUMBER_JOB } = await import("../../src/begriffe/nummern-vergabe.ts");
-const stateOps = await import("../../src/store/state-ops.js");
 
 
 const abfrage = async (sql, werte) => (await laufendesHermes().db.query(sql, werte)).rows;
@@ -36,6 +35,24 @@ const nummerZeilen = (tenantId) =>
   imMandanten(tenantId, "SELECT id, status, e164, provider_number_id, payment_intent_id FROM number WHERE tenant_id = $1 ORDER BY id");
 const auftragZeilen = (tenantId) =>
   imMandanten(tenantId, "SELECT id, number_id, status FROM provisioning_job WHERE tenant_id = $1 ORDER BY id");
+
+const findNumber = (zustand, id) => zustand.numbers.find((nummer) => nummer.id === id) ?? null;
+
+function recordProvisioningJob(zustand, { numberId, tenantId, idempotencyKey }) {
+  const job = { id: `job_${numberId}`, numberId, tenantId, kind: PROVISION_NUMBER_JOB, status: "queued", idempotencyKey, attempts: 0, lastError: null, createdAt: ANGELEGT_AM };
+  zustand.provisioningJobs.push(job);
+  return job;
+}
+
+function markProvisioningJob(zustand, id, status, lastError) {
+  Object.assign(zustand.provisioningJobs.find((job) => job.id === id), { status, lastError: lastError ?? null });
+}
+
+const classifyQueuedProvisioningJobs = (zustand) => ({
+  close: zustand.provisioningJobs.filter((job) => job.status === "queued" && findNumber(zustand, job.numberId)?.status !== "requested"),
+  hold: [],
+  redrive: [],
+});
 
 const auftragMitNummer = (tenantId, nummernId, status) => ({
   id: `job_${tenantId}`,
@@ -61,7 +78,7 @@ async function mandantAnlegen(tenantId, { karte = false } = {}) {
   await speicher.ensureTenant(tenantId);
   const zustand = speicher.load();
   if (!zustand.tenants.some(({ id }) => id === tenantId)) zustand.tenants.push({ id: tenantId, status: "active" });
-  if (karte) stateOps.setTenantStripe(zustand, tenantId, { customerId: "cus_k9", paymentMethodId: "pm_k9", paymentMethodType: "card" });
+  if (karte) speicher.setTenantStripe(tenantId, { customerId: "cus_k9", paymentMethodId: "pm_k9", paymentMethodType: "card" });
   const nummer = {
     id: `num_${tenantId}`,
     tenantId,
@@ -73,7 +90,7 @@ async function mandantAnlegen(tenantId, { karte = false } = {}) {
     paymentIntentId: null,
   };
   zustand.numbers.push(nummer);
-  const auftrag = stateOps.recordProvisioningJob(zustand, { numberId: nummer.id, tenantId, idempotencyKey: `${PROVISION_NUMBER_JOB}_${nummer.id}` });
+  const auftrag = recordProvisioningJob(zustand, { numberId: nummer.id, tenantId, idempotencyKey: `${PROVISION_NUMBER_JOB}_${nummer.id}` });
   return { nummer, auftrag };
 }
 
@@ -119,12 +136,12 @@ function orchestrator({ bezahlt = false, provisioner, billing = fakeBilling(), m
     metering,
     numberProvisioning: () => provisioner,
     handleProvisionJob,
-    resolveProvisionRetry: stateOps.resolveProvisionRetry,
+    resolveProvisionRetry: () => ({ ok: false, fehler: "nicht_gebraucht" }),
     audit: () => {},
-    recordProvisioningJob: stateOps.recordProvisioningJob,
-    markProvisioningJob: stateOps.markProvisioningJob,
-    classifyQueuedProvisioningJobs: stateOps.classifyQueuedProvisioningJobs,
-    findNumber: stateOps.findNumber,
+    recordProvisioningJob,
+    markProvisioningJob,
+    classifyQueuedProvisioningJobs,
+    findNumber,
   });
   return {
     instanz,
@@ -226,7 +243,7 @@ test("K9: scheitert das Schreiben vor Hold und Bestellung, gibt es keinen Anbiet
   assert.deepEqual(provisioner.log, []);
   assert.deepEqual(billing.log, []);
   assert.deepEqual(await nummerZeilen(MANDANT_SPERRE), []);
-  assert.equal(stateOps.findNumber(speicher.load(), nummer.id).status, "failed");
+  assert.equal(findNumber(speicher.load(), nummer.id).status, "failed");
 });
 
 test("K10: scheitert das Schreiben nach gelungenem Kauf, wird der Auftrag nicht failed, der Monatsbeleg gebucht und die Wiederholung schreibt done", async () => {
@@ -249,7 +266,7 @@ test("K10: scheitert das Schreiben nach gelungenem Kauf, wird der Auftrag nicht 
     new RegExp(`\\[nummern-sichern\\] FEHLGESCHLAGEN number=${nummer.id}: .*gesperrt.* - Stand bleibt im Speicher, die Wiederholung schreibt ihn`),
   );
 
-  assert.equal(stateOps.findNumber(speicher.load(), nummer.id).status, "active");
+  assert.equal(findNumber(speicher.load(), nummer.id).status, "active");
   assert.equal(speicher.load().provisioningJobs.find((job) => job.id === auftrag.id).status, "done");
   assert.deepEqual(belege, [nummer.id]);
   assert.deepEqual((await auftragZeilen(MANDANT_NACH_KAUF)).map((zeile) => zeile.status), ["queued"]);
