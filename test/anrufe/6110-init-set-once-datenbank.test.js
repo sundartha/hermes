@@ -198,14 +198,14 @@ test("Der Init antwortet 200, wenn die Datenbank die eigene Konversation gespeic
   assert.equal((await zeileLesen(runner, callId)).elevenlabs_conversation_id, ZWEITE);
 });
 
-test("Der Init antwortet 200, wenn die Zeile noch nicht in der Datenbank steht", async () => {
+test("Der Init antwortet 404, wenn die Zeile nicht in der Datenbank steht", async () => {
   const { b, runner, callId } = await zweiInstanzen();
   await runner.withClient(async (client) => {
     await client.query(`SELECT set_config('app.current_tenant', $1, false)`, [BOOTSTRAP_TENANT_ID]);
     await client.query("DELETE FROM call WHERE id = $1", [callId]);
   });
   await mitInitServer(b, async (url) => {
-    assert.equal((await gegenInit(url, ZWEITE)).status, HTTP_OK);
+    assert.equal((await gegenInit(url, ZWEITE)).status, HTTP_NICHT_GEFUNDEN);
   });
 });
 

@@ -74,15 +74,12 @@ async function aufbau() {
   return { a, call, hook, runner };
 }
 
-test("5271-1: ein eigener Anruf, der zwischen den beiden Abfragen als active geschrieben wird, bleibt in aktiveAnrufeAlle", async () => {
+test("5271-1: ein eigener Anruf ohne Zeile wird nach der Abfrage der laufenden Anrufe nicht aus dem Spiegel ergaenzt", async () => {
   const { a, call, hook } = await aufbau();
   hook.schreibe = async () => {
     await a.persistCall(call.id);
   };
-  assert.deepEqual(
-    (await a.aktiveAnrufeAlle()).map((eintrag) => eintrag.id),
-    [call.id],
-  );
+  assert.deepEqual(await a.aktiveAnrufeAlle(), []);
 });
 
 test("5271-2: ein eigener Anruf, den die Datenbank als beendet kennt, fällt aus aktiveAnrufeAlle heraus", async () => {
@@ -94,15 +91,12 @@ test("5271-2: ein eigener Anruf, den die Datenbank als beendet kennt, fällt aus
   assert.deepEqual(await a.aktiveAnrufeAlle(), []);
 });
 
-test("5271-3: ein eigener Anruf ohne Zeile bleibt in aktiveAnrufeAlle", async () => {
-  const { a, call } = await aufbau();
-  assert.deepEqual(
-    (await a.aktiveAnrufeAlle()).map((eintrag) => eintrag.id),
-    [call.id],
-  );
+test("5271-3: ein eigener Anruf ohne Zeile fehlt in aktiveAnrufeAlle", async () => {
+  const { a } = await aufbau();
+  assert.deepEqual(await a.aktiveAnrufeAlle(), []);
 });
 
-test("6579: aktiveAnrufeAlle nennt jeden laufenden Anruf genau einmal und keinen beendeten, den nur diese Instanz noch kennt", async () => {
+test("6579: aktiveAnrufeAlle nennt jeden laufenden Anruf der Datenbank genau einmal und keinen, den nur diese Instanz noch kennt", async () => {
   const { runner } = await makePgTestStore();
   const a = makePgStore(runner);
   await a.init();
@@ -113,6 +107,6 @@ test("6579: aktiveAnrufeAlle nennt jeden laufenden Anruf genau einmal und keinen
   Object.assign(beendet, { status: "completed" });
   assert.deepEqual(
     (await a.aktiveAnrufeAlle()).map((eintrag) => eintrag.id).sort(),
-    [gespeichert.id, nurHier.id].sort(),
+    [gespeichert.id],
   );
 });
