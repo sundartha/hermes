@@ -16,7 +16,7 @@ import { makeVoiceRender } from "./telephony/voice-render.ts";
 import { terminateAndBillCall, hangUpAction, billThunk } from "./telephony/call-termination.ts";
 import { makeCallFinish } from "./telephony/call-finish.js";
 import { metrics } from "./metrics.ts";
-import { makeOutageWatch } from "./telephony/outage-report.js";
+import { makeOutageWatch } from "./telephony/outage-report.ts";
 import { makePaidWithoutNumberWatch } from "./billing/paid-without-number-watch.ts";
 import { makePriceDriftWatch } from "./billing/price-drift-watch.ts";
 import { makeProvisionRetryWatch } from "./billing/provision-retry-sweep.ts";

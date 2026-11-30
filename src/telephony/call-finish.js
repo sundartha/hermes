@@ -3,7 +3,7 @@ import { keepsTranscriptForCustomer, keepsTranscriptForDiagnosis } from "../diag
 import { ergebnisGrundSatz, terminSatz } from "../i18n/ergebnis-zustand-texte.ts";
 import { textePaketFuer } from "../i18n/texte-paket.ts";
 import { ergebnisZustand, terminLage } from "./ergebnis-zustand.ts";
-import { reportSystematicOutage } from "./outage-report.js";
+import { reportSystematicOutage } from "./outage-report.ts";
 import { AT_CAPACITY, FAILURE_REASON_BASE_TOKENS, RESULT_UNKNOWN, failureReasonBase } from "./failure-reason.ts";
 import { BRIDGE_STATE, bridgeStateOf, istOutboundElProfil, uebergabeGescheitert } from "../elevenlabs/inbound-bridge-state.ts";
 import { elevenlabsOutbound } from "../elevenlabs/registry.ts";
