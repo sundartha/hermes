@@ -1,4 +1,4 @@
-import { test } from "node:test";
+import { test, mock } from "node:test";
 import assert from "node:assert/strict";
 import { makePgStore, BOOTSTRAP_TENANT_ID, makePgTestStore } from "../pg-helpers.js";
 
@@ -17,6 +17,29 @@ function runnerFuer(db, protokoll = [], fehlerBei = null) {
         exec: (sql) => db.exec(sql),
       }),
   };
+}
+
+function ohneAnrufSchreiben(runner, sperre) {
+  const client = {
+    query: async (text, params) => {
+      if (sperre.aktiv && text.includes("INSERT INTO call\n")) throw new Error("Anruf abgelehnt");
+      return runner.withClient((echt) => echt.query(text, params));
+    },
+    exec: (sql) => runner.withClient((echt) => echt.exec(sql)),
+  };
+  return { withClient: (fn) => fn(client) };
+}
+
+async function storeMitNochNieGeschriebenemAnruf() {
+  const { db, runner } = await makePgTestStore();
+  const sperre = { aktiv: true };
+  const store = makePgStore(ohneAnrufSchreiben(runner, sperre));
+  await store.init();
+  const meldung = mock.method(console, "error", () => {});
+  const call = store.createCall({ direction: "inbound", from: "+49", to: "+49", tenantId: BOOTSTRAP_TENANT_ID });
+  await store.drainFlushes().catch(() => {});
+  meldung.mock.restore();
+  return { store, db, call, sperre };
 }
 
 async function zweiInstanzen() {
@@ -109,12 +132,10 @@ test("Ein erfolgreicher Vorgang schliesst mit COMMIT ab", async () => {
 });
 
 test("Anruf noch nicht in der Datenbank: der Aktionspunkt wird aus dem Spiegel geliefert und mit dem naechsten Speichern geschrieben", async () => {
-  const { store, db } = await makePgTestStore();
-  const call = store.createCall({ direction: "inbound", from: "+49", to: "+49", tenantId: BOOTSTRAP_TENANT_ID });
-  await store.drainFlushes();
-  await db.query(`DELETE FROM call WHERE id = $1`, [call.id]);
+  const { store, db, call, sperre } = await storeMitNochNieGeschriebenemAnruf();
   const { item } = await store.addActionItem(call.id, "Noch im Spiegel", "todo");
   assert.deepEqual((await store.callActionItems(call.id)).map((punkt) => punkt.id), [item.id]);
+  sperre.aktiv = false;
   await store.drainFlushes();
   assert.deepEqual((await db.query(`SELECT id FROM action_item`)).rows, [{ id: item.id }]);
 });
@@ -215,11 +236,9 @@ test("Ein per SQL angelegter Aktionspunkt loest kein zusaetzliches Speichern des
 });
 
 test("Fehlt die Anrufzeile in der Datenbank, loest der Aktionspunkt das Speichern des Anrufs aus", async () => {
-  const { store, db } = await makePgTestStore();
-  const call = store.createCall({ direction: "inbound", from: "+49", to: "+49", tenantId: BOOTSTRAP_TENANT_ID });
-  await store.drainFlushes();
-  await db.query(`DELETE FROM call WHERE id = $1`, [call.id]);
+  const { store, db, call, sperre } = await storeMitNochNieGeschriebenemAnruf();
   await store.addActionItem(call.id, "Zeile fehlt", "todo");
+  sperre.aktiv = false;
   await store.drainFlushes();
   assert.equal((await db.query(`SELECT id FROM call WHERE id = $1`, [call.id])).rows.length, 1);
 });

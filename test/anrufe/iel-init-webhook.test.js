@@ -12,7 +12,7 @@ import {
   buildInitiationResponse,
   callBindingTokenOf,
   sipHeadersFormOf,
-} from "../../src/elevenlabs/inbound-initiation.js";
+} from "../../src/elevenlabs/inbound-initiation.ts";
 import { elevenlabsOutbound } from "../../src/elevenlabs/registry.ts";
 import { INIT_WEBHOOK_TOKEN_MIN_LENGTH, zugangsFingerabdruck } from "../../src/elevenlabs/inbound-path-decision.ts";
 import { hasInboundNotice } from "../../src/i18n/inbound-notice.ts";
@@ -427,6 +427,25 @@ test("IEL-B6-13b: callBindingTokenOf und sipHeadersFormOf ueber alle Formen", ()
     assert.equal(sipHeadersFormOf(fall.body), fall.form, JSON.stringify(fall.body));
     assert.equal(callBindingTokenOf(fall.body), fall.erwartet, JSON.stringify(fall.body));
   }
+});
+
+test("IEL-B6-13c: Kopfzeilen mit Nicht-Eintraegen, fremder Zeile zuerst, fehlendem oder falschem Wert und ohne Koerper (#6174)", () => {
+  const token = FALSCHES_BINDUNGS_TOKEN;
+  const name = EL_CALL_BINDING_SIP_HEADER;
+  const andere = { name: "x-anderer", value: "fremder-wert" };
+  const variablen = { [EL_CALL_BINDING_VARIABLE]: token };
+  const faelle = [
+    { body: null, erwartet: "" },
+    { body: undefined, erwartet: "" },
+    { body: { sip_headers: [null, 3, [], { name: 5, value: "x" }, andere, { name, value: token, extra: 1 }] }, erwartet: token },
+    { body: { sip_headers: [andere] }, erwartet: "" },
+    { body: { sip_headers: [{ name }], dynamic_variables: variablen }, erwartet: token },
+    { body: { sip_headers: [{ name, value: 5 }] }, erwartet: "" },
+    { body: { sip_headers: { "x-anderer": "fremder-wert", [name]: token } }, erwartet: token },
+    { body: { sip_headers: { [name]: 5 } }, erwartet: "" },
+    { body: { sip_headers: { "x-anderer": "fremder-wert" }, dynamic_variables: variablen }, erwartet: token },
+  ];
+  for (const fall of faelle) assert.equal(callBindingTokenOf(fall.body), fall.erwartet, JSON.stringify(fall.body));
 });
 
 function bindungsSpion(state) {

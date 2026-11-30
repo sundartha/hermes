@@ -197,7 +197,7 @@ test("gewoehnliche NANP-Nummern passieren die Denylist (GAP-18, Ueberblockierung
 });
 
 test("Denylist-Audit nennt die getroffene Sub-Range (GAP-18)", async () => {
-  const { makeOutboundGates } = await import("../../src/telephony/outbound-gates.js");
+  const { makeOutboundGates } = await import("../../src/telephony/outbound-gates.ts");
   const { withConfigNamespaces } = await import("../config-namespaces-helper.js");
   const to = "+19005550123";
   const { gates } = makeOutboundGates({

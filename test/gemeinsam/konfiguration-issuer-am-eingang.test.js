@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as konfig from "../../src/config.ts";
 import { PASSWORT_BEISPIEL } from "./erfundene-geheimnisse.js";
+import { pgSpeicherKonfiguration } from "./pg-start-umgebung.js";
 
 const ISSUER_FAELLE = [
   ["http://evil.example", true],
@@ -17,7 +18,7 @@ const ISSUER_FAELLE = [
 function konfigMitIssuer(oauthIssuerUrl) {
   return {
     server: { publicUrl: "https://agent.test", publicUrlExplicit: true },
-    store: { storeBackend: "pg" },
+    store: pgSpeicherKonfiguration("postgres://attrappe.invalid/hermes"),
     safety: { skipTwilioSignatureCheck: false },
     auth: {
       dashboardPassword: PASSWORT_BEISPIEL,

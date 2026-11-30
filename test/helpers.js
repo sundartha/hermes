@@ -381,6 +381,8 @@ function ensureOwnerNumber(seed, ownerNumber = OWNER_TEST_NUMBER) {
   return { ...state, tenants: ensureOwnerIdentity(state.tenants), numbers };
 }
 
+export { ensureOwnerNumber };
+
 function ensureOwnerIdentity(tenants) {
   const list = Array.isArray(tenants) ? [...tenants] : [];
   const owner = list.find((t) => t.id === BOOTSTRAP_TENANT_ID);

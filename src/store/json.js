@@ -43,6 +43,8 @@ export async function nummerNachladen() {
 
 export function nummerAlsGelesen() {}
 
+export async function nummernSichern() {}
+
 export function auftragAlsGelesen() {}
 
 export async function newsletterAbgleichen() {}
@@ -968,6 +970,15 @@ export function widerrufBeginnErfassen(tenantId, eingabe) {
 
 export function tenantWiderrufBeginn(tenantId) {
   return ops.tenantWiderrufBeginn(load(), tenantId);
+}
+
+export function tenantAboBestaetigung(tenantId) {
+  return ops.tenantAboBestaetigung(load(), tenantId);
+}
+
+export function aboBestaetigungMarkieren(tenantId, subscriptionId) {
+  ops.aboBestaetigungMarkieren(load(), tenantId, subscriptionId);
+  save();
 }
 
 export function tenantNewsletterRecipients(tenantId) {

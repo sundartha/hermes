@@ -7,7 +7,7 @@ import {
   WIDGET_AGENT_STATUS,
   WIDGET_MY_NUMBER,
   WIDGET_CALLS,
-} from "../../src/ui/widget-catalog.js";
+} from "../../src/ui/widget-catalog.ts";
 
 const CSS_PLACEHOLDER = "/*__HUD_CARD_CSS__*/";
 const MOUNT_PLACEHOLDER = "<!--__WING_CANVAS_MOUNT__-->";

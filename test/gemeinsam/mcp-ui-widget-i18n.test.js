@@ -19,7 +19,7 @@ import {
   WIDGET_CALL,
   widgetHtml,
   withI18nScript,
-} from "../../src/ui/widget-catalog.js";
+} from "../../src/ui/widget-catalog.ts";
 import { SUPPORTED_LANGUAGES, localeFor } from "../../src/i18n/locales.ts";
 import { makeDefaultState, registerTenant, setTenantGeo, tenantGeo } from "../../src/store/state-ops.js";
 import { setWorldDefaultLanguageEnabled } from "../../src/konfiguration/standardsprache.ts";

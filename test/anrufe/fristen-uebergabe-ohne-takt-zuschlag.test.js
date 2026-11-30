@@ -1,6 +1,7 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import { BASE_ENV, TELNYX_TEST_SIGNATURE_HEADERS, tempDataDir, waitUntil } from "../helpers.js";
+import { BASE_ENV, TELNYX_TEST_SIGNATURE_HEADERS, waitUntil } from "../helpers.js";
+import { pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { aufraeumenVormerken, vorlage } from "../pglite-helfer.js";
 import { poolAufPglite, serverImportieren } from "../abrechnung/server-mit-testdatenbank.js";
@@ -12,10 +13,7 @@ const STANDARD_TAKT_MS = "15000";
 const EL_BINDING_AFTER_ANSWER_MS = 8000;
 const ANGENOMMEN = "in-progress";
 
-Object.assign(process.env, BASE_ENV, {
-  DATA_DIR: tempDataDir(),
-  STORE_BACKEND: "pg",
-  DATABASE_URL: "postgres://uebergabe-ohne-zuschlag-attrappe.invalid/hermes",
+Object.assign(process.env, BASE_ENV, pgSpeicherUmgebung("postgres://uebergabe-ohne-zuschlag-attrappe.invalid/hermes"), {
   SESSION_SECRET: "uebergabe-ohne-zuschlag-signierwert",
   TELNYX_API_KEY: "KEYtest-uebergabe-ohne-zuschlag",
   TELNYX_API_BASE: "https://telnyx.uebergabe-ohne-zuschlag.invalid",

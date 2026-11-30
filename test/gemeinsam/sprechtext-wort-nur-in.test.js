@@ -118,7 +118,7 @@ test("el-override-schreiben: eine Nachbardatei in src/elevenlabs ist rot", async
 
 test("el-override-schreiben: in outbound.js, inbound-initiation.js und wirksame-stimme.ts grün", async () => {
   await erwarteGruen("src/elevenlabs/outbound.js", OVERRIDE_GESCHRIEBEN);
-  await erwarteGruen("src/elevenlabs/inbound-initiation.js", OVERRIDE_GESCHRIEBEN);
+  await erwarteGruen("src/elevenlabs/inbound-initiation.ts", OVERRIDE_GESCHRIEBEN);
   await erwarteGruen("src/elevenlabs/wirksame-stimme.ts", OVERRIDE_GESCHRIEBEN);
 });
 
@@ -136,7 +136,7 @@ test("der Bestand unter src meldet in den erlaubten und den lesenden Dateien kei
     "src/tts/synth.ts",
     "src/tts/directive-synth.ts",
     "src/elevenlabs/outbound.js",
-    "src/elevenlabs/inbound-initiation.js",
+    "src/elevenlabs/inbound-initiation.ts",
     "src/elevenlabs/wirksame-stimme.ts",
     "src/elevenlabs/convai.ts",
     "src/elevenlabs/anrufstart-messung.ts",

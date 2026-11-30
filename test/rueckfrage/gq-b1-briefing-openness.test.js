@@ -11,7 +11,7 @@ before(async () => {
   ({ captureToolDescriptions } = await import("../gemeinsam/werkzeug-registrierung.js"));
   ({ MCP_CONSULT_INSTRUCTIONS: consultInstructions } = await import("../../src/mcp-server-info.js"));
   ({ MAX_IN_CALL_CONSULTS_PER_CALL: maxInCallConsultsPerCall } = await import(
-    "../../src/consult/in-call.js"
+    "../../src/consult/in-call.ts"
   ));
 });
 

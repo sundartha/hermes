@@ -1,56 +1,29 @@
-import { test, after } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
-import { BASE_ENV, tempDataDir, waitUntil } from "../helpers.js";
-import { serverImportieren } from "../abrechnung/server-mit-testdatenbank.js";
+import { waitUntil } from "../helpers.js";
+import { fristBootPgStarten } from "./frist-boot-pg-aufbau.mjs";
 
 const MANDANT = "t_lesefehler_nur_abgelaufene";
 const CARRIER_ID = "CA_lesefehler_nur_abgelaufene";
-const TELNYX_BASIS = "https://telnyx.lesefehler-nur-abgelaufene.invalid";
 const FRIST_BIS_BEENDET_MS = 10_000;
 const MAX_DAUER_S = 60;
 const MINUTE_MS = 60_000;
 const CAP_FAILURE_REASON = "max-duration-cap";
+const LESEFEHLER_ZEILE = "[fristen] Takt: faellige Fristen lesen fehlgeschlagen: frist nicht lesbar";
 
-Object.assign(process.env, BASE_ENV, {
-  DATA_DIR: tempDataDir(),
-  STORE_BACKEND: "json",
-  SESSION_SECRET: "lesefehler-nur-abgelaufene-signierwert",
-  TELNYX_API_KEY: "KEYtest-lesefehler-nur-abgelaufene",
-  TELNYX_API_BASE: TELNYX_BASIS,
-  TELNYX_ACCOUNT_SID: "AC_lesefehler_nur_abgelaufene",
-  FRISTEN_TAKT_MS: "40",
-});
-
-const auflegen = [];
-globalThis.fetch = async (url, optionen = {}) => {
-  const ziel = new URL(String(url));
-  const methode = (optionen.method ?? "GET").toUpperCase();
-  if (ziel.origin === TELNYX_BASIS && methode === "POST" && ziel.pathname.includes(`/Calls/${CARRIER_ID}`)) {
-    auflegen.push(ziel.pathname.split("/").at(-1));
-    return new Response("{}", { status: 200 });
-  }
-  throw new Error(`Testaufbau: Zugriff nach außen gesperrt (${methode} ${ziel.origin}${ziel.pathname})`);
+const fehlerzeilen = [];
+const echtesError = console.error.bind(console);
+console.error = (...teile) => {
+  fehlerzeilen.push(teile.map(String).join(" "));
+  echtesError(...teile);
 };
 
-const store = await import("../../src/store.js");
-await store.oeffneSpeicher();
-store.load().tenants.push({ id: MANDANT, status: "active", kycLevel: "card", ownerName: "Lesefehler Nur Abgelaufene" });
-store.load().numbers.push({
-  id: "num_lesefehler_nur_abgelaufene",
-  tenantId: MANDANT,
-  e164: "+4915799990064",
-  provider: "telnyx",
-  status: "active",
-  providerNumberId: "pnum_lesefehler_nur_abgelaufene",
-  country: "DE",
-  language: "de",
-  paymentIntentId: null,
-});
-store.save();
-const server = await serverImportieren();
-after(() => {
-  server.closeAllConnections();
-  server.close();
+const { store, aufgelegt, zeile } = await fristBootPgStarten({
+  mandant: MANDANT,
+  vorDemServer: (db) =>
+    db.exec(`CREATE FUNCTION frist_unlesbar() RETURNS trigger AS $$ BEGIN RAISE EXCEPTION 'frist nicht lesbar'; END $$ LANGUAGE plpgsql;
+      CREATE TRIGGER frist_unlesbar BEFORE UPDATE OF frist_lease_bis ON call FOR EACH ROW
+      WHEN (NEW.frist_lease_bis IS DISTINCT FROM OLD.frist_lease_bis) EXECUTE FUNCTION frist_unlesbar()`),
 });
 
 test("Kriterium 7: bei nicht lesbarer Frist endet nur der abgelaufene Anruf, ein noch laufender aktiver bleibt aktiv", async () => {
@@ -67,13 +40,23 @@ test("Kriterium 7: bei nicht lesbarer Frist endet nur der abgelaufene Anruf, ein
     });
     call.status = "active";
     call.answeredAt = new Date(jetzt - vorMs).toISOString();
-    call.fristHoechstdauerAt = Symbol("nicht lesbar");
     return call;
   };
   const abgelaufen = neu(CARRIER_ID, 2 * MINUTE_MS);
   const laeuft = neu("CA_laeuft_noch", 1000);
   store.save();
-  await waitUntil(() => store.getCall(abgelaufen.id)?.status === "completed", { timeoutMs: FRIST_BIS_BEENDET_MS });
+  const beendetUndAbgerechnet = () => {
+    const call = store.getCall(abgelaufen.id);
+    return call?.status === "completed" && Boolean(call.billedAt);
+  };
+  await waitUntil(beendetUndAbgerechnet, { timeoutMs: FRIST_BIS_BEENDET_MS });
+  const lesefehlerBisEnde = fehlerzeilen.filter((eintrag) => eintrag === LESEFEHLER_ZEILE).length;
   assert.equal(store.getCall(laeuft.id).status, "active");
-  assert.deepEqual(auflegen, [CARRIER_ID]);
+  assert.deepEqual(aufgelegt, [CARRIER_ID]);
+  await store.drainFlushes();
+  const ende = await zeile(abgelaufen.id);
+  assert.equal(ende.status, "completed");
+  assert.equal(ende.failure_reason, CAP_FAILURE_REASON);
+  assert.notEqual(ende.billed_at, null);
+  assert.ok(lesefehlerBisEnde >= 2, fehlerzeilen.join("\n"));
 });

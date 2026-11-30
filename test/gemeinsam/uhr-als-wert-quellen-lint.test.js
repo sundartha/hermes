@@ -108,7 +108,7 @@ for (const datei of bestand) {
 }
 
 test("uhr-als-wert-quellen: tariffCentsPerMin-Import in cost-calibration wird weiter gemeldet", async () => {
-  const quelltext = 'import { tariffCentsPerMin } from "../telephony/outbound-gates.js";\nexport const a = tariffCentsPerMin;\n';
+  const quelltext = 'import { tariffCentsPerMin } from "../telephony/outbound-gates.ts";\nexport const a = tariffCentsPerMin;\n';
   const [ergebnis] = await eslint.lintText(quelltext, { filePath: resolve(WURZEL, "src/billing/cost-calibration.ts") });
   assert.equal(ergebnis.messages.filter((meldung) => /P5-12/.test(meldung.message)).length, 1);
   const [uhr] = await eslint.lintText('import { sleep } from "../utils/uhr-warten.js";\nexport const a = sleep;\n', {

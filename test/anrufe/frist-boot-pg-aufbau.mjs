@@ -1,0 +1,82 @@
+import { after } from "node:test";
+import { BASE_ENV } from "../helpers.js";
+import { pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
+import { aufraeumenVormerken, vorlage } from "../pglite-helfer.js";
+import { poolAufPglite, serverImportieren } from "../abrechnung/server-mit-testdatenbank.js";
+
+const TELNYX_BASIS = "https://telnyx.frist-boot-pg.invalid";
+
+function umgebungSetzen(umgebung) {
+  Object.assign(process.env, BASE_ENV, pgSpeicherUmgebung("postgres://frist-boot-pg.invalid/hermes"), {
+    SESSION_SECRET: "frist-boot-pg-signierwert",
+    TELNYX_API_KEY: "KEYtest-frist-boot-pg",
+    TELNYX_API_BASE: TELNYX_BASIS,
+    TELNYX_ACCOUNT_SID: "AC_frist_boot_pg",
+    FRISTEN_TAKT_MS: "40",
+    ...umgebung,
+  });
+}
+
+async function datenbankAnlegen(storeHolen) {
+  const anlegen = aufraeumenVormerken(storeHolen);
+  const db = await anlegen(await vorlage("leer", async () => {}, []));
+  await db.exec(`CREATE ROLE frist_boot_pg_app NOSUPERUSER NOBYPASSRLS;
+    GRANT CREATE, USAGE ON SCHEMA public TO frist_boot_pg_app;
+    SET ROLE frist_boot_pg_app;`);
+  poolAufPglite(db);
+  return db;
+}
+
+function aussenweltAbfangen() {
+  const aufgelegt = [];
+  globalThis.fetch = async (url, optionen = {}) => {
+    const ziel = new URL(String(url));
+    const methode = (optionen.method ?? "GET").toUpperCase();
+    if (ziel.origin === TELNYX_BASIS && methode === "POST" && ziel.pathname.includes("/Calls/CA_")) {
+      aufgelegt.push(ziel.pathname.split("/").at(-1));
+      return new Response("{}", { status: 200 });
+    }
+    throw new Error(`Testaufbau: kein Zugriff nach außen (${methode} ${ziel.origin}${ziel.pathname})`);
+  };
+  return aufgelegt;
+}
+
+async function mandantAnlegen(store, mandant) {
+  store.load().tenants.push({ id: mandant, status: "active", kycLevel: "card", ownerName: "Frist Boot Pg" });
+  store.load().numbers.push({
+    id: `num_${mandant}`,
+    tenantId: mandant,
+    e164: "+4915799990054",
+    provider: "telnyx",
+    status: "active",
+    providerNumberId: `pnum_${mandant}`,
+    country: "DE",
+    language: "de",
+    paymentIntentId: null,
+  });
+  store.save();
+  await store.drainFlushes();
+}
+
+export async function fristBootPgStarten({ mandant, umgebung = {}, vorDemServer = async () => {} }) {
+  let store = null;
+  umgebungSetzen(umgebung);
+  const db = await datenbankAnlegen(() => store);
+  const aufgelegt = aussenweltAbfangen();
+  store = await import("../../src/store.js");
+  await store.oeffneSpeicher();
+  await mandantAnlegen(store, mandant);
+  await vorDemServer(db);
+  const server = await serverImportieren();
+  after(() => {
+    server.closeAllConnections();
+    server.close();
+  });
+  const zeile = (callId) =>
+    db.transaction(async (tx) => {
+      await tx.query("SELECT set_config('app.current_tenant', $1, true)", [mandant]);
+      const { rows } = await tx.query("SELECT status, failure_reason, billed_at, frist_reserve_at FROM call WHERE id = $1", [callId]);
+      return rows[0];
+    });
+  return { store, db, aufgelegt, zeile };
+}

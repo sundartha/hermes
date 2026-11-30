@@ -12,6 +12,9 @@
     "test": "PUBLIC_GATEWAY_URL=https://vodafone-agent.onrender.com node --test \"test/**/*.test.js\""
   },
   "dependencies": {},
+  "engines": {
+    "node": ">=22.23.4 <27"
+  },
   "devDependencies": {
     "astro": "^7.3.5",
     "happy-dom": "20.14.5"

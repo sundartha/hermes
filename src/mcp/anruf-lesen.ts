@@ -1,5 +1,5 @@
 import { WIDGET_CONTENT_LOCALE_META_KEY } from "../ui/widget-i18n.js";
-import { WIDGET_CALLS } from "../ui/widget-catalog.js";
+import { WIDGET_CALLS, type WidgetId } from "../ui/widget-catalog.ts";
 import { textePaketFuer } from "../i18n/texte-paket.ts";
 import { STARTSPRACHE } from "../konfiguration/standardsprache.ts";
 import { maskRestrictedText } from "../restricted-data.ts";
@@ -228,7 +228,7 @@ export function registerListCalls({ call, loc, formatDate, enableWidgetUi, uiToo
   call: (method: string, path: string) => Promise<{ calls: Anruf[] }>;
   loc: Texte;
   formatDate: DatumFormat;
-  enableWidgetUi: (widgetId: string) => Record<string, unknown>;
+  enableWidgetUi: (widgetId: WidgetId) => Record<string, unknown>;
   uiTool: (name: string, config: Record<string, unknown>, handler: () => Promise<unknown>) => void;
 }): void {
   uiTool(

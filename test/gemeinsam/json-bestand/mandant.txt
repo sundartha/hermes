@@ -1,0 +1,7 @@
+obergrenze 6
+test/mandant/ausfall-json-backend-ohne-sql.test.js
+test/mandant/newsletter-abgleich-nur-zeile.test.js
+test/mandant/newsletter-fassade-pg-abgleich.test.js
+test/mandant/newsletter-zwei-instanzen-liste.test.js
+test/mandant/speicher-bereiche-anrufe-fuer-zustand.test.js
+test/mandant/speicher-bereiche-mandant.test.js

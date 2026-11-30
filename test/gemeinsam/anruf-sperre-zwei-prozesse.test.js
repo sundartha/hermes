@@ -203,7 +203,7 @@ test(
       assert.equal((await sql(ANRUFE_SQL)).rows.length, 0, "keine call-Zeile angelegt");
       assert.equal(anbieter.starts().length, 0, "nichts gewaehlt");
       assert.equal((await rufeAn(a, MANDANTEN[0], ZIEL_A)).status, HTTP_OK);
-      assert.equal((await sql(WARTENDE_SQL)).rows.length, 0);
+      await zeilenBis(async () => (await sql(WARTENDE_SQL)).rows, (zeilen) => zeilen.length === 0);
     });
   },
 );

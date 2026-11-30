@@ -1,6 +1,5 @@
 export function webLoginBasisKonfiguration(workosApiBase) {
   return {
-    storeBackend: "pg",
     tenancy: { selfServiceEnabled: false, multiTenant: false },
     auth: {
       workosApiBase,

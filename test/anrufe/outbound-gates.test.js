@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {
   makeOutboundGates,
   tariffCentsPerMin,
-} from "../../src/telephony/outbound-gates.js";
+} from "../../src/telephony/outbound-gates.ts";
 import { config } from "../../src/config.ts";
 import { MAX_CALL_DURATION_CAP_S } from "../../src/begriffe/anrufe.ts";
 import { outboundReserveCents } from "../../src/begriffe/abrechnung.ts";

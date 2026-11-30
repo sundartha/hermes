@@ -189,9 +189,16 @@ async function loescheAnrufzeileEndgueltig(sql, callId) {
   await sql("DELETE FROM call WHERE id = $1", [callId]);
 }
 
-test("Fehlt die Anrufzeile in der Datenbank, tut das Auflegen still nichts", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Fehlt die Anrufzeile in der Datenbank, tut das Auflegen auf einer anderen Instanz still nichts", { timeout: ZEITGRENZE_MS }, async (t) => {
   if (!postgresVorhanden()) return;
   await mitAnbieter(t, {}, async (lauf) => {
-    await spaetesAuflegenAufA(lauf, (callId) => loescheAnrufzeileEndgueltig(lauf.sql, callId));
+    const { a, b, sql, signer } = lauf;
+    const callId = await platziereOhneZustand(lauf);
+    await loescheAnrufzeileEndgueltig(sql, callId);
+    assert.equal((await ereignis(signer, b, { callId, art: "call.hangup" })).status, HTTP_OK);
+    assert.equal(verarbeitet(b, callId, "aufgelegt"), 0);
+    assert.equal(zaehleMarke([a, b], ZUSTAND_FEHLT), 0);
+    assert.equal(zaehleMarke([a, b], LESEN_FEHLT), 0);
+    assert.deepEqual((await sql("SELECT id FROM call WHERE id = $1", [callId])).rows, []);
   });
 });

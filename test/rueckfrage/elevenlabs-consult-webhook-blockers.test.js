@@ -89,7 +89,7 @@ before(async () => {
   ({ makePgStore } = await import("../../src/store/pg.js"));
   jsonStore = await import("../../src/store/json.js");
   ({ MAX_IN_CALL_CONSULTS_PER_CALL: maxConsultsPerCall } = await import(
-    "../../src/consult/in-call.js"
+    "../../src/consult/in-call.ts"
   ));
 });
 

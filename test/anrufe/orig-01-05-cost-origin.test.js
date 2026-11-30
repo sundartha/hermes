@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { config } from "../../src/config.ts";
-import { tariffCentsPerMin } from "../../src/telephony/outbound-gates.js";
+import { tariffCentsPerMin } from "../../src/telephony/outbound-gates.ts";
 import { makeDefaultState, registerTenant, reserveExceedsBudget } from "../../src/store/state-ops.js";
 import { outboundReserveCents } from "../../src/begriffe/abrechnung.ts";
 

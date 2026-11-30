@@ -23,6 +23,7 @@ interface Abhaengigkeiten {
 
 export interface TenantBudgetSql {
   schreiben: (tenantId: string, decke: Decke) => Promise<unknown>;
+  schreibenPflicht: (tenantId: string, decke: Decke) => Promise<void>;
   vorbelegen: (tenantId: string, decke: Decke) => Promise<Decke | null>;
   nachschreiben: (client: Client, tenantId: string) => Promise<Decke | undefined>;
   zeitgeberSetzen: (zeitgeber: Zeitgeber | undefined) => void;
@@ -72,7 +73,7 @@ export function macheTenantBudgetSql({ einreihen, protokoll = console }: Abhaeng
     }
   }
 
-  function schreiben(tenantId: string, { budgetCents, hardCapCents }: Decke): Promise<void> {
+  function schreibenPflicht(tenantId: string, { budgetCents, hardCapCents }: Decke): Promise<void> {
     const decke = { budgetCents, hardCapCents };
     return einreihen((client) => zeileSchreiben(client, SCHREIBEN_SQL, [tenantId, decke])).then(
       () => {
@@ -81,21 +82,26 @@ export function macheTenantBudgetSql({ einreihen, protokoll = console }: Abhaeng
       (fehler: unknown) => {
         offen.set(tenantId, decke);
         gescheitert(fehler);
+        throw fehler;
       },
     );
   }
 
-  async function ausfuehren<T>(tenantId: string, arbeit: (client: Client) => Promise<T>): Promise<T | null> {
+  const schreiben = (tenantId: string, decke: Decke): Promise<unknown> =>
+    Promise.allSettled([schreibenPflicht(tenantId, decke)]);
+
+  async function ausfuehren<T>(tenantId: string, arbeit: (client: Client) => Promise<T>): Promise<T> {
     try {
       return await einreihen((client) => inTransaktion(client, tenantId, arbeit));
     } catch (fehler) {
       melden(fehler);
-      return null;
+      throw fehler;
     }
   }
 
   return {
     schreiben,
+    schreibenPflicht,
     nachschreiben,
     zeitgeberSetzen: (neu) => {
       zeitgeber = neu;

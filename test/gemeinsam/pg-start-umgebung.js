@@ -14,6 +14,10 @@ export function pgStartUmgebung(adresse, zusatz = {}) {
   };
 }
 
+export const pgSpeicherUmgebung = (adresse) => ({ STORE_BACKEND, DATABASE_URL: adresse });
+
+export const pgSpeicherKonfiguration = (adresse) => ({ storeBackend: STORE_BACKEND, databaseUrl: adresse });
+
 export async function mitGestartetemHermes(adresse, zusatz, aktion) {
   const prozess = await startServer({ env: pgStartUmgebung(adresse, zusatz) });
   try {

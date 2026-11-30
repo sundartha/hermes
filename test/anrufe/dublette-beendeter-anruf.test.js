@@ -32,7 +32,7 @@ test("DUBLETTE-1: ein Anruf, den eine andere Instanz beendet hat, blockiert kein
   });
 });
 
-test("DUBLETTE-2: fehlt die Zeile des Anrufs in der Datenbank, bleibt er eine Dublette", async (t) => {
+test("DUBLETTE-2: fehlt die Zeile eines schon geschriebenen Anrufs in der Datenbank, ist der zweite Anruf keine Dublette mehr", async (t) => {
   if (!postgresVorhanden()) return t.skip("kein Postgres");
   const { ziel } = neueAnrufe();
   await mitZweiHermesAufPostgres(t, {}, async ({ a, sql }) => {
@@ -40,8 +40,8 @@ test("DUBLETTE-2: fehlt die Zeile des Anrufs in der Datenbank, bleibt er eine Du
     const erster = await (await rufeAnMit(a, { to })).json();
     await sql(ZEILE_WEG_SQL, [erster.callId]);
     const zweiter = await (await rufeAnMit(a, { to })).json();
-    assert.equal(zweiter.deduplicated, true);
-    assert.equal(zweiter.callId, erster.callId);
+    assert.equal(zweiter.deduplicated, false);
+    assert.notEqual(zweiter.callId, erster.callId);
   });
 });
 

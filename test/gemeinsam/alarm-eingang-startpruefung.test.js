@@ -2,15 +2,17 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { config, assertConfig } from "../../src/config.ts";
-import { makeConfigOverrides, CONFIG_REQUIRED_OK, startServer } from "../helpers.js";
+import { makeConfigOverrides, CONFIG_REQUIRED_OK, waitForLog } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { fehlerausgabeVon } from "./fehlerausgabe.js";
+import { pgSpeicherKonfiguration } from "./pg-start-umgebung.js";
 
 const { withConfigOverrides } = makeConfigOverrides(config);
 
+const AUF_POSTGRES = Object.freeze({ ...CONFIG_REQUIRED_OK, ...pgSpeicherKonfiguration("postgres://x") });
+
 const PRODUKTIV_OK = {
-  ...CONFIG_REQUIRED_OK,
-  storeBackend: "pg",
-  databaseUrl: "postgres://x",
+  ...AUF_POSTGRES,
   dashboardPassword: "geheim",
   skipTwilioSignatureCheck: false,
   publicUrlExplicit: true,
@@ -20,6 +22,12 @@ const PRODUKTIV_OK = {
 };
 
 const GUELTIGE_URL = "https://in.logs.betterstack.test/geheimes-token-4711";
+
+async function hochgefahren(env) {
+  const srv = await starteHermesAufPglite({ env });
+  await waitForLog(srv, /laeuft auf/);
+  return srv;
+}
 
 function produktiv(overrides, aufgabe) {
   const vorher = process.env.RENDER_EXTERNAL_URL;
@@ -101,7 +109,7 @@ test("Eingang leer, SMS leer, Zahlung aktiv: Befund gilt wie bisher", () => {
   fehlerausgabeVon(() => {
     ergebnis = withConfigOverrides(
       {
-        ...CONFIG_REQUIRED_OK,
+        ...AUF_POSTGRES,
         paymentEnabled: true,
         stripeSecretKey: "x",
         stripeWebhookSecret: "x",
@@ -120,7 +128,7 @@ test("Nicht produktiv ohne Eingang: Start erlaubt", () => {
   let ergebnis;
   fehlerausgabeVon(() => {
     ergebnis = withConfigOverrides(
-      { ...CONFIG_REQUIRED_OK, betterstackAlertUrl: "", platformAlertSmsTo: "+15005550006" },
+      { ...AUF_POSTGRES, betterstackAlertUrl: "", platformAlertSmsTo: "+15005550006" },
       () => assertConfig(),
     );
   });
@@ -128,7 +136,7 @@ test("Nicht produktiv ohne Eingang: Start erlaubt", () => {
 });
 
 test("Start ohne Eingang (nicht produktiv): genau eine Konfig-Warnzeile nennt BETTERSTACK_ALERT_URL", async () => {
-  const srv = await startServer({ env: { BETTERSTACK_ALERT_URL: "" } });
+  const srv = await hochgefahren({ BETTERSTACK_ALERT_URL: "" });
   try {
     const treffer = srv.stdout
       .split("\n")
@@ -140,7 +148,7 @@ test("Start ohne Eingang (nicht produktiv): genau eine Konfig-Warnzeile nennt BE
 });
 
 test("Start mit Eingang: keine Warnzeile, URL nicht im Log", async () => {
-  const srv = await startServer({ env: { BETTERSTACK_ALERT_URL: GUELTIGE_URL } });
+  const srv = await hochgefahren({ BETTERSTACK_ALERT_URL: GUELTIGE_URL });
   try {
     assert.doesNotMatch(srv.stdout, /BETTERSTACK_ALERT_URL/);
     assert.doesNotMatch(srv.stdout, /geheimes-token-4711/);
@@ -163,7 +171,7 @@ test("Produktiv mit ftp-Adresse: Meldung nennt 'keine https-Adresse', nicht 'ist
 });
 
 test("Start mit Eingang: keine Konfig-Warnzeile ohne Text", async () => {
-  const srv = await startServer({ env: { BETTERSTACK_ALERT_URL: GUELTIGE_URL } });
+  const srv = await hochgefahren({ BETTERSTACK_ALERT_URL: GUELTIGE_URL });
   try {
     assert.doesNotMatch(srv.stdout, /Konfig-Warnung: undefined/);
   } finally {

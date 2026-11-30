@@ -4,10 +4,9 @@ import test from "node:test";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { nowSeconds } from "../helpers.js";
 import { postgresVorhanden, zeilenBis } from "./hermes-mit-postgres.js";
-import { CALLEE_BEIN, EL_BEIN, HTTP_OK, elAuflegen, mitAnbieter, platziereUndHebeAb, zaehleMarke } from "./vorspann-zwei-instanzen-hilfen.js";
+import { CALLEE_BEIN, EL_BEIN, HTTP_OK, bisVerarbeitet, bisWartende, elAuflegen, mitAnbieter, mitFremdemWartenden, platziereUndHebeAb, zaehleMarke } from "./vorspann-zwei-instanzen-hilfen.js";
 
 const ZEITGRENZE_MS = 120_000;
-const WARTENDE_SQL = "SELECT count(*)::int AS anzahl FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND pid <> pg_backend_pid()";
 const ZEILE_SPERREN_SQL = "SELECT 1 FROM vorspann_zustand WHERE call_id = $1 FOR UPDATE";
 const AUFGELEGT_SETZEN_SQL = "UPDATE vorspann_zustand SET aufgelegt = $2::jsonb WHERE call_id = $1";
 const calleeAuflegen = (aufrufe) => aufrufe.auflegen.filter((url) => url.includes(CALLEE_BEIN));
@@ -30,7 +29,7 @@ async function hangupMitZwischenaenderung({ a, sql, signer, aufrufe }, { vorher,
   await sql("BEGIN");
   await sql(ZEILE_SPERREN_SQL, [callId]);
   const antwort = hangup(signer, a, { callId, bein });
-  await zeilenBis(async () => (await sql(WARTENDE_SQL)).rows[0].anzahl, (anzahl) => anzahl >= 1);
+  await bisWartende(sql, 1);
   await sql(AUFGELEGT_SETZEN_SQL, [callId, "[]"]);
   await sql("COMMIT");
   assert.equal((await antwort).status, HTTP_OK);
@@ -65,12 +64,13 @@ test("Hangup eines Beins legt das andere Bein nicht noch einmal auf, wenn es wir
 
 test("Hangup eines Beins, dessen Zeile eine andere Instanz inzwischen entnommen hat, legt kein Bein auf und endet ohne Fehler", { timeout: ZEITGRENZE_MS }, async (t) => {
   if (!postgresVorhanden()) return;
-  await mitAnbieter(t, async ({ a, sql, signer, aufrufe }) => {
+  await mitFremdemWartenden(t, () => mitAnbieter(t, async ({ a, sql, signer, aufrufe }) => {
     const { callId } = await platziereUndHebeAb({ a, b: a, sql, signer, aufrufe });
+    await bisVerarbeitet(a, callId, "abgehoben");
     await sql("BEGIN");
     await sql(ZEILE_SPERREN_SQL, [callId]);
     const antwort = hangup(signer, a, { callId, bein: CALLEE_BEIN });
-    await zeilenBis(async () => (await sql(WARTENDE_SQL)).rows[0].anzahl, (anzahl) => anzahl >= 1);
+    await bisWartende(sql, 1);
     await sql("DELETE FROM vorspann_zustand WHERE call_id = $1", [callId]);
     await sql("COMMIT");
     assert.equal((await antwort).status, HTTP_OK);
@@ -78,5 +78,5 @@ test("Hangup eines Beins, dessen Zeile eine andere Instanz inzwischen entnommen 
     assert.equal(zaehleMarke([a], "ereignis fehlgeschlagen"), 0);
     assert.deepEqual(elAuflegen(aufrufe), []);
     assert.deepEqual(calleeAuflegen(aufrufe), []);
-  });
+  }));
 });

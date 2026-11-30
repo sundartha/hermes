@@ -5,6 +5,7 @@ import { test } from "node:test";
 import { ROOT } from "../helpers.js";
 import { kindUmgebung } from "./kind-umgebung.mjs";
 import { echteDatenbank, hauptversionLautSquawk, POSTGRES_VARIABLE } from "./echtes-postgres.js";
+import { pgSpeicherUmgebung } from "./pg-start-umgebung.js";
 
 const SPEICHERSTART = 'await (await import("./src/store.js")).oeffneSpeicher(); process.exit(0);';
 const MIGRATIONSKOPF = "SET LOCAL lock_timeout = '2s';\nSET LOCAL statement_timeout = '30s';\n";
@@ -20,7 +21,7 @@ const NICHT_ERREICHBAR = "postgres://postgres@127.0.0.1:1/postgres";
 const KONTEXT_OHNE_WIRKUNG = { diagnostic: () => undefined, skip: () => undefined, after: () => undefined };
 
 function speicherStarten(adresse) {
-  const umgebung = kindUmgebung({ NODE_ENV: "test", STORE_BACKEND: "pg", DATABASE_URL: adresse });
+  const umgebung = kindUmgebung({ NODE_ENV: "test", ...pgSpeicherUmgebung(adresse) });
   execFileSync(process.execPath, ["--input-type=module", "-e", SPEICHERSTART], {
     cwd: ROOT,
     env: umgebung,

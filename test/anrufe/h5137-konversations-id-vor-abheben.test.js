@@ -164,7 +164,7 @@ test("H5137-3: haengt fremde, langsame Arbeit in der Speicherkette, antwortet de
   await a.drainFlushes();
   const halten = Promise.withResolvers();
   sperre.offen = halten;
-  const fremdSpeichern = a.persistCall(fremd.id);
+  const fremdSpeichern = a.save().then(() => a.persistCall(fremd.id));
   try {
     await mitInitServer(a, async (url) => {
       const antwort = await initRuf(url);

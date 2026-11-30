@@ -135,19 +135,37 @@ function bridgedInboundHangUp({
   };
 }
 
-export function persistEndWithReason<Grund extends string | null>({
-  store,
-  callId,
-  reason,
-  endCall,
-}: {
+interface Grundvermerk<Grund extends string | null> {
   store: { recordFailureReason: (callId: string, reason: Grund) => unknown };
   callId: string;
   reason: Grund;
-  endCall: () => unknown;
-}): () => Promise<void> {
+}
+
+const protokolliereGrundfehler = (callId: string) => (fehler: unknown) => {
+  const meldung: unknown = Reflect.get(Object(fehler), "message");
+  console.error(`[anrufe] Fehlergrund schreiben fehlgeschlagen call=${callId}:`, meldung);
+};
+
+export async function vermerkeFehlergrund<Grund extends string | null>({
+  store,
+  callId,
+  reason,
+  beiFehler = protokolliereGrundfehler(callId),
+}: Grundvermerk<Grund> & { beiFehler?: (fehler: unknown) => void }): Promise<void> {
+  try {
+    await store.recordFailureReason(callId, reason);
+  } catch (fehler) {
+    beiFehler(fehler);
+  }
+}
+
+export function persistEndWithReason<Grund extends string | null>({
+  endCall,
+  ...vermerk
+}: Grundvermerk<Grund> & { endCall: () => unknown }): () => Promise<void> {
   return async () => {
-    store.recordFailureReason(callId, reason);
+    const geschrieben = vermerkeFehlergrund(vermerk);
     await endCall();
+    await geschrieben;
   };
 }
