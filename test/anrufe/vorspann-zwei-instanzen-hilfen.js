@@ -93,6 +93,10 @@ export async function platziereUndHebeAb({ a, b, sql, signer, aufrufe }) {
 
 export const elAuflegen = (aufrufe) => aufrufe.auflegen.filter((url) => url.includes(EL_BEIN));
 
+export async function bisVerarbeitet(instanz, callId, name) {
+  await zeilenBis(async () => instanz.stdout, (text) => text.includes(`[vorspann] verarbeitet {"callId":"${callId}","ereignis":"${name}"}`));
+}
+
 export async function bisWartende(sql, mindestens) {
   await zeilenBis(async () => (await sql(WARTENDE_SQL)).rows[0].anzahl, (anzahl) => anzahl >= mindestens);
 }

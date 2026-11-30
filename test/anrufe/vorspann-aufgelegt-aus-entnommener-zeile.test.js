@@ -4,7 +4,7 @@ import test from "node:test";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { nowSeconds } from "../helpers.js";
 import { postgresVorhanden, zeilenBis } from "./hermes-mit-postgres.js";
-import { CALLEE_BEIN, EL_BEIN, HTTP_OK, bisWartende, elAuflegen, mitAnbieter, mitFremdemWartenden, platziereUndHebeAb, zaehleMarke } from "./vorspann-zwei-instanzen-hilfen.js";
+import { CALLEE_BEIN, EL_BEIN, HTTP_OK, bisVerarbeitet, bisWartende, elAuflegen, mitAnbieter, mitFremdemWartenden, platziereUndHebeAb, zaehleMarke } from "./vorspann-zwei-instanzen-hilfen.js";
 
 const ZEITGRENZE_MS = 120_000;
 const ZEILE_SPERREN_SQL = "SELECT 1 FROM vorspann_zustand WHERE call_id = $1 FOR UPDATE";
@@ -66,6 +66,7 @@ test("Hangup eines Beins, dessen Zeile eine andere Instanz inzwischen entnommen 
   if (!postgresVorhanden()) return;
   await mitFremdemWartenden(t, () => mitAnbieter(t, async ({ a, sql, signer, aufrufe }) => {
     const { callId } = await platziereUndHebeAb({ a, b: a, sql, signer, aufrufe });
+    await bisVerarbeitet(a, callId, "abgehoben");
     await sql("BEGIN");
     await sql(ZEILE_SPERREN_SQL, [callId]);
     const antwort = hangup(signer, a, { callId, bein: CALLEE_BEIN });
