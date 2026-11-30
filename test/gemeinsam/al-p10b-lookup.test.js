@@ -200,3 +200,20 @@ test("AL-P10b-8: die Suche im Gespraech schreibt genau eine Betreiberzeile mit E
   assert.equal(fertig.length, 1);
   assert.match(fertig[0], /^\[lookup\] fertig call=call_alp10b_7 ok=true dauer_ms=\d+ fakten=1$/);
 });
+
+test("AL-P10b-9: nur der Werkzeugaufruf look_up startet eine Suche, andere Werkzeuge davor und allein nicht", async () => {
+  const call = store.getCall("call_alp10b_7");
+  const anderes = { name: "end_call", input: { query: "Oeffnungszeiten Bibliothek" } };
+  exaResults.length = 0;
+  exaResults.push(exaBody("Treffer"));
+  const ohne = await inCall.performLookupRequest({ call, toolUses: [anderes], loopContinues: true });
+  assert.equal(ohne, null);
+  assert.equal(exaResults.length, 1, "keine Suche ohne look_up");
+  const mit = await inCall.performLookupRequest({
+    call,
+    toolUses: [anderes, { name: inCall.LOOK_UP_TOOL_NAME, input: { query: "Oeffnungszeiten Bibliothek" } }],
+    loopContinues: true,
+  });
+  assert.notEqual(mit, null);
+  assert.equal(exaResults.length, 0, "die Suche lief fuer look_up");
+});
