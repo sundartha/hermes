@@ -162,3 +162,21 @@ test("AL-P10b-6: lookupProviderFor liefert nur mit lookupEnabled und Kontext-Kan
   });
   assert.notEqual(inCall.lookupProviderFor(call), null, "Werte wiederhergestellt");
 });
+
+test("AL-P10b-7: lookupProviderFor sperrt je Schalter einzeln, obwohl alles andere passt", async () => {
+  const call = store.getCall("call_alp10b_6");
+  assert.equal(call.direction, "outbound");
+  assert.equal(call.status, "active");
+  assert.equal(config.research.lookupEnabled, true);
+  assert.equal(config.tenancy.assistantContextEnabled, true);
+  assert.notEqual(inCall.lookupProviderFor(call), null, "Kontrolle mit lookupEnabled an");
+  await withConfig("lookupEnabled", false, async () => {
+    assert.equal(config.tenancy.assistantContextEnabled, true);
+    assert.equal(inCall.lookupProviderFor(call), null, "nur lookupEnabled aus");
+  });
+  await withConfig("assistantContextEnabled", false, async () => {
+    assert.equal(config.research.lookupEnabled, true);
+    assert.equal(inCall.lookupProviderFor(call), null, "nur assistantContextEnabled aus");
+  });
+  assert.notEqual(inCall.lookupProviderFor(call), null, "Werte wiederhergestellt");
+});
