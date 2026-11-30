@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { before, test } from "node:test";
+import { before, mock, test } from "node:test";
 
 const HTTP_OK = 200;
 const HTTP_SERVICE_UNAVAILABLE = 503;
@@ -14,20 +14,21 @@ process.env.TELNYX_API_KEY = "KEYtest-k8";
 process.env.TELNYX_CONNECTION_ID = "k8-verbindung";
 process.env.TELNYX_API_BASE = ANBIETER;
 
+const { fristSignal } = await import("../gemeinsam/antwortfrist.mjs");
 const { starteHermesMitPglite, LOGIN_SUB } = await import("../abrechnung/server-mit-testdatenbank.js");
 const laufendesHermes = await starteHermesMitPglite({ alarmPostfach: "postfach@onboard.invalid", ohneStartanruf: true });
 const speicher = await import("../../src/store.js");
 const { BOOTSTRAP_TENANT_ID } = await import("../../src/begriffe/mandant.ts");
 
 const anbieterAufrufe = [];
-const fetchOhneAnbieter = globalThis.fetch;
-globalThis.fetch = async (url, optionen) => {
+const vorherigeAussenwelt = globalThis.fetch;
+mock.method(globalThis, "fetch", async (url, optionen) => {
   if (String(url).startsWith(ANBIETER)) {
     anbieterAufrufe.push(String(url));
     return new Response("{}", { status: HTTP_SERVICE_UNAVAILABLE });
   }
-  return fetchOhneAnbieter(url, optionen);
-};
+  return vorherigeAussenwelt(url, { ...optionen, signal: fristSignal() });
+});
 
 const abfrage = async (sql, werte) => (await laufendesHermes().db.query(sql, werte)).rows;
 
