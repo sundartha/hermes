@@ -285,10 +285,8 @@ export function speicherBereiche(speicher) {
     newsletter: {
       tenantNewsletterConsent: async (tenantId) => speicher.tenantNewsletterConsent(tenantId),
       tenantNewsletterRecipients: async (tenantId) => speicher.tenantNewsletterRecipients(tenantId),
-      confirmedNewsletterRecipients: async (tenantId) =>
-        speicher.confirmedNewsletterRecipients(tenantId),
-      setNewsletterConsent: async (tenantId, consent) =>
-        speicher.setNewsletterConsent(tenantId, consent),
+      confirmedNewsletterRecipients: async (tenantId) => speicher.confirmedNewsletterRecipients(tenantId),
+      setNewsletterConsent: async (tenantId, consent) => speicher.setNewsletterConsent(tenantId, consent),
       removeNewsletterRecipient: async (tenantId, email) => nachAbgleich(speicher, { tenantId }, () => speicher.removeNewsletterRecipient(tenantId, email)),
       confirmNewsletterRecipientByToken: async (tokenHash, nowIso) => nachAbgleich(speicher, { tokenHash }, () => speicher.confirmNewsletterRecipientByToken(tokenHash, nowIso)),
       unsubscribeNewsletterRecipientByToken: async (token) => nachAbgleich(speicher, { unsubToken: token }, () => speicher.unsubscribeNewsletterRecipientByToken(token)),
@@ -297,8 +295,7 @@ export function speicherBereiche(speicher) {
       tenantWiderrufBeginn: async (tenantId) => speicher.tenantWiderrufBeginn(tenantId),
       erfassen: async (tenantId, eingabe) => speicher.widerrufBeginnErfassen(tenantId, eingabe),
       bestaetigtesAbo: async (tenantId) => speicher.tenantAboBestaetigung(tenantId),
-      bestaetigungMarkieren: async (tenantId, subscriptionId) =>
-        speicher.aboBestaetigungMarkieren(tenantId, subscriptionId),
+      bestaetigungMarkieren: async (tenantId, subscriptionId) => speicher.aboBestaetigungMarkieren(tenantId, subscriptionId),
     },
     rueckfrage: {
       ackConsult: async (callId, eingabe) => speicher.ackConsult(callId, eingabe),
