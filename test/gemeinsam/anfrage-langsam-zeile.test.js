@@ -5,7 +5,7 @@ import express from "express";
 
 import { abrufMitFrist } from "./antwortfrist.mjs";
 import { KEINE_TELEMETRIE } from "../../src/utils/telemetrie.ts";
-import { anfrageMessung } from "../../src/utils/anfrage-messung.ts";
+import { anfrageMessung, ECHTE_ZEIT } from "../../src/utils/anfrage-messung.ts";
 
 const NS_JE_MS = 1_000_000n;
 const STUNDE_MS = 3_600_000;
@@ -131,21 +131,10 @@ test("Ohne eingespeiste Zeit misst die echte Uhr eine endliche Dauer und schreib
   assert.deepEqual(zeilen, []);
 });
 
-test("Ohne eingespeiste Zeit zaehlt die echte Uhr die Stunde: langsame Anfragen bleiben bei 20 Zeilen", () => {
-  const stand = { nanos: 0n };
-  const uhr = mock.method(process.hrtime, "bigint", () => stand.nanos);
-  try {
-    const zeilen = [];
-    const middleware = anfrageMessung(KEINE_TELEMETRIE, { schreibe: (zeile) => zeilen.push(zeile) });
-    for (let i = 0; i < MAX_JE_STUNDE + 5; i += 1) {
-      const res = new EventEmitter();
-      res.statusCode = 200;
-      middleware({ method: "GET", originalUrl: "/x" }, res, () => {});
-      stand.nanos += 300n * NS_JE_MS;
-      res.emit("close");
-    }
-    assert.equal(zeilen.length, MAX_JE_STUNDE);
-  } finally {
-    uhr.mock.restore();
-  }
+test("Die Standard-Zeit liefert die Uhrzeit in Millisekunden und eine steigende Nanosekundenzahl", (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-01-01T10:30:00Z") });
+  assert.equal(ECHTE_ZEIT.jetzt(), Date.parse("2026-01-01T10:30:00Z"));
+  const vorher = ECHTE_ZEIT.hrtime();
+  assert.equal(typeof vorher, "bigint");
+  assert.ok(ECHTE_ZEIT.hrtime() >= vorher);
 });
