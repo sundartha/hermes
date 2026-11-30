@@ -167,9 +167,9 @@ export function wireSubscribe(container, { onMessage, navigate = browserNavigate
   let busy = false;
   const sync = () => {
     if (!consent) return;
-    const zugestimmt = consent.box.checked;
-    for (const btn of container.querySelectorAll("[data-plan]")) btn.disabled = !zugestimmt;
-    consent.hint.hidden = zugestimmt;
+    const { box, hint } = consent;
+    for (const btn of container.querySelectorAll("[data-plan]")) btn.disabled = !box.checked;
+    hint.hidden = box.checked;
   };
   consent?.box.addEventListener("change", sync);
   container.addEventListener("click", (event) => {
