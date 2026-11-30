@@ -489,3 +489,21 @@ test("M11: Erholung schliesst einen offenen at-capacity-Marker", async () => {
   assert.ok(marker.closedAt);
   assert.equal(spies.auditCalls[0].action, "outage_recovered");
 });
+
+const SPEICHER_FEHLER = [
+  ["Error", new Error("speicher kaputt"), "speicher kaputt"],
+  ["Text", "speicher als text", "speicher als text"],
+];
+
+for (const [art, wurf, text] of SPEICHER_FEHLER) {
+  test("Ausfall-Melder: ein Speicherfehler (" + art + ") steht mit seinem Text im Betreiber-Log", async (t) => {
+    const zeilen = [];
+    t.mock.method(console, "error", (...teile) => zeilen.push(teile));
+    const store = makeStore({ calls: alarmCalls() });
+    store.load = () => {
+      throw wurf;
+    };
+    await reportSystematicOutage({ store, config: CONFIG, call: alarmCalls()[2], audit: () => {} });
+    assert.deepEqual(zeilen, [["[outage] Ausfall-Melder fehlgeschlagen:", text]]);
+  });
+}

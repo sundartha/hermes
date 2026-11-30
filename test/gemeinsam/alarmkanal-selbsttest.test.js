@@ -169,3 +169,21 @@ test("S6: PII-Regex - der Selbsttest-Body traegt keine Rufnummer/Tenant-ID", asy
   assert.ok(!/\+?\d{7,}/.test(body), `keine Rufnummer im Body: ${body}`);
   assert.ok(!/t_user_/.test(body), `keine Tenant-ID im Body: ${body}`);
 });
+
+const SPEICHER_FEHLER = [
+  ["Error", new Error("speicher kaputt"), "speicher kaputt"],
+  ["Text", "speicher als text", "speicher als text"],
+];
+
+for (const [art, wurf, text] of SPEICHER_FEHLER) {
+  test("Alarmkanal-Selbsttest: ein Speicherfehler (" + art + ") steht mit seinem Text im Betreiber-Log", async (t) => {
+    const zeilen = [];
+    t.mock.method(console, "error", (...teile) => zeilen.push(teile));
+    const store = makeStore();
+    store.load = () => {
+      throw wurf;
+    };
+    await runAlertChannelSelfTest({ store, config: CONFIG, audit: () => {}, nowMs: NOW_MS });
+    assert.deepEqual(zeilen, [["[outage] Alarmkanal-Selbsttest fehlgeschlagen:", text]]);
+  });
+}
