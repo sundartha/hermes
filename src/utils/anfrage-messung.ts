@@ -41,8 +41,14 @@ function routenMuster(req: { route?: { path?: unknown }; originalUrl?: unknown }
   return muster;
 }
 
-type Zeit = { hrtime: () => bigint; jetzt: () => number };
-type Optionen = { zeit?: Zeit; schreibe?: (zeile: string) => void };
+interface Zeit {
+  hrtime: () => bigint;
+  jetzt: () => number;
+}
+interface Optionen {
+  zeit?: Zeit;
+  schreibe?: (zeile: string) => void;
+}
 
 const ECHTE_ZEIT: Zeit = { hrtime: () => process.hrtime.bigint(), jetzt: () => Date.now() };
 
@@ -50,8 +56,8 @@ function schreibeInsLog(zeile: string) {
   console.log(zeile);
 }
 
-function langsamZeile(route: string, method: string, status: number, dauerMs: number) {
-  return `[langsam] ${JSON.stringify({ route, method, status, dauerMs: Math.round(dauerMs) })}`;
+function langsamZeile(angaben: { route: string; method: string; status: number; dauerMs: number }) {
+  return `[langsam] ${JSON.stringify({ ...angaben, dauerMs: Math.round(angaben.dauerMs) })}`;
 }
 
 export function anfrageMessung(telemetrie: Telemetrie, optionen: Optionen = {}): (req: Request, res: Response, next: NextFunction) => void {
@@ -69,7 +75,7 @@ export function anfrageMessung(telemetrie: Telemetrie, optionen: Optionen = {}):
       if (nummer !== stunde.nummer) Object.assign(stunde, { nummer, anzahl: 0 });
       if (stunde.anzahl >= MAX_LANGSAM_JE_STUNDE) return;
       stunde.anzahl += 1;
-      schreibe(langsamZeile(route, req.method, res.statusCode, dauerMs));
+      schreibe(langsamZeile({ route, method: req.method, status: res.statusCode, dauerMs }));
     });
     next();
   };
