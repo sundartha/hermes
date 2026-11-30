@@ -147,37 +147,45 @@ test("D1 (pg): migrate() zweimal auf derselben DB -> kein Throw, geschriebene Ze
 test("E1: reconcileVoiceBudget bucht + persistiert denselben Estimate-Wert, stabil gegen spaeteren Tarifwechsel", async () => {
   const { withConfig } = makeConfigOverrides(config);
   const tenantId = BOOTSTRAP;
-  const created = jsonStore.createCall(
+  const { store, runner } = await makePgTestStore();
+  const created = store.createCall(
     newCall({ tenantId, to: "+49123456", direction: "outbound" }),
   );
-  const mirrored = jsonStore.load().calls.find((c) => c.id === created.id);
+  const mirrored = store.getCall(created.id);
   mirrored.answeredAt = "2026-07-20T10:00:00.000Z";
   mirrored.endedAt = "2026-07-20T10:03:00.000Z";
+  await store.save();
+  const ausDerDatenbank = async () => {
+    await store.drainFlushes();
+    const reopened = makePgStore(runner);
+    await reopened.init();
+    return reopened.leseCall(created.id);
+  };
 
   await withConfig("voiceTariffDomesticCents", 6, async () => {
-    const metering = makeMetering({ store: jsonStore, config });
-    const costCentsBeforeFirst = jsonStore.usageOf(tenantId).costCents;
-    metering.reconcileVoiceBudget(mirrored);
-    const costCentsAfterFirst = jsonStore.usageOf(tenantId).costCents;
+    const metering = makeMetering({ store, config });
+    const costCentsBeforeFirst = store.usageOf(tenantId).costCents;
+    await metering.reconcileVoiceBudget(mirrored);
+    const costCentsAfterFirst = store.usageOf(tenantId).costCents;
     assert.equal(costCentsAfterFirst - costCentsBeforeFirst, 18, "3 Minuten * 6 Cent/min = 18 Cent gebucht");
-    const persisted = jsonStore.getCall(created.id);
+    const persisted = await ausDerDatenbank();
     assert.equal(persisted.estimatedCostCents, 18, "derselbe Betrag wird am Call persistiert");
-    const bucket = jsonStore.usageOf(tenantId);
+    const bucket = store.usageOf(tenantId);
     assert.equal(persisted.estimatedCostSpendMonthKey, bucket.spendMonthKey, "Anker = Monatsstempel NACH der Buchung");
     assert.equal(persisted.estimatedCostPeriodKey, bucket.budgetPeriodKey, "Anker = Perioden-Stempel NACH der Buchung");
 
-    const costCentsBeforeSecond = jsonStore.usageOf(tenantId).costCents;
-    metering.reconcileVoiceBudget(mirrored);
-    assert.equal(jsonStore.getCall(created.id).estimatedCostCents, 18, "set-once: Estimate bleibt 18");
+    const costCentsBeforeSecond = store.usageOf(tenantId).costCents;
+    await metering.reconcileVoiceBudget(mirrored);
+    assert.equal((await ausDerDatenbank()).estimatedCostCents, 18, "set-once: Estimate bleibt 18");
     assert.equal(
-      jsonStore.usageOf(tenantId).costCents,
+      store.usageOf(tenantId).costCents,
       costCentsBeforeSecond + 18,
       "zweiter Call bucht trotzdem (kein Doppel-Estimate-Gate auf der Buchung)",
     );
   });
 
   await withConfig("voiceTariffDomesticCents", 25, async () => {
-    const stillPersisted = jsonStore.getCall(created.id);
+    const stillPersisted = await ausDerDatenbank();
     assert.equal(stillPersisted.estimatedCostCents, 18, "Estimate bleibt stabil gegen spaeteren Tarifwechsel");
   });
 });

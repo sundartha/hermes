@@ -5,6 +5,7 @@ import { fakeProvisioner } from "../helpers.js";
 import { POSTGRES_VARIABLE, mitVerbindung } from "../gemeinsam/echtes-postgres.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
 import { oeffneSpeicherAn } from "../gemeinsam/speicher-oeffnen.js";
+import { pgStartUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 
 const ERSTER_LAUF_MS = 1_765_000_000_000;
 const ZWEITER_LAUF_MS = ERSTER_LAUF_MS + 1_000;
@@ -14,9 +15,7 @@ const EINMAL = 1;
 const KEIN = 0;
 const SPERR_AKTION = "stripe_webhook_suspend";
 
-process.env.STORE_BACKEND = "pg";
-process.env.BOOTSTRAP_E164 = "+15005550006";
-process.env.BOOTSTRAP_PROVIDER = "telnyx";
+Object.assign(process.env, pgStartUmgebung(""));
 const { runStripeSubscriptionReconcile, syntheticSubscriptionDeletedEvent } = await import(
   "../../src/billing/stripe-reconcile.ts"
 );

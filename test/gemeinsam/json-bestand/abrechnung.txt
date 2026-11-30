@@ -1,4 +1,4 @@
-obergrenze 64
+obergrenze 60
 test/abrechnung/abo-abweichende-kennung.test.js
 test/abrechnung/abo-bestaetigung-marker.test.js
 test/abrechnung/abo-ende-fremdes-abo.test.js
@@ -39,7 +39,6 @@ test/abrechnung/kv-p3-inbound-truing.test.js
 test/abrechnung/kv2-10-tarifpaar.test.js
 test/abrechnung/kv2-11-el-settlement.test.js
 test/abrechnung/kv2-2-kostenprofil-weichen.test.js
-test/abrechnung/kv2-4-el-kosten-beleg.test.js
 test/abrechnung/kv2-5-telnyx-sip-beleg.test.js
 test/abrechnung/kv2-8-settlement.test.js
 test/abrechnung/llm-booking.test.js
@@ -50,13 +49,10 @@ test/abrechnung/p4-money-events.test.js
 test/abrechnung/periodenbeginn-monatsende.test.js
 test/abrechnung/profile-tenant-key.test.js
 test/abrechnung/prov01-boot-reconcile.test.js
-test/abrechnung/reattach-auffrischung.test.js
-test/abrechnung/server-mit-testdatenbank.js
 test/abrechnung/speicher-bereiche-kosten.test.js
 test/abrechnung/speicher-bereiche-kostenbelege.test.js
 test/abrechnung/speicher-bereiche-kuendigung.test.js
 test/abrechnung/state-ops-tenant-stripe.test.js
-test/abrechnung/stripe-abgleich-id-ohne-uhrzeit.test.js
 test/abrechnung/stripe-ereignis-register-fehlerwege.test.js
 test/abrechnung/stripe-ereignis-register-gemeinsam.test.js
 test/abrechnung/tarifkatalog.test.js
