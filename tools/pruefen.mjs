@@ -529,6 +529,17 @@ export function ausgefuehrteMutanten(prozesse, orte) {
     .map(([id]) => id);
 }
 
+function prozessAbdeckung(ordner, datei, meldungen) {
+  const gelesen = readdirSync(ordner).map((name) => readFileSync(join(ordner, name), "utf8"));
+  try {
+    return gelesen.map((inhalt) => JSON.parse(inhalt).result);
+  } catch (fehler) {
+    if (!(fehler instanceof SyntaxError)) throw fehler;
+    appendFileSync(meldungen, `${datei}: Abdeckung unlesbar (${fehler.message}), ungefiltert\n`);
+    return null;
+  }
+}
+
 async function abdeckungMessen(plan) {
   const orte = schutzOrte(plan.dateien);
   const eingebettet = Object.keys(orte).filter((id) => relative(process.cwd(), orte[id].datei) in plan.eingebettete);
@@ -549,7 +560,7 @@ async function abdeckungMessen(plan) {
       const { gruen, zeitueberschritten } = await testdateiGruen(datei, { mitMutant: false, fristMs: plan.testdateiFrist ?? MUTANT_TESTDATEI_FRIST_MS }, { ...lauf, abdeckung: ordner });
       dauer[datei] = Date.now() - start;
       if (zeitueberschritten) console.error(`${datei} ${Math.round((Date.now() - start) / SEKUNDE_MS)} s`);
-      const prozesse = gruen && existsSync(ordner) ? readdirSync(ordner).map((name) => JSON.parse(readFileSync(join(ordner, name), "utf8")).result) : null;
+      const prozesse = gruen && existsSync(ordner) ? prozessAbdeckung(ordner, datei, plan.meldungen) : null;
       abdeckung[datei] = prozesse && [...new Set([...ausgefuehrteMutanten(prozesse, orte), ...eingebettet])];
       rmSync(dirname(ordner), { recursive: true, force: true });
     }
@@ -698,15 +709,17 @@ function mutationTeil(argv) {
   const bereiche = geaenderteBereiche(basis);
   if (bereiche.length === 0) return zaehlen ? teileSchreiben(null) : mutationUrteil([], 0);
   const ordner = mkdtempSync(join(tmpdir(), "mutation-"));
-  const [planDatei, bericht, konfiguration, protokoll] = ["plan.json", "bericht.json", "stryker.json", "protokoll.jsonl"].map((name) => join(ordner, name));
+  const [planDatei, bericht, konfiguration, protokoll, meldungen] = ["plan.json", "bericht.json", "stryker.json", "protokoll.jsonl", "meldungen.txt"].map((name) => join(ordner, name));
   const dateien = [...new Set(bereiche.map(({ datei }) => datei))];
-  const plan = { frist: Date.now() + MUTATION_FRIST_MS, testdateiFrist: MUTANT_TESTDATEI_FRIST_MS, ...mutationTests(basis), protokoll, basisRot: join(ordner, "basis-rot.json"), dateien, abdeckung: abdeckungLaden(), dauer: dauerLaden(), eingebettete: Object.fromEntries(einbettungen().map(({ ziel }) => [ziel, true])) };
+  const plan = { frist: Date.now() + MUTATION_FRIST_MS, testdateiFrist: MUTANT_TESTDATEI_FRIST_MS, ...mutationTests(basis), protokoll, meldungen, basisRot: join(ordner, "basis-rot.json"), dateien, abdeckung: abdeckungLaden(), dauer: dauerLaden(), eingebettete: Object.fromEntries(einbettungen().map(({ ziel }) => [ziel, true])) };
   writeFileSync(planDatei, JSON.stringify(plan));
   const mutate = bereiche.map(({ datei, von, bis }) => `${datei}:${von}-${bis}`);
   writeFileSync(konfiguration, JSON.stringify(strykerKonfiguration(mutate, bericht)));
   console.log(`${mutate.join(" ")}: ${Object.keys(plan.abdeckung).length} von ${plan.tests.length} Testdateien mit Abdeckung, zuerst die im PR geänderten: ${plan.geaendert.join(" ")}`);
   const start = Date.now();
-  if (!lauf("npx", ["stryker", "run", konfiguration], { env: { ...env, [MUTATION_PLAN]: planDatei, ...(zaehlen && { [ZAEHLEN]: "1" }) } })) return false;
+  const gelaufen = lauf("npx", ["stryker", "run", konfiguration], { env: { ...env, [MUTATION_PLAN]: planDatei, ...(zaehlen && { [ZAEHLEN]: "1" }) } });
+  if (existsSync(meldungen)) process.stdout.write(readFileSync(meldungen, "utf8"));
+  if (!gelaufen) return false;
   if (zaehlen) return teileSchreiben(bericht);
   const mutanten = eigeneMutanten(bericht, protokoll);
   for (const mutant of mutanten) console.log([`${mutant.schluessel} ${mutant.mutation} → ${mutant.ergebnis} ${mutant.test ?? ""}${mutant.dauer === undefined ? "" : ` (${mutant.dauer} s, ${mutant.laeufe} Läufe)`}`, ...basisRotZeilen(mutant)].join("\n"));
