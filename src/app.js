@@ -335,7 +335,7 @@ export async function buildApp(deps) {
   app.use(makeInternAnrufeLaufendRoutes({ config, store }));
   app.use(makeInternAnrufpauseRoutes({ config, store }));
   app.use(makeInternStatusRoutes({ config, store }));
-  app.use(makeInternProbeMcpRoutes({ config, bearerAbgewiesen }));
+  app.use(makeInternProbeMcpRoutes({ config, store, bearerAbgewiesen }));
 
   let operatorAuth = null;
   if (config.auth.sessionSecret && config.store.storeBackend === "pg") {

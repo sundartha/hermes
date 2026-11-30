@@ -169,6 +169,16 @@ async function ausgangMelden(ergebnis) {
   throw new Ende("probe_rot");
 }
 
+async function vorabGeprueft(anrufer) {
+  if (typeof anrufer.vorab !== "function") return;
+  const maengel = await anrufer.vorab();
+  if (maengel.length === 0) return;
+  const grund = maengel.join(",");
+  zeile(`Probe rot: ${grund}`);
+  await alarmSenden(new Date().toISOString(), grund);
+  throw new Ende(grund);
+}
+
 async function auflegen() {
   const fehlt = PFLICHT_AUFLEGEN.find((name) => !env[name]);
   if (fehlt !== undefined) return aufraeumenUebersprungen(fehlt);
@@ -202,6 +212,7 @@ async function hauptprogramm() {
   }
   await zielGeprueft(modul.anrufer);
   if (!(await tagesStandOk(modul.anrufer))) ende("probe_tageslimit_erreicht");
+  await vorabGeprueft(modul.anrufer);
   const uhr = modul.uhr ?? ECHTE_UHR;
   await ausgangMelden(await probeLaufen({ messen: messenAufruf(modul.anrufer), uhr }));
 }

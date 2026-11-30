@@ -19,3 +19,12 @@ export const RECIPIENT_NAME_MAX_LENGTH = 80;
 export const ANRUFSTART_WARTEFRIST_MAX_MS = 120_000;
 
 export const NICHT_ERREICHT_FRIST_MS = 75_000;
+
+export const PROBE_VORAB_METHODE = "probe/voraussetzungen";
+
+export const PROBE_MANGEL = Object.freeze({
+  MANDANT_NICHT_AKTIV: "mandant_nicht_aktiv",
+  AUFTRAGGEBER_FEHLT: "auftraggeber_fehlt",
+  AUFTRAGGEBER_WEICHT_AB: "auftraggeber_weicht_ab",
+  VORNAME_WEICHT_AB: "vorname_weicht_ab",
+});
