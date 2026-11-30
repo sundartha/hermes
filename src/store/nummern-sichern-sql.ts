@@ -62,6 +62,7 @@ function ersteAblehnungMelden(ablehnungen: unknown[]): void {
 export function macheNummernSichern({ einreihen, requireState, anleger, nummernSchreiber, auftraegeSchreiber }: Abhaengigkeiten) {
   async function sichern(client: Client, tenantId: string): Promise<void> {
     const zustand = requireState();
+    if (!zustand.tenants.some(({ id }) => id === tenantId)) return;
     const ablehnungen: unknown[] = [];
     const versuch = jeZeileMitRuecksprung(client, ablehnungen);
     const geschrieben = await inTransaktion(client, tenantId, async () => {
