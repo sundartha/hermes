@@ -265,7 +265,7 @@ test("Telemetrie direkt: eine Telefonnummer in Route oder Anbieter-Label steht n
     assert.equal(text.includes(TELEFONNUMMER), false);
     assert.equal(text.includes(TELEFONNUMMER.slice(1)), false);
     const routen = punkte(empfaenger.exporte, ANFRAGE_DAUER).map((p) => labels(p).route);
-    assert.deepEqual([...new Set(routen)].sort(), ["/api/calls/:id", "unbekannt"]);
+    assert.deepEqual([...new Set(routen)].sort(), ["/api/calls/:id", "/voice/:id"]);
   });
 });
 
