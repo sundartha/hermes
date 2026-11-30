@@ -1,4 +1,4 @@
-obergrenze 304
+obergrenze 302
 test/anrufe/2940-h1-consult-profil.test.js
 test/anrufe/2970-anruf-hier-bewacht-json.test.js
 test/anrufe/2973-h7b-nummer-json.test.js
@@ -149,7 +149,6 @@ test/anrufe/fristen-boot-json.test.js
 test/anrufe/fristen-geld-aus-boot-json.test.js
 test/anrufe/fristen-geld-boot-json.test.js
 test/anrufe/fristen-lesefehler-boot-json.test.js
-test/anrufe/fristen-lesefehler-nur-abgelaufene.test.js
 test/anrufe/fristen-reserve-boot-json.test.js
 test/anrufe/fristen-reserve-fehler-boot-json.test.js
 test/anrufe/g1-identity-binding.test.js
@@ -175,7 +174,6 @@ test/anrufe/iel-inbound-bridges.test.js
 test/anrufe/iel-init-webhook.test.js
 test/anrufe/iep-p2-begruessungslaut.test.js
 test/anrufe/iep-p6-owner-ton.test.js
-test/anrufe/iex-a1-inbound-el-join.test.js
 test/anrufe/iex-a7-init-limit.test.js
 test/anrufe/intern-anrufe-laufend.test.js
 test/anrufe/intern-anrufpause.test.js
