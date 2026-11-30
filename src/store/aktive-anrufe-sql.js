@@ -1,3 +1,4 @@
+import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
 import * as ops from "./state-ops.js";
 
 const KONTEXT_SQL = `SELECT set_config('app.current_tenant', $1, false)`;
@@ -73,7 +74,7 @@ export function macheAktiveAnrufeSql({ runner, zeilenZuAnrufen, eigene }) {
       const gelesen = [];
       for (const { id } of mandanten) gelesen.push(...zeilenZuAnrufen(await ausDatenbank(id), [], []));
       const inDatenbank = new Set(gelesen.map((call) => call.id));
-      const kandidaten = state.calls.filter((call) => call.status === "active" && !inDatenbank.has(call.id));
+      const kandidaten = state.calls.filter((call) => call.status === ANRUF_AKTIV && !inDatenbank.has(call.id));
       const beendet = await beendeteIds(kandidaten);
       const nurHier = kandidaten.filter((call) => !beendet.has(call.id));
       return [...gelesen, ...nurHier];

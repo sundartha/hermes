@@ -22,6 +22,15 @@ export const NUMBER_TRANSITIONS = Object.freeze({
   [NUMBER_STATUS.RELEASED]: [],
 });
 
+export const NUMBER_DISPLAY_STATUS = Object.freeze({
+  ACTIVE: "active",
+  PROVISIONING: "provisioning",
+  REQUESTED: "requested",
+  FAILED: "failed",
+  BLOCKED: "blocked",
+  NONE: "none",
+});
+
 export const PROVISIONING_JOB_STATUS = Object.freeze({
   QUEUED: "queued",
   DONE: "done",

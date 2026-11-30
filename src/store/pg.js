@@ -5,7 +5,7 @@ import { messeSpeichern } from "../utils/betriebsmessung.ts";
 import * as ops from "./state-ops.js";
 import { EIGENE_KENNUNG } from "./instanz-besitz.js";
 import { BOOTSTRAP_TENANT_ID, KYC_LEVEL } from "../begriffe/mandant.ts";
-import { ANRUF_ZUSTAENDE, anrufZustandVon } from "../begriffe/anruf-zustand.ts";
+import { ANRUF_AKTIV, ANRUF_ZUSTAENDE, anrufZustandVon } from "../begriffe/anruf-zustand.ts";
 import { DEFAULT_PROVIDER } from "../begriffe/nummern-vergabe.ts";
 import { emptyUsage } from "./leerzustaende.js";
 import { migrate } from "../db/migrate.js";
@@ -334,7 +334,7 @@ function macheAnrufSuche({ runner, requireState, gebunden, eigene }) {
       return await runner.withClient(async (client) => {
         for (const tenant of state.tenants) {
           await setTenant(client, tenant.id);
-          const rows = (await client.query(sql, [lookupValue, CALL_STATUS_ACTIVE])).rows;
+          const rows = (await client.query(sql, [lookupValue, ANRUF_AKTIV])).rows;
           if (rows.length > 0) return await uebernehmen(client, state, rows[0]);
         }
         return null;
@@ -360,7 +360,7 @@ function macheAnrufSuche({ runner, requireState, gebunden, eigene }) {
         await setTenant(client, mandant);
         const [row] = (await client.query(CALL_ZEILE_SQL, [callId])).rows;
         if (!row) return null;
-        if (row.status === CALL_STATUS_ACTIVE) return await uebernehmen(client, state, row);
+        if (row.status === ANRUF_AKTIV) return await uebernehmen(client, state, row);
         await spiegelAusDatenbankErsetzen(client, state, row);
         return null;
       });
@@ -377,7 +377,7 @@ function macheAnrufSuche({ runner, requireState, gebunden, eigene }) {
         const keys = (await client.query(SCHLUESSEL_SUCHEN_SQL, [art, schluesselHash(wert)])).rows;
         for (const key of keys) {
           await setTenant(client, key.tenant_id);
-          const rows = (await client.query(ACTIVE_CALL_BY_ID_SQL, [key.call_id, CALL_STATUS_ACTIVE])).rows;
+          const rows = (await client.query(ACTIVE_CALL_BY_ID_SQL, [key.call_id, ANRUF_AKTIV])).rows;
           if (rows.length > 0) return await uebernehmen(client, state, rows[0]);
         }
         return null;
@@ -445,9 +445,9 @@ function beendeteKopieStand(bekannt, gelesen) {
 
 function anzeigeStand(bekannt, gelesen) {
   const mitNachlauf = gelesen?.elNachlaufStartedAt ? { ...bekannt, elNachlaufStartedAt: gelesen.elNachlaufStartedAt } : bekannt;
-  if (!gelesen || gelesen.status === "active") return mitNachlauf;
-  if (bekannt.status !== "active" && gelesen.transcript.length <= bekannt.transcript.length) return mitNachlauf;
-  if (bekannt.status !== "active") return beendeteKopieStand(mitNachlauf, gelesen);
+  if (!gelesen || gelesen.status === ANRUF_AKTIV) return mitNachlauf;
+  if (bekannt.status !== ANRUF_AKTIV && gelesen.transcript.length <= bekannt.transcript.length) return mitNachlauf;
+  if (bekannt.status !== ANRUF_AKTIV) return beendeteKopieStand(mitNachlauf, gelesen);
   const { status, answeredAt, endedAt, summary, failureReason, transcript } = gelesen;
   return { ...mitNachlauf, status, answeredAt, endedAt, summary, failureReason, transcript };
 }
@@ -2006,5 +2006,3 @@ function deserializeObjective(value) {
   if (value === "false") return false;
   return value;
 }
-
-const CALL_STATUS_ACTIVE = "active";

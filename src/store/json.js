@@ -14,6 +14,7 @@ import { BOOTSTRAP_TENANT_ID } from "../begriffe/mandant.ts";
 import { normNum, E164 } from "../begriffe/rufnummern.ts";
 import { resolveSeedProvider } from "../begriffe/nummern-vergabe.ts";
 import { CENTS_PER_EUR } from "../begriffe/abrechnung.ts";
+import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
 import { findActiveNumber } from "./views.ts";
 import * as ops from "./state-ops.js";
 import { EIGENE_KENNUNG } from "./instanz-besitz.js";
@@ -294,7 +295,7 @@ export function getCall(id) {
 }
 
 export function anrufHierBewacht(id) {
-  return ops.getCall(load(), id)?.status === "active";
+  return ops.getCall(load(), id)?.status === ANRUF_AKTIV;
 }
 
 export async function leseCall(id) {
@@ -311,7 +312,7 @@ export async function leseCallAusDatenbank(id) {
 
 export function attachActiveCall(wert, { schluessel } = {}) {
   if (!schluessel) return getCall(wert);
-  return load().calls.find((call) => call.status === "active" && call[schluessel] === wert) ?? null;
+  return load().calls.find((call) => call.status === ANRUF_AKTIV && call[schluessel] === wert) ?? null;
 }
 
 export function addTranscript(callId, role, text) {
@@ -676,7 +677,7 @@ export async function activeCallsForSql(tenantId) {
 }
 
 export async function aktiveAnrufeAlle() {
-  return load().calls.filter((call) => call.status === "active");
+  return load().calls.filter((call) => call.status === ANRUF_AKTIV);
 }
 
 export async function anderesAnrufMitKonversation(callId, konversationId) {
