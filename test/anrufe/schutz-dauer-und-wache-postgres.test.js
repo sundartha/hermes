@@ -14,6 +14,7 @@ import {
   rufeAnMit,
   seedeLaufendenAnruf,
   seedeVerbrauch,
+  vorspannAbgespielt,
   zeilenBis,
 } from "./hermes-mit-postgres.js";
 
@@ -100,6 +101,7 @@ test("PG-MAXDAUER-NEUSTART: nach hartem Neustart beendet der zweite Lauf den lau
     const laufend = await anrufAnBis(sql, { ziel: to, genug: gestartet });
     assert.equal(laufend.status, "active");
     await hoechstdauerGespeichert(sql, to);
+    await vorspannAbgespielt(sql, to);
     const zweiter = await neustartHart();
     await hoechstdauerFaellig(sql, to);
     const anruf = await anrufAnBis(sql, {
