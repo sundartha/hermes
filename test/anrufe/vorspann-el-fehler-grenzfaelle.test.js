@@ -51,7 +51,16 @@ function beantworteFehler({ req, res }, anfrage, steuerung) {
   return true;
 }
 
+function beantworteNachTor({ req, res }, anfrage, steuerung) {
+  const synthese = req.url.startsWith("/v1/text-to-speech/") ? steuerung.syntheseTor : undefined;
+  const elWahl = req.url === "/v2/calls" && istEl(anfrage) ? steuerung.elTorGelingt : undefined;
+  const tor = synthese ?? elWahl;
+  tor?.then(() => beantworte({ req, res }, anfrage, {}));
+  return Boolean(tor);
+}
+
 function beantworte({ req, res }, anfrage, steuerung) {
+  if (beantworteNachTor({ req, res }, anfrage, steuerung)) return;
   if (req.url.startsWith("/v1/text-to-speech/") && steuerung.synthesseHaengt) {
     res.writeHead(HTTP_OK, { "content-type": "audio/mpeg" });
     return res.write(Buffer.alloc(ERSTES_PAKET_BYTES, 1));
@@ -390,4 +399,59 @@ test("3365-V5: Angerufener legt nach der Bruecke auf -> kein Vermerk, EL-Bein au
   await warteAuf(() => abgerechnet(callId));
   assert.ok(!srv.stdout.includes(elFehlerLog(callId)));
   assert.ok(!srv.stdout.includes(logZeileMit(callId, "vermerk")));
+});
+
+const verarbeitet6579 = (callId, name) => vorkommen(umgebung.srv.stdout, `[vorspann] verarbeitet ${JSON.stringify({ callId, ereignis: name })}`);
+const gewaehlt = () => umgebung.attrappe.anfragen.filter((anfrage) => anfrage.path === "/v2/calls");
+
+async function brichAb(callId) {
+  const abbruch = await abrufMitFrist(`${umgebung.srv.localUrl}/api/calls/${callId}/cancel`, { method: "POST" });
+  assert.equal(abbruch.status, HTTP_OK);
+  assert.equal(anrufIn(callId).status, "cancelled");
+}
+
+test("6579: Abbruch waehrend der Synthese -> Hermes waehlt nicht", async () => {
+  const { attrappe, srv } = umgebung;
+  let oeffne;
+  attrappe.steuerung.syntheseTor = new Promise((resolve) => (oeffne = resolve));
+  const antwort = neuerAnruf();
+  await warteAuf(() => attrappe.anfragen.some((anfrage) => anfrage.path.startsWith("/v1/text-to-speech/")));
+  const [{ id: callId }] = speicher().calls;
+  await brichAb(callId);
+  oeffne();
+  await antwort;
+  await warteAuf(() => srv.stdout.includes(`[el-vorspann] rueckfall grund=abgebrochen_vor_wahl call=${callId}`));
+  assert.equal(gewaehlt().length, NIE);
+});
+
+test("6579: Abheben und Auflegen nach dem Abbruch -> kein Vorspann, kein EL-Bein, kein Fehlergrund", async () => {
+  const { attrappe } = umgebung;
+  const callId = await neuerAnruf();
+  await brichAb(callId);
+  await sendeAngenommen(callId);
+  await warteAuf(() => verarbeitet6579(callId, "abgehoben") === EINMAL);
+  assert.equal(aktionen(attrappe, calleeVon(callId), "playback_start").length, NIE);
+  assert.equal(gewaehlt().length, EINMAL);
+  await sende(callId, "call.hangup");
+  await warteAuf(() => verarbeitet6579(callId, "aufgelegt") === EINMAL);
+  assert.equal(anrufIn(callId).failureReason ?? null, null);
+  assert.equal(anrufIn(callId).status, "cancelled");
+});
+
+test("6579: Anruf endet waehrend der gelingenden EL-Wahl -> EL-Bein aufgelegt, danach keine Bruecke", async () => {
+  const { attrappe } = umgebung;
+  let oeffne;
+  attrappe.steuerung.elTorGelingt = new Promise((resolve) => (oeffne = resolve));
+  const callId = await anrufUndAnnahme();
+  await warteAuf(() => gewaehlt().some(istEl));
+  await brichAb(callId);
+  oeffne();
+  await warteAuf(() => aktionen(attrappe, elVon(callId), "hangup").length === EINMAL);
+  await warteAuf(() => verarbeitet6579(callId, "abgehoben") === EINMAL);
+  await sende(callId, "call.playback.ended");
+  await warteAuf(() => verarbeitet6579(callId, "wiedergabe_ende") === EINMAL);
+  await sende(callId, "call.answered", elVon(callId));
+  await warteAuf(() => verarbeitet6579(callId, "abgehoben") === ZWEIMAL);
+  delete attrappe.steuerung.elTorGelingt;
+  assert.equal(aktionen(attrappe, calleeVon(callId), "bridge").length, NIE);
 });
