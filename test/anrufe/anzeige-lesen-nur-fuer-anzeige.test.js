@@ -151,6 +151,7 @@ async function beendetVonAnderer(status) {
   fremd.answeredAt = "2026-11-22T18:51:00.000Z";
   fremd.transcript.push({ role: "agent", text: "Guten Tag", at: JETZT });
   await b.persistCall(call.id);
+  await b.save();
   await b.recordFailureReason(call.id, "el_uebergabe_gescheitert");
   await b.endCallRecord(call.id, status);
   return { a, b, zustand, id: call.id };

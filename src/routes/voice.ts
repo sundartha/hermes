@@ -396,31 +396,35 @@ async function fehlersatzFuer({ call }: { call: Anruf }, { bereiche }: VoiceDeps
   };
 }
 
-function vermerkeElGescheitert({ call, nowMs }: Vermerkfall, deps: VoiceDeps): void {
-  vermerkeUebergabeGescheitert({ callId: call.id, grund: INBOUND_EL_GRUND.EL_UEBERGABE_GESCHEITERT, nowMs }, deps);
+function vermerkeElGescheitert({ call, nowMs }: Vermerkfall, deps: VoiceDeps): Promise<void> {
+  return vermerkeUebergabeGescheitert({ callId: call.id, grund: INBOUND_EL_GRUND.EL_UEBERGABE_GESCHEITERT, nowMs }, deps);
 }
 
 async function beendeElGescheitert({ call, nowMs }: Vermerkfall, deps: VoiceDeps): Promise<void> {
   await beendeOhneAbrechnung(call, { endstatus: "failed" }, deps);
-  vermerkeElGescheitert({ call, nowMs }, deps);
+  await vermerkeElGescheitert({ call, nowMs }, deps);
 }
 
 async function legeGescheitertAuf({ res, call, nowMs }: Antwortfall, deps: VoiceDeps): Promise<void> {
-  await beendeElGescheitert({ call, nowMs }, deps);
+  await beendeOhneAbrechnung(call, { endstatus: "failed" }, deps);
+  const geschrieben = vermerkeElGescheitert({ call, nowMs }, deps);
   sendAuflegen({ res, call }, deps);
+  await geschrieben;
 }
 
 async function sprecheFehlersatz({ res, call, nowMs }: Antwortfall, deps: VoiceDeps): Promise<void> {
-  vermerkeElGescheitert({ call, nowMs }, deps);
+  const geschrieben = vermerkeElGescheitert({ call, nowMs }, deps);
   await deps.sendVoiceXml(res, call, elFehlersatzDirektiven(await fehlersatzFuer({ call }, deps)));
+  await geschrieben;
 }
 
 async function sendAbweisung({ res, call }: { res: Antwort; call: Anruf }, deps: VoiceDeps): Promise<void> {
   logInboundPath({ callId: call.id, path: INBOUND_PATH.ABGEWIESEN });
   const grund = INBOUND_EL_GRUND.EL_OHNE_REGISTRIERUNG;
-  vermerkeUebergabeGescheitert({ callId: call.id, grund, nowMs: Date.now() }, deps);
+  const geschrieben = vermerkeUebergabeGescheitert({ callId: call.id, grund, nowMs: Date.now() }, deps);
   console.log(`${INBOUND_LOG_PREFIX} ${INBOUND_PATH.ABGEWIESEN} grund=${grund} call=${call.id}`);
   await deps.sendVoiceXml(res, call, elFehlersatzDirektiven(await fehlersatzFuer({ call }, deps)));
+  await geschrieben;
 }
 
 async function vermerkeNachFehlerBestEffort(
@@ -504,8 +508,9 @@ async function antworteAufElRueckfall(req: Aufruf, res: Antwort, deps: VoiceDeps
   } catch (err) {
     console.error(EL_RUECKFALL_LOG_PREFIX, fehlerText(err));
     const weg = rueckfallWegFuer(call);
-    await vermerkeNachFehlerBestEffort({ call, nowMs: Date.now(), weg }, deps);
+    const vermerkt = vermerkeNachFehlerBestEffort({ call, nowMs: Date.now(), weg }, deps);
     weg.antworteNachFehler({ res, call }, deps);
+    await vermerkt;
   }
 }
 

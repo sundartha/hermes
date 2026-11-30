@@ -320,7 +320,7 @@ test("mutate-then-save()-Vertrag: getCall-Referenz mutieren + save persistiert",
   ref.twilioSid = "CA-test-sid";
   ref.summary = "Gespraech zusammengefasst";
   ref.objectiveAchieved = true;
-  ref.failureReason = "no-answer";
+  await store.recordFailureReason(call.id, "no-answer");
   store.save();
   await store.save();
   const reopened = await reopen(db);
