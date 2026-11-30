@@ -109,7 +109,8 @@ test("Ohne eingespeisten Schreibweg geht die Zeile genau einmal an console.log",
     uhr.nanos += 300n * NS_JE_MS;
     res.emit("close");
     assert.equal(log.mock.callCount(), 1);
-    assert.deepEqual(log.mock.calls[0].arguments, ['[langsam] {"route":"/x","method":"PUT","status":503,"dauerMs":300}']);
+    const { arguments: argumente } = log.mock.calls[0];
+    assert.deepEqual(argumente, ['[langsam] {"route":"/x","method":"PUT","status":503,"dauerMs":300}']);
   } finally {
     log.mock.restore();
   }
