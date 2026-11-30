@@ -41,7 +41,7 @@ import type { billThunk, terminateAndBillCall } from "../telephony/call-terminat
 import { elevenlabsOutbound } from "../elevenlabs/registry.ts";
 import { nachlaufPolitikFuer } from "../elevenlabs/nachlauf-politik.ts";
 import { KOSTENPROFIL_FUER_WEG, meldeOutboundWeg, outboundWegFuer } from "../elevenlabs/outbound-weg.ts";
-import { meldeVorspannBereit, meldeVorspannRueckfall } from "../elevenlabs/vorspann-erzeugen.js";
+import { meldeVorspannBereit, meldeVorspannRueckfall } from "../elevenlabs/vorspann-erzeugen.ts";
 import { beginneAnrufstartMessung } from "../elevenlabs/anrufstart-messung.ts";
 import { fetchOpeningLine } from "../elevenlabs/opening-line-llm.js";
 import { textePaketFuer } from "../i18n/texte-paket.ts";

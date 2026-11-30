@@ -3,8 +3,8 @@ import { test } from "node:test";
 
 import { makeAusgabeWaechter } from "../../scripts/iel-geheimnisse-ausgabe.mjs";
 import { stimmenBeleg } from "../../scripts/iel-geheimnisse-belege.mjs";
-import { erzeugeVorspann } from "../../src/elevenlabs/vorspann-erzeugen.js";
-import { VORSPANN_MIN_BYTES_JE_ZEICHEN } from "../../src/elevenlabs/vorspann-pruefung.js";
+import { erzeugeVorspann } from "../../src/elevenlabs/vorspann-erzeugen.ts";
+import { VORSPANN_MIN_BYTES_JE_ZEICHEN } from "../../src/elevenlabs/vorspann-pruefung.ts";
 
 const PFLICHTSATZ = "Hier spricht eine KI.";
 const EROEFFNUNG = { text: `${PFLICHTSATZ} Es geht um Y.`, pflichtsatz: PFLICHTSATZ, voiceId: "stimme" };
