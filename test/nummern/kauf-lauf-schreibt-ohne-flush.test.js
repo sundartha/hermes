@@ -1,0 +1,277 @@
+import assert from "node:assert/strict";
+import { before, mock, test } from "node:test";
+
+const MANDANT_BEZAHLT = "t_k9_bezahlt";
+const MANDANT_OHNE = "t_k9_ohne";
+const MANDANT_SPERRE = "t_k9_sperre";
+const MANDANT_ROLLBACK = "t_k9_rollback";
+const MANDANT_NACH_KAUF = "t_k10_nach_kauf";
+const MANDANT_ABGLEICH = "t_k9_abgleich";
+const ANGELEGT_AM = "2026-11-30T10:00:00.000Z";
+const SETUP_GEBUEHR_CENT = 500;
+
+const { starteHermesMitPglite } = await import("../abrechnung/server-mit-testdatenbank.js");
+const laufendesHermes = await starteHermesMitPglite({ alarmPostfach: "postfach@kauf.invalid", ohneStartanruf: true });
+const { OHNE_EL_ZUGANG, withConfigNamespaces } = await import("../config-namespaces-helper.js");
+const { fakeBilling, fakeProvisioner } = await import("../helpers.js");
+const speicher = await import("../../src/store.js");
+const { BOOTSTRAP_TENANT_ID } = await import("../../src/begriffe/mandant.ts");
+const { createQueue } = await import("../../src/queue/registry.ts");
+const { makeProvisioningOrchestrator } = await import("../../src/worker/provisioning-orchestrator.ts");
+const { handleProvisionJob } = await import("../../src/worker/provisioning.ts");
+const { PROVISION_NUMBER_JOB } = await import("../../src/begriffe/nummern-vergabe.ts");
+const stateOps = await import("../../src/store/state-ops.js");
+
+
+const abfrage = async (sql, werte) => (await laufendesHermes().db.query(sql, werte)).rows;
+
+async function imMandanten(tenantId, sql) {
+  return laufendesHermes().db.transaction(async (transaktion) => {
+    await transaktion.query("SELECT set_config('app.current_tenant', $1, true)", [tenantId]);
+    return (await transaktion.query(sql, [tenantId])).rows;
+  });
+}
+
+const nummerZeilen = (tenantId) =>
+  imMandanten(tenantId, "SELECT id, status, e164, provider_number_id, payment_intent_id FROM number WHERE tenant_id = $1 ORDER BY id");
+const auftragZeilen = (tenantId) =>
+  imMandanten(tenantId, "SELECT id, number_id, status FROM provisioning_job WHERE tenant_id = $1 ORDER BY id");
+
+const auftragMitNummer = (tenantId, nummernId, status) => ({
+  id: `job_${tenantId}`,
+  tenantId,
+  numberId: nummernId,
+  kind: PROVISION_NUMBER_JOB,
+  status,
+  idempotencyKey: `${PROVISION_NUMBER_JOB}_${nummernId}`,
+  createdAt: ANGELEGT_AM,
+  attempts: 0,
+});
+
+before(async () => {
+  await laufendesHermes().anmelden();
+  await speicher.drainFlushes();
+  speicher
+    .load()
+    .provisioningJobs.push(auftragMitNummer(BOOTSTRAP_TENANT_ID, "num_gibt_es_nicht", "queued"));
+});
+
+async function mandantAnlegen(tenantId, { karte = false } = {}) {
+  await abfrage("INSERT INTO tenant (id, status) VALUES ($1, 'active')", [tenantId]);
+  await speicher.ensureTenant(tenantId);
+  const zustand = speicher.load();
+  if (!zustand.tenants.some(({ id }) => id === tenantId)) zustand.tenants.push({ id: tenantId, status: "active" });
+  if (karte) stateOps.setTenantStripe(zustand, tenantId, { customerId: "cus_k9", paymentMethodId: "pm_k9", paymentMethodType: "card" });
+  const nummer = {
+    id: `num_${tenantId}`,
+    tenantId,
+    provider: "telnyx",
+    status: "requested",
+    country: "US",
+    e164: null,
+    providerNumberId: null,
+    paymentIntentId: null,
+  };
+  zustand.numbers.push(nummer);
+  const auftrag = stateOps.recordProvisioningJob(zustand, { numberId: nummer.id, tenantId, idempotencyKey: `${PROVISION_NUMBER_JOB}_${nummer.id}` });
+  return { nummer, auftrag };
+}
+
+const anbieter = (e164, providerNumberId, ueberschreibungen = {}) => {
+  const bestellt = [];
+  const attrappe = fakeProvisioner({
+    searchNumbers: async () => [{ e164 }],
+    orderNumber: async ({ e164: gewaehlt }) => {
+      bestellt.push(gewaehlt);
+      return { e164: gewaehlt, providerNumberId };
+    },
+    ...ueberschreibungen,
+  });
+  return Object.assign(attrappe, { bestellt });
+};
+
+function orchestrator({ bezahlt = false, provisioner, billing = fakeBilling(), metering = { recordNumberMonthMeter: () => {} } }) {
+  const wiederholbar = { job: null };
+  const queue = {
+    enqueue: () => null,
+    drain: async (handler) => handler(wiederholbar.job),
+    plane: async () => {},
+    ueberfaellig: async () => [],
+  };
+  const konfiguration = withConfigNamespaces({
+    ...OHNE_EL_ZUGANG,
+    paymentEnabled: bezahlt,
+    numberSetupFeeCents: SETUP_GEBUEHR_CENT,
+    paymentCurrency: "eur",
+    provisioningEnabled: true,
+    maxNumbers: 50,
+    maxNumbersPerTenant: 1,
+    provisioningRedriveMaxAgeMs: 3_600_000,
+    geoEnabled: false,
+    provisioningCountry: "US",
+    forceNumberCountry: "",
+  });
+  const instanz = makeProvisioningOrchestrator({
+    store: speicher,
+    config: konfiguration,
+    queue,
+    billing,
+    metering,
+    numberProvisioning: () => provisioner,
+    handleProvisionJob,
+    resolveProvisionRetry: stateOps.resolveProvisionRetry,
+    audit: () => {},
+    recordProvisioningJob: stateOps.recordProvisioningJob,
+    markProvisioningJob: stateOps.markProvisioningJob,
+    classifyQueuedProvisioningJobs: stateOps.classifyQueuedProvisioningJobs,
+    findNumber: stateOps.findNumber,
+  });
+  return {
+    instanz,
+    kaufen: (nummer, auftrag) => {
+      wiederholbar.job = { id: auftrag.id, idempotencyKey: auftrag.idempotencyKey, payload: { numberId: nummer.id } };
+      return instanz.runProvisioningDrainExclusive();
+    },
+  };
+}
+
+async function sperreBei(tenantId, vorgang, bedingung) {
+  const name = `test_sperre_${tenantId}`;
+  await laufendesHermes().db.exec(`
+    CREATE OR REPLACE FUNCTION ${name}() RETURNS trigger LANGUAGE plpgsql
+      AS $$ BEGIN RAISE EXCEPTION 'Testaufbau: gesperrt'; END $$;
+    CREATE TRIGGER ${name} BEFORE ${vorgang} ON number
+      FOR EACH ROW WHEN (NEW.tenant_id = '${tenantId}' AND ${bedingung}) EXECUTE FUNCTION ${name}();`);
+  return () => laufendesHermes().db.exec(`DROP TRIGGER ${name} ON number;`);
+}
+
+test("K9: provisioning steht vor der Bestellung, Rufnummer und active danach, der Auftrag ist done - ohne dass der Flush schreibt", async () => {
+  const { nummer, auftrag } = await mandantAnlegen(MANDANT_OHNE);
+  const gesehen = [];
+  const provisioner = anbieter("+12025550111", "pn_k9_ohne", {
+    orderNumber: async ({ e164 }) => {
+      gesehen.push((await nummerZeilen(MANDANT_OHNE)).map((zeile) => [zeile.status, zeile.e164]));
+      return { e164, providerNumberId: "pn_k9_ohne" };
+    },
+  });
+
+  await orchestrator({ provisioner }).kaufen(nummer, auftrag);
+  await speicher.drainFlushes().catch(() => {});
+
+  assert.deepEqual(gesehen, [[["provisioning", null]]]);
+  assert.deepEqual(await nummerZeilen(MANDANT_OHNE), [
+    { id: nummer.id, status: "active", e164: "+12025550111", provider_number_id: "pn_k9_ohne", payment_intent_id: null },
+  ]);
+  assert.deepEqual(await auftragZeilen(MANDANT_OHNE), [{ id: auftrag.id, number_id: nummer.id, status: "done" }]);
+});
+
+test("K9: PaymentIntent und capturing stehen vor dem Einzug, active mit Rufnummer direkt danach", async () => {
+  const { nummer, auftrag } = await mandantAnlegen(MANDANT_BEZAHLT, { karte: true });
+  const vorEinzug = [];
+  const vorBestellung = [];
+  const billing = fakeBilling({
+    captureHold: async () => {
+      vorEinzug.push((await nummerZeilen(MANDANT_BEZAHLT)).map((zeile) => [zeile.status, zeile.payment_intent_id]));
+    },
+  });
+  const provisioner = anbieter("+12025550112", "pn_k9_bezahlt", {
+    orderNumber: async ({ e164 }) => {
+      vorBestellung.push((await nummerZeilen(MANDANT_BEZAHLT)).map((zeile) => zeile.status));
+      return { e164, providerNumberId: "pn_k9_bezahlt" };
+    },
+  });
+  const belege = [];
+
+  await orchestrator({ bezahlt: true, provisioner, billing, metering: { recordNumberMonthMeter: (n) => belege.push(n.id) } }).kaufen(nummer, auftrag);
+  await speicher.drainFlushes().catch(() => {});
+
+  assert.deepEqual(vorBestellung, [["provisioning"]]);
+  assert.deepEqual(vorEinzug, [[["capturing", "pi_fake_1"]]]);
+  assert.deepEqual(await nummerZeilen(MANDANT_BEZAHLT), [
+    { id: nummer.id, status: "active", e164: "+12025550112", provider_number_id: "pn_k9_bezahlt", payment_intent_id: "pi_fake_1" },
+  ]);
+  assert.deepEqual(belege, [nummer.id]);
+});
+
+test("K9: scheitert der Einzug, stehen failed und released nach der Rücknahme in der Datenbank", async () => {
+  const { nummer, auftrag } = await mandantAnlegen(MANDANT_ROLLBACK, { karte: true });
+  const billing = fakeBilling({
+    captureHold: async () => {
+      throw new Error("Karte abgelehnt");
+    },
+  });
+  const provisioner = anbieter("+12025550113", "pn_k9_rollback", {
+    releaseNumber: async (kennung) => {
+      freigegeben.push(kennung);
+    },
+  });
+  const freigegeben = [];
+
+  await assert.rejects(orchestrator({ bezahlt: true, provisioner, billing }).kaufen(nummer, auftrag), /Karte abgelehnt/);
+  await speicher.drainFlushes().catch(() => {});
+
+  assert.deepEqual(freigegeben, ["pn_k9_rollback"]);
+  assert.deepEqual((await nummerZeilen(MANDANT_ROLLBACK)).map((zeile) => zeile.status), ["released"]);
+});
+
+test("K9: scheitert das Schreiben vor Hold und Bestellung, gibt es keinen Anbieteraufruf", async () => {
+  const { nummer, auftrag } = await mandantAnlegen(MANDANT_SPERRE, { karte: true });
+  const entsperren = await sperreBei(MANDANT_SPERRE, "INSERT", "TRUE");
+  const billing = fakeBilling();
+  const provisioner = fakeProvisioner();
+
+  await assert.rejects(orchestrator({ bezahlt: true, provisioner, billing }).kaufen(nummer, auftrag), /gesperrt/);
+  await entsperren();
+
+  assert.deepEqual(provisioner.log, []);
+  assert.deepEqual(billing.log, []);
+  assert.deepEqual(await nummerZeilen(MANDANT_SPERRE), []);
+  assert.equal(stateOps.findNumber(speicher.load(), nummer.id).status, "failed");
+});
+
+test("K10: scheitert das Schreiben nach gelungenem Kauf, wird der Auftrag nicht failed, der Monatsbeleg gebucht und die Wiederholung schreibt done", async () => {
+  const { nummer, auftrag } = await mandantAnlegen(MANDANT_NACH_KAUF, { karte: true });
+  const provisioner = anbieter("+12025550114", "pn_k10");
+  const belege = [];
+  const lauf = orchestrator({
+    bezahlt: true,
+    provisioner,
+    metering: { recordNumberMonthMeter: (n) => belege.push(n.id) },
+  });
+  await speicher.nummernSichern(MANDANT_NACH_KAUF);
+  const entsperren = await sperreBei(MANDANT_NACH_KAUF, "UPDATE", "NEW.status = 'active'");
+
+  const warnungen = mock.method(console, "warn", () => {});
+  await assert.rejects(lauf.kaufen(nummer, auftrag), /gesperrt/);
+  warnungen.mock.restore();
+  assert.match(
+    warnungen.mock.calls.map((aufruf) => aufruf.arguments[0]).join("\n"),
+    new RegExp(`\\[nummern-sichern\\] FEHLGESCHLAGEN number=${nummer.id}: .*gesperrt.* - Stand bleibt im Speicher, die Wiederholung schreibt ihn`),
+  );
+
+  assert.equal(stateOps.findNumber(speicher.load(), nummer.id).status, "active");
+  assert.equal(speicher.load().provisioningJobs.find((job) => job.id === auftrag.id).status, "done");
+  assert.deepEqual(belege, [nummer.id]);
+  assert.deepEqual((await auftragZeilen(MANDANT_NACH_KAUF)).map((zeile) => zeile.status), ["queued"]);
+
+  await entsperren();
+  await lauf.kaufen(nummer, auftrag);
+  await speicher.drainFlushes().catch(() => {});
+
+  assert.deepEqual(await auftragZeilen(MANDANT_NACH_KAUF), [{ id: auftrag.id, number_id: nummer.id, status: "done" }]);
+  assert.deepEqual((await nummerZeilen(MANDANT_NACH_KAUF)).map((zeile) => zeile.status), ["active"]);
+  assert.deepEqual(provisioner.bestellt, ["+12025550114"]);
+  assert.deepEqual(belege, [nummer.id]);
+});
+
+test("K9: der Abgleich schreibt den Abschluss eines erledigten Auftrags in die Datenbank", async () => {
+  const { nummer, auftrag } = await mandantAnlegen(MANDANT_ABGLEICH);
+  nummer.status = "active";
+  await speicher.nummernSichern(MANDANT_ABGLEICH);
+  assert.deepEqual((await auftragZeilen(MANDANT_ABGLEICH)).map((zeile) => zeile.status), ["queued"]);
+
+  await orchestrator({ provisioner: fakeProvisioner() }).instanz.reconcileOrphanedProvisioning();
+  await speicher.drainFlushes().catch(() => {});
+
+  assert.deepEqual(await auftragZeilen(MANDANT_ABGLEICH), [{ id: auftrag.id, number_id: nummer.id, status: "done" }]);
+});

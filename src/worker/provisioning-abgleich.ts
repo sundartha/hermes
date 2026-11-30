@@ -36,6 +36,7 @@ interface AbgleichSpeicher {
   withStoreLock: <T>(arbeit: () => Promise<T> | T) => Promise<T>;
   load: () => Zustand;
   save: () => void;
+  nummernSichern?: (tenantId: string) => Promise<unknown>;
   besitzLage?: () => Promise<Besitzlage>;
 }
 
@@ -71,11 +72,12 @@ export function makeProvisioningAbgleich({
     function closeSettledProvisioningJobs(jobs: Bereitstellung[]) {
       if (!jobs.length) return;
       store
-        .withStoreLock(() => {
+        .withStoreLock(async () => {
           const zustand = store.load();
           for (const eintrag of jobs)
             markProvisioningJob(zustand, eintrag.id, PROVISIONING_JOB_STATUS.DONE);
           store.save();
+          for (const mandant of new Set(jobs.map(({ tenantId }) => tenantId))) await store.nummernSichern?.(mandant);
         })
         .catch((fehler: unknown) => {
           console.error("[provision-reconcile] close:", Reflect.get(Object(fehler), "message"));
