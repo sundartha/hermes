@@ -35,10 +35,14 @@ const OHNE_AUFTRAG = Object.freeze({});
 const OHNE_GEGENSTELLE = "";
 
 const TOKEN_TEXT = z.string().catch(KEIN_TOKEN);
-const KOPFZEILE_MIT_NAME = z.object({ name: z.string() }).passthrough();
+const KOPFZEILE = z.object({ name: z.string(), value: z.unknown() }).catch({ name: KEIN_TOKEN });
+const KOPFZEILEN_LISTE = z.array(KOPFZEILE);
+const KOPFZEILEN_OBJEKT = z.record(z.string(), z.unknown());
 const TEXT = z.string();
+const PFADBAUM = z.custom(isPlainObject).catch(undefined);
 
 const alsToken = (wert) => TOKEN_TEXT.parse(wert);
+const blattAn = (override, pfad) => overrideValueAtPath(PFADBAUM.parse(override), pfad);
 
 export function sipHeadersFormOf(body) {
   const kopfzeilen = body?.sip_headers;
@@ -53,16 +57,15 @@ function tokenAusObjekt(kopfzeilen) {
 }
 
 function tokenAusListe(kopfzeilen) {
-  const eintrag = kopfzeilen.find(
-    (kandidat) => KOPFZEILE_MIT_NAME.safeParse(kandidat).success && kandidat.name.toLowerCase() === HEADER_KLEIN,
-  );
+  const eintrag = kopfzeilen.find((kandidat) => kandidat.name.toLowerCase() === HEADER_KLEIN);
   return alsToken(eintrag?.value);
 }
 
 function tokenAusKopfzeilen(body) {
   const form = sipHeadersFormOf(body);
-  if (form === SIP_HEADERS_FORM.OBJEKT) return tokenAusObjekt(body.sip_headers);
-  if (form === SIP_HEADERS_FORM.LISTE) return tokenAusListe(body.sip_headers);
+  const kopfzeilen = body?.sip_headers;
+  if (form === SIP_HEADERS_FORM.OBJEKT) return tokenAusObjekt(KOPFZEILEN_OBJEKT.parse(kopfzeilen));
+  if (form === SIP_HEADERS_FORM.LISTE) return tokenAusListe(KOPFZEILEN_LISTE.parse(kopfzeilen));
   return KEIN_TOKEN;
 }
 
@@ -120,7 +123,7 @@ export function inboundEroeffnungsDefekteFuer({ store, config, call }) {
   return defekteDerEroeffnung(text, sollform);
 }
 
-const istSichererText = (wert) => TEXT.safeParse(wert).success && !wert.includes(PLACEHOLDER_OPENER);
+const istSichererText = (wert) => TEXT.safeParse(wert).success && !String(wert).includes(PLACEHOLDER_OPENER);
 
 function unsichereVariablen(variablen) {
   return Object.entries(variablen)
@@ -131,8 +134,8 @@ function unsichereVariablen(variablen) {
 function unsichereOverridePfade(override) {
   const pfade = overrideLeafPaths(override, []);
   const verboten = verboteneOverridePfade(override, OVERRIDE_ALL_LEAF_PATHS);
-  const unsicher = pfade.filter((pfad) => !istSichererText(overrideValueAtPath(override, pfad)));
-  const eroeffnung = overrideValueAtPath(override, FIRST_MESSAGE_PFAD);
+  const unsicher = pfade.filter((pfad) => !istSichererText(blattAn(override, pfad)));
+  const eroeffnung = blattAn(override, FIRST_MESSAGE_PFAD);
   const ohneEroeffnung = typeof eroeffnung === "string" && eroeffnung.trim() ? [] : [FIRST_MESSAGE_PFAD];
   return [...verboten, ...unsicher, ...ohneEroeffnung];
 }
@@ -140,7 +143,7 @@ function unsichereOverridePfade(override) {
 const EROEFFNUNG_BEFUND_PRAEFIX = "eroeffnung.";
 
 function eroeffnungsDefekteDer(antwort, sollform) {
-  const text = overrideValueAtPath(antwort.conversation_config_override, FIRST_MESSAGE_PFAD);
+  const text = blattAn(antwort.conversation_config_override, FIRST_MESSAGE_PFAD);
   return defekteDerEroeffnung(text, sollform).map((defekt) => `${EROEFFNUNG_BEFUND_PRAEFIX}${defekt}`);
 }
 
@@ -158,7 +161,7 @@ export function buildInitiationResponse({ store, config, call, jetzt }) {
   const eroeffnung = inboundEroeffnungFuer({ store, config, call });
   const { sollform, fremd } = eroeffnung;
   const { bundle, ownerName, variante } = sollform;
-  const owner = auftraggeberAusdruck(ownerName, bundle);
+  const owner = String(auftraggeberAusdruck(ownerName, bundle));
   const time = callTimeContext({
     tenantTimezone: store.tenantTimezone(call.tenantId),
     callee: OHNE_GEGENSTELLE,
