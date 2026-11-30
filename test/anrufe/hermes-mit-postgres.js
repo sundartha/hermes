@@ -492,6 +492,13 @@ function gibInstanzAusgabeAus(instanzen) {
 const FRIST_GESPEICHERT_SQL = `SELECT id FROM call
   WHERE to_e164 = $1 AND status = 'active' AND frist_hoechstdauer_at IS NOT NULL`;
 
+const VORSPANN_ABGESPIELT_SQL = `SELECT v.call_id FROM vorspann_zustand v JOIN call c ON c.id = v.call_id
+  WHERE c.to_e164 = $1 AND v.stand ? 'WIEDERGABE'`;
+
+export async function vorspannAbgespielt(sql, ziel) {
+  await zeilenBis(async () => (await sql(VORSPANN_ABGESPIELT_SQL, [ziel])).rows, (zeilen) => zeilen.length === 1);
+}
+
 export async function hoechstdauerGespeichert(sql, ziel) {
   await zeilenBis(async () => (await sql(FRIST_GESPEICHERT_SQL, [ziel])).rows, (zeilen) => zeilen.length === 1);
 }
