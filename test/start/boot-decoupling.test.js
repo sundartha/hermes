@@ -5,6 +5,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { BASE_ENV, tempDataDir } from "../helpers.js";
 import { kindUmgebung } from "../gemeinsam/kind-umgebung.mjs";
+import { pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const BAD_URL = "postgres://baduser:s3cretpass@127.0.0.1:1/nodb";
@@ -23,10 +24,9 @@ function spawnServer(envOverride) {
   });
 }
 
-test("T-P0-06: STORE_BACKEND=pg + unreachable DATABASE_URL -> exit(1), secret-frei", async () => {
+test("T-P0-06: Postgres-Speicher + unreachable DATABASE_URL -> exit(1), secret-frei", async () => {
   const { code, out } = await spawnServer({
-    STORE_BACKEND: "pg",
-    DATABASE_URL: BAD_URL,
+    ...pgSpeicherUmgebung(BAD_URL),
     SESSION_SECRET: "x",
     PORT: "0",
   });
