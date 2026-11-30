@@ -394,8 +394,6 @@
     "src/db/migrate.js",
     "src/durable-audit.js",
     "src/elevenlabs/inbound-initiation.js",
-    "src/elevenlabs/init-webhook-ziel.js",
-    "src/elevenlabs/opening-line-llm.js",
     "src/elevenlabs/outbound.js",
     "src/elevenlabs/vorspann-ablauf.js",
     "src/lebenszeichen-regeln.js",
