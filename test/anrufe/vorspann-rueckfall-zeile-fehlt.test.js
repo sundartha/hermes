@@ -183,25 +183,21 @@ test("Ein auf dieser Instanz beendeter Anruf bleibt beendet, auch wenn die Daten
 
 const NEUANLAGE_SPERREN_SQL = `CREATE FUNCTION anrufzeile_bleibt_weg() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NULL; END $$;
   CREATE TRIGGER anrufzeile_bleibt_weg BEFORE INSERT ON call FOR EACH ROW EXECUTE FUNCTION anrufzeile_bleibt_weg()`;
-const HTTP_NICHT_GEFUNDEN = 404;
+const ZUSTAND_ID_SQL = "SELECT call_id FROM vorspann_zustand";
 
-async function verwirfAnrufAufA({ a, sql }, callId) {
+async function platziereMitGesperrterNeuanlage({ a, sql }) {
   await sql(NEUANLAGE_SPERREN_SQL);
-  await sql("DELETE FROM call WHERE id = $1", [callId]);
-  const abbruch = await abrufMitFrist(`${a.localUrl}/api/calls/${callId}/cancel`, { method: "POST" });
-  assert.equal(abbruch.status, HTTP_OK);
-  await zeilenBis(
-    async () => (await abrufMitFrist(`${a.localUrl}/api/calls/${callId}`)).status,
-    (status) => status === HTTP_NICHT_GEFUNDEN,
-  );
+  assert.equal((await platziere(a)).status, HTTP_OK);
+  const { rows } = await sql(ZUSTAND_ID_SQL);
+  assert.equal(rows.length, 1);
+  return rows[0].call_id;
 }
 
 test("Fehlt die Anrufzeile in der Datenbank, tut das Auflegen still nichts", { timeout: ZEITGRENZE_MS }, async (t) => {
   if (!postgresVorhanden()) return;
   await mitAnbieter(t, {}, async (lauf) => {
     const { a, signer, sql } = lauf;
-    const callId = await platziereOhneZustand(lauf);
-    await verwirfAnrufAufA(lauf, callId);
+    const callId = await platziereMitGesperrterNeuanlage(lauf);
     assert.equal((await ereignis(signer, a, { callId, art: "call.hangup" })).status, HTTP_OK);
     assert.equal(verarbeitet(a, callId, "aufgelegt"), 0);
     assert.equal(zaehleMarke([a], ZUSTAND_FEHLT), 0);
