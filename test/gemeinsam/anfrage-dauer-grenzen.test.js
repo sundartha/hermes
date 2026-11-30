@@ -30,13 +30,16 @@ async function mitTelemetrie(lauf) {
   }
 }
 
-const histogramme = (exporte, name) =>
+const metrikenVon = (exporte) =>
   exporte
     .flatMap((e) => e.resourceMetrics)
     .flatMap((r) => r.scopeMetrics)
-    .flatMap((s) => s.metrics)
-    .filter((m) => m.name === name)
-    .flatMap((m) => m.histogram.dataPoints);
+    .flatMap((s) => s.metrics);
+
+const histogramme = (exporte, name) => {
+  const passende = metrikenVon(exporte).filter((m) => m.name === name);
+  return passende.flatMap((m) => m.histogram.dataPoints);
+};
 
 test("Anfrage-Dauer: das Histogramm hat zusaetzlich die Grenzen 20 und 30 ms", async () => {
   await mitTelemetrie(async ({ telemetrie, empfaenger }) => {
