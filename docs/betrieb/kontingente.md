@@ -6,7 +6,7 @@ Neben der Zusage des Anbieters vergibt Hermes selbst nur eine begrenzte Zahl von
 
 ## Symptom
 
-- Anrufe warten auf eine Leitung (Status `queued`) oder werden abgewiesen (Prüfspur `ausgelastet`, Quelle: `src/telephony/outbound-gates.js`).
+- Anrufe warten auf eine Leitung (Status `queued`) oder werden abgewiesen (Prüfspur `ausgelastet`, Quelle: `src/telephony/outbound-gates.ts`).
 - Ein Anbieter lehnt Anrufstarts wegen Auslastung ab (Quelle: `startRejectionReason` und `CHANNEL_LIMIT_MARK` in `src/telephony/failure-reason.ts`).
 - Die Prüfspur `gleichzeitig_limit` ist etwas anderes: Dort greift die Grenze je Kunde (`AUSGEHEND_JE_KUNDE`), kein Anbieterkontingent.
 

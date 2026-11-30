@@ -113,13 +113,13 @@ Gespraech einen Tool-Aufruf ausloesen, beobachten ob die Verknuepfungs-UI ersche
    - `internalOnly` — Request nicht vertrauenswuerdig lokal (`src/wiring/internal-only.ts`);
      ein interner Konfigurations-/Programmierfehler;
    - `requireTenant` REJECT (z. B. `src/routes/api-calls.ts`) und das
-     Tenant-REJECT-Gate der Outbound-Kette (`src/telephony/outbound-gates.js`) —
+     Tenant-REJECT-Gate der Outbound-Kette (`src/telephony/outbound-gates.ts`) —
      Verteidigung in der Tiefe, weil `rejectIfNoTenant` den OAuth-Kein-Mandant-Fall am
      `/mcp`-Eingang gar nicht mehr bis hierher durchlaesst (Stub laeuft, ruft
      NIE `api()`);
    - Consult-Kanal fuer den Tenant nicht freigegeben (`src/routes/api-calls.ts`);
    - `POST /api/calls` reicht Ablehnungen der Outbound-Gates als 403 durch
-     (`src/routes/api-calls.ts`, Kette in `src/telephony/outbound-gates.js`, u. a.
+     (`src/routes/api-calls.ts`, Kette in `src/telephony/outbound-gates.ts`, u. a.
      `OUTBOUND_FROZEN`, KYC, Abo/Freigabe, Denylist).
 
    Keiner dieser 403 ist durch Neu-Anmeldung desselben Kontos loesbar (interne Grenze, Plan-/
@@ -387,11 +387,11 @@ Cases that still carry no `_meta` field (deliberately):
    `internalOnly` guard (request not trusted-local, `src/wiring/internal-only.ts`) — an
    internal configuration/programming fault; a tenant REJECT in `requireTenant`
    (`src/routes/api-calls.ts`) or in the outbound gate chain
-   (`src/telephony/outbound-gates.js`) — defence in depth, since `rejectIfNoTenant` no longer
+   (`src/telephony/outbound-gates.ts`) — defence in depth, since `rejectIfNoTenant` no longer
    lets the OAuth no-tenant case reach this far at all (the stub runs, it never calls `api()`);
    the consult channel not being enabled for the tenant (`src/routes/api-calls.ts`); and
    `POST /api/calls` passing through rejections from the outbound safety gates
-   (`src/routes/api-calls.ts`, chain in `src/telephony/outbound-gates.js`: global outbound kill
+   (`src/routes/api-calls.ts`, chain in `src/telephony/outbound-gates.ts`: global outbound kill
    switch, KYC, subscription/permit, denylist, among others). None of these can be fixed by the
    same user signing in again; a `_meta` field there would trigger a re-link that cannot help,
    so it remains deliberately not emitted there: a client offering a re-link on it would send

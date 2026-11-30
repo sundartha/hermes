@@ -26,7 +26,7 @@ export const COST_LEDGER_MAP: Readonly<Record<string, LedgerRow>> = Object.freez
     ledger: true,
     gate: true,
     preisquelle:
-      "callTariffCentsPerMin (metering.js) ueber tariffCentsPerMin (outbound-gates.js); " +
+      "callTariffCentsPerMin (metering.js) ueber tariffCentsPerMin (outbound-gates.ts); " +
       "unbekannte Herkunft faellt fail-closed auf den teuersten Satz. Ledger nur unter " +
       "PAYMENT_ENABLED (call-finish.js), Gate (reconcileVoiceBudget) IMMER.",
   },

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 
-import { E164_FORMAT_ERROR } from "../../src/telephony/outbound-gates.js";
+import { E164_FORMAT_ERROR } from "../../src/telephony/outbound-gates.ts";
 import { seedCall, seedState, startServer, waitForLog } from "../helpers.js";
 import { maskNumber } from "../../src/util.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";

@@ -4,12 +4,18 @@ export interface Ablehnung {
   audit: { event: string; grund: string; detail: string };
 }
 
-export interface Tor<K> {
-  name: string;
-  run: (ctx: K) => Promise<Ablehnung | null | undefined> | Ablehnung | null | undefined;
+export interface OffeneAblehnung {
+  status: number;
+  body: { error: string };
+  audit: Ablehnung["audit"] | null;
 }
 
-export type BeiTorFehler<K> = (tor: Tor<K>, ctx: K, fehler: unknown) => Ablehnung;
+export interface Tor<K, A extends OffeneAblehnung = Ablehnung> {
+  name: string;
+  run: (ctx: K) => Promise<A | null | undefined> | A | null | undefined;
+}
+
+export type BeiTorFehler<K, A extends OffeneAblehnung = Ablehnung> = (tor: Tor<K, A>, ctx: K, fehler: unknown) => A;
 
 const SCHLUESSEL: unique symbol = Symbol("gates-bestanden");
 
@@ -32,13 +38,13 @@ export class GatesBestanden {
   }
 }
 
-export async function fuehreToreAus<K>(
-  tore: readonly Tor<K>[],
+export async function fuehreToreAus<K, A extends OffeneAblehnung = Ablehnung>(
+  tore: readonly Tor<K, A>[],
   ctx: K,
-  beiTorFehler: BeiTorFehler<K>,
-): Promise<Ablehnung | GatesBestanden> {
+  beiTorFehler: BeiTorFehler<K, A>,
+): Promise<A | GatesBestanden> {
   for (const tor of tore) {
-    let ablehnung: Ablehnung | null | undefined;
+    let ablehnung: A | null | undefined;
     try {
       ablehnung = await tor.run(ctx);
     } catch (fehler) {

@@ -4,7 +4,7 @@ import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 import { createMetrics } from "../../src/metrics.ts";
-import { makeOutboundGates } from "../../src/telephony/outbound-gates.js";
+import { makeOutboundGates } from "../../src/telephony/outbound-gates.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { startServer, seedState, placeCall, waitForLog } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";

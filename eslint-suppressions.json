@@ -552,7 +552,7 @@
       "count": 1
     }
   },
-  "src/telephony/outbound-gates.js": {
+  "src/telephony/outbound-gates.ts": {
     "id-length": {
       "count": 13
     },

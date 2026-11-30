@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { E164, hasTrunkZeroAfterCountryCode } from "../../src/begriffe/rufnummern.ts";
-import { isTrunkZeroFormatError } from "../../src/telephony/outbound-gates.js";
+import { isTrunkZeroFormatError } from "../../src/telephony/outbound-gates.ts";
 import { startServer, placeCall } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
 import { starteAblehnendeAttrappe } from "../gemeinsam/vorspann-fahrzeug.js";
