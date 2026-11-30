@@ -6,7 +6,7 @@ import { withFetch } from "../helpers.js";
 process.env.TELNYX_API_BASE = "https://telnyx.test";
 process.env.TELNYX_API_KEY = "KEYtest-kostenabruf-zaehler";
 
-const { voiceControl } = await import("../../src/telephony/registry.js");
+const { voiceControl } = await import("../../src/telephony/registry.ts");
 
 const HTTP_OK = 200;
 const HTTP_SERVER_ERROR = 500;

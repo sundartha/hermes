@@ -15,8 +15,8 @@ test("backfillGreetingNotices: markerlose Greetings bekommen den sprachrichtigen
     },
     numbers: [],
     tenants: [
-      { id: "de_tenant", defaultLanguage: "de" },
-      { id: "en_tenant", defaultLanguage: "en" },
+      { id: "de_tenant", country: "DE" },
+      { id: "en_tenant", country: "US" },
     ],
   };
   const changed = backfillGreetingNotices(s);

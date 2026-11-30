@@ -33,7 +33,7 @@ export const exaSearch = {
       const body = await res.json();
       return { ok: true, facts: (body?.results ?? []).map(factLineOf).filter(Boolean) };
     } catch (err) {
-      return { ok: false, reason: err && ABBRUCH_NAMEN.has(err.name) ? "timeout" : "error" };
+      return { ok: false, reason: err && ABBRUCH_NAMEN.has(Reflect.get(Object(err), "name")) ? "timeout" : "error" };
     }
   },
 };

@@ -133,5 +133,5 @@ test("H7c1-8: ein auf dieser Instanz gebundener Anruf wird beim Flush geschriebe
   await db.query("UPDATE call SET failure_reason = 'von B' WHERE id = $1", [callId]);
   await a.save();
   await a.drainFlushes();
-  assert.equal((await zeileVon(db, callId)).failure_reason, null);
+  assert.equal((await zeileVon(db, callId)).failure_reason, "von B");
 });

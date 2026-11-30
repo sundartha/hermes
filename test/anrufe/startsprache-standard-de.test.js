@@ -20,7 +20,7 @@ const VORSPANN_ENV = Object.freeze({
 const seedGespeichertFr = () =>
   seedState({
     settings: { language: "fr" },
-    tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active", defaultLanguage: "fr" }],
+    tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active" }],
   });
 
 async function mitServer(run) {
@@ -51,7 +51,7 @@ async function startsprache(srv, extra) {
   return inhalt.conversation_config_override.agent.language;
 }
 
-test("5986-H3: Anruf ohne language startet auf de, auch wenn Einstellung und Mandant fr gespeichert haben", async () => {
+test("5986-H3: Anruf ohne language startet auf de, auch wenn die Einstellung fr gespeichert hat", async () => {
   await mitServer(async (srv) => {
     assert.equal(await startsprache(srv, {}), "de");
   });

@@ -39,7 +39,7 @@ before(async () => {
   process.env.VOICE_TARIFF_INBOUND_CENTS = String(INBOUND_CENTS);
   process.env.VOICE_TARIFF_DOMESTIC_CENTS = String(DOMESTIC_CENTS);
   process.env.VOICE_TARIFF_DEFAULT_CENTS = String(DEFAULT_CENTS);
-  ({ makeMetering } = await import("../../src/billing/metering.js"));
+  ({ makeMetering } = await import("../../src/billing/metering.ts"));
 });
 
 function realMeteringStore(state) {

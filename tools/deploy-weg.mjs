@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { argv, env } from "node:process";
 
+import { VORAB_GRUENDE } from "../scripts/anruf-probe/vorab.mjs";
 import {
   Abbruch,
   ausgabeAnlegen,
@@ -64,7 +65,8 @@ function zeitpunktLesen(wert) {
 const GRUND_MUSTER = /^probe_uebersprungen_[a-z0-9_]+_fehlt$/;
 
 function grundLesen(wert) {
-  return GRUND_MUSTER.test(wert) ? wert : null;
+  const vorab = wert.split(",").every((teil) => VORAB_GRUENDE.includes(teil));
+  return vorab || GRUND_MUSTER.test(wert) ? wert : null;
 }
 
 const MESSUNG_GRUND_MUSTER = /^(?=.{1,60}$)[A-Za-z_]+(?:_\d{3})?$/;

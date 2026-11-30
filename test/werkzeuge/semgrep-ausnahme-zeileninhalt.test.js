@@ -9,7 +9,7 @@ import * as pruefen from "../../tools/pruefen.mjs";
 
 const PRUEFEN = resolve(import.meta.dirname, "../../tools/pruefen.mjs");
 const REGEL = "ajinabraham.njsscan.crypto.timing_attack_node.node_timing_attack";
-const DATEI = "src/tts/directive-synth.js";
+const DATEI = "src/tts/directive-synth.ts";
 
 const QUELLE = ["const a = 1;", "  const token = await ablegen;", "  if (token === null) {", "  ttsStore.put(a);", "  return token;"].join("\n");
 const AUSNAHME_ZEILE = 3;

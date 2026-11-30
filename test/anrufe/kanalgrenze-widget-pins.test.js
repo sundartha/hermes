@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import { registerTools } from "../../src/mcp-tools.js";
-import { widgetPins } from "../../src/ui/registry.js";
+import { widgetPins } from "../../src/ui/registry.ts";
 
 const AUSGELASTET = "at-capacity";
 const AUSGELASTET_BESCHRIFTUNG = "At capacity";

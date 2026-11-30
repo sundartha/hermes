@@ -11,8 +11,8 @@ import { metrics } from "./metrics.ts";
 import { evidenceRetentionEnabled, normalizeCallResult } from "./call-result.ts";
 import { BESTAETIGUNGS_KLAUSEL, gegenseitenUrteil } from "./telephony/ergebnis-zustand.ts";
 import { budgetedMemoryLines } from "./call-memory.ts";
-import { GET_CONSULT_TOOL_NAME, consultAvailableFor } from "./consult/in-call.js";
-import { LOOK_UP_TOOL_NAME, lookupAvailableFor } from "./research/in-call.js";
+import { GET_CONSULT_TOOL_NAME, consultAvailableFor } from "./consult/in-call.ts";
+import { LOOK_UP_TOOL_NAME, lookupAvailableFor } from "./research/in-call.ts";
 
 const bereiche = speicherBereiche(store);
 
@@ -352,7 +352,7 @@ export async function summarizeCall(call) {
     parsed.summary = turn.text;
   }
 
-  call.summary = parsed.summary || call.summary || null;
+  store.setzeZusammenfassung(call.id, parsed.summary || call.summary || null);
   call.objectiveAchieved = parsed.objective_achieved ?? "unclear";
   call.result = normalizeCallResult(parsed, {
     evidenceAllowed,

@@ -169,7 +169,7 @@ const VORFALL_ENTPRELLEN_MS = ENTPRELLEN_MINUTEN * SEKUNDEN_JE_MINUTE * MS_JE_SE
 function vorfallText({ titel, commit, laufUrl, seit, grund, gestoert }) {
   return [
     titel + " (Commit " + commit + ").",
-    ...(grund === undefined ? [] : ["Grund: " + grund]),
+    ...(grund === undefined ? [] : ["Grund: " + grund, "Es fand kein Anruf statt."]),
     ...(seit === undefined ? [] : ["Seit: " + seit]),
     "Umgebung: Staging.",
     ...gestoert.map((name) => "Anbieter meldet gerade Störung: " + name),

@@ -1,4 +1,6 @@
-export const ANRUF_ZUSTAENDE = ["active", "completed", "failed", "cancelled"] as const;
+export const ANRUF_AKTIV = "active";
+
+export const ANRUF_ZUSTAENDE = [ANRUF_AKTIV, "completed", "failed", "cancelled"] as const;
 
 export type AnrufZustand = (typeof ANRUF_ZUSTAENDE)[number];
 

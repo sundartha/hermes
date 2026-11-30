@@ -17,7 +17,7 @@ import {
   webhookEvents,
   inboundSignatureVerifier,
   providerFromHeaders,
-} from "./telephony/registry.js";
+} from "./telephony/registry.ts";
 import { terminateAndBillCall, hangUpAction, billThunk, elevenLabsHangUpAction } from "./telephony/call-termination.ts";
 import { stripeBilling } from "./billing/stripe.ts";
 import { makeVoiceRoutes } from "./routes/voice.ts";
@@ -28,7 +28,7 @@ import {
   istInitWebhookAnfrage,
   makeElevenLabsInitWebhookRoutes,
 } from "./routes/webhooks-elevenlabs-init.ts";
-import { makeConsultRaised } from "./conversation/consult-raised.js";
+import { makeConsultRaised } from "./conversation/consult-raised.ts";
 import { makeReadRoutes } from "./routes/api-read.ts";
 import { makeInboxRoutes } from "./routes/api-inbox.ts";
 import { makeBillingRoutes } from "./routes/api-billing.ts";
@@ -53,7 +53,8 @@ import {
 import { makeAntwortdauerMiddleware } from "./telephony/antwortdauer.ts";
 import { OFFENE_WEICHE } from "./abschaltweiche.js";
 import { anfrageKennungMiddleware } from "./utils/anfrage-kennung.ts";
-import { KEINE_TELEMETRIE, anfrageMessung } from "./utils/telemetrie.ts";
+import { anfrageMessung } from "./utils/anfrage-messung.ts";
+import { KEINE_TELEMETRIE } from "./utils/telemetrie.ts";
 import { APP_PATH, LEGACY_PORTAL_PATH, LOGIN_ALIAS_PATHS, APP_ALIAS_PATHS } from "./portal-paths.js";
 import { HTTP_BAD_REQUEST, HTTP_FOUND, HTTP_NOT_FOUND, HTTP_SERVER_ERROR } from "./utils/http.ts";
 
@@ -334,7 +335,7 @@ export async function buildApp(deps) {
   app.use(makeInternAnrufeLaufendRoutes({ config, store }));
   app.use(makeInternAnrufpauseRoutes({ config, store }));
   app.use(makeInternStatusRoutes({ config, store }));
-  app.use(makeInternProbeMcpRoutes({ config, bearerAbgewiesen }));
+  app.use(makeInternProbeMcpRoutes({ config, store, bearerAbgewiesen }));
 
   let operatorAuth = null;
   if (config.auth.sessionSecret && config.store.storeBackend === "pg") {

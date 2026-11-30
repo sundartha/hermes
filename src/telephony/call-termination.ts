@@ -11,7 +11,13 @@ interface Call extends CallRef {
   elCallControlId: string;
 }
 
-type HangUp = (() => Promise<unknown>) | null | undefined;
+export type HangUp = (() => Promise<unknown>) | null | undefined;
+
+export type EndeSchritt = () => void | Promise<void>;
+
+export type AbrechnungsSchritt = () => void | Promise<void>;
+
+export type HangUpFehler = (fehler: unknown) => void;
 
 interface VoiceControl {
   endCall: (providerCallSid: string) => Promise<unknown>;
@@ -19,10 +25,10 @@ interface VoiceControl {
 }
 
 interface TerminateRequest {
-  persistEnd: () => unknown;
+  persistEnd: EndeSchritt;
   hangUp?: HangUp;
-  bill: () => unknown;
-  onHangUpError?: (fehler: unknown) => void;
+  bill: AbrechnungsSchritt;
+  onHangUpError?: HangUpFehler | undefined;
   callId?: string | null;
 }
 
@@ -32,7 +38,7 @@ export async function warteAufOffeneAbrechnungen(): Promise<void> {
   await Promise.allSettled([...offeneAbrechnungen]);
 }
 
-function verfolgeAbrechnung(bill: () => unknown, callId: string | null | undefined): void {
+function verfolgeAbrechnung(bill: AbrechnungsSchritt, callId: string | null | undefined): void {
   const meldeFehler = (fehler: unknown) => {
     const meldung: unknown = Reflect.get(Object(fehler), "message");
     console.error(`[terminateAndBillCall] Settlement fehlgeschlagen (call=${callId ?? "unbekannt"}):`, meldung);
@@ -67,10 +73,10 @@ export async function terminateAndBillCall({
 }
 
 export function billThunk(
-  finishCall: (call: unknown) => unknown,
+  finishCall: (call: unknown) => void | Promise<void>,
   store: { getCall: (callId: string) => unknown },
   callId: string,
-): () => unknown {
+): AbrechnungsSchritt {
   return () => finishCall(store.getCall(callId));
 }
 
@@ -86,7 +92,7 @@ export function hangUpAction(
   call: Call,
   providerCallSid?: string | null,
 ): HangUp {
-  if (call.callControlId) return () => legeCallControlBeineAuf(voiceControl(call.provider), call);
+  if (call.callControlId || call.elCallControlId) return () => legeCallControlBeineAuf(voiceControl(call.provider), call);
   if (providerCallSid) return () => voiceControl(call.provider).endCall(providerCallSid);
   return null;
 }
@@ -129,19 +135,37 @@ function bridgedInboundHangUp({
   };
 }
 
-export function persistEndWithReason<Grund extends string | null>({
-  store,
-  callId,
-  reason,
-  endCall,
-}: {
+interface Grundvermerk<Grund extends string | null> {
   store: { recordFailureReason: (callId: string, reason: Grund) => unknown };
   callId: string;
   reason: Grund;
-  endCall: () => unknown;
-}): () => Promise<void> {
+}
+
+const protokolliereGrundfehler = (callId: string) => (fehler: unknown) => {
+  const meldung: unknown = Reflect.get(Object(fehler), "message");
+  console.error(`[anrufe] Fehlergrund schreiben fehlgeschlagen call=${callId}:`, meldung);
+};
+
+export async function vermerkeFehlergrund<Grund extends string | null>({
+  store,
+  callId,
+  reason,
+  beiFehler = protokolliereGrundfehler(callId),
+}: Grundvermerk<Grund> & { beiFehler?: (fehler: unknown) => void }): Promise<void> {
+  try {
+    await store.recordFailureReason(callId, reason);
+  } catch (fehler) {
+    beiFehler(fehler);
+  }
+}
+
+export function persistEndWithReason<Grund extends string | null>({
+  endCall,
+  ...vermerk
+}: Grundvermerk<Grund> & { endCall: () => unknown }): () => Promise<void> {
   return async () => {
-    store.recordFailureReason(callId, reason);
+    const geschrieben = vermerkeFehlergrund(vermerk);
     await endCall();
+    await geschrieben;
   };
 }

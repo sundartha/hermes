@@ -742,3 +742,41 @@ test("retrievePaymentMethodType: Karte liefert 'card', unlesbare Antwort liefert
   );
   assert.equal(unlesbarErgebnis, null);
 });
+
+const WIDERRUF_AT = "2026-12-01T10:00:00.000Z";
+const WIDERRUF_SESSION = {
+  tenantRef: "tenant_a",
+  customerId: "cus_1",
+  priceId: "price_starter",
+  planSlug: "starter",
+  successUrl: "https://agent.test/ok",
+  cancelUrl: "https://agent.test/no",
+};
+
+async function widerrufBody(extra) {
+  let captured;
+  await withStripeStub(
+    async (_url, opts) => {
+      captured = opts.body;
+      return okJson({ id: "cs_1", url: "https://stripe.test/c/cs_1" });
+    },
+    () => stripeBilling.createSubscriptionCheckoutSession({ ...WIDERRUF_SESSION, ...extra }),
+  );
+  return captured;
+}
+
+test("Stripe-Anfrage: Zustimmung steht in den Metadaten der Session und des Abos", async () => {
+  const body = await widerrufBody({ widerrufBeginn: { at: WIDERRUF_AT, version: "widerruf-beginn-v1" } });
+  assert.equal(body.get("metadata[widerruf_beginn_at]"), WIDERRUF_AT);
+  assert.equal(body.get("metadata[widerruf_beginn_text]"), "widerruf-beginn-v1");
+  assert.equal(body.get("subscription_data[metadata][widerruf_beginn_at]"), WIDERRUF_AT);
+  assert.equal(body.get("subscription_data[metadata][widerruf_beginn_text]"), "widerruf-beginn-v1");
+});
+
+test("Stripe-Anfrage: ohne Zustimmung keine Widerruf-Metadaten", async () => {
+  const body = await widerrufBody({});
+  assert.equal(body.get("metadata[widerruf_beginn_at]"), null);
+  assert.equal(body.get("metadata[widerruf_beginn_text]"), null);
+  assert.equal(body.get("subscription_data[metadata][widerruf_beginn_at]"), null);
+  assert.equal(body.get("subscription_data[metadata][widerruf_beginn_text]"), null);
+});

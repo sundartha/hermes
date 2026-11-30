@@ -206,6 +206,22 @@ const WURF_FAELLE = [
   { fall: "Vermerk wirft immer", baue: (store) => ({ store: { ...store, markInboundElFallback: nie("markInboundElFallback") } }) },
 ];
 
+test("3303-K2e: nach gescheiterter Uebergabe steht erst das Ende failed, dann genau ein Grund, ohne zweiten Schreibvorgang", async () => {
+  const call = { id: "call_3303_folge", status: "active", provider: "telnyx", costProfile: OUTBOUND_EL, answeredAt: isoVor(FRISCH_S) };
+  const store = miniStore(call);
+  const schreibfolge = [];
+  const mitschrift = (name) => (...werte) => {
+    schreibfolge.push([name, ...werte]);
+    return store[name](...werte);
+  };
+  const mitschreibend = { ...store, endCallRecord: mitschrift("endCallRecord"), recordFailureReason: mitschrift("recordFailureReason") };
+  await rueckfallUeberRouter({ store: mitschreibend }, call.id);
+  assert.deepEqual(schreibfolge, [
+    ["endCallRecord", call.id, "failed"],
+    ["recordFailureReason", call.id, GRUND_GESCHEITERT],
+  ]);
+});
+
 for (const { fall, baue } of WURF_FAELLE) {
   test(`3303-K2e: Antwortbildung wirft (${fall}) -> trotzdem nur <Hangup/>, kein Fehlersatz, failed`, async () => {
     const call = { id: "call_3303_wurf", status: "active", provider: "telnyx", costProfile: OUTBOUND_EL, answeredAt: isoVor(FRISCH_S) };
@@ -214,3 +230,10 @@ for (const { fall, baue } of WURF_FAELLE) {
     assert.equal(call.status, "failed");
   });
 }
+
+test("6759: scheitert das erste Ende-Schreiben im Rueckfall, vermerkt der Fehlerweg trotzdem Ende und Grund", async () => {
+  const call = { id: "call_6759_wurf", status: "active", provider: "telnyx", costProfile: OUTBOUND_EL, answeredAt: isoVor(FRISCH_S) };
+  const store = miniStore(call);
+  await rueckfallUeberRouter({ store: { ...store, endCallRecord: einmalWerfend(store.endCallRecord) } }, call.id);
+  assert.deepEqual([call.status, call.failureReason], ["failed", GRUND_GESCHEITERT]);
+});

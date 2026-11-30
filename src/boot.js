@@ -42,6 +42,7 @@ import { ASSIGNABLE_COST_RECORD_TYPES } from "./telephony/adapters/telnyx/voice.
 import { pflichtTraegerFuerProfil, KOSTENPROFIL } from "./billing/kostenarten.ts";
 import { USAGE_EVENT_KIND } from "./begriffe/abrechnung.ts";
 import { BOOTSTRAP_TENANT_ID } from "./begriffe/mandant.ts";
+import { ANRUF_AKTIV } from "./begriffe/anruf-zustand.ts";
 import { normNum } from "./begriffe/rufnummern.ts";
 import { PLATFORM_NUMBER_PURPOSE, DEFAULT_PROVIDER } from "./begriffe/nummern-vergabe.ts";
 import { BOOTSTRAP_NUMBER_HOLD_PURPOSE } from "./begriffe/bootstrap-halt.ts";
@@ -54,7 +55,7 @@ import {
   tenantsOf,
   syncPlatformBindings,
 } from "./store/state-ops.js";
-import { CONSULT_OPEN_MS } from "./consult/in-call.js";
+import { CONSULT_OPEN_MS } from "./consult/in-call.ts";
 import { costTruingCoveragePercent } from "./billing/cost-truing.ts";
 import { tariffDriftReportFromConfig, driftLine, tarifpaarReport, tarifpaarZeile } from "./billing/cost-calibration.ts";
 import { CATALOG_SLUGS } from "./plans.ts";
@@ -67,7 +68,7 @@ import { diagnosticRetentionEnabled } from "./diagnostic-retention.ts";
 import { probeMailBoot } from "./mail-boot-probe.js";
 import { elevenlabsNummern } from "./elevenlabs/nummern-port.ts";
 import { starteNummerntausch } from "./worker/nummerntausch.ts";
-import { numberProvisioning, inboundSignatureVerifier } from "./telephony/registry.js";
+import { numberProvisioning, inboundSignatureVerifier } from "./telephony/registry.ts";
 import { makeGracefulShutdown } from "./abschalten.js";
 import { warteAufOffeneAbrechnungen } from "./telephony/call-termination.ts";
 import { starteAufbewahrung, starteSweepTakt, starteFristenTakt } from "./zeitsteuerung.js";
@@ -692,7 +693,7 @@ async function expireOrphanedConsults(store) {
   const lage = await store.besitzLage();
   const fremde = (await store.aktiveAnrufeAlle()).filter(
     (call) =>
-      call.status === "active" &&
+      call.status === ANRUF_AKTIV &&
       call.instanz !== lage.eigene &&
       !arbeitGehoertLebenderFremder(call.instanz, lage),
   );

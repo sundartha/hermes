@@ -1,4 +1,4 @@
-import { WING_PNG } from "./wing-image-data.js";
+import { WING_PNG } from "./wing-image-data.ts";
 
 const WING_BASE_CSS = `.wing{display:inline-flex;align-items:center;justify-content:center;
         width:var(--wing-size);height:var(--wing-size);border-radius:50%;

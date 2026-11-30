@@ -9,6 +9,7 @@ import { elevenlabsOutbound } from "../../src/elevenlabs/registry.ts";
 import {
   EL_MIN_CONVERSATION_MS,
   RUECKFALL_ENTSCHEIDUNG,
+  ausgehendeRueckfallEntscheidungFuer,
   elFehlersatzDirektiven,
   msSeitBindung,
   rueckfallEntscheidungFuer,
@@ -20,7 +21,7 @@ import * as ops from "../../src/store/state-ops.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { telnyxWebhookEvents } from "../../src/telephony/adapters/telnyx/webhook-events.js";
 import { renderDirectives } from "../../src/telephony/adapters/telnyx/render.ts";
-import { makeCallFinish } from "../../src/telephony/call-finish.js";
+import { makeCallFinish } from "../../src/telephony/call-finish.ts";
 import { billThunk, terminateAndBillCall } from "../../src/telephony/call-termination.ts";
 import { DIRECTIVE, hangup, say } from "../../src/telephony/directives.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
@@ -516,4 +517,40 @@ test("IEX-A2-9f: /voice/incoming scheitert nach dem Anlegen bei englischem Anruf
       assert.notEqual(text, abbruch("de"));
     });
   });
+});
+
+test("6579: ausgehend gilt nur ein laufender ungebundener Anruf im Rueckfall als gescheitert", () => {
+  const ungebunden = (status) => ({ status, costProfile: KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI, answeredAt: isoAt(FAKE_NOW_MS) });
+  const faelle = [
+    [ungebunden("active"), "auflegen_gescheitert"],
+    [ungebunden("completed"), "auflegen"],
+    [ungebunden("cancelled"), "auflegen"],
+    [null, "auflegen"],
+  ];
+  for (const [call, erwartet] of faelle) {
+    assert.equal(ausgehendeRueckfallEntscheidungFuer({ call, nowMs: SPAETER_MS }), erwartet, String(call?.status));
+  }
+});
+
+test("6759: ein Eingang ohne EL-Zugang wird mit Marker und Grund vermerkt und seine Fristen sind geraeumt", async () => {
+  const state = baueRouteState();
+  const spione = neueSpione();
+  const store = {
+    ...baueRouteStore(state, spione),
+    budgetExceeded: () => false,
+    tenantPrivateNumber: () => null,
+    tenantBudgetSnapshot: () => ({ remainingCents: 1000 }),
+    leitungsplaetze: { belegenEingehend: () => {} },
+    createCall: (leg) => ops.createCall(state, leg),
+    recordCostProfile: async (callId, profil) => ops.recordCostProfile(state, callId, profil),
+  };
+  const ersetzt = { config: withConfigNamespaces({ skipTwilioSignatureCheck: true, publicUrl: PUBLIC_URL, ...OHNE_EL_ZUGANG }), lifecycle: { armMaxDurationTimer: () => {} } };
+  await mitKonsole(async () => {
+    await mitRoute(baueRouter({ store, spione, ersetzt }), async (post) => {
+      await post("/voice/incoming", { CallSid: "CA6759abgewiesen", From: INBOUND_FROM, To: INBOUND_TO });
+    });
+  });
+  assert.deepEqual(spione.gruende, [INBOUND_EL_GRUND.EL_OHNE_REGISTRIERUNG]);
+  assert.deepEqual(spione.marker, spione.fristenGeloescht);
+  assert.deepEqual(spione.marker, [state.calls.at(-1).id]);
 });

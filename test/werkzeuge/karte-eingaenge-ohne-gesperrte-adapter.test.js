@@ -10,7 +10,7 @@ const karte = JSON.parse(readFileSync(resolve(WURZEL, "tools/bausteine.json"), "
 const EINGANG_MIT_EINZIGEM_IMPORTEUR_INNERHALB_ELEVENLABS = "src/elevenlabs/convai.ts";
 const GESPERRTE_ADAPTER = [
   "src/elevenlabs/outbound.js",
-  "src/elevenlabs/outbound-vorspann.js",
+  "src/elevenlabs/outbound-vorspann.ts",
   "src/elevenlabs/nummern-registrierung.ts",
 ];
 
@@ -22,7 +22,7 @@ test("Kein Eingang der Karte ist outbound.js", () => {
   assert.deepEqual(alleEingaenge.filter((e) => e.datei === GESPERRTE_ADAPTER[0]), []);
 });
 
-test("Kein Eingang der Karte ist outbound-vorspann.js", () => {
+test("Kein Eingang der Karte ist outbound-vorspann.ts", () => {
   assert.deepEqual(alleEingaenge.filter((e) => e.datei === GESPERRTE_ADAPTER[1]), []);
 });
 

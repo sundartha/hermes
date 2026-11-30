@@ -1,32 +1,24 @@
 import { test, before } from "node:test";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
-import fs from "node:fs";
 import http from "node:http";
-import os from "node:os";
-import path from "node:path";
 import {
   EL_INBOUND_ACCESS_BOOT_ENV,
   TELNYX_TEST_TENANT_NUMBER,
   seedWithTelnyxNumber,
-  startServer,
   waitForLog,
 } from "../helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { neuePglite } from "../pglite-helfer.js";
 import { ohne as ohneFeld } from "../gemeinsam/umgebung.mjs";
 
-let beleg, ops, jsonStore, makePgStore, config, NUMBER_STATUS, BOOTSTRAP, pfad;
-let dataDir;
+let beleg, ops, makePgStore, NUMBER_STATUS, BOOTSTRAP, pfad;
 
 before(async () => {
-  dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "hermes-iex-a8-"));
-  process.env.DATA_DIR = dataDir;
-  ({ config } = await import("../../src/config.ts"));
   beleg = await import("../../src/elevenlabs/inbound-trunk-beleg.ts");
   pfad = await import("../../src/elevenlabs/inbound-path-decision.ts");
   ops = await import("../../src/store/state-ops.js");
-  jsonStore = await import("../../src/store/json.js");
   ({ makePgStore } = await import("../../src/store/pg.js"));
   ({ NUMBER_STATUS } = await import("../../src/begriffe/nummern.ts"));
   ({ BOOTSTRAP_TENANT_ID: BOOTSTRAP } = await import("../../src/begriffe/mandant.ts"));
@@ -303,44 +295,6 @@ test("IEX-A8-7: releaseNumber entfernt den Beleg zusammen mit der Registrierung"
   assert.equal(number.providerAgentPhoneNumberId, null);
 });
 
-function storeDatei() {
-  return path.join(dataDir, "store.json");
-}
-
-function nummerAufPlatte(numberId) {
-  const roh = JSON.parse(fs.readFileSync(storeDatei(), "utf8"));
-  return { roh, number: roh.numbers.find((eintrag) => eintrag.id === numberId) };
-}
-
-test("IEX-A8-8: json-Wrapper speichert nur bei Aenderung und die Felder ueberleben einen frischen Import", async () => {
-  assert.equal(config.server.dataDir, dataDir, "Positiv-Kontrolle: der json-Store schreibt ins Temp-Verzeichnis");
-  const state = jsonStore.load();
-  state.numbers.push(nummer({ index: 1 }));
-  jsonStore.save();
-
-  const ergebnis = jsonStore.markNumberElInboundTrunkBelegt("num_a8_1", { nowIso: T0_ISO, zugangFp: "fp_json" });
-  assert.equal(ergebnis.changed, true);
-  const { roh, number } = nummerAufPlatte("num_a8_1");
-  assert.equal(number.elInboundTrunkBelegtAt, T0_ISO);
-  assert.equal(number.elInboundTrunkZugangFp, "fp_json");
-
-  fs.writeFileSync(storeDatei(), JSON.stringify({ ...roh, _spion: true }));
-  assert.equal(jsonStore.markNumberElInboundTrunkBelegt("num_a8_1", { nowIso: T1_ISO, zugangFp: "fp_json" }).changed, false);
-  assert.equal(nummerAufPlatte("num_a8_1").roh._spion, true, "kein Save ohne Aenderung");
-  jsonStore.save();
-
-  const reopened = await import("../../src/store/json.js?iex-a8-beleg");
-  const hydriert = reopened.load().numbers.find((eintrag) => eintrag.id === "num_a8_1");
-  assert.equal(hydriert.elInboundTrunkBelegtAt, T0_ISO);
-  assert.equal(hydriert.elInboundTrunkZugangFp, "fp_json");
-
-  assert.equal(jsonStore.clearNumberElInboundTrunkBeleg("num_a8_1").changed, true);
-  const nachClear = await import("../../src/store/json.js?iex-a8-clear");
-  const ohneBeleg = nachClear.load().numbers.find((eintrag) => eintrag.id === "num_a8_1");
-  assert.equal("elInboundTrunkBelegtAt" in ohneBeleg, false);
-  assert.equal("elInboundTrunkZugangFp" in ohneBeleg, false);
-});
-
 async function makePgTestStore() {
   const db = await neuePglite();
   const runner = {
@@ -368,6 +322,45 @@ function aktiveNummerIn(state, { tenantId, e164 }) {
 function pgNummer(store, numberId) {
   return store.load().numbers.find((eintrag) => eintrag.id === numberId);
 }
+
+test("IEX-A8-8: pg-Wrapper speichert nur bei Aenderung und die Felder ueberleben einen frischen Start", async () => {
+  const { store, runner } = await makePgTestStore();
+  const numberId = aktiveNummerIn(store.load(), { tenantId: "t_a8_pg_wrapper", e164: didFuer(1) });
+  await store.save();
+  const ohneZaehlung = runner.withClient;
+  let speicherLaeufe = 0;
+  runner.withClient = (arbeit) => {
+    speicherLaeufe += 1;
+    return ohneZaehlung(arbeit);
+  };
+
+  const ergebnis = store.markNumberElInboundTrunkBelegt(numberId, { nowIso: T0_ISO, zugangFp: "fp_wrapper" });
+  assert.equal(ergebnis.changed, true);
+  await store.drainFlushes();
+  assert.equal(speicherLaeufe, 1, "Positiv-Kontrolle: die Aenderung loest genau ein Speichern aus");
+  const [zeile] = await runner.withClient(async (client) => {
+    const sql = "SELECT el_inbound_trunk_belegt_at, el_inbound_trunk_zugang_fp FROM number WHERE id = $1";
+    return (await client.query(sql, [numberId])).rows;
+  });
+  assert.equal(zeile.el_inbound_trunk_belegt_at.toISOString(), T0_ISO);
+  assert.equal(zeile.el_inbound_trunk_zugang_fp, "fp_wrapper");
+
+  const vorher = speicherLaeufe;
+  assert.equal(store.markNumberElInboundTrunkBelegt(numberId, { nowIso: T1_ISO, zugangFp: "fp_wrapper" }).changed, false);
+  await store.drainFlushes();
+  assert.equal(speicherLaeufe, vorher, "kein Save ohne Aenderung");
+
+  const frisch = await reopen(runner);
+  const hydriert = pgNummer(frisch, numberId);
+  assert.equal(hydriert.elInboundTrunkBelegtAt, T0_ISO);
+  assert.equal(hydriert.elInboundTrunkZugangFp, "fp_wrapper");
+
+  assert.equal(frisch.clearNumberElInboundTrunkBeleg(numberId).changed, true);
+  await frisch.drainFlushes();
+  const ohneBeleg = pgNummer(await reopen(runner), numberId);
+  assert.equal("elInboundTrunkBelegtAt" in ohneBeleg, false);
+  assert.equal("elInboundTrunkZugangFp" in ohneBeleg, false);
+});
 
 test("IEX-A8-9: pg - Beleg ueberlebt Reopen und Folge-Flush, Clear und Bestand ohne Beleg sind abwesend", async () => {
   const { store, runner } = await makePgTestStore();
@@ -633,7 +626,7 @@ test("IEX-A8-19: Spawn E2E - Dienst laeuft waehrend des GET, Ergebniszeile und B
   seed.numbers[0].providerAgentPhoneNumberId = "phnum_a8";
   let srv;
   try {
-    srv = await startServer({
+    srv = await starteHermesAufPglite({
       env: {
         ELEVENLABS_INBOUND_ENABLED: "true",
         ELEVENLABS_INBOUND_TENANT_IDS: BOOTSTRAP,
@@ -655,7 +648,7 @@ test("IEX-A8-19: Spawn E2E - Dienst laeuft waehrend des GET, Ergebniszeile und B
       /\[el-trunk\] sweep fertig aktiv=1 belegt=1 repariert=0 abweichung=0 unbekannt=0 ohne_registrierung=0/,
       E2E_TIMEOUT_MS,
     );
-    const gespeichert = srv.readStore().numbers.find((eintrag) => eintrag.id === "num_telnyx");
+    const gespeichert = (await srv.leseSpeicher()).numbers.find((eintrag) => eintrag.id === "num_telnyx");
     const fp = pfad.zugangsFingerabdruck(sipUser);
     assert.equal(gespeichert.elInboundTrunkZugangFp, fp);
     assert.equal(srv.stdout.includes(sipUser), false);

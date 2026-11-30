@@ -1,6 +1,7 @@
 import { config } from "./config.ts";
 import * as jsonBackend from "./store/json.js";
 import { anrufpauseSetzen as anrufpauseSetzenImJson } from "./store/state-ops.js";
+import { setzeZusammenfassung as zusammenfassungImBestand } from "./store/anruf-ende.ts";
 import { macheSpeicherSperre } from "./store/sperre.js";
 import { zustandsFunktionen } from "./store/zustand/anbindung.js";
 import { sperreAusZustand } from "./store/mandant-sql.js";
@@ -519,6 +520,10 @@ export const {
   bootstrapTenant,
   setNewsletterConsent,
   tenantNewsletterConsent,
+  widerrufBeginnErfassen,
+  tenantWiderrufBeginn,
+  tenantAboBestaetigung,
+  aboBestaetigungMarkieren,
   tenantNewsletterRecipients,
   confirmedNewsletterRecipients,
   dailyNewsletterConfirmMailCount,
@@ -549,6 +554,10 @@ export { kennzahlenTakt, kennzahlenMomentaufnahme } from "./store/kennzahlen.js"
 
 export function setzeAnrufpause(an) {
   return backend.anrufpauseSetzen(an);
+}
+
+export function setzeZusammenfassung(callId, summary) {
+  zusammenfassungImBestand(backend.load(), callId, summary);
 }
 
 export { classifyCallTime, SUBSCRIPTION_PATCH_FIELDS } from "./store/state-ops.js";

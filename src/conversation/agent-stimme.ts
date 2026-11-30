@@ -3,7 +3,7 @@ import { createRequire } from "node:module";
 const VORLAGE_PFAD = "../../elevenlabs/agent_configs/outbound-agent.template.json";
 
 interface VorlagenDatei {
-  agent: { conversation_config: { tts?: VorlagenTts } };
+  agent: { conversation_config: Record<string, unknown> & { tts?: VorlagenTts } };
 }
 
 const ladeBeiBedarf: (pfad: string) => VorlagenDatei = createRequire(import.meta.url);
@@ -22,9 +22,12 @@ export type StimmEinstellungen = Readonly<{
 }>;
 export type AgentStimme = Readonly<{ model?: string; voiceSettings?: StimmEinstellungen }>;
 
+export function vorlagenKonfiguration(): VorlagenDatei["agent"]["conversation_config"] {
+  return ladeBeiBedarf(VORLAGE_PFAD).agent.conversation_config;
+}
+
 export function agentTtsModell(): string | undefined {
-  const { agent } = ladeBeiBedarf(VORLAGE_PFAD);
-  return stimmeAusVorlage(agent.conversation_config.tts).model;
+  return stimmeAusVorlage(vorlagenKonfiguration().tts).model;
 }
 
 export function stimmeAusVorlage(tts: VorlagenTts | undefined): AgentStimme {

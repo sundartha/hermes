@@ -39,9 +39,9 @@ export function rohwerteLlm(
   llmBreakerThreshold: number | undefined;
   llmBreakerWindowMs: number | undefined;
   llmBreakerCooldownMs: number | undefined;
-  llmBillingLatchCooldownMs: number | undefined;
+  llmBillingLatchCooldownMs: number;
   briefingModel: string;
-  briefingTimeoutMs: number | undefined;
+  briefingTimeoutMs: number;
   summaryTimeoutMs: number | undefined;
 } {
   return {

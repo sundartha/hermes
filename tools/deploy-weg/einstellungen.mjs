@@ -30,6 +30,8 @@ export const RENDER_AUSGENOMMENE_PFADE = Object.freeze([
   "**/*.md",
   "test/**",
   "apps/web/test/**",
+  "scripts/**",
+  "tools/**",
   ".github/**",
 ]);
 
@@ -102,7 +104,7 @@ const BEFEHLE = new Map([
     "staging",
     {
       pflicht: ["STAGING_URL", "STAGING_STATUS_TOKEN", "STAGING_TELNYX_PRIVATE_KEY", ...GITHUB_PFLICHT],
-      freiwillig: ["GITHUB_API_URL", "ABSICHTLICH_ROT"],
+      freiwillig: ["GITHUB_API_URL", "ABSICHTLICH_ROT", "RENDER_API_KEY", "RENDER_API_URL"],
     },
   ],
   [

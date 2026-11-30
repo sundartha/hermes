@@ -4,11 +4,11 @@ import http from "node:http";
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import { registerTools } from "../../src/mcp-tools.js";
-import { uiRendererFor } from "../../src/ui/registry.js";
+import { uiRendererFor } from "../../src/ui/registry.ts";
 import {
   mcpNativeRenderer,
   WIDGET_AGENT_STATUS,
-} from "../../src/ui/adapters/mcp-native.js";
+} from "../../src/ui/adapters/mcp-native.ts";
 import {
   WIDGET_MY_NUMBER,
   WIDGET_CALLS,
@@ -20,7 +20,7 @@ import {
   capabilityDeclaresUi,
   uiResourceUri,
   uiServerExtension,
-} from "../../src/ui/contract.js";
+} from "../../src/ui/contract.ts";
 import { config } from "../../src/config.ts";
 
 const RESOURCE_URI_CALL = uiResourceUri(WIDGET_CALL);

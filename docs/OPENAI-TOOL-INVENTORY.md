@@ -123,7 +123,7 @@ to an external party on at least one path is `true`, even if some invocations se
   step - see "No confirmation step before placing a call" below.
   - Answer time: after all safety checks the route answers at once with the `call_id`; the start
     at the provider runs as a background job, at most once. The hop limit of the tool is
-    `src/mcp/gateway.js#PLACE_CALL_HOP_TIMEOUT_MS`. With no line free, the call waits in a
+    `src/mcp/gateway.ts#PLACE_CALL_HOP_TIMEOUT_MS`. With no line free, the call waits in a
     queue for at most the time in `src/konfiguration/rohwerte-voice.ts` (`anrufstartWartefristMs`,
     env `ANRUFSTART_WARTEFRIST_MS`), then ends without dialling and without cost; the waiting calls
     per customer are limited by `src/store/leitungsplaetze.js#WARTENDE_JE_KUNDE`.
@@ -149,7 +149,7 @@ to an external party on at least one path is `true`, even if some invocations se
     question reached it. Neither deletes or changes anything the user or the call produced, and
     nothing leaves Hermes. The poll timestamp is what tells the server that a client is
     listening, so that the agent may ask a question during the call
-    (`src/consult/in-call.js#consultClientIsPolling`).
+    (`src/consult/in-call.ts#consultClientIsPolling`).
   - `openWorldHint: false` (O3) - it reads and writes only the account's own call record; it
     does not contact the carrier or the person on the call, and the two timestamps it writes
     are not passed on to anyone.
@@ -253,7 +253,7 @@ is no confirmation step, so only call it once the user has asked for this call",
 `src/mcp/beschreibungen.ts#PLACE_CALL_DESCRIPTION`). There is no preview tool, no confirmation
 code, no confirmation card and no server secret for such a code. What protects against an unwanted
 call is the server side, unchanged: the check of the call arguments for restricted data before
-the call starts (`src/mcp/gateway.js#placeCallHop`), the outbound permission checks
+the call starts (`src/mcp/gateway.ts#placeCallHop`), the outbound permission checks
 (subscription/verification, destination country and number, hourly/per-destination limits,
 per-account cost cap, maximum duration, the global freeze switch), and provider signature
 verification. What is missing compared with the former confirmation step is a human click per
@@ -290,7 +290,7 @@ model in the field description, not a server-side check.
   is about, tone, desired outcome); the descriptions tell the model to put such content in
   context only when the briefing lacks it, nothing in the schema enforces that. The server accepts it only while the
   assistant-context switch is on: otherwise the outbound gate sets it to null before the call
-  is created (`src/telephony/outbound-gates.js#gate "assistant_context"`). When it is accepted, it goes into the
+  is created (`src/telephony/outbound-gates.ts#gate "assistant_context"`). When it is accepted, it goes into the
   prompt on the budget path (`src/claude.js#assistantContextSection`) and to the voice agent together with the
   briefing on the voice-agent path (`src/elevenlabs/outbound.js#backgroundText`). Why each subfield is
   needed, as its description states it:

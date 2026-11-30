@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { meldeVorspannRueckfall, setzeInstanzKennung } from "../../src/elevenlabs/vorspann-erzeugen.js";
+import { meldeVorspannRueckfall, setzeInstanzKennung } from "../../src/elevenlabs/vorspann-erzeugen.ts";
 
 const zeileMit = (t, config) => {
   const log = t.mock.method(console, "log", () => {});

@@ -15,7 +15,7 @@ import {
 import { makeDefaultState, registerTenant, setTenantGeo } from "../../src/store/state-ops.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { widgetHtml } from "../../src/ui/widget-catalog.js";
-import { chatgptEgressStand } from "../../src/ui/registry.js";
+import { chatgptEgressStand } from "../../src/ui/registry.ts";
 import { WIDGET_LOCALE_META_KEY } from "../../src/ui/widget-i18n.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
@@ -102,8 +102,8 @@ async function stdioResourceRead(client, uri, params) {
   return await client.request({ method: "resources/read", params: { uri, ...(params || {}) } }, ANY);
 }
 
-const TENANT_DE = { id: "t_t201_de", sub: "sub-t201-de", language: "de", e164: "+4915100000301" };
-const TENANT_EN = { id: "t_t201_en", sub: "sub-t201-en", language: "en", e164: "+12025550301" };
+const TENANT_DE = { id: "t_t201_de", sub: "sub-t201-de", country: "DE", e164: "+4915100000301" };
+const TENANT_EN = { id: "t_t201_en", sub: "sub-t201-en", country: "US", e164: "+12025550301" };
 
 function twoTenantSeed() {
   const state = makeDefaultState();
@@ -117,7 +117,7 @@ function twoTenantSeed() {
   });
   for (const tenant of [TENANT_DE, TENANT_EN]) {
     registerTenant(state, tenant.id, { idpSubject: tenant.sub });
-    setTenantGeo(state, tenant.id, { defaultLanguage: tenant.language });
+    setTenantGeo(state, tenant.id, { country: tenant.country });
     state.numbers.push({
       id: `num_${tenant.id}`,
       e164: tenant.e164,
@@ -173,7 +173,7 @@ test("T1 (HTTP OAuth): alle 5 Widget-Resources tragen den Sollwert, identisch ue
       httpWidgetLocale(srv.externalUrl, tokenEn),
     ]);
     assert.equal(localeDe, "de", "Positiv-Kontrolle: DE-Mandant meldet de");
-    assert.equal(localeEn, "de", "ohne Anruf meldet auch ein Mandant mit alter Sprache en de");
+    assert.equal(localeEn, "de", "ohne Anruf meldet auch der US-Mandant de");
 
     for (const uri of Object.keys(readsDe)) {
       assert.equal(

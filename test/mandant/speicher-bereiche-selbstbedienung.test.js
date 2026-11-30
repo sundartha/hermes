@@ -14,7 +14,7 @@ const OFFEN_MS = 60_000;
 function zustand() {
   return {
     tenants: [
-      { id: "t_a", defaultLanguage: "fr", country: "FR", ownerName: "" },
+      { id: "t_a", country: "FR", ownerName: "" },
       { id: "t_b", ownerName: "Vorhanden Schon" },
     ],
     numbers: [{ tenantId: "t_a", status: "active" }],
@@ -35,7 +35,7 @@ function speicherMit(state) {
 test("mandant: das Profil-Bereich fuehrt keine Mandantensprache mehr", () => {
   const { speicher } = speicherMit(zustand());
   const bereiche = speicherBereiche(speicher);
-  assert.equal(bereiche.mandantProfil.tenantLanguage, undefined);
+  assert.deepEqual(Object.keys(bereiche.mandantProfil), ["tenantGeo", "identitaetSetzen"]);
 });
 
 test("mandant: tenantGeo liefert das Land des Mandanten, ohne Mandanten null", async () => {
@@ -186,9 +186,9 @@ test("billing/status: die Nummern-Einrichtungsgebuehr kommt mit Zahlung aus der 
   assert.equal(await gebuehr(false), 0);
 });
 
-test("newsletter/confirm und unsubscribe: die Seite ist deutsch, auch bei alter Mandantensprache", async () => {
+test("newsletter/confirm und unsubscribe: die Seite ist deutsch, auch bei einem Mandanten aus den USA", async () => {
   const state = zustand();
-  state.tenants[0].defaultLanguage = "en";
+  state.tenants[0].country = "US";
   state.numbers = [];
   const store = routenSpeicher(state, {
     confirmNewsletterRecipientByToken: () => ({ tenantId: "t_a", email: "a@example.com" }),

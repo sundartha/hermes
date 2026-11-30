@@ -201,7 +201,7 @@ before(async () => {
   store = await import("../../src/store.js");
   ({ makeCallRoutes } = await import("../../src/routes/api-calls.ts"));
   ({ makeVoiceRoutes } = await import("../../src/routes/voice.ts"));
-  ({ webhookEvents } = await import("../../src/telephony/registry.js"));
+  ({ webhookEvents } = await import("../../src/telephony/registry.ts"));
 });
 
 function endpfadBank() {

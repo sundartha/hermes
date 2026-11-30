@@ -206,3 +206,73 @@ test("mit PAYMENT_ENABLED, EIN pending usage_event, KEIN Flush-Stichtag: -> 200 
     await stripe.close();
   }
 });
+
+function einEvent(id, tenantId, kind) {
+  return {
+    id,
+    tenantId,
+    callId: null,
+    kind,
+    quantity: 2,
+    costCents: 0,
+    occurredAt: new Date().toISOString(),
+    stripeMeterSent: false,
+  };
+}
+
+test("ohne Flush-Stichtag: Warnung nennt die Zahl der zurueckgehaltenen Zeilen", async () => {
+  const stripe = await startFakeStripe();
+  const state = {
+    ...seedState(),
+    usageEvents: [
+      einEvent("ue_w1", BOOTSTRAP_TENANT_ID, "voice_minute"),
+      einEvent("ue_w2", BOOTSTRAP_TENANT_ID, "sms"),
+    ],
+  };
+  const app = await startBillingApp({ paymentEnabled: true, state, flushEpochIso: null });
+  const warnung = test.mock.method(console, "warn", () => {});
+  try {
+    await withStripeMock(stripe.url, async () => {
+      await flushMeters(app);
+    });
+    assert.deepEqual(
+      warnung.mock.calls.map((aufruf) => aufruf.arguments),
+      [["[meter] kein Flush-Stichtag (BILLING_FLUSH_EPOCH) - nichts gemeldet, 2 Zeile(n) zurueckgehalten."]],
+    );
+  } finally {
+    warnung.mock.restore();
+    await app.close();
+    await stripe.close();
+  }
+});
+
+test("Meldefehler wird gezaehlt und mit Fehlertext geloggt; andere Arten und Mandanten gehen trotzdem raus", async () => {
+  const stripe = await startFakeStripe();
+  const state = {
+    ...seedState(),
+    usageEvents: [
+      einEvent("ue_m1", BOOTSTRAP_TENANT_ID, "voice_minute"),
+      einEvent("ue_m2", BOOTSTRAP_TENANT_ID, "voice_minute"),
+      einEvent("ue_m3", BOOTSTRAP_TENANT_ID, "sms"),
+      einEvent("ue_m4", "tenant_zwei", "voice_minute"),
+      einEvent("ue_m5", "tenant_zwei", "unbekannte_art"),
+    ],
+  };
+  const app = await startBillingApp({ paymentEnabled: true, state });
+  const fehler = test.mock.method(console, "error", () => {});
+  try {
+    await withStripeMock(stripe.url, async () => {
+      const res = await flushMeters(app);
+      assert.deepEqual(await res.json(), { sent: 3, failed: 1, skipped: 0, skipReason: null });
+    });
+    assert.equal(stripe.meterPosts.length, 3);
+    assert.deepEqual(
+      fehler.mock.calls.map((aufruf) => aufruf.arguments),
+      [["[meter] reportMeter fehlgeschlagen:", "Stripe reportMeter: unbekanntes kind 'unbekannte_art'"]],
+    );
+  } finally {
+    fehler.mock.restore();
+    await app.close();
+    await stripe.close();
+  }
+});

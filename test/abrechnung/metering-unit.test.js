@@ -1,12 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { makeMetering } from "../../src/billing/metering.js";
+import { makeMetering } from "../../src/billing/metering.ts";
 import { config } from "../../src/config.ts";
 import { NUMBER_STATUS } from "../../src/begriffe/nummern.ts";
 import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
 import { emptyUsage } from "../../src/store.js";
 import { makeDefaultState, recordUsageEvent } from "../../src/store/state-ops.js";
-import { tariffCentsPerMin } from "../../src/telephony/outbound-gates.js";
+import { tariffCentsPerMin } from "../../src/telephony/outbound-gates.ts";
 import { DOMESTIC_TEST_NUMBER } from "../helpers.js";
 
 const TENANT_A = "tenant_a";
@@ -290,4 +290,30 @@ test("Modul bucht ungated: ohne jedes config-Gate im Modul (Gate liegt beim Aufr
   recordNumberMonthMeter(makeNumber({ monthlyCostCents: MONTHLY_RENT_CENTS }), ERSTER_MONAT);
   assert.equal(store.usageEvents.length, 2, "Voice-Minute- + Number-Month-Event trotz paymentEnabled=false");
   assert.equal(store.voiceCostCents.length, 1, "Reconcile bucht trotz paymentEnabled=false");
+});
+
+test("Belegfehler an einer Nummer wird mit Nummer-Id und Fehlertext geloggt", () => {
+  const { s, store } = stateWithNumbers([makeNumber({ id: "num_a", monthlyCostCents: MONTHLY_RENT_CENTS })]);
+  store.recordUsageEvent = () => {
+    throw new Error("Ledger weg");
+  };
+  const { recordDueNumberMonthMeters } = makeMetering({ store });
+  const fehler = test.mock.method(console, "error", () => {});
+  try {
+    recordDueNumberMonthMeters(s, { nowIso: ERSTER_MONAT });
+    assert.deepEqual(
+      fehler.mock.calls.map((aufruf) => aufruf.arguments),
+      [["[number-month] Beleg fehlgeschlagen number=num_a:", "Ledger weg"]],
+    );
+  } finally {
+    fehler.mock.restore();
+  }
+});
+
+test("voiceMinutesOf: Zeitpunkte als Zahl oder Date ergeben dieselben Minuten wie als Text", () => {
+  const { voiceMinutesOf } = makeMetering({ store: fakeStore() });
+  const start = Date.parse("2026-01-01T00:00:00.000Z");
+  assert.equal(voiceMinutesOf({ answeredAt: start, endedAt: start + 90_000 }), 2);
+  assert.equal(voiceMinutesOf({ answeredAt: new Date(start), endedAt: new Date(start + 90_000) }), 2);
+  assert.equal(voiceMinutesOf({ answeredAt: "kein Datum", endedAt: "2026-01-01T00:01:00.000Z" }), 0);
 });

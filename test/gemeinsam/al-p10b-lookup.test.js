@@ -104,7 +104,7 @@ before(async () => {
   );
   ({ config } = await import("../../src/config.ts"));
   store = await import("../../src/store.js");
-  inCall = await import("../../src/research/in-call.js");
+  inCall = await import("../../src/research/in-call.ts");
   ({ withConfig } = makeConfigOverrides(config));
 });
 
@@ -145,4 +145,75 @@ test("AL-P10c-3: die Suchgebuehr deckt die Exa-Preisliste fuer die tatsaechlich 
     `LOOKUP_SEARCH_FEE_CENTS=${config.research.lookupSearchFeeCents} deckt die Exa-Preisliste ` +
       `fuer LOOKUP_MAX_FACTS=${LOOKUP_MAX_FACTS} nicht (noetig: ${needed} Cent)`,
   );
+});
+
+test("AL-P10b-6: lookupProviderFor liefert nur mit lookupEnabled und Kontext-Kanal einen Provider", async () => {
+  const call = store.getCall("call_alp10b_6");
+  assert.equal(call.direction, "outbound");
+  assert.equal(call.status, "active");
+  assert.notEqual(inCall.lookupProviderFor(call), null, "alle Faktoren an");
+  await withConfig("lookupEnabled", false, async () => {
+    assert.equal(config.tenancy.assistantContextEnabled, true);
+    assert.equal(inCall.lookupProviderFor(call), null, "ohne lookupEnabled");
+  });
+  await withConfig("assistantContextEnabled", false, async () => {
+    assert.equal(config.research.lookupEnabled, true);
+    assert.equal(inCall.lookupProviderFor(call), null, "ohne Kontext-Kanal");
+  });
+  assert.notEqual(inCall.lookupProviderFor(call), null, "Werte wiederhergestellt");
+});
+
+test("AL-P10b-7: lookupProviderFor sperrt je Schalter einzeln, obwohl alles andere passt", async () => {
+  const call = store.getCall("call_alp10b_6");
+  assert.equal(call.direction, "outbound");
+  assert.equal(call.status, "active");
+  assert.equal(config.research.lookupEnabled, true);
+  assert.equal(config.tenancy.assistantContextEnabled, true);
+  assert.notEqual(inCall.lookupProviderFor(call), null, "Kontrolle mit lookupEnabled an");
+  await withConfig("lookupEnabled", false, async () => {
+    assert.equal(config.tenancy.assistantContextEnabled, true);
+    assert.equal(inCall.lookupProviderFor(call), null, "nur lookupEnabled aus");
+  });
+  await withConfig("assistantContextEnabled", false, async () => {
+    assert.equal(config.research.lookupEnabled, true);
+    assert.equal(inCall.lookupProviderFor(call), null, "nur assistantContextEnabled aus");
+  });
+  assert.notEqual(inCall.lookupProviderFor(call), null, "Werte wiederhergestellt");
+});
+
+test("AL-P10b-8: die Suche im Gespraech schreibt genau eine Betreiberzeile mit Ergebnis, Dauer und Faktenzahl", async () => {
+  const call = store.getCall("call_alp10b_7");
+  exaResults.push(exaBody("Treffer"));
+  const zeilen = [];
+  const original = console.log;
+  console.log = (...teile) => zeilen.push(teile.join(" "));
+  try {
+    await inCall.performLookupRequest({
+      call,
+      toolUses: [{ name: inCall.LOOK_UP_TOOL_NAME, input: { query: "Oeffnungszeiten Bibliothek" } }],
+      loopContinues: true,
+    });
+  } finally {
+    console.log = original;
+  }
+  const fertig = zeilen.filter((z) => z.startsWith("[lookup]"));
+  assert.equal(fertig.length, 1);
+  assert.match(fertig[0], /^\[lookup\] fertig call=call_alp10b_7 ok=true dauer_ms=\d+ fakten=1$/);
+});
+
+test("AL-P10b-9: nur der Werkzeugaufruf look_up startet eine Suche, andere Werkzeuge davor und allein nicht", async () => {
+  const call = store.getCall("call_alp10b_7");
+  const anderes = { name: "end_call", input: { query: "Oeffnungszeiten Bibliothek" } };
+  exaResults.length = 0;
+  exaResults.push(exaBody("Treffer"));
+  const ohne = await inCall.performLookupRequest({ call, toolUses: [anderes], loopContinues: true });
+  assert.equal(ohne, null);
+  assert.equal(exaResults.length, 1, "keine Suche ohne look_up");
+  const mit = await inCall.performLookupRequest({
+    call,
+    toolUses: [anderes, { name: inCall.LOOK_UP_TOOL_NAME, input: { query: "Oeffnungszeiten Bibliothek" } }],
+    loopContinues: true,
+  });
+  assert.notEqual(mit, null);
+  assert.equal(exaResults.length, 0, "die Suche lief fuer look_up");
 });

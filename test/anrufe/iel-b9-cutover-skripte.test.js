@@ -17,7 +17,7 @@ import {
   initWebhookUrl,
   renderDienstZiel,
   zielUrteil,
-} from "../../src/elevenlabs/init-webhook-ziel.js";
+} from "../../src/elevenlabs/init-webhook-ziel.ts";
 import { e164Endung } from "../../src/elevenlabs/inbound-path-decision.ts";
 import {
   REGISTRIERUNG_KLASSE,
@@ -207,7 +207,7 @@ function renderFake(szenario) {
 }
 
 const INIT_ADRESSE_AUSGEBEN =
-  "import(\"./src/elevenlabs/init-webhook-ziel.js\").then((modul) => process.stdout.write(modul.initWebhookUrl()));";
+  "import(\"./src/elevenlabs/init-webhook-ziel.ts\").then((modul) => process.stdout.write(modul.initWebhookUrl()));";
 
 describe("IEL-B9 A: Ziel-Urteil", () => {
   it("IEL-B9-1: zielUrteil - GRUEN nur bei erlaubtem https-Origin und zugeordneter Init-Domain", () => {
@@ -280,6 +280,14 @@ describe("IEL-B9 A: Ziel-Urteil", () => {
     };
     const ergebnis = await renderDienstZiel({ fetchImpl, apiKey: RENDER_TEST_SCHLUESSEL, serviceId: HERMES_RENDER_SERVICE_ID });
     assert.deepEqual(ergebnis, { lesbar: false, grund: ZIEL_GRUND.RENDER_NICHT_ERREICHBAR });
+  });
+
+  it("IEL-B9-2c: Domains werden mit Obergrenze abgefragt, ohne Dienst-URL zaehlen nur verifizierte Domains", async () => {
+    const domains = [null, domainEintrag("offen.sundartha.com", "unverified"), domainEintrag(SUNDARTHA_HOST)];
+    const { fetchImpl, aufrufe } = renderFake({ ...DIENST_GRUEN, serviceUrl: null, domains });
+    const gelesen = await renderDienstZiel({ fetchImpl, apiKey: RENDER_TEST_SCHLUESSEL, serviceId: HERMES_RENDER_SERVICE_ID });
+    assert.deepEqual(gelesen.dienstHosts, [SUNDARTHA_HOST]);
+    assert.equal(aufrufe.at(-1).adresse, `${RENDER_API}${HERMES_RENDER_SERVICE_ID}/custom-domains?limit=${DOMAINS_LIMIT}`);
   });
 
   it("IEL-B9-3: initWebhookUrl ist die Repo-Konstante, und die Werkzeug-URLs der Vorlage teilen ihren Origin", () => {

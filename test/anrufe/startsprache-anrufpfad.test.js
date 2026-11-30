@@ -29,7 +29,7 @@ const VORSPANN_ENV = Object.freeze({
 
 function seed() {
   return seedState({
-    tenants: [{ id: TENANT, idpSubject: SUB, status: "active", ownerName: "Kunde", kycLevel: "card", defaultLanguage: GESPEICHERT }],
+    tenants: [{ id: TENANT, idpSubject: SUB, status: "active", ownerName: "Kunde", kycLevel: "card" }],
     settings: { [TENANT]: { language: GESPEICHERT } },
     profiles: { [TENANT]: planProfileFor("business") },
     numbers: [
@@ -121,7 +121,6 @@ const eingehendConfig = {
 test("SA-4: eingehender Anruf startet auf Deutsch, egal was fuer Mandant, Einstellungen und Nummer gespeichert ist", async () => {
   const { call, store } = baueInitZustand();
   const state = store.load();
-  state.tenants[0].defaultLanguage = GESPEICHERT;
   state.tenants[0].ownerName = OWNER_NAME;
   state.settings = { ...state.settings, [state.tenants[0].id]: { language: GESPEICHERT } };
   state.numbers[0].language = GESPEICHERT;

@@ -4,9 +4,10 @@ import { z } from "zod";
 import zeitgeber from "node:timers/promises";
 import { STARTSPRACHE } from "../konfiguration/standardsprache.ts";
 import { normNum } from "../begriffe/rufnummern.ts";
+import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
 import { DEFAULT_PROVIDER } from "../begriffe/nummern-vergabe.ts";
 import { emergencyBrakeSeconds } from "../call-duration.ts";
-import { callTariffCentsPerMin } from "../billing/metering.js";
+import { callTariffCentsPerMin } from "../billing/metering.ts";
 import { say as sayD, hangup as hangupD } from "../telephony/directives.ts";
 import type { VoiceProfile } from "../telephony/directives.ts";
 import { SPEAK_OUTCOME } from "../telephony/adapters/telnyx/speak-events.ts";
@@ -15,7 +16,8 @@ import { callFailureReason } from "../telephony/failure-reason.ts";
 import { BUDGET_AXIS } from "../budget-gate.js";
 import { zaehleAnrufAbgelehnt, zaehleAnrufGestartet } from "../utils/betriebsmessung.ts";
 import { logInboundPath, INBOUND_PATH } from "../telephony/inbound-path.ts";
-import { persistEndWithReason } from "../telephony/call-termination.ts";
+import { beendeAnruf, beendeOhneAbrechnung } from "../telephony/anruf-abschluss.ts";
+import type { Endespeicher } from "../telephony/anruf-abschluss.ts";
 import type { billThunk, terminateAndBillCall } from "../telephony/call-termination.ts";
 import { KOSTENPROFIL } from "../billing/kostenarten.ts";
 import { makeWebhookIdempotenz } from "../telephony/webhook-idempotenz.ts";
@@ -94,7 +96,7 @@ interface Konfiguration {
 
 type NummernBeleg = NonNullable<Parameters<typeof inboundPfadEntscheidung>[0]["numberRecord"]> & { tenantId: string };
 
-interface Speicher {
+interface Speicher extends Endespeicher {
   getCall: (callId: unknown) => AnrufOderLeer;
   leseCall?: (callId: string) => Promise<AnrufOderLeer>;
   leseCallUngebunden?: (callId: string) => Promise<AnrufOderLeer>;
@@ -106,8 +108,6 @@ interface Speicher {
   einstellungenNachladen?: (tenantId: string) => Promise<unknown>;
   createCall: (felder: object) => Anruf;
   markAnswered: (callId: string) => unknown;
-  endCallRecord: (callId: string, status: string) => unknown;
-  recordFailureReason: (callId: string, grund: string | null) => unknown;
   markInboundElFallback: (callId: string, zeitpunkt: string) => unknown;
   recordWebhookAnchors: (callId: unknown, anchors: string[]) => unknown;
   leitungsplaetze: {
@@ -358,9 +358,9 @@ async function sendTechnischesEnde(
   res.type("text/xml").send(render(outDirectives, provider));
 }
 
-const hierBewacht = (store: Speicher, call: AnrufOderLeer): boolean => call?.status === "active" && store.anrufHierBewacht(call.id);
+const hierBewacht = (store: Speicher, call: AnrufOderLeer): boolean => call?.status === ANRUF_AKTIV && store.anrufHierBewacht(call.id);
 
-const brauchtWiederanbindung = (store: Speicher, call: Anruf): boolean => call.status === "active" && !hierBewacht(store, call);
+const brauchtWiederanbindung = (store: Speicher, call: Anruf): boolean => call.status === ANRUF_AKTIV && !hierBewacht(store, call);
 
 const wiederanbindungsKennung = (req: Aufruf, call: AnrufOderLeer): string | undefined => queryText(req.query.callId) || call?.id;
 
@@ -370,7 +370,7 @@ async function wiederanbinden(
   callId: string,
 ): Promise<Wiederanbindung> {
   if (hierBewacht(store, call)) return { call };
-  if (call?.status === "active") {
+  if (call?.status === ANRUF_AKTIV) {
     Promise.resolve(lifecycle.reattachActiveCall(callId)).catch(() => undefined);
     return { call };
   }
@@ -396,31 +396,35 @@ async function fehlersatzFuer({ call }: { call: Anruf }, { bereiche }: VoiceDeps
   };
 }
 
-function vermerkeElGescheitert({ call, nowMs }: Vermerkfall, deps: VoiceDeps): void {
-  vermerkeUebergabeGescheitert({ callId: call.id, grund: INBOUND_EL_GRUND.EL_UEBERGABE_GESCHEITERT, nowMs }, deps);
+function vermerkeElGescheitert({ call, nowMs }: Vermerkfall, deps: VoiceDeps): Promise<void> {
+  return vermerkeUebergabeGescheitert({ callId: call.id, grund: INBOUND_EL_GRUND.EL_UEBERGABE_GESCHEITERT, nowMs }, deps);
 }
 
 async function beendeElGescheitert({ call, nowMs }: Vermerkfall, deps: VoiceDeps): Promise<void> {
-  await deps.store.endCallRecord(call.id, "failed");
-  vermerkeElGescheitert({ call, nowMs }, deps);
+  await beendeOhneAbrechnung(call, { endstatus: "failed" }, deps);
+  await vermerkeElGescheitert({ call, nowMs }, deps);
 }
 
 async function legeGescheitertAuf({ res, call, nowMs }: Antwortfall, deps: VoiceDeps): Promise<void> {
-  await beendeElGescheitert({ call, nowMs }, deps);
+  await beendeOhneAbrechnung(call, { endstatus: "failed" }, deps);
+  const geschrieben = vermerkeElGescheitert({ call, nowMs }, deps);
   sendAuflegen({ res, call }, deps);
+  await geschrieben;
 }
 
 async function sprecheFehlersatz({ res, call, nowMs }: Antwortfall, deps: VoiceDeps): Promise<void> {
-  vermerkeElGescheitert({ call, nowMs }, deps);
+  const geschrieben = vermerkeElGescheitert({ call, nowMs }, deps);
   await deps.sendVoiceXml(res, call, elFehlersatzDirektiven(await fehlersatzFuer({ call }, deps)));
+  await geschrieben;
 }
 
 async function sendAbweisung({ res, call }: { res: Antwort; call: Anruf }, deps: VoiceDeps): Promise<void> {
   logInboundPath({ callId: call.id, path: INBOUND_PATH.ABGEWIESEN });
   const grund = INBOUND_EL_GRUND.EL_OHNE_REGISTRIERUNG;
-  vermerkeUebergabeGescheitert({ callId: call.id, grund, nowMs: Date.now() }, deps);
+  const geschrieben = vermerkeUebergabeGescheitert({ callId: call.id, grund, nowMs: Date.now() }, deps);
   console.log(`${INBOUND_LOG_PREFIX} ${INBOUND_PATH.ABGEWIESEN} grund=${grund} call=${call.id}`);
   await deps.sendVoiceXml(res, call, elFehlersatzDirektiven(await fehlersatzFuer({ call }, deps)));
+  await geschrieben;
 }
 
 async function vermerkeNachFehlerBestEffort(
@@ -504,13 +508,14 @@ async function antworteAufElRueckfall(req: Aufruf, res: Antwort, deps: VoiceDeps
   } catch (err) {
     console.error(EL_RUECKFALL_LOG_PREFIX, fehlerText(err));
     const weg = rueckfallWegFuer(call);
-    await vermerkeNachFehlerBestEffort({ call, nowMs: Date.now(), weg }, deps);
+    const vermerkt = vermerkeNachFehlerBestEffort({ call, nowMs: Date.now(), weg }, deps);
     weg.antworteNachFehler({ res, call }, deps);
+    await vermerkt;
   }
 }
 
 function beinAngenommen({ call, status }: { call: Anruf; status: string }): boolean {
-  return ANGENOMMEN_STATUS.includes(status) && call.status === "active" && bridgeStateOf(call) === BRIDGE_STATE.WARTET;
+  return ANGENOMMEN_STATUS.includes(status) && call.status === ANRUF_AKTIV && bridgeStateOf(call) === BRIDGE_STATE.WARTET;
 }
 
 const leseCall = (store: Speicher, callId: string): AnrufOderLeer | Promise<AnrufOderLeer> => (store.leseCall ? store.leseCall(callId) : store.getCall(callId));
@@ -645,7 +650,7 @@ interface VoiceRoutenParameter {
   directiveSynth: Synthese;
   ttsStore: { takeOnce: (token: string | undefined) => Promise<{ contentType: string; bytes: Buffer } | null | undefined> };
   lifecycle: Lebenszyklus;
-  finishCall: (call: unknown) => unknown;
+  finishCall: Parameters<typeof billThunk>[0];
   webhookEvents: VoiceDeps["webhookEvents"];
   providerFromHeaders: (headers: Request["headers"]) => string | null | undefined;
   inboundSignatureVerifier: () => {
@@ -856,16 +861,18 @@ export function makeVoiceRoutes({
       await startInboundNachlauf(call.id);
       return;
     }
-    const endeSchreiben = async () => {
-      if (call.status === "active")
-        await store.endCallRecord(call.id, callStatus === "completed" ? "completed" : "failed");
-    };
-    await terminateAndBillCall({
-      persistEnd: persistEndWithReason({ store, callId: call.id, endCall: endeSchreiben, reason: callFailureReason({ status: callStatus, diagnostics }) }),
-      hangUp: null,
-      bill: billThunk(finishCall, store, call.id),
-      callId: call.id,
-    });
+    await beendeAnruf(
+      call,
+      {
+        ende: {
+          endstatus: callStatus === "completed" ? "completed" : "failed",
+          fehlergrund: callFailureReason({ status: callStatus, diagnostics }),
+          nurWennNochAktiv: true,
+        },
+        auflegen: null,
+      },
+      { store, finishCall, terminateAndBillCall, billThunk },
+    );
   };
   router.post("/voice/status", idempotenz.forStatus, (req, res, next) => {
     verarbeiteStatus(req, res).catch(next);

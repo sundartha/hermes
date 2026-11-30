@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { config } from "../../src/config.ts";
-import { activeLlmErrors, createLlmProvider } from "../../src/llm/registry.js";
+import { activeLlmErrors, createLlmProvider } from "../../src/llm/registry.ts";
 import { anthropicErrors } from "../../src/llm/adapters/anthropic.ts";
 import { deepseekErrors } from "../../src/llm/adapters/deepseek.ts";
 import { usableFallbackProvider } from "../../src/llm/provider.ts";

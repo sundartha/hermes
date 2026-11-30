@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { providerSupports, CAPABILITY } from "../../src/telephony/registry.js";
+import { providerSupports, CAPABILITY } from "../../src/telephony/registry.ts";
 import { PROVIDER } from "../../src/begriffe/nummern-vergabe.ts";
 
 test("alle bekannten Kombinationen", () => {

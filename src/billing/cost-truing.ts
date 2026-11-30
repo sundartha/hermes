@@ -12,7 +12,7 @@ import { MS_PER_DAY, MS_PER_MINUTE, MS_PER_SECOND } from "../utils/timer.ts";
 import { chargeAnchorsOfCall, nextCostTruingAttempt } from "../store/state-ops.js";
 import { speicherBereiche } from "../store.js";
 import { sendBootstrapAlertSms } from "../telephony/alert-sms.ts";
-import { meldeBetreiberNotiz, meldeVollBefund } from "../telephony/outage-report.js";
+import { meldeBetreiberNotiz, meldeVollBefund, type AlarmConfig } from "../telephony/outage-report.ts";
 import { alarmKanalZeile, betreiberAlarmKanaele, type AlarmEingabe } from "../boot-guard.ts";
 import {
   tariffDriftReportFromConfig,
@@ -144,7 +144,7 @@ interface Bereiche {
 }
 
 interface Konfiguration {
-  billing: Abrechnung & AlarmEingabe["billing"];
+  billing: Abrechnung & AlarmEingabe["billing"] & AlarmConfig["billing"];
   mail: AlarmEingabe["mail"];
 }
 

@@ -7,7 +7,7 @@ import {
   VORSPANN_TTS_FRIST_MS,
   audioRueckfall,
   eroeffnungRueckfall,
-} from "../../src/elevenlabs/vorspann-pruefung.js";
+} from "../../src/elevenlabs/vorspann-pruefung.ts";
 
 const ZEICHEN = 150;
 const PFLICHTSATZ = "Hier spricht eine KI.";

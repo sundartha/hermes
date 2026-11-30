@@ -19,7 +19,7 @@ async function setup() {
 
   const s = store.load();
   ops.registerTenant(s, TENANT_ID, { firstName: "E2E", lastName: "Eins" });
-  ops.setTenantGeo(s, TENANT_ID, { country: "DE", defaultLanguage: "de" });
+  ops.setTenantGeo(s, TENANT_ID, { country: "DE" });
   const tenant = s.tenants.find((t) => t.id === TENANT_ID);
   tenant.status = "active";
   tenant.idpSubject = SUB;
@@ -65,16 +65,12 @@ test("Land-Wechsel DE->US wird begruendet abgelehnt statt still verschluckt (ex 
 
     const s = srv.store.load();
     const geo = ops.tenantGeo(s, TENANT_ID);
-    const changedConsistently = geo.country === "US" && geo.defaultLanguage === "en";
-    const explicitlyRejected = res.status >= 400 && typeof json.error === "string";
-
     assert.ok(
-      changedConsistently || explicitlyRejected,
-      `SOLL: Land-Wechsel muss entweder konsistent (country=US, defaultLanguage=en) ` +
-        `oder mit einem Fehler abgelehnt werden - gemessen: HTTP ${res.status}, ` +
-        `tenant.country=${geo.country}, tenant.defaultLanguage=${geo.defaultLanguage}, ` +
-        `body=${JSON.stringify(json)}`,
+      res.status >= 400 && typeof json.error === "string",
+      `SOLL: Land-Wechsel muss mit einem Fehler abgelehnt werden - gemessen: HTTP ${res.status}, ` +
+        `tenant.country=${geo.country}, body=${JSON.stringify(json)}`,
     );
+    assert.deepEqual(geo, { country: "DE" }, "das gespeicherte Land bleibt unveraendert");
   } finally {
     await srv.close();
   }

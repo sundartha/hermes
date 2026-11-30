@@ -1,7 +1,11 @@
 import { callMaxDurationMs as computeMaxDurationMs } from "../call-duration.ts";
 import { MAX_CALL_DURATION_CAP_S } from "../begriffe/anrufe.ts";
 import type { AnrufZustand } from "../begriffe/anruf-zustand.ts";
-import { elevenLabsHangUpAction, hangUpForCall, persistEndWithReason } from "./call-termination.ts";
+import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
+import { beendeAnruf, beendeOhneAbrechnung } from "./anruf-abschluss.ts";
+import type { Endespeicher } from "./anruf-abschluss.ts";
+import { elevenLabsHangUpAction, hangUpForCall, vermerkeFehlergrund } from "./call-termination.ts";
+import type { AbrechnungsSchritt, EndeSchritt } from "./call-termination.ts";
 import { carrierEndMsOf } from "../store/state-ops.js";
 import { inDatenbankBeendet } from "./reattach.ts";
 import { MS_PER_MINUTE } from "../utils/timer.ts";
@@ -19,8 +23,6 @@ export const BUDGET_TERMINATION_ORIGIN = Object.freeze({
   REATTACH: "re-attach",
   WATCHDOG: "wache",
 });
-
-const ACTIVE_CALL_STATUS: AnrufZustand = "active";
 
 const EL_ENDE_FEHLER = "[fristen] EL-Konversation loeschen fehlgeschlagen:";
 
@@ -50,12 +52,10 @@ interface FristEintrag {
 
 type FristSchreiber = (frist: FristEintrag) => Promise<unknown>;
 
-interface Store {
+interface Store extends Endespeicher {
   load: () => { calls: Call[] };
   getCall: (callId: string) => Call | null | undefined;
   leseCall?: (callId: string) => Promise<Call | null | undefined>;
-  setCallEndedAt: (callId: string, status: AnrufZustand, endedAtIso: string) => unknown;
-  recordFailureReason: (callId: string, reason: string) => unknown;
   attachActiveCall: (callId: string, optionen?: { mandant: string }) => Promise<Call | null | undefined>;
   setzeHoechstdauerFrist?: FristSchreiber;
   setzeReserveFrist?: FristSchreiber;
@@ -94,13 +94,13 @@ interface CallLifecycleDeps {
   releaseReserve: (call: Call, optionen?: { wirfBeiFehler?: boolean }) => unknown;
   voiceControl: unknown;
   terminateAndBillCall: (request: {
-    persistEnd: () => unknown;
+    persistEnd: EndeSchritt;
     hangUp: HangUp;
-    bill: () => unknown;
+    bill: AbrechnungsSchritt;
     callId: string;
   }) => Promise<void>;
   hangUpAction: (voiceControl: unknown, call: Call, providerCallSid: string) => HangUp;
-  billThunk: (finishCall: unknown, store: Store, callId: string) => () => unknown;
+  billThunk: (finishCall: unknown, store: Store, callId: string) => AbrechnungsSchritt;
   endActiveCall: ((callId: string) => Promise<unknown>) | null | undefined;
   awaitAndPersistInboundElResult: (callId: string) => Promise<unknown>;
   reattachActiveCallCore: (callId: string, options: Record<string, unknown>) => Promise<ReattachResult>;
@@ -150,16 +150,17 @@ async function loescheElKonversation(call: Call, endActiveCall: CallLifecycleDep
 async function loescheOhneAuflegeweg(
   call: Call,
   { store, hangUpAction, voiceControl, endActiveCall }: Pick<CallLifecycleDeps, "store" | "hangUpAction" | "voiceControl" | "endActiveCall">,
-  grund?: string,
+  grund: string,
 ): Promise<void> {
   const weg = hangUpAction(voiceControl, call, call.twilioSid) ?? elevenLabsHangUpAction(endActiveCall, call);
   if (weg) return;
-  if (grund) store.recordFailureReason(call.id, grund);
+  const geschrieben = vermerkeFehlergrund({ store, callId: call.id, reason: grund });
   await loescheElKonversation(call, endActiveCall);
+  await geschrieben;
 }
 
 function activeCallsOf(store: Store): Call[] {
-  return store.load().calls.filter((call) => call.status === ACTIVE_CALL_STATUS);
+  return store.load().calls.filter((call) => call.status === ANRUF_AKTIV);
 }
 
 function abgelaufeneVon(store: Store, classifyCallTime: CallLifecycleDeps["classifyCallTime"]): Call[] {
@@ -201,7 +202,7 @@ function makeBudgetAxisSeam({
 
 async function beendeUeberBudgetOhneWeg(
   call: Call,
-  ohneWeg: (call: Call, grund?: string) => Promise<void>,
+  ohneWeg: (call: Call, grund: string) => Promise<void>,
   { terminateOverBudgetCall }: Pick<ReturnType<typeof makeBudgetAxisSeam>, "terminateOverBudgetCall">,
 ): Promise<void> {
   await ohneWeg(call, BUDGET_FAILURE_REASON);
@@ -219,32 +220,29 @@ export function makeCallLifecycle({
       const gelesen = await readCallOrNull(store, callId);
       if (!gelesen) return;
       const { call } = gelesen;
-      if (call?.status !== "active") return;
+      if (call?.status !== ANRUF_AKTIV) return;
       if (await inDatenbankBeendet(callId, store.attachActiveCall, call.tenantId)) {
-        if (store.getCall(callId)?.status === ACTIVE_CALL_STATUS) {
-          await persistEndWithReason({
-            store, callId, reason: failureReason,
-            endCall: () => store.setCallEndedAt(callId, status, new Date().toISOString()),
-          })();
+        if (store.getCall(callId)?.status === ANRUF_AKTIV) {
+          const ende = { endstatus: status, fehlergrund: failureReason, zeitpunkt: new Date().toISOString() };
+          await beendeOhneAbrechnung({ id: callId }, ende, { store });
         }
         return;
       }
       const endedAtIso = new Date(
         cappedEndedAtMs(call, carrierEndMs(call, Date.now()), MAX_CALL_DURATION_CAP_S),
       ).toISOString();
-      await terminateAndBillCall({
-        persistEnd: persistEndWithReason({
-          store, callId, reason: failureReason,
-          endCall: () => store.setCallEndedAt(callId, status, endedAtIso),
-        }),
-        hangUp: hangUpForCall({
-          call,
-          hangUp: hangUpAction(voiceControl, call, providerCallSid) ?? elevenLabsHangUpAction(endActiveCall, call),
-          awaitAndPersistInboundElResult,
-        }),
-        bill: billThunk(finishCall, store, callId),
-        callId,
-      });
+      await beendeAnruf(
+        { id: callId },
+        {
+          ende: { endstatus: status, fehlergrund: failureReason, zeitpunkt: endedAtIso },
+          auflegen: hangUpForCall({
+            call,
+            hangUp: hangUpAction(voiceControl, call, providerCallSid) ?? elevenLabsHangUpAction(endActiveCall, call),
+            awaitAndPersistInboundElResult,
+          }),
+        },
+        { store, finishCall, terminateAndBillCall, billThunk },
+      );
     } catch (err) {
       console.error("[max-duration] Terminalisierung fehlgeschlagen:", Reflect.get(Object(err), "message"));
     }
@@ -258,7 +256,7 @@ export function makeCallLifecycle({
     store, billing: config.billing, blockingBudgetAxis, terminateActiveCall,
   });
 
-  const ohneWeg = (call: Call, grund?: string) =>
+  const ohneWeg = (call: Call, grund: string) =>
     loescheOhneAuflegeweg(call, { store, hangUpAction, voiceControl, endActiveCall }, grund);
 
   async function terminateExpiredCall(call: Call): Promise<void> {

@@ -4,8 +4,8 @@ import {
   isProviderMicroCents,
   istBeweisendeHerkunft,
 } from "../begriffe/abrechnung.ts";
-import { hasCountryPrefix } from "../telephony/outbound-gates.js";
-import { voiceMinutesOf } from "./metering.js";
+import { hasCountryPrefix } from "../telephony/outbound-gates.ts";
+import { voiceMinutesOf } from "./metering.ts";
 import { KOSTENPROFIL, kostenprofilFuerAnruf } from "./kostenarten.ts";
 import { settlementProjektion } from "./kosten-projektion.ts";
 import { LEERE_LISTE } from "./kosten-abschluss.ts";

@@ -135,6 +135,12 @@ test(
 );
 
 const TENANT_MIT_NUMMER = "tenant-vorgaenger-attrappe";
+const VOM_START_GELESENE_SPALTE = {
+  tabelle: "tenant",
+  spalte: "stripe_current_period_end",
+  umbenannt: "stripe_current_period_end_alt",
+  meldung: /vorzeitig beendet[\s\S]*column "stripe_current_period_end" does not exist/,
+};
 
 async function vorgaengerStartetOhneSchemaAenderung(t, db) {
   const schemaVorher = await schemaAbbild(db);
@@ -151,11 +157,12 @@ async function zerstoerendeMigrationEinspielen(db) {
     TENANT_MIT_NUMMER,
     "+4915112345678",
   ]);
-  await verbindung.query("ALTER TABLE tenant RENAME COLUMN country TO herkunftsland");
+  const { tabelle, spalte, umbenannt } = VOM_START_GELESENE_SPALTE;
+  await verbindung.query(`ALTER TABLE ${tabelle} RENAME COLUMN ${spalte} TO ${umbenannt}`);
 }
 
 test(
-  "[NIE1] Nach einer zerstörenden Migration scheitert der Vorgänger am umbenannten tenant.country",
+  "[NIE1] Nach einer zerstörenden Migration scheitert der Vorgänger an der umbenannten, beim Start gelesenen Spalte",
   { timeout: ZEITGRENZE_MS },
   async (t) => {
     const neuer = await neuStarten(t);
@@ -163,7 +170,7 @@ test(
     await zerstoerendeMigrationEinspielen(neuer.db);
     await assert.rejects(
       vorgaengerStartetOhneSchemaAenderung(t, neuer.db),
-      /vorzeitig beendet[\s\S]*column "country" does not exist/,
+      VOM_START_GELESENE_SPALTE.meldung,
     );
   },
 );

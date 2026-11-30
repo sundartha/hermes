@@ -25,7 +25,7 @@ const ALLE_OFFEN = {
   IN_CALL_CONSULT_ENABLED: "true",
 };
 
-function seed({ allowConsult, defaultLanguage }) {
+function seed({ allowConsult }) {
   return seedState({
     tenants: [
       {
@@ -34,7 +34,6 @@ function seed({ allowConsult, defaultLanguage }) {
         status: "active",
         ownerName: "Tore Kunde",
         kycLevel: KYC_CARD,
-        ...(defaultLanguage ? { defaultLanguage } : {}),
       },
     ],
     profiles: { [TENANT]: { ...planProfileFor("business"), allowConsult } },
@@ -52,7 +51,7 @@ function seed({ allowConsult, defaultLanguage }) {
   });
 }
 
-async function placeCall({ env, allowConsult = true, defaultLanguage = "de" }) {
+async function placeCall({ env, allowConsult = true, language = "de" }) {
   const idp = await startIdp();
   const srv = await startServer({
     env: {
@@ -64,7 +63,7 @@ async function placeCall({ env, allowConsult = true, defaultLanguage = "de" }) {
       MCP_UI_ENABLED: "true",
       ...env,
     },
-    seed: seed({ allowConsult, defaultLanguage }),
+    seed: seed({ allowConsult }),
   });
   try {
     const token = await idp.sign({ sub: SUB });
@@ -72,7 +71,7 @@ async function placeCall({ env, allowConsult = true, defaultLanguage = "de" }) {
       await mcpPost(
         `${srv.localUrl}/mcp`,
         token,
-        toolCall("place_call", { to: TARGET, objective: OBJECTIVE, language: defaultLanguage }),
+        toolCall("place_call", { to: TARGET, objective: OBJECTIVE, language }),
       ),
     );
     return { result, anrufe: srv.readStore().calls.length };
@@ -154,7 +153,7 @@ for (const sprache of ["en", "fr"]) {
   test(`RF-H2-5 place_call spricht ${sprache}, wenn der Anruf ${sprache} als Startsprache hat`, async () => {
     const { result } = await placeCall({
       env: { ...ALLE_OFFEN, CONSULT_ENABLED: "false" },
-      defaultLanguage: sprache,
+      language: sprache,
     });
     const text = result.content[0].text;
     assert.ok(text.includes(hinweis(sprache, ["master"])));
@@ -166,7 +165,7 @@ async function mehrereToreInSprache(sprache) {
   const { result } = await placeCall({
     env: { ...ALLE_OFFEN, CONSULT_ENABLED: "false" },
     allowConsult: false,
-    defaultLanguage: sprache,
+    language: sprache,
   });
   const text = result.content[0].text;
   assert.notEqual(result.isError, true, JSON.stringify(result));

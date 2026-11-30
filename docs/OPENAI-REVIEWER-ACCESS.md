@@ -115,7 +115,7 @@ src/mcp-tools.js#pickCallStatus.duration_s, src/mcp-tools.js#pickCallStatus.last
 
 The tool `check_inbox` returns an empty inbox in this account unless a real incoming call has
 reached the account's phone number. It lists only incoming calls that the live call handling has
-finished and marked for the inbox (src/telephony/call-finish.js#finishCall,
+finished and marked for the inbox (src/telephony/call-finish.ts#finishCall,
 src/store/state-ops.js#takeInboxEntries). The example calls were not created by the live call handling; they
 appear in `list_calls` only, not in `check_inbox`.
 
@@ -124,14 +124,14 @@ appear in `list_calls` only, not in `check_inbox`.
 The reviewer account has no exception from any safeguard; it is a regular customer account.
 Operator commitment: no administrator override is set for this account. Every outgoing call passes the same server-side checks as for every customer:
 
-- a global emergency stop for all outgoing calls (src/telephony/outbound-gates.js#gate "outbound_frozen");
-- an active subscription and payment-card verification (src/telephony/outbound-gates.js#kycGateError,
-  src/telephony/outbound-gates.js#allowlistError);
+- a global emergency stop for all outgoing calls (src/telephony/outbound-gates.ts#gate "outbound_frozen");
+- an active subscription and payment-card verification (src/telephony/outbound-gates.ts#kycGateError,
+  src/telephony/outbound-gates.ts#allowlistError);
 - a limit of calls per hour and a limit of repeated calls to the same number
-  (src/telephony/outbound-gates.js#tenantHourReached, src/telephony/outbound-gates.js#perTargetCapReached);
-- a denylist and a country check for the destination (src/telephony/outbound-gates.js#numberGateError);
-- a per-account cost limit (src/telephony/outbound-gates.js#tenantBudgetDenial);
-- a maximum call duration (src/telephony/outbound-gates.js#gate "compute_reserve").
+  (src/telephony/outbound-gates.ts#tenantHourReached, src/telephony/outbound-gates.ts#perTargetCapReached);
+- a denylist and a country check for the destination (src/telephony/outbound-gates.ts#numberGateError);
+- a per-account cost limit (src/telephony/outbound-gates.ts#tenantBudgetDenial);
+- a maximum call duration (src/telephony/outbound-gates.ts#gate "compute_reserve").
 
 There is no confirmation step: `place_call` starts the call as soon as it is called, and its
 description tells the model to call it only once the user has asked for this call
@@ -264,7 +264,7 @@ von 0 Sekunden, weil die Eintraege bereits als beendet angelegt werden
 Das Werkzeug `check_inbox` liefert in diesem Konto einen leeren Posteingang, solange kein echter
 eingehender Anruf die Telefonnummer des Kontos erreicht hat. Es listet nur eingehende Anrufe, die
 die Live-Anrufverarbeitung beendet und fuer den Posteingang markiert hat
-(src/telephony/call-finish.js#finishCall, src/store/state-ops.js#takeInboxEntries). Die Beispielanrufe sind nicht ueber
+(src/telephony/call-finish.ts#finishCall, src/store/state-ops.js#takeInboxEntries). Die Beispielanrufe sind nicht ueber
 die Live-Anrufverarbeitung entstanden; sie erscheinen nur in `list_calls`, nicht in `check_inbox`.
 
 ### 6. Dieselben Sicherungen wie fuer jeden Kunden
@@ -274,14 +274,14 @@ Kundenkonto. Zusage des Betreibers: fuer dieses Konto ist keine Administrator-Au
 Jeder ausgehende Anruf durchlaeuft dieselben serverseitigen Pruefungen wie bei
 jedem Kunden:
 
-- ein globaler Notaus fuer alle ausgehenden Anrufe (src/telephony/outbound-gates.js#gate "outbound_frozen");
-- ein aktives Abo und eine Kartenverifikation (src/telephony/outbound-gates.js#kycGateError,
-  src/telephony/outbound-gates.js#allowlistError);
+- ein globaler Notaus fuer alle ausgehenden Anrufe (src/telephony/outbound-gates.ts#gate "outbound_frozen");
+- ein aktives Abo und eine Kartenverifikation (src/telephony/outbound-gates.ts#kycGateError,
+  src/telephony/outbound-gates.ts#allowlistError);
 - ein Limit fuer Anrufe pro Stunde und ein Limit fuer wiederholte Anrufe an dieselbe Nummer
-  (src/telephony/outbound-gates.js#tenantHourReached, src/telephony/outbound-gates.js#perTargetCapReached);
-- eine Sperrliste und eine Laenderpruefung fuer das Ziel (src/telephony/outbound-gates.js#numberGateError);
-- eine Kostendecke je Konto (src/telephony/outbound-gates.js#tenantBudgetDenial);
-- eine maximale Gespraechsdauer (src/telephony/outbound-gates.js#gate "compute_reserve").
+  (src/telephony/outbound-gates.ts#tenantHourReached, src/telephony/outbound-gates.ts#perTargetCapReached);
+- eine Sperrliste und eine Laenderpruefung fuer das Ziel (src/telephony/outbound-gates.ts#numberGateError);
+- eine Kostendecke je Konto (src/telephony/outbound-gates.ts#tenantBudgetDenial);
+- eine maximale Gespraechsdauer (src/telephony/outbound-gates.ts#gate "compute_reserve").
 
 Es gibt keinen Bestaetigungsschritt: `place_call` startet den Anruf, sobald es aufgerufen wird, und
 seine Beschreibung weist das Modell an, es nur aufzurufen, wenn der Nutzer diesen Anruf verlangt hat
@@ -325,17 +325,17 @@ src/mcp-tools.js#uiTool("list_action_items") | "list_action_items",
 scripts/lib/reviewer-demo-seed.mjs#createEndedInboundCall | store.setCallEndedAt(call.id, ENDED_STATUS, endedAtIso);
 src/mcp-tools.js#pickCallStatus.duration_s | duration_s: durationS(c),
 src/mcp-tools.js#pickCallStatus.last_transcript_lines | last_transcript_lines: c.transcript
-src/telephony/outbound-gates.js#gate "outbound_frozen" | name: "outbound_frozen",
-src/telephony/outbound-gates.js#kycGateError | function kycGateError(tenantId) {
-src/telephony/outbound-gates.js#allowlistError | function allowlistError(to, { profile, tenantId }) {
-src/telephony/outbound-gates.js#tenantHourReached | function tenantHourReached(profile, tenantId) {
-src/telephony/outbound-gates.js#perTargetCapReached | function perTargetCapReached(tenantId, to) {
-src/telephony/outbound-gates.js#numberGateError | grund: "denylist",
-src/telephony/outbound-gates.js#numberGateError | grund: "land",
-src/telephony/outbound-gates.js#tenantBudgetDenial | grund: "budget_tenant",
-src/telephony/outbound-gates.js#gate "compute_reserve" | ctx.maxDur = brakeSecondsFor(
+src/telephony/outbound-gates.ts#gate "outbound_frozen" | name: "outbound_frozen",
+src/telephony/outbound-gates.ts#kycGateError | function kycGateError(tenantId) {
+src/telephony/outbound-gates.ts#allowlistError | function allowlistError(to, { profile, tenantId }) {
+src/telephony/outbound-gates.ts#tenantHourReached | function tenantHourReached(profile, tenantId) {
+src/telephony/outbound-gates.ts#perTargetCapReached | function perTargetCapReached(tenantId, to) {
+src/telephony/outbound-gates.ts#numberGateError | grund: "denylist",
+src/telephony/outbound-gates.ts#numberGateError | grund: "land",
+src/telephony/outbound-gates.ts#tenantBudgetDenial | grund: "budget_tenant",
+src/telephony/outbound-gates.ts#gate "compute_reserve" | ctx.maxDur = brakeSecondsFor(
 src/mcp/beschreibungen.ts#PLACE_CALL_DESCRIPTION | there is no confirmation step
-src/telephony/call-finish.js#finishCall | store.markInboxEntry(call.id, inboxWorthy);
+src/telephony/call-finish.ts#finishCall | store.markInboxEntry(call.id, inboxWorthy);
 src/store/state-ops.js#takeInboxEntries | .filter((call) => Boolean(call.inboxEntryAt) && (includeSeen || !call.inboxSeenAt))
 src/store/state-ops.js#keepCall | const keepCall = (c) => c.status === "active" || !c.endedAt || c.endedAt >= cutoff;
 ANKER-END -->

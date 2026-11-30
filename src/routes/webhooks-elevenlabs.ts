@@ -3,8 +3,8 @@ import type { NextFunction, Request, Response } from "express";
 import { z } from "zod";
 import { blockingBudgetAxisFrisch } from "../budget-gate.js";
 import { consultAllowedForCall } from "../consult/gate.ts";
-import { MAX_IN_CALL_CONSULTS_PER_CALL } from "../consult/in-call.js";
-import { CONSULT_RESULT } from "../conversation/consult-raised.js";
+import { MAX_IN_CALL_CONSULTS_PER_CALL } from "../consult/in-call.ts";
+import { CONSULT_RESULT } from "../conversation/consult-raised.ts";
 import { TENANT_TOKEN_VERDICT, tenantTokenVerdict } from "../elevenlabs/tenant-tool-token.ts";
 import { textePaketFuer } from "../i18n/texte-paket.ts";
 import { bookLookupSearchFee } from "../llm-usage.js";
@@ -12,7 +12,7 @@ import { lookupFactsFrom, sanitizeLookupQuery } from "../research/lookup-guard.t
 import {
   LOOKUP_MAX_PER_CALL,
   elevenLabsLookupProviderFor,
-} from "../research/registry.js";
+} from "../research/registry.ts";
 import { speicherBereiche } from "../store.js";
 import { consultQuotaUsed, elevenLabsLookupCount } from "../store/state-ops.js";
 import { safeEqual } from "../util.ts";
@@ -87,7 +87,7 @@ interface Speicher {
   aktiveAnrufeAlle(): Promise<Anruf[]>;
   getCall(callId: string): Anruf | null | undefined;
   attachActiveCall(callId: string): Promise<Anruf | null | undefined>;
-  resolveProfile: (tenantId: string) => unknown;
+  resolveProfile: (tenantId: string | undefined) => unknown;
   recordCallLookup(callId: string, query: string): number;
   countCallLookup(callId: string): Promise<number>;
 }

@@ -13,7 +13,7 @@ import {
   claimPlatformSpendWarning,
   setTenantBudget,
 } from "../../src/store/state-ops.js";
-import { makeOutboundGates } from "../../src/telephony/outbound-gates.js";
+import { makeOutboundGates } from "../../src/telephony/outbound-gates.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 
 let storeFacade;

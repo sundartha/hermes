@@ -11,6 +11,12 @@ services:
     buildFilter:
       ignoredPaths:
         - "docs/**"
+        - "**/*.md"
+        - "test/**"
+        - "apps/web/test/**"
+        - "scripts/**"
+        - "tools/**"
+        - ".github/**"
     envVars:
       - key: ANTHROPIC_API_KEY
         sync: false
@@ -350,7 +356,7 @@ services:
   - type: web
     runtime: static
     name: hermes-web
-    autoDeploy: true
+    autoDeploy: false
     rootDir: apps/web
     buildCommand: npm ci && npm run build
     staticPublishPath: dist
@@ -360,6 +366,8 @@ services:
     buildFilter:
       paths:
         - "apps/web/**"
+      ignoredPaths:
+        - "apps/web/test/**"
     routes:
       - type: rewrite
         source: /app/*

@@ -1,0 +1,183 @@
+import assert from "node:assert/strict";
+import http from "node:http";
+import { test, before, after, beforeEach } from "node:test";
+
+import { localeFor } from "../../src/i18n/locales.ts";
+import { captureToolHandlers } from "../gemeinsam/werkzeug-registrierung.js";
+
+const EN = localeFor("en").mcp;
+const MCP_ERROR_CODE = {
+  UPSTREAM_INVALID: "upstream_invalid",
+  UPSTREAM_INCOMPLETE: "upstream_incomplete",
+  UPSTREAM_UNREACHABLE: "upstream_unreachable",
+  CALL_START_UNCONFIRMED: "call_start_unconfirmed",
+  NOT_FOUND: "not_found",
+  NOT_PERMITTED: "not_permitted",
+  REQUEST_REJECTED: "request_rejected",
+  CALL_START_REJECTED: "call_start_rejected",
+};
+const PLACE_ARGS = { to: "+4915112345678", objective: "Termin vereinbaren", language: "en" };
+
+let gateway;
+let antwort;
+let anfragen;
+const haengende = new Set();
+
+before(async () => {
+  gateway = http.createServer((req, res) => {
+    const teile = [];
+    req.on("data", (teil) => teile.push(teil));
+    req.on("end", () => {
+      anfragen.push({ method: req.method, url: req.url, body: Buffer.concat(teile).toString() });
+      if (antwort.haengen) {
+        for (const abbrechen of haengende) abbrechen();
+        return;
+      }
+      res.writeHead(antwort.status, { "Content-Type": "application/json" });
+      res.end(antwort.roh ?? JSON.stringify(antwort.body ?? {}));
+    });
+  });
+  await new Promise((resolve) => gateway.listen(0, "127.0.0.1", resolve));
+  process.env.GATEWAY_URL = `http://127.0.0.1:${gateway.address().port}`;
+});
+
+after(async () => {
+  delete process.env.GATEWAY_URL;
+  await new Promise((resolve) => gateway.close(resolve));
+});
+
+beforeEach(() => {
+  anfragen = [];
+  antwort = { status: 200, body: {} };
+});
+
+function werkzeug(name) {
+  return captureToolHandlers({ identity: null, scopedTenant: "tenant_gateway_vorlauf", language: "en", consultAllowed: true }).get(name);
+}
+
+async function platziere(args = PLACE_ARGS) {
+  return werkzeug("place_call")(args);
+}
+
+async function mitAbbruch(name, lauf) {
+  const original = AbortSignal.timeout;
+  AbortSignal.timeout = () => {
+    const controller = new AbortController();
+    haengende.add(() => controller.abort(new DOMException("Zeitablauf (Testattrappe)", name)));
+    return controller.signal;
+  };
+  try {
+    return await lauf();
+  } finally {
+    AbortSignal.timeout = original;
+    haengende.clear();
+  }
+}
+
+const STATUS_FAELLE = [
+  { status: 500, body: {}, erwartet: EN.errors[MCP_ERROR_CODE.CALL_START_REJECTED] },
+  { status: 599, body: {}, erwartet: EN.errors[MCP_ERROR_CODE.CALL_START_REJECTED] },
+  { status: 500, body: { reason: 5 }, erwartet: EN.errors[MCP_ERROR_CODE.CALL_START_REJECTED] },
+  { status: 500, body: { reason: "frozen" }, erwartet: EN.denials.frozen },
+  { status: 499, body: {}, erwartet: EN.errors[MCP_ERROR_CODE.REQUEST_REJECTED] },
+  { status: 600, body: {}, erwartet: EN.errors[MCP_ERROR_CODE.UPSTREAM_UNREACHABLE] },
+  { status: 400, body: { error: "objective ist zu lang." }, erwartet: "objective ist zu lang." },
+  { status: 400, body: { error: 5 }, erwartet: EN.errors[MCP_ERROR_CODE.REQUEST_REJECTED] },
+  { status: 404, body: { error: "versteckt" }, erwartet: EN.errors[MCP_ERROR_CODE.NOT_FOUND] },
+  { status: 400, body: { error: "versteckt", reason: "frozen" }, erwartet: EN.denials.frozen },
+  { status: 400, roh: "kein json", erwartet: EN.errors[MCP_ERROR_CODE.REQUEST_REJECTED] },
+  { status: 500, roh: "null", erwartet: EN.errors[MCP_ERROR_CODE.CALL_START_REJECTED] },
+  { status: 403, roh: "null", erwartet: EN.errors[MCP_ERROR_CODE.NOT_PERMITTED] },
+];
+
+for (const { status, body, roh, erwartet } of STATUS_FAELLE) {
+  test(`mcp-gateway-vorlauf: place_call bei Status ${String(status)} und Antwort ${roh ?? JSON.stringify(body)} meldet den passenden Text`, async () => {
+    antwort = { status, body, roh };
+    const result = await platziere();
+    assert.equal(result.isError, true);
+    assert.equal(result.content[0].text, erwartet);
+  });
+}
+
+test("mcp-gateway-vorlauf: Zeitablauf und Abbruch beim Anrufstart melden CALL_START_UNCONFIRMED, ein Fehler ohne Namen nicht", async () => {
+  for (const name of ["TimeoutError", "AbortError"]) {
+    antwort = { haengen: true };
+    const result = await mitAbbruch(name, platziere);
+    assert.equal(result.isError, true, name);
+    assert.equal(result.content[0].text, EN.errors[MCP_ERROR_CODE.CALL_START_UNCONFIRMED], name);
+  }
+  antwort = { haengen: true };
+  const andere = await mitAbbruch("SonstigerFehler", platziere);
+  assert.equal(andere.content[0].text, EN.errors[MCP_ERROR_CODE.UPSTREAM_UNREACHABLE]);
+});
+
+test("mcp-gateway-vorlauf: place_call sendet den Koerper als JSON, ein Abbruch ohne Koerper sendet keinen", async () => {
+  antwort = { status: 200, body: { callId: "c_vorlauf" } };
+  await platziere();
+  assert.equal(anfragen[0].method, "POST");
+  assert.equal(anfragen[0].url, "/api/calls");
+  assert.deepEqual(JSON.parse(anfragen[0].body), PLACE_ARGS);
+  await werkzeug("cancel_call")({ call_id: "c_vorlauf" });
+  assert.equal(anfragen[1].method, "POST");
+  assert.equal(anfragen[1].url, "/api/calls/c_vorlauf/cancel");
+  assert.equal(anfragen[1].body, "");
+  await werkzeug("get_call_status")({ call_id: "c_vorlauf" });
+  assert.equal(anfragen[2].method, "GET");
+  assert.equal(anfragen[2].body, "");
+});
+
+const NAME_FAELLE = [
+  { eingabe: "  Anna Beispiel  ", erwartet: "Anna Beispiel" },
+  { eingabe: "   ", erwartet: null },
+  { eingabe: "", erwartet: null },
+  { eingabe: undefined, erwartet: null },
+];
+
+for (const { eingabe, erwartet } of NAME_FAELLE) {
+  test(`mcp-gateway-vorlauf: Empfaengername ${JSON.stringify(eingabe)} wird zu ${JSON.stringify(erwartet)}`, async () => {
+    antwort = { status: 200, body: { callId: "c_name" } };
+    const result = await platziere({ ...PLACE_ARGS, recipient_name: eingabe });
+    assert.equal(result.structuredContent.recipient_name, erwartet);
+    assert.equal(result.structuredContent.call_id, "c_name");
+  });
+}
+
+const FELD_FAELLE = [
+  { tool: "place_call", args: PLACE_ARGS, body: { callId: 5 }, code: MCP_ERROR_CODE.UPSTREAM_INCOMPLETE },
+  { tool: "place_call", args: PLACE_ARGS, body: {}, code: MCP_ERROR_CODE.UPSTREAM_INCOMPLETE },
+  { tool: "place_call", args: PLACE_ARGS, roh: "null", code: MCP_ERROR_CODE.UPSTREAM_INVALID },
+  { tool: "place_call", args: PLACE_ARGS, roh: '"text"', code: MCP_ERROR_CODE.UPSTREAM_INVALID },
+  { tool: "get_agent_number", args: {}, body: { agent: "x" }, code: MCP_ERROR_CODE.UPSTREAM_INCOMPLETE },
+  { tool: "get_agent_number", args: {}, body: { agent: null }, code: MCP_ERROR_CODE.UPSTREAM_INCOMPLETE },
+  { tool: "get_agent_number", args: {}, body: {}, code: MCP_ERROR_CODE.UPSTREAM_INCOMPLETE },
+  { tool: "check_inbox", args: {}, body: { entries: {}, remaining: 1 }, code: MCP_ERROR_CODE.UPSTREAM_INCOMPLETE },
+  { tool: "check_inbox", args: {}, body: { entries: [], remaining: "1" }, code: MCP_ERROR_CODE.UPSTREAM_INCOMPLETE },
+];
+
+for (const { tool, args, body, roh, code } of FELD_FAELLE) {
+  test(`mcp-gateway-vorlauf: ${tool} bei Antwort ${roh ?? JSON.stringify(body)} meldet ${code}`, async () => {
+    antwort = { status: 200, body, roh };
+    const result = await werkzeug(tool)(args);
+    assert.equal(result.isError, true);
+    assert.equal(result.content[0].text, EN.errors[code]);
+  });
+}
+
+test("mcp-gateway-vorlauf: vollstaendige Antworten passieren die Pflichtfeld-Pruefung", async () => {
+  antwort = { status: 200, body: { entries: [], remaining: 0 } };
+  const leer = await werkzeug("check_inbox")({});
+  assert.equal(leer.isError, undefined);
+  antwort = { status: 200, body: { agent: { number: "+4930123", owner: "Firma" } } };
+  const nummer = await werkzeug("get_agent_number")({});
+  assert.equal(nummer.isError, undefined);
+  assert.match(nummer.content[0].text, /\+4930123/);
+});
+
+test("mcp-gateway-vorlauf: 403 mit Grund bei cancel_call liefert den Ablehnungstext, ohne Grund den Nicht-erlaubt-Text", async () => {
+  antwort = { status: 403, body: { reason: "frozen" } };
+  const mitGrund = await werkzeug("cancel_call")({ call_id: "c1" });
+  assert.equal(mitGrund.content[0].text, EN.denials.frozen);
+  antwort = { status: 403, body: {} };
+  const ohneGrund = await werkzeug("cancel_call")({ call_id: "c1" });
+  assert.equal(ohneGrund.content[0].text, EN.errors[MCP_ERROR_CODE.NOT_PERMITTED]);
+});

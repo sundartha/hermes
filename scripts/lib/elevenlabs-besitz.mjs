@@ -96,11 +96,14 @@ function zeigeMenge(menge) {
   return `[${menge.join(", ")}]`;
 }
 
-function zeigeWert(wert) {
-  const text = JSON.stringify(wert);
+export function kuerzeText(text) {
   if (text.length <= WERT_VORSCHAU_ZEICHEN) return text;
   const anfang = text.slice(0, WERT_VORSCHAU_ZEICHEN);
   return `${anfang}... (gekuerzt, ${text.length} Zeichen)`;
+}
+
+function zeigeWert(wert) {
+  return kuerzeText(JSON.stringify(wert));
 }
 
 const VERGLEICHS_ARTEN = new Map([

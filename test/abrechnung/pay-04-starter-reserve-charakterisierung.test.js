@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { config } from "../../src/config.ts";
 import { makeDefaultState, registerTenant, setTenantBudget, reserveExceedsBudget } from "../../src/store/state-ops.js";
 import { planCapCents } from "../../src/billing/plan-caps.ts";
-import { tariffCentsPerMin } from "../../src/telephony/outbound-gates.js";
+import { tariffCentsPerMin } from "../../src/telephony/outbound-gates.ts";
 import { outboundReserveCents } from "../../src/begriffe/abrechnung.ts";
 
 const TENANT_A = "t_pay04_starter";

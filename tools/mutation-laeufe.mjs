@@ -1,4 +1,5 @@
 import { execFileSync, spawn } from "node:child_process";
+import { sign } from "node:crypto";
 import { readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -315,8 +316,91 @@ async function nodeErkennen(argumente) {
   return console.log(`PR für Node ${ziel.haupt} geöffnet.`);
 }
 
-if (process.argv[2] === "node-erkennung" && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  await nodeErkennen(process.argv.slice(CLI_ARGUMENTE_AB)).catch((fehler) => {
+const API_VORGABE = "https://api.github.com";
+const API_FRIST_MS = 30_000;
+const PAKET_ZWEIG = /^paket\/[\w./-]+$/;
+const REPO_NAME = /^([\w.-]+)\/([\w.-]+)$/;
+const JWT_VORLAUF_S = 60;
+const JWT_DAUER_S = 540;
+const MS_JE_S = 1000;
+const HTTP_OHNE_INHALT = 204;
+const PR_BASIS = "master";
+const TOKEN_RECHTE = { contents: "read", pull_requests: "write" };
+
+function base64url(wert) {
+  return Buffer.from(wert).toString("base64url");
+}
+
+function appJwt(appId, schluessel) {
+  const jetzt = Math.floor(Date.now() / MS_JE_S);
+  const kopf = base64url(JSON.stringify({ alg: "RS256", typ: "JWT" }));
+  const nutzlast = base64url(JSON.stringify({ iat: jetzt - JWT_VORLAUF_S, exp: jetzt + JWT_DAUER_S, iss: appId }));
+  return `${kopf}.${nutzlast}.${sign("RSA-SHA256", Buffer.from(`${kopf}.${nutzlast}`), schluessel).toString("base64url")}`;
+}
+
+async function stdinLesen() {
+  let text = "";
+  for await (const teil of process.stdin.setEncoding("utf8")) text += teil;
+  return text.trim();
+}
+
+async function paketPrEingabe(argumente) {
+  const { values } = parseArgs({
+    args: argumente,
+    options: { api: { type: "string", default: API_VORGABE }, "app-id": { type: "string" }, repo: { type: "string" }, branch: { type: "string" }, "frist-ms": { type: "string", default: String(API_FRIST_MS) } },
+  });
+  const repo = REPO_NAME.exec(values.repo ?? "");
+  if (!repo) throw new Error("--repo muss <Eigentümer>/<Name> sein.");
+  if (!PAKET_ZWEIG.test(values.branch ?? "")) throw new Error("--branch muss ein Zweig unter paket/ sein.");
+  const schluessel = await stdinLesen();
+  const fehlend = [["SUNDARTHA_AGENT_APP_ID", values["app-id"]], ["SUNDARTHA_AGENT_PRIVATE_KEY", schluessel]].filter(([, wert]) => !wert).map(([name]) => name);
+  if (fehlend.length > 0) throw new Error(`Fehlt: ${fehlend.join(", ")}`);
+  return { api: values.api, appId: values["app-id"], schluessel, eigentuemer: repo[1], name: repo[2], branch: values.branch, fristMs: Number(values["frist-ms"]) };
+}
+
+async function githubAufruf(eingabe, token, { methode, pfad, koerper }) {
+  const kopf = { authorization: `Bearer ${token}`, accept: "application/vnd.github+json", "x-github-api-version": "2022-11-28" };
+  const antwort = await fetch(`${eingabe.api}${pfad}`, {
+    method: methode,
+    headers: koerper === undefined ? kopf : { ...kopf, "content-type": "application/json" },
+    body: koerper === undefined ? undefined : JSON.stringify(koerper),
+    signal: AbortSignal.timeout(eingabe.fristMs),
+  });
+  if (!antwort.ok) throw new Error(`GitHub ${methode} ${pfad}: HTTP ${antwort.status}`);
+  return antwort.status === HTTP_OHNE_INHALT ? null : antwort.json();
+}
+
+async function paketPrAnlegen(eingabe, token) {
+  const repo = `/repos/${eingabe.eigentuemer}/${eingabe.name}`;
+  const rufe = (methode, pfad, koerper) => githubAufruf(eingabe, token, { methode, pfad, koerper });
+  const kopf = encodeURIComponent(`${eingabe.eigentuemer}:${eingabe.branch}`);
+  const [offen] = await rufe("GET", `${repo}/pulls?state=open&head=${kopf}&per_page=1`);
+  if (offen) return console.log(`Für ${eingabe.branch} gibt es schon den PR #${offen.number}.`);
+  const { commit } = await rufe("GET", `${repo}/commits/${eingabe.branch}`);
+  const [titel, ...rumpf] = commit.message.split("\n");
+  const pr = await rufe("POST", `${repo}/pulls`, { title: titel.trim(), body: rumpf.join("\n").trim(), head: eingabe.branch, base: PR_BASIS });
+  return console.log(`PR #${pr.number} für ${eingabe.branch} angelegt.`);
+}
+
+async function paketPr(argumente) {
+  const eingabe = await paketPrEingabe(argumente);
+  const jwt = appJwt(eingabe.appId, eingabe.schluessel);
+  const { id } = await githubAufruf(eingabe, jwt, { methode: "GET", pfad: `/repos/${eingabe.eigentuemer}/${eingabe.name}/installation` });
+  const { token } = await githubAufruf(eingabe, jwt, { methode: "POST", pfad: `/app/installations/${id}/access_tokens`, koerper: { repositories: [eingabe.name], permissions: TOKEN_RECHTE } });
+  try {
+    await paketPrAnlegen(eingabe, token);
+  } finally {
+    await githubAufruf(eingabe, token, { methode: "DELETE", pfad: "/installation/token" }).catch(() => console.error("Token konnte nicht widerrufen werden."));
+  }
+}
+
+const BEFEHLE = new Map([
+  ["node-erkennung", nodeErkennen],
+  ["paket-pr", paketPr],
+]);
+
+if (BEFEHLE.has(process.argv[2]) && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  await BEFEHLE.get(process.argv[2])(process.argv.slice(CLI_ARGUMENTE_AB)).catch((fehler) => {
     console.error(fehler.message);
     process.exitCode = EXIT_ROT;
   });

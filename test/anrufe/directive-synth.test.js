@@ -2,7 +2,7 @@ import { test, mock } from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:net";
 import fs from "node:fs";
-import { makeDirectiveSynth } from "../../src/tts/directive-synth.js";
+import { makeDirectiveSynth } from "../../src/tts/directive-synth.ts";
 import { say, gather, hangup, VOICE_PROFILE } from "../../src/telephony/directives.ts";
 import { PROVIDER_WEBHOOK_HARDCUT_MS } from "../../src/turn-budget.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
@@ -668,4 +668,82 @@ test("Vorspann mit offener Klammer wird vor jeder Anbieteranfrage mit klammer_im
     return {};
   });
   assert.equal(rec.urls.length, 0);
+});
+
+test("Antwort ohne Kopfzeilen mit lesbarem Strom -> Audio-URL, Ablage mit Inhaltstyp audio/mpeg", async () => {
+  const ttsStore = fakeTtsStore();
+  const synth = makeDirectiveSynth({
+    config: fakeConfig({ enabled: true }),
+    ttsStore,
+    store: { platformTtsUsageView: () => ({ characters: 0, quota: 1_000_000 }), recordTtsCharacters: () => null },
+    onQuotaWarning: noopQuotaWarning,
+  });
+  const ohneKopfzeilen = async () => {
+    let gelesen = false;
+    return {
+      ok: true,
+      status: 200,
+      body: {
+        getReader: () => ({
+          read: async () => {
+            if (gelesen) return { done: true, value: undefined };
+            gelesen = true;
+            return { done: false, value: new TextEncoder().encode("ID3") };
+          },
+        }),
+      },
+    };
+  };
+  const out = await withFakeFetch(ohneKopfzeilen, () => synth.synthesizeDirectiveAudio({ provider: "telnyx" }, [say("Hallo")]));
+  assert.equal(out[0].audioUrl, `${PUBLIC_URL}/voice/tts/${FIXED_TOKEN}`);
+  assert.equal(ttsStore.putCalls.length, 1);
+  assert.equal(ttsStore.putCalls[0].contentType, "audio/mpeg");
+});
+
+test("Synth-Fehler als Text oder als Grund mit Detail wird mit Grund und Detail protokolliert", async () => {
+  const synth = makeDirectiveSynth({
+    config: fakeConfig({ enabled: true }),
+    ttsStore: fakeTtsStore(),
+    store: { platformTtsUsageView: () => ({ characters: 0, quota: 1_000_000 }), recordTtsCharacters: () => null },
+    onQuotaWarning: noopQuotaWarning,
+  });
+  const warnungen = [];
+  const warnMock = mock.method(console, "warn", (zeile) => warnungen.push(String(zeile)));
+  try {
+    await withFakeFetch(async () => ({ ok: true, status: 200, body: null }), () =>
+      synth.synthesizeDirectiveAudio({ provider: "telnyx" }, [say("Hallo")]),
+    );
+    await withFakeFetch(async () => ({ ok: false, status: 500, text: async () => "boom" }), () =>
+      synth.synthesizeDirectiveAudio({ provider: "telnyx" }, [say("Hallo")]),
+    );
+  } finally {
+    warnMock.mock.restore();
+  }
+  assert.ok(warnungen.includes("[play-tts] Synth fehlgeschlagen (no_stream) -> Azure-Fallback"));
+  assert.ok(warnungen.includes("[play-tts] Synth fehlgeschlagen (http_500: boom) -> Azure-Fallback"));
+});
+
+test("Vorspann ohne Kontingentansicht im Store gilt als erschoepft und synthetisiert nicht", async () => {
+  const synth = makeDirectiveSynth({
+    config: fakeConfig({ enabled: true }),
+    ttsStore: fakeTtsStore(),
+    store: { recordTtsCharacters: () => null },
+    onQuotaWarning: noopQuotaWarning,
+  });
+  const out = await withFakeFetch(throwingFetch, () => synth.synthesizeVorspann("Hallo", "v"));
+  assert.deepEqual(out, { quotaErschoepft: true });
+});
+
+test("Dokument endet mit Hangup, Strom noch offen, Frist abgelaufen -> Warnzeile nennt den Azure-Fallback, kein Wurf", async () => {
+  const warn = mock.method(console, "warn", () => {});
+  try {
+    const eingangMs = Date.now() - PROVIDER_WEBHOOK_HARDCUT_MS;
+    const directives = [say("Auf Wiedersehen"), hangup()];
+    const { out } = await synthMitStrom(directives, { eingangMs, beendeStrom: endetNormal, vorher: false });
+    assert.equal(out[0], directives[0]);
+    const zeilen = warn.mock.calls.map((aufruf) => aufruf.arguments.join(" "));
+    assert.ok(zeilen.some((zeile) => /Satz vor dem Auflegen unvollstaendig oder zu spaet -> Azure-Fallback/.test(zeile)), zeilen.join("\n"));
+  } finally {
+    warn.mock.restore();
+  }
 });

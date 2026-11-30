@@ -82,6 +82,13 @@ const jsonAntwort = (res, payload) => {
   res.end(JSON.stringify(payload));
 };
 
+function beendetBeimAnbieter(anfragen, callId) {
+  assert.ok(callId, "ohne Anruf-ID laesst sich das Beenden keinem Anruf zuordnen");
+  const beinPfade = [calleeVon(callId), elVon(callId)].map((bein) => `/v2/calls/${bein}/actions/hangup`);
+  const konversationPfad = `${KONVERSATION_PFAD}${KONVERSATION_VORSATZ}${callId}`;
+  return anfragen.some((a) => (a.methode === "DELETE" && a.pfad === konversationPfad) || beinPfade.includes(a.pfad));
+}
+
 export async function starteAnrufstartAttrappe({ signer } = {}) {
   const sende = (url, callId, daten) => sendeEreignis({ url, signer }, callId, daten);
   const anfragen = [];
@@ -175,6 +182,7 @@ export async function starteAnrufstartAttrappe({ signer } = {}) {
         (a) => (a.methode === "DELETE" && a.pfad === KONVERSATION_PFAD + konversation) || beinPfade.includes(a.pfad),
       );
     },
+    beendetAnruf: (callId) => beendetBeimAnbieter(anfragen, callId),
     verbinde: (ziel) => instanzen.set(ziel.host, ziel),
     legtAuf: (konversation) => {
       const callId = konversation.slice(KONVERSATION_VORSATZ.length);

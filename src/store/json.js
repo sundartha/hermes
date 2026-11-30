@@ -960,6 +960,25 @@ export function tenantNewsletterConsent(tenantId) {
   return ops.tenantNewsletterConsent(load(), tenantId);
 }
 
+export function widerrufBeginnErfassen(tenantId, eingabe) {
+  const ergebnis = ops.widerrufBeginnErfassen(load(), tenantId, eingabe);
+  if (ergebnis.neu) save();
+  return ergebnis;
+}
+
+export function tenantWiderrufBeginn(tenantId) {
+  return ops.tenantWiderrufBeginn(load(), tenantId);
+}
+
+export function tenantAboBestaetigung(tenantId) {
+  return ops.tenantAboBestaetigung(load(), tenantId);
+}
+
+export function aboBestaetigungMarkieren(tenantId, subscriptionId) {
+  ops.aboBestaetigungMarkieren(load(), tenantId, subscriptionId);
+  save();
+}
+
 export function tenantNewsletterRecipients(tenantId) {
   return ops.tenantNewsletterRecipients(load(), tenantId);
 }

@@ -1,10 +1,10 @@
-import { WIDGET_AGENT_STATUS } from "../ui/adapters/mcp-native.js";
+import { WIDGET_AGENT_STATUS } from "../ui/adapters/mcp-native.ts";
 import { WIDGET_MY_NUMBER } from "../ui/widget-catalog.js";
 import { jsonText } from "./ausgabe.ts";
-import { requireFields } from "./gateway.js";
-import { AGENT_STATUS_OUTPUT, MY_NUMBER_OUTPUT } from "./schemata.js";
+import { requireFields } from "./gateway.ts";
+import { AGENT_STATUS_OUTPUT, MY_NUMBER_OUTPUT } from "./schemata.ts";
 import { AGENT_STATUS_DESCRIPTION, GET_AGENT_NUMBER_DESCRIPTION } from "./beschreibungen.ts";
-import { TOOL_ANNOTATIONS } from "./metadaten.js";
+import { TOOL_ANNOTATIONS } from "./metadaten.ts";
 
 interface Einstellungen {
   allowSummaries?: boolean | undefined;

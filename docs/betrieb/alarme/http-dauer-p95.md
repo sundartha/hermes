@@ -8,7 +8,7 @@ Antworten von Hermes werden langsam; Aufrufer und Dashboard merken Verzögerung.
 
 ## Prüfen
 
-1. Im Grafana-Panel die langsamen Routen nach Route aufschlüsseln.
+1. Im Grafana-Panel „HTTP-Antwortzeit p95 je Route“ die langsamen Routen ablesen; „HTTP-Anfragen je Route“ zeigt, wie oft sie vorkommen, „Anfragen ohne Route“ den Anteil ohne Express-Muster.
 2. Prüfen, ob gleichzeitig `eventloop-p99`, `db-pool-wartend` oder `anbieter-fehlerquote` feuern; dann ist deren Seite die Ursache.
 3. Render-Logs des Dienstes auf Fehler und Neustarts ansehen.
 

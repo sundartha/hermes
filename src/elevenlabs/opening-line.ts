@@ -17,7 +17,7 @@ const VORSTELLUNG_MIT_NAMEN = /\b(?:[Ii]ch bin|I am|I['\u2019]m|[Jj]e suis|[Tt]h
 const EIGENE_VORSTELLUNGEN = [GRUSS_AM_SATZANFANG, VORSTELLUNG, HIER_IST_NAME, VORSTELLUNG_MIT_NAMEN];
 const eigenerGrussOderName = (zeile: string): boolean => EIGENE_VORSTELLUNGEN.some((muster) => muster.test(zeile));
 
-interface Sprachtexte {
+export interface Sprachtexte {
   bridgePhrase: (ziel: string) => string;
   openingQuestion: string;
   openingReasonFallback: string;

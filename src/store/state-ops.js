@@ -21,6 +21,7 @@ import { stripResultEvidence, resultCardView } from "../call-result.ts";
 import { MEMORY_MAX_CALLS } from "../call-memory.ts";
 import { MS_PER_DAY, MS_PER_SECOND } from "../utils/timer.ts";
 import { entferneKlammern } from "../i18n/audio-tags.ts";
+import { setzeEnde, setzeZusammenfassung } from "./anruf-ende.ts";
 import {
   gateNutzungCents,
   liveBudgetUeberschritten,
@@ -194,6 +195,10 @@ export {
   tenantsForPaymentMethodTypeReconcile,
   setNewsletterConsent,
   tenantNewsletterConsent,
+  widerrufBeginnErfassen,
+  tenantWiderrufBeginn,
+  tenantAboBestaetigung,
+  aboBestaetigungMarkieren,
   tenantNewsletterRecipients,
   confirmedNewsletterRecipients,
   dailyNewsletterConfirmMailCount,
@@ -442,8 +447,7 @@ export function setCallEndedAt(s, callId, status, endedAtIso) {
   if (!call) return { call: null, changed: false };
   let changed = false;
   if (call.status === "active") {
-    call.status = status;
-    call.endedAt = endedAtIso;
+    setzeEnde(s, callId, { status, endedAt: endedAtIso });
     changed = true;
     expireOpenConsults(s, callId);
   }
@@ -674,7 +678,7 @@ export function recordActualSender(state, callId, { e164, source }) {
 export function recordProviderCallResult(state, callId, { summary, objectiveAchieved }) {
   const call = getCall(state, callId);
   if (!call) return { call: null, changed: false };
-  call.summary = summary ? entferneKlammern(summary) : summary;
+  setzeZusammenfassung(state, callId, summary ? entferneKlammern(summary) : summary);
   call.objectiveAchieved = objectiveAchieved;
   return { call, changed: true };
 }

@@ -14,7 +14,7 @@ const COMMIT = "abc1234";
 const ERLAUBTE_LABELS = ["method", "route", "status_class"];
 const SERIEN_BUDGET_JE_INSTANZ = 3000;
 const SERIEN_JE_HISTOGRAMM_OHNE_GRENZEN = 3;
-const ERWARTETE_GRENZEN = 8;
+const ERWARTETE_GRENZEN = 10;
 const EXPORT_INTERVALL_MS = "50";
 const WARTE_FRIST_MS = 8000;
 const FREMDE_PFADE = 150;
@@ -104,10 +104,10 @@ test("Messwerte: nur erlaubte Labels, das Routenmuster steht statt des Pfads", a
     await abrufMitFrist(`${srv.localUrl}/healthz`);
     await abrufMitFrist(`${srv.localUrl}/api/calls/call_geheim`);
     await abrufMitFrist(`${srv.localUrl}/gibt-es-nicht`, { method: "POST" });
-    const export_ = await warteAufExport(empfaenger, (e) => ["/healthz", "/api/calls/:id", "unbekannt"].every((r) => hatRoute(r)(e)));
+    const export_ = await warteAufExport(empfaenger, (e) => ["/healthz", "/api/calls/:id", "/gibt-es-nicht"].every((r) => hatRoute(r)(e)));
     const attributeAlle = punkteVon(export_).map(attribute);
     for (const eins of attributeAlle) assert.deepEqual(Object.keys(eins).sort(), ERLAUBTE_LABELS);
-    const unbekannt = attributeAlle.find((a) => a.route === "unbekannt");
+    const unbekannt = attributeAlle.find((a) => a.route === "/gibt-es-nicht");
     assert.equal(unbekannt.method, "POST");
     assert.equal(unbekannt.status_class, "4xx");
   });
@@ -116,7 +116,7 @@ test("Messwerte: nur erlaubte Labels, das Routenmuster steht statt des Pfads", a
 test("Messwerte: eine unbekannte HTTP-Methode wird als andere gezaehlt", async () => {
   await mitMessung({}, async ({ srv, empfaenger }) => {
     await abrufMitFrist(`${srv.localUrl}/healthz`, { method: "PROPFIND" });
-    const export_ = await warteAufExport(empfaenger, hatRoute("unbekannt"));
+    const export_ = await warteAufExport(empfaenger, hatRoute("/healthz"));
     const methoden = punkteVon(export_).map((p) => attribute(p).method);
     assert.deepEqual(methoden, ["andere"]);
   });
@@ -126,13 +126,13 @@ test("Messwerte: eine Telefonnummer im Pfad erscheint nirgends im Export", async
   await mitMessung({}, async ({ srv, empfaenger }) => {
     await abrufMitFrist(`${srv.localUrl}/voice/+${TELEFONNUMMER}/status`);
     await abrufMitFrist(`${srv.localUrl}/api/calls/${TELEFONNUMMER}`);
-    await warteAufExport(empfaenger, hatRoute("unbekannt"));
+    await warteAufExport(empfaenger, hatRoute("/voice/:id/status"));
     await warteAufExport(empfaenger, hatRoute("/api/calls/:id"));
     for (const eintrag of empfaenger.empfangen) assert.ok(!eintrag.text.includes(TELEFONNUMMER), "keine Nummer im Export");
   });
 });
 
-test("Messwerte: das Histogramm der Antwortdauer hat genau 8 Grenzen", async () => {
+test("Messwerte: das Histogramm der Antwortdauer hat genau 10 Grenzen", async () => {
   await mitMessung({}, async ({ srv, empfaenger }) => {
     await abrufMitFrist(`${srv.localUrl}/healthz`);
     const export_ = await warteAufExport(empfaenger, hatRoute("/healthz"));
@@ -236,7 +236,7 @@ test("[NIE3] eine Telefonnummer in Pfad oder Anfrageparameter erscheint in keine
   await mitMessung({}, async ({ srv, empfaenger }) => {
     await abrufMitFrist(`${srv.localUrl}/api/calls/call_1?to=%2B${TELEFONNUMMER}`);
     await abrufMitFrist(`${srv.localUrl}/voice/${TELEFONNUMMER}`, { method: "POST" });
-    await warteAufExport(empfaenger, hatRoute("unbekannt"));
+    await warteAufExport(empfaenger, hatRoute("/voice/:id"));
     await warteAufExport(empfaenger, hatRoute("/api/calls/:id"));
     for (const eintrag of empfaenger.empfangen) {
       assert.ok(!eintrag.text.includes(TELEFONNUMMER), "keine Telefonnummer im Export");
@@ -447,7 +447,7 @@ test("[NIE4] die Telefonnummer steht nicht im Export, nachdem beide Routen expor
   await mitMessung({}, async ({ srv, empfaenger }) => {
     await abrufMitFrist(`${srv.localUrl}/voice/+${TELEFONNUMMER}/status`);
     await abrufMitFrist(`${srv.localUrl}/api/calls/${TELEFONNUMMER}`);
-    await warteAufExport(empfaenger, (e) => ["/api/calls/:id", "unbekannt"].every((route) => hatRoute(route)(e)));
+    await warteAufExport(empfaenger, (e) => ["/api/calls/:id", "/voice/:id/status"].every((route) => hatRoute(route)(e)));
     for (const eintrag of empfaenger.empfangen) {
       assert.ok(!eintrag.text.includes(TELEFONNUMMER), "keine Nummer im Export");
     }
@@ -548,7 +548,7 @@ test("Messwerte direkt: ohne Messung ruft anfrageMessung next, haengt nichts an 
   let weitergegeben = 0;
   anfrageMessung(KEINE_TELEMETRIE)({}, res, () => (weitergegeben += 1));
   assert.equal(weitergegeben, 1);
-  assert.equal(res.listenerCount("close"), 0, "keine Messung an der Antwort");
+  assert.equal(res.listenerCount("close"), 1, "die Antwort wird auch ohne Messung fuer die Langsam-Zeile beobachtet");
 });
 
 test("Messwerte direkt: eine Antwort, die nach etwa 30 ms schliesst, wird in Millisekunden gemessen", async () => {

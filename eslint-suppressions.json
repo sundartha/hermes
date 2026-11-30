@@ -297,7 +297,7 @@
       "count": 3
     }
   },
-  "src/billing/metering.js": {
+  "src/billing/metering.ts": {
     "id-length": {
       "count": 1
     }
@@ -320,7 +320,7 @@
       "count": 24
     },
     "no-param-reassign": {
-      "count": 3
+      "count": 2
     },
     "no-restricted-syntax": {
       "count": 4
@@ -552,14 +552,9 @@
       "count": 1
     }
   },
-  "src/telephony/call-finish.js": {
+  "src/telephony/outbound-gates.ts": {
     "id-length": {
-      "count": 1
-    }
-  },
-  "src/telephony/outbound-gates.js": {
-    "id-length": {
-      "count": 14
+      "count": 13
     },
     "max-lines-per-function": {
       "count": 1
@@ -569,11 +564,6 @@
     },
     "no-param-reassign": {
       "count": 13
-    }
-  },
-  "src/telephony/registry.js": {
-    "id-length": {
-      "count": 2
     }
   },
   "src/tts/store.ts": {

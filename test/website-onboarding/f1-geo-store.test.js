@@ -158,9 +158,9 @@ test("requestNumber: explizites country (FR) landet auf der angefragten Nummer, 
 test("setTenantGeo: selektiver Patch - country setzen legt kein Sprachfeld an; spaeterer Patch setzt nur timezone", () => {
   const s = makeDefaultState();
   registerTenant(s, A);
+  const vorher = { ...findTenant(s, A) };
   setTenantGeo(s, A, { country: "FR" });
-  assert.equal(findTenant(s, A).country, "FR");
-  assert.equal("defaultLanguage" in findTenant(s, A), false, "kein Sprachfeld (kein undefined-Feld)");
+  assert.deepEqual(findTenant(s, A), { ...vorher, country: "FR" }, "kein Sprachfeld (kein undefined-Feld)");
   setTenantGeo(s, A, { timezone: "Europe/Paris" });
   assert.equal(findTenant(s, A).country, "FR", "country bleibt erhalten");
   assert.equal(findTenant(s, A).timezone, "Europe/Paris");
@@ -177,11 +177,7 @@ test("setTenantGeo: Owner ohne Geo-Patch bleibt byte-identisch (kein leeres Feld
   setTenantGeo(s, BOOTSTRAP_TENANT_ID, {});
   assert.deepEqual(findTenant(s, BOOTSTRAP_TENANT_ID), before, "leerer Patch aendert nichts");
   assert.equal("country" in findTenant(s, BOOTSTRAP_TENANT_ID), false, "kein country-Feld am Owner");
-  assert.equal(
-    "defaultLanguage" in findTenant(s, BOOTSTRAP_TENANT_ID),
-    false,
-    "kein defaultLanguage-Feld am Owner",
-  );
+  assert.deepEqual(Object.keys(findTenant(s, BOOTSTRAP_TENANT_ID)), ["id", "status"], "kein Sprachfeld am Owner");
 });
 
 test("json-Fassade exportiert setTenantGeo (Re-Export-Landmine)", () => {
@@ -293,8 +289,8 @@ test("Geo-Backfill Regression (Review-Blocker R1 zu GAP-34) - Kauf-Land US ueber
   const conn = await neuePglite();
   await applySchema(conn);
   await conn.query(
-    `INSERT INTO tenant (id, status, country, default_language) VALUES ($1, $2, $3, $4)`,
-    [LEGACY_TENANT, TENANT_STATUS.ACTIVE, "DE", "de"],
+    `INSERT INTO tenant (id, status, country) VALUES ($1, $2, $3)`,
+    [LEGACY_TENANT, TENANT_STATUS.ACTIVE, "DE"],
   );
   await conn.query(
     `INSERT INTO number (id, tenant_id, e164, provider, status, country, language)
@@ -321,12 +317,12 @@ test("pg: setTenantGeo ueberlebt Flush + Re-Hydrierung (nur-nicht-null hydriert)
   assert.equal(owner.country, "FR");
 });
 
-test("pg: Owner ohne Geo behaelt KEIN country/defaultLanguage-Feld nach Re-Hydrierung (Owner byte-identisch)", async () => {
+test("pg: Owner ohne Geo behaelt KEIN country- oder Sprachfeld nach Re-Hydrierung (Owner byte-identisch)", async () => {
   const { db } = await makePgTestStore();
   const reopened = await reopen(db);
   const owner = reopened.load().tenants.find((t) => t.id === BOOTSTRAP_TENANT_ID);
   assert.equal("country" in owner, false, "kein country-Feld am frischen Owner");
-  assert.equal("defaultLanguage" in owner, false, "kein defaultLanguage-Feld am frischen Owner");
+  assert.deepEqual(Object.keys(owner).sort(), ["id", "kycLevel", "status"], "kein Sprachfeld am frischen Owner");
 });
 
 test("pg: frische settings tragen kein language", async () => {

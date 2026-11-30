@@ -4,7 +4,7 @@ import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 import { createMetrics } from "../../src/metrics.ts";
-import { makeOutboundGates } from "../../src/telephony/outbound-gates.js";
+import { makeOutboundGates } from "../../src/telephony/outbound-gates.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { startServer, seedState, placeCall, waitForLog } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
@@ -64,7 +64,6 @@ test("das Ablehnungs-Ereignis schweigt bei METRICS_ENABLED=false (GAP-35)", () =
 
 function defaultStore() {
   return {
-    tenantLanguage: () => "de",
     countOutboundCallsSince: () => 0,
     tenantPrivateNumber: () => null,
     load: () => ({
@@ -170,7 +169,6 @@ test("eine Land-Ablehnung erzeugt eine call_denied-Zeile mit Land und Sprache (G
         firstName: "Jonas",
         ownerName: "Jonas Beispiel",
         country: "DE",
-        defaultLanguage: "de",
       },
     ],
   });

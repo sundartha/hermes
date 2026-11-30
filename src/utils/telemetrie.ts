@@ -1,7 +1,6 @@
-import { NANOSEKUNDEN_JE_MS, schalteScharf } from "./betriebsmessung.ts";
+import { schalteScharf } from "./betriebsmessung.ts";
 import { MS_PER_MINUTE } from "./timer.ts";
 import type { OTLPMetricExporter } from "@opentelemetry/exporter-metrics-otlp-http";
-import type { NextFunction, Request, Response } from "express";
 
 interface AnfrageMesswert {
   route: string;
@@ -17,7 +16,7 @@ interface AnbieterMesswert {
   dauerMs: number;
 }
 
-interface Telemetrie {
+export interface Telemetrie {
   aktiv: boolean;
   messeAnfrage: (anfrage: AnfrageMesswert) => void;
   messeAnbieter: (aufruf: AnbieterMesswert) => void;
@@ -50,11 +49,11 @@ const DAUER_GRENZEN_MS = Object.freeze({
   sehrLangsam: 2500,
   nahAmAbbruch: 10_000,
 });
+const ZUSATZ_GRENZEN_MS = Object.freeze({ zwanzig: 20, dreissig: 30 });
 const EXPORT_INTERVALL_MS = MS_PER_MINUTE;
 const EXPORT_FRIST_MS = 5000;
 const METRIKEN_PFAD = "/v1/metrics";
 const DIENST_NAME = "hermes";
-const UNBEKANNT = "unbekannt";
 const ANDERE = "andere";
 const ERLAUBTE_METHODEN = new Set(["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]);
 const STATUS_KLASSEN_ANZAHL = 6;
@@ -72,6 +71,8 @@ export const KEINE_TELEMETRIE: Readonly<Telemetrie> = Object.freeze({
   stoppe: () => Promise.resolve(),
 });
 
+export { anfrageMessung } from "./anfrage-messung.ts";
+
 let laufendeTelemetrie: Telemetrie = KEINE_TELEMETRIE;
 
 export const anbieterMesser = Object.freeze({
@@ -79,11 +80,6 @@ export const anbieterMesser = Object.freeze({
     laufendeTelemetrie.messeAnbieter(aufruf);
   },
 });
-
-function routenMuster(req: { route?: { path?: unknown } }) {
-  const pfad = req.route?.path;
-  return typeof pfad === "string" ? pfad : UNBEKANNT;
-}
 
 function statusKlasse(code: number) {
   const stelle = Math.floor(code / STATUS_KLASSE_STELLE);
@@ -98,19 +94,8 @@ function anfrageLabels({ route, method, status }: AnfrageMesswert) {
   };
 }
 
-export function anfrageMessung(telemetrie: Telemetrie): (req: Request, res: Response, next: NextFunction) => void {
-  return function anfrageMessungMiddleware(req: Request, res: Response, next: NextFunction) {
-    if (!telemetrie.aktiv) {
-      next();
-      return;
-    }
-    const beginn = process.hrtime.bigint();
-    res.once("close", () => {
-      const dauerMs = Number(process.hrtime.bigint() - beginn) / NANOSEKUNDEN_JE_MS;
-      telemetrie.messeAnfrage({ route: routenMuster(req), method: req.method, status: res.statusCode, dauerMs });
-    });
-    next();
-  };
+function anfrageGrenzen(): number[] {
+  return [...Object.values(DAUER_GRENZEN_MS), ...Object.values(ZUSATZ_GRENZEN_MS)];
 }
 
 function basicAnmeldung(benutzer: string, token: string) {
@@ -173,13 +158,10 @@ async function baueTelemetrie({
     }),
   });
   const messer = anbieter.getMeter(DIENST_NAME);
-  const histogramm = (name: string) =>
-    messer.createHistogram(name, {
-      unit: "ms",
-      advice: { explicitBucketBoundaries: Object.values(DAUER_GRENZEN_MS) },
-    });
-  const dauer = histogramm(ANFRAGE_DAUER_NAME);
-  const anbieterDauer = histogramm(ANBIETER_DAUER_NAME);
+  const histogramm = (name: string, grenzen: number[]) =>
+    messer.createHistogram(name, { unit: "ms", advice: { explicitBucketBoundaries: grenzen } });
+  const dauer = histogramm(ANFRAGE_DAUER_NAME, anfrageGrenzen());
+  const anbieterDauer = histogramm(ANBIETER_DAUER_NAME, Object.values(DAUER_GRENZEN_MS));
   const anbieterAufrufe = messer.createCounter(ANBIETER_AUFRUFE_NAME);
   const beendeBetriebsmessung = schalteScharf({ meter: messer, poolZustand, warteschlangeZustand, leitungsplaetzeBelegung });
   const telemetrie: Telemetrie = {

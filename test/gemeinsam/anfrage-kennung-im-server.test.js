@@ -94,7 +94,7 @@ test("Anfrage-ID: ohne Schalter bleiben alle Logzeilen unveraendert", async () =
 
 test("Anfrage-ID: maschinenlesbare [metrics]-Zeilen bleiben auch mit Schalter unveraendert", async () => {
   const seed = seedState({
-    tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active", firstName: "Jonas", ownerName: "Jonas Beispiel", country: "DE", defaultLanguage: "de" }],
+    tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active", firstName: "Jonas", ownerName: "Jonas Beispiel", country: "DE" }],
   });
   const env = { ...MIT_KENNUNG_IN_LOGS, METRICS_ENABLED: "true", ALLOWED_COUNTRY_CODES: "+49" };
   await mitServer({ env, seed }, async (srv) => {

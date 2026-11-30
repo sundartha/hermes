@@ -6,7 +6,7 @@ import { gesendeteAnfrage } from "../gemeinsam/gesendete-anfrage.mjs";
 process.env.TELNYX_API_BASE = "https://telnyx.test";
 process.env.TELNYX_API_KEY = "KEYtest-rechnungsabfrage-anfrage";
 
-const { voiceControl } = await import("../../src/telephony/registry.js");
+const { voiceControl } = await import("../../src/telephony/registry.ts");
 
 const RECHNUNGEN_JE_ABFRAGE = "12";
 

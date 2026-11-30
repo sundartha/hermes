@@ -225,7 +225,7 @@ function makeRouteStore({ allowConsult = true, tenantId = TENANT, status = "acti
     pendingConsult: (id, after) => ops.pendingConsult(state, id, after),
     noteConsultPoll: (id) => ops.noteConsultPoll(state, id),
     markConsultAskDelivered: (id, eventId) => ops.markConsultAskDelivered(state, id, eventId),
-    tenantGeo: () => ({ country: null, defaultLanguage: null }),
+    tenantGeo: () => ({ country: null }),
   };
 }
 

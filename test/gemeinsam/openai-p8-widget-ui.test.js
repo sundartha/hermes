@@ -13,7 +13,7 @@ import {
   startIdp,
   stdioServerTransport,
 } from "../helpers.js";
-import { uiResourceUri } from "../../src/ui/contract.js";
+import { uiResourceUri } from "../../src/ui/contract.ts";
 import { WIDGET_CALL } from "../../src/ui/widget-catalog.js";
 import { WIDGET_LOCALE_META_KEY } from "../../src/ui/widget-i18n.js";
 import { makeDefaultState, registerTenant, setTenantGeo } from "../../src/store/state-ops.js";
@@ -325,8 +325,8 @@ test("P8-J (stdio): tools/list + resources/list + alle resources/read byte-ident
   });
 });
 
-const WIDGET_LOCALE_TENANT_DE = { id: "t_p8k_de", sub: "sub-p8k-de", language: "de", e164: "+4915100000301" };
-const WIDGET_LOCALE_TENANT_EN = { id: "t_p8k_en", sub: "sub-p8k-en", language: "en", e164: "+12025550301" };
+const WIDGET_LOCALE_TENANT_DE = { id: "t_p8k_de", sub: "sub-p8k-de", country: "DE", e164: "+4915100000301" };
+const WIDGET_LOCALE_TENANT_EN = { id: "t_p8k_en", sub: "sub-p8k-en", country: "US", e164: "+12025550301" };
 
 function widgetLocaleTenantSeed() {
   const state = makeDefaultState();
@@ -340,7 +340,7 @@ function widgetLocaleTenantSeed() {
   });
   for (const tenant of [WIDGET_LOCALE_TENANT_DE, WIDGET_LOCALE_TENANT_EN]) {
     registerTenant(state, tenant.id, { idpSubject: tenant.sub });
-    setTenantGeo(state, tenant.id, { defaultLanguage: tenant.language });
+    setTenantGeo(state, tenant.id, { country: tenant.country });
     state.numbers.push({
       id: `num_${tenant.id}`,
       e164: tenant.e164,
@@ -374,7 +374,7 @@ test("P8-K (HTTP, T2-02/S6): get_agent_number traegt _meta['hermes/locale'] in d
     assert.notEqual(resultDe.isError, true, "DE-Aufruf ist kein Fehler");
     assert.notEqual(resultEn.isError, true, "EN-Aufruf ist kein Fehler");
     assert.equal(resultDe._meta?.[WIDGET_LOCALE_META_KEY], "de", "DE-Mandant -> Sprachfeld de");
-    assert.equal(resultEn._meta?.[WIDGET_LOCALE_META_KEY], "de", "EN-Mandant -> ohne Anruf ebenfalls Sprachfeld de");
+    assert.equal(resultEn._meta?.[WIDGET_LOCALE_META_KEY], "de", "US-Mandant -> ohne Anruf ebenfalls Sprachfeld de");
 
     const nonWidgetRes = await mcpPost(`${srv.localUrl}/mcp`, tokenDe, toolCall("list_action_items"));
     const nonWidgetResult = await readToolResult(nonWidgetRes);

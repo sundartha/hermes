@@ -40,7 +40,7 @@ function stummeMethode(name) {
   return typeof name === "string" && SCHREIBENDE_METHODE.test(name) ? () => undefined : undefined;
 }
 
-export function abdruckSpeicher(sprache) {
+export function abdruckSpeicher() {
   const nummer = Object.freeze({
     e164: EIGENE_NUMMER,
     tenantId: MANDANT,
@@ -49,7 +49,7 @@ export function abdruckSpeicher(sprache) {
     providerAgentPhoneNumberId: ABDRUCK_ABSENDER,
   });
   const zustand = Object.freeze({
-    tenants: [{ id: MANDANT, defaultLanguage: sprache }],
+    tenants: [{ id: MANDANT }],
     settings: {},
     numbers: [nummer],
   });
@@ -99,7 +99,6 @@ function ausgehenderAnruf({ ziel, sprache, eigentuemer }) {
 function anrufstartFall({ sprache, zielart, consult }) {
   return {
     name: `anrufstart/${sprache}/${zielart}/${consult}`,
-    speicherSprache: sprache,
     consult: consult === "consult-an",
     anruf: ausgehenderAnruf({
       ziel: ZIEL_JE_SPRACHE[sprache],
@@ -111,7 +110,6 @@ function anrufstartFall({ sprache, zielart, consult }) {
 
 const MISCHSPRACHE_FALL = Object.freeze({
   name: "anrufstart/de-nach-fr/fremd/consult-aus",
-  speicherSprache: "de",
   consult: false,
   anruf: ausgehenderAnruf({ ziel: ZIEL_JE_SPRACHE.fr, sprache: null, eigentuemer: false }),
 });
@@ -127,7 +125,6 @@ export function eingangsFaelle() {
   return SPRACHEN.flatMap((sprache) =>
     ZIELARTEN.map((anruferart) => ({
       name: `eingangsstart/${sprache}/${anruferart}`,
-      speicherSprache: sprache,
       anruf: {
         id: ANRUF_ID,
         tenantId: MANDANT,

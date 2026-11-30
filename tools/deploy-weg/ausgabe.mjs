@@ -13,6 +13,7 @@ const TELEFON = /\+\d{8}/;
 const FREMDE_ZEILE = /^[^\p{C}]{1,160}$/u;
 const LETZTE_ZEILEN = 20;
 const ZEILE_LAENGE = 160;
+export const ZEITPUNKT = /^(?:unbekannt|\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?Z)$/;
 const ZEILENENDE = /\r?\n|\r/;
 const ADRESSE = /\S*:\/\/\S*/g;
 const ADRESSE_ERSATZ = "<url>";
@@ -127,6 +128,9 @@ const KATALOG = new Map([
   ["staging_uebersprungen", "Staging übersprungen: {anzahl} von {schwelle} Merges"],
   ["staging_bauen", "Staging wird gebaut: {bauart}"],
   ["staging_dienst_gebaut", "Staging-Dienst {dienst}: Bau für {commit} ausgelöst (HTTP {http})"],
+  ["staging_deploy", "Render-Deploy {dienst}: {status}, Commit {commit}, {zeit}"],
+  ["staging_deploy_ohne_commit", "Render-Deploy {dienst}: {status}, ohne Commit, {zeit}"],
+  ["staging_deploy_keiner", "Render-Deploy {dienst}: keiner vorhanden"],
   ["staging_autodeploy", "Staging-Dienst {dienst}: Auto-Deploy {zustand}"],
   ["staging_gemeldet", "Staging meldet Commit {commit}"],
   ["staging_ohne_commit", "Staging meldet noch keinen gültigen Commit"],
@@ -316,6 +320,7 @@ const PRUEFER = new Map([
   ["bauart", ausMenge(BAUARTEN)],
   ["dienst", ausMenge(STAGING_DIENSTE)],
   ["zustand", ausMenge(AUTODEPLOY_ZUSTAENDE)],
+  ["zeit", istText(ZEITPUNKT)],
   ["schwelle", ganzeZahl],
   ["http", ganzeZahl],
   ["exit", ganzeZahl],

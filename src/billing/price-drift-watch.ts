@@ -1,7 +1,7 @@
 import { PLAN_CATALOG } from "../plans.ts";
 import { speicherBereiche } from "../store.js";
 import { priceIdForPlan } from "./subscribe.ts";
-import { meldeBetreiberNotiz, meldeVollBefund } from "../telephony/outage-report.js";
+import { meldeBetreiberNotiz, meldeVollBefund, type AlarmConfig } from "../telephony/outage-report.ts";
 
 interface Alert {
   code: string;
@@ -24,7 +24,7 @@ interface Config {
     priceDriftUnknownEscalateAfter: number;
     stripeStarterPriceId: string;
     stripeBusinessPriceId: string;
-  };
+  } & AlarmConfig["billing"];
 }
 
 interface Bereiche {
