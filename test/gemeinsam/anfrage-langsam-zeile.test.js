@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { mock, test } from "node:test";
 import { EventEmitter } from "node:events";
 import express from "express";
 
@@ -96,4 +96,21 @@ test("Echte Express-App ohne Messung: schnelle Anfrage schreibt keine Zeile ins 
   await abrufMitFrist(`http://127.0.0.1:${server.address().port}/ok/1`).then((r) => r.text());
   await new Promise((fertig) => server.close(fertig));
   assert.deepEqual(zeilen, []);
+});
+
+test("Ohne eingespeisten Schreibweg geht die Zeile genau einmal an console.log", () => {
+  const log = mock.method(console, "log", () => {});
+  try {
+    const uhr = { nanos: 0n };
+    const middleware = anfrageMessung(KEINE_TELEMETRIE, { zeit: { hrtime: () => uhr.nanos, jetzt: () => 10 * STUNDE_MS } });
+    const res = new EventEmitter();
+    res.statusCode = 503;
+    middleware({ method: "PUT", originalUrl: "/x" }, res, () => {});
+    uhr.nanos += 300n * NS_JE_MS;
+    res.emit("close");
+    assert.equal(log.mock.callCount(), 1);
+    assert.deepEqual(log.mock.calls[0].arguments, ['[langsam] {"route":"/x","method":"PUT","status":503,"dauerMs":300}']);
+  } finally {
+    log.mock.restore();
+  }
 });
