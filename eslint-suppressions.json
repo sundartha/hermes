@@ -552,11 +552,6 @@
       "count": 1
     }
   },
-  "src/telephony/call-finish.js": {
-    "id-length": {
-      "count": 1
-    }
-  },
   "src/telephony/outbound-gates.js": {
     "id-length": {
       "count": 14
