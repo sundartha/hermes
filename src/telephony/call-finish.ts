@@ -125,9 +125,9 @@ function messgrund(call: Anruf): string {
   const basis = String(failureReasonBase(call.failureReason));
   if (call.status === "completed") {
     if (call.answeredUnclearReason === elevenlabsOutbound().ANSWERED_REASON_NOT_ANSWERED) return NO_ANSWER;
-    return basis !== null && FAILURE_REASON_BASE_TOKENS.includes(basis) ? basis : GRUND_KEINER;
+    return FAILURE_REASON_BASE_TOKENS.includes(basis) ? basis : GRUND_KEINER;
   }
-  return basis !== null && FAILURE_REASON_BASE_TOKENS.includes(basis) ? basis : GRUND_SONSTIG;
+  return FAILURE_REASON_BASE_TOKENS.includes(basis) ? basis : GRUND_SONSTIG;
 }
 
 function messeEnde(call: Anruf): void {

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
-import { makeCallFinish } from "../../src/telephony/call-finish.js";
+import { makeCallFinish } from "../../src/telephony/call-finish.ts";
 import { makePgTestStore } from "../pg-helpers.js";
 
 const ANGENOMMEN = "2026-01-01T10:00:07.000Z";
