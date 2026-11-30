@@ -1,10 +1,11 @@
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 
-import { BASE_ENV, OWNER_TEST_NUMBER, tempDataDir, waitUntil } from "../helpers.js";
+import { BASE_ENV, OWNER_TEST_NUMBER, waitUntil } from "../helpers.js";
 import { neuePglite } from "../pglite-helfer.js";
 import { poolAufPglite, serverImportieren } from "../abrechnung/server-mit-testdatenbank.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { pgSpeicherUmgebung } from "./pg-start-umgebung.js";
 
 const WARTEGRENZE_FEHLER = "timeout exceeded when trying to connect";
 const UNBEKANNTE_CALL_ID = "call_gibt_es_nicht_2662";
@@ -22,9 +23,7 @@ const FEHLGESCHLAGEN_LOG = "[voice/status] Wiederanbindung fehlgeschlagen";
 const ANBINDEN_FEHLER_LOG = "[pg] attachActiveCall fehlgeschlagen";
 
 Object.assign(process.env, BASE_ENV, {
-  DATA_DIR: tempDataDir(),
-  STORE_BACKEND: "pg",
-  DATABASE_URL: "postgres://wiederanbindung-2662.invalid/hermes",
+  ...pgSpeicherUmgebung("postgres://wiederanbindung-2662.invalid/hermes"),
   SESSION_SECRET: "x",
 });
 

@@ -9,6 +9,7 @@ import { poolAufPglite } from "../abrechnung/server-mit-testdatenbank.js";
 import { neuePglite } from "../pglite-helfer.js";
 import { abrufMitFrist } from "./antwortfrist.mjs";
 import { oeffneSpeicherAn } from "./speicher-oeffnen.js";
+import { pgSpeicherUmgebung } from "./pg-start-umgebung.js";
 
 const BRUECKE_ZEIT = "2026-11-10T10:00:00.000Z";
 const EL_BEIN = "v3:el-bein-1";
@@ -29,8 +30,7 @@ let zaehler = 0;
 async function speicherOeffnen(db) {
   const echterPool = pg.Pool;
   process.env.DATA_DIR ??= fs.mkdtempSync(path.join(os.tmpdir(), "hermes-bruecke-spalten-"));
-  process.env.STORE_BACKEND = "pg";
-  process.env.DATABASE_URL = "postgres://attrappe.invalid/hermes";
+  Object.assign(process.env, pgSpeicherUmgebung("postgres://attrappe.invalid/hermes"));
   poolAufPglite(db);
   try {
     return await SPEICHER_OEFFNER[zaehler++]();

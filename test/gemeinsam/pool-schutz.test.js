@@ -21,6 +21,7 @@ import { echteDatenbank } from "./echtes-postgres.js";
 import { fehlerausgabeVon } from "./fehlerausgabe.js";
 import { webLoginBasisKonfiguration } from "./web-login-konfiguration.js";
 import { oeffneSpeicherAn } from "./speicher-oeffnen.js";
+import { pgSpeicherUmgebung } from "./pg-start-umgebung.js";
 
 const KURZE_FRIST_MS = 30;
 const ZEITGRENZE_MS = 5000;
@@ -57,7 +58,7 @@ function eineRundeDerEreignisschleife() {
 }
 
 function speicherMitKindprozess(adresse, skript) {
-  const umgebung = kindUmgebung({ NODE_ENV: "test", STORE_BACKEND: "pg", DATABASE_URL: adresse });
+  const umgebung = kindUmgebung({ NODE_ENV: "test", ...pgSpeicherUmgebung(adresse) });
   return execFileSync(process.execPath, ["--input-type=module", "-e", skript], {
     cwd: ROOT,
     env: umgebung,
@@ -271,8 +272,7 @@ async function hauptPoolUeberSpeicher() {
   const angelegt = await mitErsetztemPool(
     () => poolAufPglite(db),
     async () => {
-      process.env.STORE_BACKEND = "pg";
-      process.env.DATABASE_URL = UNERREICHBAR;
+      Object.assign(process.env, pgSpeicherUmgebung(UNERREICHBAR));
       speicher = await import("../../src/store.js").then(oeffneSpeicherAn);
     },
   );
@@ -376,8 +376,7 @@ const FRIST_MERKEN = [
 ];
 
 async function speicherStartenAuf(db, starten) {
-  process.env.STORE_BACKEND = "pg";
-  process.env.DATABASE_URL = UNERREICHBAR;
+  Object.assign(process.env, pgSpeicherUmgebung(UNERREICHBAR));
   await mitErsetztemPool(() => poolAufPglite(db), starten);
 }
 
