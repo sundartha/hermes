@@ -1,8 +1,9 @@
 import { mock, test } from "node:test";
 import assert from "node:assert/strict";
-import { BASE_ENV, tempDataDir } from "../helpers.js";
+import { BASE_ENV } from "../helpers.js";
 import { aufraeumenVormerken, vorlage } from "../pglite-helfer.js";
 import { poolAufPglite, serverImportieren } from "../abrechnung/server-mit-testdatenbank.js";
+import { pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 
 const FREMDE_KENNUNG = "fremd-host:00000000-0000-4000-8000-0000000000f1";
 const TAKT_MS = 10_000;
@@ -11,9 +12,7 @@ const TOTER = "tot-host:00000000-0000-4000-8000-0000000000f2";
 const WARNUNG = "[boot] Konfig-Warnung: SERVER_INSTANCES=1, aber 2 Instanzen leben";
 
 Object.assign(process.env, BASE_ENV, {
-  DATA_DIR: tempDataDir(),
-  STORE_BACKEND: "pg",
-  DATABASE_URL: "postgres://instanz-zahl-attrappe.invalid/hermes",
+  ...pgSpeicherUmgebung("postgres://instanz-zahl-attrappe.invalid/hermes"),
   SESSION_SECRET: "instanz-zahl-signierwert",
   SERVER_INSTANCES: "1",
 });
