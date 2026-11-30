@@ -94,6 +94,17 @@ export function nutzungAuffrischenVon(zustand, tenantId) {
   return nutzungJeZustand.get(zustand)(tenantId);
 }
 
+const tarifDeckeJeZustand = new WeakMap();
+
+export function tarifDeckeSchreibenVon(zustand, tenantId) {
+  return tarifDeckeJeZustand.get(zustand)(tenantId);
+}
+
+async function tarifDeckeSchreiben({ state, tenantBudget }, tenantId) {
+  const abgeleitet = ops.deriveTenantBudgetFromPlan(state, tenantId, config.billing);
+  if (abgeleitet) await tenantBudget.schreibenPflicht(tenantId, abgeleitet);
+}
+
 const anrufpauseJeZustand = new WeakMap();
 
 export { macheRueckfrageSql };
@@ -148,8 +159,9 @@ const STAMMDATEN_SPALTEN = Object.freeze({
   widerrufBestaetigtAbo: "widerruf_bestaetigt_abo",
 });
 
-function anbinden(zustand, { einstellungen, profil, anrufpause, mandant, nutzung }) {
+function anbinden(zustand, { einstellungen, profil, anrufpause, mandant, nutzung, tarifDecke }) {
   nutzungJeZustand.set(zustand, nutzung);
+  tarifDeckeJeZustand.set(zustand, tarifDecke);
   einstellungenJeZustand.set(zustand, {
     nachladen: async (tenantId) => {
       const [lesbar] = await Promise.all([einstellungen.nachladen(tenantId), profil.nachladen(tenantId)]);
@@ -206,7 +218,8 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
     const { tenantBudget } = kontext;
     tenantBudget.zeitgeberSetzen(setTimer);
     const nutzung = (tenantId) => nutzungAuffrischen({ einreihen, state, tenantId, tenantBudget });
-    anbinden(state, { einstellungen, profil, anrufpause: macheAnrufpauseSql(optionen), mandant, nutzung });
+    const tarifDecke = (tenantId) => tarifDeckeSchreiben({ state, tenantBudget }, tenantId);
+    anbinden(state, { einstellungen, profil, anrufpause: macheAnrufpauseSql(optionen), mandant, nutzung, tarifDecke });
     return state;
   }
 
