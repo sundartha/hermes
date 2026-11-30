@@ -7,7 +7,7 @@ export const UI_CAPABILITY_KEY = "io.modelcontextprotocol/ui";
 export const UI_META_KEY = "ui";
 
 const UI_URI_PREFIX = "ui://hermes/";
-export const uiResourceUri = (widgetId) => `${UI_URI_PREFIX}${widgetId}/v${widgetVersion(widgetId)}.html`;
+export const uiResourceUri = (widgetId) => `${UI_URI_PREFIX}${widgetId}/v${String(widgetVersion(widgetId))}.html`;
 
 function makeCapabilityDetector(mimeType) {
   return (clientCapabilities) => {
@@ -46,12 +46,11 @@ export function makeUiRenderer({ mimeType, metaKey, buildMeta }) {
       server.registerResource(
         widgetId,
         uri,
-        { title: widgetTitle(widgetId), mimeType },
-        async () => ({
-          contents: [
-            { uri, mimeType, text: widgetHtml(widgetId), _meta: uiResourceMeta(chatgptEgress) },
-          ],
-        }),
+        { title: String(widgetTitle(widgetId)), mimeType },
+        () =>
+          Promise.resolve({
+            contents: [{ uri, mimeType, text: widgetHtml(widgetId), _meta: uiResourceMeta(chatgptEgress) }],
+          }),
       );
     },
     toolMeta: (widgetId) => ({ [metaKey]: buildMeta(uiResourceUri(widgetId)) }),
