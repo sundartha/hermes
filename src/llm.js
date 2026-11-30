@@ -1,5 +1,5 @@
 import { HTTP_PAYMENT_REQUIRED } from "./utils/http.ts";
-import { activeLlmErrors, createLlmProvider } from "./llm/registry.js";
+import { activeLlmErrors, createLlmProvider } from "./llm/registry.ts";
 
 const BACKOFF_FACTOR = 2;
 

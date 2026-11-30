@@ -30,7 +30,7 @@ before(async () => {
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
   process.env.ANTHROPIC_BASE_URL = `http://127.0.0.1:${server.address().port}`;
   process.env.ANTHROPIC_API_KEY = ANTHROPIC_SCHLUESSEL_BEISPIEL;
-  ({ createLlmProvider } = await import("../../src/llm/registry.js"));
+  ({ createLlmProvider } = await import("../../src/llm/registry.ts"));
 });
 
 after(async () => {

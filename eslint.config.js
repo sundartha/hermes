@@ -252,15 +252,15 @@ const WORT_NUR_IN_EINTRAEGE = [
   },
   {
     name: "hermes-tts-aufruf",
-    nurIn: ["src/tts/synth.ts", "src/tts/directive-synth.js"],
+    nurIn: ["src/tts/synth.ts", "src/tts/directive-synth.ts"],
     meldung:
-      "Hermes-TTS ruft nur src/tts/directive-synth.js auf (synthesizeSpeechStream aus src/tts/synth.ts); jeder Sprechtext geht vorher durch sprechtext() aus src/elevenlabs/sprechtext.ts. Nutze den Weg über src/tts/directive-synth.js.",
+      "Hermes-TTS ruft nur src/tts/directive-synth.ts auf (synthesizeSpeechStream aus src/tts/synth.ts); jeder Sprechtext geht vorher durch sprechtext() aus src/elevenlabs/sprechtext.ts. Nutze den Weg über src/tts/directive-synth.ts.",
   },
   {
     name: "tts-anbieterpfad",
     nurIn: ["src/tts/synth.ts"],
     meldung:
-      "Den Anbieterpfad v1/text-to-speech kennt nur src/tts/synth.ts; ein zweiter Weg zum Anbieter umgeht sprechtext() aus src/elevenlabs/sprechtext.ts. Nutze den Weg über src/tts/directive-synth.js.",
+      "Den Anbieterpfad v1/text-to-speech kennt nur src/tts/synth.ts; ein zweiter Weg zum Anbieter umgeht sprechtext() aus src/elevenlabs/sprechtext.ts. Nutze den Weg über src/tts/directive-synth.ts.",
   },
   {
     name: "el-override-schreiben",

@@ -14,7 +14,7 @@ import { MANDATE_OUT_OF_SCOPE, MANDATE_OUT_OF_SCOPE_VALUES } from "./begriffe/an
 import * as store from "./store.js";
 import { speicherBereiche } from "./store.js";
 import { omitKeys } from "./utils/object.ts";
-import { precallResearchProvider } from "./research/registry.js";
+import { precallResearchProvider } from "./research/registry.ts";
 import { researchEgressInput } from "./research/sanitize.ts";
 
 const bereiche = speicherBereiche(store);

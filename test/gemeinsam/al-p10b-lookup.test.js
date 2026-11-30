@@ -104,7 +104,7 @@ before(async () => {
   );
   ({ config } = await import("../../src/config.ts"));
   store = await import("../../src/store.js");
-  inCall = await import("../../src/research/in-call.js");
+  inCall = await import("../../src/research/in-call.ts");
   ({ withConfig } = makeConfigOverrides(config));
 });
 

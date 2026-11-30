@@ -26,11 +26,8 @@ const WARTELISTE = {
   "src/elevenlabs/vorspann-ohne-zustand.js": FOLGE,
   "src/elevenlabs/vorspann-pruefung.js": FOLGE,
   "src/llm.js": GROSS,
-  "src/llm/registry.js": FOLGE,
   "src/precall-briefing.js": GROSS,
   "src/research/adapters/exa-search.js": FOLGE,
-  "src/research/in-call.js": FOLGE,
-  "src/research/registry.js": FOLGE,
   "src/telephony/adapters/telnyx/config-read.js": FOLGE,
   "src/telephony/adapters/telnyx/messaging.js": FOLGE,
   "src/telephony/adapters/telnyx/numbers.js": FOLGE,
@@ -39,7 +36,6 @@ const WARTELISTE = {
   "src/telephony/call-finish.js": GROSS,
   "src/telephony/outage-report.js": GROSS,
   "src/telephony/outbound-gates.js": GROSS,
-  "src/tts/directive-synth.js": FOLGE,
 };
 
 function dateienDesBereichs() {

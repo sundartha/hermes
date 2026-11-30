@@ -74,9 +74,9 @@ test("hermes-tts-aufruf: eine Nachbardatei in src/tts oder src/elevenlabs ist ro
   await erwarteRot(TTS_AUFRUF, "src/elevenlabs/outbound.js", AUFRUFE);
 });
 
-test("hermes-tts-aufruf: in synth.ts und directive-synth.js grün", async () => {
+test("hermes-tts-aufruf: in synth.ts und directive-synth.ts grün", async () => {
   await erwarteGruen("src/tts/synth.ts", AUFRUFE);
-  await erwarteGruen("src/tts/directive-synth.js", AUFRUFE);
+  await erwarteGruen("src/tts/directive-synth.ts", AUFRUFE);
 });
 
 test("hermes-tts-aufruf: andere Namen und Fließtext bleiben grün", async () => {
@@ -91,8 +91,8 @@ test("tts-anbieterpfad: Anbieterpfad als Text oder Template-Teil ist rot", async
   await erwarteRot(ANBIETERPFAD, FREMDE_DATEI, PFADE);
 });
 
-test("tts-anbieterpfad: auch directive-synth.js darf den Pfad nicht nennen", async () => {
-  await erwarteRot(ANBIETERPFAD, "src/tts/directive-synth.js", PFADE);
+test("tts-anbieterpfad: auch directive-synth.ts darf den Pfad nicht nennen", async () => {
+  await erwarteRot(ANBIETERPFAD, "src/tts/directive-synth.ts", PFADE);
 });
 
 test("tts-anbieterpfad: in synth.ts grün", async () => {
@@ -134,7 +134,7 @@ test("el-override-schreiben: Lesen und ähnliche Namen bleiben überall grün", 
 test("der Bestand unter src meldet in den erlaubten und den lesenden Dateien keinen der drei Namen", async () => {
   const dateien = [
     "src/tts/synth.ts",
-    "src/tts/directive-synth.js",
+    "src/tts/directive-synth.ts",
     "src/elevenlabs/outbound.js",
     "src/elevenlabs/inbound-initiation.js",
     "src/elevenlabs/wirksame-stimme.ts",
