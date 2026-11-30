@@ -18,7 +18,7 @@ function segmentMuster(segment: string) {
 
 function pfadMuster(url: unknown) {
   if (typeof url !== "string") return UNBEKANNT;
-  const pfad = url.replace(/[?#].*$/s, "");
+  const pfad = url.replace(/[?#].*/s, "");
   const segmente = pfad.split("/").filter(Boolean);
   const abgebildet = segmente.map(segmentMuster);
   const gezeigt = abgebildet.slice(0, MAX_SEGMENTE);
