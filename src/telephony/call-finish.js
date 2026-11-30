@@ -42,7 +42,7 @@ function capacityDetail(reason) {
 }
 
 function messgrund(call) {
-  const basis = failureReasonBase(call.failureReason);
+  const basis = String(failureReasonBase(call.failureReason));
   if (call.status === "completed") {
     if (call.answeredUnclearReason === elevenlabsOutbound().ANSWERED_REASON_NOT_ANSWERED) return NO_ANSWER;
     return FAILURE_REASON_BASE_TOKENS.includes(basis) ? basis : GRUND_KEINER;
@@ -68,7 +68,7 @@ function lehneUnbekanntenZustandAb(call) {
 }
 
 function abstandS(vonIso, bisIso) {
-  const abstandMs = Date.parse(bisIso) - Date.parse(vonIso);
+  const abstandMs = Date.parse(String(bisIso)) - Date.parse(String(vonIso));
   return Number.isFinite(abstandMs) && abstandMs >= 0 ? abstandMs / MS_PER_SECOND : null;
 }
 
@@ -83,7 +83,7 @@ const GESCHEITERT_ZUSTAND_FUER_LOG = Object.freeze({
 });
 function logGescheiterteUebergabe(call) {
   const zustand = GESCHEITERT_ZUSTAND_FUER_LOG[bridgeStateOf(call)];
-  console.log(`${EL_UEBERGABE_LOG_PREFIX} gescheitert call=${call.id} grund=${call.failureReason || GRUND_KEINER} zustand=${zustand}`);
+  console.log(`${EL_UEBERGABE_LOG_PREFIX} gescheitert call=${call.id} grund=${call.failureReason ?? GRUND_KEINER} zustand=${String(zustand)}`);
 }
 
 async function storedActionItemTexts(store, callId) {
@@ -134,6 +134,8 @@ async function zusammenfassungMitGrund({ store, call, summary, grundSatz }) {
   return ergaenzt;
 }
 
+const fehlerText = (err) => (err instanceof Error ? err.message : String(err));
+
 const FEHLER_EINZELHEITEN = ["code", "detail", "where"];
 
 function fehlerEinzelheiten(err) {
@@ -147,7 +149,8 @@ async function notifySafely(store, eintrag) {
   try {
     await store.addNotification(eintrag.title, eintrag.body, eintrag.callId);
   } catch (err) {
-    console.error("[notification]", err.message, ...fehlerEinzelheiten(err));
+    if (err instanceof Error) console.error("[notification]", err.message, ...fehlerEinzelheiten(err));
+    else console.error("[notification]", String(err));
   }
 }
 
@@ -183,7 +186,9 @@ export function makeCallFinish({
       .withStoreLock(() => store.releaseOutboundReserve(call))
       .then(() => budgetReservierung?.freigeben({ callId: call.id, tenantId: call.tenantId }));
     if (wirfBeiFehler) return freigabe;
-    return freigabe.catch((e) => console.error("[reserve] release:", e.message));
+    return freigabe.catch((err) => {
+      console.error("[reserve] release:", fehlerText(err));
+    });
   }
 
   async function settleBilling(call) {
@@ -210,7 +215,7 @@ export function makeCallFinish({
     try {
       await deliverSummary(call, texts);
     } catch (err) {
-      console.error("[summary]", err.message);
+      console.error("[summary]", fehlerText(err));
     } finally {
       await store.markInboxEntry(call.id, inboxWorthy);
     }
@@ -223,7 +228,9 @@ export function makeCallFinish({
     messeEnde(call);
     if (endeSteht(call)) leitungsplaetze?.freigeben(call.id);
     const texts = textePaketFuer(call).postCall;
-    await settleBilling(call).catch((err) => console.error("[billing] settle:", err.message));
+    await settleBilling(call).catch((err) => {
+      console.error("[billing] settle:", fehlerText(err));
+    });
     await store.save();
     await releaseReserve(call);
     store.save();
