@@ -1,31 +1,65 @@
 import assert from "node:assert/strict";
+import http from "node:http";
 import { after, afterEach, mock, test } from "node:test";
 import { EventEmitter } from "node:events";
 
-import { KEINE_TELEMETRIE } from "../../src/utils/telemetrie.ts";
-import { anfrageMessung } from "../../src/utils/anfrage-messung.ts";
-import { umhuelleAnbieter } from "../../src/utils/anbieter-messung.ts";
-import { messeSpeichern } from "../../src/utils/betriebsmessung.ts";
 
 const NS_JE_MS = 1_000_000n;
 const STUNDE_MS = 3_600_000;
 const LANGSAM_MS = 300;
+const HTTP_OK = 200;
+const HTTP_FEHLER = 500;
 const FELDER_ANBIETER = ["route", "method", "status", "dauerMs", "anbieterMs"];
 
 let hrNanos = 0n;
 let jetztMs = 0;
+let antwortMs = 0;
+let antwortStatus = HTTP_OK;
+
+const telnyxStub = http.createServer((req, res) => {
+  req.resume();
+  schritt(antwortMs);
+  res.writeHead(antwortStatus, { "content-type": "application/json" });
+  res.end(JSON.stringify({ data: [], errors: [{ code: "20000", title: "kaputt" }] }));
+});
+await new Promise((bereit) => telnyxStub.listen(0, "127.0.0.1", bereit));
+process.env.TELNYX_API_BASE = `http://127.0.0.1:${telnyxStub.address().port}`;
+process.env.TELNYX_API_KEY = "KEYtest-zeitanteile";
+
+const { makePgTestStore } = await import("../pg-helpers.js");
+const { KEINE_TELEMETRIE } = await import("../../src/utils/telemetrie.ts");
+const { anfrageMessung } = await import("../../src/utils/anfrage-messung.ts");
+const { numberProvisioning } = await import("../../src/telephony/registry.ts");
 
 const echteUhr = { hrtime: Reflect.get(process, "hrtime") };
 Object.assign(process, { hrtime: Object.assign(() => [0, 0], { bigint: () => hrNanos }) });
 mock.method(performance, "now", () => jetztMs);
+mock.method(console, "error", () => {});
 
-after(() => {
+const { store, runner } = await makePgTestStore();
+const echterZugriff = runner.withClient;
+let speichernMs = 0;
+let speichernFehler = false;
+Object.assign(runner, {
+  withClient: async (arbeit) => {
+    schritt(speichernMs);
+    if (speichernFehler) throw new Error("kaputt");
+    return echterZugriff(arbeit);
+  },
+});
+
+after(async () => {
   Object.assign(process, echteUhr);
+  mock.restoreAll();
+  await new Promise((fertig) => telnyxStub.close(fertig));
 });
 
 afterEach(() => {
   hrNanos = 0n;
   jetztMs = 0;
+  speichernMs = 0;
+  speichernFehler = false;
+  antwortStatus = HTTP_OK;
 });
 
 function schritt(ms) {
@@ -53,17 +87,18 @@ function aufbau() {
 }
 
 function anbieter(dauerMs) {
-  return umhuelleAnbieter("telnyx", {
+  return {
     sendSms: async () => {
-      schritt(dauerMs);
+      antwortMs = dauerMs;
+      await numberProvisioning("telnyx").searchNumbers({ countryCode: "US" });
     },
-  });
+  };
 }
 
-const speichern = (dauerMs) =>
-  messeSpeichern(async () => {
-    schritt(dauerMs);
-  });
+async function speichern(dauerMs) {
+  speichernMs = dauerMs;
+  await store.save();
+}
 
 test("Langsame Anfrage mit Anbieter-Aufruf: Zeile traegt anbieterMs, aber kein datenbankMs", async () => {
   const { zeilen, anfrage } = aufbau();
@@ -127,14 +162,20 @@ test("Ohne solche Aufrufe fehlen beide Felder", async () => {
 test("Gleichzeitige Anfragen zaehlen nur ihre eigenen Aufrufe", async () => {
   const { zeilen, anfrage } = aufbau();
   const telnyx = anbieter(70);
+  let anbieterFertig;
+  const anbieterGelaufen = new Promise((fertig) => {
+    anbieterFertig = fertig;
+  });
   await Promise.all([
     anfrage(async () => {
       await telnyx.sendSms();
+      anbieterFertig();
       schritt(LANGSAM_MS);
     }),
     anfrage(
       async () => {
         await speichern(0);
+        await anbieterGelaufen;
         schritt(LANGSAM_MS);
       },
       { originalUrl: "/y" },
@@ -154,16 +195,13 @@ test("Aufrufe ausserhalb einer Anfrage laufen ohne Fehler und fliessen in keine 
   assert.deepEqual(zeilen, ['[langsam] {"route":"/x","method":"GET","status":200,"dauerMs":300}']);
 });
 
-test("Scheiternder Speichern-Aufruf zaehlt seine Dauer und gibt den Fehler weiter", async () => {
+test("Scheiternder Speichern-Aufruf zaehlt seine Dauer", async () => {
   const { zeilen, anfrage } = aufbau();
   await anfrage(async () => {
-    await assert.rejects(
-      messeSpeichern(async () => {
-        schritt(60);
-        throw new Error("kaputt");
-      }),
-      /kaputt/,
-    );
+    speichernFehler = true;
+    speichernMs = 60;
+    await store.save();
+    await assert.rejects(() => store.drainFlushes(), { message: "kaputt" });
     schritt(LANGSAM_MS);
   });
   assert.deepEqual(zeilen, ['[langsam] {"route":"/x","method":"GET","status":200,"dauerMs":360,"datenbankMs":60}']);
@@ -171,14 +209,10 @@ test("Scheiternder Speichern-Aufruf zaehlt seine Dauer und gibt den Fehler weite
 
 test("Scheiternder Anbieter-Aufruf zaehlt seine Dauer", async () => {
   const { zeilen, anfrage } = aufbau();
-  const telnyx = umhuelleAnbieter("telnyx", {
-    sendSms: async () => {
-      schritt(90);
-      throw new Error("kaputt");
-    },
-  });
+  const telnyx = anbieter(90);
   await anfrage(async () => {
-    await assert.rejects(telnyx.sendSms(), /kaputt/);
+    antwortStatus = HTTP_FEHLER;
+    await assert.rejects(telnyx.sendSms(), /fehlgeschlagen/);
     schritt(LANGSAM_MS);
   });
   assert.deepEqual(zeilen, ['[langsam] {"route":"/x","method":"GET","status":200,"dauerMs":390,"anbieterMs":90}']);
