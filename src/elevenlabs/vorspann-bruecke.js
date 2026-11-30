@@ -61,7 +61,7 @@ export function makeVorspannBruecke({ voiceControl, store, ttsStore, vorspannZus
     ttsStore.release(zustand.token);
     if (zustand.stand.has(STAND.ABGEBROCHEN)) return;
     if (ereignis.wiedergabeStatus !== WIEDERGABE_VOLLSTAENDIG) {
-      logFehler("wiedergabe", call.id, new Error(`Status ${ereignis.wiedergabeStatus}`));
+      logFehler("wiedergabe", call.id, new Error(`Status ${String(ereignis.wiedergabeStatus)}`));
       meldeVorspannRueckfall({ callId: call.id, grund: VORSPANN_WAHL_GRUND.NICHT_ABGESPIELT, ursache: statusUrsache(ereignis.wiedergabeStatus) });
       vermerkeNichtAbgespielt(call);
       return legeBeideBeineAuf({ call, zustand, steuerung: voiceControl(call.provider) });
