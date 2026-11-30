@@ -388,3 +388,23 @@ for (const [fall, beenden] of [
     assert.equal(result.reason, "anruf_beendet");
   });
 }
+
+test("P2-15: eine schon gesetzte Zustellzeit wird nicht noch einmal aus dem Speicher gelesen", async () => {
+  const { store, cleanup } = storeDouble();
+  const gelesen = [];
+  store.zustellzeitGelesen = async (...args) => {
+    gelesen.push(args);
+    return null;
+  };
+  const emit = store.emitConsult;
+  store.emitConsult = (callId, questions) => {
+    const call = emit(callId, questions);
+    call.consults.at(-1).askDeliveredAt = new Date().toISOString();
+    return call;
+  };
+  const onConsultRaised = makeConsultRaised({ store, stages: STAGES, tickMs: TICK_MS });
+  const result = await onConsultRaised({ callId: CALL_ID, question: QUESTION });
+  cleanup();
+  assert.equal(result.reason, CONSULT_TIMEOUT_REASON.NOT_ACKED);
+  assert.deepEqual(gelesen, []);
+});
