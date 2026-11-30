@@ -1,7 +1,7 @@
 import { maskRestrictedText } from "../restricted-data.ts";
 import { text } from "./ausgabe.ts";
 import { requireFields } from "./gateway.ts";
-import { INBOX_OUTPUT, INCLUDE_SEEN_FIELD } from "./schemata.js";
+import { INBOX_OUTPUT, INCLUDE_SEEN_FIELD } from "./schemata.ts";
 import { CHECK_INBOX_DESCRIPTION, LIST_ACTION_ITEMS_DESCRIPTION } from "./beschreibungen.ts";
 import { TOOL_ANNOTATIONS } from "./metadaten.ts";
 import { maskResultCardFields } from "./anruf-ergebnis.ts";

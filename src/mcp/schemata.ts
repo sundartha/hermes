@@ -124,7 +124,12 @@ const OPEN_QUESTIONS_FIELD = z
     "A few (max. 10) short questions that are still open BEFORE the call and that only the principal can answer. They are asked while the phone is ringing, so the agent starts the conversation with the answers.",
   );
 
-function mandateFields(outOfScopeValues) {
+type Werte = readonly [string, ...string[]];
+interface Begriffe {
+  MANDATE_OUT_OF_SCOPE_VALUES: Werte;
+}
+
+function mandateFields(outOfScopeValues: Werte) {
   return {
     decide_freely: z
       .string()
@@ -147,7 +152,7 @@ function mandateFields(outOfScopeValues) {
   };
 }
 
-function mandateField(outOfScopeValues) {
+function mandateField(outOfScopeValues: Werte) {
   return z
     .object(mandateFields(outOfScopeValues))
     .optional()
@@ -200,7 +205,7 @@ function recipientNameField() {
   );
 }
 
-export function placeCallRequestSchema(begriffe) {
+export function placeCallRequestSchema(begriffe: Begriffe): z.ZodRawShape {
   return {
     to: z
       .string()
@@ -246,11 +251,11 @@ export function placeCallRequestSchema(begriffe) {
   };
 }
 
-export function callIdInputSchema() {
+export function callIdInputSchema(): z.ZodRawShape {
   return { call_id: z.string().describe("The call_id from place_call") };
 }
 
-export function awaitCallEventInputSchema() {
+export function awaitCallEventInputSchema(): z.ZodRawShape {
   return {
     ...callIdInputSchema(),
     after_event_id: z
@@ -262,7 +267,7 @@ export function awaitCallEventInputSchema() {
   };
 }
 
-export function answerConsultInputSchema(begriffe) {
+export function answerConsultInputSchema(begriffe: { CONSULT_ANSWER_MODE: { WORKING: string; FINAL: string } }): z.ZodRawShape {
   const answerMode = begriffe.CONSULT_ANSWER_MODE;
   return {
     ...callIdInputSchema(),
