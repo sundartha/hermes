@@ -6,7 +6,7 @@ import { EL_CALL_BINDING_SIP_HEADER } from "../src/elevenlabs/inbound-sip-uri.ts
 import { makeElevenLabsOutbound } from "../src/elevenlabs/outbound.js";
 import * as ops from "../src/store/state-ops.js";
 import { BOOTSTRAP_TENANT_ID } from "../src/begriffe/mandant.ts";
-import { makeCallFinish } from "../src/telephony/call-finish.js";
+import { makeCallFinish } from "../src/telephony/call-finish.ts";
 import { billThunk, terminateAndBillCall } from "../src/telephony/call-termination.ts";
 import { MS_PER_SECOND } from "../src/utils/timer.ts";
 import { withConfigNamespaces } from "./config-namespaces-helper.js";

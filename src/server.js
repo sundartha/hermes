@@ -14,7 +14,7 @@ import { voiceControl, messaging, numberProvisioning } from "./telephony/registr
 import { sendBootstrapAlertSms } from "./telephony/alert-sms.ts";
 import { makeVoiceRender } from "./telephony/voice-render.ts";
 import { terminateAndBillCall, hangUpAction, billThunk } from "./telephony/call-termination.ts";
-import { makeCallFinish } from "./telephony/call-finish.js";
+import { makeCallFinish } from "./telephony/call-finish.ts";
 import { metrics } from "./metrics.ts";
 import { makeOutageWatch } from "./telephony/outage-report.ts";
 import { makePaidWithoutNumberWatch } from "./billing/paid-without-number-watch.ts";

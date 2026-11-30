@@ -501,7 +501,6 @@
     "src/telephony/adapters/telnyx/numbers.js",
     "src/telephony/adapters/telnyx/voice.js",
     "src/telephony/adapters/telnyx/webhook-events.js",
-    "src/telephony/call-finish.js",
     "src/telephony/outbound-gates.js",
     "src/ui/widget-bind.js",
     "src/ui/widget-catalog.js",
