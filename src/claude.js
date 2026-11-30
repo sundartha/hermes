@@ -352,7 +352,7 @@ export async function summarizeCall(call) {
     parsed.summary = turn.text;
   }
 
-  call.summary = parsed.summary || call.summary || null;
+  store.setzeZusammenfassung(call, parsed.summary || call.summary || null);
   call.objectiveAchieved = parsed.objective_achieved ?? "unclear";
   call.result = normalizeCallResult(parsed, {
     evidenceAllowed,
