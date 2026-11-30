@@ -47,7 +47,8 @@ function loadEgressRanges() {
     const raw = readFileSync(RANGES_PATH, "utf8");
     const data = JSON.parse(raw);
     const prefixes = Array.isArray(data?.prefixes) ? data.prefixes : [];
-    stand = Object.freeze({ fetchedAt: data._fetchedAt, prefixes: Object.freeze([...prefixes]) });
+    const fetchedAt = Reflect.get(Object(data), "_fetchedAt");
+    stand = Object.freeze({ fetchedAt, prefixes: Object.freeze([...prefixes]) });
     for (const entry of prefixes) addPrefixEntry(list, entry);
   } catch {
   }
