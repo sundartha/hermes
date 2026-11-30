@@ -8,6 +8,7 @@ import { type ToolErgebnis, type ToolKonfiguration, withOpenAiToolMetadata, widg
 
 interface Server {
   registerTool: (name: string, config: unknown, handler: (...args: never[]) => Promise<unknown>) => unknown;
+  registerResource: (...args: [string, string, { title: string; mimeType: string }, () => Promise<unknown>]) => unknown;
 }
 
 interface Optionen {
