@@ -443,7 +443,7 @@ export function setCallEndedAt(s, callId, status, endedAtIso) {
   if (!call) return { call: null, changed: false };
   let changed = false;
   if (call.status === "active") {
-    setzeEnde(call, { status, endedAt: endedAtIso });
+    setzeEnde(s, callId, { status, endedAt: endedAtIso });
     changed = true;
     expireOpenConsults(s, callId);
   }
@@ -674,7 +674,7 @@ export function recordActualSender(state, callId, { e164, source }) {
 export function recordProviderCallResult(state, callId, { summary, objectiveAchieved }) {
   const call = getCall(state, callId);
   if (!call) return { call: null, changed: false };
-  setzeZusammenfassung(call, summary ? entferneKlammern(summary) : summary);
+  setzeZusammenfassung(state, callId, summary ? entferneKlammern(summary) : summary);
   call.objectiveAchieved = objectiveAchieved;
   return { call, changed: true };
 }
