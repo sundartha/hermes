@@ -1842,9 +1842,9 @@ function callRowValues(call, tenantId) {
 async function offeneAnrufeSchreiben(client, state, gebunden) {
   let ersterFehler = null;
   for (const tenant of state.tenants) {
-    const offen = ops
-      .tenantCallScope(state, tenant.id)
-      .calls.map((call) => [call, anrufAbdruck(call, tenant.id)])
+    const { calls } = ops.tenantCallScope(state, tenant.id);
+    const offen = calls
+      .map((call) => [call, anrufAbdruck(call, tenant.id)])
       .filter(([call, abdruck]) => gebunden.has(call.id) || geschriebeneAnrufe.get(call) !== abdruck);
     if (!offen.length) continue;
     try {
