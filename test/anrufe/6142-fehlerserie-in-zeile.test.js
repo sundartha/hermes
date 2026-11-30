@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 import { oeffneSpeicherAn } from "../gemeinsam/speicher-oeffnen.js";
 
-process.env.STORE_BACKEND = "pg";
-process.env.DATABASE_URL = "postgres://attrappe.invalid/hermes";
+Object.assign(process.env, pgSpeicherUmgebung("postgres://attrappe.invalid/hermes"));
 const { makePgStoreMitSperre, pgliteAlsRolleOhneSuperuser } = await import("../pg-helpers.js");
 const { poolAufPglite } = await import("../abrechnung/server-mit-testdatenbank.js");
 const { withConfigNamespaces } = await import("../config-namespaces-helper.js");
