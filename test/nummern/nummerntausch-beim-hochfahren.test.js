@@ -1,8 +1,9 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import { BASE_ENV, tempDataDir } from "../helpers.js";
+import { BASE_ENV } from "../helpers.js";
 import { aufraeumenVormerken, vorlage } from "../pglite-helfer.js";
 import { poolAufPglite, serverImportieren } from "../abrechnung/server-mit-testdatenbank.js";
+import { pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 
 const MANDANT = "t_tausch_boot";
 const ALTE_NUMMER = "+4915799990031";
@@ -21,9 +22,7 @@ const TAUSCH_ZEILE = "[nummerntausch] tenant=";
 
 function umgebungSetzen() {
   Object.assign(process.env, BASE_ENV, {
-    DATA_DIR: tempDataDir(),
-    STORE_BACKEND: "pg",
-    DATABASE_URL: "postgres://tausch-boot-attrappe.invalid/hermes",
+    ...pgSpeicherUmgebung("postgres://tausch-boot-attrappe.invalid/hermes"),
     SESSION_SECRET: "tausch-boot-signierwert",
     PROVISIONING_ENABLED: "true",
     TELNYX_API_KEY: "KEYtest-tausch-boot",

@@ -4,8 +4,9 @@ import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { BASE_ENV, tempDataDir } from "../helpers.js";
+import { BASE_ENV } from "../helpers.js";
 import { kindUmgebung } from "../gemeinsam/kind-umgebung.mjs";
+import { pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 import { BOOTSTRAP_TENANT_ID, makePgStoreMitSperre } from "../pg-helpers.js";
 import { neuePglite, pgliteSocketServer } from "../pglite-helfer.js";
 
@@ -48,7 +49,7 @@ async function rueckbau(db) {
   const adresse = server.getServerConn();
   const kind = spawn(process.execPath, ["scripts/seed-owner-number.js", NEU, "telnyx", "--rueckbau", ALT], {
     cwd: ROOT,
-    env: kindUmgebung({ ...BASE_ENV, DATA_DIR: tempDataDir(), STORE_BACKEND: "pg", DATABASE_URL: `postgres://postgres@${adresse}/postgres?sslmode=disable` }),
+    env: kindUmgebung({ ...BASE_ENV, ...pgSpeicherUmgebung(`postgres://postgres@${adresse}/postgres?sslmode=disable`) }),
   });
   let ausgabe = "";
   kind.stdout.on("data", (teil) => (ausgabe += teil));
