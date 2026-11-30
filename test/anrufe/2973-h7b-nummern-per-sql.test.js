@@ -202,10 +202,10 @@ test("H7b-11: ohne aktiven Anruf wird die alte Nummer freigegeben", async () => 
 });
 
 function nachDemSchreibenVerandern(store, veraendern) {
-  const schreiben = store.drainFlushes.bind(store);
+  const schreiben = store.nummernSichern.bind(store);
   Object.assign(store, {
-    drainFlushes: async () => {
-      await schreiben();
+    nummernSichern: async (tenantId) => {
+      await schreiben(tenantId);
       veraendern(store.load());
     },
   });
