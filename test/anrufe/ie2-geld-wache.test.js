@@ -913,3 +913,28 @@ test("IE2-Hoechstdauer: beendet das Auflegen den Anruf schon, steht der Grund de
   assert.deepEqual(grundBeimEnde, [CAP_FAILURE_REASON]);
   assert.equal(call.failureReason, CAP_FAILURE_REASON);
 });
+
+test("6579: nach zwei Lesefehlern beendet der Lauf nur den abgelaufenen laufenden Anruf, einen schon beendeten nie", async () => {
+  const harness = neustartHarness();
+  const { calls } = harness.store.load();
+  calls.push({ ...neuerAnruf("call_fertig", "tenant_3", LANGE_HER_MS), status: "completed" });
+  const { lauf, beendet } = neustartLauf(harness, { faellig: {} });
+  await mitErfasstenFristenUndFehlern(harness, async () => {
+    await lauf.takt();
+    await lauf.takt();
+  });
+  assert.deepEqual(beendet, [["hoechstdauer", "call_t2"]]);
+});
+
+test("6579: kennt der Prozess den in der Datenbank beendeten Anruf nicht mehr, schreibt die Hoechstdauer nichts und meldet keinen Fehler", async () => {
+  const gelesen = neuerAnruf("call_lf", "tenant_lf", LANGE_HER_MS);
+  const harness = lesefehlerHarness({
+    lese: () => async () => gelesen,
+    storeErgaenzung: { getCall: () => null, attachActiveCall: async () => null },
+  });
+  await mitErfasstenFristenUndFehlern(harness, async (fehlerzeilen) => {
+    await harness.lifecycle.terminateExpiredCall(gelesen);
+    assert.deepEqual(fehlerzeilen, []);
+  });
+  assert.deepEqual(harness.order, []);
+});

@@ -228,3 +228,11 @@ test("GQ-P2-8: ein Client, der nie gefragt hat, gilt nicht als pollend", () => {
   assert.equal(inCall.consultClientIsPolling(call), true);
   endCall(call);
 });
+
+test("6579: nur ein laufender Anruf bekommt eine Rueckfrage im Gespraech angeboten", () => {
+  const call = inCallReadyCall();
+  call.consultPolledAtMs = Date.now();
+  assert.equal(inCall.consultAvailableFor(call), true);
+  call.status = "completed";
+  assert.equal(inCall.consultAvailableFor(call), false);
+});
