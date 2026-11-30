@@ -396,3 +396,23 @@ test("T18: wirft die Reservierung null, wird der Anruf mit reserve_error (402) a
   assert.equal(ergebnis.status, 402);
   assert.equal(ergebnis.audit.grund, "reserve_error");
 });
+
+test("T19: erreicht der Kunde das Stundenlimit, nennt der Audit-Zusatz den Anfragenden", async () => {
+  const deps = makeGateDeps({
+    store: { countOutboundCallsSince: () => 5 },
+    config: { maxCallsPerHour: 3 },
+  });
+  const { callQuotaDenial } = makeOutboundGates(deps);
+  const ergebnis = await callQuotaDenial(baseCtx({ profile: { maxCallsPerHour: 1 } }));
+  assert.equal(ergebnis.status, 429);
+  assert.equal(ergebnis.audit.grund, "stundenlimit");
+  assert.equal(ergebnis.audit.detail, `to=${VALID_TO} grund=stundenlimit requestedBy=owner`);
+});
+
+test("T20: ist der Kunde bei den Leitungsplaetzen voll, nennt der Audit-Zusatz Mandant und Anfragenden", async () => {
+  const { leitungsplatzAblehnung } = await import("../../src/telephony/outbound-gates.js");
+  const { LEITUNGSPLATZ_ENTSCHEIDUNG } = await import("../../src/store.js");
+  const ergebnis = leitungsplatzAblehnung({ ctx: baseCtx(), entscheidung: LEITUNGSPLATZ_ENTSCHEIDUNG.KUNDE_VOLL });
+  assert.equal(ergebnis.status, 429);
+  assert.equal(ergebnis.audit.detail, `to=${VALID_TO} grund=gleichzeitig_limit tenant=${TENANT} requestedBy=owner`);
+});
