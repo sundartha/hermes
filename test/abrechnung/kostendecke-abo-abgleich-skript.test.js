@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { STRIPE_LESEN_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
 import { kindUmgebung } from "../gemeinsam/kind-umgebung.mjs";
 import { pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
-import { BASE_ENV, ROOT, tempDataDir } from "../helpers.js";
+import { BASE_ENV, ROOT } from "../helpers.js";
 import { makePgStoreMitSperre } from "../pg-helpers.js";
 import { neuePglite, pgliteSocketServerMitVerbindungen } from "../pglite-helfer.js";
 
@@ -85,7 +85,6 @@ async function abgleichen(db, stripe, argumente = ["--apply"]) {
     env: kindUmgebung({
       ...BASE_ENV,
       ...pgSpeicherUmgebung(adresse),
-      DATA_DIR: tempDataDir(),
       STRIPE_SECRET_KEY: STRIPE_LESEN_SCHLUESSEL,
       STRIPE_API_BASE: stripe.adresse,
       VOICE_TARIFF_DEFAULT_CENTS: "6",
