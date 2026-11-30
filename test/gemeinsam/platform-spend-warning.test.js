@@ -338,7 +338,7 @@ test("T14: scheitert die Reservierung mit einem Error, steht dessen Nachricht im
 });
 
 test("T15: meldet die Datenbank-Reservierung die Decke ohne Restwert, bleibt es bei der Meldung, dass der Stand nicht lesbar ist", async () => {
-  const { gateTexteVon } = await import("../../src/telephony/outbound-gates.js");
+  const { gateTexteVon } = await import("../../src/telephony/outbound-gates.ts");
   const deps = {
     ...makeGateDeps({ store: { releaseOutboundReserveCents: () => {} } }),
     budgetReservierung: { reservieren: async () => ({ reserviert: false, grund: "decke" }) },
@@ -410,7 +410,7 @@ test("T19: erreicht der Kunde das Stundenlimit, nennt der Audit-Zusatz den Anfra
 });
 
 test("T20: ist der Kunde bei den Leitungsplaetzen voll, nennt der Audit-Zusatz Mandant und Anfragenden", async () => {
-  const { leitungsplatzAblehnung } = await import("../../src/telephony/outbound-gates.js");
+  const { leitungsplatzAblehnung } = await import("../../src/telephony/outbound-gates.ts");
   const { LEITUNGSPLATZ_ENTSCHEIDUNG } = await import("../../src/store.js");
   const ergebnis = leitungsplatzAblehnung({ ctx: baseCtx(), entscheidung: LEITUNGSPLATZ_ENTSCHEIDUNG.KUNDE_VOLL });
   assert.equal(ergebnis.status, 429);
