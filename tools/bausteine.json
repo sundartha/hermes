@@ -393,7 +393,6 @@
     "src/db/migrate.js",
     "src/durable-audit.js",
     "src/elevenlabs/outbound.js",
-    "src/elevenlabs/vorspann-ablauf.js",
     "src/lebenszeichen-regeln.js",
     "src/lebenszeichen.js",
     "src/llm-usage.js",

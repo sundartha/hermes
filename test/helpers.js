@@ -1104,7 +1104,7 @@ const VORSPANN_MESS_UHR_VORLADEN = [
   "let zeit = 1_800_000_000_000;",
   "Date.now = () => {",
   '  const aufrufer = new Error().stack.split("\\n")[2] ?? "";',
-  '  if (!/vorspann-(ablauf\\.js|bruecke\\.ts|ohne-zustand\\.ts)/.test(aufrufer)) return echt();',
+  '  if (!/vorspann-(ablauf\\.ts|bruecke\\.ts|ohne-zustand\\.ts)/.test(aufrufer)) return echt();',
   `  const jetzt = zeit; zeit += ${VORSPANN_MESS_UHR_SCHRITT_MS}; return jetzt;`,
   "};",
 ].join("\n");

@@ -15,14 +15,14 @@ const VORSPANN_UHR = [
   `let zeit = ${UHR_START_MS};`,
   "Date.now = () => {",
   "  const aufrufer = new Error().stack.split('\\n')[2] ?? '';",
-  "  if (!/vorspann-(ablauf\\.js|bruecke\\.ts|ohne-zustand\\.ts)/.test(aufrufer)) return echt();",
+  "  if (!/vorspann-(ablauf\\.ts|bruecke\\.ts|ohne-zustand\\.ts)/.test(aufrufer)) return echt();",
   `  const jetzt = zeit; zeit += ${UHR_SCHRITT_MS}; return jetzt;`,
   "};",
 ].join("\n");
 const BRUECKE_NACHLAUF_ID = "call_3407_nach_bruecke";
 const bestand = konfiguration.find((block) => block.name === "uhr-als-wert").ignores;
 
-for (const datei of ["vorspann-ablauf.js", "vorspann-bruecke.ts", "vorspann-ohne-zustand.ts", "inbound-bridges.ts"]) {
+for (const datei of ["vorspann-ablauf.ts", "vorspann-bruecke.ts", "vorspann-ohne-zustand.ts", "inbound-bridges.ts"]) {
   test(`uhr-vorspann: ${datei} steht nicht mehr im Uhr-Bestand`, () => {
     assert.ok(!bestand.includes(`src/elevenlabs/${datei}`));
   });
