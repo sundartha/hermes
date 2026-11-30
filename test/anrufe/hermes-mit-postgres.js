@@ -488,3 +488,10 @@ function gibInstanzAusgabeAus(instanzen) {
     console.log(instanz.stdout);
   });
 }
+
+const FRIST_GESPEICHERT_SQL = `SELECT id FROM call
+  WHERE to_e164 = $1 AND status = 'active' AND frist_hoechstdauer_at IS NOT NULL`;
+
+export async function hoechstdauerGespeichert(sql, ziel) {
+  await zeilenBis(async () => (await sql(FRIST_GESPEICHERT_SQL, [ziel])).rows, (zeilen) => zeilen.length === 1);
+}
