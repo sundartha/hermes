@@ -1002,7 +1002,7 @@ function mandantEinstellungenMethoden({ requireState, save, posteingang, mandant
 
     async widerrufBeginnErfassen(tenantId, eingabe) {
       const ergebnis = ops.widerrufBeginnErfassen(requireState(), tenantId, eingabe);
-      if (!ergebnis.neu) return ergebnis;
+      if (!ergebnis.neu && !mandant.nichtBestaetigt(tenantId, "widerrufBeginnAt")) return ergebnis;
       save();
       await mandant.schreibenPflicht(tenantId, ["widerrufBeginnAt", "widerrufBeginnVersion"]);
       return ergebnis;
