@@ -85,7 +85,7 @@ test("Posteingang direkt: ein Eintrag zu einem Anruf, den das gescheiterte Speic
   t.mock.method(console, "error", () => {});
   const { db, runner } = await makePgTestStore();
   let abgelehnt = true;
-  const a = await instanz(runnerMit(runner, { flushAbgelehnt: () => abgelehnt }));
+  const a = await instanz(runnerMit(runner, { flushAbgelehnt: () => abgelehnt, abgelehnt: (text) => abgelehnt && text.includes("INSERT INTO call\n") }));
   const call = a.createCall({ direction: "inbound", from: "+4915112345678", to: "+49", tenantId: BOOTSTRAP_TENANT_ID });
   neuerPunkt(a, { callId: call.id, id: "ai_spaeter", text: "Rueckruf bei Meier" });
   neueMeldung(a, { callId: call.id, id: "n_spaeter", title: "Zusammenfassung" });

@@ -11,6 +11,7 @@ import { emptyUsage } from "./leerzustaende.js";
 import { migrate } from "../db/migrate.js";
 import {
   hydratedCostCents,
+  inMandantTransaktion,
   nutzungAuffrischen,
   nutzungGeladen,
   offeneNutzungSchreiben,
@@ -168,9 +169,10 @@ async function flushMitEinzelschreibern(client, snapshot, optionen) {
   } catch (fehler) {
     flushFehler = fehler;
   }
+  const anrufeFehler = await offeneAnrufeSchreiben(client, snapshot, optionen.gebunden);
   const nutzungFehler = await offeneNutzungSchreiben(client, snapshot);
   const posteingangFehler = await offenesPosteingangSchreiben(client, snapshot);
-  const fehler = flushFehler ?? nutzungFehler ?? posteingangFehler;
+  const fehler = flushFehler ?? anrufeFehler ?? nutzungFehler ?? posteingangFehler;
   if (fehler) throw fehler;
 }
 
@@ -1704,33 +1706,30 @@ function rowToNotification(r) {
   return { id: r.id, title: r.title, body: r.body, callId: r.call_id, at: r.at };
 }
 
-async function flush(client, state, { preFlush, gebunden, anleger }) {
+async function flush(client, state, { preFlush, anleger }) {
   const [beginn, frist] = flushAnfang();
   await client.query(beginn.text);
   try {
     await client.query(frist.text, frist.params);
     if (preFlush) await preFlush(client);
-    const abdruecke = [];
     const nummern = [];
     const auftraege = [];
     const angelegt = await anleger.anlegen(client, state.tenants);
     for (const tenant of state.tenants) {
       await client.query(`SELECT set_config('app.current_tenant', $1, true)`, [tenant.id]);
-      await flushTenantScope(client, state, { tenantId: tenant.id, abdruecke, gebunden, nummern, auftraege });
+      await flushTenantScope(client, state, { tenantId: tenant.id, nummern, auftraege });
     }
     await client.query("COMMIT");
     for (const kennung of angelegt) anleger.alsBekannt(kennung);
     nummernSchreiber.bestaetigen(nummern);
     auftraegeSchreiber.bestaetigen(auftraege);
-    for (const [call, abdruck] of abdruecke) geschriebeneAnrufe.set(call, abdruck);
   } catch (err) {
     await client.query("ROLLBACK");
     throw err;
   }
 }
 
-async function flushTenantScope(client, state, { tenantId, abdruecke, gebunden, nummern, auftraege }) {
-  await flushCalls(client, { state, tenantId, calls: ops.tenantCallScope(state, tenantId).calls, abdruecke, gebunden });
+async function flushTenantScope(client, state, { tenantId, nummern, auftraege }) {
   nummern.push(...(await nummernSchreiber.schreiben(client, state.numbers, tenantId)));
   auftraege.push(...(await auftraegeSchreiber.schreiben(client, state.provisioningJobs, tenantId)));
 }
@@ -1840,10 +1839,28 @@ function callRowValues(call, tenantId) {
   ];
 }
 
-async function flushCalls(client, { state, tenantId, calls, abdruecke, gebunden }) {
-  for (const c of calls) {
-    const abdruck = anrufAbdruck(c, tenantId);
-    if (!gebunden.has(c.id) && geschriebeneAnrufe.get(c) === abdruck) continue;
+async function offeneAnrufeSchreiben(client, state, gebunden) {
+  let ersterFehler = null;
+  for (const tenant of state.tenants) {
+    const offen = ops
+      .tenantCallScope(state, tenant.id)
+      .calls.map((call) => [call, anrufAbdruck(call, tenant.id)])
+      .filter(([call, abdruck]) => gebunden.has(call.id) || geschriebeneAnrufe.get(call) !== abdruck);
+    if (!offen.length) continue;
+    try {
+      const geschrieben = await inMandantTransaktion(client, tenant.id, () => anrufeSchreiben(client, { state, tenantId: tenant.id, offen, gebunden }));
+      for (const [call, abdruck] of geschrieben) geschriebeneAnrufe.set(call, abdruck);
+    } catch (fehler) {
+      console.error("[pg] Anrufe speichern fehlgeschlagen:", fehler.message);
+      ersterFehler ??= fehler;
+    }
+  }
+  return ersterFehler;
+}
+
+async function anrufeSchreiben(client, { state, tenantId, offen, gebunden }) {
+  const geschrieben = [];
+  for (const [c, abdruck] of offen) {
     if (c.status !== "active" && geschriebeneAnrufe.has(c) && (await client.query(`SELECT 1 FROM call WHERE tenant_id = $1 AND id = $2 FOR KEY SHARE`, [tenantId, c.id])).rows.length === 0) {
       state.calls.splice(state.calls.indexOf(c), 1);
       gebunden.delete(c.id);
@@ -1851,8 +1868,9 @@ async function flushCalls(client, { state, tenantId, calls, abdruecke, gebunden 
     }
     await schreibeAnrufZeile(client, tenantId, c);
     await flushTranscript(client, tenantId, c);
-    abdruecke.push([c, abdruck]);
+    geschrieben.push([c, abdruck]);
   }
+  return geschrieben;
 }
 
 async function schreibeAnrufZeile(client, tenantId, call) {
