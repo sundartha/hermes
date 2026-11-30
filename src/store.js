@@ -2,6 +2,7 @@ import { config } from "./config.ts";
 import * as jsonBackend from "./store/json.js";
 import { anrufpauseSetzen as anrufpauseSetzenImJson } from "./store/state-ops.js";
 import { setzeZusammenfassung as zusammenfassungImBestand } from "./store/anruf-ende.ts";
+import { ANRUF_AKTIV } from "./begriffe/anruf-zustand.ts";
 import { macheSpeicherSperre } from "./store/sperre.js";
 import { zustandsFunktionen } from "./store/zustand/anbindung.js";
 import { sperreAusZustand } from "./store/mandant-sql.js";
@@ -262,7 +263,7 @@ function jsonBackendAufbauen() {
     besitzLage: async () => ({ eigene: EIGENE_KENNUNG, lebende: [EIGENE_KENNUNG] }),
     uebernimmAnruf: async ({ callId, alt }) => {
       const call = jsonBackend.getCall(callId);
-      if (call?.status !== "active" || (call.instanz ?? null) !== (alt ?? null)) return false;
+      if (call?.status !== ANRUF_AKTIV || (call.instanz ?? null) !== (alt ?? null)) return false;
       call.instanz = EIGENE_KENNUNG;
       jsonBackend.save();
       return true;

@@ -12,6 +12,7 @@ import {
 } from "../../begriffe/nummern-vergabe.ts";
 import { DEFAULT_COUNTRY } from "../../begriffe/sprache-zeit.ts";
 import { NUMBER_STATUS, PROVISIONING_JOB_STATUS } from "../../begriffe/nummern.ts";
+import { ANRUF_AKTIV } from "../../begriffe/anruf-zustand.ts";
 import { USAGE_EVENT_KIND } from "../../begriffe/abrechnung.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../begriffe/mandant.ts";
 import { hatKaufbareVorwahl, kauflandFuer, normNum } from "../../begriffe/rufnummern.ts";
@@ -296,8 +297,6 @@ export function ersatzNummerAnfordern(
   return trace ? resumeReplacement(state, trace, maxNumbers) : openReplacement(state, old, maxNumbers);
 }
 
-const CALL_STATUS_ACTIVE = "active";
-
 function isOpenBinding(binding: PlattformBindung): boolean {
   return binding.releasedAt === null;
 }
@@ -328,7 +327,7 @@ function bindingBelongsTo(binding: PlattformBindung, tenantId: string): boolean 
 export function activeCallOnNumber(state: MitAnrufen, e164: Kennung): boolean {
   return (
     Boolean(e164) &&
-    state.calls.some((call) => call.status === CALL_STATUS_ACTIVE && (call.from === e164 || call.to === e164))
+    state.calls.some((call) => call.status === ANRUF_AKTIV && (call.from === e164 || call.to === e164))
   );
 }
 
