@@ -10,6 +10,7 @@ const AUDIT_ACTION = Object.freeze({
 const SUBJECT = "Bestätigung Ihrer Buchung und Ihrer Zustimmung zum Leistungsbeginn";
 
 const CENTS_PER_EURO = 100;
+const NACHKOMMASTELLEN = 2;
 const MINUTE_ENDE = 16;
 
 const WORTLAUT: Readonly<Record<string, string>> = Object.freeze({
@@ -52,7 +53,7 @@ interface Deps {
 }
 
 function preisText(amountCents: number, currency: string): string {
-  const betrag = (amountCents / CENTS_PER_EURO).toFixed(2).replace(".", ",");
+  const betrag = (amountCents / CENTS_PER_EURO).toFixed(NACHKOMMASTELLEN).replace(".", ",");
   return `${betrag} ${currency.toUpperCase()} pro Monat`;
 }
 
@@ -100,19 +101,16 @@ async function auslassen(auditStore: AuditStore, tenantId: string, reason: strin
   await auditStore.record({ tenantId, action: AUDIT_ACTION.MAIL_SEND_SKIPPED, detail: `reason=${reason}` });
 }
 
-async function senden({ store, mailer, accounts, config, auditStore, tenantId }: Deps): Promise<void> {
+async function vorbereiten({ store, config, tenantId }: Deps): Promise<{ text: string; subscriptionId: string } | "unknown_text_version" | null> {
   const bereiche: Bereiche = speicherBereiche(store);
   const { subscriptionId, planSlug } = await bereiche.konto.tenantSubscription(tenantId);
   const plan = findPlan(planSlug ?? "");
-  if (!subscriptionId || !plan) return;
-  if ((await bereiche.widerruf.bestaetigtesAbo(tenantId)) === subscriptionId) return;
+  if (!subscriptionId || !plan) return null;
+  if ((await bereiche.widerruf.bestaetigtesAbo(tenantId)) === subscriptionId) return null;
   const beginn = await bereiche.widerruf.tenantWiderrufBeginn(tenantId);
-  if (!beginn) return;
+  if (!beginn) return null;
   const wortlaut = WORTLAUT[beginn.version];
-  if (!wortlaut) return auslassen(auditStore, tenantId, "unknown_text_version");
-  if (!mailer) return auslassen(auditStore, tenantId, "smtp_not_configured");
-  const account = await accounts.accountByTenant(tenantId);
-  if (!account?.email) return auslassen(auditStore, tenantId, "no_address");
+  if (!wortlaut) return "unknown_text_version";
   const text = buildAboBestaetigungText({
     tarif: plan.name,
     preis: preisText(plan.amountCents, plan.currency),
@@ -121,13 +119,25 @@ async function senden({ store, mailer, accounts, config, auditStore, tenantId }:
     wortlaut,
     publicUrl: config.server.publicUrl,
   });
+  return { text, subscriptionId };
+}
+
+async function senden(deps: Deps): Promise<void> {
+  const { store, mailer, accounts, auditStore, tenantId } = deps;
+  const vorbereitet = await vorbereiten(deps);
+  if (!vorbereitet) return;
+  if (vorbereitet === "unknown_text_version") return auslassen(auditStore, tenantId, vorbereitet);
+  if (!mailer) return auslassen(auditStore, tenantId, "smtp_not_configured");
+  const account = await accounts.accountByTenant(tenantId);
+  if (!account?.email) return auslassen(auditStore, tenantId, "no_address");
   try {
-    await mailer.sendMail({ to: account.email, subject: SUBJECT, text });
+    await mailer.sendMail({ to: account.email, subject: SUBJECT, text: vorbereitet.text });
   } catch {
     await auditStore.record({ tenantId, action: AUDIT_ACTION.MAIL_SEND_FAILED, detail: "reason=provider_error" });
     return;
   }
-  await bereiche.widerruf.bestaetigungMarkieren(tenantId, subscriptionId);
+  const bereiche: Bereiche = speicherBereiche(store);
+  await bereiche.widerruf.bestaetigungMarkieren(tenantId, vorbereitet.subscriptionId);
   await auditStore.record({ tenantId, action: AUDIT_ACTION.MAIL_SENT, detail: null });
 }
 

@@ -62,27 +62,32 @@ function fakeBilling(plan) {
   };
 }
 
-async function setup({ plan = "starter", beginn = { version: VERSION }, mailer = "ok", zweiteAdresse = false, marker = null } = {}) {
-  const { store, runner } = await makePgTestStore();
+function fakeMailer(gesendet, ausfaelle) {
+  let offen = ausfaelle;
+  return {
+    sendMail: async (m) => {
+      if (offen > 0) {
+        offen -= 1;
+        throw Object.assign(new Error("smtp down"), { code: "ECONNRESET" });
+      }
+      gesendet.push(m);
+    },
+  };
+}
+
+async function vorbelegen(store, { beginn, marker }) {
   store.load().tenants.push({ id: TENANT, status: "active", idpSubject: SUB });
   store.setTenantStripe(TENANT, { customerId: CUSTOMER });
+  const widerruf = speicherBereiche(store).widerruf;
   if (beginn) await store.widerrufBeginnErfassen(TENANT, { nowMs: ZUSTIMMUNG_MS, version: beginn.version });
-  if (marker) await speicherBereiche(store).widerruf.bestaetigungMarkieren(TENANT, marker);
+  if (marker) await widerruf.bestaetigungMarkieren(TENANT, marker);
+}
+
+async function setup({ plan = "starter", beginn = { version: VERSION }, mailer = "ok", zweiteAdresse = false, marker = null, ausfaelle = 0 } = {}) {
+  const { store, runner } = await makePgTestStore();
+  await vorbelegen(store, { beginn, marker });
   const gesendet = [];
   const audits = [];
-  const fehler = { n: 0 };
-  const mail =
-    mailer === "ok"
-      ? {
-          sendMail: async (m) => {
-            if (fehler.n > 0) {
-              fehler.n -= 1;
-              throw Object.assign(new Error("smtp down"), { code: "ECONNRESET" });
-            }
-            gesendet.push(m);
-          },
-        }
-      : null;
   const app = await starteSelfServiceApp({
     store,
     runner,
@@ -95,14 +100,19 @@ async function setup({ plan = "starter", beginn = { version: VERSION }, mailer =
     billing: fakeBilling(plan),
     provision: async () => ({ ok: true, wert: { reason: "queued" } }),
     auditStore: { record: async (e) => audits.push(e) },
-    mailer: mail,
+    mailer: mailer === "ok" ? fakeMailer(gesendet, ausfaelle) : null,
   });
   if (zweiteAdresse)
     await runner.withClient((c) =>
       c.query("INSERT INTO account (sub, email, tenant_id) VALUES ('sub-zwei', 'anders@kunde.de', $1)", [TENANT]),
     );
-  return { ...app, store, gesendet, audits, fehler };
+  return { ...app, store, gesendet, audits };
 }
+
+const markerVon = (s) => {
+  const widerruf = speicherBereiche(s.store).widerruf;
+  return widerruf.bestaetigtesAbo(TENANT);
+};
 
 const rueckkehr = (s, plan = "starter") =>
   request("GET", `${s.base}/api/self-service/billing/return?session_id=${SESSION}&plan=${plan}`, { cookie: s.cookie });
@@ -118,8 +128,9 @@ test("Rueckkehr nach der Buchung: eine Bestaetigungs-Mail mit Tarif, Preis, Wort
       subject: "Bestätigung Ihrer Buchung und Ihrer Zustimmung zum Leistungsbeginn",
       text: mailText({ tarif: "Starter", preis: "4,99 EUR" }),
     });
-    assert.ok(!s.gesendet[0].text.includes(ABO));
-    assert.ok(!s.gesendet[0].text.includes(CUSTOMER));
+    const { text } = s.gesendet[0];
+    assert.ok(!text.includes(ABO));
+    assert.ok(!text.includes(CUSTOMER));
     assert.deepEqual(s.audits, [{ tenantId: TENANT, action: "abo_bestaetigung_mail_sent", detail: null }]);
   } finally {
     await s.close();
@@ -143,27 +154,26 @@ test("zweite Rueckkehr zum selben Abo: keine zweite Mail, Marker steht am Mandan
     const zweite = await rueckkehr(s);
     assert.equal(zweite.status, 302);
     assert.equal(s.gesendet.length, 1);
-    assert.equal(await speicherBereiche(s.store).widerruf.bestaetigtesAbo(TENANT), ABO);
+    assert.equal(await markerVon(s), ABO);
   } finally {
     await s.close();
   }
 });
 
 test("Versandfehler: Buchung gilt, kein Marker, die naechste Rueckkehr holt die Mail nach", async () => {
-  const s = await setup();
-  s.fehler.n = 1;
+  const s = await setup({ ausfaelle: 1 });
   try {
     const erste = await rueckkehr(s);
     assert.equal(erste.location, "/app?sub=ok");
     assert.equal(s.gesendet.length, 0);
-    assert.equal(await speicherBereiche(s.store).widerruf.bestaetigtesAbo(TENANT), null);
+    assert.equal(await markerVon(s), null);
     assert.deepEqual(s.audits, [
       { tenantId: TENANT, action: "abo_bestaetigung_mail_send_failed", detail: "reason=provider_error" },
     ]);
     await rueckkehr(s);
     assert.equal(s.gesendet.length, 1);
     assert.equal(s.gesendet[0].text, mailText({ tarif: "Starter", preis: "4,99 EUR" }));
-    assert.equal(await speicherBereiche(s.store).widerruf.bestaetigtesAbo(TENANT), ABO);
+    assert.equal(await markerVon(s), ABO);
   } finally {
     await s.close();
   }
@@ -175,7 +185,7 @@ test("ohne gespeicherte Zustimmung keine Mail und kein Eintrag", async () => {
     await rueckkehr(s);
     assert.equal(s.gesendet.length, 0);
     assert.deepEqual(s.audits, []);
-    assert.equal(await speicherBereiche(s.store).widerruf.bestaetigtesAbo(TENANT), null);
+    assert.equal(await markerVon(s), null);
   } finally {
     await s.close();
   }
@@ -189,7 +199,7 @@ test("ohne Mail-Versand eingerichtet: Buchung gilt, Auslassung steht im Audit, k
     assert.deepEqual(s.audits, [
       { tenantId: TENANT, action: "abo_bestaetigung_mail_send_skipped", detail: "reason=smtp_not_configured" },
     ]);
-    assert.equal(await speicherBereiche(s.store).widerruf.bestaetigtesAbo(TENANT), null);
+    assert.equal(await markerVon(s), null);
   } finally {
     await s.close();
   }
@@ -203,7 +213,7 @@ test("Konto ohne eindeutige Adresse: keine Mail, Auslassung steht im Audit, kein
     assert.deepEqual(s.audits, [
       { tenantId: TENANT, action: "abo_bestaetigung_mail_send_skipped", detail: "reason=no_address" },
     ]);
-    assert.equal(await speicherBereiche(s.store).widerruf.bestaetigtesAbo(TENANT), null);
+    assert.equal(await markerVon(s), null);
   } finally {
     await s.close();
   }
@@ -224,7 +234,9 @@ test("unbekannte Textfassung: keine Mail, Auslassung steht im Audit", async () =
 
 test("unlesbarer Zeitpunkt der Zustimmung: Buchung gilt trotzdem, keine Mail", async () => {
   const s = await setup();
-  s.store.load().tenants.find((t) => t.id === TENANT).widerrufBeginnAt = "kaputt";
+  const { tenants } = s.store.load();
+  const mandant = tenants.find((t) => t.id === TENANT);
+  mandant.widerrufBeginnAt = "kaputt";
   try {
     const res = await rueckkehr(s);
     assert.equal(res.location, "/app?sub=ok");
