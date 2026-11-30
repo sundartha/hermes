@@ -17,6 +17,8 @@ export type EndeSchritt = () => void | Promise<void>;
 
 export type AbrechnungsSchritt = () => void | Promise<void>;
 
+export type HangUpFehler = (fehler: unknown) => void;
+
 interface VoiceControl {
   endCall: (providerCallSid: string) => Promise<unknown>;
   endCallViaCallControl: (callControlId: string) => Promise<unknown>;
@@ -26,7 +28,7 @@ interface TerminateRequest {
   persistEnd: EndeSchritt;
   hangUp?: HangUp;
   bill: AbrechnungsSchritt;
-  onHangUpError?: (fehler: unknown) => void;
+  onHangUpError?: HangUpFehler | undefined;
   callId?: string | null;
 }
 

@@ -15,7 +15,7 @@ import { callFailureReason } from "../telephony/failure-reason.ts";
 import { BUDGET_AXIS } from "../budget-gate.js";
 import { zaehleAnrufAbgelehnt, zaehleAnrufGestartet } from "../utils/betriebsmessung.ts";
 import { logInboundPath, INBOUND_PATH } from "../telephony/inbound-path.ts";
-import { beendeAnruf } from "../telephony/anruf-abschluss.ts";
+import { beendeAnruf, beendeOhneAbrechnung } from "../telephony/anruf-abschluss.ts";
 import type { billThunk, terminateAndBillCall } from "../telephony/call-termination.ts";
 import { KOSTENPROFIL } from "../billing/kostenarten.ts";
 import { makeWebhookIdempotenz } from "../telephony/webhook-idempotenz.ts";
@@ -107,6 +107,7 @@ interface Speicher {
   createCall: (felder: object) => Anruf;
   markAnswered: (callId: string) => unknown;
   endCallRecord: (callId: string, status: string) => unknown;
+  setCallEndedAt: (callId: string, status: string, zeitpunkt: string) => unknown;
   recordFailureReason: (callId: string, grund: string | null) => unknown;
   markInboundElFallback: (callId: string, zeitpunkt: string) => unknown;
   recordWebhookAnchors: (callId: unknown, anchors: string[]) => unknown;
@@ -401,7 +402,7 @@ function vermerkeElGescheitert({ call, nowMs }: Vermerkfall, deps: VoiceDeps): v
 }
 
 async function beendeElGescheitert({ call, nowMs }: Vermerkfall, deps: VoiceDeps): Promise<void> {
-  await deps.store.endCallRecord(call.id, "failed");
+  await beendeOhneAbrechnung(call, { endstatus: "failed" }, deps);
   vermerkeElGescheitert({ call, nowMs }, deps);
 }
 
@@ -859,8 +860,11 @@ export function makeVoiceRoutes({
     await beendeAnruf(
       call,
       {
-        endstatus: callStatus === "completed" ? "completed" : "failed",
-        fehlergrund: callFailureReason({ status: callStatus, diagnostics }),
+        ende: {
+          endstatus: callStatus === "completed" ? "completed" : "failed",
+          fehlergrund: callFailureReason({ status: callStatus, diagnostics }),
+          nurWennNochAktiv: true,
+        },
         auflegen: null,
       },
       { store, finishCall, terminateAndBillCall, billThunk },

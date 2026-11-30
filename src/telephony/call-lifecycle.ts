@@ -1,7 +1,8 @@
 import { callMaxDurationMs as computeMaxDurationMs } from "../call-duration.ts";
 import { MAX_CALL_DURATION_CAP_S } from "../begriffe/anrufe.ts";
 import type { AnrufZustand } from "../begriffe/anruf-zustand.ts";
-import { elevenLabsHangUpAction, hangUpForCall, persistEndWithReason } from "./call-termination.ts";
+import { beendeAnruf, beendeOhneAbrechnung } from "./anruf-abschluss.ts";
+import { elevenLabsHangUpAction, hangUpForCall } from "./call-termination.ts";
 import type { AbrechnungsSchritt, EndeSchritt } from "./call-termination.ts";
 import { carrierEndMsOf } from "../store/state-ops.js";
 import { inDatenbankBeendet } from "./reattach.ts";
@@ -55,8 +56,9 @@ interface Store {
   load: () => { calls: Call[] };
   getCall: (callId: string) => Call | null | undefined;
   leseCall?: (callId: string) => Promise<Call | null | undefined>;
+  endCallRecord: (callId: string, status: AnrufZustand) => unknown;
   setCallEndedAt: (callId: string, status: AnrufZustand, endedAtIso: string) => unknown;
-  recordFailureReason: (callId: string, reason: string) => unknown;
+  recordFailureReason: (callId: string, reason: string | null) => unknown;
   attachActiveCall: (callId: string, optionen?: { mandant: string }) => Promise<Call | null | undefined>;
   setzeHoechstdauerFrist?: FristSchreiber;
   setzeReserveFrist?: FristSchreiber;
@@ -223,29 +225,26 @@ export function makeCallLifecycle({
       if (call?.status !== "active") return;
       if (await inDatenbankBeendet(callId, store.attachActiveCall, call.tenantId)) {
         if (store.getCall(callId)?.status === ACTIVE_CALL_STATUS) {
-          await persistEndWithReason({
-            store, callId, reason: failureReason,
-            endCall: () => store.setCallEndedAt(callId, status, new Date().toISOString()),
-          })();
+          const ende = { endstatus: status, fehlergrund: failureReason, zeitpunkt: new Date().toISOString() };
+          await beendeOhneAbrechnung({ id: callId }, ende, { store });
         }
         return;
       }
       const endedAtIso = new Date(
         cappedEndedAtMs(call, carrierEndMs(call, Date.now()), MAX_CALL_DURATION_CAP_S),
       ).toISOString();
-      await terminateAndBillCall({
-        persistEnd: persistEndWithReason({
-          store, callId, reason: failureReason,
-          endCall: () => store.setCallEndedAt(callId, status, endedAtIso),
-        }),
-        hangUp: hangUpForCall({
-          call,
-          hangUp: hangUpAction(voiceControl, call, providerCallSid) ?? elevenLabsHangUpAction(endActiveCall, call),
-          awaitAndPersistInboundElResult,
-        }),
-        bill: billThunk(finishCall, store, callId),
-        callId,
-      });
+      await beendeAnruf(
+        { id: callId },
+        {
+          ende: { endstatus: status, fehlergrund: failureReason, zeitpunkt: endedAtIso },
+          auflegen: hangUpForCall({
+            call,
+            hangUp: hangUpAction(voiceControl, call, providerCallSid) ?? elevenLabsHangUpAction(endActiveCall, call),
+            awaitAndPersistInboundElResult,
+          }),
+        },
+        { store, finishCall, terminateAndBillCall, billThunk },
+      );
     } catch (err) {
       console.error("[max-duration] Terminalisierung fehlgeschlagen:", Reflect.get(Object(err), "message"));
     }
