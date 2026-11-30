@@ -117,6 +117,28 @@ test("Muster ohne Express-Route: hoechstens 50 verschiedene, jedes weitere heiss
   });
 });
 
+test("Muster ohne Express-Route: bei voller Menge bleiben bekannte Muster und unbekannt, nur neue heissen andere", async () => {
+  await mitTelemetrie(async ({ telemetrie, empfaenger }) => {
+    const mitMuster = anfrageMessung(telemetrie);
+    const sende = (req) => {
+      const res = new EventEmitter();
+      res.statusCode = 404;
+      mitMuster({ method: "GET", ...req }, res, () => {});
+      res.emit("close");
+    };
+    const muster = [];
+    for (let i = 0; i < MAX_MUSTER; i += 1) muster.push(`/pfad-${String.fromCharCode(97 + (i % 26))}${String.fromCharCode(97 + Math.floor(i / 26))}`);
+    for (const m of muster) sende({ originalUrl: m });
+    sende({ originalUrl: "/pfad-aa" });
+    sende({});
+    await telemetrie.spuele();
+    assert.deepEqual([...routenWerte(empfaenger.exporte)].sort(), [...muster, "unbekannt"].sort());
+    sende({ originalUrl: "/zu-viel-1" });
+    await telemetrie.spuele();
+    assert.ok(routenWerte(empfaenger.exporte).has("andere"));
+  });
+});
+
 test("Echte Express-App: 404 mit Zahl und Abfrage landet unter dem Muster", async () => {
   await mitTelemetrie(async ({ telemetrie, empfaenger }) => {
     const app = express();
