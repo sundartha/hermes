@@ -227,7 +227,7 @@ function nummernkaufBereich(speicher) {
       const sql = speicher.nummernSql?.();
       if (!sql) return null;
       speicher.save();
-      await speicher.drainFlushes();
+      await speicher.nummernSichern(eingabe.tenantId);
       return sql.auftragAnlegen(eingabe);
     },
     ladeFremdeOffeneAuftraege: async (eigene) => {
