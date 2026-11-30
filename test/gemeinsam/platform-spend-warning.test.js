@@ -295,3 +295,27 @@ test("T16: ohne Warnung (null) bleibt die Reservierung still: kein Fehlerlog, ke
   assert.deepEqual(logs, []);
   assert.deepEqual(auditCalls, []);
 });
+
+async function laufMitWerfendemAudit(t, geworfen) {
+  const zeilen = [];
+  t.mock.method(console, "error", (...teile) => zeilen.push(teile.map(String).join(" ")));
+  const deps = makeGateDeps({
+    audit: () => {
+      throw geworfen;
+    },
+  });
+  const { gates } = makeOutboundGates(deps);
+  const ergebnis = await gateBy(gates, "reserve_budget").run(baseCtx());
+  return { ergebnis, zeilen };
+}
+
+test("T12: Fehler der Ausgabenwarnung ohne Error-Typ steht mit Text im Betreiber-Log, der Anruf bleibt erlaubt", async (t) => {
+  const { ergebnis, zeilen } = await laufMitWerfendemAudit(t, "kaputt-als-text");
+  assert.equal(ergebnis, null);
+  assert.deepEqual(zeilen, ["[platform_spend_warning] kaputt-als-text"]);
+});
+
+test("T13: Error der Ausgabenwarnung meldet seine Nachricht im Betreiber-Log", async (t) => {
+  const { zeilen } = await laufMitWerfendemAudit(t, new Error("audit-boom"));
+  assert.deepEqual(zeilen, ["[platform_spend_warning] audit-boom"]);
+});
