@@ -149,12 +149,12 @@ function createCheckoutSession({ billing, config, tenant, customerId, planSlug, 
   });
 }
 
-async function checkoutVoraussetzungen({ store, bereiche, config, res, tenant, planSlug, zugestimmt }) {
+async function checkoutVoraussetzungen({ store, bereiche, config, tenant, planSlug, zugestimmt }) {
   if (!planSlug) return { priceId: null, widerrufBeginn: undefined };
   const priceId = priceIdForPlan(planSlug, config);
-  if (!priceId) return void res.status(HTTP_SERVER_ERROR).json({ error: "plan_unconfigured" });
-  if (hasActiveSubscription(store, tenant)) return void res.status(HTTP_CONFLICT).json({ error: "already_subscribed" });
-  if (!zugestimmt) return void res.status(HTTP_BAD_REQUEST).json({ error: "consent_required" });
+  if (!priceId) return { fehler: { status: HTTP_SERVER_ERROR, error: "plan_unconfigured" } };
+  if (hasActiveSubscription(store, tenant)) return { fehler: { status: HTTP_CONFLICT, error: "already_subscribed" } };
+  if (!zugestimmt) return { fehler: { status: HTTP_BAD_REQUEST, error: "consent_required" } };
   const { beginn } = await bereiche.widerruf.erfassen(tenant, {
     nowMs: Date.now(),
     version: WIDERRUF_BEGINN_VERSION,
@@ -495,8 +495,8 @@ export function makeSelfServiceRoutes({
         if (!requirePublicUrl(res, config)) return;
         const tenant = req.tenant.tenantId;
         const { plan: planSlug, widerrufBeginn: zugestimmt } = pruefeKoerper(res, { schema: CHECKOUT_KOERPER }, req.body);
-        const voraussetzungen = await checkoutVoraussetzungen({ store, bereiche, config, res, tenant, planSlug, zugestimmt });
-        if (!voraussetzungen) return;
+        const voraussetzungen = await checkoutVoraussetzungen({ store, bereiche, config, tenant, planSlug, zugestimmt });
+        if (voraussetzungen.fehler) return res.status(voraussetzungen.fehler.status).json({ error: voraussetzungen.fehler.error });
         const { priceId, widerrufBeginn } = voraussetzungen;
         const { session, healed } = await startCheckoutWithStaleCustomerHeal(
           { store, billing, tenant, retryDelayMs: config.billing.stripeCustomerRetryDelayMs },
