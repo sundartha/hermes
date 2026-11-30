@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { freigabeBefunde } from "../../tools/freigabe.mjs";
+import { APPROVERS, FREIGABE_APP } from "../../tools/github.mjs";
 
 const KOPF = "a".repeat(40);
 const ALTER_STAND = "b".repeat(40);
@@ -37,4 +38,10 @@ test("SG-21 Code unter src/ von jemand anderem als dem Bau-Agenten wird gestoppt
 test("SG-21 eine spätere Ablehnung hebt eine frühere Freigabe auf", () => {
   const abgelehnt = { user: MENSCH, state: "CHANGES_REQUESTED", commit_id: KOPF };
   assert.equal(freigabeBefunde(pull(BAU_AGENT), [approve(KOPF), abgelehnt], PRUEFUNGSDATEI).length, 1);
+});
+
+test("SG-21 die Freigabe-App gibt Prüfungsänderungen frei, zählt aber nicht als Live-Freigeber", () => {
+  const app = { user: { login: FREIGABE_APP }, state: "APPROVED", commit_id: KOPF };
+  assert.deepEqual(freigabeBefunde(pull(BAU_AGENT), [app], PRUEFUNGSDATEI), []);
+  assert.equal(APPROVERS.includes(FREIGABE_APP), false);
 });
