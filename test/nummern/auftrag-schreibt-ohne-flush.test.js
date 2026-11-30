@@ -42,6 +42,10 @@ async function imMandanten(tenantId, sql) {
 const nummerZeilen = (tenantId) =>
   imMandanten(tenantId, "SELECT id, status FROM number WHERE tenant_id = $1 ORDER BY id");
 
+// Der Hintergrundlauf darf die neue Nummer schon auf "provisioning" gesetzt haben, weil er seine Zwischenstaende jetzt direkt in die Datenbank schreibt.
+const NEUE_NUMMER_STATUS = new Set(["requested", "provisioning"]);
+const alsNeu = (zeilen) => zeilen.map((z) => (NEUE_NUMMER_STATUS.has(z.status) ? { ...z, status: "requested" } : z));
+
 const auftragZeilen = (tenantId) =>
   imMandanten(tenantId, "SELECT id, number_id FROM provisioning_job WHERE tenant_id = $1 ORDER BY id");
 
@@ -103,7 +107,7 @@ test("K8: POST /api/onboard mit eingeschaltetem Provisioning schreibt Nummer und
   await flushScheitert();
 
   assert.equal(jobId, `job_${numberId}`);
-  assert.deepEqual(await nummerZeilen(tenantId), [
+  assert.deepEqual(alsNeu(await nummerZeilen(tenantId)), [
     { id: numberId, status: "requested" },
     { id: WARTENDE_NUMMER, status: "released" },
   ].sort((a, b) => a.id.localeCompare(b.id)));
@@ -122,7 +126,7 @@ test("K8: POST /api/onboard/retry schreibt die neue Nummer und den Auftrag, obwo
   await flushScheitert();
 
   assert.equal(reason, "queued");
-  assert.deepEqual(await nummerZeilen(tenantId), [{ id: numberId, status: "requested" }]);
+  assert.deepEqual(alsNeu(await nummerZeilen(tenantId)), [{ id: numberId, status: "requested" }]);
   assert.deepEqual(await auftragZeilen(tenantId), [{ id: jobId, number_id: numberId }]);
   await flushAbwarten();
 });
