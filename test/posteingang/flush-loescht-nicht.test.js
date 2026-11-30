@@ -193,11 +193,25 @@ test("Das Umschalten eines Aktionspunkts, dessen Anruf auf dieser Instanz nicht 
 });
 
 test("Ein Aktionspunkt, dessen Anruf nur im Spiegel steht, loest ein eigenes Speichern aus und steht danach in der Tabelle", async () => {
-  const { store, db } = await makePgTestStore();
+  const { db, runner } = await makePgTestStore();
+  let abgelehnt = true;
+  const store = makePgStore({
+    withClient: (fn) =>
+      fn({
+        query: async (text, params) => {
+          if (abgelehnt && text.includes("INSERT INTO call\n")) throw new Error("Anruf abgelehnt");
+          return runner.withClient((echt) => echt.query(text, params));
+        },
+        exec: (sql) => runner.withClient((echt) => echt.exec(sql)),
+      }),
+  });
+  await store.init();
+  const meldung = mock.method(console, "error", () => {});
   const call = store.createCall({ direction: "inbound", from: "+4915112345678", to: "+49", tenantId: BOOTSTRAP_TENANT_ID });
-  await store.drainFlushes();
-  await db.query(`DELETE FROM call`);
+  await store.drainFlushes().catch(() => {});
+  meldung.mock.restore();
   await store.addActionItem(call.id, "Rueckruf bei Meier", "todo");
+  abgelehnt = false;
   await store.drainFlushes();
   assert.deepEqual((await punkte(db)).map((zeile) => zeile.text), ["Rueckruf bei Meier"]);
 });
