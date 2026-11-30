@@ -10,7 +10,7 @@ wird nicht mehr benutzt.
 
 | Rolle | Service | Quelle | Deploy |
 |---|---|---|---|
-| Staging (Gateway) | `hermes-staging` (Render Free) | `master` | gebaut vom Workflow `staging` ueber die Render-API (`staging-bauen` in `tools/deploy-weg.mjs`), nicht mehr ueber Render "On Commit" |
+| Staging (Gateway) | `hermes-staging` (Render Free) | `master` | gebaut vom Workflow `staging` ueber die Render-API (`staging-bauen` in `tools/deploy-weg.mjs`); bei Render steht der Dienst noch auf Auto-Deploy `commit` ("On Commit", Stand 2026-11-29) und baut auch selbst, bis #6517 das mit `staging-autodeploy` (`tools/deploy-weg.mjs`) umstellt |
 | Produktion (Gateway) | `vodafone-agent` (srv-d8m0fhflk1mc73bno570, Render Free) | `master` | nur ueber den Workflow `live` (Auto-Deploy bei Render aus) |
 | Labor (Website) | `hermes-web-staging` (srv-d93r4jnlk1mc739s504g) | `master` | wie `hermes-staging`: gebaut vom Workflow `staging` |
 | Website live | `hermes-web` (srv-d8tbfghkh4rs73bs63pg) | `master` | laut render.yaml automatisch (Auto-Deploy an, per Render-API geprueft 2026-10-01) |
@@ -275,6 +275,30 @@ nennt je Zeile oben die Tests, die sie belegen.
 `npm run staging-live-vergleich < <Eingabedatei>` (`scripts/staging-live-vergleich.mjs`) fragt beide Seiten nur lesend ab und nennt je Abweichung eine Zeile mit dem Wert links und rechts. Die Eingabe ist JSON auf der Standardeingabe; welche Angaben je Seite noetig sind und welche freiwillig, steht in `einstellung`, `agentAngaben` und `vergleicheUmgebungen` im Skript. Fuer die Agent-Felder braucht der Befehl zusaetzlich den ElevenLabs-Schluessel (Quelle: `schluesselFehlt` in `scripts/lib/elevenlabs-agent-lesen.mjs`). Die Bedeutung der Exit-Codes steht in den `EXIT_`-Konstanten des Skripts. Die Eingabedatei enthaelt Zugangsdaten: ausserhalb des Repos ablegen und nach dem Lauf loeschen.
 
 Die Begruessung ist kein Wert je Umgebung: ihr gesprochener Text kommt auf beiden Seiten aus `src/i18n/eroeffnung.ts` und `src/i18n/locales.ts`. Die Begruessungsversion, die der Befehl ausgibt, ist die Konfigurationsversion des ElevenLabs-Agenten der jeweiligen Seite (`begruessungsversion` in `agentBild` im Skript).
+
+## Render-Bauminuten aufgebraucht
+
+Erkennungszeichen:
+
+- Im Workflow `staging` endet der Schritt "Staging abwarten und pruefen" an
+  der Schutzgrenze ("Schutzgrenze im Schritt staging erreicht"), die Zeilen
+  "Render-Deploy <Dienst>: ..." darunter zeigen fehlgeschlagene Deploys.
+- In den Ereignissen des Dienstes bei Render steht
+  `pipeline_minutes_exhausted`.
+- Der Deploy endet nach etwa 2 Sekunden mit `build_failed`: Render fuehrt den
+  Bau gar nicht aus. Am Commit oder am Start liegt es dann nicht.
+
+Das Kontingent gilt fuer den ganzen Render-Workspace, also auch fuer Live: Bis
+es wieder da ist, ist auch fuer `vodafone-agent` kein Bau zu erwarten.
+
+Es wird gewartet, bis das neue Kontingent da ist, oder ein Mensch gibt Geld
+frei. Ein Agent hinterlegt keine Zahlungsart und setzt kein Ausgabenlimit.
+Regeln und Kosten stehen bei Render:
+https://render.com/docs/build-pipeline
+
+Danach den Lauf von `staging` auf `master` erneut ausloesen oder den naechsten
+Merge abwarten. Behoben ist es erst, wenn der Lauf gruen ist und `/healthz` von
+Staging dessen Commit meldet.
 
 ## Roter Staging-Nachtlauf im Slack-Kanal
 
