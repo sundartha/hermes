@@ -24,7 +24,9 @@ const beendeAufbau = ({ voiceControl, store, terminateAndBillCall, billThunk, fi
     {
       ende: () => persistEndAufbau({ store, call, logFehler }),
       auflegen: hangUpAction(voiceControl, call, null),
-      beiAuflegefehler: (fehler) => logFehler("nachlauf", call.id, fehler),
+      beiAuflegefehler: (fehler) => {
+        logFehler("nachlauf", call.id, fehler);
+      },
     },
     { store, finishCall, terminateAndBillCall, billThunk },
   );
