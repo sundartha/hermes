@@ -23,13 +23,13 @@ import {
 } from "./statusroute-hilfe.mjs";
 import { TABELLE_DES_FLUSHS, mitGescheitertemFlush, mitHaengendemFlush } from "./flush-verhalten-hilfe.mjs";
 import { oeffneSpeicherAn } from "./speicher-oeffnen.js";
+import { pgSpeicherUmgebung } from "./pg-start-umgebung.js";
 
 const MELDUNG = "Statusroute meldet flush nicht";
 
 const db = await neuePglite();
 const pools = poolAufPglite(db, { exklusiv: false });
-process.env.STORE_BACKEND = "pg";
-process.env.DATABASE_URL = "postgres://attrappe.invalid/hermes";
+Object.assign(process.env, pgSpeicherUmgebung("postgres://attrappe.invalid/hermes"));
 const DATENORDNER = fs.mkdtempSync(path.join(os.tmpdir(), "statusroute-flush-"));
 const { config } = await import("../../src/config.ts");
 Object.assign(config.server, { dataDir: DATENORDNER, deployedCommit: COMMIT });

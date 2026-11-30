@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { starteLebenszeichen } from "../../src/lebenszeichen.js";
+import { neuePglite, pgliteSocketServer } from "../pglite-helfer.js";
+import { pgSpeicherKonfiguration } from "./pg-start-umgebung.js";
 
 const TAKT_MS = 20;
 const GRENZE_MS = 20;
@@ -10,7 +12,8 @@ const LANGER_TAKT_MS = 200;
 const HOEHERE_GRENZE_MS = 30;
 const ANHALTEN_MS = 50;
 const ADRESSE = "http://127.0.0.1:9/herzschlag";
-const JSON_SPEICHER = { storeBackend: "json" };
+const GLEICHZEITIGE_PRUEFVERBINDUNGEN = 10;
+const MELDEFRIST_MS = 10_000;
 
 function gestellteUhr() {
   const uhr = { jetztMs: 1000, geplant: [] };
@@ -25,7 +28,16 @@ function gestellteUhr() {
   return uhr;
 }
 
-function starteMitUhr(t, uhr, { taktMs, grenzeMs } = { taktMs: TAKT_MS, grenzeMs: GRENZE_MS }) {
+async function pgSpeicher(t) {
+  let server;
+  t.after(() => server?.stop());
+  server = pgliteSocketServer(await neuePglite(), { maxConnections: GLEICHZEITIGE_PRUEFVERBINDUNGEN });
+  await server.start();
+  return pgSpeicherKonfiguration(`postgres://postgres@${server.getServerConn()}/postgres?sslmode=disable`);
+}
+
+async function starteMitUhr(t, uhr, { taktMs, grenzeMs } = { taktMs: TAKT_MS, grenzeMs: GRENZE_MS }) {
+  const speicher = await pgSpeicher(t);
   const meldungen = [];
   t.mock.method(globalThis, "fetch", async (adresse) => {
     meldungen.push(String(adresse));
@@ -38,7 +50,7 @@ function starteMitUhr(t, uhr, { taktMs, grenzeMs } = { taktMs: TAKT_MS, grenzeMs
       herzschlagVerzugGrenzeMs: grenzeMs,
       herzschlagFristMs: 1000,
     },
-    JSON_SPEICHER,
+    speicher,
     uhr.zeit,
   );
   return meldungen;
@@ -46,7 +58,7 @@ function starteMitUhr(t, uhr, { taktMs, grenzeMs } = { taktMs: TAKT_MS, grenzeMs
 
 test("Lebenszeichen: ein Sprung der Uhr über der Grenze verhindert die Meldung, im nächsten Takt kommt sie wieder", async (t) => {
   const uhr = gestellteUhr();
-  const meldungen = starteMitUhr(t, uhr);
+  const meldungen = await starteMitUhr(t, uhr);
   const herzschlag = uhr.takt(TAKT_MS);
   uhr.stelle(TAKT_MS);
   await herzschlag();
@@ -62,7 +74,7 @@ test("Lebenszeichen: ein Sprung der Uhr über der Grenze verhindert die Meldung,
 
 test("Lebenszeichen: ein Verzug nur im Messtakt verhindert die nächste Meldung", async (t) => {
   const uhr = gestellteUhr();
-  const meldungen = starteMitUhr(t, uhr, { taktMs: LANGER_TAKT_MS, grenzeMs: HOEHERE_GRENZE_MS });
+  const meldungen = await starteMitUhr(t, uhr, { taktMs: LANGER_TAKT_MS, grenzeMs: HOEHERE_GRENZE_MS });
   const herzschlag = uhr.takt(LANGER_TAKT_MS);
   const messung = uhr.takt(MESSTAKT_MS);
   uhr.stelle(ANHALTEN_MS);
@@ -75,10 +87,13 @@ test("Lebenszeichen: ein Verzug nur im Messtakt verhindert die nächste Meldung"
   assert.equal(meldungen.length, 1, "Lebenszeichen: nach dem Messverzug kommt keine Meldung mehr");
 });
 
-test("Lebenszeichen: ohne eingespeiste Uhr läuft die echte Uhr und der Takt meldet", async (t) => {
+test("Lebenszeichen: ohne eingespeiste Uhr läuft die echte Uhr und der Takt meldet", { timeout: MELDEFRIST_MS }, async (t) => {
+  const speicher = await pgSpeicher(t);
   const meldungen = [];
+  const gemeldet = Promise.withResolvers();
   t.mock.method(globalThis, "fetch", async (adresse) => {
     meldungen.push(String(adresse));
+    gemeldet.resolve();
     return new Response(null, { status: 200 });
   });
   t.mock.timers.enable({ apis: ["setInterval"] });
@@ -89,9 +104,9 @@ test("Lebenszeichen: ohne eingespeiste Uhr läuft die echte Uhr und der Takt mel
       herzschlagVerzugGrenzeMs: 60000,
       herzschlagFristMs: 1000,
     },
-    JSON_SPEICHER,
+    speicher,
   );
   t.mock.timers.tick(TAKT_MS);
-  await new Promise((fertig) => setImmediate(fertig));
+  await gemeldet.promise;
   assert.deepEqual(meldungen, [ADRESSE]);
 });
