@@ -1,5 +1,6 @@
 import { monitorEventLoopDelay } from "node:perf_hooks";
 import type { Observable } from "@opentelemetry/api";
+import { addiereZeitanteil } from "./anfrage-zeitanteile.ts";
 import { MS_PER_SECOND } from "./timer.ts";
 
 type Attribute = Readonly<Record<string, string>>;
@@ -240,8 +241,10 @@ export async function messeSpeichern<T>(arbeit: () => Promise<T>): Promise<T> {
     fehlgeschlagen = false;
     return ergebnis;
   } finally {
+    const dauerMs = performance.now() - beginn;
+    addiereZeitanteil("datenbankMs", dauerMs);
     fangeFehler("speichern", () => {
-      speichernZaehler?.dauer.record((performance.now() - beginn) / MS_PER_SECOND);
+      speichernZaehler?.dauer.record(dauerMs / MS_PER_SECOND);
       if (fehlgeschlagen) speichernZaehler?.fehlgeschlagen.add(1);
     });
   }
