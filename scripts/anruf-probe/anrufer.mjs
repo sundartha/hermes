@@ -7,6 +7,7 @@ import { ELEVENLABS_RESULT_POLL_STANDARD_MS } from "../../src/konfiguration/rohw
 import { LOCALES } from "../../src/i18n/locales.ts";
 import { STIMMEN_ANZAHL_META_KEY } from "../../src/ui/widget-i18n.js";
 import { DAUER_GRENZE_S, MINDESTDAUER_S } from "./urteil.mjs";
+import { vorabBauen } from "./vorab.mjs";
 import { ABSTAND_MS, normalisiert } from "./wiederholung.mjs";
 
 const ABFRAGE_FRIST_MS = 10_000;
@@ -128,8 +129,8 @@ function detailVon(ergebnis, token) {
   return text === "" ? { detail } : { detail, text };
 }
 
-async function werkzeug({ abfrage, basis, token, name, argumente, ohneStruktur = false }) {
-  const antwort = await abfrage(`${basis}/intern/probe/mcp`, {
+function probeAnfrage({ abfrage, basis, token }, rpc) {
+  return abfrage(`${basis}/intern/probe/mcp`, {
     method: "POST",
     redirect: "error",
     signal: AbortSignal.timeout(ABFRAGE_FRIST_MS),
@@ -138,8 +139,13 @@ async function werkzeug({ abfrage, basis, token, name, argumente, ohneStruktur =
       accept: "application/json, text/event-stream",
       authorization: `Bearer ${token}`,
     },
-    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: argumente } }),
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, ...rpc }),
   });
+}
+
+async function werkzeug({ abfrage, basis, token, name, argumente, ohneStruktur = false }) {
+  const rpc = { method: "tools/call", params: { name, arguments: argumente } };
+  const antwort = await probeAnfrage({ abfrage, basis, token }, rpc);
   if (!antwort.ok) throw new Error(`mcp_http_${antwort.status}`);
   const ergebnis = leseRpc(await antwort.text())?.result;
   if (!ergebnis || ergebnis.isError || (!ohneStruktur && !ergebnis.structuredContent)) {
@@ -380,13 +386,14 @@ export function anruferBauen({ basis, token, ziel, sprache, auftraggeber, vornam
   };
 }
 
-export const anrufer = anruferBauen({
+const ZUGANG = Object.freeze({
   basis: env.STAGING_URL,
   token: env.STAGING_PROBE_TOKEN,
-  ziel: env.STAGING_PROBE_ZIEL,
-  sprache: SPRACHE,
-  auftraggeber: env.STAGING_PROBE_AUFTRAGGEBER,
-  vorname: env.STAGING_PROBE_VORNAME,
   abfrage: (...argumente) => fetch(...argumente),
-  abstandMs: ROUTEN_ABSTAND_MS,
 });
+const SOLL = Object.freeze({ auftraggeber: env.STAGING_PROBE_AUFTRAGGEBER, vorname: env.STAGING_PROBE_VORNAME });
+
+export const anrufer = {
+  ...anruferBauen({ ...ZUGANG, ...SOLL, ziel: env.STAGING_PROBE_ZIEL, sprache: SPRACHE, abstandMs: ROUTEN_ABSTAND_MS }),
+  vorab: vorabBauen({ ...SOLL, senden: (rpc) => probeAnfrage(ZUGANG, rpc) }),
+};
