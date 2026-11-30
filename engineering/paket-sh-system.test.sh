@@ -289,6 +289,8 @@ pruefe "Halt 'URSACHE:' hat ein eigenes Kennwort" "$(grund 'URSACHE: Test rot')"
 pruefe "Halt mit genannter Ursache hat ein eigenes Kennwort" "$(grund 'Nächster Schritt: Die genannte Ursache beheben (Plan)')" "ursache-genannt"
 pruefe "mensch bleibt mensch" "$(grund 'MENSCH: Entscheidung')" "mensch"
 pruefe "sechster Start bleibt startgrenze" "$(grund 'sechster Start')" "startgrenze"
+pruefe "Halt nach drei Selbstneustarts hat ein eigenes Kennwort" "$(grund 'Kein Mensch nötig: Die Kette hat sich dreimal selbst neu gestartet (Kennwort sonst 3), der Grund bleibt.')" "neustarts-aufgebraucht"
+pruefe "Halt 'Plan-Nachtrag nicht umgesetzt' hat ein eigenes Kennwort" "$(grund 'Bau hat den letzten Plan-Nachtrag nicht umgesetzt (PR-Kopf seit dem Nachtrag unverändert)')" "nachtrag-nicht-umgesetzt"
 pruefe "unbekannter Halt bleibt sonst" "$(grund 'etwas ganz anderes')" "sonst"
 PHF=$(grep -E '^phase\(\) \{' $S | sed 's/   # LAGE-1115.*//')
 [ -n "$PHF" ] || { echo "ROT  phase nicht in paket.sh gefunden"; exit 1; }
