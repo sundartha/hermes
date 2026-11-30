@@ -69,9 +69,9 @@ export function makeProvisioningAbgleich({
   redriveProvisioningJobs,
   jetzt,
 }: AbgleichDeps): () => Promise<void> {
-    function closeSettledProvisioningJobs(jobs: Bereitstellung[]) {
+    async function closeSettledProvisioningJobs(jobs: Bereitstellung[]) {
       if (!jobs.length) return;
-      store
+      await store
         .withStoreLock(async () => {
           const zustand = store.load();
           for (const eintrag of jobs)
@@ -139,7 +139,7 @@ export function makeProvisioningAbgleich({
           kycMinLevel: KYC_OUTBOUND_MIN,
         },
       );
-      closeSettledProvisioningJobs(buckets.close);
+      await closeSettledProvisioningJobs(buckets.close);
       const besitzer = new Map((kandidaten ?? []).map(({ job, instanz }) => [job.id, instanz]));
       for (const { job, reason } of buckets.hold)
         if (auftragHaltGrund(besitzer.get(job.id) ?? null, lage) !== FREMDER_AUFTRAG) meldeHalt(job, reason);
