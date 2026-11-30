@@ -5,7 +5,7 @@ import {
   istBeweisendeHerkunft,
 } from "../begriffe/abrechnung.ts";
 import { hasCountryPrefix } from "../telephony/outbound-gates.js";
-import { voiceMinutesOf } from "./metering.js";
+import { voiceMinutesOf } from "./metering.ts";
 import { KOSTENPROFIL, kostenprofilFuerAnruf } from "./kostenarten.ts";
 import { settlementProjektion } from "./kosten-projektion.ts";
 import { LEERE_LISTE } from "./kosten-abschluss.ts";

@@ -9,7 +9,7 @@ import * as pruefen from "../../tools/pruefen.mjs";
 
 const PRUEFEN = resolve(import.meta.dirname, "../../tools/pruefen.mjs");
 const REGEL = "ajinabraham.njsscan.crypto.timing_attack_node.node_timing_attack";
-const DATEI = "src/tts/directive-synth.js";
+const DATEI = "src/tts/directive-synth.ts";
 
 const AUSNAHME_ZEILE = 3;
 const QUELLE = "a\nb\n  if (token === null) {\nd";
@@ -27,7 +27,7 @@ test("Befund der Timing-Regel in der Ablage-Datei wird nicht gemeldet", () => {
 });
 
 test("Dieselbe Regel in jeder anderen Datei bleibt ein Befund", () => {
-  const andere = [befund("src/auth.js", REGEL), befund("src/tts/store.js", REGEL), befund("test/src/tts/directive-synth.js", REGEL)];
+  const andere = [befund("src/auth.js", REGEL), befund("src/tts/store.js", REGEL), befund("test/src/tts/directive-synth.ts", REGEL)];
   assert.deepEqual(pruefen.semgrepOhneAusnahme(andere, lies), andere);
 });
 

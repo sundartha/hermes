@@ -1,0 +1,94 @@
+import type { AnrufZustand } from "../begriffe/anruf-zustand.ts";
+import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
+import { persistEndWithReason } from "./call-termination.ts";
+import type { AbrechnungsSchritt, EndeSchritt, HangUp, HangUpFehler } from "./call-termination.ts";
+
+interface Anruf {
+  id: string;
+  status?: string;
+}
+
+interface Ende {
+  endstatus: AnrufZustand;
+  zeitpunkt?: string;
+}
+
+interface Endevermerk extends Ende {
+  fehlergrund: string | null;
+  nurWennNochAktiv?: boolean;
+}
+
+interface Abschlussgrund {
+  ende: Endevermerk | EndeSchritt;
+  auflegen: HangUp;
+  beiAuflegefehler?: HangUpFehler;
+}
+
+export interface Endespeicher<Beendet = unknown> {
+  endCallRecord: (callId: string, status: AnrufZustand) => Beendet;
+  setCallEndedAt: (callId: string, status: AnrufZustand, zeitpunkt: string) => Beendet;
+  recordFailureReason: (callId: string, grund: string | null) => unknown;
+}
+
+interface Ergebnisspeicher {
+  recordProviderCallResult: (callId: string, ergebnis: Anrufergebnis) => unknown;
+}
+
+interface Anrufergebnis {
+  summary: string | null | undefined;
+  objectiveAchieved: boolean | null | undefined;
+}
+
+interface Abschlussauftrag {
+  persistEnd: EndeSchritt;
+  hangUp: HangUp;
+  bill: AbrechnungsSchritt;
+  onHangUpError: HangUpFehler | undefined;
+  callId: string;
+}
+
+interface Abschlusswege<Fertig, Speicher> {
+  store: Speicher;
+  finishCall: Fertig;
+  terminateAndBillCall: (auftrag: Abschlussauftrag) => Promise<void>;
+  billThunk: (finishCall: Fertig, store: Speicher, callId: string) => AbrechnungsSchritt;
+}
+
+export function endeSchreiben<Beendet>(callId: string, { endstatus, zeitpunkt }: Ende, store: Endespeicher<Beendet>): Beendet {
+  if (zeitpunkt === undefined) return store.endCallRecord(callId, endstatus);
+  return store.setCallEndedAt(callId, endstatus, zeitpunkt);
+}
+
+export function ergebnisSchreiben(callId: string, ergebnis: Anrufergebnis, store: Ergebnisspeicher): unknown {
+  return store.recordProviderCallResult(callId, ergebnis);
+}
+
+function vermerkSchritt(call: Anruf, vermerk: Endevermerk, store: Endespeicher): EndeSchritt {
+  const endCall = async () => {
+    if (!vermerk.nurWennNochAktiv || call.status === ANRUF_AKTIV) await endeSchreiben(call.id, vermerk, store);
+  };
+  return persistEndWithReason({ store, callId: call.id, reason: vermerk.fehlergrund, endCall });
+}
+
+export async function beendeAnruf<Fertig, Speicher extends Endespeicher>(
+  call: Anruf,
+  { ende, auflegen, beiAuflegefehler }: Abschlussgrund,
+  { store, finishCall, terminateAndBillCall, billThunk }: Abschlusswege<Fertig, Speicher>,
+): Promise<void> {
+  await terminateAndBillCall({
+    persistEnd: typeof ende === "function" ? ende : vermerkSchritt(call, ende, store),
+    hangUp: auflegen,
+    bill: billThunk(finishCall, store, call.id),
+    onHangUpError: beiAuflegefehler,
+    callId: call.id,
+  });
+}
+
+export async function beendeOhneAbrechnung(
+  call: Anruf,
+  { fehlergrund, ...ende }: Ende & { fehlergrund?: string },
+  { store }: { store: Endespeicher },
+): Promise<void> {
+  if (fehlergrund !== undefined) store.recordFailureReason(call.id, fehlergrund);
+  await endeSchreiben(call.id, ende, store);
+}

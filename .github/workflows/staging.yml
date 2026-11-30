@@ -38,9 +38,37 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'push' }}
 
 jobs:
+  entscheiden:
+    name: Staging entscheiden
+    if: github.event_name == 'push' || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && (!inputs.lastlauf || inputs.alarmprobe))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      bauen: ${{ steps.urteil.outputs.bauen }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Node 22 und npm ci
+        uses: ./.github/actions/node-npm-ci
+        with:
+          web: "false"
+
+      - name: Entscheiden, ob Staging gebaut wird (Regel in tools/deploy-weg/staging.mjs)
+        id: urteil
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node tools/deploy-weg.mjs staging-entscheiden --commit "$GITHUB_SHA"
+
   staging:
     name: Staging abwarten und prüfen
-    if: github.event_name == 'push' || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && (!inputs.lastlauf || inputs.alarmprobe))
+    needs: entscheiden
+    if: needs.entscheiden.outputs.bauen == 'ja'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -57,10 +85,17 @@ jobs:
         with:
           web: "false"
 
+      - name: Staging bauen (beide Staging-Dienste, genau dieser Commit)
+        if: github.event_name != 'workflow_dispatch' || !inputs.alarmprobe
+        env:
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+        run: node tools/deploy-weg.mjs staging-bauen --commit "$GITHUB_SHA"
+
       - name: Staging abwarten und prüfen (Proben in tools/deploy-weg/staging.mjs)
         if: github.event_name != 'workflow_dispatch' || !inputs.alarmprobe
         id: pruefung
         env:
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
           STAGING_URL: https://hermes-staging-erpv.onrender.com
           GITHUB_TOKEN: ${{ github.token }}
           ABSICHTLICH_ROT: ${{ inputs.absichtlich_rot }}

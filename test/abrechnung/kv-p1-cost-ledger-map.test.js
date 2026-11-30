@@ -53,7 +53,7 @@ before(async () => {
   );
   config = (await import("../../src/config.ts")).config;
   store = await import("../../src/store.js");
-  ({ makeMetering } = await import("../../src/billing/metering.js"));
+  ({ makeMetering } = await import("../../src/billing/metering.ts"));
   ({ tariffCentsPerMin } = await import("../../src/telephony/outbound-gates.js"));
   ({ bookTokenUsage, bookResearchSearchFee, bookLookupSearchFee } = await import("../../src/llm-usage.js"));
 });

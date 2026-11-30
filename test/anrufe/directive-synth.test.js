@@ -2,7 +2,7 @@ import { test, mock } from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:net";
 import fs from "node:fs";
-import { makeDirectiveSynth } from "../../src/tts/directive-synth.js";
+import { makeDirectiveSynth } from "../../src/tts/directive-synth.ts";
 import { say, gather, hangup, VOICE_PROFILE } from "../../src/telephony/directives.ts";
 import { PROVIDER_WEBHOOK_HARDCUT_MS } from "../../src/turn-budget.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
@@ -721,4 +721,29 @@ test("Synth-Fehler als Text oder als Grund mit Detail wird mit Grund und Detail 
   }
   assert.ok(warnungen.includes("[play-tts] Synth fehlgeschlagen (no_stream) -> Azure-Fallback"));
   assert.ok(warnungen.includes("[play-tts] Synth fehlgeschlagen (http_500: boom) -> Azure-Fallback"));
+});
+
+test("Vorspann ohne Kontingentansicht im Store gilt als erschoepft und synthetisiert nicht", async () => {
+  const synth = makeDirectiveSynth({
+    config: fakeConfig({ enabled: true }),
+    ttsStore: fakeTtsStore(),
+    store: { recordTtsCharacters: () => null },
+    onQuotaWarning: noopQuotaWarning,
+  });
+  const out = await withFakeFetch(throwingFetch, () => synth.synthesizeVorspann("Hallo", "v"));
+  assert.deepEqual(out, { quotaErschoepft: true });
+});
+
+test("Dokument endet mit Hangup, Strom noch offen, Frist abgelaufen -> Warnzeile nennt den Azure-Fallback, kein Wurf", async () => {
+  const warn = mock.method(console, "warn", () => {});
+  try {
+    const eingangMs = Date.now() - PROVIDER_WEBHOOK_HARDCUT_MS;
+    const directives = [say("Auf Wiedersehen"), hangup()];
+    const { out } = await synthMitStrom(directives, { eingangMs, beendeStrom: endetNormal, vorher: false });
+    assert.equal(out[0], directives[0]);
+    const zeilen = warn.mock.calls.map((aufruf) => aufruf.arguments.join(" "));
+    assert.ok(zeilen.some((zeile) => /Satz vor dem Auflegen unvollstaendig oder zu spaet -> Azure-Fallback/.test(zeile)), zeilen.join("\n"));
+  } finally {
+    warn.mock.restore();
+  }
 });

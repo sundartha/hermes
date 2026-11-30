@@ -4,7 +4,7 @@ import express from "express";
 import { startServer, externalIp } from "../helpers.js";
 import { makeBillingRoutes } from "../../src/routes/api-billing.ts";
 import { makeCostTruing } from "../../src/billing/cost-truing.ts";
-import { voiceControl } from "../../src/telephony/registry.js";
+import { voiceControl } from "../../src/telephony/registry.ts";
 import { operatorAuthPassThrough } from "../operator-route-app.js";
 import { makeStubStore, fakeConfig } from "../cost-truing-harness.js";
 import { makeDefaultState, createCall } from "../../src/store/state-ops.js";

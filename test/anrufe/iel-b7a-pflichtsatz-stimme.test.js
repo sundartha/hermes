@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { makeDirectiveSynth } from "../../src/tts/directive-synth.js";
+import { makeDirectiveSynth } from "../../src/tts/directive-synth.ts";
 import { createTtsStore } from "../../src/tts/store.ts";
 import { say, gather, sayWithVoiceId, DIRECTIVE, VOICE_PROFILE } from "../../src/telephony/directives.ts";
 import { renderDirectives } from "../../src/telephony/adapters/telnyx/render.ts";

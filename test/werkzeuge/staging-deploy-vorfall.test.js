@@ -312,11 +312,16 @@ test("Workflow: mit alarmprobe laufen weder die Anrufprobe noch das Beenden offe
   );
 });
 
-function jobBedingung(name, ereignis, eingaben) {
+function jobBedingung(name, ereignis, { eingaben, needs = { entscheiden: { outputs: { bauen: "ja" } } } }) {
   const treffer = WORKFLOW.match(new RegExp(`\\n {2}${name}:\\n(?: {4}[^\\n]*\\n)*? {4}if: ([^\\n]+)\\n`));
   assert.ok(treffer, `Job ${name} hat eine Bedingung`);
   const github = { event_name: ereignis };
-  return new Function("github", "inputs", `return Boolean(${treffer[1]});`)(github, eingaben);
+  return new Function("github", "inputs", "needs", `return Boolean(${treffer[1]});`)(github, eingaben, needs);
+}
+
+function stagingLaeuft(ereignis, eingaben, bauen = "ja") {
+  const needs = { entscheiden: { outputs: { bauen } } };
+  return jobBedingung("entscheiden", ereignis, { eingaben, needs }) && jobBedingung("staging", ereignis, { eingaben, needs });
 }
 
 const DISPATCH_TABELLE = [
@@ -329,14 +334,19 @@ const DISPATCH_TABELLE = [
 for (const zeile of DISPATCH_TABELLE) {
   test(`Workflow: workflow_dispatch mit alarmprobe=${zeile.alarmprobe} und lastlauf=${zeile.lastlauf} startet staging=${zeile.staging}, lastlauf=${zeile.lastlauf_job}`, () => {
     const eingaben = { alarmprobe: zeile.alarmprobe, lastlauf: zeile.lastlauf };
-    assert.equal(jobBedingung("staging", "workflow_dispatch", eingaben), zeile.staging);
-    assert.equal(jobBedingung("lastlauf", "workflow_dispatch", eingaben), zeile.lastlauf_job);
+    assert.equal(stagingLaeuft("workflow_dispatch", eingaben), zeile.staging);
+    assert.equal(jobBedingung("lastlauf", "workflow_dispatch", { eingaben }), zeile.lastlauf_job);
   });
 }
 
 test("Workflow: push und schedule starten staging, nicht lastlauf", () => {
   for (const ereignis of ["push", "schedule"]) {
-    assert.equal(jobBedingung("staging", ereignis, {}), true);
-    assert.equal(jobBedingung("lastlauf", ereignis, {}), false);
+    assert.equal(stagingLaeuft(ereignis, {}), true);
+    assert.equal(jobBedingung("lastlauf", ereignis, { eingaben: {} }), false);
   }
+});
+
+test("Workflow: sagt entscheiden bauen=nein, startet staging auch bei push nicht", () => {
+  assert.equal(stagingLaeuft("push", {}, "nein"), false);
+  assert.equal(stagingLaeuft("workflow_dispatch", { alarmprobe: false, lastlauf: false }, "nein"), false);
 });

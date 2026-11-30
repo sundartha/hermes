@@ -1,4 +1,5 @@
 import { uebernehmeOhneArmierung } from "./reattach.ts";
+import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
 
 const HOECHSTDAUER = "hoechstdauer";
 const GELD = "geld";
@@ -148,7 +149,7 @@ export function makeFristenLauf({
       console.error(`[fristen] Beenden fehlgeschlagen: ${callId}`, String(fehler));
       return offen(callId, versuche);
     }
-    return store.getCall(callId)?.status === "active" ? offen(callId, versuche) : "beendet";
+    return store.getCall(callId)?.status === ANRUF_AKTIV ? offen(callId, versuche) : "beendet";
   }
 
   async function gibReserveFrei(wache: ReserveAbhaengigkeiten, { callId, tenantId, versuche }: Treffer): Promise<"beendet" | "offen"> {

@@ -8,13 +8,15 @@ import {
   mitAuftragsurteil,
 } from "./outbound.js";
 import { callLocaleOf, inboundElLocaleOf } from "./call-locale.ts";
-import { makeVorspannErzeuger } from "./outbound-vorspann.js";
+import { makeVorspannErzeuger } from "./outbound-vorspann.ts";
+import { probeAgentMaengel } from "./probe-agent-einstellung.ts";
 
 export type { ConvaiKonto } from "./convai.ts";
 
 interface KontoPort {
   fetchConversation: typeof fetchConversation;
   fetchPhoneNumber: typeof fetchPhoneNumber;
+  probeAgentMaengel: typeof probeAgentMaengel;
 }
 
 interface AnrufstartPort {
@@ -30,7 +32,7 @@ interface AnrufstartPort {
 }
 
 
-const ADAPTER_CONVAI: KontoPort = Object.freeze({ fetchConversation, fetchPhoneNumber });
+const ADAPTER_CONVAI: KontoPort = Object.freeze({ fetchConversation, fetchPhoneNumber, probeAgentMaengel });
 const ADAPTER_OUTBOUND: AnrufstartPort = Object.freeze({
   makeElevenLabsOutbound,
   mitAuftragsurteil,

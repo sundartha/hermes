@@ -1,3 +1,4 @@
+import { addiereZeitanteil } from "./anfrage-zeitanteile.ts";
 import { HTTP_TOO_MANY_REQUESTS } from "./http.ts";
 import { anbieterMesser } from "./telemetrie.ts";
 
@@ -89,6 +90,7 @@ function ergebnisVon(anbieter: Anbietername, fehler: unknown) {
 }
 
 function erfasse(aufruf: Messung) {
+  addiereZeitanteil("anbieterMs", aufruf.dauerMs);
   try {
     anbieterMesser.messeAnbieter(aufruf);
   } catch {

@@ -42,7 +42,7 @@ const UHR_BESTAND = [
   "src/telephony/adapters/telnyx/rate-limit.ts",
   "src/telephony/adapters/telnyx/signature.ts",
   "src/telephony/call-lifecycle.ts",
-  "src/telephony/outage-report.js",
+  "src/telephony/outage-report.ts",
   "src/telephony/outbound-gates.js",
   "src/telephony/reattach.ts",
 ];
@@ -106,9 +106,12 @@ function vorhandenerPfad(datei) {
   return !vorhanden(datei) && vorhanden(zwilling) ? zwilling : datei;
 }
 const ANRUFSTART = "src/anrufe/start/anrufstart.ts";
-const I18N_DATEIEN = readdirSync(new URL("src/i18n/", WURZEL), { recursive: true })
-  .filter((datei) => ENDUNGEN_LISTE.includes(datei.split(".").pop()))
-  .map((datei) => `src/i18n/${datei.replaceAll("\\", "/")}`);
+const quellDateienIn = (ordner) =>
+  readdirSync(new URL(ordner, WURZEL), { recursive: true })
+    .filter((datei) => ENDUNGEN_LISTE.includes(datei.split(".").pop()))
+    .map((datei) => `${ordner}${datei.replaceAll("\\", "/")}`);
+const I18N_DATEIEN = quellDateienIn("src/i18n/");
+const SPEICHER_DATEIEN = quellDateienIn("src/store/");
 const EROEFFNUNG_NUR_IN = [ANRUFSTART, ...I18N_DATEIEN];
 const WORT_NUR_IN_EINTRAEGE = [
   {
@@ -144,6 +147,25 @@ const WORT_NUR_IN_EINTRAEGE = [
     ],
     meldung:
       "Die Sprache eines Anrufs kommt nur aus src/anrufe/start/anrufstart.ts oder textePaketFuer(call); die Dateien dieser Liste lesen nur die Mandantensprache oder eine feste Sprache, die Liste schrumpft nur.",
+  },
+  {
+    name: "anrufabschluss",
+    art: "benutzung",
+    nurIn: ["src/telephony/anruf-abschluss.ts"],
+    meldung:
+      "Einen Anruf beendet und rechnet nur beendeAnruf aus src/telephony/anruf-abschluss.ts ab; rufe diese Funktion auf, terminateAndBillCall reichst du höchstens unter demselben Namen durch.",
+  },
+  {
+    name: "ende-ohne-abrechnung",
+    nurIn: ["src/telephony/anruf-abschluss.ts", "src/routes/voice.ts", "src/telephony/call-lifecycle.ts"],
+    meldung:
+      "Ein Anrufende ohne Abrechnung schreiben nur src/routes/voice.ts und src/telephony/call-lifecycle.ts; jeder andere Weg ruft beendeAnruf aus src/telephony/anruf-abschluss.ts auf, damit der Anruf abgerechnet wird.",
+  },
+  {
+    name: "anrufende-schreiber",
+    nurIn: ["src/telephony/anruf-abschluss.ts", "src/store.js", ...SPEICHER_DATEIEN],
+    meldung:
+      "endCallRecord, setCallEndedAt und recordProviderCallResult nennen außerhalb von src/store.js und src/store/ nur src/telephony/anruf-abschluss.ts; rufe endeSchreiben oder ergebnisSchreiben von dort auf und beziehe den Speichertyp als Endespeicher von dort.",
   },
   {
     name: "telnyx-belegabruf",
@@ -203,9 +225,9 @@ const WORT_NUR_IN_EINTRAEGE = [
   {
     name: "sprachkosten-buchen",
     art: "aufruf",
-    nurIn: ["src/billing/metering.js", "src/store/json.js", "src/store/pg.js"],
+    nurIn: ["src/billing/metering.ts", "src/store/json.js", "src/store/pg.js"],
     meldung:
-      "Sprachkosten bucht nur src/billing/metering.js über store.addVoiceUsageCostCents (KV-P1-10); ein zweiter Aufrufer wäre eine mögliche Doppelbelastung.",
+      "Sprachkosten bucht nur src/billing/metering.ts über store.addVoiceUsageCostCents (KV-P1-10); ein zweiter Aufrufer wäre eine mögliche Doppelbelastung.",
   },
   {
     name: "anruf-starten",
@@ -218,12 +240,12 @@ const WORT_NUR_IN_EINTRAEGE = [
     name: "inbound-tarif",
     nurIn: [
       "src/billing/cost-calibration.ts",
-      "src/billing/metering.js",
+      "src/billing/metering.ts",
       "src/config.ts",
       "src/konfiguration/rohwerte-billing.ts",
     ],
     meldung:
-      "Der Inbound-Tarif wird nur in src/billing/metering.js (Buchung) und src/billing/cost-calibration.ts (Wächter) gelesen und nur in src/config.ts gesetzt (KV-P2-5).",
+      "Der Inbound-Tarif wird nur in src/billing/metering.ts (Buchung) und src/billing/cost-calibration.ts (Wächter) gelesen und nur in src/config.ts gesetzt (KV-P2-5).",
   },
   {
     name: "begriffe-sammeldatei",
@@ -239,15 +261,15 @@ const WORT_NUR_IN_EINTRAEGE = [
   },
   {
     name: "hermes-tts-aufruf",
-    nurIn: ["src/tts/synth.ts", "src/tts/directive-synth.js"],
+    nurIn: ["src/tts/synth.ts", "src/tts/directive-synth.ts"],
     meldung:
-      "Hermes-TTS ruft nur src/tts/directive-synth.js auf (synthesizeSpeechStream aus src/tts/synth.ts); jeder Sprechtext geht vorher durch sprechtext() aus src/elevenlabs/sprechtext.ts. Nutze den Weg über src/tts/directive-synth.js.",
+      "Hermes-TTS ruft nur src/tts/directive-synth.ts auf (synthesizeSpeechStream aus src/tts/synth.ts); jeder Sprechtext geht vorher durch sprechtext() aus src/elevenlabs/sprechtext.ts. Nutze den Weg über src/tts/directive-synth.ts.",
   },
   {
     name: "tts-anbieterpfad",
     nurIn: ["src/tts/synth.ts"],
     meldung:
-      "Den Anbieterpfad v1/text-to-speech kennt nur src/tts/synth.ts; ein zweiter Weg zum Anbieter umgeht sprechtext() aus src/elevenlabs/sprechtext.ts. Nutze den Weg über src/tts/directive-synth.js.",
+      "Den Anbieterpfad v1/text-to-speech kennt nur src/tts/synth.ts; ein zweiter Weg zum Anbieter umgeht sprechtext() aus src/elevenlabs/sprechtext.ts. Nutze den Weg über src/tts/directive-synth.ts.",
   },
   {
     name: "el-override-schreiben",
@@ -311,6 +333,21 @@ const STEUERUNG_AUSNAHMEN = [
       "isBillingError liest die Marke des LLM-Anbieters für ‚Guthaben leer‘; das ist die LLM-Naht, nicht der Geldpfad.",
   },
 ].map((ausnahme) => ({ ...ausnahme, datei: vorhandenerPfad(ausnahme.datei) }));
+const ANRUF_FELDER_NUR_IN = {
+  eingang: "src/store/anruf-ende.ts",
+  ausnahmen: [
+    { datei: "src/claude.js", objekt: "parsed", begriff: "geparste Modellantwort" },
+    { datei: "src/llm/adapters/deepseek.ts", objekt: "Error", begriff: "Fehlerobjekt des Anbieters" },
+    { datei: "src/mcp/anruf-lesen.js", objekt: "entry", begriff: "Anzeige-Eintrag für die MCP-Ausgabe, kein gespeicherter Anruf" },
+    { datei: "src/queue/adapters/memory/queue.ts", objekt: "job", begriff: "Auftrag der Warteschlange" },
+    { datei: "src/store/pg.js", objekt: "present", begriff: "Mandant" },
+    { datei: "src/store/pg.js", objekt: "raced", begriff: "Mandant" },
+    { datei: "src/store/state-ops.js", objekt: "consult", begriff: "Rückfrage" },
+    { datei: "src/store/zustand/listen.js", objekt: "match", begriff: "Newsletter-Empfänger eines Mandanten" },
+    { datei: "src/store/zustand/nummern.ts", objekt: "number", begriff: "Nummer" },
+    { datei: "src/store/zustand/nummern.ts", objekt: "job", begriff: "Bereitstellungsauftrag" },
+  ].map((paar) => ({ ...paar, datei: vorhandenerPfad(paar.datei) })),
+};
 const PROZESS_WAECHTER = "./process-guards.js";
 const KONFIG_GRUPPEN = ["telnyxElevenLabs", "elevenLabsPlayTts"];
 const KONFIG_SKRIPTE_MIT_BLATT = [
@@ -388,6 +425,11 @@ const hermesBloecke = [
     name: "hermes-ablehnungsgruende",
     files: [`src/telephony/outbound-gates.${ENDUNGEN}`],
     rules: { "hermes/ablehnungsgruende": ["error", ABLEHNUNGS_TABELLE] },
+  },
+  {
+    name: "hermes-anruf-felder-nur-in",
+    files: [QUELL_DATEIEN],
+    rules: { "hermes/anruf-felder-nur-in": ["error", ANRUF_FELDER_NUR_IN] },
   },
   {
     name: "hermes-speicher-fassade",

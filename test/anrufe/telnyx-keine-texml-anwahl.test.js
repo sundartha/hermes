@@ -10,7 +10,7 @@ process.env.TELNYX_API_KEY = "KEYtest-keine-texml-anwahl";
 process.env.TELNYX_CONNECTION_ID = CONNECTION_ID;
 process.env.TELNYX_ACCOUNT_SID = ACCOUNT_SID;
 
-const { voiceControl } = await import("../../src/telephony/registry.js");
+const { voiceControl } = await import("../../src/telephony/registry.ts");
 const { config } = await import("../../src/config.ts");
 
 function stubFetch() {

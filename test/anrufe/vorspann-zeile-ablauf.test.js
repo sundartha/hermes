@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { vorspannZeileTtlMs } from "../../src/elevenlabs/vorspann-pruefung.js";
+import { vorspannZeileTtlMs } from "../../src/elevenlabs/vorspann-pruefung.ts";
 import { makeTelnyxSigner } from "../helpers.js";
 import { mitZweiHermesAufPostgres, postgresVorhanden, zeilenBis } from "./hermes-mit-postgres.js";
 import { HTTP_OK, ZIEL, ereignis, starteAnbieter } from "./vorspann-zwei-instanzen-hilfen.js";

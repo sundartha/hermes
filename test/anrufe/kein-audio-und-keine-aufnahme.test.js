@@ -13,7 +13,7 @@ process.env.TELNYX_ACCOUNT_SID = "acct_law21";
 process.env.FAKE_ORIGINATE = "false";
 
 const { registerTools } = await import("../../src/mcp-tools.js");
-const { voiceControl } = await import("../../src/telephony/registry.js");
+const { voiceControl } = await import("../../src/telephony/registry.ts");
 
 const AUDIO_NAME = /audio|recording|base64/i;
 const RECORDING = /record/i;

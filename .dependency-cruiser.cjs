@@ -9,7 +9,7 @@ const vorhandenesModul = (modul) => {
   return !vorhanden(modul) && vorhanden(zwilling) ? zwilling : modul;
 };
 const SERVER_PFLICHT_MODULE = [
-  ["ausfall-meldung", "src/telephony/outage-report.js"],
+  ["ausfall-meldung", "src/telephony/outage-report.ts"],
   ["bezahlt-ohne-nummer", "src/billing/paid-without-number-watch.ts"],
   ["preisdrift", "src/billing/price-drift-watch.ts"],
   ["bereitstellung-wiederholen", "src/billing/provision-retry-sweep.ts"],
@@ -34,9 +34,9 @@ module.exports = {
       name: "elevenlabs-nur-ueber-port",
       severity: "error",
       comment:
-        "ElevenLabs-Adapter-Code aus src/elevenlabs/convai.ts, outbound.js, outbound-vorspann.js und nummern-registrierung.ts nur über die Registry ansprechen: die Ports elevenlabsConvai, elevenlabsOutbound und elevenlabsNummern aus src/elevenlabs/registry.ts holen.",
+        "ElevenLabs-Adapter-Code aus src/elevenlabs/convai.ts, outbound.js, outbound-vorspann.ts und nummern-registrierung.ts nur über die Registry ansprechen: die Ports elevenlabsConvai, elevenlabsOutbound und elevenlabsNummern aus src/elevenlabs/registry.ts holen.",
       from: { path: "^src/", pathNot: "^src/elevenlabs/" },
-      to: { path: "^src/elevenlabs/(convai\\.ts|outbound\\.js|outbound-vorspann\\.js|nummern-registrierung\\.ts)$" },
+      to: { path: "^src/elevenlabs/(convai\\.ts|outbound\\.js|outbound-vorspann\\.ts|nummern-registrierung\\.ts)$" },
     },
     {
       name: "speicher-nur-ueber-fassade",

@@ -125,7 +125,7 @@ test("IE6-S1-7: eine Altzeile mit costProfile='telnyx_assistant' bleibt fail-clo
 
 test("IE6-S1-8: der telnyxAssistant-Namespace ist aus config.js entfernt", async () => {
   const { config, CONFIG_NAMESPACES } = await import("../../src/config.ts");
-  const { CAPABILITY } = await import("../../src/telephony/registry.js");
+  const { CAPABILITY } = await import("../../src/telephony/registry.ts");
   assert.equal("telnyx" in CONFIG_NAMESPACES, false);
   assert.throws(() => config.telnyx, TypeError);
   assert.deepEqual(Object.keys(CAPABILITY), ["PLAY_AUDIO_TTS"]);

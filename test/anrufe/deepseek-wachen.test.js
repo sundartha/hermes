@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { config } from "../../src/config.ts";
-import { createLlmProvider } from "../../src/llm/registry.js";
+import { createLlmProvider } from "../../src/llm/registry.ts";
 import { LLM_PROVIDER } from "../../src/llm/provider.ts";
 import { makeConfigOverrides } from "../helpers.js";
 import { DEEPSEEK_SCHLUESSEL_BEISPIEL } from "../gemeinsam/erfundene-geheimnisse.js";

@@ -140,6 +140,8 @@ const STAMMDATEN_SPALTEN = Object.freeze({
   privateNumber: "private_number",
   newsletterConsent: "newsletter_consent",
   newsletterConsentAt: "newsletter_consent_at",
+  widerrufBeginnAt: "widerruf_beginn_at",
+  widerrufBeginnVersion: "widerruf_beginn_version",
 });
 
 function anbinden(zustand, { einstellungen, profil, anrufpause, mandant, nutzung }) {
@@ -998,6 +1000,15 @@ function mandantEinstellungenMethoden({ requireState, save, posteingang, mandant
     },
     tenantNewsletterConsent: (tenantId) => ops.tenantNewsletterConsent(requireState(), tenantId),
 
+    async widerrufBeginnErfassen(tenantId, eingabe) {
+      const ergebnis = ops.widerrufBeginnErfassen(requireState(), tenantId, eingabe);
+      if (!ergebnis.neu && !mandant.nichtBestaetigt(tenantId, "widerrufBeginnAt")) return ergebnis;
+      save();
+      await mandant.schreibenPflicht(tenantId, ["widerrufBeginnAt", "widerrufBeginnVersion"]);
+      return ergebnis;
+    },
+    tenantWiderrufBeginn: (tenantId) => ops.tenantWiderrufBeginn(requireState(), tenantId),
+
     tenantNewsletterRecipients: (tenantId) => ops.tenantNewsletterRecipients(requireState(), tenantId),
     confirmedNewsletterRecipients: (tenantId) =>
       ops.confirmedNewsletterRecipients(requireState(), tenantId),
@@ -1221,6 +1232,7 @@ const TENANT_COLUMNS =
   "number_release_pending, workos_delete_pending, " +
   "cancellation_mail_pending, cancellation_mail_received_at, " +
   "newsletter_consent, newsletter_consent_at, " +
+  "widerruf_beginn_at, widerruf_beginn_version, " +
   "newsletter_recipients, newsletter_confirm_mail_log";
 
 function rowToTenant(r) {
@@ -1262,6 +1274,8 @@ function rowToTenant(r) {
     tenant.cancellationMailReceivedAt = r.cancellation_mail_received_at;
   if (r.newsletter_consent != null) tenant.newsletterConsent = r.newsletter_consent;
   if (r.newsletter_consent_at != null) tenant.newsletterConsentAt = r.newsletter_consent_at;
+  if (r.widerruf_beginn_at != null) tenant.widerrufBeginnAt = r.widerruf_beginn_at;
+  if (r.widerruf_beginn_version != null) tenant.widerrufBeginnVersion = r.widerruf_beginn_version;
   if (r.newsletter_recipients != null) tenant.newsletterRecipients = r.newsletter_recipients;
   if (r.newsletter_confirm_mail_log != null)
     tenant.newsletterConfirmMailLog = r.newsletter_confirm_mail_log;

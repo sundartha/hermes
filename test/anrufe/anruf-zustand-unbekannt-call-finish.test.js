@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { makeCallFinish } from "../../src/telephony/call-finish.js";
+import { makeCallFinish } from "../../src/telephony/call-finish.ts";
 import { seedCall } from "../helpers.js";
 
 function baue() {

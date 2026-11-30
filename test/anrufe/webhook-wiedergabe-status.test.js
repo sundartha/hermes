@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { webhookEvents } from "../../src/telephony/registry.js";
+import { webhookEvents } from "../../src/telephony/registry.ts";
 
 const FAELLE = [
   ["Status vorhanden", { data: { payload: { status: "completed" } } }, "completed"],

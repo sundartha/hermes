@@ -1,7 +1,7 @@
 import test, { afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { platformHoldEscalationCandidates } from "../../src/store/state-ops.js";
-import { runPlatformHoldEscalationSweep, runOutageRecoverySweep } from "../../src/telephony/outage-report.js";
+import { runPlatformHoldEscalationSweep, runOutageRecoverySweep } from "../../src/telephony/outage-report.ts";
 import { NUMBER_STATUS } from "../../src/begriffe/nummern.ts";
 import { PROVIDER, PLATFORM_NUMBER_PURPOSE, NUMBER_HOLD_REASON } from "../../src/begriffe/nummern-vergabe.ts";
 
@@ -333,3 +333,21 @@ test("C8-Wiederholung: lehnt der Eingang ab, gilt die Wiederholfrist genau - ein
   assert.equal(abgelehnt.length, 2, "zur Frist: erneut");
   assert.equal(abgelehnt[1], abgelehnt[0]);
 });
+
+const SPEICHER_FEHLER = [
+  ["Error", new Error("speicher kaputt"), "speicher kaputt"],
+  ["Text", "speicher als text", "speicher als text"],
+];
+
+for (const [art, wurf, text] of SPEICHER_FEHLER) {
+  test("HOLD-Eskalation: ein Speicherfehler (" + art + ") steht mit seinem Text im Betreiber-Log", async (t) => {
+    const zeilen = [];
+    t.mock.method(console, "error", (...teile) => zeilen.push(teile));
+    const store = makeStore(seed({ suspendedAt: ALT_SUSPENDED_AT }));
+    store.load = () => {
+      throw wurf;
+    };
+    await runPlatformHoldEscalationSweep({ store, config: CONFIG, audit: () => {}, nowMs: NOW_MS });
+    assert.deepEqual(zeilen, [["[outage] HOLD-Eskalation fehlgeschlagen:", text]]);
+  });
+}

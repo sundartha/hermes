@@ -26,7 +26,7 @@ const CLIENT_ERROR_STATUS_MAX = 499;
 
 const DENIAL_WARN_MAX_LEN = 40;
 
-function feld(err: unknown, name: string): unknown {
+export function feld(err: unknown, name: string): unknown {
   return Reflect.get(Object(err), name);
 }
 

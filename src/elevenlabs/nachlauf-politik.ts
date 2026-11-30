@@ -1,4 +1,5 @@
 import { BRIDGE_STATE, bridgeStateOf, istOutboundElProfil } from "./inbound-bridge-state.ts";
+import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
 
 interface Anruf {
   status?: unknown;
@@ -50,5 +51,5 @@ export function nachlaufPolitikFuer(call: Anruf): NachlaufPolitik {
 }
 
 export function pollDarfWirken(call: Anruf | null | undefined): boolean {
-  return call?.status === "active" && bridgeStateOf(call) !== BRIDGE_STATE.RUECKFALL;
+  return call?.status === ANRUF_AKTIV && bridgeStateOf(call) !== BRIDGE_STATE.RUECKFALL;
 }

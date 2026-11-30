@@ -29,7 +29,7 @@ const WEB_TEST_UMGEBUNG = { PUBLIC_GATEWAY_URL: "https://gateway.example" };
 export const SEMGREP_REGELN = ["p/javascript", "p/typescript", "p/nodejsscan", "p/expressjs"];
 const SEMGREP_PUFFER = 268435456;
 export const SEMGREP_AUSNAHME = {
-  datei: "src/tts/directive-synth.js",
+  datei: "src/tts/directive-synth.ts",
   regel: "ajinabraham.njsscan.crypto.timing_attack_node.node_timing_attack",
   zeile: "token === null",
   grund: "token === null vergleicht mit dem Rückgabewert null bei Fristablauf von ergebnisOderNull, kein Geheimnis",

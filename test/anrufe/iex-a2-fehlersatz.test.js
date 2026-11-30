@@ -9,6 +9,7 @@ import { elevenlabsOutbound } from "../../src/elevenlabs/registry.ts";
 import {
   EL_MIN_CONVERSATION_MS,
   RUECKFALL_ENTSCHEIDUNG,
+  ausgehendeRueckfallEntscheidungFuer,
   elFehlersatzDirektiven,
   msSeitBindung,
   rueckfallEntscheidungFuer,
@@ -20,7 +21,7 @@ import * as ops from "../../src/store/state-ops.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { telnyxWebhookEvents } from "../../src/telephony/adapters/telnyx/webhook-events.js";
 import { renderDirectives } from "../../src/telephony/adapters/telnyx/render.ts";
-import { makeCallFinish } from "../../src/telephony/call-finish.js";
+import { makeCallFinish } from "../../src/telephony/call-finish.ts";
 import { billThunk, terminateAndBillCall } from "../../src/telephony/call-termination.ts";
 import { DIRECTIVE, hangup, say } from "../../src/telephony/directives.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
@@ -516,4 +517,17 @@ test("IEX-A2-9f: /voice/incoming scheitert nach dem Anlegen bei englischem Anruf
       assert.notEqual(text, abbruch("de"));
     });
   });
+});
+
+test("6579: ausgehend gilt nur ein laufender ungebundener Anruf im Rueckfall als gescheitert", () => {
+  const ungebunden = (status) => ({ status, costProfile: KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI, answeredAt: isoAt(FAKE_NOW_MS) });
+  const faelle = [
+    [ungebunden("active"), "auflegen_gescheitert"],
+    [ungebunden("completed"), "auflegen"],
+    [ungebunden("cancelled"), "auflegen"],
+    [null, "auflegen"],
+  ];
+  for (const [call, erwartet] of faelle) {
+    assert.equal(ausgehendeRueckfallEntscheidungFuer({ call, nowMs: SPAETER_MS }), erwartet, String(call?.status));
+  }
 });

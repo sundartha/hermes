@@ -1,6 +1,6 @@
 import test, { afterEach } from "node:test";
 import assert from "node:assert/strict";
-import { meldeBetreiberAlarm, meldeVollBefund, reportSystematicOutage, runOutageRecoverySweep } from "../../src/telephony/outage-report.js";
+import { meldeBetreiberAlarm, meldeVollBefund, reportSystematicOutage, runOutageRecoverySweep } from "../../src/telephony/outage-report.ts";
 import { PLATFORM_NUMBER_PURPOSE } from "../../src/begriffe/nummern-vergabe.ts";
 
 const FENSTER_MS = 3600000;
@@ -488,4 +488,37 @@ test("M11: Erholung schliesst einen offenen at-capacity-Marker", async () => {
   const [marker] = store.load().outageAlerts;
   assert.ok(marker.closedAt);
   assert.equal(spies.auditCalls[0].action, "outage_recovered");
+});
+
+const SPEICHER_FEHLER = [
+  ["Error", new Error("speicher kaputt"), "speicher kaputt"],
+  ["Text", "speicher als text", "speicher als text"],
+];
+
+for (const [art, wurf, text] of SPEICHER_FEHLER) {
+  test("Ausfall-Melder: ein Speicherfehler (" + art + ") steht mit seinem Text im Betreiber-Log", async (t) => {
+    const zeilen = [];
+    t.mock.method(console, "error", (...teile) => zeilen.push(teile));
+    const store = makeStore({ calls: alarmCalls() });
+    store.load = () => {
+      throw wurf;
+    };
+    await reportSystematicOutage({ store, config: CONFIG, call: alarmCalls()[2], audit: () => {} });
+    assert.deepEqual(zeilen, [["[outage] Ausfall-Melder fehlgeschlagen:", text]]);
+  });
+}
+
+test("Ausfall-Melder: Erholung am Anrufende schliesst den Marker und schreibt outage_recovered", async () => {
+  const spies = makeSpies();
+  const erfolg = callRow({
+    id: "call_ok", tenantId: "t_user_01ABC", endedAt: "2026-08-27T16:44:00Z",
+    answeredAt: "2026-08-27T16:43:50Z", failureReason: null,
+  });
+  const store = makeStore({ calls: [erfolg], outageAlerts: withOpenMarker() });
+  const ende = callRow({ id: "call_ende", tenantId: "t_user_01ABC", endedAt: NOW_ISO });
+  await reportSystematicOutage({ store, config: CONFIG, call: ende, audit: spies.audit, messaging: spies.messaging, mailer: spies.mailer });
+  assert.equal(spies.auditCalls.length, 1);
+  assert.equal(spies.auditCalls[0].action, "outage_recovered");
+  const [marker] = store.load().outageAlerts;
+  assert.ok(marker.closedAt, "der Marker ist geschlossen");
 });

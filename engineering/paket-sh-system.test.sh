@@ -100,6 +100,9 @@ pruefe "andere offene (pending) Prüfung: PAU_GRUND ist PENDING, nicht ROT" "$PA
 CHECKS="${PASSALLE}Freigabe-Prüfung${TAB}pass${TAB}5s${TAB}https://x/runs/77/job/8\n"
 pflicht_ausser_urteil 5; pruefe "alles grün: kein Halt" "$?" "0"
 CHECKS=""; pflicht_ausser_urteil 5; pruefe "keine Auskunft von GitHub ist kein Freibrief" "$?" "1"
+VP="Vorprobe Node 26 6/6${TAB}fail${TAB}9m${TAB}https://x/runs/9/job/1\n"
+CHECKS="$PASSALLE$VP"; pflicht_ausser_urteil 5; pruefe "rote freiwillige Vorprobe hält nicht" "$?" "0"
+CHECKS="$PASSALLE${VP}Vorprobe Node 25 1/6${TAB}pending${TAB}0${TAB}https://x/runs/9/job/2\n$FREI_ROT"; LOGTEXT="Es fehlt das KI-Urteil: ein Approve."; pflicht_ausser_urteil 5; pruefe "Vorprobe rot/offen plus nur fehlendes KI-Urteil: kein Halt" "$?" "0"
 # A-WZN9ZN 26.11.: cwarten wertete gh pr checks' eigenen Exit-Code aus (1, sobald irgendein Check rot ist, auch die Freigabe-Prüfung, die erst durch das von PASS ausgelöste Approve grün wird, während andere Checks noch laufen) statt der Checks ohne die Freigabe-Prüfung zu bewerten (Halt "PR 6365: PASS, aber Checks weiter rot", Kette 6343, 26.11. 19:16). Die Stelle wird aus paket.sh gelesen, derselbe gh-Ersatz wie oben.
 CWST=$(grep -oP 'O=\$\(gh pr checks \$1 -R sundartha/hermes 2>/dev/null\);.*?fi;' $S | head -1)
 [ -n "$CWST" ] || { echo "ROT  cwarten-Stelle nicht in paket.sh gefunden"; exit 1; }
@@ -112,6 +115,8 @@ CHECKS="${FREI_ROT}Tests 1/3${TAB}fail${TAB}1m${TAB}https://x/runs/9/job/1\n"
 pruefe "ein anderer Check ist rot: cwarten bleibt rot" "$(cw 6365)" "1"
 CHECKS="$PASSALLE"
 pruefe "alles grün: cwarten ist grün" "$(cw 6365)" "0"
+CHECKS="${PASSALLE}Vorprobe Node 26 6/6${TAB}fail${TAB}9m${TAB}https://x/runs/9/job/1\nVorprobe Node 25 1/6${TAB}pending${TAB}0${TAB}https://x/runs/9/job/2\n"
+pruefe "Vorprobe rot oder offen: cwarten ist grün" "$(cw 6365)" "0"
 CHECKS=""
 pruefe "keine Auskunft von GitHub: cwarten bleibt rot" "$(cw 6365)" "1"
 unset -f cw
@@ -289,6 +294,8 @@ pruefe "Halt 'URSACHE:' hat ein eigenes Kennwort" "$(grund 'URSACHE: Test rot')"
 pruefe "Halt mit genannter Ursache hat ein eigenes Kennwort" "$(grund 'Nächster Schritt: Die genannte Ursache beheben (Plan)')" "ursache-genannt"
 pruefe "mensch bleibt mensch" "$(grund 'MENSCH: Entscheidung')" "mensch"
 pruefe "sechster Start bleibt startgrenze" "$(grund 'sechster Start')" "startgrenze"
+pruefe "Halt nach drei Selbstneustarts hat ein eigenes Kennwort" "$(grund 'Kein Mensch nötig: Die Kette hat sich dreimal selbst neu gestartet (Kennwort sonst 3), der Grund bleibt.')" "neustarts-aufgebraucht"
+pruefe "Halt 'Plan-Nachtrag nicht umgesetzt' hat ein eigenes Kennwort" "$(grund 'Bau hat den letzten Plan-Nachtrag nicht umgesetzt (PR-Kopf seit dem Nachtrag unverändert)')" "nachtrag-nicht-umgesetzt"
 pruefe "unbekannter Halt bleibt sonst" "$(grund 'etwas ganz anderes')" "sonst"
 PHF=$(grep -E '^phase\(\) \{' $S | sed 's/   # LAGE-1115.*//')
 [ -n "$PHF" ] || { echo "ROT  phase nicht in paket.sh gefunden"; exit 1; }
@@ -365,5 +372,20 @@ pruefe "danach von einem Menschen eingereiht: weiter" "$(hand '{"__typename":"Ad
 pruefe "nie in der Queue: weiter" "$(hand '')" "weiter"
 pruefe "Merge-Schleife und Einreihen pruefen von_hand_heraus" "$(grep -c 'von_hand_heraus' $S)" "4"
 unset -f gh
-unset -f gh gitr kopf sleep
+JQU=$(grep -o "'\[\.statusCheckRollup | group_by(\.name)\[\] | select((\.\[0\]\.name // \"\") | startswith(\"Vorprobe Node\") | not)[^']*'" $S | head -1 | sed "s/^'//; s/'$//")
+[ -n "$JQU" ] || { echo "ROT  Umzug-Filter nicht in paket.sh gefunden"; exit 1; }
+RJ='{"statusCheckRollup":[{"name":"Freigabe-Prüfung","conclusion":"FAILURE","completedAt":"1","detailsUrl":"https://x/runs/77/job/8"},{"name":"Vorprobe Node 26 6/6","conclusion":"FAILURE","completedAt":"1","detailsUrl":"https://x/runs/9/job/1"}]}'
+pruefe "Umzug: rote Vorprobe neben roter Freigabe-Prüfung zählt nicht mit" "$(echo "$RJ" | jq -r "$JQU")" "https://x/runs/77/job/8"
+unset -f gitr kopf sleep
+pruefe "Bau- und Rücklauf-Auftrag tragen die PR-Text-Regel" "$(grep -cE 'sitzung bau-\$N(-ruecklauf-\$R)? "\$KEINPLAN \$PRTEXT ' $S)" "2"
+# PR-Text: der Agent legt $LOG/pr-text-<PR>.json ab, die Kette setzt ihn per PATCH (Probelauf 3374, PR 6557). Die Funktion wird aus paket.sh gelesen.
+PT=$(grep -E '^prtext_setzen\(\) \{' $S | sed 's/   # PR-Text ändern.*//'); [ -n "$PT" ] || { echo "ROT  prtext_setzen nicht in paket.sh gefunden"; exit 1; }
+eval "$PT"; LOG=$T/ptlog; mkdir -p $LOG; kopie_von() { echo ""; }
+gh() { echo "$*" >> $T/ghproto; case "$*" in *"-X PATCH"*) cp "${@: -3:1}" $T/gesendet 2>/dev/null; for a in "$@"; do [ "$v" = --input ] && cp "$a" $T/gesendet; v=$a; done; echo https://github.com/sundartha/hermes/pull/7;; *) echo paket/1-x;; esac; }
+echo '{"title":"Paket 1 neu","body":"Teil von #1 neuer Text"}' > $LOG/pr-text-7.json; : > $T/ghproto
+pt() ( prtext_setzen "$1" ) ; pt 7 > /dev/null 2>&1; rc=$?
+pruefe "gueltiger PR-Text wird per PATCH gesetzt" "$(grep -c 'api -X PATCH repos/sundartha/hermes/pulls/7 --input' $T/ghproto)$(jq -r .body $T/gesendet)" "1Teil von #1 neuer Text"
+pruefe "gesetzte Datei ist abgelegt" "$(ls $LOG | grep -c 'pr-text-7.json.gesetzt')$(ls $LOG | grep -c '^pr-text-7.json$')" "10"
+echo '{"title":"Neu","body":"Teil von #1"}' > $LOG/pr-text-8.json; : > $T/ghproto; ( prtext_setzen 8 ) > /dev/null 2>&1; rc=$?
+pruefe "falscher Titel: kein PATCH, die Kette haelt" "$(grep -c PATCH $T/ghproto) rc=$rc $(grep -c 'nicht gesetzt' $LOG/halt.txt)" "0 rc=1 1"
 exit $fehler

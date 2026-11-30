@@ -16,6 +16,9 @@ const WOERTER = new Map([
   ["eroeffnung-schreiben", /^(first_message|opening_line)$/],
   ["offenlegung-lesen", /^disclosure$/],
   ["anrufsprache", /^localeFor$/],
+  ["anrufabschluss", /^terminateAndBillCall$/],
+  ["ende-ohne-abrechnung", /^beendeOhneAbrechnung$/],
+  ["anrufende-schreiber", /^(endCallRecord|setCallEndedAt|recordProviderCallResult)$/],
   ["telnyx-belegabruf", /^(fetchCostRecordPool|assignCostRecords)$|(^|telnyx\.com)\/v2\/detail_records/],
   ["kein-anrufzeit-gate", /time_?zone|(^|\/)(time-context|nanp-area-codes)(\.[cm]?[jt]s)?$/i],
   ["trunk-beleg-felder", /^elInboundTrunk(ZugangFp|BelegtAt)$|el_inbound_trunk_(zugang_fp|belegt_at)/],
@@ -61,7 +64,34 @@ function istSchluessel(node) {
   return parent.type === "Property" && parent.key === node && !parent.computed;
 }
 
-const ART_PRUEFUNG = { aufruf: istAufgerufen, schluessel: istSchluessel };
+const WEITERGABEN = new Set(["ImportSpecifier", "ExportSpecifier"]);
+const TYP_ANGABEN = new Set(["TSTypeQuery", "TSPropertySignature", "TSMethodSignature"]);
+
+function traegerDesNamens(node) {
+  const { parent } = node;
+  const istTeil = (parent.type === "MemberExpression" && parent.property === node) || (parent.type === "AssignmentPattern" && parent.left === node);
+  return istTeil ? parent : node;
+}
+
+function bindetDenselbenNamen({ value }, node) {
+  return knotenText(value.type === "AssignmentPattern" ? value.left : value) === knotenText(node);
+}
+
+function istDurchgereicht(node) {
+  const { parent } = node;
+  if (WEITERGABEN.has(parent.type)) return knotenText(parent.local) === knotenText(parent.imported ?? parent.exported);
+  if (TYP_ANGABEN.has(parent.type)) return true;
+  if (parent.type === "FunctionDeclaration") return parent.id === node;
+  if (parent.type === "Property" && parent.key === node) return parent.parent.type === "ObjectExpression" || bindetDenselbenNamen(parent, node);
+  const wert = traegerDesNamens(node);
+  return wert.parent.type === "Property" && knotenText(wert.parent.key) === knotenText(node);
+}
+
+function istBenutzt(node) {
+  return !istDurchgereicht(node);
+}
+
+const ART_PRUEFUNG = { aufruf: istAufgerufen, schluessel: istSchluessel, benutzung: istBenutzt };
 const JEDE_ART = () => true;
 
 const EINTRAG = {
@@ -819,6 +849,74 @@ const ergebnisNurAusHelfer = {
   },
 };
 
+const ANRUF_FELDER = new Set(["status", "endedAt", "summary"]);
+
+const ANRUF_FELDER_MELDUNG =
+  "{{feld}} an einem Anruf schreibt nur {{eingang}}: setzeEnde oder setzeZusammenfassung von dort nutzen (ausserhalb der Speicherschicht über src/store.js oder src/telephony/anruf-abschluss.ts). Ist das Objekt kein Anruf, braucht es in eslint.config.js ein Paar aus Datei und Objektname mit seinem Begriff.";
+
+function eigenschaftsName(knoten, berechnet) {
+  return !berechnet && knoten.type === "Identifier" ? knoten.name : festerText(knoten);
+}
+
+function objektName(knoten) {
+  if (knoten.type === "Identifier") return knoten.name;
+  if (knoten.type === "MemberExpression") return eigenschaftsName(knoten.property, knoten.computed);
+  return knoten.type === "NewExpression" && knoten.callee.type === "Identifier" ? knoten.callee.name : undefined;
+}
+
+function istObjectAssign({ callee }) {
+  if (callee.type !== "MemberExpression" || callee.object.name !== "Object") return false;
+  return eigenschaftsName(callee.property, callee.computed) === "assign";
+}
+
+function literalSchluessel(argument) {
+  const literal = ohneTypHuelle(argument);
+  if (literal.type !== "ObjectExpression") return [];
+  return literal.properties
+    .filter((eintrag) => eintrag.type === "Property")
+    .map((eintrag) => eigenschaftsName(eintrag.key, eintrag.computed));
+}
+
+const ANRUF_FELDER_AUSNAHME = {
+  type: "object",
+  properties: { datei: { type: "string" }, objekt: { type: "string" }, begriff: { type: "string", minLength: 1 } },
+  required: ["datei", "objekt", "begriff"],
+  additionalProperties: false,
+};
+
+const anrufFelderNurIn = {
+  meta: {
+    type: "problem",
+    schema: [
+      {
+        type: "object",
+        properties: { eingang: { type: "string" }, ausnahmen: { type: "array", items: ANRUF_FELDER_AUSNAHME } },
+        required: ["eingang", "ausnahmen"],
+        additionalProperties: false,
+      },
+    ],
+    messages: { feld: ANRUF_FELDER_MELDUNG },
+  },
+  create(context) {
+    const [{ eingang, ausnahmen }] = context.options;
+    const datei = pfadInDerWurzel(context.cwd, context.filename);
+    if (datei === eingang) return {};
+    const frei = new Set(ausnahmen.filter((paar) => paar.datei === datei).map((paar) => paar.objekt));
+    const pruefen = (node, objekt, schluessel) => {
+      const feld = schluessel.find((name) => ANRUF_FELDER.has(name));
+      if (feld !== undefined && !frei.has(objektName(objekt)))
+        context.report({ node, messageId: "feld", data: { feld, eingang } });
+    };
+    return {
+      "AssignmentExpression > MemberExpression.left": (node) =>
+        pruefen(node, node.object, [eigenschaftsName(node.property, node.computed)]),
+      CallExpression(node) {
+        if (istObjectAssign(node)) pruefen(node, node.arguments[0], node.arguments.flatMap(literalSchluessel));
+      },
+    };
+  },
+};
+
 export default {
   meta: { name: "hermes" },
   rules: {
@@ -836,5 +934,6 @@ export default {
     "monatsrechnung-aus-month": monatsrechnungAusMonth,
     "eingabe-nur-mit-schema": eingabeNurMitSchema,
     "ergebnis-nur-aus-helfer": ergebnisNurAusHelfer,
+    "anruf-felder-nur-in": anrufFelderNurIn,
   },
 };

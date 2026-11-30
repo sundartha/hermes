@@ -9,7 +9,7 @@ import {
   voiceRenderer,
   providerFromHeaders,
   inboundSignatureVerifier,
-} from "../../src/telephony/registry.js";
+} from "../../src/telephony/registry.ts";
 import { PROVIDER, DEFAULT_PROVIDER } from "../../src/begriffe/nummern-vergabe.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { telnyxVoice } from "../../src/telephony/adapters/telnyx/voice.js";

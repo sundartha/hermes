@@ -5,6 +5,7 @@ import {
   voiceMinutesUsedSince,
   planMinutesExceeded,
 } from "../store/state-ops.js";
+import { fehlerText } from "../utils/fehler-text.ts";
 import { findPlan } from "../plans.ts";
 import { resolvePeriodStartIso } from "./period.ts";
 import { includedMinutesFor } from "./plan-caps.ts";
@@ -12,8 +13,11 @@ import { includedMinutesFor } from "./plan-caps.ts";
 export function aggregateMeterEvents(events) {
   const byTenant = new Map();
   for (const e of events) {
-    if (!byTenant.has(e.tenantId)) byTenant.set(e.tenantId, new Map());
-    const byKind = byTenant.get(e.tenantId);
+    let byKind = byTenant.get(e.tenantId);
+    if (!byKind) {
+      byKind = new Map();
+      byTenant.set(e.tenantId, byKind);
+    }
     let agg = byKind.get(e.kind);
     if (!agg) {
       agg = { tenantId: e.tenantId, kind: e.kind, quantity: 0, costCents: 0, eventIds: [] };
@@ -35,7 +39,7 @@ export async function flushMeters(s, { billing, flushEpochIso, gesendet }) {
   const { events, skipped, skipReason } = flushableMeterEvents(s, { flushEpochIso });
   if (skipReason === METER_FLUSH_SKIP.NO_EPOCH)
     console.warn(
-      `[meter] kein Flush-Stichtag (BILLING_FLUSH_EPOCH) - nichts gemeldet, ${skipped} Zeile(n) zurueckgehalten.`,
+      `[meter] kein Flush-Stichtag (BILLING_FLUSH_EPOCH) - nichts gemeldet, ${String(skipped)} Zeile(n) zurueckgehalten.`,
     );
   let sent = 0;
   let failed = 0;
@@ -53,7 +57,7 @@ export async function flushMeters(s, { billing, flushEpochIso, gesendet }) {
       sent++;
     } catch (err) {
       failed++;
-      console.error("[meter] reportMeter fehlgeschlagen:", err.message);
+      console.error("[meter] reportMeter fehlgeschlagen:", fehlerText(err));
     }
   }
   return { sent, failed, skipped, skipReason };
@@ -65,7 +69,7 @@ export function quotaView(
 ) {
   const plan = planSlug ? findPlan(planSlug) : null;
   if (!plan) return null;
-  const includedMinutes = includedMinutesFor({ plan, subscription: { periodCreditRevoked } });
+  const includedMinutes = includedMinutesFor({ plan, subscription: { periodCreditRevoked } }) ?? 0;
   const periodStartIso = resolvePeriodStartIso({ currentPeriodStart, currentPeriodEnd });
   const exhausted = planMinutesExceeded(s, tenantId, { includedMinutes, periodStartIso });
   const usedMinutes = periodStartIso ? voiceMinutesUsedSince(s, tenantId, periodStartIso) : 0;

@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import express from "express";
 
-import { voiceMinutesOf } from "../../src/billing/metering.js";
+import { voiceMinutesOf } from "../../src/billing/metering.ts";
 import { KOSTENPROFIL } from "../../src/billing/kostenarten.ts";
 import { EL_TERMINATION_RESULT_ATTEMPTS } from "../../src/elevenlabs/outbound.js";
 import { makeCallRoutes } from "../../src/routes/api-calls.ts";
@@ -742,4 +742,55 @@ test("IEL-B5-20: Verdrahtung cancel_call (app.js) - Traeger auflegen, Ergebnis h
     assert.equal(attrappe.deletes().length, 0);
     assert.equal(call.status, "cancelled");
   });
+});
+
+async function meldeEndeAmStatusweg(status, vorher = () => {}) {
+  const state = ops.makeDefaultState();
+  const call = seedBudgetInboundCall(state, { answeredVorS: GESPRAECH_S });
+  vorher(state, call);
+  const endeSchreiben = [];
+  const bank = await mitBank({ state, anbieter: makeAnbieter(fertig) }, async (laufend) => {
+    const { store } = laufend.harness;
+    const { endCallRecord } = store;
+    store.endCallRecord = (id, endstatus) => {
+      endeSchreiben.push([id, endstatus]);
+      return endCallRecord(id, endstatus);
+    };
+    await laufend.postStatus(call.id, status);
+    await warteAufEreignis([laufend.harness.ereignisse], () => Boolean(call.billedAt), WARTE);
+  });
+  return { call, endeSchreiben, buchungen: bank.harness.gebucht.length, aufgelegt: bank.traegerAuflegen() };
+}
+
+test("Abschluss-Eingang: die Endemeldung completed schliesst als completed ohne Fehlergrund ab, bucht einmal und legt nicht selbst auf", async () => {
+  const { call, endeSchreiben, buchungen, aufgelegt } = await meldeEndeAmStatusweg("completed");
+
+  assert.deepEqual(endeSchreiben, [[call.id, "completed"]]);
+  assert.equal(call.status, "completed");
+  assert.ok(call.endedAt);
+  assert.equal(call.failureReason, null);
+  assert.equal(buchungen, EINMAL);
+  assert.deepEqual(aufgelegt, []);
+});
+
+test("Abschluss-Eingang: die Endemeldung busy schliesst als failed mit dem Grund busy ab und bucht einmal", async () => {
+  const { call, endeSchreiben, buchungen, aufgelegt } = await meldeEndeAmStatusweg("busy");
+
+  assert.deepEqual(endeSchreiben, [[call.id, "failed"]]);
+  assert.equal(call.status, "failed");
+  assert.equal(call.failureReason, "busy");
+  assert.equal(buchungen, EINMAL);
+  assert.deepEqual(aufgelegt, []);
+});
+
+test("Abschluss-Eingang: ein schon abgebrochener Anruf bekommt kein zweites Ende, die Abrechnung laeuft trotzdem", async () => {
+  const abgebrochenUm = isoVor(ENDE_NACH_S);
+  const { call, endeSchreiben, buchungen } = await meldeEndeAmStatusweg("completed", (state, anruf) => {
+    ops.setCallEndedAt(state, anruf.id, "cancelled", abgebrochenUm);
+  });
+
+  assert.deepEqual(endeSchreiben, []);
+  assert.equal(call.status, "cancelled");
+  assert.equal(call.endedAt, abgebrochenUm);
+  assert.equal(buchungen, EINMAL);
 });

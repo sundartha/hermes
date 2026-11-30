@@ -4,7 +4,7 @@ import { makePgTestStore } from "../pg-helpers.js";
 import { createQueue } from "../../src/queue/registry.ts";
 import { makeProvisioningOrchestrator } from "../../src/worker/provisioning-orchestrator.ts";
 import { handleProvisionJob } from "../../src/worker/provisioning.ts";
-import { numberProvisioning } from "../../src/telephony/registry.js";
+import { numberProvisioning } from "../../src/telephony/registry.ts";
 import { PAYMENT_METHOD_TYPE_CARD } from "../../src/billing/payment-method-eligibility.ts";
 import { config } from "../../src/config.ts";
 import { withFetch } from "../helpers.js";

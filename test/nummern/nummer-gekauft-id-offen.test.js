@@ -8,7 +8,7 @@ import { fakeBilling, withFetch } from "../helpers.js";
 process.env.TELNYX_API_BASE = "https://telnyx.test";
 process.env.TELNYX_API_KEY = "KEYtest-gekauft-id-offen";
 
-const { numberProvisioning } = await import("../../src/telephony/registry.js");
+const { numberProvisioning } = await import("../../src/telephony/registry.ts");
 const { handleProvisionJob } = await import("../../src/worker/provisioning.ts");
 const { speicher } = await jsonSpeicherImDatenordner("gekauft-id-offen-");
 const { NUMBER_STATUS } = speicher;

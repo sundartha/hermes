@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { config } from "../../src/config.ts";
-import { activeLlmErrors, createLlmProvider } from "../../src/llm/registry.js";
+import { activeLlmErrors, createLlmProvider } from "../../src/llm/registry.ts";
 import { anthropicErrors } from "../../src/llm/adapters/anthropic.ts";
 import { deepseekErrors } from "../../src/llm/adapters/deepseek.ts";
 import { LLM_PROVIDER } from "../../src/llm/provider.ts";
@@ -135,4 +135,84 @@ test("B5-R7: der Beweis der Phase - Anbieterwechsel ist eine reine Env-Operation
   } finally {
     await srv.stop();
   }
+});
+
+const { latchBillingBlockedProvider } = await import("../../src/llm/registry.ts");
+const { default: AnthropicSdk } = await import("@anthropic-ai/sdk");
+
+const LATCH_FRIST_MS = 60_000;
+const JETZT_MS = 5_000_000;
+
+function anthropicStrom(text) {
+  return () => ({
+    async *[Symbol.asyncIterator]() {
+      yield { type: "content_block_start", content_block: { type: "text" } };
+      yield { type: "content_block_delta", delta: { type: "text_delta", text } };
+    },
+    async finalMessage() {
+      return { content: [{ type: "text", text }], usage: { input_tokens: 1, output_tokens: 1 } };
+    },
+  });
+}
+
+function deepseekStrom(text) {
+  const bytes = new TextEncoder().encode(
+    `data: ${JSON.stringify({ choices: [{ delta: { content: text }, finish_reason: "stop" }] })}\n\n`,
+  );
+  return () => {
+    let gelesen = false;
+    return Promise.resolve({
+      ok: true,
+      status: 200,
+      body: {
+        getReader: () => ({
+          read: async () => {
+            if (gelesen) return { value: undefined, done: true };
+            gelesen = true;
+            return { value: bytes, done: false };
+          },
+        }),
+      },
+    });
+  };
+}
+
+test("B5-R8: Latch-Anbieter - Strom, Transient- und Abrechnungsfehler kommen vom gueltigen Adapter, nach dem Latch vom Ausweich-Adapter", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: JETZT_MS });
+  const ueberschreibt = (werte, fn) =>
+    Object.entries(werte).reduceRight((innen, [key, wert]) => () => withConfig(key, wert, innen), fn)();
+  await ueberschreibt(
+    {
+      llmProvider: LLM_PROVIDER.ANTHROPIC,
+      llmProviderFallback: LLM_PROVIDER.DEEPSEEK,
+      llmBillingLatchCooldownMs: LATCH_FRIST_MS,
+      anthropicApiKey: ANTHROPIC_SENTINEL_KEY,
+      deepseekApiKey: TEST_DEEPSEEK_KEY,
+    },
+    async () => {
+      const provider = createLlmProvider({
+        messagesStream: anthropicStrom("primaer"),
+        chatCompletionsFetch: deepseekStrom("ausweich"),
+      });
+      const verbindung = new AnthropicSdk.APIConnectionError({ message: "connection failed" });
+      const abrechnung = { type: "billing_error" };
+      const vorher = [];
+      const senke = (gepusht) => ({ pushText: (t) => gepusht.push(t), toolUseStarted() {} });
+      const turnVorher = await provider.completeStream({ model: DEEPSEEK_MODEL, system: "S", messages: [] }, senke(vorher));
+      assert.equal(turnVorher.text, "primaer");
+      assert.deepEqual(vorher, ["primaer"]);
+      assert.equal(provider.errors.isTransient(verbindung), true);
+      assert.equal(provider.errors.isBillingError(abrechnung), true);
+
+      assert.equal(latchBillingBlockedProvider(JETZT_MS).nextProvider, LLM_PROVIDER.DEEPSEEK);
+
+      const nachher = [];
+      const turnNachher = await provider.completeStream({ model: DEEPSEEK_MODEL, system: "S", messages: [] }, senke(nachher));
+      assert.equal(turnNachher.text, "ausweich");
+      assert.deepEqual(nachher, ["ausweich"]);
+      assert.equal(provider.errors.isTransient(verbindung), false);
+      assert.equal(provider.errors.isTransient({ status: 503 }), true);
+      assert.equal(provider.errors.isBillingError(abrechnung), false);
+    },
+  );
 });

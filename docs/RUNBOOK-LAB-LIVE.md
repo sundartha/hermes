@@ -10,10 +10,10 @@ wird nicht mehr benutzt.
 
 | Rolle | Service | Quelle | Deploy |
 |---|---|---|---|
-| Staging (Gateway) | `hermes-staging` (Render Free) | `master` | automatisch bei jedem master-Commit (Render "On Commit") |
+| Staging (Gateway) | `hermes-staging` (Render Free) | `master` | gebaut vom Workflow `staging` ueber die Render-API (`staging-bauen` in `tools/deploy-weg.mjs`); bei Render steht der Dienst noch auf Auto-Deploy `commit` ("On Commit", Stand 2026-11-29) und baut auch selbst, bis Antonio oder Jonas das mit `staging-autodeploy` umstellen ("Auto-Deploy bei Render") |
 | Produktion (Gateway) | `vodafone-agent` (srv-d8m0fhflk1mc73bno570, Render Free) | `master` | nur ueber den Workflow `live` (Auto-Deploy bei Render aus) |
-| Labor (Website) | `hermes-web-staging` (srv-d93r4jnlk1mc739s504g) | `master` | automatisch bei jedem master-Commit |
-| Website live | `hermes-web` (srv-d8tbfghkh4rs73bs63pg) | `master` | laut render.yaml automatisch (Auto-Deploy an, per Render-API geprueft 2026-10-01) |
+| Labor (Website) | `hermes-web-staging` (srv-d93r4jnlk1mc739s504g) | `master` | wie `hermes-staging`: gebaut vom Workflow `staging` |
+| Website live | `hermes-web` (srv-d8tbfghkh4rs73bs63pg) | `master` | nur per Handstart im Render-Dashboard; Auto-Deploy aus (`autoDeploy` in `render.yaml`, dazu der Handgriff unter "Auto-Deploy bei Render") |
 
 Die Adressen und die Dienst-ID sind oeffentlich und stehen fest in den
 Workflows, nicht als GitHub-Variablen: `STAGING_URL` =
@@ -52,13 +52,24 @@ ohne die Var bricht der Build ab).
    Pflicht-Checks aus dem Regelsatz fuer `master` gruen sind. Ein Approve
    oder Label ist derzeit nicht noetig ("Freigabe-Pruefung" und
    "Testschutz" sind voruebergehend keine Pflicht-Checks).
-2. **Merge auf `master`:** Render baut `hermes-staging` und das
-   Website-Labor automatisch. Sichtpruefung der Website im Labor:
+2. **Merge auf `master`:** Der Workflow `staging` baut `hermes-staging`
+   und das Website-Labor (Punkt 3). Sichtpruefung der Website im Labor:
    https://hermes-web-staging.onrender.com — Desktop, mobil,
    Browser-Konsole (CSP-Verstoesse erscheinen dort).
 3. **Workflow `staging`** (startet bei jedem Push auf `master`):
+   - Job `entscheiden` ruft `staging-entscheiden` auf (Regel, Schwelle und
+     Pfadlisten: `stagingBauen` in `tools/deploy-weg/staging.mjs`,
+     `STAGING_BAU_SCHWELLE` und `STAGING_SOFORT_PFADE` in
+     `tools/deploy-weg/einstellungen.mjs`). Lautet das Urteil "nicht bauen",
+     endet der Lauf gruen mit der Zeile "Staging uebersprungen: N von M
+     Merges"; der Job `staging` ist dann uebersprungen und zaehlt weder als
+     Staging-Beweis fuer `live` noch als roter Lauf;
+   - sonst loest der Job `staging` vor dem Abwarten `staging-bauen` fuer
+     genau diesen Commit aus (Secret `RENDER_API_KEY`);
    - wartet, bis `/healthz` von Staging genau diesen Commit meldet
-     (hoechstens 20 Minuten, sonst rot);
+     (hoechstens 20 Minuten, sonst rot; bei der Schutzgrenze nennt das Log
+     je Staging-Dienst die letzten Render-Deploys mit Status, Commit und
+     Zeitpunkt, Zeilen "Render-Deploy <Dienst>: ...");
    - prueft Staging ohne Zugangsdaten (`scripts/probe-auth.sh`) und dass
      `POST /mcp` ohne Anmeldung mit 401 abgelehnt wird;
    - meldet Staging schon einen neueren master-Commit, endet der Lauf rot
@@ -174,6 +185,16 @@ Er mergt nie selbst. Er und die Nachkontrolle nutzen das Repository-Geheimnis
 `UPDATE_WORKFLOW_TOKEN`, damit die Pflicht-CI auf diesen PRs startet; fehlt es,
 endet der Lauf rot ohne PR.
 
+**PR fuer einen Paket-Zweig (Issue #4297).** Ein Push nach `paket/*` startet
+`paket-gemeldet`; danach legt der Job `paket-pr` in `node-erkennung.yml` (Datei
+und Werkzeug aus `master`, Umgebung `paket-pr`) den PR als `sundartha-agent[bot]`
+an, mit Titel und Text aus dem obersten Commit (`tools/mutation-laeufe.mjs`,
+Befehl `paket-pr`). Gibt es schon einen offenen PR, aendert er nichts. Die
+Geheimnisse `SUNDARTHA_AGENT_APP_ID` und `SUNDARTHA_AGENT_PRIVATE_KEY` liegen
+nur in dieser Umgebung (Branch `master`), nie als Repo-Geheimnis; fehlt eines,
+endet der Lauf rot und nennt den Namen. Pushes von `sundartha-agent[bot]`
+ueberspringt der Job, dort legt `paket-pr` auf dem Mac den PR an.
+
 **Nachkontrolle und Ruecknahme.** Nach dem Deploy eines Update-PRs
 (Dependabot-Zweig oder Label `node-hauptversion`) fragt der Job
 `nachkontrolle` in `live.yml` die Produktion, bis `/healthz` den neuen Commit
@@ -243,10 +264,11 @@ nennt je Zeile oben die Tests, die sie belegen.
   des Stoppens bis zum Ablauf der Gesamtfrist `503` sehen.
 - Notaus: erster Schritt ist `POST /intern/anrufpause`, damit keine neuen
   Anrufe ausgeloest werden; erst danach Dienst stoppen oder Schalter setzen.
-- `hermes-web` steht laut render.yaml auf Auto-Deploy: jeder master-Commit
-  mit Aenderung unter `apps/web/` geht dort ohne weiteren Schritt live. Soll
-  die Website nur von Hand live gehen, muss Auto-Deploy bei `hermes-web` im
-  Render-Dashboard aus sein — vor dem Merge pruefen.
+- `hermes-web` baut nicht bei jedem Merge: eine Aenderung unter `apps/web/`
+  geht auf der Live-Website erst mit einem Handstart live, auch ein
+  Abhaengigkeits-Update oder dessen Ruecknahme. Der Handstart dort ist erlaubt;
+  das Verbot von "Manual Deploy" oben gilt der Produktion `vodafone-agent`.
+  Stand, Handgriff und Ruecknahme: "Auto-Deploy bei Render".
 - Welche Pfade bei Render keinen Bau ausloesen, steht in `render.yaml` unter
   `buildFilter` bei `vodafone-agent` und `hermes-web`; die Liste ist
   `RENDER_AUSGENOMMENE_PFADE` in `tools/deploy-weg/einstellungen.mjs`, ein Test
@@ -259,6 +281,93 @@ nennt je Zeile oben die Tests, die sie belegen.
   versionieren und pfadgenaue Cache-Header mitziehen (Muster: Hero-Video
   in render.yaml).
 
+## Staging gegen Live vergleichen
+
+`npm run staging-live-vergleich < <Eingabedatei>` (`scripts/staging-live-vergleich.mjs`) fragt beide Seiten nur lesend ab und nennt je Abweichung eine Zeile mit dem Wert links und rechts. Die Eingabe ist JSON auf der Standardeingabe; welche Angaben je Seite noetig sind und welche freiwillig, steht in `einstellung`, `agentAngaben` und `vergleicheUmgebungen` im Skript. Fuer die Agent-Felder braucht der Befehl zusaetzlich den ElevenLabs-Schluessel (Quelle: `schluesselFehlt` in `scripts/lib/elevenlabs-agent-lesen.mjs`). Die Bedeutung der Exit-Codes steht in den `EXIT_`-Konstanten des Skripts. Die Eingabedatei enthaelt Zugangsdaten: ausserhalb des Repos ablegen und nach dem Lauf loeschen.
+
+Die Begruessung ist kein Wert je Umgebung: ihr gesprochener Text kommt auf beiden Seiten aus `src/i18n/eroeffnung.ts` und `src/i18n/locales.ts`. Die Begruessungsversion, die der Befehl ausgibt, ist die Konfigurationsversion des ElevenLabs-Agenten der jeweiligen Seite (`begruessungsversion` in `agentBild` im Skript).
+
+## Render-Bauminuten aufgebraucht
+
+Erkennungszeichen:
+
+- Im Workflow `staging` endet der Schritt "Staging abwarten und pruefen" an
+  der Schutzgrenze ("Schutzgrenze im Schritt staging erreicht"), die Zeilen
+  "Render-Deploy <Dienst>: ..." darunter zeigen fehlgeschlagene Deploys.
+- In den Ereignissen des Dienstes bei Render steht
+  `pipeline_minutes_exhausted`.
+- Der Deploy endet nach etwa 2 Sekunden mit `build_failed`: Render fuehrt den
+  Bau gar nicht aus. Am Commit oder am Start liegt es dann nicht.
+
+Das Kontingent gilt fuer den ganzen Render-Workspace, also auch fuer Live: Bis
+es wieder da ist, ist auch fuer `vodafone-agent` kein Bau zu erwarten.
+
+Es wird gewartet, bis das neue Kontingent da ist, oder ein Mensch gibt Geld
+frei. Ein Agent hinterlegt keine Zahlungsart und setzt kein Ausgabenlimit.
+Regeln und Kosten stehen bei Render:
+https://render.com/docs/build-pipeline
+
+Danach den Lauf von `staging` auf `master` erneut ausloesen oder den naechsten
+Merge abwarten. Behoben ist es erst, wenn der Lauf gruen ist und `/healthz` von
+Staging dessen Commit meldet.
+
+## Auto-Deploy bei Render
+
+Dienstnamen und IDs stehen oben unter "Services (Render)". Die Schritte hier
+aendern die Produktion bei Render; sie loesen nur Antonio oder Jonas aus.
+
+### Website live (`hermes-web`)
+
+**Handgriff noetig.** `autoDeploy` bei `hermes-web` in `render.yaml` haelt den
+Soll-Stand fest, stellt den bestehenden Dienst nach den Belegen aber nicht um:
+
+- `docs/RUNBOOK-ANALYTICS-CONSENT.md` fuehrt die Static-Services als
+  dashboard-managed.
+- Am 2026-10-01 war Auto-Deploy bei Render an, obwohl `render.yaml` seit dem
+  2026-06-24 `autoDeploy: false` nannte (Commits `85539dff` und `d0fb4aed`).
+- Die Cache-Regel fuer das Hero-Video in `render.yaml` (seit 2026-07-02, Commit
+  `cb3ad0c6`) liefert `sundartha.com` am 2026-11-30 nicht aus.
+
+Render wendet eine Aenderung der Datei nur ueber einen verknuepften Blueprint an
+(https://render.com/docs/infrastructure-as-code). Ob es einen gibt, ist im
+Dashboard nicht nachgesehen; der Handgriff schadet in keinem Fall:
+
+1. Render-Dashboard -> `hermes-web` -> "Settings" -> "Auto-Deploy" -> "Off" und
+   speichern.
+2. Nachsehen: nach dem naechsten Merge mit Aenderung unter `apps/web/`
+   erscheint unter "Deploys" kein neuer Eintrag.
+
+**Website live bringen:**
+
+1. Im Labor pruefen. Ist der Stand dort noch nicht gebaut: GitHub -> Actions ->
+   Workflow `staging` -> "Run workflow" auf `master`, ohne Lastlauf und ohne
+   Alarmprobe.
+2. Render-Dashboard -> `hermes-web` -> "Deploys" -> "Manual Deploy" -> "Deploy a
+   specific commit" und den im Labor geprueften Commit waehlen.
+
+**Ruecknahme:** Pull Request, der `autoDeploy` bei `hermes-web` in `render.yaml`
+auf `true` setzt und den Test
+`test/werkzeuge/website-live-nur-per-handstart.test.js` anpasst; dazu im
+Render-Dashboard "Auto-Deploy" auf "On Commit".
+
+### Staging (`hermes-staging`, `hermes-web-staging`)
+
+Beide stehen nicht in `render.yaml`. Auto-Deploy schaltet ein Handbefehl mit
+`RENDER_API_KEY` in der Umgebung (Wert nie in Repo, Chat oder Ticket; weitere
+Werte: Befehl `staging-autodeploy` in `tools/deploy-weg/einstellungen.mjs`):
+
+- Aus: `node tools/deploy-weg.mjs staging-autodeploy --auto aus`
+- Ruecknahme auf "On Commit":
+  `node tools/deploy-weg.mjs staging-autodeploy --auto an`
+
+Je Dienst meldet der Befehl den neuen Stand; ein zweiter Lauf aendert nichts.
+`--auto an` bringt nur den Bau durch Render bei jedem Commit zurueck. Der
+Workflow `staging` entscheidet weiter selbst, und ein uebersprungener Lauf
+zaehlt weiter nicht als Staging-Beweis fuer `live`. Soll der Workflow wieder bei
+jedem Merge mit ausgelieferten Pfaden bauen und pruefen, geht
+`STAGING_BAU_SCHWELLE` in `tools/deploy-weg/einstellungen.mjs` per Pull Request
+auf 1.
+
 ## Roter Staging-Nachtlauf im Slack-Kanal
 
 Ist der Nachtlauf (`.github/workflows/staging.yml`) rot, schreibt der Schritt „Roten Nachtlauf melden“ zusätzlich zum Issue eine Nachricht an den Slack-Eingang aus dem Secret `SLACK_ALERT_URL` (Kanal #hermes-betrieb) und, freiwillig als zweiten Weg, einen Vorfall an den Better-Stack-Eingang aus `BETTER_STACK_ALERT_URL`. Den Slack-Webhook legen Antonio oder Jonas in den GitHub-Secrets an, nicht der Agent. Der Schritt „Roten Staging-Deploy melden“ und die Frühwarn-Probe (`scripts/anruf-probe/probe.mjs`, verlangt mindestens eines der beiden Secrets) melden auf denselben Wegen. Fehlt ein Secret, überspringt der Schritt diesen Weg und sagt das im Lauf. Wurde das Issue „Staging-Nachtlauf rot“ vor weniger als 60 Minuten zuletzt geändert, geht auf keinem Weg eine zweite Meldung raus (Quelle: `vorfallMelden` in `tools/deploy-weg/hoertest.mjs`). Nimmt ein Weg nicht an, bleibt der Lauf wie er ist. Erster Schritt: den verlinkten Lauf öffnen.
@@ -269,11 +378,17 @@ Ein roter Staging-Deploy-Lauf (Ereignis `push` nach master) meldet genauso über
 
 ## Anrufprobe gegen Staging
 
-Die Anrufprobe ruft in festem Takt die eigene Staging-Nummer an und prüft Annahme, Eröffnung, Dauer und Status; Kern, Grenzwerte und Wiederholregel stehen in `scripts/anruf-probe/` (Urteil in `urteil.mjs`, Abstand in `wiederholung.mjs`, Tagesgrenzen in `probe.mjs`). Sie läuft als Schritt „Anrufprobe“ im Job `staging` in `.github/workflows/staging.yml`: nach dem grünen Staging-Abwarten bei `push`, im Zeitplan (die Uhrzeit steht unter `schedule`) und per Handstart; der Schritt „Offene Probe-Anrufe beenden“ läuft immer und legt Probe-Anrufe auf, die nach einem Abbruch noch offen sind. Der erste rote Versuch ist nur ein Hinweis im Lauf; erst die rote Wiederholung meldet über die Wege aus „Roter Staging-Nachtlauf im Slack-Kanal“. Jeder Lauf der Probe (Push, Handstart, Zeitplan) ohne eine der Variablen `STAGING_PROBE_ZIEL`, `STAGING_PROBE_AUFTRAGGEBER`, `STAGING_PROBE_VORNAME`, ohne das Secret `STAGING_PROBE_TOKEN` oder ohne Alarmweg endet rot mit `probe_uebersprungen_<name>_fehlt` und löst über die Schritte „Roten Staging-Deploy melden“ bzw. „Roten Nachtlauf melden“ den Alarm aus; nur der Aufräum-Schritt „Offene Probe-Anrufe beenden“ bleibt ohne Variable übersprungen. Antonio oder Jonas legen in GitHub die Variablen `STAGING_PROBE_ZIEL` (die Staging-Empfangsnummer), `STAGING_PROBE_AUFTRAGGEBER` und `STAGING_PROBE_VORNAME` (Auftraggeber und Vorname des Staging-Zugangs, sie bestimmen die erwartete Eröffnung) an; das Secret `STAGING_PROBE_TOKEN` trägt denselben Wert wie `HERMES_PROBE_TOKEN` auf der Staging-Instanz (Quelle: `config.auth.probeToken` in `src/konfiguration/rohwerte-auth.ts`); die Probe ruft damit nur `POST /intern/probe/mcp` (Route `src/routes/intern-probe-mcp.js`), nicht `/mcp`, und arbeitet immer als Bootstrap-Mandant `owner` der Staging-Instanz, dessen Profil zu `STAGING_PROBE_AUFTRAGGEBER` und `STAGING_PROBE_VORNAME` passen muss; `HERMES_PROBE_TOKEN` wird auf Live nie gesetzt. Lehnt die Staging-Instanz den Probe-Anruf ab, nennt die Zeile `Probe rot: messung grund=mcp_place_call_fehlgeschlagen:<Grund>` den Schlüssel des festen Ablehnungstexts (Quelle: `detailVon` in `scripts/anruf-probe/anrufer.mjs`, Texte in `src/i18n/mcp-denial-texts.ts` und `src/i18n/mcp-texts.ts`); `keine_identitaet` heißt, dass dem Mandanten `owner` der Auftraggeber-Name fehlt (Tor `owner_name` in `src/telephony/outbound-gates.js`). Bei einem Fehler ohne festen Text hängt die Zeile den maskierten Auszug des Werkzeugtexts an (`... grund=mcp_place_call_fehlgeschlagen:<Klasse> text="<Auszug>"`; Länge, Ziffern-, Wort- und Token-Maske stehen in `auszugVon`, die Zuordnung zu Klasse und Auszug in `detailVon`, beides in `scripts/anruf-probe/anrufer.mjs`). Das Secret `STAGING_TEST_TOKEN` bleibt dem Lastlauf. Handstart mit `absichtlich_rot` macht auch die Probe rot und löst den Alarm aus. Auf Live läuft die Probe nie (Grenze: `docs/sicherheitsgrenzen.md`, SG-36). Weicht das Ziel ab, nennt die Zeile `probe_ziel_unerlaubt:` den Grund `adresse_nicht_staging`, `nummer_nicht_lesbar` oder `nummer_weicht_ab` (dann mit den letzten vier Ziffern beider Nummern; Leerzeichen, Bindestriche, Klammern und Punkte zählen nicht als Abweichung; Quelle: `zielGeprueft` in `scripts/anruf-probe/probe.mjs`). Nach einem grünen Zeitplan-Lauf meldet der Schritt „Lebenszeichen Anrufprobe“ der Better-Stack-Überwachung, dass die Probe lief; die Adresse steht im Secret `BETTER_STACK_HEARTBEAT_PROBE`, fehlt es, überspringt der Schritt (Quelle: `heartbeatMelden` in `tools/deploy-weg/hoertest.mjs`). Das Secret legen Antonio oder Jonas an.
+Die Anrufprobe ruft in festem Takt die eigene Staging-Nummer an und prüft Annahme, Eröffnung, Dauer und Status; Kern, Grenzwerte und Wiederholregel stehen in `scripts/anruf-probe/` (Urteil in `urteil.mjs`, Abstand in `wiederholung.mjs`, Tagesgrenzen in `probe.mjs`). Sie läuft als Schritt „Anrufprobe“ im Job `staging` in `.github/workflows/staging.yml`: nach dem grünen Staging-Abwarten bei `push`, im Zeitplan (die Uhrzeit steht unter `schedule`) und per Handstart; der Schritt „Offene Probe-Anrufe beenden“ läuft immer und legt Probe-Anrufe auf, die nach einem Abbruch noch offen sind. Der erste rote Gesprächsversuch ist nur ein Hinweis im Lauf; erst die rote Wiederholung meldet (Ausnahme: die Vorab-Prüfung unten) über die Wege aus „Roter Staging-Nachtlauf im Slack-Kanal“. Jeder Lauf der Probe (Push, Handstart, Zeitplan) ohne eine der Variablen `STAGING_PROBE_ZIEL`, `STAGING_PROBE_AUFTRAGGEBER`, `STAGING_PROBE_VORNAME`, ohne das Secret `STAGING_PROBE_TOKEN` oder ohne Alarmweg endet rot mit `probe_uebersprungen_<name>_fehlt` und löst über die Schritte „Roten Staging-Deploy melden“ bzw. „Roten Nachtlauf melden“ den Alarm aus; nur der Aufräum-Schritt „Offene Probe-Anrufe beenden“ bleibt ohne Variable übersprungen. Antonio oder Jonas legen in GitHub die Variablen `STAGING_PROBE_ZIEL` (die Staging-Empfangsnummer), `STAGING_PROBE_AUFTRAGGEBER` und `STAGING_PROBE_VORNAME` (Auftraggeber und Vorname des Staging-Zugangs, sie bestimmen die erwartete Eröffnung) an; das Secret `STAGING_PROBE_TOKEN` trägt denselben Wert wie `HERMES_PROBE_TOKEN` auf der Staging-Instanz (Quelle: `config.auth.probeToken` in `src/konfiguration/rohwerte-auth.ts`); die Probe ruft damit nur `POST /intern/probe/mcp` (Route `src/routes/intern-probe-mcp.js`), nicht `/mcp`, und arbeitet immer als Bootstrap-Mandant `owner` der Staging-Instanz, dessen Profil zu `STAGING_PROBE_AUFTRAGGEBER` und `STAGING_PROBE_VORNAME` passen muss; `HERMES_PROBE_TOKEN` wird auf Live nie gesetzt. Lehnt die Staging-Instanz den Probe-Anruf ab, nennt die Zeile `Probe rot: messung grund=mcp_place_call_fehlgeschlagen:<Grund>` den Schlüssel des festen Ablehnungstexts (Quelle: `detailVon` in `scripts/anruf-probe/anrufer.mjs`, Texte in `src/i18n/mcp-denial-texts.ts` und `src/i18n/mcp-texts.ts`); `keine_identitaet` heißt, dass dem Mandanten `owner` der Auftraggeber-Name fehlt (Tor `owner_name` in `src/telephony/outbound-gates.js`). Bei einem Fehler ohne festen Text hängt die Zeile den maskierten Auszug des Werkzeugtexts an (`... grund=mcp_place_call_fehlgeschlagen:<Klasse> text="<Auszug>"`; Länge, Ziffern-, Wort- und Token-Maske stehen in `auszugVon`, die Zuordnung zu Klasse und Auszug in `detailVon`, beides in `scripts/anruf-probe/anrufer.mjs`). Das Secret `STAGING_TEST_TOKEN` bleibt dem Lastlauf. Handstart mit `absichtlich_rot` macht auch die Probe rot und löst den Alarm aus. Auf Live läuft die Probe nie (Grenze: `docs/sicherheitsgrenzen.md`, SG-36). Weicht das Ziel ab, nennt die Zeile `probe_ziel_unerlaubt:` den Grund `adresse_nicht_staging`, `nummer_nicht_lesbar` oder `nummer_weicht_ab` (dann mit den letzten vier Ziffern beider Nummern; Leerzeichen, Bindestriche, Klammern und Punkte zählen nicht als Abweichung; Quelle: `zielGeprueft` in `scripts/anruf-probe/probe.mjs`). Nach einem grünen Zeitplan-Lauf meldet der Schritt „Lebenszeichen Anrufprobe“ der Better-Stack-Überwachung, dass die Probe lief; die Adresse steht im Secret `BETTER_STACK_HEARTBEAT_PROBE`, fehlt es, überspringt der Schritt (Quelle: `heartbeatMelden` in `tools/deploy-weg/hoertest.mjs`). Das Secret legen Antonio oder Jonas an.
+
+Vorab-Prüfung: Nach Zielprüfung und Tagesgrenze und vor dem ersten Anruf stellt die Probe je Lauf eine Abfrage, die Methode `probe/voraussetzungen` auf `POST /intern/probe/mcp` mit den Sollwerten aus `STAGING_PROBE_AUFTRAGGEBER` und `STAGING_PROBE_VORNAME` (Probe-Seite `scripts/anruf-probe/vorab.mjs`, Prüfung `mandantMaengel` in `src/routes/intern-probe-mcp.js`). Bei einem Mangel ruft sie nicht an, schreibt alle Namen in eine Zeile `Probe rot: <Namen>` und meldet sofort, ohne Wiederholung, mit „Es fand kein Anruf statt“ über die Wege aus „Roter Staging-Nachtlauf im Slack-Kanal“. Die Namen stehen in `PROBE_MANGEL` (`src/begriffe/anrufe.ts`) und betreffen den Mandanten `owner` der Staging-Instanz: `mandant_nicht_aktiv`, `auftraggeber_fehlt`, `auftraggeber_weicht_ab`, `vorname_weicht_ab` (der in der Begrüßung wirksame Vorname, Quelle: `tenantContext` in `src/store/zustand/mandant.ts`); Leerraum am Rand zählt nicht. Auftraggeber und Vorname des Mandanten setzt ein Mensch. `vorab_nicht_lesbar` heißt, dass die Abfrage scheiterte (HTTP-Fehler, unbekannte Methode, Zeitüberschreitung oder unlesbare Antwort), zum Beispiel weil Staging einen Stand ohne die Methode fährt oder den Probe-Wert abweist. Der Aufruf `auflegen` fragt kein Vorab ab.
+
+Agent-Einstellung im Vorab: Dieselbe Abfrage liest den Staging-Agenten mit dem Schlüssel des Dienstes (Agent: `ELEVENLABS_AGENT_ID` der Staging-Instanz) und vergleicht die Felder aus `PROBE_AGENT_FELDER` (`src/begriffe/anrufe.ts`) unter `conversation_config` mit der Vorlage `elevenlabs/agent_configs/outbound-agent.template.json` des laufenden Stands (Quelle: `probeAgentMaengel` in `src/elevenlabs/probe-agent-einstellung.ts`). Jedes abweichende oder fehlende Feld heißt `agent_weicht_ab:<Feld>`; weder Route noch Ausgabe nennen Werte. `agent_nicht_lesbar` heißt, dass auch der zweite Leseversuch scheiterte (HTTP-Fehler, Zeitüberschreitung nach `FRIST_JE_VERSUCH_MS` je Versuch oder Antwort ohne `conversation_config`). Beides sperrt wie jede rote Probe die Live-Freigabe. Eine Abweichung behebt ein Mensch durch den Push der Vorlage auf den Staging-Agenten (`npm run elevenlabs:push`), nie durch Kürzen der Feldliste. Der Vergleich ersetzt den Drift-Abgleich aller besessenen Felder nicht (`npm run elevenlabs:drift`).
 
 Prüfung der Prüfung: Im Zeitplan-Lauf des Jobs `staging` (`.github/workflows/staging.yml`, Schritt „Prüfung der Prüfung (monatlich)“, direkt vor „Heartbeat Nachtlauf“) läuft am Monatsersten (UTC) je Schicht eine absichtlich rote Bedingung und meldet eine als „Probe, kein echter Fehler“ gekennzeichnete Nachricht über `SLACK_ALERT_URL`; die Schichten stehen in `SCHICHTEN` in `tools/deploy-weg/hoertest.mjs` (`monatspruefung`), ein Anruf wird dabei nicht ausgelöst. Je Schicht steht die Zeile „Zeit bis Alarm Schicht <n>: <ms> ms“ im Log und in der Schritt-Zusammenfassung. Wird eine Schicht unter der roten Bedingung nicht rot, antwortet Slack nicht mit 2xx oder fehlt `SLACK_ALERT_URL`, endet der Schritt rot; dann läuft „Heartbeat Nachtlauf“ nicht, und die Better-Stack-Überwachung meldet den fehlenden Heartbeat. An allen anderen Tagen steht „übersprungen (nicht der Monatserste)“ im Log.
 
-Die Probe führt das Gespräch mindestens `MINDESTDAUER_S` (`scripts/anruf-probe/urteil.mjs`) Sekunden und ist rot mit `zu_kurz`, wenn der Anruf früher endet, und mit `keine_antwort`, wenn nach dem Gruß keine weitere Zeile der Gegenseite kommt (Quelle: `verlaufErgebnis` in `scripts/anruf-probe/anrufer.mjs`).
+Die Probe führt das Gespräch mindestens `MINDESTDAUER_S` (`scripts/anruf-probe/urteil.mjs`) Sekunden und ist rot mit `zu_kurz`, wenn der Anruf früher endet. Als Begrüßung gilt die erste Zeile der Gegenseite mit Text, also mit mindestens einem Buchstaben oder einer Ziffer; ab ihr zählt auch der Stillstand. Die Probe ist rot mit `keine_antwort`, wenn nach der Begrüßung keine weitere Zeile der Gegenseite mit Text kommt (Quelle: `verlaufErgebnis` in `scripts/anruf-probe/anrufer.mjs`).
+
+Drei weitere Gründe leitet `befundeVon` in `scripts/anruf-probe/anrufer.mjs` ab: `rauschzeile_beantwortet`, wenn vor der Begrüßung auf eine Zeile der Gegenseite ohne Text (zum Beispiel `...`) als Nächstes eine Agent-Zeile folgt; `vorspann_stumm`, wenn `get_call_status` den Fehlergrund `VORSPANN_WAHL_GRUND.NICHT_ABGESPIELT` (`src/elevenlabs/vorspann-pruefung.ts`) meldet; `antwort_falsche_sprache`, wenn eine Zeile nach der Begrüßung (Agent oder Gegenseite) aus einer der Wortlisten in `FREMDSPRACHEN` (Englisch, Spanisch, Französisch) mindestens `MIN_FREMDWOERTER` Wörter enthält und keines aus `DEUTSCH`. Andere Sprachen erkennt die Probe nicht, eine unklare Zeile ist kein Befund. Gelesen werden die Zeilen, die `get_call_status` während des laufenden Anrufs liefert.
 
 Die Probe misst außerdem die Zeit vom Start des Probe-Anrufs bis zum Klingeln am Ziel (Beginn des eingehenden Gegenanrufs in `list_calls`) und ist rot mit `klingeln_zu_spaet`, wenn sie über der Grenze liegt, bzw. mit `klingeln_fehlt`, wenn kein Wert lesbar ist (Grenze: `KLINGELN_GRENZE_S` in `scripts/anruf-probe/urteil.mjs`; Messung: `klingelnSekunden` in `scripts/anruf-probe/anrufer.mjs`). Die Teilzeiten dieser Strecke stehen im Server-Log unter `[el-vorspann] auftrag_bis_wahl` und `auftrag_bis_klingeln`.
 

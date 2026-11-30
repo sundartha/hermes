@@ -6,6 +6,7 @@ import { MS_PER_MINUTE } from "../utils/timer.ts";
 import { CONSULT_POLL_ABORT_MS } from "./delivery.ts";
 import { consultAllowedFor } from "./gate.ts";
 import { CONSULT_WAIT } from "../begriffe/rueckfrage.ts";
+import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
 import {
   callStartAnchorMs,
   consultAnswerAwaitingDelivery as consultAnswerAwaitingDeliveryOp,
@@ -13,6 +14,7 @@ import {
 } from "../store/state-ops.js";
 import { sanitizeConsultQuestion } from "./question.ts";
 
+const speicher = store;
 const bereiche = speicherBereiche(store);
 
 export const GET_CONSULT_TOOL_NAME = "get_consult";
@@ -30,19 +32,19 @@ function callAnswered(call) {
 }
 
 export function consultClientIsPolling(call, nowMs = Date.now()) {
-  return nowMs - (call.consultPolledAtMs || 0) <= CONSULT_POLL_FRESH_MS;
+  return nowMs - (call.consultPolledAtMs ?? 0) <= CONSULT_POLL_FRESH_MS;
 }
 
 export function consultAnswerAwaitingDelivery(call) {
-  return consultAnswerAwaitingDeliveryOp(call);
+  return Boolean(consultAnswerAwaitingDeliveryOp(call));
 }
 
 export function consultAvailableFor(call, nowMs = Date.now()) {
   return (
-    config.tenancy.inCallConsultEnabled === true &&
-    consultAllowedFor(store.resolveProfile(call.tenantId)) &&
+    config.tenancy.inCallConsultEnabled &&
+    consultAllowedFor(speicher.resolveProfile(call.tenantId)) &&
     call.direction === "outbound" &&
-    call.status === "active" &&
+    call.status === ANRUF_AKTIV &&
     callAnswered(call) &&
     consultClientIsPolling(call, nowMs) &&
     consultQuotaUsed(call) < MAX_IN_CALL_CONSULTS_PER_CALL
@@ -56,7 +58,7 @@ export function consultFitsBillingMinute(call, nowMs = Date.now()) {
 }
 
 function logConsultAsked(callId) {
-  console.log(`[consult] gestellt call=${callId} warte_ms=${CONSULT_WAIT_MS} offen_ms=${CONSULT_OPEN_MS}`);
+  console.log(`[consult] gestellt call=${callId} warte_ms=${String(CONSULT_WAIT_MS)} offen_ms=${String(CONSULT_OPEN_MS)}`);
 }
 
 export async function decideConsultRequest(call, toolUses) {
@@ -75,7 +77,7 @@ export async function decideConsultRequest(call, toolUses) {
 }
 
 export async function advanceConsultWait(call) {
-  if (config.tenancy.inCallConsultEnabled !== true) return CONSULT_WAIT.NONE;
+  if (!config.tenancy.inCallConsultEnabled) return CONSULT_WAIT.NONE;
   return bereiche.rueckfrage.advanceInCallConsult(call.id, {
     nowMs: Date.now(),
     waitMs: CONSULT_WAIT_MS,
@@ -84,7 +86,7 @@ export async function advanceConsultWait(call) {
 }
 
 export function acceptConsultAnswer(call, { eventId, facts }) {
-  return store.answerConsult(call.id, {
+  return speicher.answerConsult(call.id, {
     eventId,
     facts,
     nowMs: Date.now(),

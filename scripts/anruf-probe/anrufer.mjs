@@ -1,11 +1,13 @@
 import { env } from "node:process";
 
 import { EL_ABORT_PROVIDER_TIMEOUT_MS, EL_TERMINATION_RESULT_ATTEMPTS } from "../../src/elevenlabs/outbound.js";
+import { VORSPANN_WAHL_GRUND } from "../../src/elevenlabs/vorspann-pruefung.ts";
 import { STIMMEN_FRIST_MS } from "../../src/elevenlabs/wirksame-stimme.ts";
 import { ELEVENLABS_RESULT_POLL_STANDARD_MS } from "../../src/konfiguration/rohwerte-voice.ts";
 import { LOCALES } from "../../src/i18n/locales.ts";
 import { STIMMEN_ANZAHL_META_KEY } from "../../src/ui/widget-i18n.js";
 import { DAUER_GRENZE_S, MINDESTDAUER_S } from "./urteil.mjs";
+import { vorabBauen } from "./vorab.mjs";
 import { ABSTAND_MS, normalisiert } from "./wiederholung.mjs";
 
 const ABFRAGE_FRIST_MS = 10_000;
@@ -17,6 +19,30 @@ const ROUTE_PUFFER_MS = 100;
 export const ROUTEN_ABSTAND_MS = (SEKUNDEN_JE_MINUTE * MS_JE_SEKUNDE) / ROUTE_AUFRUFE_JE_MINUTE + ROUTE_PUFFER_MS;
 const ENDSTATUS = Object.freeze(["completed", "failed", "cancelled", "no_answer", "busy"]);
 const GEGENSEITE = Object.freeze(["Gegenseite: ", "Other party: ", "Interlocuteur: "]);
+const AGENT = "Agent: ";
+const MIT_TEXT = /[\p{L}\p{N}]/u;
+const WORTGRENZE = /\P{L}+/u;
+const MIN_FREMDWOERTER = 2;
+const woerter = (liste) => new Set(liste.split(" "));
+const DEUTSCH = woerter(
+  "ich du sie er wir ihr ja nein und oder aber der die das den dem ein eine ist sind bin nicht kein gern gerne " +
+    "hallo danke bitte wie was wo kann helfen mit für von zu auf bei mir dir ihnen es auch gut guten tag schön " +
+    "genau natürlich klar hier herr frau tschüss",
+);
+const FREMDSPRACHEN = Object.freeze([
+  woerter(
+    "yes of course how can i help you your the are what hello thank thanks please with today would like speaking " +
+      "this good morning goodbye welcome my we",
+  ),
+  woerter(
+    "sí señor señora hola gracias por favor cómo puedo ayudar ayudarle ayudarte usted buenos buenas días tardes " +
+      "qué que está estoy soy adiós claro bien",
+  ),
+  woerter(
+    "oui non bonjour bonsoir merci comment puis je vous aider monsieur madame bien sûr est votre avec plaisir " +
+      "revoir très suis pour",
+  ),
+]);
 const PROBEN_LAENGEN_IM_PUFFER = 2;
 const WIEDERHOLUNG_PUFFER_MS = PROBEN_LAENGEN_IM_PUFFER * DAUER_GRENZE_S * MS_JE_SEKUNDE;
 const WIEDERHOLUNG_BIS_MS = ABSTAND_MS + WIEDERHOLUNG_PUFFER_MS;
@@ -103,8 +129,8 @@ function detailVon(ergebnis, token) {
   return text === "" ? { detail } : { detail, text };
 }
 
-async function werkzeug({ abfrage, basis, token, name, argumente, ohneStruktur = false }) {
-  const antwort = await abfrage(`${basis}/intern/probe/mcp`, {
+function probeAnfrage({ abfrage, basis, token }, rpc) {
+  return abfrage(`${basis}/intern/probe/mcp`, {
     method: "POST",
     redirect: "error",
     signal: AbortSignal.timeout(ABFRAGE_FRIST_MS),
@@ -113,8 +139,13 @@ async function werkzeug({ abfrage, basis, token, name, argumente, ohneStruktur =
       accept: "application/json, text/event-stream",
       authorization: `Bearer ${token}`,
     },
-    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: argumente } }),
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, ...rpc }),
   });
+}
+
+async function werkzeug({ abfrage, basis, token, name, argumente, ohneStruktur = false }) {
+  const rpc = { method: "tools/call", params: { name, arguments: argumente } };
+  const antwort = await probeAnfrage({ abfrage, basis, token }, rpc);
   if (!antwort.ok) throw new Error(`mcp_http_${antwort.status}`);
   const ergebnis = leseRpc(await antwort.text())?.result;
   if (!ergebnis || ergebnis.isError || (!ohneStruktur && !ergebnis.structuredContent)) {
@@ -130,6 +161,34 @@ function gegenseitenText(zeile) {
   return vorspann === undefined ? undefined : zeile.slice(vorspann.length);
 }
 
+function begruessungStelle(zeilen) {
+  return zeilen.findIndex((zeile) => MIT_TEXT.test(gegenseitenText(zeile) ?? ""));
+}
+
+function rauschzeileBeantwortet(vorBegruessung) {
+  return vorBegruessung.some(
+    (zeile, index) => gegenseitenText(zeile) !== undefined && vorBegruessung[index + 1]?.startsWith(AGENT),
+  );
+}
+
+function fremdsprachig(zeile) {
+  const gesagt = zeile.toLowerCase().split(WORTGRENZE);
+  if (gesagt.some((wort) => DEUTSCH.has(wort))) return false;
+  return FREMDSPRACHEN.some((liste) => gesagt.filter((wort) => liste.has(wort)).length >= MIN_FREMDWOERTER);
+}
+
+function befundeVon(zeilen, stand) {
+  const stelle = begruessungStelle(zeilen);
+  const davor = stelle < 0 ? zeilen : zeilen.slice(0, stelle);
+  const danach = stelle < 0 ? [] : zeilen.slice(stelle + 1);
+  const gefunden = {
+    rauschzeile_beantwortet: rauschzeileBeantwortet(davor),
+    vorspann_stumm: stand.failure_reason === VORSPANN_WAHL_GRUND.NICHT_ABGESPIELT,
+    antwort_falsche_sprache: danach.some(fremdsprachig),
+  };
+  return Object.keys(gefunden).filter((name) => gefunden[name]);
+}
+
 function ueberlappung(bisher, fenster) {
   for (let laenge = Math.min(bisher.length, fenster.length); laenge > 0; laenge -= 1) {
     if (bisher.slice(-laenge).every((zeile, index) => zeile === fenster[index])) return laenge;
@@ -143,7 +202,7 @@ function verlaufNeu() {
 
 function verlaufAufnehmen(verlauf, fenster, jetzt) {
   const zeilen = [...verlauf.zeilen, ...fenster.slice(ueberlappung(verlauf.zeilen, fenster))];
-  const index = zeilen.findIndex((zeile) => gegenseitenText(zeile) !== undefined);
+  const index = begruessungStelle(zeilen);
   if (index < 0) return { ...verlauf, zeilen };
   return {
     zeilen,
@@ -158,7 +217,14 @@ function verlaufErgebnis(verlauf, endeMs) {
     verlauf.eroeffnungMs === undefined
       ? undefined
       : ((verlauf.naechsteMs ?? endeMs) - verlauf.eroeffnungMs) / MS_JE_SEKUNDE;
-  return { gegenseite, begruessung: gegenseite[0], begruessungAntwort: gegenseite.length > 1, stillstandSekunden };
+  const mitText = gegenseite.filter((text) => MIT_TEXT.test(text));
+  return {
+    zeilen: verlauf.zeilen,
+    gegenseite,
+    begruessung: mitText[0],
+    begruessungAntwort: mitText.length > 1,
+    stillstandSekunden,
+  };
 }
 
 function startMs(stand) {
@@ -298,7 +364,8 @@ export function anruferBauen({ basis, token, ziel, sprache, auftraggeber, vornam
         await abbrechen(platziert.call_id).catch(() => undefined);
         throw fehler;
       }
-      const { stand, begruessung, begruessungAntwort, gegenseite, stillstandSekunden } = beobachtet;
+      const { stand, zeilen, begruessung, begruessungAntwort, gegenseite, stillstandSekunden } = beobachtet;
+      const befunde = befundeVon(zeilen, stand);
       probeStartMs = Date.parse(stand.started_at);
       probeCallId = platziert.call_id;
       return {
@@ -313,18 +380,20 @@ export function anruferBauen({ basis, token, ziel, sprache, auftraggeber, vornam
         richtung: RICHTUNG,
         dauerSekunden: stand.duration_s,
         status: stand.status,
+        ...(befunde.length > 0 && { befunde }),
       };
     },
   };
 }
 
-export const anrufer = anruferBauen({
+const ZUGANG = Object.freeze({
   basis: env.STAGING_URL,
   token: env.STAGING_PROBE_TOKEN,
-  ziel: env.STAGING_PROBE_ZIEL,
-  sprache: SPRACHE,
-  auftraggeber: env.STAGING_PROBE_AUFTRAGGEBER,
-  vorname: env.STAGING_PROBE_VORNAME,
   abfrage: (...argumente) => fetch(...argumente),
-  abstandMs: ROUTEN_ABSTAND_MS,
 });
+const SOLL = Object.freeze({ auftraggeber: env.STAGING_PROBE_AUFTRAGGEBER, vorname: env.STAGING_PROBE_VORNAME });
+
+export const anrufer = {
+  ...anruferBauen({ ...ZUGANG, ...SOLL, ziel: env.STAGING_PROBE_ZIEL, sprache: SPRACHE, abstandMs: ROUTEN_ABSTAND_MS }),
+  vorab: vorabBauen({ ...SOLL, senden: (rpc) => probeAnfrage(ZUGANG, rpc) }),
+};

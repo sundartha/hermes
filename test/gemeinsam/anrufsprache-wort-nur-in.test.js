@@ -36,7 +36,7 @@ for (const quelltext of VERSTOESSE) {
 const MANDANTENSPRACHE = [
   "src/mcp-no-tenant.js",
   "src/mcp/anruf-ergebnis.ts",
-  "src/mcp/kontext.js",
+  "src/mcp/kontext.ts",
   "src/self-service-routes.js",
   "src/store/greeting-notice-migration.js",
   "src/telephony/outbound-gates.js",
@@ -49,7 +49,7 @@ for (const datei of MANDANTENSPRACHE) {
 }
 
 test("anrufsprache: src hat keinen Leser der Anrufsprache außerhalb von textePaketFuer und anrufstart.ts", async () => {
-  const ergebnisse = await eslint.lintFiles(["src/claude.js", "src/elevenlabs/*.{js,ts}", "src/routes/*.{js,ts}", "src/telephony/*.js", "src/consult/*.js", "src/research/*.js", "src/mcp/*.{js,ts}"]);
+  const ergebnisse = await eslint.lintFiles(["src/claude.js", "src/elevenlabs/*.{js,ts}", "src/routes/*.{js,ts}", "src/telephony/*.js", "src/consult/*.js", "src/research/*.{js,ts}", "src/mcp/*.{js,ts}"]);
   const treffer = ergebnisse.flatMap((ergebnis) => ergebnis.messages.filter((m) => m.ruleId === "hermes/wort-nur-in" && m.message.startsWith("anrufsprache:")).map((m) => `${ergebnis.filePath}:${m.line}`));
   assert.deepEqual(treffer, []);
 });

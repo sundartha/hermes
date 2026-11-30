@@ -10,7 +10,7 @@ const HTTP_UNPROCESSABLE = 422;
 process.env.TELNYX_API_BASE = API_BASE;
 process.env.TELNYX_API_KEY = "KEYtest-3365";
 
-const { voiceControl } = await import("../../src/telephony/registry.js");
+const { voiceControl } = await import("../../src/telephony/registry.ts");
 
 const telnyxVoice = voiceControl("telnyx");
 

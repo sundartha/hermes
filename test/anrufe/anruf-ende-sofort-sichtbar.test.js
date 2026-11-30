@@ -117,3 +117,11 @@ test("Anruf ohne Nachlauf zeigt weiter in_progress", async () => {
     assert.equal(status.last_transcript_lines.length, LINE_COUNT);
   });
 });
+
+test("Ein gescheiterter Anruf mit begonnenem Nachlauf bleibt in der Anzeige gescheitert", async () => {
+  const datenbank = new Map([[CALL_ID, anruf({ status: "failed", elNachlaufStartedAt: NACHLAUF_BEGINN })]]);
+  await mitInstanzen(datenbank, async (a) => {
+    const { status } = await werkzeuge(a);
+    assert.equal(status.status, "failed");
+  });
+});

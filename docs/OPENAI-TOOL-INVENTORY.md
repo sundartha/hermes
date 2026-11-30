@@ -123,7 +123,7 @@ to an external party on at least one path is `true`, even if some invocations se
   step - see "No confirmation step before placing a call" below.
   - Answer time: after all safety checks the route answers at once with the `call_id`; the start
     at the provider runs as a background job, at most once. The hop limit of the tool is
-    `src/mcp/gateway.js#PLACE_CALL_HOP_TIMEOUT_MS`. With no line free, the call waits in a
+    `src/mcp/gateway.ts#PLACE_CALL_HOP_TIMEOUT_MS`. With no line free, the call waits in a
     queue for at most the time in `src/konfiguration/rohwerte-voice.ts` (`anrufstartWartefristMs`,
     env `ANRUFSTART_WARTEFRIST_MS`), then ends without dialling and without cost; the waiting calls
     per customer are limited by `src/store/leitungsplaetze.js#WARTENDE_JE_KUNDE`.
@@ -253,7 +253,7 @@ is no confirmation step, so only call it once the user has asked for this call",
 `src/mcp/beschreibungen.ts#PLACE_CALL_DESCRIPTION`). There is no preview tool, no confirmation
 code, no confirmation card and no server secret for such a code. What protects against an unwanted
 call is the server side, unchanged: the check of the call arguments for restricted data before
-the call starts (`src/mcp/gateway.js#placeCallHop`), the outbound permission checks
+the call starts (`src/mcp/gateway.ts#placeCallHop`), the outbound permission checks
 (subscription/verification, destination country and number, hourly/per-destination limits,
 per-account cost cap, maximum duration, the global freeze switch), and provider signature
 verification. What is missing compared with the former confirmation step is a human click per
