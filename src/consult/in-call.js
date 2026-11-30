@@ -13,6 +13,7 @@ import {
 } from "../store/state-ops.js";
 import { sanitizeConsultQuestion } from "./question.ts";
 
+const speicher = store;
 const bereiche = speicherBereiche(store);
 
 export const GET_CONSULT_TOOL_NAME = "get_consult";
@@ -40,7 +41,7 @@ export function consultAnswerAwaitingDelivery(call) {
 export function consultAvailableFor(call, nowMs = Date.now()) {
   return (
     config.tenancy.inCallConsultEnabled &&
-    consultAllowedFor(store.resolveProfile(call.tenantId)) &&
+    consultAllowedFor(speicher.resolveProfile(call.tenantId)) &&
     call.direction === "outbound" &&
     call.status === "active" &&
     callAnswered(call) &&
@@ -84,7 +85,7 @@ export async function advanceConsultWait(call) {
 }
 
 export function acceptConsultAnswer(call, { eventId, facts }) {
-  return store.answerConsult(call.id, {
+  return speicher.answerConsult(call.id, {
     eventId,
     facts,
     nowMs: Date.now(),
