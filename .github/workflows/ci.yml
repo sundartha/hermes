@@ -41,7 +41,7 @@ jobs:
         if: github.event_name == 'pull_request'
         run: echo "BASIS=$(git rev-parse HEAD^1)" >> "$GITHUB_ENV"
 
-      - name: Node 22 und npm ci
+      - name: Node 26 und npm ci
         uses: ./.github/actions/node-npm-ci
         with:
           web: "false"
@@ -151,10 +151,10 @@ jobs:
         if: github.event_name == 'pull_request'
         run: echo "BASIS=$(git rev-parse HEAD^1)" >> "$GITHUB_ENV"
 
-      - name: Node 22
+      - name: Node 26
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
         with:
-          node-version: 22
+          node-version: 26
 
       - name: Semgrep installieren
         run: python3 -m pip install --quiet semgrep==1.177.0
@@ -182,7 +182,7 @@ jobs:
       - name: Postgres starten
         uses: ./.github/actions/postgres
 
-      - name: Node 22 und npm ci
+      - name: Node 26 und npm ci
         uses: ./.github/actions/node-npm-ci
         with:
           web: "false"
@@ -268,7 +268,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Node 22 und npm ci (mit apps/web)
+      - name: Node 26 und npm ci (mit apps/web)
         uses: ./.github/actions/node-npm-ci
 
       - name: Web-Tests
@@ -301,7 +301,7 @@ jobs:
       - name: Postgres starten
         uses: ./.github/actions/postgres
 
-      - name: Node 22 und npm ci (mit apps/web)
+      - name: Node 26 und npm ci (mit apps/web)
         uses: ./.github/actions/node-npm-ci
 
       - name: Neue Tests scheitern ohne die Änderung unter src/
@@ -381,7 +381,7 @@ jobs:
       - name: Postgres starten
         uses: ./.github/actions/postgres
 
-      - name: Node 22 und npm ci
+      - name: Node 26 und npm ci
         uses: ./.github/actions/node-npm-ci
         with:
           web: "false"
@@ -427,7 +427,7 @@ jobs:
         if: steps.src.outputs.geaendert
         uses: ./.github/actions/postgres
 
-      - name: Node 22 und npm ci
+      - name: Node 26 und npm ci
         if: steps.src.outputs.geaendert
         uses: ./.github/actions/node-npm-ci
         with:
@@ -473,7 +473,7 @@ jobs:
       - name: Postgres starten
         uses: ./.github/actions/postgres
 
-      - name: Node 22 und npm ci
+      - name: Node 26 und npm ci
         uses: ./.github/actions/node-npm-ci
         with:
           web: "false"
@@ -592,12 +592,12 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Node 22
+      - name: Node 26
         if: ${{ success() && fromJSON(github.run_attempt) > 1 }}
         continue-on-error: true
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
         with:
-          node-version: 22
+          node-version: 26
 
       - name: Wackler erfassen
         if: ${{ success() && fromJSON(github.run_attempt) > 1 }}

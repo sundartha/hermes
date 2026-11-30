@@ -54,7 +54,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Node 22 und npm ci
+      - name: Node 26 und npm ci
         uses: ./.github/actions/node-npm-ci
         with:
           web: "false"
@@ -80,7 +80,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Node 22 und npm ci
+      - name: Node 26 und npm ci
         uses: ./.github/actions/node-npm-ci
         with:
           web: "false"
@@ -183,7 +183,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Node 22 und npm ci
+      - name: Node 26 und npm ci
         uses: ./.github/actions/node-npm-ci
         with:
           web: "false"
