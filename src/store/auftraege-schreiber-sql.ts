@@ -1,3 +1,5 @@
+import { macheAlsGelesen } from "./nummern-schreiber-sql.ts";
+
 type Feld = "status" | "attempts" | "lastError";
 const SPALTEN: Record<Feld, string> = { status: "status", attempts: "attempts", lastError: "last_error" };
 type Werte = Record<Feld, unknown>;
@@ -44,7 +46,7 @@ function aendern(client: Client, { auftrag, geaendert, werte }: { auftrag: Auftr
 }
 
 export interface AuftraegeSchreiber {
-  alsGelesen: <T extends Auftrag>(auftrag: T) => T;
+  alsGelesen: <T extends Auftrag>(auftrag: T, gelesen?: Auftrag) => T;
   schreiben: (client: Client, auftraege: readonly Auftrag[], tenantId: string) => Promise<Geschrieben[]>;
   bestaetigen: (geschrieben: readonly Geschrieben[]) => void;
 }
@@ -52,10 +54,7 @@ export interface AuftraegeSchreiber {
 export function macheAuftraegeSchreiber(): AuftraegeSchreiber {
   const bekannt = new WeakMap<object, Werte>();
   return {
-    alsGelesen<T extends Auftrag>(auftrag: T): T {
-      bekannt.set(auftrag, werteVon(auftrag));
-      return auftrag;
-    },
+    alsGelesen: macheAlsGelesen(bekannt, werteVon),
     async schreiben(client: Client, auftraege: readonly Auftrag[], tenantId: string): Promise<Geschrieben[]> {
       const geschrieben: Geschrieben[] = [];
       for (const auftrag of auftraege.filter((zeile) => zeile.tenantId === tenantId)) {

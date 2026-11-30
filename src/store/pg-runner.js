@@ -3,6 +3,8 @@ import { hauptPoolOptionen, poolFehlerZeile, ueberwacheClients } from "../utils/
 
 const haltSpeicher = new AsyncLocalStorage();
 
+export class VerbindungHaengt extends Error {}
+
 const sichtAuf = (client) => ({
   query: (text, params) => client.query(text, params),
   exec: (sql) => client.query(sql),
@@ -36,10 +38,14 @@ export async function createPgPoolRunner(connectionString) {
       const kontext = haltSpeicher.getStore();
       if (kontext?.halt.aktiv) return aufGehaltenerVerbindung(kontext, fn);
       const client = await pool.connect();
+      let verworfen;
       try {
         return await fn(sichtAuf(client));
+      } catch (fehler) {
+        if (fehler instanceof VerbindungHaengt) verworfen = fehler;
+        throw fehler;
       } finally {
-        client.release();
+        client.release(verworfen);
       }
     },
     async halten(fn) {

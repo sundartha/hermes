@@ -497,14 +497,14 @@ async function ensureTenantLaden({ requireState, runner, anleger }, tenantId) {
 
 function nummerMethoden({ requireState, runner, nummernSql, anleger }) {
   return {
-    nummerAlsGelesen: (nummer) => nummernSchreiber.alsGelesen(nummer),
-    auftragAlsGelesen: (auftrag) => auftraegeSchreiber.alsGelesen(auftrag),
+    nummerAlsGelesen: (nummer, gelesen) => nummernSchreiber.alsGelesen(nummer, gelesen),
+    auftragAlsGelesen: (auftrag, gelesen) => auftraegeSchreiber.alsGelesen(auftrag, gelesen),
     async nummerNachladen(e164) {
       const nummer = await nummernSql.nachladen(e164);
       if (!nummer || !(await ensureTenantLaden({ requireState, runner, anleger }, nummer.tenantId))) return false;
       const state = requireState();
       const vorhanden = ops.findNumber(state, nummer.id);
-      if (vorhanden) nummernSchreiber.alsGelesen(Object.assign(vorhanden, nummer));
+      if (vorhanden) nummernSchreiber.alsGelesen(vorhanden, nummer);
       else state.numbers.push(nummer);
       return true;
     },

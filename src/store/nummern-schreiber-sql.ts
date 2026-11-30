@@ -20,8 +20,21 @@ export type Geschrieben = [Nummer, Werte];
 
 const parameter = (index: number): string => `$${String(index + ERSTER_WERT)}`;
 
+export function macheAlsGelesen<Z extends object, W extends Record<string, unknown>>(
+  bekannt: WeakMap<object, W>,
+  werteVon: (zeile: Z) => W,
+) {
+  return <T extends Z>(zeile: T, gelesen: Z = zeile): T => {
+    const vorher = bekannt.get(zeile);
+    const eigene = Object.entries(werteVon(zeile)).filter(([feld, wert]) => vorher && vorher[feld] !== wert);
+    const behalten = Object.fromEntries(eigene.map(([feld]) => [feld, Reflect.get(zeile, feld)]));
+    bekannt.set(zeile, werteVon(gelesen));
+    return Object.assign(zeile, gelesen, behalten);
+  };
+}
+
 export interface NummernSchreiber {
-  alsGelesen: <T extends Nummer>(nummer: T) => T;
+  alsGelesen: <T extends Nummer>(nummer: T, gelesen?: Nummer) => T;
   schreiben: (client: Client, nummern: readonly Nummer[], tenantId: string) => Promise<Geschrieben[]>;
   bestaetigen: (geschrieben: readonly Geschrieben[]) => void;
 }
@@ -53,10 +66,7 @@ export function macheNummernSchreiber(spalten: Spalten): NummernSchreiber {
   }
 
   return {
-    alsGelesen<T extends Nummer>(nummer: T): T {
-      bekannt.set(nummer, werteVon(nummer));
-      return nummer;
-    },
+    alsGelesen: macheAlsGelesen(bekannt, werteVon),
     async schreiben(client: Client, nummern: readonly Nummer[], tenantId: string): Promise<Geschrieben[]> {
       const geschrieben: Geschrieben[] = [];
       for (const nummer of nummern.filter((zeile) => zeile.tenantId === tenantId)) {
