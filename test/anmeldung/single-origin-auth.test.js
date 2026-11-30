@@ -4,6 +4,7 @@ import express from "express";
 import { makeWebAuthRoutes, verifyValue, SESSION_COOKIE_NAME } from "../../src/web-auth.js";
 import { productionFootguns } from "../../src/config.ts";
 import anfrageMitFrist from "../gemeinsam/anfrage-mit-frist.mjs";
+import { pgSpeicherKonfiguration } from "../gemeinsam/pg-start-umgebung.js";
 
 const SECRET = "test-session-secret-0123456789";
 
@@ -138,7 +139,7 @@ test("dev-login OHNE devLoginEnabled: Route existiert nicht -> 404 (fail-closed)
 const SAFE_PROD = {
   auth: { dashboardPassword: "geheim", mcpAuth: "", oauthIssuerUrl: "" },
   safety: { skipTwilioSignatureCheck: false },
-  store: { storeBackend: "pg" },
+  store: pgSpeicherKonfiguration("postgres://attrappe.invalid/hermes"),
   server: { publicUrl: "https://agent.test", publicUrlExplicit: true },
 };
 
