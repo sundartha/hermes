@@ -185,6 +185,16 @@ Er mergt nie selbst. Er und die Nachkontrolle nutzen das Repository-Geheimnis
 `UPDATE_WORKFLOW_TOKEN`, damit die Pflicht-CI auf diesen PRs startet; fehlt es,
 endet der Lauf rot ohne PR.
 
+**PR fuer einen Paket-Zweig (Issue #4297).** Ein Push nach `paket/*` startet
+`paket-gemeldet`; danach legt der Job `paket-pr` in `node-erkennung.yml` (Datei
+und Werkzeug aus `master`, Umgebung `paket-pr`) den PR als `sundartha-agent[bot]`
+an, mit Titel und Text aus dem obersten Commit (`tools/mutation-laeufe.mjs`,
+Befehl `paket-pr`). Gibt es schon einen offenen PR, aendert er nichts. Die
+Geheimnisse `SUNDARTHA_AGENT_APP_ID` und `SUNDARTHA_AGENT_PRIVATE_KEY` liegen
+nur in dieser Umgebung (Branch `master`), nie als Repo-Geheimnis; fehlt eines,
+endet der Lauf rot und nennt den Namen. Pushes von `sundartha-agent[bot]`
+ueberspringt der Job, dort legt `paket-pr` auf dem Mac den PR an.
+
 **Nachkontrolle und Ruecknahme.** Nach dem Deploy eines Update-PRs
 (Dependabot-Zweig oder Label `node-hauptversion`) fragt der Job
 `nachkontrolle` in `live.yml` die Produktion, bis `/healthz` den neuen Commit
