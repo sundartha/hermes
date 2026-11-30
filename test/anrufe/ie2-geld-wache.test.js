@@ -436,6 +436,22 @@ test("Frist-Ende: hat ein anderer Prozess den Anruf beendet, steht er beim Besit
   assert.equal(betrieb.hangups.length, 1);
 });
 
+test("Frist-Ende: hat ein anderer Prozess den Anruf beendet, stehen beim Besitzer Endstatus, Kappungsgrund und Endezeit, die Datenbankzeile bleibt", async () => {
+  const betrieb = fristBetrieb();
+  const besitzer = fristProzess(betrieb);
+  const call = await besitzer.store.attachActiveCall("call_ende");
+  await fristAbgelaufen(betrieb);
+  const zeile = { ...betrieb.row };
+  const vorher = Date.now();
+  await besitzer.lifecycle.terminateExpiredCall(call);
+  const spiegel = besitzer.store.getCall("call_ende");
+  assert.equal(spiegel.status, "failed");
+  assert.equal(spiegel.failureReason, "max-duration-cap");
+  assert.ok(Date.parse(spiegel.endedAt) >= vorher, spiegel.endedAt);
+  assert.deepEqual(betrieb.row, zeile);
+  assert.deepEqual(betrieb.rechnungen, ["call_ende"]);
+});
+
 const LANGE_HER_MS = 900000;
 
 function neuerAnruf(id, tenantId, startedMsAgo = RECENTLY_STARTED_MS) {
