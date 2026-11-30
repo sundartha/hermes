@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { echteDatenbank } from "../gemeinsam/echtes-postgres.js";
 import { makeTelnyxSigner, nowSeconds } from "../helpers.js";
 import { starteAttrappe } from "./attrappen-server.js";
 import { mitZweiHermesAufPostgres, zeilenBis } from "./hermes-mit-postgres.js";
@@ -15,6 +16,11 @@ export const EL_BEIN_SQL = "SELECT el_call_control_id FROM call WHERE id = $1";
 export const ABRECHNUNG_SQL = "SELECT billed_at FROM call WHERE id = $1";
 export const SCHLUESSEL_SPERRE_SQL = "LOCK TABLE anruf_schluessel IN ACCESS EXCLUSIVE MODE";
 export const NUTZUNG_SQL = "SELECT * FROM usage";
+const WARTENDE_SQL = "SELECT count(*)::int AS anzahl FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock' AND pid <> pg_backend_pid()";
+const FREMDE_SPERRE = 6374;
+const SPERRE_NEHMEN_SQL = "SELECT pg_advisory_lock($1)";
+const SPERRE_GEBEN_SQL = "SELECT pg_advisory_unlock($1)";
+const WARTET_AUF_SPERRE_SQL = "SELECT count(*)::int AS anzahl FROM pg_stat_activity WHERE pid = $1 AND wait_event_type = 'Lock'";
 
 export const beinFuer = (roh) => (roh.includes('-el"') ? EL_BEIN : CALLEE_BEIN);
 
@@ -86,3 +92,26 @@ export async function platziereUndHebeAb({ a, b, sql, signer, aufrufe }) {
 }
 
 export const elAuflegen = (aufrufe) => aufrufe.auflegen.filter((url) => url.includes(EL_BEIN));
+
+export async function bisWartende(sql, mindestens) {
+  await zeilenBis(async () => (await sql(WARTENDE_SQL)).rows[0].anzahl, (anzahl) => anzahl >= mindestens);
+}
+
+export async function mitFremdemWartenden(t, lauf) {
+  const fremd = await echteDatenbank(t);
+  const halter = await fremd.verbinden();
+  const wartender = await fremd.verbinden();
+  await halter.query(SPERRE_NEHMEN_SQL, [FREMDE_SPERRE]);
+  const wartet = wartender.query(SPERRE_NEHMEN_SQL, [FREMDE_SPERRE]);
+  const fremdeWartende = async () => {
+    const { rows } = await halter.query(WARTET_AUF_SPERRE_SQL, [wartender.processID]);
+    return rows[0].anzahl;
+  };
+  try {
+    await zeilenBis(fremdeWartende, (anzahl) => anzahl === 1);
+    await lauf();
+  } finally {
+    await halter.query(SPERRE_GEBEN_SQL, [FREMDE_SPERRE]);
+    await wartet;
+  }
+}
