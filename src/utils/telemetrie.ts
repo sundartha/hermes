@@ -49,6 +49,7 @@ const DAUER_GRENZEN_MS = Object.freeze({
   sehrLangsam: 2500,
   nahAmAbbruch: 10_000,
 });
+const ZUSATZ_GRENZEN_MS = Object.freeze({ zwanzig: 20, dreissig: 30 });
 const EXPORT_INTERVALL_MS = MS_PER_MINUTE;
 const EXPORT_FRIST_MS = 5000;
 const METRIKEN_PFAD = "/v1/metrics";
@@ -91,6 +92,10 @@ function anfrageLabels({ route, method, status }: AnfrageMesswert) {
     method: ERLAUBTE_METHODEN.has(method) ? method : ANDERE,
     status_class: statusKlasse(status),
   };
+}
+
+function anfrageGrenzen(): number[] {
+  return [...Object.values(DAUER_GRENZEN_MS), ...Object.values(ZUSATZ_GRENZEN_MS)].sort((klein, gross) => klein - gross);
 }
 
 function basicAnmeldung(benutzer: string, token: string) {
@@ -153,13 +158,10 @@ async function baueTelemetrie({
     }),
   });
   const messer = anbieter.getMeter(DIENST_NAME);
-  const histogramm = (name: string) =>
-    messer.createHistogram(name, {
-      unit: "ms",
-      advice: { explicitBucketBoundaries: Object.values(DAUER_GRENZEN_MS) },
-    });
-  const dauer = histogramm(ANFRAGE_DAUER_NAME);
-  const anbieterDauer = histogramm(ANBIETER_DAUER_NAME);
+  const histogramm = (name: string, grenzen: number[]) =>
+    messer.createHistogram(name, { unit: "ms", advice: { explicitBucketBoundaries: grenzen } });
+  const dauer = histogramm(ANFRAGE_DAUER_NAME, anfrageGrenzen());
+  const anbieterDauer = histogramm(ANBIETER_DAUER_NAME, Object.values(DAUER_GRENZEN_MS));
   const anbieterAufrufe = messer.createCounter(ANBIETER_AUFRUFE_NAME);
   const beendeBetriebsmessung = schalteScharf({ meter: messer, poolZustand, warteschlangeZustand, leitungsplaetzeBelegung });
   const telemetrie: Telemetrie = {

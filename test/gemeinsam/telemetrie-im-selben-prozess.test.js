@@ -14,7 +14,8 @@ const TELEFONNUMMER = "+4915112345678";
 const ANFRAGE_DAUER = "hermes.http.server.duration";
 const ANBIETER_AUFRUFE = "hermes.anbieter.aufrufe";
 const ANBIETER_DAUER = "hermes.anbieter.dauer";
-const GRENZEN = [10, 50, 100, 250, 500, 1000, 2500, 10000];
+const ANFRAGE_GRENZEN = [10, 20, 30, 50, 100, 250, 500, 1000, 2500, 10000];
+const ANBIETER_GRENZEN = [10, 50, 100, 250, 500, 1000, 2500, 10000];
 const AUSREICHEND_KURZ_MS = 5000;
 const WARTE_FRIST_MS = 30000;
 const MINUTE_MS = 60000;
@@ -161,14 +162,14 @@ test("Telemetrie direkt: das Routenmuster steht statt des Pfads, ohne Muster ste
   assert.equal((await anfrageLabelsFuer({ method: "GET", route: { path: /^\/x$/ } }, 404)).route, "unbekannt");
 });
 
-test("Telemetrie direkt: die Anfrage-Messung exportiert Histogramm in ms mit den acht Grenzen und der gemessenen Dauer", async () => {
+test("Telemetrie direkt: die Anfrage-Messung exportiert Histogramm in ms mit den zehn Grenzen und der gemessenen Dauer", async () => {
   await mitTelemetrie({}, async ({ telemetrie, empfaenger }) => {
     messeUeberMiddleware(telemetrie, { method: "GET", route: { path: "/x" } }, 200);
     await telemetrie.spuele();
     const metrik = metriken(empfaenger.exporte).find((m) => m.name === ANFRAGE_DAUER);
     assert.equal(metrik.unit, "ms");
     const [punkt] = metrik.histogram.dataPoints;
-    assert.deepEqual(punkt.explicitBounds, GRENZEN);
+    assert.deepEqual(punkt.explicitBounds, ANFRAGE_GRENZEN);
     assert.equal(Number(punkt.count), 1);
     assert.ok(punkt.sum >= 0 && punkt.sum < AUSREICHEND_KURZ_MS, `Dauer ${punkt.sum} ms`);
   });
@@ -180,7 +181,7 @@ test("Telemetrie direkt: die Anfrage-Messung nimmt die Dauer aus dem Aufruf und 
     await telemetrie.spuele();
     const [punkt] = punkte(empfaenger.exporte, ANFRAGE_DAUER);
     assert.equal(punkt.sum, 120);
-    assert.equal(punkt.bucketCounts.map(Number).indexOf(1), GRENZEN.indexOf(250));
+    assert.equal(punkt.bucketCounts.map(Number).indexOf(1), ANFRAGE_GRENZEN.indexOf(250));
   });
   const res = new EventEmitter();
   let weiter = 0;
@@ -203,7 +204,7 @@ test("Telemetrie direkt: die Anbieter-Messung exportiert Zaehler und Dauer-Histo
     assert.equal(dauer.unit, "ms");
     const [punkt] = dauer.histogram.dataPoints;
     assert.deepEqual(labels(punkt), { anbieter: "telnyx", vorgang: "sms" });
-    assert.deepEqual(punkt.explicitBounds, GRENZEN);
+    assert.deepEqual(punkt.explicitBounds, ANBIETER_GRENZEN);
     assert.equal(punkt.sum, 150);
     assert.equal(Number(punkt.count), 2);
   });

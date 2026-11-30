@@ -14,7 +14,7 @@ const COMMIT = "abc1234";
 const ERLAUBTE_LABELS = ["method", "route", "status_class"];
 const SERIEN_BUDGET_JE_INSTANZ = 3000;
 const SERIEN_JE_HISTOGRAMM_OHNE_GRENZEN = 3;
-const ERWARTETE_GRENZEN = 8;
+const ERWARTETE_GRENZEN = 10;
 const EXPORT_INTERVALL_MS = "50";
 const WARTE_FRIST_MS = 8000;
 const FREMDE_PFADE = 150;
@@ -132,7 +132,7 @@ test("Messwerte: eine Telefonnummer im Pfad erscheint nirgends im Export", async
   });
 });
 
-test("Messwerte: das Histogramm der Antwortdauer hat genau 8 Grenzen", async () => {
+test("Messwerte: das Histogramm der Antwortdauer hat genau 10 Grenzen", async () => {
   await mitMessung({}, async ({ srv, empfaenger }) => {
     await abrufMitFrist(`${srv.localUrl}/healthz`);
     const export_ = await warteAufExport(empfaenger, hatRoute("/healthz"));
