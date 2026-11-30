@@ -82,10 +82,17 @@ const zusammenfassungVon = (callId) => nachDemAbschluss.calls.find((call) => cal
 test("anruf-felder: der Speicher setzt eine Zusammenfassung ohne Klammerfilter", () => {
   assert.equal(typeof store.setzeZusammenfassung, "function");
   const call = store.getCall(KENNUNGEN.setzen);
-  store.setzeZusammenfassung(call, "[leise] Termin steht.");
-  assert.equal(store.getCall(KENNUNGEN.setzen).summary, "[leise] Termin steht.");
-  store.setzeZusammenfassung(call, null);
-  assert.equal(store.getCall(KENNUNGEN.setzen).summary, null);
+  store.setzeZusammenfassung(KENNUNGEN.setzen, "[leise] Termin steht.");
+  assert.equal(store.getCall(KENNUNGEN.setzen), call);
+  assert.equal(call.summary, "[leise] Termin steht.");
+  store.setzeZusammenfassung(KENNUNGEN.setzen, null);
+  assert.equal(call.summary, null);
+});
+
+test("anruf-felder: eine Zusammenfassung zu einer unbekannten Kennung aendert keinen Anruf", () => {
+  const vorher = structuredClone(store.load().calls);
+  store.setzeZusammenfassung("call_felder_unbekannt", "Termin steht.");
+  assert.deepEqual(store.load().calls, vorher);
 });
 
 test("anruf-felder: ein Ende setzt Status und Zeitpunkt genau einmal", async () => {
