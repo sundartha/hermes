@@ -16,6 +16,7 @@ import { BUDGET_AXIS } from "../budget-gate.js";
 import { zaehleAnrufAbgelehnt, zaehleAnrufGestartet } from "../utils/betriebsmessung.ts";
 import { logInboundPath, INBOUND_PATH } from "../telephony/inbound-path.ts";
 import { beendeAnruf, beendeOhneAbrechnung } from "../telephony/anruf-abschluss.ts";
+import type { Endespeicher } from "../telephony/anruf-abschluss.ts";
 import type { billThunk, terminateAndBillCall } from "../telephony/call-termination.ts";
 import { KOSTENPROFIL } from "../billing/kostenarten.ts";
 import { makeWebhookIdempotenz } from "../telephony/webhook-idempotenz.ts";
@@ -94,7 +95,7 @@ interface Konfiguration {
 
 type NummernBeleg = NonNullable<Parameters<typeof inboundPfadEntscheidung>[0]["numberRecord"]> & { tenantId: string };
 
-interface Speicher {
+interface Speicher extends Endespeicher {
   getCall: (callId: unknown) => AnrufOderLeer;
   leseCall?: (callId: string) => Promise<AnrufOderLeer>;
   leseCallUngebunden?: (callId: string) => Promise<AnrufOderLeer>;
@@ -106,9 +107,6 @@ interface Speicher {
   einstellungenNachladen?: (tenantId: string) => Promise<unknown>;
   createCall: (felder: object) => Anruf;
   markAnswered: (callId: string) => unknown;
-  endCallRecord: (callId: string, status: string) => unknown;
-  setCallEndedAt: (callId: string, status: string, zeitpunkt: string) => unknown;
-  recordFailureReason: (callId: string, grund: string | null) => unknown;
   markInboundElFallback: (callId: string, zeitpunkt: string) => unknown;
   recordWebhookAnchors: (callId: unknown, anchors: string[]) => unknown;
   leitungsplaetze: {

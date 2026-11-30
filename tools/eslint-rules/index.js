@@ -18,6 +18,7 @@ const WOERTER = new Map([
   ["anrufsprache", /^localeFor$/],
   ["anrufabschluss", /^terminateAndBillCall$/],
   ["ende-ohne-abrechnung", /^beendeOhneAbrechnung$/],
+  ["anrufende-schreiber", /^(endCallRecord|setCallEndedAt|recordProviderCallResult)$/],
   ["telnyx-belegabruf", /^(fetchCostRecordPool|assignCostRecords)$|(^|telnyx\.com)\/v2\/detail_records/],
   ["kein-anrufzeit-gate", /time_?zone|(^|\/)(time-context|nanp-area-codes)(\.[cm]?[jt]s)?$/i],
   ["trunk-beleg-felder", /^elInboundTrunk(ZugangFp|BelegtAt)$|el_inbound_trunk_(zugang_fp|belegt_at)/],

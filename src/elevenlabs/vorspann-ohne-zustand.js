@@ -1,4 +1,4 @@
-import { beendeAnruf } from "../telephony/anruf-abschluss.ts";
+import { beendeAnruf, endeSchreiben } from "../telephony/anruf-abschluss.ts";
 import { CALL_CONTROL_EREIGNIS } from "../telephony/call-control-ereignis.ts";
 import { hangUpAction, persistEndWithReason } from "../telephony/call-termination.ts";
 import { STAND } from "./vorspann-bruecke.js";
@@ -11,7 +11,7 @@ async function persistEndAufbau({ store, call, logFehler }) {
       store,
       callId: call.id,
       reason: VORSPANN_WAHL_GRUND.ZUSTAND_FEHLT,
-      endCall: () => store.endCallRecord(call.id, "failed"),
+      endCall: () => endeSchreiben(call.id, { endstatus: "failed" }, store),
     })();
   } catch (fehler) {
     logFehler("ende", call.id, fehler);
