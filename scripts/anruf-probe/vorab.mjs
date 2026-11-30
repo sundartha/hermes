@@ -1,7 +1,7 @@
-import { PROBE_MANGEL, PROBE_VORAB_METHODE } from "../../src/begriffe/anrufe.ts";
+import { PROBE_AGENT_MAENGEL, PROBE_MANGEL, PROBE_VORAB_METHODE } from "../../src/begriffe/anrufe.ts";
 
 const NICHT_LESBAR = "vorab_nicht_lesbar";
-const MAENGEL = Object.freeze(Object.values(PROBE_MANGEL));
+const MAENGEL = Object.freeze([...Object.values(PROBE_MANGEL), ...PROBE_AGENT_MAENGEL]);
 export const VORAB_GRUENDE = Object.freeze([...MAENGEL, NICHT_LESBAR]);
 
 export function vorabBauen({ senden, auftraggeber, vorname }) {

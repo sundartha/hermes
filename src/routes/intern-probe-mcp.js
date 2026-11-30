@@ -9,6 +9,7 @@ import { AUTH_FAILED_GRUND } from "../util.ts";
 import { createRateLimiter } from "../middleware.ts";
 import { BOOTSTRAP_TENANT_ID } from "../begriffe/mandant.ts";
 import { PROBE_MANGEL, PROBE_VORAB_METHODE } from "../begriffe/anrufe.ts";
+import { elevenlabsConvai } from "../elevenlabs/registry.ts";
 import { pruefeKoerper } from "../utils/eingabe-pruefen.ts";
 import { STARTSPRACHE } from "../konfiguration/standardsprache.ts";
 
@@ -55,10 +56,12 @@ function mandantMaengel(store, soll) {
   return Object.values(PROBE_MANGEL).filter((mangel) => befunde[mangel]);
 }
 
-function vorabBeantworten(store, req, res) {
+async function vorabBeantworten({ store, config }, req, res) {
   const anfrage = pruefeKoerper(res, { schema: VORAB_ANFRAGE }, req.body);
   if (anfrage === undefined) return undefined;
-  return res.json({ jsonrpc: "2.0", id: anfrage.id, result: { maengel: mandantMaengel(store, anfrage.params) } });
+  const agent = await elevenlabsConvai().probeAgentMaengel(config.voice.elevenLabsOutbound);
+  const maengel = [...mandantMaengel(store, anfrage.params), ...agent];
+  return res.json({ jsonrpc: "2.0", id: anfrage.id, result: { maengel } });
 }
 
 export function makeInternProbeMcpRoutes({ config, store, bearerAbgewiesen }) {
@@ -90,7 +93,7 @@ export function makeInternProbeMcpRoutes({ config, store, bearerAbgewiesen }) {
 
   router.post(PROBE_MCP_PATH, begrenzer, (req, res, next) => {
     if (bearerAbgewiesen(schluessel(), req, res)) return undefined;
-    if (req.body.method === PROBE_VORAB_METHODE) return vorabBeantworten(store, req, res);
+    if (req.body.method === PROBE_VORAB_METHODE) return vorabBeantworten({ store, config }, req, res).catch(next);
     return bediene(req, res).catch(next);
   });
 
