@@ -2,12 +2,14 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { mcpPost, readToolResult, seedState, startServer, waitForLog, EL_OUTBOUND_BOOT_ENV } from "../helpers.js";
+import { probeAgentFuerDatei } from "../helpers/probe-agent-attrappe.mjs";
 import {
   PROBE_ZUGANG_SCHLUESSEL as TOKEN,
   PROBE_ZUGANG_SCHLUESSEL_ABWEICHEND as ABWEICHEND,
   PROBE_ZUGANG_SCHLUESSEL_ZU_KURZ as ZU_KURZ,
 } from "../gemeinsam/erfundene-geheimnisse.js";
 
+const PROBE_AGENT = await probeAgentFuerDatei();
 const PFAD = "/intern/probe/mcp";
 const METHODE = "probe/voraussetzungen";
 const KENNUNG = 7;
@@ -33,7 +35,7 @@ const anfrage = (params = SOLL, abweichung = {}) => ({ jsonrpc: "2.0", id: KENNU
 
 async function mitMandant({ owner = GUT, weitere = [], env = {} }, lauf) {
   const srv = await startServer({
-    env: { HERMES_PROBE_TOKEN: TOKEN, MULTI_TENANT: "true", ...EL_OUTBOUND_BOOT_ENV, ...env },
+    env: { HERMES_PROBE_TOKEN: TOKEN, MULTI_TENANT: "true", ...EL_OUTBOUND_BOOT_ENV, ELEVENLABS_API_BASE: PROBE_AGENT.url, ...env },
     seed: seedState({ tenants: [{ id: "owner", ...owner }, ...weitere], numbers: [BETREIBER_NUMMER] }),
     ownerNumber: null,
   });

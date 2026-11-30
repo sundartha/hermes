@@ -5,8 +5,10 @@ import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 
 import { seedState, startServer, EL_OUTBOUND_BOOT_ENV } from "../helpers.js";
+import { probeAgentFuerDatei } from "../helpers/probe-agent-attrappe.mjs";
 import { PROBE_ZUGANG_SCHLUESSEL as TOKEN } from "../gemeinsam/erfundene-geheimnisse.js";
 
+const PROBE_AGENT = await probeAgentFuerDatei();
 const MODUL = fileURLToPath(new URL("../helpers/anruf-probe-anrufer-vorab.mjs", import.meta.url));
 const STAGING = "https://hermes-staging-erpv.onrender.com";
 const ZIEL = "+12722205602";
@@ -259,7 +261,7 @@ test("Vorab: der Aufruf auflegen fragt kein Vorab ab", async () => {
 
 function ohneAuftraggeber() {
   return startServer({
-    env: { HERMES_PROBE_TOKEN: TOKEN, MULTI_TENANT: "true", ...EL_OUTBOUND_BOOT_ENV },
+    env: { HERMES_PROBE_TOKEN: TOKEN, MULTI_TENANT: "true", ...EL_OUTBOUND_BOOT_ENV, ELEVENLABS_API_BASE: PROBE_AGENT.url },
     seed: seedState({
       tenants: [{ id: "owner", status: "active" }],
       numbers: [

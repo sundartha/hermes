@@ -28,3 +28,21 @@ export const PROBE_MANGEL = Object.freeze({
   AUFTRAGGEBER_WEICHT_AB: "auftraggeber_weicht_ab",
   VORNAME_WEICHT_AB: "vorname_weicht_ab",
 });
+
+export const PROBE_AGENT_FELDER = Object.freeze([
+  "agent.language",
+  "agent.first_message",
+  "turn.initial_wait_time",
+  "turn.turn_timeout",
+  "turn.turn_eagerness",
+  "turn.silence_end_call_timeout",
+  "conversation.max_duration_seconds",
+  "tts.model_id",
+  "tts.voice_id",
+]);
+
+export const PROBE_AGENT_NICHT_LESBAR = "agent_nicht_lesbar";
+
+export const probeAgentWeichtAb = (feld: string): string => `agent_weicht_ab:${feld}`;
+
+export const PROBE_AGENT_MAENGEL = Object.freeze([...PROBE_AGENT_FELDER.map(probeAgentWeichtAb), PROBE_AGENT_NICHT_LESBAR]);
