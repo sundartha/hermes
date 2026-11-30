@@ -69,7 +69,7 @@ async function startet(srv, auftrag) {
 async function endeMitBudget({ srv, anbieter, sql }, ziel) {
   await startet(srv, { to: ziel });
   const anruf = await anrufAnBis(sql, { ziel, genug: beendet, fristMs: ENDE_FRIST_MS });
-  assert.equal(anruf.failure_reason, "budget-exhausted");
+  assert.equal(anruf.failure_reason, "budget-exhausted", JSON.stringify(anruf));
   await aufgelegt(anbieter, anruf);
 }
 
@@ -161,7 +161,7 @@ test("PG-GELD-WACHE-NEUSTART: reisst der Verbrauch die Decke, waehrend Hermes st
         seedeVerbrauch(verwaltung, KOSTENDECKE_CENT),
       );
       const anruf = await anrufAnBis(sql, { ziel: to, genug: beendet, fristMs: ENDE_FRIST_MS });
-      assert.equal(anruf.failure_reason, "budget-exhausted");
+      assert.equal(anruf.failure_reason, "budget-exhausted", JSON.stringify(anruf));
       await aufgelegt(zweiter.anbieter, anruf);
       assert.deepEqual(zweiter.srv.readStore().calls, []);
     },
