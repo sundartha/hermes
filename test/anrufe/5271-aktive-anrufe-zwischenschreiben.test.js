@@ -101,3 +101,18 @@ test("5271-3: ein eigener Anruf ohne Zeile bleibt in aktiveAnrufeAlle", async ()
     [call.id],
   );
 });
+
+test("6579: aktiveAnrufeAlle nennt jeden laufenden Anruf genau einmal und keinen beendeten, den nur diese Instanz noch kennt", async () => {
+  const { runner } = await makePgTestStore();
+  const a = makePgStore(runner);
+  await a.init();
+  const [gespeichert, nurHier, beendet] = [eigenerAnruf(a), eigenerAnruf(a), eigenerAnruf(a)];
+  await a.drainFlushes();
+  await zeileLoeschen(runner, nurHier.id);
+  await zeileLoeschen(runner, beendet.id);
+  Object.assign(beendet, { status: "completed" });
+  assert.deepEqual(
+    (await a.aktiveAnrufeAlle()).map((eintrag) => eintrag.id).sort(),
+    [gespeichert.id, nurHier.id].sort(),
+  );
+});
