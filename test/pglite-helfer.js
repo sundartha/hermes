@@ -117,6 +117,6 @@ export function neuePglite() {
 
 after(() => Promise.all([...offene].map(aufraeumen)));
 
-export function pgliteSocketServer(db) {
-  return new PGLiteSocketServer({ db, port: 0, host: "127.0.0.1" });
+export function pgliteSocketServer(db, optionen = {}) {
+  return new PGLiteSocketServer({ db, port: 0, host: "127.0.0.1", ...optionen });
 }
