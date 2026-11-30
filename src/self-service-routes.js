@@ -19,6 +19,7 @@ import {
   WIDERRUF_BEGINN_VERSION,
 } from "./billing/subscribe.ts";
 import { activatePaidTenant, profileAuditDetail } from "./billing/activation.ts";
+import { sendeAboBestaetigung } from "./billing/abo-bestaetigung-mail.ts";
 import { attemptCancellationMailConfirm } from "./billing/cancellation-mail.ts";
 import { setSubscriptionCancellation } from "./billing/subscription-cancellation.ts";
 import { provisionAuditDetail } from "./billing/provision-outcome.ts";
@@ -553,6 +554,7 @@ export function makeSelfServiceRoutes({
           );
           return res.redirect(CHECKOUT_RETURN.SUB_FAILED);
         }
+        await sendeAboBestaetigung({ store, mailer, accounts, config, auditStore, tenantId: tenant });
         audit(
           "self_service_subscribe",
           req,

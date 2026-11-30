@@ -198,6 +198,7 @@
         "src/routes/stripe-webhook.ts"
       ],
       "eingaenge": [
+        "src/billing/abo-bestaetigung-mail.ts",
         "src/billing/activation.ts",
         "src/billing/cancellation-mail.ts",
         "src/billing/card-setup.ts",

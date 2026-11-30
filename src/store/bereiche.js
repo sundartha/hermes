@@ -296,6 +296,9 @@ export function speicherBereiche(speicher) {
     widerruf: {
       tenantWiderrufBeginn: async (tenantId) => speicher.tenantWiderrufBeginn(tenantId),
       erfassen: async (tenantId, eingabe) => speicher.widerrufBeginnErfassen(tenantId, eingabe),
+      bestaetigtesAbo: async (tenantId) => speicher.tenantAboBestaetigung(tenantId),
+      bestaetigungMarkieren: async (tenantId, subscriptionId) =>
+        speicher.aboBestaetigungMarkieren(tenantId, subscriptionId),
     },
     rueckfrage: {
       ackConsult: async (callId, eingabe) => speicher.ackConsult(callId, eingabe),
