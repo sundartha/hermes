@@ -28,7 +28,7 @@ test("anrufabschluss: der Nachlauf der Anbieter-Abfrage schliesst keinen Anruf s
 });
 
 test("anrufabschluss: der Vorspann-Ablauf schliesst keinen Anruf selbst ab", async () => {
-  await istSelbstAbschliessenRot("src/elevenlabs/vorspann-ablauf.js");
+  await istSelbstAbschliessenRot("src/elevenlabs/vorspann-ablauf.ts");
 });
 
 test("anrufabschluss: der Vorspann ohne Zustand schliesst keinen Anruf selbst ab", async () => {
