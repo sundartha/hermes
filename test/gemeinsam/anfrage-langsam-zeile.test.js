@@ -130,3 +130,22 @@ test("Ohne eingespeiste Zeit misst die echte Uhr eine endliche Dauer und schreib
   assert.ok(gemessen[0].dauerMs >= 0);
   assert.deepEqual(zeilen, []);
 });
+
+test("Ohne eingespeiste Zeit zaehlt die echte Uhr die Stunde: langsame Anfragen bleiben bei 20 Zeilen", () => {
+  const stand = { nanos: 0n };
+  const uhr = mock.method(process.hrtime, "bigint", () => stand.nanos);
+  try {
+    const zeilen = [];
+    const middleware = anfrageMessung(KEINE_TELEMETRIE, { schreibe: (zeile) => zeilen.push(zeile) });
+    for (let i = 0; i < MAX_JE_STUNDE + 5; i += 1) {
+      const res = new EventEmitter();
+      res.statusCode = 200;
+      middleware({ method: "GET", originalUrl: "/x" }, res, () => {});
+      stand.nanos += 300n * NS_JE_MS;
+      res.emit("close");
+    }
+    assert.equal(zeilen.length, MAX_JE_STUNDE);
+  } finally {
+    uhr.mock.restore();
+  }
+});
