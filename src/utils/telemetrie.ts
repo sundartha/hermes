@@ -95,7 +95,7 @@ function anfrageLabels({ route, method, status }: AnfrageMesswert) {
 }
 
 function anfrageGrenzen(): number[] {
-  return [...Object.values(DAUER_GRENZEN_MS), ...Object.values(ZUSATZ_GRENZEN_MS)].sort((klein, gross) => klein - gross);
+  return [...Object.values(DAUER_GRENZEN_MS), ...Object.values(ZUSATZ_GRENZEN_MS)];
 }
 
 function basicAnmeldung(benutzer: string, token: string) {
