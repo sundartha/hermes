@@ -236,3 +236,51 @@ test("6579: nur ein laufender Anruf bekommt eine Rueckfrage im Gespraech angebot
   call.status = "completed";
   assert.equal(inCall.consultAvailableFor(call), false);
 });
+
+function pollendeCall(answeredVorMs) {
+  const call = nextCall();
+  call.answeredAt = new Date(Date.now() - answeredVorMs).toISOString();
+  call.consultPolledAtMs = Date.now();
+  return call;
+}
+
+const abgelehnt = () => {
+  const { turnControl } = LOCALES.de.prompt;
+  return { accepted: false, toolResult: turnControl.consultDeclined };
+};
+
+const gestellteRueckfragen = (call) => (store.getCall(call.id).consults ?? []).length;
+
+const FRAGE_AUFRUF = () => ({ name: inCall.GET_CONSULT_TOOL_NAME, input: { question: QUESTION } });
+
+test("6585: ein einzelner Rueckfrage-Aufruf wird angenommen und mit dem Fuelltext der Anrufsprache beantwortet", async () => {
+  const call = pollendeCall(1000);
+  const entscheid = await inCall.decideConsultRequest(call, [FRAGE_AUFRUF()]);
+  assert.deepEqual(entscheid, { accepted: true, speech: LOCALES.de.consultFillerSpeech });
+  assert.equal(gestellteRueckfragen(call), 1);
+  endCall(call);
+});
+
+test("6585: zwei Werkzeugaufrufe gleichzeitig werden abgelehnt, ohne dass eine Rueckfrage entsteht", async () => {
+  const call = pollendeCall(1000);
+  const entscheid = await inCall.decideConsultRequest(call, [FRAGE_AUFRUF(), { name: "look_up", input: {} }]);
+  assert.deepEqual(entscheid, abgelehnt());
+  assert.equal(gestellteRueckfragen(call), 0);
+  endCall(call);
+});
+
+test("6585: eine Rueckfrage ausserhalb der Abrechnungsminute wird abgelehnt", async () => {
+  const call = pollendeCall(59_999);
+  const entscheid = await inCall.decideConsultRequest(call, [FRAGE_AUFRUF()]);
+  assert.deepEqual(entscheid, abgelehnt());
+  assert.equal(gestellteRueckfragen(call), 0);
+  endCall(call);
+});
+
+test("6585: ein Rueckfrage-Aufruf ohne verwertbare Frage wird abgelehnt, andere Werkzeuge bleiben unberuehrt", async () => {
+  const call = pollendeCall(1000);
+  const ohneFrage = await inCall.decideConsultRequest(call, [{ name: inCall.GET_CONSULT_TOOL_NAME, input: {} }]);
+  assert.deepEqual(ohneFrage, abgelehnt());
+  assert.equal(await inCall.decideConsultRequest(call, [{ name: "look_up", input: {} }]), null);
+  endCall(call);
+});
