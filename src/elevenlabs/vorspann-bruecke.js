@@ -12,15 +12,16 @@ export const STAND = Object.freeze({
 
 const STAND_NAMEN = new Map(Object.entries(STAND).map(([name, marke]) => [marke, name]));
 
-export const standNachObjekt = (stand) => Object.fromEntries([...stand].map(([marke, ms]) => [STAND_NAMEN.get(marke), ms]));
+export const standNachObjekt = (stand) => Object.fromEntries([...stand].map(([marke, ms]) => [String(STAND_NAMEN.get(marke)), ms]));
 export const standAusObjekt = (objekt) => new Map(Object.entries(objekt).map(([name, ms]) => [STAND[name], ms]));
 
 export const elBeinVon = (call, zustand) => call.elCallControlId ?? zustand.elBeinId;
 
 const standName = (marke) => STAND_NAMEN.get(marke);
 
-export const messeSeit = ({ callId, messung, bezug, stand, seit, jetzt }) =>
+export const messeSeit = ({ callId, messung, bezug, stand, seit, jetzt }) => {
   meldeVorspannMessung({ callId, messung, bezug, ms: jetzt - Number(stand.get(seit)) });
+};
 
 export function makeVorspannBruecke({ voiceControl, store, ttsStore, vorspannZustand, legeBeideBeineAuf, vermerkeElFehler, vermerkeNichtAbgespielt, logFehler, now }) {
   async function beanspruche({ call, zustand, marke }) {
