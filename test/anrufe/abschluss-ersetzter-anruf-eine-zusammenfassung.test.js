@@ -49,7 +49,10 @@ function ersetze(store, call, felder = {}) {
 }
 
 const meldungen = (store, callId) => store.load().notifications.filter((n) => n.callId === callId);
-const aufgabenTexte = (store, callId) => store.load().actionItems.filter((a) => a.callId === callId).map((a) => a.text);
+function aufgabenTexte(store, callId) {
+  const { actionItems } = store.load();
+  return actionItems.filter((a) => a.callId === callId).map((a) => a.text);
+}
 
 test("Wird der Anruf waehrend der Zusammenfassung ersetzt, gibt es einen Modellaufruf und je Aufgabe einen Eintrag", async () => {
   const { store, modell, finishCall, call } = await aufbau();
