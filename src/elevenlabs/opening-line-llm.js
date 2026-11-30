@@ -1,6 +1,7 @@
 import { attemptReachedProvider, createSecondaryLlmClient } from "../llm.js";
 import { config } from "../config.ts";
 import { metrics } from "../metrics.ts";
+import { fehlerText } from "../utils/fehler-text.ts";
 import { forcedTool } from "../llm/tool-choice.ts";
 import {
   bookEstimatedTokenUsage,
@@ -48,7 +49,7 @@ Write ONE natural, spoken statement in the language "${language}" that states wh
 the call is about, in the caller's first person. It begins with "Ich rufe an, um"
 (English "I am calling to", French "J'appelle pour") and names the matter (German
 example: "Ich rufe an, um einen Termin zur Bremsenprüfung zu vereinbaren."). At most
-${OPENING_REASON_TARGET_CHARS} characters. Use the correct orthography of that
+${String(OPENING_REASON_TARGET_CHARS)} characters. Use the correct orthography of that
 language, including umlauts and accents. No brackets of any kind. No prices, no
 amounts, no promises, no commitments - the sentence states the matter, nothing is
 agreed in it. Write a statement ending with a full stop, never a question, never
@@ -70,8 +71,8 @@ function bookAbortedAttempt({ err, tenantId, promptChars }) {
   });
   bookEstimatedTokenUsage({ tenantId, usage });
   console.warn(
-    `[opening-line] geschaetzte Kosten gebucht (grund=${err.reason}, ` +
-      `in~${usage.inputUncachedTokens}, out~${usage.outputTokens})`,
+    `[opening-line] geschaetzte Kosten gebucht (grund=${String(Reflect.get(Object(err), "reason"))}, ` +
+      `in~${String(usage.inputUncachedTokens)}, out~${String(usage.outputTokens)})`,
   );
 }
 
@@ -85,13 +86,13 @@ function logGenerated({ line, reason, usage }) {
   const tokensIn = usage?.inputUncachedTokens ?? "?";
   const tokensOut = usage?.outputTokens ?? "?";
   console.log(
-    `[opening-line] erzeugt ok=${line !== null} zeichen=${zeichen} in=${tokensIn} out=${tokensOut}`,
+    `[opening-line] erzeugt ok=${String(line !== null)} zeichen=${String(zeichen)} in=${String(tokensIn)} out=${String(tokensOut)}`,
   );
 }
 
 async function generatedOpeningLine({ objective, tenantId, locale }) {
   const system = openingSystem(locale.language);
-  const userText = `AUFTRAG: ${objective}`;
+  const userText = `AUFTRAG: ${String(objective)}`;
   let turn;
   try {
     turn = await openingLlm.complete({
@@ -104,7 +105,7 @@ async function generatedOpeningLine({ objective, tenantId, locale }) {
     });
   } catch (err) {
     bookAbortedAttempt({ err, tenantId, promptChars: system.length + userText.length });
-    console.warn(`[opening-line] uebersprungen: ${err?.message || String(err)}`);
+    console.warn(`[opening-line] uebersprungen: ${fehlerText(err) || String(err)}`);
     return null;
   }
   bookTokenUsage({ tenantId, callId: null, usage: turn.usage });
@@ -115,7 +116,7 @@ async function generatedOpeningLine({ objective, tenantId, locale }) {
 }
 
 export async function fetchOpeningLine({ objective, tenantId, locale, calleeIsOwner = false }) {
-  const llmEnabled = config.voice.elevenLabsOutbound.openingLineLlm === true;
+  const llmEnabled = config.voice.elevenLabsOutbound.openingLineLlm;
   const generated = llmEnabled
     ? await generatedOpeningLine({ objective, tenantId, locale })
     : null;

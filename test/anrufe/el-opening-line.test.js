@@ -619,3 +619,47 @@ test("bridgedObjective und composedOpeningLine: Auftrag wird zur Zeile, die Frag
   assert.equal(composedOpeningLine("Ein Anlass.", ZEILEN_LOCALE), "Ein Anlass. Haben Sie kurz Zeit?");
   assert.equal(composedOpeningLine("Ein Anlass?", ZEILEN_LOCALE), "Ein Anlass?");
 });
+
+const MOCK_INPUT_TOKENS = 60;
+const SCHAETZ_ZEICHEN_JE_TOKEN = 3;
+const ZEILEN_AUFTRAG = "Reifen wechseln lassen";
+
+async function mitProtokoll(aufruf) {
+  const zeilen = [];
+  const { log, warn } = console;
+  console.log = (...teile) => zeilen.push(teile.join(" "));
+  console.warn = console.log;
+  try {
+    await aufruf();
+  } finally {
+    Object.assign(console, { log, warn });
+  }
+  return zeilen.filter((zeile) => zeile.startsWith("[opening-line]"));
+}
+
+const erzeugtZeile = (ok, reason) =>
+  `[opening-line] erzeugt ok=${ok} zeichen=${reason.length} in=${MOCK_INPUT_TOKENS} out=${MOCK_OUTPUT_TOKENS}`;
+
+test("Anfrage der Erzeugung: Laengengrenze im System-Block, Auftrag als eigene Nutzernachricht (#6174)", async () => {
+  await fetchOpeningLine(args({ objective: ZEILEN_AUFTRAG }));
+  assert.ok(lastRequest.system.includes("At most\n80 characters. Use the correct orthography"));
+  assert.deepEqual(lastRequest.messages, [{ role: "user", content: `AUFTRAG: ${ZEILEN_AUFTRAG}` }]);
+});
+
+test("Protokoll der Erzeugung: brauchbare und unbrauchbare Zeile mit Laenge und Tokens (#6174)", async () => {
+  assert.deepEqual(await mitProtokoll(() => fetchOpeningLine(args())), [erzeugtZeile(true, GENERATED_DE)]);
+  nextReason = "Ich rufe an [leise] wegen der Reifen.";
+  assert.deepEqual(await mitProtokoll(() => fetchOpeningLine(args())), [erzeugtZeile(false, nextReason)]);
+});
+
+test("Protokoll beim Anbieterfehler: geschaetzte Buchung mit Grund und Tokens, dann der Fehlertext (#6174)", async () => {
+  mode = "error500";
+  const zeilen = await mitProtokoll(() => fetchOpeningLine(args({ objective: ZEILEN_AUFTRAG })));
+  const [nachricht] = lastRequest.messages;
+  const promptZeichen = lastRequest.system.length + nachricht.content.length;
+  assert.deepEqual(zeilen, [
+    "[opening-line] geschaetzte Kosten gebucht (grund=retries-exhausted, " +
+      `in~${Math.ceil(promptZeichen / SCHAETZ_ZEICHEN_JE_TOKEN)}, out~${ABBRUCH_SCHAETZUNG_TOKENS})`,
+    "[opening-line] uebersprungen: LLM nicht verfuegbar: retries-exhausted",
+  ]);
+});
