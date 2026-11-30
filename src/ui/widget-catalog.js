@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import { z } from "zod";
 import { QUELLORDNER } from "../config.ts";
 import { BIND_SCRIPT } from "./widget-bind.js";
 import { I18N_SCRIPT } from "./widget-i18n.js";
@@ -103,8 +104,26 @@ const WIDGET_BASE_HTML = Object.fromEntries(
   }),
 );
 
+const PIN_DATEI_UNGUELTIG =
+  "widget-versions.json ist ungueltig: erwartet ein JSON-Objekt, je Widget mindestens eine Version mit Text als Wert, _comment als Text";
+const hatEintraege = (objekt) => Object.keys(objekt).length > 0;
+const WIDGET_PINS = z.record(z.string(), z.string()).refine(hatEintraege);
+const PIN_KOMMENTAR = z.string().optional();
+const PIN_DATEI = z
+  .object({ _comment: PIN_KOMMENTAR })
+  .catchall(WIDGET_PINS)
+  .refine((datei) => Object.keys(datei).some((schluessel) => schluessel !== "_comment"));
+
+function pinDateiLesen(text) {
+  try {
+    return PIN_DATEI.parse(JSON.parse(z.string().parse(text)));
+  } catch (fehler) {
+    throw new Error(PIN_DATEI_UNGUELTIG, { cause: fehler });
+  }
+}
+
 const WIDGET_VERSIONS_PATH = path.join(QUELLORDNER, "ui", "widget-versions.json");
-const WIDGET_VERSIONS = JSON.parse(readFileSync(WIDGET_VERSIONS_PATH, "utf8"));
+const WIDGET_VERSIONS = pinDateiLesen(readFileSync(WIDGET_VERSIONS_PATH, "utf8"));
 
 export function widgetVersion(widgetId) {
   const versions = WIDGET_VERSIONS[widgetId];
