@@ -109,7 +109,7 @@ const anbieter = (e164, providerNumberId, ueberschreibungen = {}) => {
   return Object.assign(attrappe, { bestellt });
 };
 
-function orchestrator({ bezahlt = false, provisioner, billing = fakeBilling(), metering = { recordNumberMonthMeter: () => {} } }) {
+function orchestrator({ fassade = speicher, bezahlt = false, provisioner, billing = fakeBilling(), metering = { recordNumberMonthMeter: () => {} } }) {
   const wiederholbar = { job: null };
   const queue = {
     enqueue: () => null,
@@ -131,7 +131,7 @@ function orchestrator({ bezahlt = false, provisioner, billing = fakeBilling(), m
     forceNumberCountry: "",
   });
   const instanz = makeProvisioningOrchestrator({
-    store: speicher,
+    store: fassade,
     config: konfiguration,
     queue,
     billing,
@@ -302,4 +302,60 @@ test("K9: Sichern für einen Mandanten, den der Speicher nicht kennt, schreibt n
   await speicher.nummernSichern(unbekannt);
 
   assert.deepEqual(await abfrage("SELECT id FROM tenant WHERE id = $1", [unbekannt]), []);
+});
+
+const MANDANT_MIT_EINTRAG = "t_k9_mit_eintrag";
+const MANDANT_OHNE_EINTRAG = "t_k9_ohne_eintrag";
+const MANDANT_OHNE_NUMMER = "t_k9_ohne_nummer";
+const MANDANT_JSON = "t_k9_json";
+
+const zaehlendeFassade = (aufrufe) => ({
+  ...speicher,
+  nummernSichern: (...argumente) => {
+    aufrufe.push(argumente);
+    return speicher.nummernSichern(...argumente);
+  },
+});
+
+test("K9: ohne Auftragseintrag, aber mit Nummer, sichert der Lauf den Mandanten der Nummer genauso oft wie mit Eintrag", async () => {
+  const mitEintrag = await mandantAnlegen(MANDANT_MIT_EINTRAG);
+  const aufrufeMit = [];
+  await orchestrator({ fassade: zaehlendeFassade(aufrufeMit), provisioner: anbieter("+12025550116", "pn_k9_mit_eintrag") }).kaufen(mitEintrag.nummer, mitEintrag.auftrag);
+
+  const { nummer, auftrag } = await mandantAnlegen(MANDANT_OHNE_EINTRAG);
+  const zustand = speicher.load();
+  zustand.provisioningJobs = zustand.provisioningJobs.filter((job) => job.id !== auftrag.id);
+  const aufrufe = [];
+  await orchestrator({ fassade: zaehlendeFassade(aufrufe), provisioner: anbieter("+12025550115", "pn_k9_ohne_eintrag") }).kaufen(nummer, auftrag);
+  await speicher.drainFlushes().catch(() => {});
+
+  assert.deepEqual(await nummerZeilen(MANDANT_OHNE_EINTRAG), [
+    { id: nummer.id, status: "active", e164: "+12025550115", provider_number_id: "pn_k9_ohne_eintrag", payment_intent_id: null },
+  ]);
+  assert.deepEqual(aufrufe.map(([mandant]) => mandant).filter((m) => m !== MANDANT_OHNE_EINTRAG), []);
+  assert.equal(aufrufe.length, aufrufeMit.length);
+  assert.ok(aufrufe.length > 0);
+});
+
+test("K9: ohne Auftragseintrag und ohne Nummer wirft der Lauf nicht und sichert keinen Mandanten", async () => {
+  const aufrufe = [];
+  const auftrag = { id: "job_ohne_nummer", idempotencyKey: `${PROVISION_NUMBER_JOB}_num_ohne_nummer` };
+
+  await orchestrator({ fassade: zaehlendeFassade(aufrufe), provisioner: fakeProvisioner() }).kaufen({ id: "num_ohne_nummer" }, auftrag);
+
+  assert.deepEqual(aufrufe, []);
+  assert.deepEqual(await abfrage("SELECT id FROM tenant WHERE id = $1", [MANDANT_OHNE_NUMMER]), []);
+});
+
+test("K9: ein Speicher ohne nummernSichern schliesst den Auftrag im Abgleich ohne Fehlermeldung", async () => {
+  const { nummer, auftrag } = await mandantAnlegen(MANDANT_JSON);
+  nummer.status = "active";
+  await speicher.nummernSichern(MANDANT_JSON);
+  const fehler = mock.method(console, "error", () => {});
+
+  await orchestrator({ fassade: { ...speicher, nummernSichern: undefined }, provisioner: fakeProvisioner() }).instanz.reconcileOrphanedProvisioning();
+  fehler.mock.restore();
+
+  assert.equal(auftragImSpeicher(auftrag.id).status, "done");
+  assert.doesNotMatch(warnungstexte(fehler), /\[provision-reconcile\] close:/);
 });
