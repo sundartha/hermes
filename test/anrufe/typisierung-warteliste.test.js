@@ -15,8 +15,6 @@ const WARTELISTE = {
   "src/claude.js": GROSS,
   "src/conversation/consult-raised.js": FOLGE,
   "src/elevenlabs/inbound-initiation.js": FOLGE,
-  "src/elevenlabs/init-webhook-ziel.js": FOLGE,
-  "src/elevenlabs/opening-line-llm.js": FOLGE,
   "src/elevenlabs/outbound.js": GROSS,
   "src/elevenlabs/vorspann-ablauf.js": GROSS,
   "src/llm.js": GROSS,
