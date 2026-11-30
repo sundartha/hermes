@@ -141,6 +141,7 @@ const { latchBillingBlockedProvider } = await import("../../src/llm/registry.ts"
 const { default: AnthropicSdk } = await import("@anthropic-ai/sdk");
 
 const LATCH_FRIST_MS = 60_000;
+const JETZT_MS = 5_000_000;
 
 function anthropicStrom(text) {
   return () => ({
@@ -176,7 +177,8 @@ function deepseekStrom(text) {
   };
 }
 
-test("B5-R8: Latch-Anbieter - Strom, Transient- und Abrechnungsfehler kommen vom gueltigen Adapter, nach dem Latch vom Ausweich-Adapter", async () => {
+test("B5-R8: Latch-Anbieter - Strom, Transient- und Abrechnungsfehler kommen vom gueltigen Adapter, nach dem Latch vom Ausweich-Adapter", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: JETZT_MS });
   const ueberschreibt = (werte, fn) =>
     Object.entries(werte).reduceRight((innen, [key, wert]) => () => withConfig(key, wert, innen), fn)();
   await ueberschreibt(
@@ -202,7 +204,7 @@ test("B5-R8: Latch-Anbieter - Strom, Transient- und Abrechnungsfehler kommen vom
       assert.equal(provider.errors.isTransient(verbindung), true);
       assert.equal(provider.errors.isBillingError(abrechnung), true);
 
-      assert.equal(latchBillingBlockedProvider(Date.now()).nextProvider, LLM_PROVIDER.DEEPSEEK);
+      assert.equal(latchBillingBlockedProvider(JETZT_MS).nextProvider, LLM_PROVIDER.DEEPSEEK);
 
       const nachher = [];
       const turnNachher = await provider.completeStream({ model: DEEPSEEK_MODEL, system: "S", messages: [] }, senke(nachher));
