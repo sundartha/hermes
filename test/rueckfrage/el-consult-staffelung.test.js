@@ -408,3 +408,19 @@ test("P2-15: eine schon gesetzte Zustellzeit wird nicht noch einmal aus dem Spei
   assert.equal(result.reason, CONSULT_TIMEOUT_REASON.NOT_ACKED);
   assert.deepEqual(gelesen, []);
 });
+
+test("P2-16: ohne Rueckfrageliste im Anruf endet der Halt mit consult_verschwunden", async () => {
+  const { store, cleanup } = storeDouble();
+  let abrufe = 0;
+  const call = store.getCall(CALL_ID);
+  store.getCall = () => {
+    abrufe += 1;
+    return abrufe === 1 ? call : { id: CALL_ID, status: "active", consults: undefined };
+  };
+  store.emitConsult = () => ({ consults: [{ status: CONSULT_STATUS.OPEN }] });
+  const onConsultRaised = makeConsultRaised({ store, stages: STAGES, tickMs: TICK_MS });
+  const result = await onConsultRaised({ callId: CALL_ID, question: QUESTION });
+  cleanup();
+  assert.equal(result.kind, CONSULT_RESULT.TIMEOUT);
+  assert.equal(result.reason, "consult_verschwunden");
+});
