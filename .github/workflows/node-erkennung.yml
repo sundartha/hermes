@@ -30,10 +30,10 @@ jobs:
           token: ${{ secrets.UPDATE_WORKFLOW_TOKEN }}
           fetch-depth: 0
 
-      - name: Node 22
+      - name: Node 26
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
         with:
-          node-version: 22
+          node-version: 26
 
       - name: Node-Erkennung
         env:

@@ -1,10 +1,10 @@
 name: Node und npm ci
-description: Richtet die gewünschte Node-Version ein (Standard 22) und installiert die Pakete ohne Paket-Skripte, auf Wunsch zusätzlich unter apps/web.
+description: Richtet die gewünschte Node-Version ein (Standard 26) und installiert die Pakete ohne Paket-Skripte, auf Wunsch zusätzlich unter apps/web.
 inputs:
   node-version:
     description: Hauptversion von Node, die eingerichtet wird.
     required: false
-    default: "22"
+    default: "26"
   web:
     description: Installiert zusätzlich die Pakete unter apps/web.
     required: false
