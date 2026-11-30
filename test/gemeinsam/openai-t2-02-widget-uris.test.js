@@ -9,7 +9,7 @@ import {
   hasWidget,
   widgetHtml,
   widgetVersion,
-} from "../../src/ui/widget-catalog.js";
+} from "../../src/ui/widget-catalog.ts";
 import { widgetPins } from "../../src/ui/registry.ts";
 
 const ALL_WIDGET_IDS = [WIDGET_AGENT_STATUS, WIDGET_MY_NUMBER, WIDGET_CALLS, WIDGET_CALL];

@@ -5,7 +5,7 @@ import {
   WIDGET_AGENT_STATUS,
   WIDGET_MY_NUMBER,
   WIDGET_CALLS,
-} from "../../src/ui/widget-catalog.js";
+} from "../../src/ui/widget-catalog.ts";
 import { WING_PNG } from "../../design-system/components/brand/wing-image.js";
 
 const STATIC_WIDGET_IDS = [WIDGET_AGENT_STATUS, WIDGET_MY_NUMBER, WIDGET_CALLS];

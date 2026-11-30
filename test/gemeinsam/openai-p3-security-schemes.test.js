@@ -7,7 +7,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { registerTools } from "../../src/mcp-tools.js";
 import { applyToolSecuritySchemes } from "../../src/mcp-security-schemes.js";
 import { uiResourceUri } from "../../src/ui/contract.ts";
-import { WIDGET_CALL } from "../../src/ui/widget-catalog.js";
+import { WIDGET_CALL } from "../../src/ui/widget-catalog.ts";
 import {
   startServer,
   startIdp,
