@@ -19,8 +19,9 @@ export function macheAnrufAnlegen<Client, Zeile extends Anruf>({ einreihen, schr
       offen.set(anruf.id, einreihen((client) => schreiben(client, anruf)));
     },
     async bestaetige(callId) {
-      await offen.get(callId);
+      const offenes = offen.get(callId);
       offen.delete(callId);
+      await offenes;
     },
   };
 }
