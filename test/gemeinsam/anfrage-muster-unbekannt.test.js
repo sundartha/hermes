@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { EventEmitter } from "node:events";
-import http from "node:http";
 import express from "express";
 
+import { abrufMitFrist } from "./antwortfrist.mjs";
 import { OTLP_MESSWERTE_TOKEN as TOKEN } from "./erfundene-geheimnisse.js";
 import { startEmpfaenger } from "./otlp-empfaenger.js";
 import { starteTelemetrie } from "../../src/utils/telemetrie.ts";
@@ -29,16 +29,13 @@ async function mitTelemetrie(lauf) {
   }
 }
 
-const routenWerte = (exporte) =>
-  new Set(
-    exporte
-      .flatMap((e) => e.resourceMetrics)
-      .flatMap((r) => r.scopeMetrics)
-      .flatMap((s) => s.metrics)
-      .filter((m) => m.name === ANFRAGE_DAUER)
-      .flatMap((m) => m.histogram.dataPoints)
-      .map((p) => p.attributes.find((a) => a.key === "route").value.stringValue),
-  );
+const alleMetriken = (exporte) =>
+  exporte.flatMap((e) => e.resourceMetrics).flatMap((r) => r.scopeMetrics).flatMap((m) => m.metrics);
+const routeVon = (punkt) => punkt.attributes.find((a) => a.key === "route");
+const routenWerte = (exporte) => {
+  const dauer = alleMetriken(exporte).filter((m) => m.name === ANFRAGE_DAUER);
+  return new Set(dauer.flatMap((m) => m.histogram.dataPoints).map((p) => routeVon(p).value.stringValue));
+};
 
 function messe(telemetrie, req) {
   const res = new EventEmitter();
@@ -128,13 +125,7 @@ test("Echte Express-App: 404 mit Zahl und Abfrage landet unter dem Muster", asyn
     const server = await new Promise((resolve) => {
       const s = app.listen(0, "127.0.0.1", () => resolve(s));
     });
-    const holen = (pfad) =>
-      new Promise((resolve) => {
-        http.get({ host: "127.0.0.1", port: server.address().port, path: pfad }, (res) => {
-          res.resume();
-          res.on("close", resolve);
-        });
-      });
+    const holen = (pfad) => abrufMitFrist(`http://127.0.0.1:${server.address().port}${pfad}`).then((r) => r.text());
     await holen("/gibt/es/nicht/4711?x=1");
     await holen("/ok/4711");
     await new Promise((fertig) => server.close(fertig));
