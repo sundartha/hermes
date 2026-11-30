@@ -190,7 +190,7 @@ async function flushMitEinzelschreibern(client, snapshot, optionen) {
   if (fehler) throw fehler;
 }
 
-export function makePgStore(runner, { prepareSchema = migrate, einstellungenFristMs, kennung, setTimer } = {}) {
+export function makePgStore(runner, { prepareSchema = migrate, einstellungenFristMs, kennung } = {}) {
   let state = null;
   let flushChain = Promise.resolve();
   let lastFlushError = null;
@@ -216,7 +216,6 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
     );
     inDatenbankMerken([...state.actionItems, ...state.notifications]);
     const { tenantBudget } = kontext;
-    tenantBudget.zeitgeberSetzen(setTimer);
     const nutzung = (tenantId) => nutzungAuffrischen({ einreihen, state, tenantId, tenantBudget });
     const tarifDecke = (tenantId) => tarifDeckeSchreiben({ state, tenantBudget }, tenantId);
     anbinden(state, { einstellungen, profil, anrufpause: macheAnrufpauseSql(optionen), mandant, nutzung, tarifDecke });
