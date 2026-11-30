@@ -1,0 +1,162 @@
+import { defaultSettings } from "../../src/store.js";
+import { BOOTSTRAP_TENANT_ID, makePgStore } from "../pg-helpers.js";
+
+const CENT_JE_EURO = 100;
+
+const ZEILENBEREICHE = Object.freeze({
+  tenants: {
+    tabelle: "tenant",
+    konflikt: "id",
+    spalten: { billingHold: "stripe_billing_hold", billingHoldDueAt: "stripe_billing_hold_due_at" },
+  },
+  numbers: { tabelle: "number" },
+  calls: { tabelle: "call", spalten: { from: "from_e164", to: "to_e164" } },
+  actionItems: { tabelle: "action_item", jeAnruf: true },
+  notifications: { tabelle: "notification", jeAnruf: true },
+});
+
+const MANDANTENBEREICHE = Object.freeze({
+  settings: { tabelle: "settings", konflikt: "tenant_id", zeile: (werte) => ({ ...defaultSettings(), ...werte }) },
+  usage: { tabelle: "usage", konflikt: "tenant_id", spalten: { costCents: "cost_eur" }, zeile: ({ costCents, ...werte }) => ({ ...werte, ...(costCents === undefined ? {} : { costCents: costCents / CENT_JE_EURO }) }) },
+  profiles: { tabelle: "profile", zeile: (data) => ({ data }) },
+});
+
+const spalteVon = (feld) => feld.replace(/[A-Z]/g, (buchstabe) => `_${buchstabe.toLowerCase()}`);
+
+function spaltenWert(typ, wert) {
+  if (typ === "jsonb") return JSON.stringify(wert);
+  return typ === "text" && typeof wert === "boolean" ? String(wert) : wert;
+}
+
+async function spaltenTypen(db, tabelle) {
+  const { rows } = await db.query("SELECT column_name, data_type FROM information_schema.columns WHERE table_name = $1", [tabelle]);
+  return new Map(rows.map((zeile) => [zeile.column_name, zeile.data_type]));
+}
+
+async function fuegeZeileEin(db, { tabelle, konflikt, spalten = {} }, { werte, pfad }) {
+  const typen = await spaltenTypen(db, tabelle);
+  const felder = Object.entries(werte).map(([feld, wert]) => {
+    const spalte = spalten[feld] ?? spalteVon(feld);
+    if (!typen.has(spalte)) throw new Error(`Bestand: ${pfad}.${feld} hat keine Spalte in ${tabelle}`);
+    return { spalte, wert };
+  });
+  const gesetzt = felder.filter(({ wert }) => wert !== null && wert !== undefined);
+  const namen = gesetzt.map(({ spalte }) => spalte);
+  const platzhalter = namen.map((_name, index) => `$${index + 1}`);
+  const ersetzen = konflikt ? ` ON CONFLICT (${konflikt}) DO UPDATE SET ${namen.map((name) => `${name} = EXCLUDED.${name}`).join(", ")}` : "";
+  await db.query(
+    `INSERT INTO ${tabelle} (${namen.join(", ")}) VALUES (${platzhalter.join(", ")})${ersetzen}`,
+    gesetzt.map(({ spalte, wert }) => spaltenWert(typen.get(spalte), wert)),
+  );
+}
+
+async function fuegeAnrufEin(db, anruf, pfad) {
+  const { transcript = [], ...ohneVerlauf } = anruf;
+  const zeile = Object.fromEntries(Object.entries(ohneVerlauf).filter(([feld]) => feld !== "actionItemIds"));
+  await fuegeZeileEin(db, ZEILENBEREICHE.calls, { werte: { streamToken: "", ...zeile }, pfad });
+  for (const [index, satz] of transcript.entries()) {
+    const werte = { callId: anruf.id, tenantId: anruf.tenantId, at: anruf.startedAt, ...satz };
+    await fuegeZeileEin(db, { tabelle: "transcript_segment" }, { werte, pfad: `${pfad}.transcript.${index}` });
+  }
+}
+
+function mitMandant(bestand, eintrag, pfad) {
+  const anruf = bestand.calls?.find((kandidat) => kandidat.id === eintrag.callId);
+  const tenantId = eintrag.tenantId ?? anruf?.tenantId;
+  if (!tenantId) throw new Error(`Bestand: ${pfad}.tenantId fehlt und folgt aus keinem gesäten Anruf`);
+  return { ...eintrag, tenantId };
+}
+
+async function schreibeZeilen(db, bestand) {
+  for (const [bereich, ziel] of Object.entries(ZEILENBEREICHE)) {
+    const eintraege = [...(bestand[bereich] ?? []).entries()];
+    for (const [index, eintrag] of eintraege.reverse()) {
+      const pfad = `${bereich}.${index}`;
+      if (bereich === "calls") await fuegeAnrufEin(db, eintrag, pfad);
+      else await fuegeZeileEin(db, ziel, { werte: ziel.jeAnruf ? mitMandant(bestand, eintrag, pfad) : eintrag, pfad });
+    }
+  }
+}
+
+async function schreibeMandantenwerte(db, bestand) {
+  for (const [bereich, ziel] of Object.entries(MANDANTENBEREICHE)) {
+    for (const [tenantId, eintrag] of Object.entries(bestand[bereich] ?? {})) {
+      const werte = { tenantId, ...ziel.zeile(eintrag) };
+      await fuegeZeileEin(db, ziel, { werte, pfad: `${bereich}.${tenantId}` });
+    }
+  }
+}
+
+const traegtNichts = (wert) => !wert || (typeof wert === "object" && Object.values(wert).every(traegtNichts));
+
+function lehneUngesaetesAb(bestand) {
+  for (const [bereich, wert] of Object.entries(bestand)) {
+    if (bereich in ZEILENBEREICHE || bereich in MANDANTENBEREICHE) continue;
+    if (!traegtNichts(wert)) throw new Error(`Bestand: ${bereich} wird von der Testhilfe nicht gesät`);
+  }
+}
+
+function inCent({ costEur, ...werte }) {
+  return costEur === undefined ? werte : { ...werte, costCents: Math.round(costEur * CENT_JE_EURO) };
+}
+
+function inMandantenForm(bestand) {
+  const settings = typeof bestand.settings?.agentName === "string" ? { [BOOTSTRAP_TENANT_ID]: bestand.settings } : bestand.settings;
+  const verbrauch = typeof bestand.usage?.costEur === "number" ? { [BOOTSTRAP_TENANT_ID]: bestand.usage } : (bestand.usage ?? {});
+  const usage = Object.fromEntries(Object.entries(verbrauch).map(([tenantId, werte]) => [tenantId, inCent(werte)]));
+  return { ...bestand, settings, usage };
+}
+
+const fehlt = (wert) => wert === null || wert === undefined;
+
+const passtInDerForm = (gesaet, gelesen) =>
+  typeof gelesen === "object" && gelesen !== null && (!Array.isArray(gesaet) || gesaet.length === gelesen.length);
+
+const nichtsGesaet = (feld, wert) => feld === "actionItemIds" && wert.length === 0;
+
+function abweichung(gesaet, gelesen, pfad) {
+  if (fehlt(gesaet)) return fehlt(gelesen) ? null : pfad;
+  if (typeof gesaet !== "object") return Object.is(gesaet, gelesen) ? null : pfad;
+  if (!passtInDerForm(gesaet, gelesen)) return pfad;
+  for (const [feld, wert] of Object.entries(gesaet)) {
+    if (nichtsGesaet(feld, wert)) continue;
+    const gefunden = abweichung(wert, gelesen[feld], `${pfad}.${feld}`);
+    if (gefunden) return gefunden;
+  }
+  return null;
+}
+
+function pruefeWertgleich(bestand, gelesen) {
+  const zeilen = Object.keys(ZEILENBEREICHE).flatMap((bereich) =>
+    (bestand[bereich] ?? []).map((eintrag, index) => [eintrag, gelesen[bereich].find((zeile) => zeile.id === eintrag.id), `${bereich}.${index}`]),
+  );
+  const mandantenwerte = Object.keys(MANDANTENBEREICHE).flatMap((bereich) =>
+    Object.entries(bestand[bereich] ?? {}).map(([tenantId, werte]) => [werte, gelesen[bereich][tenantId], `${bereich}.${tenantId}`]),
+  );
+  for (const [gesaet, wiedergelesen, pfad] of [...zeilen, ...mandantenwerte]) {
+    const feld = abweichung(gesaet, wiedergelesen, pfad);
+    if (feld) throw new Error(`Bestand: ${feld} ist nicht wertgleich lesbar`);
+  }
+}
+
+export async function leseBestand(abzug) {
+  const runner = { withClient: (fn) => fn({ query: (text, werte) => abzug.query(text, werte), exec: (sql) => abzug.exec(sql) }) };
+  const speicher = makePgStore(runner, { prepareSchema: async () => {} });
+  try {
+    const zustand = await speicher.init();
+    const calls = [];
+    for (const mandant of zustand.tenants) calls.push(...(await speicher.exportTenantDataGelesen(mandant.id)).calls);
+    await speicher.drainFlushes();
+    return JSON.parse(JSON.stringify({ ...zustand, calls }));
+  } finally {
+    await abzug.close();
+  }
+}
+
+export async function saeeBestand(db, rohbestand) {
+  const bestand = inMandantenForm(rohbestand);
+  lehneUngesaetesAb(bestand);
+  await schreibeZeilen(db, bestand);
+  await schreibeMandantenwerte(db, bestand);
+  pruefeWertgleich(bestand, await leseBestand(await db.clone()));
+}

@@ -1,7 +1,15 @@
+import { spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { EventEmitter, on, once } from "node:events";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { PGlite } from "@electric-sql/pglite";
 import * as pgSpeicher from "../src/store/pg.js";
 import { makePgStore, BOOTSTRAP_TENANT_ID, anrufpauseSetzen } from "../src/store/pg.js";
 import { macheSpeicherSperre } from "../src/store/pg.js";
 import { applySchema, schemaDdl } from "../src/db/migrate.js";
+import { migrate } from "../src/db/migrate.js";
 import { aufraeumenVormerken, neuePglite, vorlage } from "./pglite-helfer.js";
 
 const ROLLE_OHNE_SUPERUSER = "migrations_rolle";
@@ -68,3 +76,124 @@ export function makePgStoreMitSperre(runner, optionen) {
 
 export const schemaErneutAnwenden = (db) =>
   applySchema({ query: (text, werte) => db.query(text, werte), exec: (sql) => db.exec(sql) });
+
+export async function neueHermesDatenbank() {
+  const db = await PGlite.create({ loadDataDir: await schemaVorlageHolen() });
+  await migrate({ query: (text, werte) => db.query(text, werte), exec: (sql) => db.exec(sql) }, BOOTSTRAP_TENANT_ID);
+  return db;
+}
+
+const KIND_SKRIPT = "test/gemeinsam/hermes-auf-pglite-kind.js";
+const KIND_DATENBANK = "postgres://hermes-pglite.invalid/hermes";
+const KIND_FRIST_MS = 30_000;
+
+async function kindVorbereiten({ env = {}, seed, ownerNumber }) {
+  const helfer = await import("./helpers.js");
+  const { pgStartUmgebung } = await import("./gemeinsam/pg-start-umgebung.js");
+  const { kindUmgebung } = await import("./gemeinsam/kind-umgebung.mjs");
+  const { STDIN_FUER_ELTERNWAECHTER } = await import("./gemeinsam/elternwaechter.mjs");
+  const { vorspannFuerStart } = await import("./gemeinsam/vorspann-fahrzeug.js");
+  const fahrzeug = await vorspannFuerStart(env);
+  const ohneStartnummer = ownerNumber === null ? { BOOTSTRAP_E164: "", BOOTSTRAP_PROVIDER: "" } : {};
+  const dienst = helfer.elFakeFuerStart(pgStartUmgebung(KIND_DATENBANK, { ...ohneStartnummer, ...fahrzeug.env }));
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "hermes-pglite-"));
+  return {
+    fahrzeug,
+    dataDir,
+    bestand: helfer.ensureOwnerNumber(seed ?? helfer.seedState(), ownerNumber),
+    externeAdresse: helfer.externalIp(),
+    optionen: {
+      cwd: helfer.ROOT,
+      env: kindUmgebung({ ...helfer.BASE_ENV, ...dienst, DATA_DIR: dataDir }),
+      stdio: [STDIN_FUER_ELTERNWAECHTER, "pipe", "pipe", "ipc"],
+    },
+  };
+}
+
+async function naechsteMeldung(child, signal) {
+  const ende = once(child, "close", { signal }).then(([code]) => ({ art: "fehler", meldung: `Kind-Prozess beendet (code ${code})` }));
+  return Promise.race([once(child, "message", { signal }).then(([meldung]) => meldung), ende]);
+}
+
+async function kindHochfahren(child, bestand) {
+  const abbruch = new AbortController();
+  const signal = AbortSignal.any([abbruch.signal, AbortSignal.timeout(KIND_FRIST_MS)]);
+  try {
+    let meldung = await naechsteMeldung(child, signal);
+    if (meldung.art === "wartet") {
+      child.send({ bestand });
+      meldung = await naechsteMeldung(child, signal);
+    }
+    if (meldung.art !== "bereit") throw new Error(meldung.meldung);
+    return meldung.port;
+  } finally {
+    abbruch.abort();
+  }
+}
+
+async function frageKind(child, auftrag) {
+  const id = randomUUID();
+  const antworten = on(child, "message", { signal: AbortSignal.timeout(KIND_FRIST_MS) });
+  child.send({ id, ...auftrag });
+  for await (const [antwort] of antworten) {
+    if (antwort.id !== id) continue;
+    if (antwort.fehler) throw new Error(antwort.fehler);
+    return antwort.ergebnis;
+  }
+}
+
+function ausgabeSammeln(child) {
+  const ausgabe = { text: "" };
+  const ereignisse = new EventEmitter();
+  const anhaengen = (teil) => {
+    ausgabe.text += teil.toString();
+    ereignisse.emit("aenderung", "log");
+  };
+  child.stdout.on("data", anhaengen);
+  child.stderr.on("data", anhaengen);
+  return { ausgabe, ereignisse };
+}
+
+async function kindBeenden(child, fahrzeug) {
+  await fahrzeug.close();
+  if (child.exitCode !== null || child.signalCode !== null) return;
+  const beendet = once(child, "exit");
+  child.kill("SIGTERM");
+  await beendet;
+}
+
+function laufendesKind({ child, port, vorbereitet, ausgabe, ereignisse }) {
+  const { dataDir, fahrzeug, externeAdresse } = vorbereitet;
+  return {
+    port,
+    dataDir,
+    child,
+    localUrl: `http://localhost:${port}`,
+    externalUrl: externeAdresse ? `http://${externeAdresse}:${port}` : null,
+    vorspannAttrappe: fahrzeug.attrappe,
+    ereignisse,
+    get stdout() {
+      return ausgabe.text;
+    },
+    leseSpeicher: () => frageKind(child, { art: "leseSpeicher" }),
+    sql: (text, werte) => frageKind(child, { art: "sql", text, werte }),
+    sqlAlsHermes: (mandant, text, werte) => frageKind(child, { art: "sqlAlsHermes", mandant, text, werte }),
+    stop: () => kindBeenden(child, fahrzeug),
+  };
+}
+
+export async function starteHermesAufPglite(optionen = {}) {
+  const vorbereitet = await kindVorbereiten(optionen);
+  const { laufendeAusgaben } = await import("./gemeinsam/instanz-ausgabe.js");
+  const child = spawn(process.execPath, [KIND_SKRIPT], vorbereitet.optionen);
+  const { ausgabe, ereignisse } = ausgabeSammeln(child);
+  laufendeAusgaben.add(ausgabe);
+  child.once("exit", () => laufendeAusgaben.delete(ausgabe));
+  try {
+    const port = await kindHochfahren(child, vorbereitet.bestand);
+    return laufendesKind({ child, port, vorbereitet, ausgabe, ereignisse });
+  } catch (fehler) {
+    await kindBeenden(child, vorbereitet.fahrzeug);
+    throw new Error(`Hermes auf pglite nicht gestartet: ${fehler.message}\nAusgabe:\n${ausgabe.text}`, { cause: fehler });
+  }
+}
