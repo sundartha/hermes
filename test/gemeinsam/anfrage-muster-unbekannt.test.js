@@ -64,6 +64,7 @@ const FAELLE = [
   ["/", "/"],
   ["//", "/"],
   ["/x/y#anker", "/x/y"],
+  ["/x/y?a=1\nb=2", "/x/y"],
   ["/wp-admin/ü", "/wp-admin/:id"],
   ["/v2/ping", "/:id/ping"],
 ];
