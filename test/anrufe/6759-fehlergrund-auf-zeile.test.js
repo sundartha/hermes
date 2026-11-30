@@ -279,7 +279,7 @@ function telnyxNimmtAn(t) {
   const echt = globalThis.fetch;
   t.mock.method(globalThis, "fetch", async (url, optionen = {}) => {
     const ziel = String(url);
-    if (!ziel.startsWith(TELNYX)) return echt(url, { ...optionen, signal: AbortSignal.any([fristSignal({ wartezeitMs: START_FRIST_MS }), ...(optionen.signal ? [optionen.signal] : [])]) });
+    if (new URL(ziel).origin !== TELNYX) return echt(url, { ...optionen, signal: AbortSignal.any([fristSignal({ wartezeitMs: START_FRIST_MS }), ...(optionen.signal ? [optionen.signal] : [])]) });
     const befehl = ziel === `${TELNYX}/v2/calls` ? JSON.parse(optionen.body).command_id : null;
     const bein = befehl?.endsWith("-el") ? `cc_el_${befehl}` : `cc_callee_${befehl}`;
     if (befehl) gewaehlt.push(bein);
