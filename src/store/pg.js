@@ -1922,6 +1922,7 @@ async function schreibeAnrufZeile(client, tenantId, call) {
          status=CASE WHEN call.status = 'active' THEN EXCLUDED.status ELSE call.status END,
          answered_at=EXCLUDED.answered_at,
          ended_at=CASE WHEN call.status = 'active' THEN EXCLUDED.ended_at ELSE call.ended_at END,
+         failure_reason=CASE WHEN call.status = 'active' AND EXCLUDED.status <> 'active' THEN COALESCE(call.failure_reason, EXCLUDED.failure_reason) ELSE call.failure_reason END,
          summary=EXCLUDED.summary,
          objective_achieved=EXCLUDED.objective_achieved, provider=EXCLUDED.provider,
          summary_sms_sent_at=COALESCE(call.summary_sms_sent_at, EXCLUDED.summary_sms_sent_at),
