@@ -34,6 +34,7 @@ async function createPgBackend() {
     makePgStore,
     einstellungenNachladenVon,
     nutzungAuffrischenVon,
+    tarifDeckeSchreibenVon,
     anrufpauseGelesenVon,
     anrufpauseSetzen,
     mandantSperreGelesenVon,
@@ -72,7 +73,6 @@ async function createPgBackend() {
     return { stoppen: takt.stoppen, abmelden: takt.abmelden };
   };
   const rolleVorhanden = (rolle) => runner.withClient((client) => rolleImKatalog(client, rolle));
-  const zustandNachladen = () => store.init();
   const einstellungenNachladen = (tenantId) => einstellungenNachladenVon(store.load(), tenantId);
   const nutzungAuffrischen = (tenantId) => nutzungAuffrischenVon(store.load(), tenantId);
   return {
@@ -118,9 +118,10 @@ async function createPgBackend() {
     uebernimmAnruf,
     starteInstanzTakt,
     rolleVorhanden,
-    zustandNachladen,
+    zustandNachladen: () => store.init(),
     einstellungenNachladen,
     nutzungAuffrischen,
+    tarifDeckeSchreiben: (tenantId) => tarifDeckeSchreibenVon(store.load(), tenantId),
     anrufpauseGelesen: () => anrufpauseGelesenVon(store.load()),
     mandantSperreGelesen: (tenantId) => mandantSperreGelesenVon(store.load(), tenantId),
     ...rueckfrageLeser(macheRueckfrageSql({ runner })),
@@ -349,6 +350,7 @@ export const {
   zustandNachladen,
   einstellungenNachladen,
   nutzungAuffrischen,
+  tarifDeckeSchreiben,
   anrufpauseGelesen,
   mandantSperreGelesen,
   stammdatenSchreiben,

@@ -99,6 +99,7 @@ type Store = {
     tenantExists: (tenant: string) => boolean;
     findTenantBySubscription: (subscriptionId: string | null) => { id: string } | null | undefined;
     findTenantByCustomer: (customerId: string) => { id: string } | null | undefined;
+    tarifDeckeSchreiben?: ((tenant: string | null) => Promise<unknown>) | undefined;
     tenantSubscription: (tenant: string) => {
       subscriptionId?: string | null | undefined;
       cancelAtPeriodEnd?: boolean | undefined;
@@ -383,6 +384,16 @@ function resolveExistingTenant(
   return { tenant: tenantRef, reason: null };
 }
 
+function mandantDesEreignisses(
+  store: Store,
+  { action, tenantRef, subscriptionId, customerId }: Interpreted,
+): { tenant: string | null; reason: string | null } {
+  return resolveExistingTenant(store, tenantRef, () => {
+    if (action !== WEBHOOK_ACTION.MONEY) return store.findTenantBySubscription(subscriptionId)?.id ?? null;
+    return customerId ? (store.findTenantByCustomer(customerId)?.id ?? null) : null;
+  });
+}
+
 function unresolvedTenantDetail(reason: string | null, tenantRef: string | null): string {
   if (reason === WEBHOOK_IGNORE_REASON.UNKNOWN_TENANT) return `tenant=${String(tenantRef)} ${reason}`;
   return String(reason);
@@ -498,8 +509,7 @@ export async function applyStripeWebhook(
   } = interpreted;
   if (action === WEBHOOK_ACTION.IGNORE) return;
   if (action === WEBHOOK_ACTION.MONEY) return applyMoneyEvent(event, interpreted, { store, audit, req });
-  const bySubscription = () => store.findTenantBySubscription(subscriptionId)?.id ?? null;
-  const { tenant, reason: unresolved } = resolveExistingTenant(store, tenantRef, bySubscription);
+  const { tenant, reason: unresolved } = mandantDesEreignisses(store, interpreted);
   if (!tenant) {
     audit("stripe_webhook_ignored", req, `action=${action} ${unresolvedTenantDetail(unresolved, tenantRef)}`);
     return;
@@ -581,15 +591,11 @@ async function applyMoneyEvent(
   interpreted: Interpreted,
   { store, audit, req }: { store: Store; audit: Audit; req: unknown },
 ): Promise<Outcome> {
-  const { tenantRef, customerId, moneyAction, moneyAlarm } = interpreted;
+  const { tenantRef, moneyAction, moneyAlarm } = interpreted;
   const eventType = event.type;
   const eventId = event.id ?? "unknown";
   audit("stripe_money_event", req, `type=${String(eventType)} event=${eventId} action=${String(moneyAction)}`);
-  const { tenant, reason: unresolved } = resolveExistingTenant(
-    store,
-    tenantRef,
-    () => (customerId ? (store.findTenantByCustomer(customerId)?.id ?? null) : null),
-  );
+  const { tenant, reason: unresolved } = mandantDesEreignisses(store, interpreted);
   if (!tenant) {
     audit(
       "stripe_money_event_ignored",
@@ -678,13 +684,9 @@ async function syncCancelStateFromStripe(
   interpreted: Interpreted,
   { store, billing }: Pick<Deps, "store" | "billing">,
 ): Promise<void> {
-  const { action, tenantRef, subscriptionId } = interpreted;
+  const { action, subscriptionId } = interpreted;
   if (!CANCEL_STATE_ACTIONS.has(action) || !subscriptionId) return;
-  const { tenant } = resolveExistingTenant(
-    store,
-    tenantRef,
-    () => store.findTenantBySubscription(subscriptionId)?.id ?? null,
-  );
+  const { tenant } = mandantDesEreignisses(store, interpreted);
   if (!tenant || !tenantHoldsSubscription(store, tenant, subscriptionId)) return;
   const atStripe = await cancelAtPeriodEndAtStripe(billing, subscriptionId);
   if (atStripe === null || !tenantHoldsSubscription(store, tenant, subscriptionId)) return;
@@ -715,9 +717,11 @@ function applyWithRegister(
 ): Promise<Outcome | undefined> {
   return register.mitSchluessel(key, async ({ letzter, eintragen }) => {
     if (isStaleEvent(letzter, candidate)) return undefined;
+    const { tenant } = mandantDesEreignisses(deps.store, interpretStripeEvent(event));
     const outcome = await applyStripeWebhook(event, deps);
     if (!hatteWirkung(outcome)) return outcome;
     await deps.store.drainFlushes();
+    await deps.store.tarifDeckeSchreiben?.(tenant);
     await eintragen(candidate);
     return outcome;
   });
