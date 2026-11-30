@@ -83,7 +83,7 @@ function pickCall(call, formatDate) {
 
 function callTextLine(entry) {
   const arrow = entry.direction === "outbound" ? "->" : "<-";
-  return `[${entry.id}] ${arrow} ${entry.counterparty} | ${entry.status} | ${entry.startedAt}${entry.summary ? " | " + entry.summary : ""}`;
+  return `[${entry.id}] ${arrow} ${String(entry.counterparty)} | ${entry.status} | ${entry.startedAt}${entry.summary ? " | " + entry.summary : ""}`;
 }
 
 const callMitStartsprache = (callRecord) => ({ language: callRecord.language ?? STARTSPRACHE });
