@@ -21,6 +21,8 @@ const MANDANTENBEREICHE = Object.freeze({
   profiles: { tabelle: "profile", zeile: (data) => ({ data }) },
 });
 
+const NICHT_AUS_DER_DATENBANK = Object.freeze(["calendar", "reservations", "platformTtsUsage", "costCrossCheck", "platformNumberUse"]);
+
 const spalteVon = (feld) => feld.replace(/[A-Z]/g, (buchstabe) => `_${buchstabe.toLowerCase()}`);
 
 function spaltenWert(typ, wert) {
@@ -147,7 +149,8 @@ export async function leseBestand(abzug) {
     const calls = [];
     for (const mandant of zustand.tenants) calls.push(...(await speicher.exportTenantDataGelesen(mandant.id)).calls);
     await speicher.drainFlushes();
-    return JSON.parse(JSON.stringify({ ...zustand, calls }));
+    const gelesen = Object.entries({ ...zustand, calls }).filter(([bereich]) => !NICHT_AUS_DER_DATENBANK.includes(bereich));
+    return JSON.parse(JSON.stringify(Object.fromEntries(gelesen)));
   } finally {
     await abzug.close();
   }
