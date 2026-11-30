@@ -23,7 +23,7 @@ import { spokenTimezoneName } from "./nanp-area-codes.ts";
 import { callTimeContext } from "./time-context.ts";
 import { beendeAnruf, endeSchreiben, ergebnisSchreiben } from "../telephony/anruf-abschluss.ts";
 import { persistEndWithReason } from "../telephony/call-termination.ts";
-import { entferneKlammern } from "../i18n/audio-tags.ts";
+import { EL_TAGS_SCHWELLE, entferneKlammern } from "../i18n/audio-tags.ts";
 import { permanentErrorStreakExceeded } from "./fehlerserie.ts";
 import { anrufFuehrtTelnyxSip, recordElevenLabsKostenBelege } from "./kosten-beleg.ts";
 import { NICHT_ANGENOMMEN_GRUND, nichtErreichtNachFrist } from "./nicht-erreicht-frist.ts";
@@ -202,7 +202,7 @@ function reportAudioTags(callId, lines) {
   const marken = lines
     .filter((zeile) => roleOf(zeile.role) === AGENT_ROLE)
     .flatMap((zeile) => zeile.message.match(AUDIO_TAG) ?? []);
-  if (marken.length === 0) return marken;
+  if (marken.length < EL_TAGS_SCHWELLE) return marken;
   console.error(
     `[el-tags] call=${callId} treffer=${marken.length} marken=${[...new Set(marken)].join(",")} - ` +
       "der Agent hat Klammerausdruecke GESPROCHEN. Quellen pruefen: tts.suggested_audio_tags " +
