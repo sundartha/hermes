@@ -3,6 +3,7 @@ import { execFile } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 
+import { vorabBauen } from "../../scripts/anruf-probe/vorab.mjs";
 import { mcpPost, seedState, startServer, EL_OUTBOUND_BOOT_ENV } from "../helpers.js";
 import { agentAntwort, starteProbeAgent, vorlagenKonfiguration } from "../helpers/probe-agent-attrappe.mjs";
 import {
@@ -110,6 +111,13 @@ test("Agent-Einstellung: jedes der neun Felder heißt einzeln agent_weicht_ab mi
 
 test("Agent-Einstellung: alle neun Abweichungen stehen zusammen in fester Reihenfolge", async () => {
   await erwarteMaengel(abweichend([...ABWEICHUNGEN].reverse()), ALLE_NAMEN);
+});
+
+test("Agent-Einstellung: die Vorab-Abfrage der Probe übernimmt jeden Agent-Mangel mit seinem Namen", async () => {
+  await mitDienst({ antworten: () => agentAntwort(abweichend(ABWEICHUNGEN)) }, async ({ senden }) => {
+    const vorab = vorabBauen({ ...SOLL, senden: ({ params }) => senden(params) });
+    assert.deepEqual(await vorab(), ALLE_NAMEN);
+  });
 });
 
 test("Agent-Einstellung: eine Zahl als Text ist eine Abweichung", async () => {
