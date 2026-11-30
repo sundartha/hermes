@@ -54,7 +54,7 @@ before(async () => {
   store = await import("../../src/store.js");
   defaults = await import("../../src/begriffe/rueckfrage.ts");
   claude = await import("../../src/claude.js");
-  inCall = await import("../../src/consult/in-call.js");
+  inCall = await import("../../src/consult/in-call.ts");
   delivery = await import("../../src/consult/delivery.ts");
   ({ LOCALES, SUPPORTED_LANGUAGES } = await import("../../src/i18n/locales.ts"));
 });

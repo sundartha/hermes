@@ -13,7 +13,7 @@ before(async () => {
     }),
   );
   await import("../../src/config.ts");
-  inCall = await import("../../src/consult/in-call.js");
+  inCall = await import("../../src/consult/in-call.ts");
 });
 
 test("AL-D1-6: consultClientIsPolling haelt an seinen Grenzen (frisch / genau zu alt / fehlend)", () => {

@@ -149,7 +149,7 @@ to an external party on at least one path is `true`, even if some invocations se
     question reached it. Neither deletes or changes anything the user or the call produced, and
     nothing leaves Hermes. The poll timestamp is what tells the server that a client is
     listening, so that the agent may ask a question during the call
-    (`src/consult/in-call.js#consultClientIsPolling`).
+    (`src/consult/in-call.ts#consultClientIsPolling`).
   - `openWorldHint: false` (O3) - it reads and writes only the account's own call record; it
     does not contact the carrier or the person on the call, and the two timestamps it writes
     are not passed on to anyone.
