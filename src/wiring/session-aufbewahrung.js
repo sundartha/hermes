@@ -1,3 +1,4 @@
+import { fehlerText } from "../utils/fehler-text.ts";
 import { MS_PER_HOUR } from "../utils/timer.ts";
 import { zeitplanImProzess } from "../utils/zeitplan-im-prozess.ts";
 
@@ -16,13 +17,14 @@ async function raeumeSessionsAuf(runner) {
   );
   if (rows.length > 0)
     console.log(
-      `[retention] ${rows.length} Sessions geloescht (aelter als ${SESSION_AUFBEWAHRUNG_TAGE} Tage)`,
+      `[retention] ${String(rows.length)} Sessions geloescht (aelter als ${String(SESSION_AUFBEWAHRUNG_TAGE)} Tage)`,
     );
   return rows.length;
 }
 
-const meldeFehler = (err) =>
-  console.error("[retention] Session-Aufraeumen fehlgeschlagen:", err.message);
+const meldeFehler = (err) => {
+  console.error("[retention] Session-Aufraeumen fehlgeschlagen:", fehlerText(err));
+};
 
 export async function scheduleSessionRetention(runner, zeitplan = zeitplanImProzess) {
   const lauf = () => raeumeSessionsAuf(runner);

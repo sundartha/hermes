@@ -2,12 +2,13 @@ import { config as defaultConfig } from "../config.ts";
 import { USAGE_EVENT_KIND } from "../begriffe/abrechnung.ts";
 import { callStartAnchorMs, carrierEndMsOf, chargeAnchorsOfUsage, numbersDueForMonthMeter } from "../store/state-ops.js";
 import { tariffCentsPerMin } from "../telephony/outbound-gates.js";
+import { fehlerText } from "../utils/fehler-text.ts";
 import { MS_PER_MINUTE } from "../utils/timer.ts";
 import { KOSTENPROFIL } from "./kostenarten.ts";
 
 export function voiceMinutesOf(call) {
   if (!call.answeredAt || !call.endedAt) return 0;
-  const minutes = Math.ceil((new Date(call.endedAt) - new Date(call.answeredAt)) / MS_PER_MINUTE);
+  const minutes = Math.ceil((new Date(call.endedAt).getTime() - new Date(call.answeredAt).getTime()) / MS_PER_MINUTE);
   return Number.isFinite(minutes) ? minutes : 0;
 }
 
@@ -87,7 +88,7 @@ export function makeMetering({ store }) {
         else ohnePreis++;
       } catch (err) {
         fehler++;
-        console.error(`[number-month] Beleg fehlgeschlagen number=${number.id}:`, err.message);
+        console.error(`[number-month] Beleg fehlgeschlagen number=${number.id}:`, fehlerText(err));
       }
     }
     return { faellig: faellige.length, gebucht, ohnePreis, fehler };
