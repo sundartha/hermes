@@ -1,8 +1,15 @@
 import { AGENT_STIMME } from "../conversation/elevenlabs-agent-config.ts";
 import { anfrage } from "../utils/anfrage.ts";
-import { synthesizeSpeechStream } from "./synth.ts";
+import { synthesizeSpeechStream, type SynthErgebnis } from "./synth.ts";
 import { providerSupports, CAPABILITY } from "../telephony/registry.ts";
-import { DIRECTIVE } from "../telephony/directives.ts";
+import {
+  DIRECTIVE,
+  type DialSipDirective,
+  type GatherDirective,
+  type HangupDirective,
+  type RedirectDirective,
+  type SayMitStimme,
+} from "../telephony/directives.ts";
 import { ergebnisOderNull } from "../telephony/ergebnis-oder-null.ts";
 import { ttsQuotaExhausted } from "../store/state-ops.js";
 import { sprechtext, KlammerImSprechtext, KLAMMER_IM_SPRECHTEXT } from "../elevenlabs/sprechtext.ts";
@@ -10,7 +17,66 @@ import { entferneKlammern } from "../i18n/audio-tags.ts";
 import { EINE_STIMME_ID } from "../elevenlabs/stimme-festlegen.ts";
 import { PROVIDER_WEBHOOK_HARDCUT_MS, TURN_NETWORK_RESERVE_MS } from "../turn-budget.ts";
 
-const synthOptionen = (cfg) => ({
+type NichtSprechend = (HangupDirective | RedirectDirective | DialSipDirective) & {
+  text?: undefined;
+  promptText?: undefined;
+  voiceId?: undefined;
+};
+
+type Direktive = SayMitStimme | GatherDirective | NichtSprechend;
+
+interface Stimmkonfiguration {
+  apiKey: string;
+  voiceId: string;
+  model: string;
+  voiceSettings?: Record<string, number> | undefined;
+  apiBase: string;
+  outputFormat: string;
+  synthTimeoutMs: number;
+  synthTotalTimeoutMs: number;
+}
+
+interface TtsVerbrauch {
+  characters: number;
+  quota: number;
+  cycleKey: string;
+}
+
+type TtsWarnung = TtsVerbrauch & { exhausted?: boolean };
+
+interface Hoerprobe {
+  bytes: Buffer;
+  totalMs: number;
+  complete: boolean;
+}
+
+type Synthese = Extract<SynthErgebnis, { ok: true }>["wert"];
+
+type Vorspann = SynthErgebnis | { quotaErschoepft: boolean };
+
+type Ablage = (result: Synthese) => Promise<string | null> | string | null;
+
+interface DirektivenSynthAbhaengigkeiten {
+  config: {
+    voice: { elevenLabsPlayTts: Stimmkonfiguration & { enabled: boolean } };
+    server: { publicUrl: string };
+  };
+  ttsStore: {
+    put: (audio: { contentType: string; bytes: Promise<Uint8Array> }) => string | Promise<string>;
+  };
+  store: {
+    platformTtsUsageView?: (nowIso: string) => Promise<TtsVerbrauch> | TtsVerbrauch;
+    recordTtsCharacters: (chars: number, nowIso: string) => Promise<TtsWarnung | null | undefined>;
+  };
+  onQuotaWarning: (warning: TtsWarnung) => void;
+}
+
+interface DirektivenSynth {
+  synthesizeDirectiveAudio: (call: { provider: string }, directives: Direktive[], eingangMs?: number) => Promise<unknown[]>;
+  synthesizeVorspann: (text: string, voiceId: string) => Promise<Vorspann>;
+}
+
+const synthOptionen = (cfg: Stimmkonfiguration) => ({
   fetchImpl: anfrage,
   apiKey: cfg.apiKey,
   voiceId: cfg.voiceId,
@@ -22,14 +88,14 @@ const synthOptionen = (cfg) => ({
   totalTimeoutMs: cfg.synthTotalTimeoutMs,
 });
 
-function klammerRueckfall(err, direktive, modell) {
+function klammerRueckfall(err: unknown, direktive: Direktive, modell: string) {
   if (!(err instanceof KlammerImSprechtext)) throw err;
   return ohneKlammern(direktive, modell);
 }
 
-const ohneKlammerzeichen = (text) => entferneKlammern(text).replace(/[[\]]/g, "");
+const ohneKlammerzeichen = (text?: string) => entferneKlammern(text).replace(/[[\]]/g, "");
 
-function ohneKlammern(direktive, modell) {
+function ohneKlammern(direktive: Direktive, modell: string) {
   console.warn(`[play-tts] ${KLAMMER_IM_SPRECHTEXT} -> Azure-Fallback ohne Klammern`);
   console.warn(`[el-tags] quelle=hermes-tts treffer=1 modell=${modell}`);
   return direktive.kind === DIRECTIVE.GATHER
@@ -37,21 +103,21 @@ function ohneKlammern(direktive, modell) {
     : { ...direktive, text: ohneKlammerzeichen(direktive.text) };
 }
 
-const textDer = (direktive) => (direktive.kind === DIRECTIVE.GATHER ? direktive.promptText : direktive.text);
+const textDer = (direktive: Direktive) => (direktive.kind === DIRECTIVE.GATHER ? direktive.promptText : direktive.text);
 
-export function makeDirectiveSynth({ config, ttsStore, store, onQuotaWarning }) {
-  function warnQuotaDegradation({ characters, quota, cycleKey }) {
+export function makeDirectiveSynth({ config, ttsStore, store, onQuotaWarning }: DirektivenSynthAbhaengigkeiten): DirektivenSynth {
+  function warnQuotaDegradation({ characters, quota, cycleKey }: TtsVerbrauch) {
     console.warn(`[play-tts] Kontingent erschoepft (${String(characters)}/${String(quota)}, Zyklus ${cycleKey}) -> Azure-Fallback`);
   }
 
-  async function synthesizeDirectiveAudio(call, directives, eingangMs = Date.now()) {
+  async function synthesizeDirectiveAudio(call: { provider: string }, directives: Direktive[], eingangMs = Date.now()) {
     const cfg = config.voice.elevenLabsPlayTts;
     if (!cfg.enabled || !providerSupports(call.provider, CAPABILITY.PLAY_AUDIO_TTS)) return directives;
-    const beendetAnruf = directives.some((direktive) => direktive.kind === DIRECTIVE.HANGUP);
+    const beendetAnruf = directives.some((direktive: Direktive) => direktive.kind === DIRECTIVE.HANGUP);
     const abgabeMs = eingangMs + PROVIDER_WEBHOOK_HARDCUT_MS - TURN_NETWORK_RESERVE_MS;
-    const ablage = beendetAnruf ? (result) => ablegenVollstaendig(result, abgabeMs) : (result) => ablegenStreamend(result, abgabeMs);
+    const ablage = beendetAnruf ? (result: Synthese) => ablegenVollstaendig(result, abgabeMs) : (result: Synthese) => ablegenStreamend(result, abgabeMs);
     try {
-      const out = [];
+      const out: Awaited<ReturnType<typeof withPlayAudio>>[] = [];
       for (const direktive of directives) out.push(await withPlayAudio(direktive, cfg, ablage));
       return out;
     } catch (err) {
@@ -60,18 +126,18 @@ export function makeDirectiveSynth({ config, ttsStore, store, onQuotaWarning }) 
     }
   }
 
-  async function withPlayAudio(direktive, cfg, ablage) {
+  async function withPlayAudio(direktive: Direktive, cfg: Stimmkonfiguration, ablage: Ablage) {
     const text = textDer(direktive);
     if (!text) return direktive;
     const voiceId = direktive.voiceId?.length ? direktive.voiceId : EINE_STIMME_ID;
-    const url = await synthToServeUrl(text, { ...cfg, voiceId }, ablage).catch((err) => klammerRueckfall(err, direktive, cfg.model));
+    const url = await synthToServeUrl(text, { ...cfg, voiceId }, ablage).catch((err: unknown) => klammerRueckfall(err, direktive, cfg.model));
     if (typeof url !== "string") return url ?? direktive;
     return direktive.kind === DIRECTIVE.GATHER
       ? { ...direktive, promptAudioUrl: url }
       : { ...direktive, audioUrl: url };
   }
 
-  async function synthToServeUrl(text, cfg, ablage) {
+  async function synthToServeUrl(text: string, cfg: Stimmkonfiguration, ablage: Ablage) {
     sprechtext(text, cfg.model);
     const nowIso = new Date().toISOString();
     const usage = await store.platformTtsUsageView?.(nowIso);
@@ -95,7 +161,7 @@ export function makeDirectiveSynth({ config, ttsStore, store, onQuotaWarning }) 
     return ablage(result.wert);
   }
 
-  async function synthesizeVorspann(text, voiceId) {
+  async function synthesizeVorspann(text: string, voiceId: string) {
     const nowIso = new Date().toISOString();
     const usage = await store.platformTtsUsageView?.(nowIso);
     if (!usage || ttsQuotaExhausted(usage)) return { quotaErschoepft: true };
@@ -113,11 +179,11 @@ export function makeDirectiveSynth({ config, ttsStore, store, onQuotaWarning }) 
     return result;
   }
 
-  function ablegenStreamend(result, abgabeMs) {
+  function ablegenStreamend(result: Synthese, abgabeMs: number) {
     return legeAb(result, loggedAudio(result), abgabeMs);
   }
 
-  async function ablegenVollstaendig(result, abgabeMs) {
+  async function ablegenVollstaendig(result: Synthese, abgabeMs: number) {
     const audio = loggedAudio(result);
     const fertig = await ergebnisOderNull(audio, abgabeMs - Date.now());
     if (!fertig?.complete) {
@@ -127,8 +193,8 @@ export function makeDirectiveSynth({ config, ttsStore, store, onQuotaWarning }) 
     return legeAb(result, audio, abgabeMs);
   }
 
-  async function legeAb(result, audio, abgabeMs) {
-    const ablegen = Promise.resolve(ttsStore.put({ contentType: result.contentType, bytes: audio.then((fertig) => fertig.bytes) }));
+  async function legeAb(result: Synthese, audio: Promise<Hoerprobe>, abgabeMs: number) {
+    const ablegen = Promise.resolve(ttsStore.put({ contentType: result.contentType, bytes: audio.then((fertig: Hoerprobe) => fertig.bytes) }));
     const token = await ergebnisOderNull(ablegen, abgabeMs - Date.now());
     if (token === null) {
       console.warn("[play-tts] Ablage zu spaet -> Azure-Fallback");
@@ -137,7 +203,7 @@ export function makeDirectiveSynth({ config, ttsStore, store, onQuotaWarning }) 
     return `${config.server.publicUrl}/voice/tts/${token}`;
   }
 
-  async function loggedAudio(result) {
+  async function loggedAudio(result: Synthese) {
     const audio = await result.audio;
     console.log(
       `[play-tts] Synthese ${audio.complete ? "vollstaendig" : "abgebrochen"} ` +

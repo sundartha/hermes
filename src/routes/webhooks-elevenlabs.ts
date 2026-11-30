@@ -12,7 +12,7 @@ import { lookupFactsFrom, sanitizeLookupQuery } from "../research/lookup-guard.t
 import {
   LOOKUP_MAX_PER_CALL,
   elevenLabsLookupProviderFor,
-} from "../research/registry.js";
+} from "../research/registry.ts";
 import { speicherBereiche } from "../store.js";
 import { consultQuotaUsed, elevenLabsLookupCount } from "../store/state-ops.js";
 import { safeEqual } from "../util.ts";
@@ -87,7 +87,7 @@ interface Speicher {
   aktiveAnrufeAlle(): Promise<Anruf[]>;
   getCall(callId: string): Anruf | null | undefined;
   attachActiveCall(callId: string): Promise<Anruf | null | undefined>;
-  resolveProfile: (tenantId: string) => unknown;
+  resolveProfile: (tenantId: string | undefined) => unknown;
   recordCallLookup(callId: string, query: string): number;
   countCallLookup(callId: string): Promise<number>;
 }

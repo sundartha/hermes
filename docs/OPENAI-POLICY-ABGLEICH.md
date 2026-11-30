@@ -248,25 +248,25 @@ nie gemessen.
   - Vorab-Recherche VOR dem Anruf: Schalter `RESEARCH_ENABLED` (`src/config.ts#rawConfig.researchEnabled`,
     Code-Default aus) und Mandanten-Einstellung `allowResearch`
     (`src/precall-briefing.js#fetchPrecallBriefing`). Anbieter ist die serverseitige Suche des
-    Sprachmodell-Anbieters Anthropic (`src/research/registry.js#PRECALL_PROVIDER`). Das Modell sieht dabei
+    Sprachmodell-Anbieters Anthropic (`src/research/registry.ts#PRECALL_PROVIDER`). Das Modell sieht dabei
     nur `objective`, Auftragsnotizen und `constraints`, nie die Zielnummer
     (`src/research/sanitize.ts#RESEARCH_EGRESS_FIELDS`). Die Suchanfrage formuliert das Modell beim Anbieter; der
     Server sieht sie nicht und kann sie nicht filtern (`src/research/sanitize.ts#RESEARCH_EGRESS_FIELDS`).
     Achtung: die Auftragsnotizen SIND das `briefing` (`src/routes/api-calls.ts#router.post("/api/calls")`); das
     `briefing` kann also bei dieser Suche ankommen.
   - Nachschlag WAEHREND des Anrufs: das Werkzeug `look_up` des Gespraechsmodells
-    (`src/research/in-call.js#LOOK_UP_TOOL_NAME`), auf dem Budget-/Telnyx-Weg (`src/claude.js#lookUpToolDef.name`) und auf
+    (`src/research/in-call.ts#LOOK_UP_TOOL_NAME`), auf dem Budget-/Telnyx-Weg (`src/claude.js#lookUpToolDef.name`) und auf
     dem Sprach-Agenten-Weg ueber einen Webhook (`src/routes/webhooks-elevenlabs.ts#preflightLookup`).
     Voraussetzungen: Schalter `LOOKUP_ENABLED` (`src/config.ts#rawConfig.lookupEnabled`, Code-Default aus), ein
-    hinterlegter Schluessel fuer Exa (`src/research/registry.js#inCallSearchProvider`) und das Profil-Recht
-    `allowLookup` (`src/research/in-call.js#lookupProviderFor.tenantAllows`); nur ausgehende Anrufe
-    (`src/research/in-call.js#lookupProviderFor`, Sprach-Agenten-Weg `src/research/registry.js#elevenLabsLookupProviderFor`); auf dem
-    Budget-/Telnyx-Weg zusaetzlich der Assistenten-Kontext (`src/research/in-call.js#lookupProviderFor`).
+    hinterlegter Schluessel fuer Exa (`src/research/registry.ts#inCallSearchProvider`) und das Profil-Recht
+    `allowLookup` (`src/research/in-call.ts#lookupProviderFor.tenantAllows`); nur ausgehende Anrufe
+    (`src/research/in-call.ts#lookupProviderFor`, Sprach-Agenten-Weg `src/research/registry.ts#elevenLabsLookupProviderFor`); auf dem
+    Budget-/Telnyx-Weg zusaetzlich der Assistenten-Kontext (`src/research/in-call.ts#lookupProviderFor`).
     Das Profil der bezahlten Tarife traegt das Recht im Code nicht (`src/plans.ts#PAID_PLAN_PROFILE.allowLookup`), das
     Profil des Betreiber-Mandanten schon (`src/begriffe/profil.ts#OWNER_PROFILE.allowLookup`); welche gespeicherten
     Profile es in Produktion tragen, ist hier nicht gemessen. Anbieter ist Exa
-    (`src/research/registry.js#IN_CALL_PROVIDER`), hoechstens zwei Suchen je Anruf
-    (`src/research/registry.js#LOOKUP_MAX_PER_CALL`).
+    (`src/research/registry.ts#IN_CALL_PROVIDER`), hoechstens zwei Suchen je Anruf
+    (`src/research/registry.ts#LOOKUP_MAX_PER_CALL`).
   - Die Suchanfrage des Nachschlags formuliert das Gespraechsmodell frei aus dem laufenden
     Gespraech, also auch aus Aussagen des Angerufenen. Der einzige serverseitige Filter
     (`src/research/lookup-guard.ts#sanitizeLookupQuery`) verwirft Anfragen mit Ziffernfolgen ab fuenf
@@ -985,20 +985,20 @@ src/mcp-tools.js#PLACE_CALL_REQUEST_SCHEMA.context | open_questions: OPEN_QUESTI
 src/mcp-tools.js#PLACE_CALL_REQUEST_SCHEMA.mandate.decide_freely | decide_freely: z
 src/research/sanitize.ts#RESEARCH_EGRESS_FIELDS | wir sehen die Query nicht, bevor sie rausgeht
 src/precall-briefing.js#fetchPrecallBriefing | settings.allowResearch === true
-src/research/registry.js#PRECALL_PROVIDER | PRECALL_PROVIDER = RESEARCH_PROVIDER.ANTHROPIC_WEB_SEARCH
-src/research/in-call.js#LOOK_UP_TOOL_NAME | export const LOOK_UP_TOOL_NAME = "look_up";
+src/research/registry.ts#PRECALL_PROVIDER | PRECALL_PROVIDER = RESEARCH_PROVIDER.ANTHROPIC_WEB_SEARCH
+src/research/in-call.ts#LOOK_UP_TOOL_NAME | export const LOOK_UP_TOOL_NAME = "look_up";
 src/claude.js#lookUpToolDef.name | name: LOOK_UP_TOOL_NAME
 src/routes/webhooks-elevenlabs.ts#preflightLookup | const sanitized = sanitizeLookupQuery(query, call);
 src/config.ts#rawConfig.lookupEnabled | lookupEnabled: boolEnv("LOOKUP_ENABLED", process.env.LOOKUP_ENABLED, { fallback: false })
-src/research/registry.js#inCallSearchProvider | if (!config.research.exaApiKey) return null;
-src/research/in-call.js#lookupProviderFor.tenantAllows | allowLookup === true
-src/research/in-call.js#lookupProviderFor | if (call.direction !== "outbound") return null;
-src/research/registry.js#elevenLabsLookupProviderFor | if (call?.direction !== "outbound") return null;
-src/research/in-call.js#lookupProviderFor | assistantContextEnabled !== true
+src/research/registry.ts#inCallSearchProvider | if (!config.research.exaApiKey) return null;
+src/research/in-call.ts#lookupProviderFor.tenantAllows | allowLookup === true
+src/research/in-call.ts#lookupProviderFor | if (call.direction !== "outbound") return null;
+src/research/registry.ts#elevenLabsLookupProviderFor | if (call?.direction !== "outbound") return null;
+src/research/in-call.ts#lookupProviderFor | assistantContextEnabled !== true
 src/plans.ts#PAID_PLAN_PROFILE.allowLookup | allowLookup: false,
 src/begriffe/profil.ts#OWNER_PROFILE.allowLookup | allowLookup: true
-src/research/registry.js#IN_CALL_PROVIDER | IN_CALL_PROVIDER = RESEARCH_PROVIDER.EXA_SEARCH
-src/research/registry.js#LOOKUP_MAX_PER_CALL | export const LOOKUP_MAX_PER_CALL = 2;
+src/research/registry.ts#IN_CALL_PROVIDER | IN_CALL_PROVIDER = RESEARCH_PROVIDER.EXA_SEARCH
+src/research/registry.ts#LOOKUP_MAX_PER_CALL | export const LOOKUP_MAX_PER_CALL = 2;
 src/research/lookup-guard.ts#sanitizeLookupQuery | export function sanitizeLookupQuery(
 src/research/lookup-guard.ts#LOOKUP_DIGIT_RUN_MAX | LOOKUP_DIGIT_RUN_MAX = 4
 src/research/lookup-guard.ts#LOOKUP_QUERY_MAX_CHARS | LOOKUP_QUERY_MAX_CHARS = 120

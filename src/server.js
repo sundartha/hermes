@@ -6,7 +6,7 @@ import { summarizeCall } from "./claude.js";
 import { qualifiesAsInboxEntry } from "./inbox-entry.ts";
 import { makeAblageBisFreigabe } from "./tts/ablage-bis-freigabe.ts";
 import { createTtsStore } from "./tts/store.ts";
-import { makeDirectiveSynth } from "./tts/directive-synth.js";
+import { makeDirectiveSynth } from "./tts/directive-synth.ts";
 import { makeVorspannAblauf } from "./elevenlabs/vorspann-ablauf.js";
 import { audit } from "./util.ts";
 import { makeDurableAudit } from "./durable-audit.js";
@@ -55,7 +55,7 @@ import {
 } from "./request-tenant.js";
 import { makeConsultDelivery } from "./consult/delivery.ts";
 import { consultAllowedForCall } from "./consult/gate.ts";
-import { elevenLabsLookupAvailableFor } from "./research/registry.js";
+import { elevenLabsLookupAvailableFor } from "./research/registry.ts";
 import { buildApp } from "./app.js";
 import { makeAbschaltweiche } from "./abschaltweiche.js";
 import { bootServer } from "./boot.js";

@@ -4,6 +4,22 @@ import { anthropicErrors, createAnthropicProvider } from "./adapters/anthropic.t
 import { createDeepseekProvider, deepseekErrors } from "./adapters/deepseek.ts";
 import { billingBlocked, markBillingBlocked } from "./billing-latch.ts";
 
+type AnthropicProvider = ReturnType<typeof createAnthropicProvider>;
+type DeepseekProvider = ReturnType<typeof createDeepseekProvider>;
+type AdapterOptionen = NonNullable<Parameters<typeof createAnthropicProvider>[0]> &
+  NonNullable<Parameters<typeof createDeepseekProvider>[0]>;
+type Anfrage = Parameters<AnthropicProvider["complete"]>[0] & Parameters<DeepseekProvider["complete"]>[0];
+type Senke = Parameters<AnthropicProvider["completeStream"]>[1] & Parameters<DeepseekProvider["completeStream"]>[1];
+interface LatchErgebnis {
+  blockedProvider: string;
+  nextProvider: string;
+  cooldownMs: number;
+  freshlyLatched: ReturnType<typeof markBillingBlocked>;
+}
+type Abrechnungsfehler = Parameters<typeof anthropicErrors.isBillingError>[0];
+
+type LatchRoutedProvider = ReturnType<typeof makeLatchRoutedProvider>;
+
 const ADAPTERS = Object.freeze({
   [LLM_PROVIDER.ANTHROPIC]: Object.freeze({
     create: createAnthropicProvider,
@@ -19,7 +35,7 @@ const ADAPTERS = Object.freeze({
 
 const ADAPTER_BY_PROVIDER = new Map(Object.entries(ADAPTERS));
 
-function adapterEntry(provider) {
+function adapterEntry(provider: string) {
   const entry = ADAPTER_BY_PROVIDER.get(provider);
   if (!entry)
     throw new Error(
@@ -35,7 +51,7 @@ function fallbackProviderId() {
   });
 }
 
-function routedProviderId(nowMs) {
+function routedProviderId(nowMs: number) {
   const primary = config.llm.llmProvider;
   const fallback = fallbackProviderId();
   if (!fallback) return primary;
@@ -43,24 +59,32 @@ function routedProviderId(nowMs) {
   return fallback;
 }
 
-function buildAdapter(provider, options) {
+function buildAdapter(provider: string, options: AdapterOptionen) {
   const entry = adapterEntry(provider);
   return entry.create({ ...options, apiKey: entry.apiKey() });
 }
 
-function makeLatchRoutedProvider({ primary, primaryAdapter, fallbackAdapter }) {
+function makeLatchRoutedProvider({
+  primary,
+  primaryAdapter,
+  fallbackAdapter,
+}: {
+  primary: string;
+  primaryAdapter: AnthropicProvider | DeepseekProvider;
+  fallbackAdapter: AnthropicProvider | DeepseekProvider;
+}) {
   const current = () => (routedProviderId(Date.now()) === primary ? primaryAdapter : fallbackAdapter);
   return {
-    complete: (request) => current().complete(request),
-    completeStream: (request, sink) => current().completeStream(request, sink),
+    complete: (request: Anfrage) => current().complete(request),
+    completeStream: (request: Anfrage, sink: Senke) => current().completeStream(request, sink),
     errors: {
-      isTransient: (err) => current().errors.isTransient(err),
-      isBillingError: (err) => current().errors.isBillingError(err),
+      isTransient: (err: unknown) => current().errors.isTransient(err),
+      isBillingError: (err: Abrechnungsfehler) => current().errors.isBillingError(err),
     },
   };
 }
 
-export function createLlmProvider(options = {}) {
+export function createLlmProvider(options: AdapterOptionen = {}): AnthropicProvider | DeepseekProvider | LatchRoutedProvider {
   const primary = config.llm.llmProvider;
   const fallback = fallbackProviderId();
   const primaryAdapter = buildAdapter(primary, options);
@@ -72,11 +96,11 @@ export function createLlmProvider(options = {}) {
   });
 }
 
-export function activeLlmErrors() {
+export function activeLlmErrors(): typeof anthropicErrors | typeof deepseekErrors {
   return adapterEntry(routedProviderId(Date.now())).errors;
 }
 
-export function latchBillingBlockedProvider(nowMs) {
+export function latchBillingBlockedProvider(nowMs: number): LatchErgebnis | null {
   if (!fallbackProviderId()) return null;
   const blockedProvider = routedProviderId(nowMs);
   const cooldownMs = config.llm.llmBillingLatchCooldownMs;

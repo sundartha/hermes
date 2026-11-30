@@ -2,7 +2,7 @@ import { test, mock } from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:net";
 import fs from "node:fs";
-import { makeDirectiveSynth } from "../../src/tts/directive-synth.js";
+import { makeDirectiveSynth } from "../../src/tts/directive-synth.ts";
 import { say, gather, hangup, VOICE_PROFILE } from "../../src/telephony/directives.ts";
 import { PROVIDER_WEBHOOK_HARDCUT_MS } from "../../src/turn-budget.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
