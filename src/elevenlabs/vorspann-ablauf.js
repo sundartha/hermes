@@ -4,6 +4,7 @@ import { maxDurationSOf } from "../call-duration.ts";
 import { callFailureReason } from "../telephony/failure-reason.ts";
 import { VERSAEUMTE_FRIST, zaehleFristVersaeumt } from "../utils/betriebsmessung.ts";
 import { CALL_CONTROL_EREIGNIS } from "../telephony/call-control-ereignis.ts";
+import { beendeAnruf } from "../telephony/anruf-abschluss.ts";
 import { hangUpForCall, persistEndWithReason } from "../telephony/call-termination.ts";
 import { EL_DIAL_RING_TIMEOUT_S } from "./inbound-rueckfall.ts";
 import { INBOUND_EL_GRUND, vermerkeUebergabeGescheitert } from "./inbound-uebergabe-gescheitert.ts";
@@ -326,13 +327,10 @@ export function makeVorspannAblauf({
     const nochOffen = andereBeinId && !aufgelegt.has(andereBeinId);
     const aufzeichnung = await store.leseCall(call.id);
     const warBereitsGebunden = Boolean(aufzeichnung.bridgedAt), traegerAuflegen = nochOffen ? () => legeBeinAuf(voiceControl(call.provider), call.id, andereBeinId) : null;
-    await terminateAndBillCall({
-      persistEnd: persistEndGeschuetzt({ store, call, abgehoben, endStatus: endStatusVon({ abgehoben, aufzeichnung }) }),
-      hangUp: auflegenFuer({ warBereitsGebunden, aufzeichnung, traegerAuflegen, awaitAndPersistInboundElResult }),
-      onHangUpError: (fehler) => logFehler("nachlauf", call.id, fehler),
-      bill: billThunk(finishCall, store, call.id),
-      callId: call.id,
-    });
+    const ende = persistEndGeschuetzt({ store, call, abgehoben, endStatus: endStatusVon({ abgehoben, aufzeichnung }) });
+    const auflegen = auflegenFuer({ warBereitsGebunden, aufzeichnung, traegerAuflegen, awaitAndPersistInboundElResult });
+    const beiAuflegefehler = (fehler) => logFehler("nachlauf", call.id, fehler);
+    await beendeAnruf(call, { ende, auflegen, beiAuflegefehler }, { store, finishCall, terminateAndBillCall, billThunk });
     if (!warBereitsGebunden) void awaitAndPersistInboundElResult(call.id).catch((fehler) => logFehler("nachlauf", call.id, fehler));
   }
 

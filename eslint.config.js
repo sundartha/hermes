@@ -148,14 +148,9 @@ const WORT_NUR_IN_EINTRAEGE = [
   {
     name: "anrufabschluss",
     art: "benutzung",
-    nurIn: [
-      "src/telephony/anruf-abschluss.ts",
-      "src/elevenlabs/outbound.js",
-      "src/elevenlabs/vorspann-ablauf.js",
-      "src/elevenlabs/vorspann-ohne-zustand.js",
-    ],
+    nurIn: ["src/telephony/anruf-abschluss.ts"],
     meldung:
-      "Einen Anruf beendet und rechnet nur beendeAnruf aus src/telephony/anruf-abschluss.ts ab; rufe diese Funktion auf, terminateAndBillCall reichst du höchstens unter demselben Namen durch. Die anderen Dateien dieser Liste sind noch nicht umgestellt, die Liste schrumpft nur.",
+      "Einen Anruf beendet und rechnet nur beendeAnruf aus src/telephony/anruf-abschluss.ts ab; rufe diese Funktion auf, terminateAndBillCall reichst du höchstens unter demselben Namen durch.",
   },
   {
     name: "ende-ohne-abrechnung",
