@@ -225,9 +225,9 @@ const WORT_NUR_IN_EINTRAEGE = [
   {
     name: "sprachkosten-buchen",
     art: "aufruf",
-    nurIn: ["src/billing/metering.js", "src/store/json.js", "src/store/pg.js"],
+    nurIn: ["src/billing/metering.ts", "src/store/json.js", "src/store/pg.js"],
     meldung:
-      "Sprachkosten bucht nur src/billing/metering.js über store.addVoiceUsageCostCents (KV-P1-10); ein zweiter Aufrufer wäre eine mögliche Doppelbelastung.",
+      "Sprachkosten bucht nur src/billing/metering.ts über store.addVoiceUsageCostCents (KV-P1-10); ein zweiter Aufrufer wäre eine mögliche Doppelbelastung.",
   },
   {
     name: "anruf-starten",
@@ -240,12 +240,12 @@ const WORT_NUR_IN_EINTRAEGE = [
     name: "inbound-tarif",
     nurIn: [
       "src/billing/cost-calibration.ts",
-      "src/billing/metering.js",
+      "src/billing/metering.ts",
       "src/config.ts",
       "src/konfiguration/rohwerte-billing.ts",
     ],
     meldung:
-      "Der Inbound-Tarif wird nur in src/billing/metering.js (Buchung) und src/billing/cost-calibration.ts (Wächter) gelesen und nur in src/config.ts gesetzt (KV-P2-5).",
+      "Der Inbound-Tarif wird nur in src/billing/metering.ts (Buchung) und src/billing/cost-calibration.ts (Wächter) gelesen und nur in src/config.ts gesetzt (KV-P2-5).",
   },
   {
     name: "begriffe-sammeldatei",

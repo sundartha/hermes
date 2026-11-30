@@ -19,7 +19,7 @@ before(async () => {
   ({ makePgStore } = await import("../../src/store/pg.js"));
   jsonStore = await import("../../src/store/json.js");
   ({ BOOTSTRAP_TENANT_ID: BOOTSTRAP } = await import("../../src/begriffe/mandant.ts"));
-  ({ makeMetering } = await import("../../src/billing/metering.js"));
+  ({ makeMetering } = await import("../../src/billing/metering.ts"));
   ({ makeConfigOverrides } = await import("../helpers.js"));
 });
 

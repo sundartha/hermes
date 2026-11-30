@@ -297,7 +297,7 @@
       "count": 3
     }
   },
-  "src/billing/metering.js": {
+  "src/billing/metering.ts": {
     "id-length": {
       "count": 1
     }

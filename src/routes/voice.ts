@@ -6,7 +6,7 @@ import { STARTSPRACHE } from "../konfiguration/standardsprache.ts";
 import { normNum } from "../begriffe/rufnummern.ts";
 import { DEFAULT_PROVIDER } from "../begriffe/nummern-vergabe.ts";
 import { emergencyBrakeSeconds } from "../call-duration.ts";
-import { callTariffCentsPerMin } from "../billing/metering.js";
+import { callTariffCentsPerMin } from "../billing/metering.ts";
 import { say as sayD, hangup as hangupD } from "../telephony/directives.ts";
 import type { VoiceProfile } from "../telephony/directives.ts";
 import { SPEAK_OUTCOME } from "../telephony/adapters/telnyx/speak-events.ts";

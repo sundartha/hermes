@@ -34,7 +34,7 @@ import { makeBrevoMailer } from "../brevo-mail.js";
 import { umhuelleAnbieter } from "../utils/anbieter-messung.ts";
 import { mailerKonstruierbar } from "../boot-guard.ts";
 import { runCancellationMailSweep } from "../billing/cancellation-mail.ts";
-import { scheduleSessionRetention } from "./session-aufbewahrung.js";
+import { scheduleSessionRetention } from "./session-aufbewahrung.ts";
 import { zeitplanImProzess } from "../utils/zeitplan-im-prozess.ts";
 
 const limitJeInstanz = () =>
