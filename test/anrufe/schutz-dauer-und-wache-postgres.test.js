@@ -5,6 +5,7 @@ import { waitUntil } from "../helpers.js";
 import {
   anrufAnBis,
   hoechstdauerFaellig,
+  hoechstdauerGespeichert,
   mitHermesAufPostgres,
   mitHermesAufPostgresGeseedet,
   mitHermesAufPostgresHartNeustartbar,
@@ -98,6 +99,7 @@ test("PG-MAXDAUER-NEUSTART: nach hartem Neustart beendet der zweite Lauf den lau
     await startet(srv, { to });
     const laufend = await anrufAnBis(sql, { ziel: to, genug: gestartet });
     assert.equal(laufend.status, "active");
+    await hoechstdauerGespeichert(sql, to);
     const zweiter = await neustartHart();
     await hoechstdauerFaellig(sql, to);
     const anruf = await anrufAnBis(sql, {
