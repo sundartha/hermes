@@ -75,20 +75,21 @@ test("Ein zweiter Start des Laufs stellt keinen zweiten Minutentakt", async () =
 });
 
 test("Der Minutentakt hält den Prozess nicht offen: ein Prozess mit gestartetem Lauf endet von selbst", () => {
-  const [datenbankPaket, poolHilfe, speicher] = [
-    import.meta.resolve("@electric-sql/pglite"),
+  const [datenbankHilfe, poolHilfe, speicher] = [
+    new URL("../pglite-helfer.js", import.meta.url).href,
     new URL("../abrechnung/server-mit-testdatenbank.js", import.meta.url).href,
     new URL("../../src/store.js", import.meta.url).href,
   ].map((adresse) => JSON.stringify(adresse));
   const skript = [
-    `import { PGlite } from ${datenbankPaket};`,
+    'import { test } from "node:test";',
+    `import { neuePglite } from ${datenbankHilfe};`,
     `import { poolAufPglite } from ${poolHilfe};`,
     `import { oeffneSpeicher, starteKennzahlenLauf } from ${speicher};`,
-    "const datenbank = await PGlite.create();",
-    "poolAufPglite(datenbank);",
-    "await oeffneSpeicher();",
-    "await starteKennzahlenLauf();",
-    "await datenbank.close();",
+    'test("Kennzahlen-Lauf starten", async () => {',
+    "  poolAufPglite(await neuePglite());",
+    "  await oeffneSpeicher();",
+    "  await starteKennzahlenLauf();",
+    "});",
   ].join("\n");
   const ergebnis = spawnSync(process.execPath, ["--input-type=module", "-e", skript], {
     env: { ...process.env, NODE_ENV: "test", ...pgSpeicherUmgebung("postgres://kennzahlen-lauf.invalid/hermes") },
@@ -96,5 +97,5 @@ test("Der Minutentakt hält den Prozess nicht offen: ein Prozess mit gestartetem
     encoding: "utf8",
   });
   assert.equal(ergebnis.signal, null, `der Prozess endete nicht von selbst: ${ergebnis.stderr}`);
-  assert.equal(ergebnis.status, 0, ergebnis.stderr);
+  assert.equal(ergebnis.status, 0, `${ergebnis.stdout}${ergebnis.stderr}`);
 });
