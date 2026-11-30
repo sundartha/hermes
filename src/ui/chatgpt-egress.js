@@ -1,12 +1,9 @@
 import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { BlockList, isIP } from "node:net";
+import { QUELLORDNER } from "../config.ts";
 
-const RANGES_PATH = path.join(
-  path.dirname(fileURLToPath(import.meta.url)),
-  "chatgpt-egress-ranges.json",
-);
+const RANGES_PATH = path.join(QUELLORDNER, "ui", "chatgpt-egress-ranges.json");
 
 const FAMILY_IPV6 = 6;
 const IPV4_MAX_PREFIX = 32;
