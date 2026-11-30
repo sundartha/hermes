@@ -38,7 +38,7 @@ import {
   rueckfallQuelleFuerLog,
 } from "../elevenlabs/inbound-rueckfall.ts";
 import { CALL_CONTROL_EREIGNIS } from "../telephony/call-control-ereignis.ts";
-import { VORSPANN_PFAD } from "../elevenlabs/vorspann-ablauf.js";
+import { VORSPANN_PFAD } from "../elevenlabs/vorspann-ablauf.ts";
 import { INBOUND_EL_GRUND, vermerkeUebergabeGescheitert } from "../elevenlabs/inbound-uebergabe-gescheitert.ts";
 import { callerIsOwnerGranted } from "../callee-is-owner.ts";
 import { HTTP_FORBIDDEN, HTTP_NOT_FOUND, HTTP_OK, HTTP_SERVICE_UNAVAILABLE } from "../utils/http.ts";
