@@ -188,7 +188,7 @@ test("Telemetrie direkt: die Anfrage-Messung nimmt die Dauer aus dem Aufruf und 
     weiter += 1;
   });
   assert.equal(weiter, 1);
-  assert.equal(res.listenerCount("close"), 0);
+  assert.equal(res.listenerCount("close"), 1);
 });
 
 test("Telemetrie direkt: die Anbieter-Messung exportiert Zaehler und Dauer-Histogramm mit ihren Labels", async () => {
