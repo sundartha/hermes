@@ -21,6 +21,7 @@ import { AUDIO_TAG, findeB1Treffer } from "./b1-doppelankaendigung.ts";
 import { medienwegZeilen } from "./medienweg.ts";
 import { spokenTimezoneName } from "./nanp-area-codes.ts";
 import { callTimeContext } from "./time-context.ts";
+import { beendeAnruf } from "../telephony/anruf-abschluss.ts";
 import { persistEndWithReason } from "../telephony/call-termination.ts";
 import { entferneKlammern } from "../i18n/audio-tags.ts";
 import { permanentErrorStreakExceeded } from "./fehlerserie.ts";
@@ -581,17 +582,14 @@ async function finishWithoutProviderResult({
   const politik = nachlaufPolitikFuer(call);
   const endedAtIso = endeOhneErgebnisIso({ call, nowMs, politik });
   const beenden = politik.beendeVersuch === BEENDE_VERSUCH.TRAEGER ? endCarrierCall : endActiveCall;
-  await terminateAndBillCall({
-    persistEnd: persistEndWithReason({
-      store,
-      callId,
-      reason: failureReason,
-      endCall: () => store.setCallEndedAt(callId, CALL_FAILED, endedAtIso),
-    }),
-    hangUp: () => beenden(callId),
-    bill: billThunk(finishCall, store, callId),
-    callId,
-  });
+  await beendeAnruf(
+    { id: callId },
+    {
+      ende: { endstatus: CALL_FAILED, zeitpunkt: endedAtIso, fehlergrund: failureReason },
+      auflegen: () => beenden(callId),
+    },
+    { store, finishCall, terminateAndBillCall, billThunk },
+  );
 }
 
 async function finishExpiredPoll(deps) {
@@ -607,11 +605,6 @@ async function finishOnPermanentError(deps) {
   const politik = nachlaufPolitikFuer(await deps.store.leseCall(deps.callId));
   await applyAnsweredAnchor(deps.store, deps.callId, ankerFuerPolitik(politik, clearAnchor(ANSWERED_UNCLEAR_REASON_PERMANENT_ERROR)));
   await finishWithoutProviderResult({ ...deps, failureReason: pollProviderErrorReason(deps.providerStatus) });
-}
-
-async function billingAfterAnchor({ store, callId, anchor, billThunk, finishCall }) {
-  await applyAnsweredAnchor(store, callId, anchor);
-  return billThunk(finishCall, store, callId);
 }
 
 const ERGEBNIS_SICHERN_FEHLER = "[el-nachlauf] Anbieter-Ergebnis nicht gesichert, Anruf wird trotzdem beendet und abgerechnet:";
@@ -640,13 +633,9 @@ async function finishFromConversationOnce({ store, terminateAndBillCall, billThu
   const endCall = endeSchreiberFuer({ store, callId, status, politik, nowMs });
   const ended = await endCall();
   const anchor = ankerFuerPolitik(politik, answeredAnchorOutcome(ended?.endedAt, conversation));
-  const bill = await billingAfterAnchor({ store, callId, anchor, billThunk, finishCall });
-  await terminateAndBillCall({
-    persistEnd: persistEndWithReason({ store, callId, reason: endeGrundFuer(anchor, conversation), endCall }),
-    hangUp: null,
-    bill,
-    callId,
-  });
+  await applyAnsweredAnchor(store, callId, anchor);
+  const ende = persistEndWithReason({ store, callId, reason: endeGrundFuer(anchor, conversation), endCall });
+  await beendeAnruf({ id: callId }, { ende, auflegen: null }, { store, finishCall, terminateAndBillCall, billThunk });
   store.leitungsplaetze?.freigeben(callId);
 }
 

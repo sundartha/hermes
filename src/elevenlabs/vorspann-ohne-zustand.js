@@ -1,3 +1,4 @@
+import { beendeAnruf } from "../telephony/anruf-abschluss.ts";
 import { CALL_CONTROL_EREIGNIS } from "../telephony/call-control-ereignis.ts";
 import { hangUpAction, persistEndWithReason } from "../telephony/call-termination.ts";
 import { STAND } from "./vorspann-bruecke.js";
@@ -18,13 +19,15 @@ async function persistEndAufbau({ store, call, logFehler }) {
 }
 
 const beendeAufbau = ({ voiceControl, store, terminateAndBillCall, billThunk, finishCall, logFehler, call }) =>
-  terminateAndBillCall({
-    persistEnd: () => persistEndAufbau({ store, call, logFehler }),
-    hangUp: hangUpAction(voiceControl, call, null),
-    onHangUpError: (fehler) => logFehler("nachlauf", call.id, fehler),
-    bill: billThunk(finishCall, store, call.id),
-    callId: call.id,
-  });
+  beendeAnruf(
+    call,
+    {
+      ende: () => persistEndAufbau({ store, call, logFehler }),
+      auflegen: hangUpAction(voiceControl, call, null),
+      beiAuflegefehler: (fehler) => logFehler("nachlauf", call.id, fehler),
+    },
+    { store, finishCall, terminateAndBillCall, billThunk },
+  );
 
 function nachBruecke({ beiAufgelegt, call, ereignis, vomElBein, now }) {
   if (ereignis.ereignis !== CALL_CONTROL_EREIGNIS.AUFGELEGT) return;
