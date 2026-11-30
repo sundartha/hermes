@@ -4,6 +4,8 @@ import { VORSPANN_WAHL_GRUND } from "./vorspann-pruefung.ts";
 
 export type Stand = Map<symbol | undefined, number>;
 
+export type Bein = string | null | undefined;
+
 interface StandMarken {
   readonly ABGEHOBEN: symbol;
   readonly WIEDERGABE: symbol;
@@ -14,10 +16,10 @@ interface StandMarken {
 }
 
 export interface VorspannZustand {
-  calleeId: string;
+  calleeId: Bein;
   elBeinId?: string;
   stand: Stand;
-  aufgelegt: Set<string>;
+  aufgelegt: Set<Bein>;
   token?: string;
   text?: string;
 }
@@ -31,7 +33,8 @@ interface BrueckenAnruf {
 }
 
 interface Steuerung {
-  bridge: (calleeId: string, ziel: { zielId: string | undefined }) => Promise<unknown>;
+  bridge: (calleeId: Bein, ziel: { zielId: string | undefined }) => Promise<unknown>;
+  endCallViaCallControl: (callControlId: Bein) => Promise<unknown>;
 }
 
 interface BrueckenAuftrag {
