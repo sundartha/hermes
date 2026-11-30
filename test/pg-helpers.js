@@ -197,3 +197,18 @@ export async function starteHermesAufPglite(optionen = {}) {
     throw new Error(`Hermes auf pglite nicht gestartet: ${fehler.message}\nAusgabe:\n${ausgabe.text}`, { cause: fehler });
   }
 }
+
+export async function starteHermesAufPgliteBisAbbruch(optionen = {}) {
+  const vorbereitet = await kindVorbereiten(optionen);
+  const child = spawn(process.execPath, [KIND_SKRIPT], vorbereitet.optionen);
+  const { ausgabe } = ausgabeSammeln(child);
+  const geschlossen = once(child, "close");
+  const gestartet = await kindHochfahren(child, vorbereitet.bestand).then(
+    () => true,
+    () => false,
+  );
+  await kindBeenden(child, vorbereitet.fahrzeug);
+  const [code] = await geschlossen;
+  if (gestartet) throw new Error(`Hermes auf pglite gestartet, Abbruch erwartet. Ausgabe:\n${ausgabe.text}`);
+  return { code, output: ausgabe.text };
+}
