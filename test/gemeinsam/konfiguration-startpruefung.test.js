@@ -6,8 +6,10 @@ import path from "node:path";
 import { config, assertConfig, productionAuthHints, productionFootguns } from "../../src/config.ts";
 import { makeConfigOverrides, CONFIG_REQUIRED_OK } from "../helpers.js";
 import { fehlerausgabeVon } from "./fehlerausgabe.js";
+import { pgSpeicherKonfiguration } from "./pg-start-umgebung.js";
 
 const { withConfigOverrides } = makeConfigOverrides(config);
+const AUF_POSTGRES = Object.freeze(pgSpeicherKonfiguration("postgres://x"));
 
 const REQUIRED_OK = {
   ...CONFIG_REQUIRED_OK,
@@ -141,7 +143,7 @@ function withProdEnv(fn) {
 
 const REQUIRED_OK_PROD = {
   anthropicApiKey: "x",
-  publicUrl: "https://agent.onrender.com", publicUrlExplicit: true, storeBackend: "json", paymentEnabled: false,
+  publicUrl: "https://agent.onrender.com", publicUrlExplicit: true, ...AUF_POSTGRES, paymentEnabled: false,
   mcpAuth: "", skipTwilioSignatureCheck: false, oauthIssuerUrl: "", dashboardPassword: "",
 };
 
@@ -273,7 +275,7 @@ const WEB_REQUIRED_OK = {
   anthropicApiKey: "x",
   publicUrl: "https://example.test",
   mcpAuth: "",
-  storeBackend: "json",
+  ...AUF_POSTGRES,
   paymentEnabled: false,
   platformAlertSmsTo: "+15005550006",
 };
@@ -323,7 +325,7 @@ const BASIS = {
   llmProviderFallback: "",
   deepseekApiKey: "",
   oauthIssuerUrl: "",
-  databaseUrl: "",
+  ...AUF_POSTGRES,
   sessionSecret: "",
   selfServiceEnabled: false,
   multiTenant: false,
@@ -365,7 +367,7 @@ const PFLICHT_FAELLE = [
   ],
   [
     "pg ohne Datenbank",
-    { storeBackend: "pg" },
+    { storeBackend: "pg", databaseUrl: "" },
     "fehlt/ungueltig: DATABASE_URL (weil STORE_BACKEND=pg)",
   ],
   [
@@ -493,7 +495,7 @@ test("assertConfig: Hinweise zu Zahlung, Web-Login und Self-Service", () => {
     provisioningEnabled: true,
   });
   assert.ok(!mitProvisioning.text.includes("PROVISIONING_ENABLED ist wirkungslos"));
-  const login = lauf({ sessionSecret: "s" });
+  const login = lauf({ sessionSecret: "s", storeBackend: "json" });
   assert.ok(
     login.text.includes("[Hinweis] Web-Login braucht STORE_BACKEND=pg (Sessions in der DB)."),
     login.text,
