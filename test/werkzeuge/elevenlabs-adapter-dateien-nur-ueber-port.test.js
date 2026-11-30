@@ -35,7 +35,7 @@ function verstoesse(von, ziel) {
 
 for (const [datei, ziel] of [
   ["src/routes/probe.ts", "src/elevenlabs/outbound.js"],
-  ["src/telephony/probe.js", "src/elevenlabs/outbound-vorspann.js"],
+  ["src/telephony/probe.js", "src/elevenlabs/outbound-vorspann.ts"],
   ["src/worker/probe.js", "src/elevenlabs/nummern-registrierung.ts"],
 ]) {
   test(`SG-ELEVENLABS-PORT Import von ${ziel} aus ${datei} ist ein Verstoß gegen elevenlabs-nur-ueber-port`, () => {

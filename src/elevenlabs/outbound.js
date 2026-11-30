@@ -30,7 +30,7 @@ import { NICHT_ANGENOMMEN_GRUND, nichtErreichtNachFrist } from "./nicht-erreicht
 import { meldeAgentErsteRede } from "./anrufstart-messung.ts";
 import { agentTtsModell } from "../conversation/agent-stimme.ts";
 import { KlammerImSprechtext, sprechtext } from "./sprechtext.ts";
-import { meldeVorspannEroeffnung } from "./vorspann-erzeugen.js";
+import { meldeVorspannEroeffnung } from "./vorspann-erzeugen.ts";
 import { ermittleStimmenAnzahl } from "./wirksame-stimme.ts";
 
 const PROVIDER_DONE = "done";

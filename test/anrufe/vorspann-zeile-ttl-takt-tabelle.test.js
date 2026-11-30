@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { vorspannZeileTtlMs } from "../../src/elevenlabs/vorspann-pruefung.js";
+import { vorspannZeileTtlMs } from "../../src/elevenlabs/vorspann-pruefung.ts";
 
 const STANDARD = { klingelFristMs: 75_000, wiedergabeFristMs: 20_000, bridgeStartDeadlineMs: 30_000 };
 

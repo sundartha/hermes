@@ -5,8 +5,8 @@ import {
   erzeugeVorspann,
   meldeVorspannBereit,
   meldeVorspannRueckfall,
-} from "../../src/elevenlabs/vorspann-erzeugen.js";
-import { VORSPANN_MIN_BYTES_JE_ZEICHEN } from "../../src/elevenlabs/vorspann-pruefung.js";
+} from "../../src/elevenlabs/vorspann-erzeugen.ts";
+import { VORSPANN_MIN_BYTES_JE_ZEICHEN } from "../../src/elevenlabs/vorspann-pruefung.ts";
 
 const KURZE_FRIST_MS = 20;
 const TESTFRIST_MS = 10_000;
