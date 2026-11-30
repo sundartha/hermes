@@ -18,11 +18,45 @@ interface Client {
 
 export type Geschrieben = [Nummer, Werte];
 
+export type Versuch = (anweisung: () => Promise<unknown>) => Promise<boolean>;
+
+export interface Auswahl {
+  tenantId: string;
+  versuch?: Versuch;
+}
+
+export const ohneRuecksprung: Versuch = async (anweisung) => {
+  await anweisung();
+  return true;
+};
+
+export type AlsGelesen<Zeile> = <T extends Zeile>(zeile: T, gelesen?: Zeile) => T;
+
+export function macheAlsGelesen<Zeile extends object>(
+  bekannt: WeakMap<object, Werte>,
+  werteVon: (zeile: Zeile) => Werte,
+): AlsGelesen<Zeile> {
+  function uebernehmen(zeile: Zeile, gelesen: Zeile): void {
+    const vorher = bekannt.get(zeile);
+    const eigen = werteVon(zeile);
+    const stand = werteVon(gelesen);
+    const offen = Object.keys(stand).filter((feld) => vorher?.[feld] !== eigen[feld]);
+    Object.assign(zeile, gelesen, stand, Object.fromEntries(offen.map((feld) => [feld, eigen[feld]])));
+    bekannt.set(zeile, stand);
+  }
+
+  return <T extends Zeile>(zeile: T, gelesen?: Zeile): T => {
+    if (gelesen) uebernehmen(zeile, gelesen);
+    else bekannt.set(zeile, werteVon(zeile));
+    return zeile;
+  };
+}
+
 const parameter = (index: number): string => `$${String(index + ERSTER_WERT)}`;
 
 export interface NummernSchreiber {
-  alsGelesen: <T extends Nummer>(nummer: T) => T;
-  schreiben: (client: Client, nummern: readonly Nummer[], tenantId: string) => Promise<Geschrieben[]>;
+  alsGelesen: AlsGelesen<Nummer>;
+  schreiben: (client: Client, nummern: readonly Nummer[], auswahl: Auswahl) => Promise<Geschrieben[]>;
   bestaetigen: (geschrieben: readonly Geschrieben[]) => void;
 }
 
@@ -53,20 +87,20 @@ export function macheNummernSchreiber(spalten: Spalten): NummernSchreiber {
   }
 
   return {
-    alsGelesen<T extends Nummer>(nummer: T): T {
-      bekannt.set(nummer, werteVon(nummer));
-      return nummer;
-    },
-    async schreiben(client: Client, nummern: readonly Nummer[], tenantId: string): Promise<Geschrieben[]> {
+    alsGelesen: macheAlsGelesen(bekannt, werteVon),
+    async schreiben(client, nummern, { tenantId, versuch = ohneRuecksprung }): Promise<Geschrieben[]> {
       const geschrieben: Geschrieben[] = [];
       for (const nummer of nummern.filter((zeile) => zeile.tenantId === tenantId)) {
         const werte = werteVon(nummer);
         const vorher = bekannt.get(nummer);
         const geaendert = vorher ? felder.filter((feld) => vorher[feld] !== werte[feld]) : felder;
         if (geaendert.length === 0) continue;
-        if (vorher) await aendern(client, { nummer, geaendert, werte });
-        else await client.query(anlegenSql, [nummer.id, nummer.tenantId, ...felder.map((feld) => werte[feld])]);
-        geschrieben.push([nummer, werte]);
+        const gelungen = await versuch(() =>
+          vorher
+            ? aendern(client, { nummer, geaendert, werte })
+            : client.query(anlegenSql, [nummer.id, nummer.tenantId, ...felder.map((feld) => werte[feld])]),
+        );
+        if (gelungen) geschrieben.push([nummer, werte]);
       }
       return geschrieben;
     },

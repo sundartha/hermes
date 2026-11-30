@@ -36,10 +36,13 @@ export async function createPgPoolRunner(connectionString) {
       const kontext = haltSpeicher.getStore();
       if (kontext?.halt.aktiv) return aufGehaltenerVerbindung(kontext, fn);
       const client = await pool.connect();
+      let verworfen;
       try {
-        return await fn(sichtAuf(client));
+        return await fn(sichtAuf(client), (fehler) => {
+          verworfen = fehler;
+        });
       } finally {
-        client.release();
+        client.release(verworfen);
       }
     },
     async halten(fn) {
