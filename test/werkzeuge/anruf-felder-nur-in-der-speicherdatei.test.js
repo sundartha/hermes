@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -12,13 +13,15 @@ const ROUTEN = ["src/routes/api-read.ts", "src/routes/api-calls.ts", "src/routes
 const SPEICHER = ["src/store.js", "src/store/json.js", "src/store/pg.js", "src/store/state-ops.js", "src/store/anrufe.js"];
 const TELEFONIE = ["src/telephony/anruf-abschluss.ts", "src/telephony/call-lifecycle.ts", "src/telephony/call-finish.js"];
 const ANBIETER = ["src/elevenlabs/outbound.js", "src/elevenlabs/vorspann-ablauf.js", "src/claude.js"];
-const ALLE_ORDNER = [...ROUTEN, ...SPEICHER, ...TELEFONIE, ...ANBIETER, "src/mcp/anruf-lesen.js", "src/llm/adapters/deepseek.ts"];
+const heutigerPfad = (datei) => (existsSync(resolve(WURZEL, datei)) ? datei : datei.replace(/\.js$/, ".ts"));
+const ANRUF_LESEN = heutigerPfad("src/mcp/anruf-lesen.js");
+const ALLE_ORDNER = [...ROUTEN, ...SPEICHER, ...TELEFONIE, ...ANBIETER, ANRUF_LESEN, "src/llm/adapters/deepseek.ts"];
 const SPEICHERDATEI = "src/store/anruf-ende.ts";
 const FELDER = ["status", "endedAt", "summary"];
 const FREIE_PAARE = [
   ["src/claude.js", "parsed"],
   ["src/llm/adapters/deepseek.ts", "Error"],
-  ["src/mcp/anruf-lesen.js", "entry"],
+  [ANRUF_LESEN, "entry"],
   ["src/queue/adapters/memory/queue.ts", "job"],
   ["src/store/pg.js", "present"],
   ["src/store/pg.js", "raced"],
@@ -26,7 +29,7 @@ const FREIE_PAARE = [
   ["src/store/zustand/listen.js", "match"],
   ["src/store/zustand/nummern.ts", "number"],
   ["src/store/zustand/nummern.ts", "job"],
-];
+].map(([datei, objekt]) => [heutigerPfad(datei), objekt]);
 
 async function meldungen(datei, quelltext) {
   const [ergebnis] = await eslint.lintText(quelltext, { filePath: resolve(WURZEL, datei) });
@@ -141,7 +144,7 @@ test("anruf-felder: ein Konstruktor hinter einem Namensraum steht auf keinem Paa
 });
 
 test("anruf-felder: call.status in src/mcp/anruf-lesen.js ist rot, das Paar gilt nur fuer entry", async () => {
-  await istRot(["src/mcp/anruf-lesen.js"], `call.status = "x"`);
+  await istRot([ANRUF_LESEN], `call.status = "x"`);
 });
 
 test("anruf-felder: jedes Listenpaar erlaubt Zuweisung und Object.assign fuer genau seinen Namen", async () => {
