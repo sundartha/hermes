@@ -1,6 +1,7 @@
 import { meldeAuftragBisKlingeln } from "./anrufstart-messung.ts";
 import { fristenEinstellungen } from "../config.ts";
 import { maxDurationSOf } from "../call-duration.ts";
+import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
 import { callFailureReason } from "../telephony/failure-reason.ts";
 import { VERSAEUMTE_FRIST, zaehleFristVersaeumt } from "../utils/betriebsmessung.ts";
 import { CALL_CONTROL_EREIGNIS } from "../telephony/call-control-ereignis.ts";
@@ -123,12 +124,12 @@ async function waehleElBein({ call, zustand, steuerung, zugang, store, config })
   const aufzeichnung = await store.leseCall(call.id);
   aufzeichnung.elCallControlId = callControlId;
   speichereElBein(call.id, store);
-  if (aufzeichnung.status !== "active") await legeBeinAuf(steuerung, call.id, callControlId);
+  if (aufzeichnung.status !== ANRUF_AKTIV) await legeBeinAuf(steuerung, call.id, callControlId);
 }
 
 async function vermerkeElFehler({ call, store, inboundBridges, now, ohneAnnahme, rueckfall = VORSPANN_WAHL_GRUND.EL_FEHLER, grund = INBOUND_EL_GRUND.EL_UEBERGABE_GESCHEITERT }) {
   try {
-    if ((await store.leseCall(call.id)).status !== "active") return;
+    if ((await store.leseCall(call.id)).status !== ANRUF_AKTIV) return;
     meldeVorspannRueckfall({ callId: call.id, grund: rueckfall });
     if (ohneAnnahme) zaehleFristVersaeumt(VERSAEUMTE_FRIST.annahme);
     vermerkeUebergabeGescheitert({ callId: call.id, grund, nowMs: now() }, { store, inboundBridges });
@@ -208,7 +209,7 @@ const elVorBruecke = ({ vomElBein, stand }) => vomElBein && !stand.has(STAND.BRU
 const endStatusVon = ({ abgehoben, aufzeichnung }) => (abgehoben && !aufzeichnung.elFallbackAt && !aufzeichnung.failureReason ? "completed" : "failed");
 
 async function pruefeWahl({ call, ausgehendGesperrt }) {
-  const grund = wahlSperrGrund({ aktiv: call.status === "active", gesperrt: await ausgehendGesperrt() });
+  const grund = wahlSperrGrund({ aktiv: call.status === ANRUF_AKTIV, gesperrt: await ausgehendGesperrt() });
   if (grund) meldeVorspannRueckfall({ callId: call.id, grund });
   if (grund === VORSPANN_WAHL_GRUND.GESPERRT)
     throw new Error("Ausgehende Anrufe sind gesperrt (OUTBOUND_FROZEN oder Anrufpause)");
@@ -217,7 +218,7 @@ async function pruefeWahl({ call, ausgehendGesperrt }) {
 
 async function beiKlingelfrist({ callId, ladeZustand, store, voiceControl, beiAufgelegt, vorspannZustand }) {
   const call = await store.leseCall(callId);
-  const zustand = call.status === "active" ? await ladeZustand(call) : undefined;
+  const zustand = call.status === ANRUF_AKTIV ? await ladeZustand(call) : undefined;
   if (!zustand || zustand.abgehoben) return;
   await legeBeinAuf(voiceControl(call.provider), callId, zustand.calleeId);
   if (!(await vorspannZustand.entnimm(zustandsRef(call)))) return;
@@ -280,7 +281,7 @@ export function makeVorspannAblauf({
     const steuerung = voiceControl(call.provider);
     const token = await ttsStore.put(vorspann.audio, { bisFreigabe: true, ttlMs: VORSPANN_ABLAGE_TTL_MS });
     const callControlId = await waehleBein({ steuerung, call, token, vorspann, config, ttsStore, vorspannZustand });
-    if ((await store.leseCall(call.id)).status === "active") {
+    if ((await store.leseCall(call.id)).status === ANRUF_AKTIV) {
       await vorspannZustand.setzeCallee({ ...zustandsRef(call), calleeId: callControlId });
       await setzeKlingelfristGeschuetzt({ call, store, config, now, beiFehler: () => beiKlingelfrist({ callId: call.id, ladeZustand, store, voiceControl, beiAufgelegt, vorspannZustand }) });
     } else await verwirfBein({ steuerung, call, callControlId, token, ttsStore, vorspannZustand });
@@ -288,7 +289,7 @@ export function makeVorspannAblauf({
   }
 
   async function beiAbgehoben({ call, zustand, zugang }) {
-    if (call.status !== "active" || !(await vorspannZustand.beanspruecheAbgehoben(zustandsRef(call)))) return;
+    if (call.status !== ANRUF_AKTIV || !(await vorspannZustand.beanspruecheAbgehoben(zustandsRef(call)))) return;
     try {
       await store.markAnswered(call.id);
       store.save();
@@ -321,7 +322,7 @@ export function makeVorspannAblauf({
 
   async function beiAufgelegt({ call, zustand, vomElBein, ereignis, abgehoben = zustand.abgehoben, aufgelegt = zustand.aufgelegt }) {
     ttsStore.release(zustand.token);
-    if (call.status !== "active") return;
+    if (call.status !== ANRUF_AKTIV) return;
     if (elVorBruecke({ vomElBein, stand: zustand.stand })) await vermerkeElNichtAngenommen({ call, store, inboundBridges, now, ereignis, stand: zustand.stand });
     const andereBeinId = vomElBein ? zustand.calleeId : elBeinVon(call, zustand);
     const nochOffen = andereBeinId && !aufgelegt.has(andereBeinId);

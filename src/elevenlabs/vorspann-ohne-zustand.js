@@ -1,3 +1,4 @@
+import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
 import { beendeAnruf, endeSchreiben } from "../telephony/anruf-abschluss.ts";
 import { CALL_CONTROL_EREIGNIS } from "../telephony/call-control-ereignis.ts";
 import { hangUpAction, persistEndWithReason } from "../telephony/call-termination.ts";
@@ -39,7 +40,7 @@ function nachBruecke({ beiAufgelegt, call, ereignis, vomElBein, now }) {
 
 async function nochAktiv({ store, call, logFehler }) {
   try {
-    return (await store.leseCallAusDatenbank(call.id))?.status === "active";
+    return (await store.leseCallAusDatenbank(call.id))?.status === ANRUF_AKTIV;
   } catch (fehler) {
     logFehler("lesen", call.id, fehler);
     return false;
@@ -49,7 +50,7 @@ async function nochAktiv({ store, call, logFehler }) {
 export async function behandleOhneZustand(args) {
   const { call, ereignis, vomElBein } = args;
   const bekannt = vomElBein || ereignis.callControlId === call.callControlId;
-  if (!ereignis.ereignis || !ereignis.callControlId || !bekannt || call.status !== "active") return;
+  if (!ereignis.ereignis || !ereignis.callControlId || !bekannt || call.status !== ANRUF_AKTIV) return;
   if (!(await nochAktiv(args))) return;
   if (call.bridgedAt) return nachBruecke(args);
   meldeVorspannRueckfall({ callId: call.id, grund: VORSPANN_WAHL_GRUND.ZUSTAND_FEHLT });

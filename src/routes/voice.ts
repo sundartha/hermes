@@ -4,6 +4,7 @@ import { z } from "zod";
 import zeitgeber from "node:timers/promises";
 import { STARTSPRACHE } from "../konfiguration/standardsprache.ts";
 import { normNum } from "../begriffe/rufnummern.ts";
+import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
 import { DEFAULT_PROVIDER } from "../begriffe/nummern-vergabe.ts";
 import { emergencyBrakeSeconds } from "../call-duration.ts";
 import { callTariffCentsPerMin } from "../billing/metering.ts";
@@ -357,9 +358,9 @@ async function sendTechnischesEnde(
   res.type("text/xml").send(render(outDirectives, provider));
 }
 
-const hierBewacht = (store: Speicher, call: AnrufOderLeer): boolean => call?.status === "active" && store.anrufHierBewacht(call.id);
+const hierBewacht = (store: Speicher, call: AnrufOderLeer): boolean => call?.status === ANRUF_AKTIV && store.anrufHierBewacht(call.id);
 
-const brauchtWiederanbindung = (store: Speicher, call: Anruf): boolean => call.status === "active" && !hierBewacht(store, call);
+const brauchtWiederanbindung = (store: Speicher, call: Anruf): boolean => call.status === ANRUF_AKTIV && !hierBewacht(store, call);
 
 const wiederanbindungsKennung = (req: Aufruf, call: AnrufOderLeer): string | undefined => queryText(req.query.callId) || call?.id;
 
@@ -369,7 +370,7 @@ async function wiederanbinden(
   callId: string,
 ): Promise<Wiederanbindung> {
   if (hierBewacht(store, call)) return { call };
-  if (call?.status === "active") {
+  if (call?.status === ANRUF_AKTIV) {
     Promise.resolve(lifecycle.reattachActiveCall(callId)).catch(() => undefined);
     return { call };
   }
@@ -509,7 +510,7 @@ async function antworteAufElRueckfall(req: Aufruf, res: Antwort, deps: VoiceDeps
 }
 
 function beinAngenommen({ call, status }: { call: Anruf; status: string }): boolean {
-  return ANGENOMMEN_STATUS.includes(status) && call.status === "active" && bridgeStateOf(call) === BRIDGE_STATE.WARTET;
+  return ANGENOMMEN_STATUS.includes(status) && call.status === ANRUF_AKTIV && bridgeStateOf(call) === BRIDGE_STATE.WARTET;
 }
 
 const leseCall = (store: Speicher, callId: string): AnrufOderLeer | Promise<AnrufOderLeer> => (store.leseCall ? store.leseCall(callId) : store.getCall(callId));

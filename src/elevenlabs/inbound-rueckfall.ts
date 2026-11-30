@@ -3,6 +3,7 @@ import { EL_RUECKFALL_QUELLE, elRueckfallUrl } from "./inbound-bridges.ts";
 import { elSipUri } from "./inbound-sip-uri.ts";
 import { dialSip, hangup, redirect, sayWithVoiceId } from "../telephony/directives.ts";
 import { callMaxDurationMs } from "../call-duration.ts";
+import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
 import { MAX_CALL_DURATION_CAP_S } from "../begriffe/anrufe.ts";
 import { MS_PER_SECOND } from "../utils/timer.ts";
 
@@ -77,14 +78,14 @@ function nurNochAuflegen({ zustand, call, nowMs }: { zustand: string; call: Anru
 }
 
 export function rueckfallEntscheidungFuer({ call, nowMs }: { call: AnrufOderLeer; nowMs: number }): string {
-  if (call?.status !== "active") return RUECKFALL_ENTSCHEIDUNG.AUFLEGEN;
+  if (call?.status !== ANRUF_AKTIV) return RUECKFALL_ENTSCHEIDUNG.AUFLEGEN;
   const zustand = bridgeStateOf(call);
   if (zustand === BRIDGE_STATE.KEIN_EL_INBOUND || nurNochAuflegen({ zustand, call, nowMs })) return RUECKFALL_ENTSCHEIDUNG.AUFLEGEN;
   return RUECKFALL_ENTSCHEIDUNG.FEHLERSATZ;
 }
 
 export function ausgehendeRueckfallEntscheidungFuer({ call, nowMs }: { call: AnrufOderLeer; nowMs: number }): string {
-  const nurAuflegen = call?.status !== "active" || nurNochAuflegen({ zustand: bridgeStateOf(call), call, nowMs });
+  const nurAuflegen = call?.status !== ANRUF_AKTIV || nurNochAuflegen({ zustand: bridgeStateOf(call), call, nowMs });
   return nurAuflegen ? AUSGEHENDE_RUECKFALL_ENTSCHEIDUNG.AUFLEGEN : AUSGEHENDE_RUECKFALL_ENTSCHEIDUNG.AUFLEGEN_GESCHEITERT;
 }
 
