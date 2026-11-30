@@ -767,8 +767,7 @@ function aktionKalenderMethoden({ requireState, save, posteingang, kalender }) {
 
 function kostenBudgetMethoden({ requireState, save, kostenvergleich, ttsZaehler, aktiveAnrufe, anrufNummern, anrufSuche }) {
   return {
-    numberHasActiveCall: async (e164) =>
-      ops.activeCallOnNumber(requireState(), e164) || anrufNummern.aktivBelegt(e164),
+    numberHasActiveCall: (e164) => anrufNummern.aktivBelegt(e164),
     trackUsage(tenantId, tokens, cfg) {
       const usage = ops.trackUsage(requireState(), tenantId, tokens, cfg, new Date().toISOString());
       save();
@@ -780,7 +779,7 @@ function kostenBudgetMethoden({ requireState, save, kostenvergleich, ttsZaehler,
       ops.liveBudgetExceeded(requireState(), tenantId, liveCents, cfg, new Date().toISOString()),
     activeCallsFor: (tenantId) => aktiveAnrufe.zaehlung(requireState(), tenantId),
     activeCallsForSql: (tenantId) => aktiveAnrufe.fuer(requireState(), tenantId),
-    aktiveAnrufeAlle: () => aktiveAnrufe.alle(requireState()),
+    aktiveAnrufeAlle: () => aktiveAnrufe.alle(),
     anderesAnrufMitKonversation: (callId, konversationId) =>
       anrufSuche.anderesMitKonversation(requireState(), callId, konversationId),
     anrufeDesMandanten: (tenantId, seit) => anrufSuche.anrufeDesMandanten(requireState(), tenantId, seit),

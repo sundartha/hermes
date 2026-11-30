@@ -99,15 +99,16 @@ test("DUBLETTE-4: beendet eine andere Instanz den Anruf, fehlt er in der Liste d
   assert.deepEqual(await a.activeCallsForSql(KUNDE), []);
 });
 
-test("DUBLETTE-5: ein Anruf, den die Datenbank noch nicht kennt, bleibt in der Liste der laufenden Anrufe", async () => {
+test("DUBLETTE-5: ein bestaetigt angelegter eigener Anruf steht in der Liste der laufenden Anrufe", async () => {
   const { a } = await zweiInstanzen();
   const call = neuerAnruf(a);
+  await a.persistCall(call.id);
   assert.deepEqual((await a.activeCallsForSql(KUNDE)).map((c) => c.id), [call.id]);
 });
 
-test("DUBLETTE-6: scheitert die Prüfung auf beendete Anrufe, wird der Fehler geworfen und im Log genannt", async () => {
+test("DUBLETTE-6: scheitert das Lesen der laufenden Anrufe, wird der Fehler geworfen und im Log genannt", async () => {
   const { a } = await zweiInstanzen((text) => {
-    if (text.includes("ANY($2)")) throw new Error("Lesefehler erfunden");
+    if (text.includes("status = 'active'")) throw new Error("Lesefehler erfunden");
   });
   neuerAnruf(a);
   const meldungen = [];
