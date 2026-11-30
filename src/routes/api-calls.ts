@@ -10,7 +10,7 @@ import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
 import { CONSULT_ANSWER, CONSULT_ANSWER_MODE } from "../begriffe/rueckfrage.ts";
 import { validateAssistantContext } from "../i18n/anruf-eingabe-texte.ts";
 import { consultAllowedFor } from "../consult/gate.ts";
-import { CONSULT_OPEN_MS } from "../consult/in-call.js";
+import { CONSULT_OPEN_MS } from "../consult/in-call.ts";
 import { CONSULT_EVENT } from "../consult/delivery.ts";
 import { isConsultEventId, newId } from "../store/state-ops.js";
 import {

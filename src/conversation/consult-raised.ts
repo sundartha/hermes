@@ -5,6 +5,63 @@ import { CONSULT_STATUS, CONSULT_TIMEOUT_REASON } from "../begriffe/rueckfrage.t
 import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
 import { speicherBereiche } from "../store.js";
 import { fehlerText } from "../utils/fehler-text.ts";
+import type { TranscriptLine } from "../utils/text.ts";
+
+interface Rueckfrage {
+  id: string;
+  status: string;
+  askedAt?: string | null | undefined;
+  askDeliveredAt?: string | null | undefined;
+  ackedAt?: string | null | undefined;
+  answeredFacts: number;
+  answeredFactsFrom: number;
+}
+
+interface Anruf {
+  id: string;
+  tenantId: string;
+  status?: unknown;
+  consults?: Rueckfrage[] | null | undefined;
+  context?: { key_facts?: string[] | null | undefined } | null | undefined;
+  transcript?: TranscriptLine[] | null | undefined;
+}
+
+interface Stufen {
+  deliveryDeadlineMs: number;
+  ackDeadlineMs: number;
+  answerDeadlineMs: number;
+}
+
+interface AbbruchSpur {
+  consultId: string;
+  holdMs: number;
+  deliveredAfterMs: number | null;
+  ackedAfterMs: number | null;
+}
+
+interface Konsultergebnis {
+  kind: string;
+  facts: string[];
+  reason?: string;
+  abortTrace?: AbbruchSpur | null;
+}
+
+type Speicher = Record<string, unknown>;
+
+interface Bereiche {
+  rueckfrage: {
+    emitConsult: (callId: string, fragen: string[]) => Promise<Anruf | null | undefined>;
+    timeOutStagedConsult: (
+      callId: string,
+      eingabe: { consultId: string; reason: string; nowMs: number; stageMs: number },
+    ) => Promise<unknown>;
+  };
+  rueckfrageAbschluss: {
+    zustellzeitGelesen: (callId: string, tenantId: string, eventId: string) => Promise<string | null | undefined>;
+    verwaisteSchliessen: (callId: string, eingabe: { nowMs: number; openMs: number }) => Promise<unknown>;
+  };
+  gespraech: { getCall: (callId: string) => Promise<Anruf | null | undefined> };
+}
 
 export const CONSULT_RESULT = Object.freeze({
   ANSWERED: "answered",
@@ -20,23 +77,23 @@ const EL_CONSULT_STAGES = Object.freeze({
 
 const ZUSTELLZEIT_FEHLER = "[consult-raised] Zustellzeit lesen fehlgeschlagen:";
 
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
-const rejected = (reason) => ({ kind: CONSULT_RESULT.REJECTED, facts: [], reason });
-const timedOut = (reason, abortTrace = null) => ({
+const rejected = (reason: string): Konsultergebnis => ({ kind: CONSULT_RESULT.REJECTED, facts: [], reason });
+const timedOut = (reason: string, abortTrace: AbbruchSpur | null = null): Konsultergebnis => ({
   kind: CONSULT_RESULT.TIMEOUT,
   facts: [],
   reason,
   abortTrace,
 });
 
-function spanMs(vonIso, bisIso) {
+function spanMs(vonIso: string | null | undefined, bisIso: string | null | undefined): number | null {
   const von = Date.parse(vonIso ?? "");
   const bis = Date.parse(bisIso ?? "");
   return Number.isFinite(von) && Number.isFinite(bis) ? bis - von : null;
 }
 
-function makeAbortTrace(consult, holdMs) {
+function makeAbortTrace(consult: Rueckfrage, holdMs: number): AbbruchSpur {
   return {
     consultId: consult.id,
     holdMs,
@@ -45,7 +102,11 @@ function makeAbortTrace(consult, holdMs) {
   };
 }
 
-function expiredStage(consult, ageMs, stages) {
+function expiredStage(
+  consult: Rueckfrage,
+  ageMs: number,
+  stages: Stufen,
+): { reason: string; stageMs: number } | null {
   if (!consult.askDeliveredAt && ageMs >= stages.deliveryDeadlineMs)
     return { reason: CONSULT_TIMEOUT_REASON.NOT_DELIVERED, stageMs: stages.deliveryDeadlineMs };
   if (!consult.ackedAt && ageMs >= stages.ackDeadlineMs)
@@ -55,7 +116,7 @@ function expiredStage(consult, ageMs, stages) {
   return null;
 }
 
-function logConsultRaised(callId, consultId, stages) {
+function logConsultRaised(callId: string, consultId: string, stages: Stufen): void {
   console.log(
     `[consult-raised] gestellt call=${callId} event=${consultId} ` +
       `zustellung_ms=${String(stages.deliveryDeadlineMs)} quittung_ms=${String(stages.ackDeadlineMs)} ` +
@@ -63,12 +124,12 @@ function logConsultRaised(callId, consultId, stages) {
   );
 }
 
-function keyFactsOf(call) {
+function keyFactsOf(call: Anruf): string[] {
   const context = call.context;
   return Array.isArray(context?.key_facts) ? context.key_facts : [];
 }
 
-function consultById(call, consultId) {
+function consultById(call: Anruf, consultId: string): Rueckfrage | null {
   const chain = Array.isArray(call.consults) ? call.consults : [];
   return chain.find((consult) => consult.id === consultId) ?? null;
 }
@@ -78,22 +139,27 @@ export function makeConsultRaised({
   isDraining = () => false,
   stages = EL_CONSULT_STAGES,
   tickMs = CONSULT_POLL_TICK_MS,
+}: {
+  store: Speicher;
+  isDraining?: () => boolean;
+  stages?: Stufen;
+  tickMs?: number;
 }) {
-  const bereiche = speicherBereiche(store);
+  const bereiche: Bereiche = speicherBereiche(store);
 
-  async function raise(callId, question) {
+  async function raise(callId: string, question: string): Promise<Rueckfrage | null> {
     const call = await bereiche.rueckfrage.emitConsult(callId, [question]);
     const chain = Array.isArray(call?.consults) ? call.consults : [];
     return chain.at(-1) ?? null;
   }
 
-  function answeredFacts(call, consult) {
+  function answeredFacts(call: Anruf, consult: Rueckfrage): string[] {
     const from = consult.answeredFactsFrom;
     if (!Number.isSafeInteger(from) || from < 0) return [];
     return keyFactsOf(call).slice(from, from + consult.answeredFacts);
   }
 
-  async function zustellzeitLesen(call, consult) {
+  async function zustellzeitLesen(call: Anruf, consult: Rueckfrage): Promise<string | null | undefined> {
     if (consult.askDeliveredAt) return null;
     try {
       return await bereiche.rueckfrageAbschluss.zustellzeitGelesen(call.id, call.tenantId, consult.id);
@@ -103,7 +169,7 @@ export function makeConsultRaised({
     }
   }
 
-  async function awaitAnswer({ callId, consultId }) {
+  async function awaitAnswer({ callId, consultId }: { callId: string; consultId: string }): Promise<Konsultergebnis> {
     const startedAtMs = Date.now();
     for (;;) {
       const call = await bereiche.gespraech.getCall(callId);
@@ -138,7 +204,7 @@ export function makeConsultRaised({
     }
   }
 
-  return async function onConsultRaised({ callId, question }) {
+  return async function onConsultRaised({ callId, question }: { callId: string; question: unknown }): Promise<Konsultergebnis> {
     const call = await bereiche.gespraech.getCall(callId);
     if (!call) return rejected("kein_anruf");
     const asked = sanitizeConsultQuestion(question, call.transcript);

@@ -60,7 +60,7 @@ before(async () => {
   );
   await import("../../src/config.ts");
   ops = await import("../../src/store/state-ops.js");
-  inCall = await import("../../src/consult/in-call.js");
+  inCall = await import("../../src/consult/in-call.ts");
   question = await import("../../src/consult/question.ts");
 });
 

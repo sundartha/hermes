@@ -13,9 +13,57 @@ import {
   consultQuotaUsed,
 } from "../store/state-ops.js";
 import { sanitizeConsultQuestion } from "./question.ts";
+import type { TranscriptLine } from "../utils/text.ts";
 
-const speicher = store;
-const bereiche = speicherBereiche(store);
+interface ConsultAnruf {
+  id: string;
+  tenantId?: string | undefined;
+  language?: string | undefined;
+  direction?: unknown;
+  status?: unknown;
+  answeredAt?: string | null | undefined;
+  startedAt?: string | null | undefined;
+  consultPolledAtMs?: number | null | undefined;
+  consults?: unknown;
+  transcript?: TranscriptLine[] | null | undefined;
+}
+
+interface Werkzeugaufruf {
+  name?: string | undefined;
+  input?: { question?: unknown } | null | undefined;
+}
+
+interface ConsultAntwort {
+  eventId: unknown;
+  facts: unknown[];
+}
+
+interface ConsultEntscheid {
+  accepted: boolean;
+  toolResult?: string;
+  speech?: string;
+}
+
+interface Speicher {
+  resolveProfile: (tenantId: string | undefined) => unknown;
+  answerConsult: (
+    callId: string,
+    antwort: { eventId: unknown; facts: unknown[]; nowMs: number; openMs: number },
+  ) => unknown;
+}
+
+interface Bereiche {
+  rueckfrage: {
+    emitConsult: (callId: string, fragen: string[]) => Promise<unknown>;
+    advanceInCallConsult: (
+      callId: string,
+      eingabe: { nowMs: number; waitMs: number; openMs: number },
+    ) => Promise<unknown>;
+  };
+}
+
+const speicher: Speicher = store;
+const bereiche: Bereiche = speicherBereiche(store);
 
 export const GET_CONSULT_TOOL_NAME = "get_consult";
 
@@ -27,19 +75,19 @@ export const CONSULT_POLL_FRESH_MS = CONSULT_POLL_ABORT_MS;
 
 export const MAX_IN_CALL_CONSULTS_PER_CALL = 1;
 
-function callAnswered(call) {
+function callAnswered(call: ConsultAnruf): boolean {
   return !Number.isNaN(Date.parse(call.answeredAt ?? ""));
 }
 
-export function consultClientIsPolling(call, nowMs = Date.now()) {
+export function consultClientIsPolling(call: ConsultAnruf, nowMs = Date.now()): boolean {
   return nowMs - (call.consultPolledAtMs ?? 0) <= CONSULT_POLL_FRESH_MS;
 }
 
-export function consultAnswerAwaitingDelivery(call) {
+export function consultAnswerAwaitingDelivery(call: ConsultAnruf): boolean {
   return Boolean(consultAnswerAwaitingDeliveryOp(call));
 }
 
-export function consultAvailableFor(call, nowMs = Date.now()) {
+export function consultAvailableFor(call: ConsultAnruf, nowMs = Date.now()): boolean {
   return (
     config.tenancy.inCallConsultEnabled &&
     consultAllowedFor(speicher.resolveProfile(call.tenantId)) &&
@@ -51,17 +99,17 @@ export function consultAvailableFor(call, nowMs = Date.now()) {
   );
 }
 
-export function consultFitsBillingMinute(call, nowMs = Date.now()) {
+export function consultFitsBillingMinute(call: ConsultAnruf, nowMs = Date.now()): boolean {
   const anchorMs = callStartAnchorMs(call);
   if (!Number.isFinite(anchorMs) || nowMs < anchorMs) return false;
   return ((nowMs - anchorMs) % MS_PER_MINUTE) + CONSULT_WAIT_MS <= MS_PER_MINUTE;
 }
 
-function logConsultAsked(callId) {
+function logConsultAsked(callId: string): void {
   console.log(`[consult] gestellt call=${callId} warte_ms=${String(CONSULT_WAIT_MS)} offen_ms=${String(CONSULT_OPEN_MS)}`);
 }
 
-export async function decideConsultRequest(call, toolUses) {
+export async function decideConsultRequest(call: ConsultAnruf, toolUses: Werkzeugaufruf[]): Promise<ConsultEntscheid | null> {
   const requested = toolUses.find((tu) => tu.name === GET_CONSULT_TOOL_NAME);
   if (!requested) return null;
   const loc = textePaketFuer(call);
@@ -76,7 +124,7 @@ export async function decideConsultRequest(call, toolUses) {
   return { accepted: true, speech: loc.consultFillerSpeech };
 }
 
-export async function advanceConsultWait(call) {
+export async function advanceConsultWait(call: ConsultAnruf): Promise<unknown> {
   if (!config.tenancy.inCallConsultEnabled) return CONSULT_WAIT.NONE;
   return bereiche.rueckfrage.advanceInCallConsult(call.id, {
     nowMs: Date.now(),
@@ -85,7 +133,7 @@ export async function advanceConsultWait(call) {
   });
 }
 
-export function acceptConsultAnswer(call, { eventId, facts }) {
+export function acceptConsultAnswer(call: ConsultAnruf, { eventId, facts }: ConsultAntwort): unknown {
   return speicher.answerConsult(call.id, {
     eventId,
     facts,
