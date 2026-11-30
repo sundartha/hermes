@@ -20,7 +20,7 @@ export const elBeinVon = (call, zustand) => call.elCallControlId ?? zustand.elBe
 const standName = (marke) => STAND_NAMEN.get(marke);
 
 export const messeSeit = ({ callId, messung, bezug, stand, seit, jetzt }) =>
-  meldeVorspannMessung({ callId, messung, bezug, ms: jetzt - stand.get(seit) });
+  meldeVorspannMessung({ callId, messung, bezug, ms: jetzt - Number(stand.get(seit)) });
 
 export function makeVorspannBruecke({ voiceControl, store, ttsStore, vorspannZustand, legeBeideBeineAuf, vermerkeElFehler, vermerkeNichtAbgespielt, logFehler, now }) {
   async function beanspruche({ call, zustand, marke }) {
