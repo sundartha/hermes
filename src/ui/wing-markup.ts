@@ -76,7 +76,7 @@ export const WING_CSS_DARK_LIVE =
   WING_BASE_CSS + WING_DARK_OVERRIDE_CSS + WING_STATE_CSS + WING_IDLE_KEYFRAMES +
   WING_STATE_KEYFRAMES + WING_REDUCED_MOTION_CSS;
 
-function wingSpan({ dark = false, live = false } = {}) {
+function wingSpan({ dark = false, live = false } = {}): string {
   const cls = "wing" + (dark ? " wing--dark" : "") + " wing--idle";
   const attr = live ? " data-wing" : "";
   return (

@@ -1,5 +1,5 @@
 import { uiRendererFor } from "../ui/registry.ts";
-import { WIDGET_CALL } from "../ui/widget-catalog.js";
+import { WIDGET_CALL, type WidgetId } from "../ui/widget-catalog.ts";
 import { localeFor } from "../i18n/locales.ts";
 import { toolErrorText } from "./fehler.ts";
 import { errText, makeDateFormatter } from "./ausgabe.ts";
@@ -31,7 +31,7 @@ interface ToolKontext {
   placeCallHopCall: (body: unknown) => Promise<unknown>;
   loc: ReturnType<typeof localeFor>;
   formatDate: ReturnType<typeof makeDateFormatter>;
-  enableWidgetUi: (widgetId: string) => Record<string, unknown>;
+  enableWidgetUi: (widgetId: WidgetId) => Record<string, unknown>;
   uiTool: (name: string, config: ToolKonfiguration, handler: (...args: never[]) => Promise<ToolErgebnis>) => unknown;
   callWidgetUi: Record<string, unknown>;
 }
@@ -48,7 +48,7 @@ export function createToolContext(
   const formatDate = makeDateFormatter(loc.dateLocale);
   const uiRenderer = uiRendererFor(uiHost);
 
-  const enableWidgetUi = (widgetId: string) => {
+  const enableWidgetUi = (widgetId: WidgetId) => {
     if (!uiRenderer?.hasWidget(widgetId)) return {};
     uiRenderer.registerResource(server, widgetId, widgetResourceOptions(uiHost));
     return { _meta: uiRenderer.toolMeta(widgetId) };
