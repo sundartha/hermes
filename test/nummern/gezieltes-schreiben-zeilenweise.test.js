@@ -353,9 +353,14 @@ test("K3: ohne verwerfbare Verbindung bricht das Schreiben nach der Frist trotzd
   andere.load().numbers.push(nummer(tenantId, "num_k3_gehalten"));
   t.mock.timers.enable({ apis: ["setTimeout"] });
   let stand = "offen";
-  andere.nummernSichern(tenantId).catch((fehler) => {
-    stand = fehler.message;
-  });
+  andere.nummernSichern(tenantId).then(
+    () => {
+      stand = "geschrieben";
+    },
+    (fehler) => {
+      stand = fehler.message;
+    },
+  );
   const runde = () => new Promise((fertig) => setImmediate(fertig));
   while (!haengt && stand === "offen") await runde();
 
