@@ -45,3 +45,20 @@ test("SG-21 die Freigabe-App gibt Prüfungsänderungen frei, zählt aber nicht a
   assert.deepEqual(freigabeBefunde(pull(BAU_AGENT), [app], PRUEFUNGSDATEI), []);
   assert.equal(APPROVERS.includes(FREIGABE_APP), false);
 });
+
+function appUrteil(state, stand) {
+  return { user: { login: FREIGABE_APP }, state, commit_id: stand };
+}
+
+test("SG-21 die Freigabe der App auf altem Stand zählt nicht", () => {
+  const veraltet = freigabeBefunde(pull(BAU_AGENT), [appUrteil("APPROVED", ALTER_STAND)], PRUEFUNGSDATEI);
+  assert.equal(veraltet.length, 1);
+  assert.match(veraltet[0], /Es fehlt das KI-Urteil/);
+});
+
+test("SG-21 eine spätere Ablehnung der App hebt ihre Freigabe auf", () => {
+  const urteile = [appUrteil("APPROVED", KOPF), appUrteil("CHANGES_REQUESTED", KOPF)];
+  const abgelehnt = freigabeBefunde(pull(BAU_AGENT), urteile, PRUEFUNGSDATEI);
+  assert.equal(abgelehnt.length, 1);
+  assert.match(abgelehnt[0], /Es fehlt das KI-Urteil/);
+});
