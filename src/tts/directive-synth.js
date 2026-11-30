@@ -41,7 +41,7 @@ const textDer = (direktive) => (direktive.kind === DIRECTIVE.GATHER ? direktive.
 
 export function makeDirectiveSynth({ config, ttsStore, store, onQuotaWarning }) {
   function warnQuotaDegradation({ characters, quota, cycleKey }) {
-    console.warn(`[play-tts] Kontingent erschoepft (${characters}/${quota}, Zyklus ${cycleKey}) -> Azure-Fallback`);
+    console.warn(`[play-tts] Kontingent erschoepft (${String(characters)}/${String(quota)}, Zyklus ${cycleKey}) -> Azure-Fallback`);
   }
 
   async function synthesizeDirectiveAudio(call, directives, eingangMs = Date.now()) {
@@ -55,7 +55,7 @@ export function makeDirectiveSynth({ config, ttsStore, store, onQuotaWarning }) 
       for (const direktive of directives) out.push(await withPlayAudio(direktive, cfg, ablage));
       return out;
     } catch (err) {
-      console.error(`[play-tts] Synthese geworfen (${Reflect.get(Object(err), "message")}) -> Azure-Fallback`);
+      console.error(`[play-tts] Synthese geworfen (${String(Reflect.get(Object(err), "message"))}) -> Azure-Fallback`);
       return directives;
     }
   }
@@ -141,7 +141,7 @@ export function makeDirectiveSynth({ config, ttsStore, store, onQuotaWarning }) 
     const audio = await result.audio;
     console.log(
       `[play-tts] Synthese ${audio.complete ? "vollstaendig" : "abgebrochen"} ` +
-        `(erstes Audio ${result.firstChunkMs} ms, Gesamt ${audio.totalMs} ms)`,
+        `(erstes Audio ${String(result.firstChunkMs)} ms, Gesamt ${String(audio.totalMs)} ms)`,
     );
     return audio;
   }

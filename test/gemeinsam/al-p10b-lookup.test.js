@@ -180,3 +180,23 @@ test("AL-P10b-7: lookupProviderFor sperrt je Schalter einzeln, obwohl alles ande
   });
   assert.notEqual(inCall.lookupProviderFor(call), null, "Werte wiederhergestellt");
 });
+
+test("AL-P10b-8: die Suche im Gespraech schreibt genau eine Betreiberzeile mit Ergebnis, Dauer und Faktenzahl", async () => {
+  const call = store.getCall("call_alp10b_7");
+  exaResults.push(exaBody("Treffer"));
+  const zeilen = [];
+  const original = console.log;
+  console.log = (...teile) => zeilen.push(teile.join(" "));
+  try {
+    await inCall.performLookupRequest({
+      call,
+      toolUses: [{ name: inCall.LOOK_UP_TOOL_NAME, input: { query: "Oeffnungszeiten Bibliothek" } }],
+      loopContinues: true,
+    });
+  } finally {
+    console.log = original;
+  }
+  const fertig = zeilen.filter((z) => z.startsWith("[lookup]"));
+  assert.equal(fertig.length, 1);
+  assert.match(fertig[0], /^\[lookup\] fertig call=call_alp10b_7 ok=true dauer_ms=\d+ fakten=1$/);
+});
