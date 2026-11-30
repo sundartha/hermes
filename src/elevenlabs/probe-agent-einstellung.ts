@@ -1,6 +1,6 @@
 import { z } from "zod";
-import VORLAGE from "../../elevenlabs/agent_configs/outbound-agent.template.json" with { type: "json" };
 import { PROBE_AGENT_FELDER, PROBE_AGENT_NICHT_LESBAR, probeAgentWeichtAb } from "../begriffe/anrufe.ts";
+import { vorlagenKonfiguration } from "../conversation/agent-stimme.ts";
 import { anfrage } from "../utils/anfrage.ts";
 import { fetchAgent, isPlainObject, overrideValueAtPath, type ConvaiKonto } from "./convai.ts";
 
@@ -11,7 +11,6 @@ type AgentKonto = ConvaiKonto & { agentId: string };
 
 const KONFIGURATION = z.custom<Konfiguration>(isPlainObject);
 const GELESENER_AGENT = z.object({ conversation_config: KONFIGURATION });
-const SOLL = KONFIGURATION.parse(VORLAGE.agent.conversation_config);
 
 async function leseKonfiguration({ agentId, ...account }: AgentKonto): Promise<Konfiguration> {
   const agent = await fetchAgent({ fetchImpl: anfrage, account, agentId, timeoutMs: FRIST_JE_VERSUCH_MS });
@@ -19,7 +18,8 @@ async function leseKonfiguration({ agentId, ...account }: AgentKonto): Promise<K
 }
 
 function abweichungen(ist: Konfiguration): string[] {
-  const weichtAb = (feld: string) => overrideValueAtPath(ist, feld) !== overrideValueAtPath(SOLL, feld);
+  const soll = KONFIGURATION.parse(vorlagenKonfiguration());
+  const weichtAb = (feld: string) => overrideValueAtPath(ist, feld) !== overrideValueAtPath(soll, feld);
   return PROBE_AGENT_FELDER.filter(weichtAb).map(probeAgentWeichtAb);
 }
 
