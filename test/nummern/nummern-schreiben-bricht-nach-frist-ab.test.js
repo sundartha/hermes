@@ -108,9 +108,10 @@ test(
       verbindung.erreicht = fertig;
     });
     verbindung.haengtBei = NUMMER_ANLEGEN;
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    await ereignisRunde();
     freigaben.length = 0;
     const protokoll = t.mock.method(console, "error", () => {});
-    t.mock.timers.enable({ apis: ["setTimeout"] });
 
     const stand = beobachtet(store.nummernSichern("t_haengt"));
     await erreicht;
