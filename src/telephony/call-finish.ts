@@ -208,7 +208,7 @@ async function summaryOf({ store, config, summarizeCall, call }: {
   call: Anruf;
 }): Promise<Zusammenfassung | null> {
   try {
-    const summary = call.summary || store.getCall?.(call.id)?.summary;
+    const summary = call.summary ?? store.getCall?.(call.id)?.summary;
     return summary
       ? { summary, actionItems: await storedActionItemTexts(store, call.id) }
       : await summarizeCall(call);
