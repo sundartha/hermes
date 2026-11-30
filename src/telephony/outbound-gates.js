@@ -25,18 +25,17 @@ import { HTTP_BAD_REQUEST, HTTP_FORBIDDEN, HTTP_SERVICE_UNAVAILABLE, HTTP_TOO_MA
 import { KEINE_DB_RESERVIERUNG, LEITUNGSPLATZ_ENTSCHEIDUNG, RESERVIERUNG_GRUND } from "../store.js";
 import { fuehreToreAus } from "./gates-bestanden.ts";
 import { MS_PER_HOUR, MS_PER_SECOND } from "../utils/timer.ts";
+import { fehlerText } from "../utils/fehler-text.ts";
 
 export const E164_FORMAT_ERROR = "'to' must be E.164, e.g. +4917212345678";
 
 const PLATFORM_WARN_EVENT = "platform_spend_warning";
 
-const fehlerText = (err) => (err instanceof Error ? err.message : String(err));
-
 const logWarningFailure = (err) => {
   console.error(`[${PLATFORM_WARN_EVENT}]`, fehlerText(err));
 };
 
-const warningDetail = (w) => `summe_cents=${w.totalCents} monat=${w.monthKey}`;
+const warningDetail = (w) => `summe_cents=${String(w.totalCents)} monat=${w.monthKey}`;
 
 const PLACE_CALL_DENIED_EVENT = "place_call_denied";
 
@@ -75,7 +74,7 @@ const soldByPlatform = (fromNumber) => hatKaufbareVorwahl(fromNumber);
 
 function foreignOriginOnHomeCall({ to, fromNumber, tenantCountry }) {
   const targetCountry = countryForE164(to);
-  if (!targetCountry || targetCountry !== String(tenantCountry || "").toUpperCase()) return false;
+  if (!targetCountry || targetCountry !== (tenantCountry ?? "").toUpperCase()) return false;
   return countryForE164(fromNumber) !== targetCountry;
 }
 
@@ -96,7 +95,7 @@ function quotaDenialOf(fehler, ctx) {
   return {
     status: fehler.status,
     body: { error: fehler.message },
-    audit: denialAudit(fehler.grund, ctx, ` requestedBy=${ctx.requestedBy}`),
+    audit: denialAudit(fehler.grund, ctx, ` requestedBy=${String(ctx.requestedBy)}`),
   };
 }
 
@@ -110,7 +109,7 @@ export function resolveDialTarget({ store, tenantId, to }) {
 
 export function leitungsplatzAblehnung({ ctx, entscheidung }) {
   const gates = gateTexteVon(ctx.language);
-  const zusatz = ` tenant=${ctx.tenantId} requestedBy=${ctx.requestedBy}`;
+  const zusatz = ` tenant=${String(ctx.tenantId)} requestedBy=${String(ctx.requestedBy)}`;
   if (entscheidung === LEITUNGSPLATZ_ENTSCHEIDUNG.KUNDE_VOLL)
     return {
       status: HTTP_TOO_MANY_REQUESTS,
@@ -129,7 +128,7 @@ export const GATE_ERROR_MESSAGE =
   "Sicherheitspruefung derzeit nicht moeglich. Der Anruf wurde nicht gestartet.";
 
 function torFehlerAblehnung(gate, ctx, fehler) {
-  console.error(`[place_call] Gate ${gate.name} fehlgeschlagen:`, fehler?.message);
+  console.error(`[place_call] Gate ${gate.name} fehlgeschlagen:`, Reflect.get(Object(fehler), "message"));
   return {
     status: HTTP_SERVICE_UNAVAILABLE,
     body: { error: GATE_ERROR_MESSAGE },
@@ -368,7 +367,7 @@ export function makeOutboundGates({
     if (inDatenbank.grund === RESERVIERUNG_GRUND.DECKE)
       return {
         reserved: false,
-        ...tenantReserveDenial(ctx, inDatenbank.verbleibendCents),
+        ...tenantReserveDenial(ctx, inDatenbank.verbleibendCents ?? null),
       };
     return { reserved: false, ...reserveUnreadableDenial(ctx) };
   }
@@ -382,7 +381,7 @@ export function makeOutboundGates({
       logWarningFailure(e);
       return;
     }
-    void sendeAusgabenwarnung({ config, warning, detail });
+    void sendeAusgabenwarnung({ config, warning, detail }).catch(logWarningFailure);
   }
 
   const deny = (status, body, audit = null) => ({ status, body, audit });
@@ -410,7 +409,7 @@ export function makeOutboundGates({
       name: "resolve_identity",
       run(ctx) {
         const identity = internalIdentity(ctx.req);
-        ctx.requestedBy = identity || OWNER_ID;
+        ctx.requestedBy = identity ?? OWNER_ID;
         ctx.tenantId = requestTenant(ctx.req);
         return null;
       },
@@ -493,8 +492,8 @@ export function makeOutboundGates({
       name: "valid_text",
       run(ctx) {
         const err =
-          invalidText("objective", ctx.objective) ||
-          invalidText("briefing", ctx.b.briefing) ||
+          invalidText("objective", ctx.objective) ??
+          invalidText("briefing", ctx.b.briefing) ??
           invalidText("constraints", ctx.b.constraints);
         if (!err) return null;
         return deny(400, { error: err });
@@ -585,7 +584,7 @@ export function makeOutboundGates({
         try {
           outcome = await reserveOutcome(ctx);
         } catch (e) {
-          console.error(`[place_call] reserve fehlgeschlagen tenant=${ctx.tenantId}:`, e.message);
+          console.error(`[place_call] reserve fehlgeschlagen tenant=${ctx.tenantId}:`, Reflect.get(Object(e), "message"));
           return deny(
             402,
             { error: "Reservierung fehlgeschlagen. Bitte erneut versuchen." },
@@ -607,7 +606,7 @@ export function makeOutboundGates({
 
   if (gates.length !== GATE_CHAIN_LENGTH)
     throw new Error(
-      `Outbound-Gate-Kette: ${gates.length} Glieder gebaut, erwartet ${GATE_CHAIN_LENGTH} - ` +
+      `Outbound-Gate-Kette: ${String(gates.length)} Glieder gebaut, erwartet ${String(GATE_CHAIN_LENGTH)} - ` +
         "Kette und Sollstaerke (GATE_CHAIN_LENGTH) sind auseinandergelaufen.",
     );
 

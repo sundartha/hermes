@@ -319,3 +319,80 @@ test("T13: Error der Ausgabenwarnung meldet seine Nachricht im Betreiber-Log", a
   const { zeilen } = await laufMitWerfendemAudit(t, new Error("audit-boom"));
   assert.deepEqual(zeilen, ["[platform_spend_warning] audit-boom"]);
 });
+
+
+test("T14: scheitert die Reservierung mit einem Error, steht dessen Nachricht im Betreiber-Log und der Anruf wird mit reserve_error abgelehnt", async (t) => {
+  const zeilen = [];
+  t.mock.method(console, "error", (...teile) => zeilen.push(teile.map(String).join(" ")));
+  const deps = makeGateDeps({
+    store: {
+      tryReserveOutboundBudget: () => {
+        throw new Error("speicher-defekt");
+      },
+    },
+  });
+  const ergebnis = await gateBy(makeOutboundGates(deps).gates, "reserve_budget").run(baseCtx());
+  assert.equal(ergebnis.status, 402);
+  assert.equal(ergebnis.audit.grund, "reserve_error");
+  assert.deepEqual(zeilen, [`[place_call] reserve fehlgeschlagen tenant=${TENANT}: speicher-defekt`]);
+});
+
+test("T15: meldet die Datenbank-Reservierung die Decke ohne Restwert, bleibt es bei der Meldung, dass der Stand nicht lesbar ist", async () => {
+  const { gateTexteVon } = await import("../../src/telephony/outbound-gates.js");
+  const deps = {
+    ...makeGateDeps({ store: { releaseOutboundReserveCents: () => {} } }),
+    budgetReservierung: { reservieren: async () => ({ reserviert: false, grund: "decke" }) },
+  };
+  const ergebnis = await gateBy(makeOutboundGates(deps).gates, "reserve_budget").run(baseCtx());
+  assert.equal(ergebnis.status, 402);
+  assert.equal(ergebnis.audit.grund, "reserve_erschoepft");
+  assert.equal(ergebnis.body.error, gateTexteVon().budgetUnreadable);
+});
+
+test("T16: meldet die Datenbank-Reservierung die Decke mit Restwert, lehnt der Anruf mit reserve_ueber_rest ab", async () => {
+  const deps = {
+    ...makeGateDeps({ store: { releaseOutboundReserveCents: () => {} } }),
+    budgetReservierung: { reservieren: async () => ({ reserviert: false, grund: "decke", verbleibendCents: 25 }) },
+  };
+  const ergebnis = await gateBy(makeOutboundGates(deps).gates, "reserve_budget").run(baseCtx());
+  assert.equal(ergebnis.status, 402);
+  assert.equal(ergebnis.audit.grund, "reserve_ueber_rest");
+});
+
+test("T17: scheitert die Meldung der Ausgabenwarnung samt Log-Ausgabe, steht der Fehler im Log und der Anruf laeuft weiter", async (t) => {
+  const eingang = await starteBetterStackAttrappe({ antwortStatus: 500 });
+  const zeilen = [];
+  let gesehen;
+  const erwartet = new Promise((bereit) => {
+    gesehen = bereit;
+  });
+  t.mock.method(console, "error", (...teile) => {
+    const zeile = teile.map(String).join(" ");
+    zeilen.push(zeile);
+    if (zeile.startsWith("[platform_spend_warning]")) gesehen();
+    if (zeile.includes("nicht zugestellt")) throw new Error("log-senke-defekt");
+  });
+  try {
+    const { gates } = makeOutboundGates(makeGateDeps({ config: { betterstackAlertUrl: eingang.url } }));
+    const ergebnis = await gateBy(gates, "reserve_budget").run(baseCtx());
+    await erwartet;
+    assert.equal(ergebnis, null);
+    assert.ok(zeilen.includes("[platform_spend_warning] log-senke-defekt"));
+  } finally {
+    await eingang.close();
+  }
+});
+
+test("T18: wirft die Reservierung null, wird der Anruf mit reserve_error (402) abgelehnt", async (t) => {
+  t.mock.method(console, "error", () => {});
+  const deps = makeGateDeps({
+    store: {
+      tryReserveOutboundBudget: () => {
+        throw null;
+      },
+    },
+  });
+  const ergebnis = await gateBy(makeOutboundGates(deps).gates, "reserve_budget").run(baseCtx());
+  assert.equal(ergebnis.status, 402);
+  assert.equal(ergebnis.audit.grund, "reserve_error");
+});
