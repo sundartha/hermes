@@ -1,0 +1,4 @@
+obergrenze 3
+test/betrieb/pool-verbindungsverlust-waehrend-nutzung-laesst-hermes-gesund.test.js
+test/betrieb/staging-live-begruessung-quelle.test.js
+test/betrieb/staging-live-zustandsabfrage-sprache.test.js
