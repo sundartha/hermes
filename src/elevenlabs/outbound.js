@@ -21,7 +21,7 @@ import { AUDIO_TAG, findeB1Treffer } from "./b1-doppelankaendigung.ts";
 import { medienwegZeilen } from "./medienweg.ts";
 import { spokenTimezoneName } from "./nanp-area-codes.ts";
 import { callTimeContext } from "./time-context.ts";
-import { beendeAnruf } from "../telephony/anruf-abschluss.ts";
+import { beendeAnruf, endeSchreiben, ergebnisSchreiben } from "../telephony/anruf-abschluss.ts";
 import { persistEndWithReason } from "../telephony/call-termination.ts";
 import { entferneKlammern } from "../i18n/audio-tags.ts";
 import { permanentErrorStreakExceeded } from "./fehlerserie.ts";
@@ -386,10 +386,8 @@ function schreibeNeueAnbieterZeilen(store, callId, zeilen) {
 
 async function sichereErgebnisUndFelder({ store, callId, conversation, politik }) {
   try {
-    store.recordProviderCallResult(callId, {
-      summary: providerSummaryOf(conversation, politik),
-      objectiveAchieved: objectiveAchievedOf(),
-    });
+    const ergebnis = { summary: providerSummaryOf(conversation, politik), objectiveAchieved: objectiveAchievedOf() };
+    ergebnisSchreiben(callId, ergebnis, store);
     await persistCollectedFields({ store, callId, conversation, politik });
     return null;
   } catch (fehler) {
@@ -557,8 +555,8 @@ function nachlaufFristAbgelaufen(call, nowMs) {
 
 export function endeSchreiberFuer({ store, callId, status, politik, nowMs }) {
   if (politik.endeAnker === ENDE_ANKER.CARRIER_ENDE)
-    return async () => store.setCallEndedAt(callId, status, carrierEndeIso(await store.leseCall(callId), nowMs));
-  return () => store.endCallRecord(callId, status);
+    return async () => endeSchreiben(callId, { endstatus: status, zeitpunkt: carrierEndeIso(await store.leseCall(callId), nowMs) }, store);
+  return () => endeSchreiben(callId, { endstatus: status }, store);
 }
 
 function endeOhneErgebnisIso({ call, nowMs, politik }) {

@@ -106,9 +106,12 @@ function vorhandenerPfad(datei) {
   return !vorhanden(datei) && vorhanden(zwilling) ? zwilling : datei;
 }
 const ANRUFSTART = "src/anrufe/start/anrufstart.ts";
-const I18N_DATEIEN = readdirSync(new URL("src/i18n/", WURZEL), { recursive: true })
-  .filter((datei) => ENDUNGEN_LISTE.includes(datei.split(".").pop()))
-  .map((datei) => `src/i18n/${datei.replaceAll("\\", "/")}`);
+const quellDateienIn = (ordner) =>
+  readdirSync(new URL(ordner, WURZEL), { recursive: true })
+    .filter((datei) => ENDUNGEN_LISTE.includes(datei.split(".").pop()))
+    .map((datei) => `${ordner}${datei.replaceAll("\\", "/")}`);
+const I18N_DATEIEN = quellDateienIn("src/i18n/");
+const SPEICHER_DATEIEN = quellDateienIn("src/store/");
 const EROEFFNUNG_NUR_IN = [ANRUFSTART, ...I18N_DATEIEN];
 const WORT_NUR_IN_EINTRAEGE = [
   {
@@ -157,6 +160,12 @@ const WORT_NUR_IN_EINTRAEGE = [
     nurIn: ["src/telephony/anruf-abschluss.ts", "src/routes/voice.ts", "src/telephony/call-lifecycle.ts"],
     meldung:
       "Ein Anrufende ohne Abrechnung schreiben nur src/routes/voice.ts und src/telephony/call-lifecycle.ts; jeder andere Weg ruft beendeAnruf aus src/telephony/anruf-abschluss.ts auf, damit der Anruf abgerechnet wird.",
+  },
+  {
+    name: "anrufende-schreiber",
+    nurIn: ["src/telephony/anruf-abschluss.ts", "src/store.js", ...SPEICHER_DATEIEN],
+    meldung:
+      "endCallRecord, setCallEndedAt und recordProviderCallResult nennen außerhalb von src/store.js und src/store/ nur src/telephony/anruf-abschluss.ts; rufe endeSchreiben oder ergebnisSchreiben von dort auf und beziehe den Speichertyp als Endespeicher von dort.",
   },
   {
     name: "telnyx-belegabruf",

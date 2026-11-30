@@ -33,7 +33,8 @@ import { findDuplicateOutboundCall } from "../telephony/call-dedup.ts";
 import { mapStatus } from "../call-result.ts";
 import { diagnosticRetentionGranted } from "../diagnostic-retention.ts";
 import { ownerSelfCallGranted } from "../callee-is-owner.ts";
-import { beendeAnruf } from "../telephony/anruf-abschluss.ts";
+import { beendeAnruf, endeSchreiben } from "../telephony/anruf-abschluss.ts";
+import type { Endespeicher } from "../telephony/anruf-abschluss.ts";
 import { hangUpForCall, persistEndWithReason } from "../telephony/call-termination.ts";
 import type { billThunk, terminateAndBillCall } from "../telephony/call-termination.ts";
 import { elevenlabsOutbound } from "../elevenlabs/registry.ts";
@@ -187,7 +188,7 @@ interface Konfiguration {
   safety: { outboundFrozen: boolean };
 }
 
-interface Speicher {
+interface Speicher extends Endespeicher {
   tenantGeo: (tenantId: string | undefined) => { country: string };
   activeCallsForSql: (tenantId: string | undefined) => Promise<Anruf[]>;
   createCall: (felder: object) => Anruf;
@@ -197,9 +198,6 @@ interface Speicher {
   rueckfrageGelesen: (callId: string, tenantId: string, nach: null) => Promise<{ status: string | null }>;
   leseCall?: (callId: string) => Promise<Anruf | null | undefined>;
   getCall: (callId: string) => Anruf | null | undefined;
-  endCallRecord: (callId: string, status: string) => unknown;
-  setCallEndedAt: (callId: string, status: string, zeitpunkt: string) => unknown;
-  recordFailureReason: (callId: string, reason: string | null) => unknown;
   resolveProfile: (tenantId: string | undefined) => unknown;
   einstellungenNachladen?: (tenantId: string | undefined) => Promise<unknown>;
   save: () => unknown;
@@ -374,7 +372,7 @@ export function endFailedCallWithReason(store: Speicher, callId: string, provide
     store,
     callId,
     reason: startRejectionReason(providerStatus),
-    endCall: () => store.endCallRecord(callId, "failed"),
+    endCall: () => endeSchreiben(callId, { endstatus: "failed" }, store),
   });
 }
 
@@ -722,7 +720,7 @@ export function makeCallRoutes({
       store,
       callId,
       reason,
-      endCall: () => store.endCallRecord(callId, "failed"),
+      endCall: () => endeSchreiben(callId, { endstatus: "failed" }, store),
     });
     const ende = async () => {
       await leseAnruf(store, callId);

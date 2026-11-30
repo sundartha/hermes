@@ -2,6 +2,7 @@ import { callMaxDurationMs as computeMaxDurationMs } from "../call-duration.ts";
 import { MAX_CALL_DURATION_CAP_S } from "../begriffe/anrufe.ts";
 import type { AnrufZustand } from "../begriffe/anruf-zustand.ts";
 import { beendeAnruf, beendeOhneAbrechnung } from "./anruf-abschluss.ts";
+import type { Endespeicher } from "./anruf-abschluss.ts";
 import { elevenLabsHangUpAction, hangUpForCall } from "./call-termination.ts";
 import type { AbrechnungsSchritt, EndeSchritt } from "./call-termination.ts";
 import { carrierEndMsOf } from "../store/state-ops.js";
@@ -52,13 +53,10 @@ interface FristEintrag {
 
 type FristSchreiber = (frist: FristEintrag) => Promise<unknown>;
 
-interface Store {
+interface Store extends Endespeicher {
   load: () => { calls: Call[] };
   getCall: (callId: string) => Call | null | undefined;
   leseCall?: (callId: string) => Promise<Call | null | undefined>;
-  endCallRecord: (callId: string, status: AnrufZustand) => unknown;
-  setCallEndedAt: (callId: string, status: AnrufZustand, endedAtIso: string) => unknown;
-  recordFailureReason: (callId: string, reason: string | null) => unknown;
   attachActiveCall: (callId: string, optionen?: { mandant: string }) => Promise<Call | null | undefined>;
   setzeHoechstdauerFrist?: FristSchreiber;
   setzeReserveFrist?: FristSchreiber;

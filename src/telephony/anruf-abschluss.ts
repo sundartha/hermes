@@ -23,10 +23,19 @@ interface Abschlussgrund {
   beiAuflegefehler?: HangUpFehler;
 }
 
-interface Endespeicher {
-  endCallRecord: (callId: string, status: AnrufZustand) => unknown;
-  setCallEndedAt: (callId: string, status: AnrufZustand, zeitpunkt: string) => unknown;
+export interface Endespeicher<Beendet = unknown> {
+  endCallRecord: (callId: string, status: AnrufZustand) => Beendet;
+  setCallEndedAt: (callId: string, status: AnrufZustand, zeitpunkt: string) => Beendet;
   recordFailureReason: (callId: string, grund: string | null) => unknown;
+}
+
+interface Ergebnisspeicher {
+  recordProviderCallResult: (callId: string, ergebnis: Anrufergebnis) => unknown;
+}
+
+interface Anrufergebnis {
+  summary: string | null | undefined;
+  objectiveAchieved: boolean | null | undefined;
 }
 
 interface Abschlussauftrag {
@@ -44,9 +53,13 @@ interface Abschlusswege<Fertig, Speicher> {
   billThunk: (finishCall: Fertig, store: Speicher, callId: string) => AbrechnungsSchritt;
 }
 
-function endeSchreiben(callId: string, { endstatus, zeitpunkt }: Ende, store: Endespeicher): unknown {
+export function endeSchreiben<Beendet>(callId: string, { endstatus, zeitpunkt }: Ende, store: Endespeicher<Beendet>): Beendet {
   if (zeitpunkt === undefined) return store.endCallRecord(callId, endstatus);
   return store.setCallEndedAt(callId, endstatus, zeitpunkt);
+}
+
+export function ergebnisSchreiben(callId: string, ergebnis: Anrufergebnis, store: Ergebnisspeicher): unknown {
+  return store.recordProviderCallResult(callId, ergebnis);
 }
 
 function vermerkSchritt(call: Anruf, vermerk: Endevermerk, store: Endespeicher): EndeSchritt {
