@@ -118,18 +118,23 @@ function subscribeIdempotencyKey(tenant: string, slug: string, paymentMethodId: 
   return `sub_${tenant}_${slug}_${paymentMethodId.slice(-PM_KEY_SUFFIX_LEN)}`;
 }
 
+export const WIDERRUF_BEGINN_VERSION = "widerruf-beginn-v1";
+
 export function checkoutSessionIdempotencyKey({
   tenant,
   planSlug,
   priceId,
   customerId,
+  widerrufBeginnAt,
 }: {
   tenant: string;
   planSlug: string;
   priceId: string;
   customerId: string;
+  widerrufBeginnAt?: string;
 }): string {
-  return `subcs_${tenant}_${planSlug}_${priceId}_${customerId}`;
+  const basis = `subcs_${tenant}_${planSlug}_${priceId}_${customerId}`;
+  return widerrufBeginnAt ? `${basis}_${widerrufBeginnAt}` : basis;
 }
 
 export function hasActiveSubscription(store: SubscriptionReader, tenant: string): boolean {
