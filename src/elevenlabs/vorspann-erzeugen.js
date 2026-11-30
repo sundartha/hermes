@@ -39,11 +39,11 @@ export function meldeVorspannRueckfall({ callId, grund, ursache = "" }) {
 
 export function meldeVorspannEroeffnung({ callId, text }) {
   const anfang = JSON.stringify(text.replace(ZIFFER, "#").slice(0, ANFANG_LAENGE));
-  console.log(mitInstanz(`${LOG_TAG} eroeffnung laenge=${text.length} anfang=${anfang} call=${callId}`));
+  console.log(mitInstanz(`${LOG_TAG} eroeffnung laenge=${String(text.length)} anfang=${anfang} call=${callId}`));
 }
 
 export function meldeVorspannMessung({ callId, messung, bezug, ms }) {
-  console.log(`${LOG_TAG} ${messung} ${bezug}=${ms} call=${callId}`);
+  console.log(`${LOG_TAG} ${messung} ${bezug}=${String(ms)} call=${callId}`);
 }
 
 export function meldeVorspannAbgespielt(callId) {
