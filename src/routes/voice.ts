@@ -796,6 +796,7 @@ export function makeVoiceRoutes({
       const maxDurationS = brakeSecondsFor(inboundLeg);
       const angelegt = erzeugeInboundCall({ leg: inboundLeg, maxDurationS }, voiceDeps);
       call = angelegt;
+      await bereiche.einstellungen.recordCostProfile(angelegt.id, pfad.kostenprofil);
       await store.persistCall(angelegt.id);
       store.leitungsplaetze.belegenEingehend({ callId: angelegt.id, tenantId, weg: pfad.weg, maxDauerS: maxDurationS });
       const abheben = Promise.resolve(store.markAnswered(angelegt.id));
@@ -805,7 +806,6 @@ export function makeVoiceRoutes({
         console.error(ABHEBEN_LOG_PREFIX, angelegt.id, fehlerText(fehler));
       });
       lifecycle.armMaxDurationTimer(angelegt, body.CallSid);
-      await bereiche.einstellungen.recordCostProfile(angelegt.id, pfad.kostenprofil);
       await pfad.antworte({ res, call: angelegt, locale }, voiceDeps);
     } catch (err) {
       console.error("[incoming]", fehlerText(err));
