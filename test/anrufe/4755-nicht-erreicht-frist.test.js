@@ -133,9 +133,7 @@ test("4755: ein ausgehender Anruf ueber Telnyx wird nach der Frist ohne Annahme 
 });
 
 const beendet = (srv) => waitForStoreState(srv, () => imStore(srv).status !== "active");
-// Der Abschluss schreibt in Schritten: erst Status und Grund, danach raeumt er den Annahmezeitpunkt und
-// vermerkt, warum er unklar ist. Fertig ist er erst mit dem Vermerk; vorher steht answeredAt noch aus dem Seed.
-const beendetMitGrund = (srv) =>
+const beendetMitVermerkWarumUnklar = (srv) =>
   waitForStoreState(
     srv,
     () => imStore(srv).status === "failed" && Boolean(imStore(srv).failureReason) && Boolean(imStore(srv).answeredUnclearReason),
@@ -144,7 +142,7 @@ const beendetMitGrund = (srv) =>
 test("4755 K2: meldet der Anbieter das Gespraech mit Dauer 0 als beendet, ist der Anruf sofort failed/no-answer", async () => {
   const gespraech = laufend({ status: "done" });
   await mitAnruf({ alterS: 5, gespraech }, async (srv) => {
-    await beendetMitGrund(srv);
+    await beendetMitVermerkWarumUnklar(srv);
 
     const call = imStore(srv);
     assert.equal(call.status, "failed");
@@ -162,7 +160,7 @@ test("4755 K2: besetzt meldet der Anbieter als Fehler 486, der Anruf ist sofort 
     metadata: { call_duration_secs: 0, error: { reason: "SIP Status: 486 Busy Here" } },
   });
   await mitAnruf({ alterS: 5, gespraech }, async (srv) => {
-    await beendetMitGrund(srv);
+    await beendetMitVermerkWarumUnklar(srv);
 
     const call = imStore(srv);
     assert.equal(call.status, "failed");
@@ -176,7 +174,7 @@ test("4755 K2: besetzt mit Carrier-Code D21 endet ebenfalls mit busy", async () 
     metadata: { call_duration_secs: 0, error: { reason: "SIP Status: 486 Busy Here D21" } },
   });
   await mitAnruf({ alterS: 5, gespraech }, async (srv) => {
-    await beendetMitGrund(srv);
+    await beendetMitVermerkWarumUnklar(srv);
 
     const call = imStore(srv);
     assert.equal(call.status, "failed");
@@ -221,7 +219,7 @@ test("4755: ein Anbieter-Ergebnis ohne metadata beendet den Anruf ohne Grund als
 test("4755: ein laufendes Gespraech ohne metadata und ohne Transkript ist nach 75 s failed/no-answer", async () => {
   const gespraech = laufend({ metadata: undefined, transcript: undefined });
   await mitAnruf({ alterS: FRIST_S + 1, gespraech }, async (srv) => {
-    await beendetMitGrund(srv);
+    await beendetMitVermerkWarumUnklar(srv);
 
     assert.equal(imStore(srv).failureReason, "no-answer");
   });
@@ -230,7 +228,7 @@ test("4755: ein laufendes Gespraech ohne metadata und ohne Transkript ist nach 7
 test("4755: eine Anbieter-Dauer, die keine Zahl ist, zaehlt nicht als Annahme", async () => {
   const gespraech = laufend({ metadata: { call_duration_secs: "12" } });
   await mitAnruf({ alterS: FRIST_S + 1, gespraech }, async (srv) => {
-    await beendetMitGrund(srv);
+    await beendetMitVermerkWarumUnklar(srv);
 
     assert.equal(imStore(srv).failureReason, "no-answer");
   });
