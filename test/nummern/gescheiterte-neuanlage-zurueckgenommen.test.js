@@ -5,6 +5,19 @@ import { auftrag, geschriebeneNummern, mandant, nummer, speicher, sperren, statu
 
 const ZURUECKGENOMMEN = "[pg] gezieltes Schreiben der Nummern: Neuanlage zurueckgenommen";
 const ANLEGEN = { ereignis: "INSERT" };
+const ANGEFRAGT_AM = "2026-11-30T10:00:00.000Z";
+
+const { nummernkauf } = speicher.speicherBereiche(speicher);
+
+function anlage(tenantId, numberId) {
+  return nummernkauf.legeAuftragAn({
+    tenantId,
+    numberId,
+    idempotencyKey: `provision_${numberId}`,
+    number: speicher.load().numbers.find((zeile) => zeile.id === numberId),
+    jetztIso: ANGEFRAGT_AM,
+  });
+}
 
 function imSpeicher(liste, tenantId) {
   const zeilen = speicher.load()[liste];
@@ -29,7 +42,7 @@ test("K5: die gescheiterte Neuanlage verschwindet mit ihrem Auftrag aus dem Spei
   const anlageFrei = await sperren("k5_neu_gesperrt", "NEW.id = 'num_k5_neu'", ANLEGEN);
   const aenderungFrei = await sperren("k5_aenderung_gesperrt", "NEW.id = 'num_k5_bestehend'");
 
-  await assert.rejects(speicher.nummernSichern(tenantId), { message: "k5_aenderung_gesperrt" });
+  await assert.rejects(anlage(tenantId, "num_k5_neu"), { message: "k5_aenderung_gesperrt" });
 
   assert.deepEqual(imSpeicher("numbers", tenantId), ["num_k5_bestehend"]);
   assert.deepEqual(imSpeicher("provisioningJobs", tenantId), []);
@@ -53,7 +66,7 @@ test("K5: bei teilweiser Ablehnung bleibt die geschriebene Zeile, nur die abgele
   speicher.load().numbers.push(nummer(tenantId, "num_k5_geschrieben"), nummer(tenantId, "num_k5_abgelehnt"));
   const aufheben = await sperren("k5_teil_gesperrt", "NEW.id = 'num_k5_abgelehnt'", ANLEGEN);
 
-  await assert.rejects(speicher.nummernSichern(tenantId), { message: "k5_teil_gesperrt" });
+  await assert.rejects(anlage(tenantId, "num_k5_abgelehnt"), { message: "k5_teil_gesperrt" });
   await aufheben();
 
   assert.deepEqual(imSpeicher("numbers", tenantId), ["num_k5_geschrieben"]);
@@ -65,7 +78,7 @@ test("K5: eine erst nach dem Aufruf angelegte Zeile gehoert nicht zur gescheiter
   speicher.load().numbers.push(nummer(tenantId, "num_k5_frueh"));
   const aufheben = await sperren("k5_spaeter_gesperrt", `NEW.tenant_id = '${tenantId}'`, ANLEGEN);
 
-  const lauf = speicher.nummernSichern(tenantId);
+  const lauf = anlage(tenantId, "num_k5_frueh");
   speicher.load().numbers.push(nummer(tenantId, "num_k5_spaet"));
   await assert.rejects(lauf, { message: "k5_spaeter_gesperrt" });
   await aufheben();
@@ -79,14 +92,42 @@ test("K5: ein wartender zweiter Aufruf zur selben Neuanlage meldet keinen Erfolg
   speicher.load().numbers.push(nummer(tenantId, "num_k5_doppelt"));
   const aufheben = await sperren("k5_doppelt_gesperrt", `NEW.tenant_id = '${tenantId}'`, ANLEGEN);
 
-  const erster = speicher.nummernSichern(tenantId);
-  const zweiter = speicher.nummernSichern(tenantId);
+  const erster = anlage(tenantId, "num_k5_doppelt");
+  const zweiter = anlage(tenantId, "num_k5_doppelt");
   await Promise.all([
     assert.rejects(erster, { message: "k5_doppelt_gesperrt" }),
     assert.rejects(zweiter, { message: ZURUECKGENOMMEN }),
   ]);
   await aufheben();
 
-  await speicher.nummernSichern(tenantId);
+  speicher.load().numbers.push(nummer(tenantId, "num_k5_danach"));
+  await anlage(tenantId, "num_k5_danach");
+  assert.deepEqual(await statusIn(tenantId), [["num_k5_danach", "requested"]]);
+});
+
+test("K5: ausserhalb der Anlage-Eingaenge bleibt die gescheiterte neue Zeile im Speicherstand, wird nicht nachgeschrieben, erst das Speichern schreibt sie", async (t) => {
+  const tenantId = "t_k5_bleibt";
+  await mandant(tenantId);
+  speicher.load().numbers.push(nummer(tenantId, "num_k5_bleibt"));
+  speicher.load().provisioningJobs.push(auftrag(tenantId, "job_k5_bleibt", "num_k5_bleibt"));
+  const aufheben = await sperren("k5_bleibt_gesperrt", `NEW.tenant_id = '${tenantId}'`, ANLEGEN);
+
+  await assert.rejects(speicher.nummernSichern(tenantId), { message: "k5_bleibt_gesperrt" });
+  await aufheben();
+  const takt = await speicher.starteInstanzTakt();
+  t.after(async () => {
+    await takt.stoppen();
+    await takt.abmelden();
+  });
+  await takt.nachschreiben();
+
+  assert.deepEqual(imSpeicher("numbers", tenantId), ["num_k5_bleibt"]);
+  assert.deepEqual(imSpeicher("provisioningJobs", tenantId), ["job_k5_bleibt"]);
   assert.deepEqual(await statusIn(tenantId), []);
+  assert.deepEqual(await statusIn(tenantId, "provisioning_job"), []);
+
+  speicher.save();
+  await speicher.drainFlushes();
+  assert.deepEqual(await statusIn(tenantId), [["num_k5_bleibt", "requested"]]);
+  assert.deepEqual(await statusIn(tenantId, "provisioning_job"), [["job_k5_bleibt", "queued"]]);
 });

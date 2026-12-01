@@ -232,7 +232,7 @@ function nummernkaufBereich(speicher) {
       const sql = speicher.nummernSql?.();
       if (!sql) return null;
       speicher.save();
-      await speicher.nummernSichern(eingabe.tenantId);
+      await speicher.nummernSichern(eingabe.tenantId, { neuanlageZuruecknehmen: true });
       const auftrag = await sql.auftragAnlegen(eingabe);
       speicher.auftragAlsGelesen(auftrag);
       return auftrag;
