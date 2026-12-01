@@ -488,6 +488,12 @@ export function recordProviderCallResult(callId, result) {
   return call;
 }
 
+export function recordCallAssessment(callId, assessment) {
+  const { call, changed } = ops.recordCallAssessment(load(), callId, assessment);
+  if (changed) save();
+  return call;
+}
+
 export function recordProviderCollectedFields(callId, fields) {
   const { call, changed } = ops.recordProviderCollectedFields(load(), callId, fields);
   if (changed) save();
