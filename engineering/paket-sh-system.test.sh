@@ -327,6 +327,12 @@ eval "$SNF"; phase() { :; }
 LOG=$T/hb-echt; rm -rf $LOG; mkdir -p $LOG; echo "Irgendwas" > $LOG/halt.txt; printf 'sonst 1\nsonst 1\nsonst 1\n' > $LOG/halt-neustarts.txt
 halt_behandeln
 pruefe "nach dreimal sonst startet das echte selbstneustart nicht mehr und die Zeilen bleiben bei drei" "$(wc -l < $LOG/halt-neustarts.txt | tr -d ' ')|$(cat $LOG/halt-grund.txt)" "3|neustarts-aufgebraucht"
+NSF=$(sed -n '/^naechster() {/,/esac; }$/p' $S)
+pruefe "naechster steht in paket.sh" "$([ -n "$NSF" ] && echo ja)" "ja"
+eval "$NSF"; melden() { echo "$2" > $LOG/gemeldet.txt; }
+hbschritt() { hbgrund $1 "$2" $3 3 > /dev/null; echo "$(sed -n 's/^Nächster Schritt:.*(Kennwort \([^,]*\),.*/\1/p' $LOG/halt.txt)|$(sed -n 's/.*(Kennwort \([^,]*\),.*/\1/p' $LOG/gemeldet.txt)"; }
+pruefe "nach dreimal nicht-gemergt nennen halt.txt und Meldung das verbrauchte Kennwort" "$(hbschritt h 'PR 7: nicht gemergt nach 30 Min.' nicht-gemergt)" "nicht-gemergt|nicht-gemergt"
+pruefe "nach dreimal sonst nennen halt.txt und Meldung das verbrauchte Kennwort" "$(hbschritt i 'Irgendwas' sonst)" "sonst|sonst"
 # 6516 Häppchen 2: eine stehende Kette (kein Prozess, nicht fertig, nicht abgelegt, Phase älter als Regel anstoss_min) wird mit paket-start angestoßen; mensch und startgrenze nie; je Grund und Häppchen höchstens anstoss_max Anstöße; jeder Anstoß steht in verlauf.txt. Die Stellen werden aus paket.sh gelesen.
 REGF=$(sed -n '/^regel() {/,/^}$/p' $S); GRF=$(grep -E '^grund\(\) \{' $S); ANF=$(sed -n '/^anstoss_eine() {/,/^}$/p' $S)
 pruefe "anstoss_eine, regel und grund stehen in paket.sh" "$([ -n "$REGF" ] && [ -n "$GRF" ] && [ -n "$ANF" ] && echo ja)" "ja"
