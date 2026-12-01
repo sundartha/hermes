@@ -26,8 +26,12 @@ interface Zustand {
   provisioningJobs: Auftrag[];
 }
 
+interface Sicherung {
+  neuanlageZuruecknehmen?: boolean;
+}
+
 interface Gezielt {
-  nummernSichern: (tenantId: string) => Promise<void>;
+  nummernSichern: (tenantId: string, optionen?: Sicherung) => Promise<void>;
   nummernWiederholen: () => Promise<void>;
 }
 
@@ -131,7 +135,7 @@ export function macheNummernSichern({ einreihen, requireState, anleger, nummernS
     zustand.provisioningJobs = zustand.provisioningJobs.filter(bleibt);
   }
 
-  async function nummernSichern(tenantId: string): Promise<void> {
+  async function nummernSichern(tenantId: string, optionen?: Sicherung): Promise<void> {
     const beimAufruf = bestand(tenantId);
     try {
       await schreiben(tenantId, () => {
@@ -140,7 +144,7 @@ export function macheNummernSichern({ einreihen, requireState, anleger, nummernS
         return bestand(tenantId);
       });
     } catch (fehler) {
-      zuruecknehmen(beimAufruf);
+      if (optionen?.neuanlageZuruecknehmen === true) zuruecknehmen(beimAufruf);
       fehlgeschlagen.add(tenantId);
       throw fehler;
     }

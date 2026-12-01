@@ -108,7 +108,9 @@ async function nummerZuruecknehmen(store, { tenantId, id }) {
 }
 
 async function nummerUndDeckeSichern(store, tenantId, angefragt) {
-  const nummerGeschrieben = Promise.resolve(store.nummernSichern?.(tenantId));
+  const nummerGeschrieben = Promise.resolve(
+    store.nummernSichern?.(tenantId, { neuanlageZuruecknehmen: true }),
+  );
   const deckeGeschrieben = Promise.resolve(store.budgetVorbelegen?.(tenantId)).catch(persistFehler);
   await nummerGeschrieben;
   const deckenfehler = await deckeGeschrieben;

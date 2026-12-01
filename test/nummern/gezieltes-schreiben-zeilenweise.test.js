@@ -95,8 +95,15 @@ test("K4: abgelehnte neue Zeilen verhindern das Schreiben der uebrigen nicht, de
   await db.query("UPDATE provisioning_job SET status = 'done' WHERE id = 'job_k4_b'");
   await store.nummernSichern(tenantId);
 
-  assert.deepEqual(kurz(await nummernIn(tenantId)), [["num_k4_b", "active"]]);
-  assert.deepEqual(kurz(await auftraegeIn(tenantId)), [["job_k4_b", "done"]]);
+  assert.deepEqual(kurz(await nummernIn(tenantId)), [
+    ["num_k4_a", "requested"],
+    ["num_k4_b", "active"],
+    ["num_k4_c", "requested"],
+  ]);
+  assert.deepEqual(kurz(await auftraegeIn(tenantId)), [
+    ["job_k4_a", "queued"],
+    ["job_k4_b", "done"],
+  ]);
 });
 
 async function geschriebeneNummerMitAuftrag(tenantId, numberId, jobId) {
@@ -168,7 +175,7 @@ test("K4: wird jede Zeile abgelehnt, steht auch der neue Mandant nicht in der Da
   await loesen();
   await store.nummernSichern(tenantId);
   assert.equal(await mandantInDatenbank(tenantId), 1);
-  assert.deepEqual(kurz(await nummernIn(tenantId)), []);
+  assert.deepEqual(kurz(await nummernIn(tenantId)), [["num_k4_h", "requested"]]);
 });
 
 test("K7: Nachladen laesst eine ungeschriebene eigene Aenderung stehen, uebernimmt den Rest und schreibt danach nur die eigene Aenderung", async () => {
