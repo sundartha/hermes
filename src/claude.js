@@ -349,7 +349,7 @@ export async function summarizeCall(call) {
     const raw = turn.text || "{}";
     parsed = JSON.parse(raw.slice(raw.indexOf("{"), raw.lastIndexOf("}") + 1));
   } catch {
-    parsed.summary = turn.text;
+    parsed = { summary: "", actionItems: [] };
   }
 
   store.setzeZusammenfassung(call.id, parsed.summary || call.summary || null);
