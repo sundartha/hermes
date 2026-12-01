@@ -134,11 +134,13 @@ test("4755: ein ausgehender Anruf ueber Telnyx wird nach der Frist ohne Annahme 
 
 const beendet = (srv) => waitForStoreState(srv, () => imStore(srv).status !== "active");
 const beendetMitGrund = (srv) => waitForStoreState(srv, () => imStore(srv).status === "failed" && Boolean(imStore(srv).failureReason));
+const beendetOhneAnnahme = (srv) => waitForStoreState(srv, () => beendetMitGrundFertig(imStore(srv)));
+const beendetMitGrundFertig = (call) => call.status === "failed" && Boolean(call.failureReason) && call.answeredAt === null;
 
 test("4755 K2: meldet der Anbieter das Gespraech mit Dauer 0 als beendet, ist der Anruf sofort failed/no-answer", async () => {
   const gespraech = laufend({ status: "done" });
   await mitAnruf({ alterS: 5, gespraech }, async (srv) => {
-    await beendetMitGrund(srv);
+    await beendetOhneAnnahme(srv);
 
     const call = imStore(srv);
     assert.equal(call.status, "failed");
