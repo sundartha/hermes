@@ -415,6 +415,7 @@ export const {
   recordElDetectorCounts,
   recordBridgedAt,
   recordProviderCallResult,
+  recordCallAssessment,
   recordProviderCollectedFields,
   recordCalleeConfirmedTimezone,
   countCallerTurn,

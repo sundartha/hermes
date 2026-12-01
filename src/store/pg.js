@@ -654,6 +654,11 @@ function anrufBelegMethoden({ requireState, save, runner, kostenbelege, leseAnru
       if (changed) save();
       return call;
     },
+    recordCallAssessment(callId, assessment) {
+      const { call, changed } = ops.recordCallAssessment(requireState(), callId, assessment);
+      if (changed) save();
+      return call;
+    },
     recordProviderCollectedFields(callId, fields) {
       const { call, changed } = ops.recordProviderCollectedFields(requireState(), callId, fields);
       if (changed) save();
