@@ -68,9 +68,9 @@ async function createPgBackend() {
   const besitzLage = () => besitzLageVon(runner);
   const uebernimmAnruf = (anfrage) => uebernimmAnrufVon(runner, anfrage);
   const starteInstanzTakt = async (optionen) => {
-    const takt = makeInstanzTakt(runner, optionen);
+    const takt = makeInstanzTakt(runner, { ...optionen, nachschreiben: () => store.nummernWiederholen() });
     await takt.starten();
-    return { stoppen: takt.stoppen, abmelden: takt.abmelden };
+    return { stoppen: takt.stoppen, abmelden: takt.abmelden, nachschreiben: takt.nachschreiben };
   };
   const rolleVorhanden = (rolle) => runner.withClient((client) => rolleImKatalog(client, rolle));
   const einstellungenNachladen = (tenantId) => einstellungenNachladenVon(store.load(), tenantId);

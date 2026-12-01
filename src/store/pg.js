@@ -266,7 +266,7 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
   const ausfallSql = macheAusfallSql(optionen);
   const nummernSql = macheNummernSql({ ...optionen, zeileZuNummer: rowToNumber, kennung });
   const anrufZeileAendern = macheAnrufZeileAendern({ einreihen, schluesselZu, anrufAusZeile });
-  const nummernSichern = macheNummernSichern({ ...optionen, anleger, nummernSchreiber, auftraegeSchreiber });
+  const { nummernSichern, nummernWiederholen } = macheNummernSichern({ ...optionen, anleger, nummernSchreiber, auftraegeSchreiber });
   const anrufAnlegen = macheAnrufAnlegen({ einreihen, schreiben: anrufZeileAnlegen });
 
   async function drainFlushes() {
@@ -288,6 +288,7 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
     ausfallSql: () => ausfallSql,
     nummernSql: () => nummernSql,
     nummernSichern,
+    nummernWiederholen,
     load: () => requireState(),
     save,
     drainFlushes,

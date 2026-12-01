@@ -173,7 +173,7 @@ test("K2: scheitert das gezielte Schreiben, meldet die Route auch mit abgeschalt
 
   await speicher.nummernSichern(tenantId);
   assert.equal((await mandantZeilen(tenantId)).length, 1);
-  assert.equal((await nummerZeilen(tenantId)).length, 1);
+  assert.equal((await nummerZeilen(tenantId)).length, 0);
 });
 
 async function mitEingeschaltetemProvisioning(provisioning, aktion) {
@@ -238,4 +238,24 @@ test("K2: scheitert das gezielte Schreiben bei eingeschaltetem Provisioning, ant
   assert.equal(antwort.status, HTTP_SERVICE_UNAVAILABLE);
   assert.deepEqual(await antwort.json(), FEHLERTEXT);
   assert.deepEqual(anbieterAufrufe, []);
+});
+
+test("K5: nach einem gescheiterten Onboarding blockiert kein Rest den Mandanten, der zweite Versuch legt eine neue Nummer an", async () => {
+  const tenantId = tenantIdForSubject("k5-zweiter");
+  const entsperren = await nummerSchreibenSperren(tenantId);
+  const gescheitert = await onboard({ idpSubject: "k5-zweiter" });
+  await flushAbwarten();
+  await entsperren();
+
+  assert.equal(gescheitert.status, HTTP_SERVICE_UNAVAILABLE);
+  assert.deepEqual(
+    speicher.load().numbers.filter((nummer) => nummer.tenantId === tenantId),
+    [],
+  );
+
+  const zweiter = await onboard({ idpSubject: "k5-zweiter" });
+  assert.equal(zweiter.status, HTTP_OK);
+  const { numberId } = await zweiter.json();
+  await flushAbwarten();
+  assert.deepEqual(await nummerZeilen(tenantId), [{ id: numberId, status: "requested", country: "US", provider_number_id: null }]);
 });

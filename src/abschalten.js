@@ -45,6 +45,22 @@ async function stoppeQueueInnerhalbFrist({ stopQueue, teilfristMs, log, logError
   }
 }
 
+async function schreibeAbschliessend(store, instanzTakt) {
+  let fehler = null;
+  try {
+    await store.save();
+    await store.drainFlushes();
+  } catch (err) {
+    fehler = err;
+  }
+  try {
+    await instanzTakt.nachschreiben?.();
+  } catch (err) {
+    fehler ??= err;
+  }
+  return fehler;
+}
+
 export function makeGracefulShutdown({
   httpServer,
   store,
@@ -79,13 +95,7 @@ export function makeGracefulShutdown({
     if (teilfristAbgelaufen) httpServer.closeAllConnections();
     await queueGestoppt;
     await instanzTakt.stoppen();
-    let flushError = null;
-    try {
-      await store.save();
-      await store.drainFlushes();
-    } catch (err) {
-      flushError = err;
-    }
+    const flushError = await schreibeAbschliessend(store, instanzTakt);
     if (flushError) {
       logError(
         `[shutdown] Finaler Store-Flush FEHLGESCHLAGEN - Datenverlust moeglich: ${flushError.message}`,

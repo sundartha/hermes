@@ -1,0 +1,92 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { auftrag, geschriebeneNummern, mandant, nummer, speicher, sperren, statusIn } from "./nummern-speicher-hilfen.js";
+
+const ZURUECKGENOMMEN = "[pg] gezieltes Schreiben der Nummern: Neuanlage zurueckgenommen";
+const ANLEGEN = { ereignis: "INSERT" };
+
+function imSpeicher(liste, tenantId) {
+  const zeilen = speicher.load()[liste];
+  return zeilen
+    .filter((zeile) => zeile.tenantId === tenantId)
+    .map((zeile) => zeile.id)
+    .sort();
+}
+
+test("K5: die gescheiterte Neuanlage verschwindet mit ihrem Auftrag aus dem Speicherstand und wird nie nachgeholt, bestehende und fremde Zeilen bleiben", async () => {
+  const tenantId = "t_k5_zurueck";
+  const fremd = "t_k5_fremd";
+  const [bestehende] = await geschriebeneNummern(tenantId, "num_k5_bestehend");
+  await mandant(fremd);
+  const zustand = speicher.load();
+  Object.assign(bestehende, { status: "provisioning" });
+  zustand.numbers.push(nummer(tenantId, "num_k5_neu"), nummer(fremd, "num_k5_fremd"));
+  zustand.provisioningJobs.push(
+    auftrag(tenantId, "job_k5_neu", "num_k5_neu"),
+    auftrag(fremd, "job_k5_fremd", "num_k5_fremd"),
+  );
+  const anlageFrei = await sperren("k5_neu_gesperrt", "NEW.id = 'num_k5_neu'", ANLEGEN);
+  const aenderungFrei = await sperren("k5_aenderung_gesperrt", "NEW.id = 'num_k5_bestehend'");
+
+  await assert.rejects(speicher.nummernSichern(tenantId), { message: "k5_aenderung_gesperrt" });
+
+  assert.deepEqual(imSpeicher("numbers", tenantId), ["num_k5_bestehend"]);
+  assert.deepEqual(imSpeicher("provisioningJobs", tenantId), []);
+  assert.deepEqual(imSpeicher("numbers", fremd), ["num_k5_fremd"]);
+  assert.deepEqual(imSpeicher("provisioningJobs", fremd), ["job_k5_fremd"]);
+
+  await anlageFrei();
+  await aenderungFrei();
+  speicher.save();
+  await speicher.drainFlushes();
+  await speicher.nummernSichern(tenantId);
+  assert.deepEqual(await statusIn(tenantId), [["num_k5_bestehend", "provisioning"]]);
+  assert.deepEqual(await statusIn(tenantId, "provisioning_job"), []);
+  assert.deepEqual(await statusIn(fremd), [["num_k5_fremd", "requested"]]);
+  assert.deepEqual(await statusIn(fremd, "provisioning_job"), [["job_k5_fremd", "queued"]]);
+});
+
+test("K5: bei teilweiser Ablehnung bleibt die geschriebene Zeile, nur die abgelehnte wird zurueckgenommen", async () => {
+  const tenantId = "t_k5_teil";
+  await mandant(tenantId);
+  speicher.load().numbers.push(nummer(tenantId, "num_k5_geschrieben"), nummer(tenantId, "num_k5_abgelehnt"));
+  const aufheben = await sperren("k5_teil_gesperrt", "NEW.id = 'num_k5_abgelehnt'", ANLEGEN);
+
+  await assert.rejects(speicher.nummernSichern(tenantId), { message: "k5_teil_gesperrt" });
+  await aufheben();
+
+  assert.deepEqual(imSpeicher("numbers", tenantId), ["num_k5_geschrieben"]);
+});
+
+test("K5: eine erst nach dem Aufruf angelegte Zeile gehoert nicht zur gescheiterten Neuanlage und bleibt", async () => {
+  const tenantId = "t_k5_spaeter";
+  await mandant(tenantId);
+  speicher.load().numbers.push(nummer(tenantId, "num_k5_frueh"));
+  const aufheben = await sperren("k5_spaeter_gesperrt", `NEW.tenant_id = '${tenantId}'`, ANLEGEN);
+
+  const lauf = speicher.nummernSichern(tenantId);
+  speicher.load().numbers.push(nummer(tenantId, "num_k5_spaet"));
+  await assert.rejects(lauf, { message: "k5_spaeter_gesperrt" });
+  await aufheben();
+
+  assert.deepEqual(imSpeicher("numbers", tenantId), ["num_k5_spaet"]);
+});
+
+test("K5: ein wartender zweiter Aufruf zur selben Neuanlage meldet keinen Erfolg, ein spaeterer Aufruf gelingt wieder", async () => {
+  const tenantId = "t_k5_doppelt";
+  await mandant(tenantId);
+  speicher.load().numbers.push(nummer(tenantId, "num_k5_doppelt"));
+  const aufheben = await sperren("k5_doppelt_gesperrt", `NEW.tenant_id = '${tenantId}'`, ANLEGEN);
+
+  const erster = speicher.nummernSichern(tenantId);
+  const zweiter = speicher.nummernSichern(tenantId);
+  await Promise.all([
+    assert.rejects(erster, { message: "k5_doppelt_gesperrt" }),
+    assert.rejects(zweiter, { message: ZURUECKGENOMMEN }),
+  ]);
+  await aufheben();
+
+  await speicher.nummernSichern(tenantId);
+  assert.deepEqual(await statusIn(tenantId), []);
+});
