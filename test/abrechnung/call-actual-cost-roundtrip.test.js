@@ -179,8 +179,8 @@ test("E1: reconcileVoiceBudget bucht + persistiert denselben Estimate-Wert, stab
     assert.equal((await ausDerDatenbank()).estimatedCostCents, 18, "set-once: Estimate bleibt 18");
     assert.equal(
       store.usageOf(tenantId).costCents,
-      costCentsBeforeSecond + 18,
-      "zweiter Call bucht trotzdem (kein Doppel-Estimate-Gate auf der Buchung)",
+      costCentsBeforeSecond,
+      "zweiter Call bucht nicht erneut (die Schätzung des Anrufs steht schon)",
     );
   });
 

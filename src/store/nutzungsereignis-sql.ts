@@ -2,6 +2,7 @@ import { fehlerText } from "../utils/fehler-text.ts";
 import { inMandantTransaktion } from "./nutzung-pg.js";
 
 const FEHLER = "[pg] nutzungsereignisse fehlgeschlagen:";
+const NICHT_GESPEICHERT = "Nutzungsereignis nicht gespeichert";
 const LESEN_SQL = `SELECT id, tenant_id, call_id, number_id, kind, quantity, cost_cents, cost_micro_cents,
   occurred_at, stripe_meter_sent FROM usage_event WHERE tenant_id = $1 ORDER BY id ASC`;
 const SCHREIBEN_SQL = `INSERT INTO usage_event
@@ -45,7 +46,8 @@ interface Abhaengigkeiten {
 }
 
 export interface NutzungsereignisSql {
-  schreiben: (ereignisse: Nutzungsereignis[]) => Promise<void>;
+  schreiben: (ereignisse: Nutzungsereignis[]) => Promise<unknown>;
+  schreibenPflicht: (ereignis: Nutzungsereignis) => Promise<void>;
   nachladen: (tenantId: string, abIso?: string | null) => Promise<Nutzungsereignis[] | null>;
 }
 
@@ -106,7 +108,8 @@ export function macheNutzungsereignisSql({ einreihen, protokoll = console }: Abh
     }
   }
 
-  async function offeneSchreiben(): Promise<void> {
+  async function offeneSchreiben(): Promise<Set<string>> {
+    const gescheitert = new Set<string>();
     const jeMandant = Map.groupBy([...offen.values()], (ereignis) => ereignis.tenantId);
     await Promise.all(
       [...jeMandant].map(async ([tenantId, ereignisse]) => {
@@ -115,13 +118,17 @@ export function macheNutzungsereignisSql({ einreihen, protokoll = console }: Abh
           for (const stand of staende) await client.query(SCHREIBEN_SQL, werte(stand));
           return true;
         });
-        if (!geschrieben) return;
+        if (!geschrieben) {
+          gescheitert.add(tenantId);
+          return;
+        }
         for (const { id, stripeMeterSent } of staende) {
           if (offen.get(id)?.stripeMeterSent === stripeMeterSent) offen.delete(id);
           if (stripeMeterSent) bestaetigt.add(id);
         }
       }),
     );
+    return gescheitert;
   }
 
   return {
@@ -130,6 +137,10 @@ export function macheNutzungsereignisSql({ einreihen, protokoll = console }: Abh
         if (!(ereignis.stripeMeterSent && bestaetigt.has(ereignis.id))) offen.set(ereignis.id, ereignis);
       }
       return offeneSchreiben();
+    },
+    schreibenPflicht: async (ereignis) => {
+      offen.set(ereignis.id, ereignis);
+      if ((await offeneSchreiben()).has(ereignis.tenantId)) throw new Error(NICHT_GESPEICHERT);
     },
     nachladen: async (tenantId, abIso) => {
       await offeneSchreiben();

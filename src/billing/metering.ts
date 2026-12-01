@@ -18,7 +18,18 @@ interface Minutenanruf {
   endedAt?: string | null | undefined;
 }
 
-type Anruf = Tarifanruf & Minutenanruf & { id: string; tenantId: string };
+type Anruf = Tarifanruf & Minutenanruf & { id: string; tenantId: string; estimatedCostCents?: number | null | undefined };
+
+interface Verbrauchsereignis {
+  id?: string;
+  tenantId: string;
+  callId?: string;
+  numberId?: string;
+  kind: string;
+  quantity: number;
+  costCents: number | undefined;
+  occurredAt?: string;
+}
 
 interface Nummer {
   id: string;
@@ -27,15 +38,8 @@ interface Nummer {
 }
 
 interface Speicher {
-  recordUsageEvent: (ereignis: {
-    tenantId: string;
-    callId?: string;
-    numberId?: string;
-    kind: string;
-    quantity: number;
-    costCents: number | undefined;
-    occurredAt?: string;
-  }) => unknown;
+  recordUsageEvent: (ereignis: Verbrauchsereignis) => unknown;
+  recordUsageEventBestaetigt?: ((ereignis: Verbrauchsereignis) => Promise<void>) | null | undefined;
   addVoiceUsageCostCents: (tenantId: string, costCents: number) => { spendMonthKey: string; budgetPeriodKey: string };
   recordCallEstimatedCostCents: (
     callId: string,
@@ -73,7 +77,7 @@ export function liveVoiceSpendCents(activeCalls: Tarifanruf[], nowMs: number): n
 
 interface Messung {
   voiceMinutesOf: typeof voiceMinutesOf;
-  recordVoiceMinuteMeter: (call: Anruf) => void;
+  recordVoiceMinuteMeter: (call: Anruf) => unknown;
   reconcileVoiceBudget: (call: Anruf) => Promise<void>;
   recordNumberMonthMeter: (number: Nummer | null | undefined, nowIso: string) => boolean;
   recordDueNumberMonthMeters: (
@@ -83,21 +87,23 @@ interface Messung {
 }
 
 export function makeMetering({ store }: { store: Speicher }): Messung {
-  function recordVoiceMinuteMeter(call: Anruf): void {
+  function recordVoiceMinuteMeter(call: Anruf): unknown {
     const minutes = voiceMinutesOf(call);
-    if (minutes <= 0) return;
-    store.recordUsageEvent({
+    if (minutes <= 0) return null;
+    const ereignis = {
+      id: `ue_voice_${call.id}`,
       tenantId: call.tenantId,
       callId: call.id,
       kind: USAGE_EVENT_KIND.VOICE_MINUTE,
       quantity: minutes,
       costCents: minutes * callTariffCentsPerMin(call),
-    });
+    };
+    return store.recordUsageEventBestaetigt?.(ereignis) ?? store.recordUsageEvent(ereignis);
   }
 
   async function reconcileVoiceBudget(call: Anruf): Promise<void> {
     const minutes = voiceMinutesOf(call);
-    if (minutes <= 0) return;
+    if (minutes <= 0 || Number.isInteger(call.estimatedCostCents)) return;
     const estimatedCostCents = minutes * callTariffCentsPerMin(call);
     const usage = store.addVoiceUsageCostCents(call.tenantId, estimatedCostCents);
     await store.recordCallEstimatedCostCents(call.id, {

@@ -320,8 +320,8 @@ export function makeCallFinish({
 
   async function settleBilling(call: Anruf): Promise<void> {
     if (call.billedAt) return;
-    if (config.billing.paymentEnabled) metering.recordVoiceMinuteMeter(call);
-    await metering.reconcileVoiceBudget(call);
+    const ereignis = config.billing.paymentEnabled ? metering.recordVoiceMinuteMeter(call) : null;
+    await Promise.all([ereignis, metering.reconcileVoiceBudget(call)]);
     await store.markBilled(call.id);
   }
 
