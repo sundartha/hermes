@@ -1092,3 +1092,7 @@ export async function budgetVorbelegen() {}
 export async function callCostEvidenceNachladen() {}
 
 export async function nutzungsereignisseNachladen() {}
+
+export async function offeneSprachminuten() {
+  return [];
+}

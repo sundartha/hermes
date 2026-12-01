@@ -327,9 +327,6 @@ export const zustellungSchreiben = async (...argumente) =>
 export const nummernSichern = async (...argumente) =>
   geoeffnetesBackend().nummernSichern(...argumente);
 
-export const offeneSprachminuten = async (...argumente) =>
-  geoeffnetesBackend().offeneSprachminuten?.(...argumente) ?? [];
-
 export let webhookZustellung = null;
 export let stripeEreignisRegister = null;
 export let recordUsageEventBestaetigt = null;
@@ -494,6 +491,7 @@ export const {
   pendingMeterEvents,
   markMeterEventsSent,
   nutzungsereignisseNachladen,
+  offeneSprachminuten,
   setKycLevel,
   kycReached,
   tenantActiveSubscriber,

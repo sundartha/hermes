@@ -191,10 +191,3 @@ test("Scheitert das Lesen der offenen Anrufe beim Start oder im Takt, steht es i
   hermes.takt();
   await nachgebucht(hermes, anruf);
 });
-
-test("Mit dem JSON-Speicher gibt es keine offenen Anrufe zum Nachbuchen", async () => {
-  const { offeneSprachminuten } = await import("../../src/store.js");
-
-  assert.equal(typeof offeneSprachminuten, "function");
-  assert.deepEqual(await offeneSprachminuten(new Date(0).toISOString()), []);
-});

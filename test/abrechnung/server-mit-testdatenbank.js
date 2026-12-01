@@ -143,6 +143,7 @@ async function unbelegtenAnrufAnlegen(store) {
     closedAt: new Date(nowMs).toISOString(),
   });
   if (abgeschlossen?.costTruedSource !== KOSTENQUELLE_NICHT_VERFUEGBAR) throw new Error("Testaufbau: Kostenabgleich des Anrufs ließ sich nicht schließen");
+  await store.markBilled(call.id);
   await store.drainFlushes();
 }
 
