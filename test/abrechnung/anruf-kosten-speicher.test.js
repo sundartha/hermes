@@ -80,3 +80,30 @@ test("Ein Anruf ohne Zeile in der Datenbank wird abgelehnt und belastet die Nutz
 
   assert.equal((await zeilen(db, "call_unbekannt")).nutzung.cent, 0);
 });
+
+test("Eine Instanz ohne die Anrufzeile im Speicher bucht den Anruf genau einmal und wirft nicht", async () => {
+  const { store, db, runner, callId, buchen } = await aufbau();
+  const zweite = makePgStore(runner);
+  await zweite.init();
+
+  assert.equal(await buchen(zweite)(eingabe(callId)), true);
+
+  assert.equal((await zeilen(db, callId)).nutzung.cent, KOSTEN_CENT);
+  assert.equal((await zeilen(db, callId)).anruf.kosten, KOSTEN_CENT);
+  assert.equal(zweite.usageOf(MANDANT).spendMonthCostCents, KOSTEN_CENT);
+  assert.equal(await buchen(store)(eingabe(callId)), false);
+  assert.equal((await zeilen(db, callId)).nutzung.cent, KOSTEN_CENT);
+});
+
+test("Ein zweiter Abschluss desselben Anrufs zieht den Nutzungsspiegel nicht noch einmal nach", async () => {
+  const { store, runner, callId, buchen } = await aufbau();
+  const zweite = makePgStore(runner);
+  await zweite.init();
+  await zweite.leseCall(callId);
+  await buchen(store)(eingabe(callId));
+  const vorher = zweite.usageOf(MANDANT).spendMonthCostCents;
+
+  assert.equal(await buchen(zweite)(eingabe(callId)), false);
+
+  assert.equal(zweite.usageOf(MANDANT).spendMonthCostCents, vorher);
+});
