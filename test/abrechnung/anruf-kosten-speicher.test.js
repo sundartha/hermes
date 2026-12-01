@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { pflichtSchreibwegeVon } from "../../src/store/pg.js";
-import { legeMandantAn, makePgStore, makePgTestStore } from "../pg-helpers.js";
+import { legeMandantAn, makePgStore, makePgTestStore, pflichtSchreibwegeVon } from "../pg-helpers.js";
 
 const MANDANT = "tenant_anruf_kosten";
 const KOSTEN_CENT = 100;

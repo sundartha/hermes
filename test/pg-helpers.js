@@ -62,6 +62,7 @@ export const mandantSperreGelesenVon = (zustand, tenantId) =>
 
 export const nutzungAuffrischenVon = (zustand, tenantId) =>
   pgSpeicher.nutzungAuffrischenVon(zustand, tenantId);
+export const pflichtSchreibwegeVon = (speicher) => pgSpeicher.pflichtSchreibwegeVon(speicher);
 export const macheRueckfrageSql = (optionen) => pgSpeicher.macheRueckfrageSql(optionen);
 
 export { BOOTSTRAP_TENANT_ID };
