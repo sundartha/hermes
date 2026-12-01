@@ -1,8 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { startServerExpectExit } from "../helpers.js";
+import { starteHermesAufPglite, starteHermesAufPgliteBisAbbruch } from "../pg-helpers.js";
+import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { gather } from "../../src/telephony/directives.ts";
 
+const HTTP_OK = 200;
 const API_BASE = "https://telnyx.test";
 const API_KEY = "KEYtest-secret-do-not-leak";
 process.env.TELNYX_API_BASE = API_BASE;
@@ -46,9 +48,20 @@ test("D (Fangnetz, gruen): Gather sendet volles BCP-47 'de-DE'", async () => {
 });
 
 test("E: ungueltiges STT_PROFILE -> Boot verweigert (exit 1), nennt die Variable", async () => {
-  const { code, output } = await startServerExpectExit({ env: { STT_PROFILE: "nova3" } });
+  const { code, output } = await starteHermesAufPgliteBisAbbruch({ env: { STT_PROFILE: "nova3" } });
   assert.equal(code, 1);
   assert.match(output, /\[boot\] Start abgebrochen/);
   assert.match(output, /STT_PROFILE/);
   assert.doesNotMatch(output, /Gateway laeuft/);
+});
+
+test("E Gegenprobe: derselbe Aufbau mit gueltigem STT_PROFILE startet Hermes", async () => {
+  const srv = await starteHermesAufPglite({ env: { STT_PROFILE: STT_PROFILE.ACCURATE } });
+  try {
+    const res = await abrufMitFrist(`${srv.localUrl}/healthz`);
+    assert.equal(res.status, HTTP_OK);
+    assert.doesNotMatch(srv.stdout, /Start abgebrochen/);
+  } finally {
+    await srv.stop();
+  }
 });
