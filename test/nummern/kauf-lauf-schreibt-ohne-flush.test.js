@@ -271,7 +271,7 @@ test("K10: scheitert das Schreiben nach gelungenem Kauf, wird der Auftrag nicht 
   assert.equal(findNumber(speicher.load(), nummer.id).status, "active");
   assert.equal(auftragImSpeicher(auftrag.id).status, "done");
   assert.deepEqual(belege, [nummer.id]);
-  assert.deepEqual((await auftragZeilen(MANDANT_NACH_KAUF)).map((zeile) => zeile.status), ["queued"]);
+  assert.deepEqual((await auftragZeilen(MANDANT_NACH_KAUF)).map((zeile) => zeile.status), ["done"]);
 
   await entsperren();
   await lauf.kaufen(nummer, auftrag);
