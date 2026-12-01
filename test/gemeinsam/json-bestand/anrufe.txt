@@ -1,24 +1,20 @@
-obergrenze 302
+obergrenze 287
 test/anrufe/2940-h1-consult-profil.test.js
 test/anrufe/2970-anruf-hier-bewacht-json.test.js
 test/anrufe/2973-h7b-nummer-json.test.js
 test/anrufe/2973-h7c2b4b3-anrufstart-mail-json.test.js
 test/anrufe/2973-h7c2b4b5b-hydrate-ohne-anrufe.test.js
-test/anrufe/3266-a3-init-bearbeitungszeit.test.js
 test/anrufe/3266-a4-ausgehend-stille.test.js
-test/anrufe/3303-init-outbound-binding.test.js
 test/anrufe/3303-outbound-el-profil.test.js
 test/anrufe/3303-outbound-telnyx-nachlauf.test.js
 test/anrufe/3365-vorspann-erzeugen.test.js
 test/anrufe/3365-vorspann-init.test.js
 test/anrufe/3394-h2-ausgehend-immer-el.test.js
-test/anrufe/3394-h4b-route-turn-entfaellt.test.js
 test/anrufe/3394-inbound-ohne-schalter.test.js
 test/anrufe/3395-routen-anrufe-verhalten.test.js
 test/anrufe/3395-routen-consult-verhalten.test.js
 test/anrufe/3395-routen-init-verhalten.test.js
 test/anrufe/3403-api-calls-vorbereitung.test.js
-test/anrufe/3403-el-webhook-fehlertext.test.js
 test/anrufe/3403-voice-vorbereitung.test.js
 test/anrufe/3405-h1-gates-meldung.test.js
 test/anrufe/3755-vorspann-eroeffnung-einmal.test.js
@@ -28,7 +24,6 @@ test/anrufe/4755-nicht-erreicht-frist.test.js
 test/anrufe/5183-uebergabe-einmal-eine-stimme.test.js
 test/anrufe/5434-anrufe-fenster-json.test.js
 test/anrufe/6161-vorspann-diagnosezeilen.test.js
-test/anrufe/6166-init-messung.test.js
 test/anrufe/6183-laender-record.test.js
 test/anrufe/6392-pflichtsatz-anrufsprache.test.js
 test/anrufe/al-d1-cause-diagnostics.test.js
@@ -45,7 +40,6 @@ test/anrufe/anruf-fremder-mandant-404.test.js
 test/anrufe/anruf-lesen-ohne-anbinden.test.js
 test/anrufe/anruf-lesen-sieht-aenderung-anderer-instanz-postgres.test.js
 test/anrufe/anruf-name-am-datensatz.test.js
-test/anrufe/anruf-nummer-auftrag.test.js
 test/anrufe/anruf-ohne-bestaetigung.test.js
 test/anrufe/anruf-zeitpunkte-fuer-anzeige.test.js
 test/anrufe/anrufe-mandanten-postgres.test.js
@@ -68,11 +62,9 @@ test/anrufe/anrufstart-marker-fehler.test.js
 test/anrufe/anrufstart-messung.test.js
 test/anrufe/anrufstart-ohne-verdrahtung.test.js
 test/anrufe/anrufstart-queued-sichtbar.test.js
-test/anrufe/anrufstart-telnyx.test.js
 test/anrufe/anrufstart-warteschlange.test.js
 test/anrufe/anrufstart-wartezeit-texte.test.js
 test/anrufe/anrufstart-zeitachse.test.js
-test/anrufe/anruftexte-startsprache.test.js
 test/anrufe/auflegen-ueber-anrufsteuerung.test.js
 test/anrufe/ausfall-erholung-schliesst-vorfall.test.js
 test/anrufe/ausfall-meldung-als-vorfall.test.js
@@ -85,7 +77,6 @@ test/anrufe/begruessung-einmal.test.js
 test/anrufe/besitzer-eroeffnung-kurz.test.js
 test/anrufe/besitzer-eroeffnung.test.js
 test/anrufe/besitzer-wartet-auf-antwort.test.js
-test/anrufe/bestaetigungs-secret-weg.test.js
 test/anrufe/bestaetigungsroute-weg.test.js
 test/anrufe/budget-reserve-anlegen-fehler.test.js
 test/anrufe/call-lifecycle-logzeilen.test.js
@@ -102,11 +93,8 @@ test/anrufe/cq-p8-briefing.test.js
 test/anrufe/diagnostic-retention-http.test.js
 test/anrufe/diagnostic-retention.test.js
 test/anrufe/disclosure-regression.test.js
-test/anrufe/e164-trunk-zero-reject.test.js
 test/anrufe/eigene-nummer-ohne-plattform-gate.test.js
-test/anrufe/eigene-nummer-ziel-limit.test.js
 test/anrufe/eine-stimme-alle-sprachen.test.js
-test/anrufe/eingabegrenzen-grenzfaelle.test.js
 test/anrufe/eingang-ansage-vor-auflegen.test.js
 test/anrufe/eingang-ein-weg-ohne-liste.test.js
 test/anrufe/eingang-logzeilen.test.js
@@ -168,7 +156,6 @@ test/anrufe/iel-b10-geheimnisse.test.js
 test/anrufe/iel-b4a-brueckenzustand.test.js
 test/anrufe/iel-b5-status-ende.test.js
 test/anrufe/iel-b8-weiche.test.js
-test/anrufe/iel-eingang-kontosprache-ueber-voice-5792.test.js
 test/anrufe/iel-eingang-sprache-ueber-voice-5789.test.js
 test/anrufe/iel-inbound-bridges.test.js
 test/anrufe/iel-init-webhook.test.js
@@ -196,7 +183,6 @@ test/anrufe/leitungsplaetze-ende.test.js
 test/anrufe/leitungsplaetze-kunde.test.js
 test/anrufe/leitungsplaetze-start-unklar.test.js
 test/anrufe/leitungsplaetze.test.js
-test/anrufe/medien-token.test.js
 test/anrufe/nur-eigene-nummer.test.js
 test/anrufe/nur-us-herkunft.test.js
 test/anrufe/oc-p1-owner-call-http.test.js
@@ -221,7 +207,6 @@ test/anrufe/schutz-limits-postgres.test.js
 test/anrufe/sec-p1-webhook-idempotenz.test.js
 test/anrufe/sec-p6-gate-fehlerpfad.test.js
 test/anrufe/sensible-mandate-hinweis.test.js
-test/anrufe/signaturpruefung.test.js
 test/anrufe/speicher-bereiche-anrufe.test.js
 test/anrufe/speicher-bereiche-gespraech.test.js
 test/anrufe/sprach-webhooks.test.js

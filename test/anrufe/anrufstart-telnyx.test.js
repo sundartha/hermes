@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { startServer } from "../helpers.js";
-import { BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
 import { starteAttrappe } from "./attrappen-server.js";
 import { makeTelnyxSigner, vorspannUmgebung } from "./el-bein-attrappe.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
@@ -11,6 +10,7 @@ const HTTP_BAD_GATEWAY = 502;
 const HTTP_FORBIDDEN = 403;
 const HTTP_SERVICE_UNAVAILABLE = 503;
 const HTTP_OK = 200;
+const HTTP_ABBRUCH_VOR_WAHL = 409;
 const TTS_PFAD = "/v1/text-to-speech/";
 const AUDIO_BYTES = 200_000;
 
@@ -50,7 +50,7 @@ const postJson = (url, body) =>
 
 test("Outbound-Gates greifen weiter: gesperrtes (Premium-)Ziel -> 403 (kein Telnyx-Call)", async () => {
   const mock = await startTelnyxVoiceMock();
-  const srv = await startServer({ env: TELNYX_ENV(mock.url), ownerNumber: TELNYX_OWNER });
+  const srv = await starteHermesAufPglite({ env: TELNYX_ENV(mock.url), ownerNumber: TELNYX_OWNER });
   try {
     const res = await postJson(`${srv.localUrl}/api/calls`, {
       to: "+4990012345678",
@@ -58,6 +58,9 @@ test("Outbound-Gates greifen weiter: gesperrtes (Premium-)Ziel -> 403 (kein Teln
     });
     assert.equal(res.status, HTTP_FORBIDDEN, "Premium/Denylist -> abgewiesen");
     assert.equal(mock.requests.length, 0, "kein Originate bei gesperrtem Ziel");
+    const frei = await postJson(`${srv.localUrl}/api/calls`, { to: TARGET, objective: "x" });
+    assert.equal(frei.status, HTTP_ABBRUCH_VOR_WAHL, "ohne Sperrgrund passiert derselbe Aufbau alle Gates");
+    assert.equal((await frei.json()).grund, "tts_fehler");
   } finally {
     await srv.stop();
     await mock.close();
@@ -88,7 +91,7 @@ const TELNYX_ENV_MIT_NUMMER = (mock) => ({
 
 test("T-P2-11: Originate-Fehler -> kategorisierte 502 (Statusklasse sichtbar), kein Secret/Provider-Name/Twilio-Hint bei Telnyx", async () => {
   const mock = await startTelnyxErrorMock();
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: TELNYX_ENV_MIT_NUMMER(mock),
     ownerNumber: TELNYX_OWNER,
   });
