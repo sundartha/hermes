@@ -123,6 +123,21 @@ export function pgliteSocketServer(db, optionen = {}) {
 
 const ERWEITERT_BEGINN = new Set("PBDECHF".split("").map((zeichen) => zeichen.charCodeAt(0)));
 const SYNC = "S".charCodeAt(0);
+const BEREIT = "Z".charCodeAt(0);
+const FEHLER = "E".charCodeAt(0);
+const KOPF_BYTES = 5;
+
+function ohneBereitNachFehler(daten, fehlerGesehen) {
+  const puffer = Buffer.from(daten);
+  const behalten = [];
+  for (let beginn = 0; beginn < puffer.length; ) {
+    const ende = beginn + 1 + puffer.readInt32BE(beginn + 1);
+    if (!(fehlerGesehen.wert && puffer[beginn] === BEREIT)) behalten.push(puffer.subarray(beginn, ende));
+    if (puffer[beginn] === FEHLER) fehlerGesehen.wert = true;
+    beginn = Math.max(ende, beginn + KOPF_BYTES);
+  }
+  return Buffer.concat(behalten);
+}
 
 export function pgliteSocketServerMitVerbindungen(db, hoechstens) {
   const server = new PGLiteSocketServer({ db, port: 0, host: "127.0.0.1", maxConnections: hoechstens });
@@ -139,9 +154,12 @@ export function pgliteSocketServerMitVerbindungen(db, hoechstens) {
   };
   warteschlange.enqueue = async (kennung, nachricht, beiDaten) => {
     while (halter !== null && halter !== kennung) await new Promise((weiter) => wartende.push(weiter));
-    if (ERWEITERT_BEGINN.has(nachricht[0])) halter = kennung;
+    const erweitert = ERWEITERT_BEGINN.has(nachricht[0]);
+    if (erweitert) halter = kennung;
+    const fehlerGesehen = { wert: false };
+    const weitergeben = erweitert ? (daten) => beiDaten(ohneBereitNachFehler(daten, fehlerGesehen)) : beiDaten;
     try {
-      return await einreihen(kennung, nachricht, beiDaten);
+      return await einreihen(kennung, nachricht, weitergeben);
     } finally {
       if (halter === kennung && nachricht[0] === SYNC) loslassen();
     }
