@@ -7,7 +7,7 @@ import {
   EL_ABORT_PROVIDER_TIMEOUT_MS,
   ELEVENLABS_PROVIDER_MAX_DURATION_S,
   makeElevenLabsOutbound,
-} from "../../src/elevenlabs/outbound.js";
+} from "../../src/elevenlabs/outbound.ts";
 import * as ops from "../../src/store/state-ops.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { MAX_CALL_DURATION_CAP_S } from "../../src/begriffe/anrufe.ts";

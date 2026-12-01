@@ -6,7 +6,7 @@ import {
   endeSchreiberFuer,
   makeElevenLabsOutbound,
   mitAuftragsurteil,
-} from "./outbound.js";
+} from "./outbound.ts";
 import { callLocaleOf, inboundElLocaleOf } from "./call-locale.ts";
 import { makeVorspannErzeuger } from "./outbound-vorspann.ts";
 import { probeAgentMaengel } from "./probe-agent-einstellung.ts";

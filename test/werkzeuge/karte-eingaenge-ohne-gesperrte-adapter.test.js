@@ -9,7 +9,7 @@ const karte = JSON.parse(readFileSync(resolve(WURZEL, "tools/bausteine.json"), "
 
 const EINGANG_MIT_EINZIGEM_IMPORTEUR_INNERHALB_ELEVENLABS = "src/elevenlabs/convai.ts";
 const GESPERRTE_ADAPTER = [
-  "src/elevenlabs/outbound.js",
+  "src/elevenlabs/outbound.ts",
   "src/elevenlabs/outbound-vorspann.ts",
   "src/elevenlabs/nummern-registrierung.ts",
 ];

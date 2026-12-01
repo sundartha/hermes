@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { makeElevenLabsOutbound } from "../../src/elevenlabs/outbound.js";
+import { makeElevenLabsOutbound } from "../../src/elevenlabs/outbound.ts";
 import {
   FROM_SOURCE,
   makeDefaultState,

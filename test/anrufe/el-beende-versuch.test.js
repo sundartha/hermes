@@ -8,7 +8,7 @@ import {
   ELEVENLABS_PROVIDER_MAX_DURATION_S,
   EL_ABORT_PROVIDER_TIMEOUT_MS,
   PERMANENT_ERROR_STREAK_LIMIT,
-} from "../../src/elevenlabs/outbound.js";
+} from "../../src/elevenlabs/outbound.ts";
 import {
   elevenLabsHangUpAction,
   hangUpAction,

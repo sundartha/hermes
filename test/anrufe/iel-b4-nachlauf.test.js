@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 
 import { liveVoiceSpendCents, voiceMinutesOf } from "../../src/billing/metering.ts";
 import { KOSTENPROFIL } from "../../src/billing/kostenarten.ts";
-import { INBOUND_NACHLAUF_FRIST_MS, PERMANENT_ERROR_STREAK_LIMIT } from "../../src/elevenlabs/outbound.js";
+import { INBOUND_NACHLAUF_FRIST_MS, PERMANENT_ERROR_STREAK_LIMIT } from "../../src/elevenlabs/outbound.ts";
 import { nachlaufPolitikFuer, pollDarfWirken } from "../../src/elevenlabs/nachlauf-politik.ts";
 import * as ops from "../../src/store/state-ops.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";

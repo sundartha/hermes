@@ -136,6 +136,7 @@ export const START_UNKLAR_REASON = reasonOf(RESULT_UNKNOWN, detailOf(SOURCE_STAR
 
 export const WARTEFRIST_REASON = reasonOf(AT_CAPACITY, detailOf(SOURCE_QUEUE, POLL_TIMEOUT_DETAIL));
 
-export function pollProviderErrorReason(providerStatus: Zahlenwert): string {
-  return reasonOf(RESULT_UNKNOWN, detailOf(SOURCE_POLL, SOURCE_PROVIDER, statusNumber(providerStatus, HTTP_STATUS_MAX)));
+export function pollProviderErrorReason(providerStatus: unknown): string {
+  const status = typeof providerStatus === "number" || typeof providerStatus === "string" ? providerStatus : null;
+  return reasonOf(RESULT_UNKNOWN, detailOf(SOURCE_POLL, SOURCE_PROVIDER, statusNumber(status, HTTP_STATUS_MAX)));
 }

@@ -12,7 +12,7 @@ import {
   overrideValueAtPath,
   verboteneOverridePfade,
 } from "./convai.ts";
-import { PLACEHOLDER_OPENER, auftraggeberAusdruck, dynamicVariables } from "./outbound.js";
+import { PLACEHOLDER_OPENER, auftraggeberAusdruck, dynamicVariables } from "./outbound.ts";
 import { EL_CALL_BINDING_SIP_HEADER } from "./inbound-sip-uri.ts";
 import { agentTtsModell } from "../conversation/agent-stimme.ts";
 import { KLAMMER_IM_SPRECHTEXT, klammerOhneTags } from "./sprechtext.ts";
@@ -223,7 +223,7 @@ export function buildInitiationResponse({
   const eroeffnung = inboundEroeffnungFuer({ store, config, call });
   const { sollform, fremd } = eroeffnung;
   const { bundle, ownerName, variante } = sollform;
-  const owner = String(auftraggeberAusdruck(ownerName, bundle));
+  const owner = auftraggeberAusdruck(ownerName, bundle);
   const time = callTimeContext({
     tenantTimezone: store.tenantTimezone(call.tenantId),
     callee: OHNE_GEGENSTELLE,
