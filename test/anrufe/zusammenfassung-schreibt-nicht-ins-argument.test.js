@@ -23,6 +23,7 @@ const MODELL_ANTWORT = {
   evidence: [],
 };
 
+let modellAntwort = MODELL_ANTWORT;
 const stub = http.createServer((req, res) => {
   req.resume();
   req.on("end", () => {
@@ -33,7 +34,7 @@ const stub = http.createServer((req, res) => {
         type: "message",
         role: "assistant",
         model: "claude-haiku-4-5",
-        content: [{ type: "text", text: JSON.stringify(MODELL_ANTWORT) }],
+        content: [{ type: "text", text: JSON.stringify(modellAntwort) }],
         stop_reason: "end_turn",
         stop_sequence: null,
         usage: { input_tokens: 20, output_tokens: 30 },
@@ -101,4 +102,13 @@ test("ZSA-2: eine unbekannte Anrufkennung aendert nichts", async () => {
   process.env.DATA_DIR = tempDataDir(seedState({}));
   const store = await import("../../src/store.js");
   assert.equal(store.recordCallAssessment("call_gibt_es_nicht", { objectiveAchieved: true, result: null }), null);
+});
+
+test("ZSA-3: nennt das Modell kein Ziel, steht unclear im Speicher", async () => {
+  modellAntwort = { ...MODELL_ANTWORT, objective_achieved: undefined };
+  try {
+    assert.equal((await beendeAnruf()).objectiveAchieved, "unclear");
+  } finally {
+    modellAntwort = MODELL_ANTWORT;
+  }
 });
