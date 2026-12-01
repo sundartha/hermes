@@ -3,7 +3,7 @@ import { after, test } from "node:test";
 
 import { startServer, seedState, seedCall, waitUntil, DOMESTIC_TEST_NUMBER } from "../helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { starteBetterStackAttrappe, starteEingangOhneAnnahme } from "../gemeinsam/better-stack-attrappe.mjs";
+import { starteBetterStackAttrappe } from "../gemeinsam/better-stack-attrappe.mjs";
 import { TELNYX_MESSZEILE_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
 import { starteAttrappe } from "./attrappen-server.js";
 
@@ -201,10 +201,10 @@ const anrufEnde = (srv, id) => {
 };
 
 test("S17: ein Eingang ohne Listener laesst place_call durch, die Ausgabe nennt weder Adresse noch Pfad", FRIST, async () => {
-  const stillgelegt = await starteEingangOhneAnnahme();
-  geoeffnet.push(stillgelegt.close);
-  const adresse = stillgelegt.url;
-  const host = stillgelegt.host;
+  const stillgelegt = await starteEingang();
+  const adresse = `${stillgelegt.url}/${GEHEIMER_PFAD}`;
+  const host = new URL(adresse).host;
+  await stillgelegt.close();
   const [telnyx, brevo] = await Promise.all([starteZaehler(), starteZaehler()]);
   await mitServer({ env: umgebung({ telnyx, brevo, adresse }), seed: ausfallStand() }, async (srv) => {
     await meldeEnde(srv, "call_aus_1");

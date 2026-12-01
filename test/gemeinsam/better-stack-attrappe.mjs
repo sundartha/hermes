@@ -1,5 +1,4 @@
 import { EventEmitter } from "node:events";
-import net from "node:net";
 import { starteAttrappe } from "../anrufe/attrappen-server.js";
 import { ANTWORTFRIST_MS, abrufMitFrist, fristSignal } from "./antwortfrist.mjs";
 
@@ -43,29 +42,4 @@ export async function starteBetterStackAttrappe({ antwortStatus = HTTP_OK, halte
     });
   const freigeben = () => gehalten.splice(0).forEach((antworten) => antworten());
   return { url, ereignisse, meldungen, aufMeldungen, schranke, freigeben, close: attrappe.close };
-}
-
-export function starteEingangOhneAnnahme() {
-  const verbindungen = new Set();
-  const server = net.createServer((verbindung) => {
-    verbindungen.add(verbindung);
-    verbindung.on("close", () => verbindungen.delete(verbindung));
-    verbindung.on("error", () => {});
-    verbindung.destroy();
-  });
-  return new Promise((bereit) => {
-    server.listen({ port: 0, host: "127.0.0.1" }, () => {
-      const { port } = server.address();
-      const basis = `http://127.0.0.1:${port}`;
-      bereit({
-        url: `${basis}/geheimer-eingang-q7x9`,
-        host: new URL(basis).host,
-        close: () =>
-          new Promise((geschlossen) => {
-            for (const verbindung of verbindungen) verbindung.destroy();
-            server.close(geschlossen);
-          }),
-      });
-    });
-  });
 }

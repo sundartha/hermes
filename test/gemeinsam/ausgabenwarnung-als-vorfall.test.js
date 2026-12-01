@@ -3,7 +3,7 @@ import { after, test } from "node:test";
 
 import { startServer, DOMESTIC_TEST_NUMBER, waitForLog } from "../helpers.js";
 import { abrufMitFrist } from "./antwortfrist.mjs";
-import { starteBetterStackAttrappe, starteEingangOhneAnnahme } from "./better-stack-attrappe.mjs";
+import { starteBetterStackAttrappe } from "./better-stack-attrappe.mjs";
 import { BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
 import { starteErfolgreicheAttrappe } from "./vorspann-fahrzeug.js";
 import { starteAttrappe } from "../anrufe/attrappen-server.js";
@@ -128,10 +128,10 @@ test("A4: lehnt der Eingang mit 500 ab, wird der Anruf trotzdem angenommen und d
 );
 
 test("A5: ein Eingang ohne Listener laesst place_call durch, Ausgabe nennt weder Adresse noch Pfad", FRIST, async () => {
-  const stillgelegt = await starteEingangOhneAnnahme();
-  geoeffnet.push(stillgelegt.close);
-  const adresse = stillgelegt.url;
-  const host = stillgelegt.host;
+  const stillgelegt = await starteEingang();
+  const adresse = `${stillgelegt.url}/${GEHEIMER_PFAD}`;
+  const host = new URL(adresse).host;
+  await stillgelegt.close();
   await warnServer({ adresse }, async ({ srv }) => {
     assert.equal((await rufAn(srv, ZIELE[0])).status, HTTP_OK);
     await waitForLog(srv, /\[spend-warning\] Better-Stack-Meldung spend-warning:\d{4}-\d{2} nicht zugestellt: /);
