@@ -3,10 +3,10 @@ import { test } from "node:test";
 import { pathToFileURL } from "node:url";
 import pg from "pg";
 
-import { POSTGRES_VARIABLE, echteDatenbank, mitVerbindung } from "../gemeinsam/echtes-postgres.js";
-import { pgStartUmgebung } from "../gemeinsam/pg-start-umgebung.js";
+import { starteAnrufstartAttrappe } from "../anrufe/elevenlabs-anrufstart-attrappe.js";
+import { starteAnAnbieter } from "../anrufe/hermes-mit-postgres.js";
+import { POSTGRES_VARIABLE, mitVerbindung } from "../gemeinsam/echtes-postgres.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
-import { startServer } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
 import { JETZT, KOSTEN_CENT, MINUTEN, MS_JE_MINUTE, minutenEreignis, warteBis, zahlungsUmgebung } from "./nachbuchlauf-hilfen.js";
 
@@ -41,9 +41,17 @@ async function offenenAnrufAnlegen(verwaltung) {
   return { callId: CALL_ID, ende };
 }
 
-async function gleichzeitigNachbuchen({ umgebung, verwaltung, sperre }) {
+async function datenbankMitAnbieter(t) {
+  const db = await echteDatenbankMitRolle(t);
+  if (!db) return null;
+  const anbieter = await starteAnrufstartAttrappe();
+  t.after(() => anbieter.schliessen());
+  return { starte: (umgebung) => starteAnAnbieter(db, anbieter, umgebung), adresse: db.adresse };
+}
+
+async function gleichzeitigNachbuchen({ starte, verwaltung, sperre }) {
   await sperre.query("BEGIN; LOCK TABLE usage_event IN SHARE MODE");
-  const instanzen = await Promise.all([startServer({ env: umgebung }), startServer({ env: umgebung })]);
+  const instanzen = await Promise.all([starte(), starte()]);
   const ersteZeile = async (sql, werte) => {
     const { rows } = await verwaltung.query(sql, werte);
     return rows[0];
@@ -66,17 +74,18 @@ test(
   "Zwei Instanzen auf derselben Datenbank buchen denselben offenen Anruf gleichzeitig genau einmal nach",
   { timeout: ZEITGRENZE_MS },
   async (t) => {
-    const db = await echteDatenbankMitRolle(t);
-    if (!db) return;
-    const umgebung = pgStartUmgebung(db.adresse, zahlungsUmgebung({ NODE_OPTIONS: `--import=${UHR}`, NACHBUCHLAUF_JETZT: JETZT }));
-    await (await startServer({ env: umgebung })).stop();
-    await mitVerbindung(adminAdresse(db.adresse), async (verwaltung) => {
+    const aufbau = await datenbankMitAnbieter(t);
+    if (!aufbau) return;
+    const umgebung = zahlungsUmgebung({ NODE_OPTIONS: `--import=${UHR}`, NACHBUCHLAUF_JETZT: JETZT });
+    const starte = () => aufbau.starte(umgebung);
+    await (await starte()).stop();
+    await mitVerbindung(adminAdresse(aufbau.adresse), async (verwaltung) => {
       const anruf = await offenenAnrufAnlegen(verwaltung);
-      const sperre = new pg.Client({ connectionString: adminAdresse(db.adresse) });
+      const sperre = new pg.Client({ connectionString: adminAdresse(aufbau.adresse) });
       await sperre.connect();
       let ausgaben;
       try {
-        ausgaben = await gleichzeitigNachbuchen({ umgebung, verwaltung, sperre });
+        ausgaben = await gleichzeitigNachbuchen({ starte, verwaltung, sperre });
       } finally {
         await sperre.end();
       }
@@ -92,14 +101,12 @@ test(
   "Mit pgboss legt der Start den Zeitplan sprachminute-nachbuchen mit dem Takt der Konfiguration an",
   { timeout: ZEITGRENZE_MS },
   async (t) => {
-    const db = await echteDatenbank(t);
-    if (!db) return;
-    const srv = await startServer({
-      env: { QUEUE_BACKEND: "pgboss", DATABASE_URL: db.adresse, COST_TRUING_SWEEP_INTERVAL_MS: "7200000" },
-    });
+    const aufbau = await datenbankMitAnbieter(t);
+    if (!aufbau) return;
+    const srv = await aufbau.starte({ QUEUE_BACKEND: "pgboss", COST_TRUING_SWEEP_INTERVAL_MS: "7200000" });
     t.after(() => srv.stop());
-    const verbindung = await db.verbinden();
+    const { rows } = await mitVerbindung(adminAdresse(aufbau.adresse), (verwaltung) => verwaltung.query(ZEITPLAN_SQL));
 
-    assert.deepEqual((await verbindung.query(ZEITPLAN_SQL)).rows, [{ cron: "0 */2 * * *" }]);
+    assert.deepEqual(rows, [{ cron: "0 */2 * * *" }]);
   },
 );
