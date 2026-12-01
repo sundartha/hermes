@@ -38,7 +38,7 @@ async function legeAn(store) {
 async function zeile(db, tenantId, callId) {
   await setzeKontext(db, tenantId);
   const { rows } = await db.query(
-    `SELECT summary_sms_sent_at, summary_mail_sent_at, not_placed_mail_sent_at, billed_at, inbox_entry_at,
+    `SELECT billed_at, inbox_entry_at,
             webhook_anchors, estimated_cost_cents, estimated_cost_spend_month_key, estimated_cost_period_key,
             cost_truing_attempts, actual_cost_micro_cents, cost_trued_source, cost_trued_at, el_detector_counts
        FROM call WHERE id = $1`,
@@ -154,11 +154,11 @@ test("FELDER-8: ein Schreibfehler wirft und stellt jedes Feld im Spiegel wieder 
   const danach = a.getCall(call.id);
   assert.deepEqual(
     [
-      danach.summarySmsSentAt, danach.summaryMailSentAt, danach.notPlacedMailSentAt, danach.billedAt, danach.inboxEntryAt,
+      danach.billedAt, danach.inboxEntryAt,
       danach.webhookAnchors, danach.estimatedCostCents, danach.estimatedCostSpendMonthKey, danach.estimatedCostPeriodKey,
       danach.costTruingAttempts, danach.actualCostMicroCents, danach.costTruedSource, danach.costTruedAt, danach.elDetectorCounts,
     ].map((wert) => wert ?? null),
-    [null, null, null, null, null, [], null, null, null, 0, null, null, null, null],
+    [null, null, [], null, null, null, 0, null, null, null, null],
   );
 });
 
