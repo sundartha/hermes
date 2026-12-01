@@ -5,8 +5,8 @@ import anfrageMitFrist from "./anfrage-mit-frist.js";
 import festerImportpfad from "./fester-importpfad.js";
 import keineSelbstpruefung from "./keine-selbstpruefung.js";
 import keineSpeicherAttrappe from "./keine-speicher-attrappe.js";
-import { pfadInDerWurzel } from "./bestand.js";
-import { alleKnoten, festerText, nachAnfang, zugriffsName } from "./knoten.js";
+import { BESTAND_OPTION, bestandDerDatei, knotenSchluessel, pfadInDerWurzel } from "./bestand.js";
+import { alleKnoten, festerText, nachAnfang, schluesselName, zugriffsName } from "./knoten.js";
 
 const MELDUNG =
   "Ein Test startet sich selbst: spawn/exec/fork mit dem eigenen Dateinamen, oder node --test ohne feste andere Datei (das trifft dann auch diese Datei). Ein Muster wie --test-name-pattern schützt nicht, sobald es den aufrufenden Test trifft; das hat am 13.11. 1.220 Prozesse und 20 GB erzeugt. Teste das Kind in einer eigenen, festen Fixture-Datei, oder nimm für ein Kriterium dieser Datei kriteriumLauf aus test/gemeinsam/kriterium-lauf.mjs.";
@@ -169,6 +169,38 @@ const keinEchtWarten = {
   },
 };
 
+const PORT_MELDUNG =
+  "fester Port im Test: Zwei Testdateien mit demselben Port stören sich, sobald sie parallel laufen, und der Test wackelt. Port 0 nehmen und den vergebenen Port aus server.address().port lesen.";
+const PORT_AUFRUFE = new Set(["listen", "connect", "createConnection"]);
+
+function portKnoten(aufruf) {
+  const [erstes] = aufruf.arguments;
+  if (erstes?.type !== "ObjectExpression") return erstes;
+  return erstes.properties.find((eigenschaft) => schluesselName(eigenschaft) === "port")?.value;
+}
+
+function festerPort(sourceCode, aufruf) {
+  if (!PORT_AUFRUFE.has(aufrufName(aufruf))) return false;
+  const port = wert(sourceCode, portKnoten(aufruf));
+  return port?.type === "Literal" && typeof port.value === "number" && port.value !== 0;
+}
+
+const festerPortRegel = {
+  meta: { type: "problem", schema: [BESTAND_OPTION], messages: { port: PORT_MELDUNG } },
+  create(context) {
+    return {
+      Program() {
+        const { sourceCode } = context;
+        const bestand = bestandDerDatei(context);
+        const aufrufe = alleKnoten(sourceCode).filter((knoten) => knoten.type === "CallExpression" && festerPort(sourceCode, knoten));
+        for (const aufruf of aufrufe.sort(nachAnfang)) {
+          if (!bestand.eingefroren(knotenSchluessel(sourceCode, bestand.datei, aufruf))) context.report({ node: aufruf, messageId: "port" });
+        }
+      },
+    };
+  },
+};
+
 export default {
   meta: { name: "hermes-tests" },
   rules: {
@@ -179,5 +211,6 @@ export default {
     "keine-speicher-attrappe": keineSpeicherAttrappe,
     "testdatei-im-bereich": testdateiImBereich,
     "kein-echt-warten": keinEchtWarten,
+    "fester-port": festerPortRegel,
   },
 };

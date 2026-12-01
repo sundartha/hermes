@@ -515,6 +515,7 @@ const testRegelBloecke = [
       "hermes-tests/keine-selbstaufruf": "error",
       "hermes-tests/keine-speicher-attrappe": ["error", { bestand: SPEICHER_ATTRAPPE_BESTAND }],
       "hermes-tests/testdatei-im-bereich": "error",
+      "hermes-tests/fester-port": "error",
       "hermes-tests/kein-echt-warten": ["error", { bestand: ECHT_WARTEN_BESTAND, meldung: ZEITGLIEDER_MELDUNG }],
     },
   },
