@@ -115,3 +115,20 @@ test("pglite-socket-verbindungen-getrennt: eine einfache Anfrage einer zweiten V
     await server.stop();
   }
 });
+
+test("pglite-socket-verbindungen-getrennt: ein Fehler im erweiterten Ablauf liefert genau ein ReadyForQuery, das des Sync", { timeout: TEST_FRIST_MS }, async () => {
+  const db = await neuePglite();
+  const server = pgliteSocketServerMitVerbindungen(db, 1);
+  await server.start();
+  const a = await verbinden(server);
+  try {
+    a.socket.write(Buffer.concat([parse("SELECT 1/0"), bind(), ausfuehren(), sync()]));
+    await a.mitschnitt.abwarten(endet("Z"));
+    a.socket.write(einfach("SELECT 1"));
+    await a.mitschnitt.abwarten((liste) => zeilen(liste).includes("1"));
+    assert.equal(a.mitschnitt.typen().replaceAll("S", ""), "1EZTDCZ");
+  } finally {
+    a.socket.destroy();
+    await server.stop();
+  }
+});
