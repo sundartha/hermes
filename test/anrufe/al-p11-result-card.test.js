@@ -328,3 +328,23 @@ test("AL-P11-12: get_call_result structuredContent traegt die fuenf Karten-Felde
     await new Promise((r) => gwServer.close(r));
   }
 });
+
+const ABGESCHNITTEN = '{"summary": "Der Anrufer wollte';
+
+test("unlesbare Modellantwort: call.summary bleibt null und enthaelt nicht den Antworttext", async () => {
+  mockDecision = ABGESCHNITTEN;
+  const call = store.getCall(CALL_ID);
+  call.summary = null;
+  await summarizeCall(call);
+  mockDecision = MOCK_DECISION_WITH_CARD;
+  assert.equal(store.getCall(CALL_ID).summary, null);
+});
+
+test("unlesbare Modellantwort: ein Anbieter-Text bleibt erhalten", async () => {
+  mockDecision = ABGESCHNITTEN;
+  const call = store.getCall(CALL_ID);
+  call.summary = "Anbieter-Text";
+  await summarizeCall(call);
+  mockDecision = MOCK_DECISION_WITH_CARD;
+  assert.equal(store.getCall(CALL_ID).summary, "Anbieter-Text");
+});
