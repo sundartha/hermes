@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { waitUntil } from "../conversation-driver-contract.js";
-import { makeElevenLabsOutbound } from "../../src/elevenlabs/outbound.js";
+import { makeElevenLabsOutbound } from "../../src/elevenlabs/outbound.ts";
 import { terminateAndBillCall } from "../../src/telephony/call-termination.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { withFetch } from "../helpers.js";

@@ -11,7 +11,7 @@ import { SPOKEN_TRANSLITERATION_STEMS } from "../umlaut-stems-helper.js";
 
 process.env.CONSULT_ENABLED = "true";
 process.env.ASSISTANT_CONTEXT_ENABLED = "true";
-const { makeElevenLabsOutbound } = await import("../../src/elevenlabs/outbound.js");
+const { makeElevenLabsOutbound } = await import("../../src/elevenlabs/outbound.ts");
 const { consultAllowedForCall } = await import("../../src/consult/gate.ts");
 const { LOCALES } = await import("../../src/i18n/locales.ts");
 const { OVERRIDE_ALLOWED_LEAF_PATHS, assertEroeffnungGeprueft } =
@@ -340,7 +340,7 @@ describe("OC-P2-G: die neuen gesprochenen Strings tragen keine Transliteration",
   });
 });
 
-const { eroeffnungFuerAnruf } = await import("../../src/elevenlabs/outbound.js");
+const { eroeffnungFuerAnruf } = await import("../../src/elevenlabs/outbound.ts");
 const { pinConfig } = await import("../helpers/elevenlabs-anrufstart-attrappe.mjs");
 
 const AUFTRAG_3488 = Object.freeze({

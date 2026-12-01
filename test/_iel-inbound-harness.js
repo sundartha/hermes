@@ -3,7 +3,7 @@ import http from "node:http";
 import { voiceMinutesOf } from "../src/billing/metering.ts";
 import { KOSTENPROFIL } from "../src/billing/kostenarten.ts";
 import { EL_CALL_BINDING_SIP_HEADER } from "../src/elevenlabs/inbound-sip-uri.ts";
-import { makeElevenLabsOutbound } from "../src/elevenlabs/outbound.js";
+import { makeElevenLabsOutbound } from "../src/elevenlabs/outbound.ts";
 import * as ops from "../src/store/state-ops.js";
 import { BOOTSTRAP_TENANT_ID } from "../src/begriffe/mandant.ts";
 import { makeCallFinish } from "../src/telephony/call-finish.ts";

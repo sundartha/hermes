@@ -24,7 +24,7 @@ export interface Sprachtexte {
 }
 
 interface Anruf {
-  id: string;
+  id?: string;
   goal?: unknown;
   openingLine?: unknown;
   openingLineSha256?: unknown;
@@ -107,7 +107,7 @@ export function verifiedOpeningLine({ call, locale }: { call: Anruf; locale: Spr
   if (gespeichert !== null && !gespeichert.includes(QUESTION_MARK)) return gespeichert;
   if (gespeichert === null && (call.openingLine != null || call.openingLineSha256 != null)) {
     console.warn(
-      `[opening-line] veraendert call=${call.id} - gespeicherte Zeile passt nicht ` +
+      `[opening-line] veraendert call=${String(call.id)} - gespeicherte Zeile passt nicht ` +
         `zum Annahme-Hash, deterministischer Rueckfall greift`,
     );
   }

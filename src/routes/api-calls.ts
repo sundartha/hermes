@@ -197,7 +197,8 @@ interface Speicher extends Endespeicher {
   withStoreLock: <T>(arbeit: () => Promise<T>) => Promise<T>;
   releaseOutboundReserveCents: (tenantId: string | undefined, cents: number | undefined) => Promise<unknown>;
   rueckfrageGelesen: (callId: string, tenantId: string, nach: null) => Promise<{ status: string | null }>;
-  leseCall?: (callId: string) => Promise<Anruf | null | undefined>;
+  leseCall: (callId: string) => Promise<Anruf | null | undefined>;
+  tenantContext: (tenantId: string) => { ownerName: string | null; firstName: string };
   getCall: (callId: string) => Anruf | null | undefined;
   resolveProfile: (tenantId: string | undefined) => unknown;
   einstellungenNachladen?: (tenantId: string | undefined) => Promise<unknown>;
@@ -336,7 +337,7 @@ async function anrufVonAndererInstanz(store: Speicher, callId: string, tenantId:
   return status === null ? null : { id: callId, tenantId };
 }
 
-const leseAnruf = (store: Speicher, callId: string) => (store.leseCall ? store.leseCall(callId) : store.getCall(callId));
+const leseAnruf = (store: Pick<Speicher, "getCall"> & { leseCall?: Speicher["leseCall"] | undefined }, callId: string) => (store.leseCall ? store.leseCall(callId) : store.getCall(callId));
 
 function providerStatusOf(err: unknown): number | string | undefined {
   const status: unknown = Reflect.get(Object(err), "providerStatus");

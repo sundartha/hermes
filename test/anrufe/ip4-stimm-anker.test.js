@@ -6,7 +6,7 @@ import {
   sendeAnrufstartKoerper,
 } from "../helpers/elevenlabs-anrufstart-attrappe.mjs";
 import { playTtsVoiceIdsFor } from "../helpers/play-tts-stimm-probe.mjs";
-import { makeElevenLabsOutbound } from "../../src/elevenlabs/outbound.js";
+import { makeElevenLabsOutbound } from "../../src/elevenlabs/outbound.ts";
 import { consultAllowedForCall } from "../../src/consult/gate.ts";
 import { LOCALES, SUPPORTED_LANGUAGES } from "../../src/i18n/locales.ts";
 

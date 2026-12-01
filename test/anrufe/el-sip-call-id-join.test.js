@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { makeElevenLabsOutbound } from "../../src/elevenlabs/outbound.js";
+import { makeElevenLabsOutbound } from "../../src/elevenlabs/outbound.ts";
 import { publicCall } from "../../src/store/views.ts";
 import { isTelnyxSipCallId } from "../../src/telephony/sip-call-id.ts";
 import {

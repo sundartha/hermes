@@ -392,7 +392,7 @@
     "src/cookie-consent-log.js",
     "src/db/migrate.js",
     "src/durable-audit.js",
-    "src/elevenlabs/outbound.js",
+    "src/elevenlabs/outbound.ts",
     "src/lebenszeichen-regeln.js",
     "src/lebenszeichen.js",
     "src/llm-usage.js",

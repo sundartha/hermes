@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import { voiceMinutesOf } from "../../src/billing/metering.ts";
-import { answeredAnchorOutcome, makeElevenLabsOutbound } from "../../src/elevenlabs/outbound.js";
+import { answeredAnchorOutcome, makeElevenLabsOutbound } from "../../src/elevenlabs/outbound.ts";
 import * as ops from "../../src/store/state-ops.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { terminateAndBillCall } from "../../src/telephony/call-termination.ts";

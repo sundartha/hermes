@@ -4,7 +4,7 @@ import express from "express";
 
 import { voiceMinutesOf } from "../../src/billing/metering.ts";
 import { KOSTENPROFIL } from "../../src/billing/kostenarten.ts";
-import { EL_TERMINATION_RESULT_ATTEMPTS } from "../../src/elevenlabs/outbound.js";
+import { EL_TERMINATION_RESULT_ATTEMPTS } from "../../src/elevenlabs/outbound.ts";
 import { makeCallRoutes } from "../../src/routes/api-calls.ts";
 import { makeVoiceRoutes } from "../../src/routes/voice.ts";
 import * as ops from "../../src/store/state-ops.js";

@@ -10,7 +10,7 @@ import { captureToolHandlers } from "../gemeinsam/werkzeug-registrierung.js";
 import {
   EL_TERMINATION_RESULT_ATTEMPTS,
   EL_ABORT_PROVIDER_TIMEOUT_MS,
-} from "../../src/elevenlabs/outbound.js";
+} from "../../src/elevenlabs/outbound.ts";
 
 const HTTP_OK = 200;
 const pendingAborts = new Set();

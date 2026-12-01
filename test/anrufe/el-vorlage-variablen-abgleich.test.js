@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { makeElevenLabsOutbound } from "../../src/elevenlabs/outbound.js";
+import { makeElevenLabsOutbound } from "../../src/elevenlabs/outbound.ts";
 
 import { consultAllowedForCall } from "../../src/consult/gate.ts";
 

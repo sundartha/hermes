@@ -582,7 +582,7 @@ test("EL-START T5 (d): der Offenlegungssatz haengt an keiner Variablen ohne Defa
         assert.equal(typeof variablen.owner_name, "string", "owner_name fehlt ganz");
         assert.ok(
           variablen.owner_name.trim().length > 0,
-          `owner_name=${JSON.stringify(variablen.owner_name)} - der Traeger der Offenlegung geht text-abgesichert raus und faellt bei blankem Namen auf DISCLOSURE_OWNER_FALLBACK_EN (dynamicVariables, src/elevenlabs/outbound.js)`,
+          `owner_name=${JSON.stringify(variablen.owner_name)} - der Traeger der Offenlegung geht text-abgesichert raus und faellt bei blankem Namen auf DISCLOSURE_OWNER_FALLBACK_EN (dynamicVariables, src/elevenlabs/outbound.ts)`,
         );
       });
 

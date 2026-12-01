@@ -13,7 +13,7 @@ const AUSSERHALB_JS = [
   "src/web-auth.js",
   "src/store.js",
   "src/store/state-ops.js",
-  "src/elevenlabs/outbound.js",
+  "src/elevenlabs/outbound.ts",
   "src/telephony/call-finish.js",
 ];
 const AUSSERHALB_TS = [

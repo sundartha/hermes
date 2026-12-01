@@ -36,7 +36,7 @@ export interface Ergebnisspeicher {
 
 interface Anrufergebnis {
   summary: string | null | undefined;
-  objectiveAchieved: boolean | null | undefined;
+  objectiveAchieved: boolean | string | null | undefined;
 }
 
 interface Abschlussauftrag {
