@@ -4,6 +4,7 @@ import { after, test } from "node:test";
 import { logBis } from "../gemeinsam/log-bis.mjs";
 import { startServer, seedState, waitUntil } from "../helpers.js";
 import { starteAttrappe } from "./attrappen-server.js";
+import { starteEingangOhneAnnahme } from "../gemeinsam/better-stack-attrappe.mjs";
 import { PLATFORM_ALERT_SMS_TO_BEISPIEL } from "../gemeinsam/erfundene-geheimnisse.js";
 
 const FRIST = { timeout: 60_000 };
@@ -197,11 +198,11 @@ test("abgelehntes resolved: Marker bleibt offen, der naechste Takt wiederholt, n
 });
 
 test("ohne Eingang bleibt der Marker offen, Ausgabe nennt weder Adresse noch Pfad", FRIST, async () => {
-  const stillgelegt = await starteEingang([]);
-  await Promise.all(geoeffnet.splice(0).map((schliessen) => schliessen()));
+  const stillgelegt = await starteEingangOhneAnnahme();
+  geoeffnet.push(stillgelegt.close);
   await mitServer({ adresse: stillgelegt.url, gemeldet: true }, async (srv) => {
     await laufeRunde(srv);
-    assert.ok(srv.stdout.includes(`[outage] Better-Stack-Meldung ${GRUND} nicht zugestellt: `), srv.stdout);
+    await warteAuf(() => srv.stdout.includes(`[outage] Better-Stack-Meldung ${GRUND} nicht zugestellt: `));
     assert.ok(!srv.stdout.includes(GEHEIMER_PFAD), srv.stdout);
     assert.ok(!srv.stdout.includes(stillgelegt.host), srv.stdout);
     assert.equal(geschlossen(srv), false);
