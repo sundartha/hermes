@@ -13,7 +13,6 @@ const FOLGE = "Umstellung folgt als eigenes TS-Paket, Häppchen 2 von #3412 blei
 
 const WARTELISTE = {
   "src/claude.js": GROSS,
-  "src/elevenlabs/outbound.ts": GROSS,
   "src/llm.js": GROSS,
   "src/precall-briefing.js": GROSS,
   "src/research/adapters/exa-search.js": FOLGE,
