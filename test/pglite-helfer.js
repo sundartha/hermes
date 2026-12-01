@@ -127,16 +127,19 @@ const BEREIT = "Z".charCodeAt(0);
 const FEHLER = "E".charCodeAt(0);
 const KOPF_BYTES = 5;
 
-function ohneBereitNachFehler(daten, fehlerGesehen) {
-  const puffer = Buffer.from(daten);
-  const behalten = [];
-  for (let beginn = 0; beginn < puffer.length; ) {
-    const ende = beginn + 1 + puffer.readInt32BE(beginn + 1);
-    if (!(fehlerGesehen.wert && puffer[beginn] === BEREIT)) behalten.push(puffer.subarray(beginn, ende));
-    if (puffer[beginn] === FEHLER) fehlerGesehen.wert = true;
-    beginn = Math.max(ende, beginn + KOPF_BYTES);
-  }
-  return Buffer.concat(behalten);
+function bereitNachFehlerFilter() {
+  let fehlerGesehen = false;
+  return (daten) => {
+    const puffer = Buffer.from(daten);
+    const behalten = [];
+    for (let beginn = 0; beginn < puffer.length; ) {
+      const ende = beginn + 1 + puffer.readInt32BE(beginn + 1);
+      if (!(fehlerGesehen && puffer[beginn] === BEREIT)) behalten.push(puffer.subarray(beginn, ende));
+      if (puffer[beginn] === FEHLER) fehlerGesehen = true;
+      beginn = Math.max(ende, beginn + KOPF_BYTES);
+    }
+    return Buffer.concat(behalten);
+  };
 }
 
 export function pgliteSocketServerMitVerbindungen(db, hoechstens) {
@@ -156,8 +159,8 @@ export function pgliteSocketServerMitVerbindungen(db, hoechstens) {
     while (halter !== null && halter !== kennung) await new Promise((weiter) => wartende.push(weiter));
     const erweitert = ERWEITERT_BEGINN.has(nachricht[0]);
     if (erweitert) halter = kennung;
-    const fehlerGesehen = { wert: false };
-    const weitergeben = erweitert ? (daten) => beiDaten(ohneBereitNachFehler(daten, fehlerGesehen)) : beiDaten;
+    const filter = bereitNachFehlerFilter();
+    const weitergeben = erweitert ? (daten) => beiDaten(filter(daten)) : beiDaten;
     try {
       return await einreihen(kennung, nachricht, weitergeben);
     } finally {
