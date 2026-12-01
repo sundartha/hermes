@@ -1,11 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { BASE_ENV, tempDataDir } from "../helpers.js";
-import { makePgStoreMitSperre, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
+import { pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
+import { BASE_ENV } from "../helpers.js";
 
-Object.assign(process.env, BASE_ENV, { DATA_DIR: tempDataDir(), STORE_BACKEND: "json" });
+Object.assign(process.env, BASE_ENV, pgSpeicherUmgebung("postgres://abgleich-attrappe.invalid/hermes"));
 
+const { makePgStoreMitSperre, pgliteAlsRolleOhneSuperuser } = await import("../pg-helpers.js");
 const { speicherBereiche } = await import("../../src/store.js");
 
 const JETZT = "2026-11-19T10:00:00.000Z";

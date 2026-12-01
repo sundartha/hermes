@@ -1,13 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { BASE_ENV, tempDataDir } from "../helpers.js";
+import { BASE_ENV } from "../helpers.js";
 import { poolAufPglite } from "../abrechnung/server-mit-testdatenbank.js";
+import { pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 
-Object.assign(process.env, BASE_ENV, {
-  DATA_DIR: tempDataDir(),
-  STORE_BACKEND: "pg",
-  DATABASE_URL: "postgres://fassade-pg-attrappe.invalid/hermes",
-});
+Object.assign(process.env, BASE_ENV, pgSpeicherUmgebung("postgres://fassade-pg-attrappe.invalid/hermes"));
 
 const { makePgStoreMitSperre, pgliteAlsRolleOhneSuperuser } = await import("../pg-helpers.js");
 const db = await pgliteAlsRolleOhneSuperuser();
