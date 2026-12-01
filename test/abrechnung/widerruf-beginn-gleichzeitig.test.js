@@ -57,12 +57,9 @@ const checkout = (s) =>
 
 test("zwei gleichzeitige Erstzustimmungen: ein Zeitpunkt am Mandanten, gleicher Idempotenzschlüssel in beiden Stripe-Sessions", async () => {
   mock.timers.enable({ apis: ["Date"], now: START_MS });
+  let t = START_MS;
+  mock.method(Date, "now", () => (t += 1000));
   const s = await setup();
-  let verstrichenMs = 0;
-  mock.method(Date, "now", () => {
-    mock.timers.tick(1000);
-    return START_MS + (verstrichenMs += 1000);
-  });
   try {
     const [a, b] = await Promise.all([checkout(s), checkout(s)]);
     assert.equal(a.status, 200);
