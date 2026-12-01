@@ -275,14 +275,13 @@ test("R7b-8: ohne Auftrag fehlt die Auftragszeile; ohne Angabe der Modellantwort
   });
 });
 
-test("R7b-9: keine JSON-Antwort - der Text des Modells wird zur Zusammenfassung", async () => {
+test("R7b-9: keine JSON-Antwort - der Text des Modells wird nicht zur Zusammenfassung", async () => {
   neuerLauf([text("Der Tisch ist reserviert.")]);
   await mitServer({ env: { ANTHROPIC_BASE_URL: attrappe.url }, calls: [ENDE_ZUSTAND()] }, async (srv) => {
     await meldeEnde(srv);
-    await waitUntil(() => hinweise(srv).length === 1, { timeoutMs: WARTEZEIT_MS });
-    assert.equal(anrufVon(srv).summary, "Der Tisch ist reserviert.");
-    assert.equal(anrufVon(srv).objectiveAchieved, "unclear");
-    assert.equal(hinweise(srv)[0].body, "Anruf bei +4915112345678: Der Tisch ist reserviert.");
+    await waitUntil(() => anrufVon(srv).objectiveAchieved === "unclear", { timeoutMs: WARTEZEIT_MS });
+    assert.ok(!String(anrufVon(srv).summary ?? "").includes("Der Tisch ist reserviert."));
+    for (const h of hinweise(srv)) assert.ok(!h.body.includes("Der Tisch ist reserviert."));
   });
 });
 
