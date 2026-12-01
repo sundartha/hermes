@@ -119,6 +119,7 @@ const TEILLAEUFE = [
   { name: "provision-retry", zweig: "provisionRetryWatch", methode: "runProvisionRetrySweep", logTag: "[provision-retry-sweep]" },
   { name: "price-drift", zweig: "priceDriftWatch", methode: "runPriceDriftSweep", logTag: "[price-drift]" },
   { name: "vorspann-aufraeumen", zweig: "vorspannZustand", methode: "raeumeAbgelaufene", logTag: "[vorspann-aufraeumen]" },
+  { name: "sprachminute-nachbuchen", zweig: "nachbuchlauf", methode: "nachbuchen", logTag: "[billing] nachbuchen:" },
 ];
 
 function wachen(aufrufe, fehlerBei) {

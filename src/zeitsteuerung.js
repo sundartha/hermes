@@ -1,4 +1,5 @@
 import { SWEEP_TRIGGER } from "./billing/cost-truing.ts";
+import { NACHBUCHEN_LOG } from "./billing/sprachminute-nachbuchen.ts";
 import { starteFristenTakt as starteFristenTaktMitUhr } from "./telephony/fristen-lauf.ts";
 import { MS_PER_MINUTE } from "./utils/timer.ts";
 
@@ -23,6 +24,7 @@ const TEILLAEUFE = [
   { name: "provision-retry", logTag: "[provision-retry-sweep]", lauf: (wachen) => wachen.provisionRetryWatch.runProvisionRetrySweep() },
   { name: "price-drift", logTag: "[price-drift]", lauf: (wachen) => wachen.priceDriftWatch.runPriceDriftSweep() },
   { name: "vorspann-aufraeumen", logTag: "[vorspann-aufraeumen]", lauf: async (wachen) => wachen.vorspannZustand.raeumeAbgelaufene() },
+  { name: "sprachminute-nachbuchen", logTag: NACHBUCHEN_LOG, lauf: async (wachen) => wachen.nachbuchlauf.nachbuchen() },
 ];
 
 export async function starteSweepTakt(config, waechter, zeitplan) {

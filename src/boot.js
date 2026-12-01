@@ -72,6 +72,7 @@ import { numberProvisioning, inboundSignatureVerifier } from "./telephony/regist
 import { makeGracefulShutdown } from "./abschalten.js";
 import { warteAufOffeneAbrechnungen } from "./telephony/call-termination.ts";
 import { starteAufbewahrung, starteSweepTakt, starteFristenTakt } from "./zeitsteuerung.js";
+import { NACHBUCHEN_LOG } from "./billing/sprachminute-nachbuchen.ts";
 import { loeschtaktBefund } from "./queue/takt-pruefung.ts";
 import { starteLebenszeichen } from "./lebenszeichen.js";
 
@@ -389,6 +390,14 @@ function assertBootGates(config, store, durableAudit) {
   assertLatentCostPaths(config);
   assertElInboundAccess(config);
   meldeElNummernregistrierung(config);
+}
+
+function assertLoeschtakt(config) {
+  const taktBefund = loeschtaktBefund(config);
+  if (taktBefund) {
+    console.error(`[boot] ${taktBefund} Kein Start.`);
+    process.exit(1);
+  }
 }
 
 export function budgetAxisLabel(budgetMonthEnabled, axisLabelWhenFlagOff) {
@@ -732,6 +741,7 @@ export async function bootServer({
   paidWithoutNumberWatch,
   provisionRetryWatch,
   priceDriftWatch,
+  nachbuchlauf,
   messaging,
   consultDelivery,
   elevenLabsOutbound,
@@ -756,11 +766,7 @@ export async function bootServer({
   assertBootGates(config, store, durableAudit);
   await checkCallsGates(config, store);
 
-  const taktBefund = loeschtaktBefund(config);
-  if (taktBefund) {
-    console.error(`[boot] ${taktBefund} Kein Start.`);
-    process.exit(1);
-  }
+  assertLoeschtakt(config);
 
   try {
     await provisioning.startQueue();
@@ -789,6 +795,7 @@ export async function bootServer({
       paidWithoutNumberWatch,
       provisionRetryWatch,
       priceDriftWatch, vorspannZustand: store.vorspannZustand,
+      nachbuchlauf,
     },
     provisioning,
   );
@@ -817,6 +824,7 @@ export async function bootServer({
       console.error("[mail] Sonde unerwartet gescheitert", fehler?.code ?? fehler?.name ?? "unbekannt"),
     );
     void priceDriftWatch.runBootProbe().catch((err) => console.error("[price-drift] Boot-Sonde:", err.message));
+    void nachbuchlauf.nachbuchen().catch((err) => console.error(NACHBUCHEN_LOG, err.message));
     starteLebenszeichen(config.server);
   });
 
