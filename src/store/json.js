@@ -46,6 +46,8 @@ export function nummerAlsGelesen() {}
 
 export async function nummernSichern() {}
 
+export async function nummernWiederholen() {}
+
 export function auftragAlsGelesen() {}
 
 export async function newsletterAbgleichen() {}
