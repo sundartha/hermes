@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { env } from "node:process";
 
 export const APPROVERS = ["Antonio20045", "jonas986"];
-export const FREIGABE_APP = "sundartha-freigabe[bot]";
+export const FREIGABE_APP = "sundartha-pruefer[bot]";
 export const REVIEW_FREIGEBER = [...APPROVERS, FREIGABE_APP];
 export const AUTOMATION_LOGIN = "github-actions[bot]";
 const QUEUE_REF = /\/pr-(\d+)-[0-9a-f]+$/;
