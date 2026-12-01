@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { mock, test } from "node:test";
 
 import { legeMandantAn, makePgStore, makePgTestStore, pflichtSchreibwegeVon } from "../pg-helpers.js";
 
@@ -106,4 +106,18 @@ test("Ein zweiter Abschluss desselben Anrufs zieht den Nutzungsspiegel nicht noc
   assert.equal(await buchen(zweite)(eingabe(callId)), false);
 
   assert.equal(zweite.usageOf(MANDANT).spendMonthCostCents, vorher);
+});
+
+test("Nicht buchbare Kosten eines Anrufs werden verworfen und mit der Quelle bucheAnrufKosten und dem Mandanten gemeldet", async () => {
+  const { store, db, callId, buchen } = await aufbau();
+  const meldungen = mock.method(console, "error", () => {});
+
+  try {
+    await buchen(store)({ callId, tenantId: MANDANT, costCents: -1 });
+  } finally {
+    meldungen.mock.restore();
+  }
+
+  assert.ok(meldungen.mock.calls.some((aufruf) => String(aufruf.arguments[0]).includes(`kante=bucheAnrufKosten tenant:${MANDANT} `)));
+  assert.equal((await zeilen(db, callId)).nutzung.cent, 0);
 });
