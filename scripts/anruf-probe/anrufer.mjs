@@ -1,6 +1,6 @@
 import { env } from "node:process";
 
-import { EL_ABORT_PROVIDER_TIMEOUT_MS, EL_TERMINATION_RESULT_ATTEMPTS } from "../../src/elevenlabs/outbound.js";
+import { EL_ABORT_PROVIDER_TIMEOUT_MS, EL_TERMINATION_RESULT_ATTEMPTS } from "../../src/elevenlabs/outbound.ts";
 import { VORSPANN_WAHL_GRUND } from "../../src/elevenlabs/vorspann-pruefung.ts";
 import { STIMMEN_FRIST_MS } from "../../src/elevenlabs/wirksame-stimme.ts";
 import { ELEVENLABS_RESULT_POLL_STANDARD_MS } from "../../src/konfiguration/rohwerte-voice.ts";
