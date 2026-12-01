@@ -23,6 +23,7 @@ import {
 import { backfillGreetingNotices } from "./greeting-notice-migration.js";
 import { mitZeitgrenze } from "./webhook-zustellung.js";
 import { macheAnrufpauseSql } from "./anrufpause-sql.js";
+import { macheAnrufKostenBuchen } from "./anruf-kosten-sql.ts";
 import { macheAusfallSql } from "./ausfall-sql.js";
 import { macheProfilSql } from "./profil-sql.js";
 import { macheAnrufeSql } from "./anrufe.js";
@@ -100,9 +101,12 @@ const tarifDeckeJeZustand = new WeakMap();
 
 const ereignisPflichtJeZustand = new WeakMap();
 
+const anrufKostenJeZustand = new WeakMap();
+
 export const pflichtSchreibwegeVon = (speicher) => ({
   tarifDeckeSchreiben: (tenantId) => tarifDeckeJeZustand.get(speicher.load())(tenantId),
   recordUsageEventBestaetigt: (eingabe) => ereignisPflichtJeZustand.get(speicher.load())(eingabe),
+  bucheAnrufKosten: (eingabe) => anrufKostenJeZustand.get(speicher.load())(eingabe),
 });
 
 async function tarifDeckeSchreiben({ state, tenantBudget }, tenantId) {
@@ -163,10 +167,11 @@ const STAMMDATEN_SPALTEN = Object.freeze({
   widerrufBestaetigtAbo: "widerruf_bestaetigt_abo",
 });
 
-function anbinden(zustand, { einstellungen, profil, anrufpause, mandant, nutzung, tarifDecke, ereignisPflicht }) {
+function anbinden(zustand, { einstellungen, profil, anrufpause, mandant, nutzung, tarifDecke, ereignisPflicht, anrufKosten }) {
   nutzungJeZustand.set(zustand, nutzung);
   tarifDeckeJeZustand.set(zustand, tarifDecke);
   ereignisPflichtJeZustand.set(zustand, ereignisPflicht);
+  anrufKostenJeZustand.set(zustand, anrufKosten);
   einstellungenJeZustand.set(zustand, {
     nachladen: async (tenantId) => {
       const [lesbar] = await Promise.all([einstellungen.nachladen(tenantId), profil.nachladen(tenantId)]);
@@ -224,7 +229,8 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
     const nutzung = (tenantId) => nutzungAuffrischen({ einreihen, state, tenantId, tenantBudget });
     const tarifDecke = (tenantId) => tarifDeckeSchreiben({ state, tenantBudget }, tenantId);
     const ereignisPflicht = (eingabe) => nutzungsereignisse.schreibenPflicht(ops.recordUsageEvent(state, eingabe));
-    anbinden(state, { einstellungen, profil, anrufpause: macheAnrufpauseSql(optionen), mandant, nutzung, tarifDecke, ereignisPflicht });
+    const anrufKosten = macheAnrufKostenBuchen({ einreihen, state, auffrischen: nutzung });
+    anbinden(state, { einstellungen, profil, anrufpause: macheAnrufpauseSql(optionen), mandant, nutzung, tarifDecke, ereignisPflicht, anrufKosten });
     return state;
   }
 

@@ -214,6 +214,7 @@ function setzeBackend(neu) {
   webhookZustellung = neu.webhookZustellung;
   stripeEreignisRegister = neu.stripeEreignisRegister;
   recordUsageEventBestaetigt = neu.recordUsageEventBestaetigt;
+  bucheAnrufKosten = neu.bucheAnrufKosten;
 }
 
 function jsonBackendAufbauen() {
@@ -330,6 +331,7 @@ export const nummernSichern = async (...argumente) =>
 export let webhookZustellung = null;
 export let stripeEreignisRegister = null;
 export let recordUsageEventBestaetigt = null;
+export let bucheAnrufKosten = null;
 
 export const {
   poolZustand,

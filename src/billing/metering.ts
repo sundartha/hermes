@@ -46,6 +46,7 @@ interface Speicher {
   recordUsageEvent: (ereignis: Verbrauchsereignis) => unknown;
   recordUsageEventBestaetigt?: ((ereignis: Verbrauchsereignis) => Promise<void>) | null | undefined;
   addVoiceUsageCostCents: (tenantId: string, costCents: number) => { spendMonthKey: string; budgetPeriodKey: string };
+  bucheAnrufKosten?: ((eingabe: { callId: string; tenantId: string; costCents: number }) => Promise<boolean>) | null | undefined;
   recordCallEstimatedCostCents: (
     callId: string,
     beleg: { costCents: number; chargeAnchors: { spendMonthKey: string; periodKey: string } },
@@ -111,6 +112,10 @@ export function makeMetering({ store }: { store: Speicher }): Messung {
     const minutes = voiceMinutesOf(call);
     if (minutes <= 0 || Number.isInteger(call.estimatedCostCents)) return;
     const estimatedCostCents = minutes * callTariffCentsPerMin(call);
+    if (store.bucheAnrufKosten) {
+      await store.bucheAnrufKosten({ callId: call.id, tenantId: call.tenantId, costCents: estimatedCostCents });
+      return;
+    }
     const usage = store.addVoiceUsageCostCents(call.tenantId, estimatedCostCents);
     await store.recordCallEstimatedCostCents(call.id, {
       costCents: estimatedCostCents,
