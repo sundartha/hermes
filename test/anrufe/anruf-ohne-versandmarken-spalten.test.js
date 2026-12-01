@@ -2,55 +2,48 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import express from "express";
 
-import { makeReadRoutes } from "../../src/routes/api-read.ts";
+import { starteHermesMitPglite } from "../abrechnung/server-mit-testdatenbank.js";
+import { OWNER_TEST_NUMBER } from "../helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { makePgStore, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
-const KUNDE = "t_ovs_kunde";
-const ZIEL = "+4915112349966";
-const ABSENDER = "+4930555000330";
+const ANRUFER = "+4915112346630";
+const SID = "v3:6630-h1-ohne-spalten";
+const HTTP_OK = 200;
 const ENTFERNTE_SPALTEN = ["summary_sms_sent_at", "summary_mail_sent_at", "not_placed_mail_sent_at"];
 
-const runnerFuer = (db) => ({
-  withClient: (fn) => fn({ query: (text, params) => db.query(text, params), exec: (sql) => db.exec(sql) }),
-});
+const laufendesHermes = await starteHermesMitPglite({ alarmPostfach: "" });
+const { makePgStore } = await import("../pg-helpers.js");
+const { makeReadRoutes } = await import("../../src/routes/api-read.ts");
 
-const setzeKontext = (db, tenantId) => db.query(`SELECT set_config('app.current_tenant', $1, false)`, [tenantId]);
+const alsKunde = (db, tenantId) => db.query(`SELECT set_config('app.current_tenant', $1, false)`, [tenantId]);
 
-async function neueInstanz(db) {
-  const store = makePgStore(runnerFuer(db));
+async function zeileMitSid(db) {
+  for (const { id } of (await db.query("SELECT id FROM tenant")).rows) {
+    await alsKunde(db, id);
+    const { rows } = await db.query("SELECT id, tenant_id FROM call WHERE twilio_sid = $1", [SID]);
+    if (rows.length > 0) return rows[0];
+  }
+  return null;
+}
+
+async function leseAnruf(db, zeile) {
+  const store = makePgStore({ withClient: (fn) => fn({ query: (text, werte) => db.query(text, werte), exec: (sql) => db.exec(sql) }) }, { prepareSchema: async () => {} });
   await store.init();
-  return store;
-}
-
-async function datenbankOhneSpalten() {
-  const db = await pgliteAlsRolleOhneSuperuser();
-  await neueInstanz(db);
-  await setzeKontext(db, KUNDE);
-  await db.query(`INSERT INTO tenant (id, status, idp_subject) VALUES ($1, 'active', $1)`, [KUNDE]);
-  for (const spalte of ENTFERNTE_SPALTEN) await db.exec(`ALTER TABLE call DROP COLUMN IF EXISTS ${spalte}`);
-  return db;
-}
-
-async function leseAnruf(store, id) {
+  const kunde = zeile.tenant_id;
   const app = express();
   app.use(
     makeReadRoutes({
       store,
       config: {},
       audit: () => {},
-      tenant: {
-        requestTenant: () => KUNDE,
-        requireTenant: () => KUNDE,
-        tenantOwnsCall: (call, tenantId) => call.tenantId === tenantId,
-      },
+      tenant: { requestTenant: () => kunde, requireTenant: () => kunde, tenantOwnsCall: (call, tenantId) => call.tenantId === tenantId },
     }),
   );
   const server = await new Promise((resolve) => {
     const srv = app.listen(0, "127.0.0.1", () => resolve(srv));
   });
   try {
-    const antwort = await abrufMitFrist(`http://127.0.0.1:${server.address().port}/api/calls/${id}`);
+    const antwort = await abrufMitFrist(`http://127.0.0.1:${server.address().port}/api/calls/${zeile.id}`);
     return { status: antwort.status, koerper: await antwort.json() };
   } finally {
     server.closeAllConnections();
@@ -58,18 +51,19 @@ async function leseAnruf(store, id) {
   }
 }
 
-test("Anruf ohne Versandmarken-Spalten: ein neuer Anruf wird gespeichert und GET /api/calls/:id antwortet 200", async () => {
-  const db = await datenbankOhneSpalten();
-  const a = await neueInstanz(db);
-  const call = a.createCall({ direction: "outbound", from: ABSENDER, to: ZIEL, goal: "Test", tenantId: KUNDE, provider: "telnyx" });
-  await a.persistCall(call.id);
-  await a.save();
-  await a.drainFlushes();
-  await setzeKontext(db, KUNDE);
-  const { rows } = await db.query("SELECT id, to_e164 FROM call WHERE id = $1", [call.id]);
-  assert.deepEqual(rows, [{ id: call.id, to_e164: ZIEL }]);
-  const b = await neueInstanz(db);
-  const antwort = await leseAnruf(b, call.id);
-  assert.equal(antwort.status, 200);
-  assert.equal(antwort.koerper.id, call.id);
+test("Anruf ohne Versandmarken-Spalten: ein ueber /voice/incoming angenommener Anruf wird gespeichert und GET /api/calls/:id antwortet 200", async () => {
+  const { db } = laufendesHermes();
+  for (const spalte of ENTFERNTE_SPALTEN) await db.exec(`ALTER TABLE call DROP COLUMN IF EXISTS ${spalte}`);
+  const antwort = await laufendesHermes().aufwaermen("/voice/incoming", {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ CallSid: SID, From: ANRUFER, To: OWNER_TEST_NUMBER.e164 }).toString(),
+  });
+  assert.equal(antwort.status, HTTP_OK);
+  assert.doesNotMatch(await antwort.text(), /technisches Problem/);
+  const zeile = await zeileMitSid(db);
+  assert.ok(zeile, "Anrufzeile fehlt");
+  const gelesen = await leseAnruf(db, zeile);
+  assert.equal(gelesen.status, HTTP_OK);
+  assert.equal(gelesen.koerper.id, zeile.id);
 });
