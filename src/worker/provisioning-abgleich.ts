@@ -77,11 +77,19 @@ export function makeProvisioningAbgleich({
           for (const eintrag of jobs)
             markProvisioningJob(zustand, eintrag.id, PROVISIONING_JOB_STATUS.DONE);
           store.save();
-          for (const mandant of new Set(jobs.map(({ tenantId }) => tenantId))) await store.nummernSichern?.(mandant);
+          for (const mandant of new Set(jobs.map(({ tenantId }) => tenantId))) await sichereAbschluss(mandant);
         })
         .catch((fehler: unknown) => {
           console.error("[provision-reconcile] close:", Reflect.get(Object(fehler), "message"));
         });
+    }
+
+    async function sichereAbschluss(mandant: string) {
+      try {
+        await store.nummernSichern?.(mandant);
+      } catch (fehler) {
+        console.error(`[provision-reconcile] close: tenant=${mandant}`, Reflect.get(Object(fehler), "message"));
+      }
     }
 
     const gemeldeterHalt = new Map<string, string>();
