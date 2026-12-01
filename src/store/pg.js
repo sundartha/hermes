@@ -97,9 +97,12 @@ export function nutzungAuffrischenVon(zustand, tenantId) {
 
 const tarifDeckeJeZustand = new WeakMap();
 
-export function tarifDeckeSchreibenVon(zustand, tenantId) {
-  return tarifDeckeJeZustand.get(zustand)(tenantId);
-}
+const ereignisPflichtJeZustand = new WeakMap();
+
+export const pflichtSchreibwegeVon = (speicher) => ({
+  tarifDeckeSchreiben: (tenantId) => tarifDeckeJeZustand.get(speicher.load())(tenantId),
+  recordUsageEventBestaetigt: (eingabe) => ereignisPflichtJeZustand.get(speicher.load())(eingabe),
+});
 
 async function tarifDeckeSchreiben({ state, tenantBudget }, tenantId) {
   const abgeleitet = ops.deriveTenantBudgetFromPlan(state, tenantId, config.billing);
@@ -159,9 +162,10 @@ const STAMMDATEN_SPALTEN = Object.freeze({
   widerrufBestaetigtAbo: "widerruf_bestaetigt_abo",
 });
 
-function anbinden(zustand, { einstellungen, profil, anrufpause, mandant, nutzung, tarifDecke }) {
+function anbinden(zustand, { einstellungen, profil, anrufpause, mandant, nutzung, tarifDecke, ereignisPflicht }) {
   nutzungJeZustand.set(zustand, nutzung);
   tarifDeckeJeZustand.set(zustand, tarifDecke);
+  ereignisPflichtJeZustand.set(zustand, ereignisPflicht);
   einstellungenJeZustand.set(zustand, {
     nachladen: async (tenantId) => {
       const [lesbar] = await Promise.all([einstellungen.nachladen(tenantId), profil.nachladen(tenantId)]);
@@ -215,10 +219,11 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
       mitStartFrist(client, () => aufbauen(client, prepareSchema, (kennungen) => anleger.zuruecksetzen(kennungen))),
     );
     inDatenbankMerken([...state.actionItems, ...state.notifications]);
-    const { tenantBudget } = kontext;
+    const { tenantBudget, nutzungsereignisse } = kontext;
     const nutzung = (tenantId) => nutzungAuffrischen({ einreihen, state, tenantId, tenantBudget });
     const tarifDecke = (tenantId) => tarifDeckeSchreiben({ state, tenantBudget }, tenantId);
-    anbinden(state, { einstellungen, profil, anrufpause: macheAnrufpauseSql(optionen), mandant, nutzung, tarifDecke });
+    const ereignisPflicht = (eingabe) => nutzungsereignisse.schreibenPflicht(ops.recordUsageEvent(state, eingabe));
+    anbinden(state, { einstellungen, profil, anrufpause: macheAnrufpauseSql(optionen), mandant, nutzung, tarifDecke, ereignisPflicht });
     return state;
   }
 

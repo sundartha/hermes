@@ -34,7 +34,7 @@ async function createPgBackend() {
     makePgStore,
     einstellungenNachladenVon,
     nutzungAuffrischenVon,
-    tarifDeckeSchreibenVon,
+    pflichtSchreibwegeVon,
     anrufpauseGelesenVon,
     anrufpauseSetzen,
     mandantSperreGelesenVon,
@@ -121,7 +121,7 @@ async function createPgBackend() {
     zustandNachladen: () => store.init(),
     einstellungenNachladen,
     nutzungAuffrischen,
-    tarifDeckeSchreiben: (tenantId) => tarifDeckeSchreibenVon(store.load(), tenantId),
+    ...pflichtSchreibwegeVon(store),
     anrufpauseGelesen: () => anrufpauseGelesenVon(store.load()),
     mandantSperreGelesen: (tenantId) => mandantSperreGelesenVon(store.load(), tenantId),
     ...rueckfrageLeser(macheRueckfrageSql({ runner })),
@@ -213,6 +213,7 @@ function setzeBackend(neu) {
   offenesBackend = neu;
   webhookZustellung = neu.webhookZustellung;
   stripeEreignisRegister = neu.stripeEreignisRegister;
+  recordUsageEventBestaetigt = neu.recordUsageEventBestaetigt;
 }
 
 function jsonBackendAufbauen() {
@@ -328,6 +329,7 @@ export const nummernSichern = async (...argumente) =>
 
 export let webhookZustellung = null;
 export let stripeEreignisRegister = null;
+export let recordUsageEventBestaetigt = null;
 
 export const {
   poolZustand,
