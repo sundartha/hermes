@@ -27,10 +27,15 @@ interface Client {
   query: (sql: string, werte?: unknown[]) => Promise<{ rows: Zeile[] }>;
 }
 
+type InTransaktion = <T>(client: Client, tenantId: string, arbeit: (client: Client) => Promise<T>) => Promise<T>;
+
+const inTransaktion: InTransaktion = inMandantTransaktion;
+
 interface Abhaengigkeiten {
   einreihen: <T>(arbeit: (client: Client) => Promise<T>) => Promise<T>;
   state: { calls: Beleg[] };
   auffrischen: (tenantId: string) => Promise<unknown>;
+  jetzt: () => string;
 }
 
 export interface AnrufKosten {
@@ -39,10 +44,10 @@ export interface AnrufKosten {
   costCents: number;
 }
 
-async function buchen(client: Client, { callId, tenantId, costCents }: AnrufKosten): Promise<{ zeile: Zeile | undefined; gebucht: boolean }> {
+async function buchen(client: Client, { callId, tenantId, costCents }: AnrufKosten, nowIso: string): Promise<{ zeile: Zeile | undefined; gebucht: boolean }> {
   const bucket = await nutzungZeileSperren(client, tenantId);
   const zustand = { usage: { [tenantId]: bucket } };
-  kostenCentsBuchen(zustand, { tenantId, costCents, nowIso: new Date().toISOString(), quelle: "bucheAnrufKosten" });
+  kostenCentsBuchen(zustand, { tenantId, costCents, nowIso, quelle: "bucheAnrufKosten" });
   const belegt = await client.query(ANRUF_BUCHEN_SQL, [tenantId, callId, costCents, bucket.spendMonthKey, bucket.budgetPeriodKey]);
   if (belegt.rows[0]) {
     await nutzungZeileSchreiben(client, tenantId, bucket);
@@ -53,10 +58,10 @@ async function buchen(client: Client, { callId, tenantId, costCents }: AnrufKost
   return { zeile: gelesen.rows[0], gebucht: false };
 }
 
-export function macheAnrufKostenBuchen({ einreihen, state, auffrischen }: Abhaengigkeiten) {
+export function macheAnrufKostenBuchen({ einreihen, state, auffrischen, jetzt }: Abhaengigkeiten) {
   return async (eingabe: AnrufKosten): Promise<boolean> => {
     const { zeile, gebucht } = await einreihen((client) =>
-      inMandantTransaktion(client, eingabe.tenantId, () => buchen(client, eingabe)),
+      inTransaktion(client, eingabe.tenantId, () => buchen(client, eingabe, jetzt())),
     );
     const call = getCall(state, eingabe.callId);
     if (call && zeile) {
