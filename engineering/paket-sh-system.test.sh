@@ -120,18 +120,17 @@ pruefe "Vorprobe rot oder offen: cwarten ist grün" "$(cw 6365)" "0"
 CHECKS=""
 pruefe "keine Auskunft von GitHub: cwarten bleibt rot" "$(cw 6365)" "1"
 unset -f cw
-# A-K5M3CC 26.11.: Der Aufruf nach PASS lautet `cwarten $PR ... || umzug $PR $MIG || pflicht_ausser_urteil $PR || { halt }`; ist cwarten bei Freigabe rot/Rest grün nicht mehr grün (0), läuft die Kette weiter zu pflicht_ausser_urteil statt direkt zu freigeben.
+# A-K5M3CC 26.11.: Der Aufruf nach PASS lautet `cwarten $PR ... || pflicht_ausser_urteil $PR || { halt }`; ist cwarten bei Freigabe rot/Rest grün nicht mehr grün (0), läuft die Kette weiter zu pflicht_ausser_urteil statt direkt zu freigeben.
 CWFULL=$(grep -E '^cwarten\(\) \{' $S | sed 's/   # 17\.11\..*//')
 [ -n "$CWFULL" ] || { echo "ROT  cwarten nicht in paket.sh gefunden"; exit 1; }
 eval "$CWFULL"
 phase() { :; }
 CHECKS="${FREI_ROT}Tests 1/3${TAB}pass${TAB}1m${TAB}https://x/runs/9/job/1\n"
-umzug() { return 1; }
 PFLAUFGERUFEN=0
 pflicht_ausser_urteil() { PFLAUFGERUFEN=1; return 0; }
-cwarten 6365 > /dev/null 2>&1 || umzug 6365 MIGX || pflicht_ausser_urteil 6365
+cwarten 6365 > /dev/null 2>&1 || pflicht_ausser_urteil 6365
 pruefe "Freigabe rot, Rest grün: Aufrufkette laeuft weiter zu pflicht_ausser_urteil" "$PFLAUFGERUFEN" "1"
-unset -f phase umzug cwarten; eval "$PFL"
+unset -f phase cwarten; eval "$PFL"
 CHECKS=""; pflicht_ausser_urteil 5
 pruefe "leere gh-Antwort: PAU_GRUND ist FEHLER, nicht ROT oder PENDING (A-TGA9A5-Nachbesserung 26.11.)" "$PAU_GRUND" "FEHLER"
 # A-DXDZU8 26.11.: Ein abgelaufenes oder leeres Log ($G leer, z. B. nach Ablauf) gab bisher sofort "fail" zurück und hielt die Kette im Deadlock ("PASS, aber Checks weiter rot"), obwohl die Freigabe-Prüfung erst durch das von PASS ausgelöste Approve grün werden kann. Jetzt wird der Lauf einmal je Kopf (Lauf-ID) neu gestartet und auf ein lesbares Log gewartet, erst dann wie bisher entschieden.
@@ -147,7 +146,7 @@ pflicht_ausser_urteil 5; pruefe "Log bleibt leer: Halt, kein Deadlock-Freibrief"
 rm -f $T/rvn.count $T/rerun.ids; LEER_BIS=99
 pflicht_ausser_urteil 5; pruefe "derselbe Kopf wird nicht zweimal neu gestartet" "$?|$(rerunids)" "1|"
 unset -f gh
-pruefe "umzug (Prüfregel-PR) kommt vor der Ausnahme für das KI-Urteil" "$(grep -c 'cwarten \$PR > /dev/null 2>&1 || umzug \$PR \$MIG || pflicht_ausser_urteil \$PR ||' $S)" "1"
+pruefe "cwarten kommt vor der Ausnahme für das KI-Urteil" "$(grep -c 'cwarten \$PR > /dev/null 2>&1 || pflicht_ausser_urteil \$PR ||' $S)" "1"
 pruefe "freigeben wartet nach dem Approve auf die grüne Freigabe-Prüfung" "$(grep -E '^freigeben\(\)' $S | grep -c 'eingereiht \$1 || { urteil_gruen \$1;')" "1"
 # A-TGA9A5 26.11.: Merge-Warten lief über 60 Runden (je Runde mehrere gh/API-Aufrufe plus sleep 60), damit länger als die zugesagten 60 Min. (6183, 6344, früher 5927 standen 1,5 h+); es gab keinen Halt dafür, dass der PR-Kopf kein Approve hat oder ein Pflicht-Check außer der Freigabe-Prüfung rot ist. Jetzt läuft die Frist per Wanduhr ($SECONDS) und etwa alle 5 Min. prüft eine reine Funktion (merge_entscheidung), ob gehalten, freigegeben, neu gestartet oder weitergewartet wird.
 pruefe "Merge-Warten zählt keine Runden mehr (seq 1 60)" "$(grep -c 'for _ in \$(seq 1 60)' $S)" "0"
@@ -381,10 +380,6 @@ pruefe "Grund nach halt_behandeln steht in verlauf.txt" "$(cut -d' ' -f2-3 $KETT
 bahn 25 halt 45 "MENSCH: Geld"; echo "Nächster Schritt: Antonio fragen" >> $KETTEN/paket-25/halt.txt
 pruefe "mensch ohne halt-grund.txt wird nicht angestossen" "$(anstosse 25)" ""
 unset -f pgrep
-JQU=$(grep -o "'\[\.statusCheckRollup | group_by(\.name)\[\] | select((\.\[0\]\.name // \"\") | startswith(\"Vorprobe Node\") | not)[^']*'" $S | head -1 | sed "s/^'//; s/'$//")
-[ -n "$JQU" ] || { echo "ROT  Umzug-Filter nicht in paket.sh gefunden"; exit 1; }
-RJ='{"statusCheckRollup":[{"name":"Freigabe-Prüfung","conclusion":"FAILURE","completedAt":"1","detailsUrl":"https://x/runs/77/job/8"},{"name":"Vorprobe Node 26 6/6","conclusion":"FAILURE","completedAt":"1","detailsUrl":"https://x/runs/9/job/1"}]}'
-pruefe "Umzug: rote Vorprobe neben roter Freigabe-Prüfung zählt nicht mit" "$(echo "$RJ" | jq -r "$JQU")" "https://x/runs/77/job/8"
 unset -f gh gitr kopf sleep
 pruefe "Bau- und Rücklauf-Auftrag tragen die PR-Text-Regel" "$(grep -cE 'sitzung bau-\$N(-ruecklauf-\$R)? "\$KEINPLAN \$PRTEXT ' $S)" "2"
 # PR-Text: der Agent legt $LOG/pr-text-<PR>.json ab, die Kette setzt ihn per PATCH (Probelauf 3374, PR 6557). Die Funktion wird aus paket.sh gelesen.
