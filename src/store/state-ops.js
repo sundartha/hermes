@@ -1022,7 +1022,7 @@ export function callMemoryAllowed(state, tenantId, e164) {
   return Boolean(e164) && settingsFor(state, tenantId).allowCallMemory === true;
 }
 
-export function memoryCandidates(state, tenantId, e164) {
+function memoryCandidates(state, tenantId, e164) {
   return state.calls.filter((call) => call.tenantId === tenantId && call.direction === "outbound" && call.to === e164);
 }
 

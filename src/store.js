@@ -433,7 +433,6 @@ export const {
   countNoSpeechTurn,
   clearNoSpeechStreak,
   countOutboundCallsSince,
-  counterpartyMemory,
   counterpartyMemoryGelesen,
   findTenantByNumber,
   numberRecordByE164,

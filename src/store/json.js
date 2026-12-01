@@ -596,10 +596,6 @@ export function countOutboundCallsSince(sinceIso, filters = {}) {
   return ops.countOutboundCallsSince(load(), sinceIso, filters);
 }
 
-export function counterpartyMemory(tenantId, e164) {
-  return ops.counterpartyMemory(load(), tenantId, e164);
-}
-
 export function counterpartyMemoryGelesen(tenantId, e164) {
   return ops.counterpartyMemory(load(), tenantId, e164);
 }
