@@ -1,5 +1,6 @@
 import { findPlan } from "../plans.ts";
 import { speicherBereiche } from "../store.js";
+import { fehlerKennung } from "./cancellation-mail.ts";
 
 const AUDIT_ACTION = Object.freeze({
   MAIL_SENT: "abo_bestaetigung_mail_sent",
@@ -19,6 +20,10 @@ const WORTLAUT: Readonly<Record<string, string>> = Object.freeze({
     "Mir ist bekannt, dass ich bei Widerruf einen anteiligen Wertersatz für die bis dahin erbrachte Leistung zahle " +
     "und mein Widerrufsrecht bei vollständiger Erfüllung erlischt.",
 });
+
+interface Logger {
+  warn: (message: string) => void;
+}
 
 interface AuditStore {
   record: (entry: { tenantId: string; action: string; detail: string | null }) => Promise<unknown>;
@@ -137,14 +142,19 @@ async function senden(deps: Deps): Promise<void> {
     return;
   }
   const bereiche: Bereiche = speicherBereiche(store);
-  await bereiche.widerruf.bestaetigungMarkieren(tenantId, vorbereitet.subscriptionId);
-  await auditStore.record({ tenantId, action: AUDIT_ACTION.MAIL_SENT, detail: null });
+  try {
+    await auditStore.record({ tenantId, action: AUDIT_ACTION.MAIL_SENT, detail: null });
+  } finally {
+    await bereiche.widerruf.bestaetigungMarkieren(tenantId, vorbereitet.subscriptionId);
+  }
 }
 
-export async function sendeAboBestaetigung(deps: Deps): Promise<void> {
+export async function sendeAboBestaetigung({ logger = console, ...deps }: Deps & { logger?: Logger }): Promise<void> {
   try {
     await senden(deps);
-  } catch {
-    return;
+  } catch (err) {
+    logger.warn(
+      `[abo-bestaetigung-mail] Bestaetigung nicht abgeschlossen tenant=${deps.tenantId}: ${fehlerKennung(err)}`,
+    );
   }
 }
