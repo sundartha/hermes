@@ -574,7 +574,7 @@ Beschreibung von `prepare_call` und ist mit #3280 nach `place_call` gewandert):
 Werkzeugtext (place_call): "For contracts, loans, insurance, tenancy, employment or legal matters, let decide_freely cover appointment times only and do not set 'accept_best', so the agent agrees to no terms there."
 Die Beschreibung von `on_out_of_scope` sagt dazu, dass `accept_best` nur
 gesetzt werden soll, wenn der Nutzer ausdruecklich sagt, dass jede Option passt
-(`src/mcp/schemata.js`).
+(`src/mcp/schemata.ts`).
 
 **Bewertung.** Die Entscheidung trifft der Mensch vorab (Rahmen aus seinen Worten); die Zusage
 ist muendlich, nichts wird gebucht; ohne Mandat sagt der Agent nichts zu. Das ist eine
