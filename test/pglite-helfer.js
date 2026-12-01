@@ -121,6 +121,34 @@ export function pgliteSocketServer(db, optionen = {}) {
   return new PGLiteSocketServer({ db, port: 0, host: "127.0.0.1", ...optionen });
 }
 
+const ERWEITERT_BEGINN = new Set("PBDECHF".split("").map((zeichen) => zeichen.charCodeAt(0)));
+const SYNC = "S".charCodeAt(0);
+
 export function pgliteSocketServerMitVerbindungen(db, hoechstens) {
-  return new PGLiteSocketServer({ db, port: 0, host: "127.0.0.1", maxConnections: hoechstens });
+  const server = new PGLiteSocketServer({ db, port: 0, host: "127.0.0.1", maxConnections: hoechstens });
+  const warteschlange = server.queryQueue;
+  const einreihen = warteschlange.enqueue.bind(warteschlange);
+  const freigeben = warteschlange.clearQueueForHandler.bind(warteschlange);
+  let halter = null;
+  let wartende = [];
+  const loslassen = () => {
+    halter = null;
+    const aufwecken = wartende;
+    wartende = [];
+    for (const weiter of aufwecken) weiter();
+  };
+  warteschlange.enqueue = async (kennung, nachricht, beiDaten) => {
+    while (halter !== null && halter !== kennung) await new Promise((weiter) => wartende.push(weiter));
+    if (ERWEITERT_BEGINN.has(nachricht[0])) halter = kennung;
+    try {
+      return await einreihen(kennung, nachricht, beiDaten);
+    } finally {
+      if (halter === kennung && nachricht[0] === SYNC) loslassen();
+    }
+  };
+  warteschlange.clearQueueForHandler = (kennung) => {
+    freigeben(kennung);
+    if (halter === kennung) loslassen();
+  };
+  return server;
 }
