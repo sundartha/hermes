@@ -205,7 +205,8 @@ const keinWackelMuster = {
     return {
       Program(programm) {
         const datei = pfadInDerWurzel(context.cwd, context.filename);
-        const gelistet = JSON.parse(readFileSync(join(context.cwd, bestand), "utf8"))[datei] ?? [];
+        const pfad = join(context.cwd, bestand);
+        const gelistet = (existsSync(pfad) ? JSON.parse(readFileSync(pfad, "utf8")) : {})[datei] ?? [];
         const funde = wackelFunde(context.sourceCode);
         for (const muster of gelistet.filter((name) => !funde.some((fund) => fund.muster === name))) context.report({ node: programm, messageId: "streichen", data: { datei, muster } });
         for (const { knoten, muster } of funde.filter((fund) => !gelistet.includes(fund.muster))) context.report({ node: knoten, messageId: "gefunden", data: WACKEL_MUSTER[muster] });
