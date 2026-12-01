@@ -269,7 +269,7 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
 
   const suche = macheAnrufSuche({ runner, requireState, gebunden, eigene });
 
-  const kontext = { requireState, save, runner, gebunden, eigene, anleger, kostenvergleich: macheKostenvergleichSql({ einreihen }), ttsZaehler: macheTtsZaehlerSql({ einreihen, runner }), plattformNutzung: machePlattformNutzungSql({ einreihen, runner }), kalender: macheKalenderSql({ einreihen }), tenantBudget: macheTenantBudgetSql({ einreihen }), kostenbelege: macheKostenbelegeSql({ einreihen }), nutzungsereignisse: macheNutzungsereignisSql({ einreihen }), ...suche, einstellungen, profil, mandant, einreihen, anrufe: macheAnrufeSql({ runner, einreihen, lese: suche.leseAnrufUngebunden, anhaengen: suche.leseAnrufMitClient }), anrufExport: macheAnrufExport({ runner, zeilenZuAnrufen }), aktiveAnrufe: macheAktiveAnrufeSql({ runner, zeilenZuAnrufen, eigene }), anrufNummern: macheAnrufNummernSql({ runner }), anrufSuche: macheAnrufSucheSql({ runner, zeilenZuAnrufen }), posteingangAnrufe: macheAnrufePosteingangSql({ runner, zeilenZuAnrufen }), posteingang: macheAktionspunkteSql({ runner, einreihen, save, leseCallUngebunden: suche.leseAnrufUngebunden }) };
+  const kontext = { requireState, save, runner, gebunden, eigene, anleger, kostenvergleich: macheKostenvergleichSql({ einreihen }), ttsZaehler: macheTtsZaehlerSql({ einreihen, runner }), plattformNutzung: machePlattformNutzungSql({ einreihen, runner }), kalender: macheKalenderSql({ einreihen }), tenantBudget: macheTenantBudgetSql({ einreihen }), kostenbelege: macheKostenbelegeSql({ einreihen }), nutzungsereignisse: macheNutzungsereignisSql({ einreihen }), ...suche, einstellungen, profil, mandant, einreihen, anrufe: macheAnrufeSql({ runner, einreihen, lese: suche.leseAnrufUngebunden, anhaengen: suche.leseAnrufMitClient }), anrufExport: macheAnrufExport({ runner, zeilenZuAnrufen }), aktiveAnrufe: macheAktiveAnrufeSql({ runner, zeilenZuAnrufen, eigene }), anrufNummern: macheAnrufNummernSql({ runner }), anrufSuche: macheAnrufSucheSql({ runner, zeilenZuAnrufen, geschrieben: () => flushChain }), posteingangAnrufe: macheAnrufePosteingangSql({ runner, zeilenZuAnrufen }), posteingang: macheAktionspunkteSql({ runner, einreihen, save, leseCallUngebunden: suche.leseAnrufUngebunden }) };
 
   return {
     init,
@@ -724,7 +724,6 @@ function rueckfrageRechercheMethoden({ requireState, save, anrufe }) {
     countNoSpeechTurn: (callId) => anrufe.countNoSpeechTurn(requireState(), callId),
     clearNoSpeechStreak: (callId) => anrufe.clearNoSpeechStreak(requireState(), callId),
     countOutboundCallsSince: (sinceIso, filters = {}) => anrufe.zaehleAusgehend(sinceIso, filters),
-    counterpartyMemory: (tenantId, e164) => ops.counterpartyMemory(requireState(), tenantId, e164),
     counterpartyMemoryGelesen: (tenantId, e164) => anrufe.gedaechtnis(requireState(), tenantId, e164),
     findTenantByNumber: (e164) => ops.findTenantByNumber(requireState(), e164),
     numberRecordByE164: (e164) => ops.numberRecordByE164(requireState(), e164),
@@ -780,8 +779,8 @@ function kostenBudgetMethoden({ requireState, save, kostenvergleich, ttsZaehler,
     activeCallsForSql: (tenantId) => aktiveAnrufe.fuer(requireState(), tenantId),
     aktiveAnrufeAlle: () => aktiveAnrufe.alle(),
     anderesAnrufMitKonversation: (callId, konversationId) =>
-      anrufSuche.anderesMitKonversation(requireState(), callId, konversationId),
-    anrufeDesMandanten: (tenantId, seit) => anrufSuche.anrufeDesMandanten(requireState(), tenantId, seit),
+      anrufSuche.anderesMitKonversation(callId, konversationId),
+    anrufeDesMandanten: (tenantId, seit) => anrufSuche.anrufeDesMandanten(tenantId, seit),
     reserveExceedsBudget: (tenantId, reserveCents, cfg) =>
       ops.reserveExceedsBudget(requireState(), tenantId, reserveCents, cfg, new Date().toISOString()),
     tenantBudgetSnapshot: (tenantId, cfg) =>

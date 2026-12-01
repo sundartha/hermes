@@ -6,8 +6,8 @@ const ZAEHLEN_SQL = `SELECT count(*)::int AS anzahl FROM call
   WHERE tenant_id = $1 AND direction = 'outbound' AND started_at >= $2 COLLATE "C"
     AND ($3::text IS NULL OR requested_by = $3) AND ($4::text IS NULL OR to_e164 = $4)`;
 
-const GEDAECHTNIS_SQL = `SELECT id, started_at AS "startedAt", result FROM call
-  WHERE tenant_id = $1 AND direction = 'outbound' AND to_e164 = $2`;
+const GEDAECHTNIS_SQL = `SELECT started_at AS "startedAt", result FROM call
+  WHERE tenant_id = $1 AND direction = 'outbound' AND to_e164 = $2 ORDER BY seq DESC`;
 const GEDAECHTNIS_FEHLER = "[pg] gedaechtnis lesen fehlgeschlagen:";
 
 const TRANSKRIPT_ANHAENGEN_SQL = `INSERT INTO transcript_segment (call_id, tenant_id, role, text, at) VALUES ($1,$2,$3,$4,$5)`;
@@ -220,8 +220,6 @@ export function macheAnrufeSql({ runner, einreihen, lese, anhaengen }) {
     aufbewahren: (fristen) => einreihen((client) => aufbewahrenJeMandant(client, fristen)),
     gedaechtnis: async (state, tenantId, e164) => {
       if (!ops.callMemoryAllowed(state, tenantId, e164)) return [];
-      const eigene = ops.memoryCandidates(state, tenantId, e164);
-      const bekannt = new Set(eigene.map((call) => call.id));
       const gelesen = await runner
         .withClient(async (client) => {
           await client.query(KONTEXT_SQL, [tenantId]);
@@ -231,7 +229,7 @@ export function macheAnrufeSql({ runner, einreihen, lese, anhaengen }) {
           console.error(GEDAECHTNIS_FEHLER, err.message);
           return [];
         });
-      return ops.memoryEntries([...eigene, ...gelesen.filter((zeile) => !bekannt.has(zeile.id))]);
+      return ops.memoryEntries(gelesen);
     },
     zaehleAusgehend: async (sinceIso, { tenantId, requestedBy = null, to = null }) => {
       if (!tenantId) throw new Error("countOutboundCallsSince: tenantId ist Pflicht");

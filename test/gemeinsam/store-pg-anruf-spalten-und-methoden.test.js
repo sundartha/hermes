@@ -94,7 +94,7 @@ const ERWARTETE_SPEICHER_METHODEN = [
   "cancellationMailPending", "claimPlatformSpendWarning", "clearBillingHold", "clearNoSpeechStreak",
   "clearNumberElInboundTrunkBeleg", "clearSuspendedAt", "confirmNewsletterRecipientByToken",
   "confirmedNewsletterRecipients", "contractEndCleanupPending", "costCrossCheckZustand", "countCallLookup", "countCallerTurn",
-  "countNoSpeechTurn", "countOutboundCallsSince", "counterpartyMemory",
+  "countNoSpeechTurn", "countOutboundCallsSince",
   "counterpartyMemoryGelesen",
   "createCall",
   "dailyNewsletterConfirmMailCount", "deleteProfile", "drainFlushes", "emitConsult",

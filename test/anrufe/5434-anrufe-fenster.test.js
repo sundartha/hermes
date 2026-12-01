@@ -43,6 +43,7 @@ test("5434-4: Der eigene Spiegel wird mit seit ebenso gefiltert", async () => {
   const neu = b.createCall({ direction: "outbound", from: "+4930555000435", to: "+4915112345434", goal: "Test", tenantId: BOOTSTRAP_TENANT_ID, provider: "telnyx" });
   neu.endedAt = iso(5);
   const offen = b.createCall({ direction: "outbound", from: "+4930555000435", to: "+4915112345434", goal: "Test", tenantId: BOOTSTRAP_TENANT_ID, provider: "telnyx" });
+  await b.drainFlushes();
   const ids = (await b.anrufeDesMandanten(BOOTSTRAP_TENANT_ID, iso(60))).map((call) => call.id);
   assert.deepEqual(ids, [neu.id]);
   assert.equal((await b.anrufeDesMandanten(BOOTSTRAP_TENANT_ID)).length, 3);
@@ -53,6 +54,7 @@ test("5434-6: Ein nur im eigenen Spiegel liegender Anruf mit endedAt genau am Fe
   const { b } = await zweiInstanzen();
   const grenze = b.createCall({ direction: "outbound", from: "+4930555000435", to: "+4915112345434", goal: "Test", tenantId: BOOTSTRAP_TENANT_ID, provider: "telnyx" });
   grenze.endedAt = iso(60);
+  await b.drainFlushes();
   const ids = (await b.anrufeDesMandanten(BOOTSTRAP_TENANT_ID, iso(60))).map((call) => call.id);
   assert.deepEqual(ids, [grenze.id]);
 });

@@ -137,6 +137,7 @@ test("H7c2b4b3-8: Anrufe des Mandanten kommen aus der Datenbank, auch von A, ohn
   await legeAnrufAn(a, { tenantId: FREMD });
   const nurHier = b.createCall({ direction: "outbound", from: ABSENDER, to: ZIEL, goal: "Test", tenantId: BOOTSTRAP_TENANT_ID, provider: "telnyx" });
   b.createCall({ direction: "outbound", from: ABSENDER, to: ZIEL, goal: "Test", tenantId: FREMD, provider: "telnyx" });
+  await b.drainFlushes();
   const ids = (await b.anrufeDesMandanten(BOOTSTRAP_TENANT_ID)).map((call) => call.id);
   assert.deepEqual(ids.toSorted(), [eigenA.id, gespeichert.id, nurHier.id].toSorted());
 });

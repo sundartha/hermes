@@ -193,13 +193,14 @@ test("Kriterium 8: A schaltet das Anrufgedaechtnis ab, B nutzt es beim naechsten
   const b = await instanz(runner);
   const frueher = b.createCall({ direction: "outbound", from: BOOT_NUMMER, to: ANRUFER, tenantId: BOOTSTRAP_TENANT_ID });
   b.getCall(frueher.id).result = { outcome: "Termin vereinbart", facts: [] };
-  assert.equal(b.counterpartyMemory(BOOTSTRAP_TENANT_ID, ANRUFER).length, 1, "B erinnert sich");
+  await b.save();
+  assert.equal((await b.counterpartyMemoryGelesen(BOOTSTRAP_TENANT_ID, ANRUFER)).length, 1, "B erinnert sich");
 
   a.updateSettings(BOOTSTRAP_TENANT_ID, { allowCallMemory: false });
   await a.drainFlushes();
   await b.einstellungenNachladen(BOOTSTRAP_TENANT_ID);
 
-  assert.deepEqual(b.counterpartyMemory(BOOTSTRAP_TENANT_ID, ANRUFER), []);
+  assert.deepEqual(await b.counterpartyMemoryGelesen(BOOTSTRAP_TENANT_ID, ANRUFER), []);
 });
 
 test("Kriterium 9: scheitert das Lesen, bleibt die Sprache des alten Stands, die Rechte-Felder gelten als false und das Log meldet es", async () => {
