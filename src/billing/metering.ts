@@ -28,7 +28,12 @@ interface Verbrauchsereignis {
   kind: string;
   quantity: number;
   costCents: number | undefined;
-  occurredAt?: string;
+  occurredAt?: string | undefined;
+}
+
+export interface Nachbuchung {
+  occurredAt: string;
+  ereignisVorhanden: boolean;
 }
 
 interface Nummer {
@@ -77,7 +82,7 @@ export function liveVoiceSpendCents(activeCalls: Tarifanruf[], nowMs: number): n
 
 interface Messung {
   voiceMinutesOf: typeof voiceMinutesOf;
-  recordVoiceMinuteMeter: (call: Anruf) => unknown;
+  recordVoiceMinuteMeter: (call: Anruf, occurredAt?: string) => unknown;
   reconcileVoiceBudget: (call: Anruf) => Promise<void>;
   recordNumberMonthMeter: (number: Nummer | null | undefined, nowIso: string) => boolean;
   recordDueNumberMonthMeters: (
@@ -87,7 +92,7 @@ interface Messung {
 }
 
 export function makeMetering({ store }: { store: Speicher }): Messung {
-  function recordVoiceMinuteMeter(call: Anruf): unknown {
+  function recordVoiceMinuteMeter(call: Anruf, occurredAt?: string): unknown {
     const minutes = voiceMinutesOf(call);
     if (minutes <= 0) return null;
     const ereignis = {
@@ -97,6 +102,7 @@ export function makeMetering({ store }: { store: Speicher }): Messung {
       kind: USAGE_EVENT_KIND.VOICE_MINUTE,
       quantity: minutes,
       costCents: minutes * callTariffCentsPerMin(call),
+      occurredAt,
     };
     return store.recordUsageEventBestaetigt?.(ereignis) ?? store.recordUsageEvent(ereignis);
   }

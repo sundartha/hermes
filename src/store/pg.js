@@ -47,6 +47,7 @@ import { empfaengerAbmelden, empfaengerAnhaengen, empfaengerBestaetigen, empfaen
 import { machePlattformNutzungSql } from "./plattform-nutzung-sql.ts";
 import { macheNummernSql } from "./nummern-sql.js";
 import { macheNummernSichern } from "./nummern-sichern-sql.ts";
+import { macheOffeneSprachminutenSql } from "./offene-sprachminuten-sql.ts";
 import { macheAuftraegeSchreiber } from "./auftraege-schreiber-sql.ts";
 import { macheNummernSchreiber } from "./nummern-schreiber-sql.ts";
 import {
@@ -1102,6 +1103,7 @@ function mandantEinstellungenMethoden({ requireState, save, posteingang, mandant
 
 function verwaltungMethoden({ requireState, save, gebunden, eigene, runner, einstellungen, profil, anrufe, anrufExport, posteingang, mandant, anleger }) {
   return {
+    offeneSprachminuten: macheOffeneSprachminutenSql({ runner, zeileZuAnruf: (zeile) => rowToCall(zeile, new Map(), new Map()) }),
     async pruneOldData(
       days = config.privacy.retentionDays,
       diagnosticDays = config.privacy.diagnosticRetentionDays,
