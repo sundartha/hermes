@@ -651,7 +651,9 @@ async function finishFromConversationOnce({ store, terminateAndBillCall, billThu
 }
 
 function meldeErgebnisabrufFehler(callId) {
-  return (fehler) => console.error(`[el-outbound] Ergebnisabruf unerwartet gescheitert (call=${callId}):`, Reflect.get(Object(fehler), "message"));
+  return (fehler) => {
+    console.error(`[el-outbound] Ergebnisabruf unerwartet gescheitert (call=${callId}):`, Reflect.get(Object(fehler), "message"));
+  };
 }
 
 async function startInboundNachlauf({ store, laufendeInboundPolls, pollConversationResult, callId }) {
@@ -693,10 +695,11 @@ async function fetchConversationOutcome({ account, conversationId, callId, timeo
     return { conversation, permanent: false, providerStatus: null };
   } catch (err) {
     console.error(`[el-outbound] Ergebnisabruf fehlgeschlagen (call=${callId}):`, Reflect.get(Object(err), "message"));
+    const providerStatus = Reflect.get(Object(err), "providerStatus");
     return {
       conversation: null,
-      permanent: PERMANENT_FETCH_STATUS.includes(Reflect.get(Object(err), "providerStatus")),
-      providerStatus: Reflect.get(Object(err), "providerStatus") ?? null,
+      permanent: PERMANENT_FETCH_STATUS.includes(providerStatus),
+      providerStatus: providerStatus ?? null,
     };
   }
 }
