@@ -45,6 +45,7 @@ const GUT = [
   ["listen(0) mit Rückruf", "server.listen(0, () => 1);\n"],
   ["listen mit Optionsobjekt Port 0", "server.listen({ port: 0 });\n"],
   ["listen mit Port aus Wert", "server.listen(port);\n"],
+  ["listen auf einen Socket-Pfad", "server.listen('/tmp/x.sock');\n"],
   ["connect mit Port aus Wert", "net.connect(server.address().port);\n"],
   ["connect mit Optionsobjekt ohne Port", "net.connect({ path: '/tmp/x' });\n"],
   ["Konstante mit 0", "const PORT = 0;\nserver.listen(PORT);\n"],
