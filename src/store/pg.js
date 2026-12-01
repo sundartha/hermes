@@ -590,7 +590,7 @@ function anrufStatusMethoden({ requireState, save, gebunden, eigene, attachActiv
           .filter((punkt) => punkt.callId === callId && !punkt.done)
           .reverse()
           .map((punkt) => punkt.text);
-      const result = await posteingangAnrufe.abrufen(requireState(), tenantId, { ...options, offeneTexte, uhr: () => new Date() });
+      const result = await posteingangAnrufe.abrufen(tenantId, { ...options, offeneTexte, uhr: () => new Date() });
       if (result.marked) save();
       return result;
     },
@@ -1949,7 +1949,7 @@ async function schreibeAnrufZeile(client, tenantId, call) {
          callee_confirmed_timezone_origin=EXCLUDED.callee_confirmed_timezone_origin,
          callee_confirmed_timezone_at=EXCLUDED.callee_confirmed_timezone_at,
          sip_call_id=EXCLUDED.sip_call_id, lookup_log=EXCLUDED.lookup_log,
-         inbox_entry_at=EXCLUDED.inbox_entry_at, inbox_seen_at=EXCLUDED.inbox_seen_at,
+         inbox_entry_at=COALESCE(call.inbox_entry_at, EXCLUDED.inbox_entry_at), inbox_seen_at=COALESCE(call.inbox_seen_at, EXCLUDED.inbox_seen_at),
          from_actual_e164=EXCLUDED.from_actual_e164, from_source=EXCLUDED.from_source,
          cost_profile=EXCLUDED.cost_profile,
          el_detector_counts=EXCLUDED.el_detector_counts,
