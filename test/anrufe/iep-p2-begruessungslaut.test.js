@@ -6,7 +6,8 @@ import path from "node:path";
 import { leseWav } from "../../scripts/iel-mess-audio.mjs";
 import { EL_BEGRUESSUNGSLAUT_PFAD } from "../../src/elevenlabs/inbound-rueckfall.ts";
 import { config } from "../../src/config.ts";
-import { BASE_ENV, ROOT, startServer } from "../helpers.js";
+import { BASE_ENV, ROOT } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { gebauteKonfiguration } from "../gemeinsam/gebaute-konfiguration.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
@@ -160,7 +161,7 @@ test("IEP-P2c-A6: die Schranken beissen - vier verfaelschte Fassungen fallen an 
 });
 
 test("IEP-P2c-A7: der bestehende public-Mount liefert das Asset ohne jede Auth aus", async () => {
-  const srv = await startServer();
+  const srv = await starteHermesAufPglite();
   try {
     const res = await abrufMitFrist(`${srv.localUrl}${EL_BEGRUESSUNGSLAUT_PFAD}`);
     assert.equal(res.status, HTTP_OK);

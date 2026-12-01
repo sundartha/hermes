@@ -1,4 +1,4 @@
-obergrenze 287
+obergrenze 279
 test/anrufe/2940-h1-consult-profil.test.js
 test/anrufe/2970-anruf-hier-bewacht-json.test.js
 test/anrufe/2973-h7b-nummer-json.test.js
@@ -77,7 +77,6 @@ test/anrufe/begruessung-einmal.test.js
 test/anrufe/besitzer-eroeffnung-kurz.test.js
 test/anrufe/besitzer-eroeffnung.test.js
 test/anrufe/besitzer-wartet-auf-antwort.test.js
-test/anrufe/bestaetigungsroute-weg.test.js
 test/anrufe/budget-reserve-anlegen-fehler.test.js
 test/anrufe/call-lifecycle-logzeilen.test.js
 test/anrufe/call-termination-order.test.js
@@ -159,7 +158,6 @@ test/anrufe/iel-b8-weiche.test.js
 test/anrufe/iel-eingang-sprache-ueber-voice-5789.test.js
 test/anrufe/iel-inbound-bridges.test.js
 test/anrufe/iel-init-webhook.test.js
-test/anrufe/iep-p2-begruessungslaut.test.js
 test/anrufe/iep-p6-owner-ton.test.js
 test/anrufe/iex-a7-init-limit.test.js
 test/anrufe/intern-anrufe-laufend.test.js
@@ -210,7 +208,6 @@ test/anrufe/sensible-mandate-hinweis.test.js
 test/anrufe/speicher-bereiche-anrufe.test.js
 test/anrufe/speicher-bereiche-gespraech.test.js
 test/anrufe/sprach-webhooks.test.js
-test/anrufe/sprachausgabe-abruf.test.js
 test/anrufe/sprache-durchreichen-anbieter.test.js
 test/anrufe/sprache-frei-mcp.test.js
 test/anrufe/sprache-frei-offenlegung.test.js
@@ -223,7 +220,6 @@ test/anrufe/startsprache-anrufpfad.test.js
 test/anrufe/startsprache-standard-de.test.js
 test/anrufe/stimmen-anzahl-ausweisen.test.js
 test/anrufe/stimmen-anzahl-ohne-vorspann.test.js
-test/anrufe/stt-model-seam.test.js
 test/anrufe/telefonie-anrufende-signatur.test.js
 test/anrufe/telefonie-anrufende-verhalten.test.js
 test/anrufe/telefonie-waechter-signiert.test.js
@@ -256,7 +252,6 @@ test/anrufe/vorstellung-mit-namen.test.js
 test/anrufe/wahl-antwort-nach-ende-legt-auf.test.js
 test/anrufe/wartende-grenzen.test.js
 test/anrufe/webhook-idempotenz-ablage-grenze.test.js
-test/anrufe/webhook-innerer-fehler-antwortet-intern.test.js
 test/anrufe/webhook-status-anker.test.js
 test/anrufe/webhook-zustellung-aufbewahrung.test.js
 test/anrufe/webhook-zustellung-eingang.test.js
@@ -268,11 +263,9 @@ test/anrufe/webhook-zustellung-loeschfrist.test.js
 test/anrufe/webhook-zustellung-nachlauf-zweifach.test.js
 test/anrufe/webhook-zustellung-rueckfall.test.js
 test/anrufe/webhook-zustellung-status-zweifach.test.js
-test/anrufe/webhook-zustellung-vorspann-anker.test.js
 test/anrufe/webhook-zustellung-vorspann-zweifach.test.js
 test/anrufe/widget-endzustand-hell-dunkel.test.js
 test/anrufe/widget-nicht-angenommen-beendet.test.js
-test/anrufe/widget-ohne-bestaetigung.test.js
 test/anrufe/wiederholte-zustellung.test.js
 test/anrufe/wortgrenze-letztes-wort.test.js
 test/anrufe/ww-f1-booking-mandate-contradiction.test.js
@@ -283,6 +276,5 @@ test/anrufe/zombie-nach-alter.test.js
 test/anrufe/zonen-vermutung-kanadische-vorwahlen.test.js
 test/anrufe/zug-zeitbudget-konfiguration.test.js
 test/anrufe/zug-zeitbudget.test.js
-test/anrufe/zustandsansicht-ratenbegrenzung.test.js
 test/anrufe/zwei-instanzen-postgres.js
 test/anrufe/zwei-instanzen-webhook-reihenfolge.test.js
