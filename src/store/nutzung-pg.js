@@ -139,18 +139,14 @@ function nutzungOffen(state) {
     .filter((tenantId) => !geladen.has(tenantId) || tenantId in state.usage || !unveraendert(bildOderLeer(state, tenantId), geladen.get(tenantId)));
 }
 
-async function nutzungSchreiben(client, state, tenantId) {
-  const aktuell = bildOderLeer(state, tenantId);
-  const stand = standVon(state);
-  const basis = stand.geladen.get(tenantId) ?? bildVon(emptyUsage());
+export async function nutzungZeileSperren(client, tenantId) {
   await client.query(ANLEGEN_SQL, [tenantId]);
-  if (unveraendert(aktuell, basis)) {
-    stand.vorgemerkt.set(tenantId, aktuell);
-    return;
-  }
   const { rows } = await client.query(SPERREN_SQL, [tenantId]);
-  const neu = zusammenfuehren({ db: ausZeile(rows[0]), aktuell, basis });
-  await client.query(SCHREIBEN_SQL, [
+  return ausZeile(rows[0]);
+}
+
+export function nutzungZeileSchreiben(client, tenantId, neu) {
+  return client.query(SCHREIBEN_SQL, [
     tenantId,
     neu.inputTokens,
     neu.outputTokens,
@@ -163,6 +159,20 @@ async function nutzungSchreiben(client, state, tenantId) {
     neu.budgetPeriodKey,
     neu.budgetPeriodBaselineCents,
   ]);
+}
+
+async function nutzungSchreiben(client, state, tenantId) {
+  const aktuell = bildOderLeer(state, tenantId);
+  const stand = standVon(state);
+  const basis = stand.geladen.get(tenantId) ?? bildVon(emptyUsage());
+  await client.query(ANLEGEN_SQL, [tenantId]);
+  if (unveraendert(aktuell, basis)) {
+    stand.vorgemerkt.set(tenantId, aktuell);
+    return;
+  }
+  const { rows } = await client.query(SPERREN_SQL, [tenantId]);
+  const neu = zusammenfuehren({ db: ausZeile(rows[0]), aktuell, basis });
+  await nutzungZeileSchreiben(client, tenantId, neu);
   stand.vorgemerkt.set(tenantId, aktuell);
 }
 
