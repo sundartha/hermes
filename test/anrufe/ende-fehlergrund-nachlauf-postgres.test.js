@@ -7,8 +7,8 @@ import { starteHermesMitPglite, LOGIN_SUB } from "../abrechnung/server-mit-testd
 
 const HTTP_OK = 200;
 const KONVERSATION = "conv_ende_grund_nachlauf";
-const MS_JE_S = 1000;
-const ANRUF_ALTER_S = 5;
+const ANRUF_BEGINN = "2099-01-01T00:00:00.000Z";
+const FRIST_FAELLIG = "2026-01-01T00:00:00.000Z";
 const BESETZT = "busy";
 
 process.env.ELEVENLABS_OUTBOUND_ENABLED = "true";
@@ -52,16 +52,15 @@ async function laufenderAnruf(hermes, ziel) {
   await hermes.anmelden();
   const tenantId = await hermes.betreiberDarfAnrufen();
   const call = speicher.createCall({ direction: "outbound", from: "+4930555006792", to: ziel, tenantId, provider: "telnyx" });
-  const angefangen = new Date(Date.now() - ANRUF_ALTER_S * MS_JE_S).toISOString();
   Object.assign(speicher.load().calls.find((eintrag) => eintrag.id === call.id), {
     costProfile: KOSTENPROFIL.EL_CONVAI_SIP,
-    startedAt: angefangen,
-    answeredAt: angefangen,
+    startedAt: ANRUF_BEGINN,
+    answeredAt: ANRUF_BEGINN,
     elevenlabsConversationId: KONVERSATION,
   });
   speicher.save();
   await speicher.drainFlushes();
-  await speicher.setzeAbfrageFrist({ callId: call.id, tenantId, faelligAt: angefangen });
+  await speicher.setzeAbfrageFrist({ callId: call.id, tenantId, faelligAt: FRIST_FAELLIG });
   return { callId: call.id, tenantId };
 }
 
