@@ -321,6 +321,12 @@ pruefe "zwei Neustarts sonst behalten das Kennwort" "$(hbgrund d 'Irgendwas' son
 pruefe "mensch behaelt das Kennwort auch nach dreimal" "$(hbgrund e 'MENSCH: Frage' mensch 3)" "mensch"
 pruefe "startgrenze behaelt das Kennwort auch nach dreimal" "$(hbgrund f 'sechster Start' startgrenze 3)" "startgrenze"
 pruefe "wartet-pr behaelt das Kennwort auch nach dreimal" "$(hbgrund g 'wartet auf PR 9' wartet-pr 3)" "wartet-pr"
+SNF=$(sed -n '/^selbstneustart() {/,/^}/p' $S | sed 's/   # wartet-auf.txt weg.*//')
+pruefe "selbstneustart steht in paket.sh" "$([ -n "$SNF" ] && echo ja)" "ja"
+eval "$SNF"; phase() { :; }
+LOG=$T/hb-echt; rm -rf $LOG; mkdir -p $LOG; echo "Irgendwas" > $LOG/halt.txt; printf 'sonst 1\nsonst 1\nsonst 1\n' > $LOG/halt-neustarts.txt
+halt_behandeln
+pruefe "nach dreimal sonst startet das echte selbstneustart nicht mehr und die Zeilen bleiben bei drei" "$(wc -l < $LOG/halt-neustarts.txt | tr -d ' ')|$(cat $LOG/halt-grund.txt)" "3|neustarts-aufgebraucht"
 # 6516 Häppchen 2: eine stehende Kette (kein Prozess, nicht fertig, nicht abgelegt, Phase älter als Regel anstoss_min) wird mit paket-start angestoßen; mensch und startgrenze nie; je Grund und Häppchen höchstens anstoss_max Anstöße; jeder Anstoß steht in verlauf.txt. Die Stellen werden aus paket.sh gelesen.
 REGF=$(sed -n '/^regel() {/,/^}$/p' $S); GRF=$(grep -E '^grund\(\) \{' $S); ANF=$(sed -n '/^anstoss_eine() {/,/^}$/p' $S)
 pruefe "anstoss_eine, regel und grund stehen in paket.sh" "$([ -n "$REGF" ] && [ -n "$GRF" ] && [ -n "$ANF" ] && echo ja)" "ja"
