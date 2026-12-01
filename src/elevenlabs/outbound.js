@@ -650,6 +650,10 @@ async function finishFromConversationOnce({ store, terminateAndBillCall, billThu
   store.leitungsplaetze?.freigeben(callId);
 }
 
+function meldeErgebnisabrufFehler(callId) {
+  return (fehler) => console.error(`[el-outbound] Ergebnisabruf unerwartet gescheitert (call=${callId}):`, Reflect.get(Object(fehler), "message"));
+}
+
 async function startInboundNachlauf({ store, laufendeInboundPolls, pollConversationResult, callId }) {
   const beanspruchen = store.beanspruecheInboundElNachlauf ?? store.markInboundElNachlaufStarted;
   const { call, changed } = await beanspruchen(callId, new Date().toISOString());
@@ -657,7 +661,7 @@ async function startInboundNachlauf({ store, laufendeInboundPolls, pollConversat
   console.log(`[el-inbound] nachlauf gestartet (call=${callId})`);
   if (laufendeInboundPolls.has(callId)) return;
   laufendeInboundPolls.add(callId);
-  void pollConversationResult(callId, call.elevenlabsConversationId);
+  pollConversationResult(callId, call.elevenlabsConversationId).catch(meldeErgebnisabrufFehler(callId));
 }
 
 async function awaitAndPersistInboundElResult({ store, fetchConversationSoft, stimmenAnzahlFuer, pollMs, callId }) {
@@ -857,7 +861,7 @@ export function makeElevenLabsOutbound({
     const conversationId = call?.elevenlabsConversationId;
     if (!conversationId || laufendeKetten.has(callId)) return;
     if (bridgeStateOf(call) === BRIDGE_STATE.GEBUNDEN) laufendeInboundPolls.add(callId);
-    void pollConversationResult(callId, conversationId);
+    pollConversationResult(callId, conversationId).catch(meldeErgebnisabrufFehler(callId));
   }
 
   async function pollTakt(callId, conversationId) {
