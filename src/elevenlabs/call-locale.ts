@@ -5,7 +5,7 @@ import { EINE_STIMME_ID } from "./stimme-festlegen.ts";
 import { ersteAeusserung } from "../anrufe/start/anrufstart.ts";
 
 interface AnrufSprache {
-  language: string;
+  language: ReturnType<typeof textePaketFuer>["language"];
   providerLanguage: string;
   disclosureLanguage: string;
   voiceId: string;

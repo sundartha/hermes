@@ -1,6 +1,6 @@
 interface BesitzerAnlassEingabe {
-  ownerOpening: (firstName: unknown) => string;
-  firstName: unknown;
+  ownerOpening: (firstName: string) => string;
+  firstName: string;
   openingLine: string;
 }
 
