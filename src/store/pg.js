@@ -467,9 +467,14 @@ function beendeteKopieStand(bekannt, gelesen) {
   return stand;
 }
 
+function abgebrochenStand(mitNachlauf, gelesen) {
+  return { ...mitNachlauf, status: "completed", endedAt: gelesen.endedAt || mitNachlauf.endedAt, failureReason: null };
+}
+
 function anzeigeStand(bekannt, gelesen) {
   const mitNachlauf = gelesen?.elNachlaufStartedAt ? { ...bekannt, elNachlaufStartedAt: gelesen.elNachlaufStartedAt } : bekannt;
   if (!gelesen || gelesen.status === ANRUF_AKTIV) return mitNachlauf;
+  if (bekannt.status === "failed" && gelesen.status === "cancelled") return abgebrochenStand(mitNachlauf, gelesen);
   if (bekannt.status !== ANRUF_AKTIV && gelesen.transcript.length <= bekannt.transcript.length) return mitNachlauf;
   if (bekannt.status !== ANRUF_AKTIV) return beendeteKopieStand(mitNachlauf, gelesen);
   const { status, answeredAt, endedAt, summary, failureReason, transcript } = gelesen;
