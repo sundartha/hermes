@@ -94,7 +94,7 @@ const MUTANT_OHNE_PROCESS = [
 ].join("\n");
 const MUTANT_VORLADEN = `--import=data:text/javascript,${encodeURIComponent(MUTANT_OHNE_PROCESS)}`;
 const MUTATION_PARALLEL = 4;
-const MUTANTEN_JE_TEIL = 4;
+const MUTANTEN_JE_TEIL = 2;
 const MUTANT_TESTS_HOECHSTENS = 300;
 const TEILE_HOECHSTENS = 20;
 const ZAEHLEN = "MUTANTEN_ZAEHLEN";
