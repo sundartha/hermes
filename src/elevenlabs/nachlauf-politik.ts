@@ -45,7 +45,7 @@ const OUTBOUND_EL_POLITIK = Object.freeze({
   naechsteSchritteAlsAufgabe: true,
 });
 
-export function nachlaufPolitikFuer(call: Anruf): NachlaufPolitik {
+export function nachlaufPolitikFuer(call: Anruf | null | undefined): NachlaufPolitik {
   if (istOutboundElProfil(call)) return OUTBOUND_EL_POLITIK;
   return bridgeStateOf(call) === BRIDGE_STATE.KEIN_EL_INBOUND ? HEUTIGE_POLITIK : INBOUND_EL_POLITIK;
 }

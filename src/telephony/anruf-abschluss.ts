@@ -30,7 +30,7 @@ export interface Endespeicher<Beendet = unknown> {
   recordFailureReason: (callId: string, grund: string | null) => unknown;
 }
 
-interface Ergebnisspeicher {
+export interface Ergebnisspeicher {
   recordProviderCallResult: (callId: string, ergebnis: Anrufergebnis) => unknown;
 }
 
@@ -47,7 +47,7 @@ interface Abschlussauftrag {
   callId: string;
 }
 
-interface Abschlusswege<Fertig, Speicher> {
+export interface Abschlusswege<Fertig, Speicher> {
   store: Speicher;
   finishCall: Fertig;
   terminateAndBillCall: (auftrag: Abschlussauftrag) => Promise<void>;
