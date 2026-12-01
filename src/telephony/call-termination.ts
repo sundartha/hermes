@@ -13,7 +13,7 @@ interface Call extends CallRef {
 
 export type HangUp = (() => Promise<unknown>) | null | undefined;
 
-export type EndeSchritt = () => void | Promise<void>;
+export type EndeSchritt = () => unknown;
 
 export type AbrechnungsSchritt = () => void | Promise<void>;
 

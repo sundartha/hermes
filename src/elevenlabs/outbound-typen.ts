@@ -1,6 +1,13 @@
 import type { anrufStart } from "../anrufe/start/anrufstart.ts";
+import type {
+  Abschlusswege,
+  Endespeicher,
+  Ergebnisspeicher,
+} from "../telephony/anruf-abschluss.ts";
 import type { makeAnrufstartAuftrag } from "./anrufstart-auftrag.ts";
 import type { callLocaleOf } from "./call-locale.ts";
+import type { permanentErrorStreakExceeded } from "./fehlerserie.ts";
+import type { recordElevenLabsKostenBelege } from "./kosten-beleg.ts";
 import type { nachlaufPolitikFuer } from "./nachlauf-politik.ts";
 import type { ermittleStimmenAnzahl } from "./wirksame-stimme.ts";
 
@@ -176,4 +183,189 @@ export interface ElevenLabsOutbound {
   abfrageDurchLauf: Auflegen;
   startInboundNachlauf: Auflegen;
   awaitAndPersistInboundElResult: Auflegen;
+}
+
+export interface Ergebnisfelder {
+  appointmentDate: string | null;
+  appointmentTime: string | null;
+  amount: string | null;
+  currency: string | null;
+}
+
+export type Auftragsspeicher = Parameters<typeof makeAnrufstartAuftrag<Anruf>>[0]["store"];
+
+export type Belegspeicher = Parameters<typeof recordElevenLabsKostenBelege>[0]["store"];
+
+export type Seriespeicher = Parameters<typeof permanentErrorStreakExceeded>[0]["store"];
+
+export type Nachlaufbeanspruchen = (
+  callId: string,
+  nowIso: string,
+) => Nachlaufanspruch | Promise<Nachlaufanspruch>;
+
+export interface Anrufspeicher
+  extends
+    Auftragsspeicher,
+    Belegspeicher,
+    Ergebnisspeicher,
+    Seriespeicher,
+    Endespeicher<Promise<Anruf | null | undefined>> {
+  leseCall: (callId: string) => Promise<Anruf | null>;
+  getCall: (callId: string) => unknown;
+  tenantContext: (tenantId: string) => Mandant;
+  resolveProfile: (tenantId: string | undefined) => unknown;
+  addTranscript: (callId: string, role: string, text: string) => unknown;
+  addActionItem: (callId: string, text: string, type: string) => unknown;
+  markAnswered: (callId: string) => unknown;
+  trueUpAnsweredAt: (callId: string, answeredAtIso: string | null) => unknown;
+  recordAnsweredUnclearReason: (callId: string, reason: string) => unknown;
+  recordElevenlabsConversationId: (callId: string, conversationId: string) => unknown;
+  recordSipCallId: (callId: string, sipCallId: string | undefined) => unknown;
+  recordActualSender: (
+    callId: string,
+    absender: { e164: string | undefined; source: string },
+  ) => unknown;
+  recordElDetectorCounts: (
+    callId: string,
+    zaehlung: { elTags: number; elB1: number; stimmenAnzahl?: number },
+  ) => unknown;
+  recordProviderCollectedFields: (callId: string, felder: Ergebnisfelder) => unknown;
+  setzeAbfrageFrist: (anfrage: {
+    callId: string;
+    tenantId: string;
+    faelligAt: string;
+  }) => Promise<unknown>;
+  beanspruecheInboundElNachlauf?: Nachlaufbeanspruchen | undefined;
+  markInboundElNachlaufStarted: Nachlaufbeanspruchen;
+  leitungsplaetze?: { freigeben: (callId: string) => unknown } | undefined;
+}
+
+export interface Ergebnisziel<S extends Anrufspeicher = Anrufspeicher> {
+  store: S;
+  callId: string;
+  conversation: Gespraech;
+  politik: Politik;
+}
+
+export interface Ergebnisauftrag<S extends Anrufspeicher = Anrufspeicher> extends Ergebnisziel<S> {
+  belegNachreifbar: boolean;
+  stimmenAnzahlFuer: Stimmenzaehler;
+}
+
+export type Fertigmelder = (call: unknown) => void | Promise<void>;
+
+export type Abschlussweg<S extends Anrufspeicher = Anrufspeicher> = Abschlusswege<Fertigmelder, S>;
+
+export type Abrechnungswege<S extends Anrufspeicher = Anrufspeicher> = Omit<
+  Abschlussweg<S>,
+  "store"
+>;
+
+export type Abschlussdeps<S extends Anrufspeicher = Anrufspeicher> = Abschlussweg<S> & {
+  endActiveCall: Auflegen;
+  endCarrierCall: Auflegen;
+  callId: string;
+  nowMs: number;
+};
+
+export type Polldeps<S extends Anrufspeicher = Anrufspeicher> = Abschlussdeps<S> & {
+  stimmenAnzahlFuer: Stimmenzaehler;
+};
+
+export type Recherchetor = (
+  call: Anruf,
+  resolveProfile: Anrufspeicher["resolveProfile"],
+) => boolean;
+
+export interface Abrufausgang<Status> {
+  conversation: Gespraech | null;
+  permanent: boolean;
+  providerStatus: Status;
+}
+
+export type Abruf<Status> = (
+  conversationId: string,
+  callId: string,
+  timeoutMs?: number,
+) => Promise<Abrufausgang<Status>>;
+
+export interface Pollauftrag<Status, S extends Anrufspeicher = Anrufspeicher> {
+  store: S;
+  fetchConversationSoft: Abruf<Status>;
+  stimmenAnzahlFuer: Stimmenzaehler;
+  callId: string;
+}
+
+export type Abschlussauftrag<S extends Anrufspeicher = Anrufspeicher> = Omit<
+  Polldeps<S>,
+  "endActiveCall" | "endCarrierCall"
+> & { conversation: Gespraech };
+
+export interface Nachlaufstart<S extends Anrufspeicher = Anrufspeicher> {
+  store: S;
+  laufendeInboundPolls: Set<string>;
+  pollConversationResult: (callId: string, conversationId: string) => Promise<void>;
+  callId: string;
+}
+
+export interface Abrufanfrage {
+  account: Konto;
+  conversationId: string;
+  callId: string;
+  timeoutMs: number | undefined;
+}
+
+export interface Inhaltsquellen<S extends Anrufspeicher = Anrufspeicher> {
+  store: S;
+  config: Konfiguration;
+  consultAllowedForCall: Tor;
+  lookupAvailableFor: Recherchetor;
+}
+
+export interface Startquellen<S extends Anrufspeicher = Anrufspeicher> {
+  store: S;
+  config: Konfiguration;
+  settings: () => Konto;
+  schreibeAbfrageFrist: Fristschreiber;
+  beende: Omit<Abschlussdeps<S>, "store" | "callId" | "nowMs">;
+}
+
+export interface Outboundquellen<
+  S extends Anrufspeicher = Anrufspeicher,
+> extends Abrechnungswege<S> {
+  store: S;
+  config: Konfiguration;
+  consultAllowedForCall?: Tor;
+  lookupAvailableFor?: Recherchetor;
+  endCarrierCall: Auflegen;
+}
+
+export interface Anredeangaben {
+  owner: string;
+  offenlegung: Textpaket;
+}
+
+export interface Drittauftrag extends Anredeangaben {
+  locale: Anrufsprache;
+  firstName: string;
+  openingLine: string;
+}
+
+export interface Variablenauftrag extends Anredeangaben {
+  call: Gespraechsauftrag;
+  openingLine: string;
+  eroeffnung?: string | undefined;
+  voicemailOpening?: string | undefined;
+  time: Zeitangaben;
+  consultAllowed?: unknown;
+  lookupAllowed?: unknown;
+  tenantToken?: string | undefined;
+  eroeffnungGesagt?: string | undefined;
+  callLimitS?: string | undefined;
+}
+
+export interface Eroeffnung {
+  text: string;
+  pflichtsatz: string;
+  voiceId: string;
 }
