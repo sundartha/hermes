@@ -22,7 +22,7 @@ import { medienwegZeilen } from "./medienweg.ts";
 import { spokenTimezoneName } from "./nanp-area-codes.ts";
 import { callTimeContext } from "./time-context.ts";
 import { beendeAnruf, endeSchreiben, ergebnisSchreiben } from "../telephony/anruf-abschluss.ts";
-import { persistEndWithReason } from "../telephony/call-termination.ts";
+import { persistEndWithReason, vermerkeFehlergrund } from "../telephony/call-termination.ts";
 import { EL_TAGS_SCHWELLE, entferneKlammern } from "../i18n/audio-tags.ts";
 import { permanentErrorStreakExceeded } from "./fehlerserie.ts";
 import { anrufFuehrtTelnyxSip, recordElevenLabsKostenBelege } from "./kosten-beleg.ts";
@@ -629,6 +629,7 @@ async function finishFromConversationOnce({ store, terminateAndBillCall, billThu
   const vorlaeufig = ankerFuerPolitik(politik, answeredAnchorOutcome(new Date(nowMs).toISOString(), conversation));
   const status = endeGrundFuer(vorlaeufig, conversation) ? CALL_FAILED : endStatusOf(conversation);
   const endCall = endeSchreiberFuer({ store, callId, status, politik, nowMs });
+  await vermerkeFehlergrund({ store, callId, reason: endeGrundFuer(vorlaeufig, conversation) });
   const ended = await endCall();
   const anchor = ankerFuerPolitik(politik, answeredAnchorOutcome(ended?.endedAt, conversation));
   await applyAnsweredAnchor(store, callId, anchor);

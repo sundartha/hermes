@@ -1,0 +1,111 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { KOSTENPROFIL } from "../../src/billing/kostenarten.ts";
+import { fristSignal } from "../gemeinsam/antwortfrist.mjs";
+import { starteHermesMitPglite, LOGIN_SUB } from "../abrechnung/server-mit-testdatenbank.js";
+
+const HTTP_OK = 200;
+const KONVERSATION = "conv_ende_grund_nachlauf";
+const MS_JE_S = 1000;
+const ANRUF_ALTER_S = 5;
+const BESETZT = "busy";
+
+process.env.ELEVENLABS_OUTBOUND_ENABLED = "true";
+process.env.FRISTEN_TAKT_MS = "40";
+
+const laufendesHermes = await starteHermesMitPglite({ alarmPostfach: "" });
+const speicher = await import("../../src/store.js");
+const { zeilenBis } = await import("./hermes-mit-postgres.js");
+
+const GRUND_ALLEIN_ABGELEHNT_SQL = `CREATE FUNCTION grund_allein_abgelehnt() RETURNS trigger AS $$ BEGIN
+  IF NEW.status = OLD.status AND NEW.failure_reason IS DISTINCT FROM OLD.failure_reason THEN
+    RAISE EXCEPTION 'Schreiben nur des Grunds abgelehnt';
+  END IF;
+  RETURN NEW; END $$ LANGUAGE plpgsql;
+  CREATE TRIGGER grund_allein_abgelehnt BEFORE UPDATE ON call FOR EACH ROW EXECUTE FUNCTION grund_allein_abgelehnt()`;
+const GRUND_ALLEIN_FREI_SQL = "DROP TRIGGER grund_allein_abgelehnt ON call; DROP FUNCTION grund_allein_abgelehnt()";
+const ENDE_OHNE_GRUND_ABGELEHNT_SQL = `CREATE FUNCTION ende_ohne_grund_abgelehnt() RETURNS trigger AS $$ BEGIN
+  IF OLD.status = 'active' AND NEW.status <> 'active' AND NEW.failure_reason IS NULL THEN
+    RAISE EXCEPTION 'Ende ohne Grund abgelehnt';
+  END IF;
+  RETURN NEW; END $$ LANGUAGE plpgsql;
+  CREATE TRIGGER ende_ohne_grund_abgelehnt BEFORE UPDATE ON call FOR EACH ROW EXECUTE FUNCTION ende_ohne_grund_abgelehnt()`;
+const ENDE_OHNE_GRUND_FREI_SQL = "DROP TRIGGER ende_ohne_grund_abgelehnt ON call; DROP FUNCTION ende_ohne_grund_abgelehnt()";
+
+const besetzt = {
+  conversation_id: KONVERSATION,
+  status: "done",
+  transcript: [],
+  analysis: null,
+  metadata: { call_duration_secs: 0, error: { reason: "SIP Status: 486 Busy Here" } },
+};
+const angenommen = {
+  conversation_id: KONVERSATION,
+  status: "done",
+  transcript: [{ role: "agent", message: "Guten Tag." }, { role: "user", message: "Hallo." }],
+  analysis: null,
+  metadata: { call_duration_secs: 30, error: null },
+};
+
+async function laufenderAnruf(hermes, ziel) {
+  await hermes.anmelden();
+  const tenantId = await hermes.betreiberDarfAnrufen();
+  const call = speicher.createCall({ direction: "outbound", from: "+4930555006792", to: ziel, tenantId, provider: "telnyx" });
+  const angefangen = new Date(Date.now() - ANRUF_ALTER_S * MS_JE_S).toISOString();
+  Object.assign(speicher.load().calls.find((eintrag) => eintrag.id === call.id), {
+    costProfile: KOSTENPROFIL.EL_CONVAI_SIP,
+    startedAt: angefangen,
+    answeredAt: angefangen,
+    elevenlabsConversationId: KONVERSATION,
+  });
+  speicher.save();
+  await speicher.drainFlushes();
+  await speicher.setzeAbfrageFrist({ callId: call.id, tenantId, faelligAt: angefangen });
+  return { callId: call.id, tenantId };
+}
+
+function anbieterMeldet(t, gespraech) {
+  const echt = globalThis.fetch;
+  t.mock.method(globalThis, "fetch", async (url, optionen = {}) => {
+    if (String(url).includes(`/v1/convai/conversations/${KONVERSATION}`) && optionen.method !== "DELETE")
+      return new Response(JSON.stringify(gespraech), { status: HTTP_OK, headers: { "content-type": "application/json" } });
+    return echt(url, { ...optionen, signal: fristSignal() });
+  });
+}
+
+async function zeileVon(db, { callId, tenantId }) {
+  await db.query("SELECT set_config('app.current_tenant', $1, false)", [tenantId]);
+  const { rows } = await db.query("SELECT status, failure_reason FROM call WHERE id = $1", [callId]);
+  return rows[0];
+}
+
+async function beendeUeberNachlauf(t, { gespraech, sperre, frei, ziel }) {
+  const hermes = laufendesHermes();
+  await hermes.db.exec(sperre);
+  t.after(() => hermes.db.exec(frei));
+  anbieterMeldet(t, gespraech);
+  const anruf = await laufenderAnruf(hermes, ziel);
+  const zeile = await zeilenBis(() => zeileVon(hermes.db, anruf), (gelesen) => gelesen.status !== "active");
+  const antwort = await hermes.anfrage(`/api/calls/${anruf.callId}`, { headers: { "x-internal-identity": LOGIN_SUB } });
+  assert.equal(antwort.status, HTTP_OK);
+  const { status, failureReason } = await antwort.json();
+  return { zeile, angezeigt: { status, failure_reason: failureReason ?? null } };
+}
+
+test("Nachlauf-Ende: lehnt die Datenbank das einzelne Schreiben des Grunds ab, zeigt GET /api/calls/:id failed mit busy", async (t) => {
+  const { zeile, angezeigt } = await beendeUeberNachlauf(t, { gespraech: besetzt, sperre: GRUND_ALLEIN_ABGELEHNT_SQL, frei: GRUND_ALLEIN_FREI_SQL, ziel: "+4917312346792" });
+  assert.deepEqual(zeile, { status: "failed", failure_reason: BESETZT });
+  assert.deepEqual(angezeigt, zeile);
+});
+
+test("Nachlauf-Ende: die Zeile verlaesst active nie ohne Grund, schon das Statement des Endes traegt busy", async (t) => {
+  const { zeile } = await beendeUeberNachlauf(t, { gespraech: besetzt, sperre: ENDE_OHNE_GRUND_ABGELEHNT_SQL, frei: ENDE_OHNE_GRUND_FREI_SQL, ziel: "+4917312346793" });
+  assert.deepEqual(zeile, { status: "failed", failure_reason: BESETZT });
+});
+
+test("Nachlauf-Ende: ein angenommener Anruf endet completed ohne Grund", async (t) => {
+  const { zeile, angezeigt } = await beendeUeberNachlauf(t, { gespraech: angenommen, sperre: GRUND_ALLEIN_ABGELEHNT_SQL, frei: GRUND_ALLEIN_FREI_SQL, ziel: "+4917312346794" });
+  assert.deepEqual(zeile, { status: "completed", failure_reason: null });
+  assert.deepEqual(angezeigt, zeile);
+});
