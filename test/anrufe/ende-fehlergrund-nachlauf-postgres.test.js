@@ -131,6 +131,11 @@ const flushLosRunnerFuer = (db, gestrichen) => ({
 
 const setzeKontext = (db, tenantId) => db.query(`SELECT set_config('app.current_tenant', $1, false)`, [tenantId]);
 
+async function grundAlleinAbgelehnt(store, db, callId) {
+  await db.exec(GRUND_ALLEIN_ABGELEHNT_SQL);
+  await assert.rejects(store.recordFailureReason(callId, "busy"));
+}
+
 async function neueInstanz(db, gestrichen = []) {
   const store = makePgStore(flushLosRunnerFuer(db, gestrichen));
   await store.init();
@@ -161,7 +166,7 @@ test("Ende-Grund allein: ohne den Flush schreibt endCallRecord Status und Grund 
   const gestrichen = [];
   const store = await mitKunden(db, gestrichen);
   const call = await legeAn(store);
-  store.recordFailureReason(call.id, "busy");
+  await grundAlleinAbgelehnt(store, db, call.id);
   await store.endCallRecord(call.id, "failed");
   assert.deepEqual([...new Set(gestrichen)].toSorted(), ["ended_at", "failure_reason", "status"]);
   assert.deepEqual(await zeileDirekt(db, call.id), { status: "failed", failure_reason: "busy" });
@@ -172,7 +177,7 @@ test("Ende-Grund allein: ohne den Flush schreibt setCallEndedAt Status und Grund
   const gestrichen = [];
   const store = await mitKunden(db, gestrichen);
   const call = await legeAn(store);
-  store.recordFailureReason(call.id, "busy");
+  await grundAlleinAbgelehnt(store, db, call.id);
   await store.setCallEndedAt(call.id, "failed", ENDE_ZEIT);
   assert.deepEqual([...new Set(gestrichen)].toSorted(), ["ended_at", "failure_reason", "status"]);
   assert.deepEqual(await zeileDirekt(db, call.id), { status: "failed", failure_reason: "busy" });
