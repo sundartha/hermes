@@ -285,11 +285,22 @@ test("Nur ein Fristabbruch beim Sichern haelt den Anruf offen, jeder andere Schr
 
     await mitAbgelehnten(async (abgelehnt) => {
       const { fehler } = await beimAnbieter({ gespraech: fertigesGespraech({ analysis }) }, async () => {
-        await el.abfrageDurchLauf(call.id);
-        await waitUntil(() => abgelehnt.length > 0 || call.status !== "active");
+        const ausgabe = console.error;
+        let abrufGescheitert = false;
+        console.error = (...teile) => {
+          if (String(teile[0]).includes("[el-outbound] Ergebnisabruf unerwartet gescheitert")) abrufGescheitert = true;
+          ausgabe(...teile);
+        };
+        try {
+          await el.abfrageDurchLauf(call.id);
+          await waitUntil(() => abrufGescheitert || call.status !== "active");
+        } finally {
+          console.error = ausgabe;
+        }
       });
 
-      assert.deepEqual(abgelehnt, frist ? [schreibfehler] : []);
+      assert.deepEqual(abgelehnt, []);
+      assert.equal(fehler.some((zeile) => zeile.includes("[el-outbound] Ergebnisabruf unerwartet gescheitert") && zeile.includes(`call=${call.id}`) && zeile.includes("Schreiben abgebrochen")), frist);
       assert.equal(call.status, frist ? "active" : "completed");
       assert.equal(fehler.some((zeile) => zeile.includes("Anbieter-Ergebnis nicht gesichert")), !frist);
     });
