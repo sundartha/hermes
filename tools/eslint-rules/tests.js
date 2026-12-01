@@ -6,7 +6,7 @@ import festerImportpfad from "./fester-importpfad.js";
 import keineSelbstpruefung from "./keine-selbstpruefung.js";
 import keineSpeicherAttrappe from "./keine-speicher-attrappe.js";
 import { pfadInDerWurzel } from "./bestand.js";
-import { alleKnoten, festerText, nachAnfang, zugriffsName } from "./knoten.js";
+import { alleKnoten, festerText, nachAnfang, schluesselName, zugriffsName } from "./knoten.js";
 
 const MELDUNG =
   "Ein Test startet sich selbst: spawn/exec/fork mit dem eigenen Dateinamen, oder node --test ohne feste andere Datei (das trifft dann auch diese Datei). Ein Muster wie --test-name-pattern schützt nicht, sobald es den aufrufenden Test trifft; das hat am 13.11. 1.220 Prozesse und 20 GB erzeugt. Teste das Kind in einer eigenen, festen Fixture-Datei, oder nimm für ein Kriterium dieser Datei kriteriumLauf aus test/gemeinsam/kriterium-lauf.mjs.";
@@ -169,6 +169,51 @@ const keinEchtWarten = {
   },
 };
 
+const WACKEL_MUSTER = {
+  "fester-port": { name: "fester Port", weg: "listen(0) und den Port aus address().port lesen, nach dem Test schließen." },
+  "harter-abschuss": { name: "harter Abschuss", weg: "vorher auf den Datenbankstand oder das Ereignis warten, dann beenden (kill mit SIGTERM)." },
+};
+const SIGKILL_NUMMER = 9;
+const HARTE_SIGNALE = new Set(["SIGKILL", SIGKILL_NUMMER]);
+
+function festerPortArgument(argument) {
+  if (argument?.type === "Literal") return typeof argument.value === "number" && argument.value !== 0;
+  if (argument?.type !== "ObjectExpression") return false;
+  return argument.properties.some((eigenschaft) => schluesselName(eigenschaft) === "port" && festerPortArgument(eigenschaft.value));
+}
+
+function wackelFunde(sourceCode) {
+  const aufrufe = alleKnoten(sourceCode).filter((knoten) => knoten.type === "CallExpression");
+  const harteSignale = (aufruf) => aufruf.arguments.some((argument) => HARTE_SIGNALE.has(argument.type === "Literal" ? argument.value : festerText(argument)));
+  return [
+    ...aufrufe.filter((aufruf) => aufrufName(aufruf) === "listen" && festerPortArgument(aufruf.arguments[0])).map((knoten) => ({ knoten, muster: "fester-port" })),
+    ...aufrufe.filter((aufruf) => aufrufName(aufruf) === "kill" && harteSignale(aufruf)).map((knoten) => ({ knoten, muster: "harter-abschuss" })),
+  ];
+}
+
+const keinWackelMuster = {
+  meta: {
+    type: "problem",
+    schema: [{ type: "object", properties: { bestand: { type: "string" } }, required: ["bestand"], additionalProperties: false }],
+    messages: {
+      gefunden: "Wackel-Muster „{{ name }}“: Der Test wird zufällig rot. Richtig: {{ weg }}",
+      streichen: "Datei aus Liste streichen: {{ datei }} hat das Muster {{ muster }} nicht mehr.",
+    },
+  },
+  create(context) {
+    const [{ bestand }] = context.options;
+    return {
+      Program(programm) {
+        const datei = pfadInDerWurzel(context.cwd, context.filename);
+        const gelistet = JSON.parse(readFileSync(join(context.cwd, bestand), "utf8"))[datei] ?? [];
+        const funde = wackelFunde(context.sourceCode);
+        for (const muster of gelistet.filter((name) => !funde.some((fund) => fund.muster === name))) context.report({ node: programm, messageId: "streichen", data: { datei, muster } });
+        for (const { knoten, muster } of funde.filter((fund) => !gelistet.includes(fund.muster))) context.report({ node: knoten, messageId: "gefunden", data: WACKEL_MUSTER[muster] });
+      },
+    };
+  },
+};
+
 export default {
   meta: { name: "hermes-tests" },
   rules: {
@@ -179,5 +224,6 @@ export default {
     "keine-speicher-attrappe": keineSpeicherAttrappe,
     "testdatei-im-bereich": testdateiImBereich,
     "kein-echt-warten": keinEchtWarten,
+    "kein-wackel-muster": keinWackelMuster,
   },
 };
