@@ -1,14 +1,15 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { BASE_ENV, tempDataDir } from "../helpers.js";
-import { BOOTSTRAP_TENANT_ID, makePgStoreMitSperre, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
+import { BASE_ENV } from "../helpers.js";
+import { poolAufPglite } from "../abrechnung/server-mit-testdatenbank.js";
+import { pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 
-Object.assign(process.env, BASE_ENV, { DATA_DIR: tempDataDir(), STORE_BACKEND: "json" });
+Object.assign(process.env, BASE_ENV, pgSpeicherUmgebung("postgres://liste-pg-attrappe.invalid/hermes"));
 
+const { BOOTSTRAP_TENANT_ID, makePgStoreMitSperre, pgliteAlsRolleOhneSuperuser } = await import("../pg-helpers.js");
 const store = await import("../../src/store.js");
 const { speicherBereiche } = store;
-await store.oeffneSpeicher();
 
 const LISTE_SQL = "SELECT newsletter_recipients, newsletter_confirm_mail_log FROM tenant WHERE id = $1";
 const ALT = "2026-11-17T09:00:00.000Z";
@@ -36,6 +37,8 @@ async function instanz(db, vorQuery) {
 
 const gemeinsam = await pgliteAlsRolleOhneSuperuser();
 await instanz(gemeinsam);
+poolAufPglite(gemeinsam);
+await store.oeffneSpeicher();
 let laufendeNummer = 0;
 
 async function zweiInstanzen() {
@@ -236,7 +239,7 @@ test("ein Speicher ohne Abgleich (JSON) entscheidet nur über die eigene Kopie",
   assert.deepEqual(aufrufe, ["entfernen", "bestaetigen", "abmelden"]);
 });
 
-test("JSON-Speicher über die Fassade: unbekannter Token und unbekannte Adresse liefern null und false statt zu werfen", async () => {
+test("pg-Speicher über die Fassade: unbekannter Token und unbekannte Adresse liefern null und false statt zu werfen", async () => {
   const newsletter = store.speicherBereiche(store).newsletter;
 
   assert.equal(await newsletter.confirmNewsletterRecipientByToken("unbekannt", JETZT), null);
