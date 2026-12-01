@@ -56,6 +56,7 @@ const checkout = (s) =>
   });
 
 test("zwei gleichzeitige Erstzustimmungen: ein Zeitpunkt am Mandanten, gleicher Idempotenzschlüssel in beiden Stripe-Sessions", async () => {
+  mock.timers.enable({ apis: ["Date"], now: START_MS });
   let t = START_MS;
   mock.method(Date, "now", () => (t += 1000));
   const s = await setup();
@@ -72,6 +73,7 @@ test("zwei gleichzeitige Erstzustimmungen: ein Zeitpunkt am Mandanten, gleicher 
     assert.ok(erste.idempotencyKey.endsWith(`_${gespeichert.at}`));
   } finally {
     mock.restoreAll();
+    mock.timers.reset();
     await s.close();
   }
 });
