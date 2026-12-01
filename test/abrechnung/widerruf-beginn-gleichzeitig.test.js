@@ -10,7 +10,7 @@ import { WEB_SITZUNGS_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
 
 const SUB = "sub-widerruf-gleichzeitig";
 const TENANT = "t_sub-widerruf-gleichzeitig";
-const START_MS = Date.parse("2026-12-01T10:00:00.000Z");
+const ZUSTIMMUNGS_ANFANG_MS = Date.parse("2026-01-01T00:00:00.000Z");
 const CONFIG = {
   paymentEnabled: true,
   publicUrl: "https://test.local",
@@ -55,10 +55,10 @@ const checkout = (s) =>
     body: { plan: "starter", widerrufBeginn: true },
   });
 
-test("zwei gleichzeitige Erstzustimmungen: ein Zeitpunkt am Mandanten, gleicher Idempotenzschlüssel in beiden Stripe-Sessions", async () => {
-  let t = START_MS;
-  mock.method(Date, "now", () => (t += 1000));
+test("zwei gleichzeitige Erstzustimmungen bei gestellter Uhr erst nach Anlage der Sitzung: ein Zeitpunkt am Mandanten, gleicher Idempotenzschlüssel in beiden Stripe-Sessions", async () => {
   const s = await setup();
+  let t = ZUSTIMMUNGS_ANFANG_MS;
+  mock.method(Date, "now", () => (t += 1000));
   try {
     const [a, b] = await Promise.all([checkout(s), checkout(s)]);
     assert.equal(a.status, 200);
