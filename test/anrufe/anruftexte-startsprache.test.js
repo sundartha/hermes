@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import { after, before, test } from "node:test";
 
-import { startServer, startIdp, seedState, mcpPost, toolCall, readToolResult, waitForLog } from "../helpers.js";
+import { startIdp, seedState, mcpPost, toolCall, readToolResult, waitForLog } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { PROBE_ZUGANG_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
 import { registerTools } from "../../src/mcp-tools.js";
 import { localeFor } from "../../src/i18n/locales.ts";
@@ -94,7 +95,7 @@ test("get_call_status: Sprecherrollen der letzten Zeilen folgen der Startsprache
 });
 
 test("/mcp list_calls: Leerliste und Inhaltssprache ohne Anruf sind deutsch, auch bei Weltstandard en", async () => {
-  const srv = await startServer({ env: { MCP_AUTH: "token", MCP_AUTH_TOKEN: "t-startsprache-probe", MCP_UI_ENABLED: "true" } });
+  const srv = await starteHermesAufPglite({ env: { MCP_AUTH: "token", MCP_AUTH_TOKEN: "t-startsprache-probe", MCP_UI_ENABLED: "true" } });
   try {
     const antwort = await readToolResult(await mcpPost(`${srv.localUrl}/mcp`, "t-startsprache-probe", toolCall("list_calls")));
     assert.equal(antwort.content[0].text, localeFor("de").mcp.emptyCalls);
@@ -106,7 +107,7 @@ test("/mcp list_calls: Leerliste und Inhaltssprache ohne Anruf sind deutsch, auc
 
 test("Probe-MCP list_calls: Leerliste ohne Anruf ist deutsch, auch bei Weltstandard en", async () => {
   const idp = await startIdp();
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: { MCP_AUTH: "oauth", OAUTH_ISSUER_URL: idp.issuer, HERMES_PROBE_TOKEN: PROBE_ZUGANG_SCHLUESSEL },
     seed: seedState({}),
   });
@@ -122,6 +123,8 @@ test("Probe-MCP list_calls: Leerliste ohne Anruf ist deutsch, auch bei Weltstand
 });
 
 const FREMDES_ZIEL = "+15551234567";
+const ERLAUBTES_ZIEL = "+4915112345678";
+const HTTP_ABBRUCH_VOR_WAHL = 409;
 
 async function postAnruf(srv, zusatz) {
   const antwort = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
@@ -133,7 +136,7 @@ async function postAnruf(srv, zusatz) {
 }
 
 test("Land-Gate ueber /api/calls: die Ablehnung folgt der Startsprache des Anrufs, ohne Startsprache deutsch", async () => {
-  const srv = await startServer({ env: { ALLOWED_COUNTRY_CODES: "+49", METRICS_ENABLED: "true" } });
+  const srv = await starteHermesAufPglite({ env: { ALLOWED_COUNTRY_CODES: "+49", METRICS_ENABLED: "true" } });
   try {
     const fr = await postAnruf(srv, { language: "fr" });
     const ohne = await postAnruf(srv, {});
@@ -143,6 +146,9 @@ test("Land-Gate ueber /api/calls: die Ablehnung folgt der Startsprache des Anruf
     assert.equal(ohne.body.error, localeFor("de").gates.countryBlocked(FREMDES_ZIEL));
     await waitForLog(srv, /call_denied \{[^}]*"grund":"land"[^}]*"language":"fr"/);
     await waitForLog(srv, /call_denied \{[^}]*"grund":"land"[^}]*"language":"de"/);
+    const frei = await postAnruf(srv, { to: ERLAUBTES_ZIEL, language: "fr" });
+    assert.equal(frei.status, HTTP_ABBRUCH_VOR_WAHL, "ohne Sperrgrund passiert derselbe Aufbau alle Gates");
+    assert.equal(frei.body.grund, "tts_fehler");
   } finally {
     await srv.stop();
   }

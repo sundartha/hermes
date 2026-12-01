@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test, before, after } from "node:test";
 
-import { startServer } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const TO = "+4915112345678";
@@ -10,7 +10,7 @@ const lang = (n) => "x".repeat(n);
 let srv;
 
 before(async () => {
-  srv = await startServer({ env: { ASSISTANT_CONTEXT_ENABLED: "true", ALLOWED_NUMBERS: TO } });
+  srv = await starteHermesAufPglite({ env: { ASSISTANT_CONTEXT_ENABLED: "true", ALLOWED_NUMBERS: TO } });
 });
 
 after(async () => {

@@ -4,7 +4,8 @@ import assert from "node:assert/strict";
 import { KOSTENPROFIL } from "../../src/billing/kostenarten.ts";
 import { EL_CALL_BINDING_SIP_HEADER } from "../../src/elevenlabs/inbound-sip-uri.ts";
 import { ELEVENLABS_INIT_PATH, INIT_TOKEN_HEADER } from "../../src/routes/webhooks-elevenlabs-init.ts";
-import { EL_INBOUND_ACCESS_BOOT_ENV, seedCall, startServer } from "../helpers.js";
+import { EL_INBOUND_ACCESS_BOOT_ENV, seedCall } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { INBOUND_TO, elInboundInitSpawnEnv, spawnSeedWartenderElCall } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
@@ -53,7 +54,7 @@ const gebundenZeile = (srv, callId) =>
   srv.stdout.split("\n").find((zeile) => zeile.startsWith(`[el-init] gebunden call=${callId} `)) ?? "";
 
 test("3266-A3-1: [el-init] gebunden traegt bei ausgehenden Bruecken die Bearbeitungszeit in ganzen ms, eingehend unveraendert", async () => {
-  const srv = await startServer({ env: elInboundInitSpawnEnv(AGENT_ID), seed: seed() });
+  const srv = await starteHermesAufPglite({ env: elInboundInitSpawnEnv(AGENT_ID), seed: seed() });
   try {
     const dauerMs = await binde(srv, { token: ausgehend.streamToken, calledNumber: ABSENDER, conversationId: "conv_3266_a3_aus" });
     await binde(srv, { token: bindungsToken(2), calledNumber: INBOUND_TO, conversationId: "conv_3266_a3_ein" });

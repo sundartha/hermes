@@ -2,8 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { E164, hasTrunkZeroAfterCountryCode } from "../../src/begriffe/rufnummern.ts";
 import { isTrunkZeroFormatError } from "../../src/telephony/outbound-gates.ts";
-import { startServer, placeCall } from "../helpers.js";
-import { BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
+import { placeCall } from "../helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
 import { starteAblehnendeAttrappe } from "../gemeinsam/vorspann-fahrzeug.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
@@ -58,12 +58,14 @@ test("OUT-16 (Mechanismus, gruen) - der Pre-Check isTrunkZeroFormatError ist fue
   assert.equal(isTrunkZeroFormatError("+4901713920012"), true, "Kontrast: +49 mit Trunk-0 loest aus");
 });
 
+const HTTP_ABBRUCH_VOR_WAHL = 409;
+
 const TRUNK_ZERO = ["+4901713920012", "+3301713920012", "+4401713920012"];
 const CLEAN = ["+491713920012", "+33123456789", "+447700900123"];
 
 test("POST /api/calls: Trunk-0 -> 400, korrekte Nummer passiert (C4)", async (t) => {
   const abgelehnt = await starteAblehnendeAttrappe(400, "e164", [BOOTSTRAP_TENANT_ID]);
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: {
       ALLOWED_NUMBERS: [...TRUNK_ZERO, ...CLEAN].join(","),
       ALLOWED_COUNTRY_CODES: "+49,+33,+44",
@@ -95,7 +97,7 @@ test("POST /api/calls: Trunk-0 -> 400, korrekte Nummer passiert (C4)", async (t)
 });
 
 test("POST /api/calls: denied UND trunk-0-foermig bleibt 403 denylist (C4-Bypass-Schutz)", async (t) => {
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: { ALLOWED_NUMBERS: "+4915112345678", ALLOWED_COUNTRY_CODES: "*" },
   });
   const blockedByDenylist = async (to) => {
@@ -106,6 +108,9 @@ test("POST /api/calls: denied UND trunk-0-foermig bleibt 403 denylist (C4-Bypass
   try {
     await blockedByDenylist("+49090012345678");
     await blockedByDenylist("+4990012345678");
+    const frei = await placeCallEnglisch(srv, "+4915112345678");
+    assert.equal(frei.status, HTTP_ABBRUCH_VOR_WAHL, "ohne Sperrgrund passiert derselbe Aufbau alle Gates");
+    assert.equal((await frei.json()).grund, "tts_fehler");
   } finally {
     await srv.stop();
   }
