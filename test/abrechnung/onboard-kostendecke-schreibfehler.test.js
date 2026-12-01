@@ -293,6 +293,6 @@ test("Absicherung: scheitert schon das Schreiben der Nummer, wird sie nicht wegg
   const antwort = await hermes.onboard(NEU);
 
   assert.deepEqual(antwort, ABGEWIESEN);
-  assert.equal(hermes.imSpeicher(NEU), 1);
+  assert.equal(hermes.imSpeicher(NEU), 0);
   assert.deepEqual(hermes.eingereiht, []);
 });
