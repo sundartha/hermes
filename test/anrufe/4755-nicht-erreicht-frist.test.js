@@ -133,7 +133,13 @@ test("4755: ein ausgehender Anruf ueber Telnyx wird nach der Frist ohne Annahme 
 });
 
 const beendet = (srv) => waitForStoreState(srv, () => imStore(srv).status !== "active");
-const beendetMitGrund = (srv) => waitForStoreState(srv, () => imStore(srv).status === "failed" && Boolean(imStore(srv).failureReason));
+// Der Abschluss schreibt in Schritten: erst Status und Grund, danach raeumt er den Annahmezeitpunkt und
+// vermerkt, warum er unklar ist. Fertig ist er erst mit dem Vermerk; vorher steht answeredAt noch aus dem Seed.
+const beendetMitGrund = (srv) =>
+  waitForStoreState(
+    srv,
+    () => imStore(srv).status === "failed" && Boolean(imStore(srv).failureReason) && Boolean(imStore(srv).answeredUnclearReason),
+  );
 
 test("4755 K2: meldet der Anbieter das Gespraech mit Dauer 0 als beendet, ist der Anruf sofort failed/no-answer", async () => {
   const gespraech = laufend({ status: "done" });
