@@ -313,6 +313,14 @@ eval "$HBF"; LOG=$T/hb; mkdir -p $LOG; echo "PR 7: nicht gemergt nach 30 Min." >
 entscheiden() { return 1; }; selbstneustart() { return 1; }; naechster() { echo weiter; }; melden() { :; }
 halt_behandeln
 pruefe "halt_behandeln schreibt das Kennwort in die Phase" "$(tail -1 $LOG/verlauf.txt | cut -d' ' -f2-)" "halt nicht-gemergt: PR 7: nicht gemergt nach 30 Min."
+hbgrund() { LOG=$T/hb-$1; rm -rf $LOG; mkdir -p $LOG; echo "$2" > $LOG/halt.txt; local i; for i in {1..$4}; do echo "$3 1" >> $LOG/halt-neustarts.txt; done; halt_behandeln; cat $LOG/halt-grund.txt; }
+pruefe "dreimal nicht-gemergt aufgebraucht steht als neustarts-aufgebraucht in halt-grund.txt" "$(hbgrund a 'PR 7: nicht gemergt nach 30 Min.' nicht-gemergt 3)" "neustarts-aufgebraucht"
+pruefe "dreimal sonst aufgebraucht steht als neustarts-aufgebraucht in halt-grund.txt" "$(hbgrund b 'Irgendwas' sonst 3)" "neustarts-aufgebraucht"
+pruefe "zwei Neustarts nicht-gemergt behalten das Kennwort" "$(hbgrund c 'PR 7: nicht gemergt nach 30 Min.' nicht-gemergt 2)" "nicht-gemergt"
+pruefe "zwei Neustarts sonst behalten das Kennwort" "$(hbgrund d 'Irgendwas' sonst 2)" "sonst"
+pruefe "mensch behaelt das Kennwort auch nach dreimal" "$(hbgrund e 'MENSCH: Frage' mensch 3)" "mensch"
+pruefe "startgrenze behaelt das Kennwort auch nach dreimal" "$(hbgrund f 'sechster Start' startgrenze 3)" "startgrenze"
+pruefe "wartet-pr behaelt das Kennwort auch nach dreimal" "$(hbgrund g 'wartet auf PR 9' wartet-pr 3)" "wartet-pr"
 # 6516 Häppchen 2: eine stehende Kette (kein Prozess, nicht fertig, nicht abgelegt, Phase älter als Regel anstoss_min) wird mit paket-start angestoßen; mensch und startgrenze nie; je Grund und Häppchen höchstens anstoss_max Anstöße; jeder Anstoß steht in verlauf.txt. Die Stellen werden aus paket.sh gelesen.
 REGF=$(sed -n '/^regel() {/,/^}$/p' $S); GRF=$(grep -E '^grund\(\) \{' $S); ANF=$(sed -n '/^anstoss_eine() {/,/^}$/p' $S)
 pruefe "anstoss_eine, regel und grund stehen in paket.sh" "$([ -n "$REGF" ] && [ -n "$GRF" ] && [ -n "$ANF" ] && echo ja)" "ja"
