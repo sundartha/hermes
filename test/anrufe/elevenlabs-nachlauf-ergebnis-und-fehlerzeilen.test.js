@@ -385,15 +385,13 @@ test("Scheitert die Zusammenfassung, steht ihre Meldung im Log und der Abschluss
   }
 });
 
-test("Scheitert die Zusammenfassung ohne Grund, scheitert auch der Abschluss mit einem Typfehler", async () => {
+test("Scheitert die Zusammenfassung ohne Grund, schliesst der Anruf trotzdem ab", async () => {
   for (const grund of [null, undefined]) {
     const { beendet, lauf } = urteilMit(() => Promise.reject(grund));
 
-    const fehler = await fehlerausgabeVonAsync(() =>
-      assert.rejects(lauf, { name: "TypeError", message: `Cannot read properties of ${grund} (reading 'message')` }),
-    );
+    const fehler = await fehlerausgabeVonAsync(lauf);
 
-    assert.deepEqual(fehler, []);
-    assert.deepEqual(beendet, []);
+    assert.deepEqual(fehler, ["[summary] undefined"]);
+    assert.deepEqual(beendet, ["call_urteil"]);
   }
 });

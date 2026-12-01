@@ -304,7 +304,6 @@ const GATE_UNAVAILABLE = "unavailable";
 const ohneRueckfrageTor = () => false;
 
 function meldeZusammenfassungsfehler(err) {
-  if (err === null || err === undefined) throw new TypeError(`Cannot read properties of ${String(err)} (reading 'message')`);
   console.error("[summary]", Reflect.get(Object(err), "message"));
 }
 
