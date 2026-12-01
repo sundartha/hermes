@@ -88,11 +88,13 @@ async function mitTabellensperre(sql, arbeit) {
   }
 }
 
-async function gleichzeitig(sql, auftraege, bereit) {
+async function gleichzeitig(sql, [ersterAuftrag, zweiterAuftrag]) {
   return mitTabellensperre(sql, async () => {
-    const antworten = Promise.all(auftraege.map((auftrag) => auftrag()));
-    await zeilenBis(() => wartendeNachArt(sql), bereit);
-    return { antworten };
+    const erste = ersterAuftrag();
+    await zeilenBis(() => wartendeNachArt(sql), (wartende) => wartende.relation === 1);
+    const zweite = zweiterAuftrag();
+    await zeilenBis(() => wartendeNachArt(sql), (wartende) => wartende.advisory === 1);
+    return { antworten: Promise.all([erste, zweite]) };
   }).then(({ antworten }) => antworten);
 }
 
@@ -107,7 +109,6 @@ test(
       const antworten = await gleichzeitig(
         sql,
         [() => rufeAn(a, MANDANTEN[0], ZIEL_A), () => rufeAn(b, MANDANTEN[0], ZIEL_A)],
-        (wartende) => summe(wartende) >= 2,
       );
       assert.deepEqual(antworten.map((antwort) => antwort.status), [HTTP_OK, HTTP_OK]);
       assert.deepEqual(antworten.map((antwort) => antwort.body.deduplicated).sort(), [false, true]);
@@ -154,7 +155,6 @@ test(
       const antworten = await gleichzeitig(
         sql,
         [() => rufeAn(a, MANDANTEN[0], ZIEL_A), () => rufeAn(b, MANDANTEN[0], ZIEL_B)],
-        (wartende) => summe(wartende) >= 2,
       );
       assert.deepEqual(antworten.map((antwort) => [antwort.status, antwort.body.deduplicated]), [
         [HTTP_OK, false],
