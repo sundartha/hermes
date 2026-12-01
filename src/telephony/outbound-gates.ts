@@ -49,7 +49,7 @@ interface Profil {
 interface BudgetStand {
   capCents: number;
   spentCents: number | null;
-  remainingCents: number;
+  remainingCents: number | null;
 }
 
 interface Abonnement {
