@@ -2,12 +2,16 @@ import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
 import { KOSTENPROFIL } from "../../src/billing/kostenarten.ts";
-import { startServer, seedState, seedCall, waitUntil, tempDataDir, DOMESTIC_TEST_NUMBER } from "../helpers.js";
-import { BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
+import { seedState, seedCall, DOMESTIC_TEST_NUMBER } from "../helpers.js";
+import { BOOTSTRAP_TENANT_ID, makePgTestStore, starteHermesAufPglite } from "../pg-helpers.js";
+import { echtWarten } from "../echt-warten.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const HTTP_OK = 200;
 const WARTEZEIT_MS = 5000;
+const TAKT_MS = 50;
+const ZEILE_SQL = "SELECT summary, objective_achieved, result FROM call WHERE id = $1";
+const RUHE_NACH_MODELL_MS = 1500;
 const ANSWERED_AT = "2026-01-01T00:00:00.000Z";
 const ENDED_AT = "2026-01-01T00:05:00.000Z";
 const MODELL_ANTWORT = {
@@ -24,7 +28,9 @@ const MODELL_ANTWORT = {
 };
 
 let modellAntwort = MODELL_ANTWORT;
+let modellAufrufe = 0;
 const stub = http.createServer((req, res) => {
+  modellAufrufe += 1;
   req.resume();
   req.on("end", () => {
     res.setHeader("content-type", "application/json");
@@ -75,16 +81,31 @@ async function beendeAnruf() {
       }),
     ],
   });
-  const srv = await startServer({ env: { ANTHROPIC_BASE_URL: `http://127.0.0.1:${stub.address().port}` }, seed });
+  const srv = await starteHermesAufPglite({ env: { ANTHROPIC_BASE_URL: `http://127.0.0.1:${stub.address().port}` }, seed });
   try {
+    const vorher = modellAufrufe;
     const res = await abrufMitFrist(`${srv.localUrl}/voice/status?callId=zsa_2520`, {
       method: "POST",
       body: new URLSearchParams({ CallStatus: "completed" }),
     });
     assert.equal(res.status, HTTP_OK);
-    const anruf = () => srv.readStore().calls.find((c) => c.id === "zsa_2520");
-    await waitUntil(() => anruf().result?.outcome, { timeoutMs: WARTEZEIT_MS });
-    return anruf();
+    const frist = performance.now() + WARTEZEIT_MS;
+    while (modellAufrufe === vorher) {
+      assert.ok(performance.now() < frist, "Modell nicht gefragt");
+      await echtWarten(TAKT_MS);
+    }
+    await echtWarten(RUHE_NACH_MODELL_MS);
+    let { rows } = await srv.sql(ZEILE_SQL, ["zsa_2520"]);
+    while (!rows[0].result) {
+      assert.ok(performance.now() < frist + WARTEZEIT_MS, "Ergebnis nicht gespeichert");
+      await echtWarten(TAKT_MS);
+      ({ rows } = await srv.sql(ZEILE_SQL, ["zsa_2520"]));
+    }
+    return {
+      summary: rows[0].summary,
+      objectiveAchieved: rows[0].objective_achieved,
+      result: rows[0].result,
+    };
   } finally {
     await srv.stop();
   }
@@ -93,14 +114,13 @@ async function beendeAnruf() {
 test("ZSA-1: nach dem Anrufende stehen Zusammenfassung, Ziel und Ergebnis in der gespeicherten Datei", async () => {
   const anruf = await beendeAnruf();
   assert.equal(anruf.summary, "Termin vereinbart.");
-  assert.equal(anruf.objectiveAchieved, true);
+  assert.equal(anruf.objectiveAchieved, "true");
   assert.equal(anruf.result.outcome, "Termin am Dienstag um 14 Uhr vereinbart.");
   assert.deepEqual(anruf.result.commitments, ["Termin bestaetigt"]);
 });
 
 test("ZSA-2: eine unbekannte Anrufkennung aendert nichts", async () => {
-  process.env.DATA_DIR = tempDataDir(seedState({}));
-  const store = await import("../../src/store.js");
+  const { store } = await makePgTestStore();
   assert.equal(store.recordCallAssessment("call_gibt_es_nicht", { objectiveAchieved: true, result: null }), null);
 });
 
