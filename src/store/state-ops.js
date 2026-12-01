@@ -324,8 +324,6 @@ export function createCall(
     consults: null,
     lookupLog: null,
     elDetectorCounts: null,
-    summarySmsSentAt: null,
-    summaryMailSentAt: null,
     failureReason: null,
     billedAt: null,
     estimatedCostCents: null,

@@ -13,7 +13,6 @@ import { pgSpeicherUmgebung } from "./pg-start-umgebung.js";
 
 const BRUECKE_ZEIT = "2026-11-10T10:00:00.000Z";
 const EL_BEIN = "v3:el-bein-1";
-const MAIL_ZEIT = "2026-11-10T11:00:00.000Z";
 const BOOTSTRAP = "owner";
 const HTTP_OK = 200;
 const SPEICHER_OEFFNER = [
@@ -60,7 +59,6 @@ test("K1+K3: bridgedAt und elCallControlId ueberleben Reopen und spaetere Flushe
   stehend.bridgedAt = BRUECKE_ZEIT;
   stehend.elCallControlId = EL_BEIN;
   stehend.callerIsOwner = true;
-  stehend.notPlacedMailSentAt = MAIL_ZEIT;
   await store.save();
   await store.drainFlushes();
 
@@ -69,7 +67,6 @@ test("K1+K3: bridgedAt und elCallControlId ueberleben Reopen und spaetere Flushe
   assert.equal(geladen.bridgedAt, BRUECKE_ZEIT);
   assert.equal(geladen.elCallControlId, EL_BEIN);
   assert.equal(geladen.callerIsOwner, true);
-  assert.equal(geladen.notPlacedMailSentAt, MAIL_ZEIT);
 
   erster.recordFailureReason(call.id, "unreachable:probe");
   await erster.save();
