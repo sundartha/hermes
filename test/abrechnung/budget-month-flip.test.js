@@ -13,11 +13,13 @@ import {
   claimPlatformSpendWarning,
   tenantBudgetSnapshot,
 } from "../../src/store/state-ops.js";
-import { emptyUsage } from "../../src/store.js";
+import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { config } from "../../src/config.ts";
 import { PRICES } from "../_prices.js";
 import { gebauteKonfiguration } from "../gemeinsam/gebaute-konfiguration.js";
 import { fehlerausgabeVonAsync } from "../gemeinsam/fehlerausgabe.js";
+
+const emptyUsage = () => makeDefaultState().usage[BOOTSTRAP_TENANT_ID];
 
 const TENANT_A = "tenant_a";
 const TENANT_B = "tenant_b";
