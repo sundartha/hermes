@@ -262,6 +262,11 @@ async function mitBegrenzterParallelitaet<E, R>(
   return ergebnisse;
 }
 
+function merkeGeschriebenes(offen: Promise<unknown>[], ergebnis: unknown): void {
+  const geschrieben: unknown = Reflect.get(Object(ergebnis), "geschrieben");
+  if (geschrieben instanceof Promise) offen.push(geschrieben);
+}
+
 const ohneStartSperre: StartSperre = async (_routine, arbeit) => ({
   uebersprungen: false,
   ergebnis: await arbeit(),
@@ -289,6 +294,7 @@ export function makeTrunkSweep({
   logger?: Logger;
   jetzt: () => Date;
 }): { runBootSweep: () => Promise<void> } {
+  const ungeschrieben: Promise<unknown>[] = [];
   function sollZugang() {
     return {
       sipUser: config.voice.elevenLabsInbound.sipUser,
@@ -333,8 +339,9 @@ export function makeTrunkSweep({
     { beleg, zugangFp }: { beleg: string; zugangFp: string | null },
   ) {
     if (beleg === TRUNK_BELEG.BELEGT)
-      store.markNumberElInboundTrunkBelegt(number.id, { nowIso: jetzt().toISOString(), zugangFp });
-    else if (beleg === TRUNK_BELEG.ABWEICHUNG) store.clearNumberElInboundTrunkBeleg(number.id);
+      merkeGeschriebenes(ungeschrieben, store.markNumberElInboundTrunkBelegt(number.id, { nowIso: jetzt().toISOString(), zugangFp }));
+    else if (beleg === TRUNK_BELEG.ABWEICHUNG)
+      merkeGeschriebenes(ungeschrieben, store.clearNumberElInboundTrunkBeleg(number.id));
   }
 
   async function laufe() {
@@ -344,6 +351,7 @@ export function makeTrunkSweep({
       return;
     }
     const lauf = await mitStartSperre(START_ROUTINE.TRUNK_SWEEP, sweepeAktive);
+    await Promise.all(ungeschrieben.splice(0));
     if (lauf.uebersprungen)
       logger.log(`${LOG_PRAEFIX} sweep uebersprungen grund=${SWEEP_UEBERSPRUNGEN_ANDERE_INSTANZ}`);
   }

@@ -337,7 +337,7 @@ test("IEX-A8-8: pg-Wrapper speichert nur bei Aenderung und die Felder ueberleben
   const ergebnis = store.markNumberElInboundTrunkBelegt(numberId, { nowIso: T0_ISO, zugangFp: "fp_wrapper" });
   assert.equal(ergebnis.changed, true);
   await store.drainFlushes();
-  assert.equal(speicherLaeufe, 1, "Positiv-Kontrolle: die Aenderung loest genau ein Speichern aus");
+  assert.equal(speicherLaeufe, 2, "Positiv-Kontrolle: die Aenderung loest den Flush und das gezielte Schreiben aus");
   const [zeile] = await runner.withClient(async (client) => {
     const sql = "SELECT el_inbound_trunk_belegt_at, el_inbound_trunk_zugang_fp FROM number WHERE id = $1";
     return (await client.query(sql, [numberId])).rows;

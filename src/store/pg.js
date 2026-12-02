@@ -281,7 +281,7 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
 
   const suche = macheAnrufSuche({ runner, requireState, gebunden, eigene });
 
-  const kontext = { requireState, save, runner, gebunden, eigene, anleger, kostenvergleich: macheKostenvergleichSql({ einreihen }), ttsZaehler: macheTtsZaehlerSql({ einreihen, runner }), plattformNutzung: machePlattformNutzungSql({ einreihen, runner }), kalender: macheKalenderSql({ einreihen }), tenantBudget: macheTenantBudgetSql({ einreihen }), kostenbelege: macheKostenbelegeSql({ einreihen }), nutzungsereignisse: macheNutzungsereignisSql({ einreihen }), ...suche, einstellungen, profil, mandant, einreihen, anrufe: macheAnrufeSql({ runner, einreihen, lese: suche.leseAnrufUngebunden, anhaengen: suche.leseAnrufMitClient }), anrufExport: macheAnrufExport({ runner, zeilenZuAnrufen }), aktiveAnrufe: macheAktiveAnrufeSql({ runner, zeilenZuAnrufen, eigene }), anrufNummern: macheAnrufNummernSql({ runner }), anrufSuche: macheAnrufSucheSql({ runner, zeilenZuAnrufen, geschrieben: () => flushChain }), posteingangAnrufe: macheAnrufePosteingangSql({ runner, zeilenZuAnrufen }), posteingang: macheAktionspunkteSql({ runner, einreihen, schluesselZu, leseCallUngebunden: suche.leseAnrufUngebunden }) };
+  const kontext = { requireState, save, nummernSichern, runner, gebunden, eigene, anleger, kostenvergleich: macheKostenvergleichSql({ einreihen }), ttsZaehler: macheTtsZaehlerSql({ einreihen, runner }), plattformNutzung: machePlattformNutzungSql({ einreihen, runner }), kalender: macheKalenderSql({ einreihen }), tenantBudget: macheTenantBudgetSql({ einreihen }), kostenbelege: macheKostenbelegeSql({ einreihen }), nutzungsereignisse: macheNutzungsereignisSql({ einreihen }), ...suche, einstellungen, profil, mandant, einreihen, anrufe: macheAnrufeSql({ runner, einreihen, lese: suche.leseAnrufUngebunden, anhaengen: suche.leseAnrufMitClient }), anrufExport: macheAnrufExport({ runner, zeilenZuAnrufen }), aktiveAnrufe: macheAktiveAnrufeSql({ runner, zeilenZuAnrufen, eigene }), anrufNummern: macheAnrufNummernSql({ runner }), anrufSuche: macheAnrufSucheSql({ runner, zeilenZuAnrufen, geschrieben: () => flushChain }), posteingangAnrufe: macheAnrufePosteingangSql({ runner, zeilenZuAnrufen }), posteingang: macheAktionspunkteSql({ runner, einreihen, schluesselZu, leseCallUngebunden: suche.leseAnrufUngebunden }) };
 
   return {
     init,
@@ -600,7 +600,7 @@ function anrufStatusMethoden({ requireState, save, gebunden, eigene, attachActiv
   };
 }
 
-function anrufBelegMethoden({ requireState, save, runner, kostenbelege, leseAnrufUngebunden, anrufZeileAendern }) {
+function anrufBelegMethoden({ requireState, save, nummernSichern, runner, kostenbelege, leseAnrufUngebunden, anrufZeileAendern }) {
   return {
     ...kostenAbschlussMutatoren({ requireState, save }),
     async recordFailureReason(callId, reason) {
@@ -631,7 +631,7 @@ function anrufBelegMethoden({ requireState, save, runner, kostenbelege, leseAnru
       return call;
     },
     ...brueckenZustandMutatoren({ requireState, save, runner }),
-    ...inboundTrunkBelegMutatoren({ requireState, save }),
+    ...inboundTrunkBelegMutatoren({ requireState, save, nummernSichern }),
     recordCallCostEvidence(eingabe) {
       const { evidence, changed } = ops.recordCallCostEvidence(requireState(), eingabe);
       if (changed) void kostenbelege.schreiben({ ...evidence });
@@ -998,7 +998,7 @@ const GEO_SCHLUESSEL = [
   ["timezone", "timezone"],
 ];
 
-function mandantEinstellungenMethoden({ requireState, save, posteingang, mandant }) {
+function mandantEinstellungenMethoden({ requireState, save, nummernSichern, posteingang, mandant }) {
   return {
     stammdatenSchreiben: (tenantId, schluessel) => mandant.schreiben(tenantId, schluessel),
 
@@ -1090,14 +1090,16 @@ function mandantEinstellungenMethoden({ requireState, save, posteingang, mandant
       });
     },
 
-    seedBootstrapNumber(e164, tenantId, provider) {
+    async seedBootstrapNumber(e164, tenantId, provider) {
       ops.seedBootstrapNumber(requireState(), e164, tenantId, provider);
-      return save();
+      save();
+      await nummernSichern(tenantId);
     },
 
-    bootstrapTenant(e164, tenantId, provider) {
+    async bootstrapTenant(e164, tenantId, provider) {
       ops.bootstrapTenant(requireState(), e164, tenantId, provider);
-      return save();
+      save();
+      await nummernSichern(tenantId);
     },
   };
 }
@@ -1574,8 +1576,17 @@ function brueckenZustandMutatoren({ requireState, save, runner }) {
     },
   };
 }
-function inboundTrunkBelegMutatoren({ requireState, save }) {
-  const speichereBeiAenderung = mitSpeichernBeiAenderung(save);
+function mitSichernBeiAenderung(save, nummernSichern) {
+  return (ergebnis) => {
+    if (!ergebnis.changed) return ergebnis;
+    save();
+    const geschrieben = nummernSichern(ergebnis.number.tenantId);
+    geschrieben.catch(() => {});
+    return { ...ergebnis, geschrieben };
+  };
+}
+function inboundTrunkBelegMutatoren({ requireState, save, nummernSichern }) {
+  const speichereBeiAenderung = mitSichernBeiAenderung(save, nummernSichern);
   return {
     markNumberElInboundTrunkBelegt(numberId, beleg) {
       return speichereBeiAenderung(ops.markNumberElInboundTrunkBelegt(requireState(), numberId, beleg));
