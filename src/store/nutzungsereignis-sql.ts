@@ -3,6 +3,7 @@ import { inMandantTransaktion } from "./nutzung-pg.js";
 
 const FEHLER = "[pg] nutzungsereignisse fehlgeschlagen:";
 const NICHT_GESPEICHERT = "Nutzungsereignis nicht gespeichert";
+const VERLOREN = "[billing] ki-token-ereignis verloren:";
 const LESEN_SQL = `SELECT id, tenant_id, call_id, number_id, kind, quantity, cost_cents, cost_micro_cents,
   occurred_at, stripe_meter_sent FROM usage_event WHERE tenant_id = $1 ORDER BY id ASC`;
 const SCHREIBEN_SQL = `INSERT INTO usage_event
@@ -48,6 +49,7 @@ interface Abhaengigkeiten {
 export interface NutzungsereignisSql {
   schreiben: (ereignisse: Nutzungsereignis[]) => Promise<unknown>;
   schreibenPflicht: (ereignis: Nutzungsereignis) => Promise<void>;
+  schreibenEinmal: (ereignis: Nutzungsereignis) => Promise<boolean>;
   nachladen: (tenantId: string, abIso?: string | null) => Promise<Nutzungsereignis[] | null>;
 }
 
@@ -99,11 +101,15 @@ export function macheNutzungsereignisSql({ einreihen, protokoll = console }: Abh
   const offen = new Map<string, Nutzungsereignis>();
   const bestaetigt = new Set<string>();
 
-  async function ausfuehren<T>(tenantId: string, arbeit: (client: Client) => Promise<T>): Promise<T | null> {
+  const fehlerMelden = (grund: string): void => {
+    protokoll.error(FEHLER, grund);
+  };
+
+  async function ausfuehren<T>(tenantId: string, arbeit: (client: Client) => Promise<T>, melden = fehlerMelden): Promise<T | null> {
     try {
       return await einreihen((client) => inTransaktion(client, tenantId, arbeit));
     } catch (fehler) {
-      protokoll.error(FEHLER, fehlerText(fehler));
+      melden(fehlerText(fehler));
       return null;
     }
   }
@@ -141,6 +147,14 @@ export function macheNutzungsereignisSql({ einreihen, protokoll = console }: Abh
     schreibenPflicht: async (ereignis) => {
       offen.set(ereignis.id, ereignis);
       if ((await offeneSchreiben()).has(ereignis.tenantId)) throw new Error(NICHT_GESPEICHERT);
+    },
+    schreibenEinmal: async (ereignis) => {
+      const { tenantId, callId, quantity, costCents } = ereignis;
+      const verlustMelden = (grund: string): void => {
+        protokoll.error(VERLOREN, `mandant=${tenantId} anruf=${String(callId)} menge=${String(quantity)} cost_cents=${String(costCents)}`, grund);
+      };
+      const geschrieben = await ausfuehren(tenantId, (client) => client.query(SCHREIBEN_SQL, werte(ereignis)), verlustMelden);
+      return geschrieben !== null;
     },
     nachladen: async (tenantId, abIso) => {
       await offeneSchreiben();
