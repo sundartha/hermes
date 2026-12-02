@@ -172,7 +172,45 @@ const keinEchtWarten = {
 const WACKEL_MUSTER = {
   "fester-port": { name: "fester Port", weg: "listen(0) und den Port aus address().port lesen, nach dem Test schließen." },
   "harter-abschuss": { name: "harter Abschuss", weg: "vorher auf den Datenbankstand oder das Ereignis warten, dann beenden (kill mit SIGTERM)." },
+  "geteilter-zustand": { name: "geteilter Zustand", weg: "je Test eigenen Zustand anlegen oder im afterEach zurücksetzen." },
 };
+const TEST_NAMEN = new Set(["test", "it"]);
+const ZURUECKSETZEN_NAMEN = new Set(["beforeEach", "afterEach"]);
+
+function istAufrufVon(aufruf, namen) {
+  const { callee } = aufruf;
+  if (callee.type === "Identifier") return namen.has(callee.name);
+  return callee.type === "MemberExpression" && callee.object.type === "Identifier" && namen.has(callee.object.name);
+}
+
+function testKoerper(knoten, namen = TEST_NAMEN) {
+  for (let aktuell = knoten; aktuell?.parent; aktuell = aktuell.parent) {
+    const { parent } = aktuell;
+    const funktion = aktuell.type === "FunctionExpression" || aktuell.type === "ArrowFunctionExpression";
+    if (funktion && parent.type === "CallExpression" && parent.arguments.includes(aktuell) && istAufrufVon(parent, namen)) return aktuell;
+  }
+  return undefined;
+}
+
+function veraenderlich(definition) {
+  return definition.type === "Variable" && definition.parent.kind !== "const";
+}
+
+function wirdGeteilt(variable) {
+  if (!variable.defs.some(veraenderlich)) return false;
+  const schreibend = variable.references.filter((bezug) => bezug.isWrite() && !bezug.init);
+  if (schreibend.some((bezug) => testKoerper(bezug.identifier, ZURUECKSETZEN_NAMEN) !== undefined)) return false;
+  const schreiber = schreibend.map((bezug) => testKoerper(bezug.identifier));
+  const leser = variable.references.filter((bezug) => bezug.isRead()).map((bezug) => testKoerper(bezug.identifier));
+  return schreiber.some((koerper) => koerper !== undefined && leser.some((lesend) => lesend !== undefined && lesend !== koerper));
+}
+
+function geteilteVariablen(sourceCode) {
+  const { globalScope } = sourceCode.scopeManager;
+  const modul = globalScope.childScopes.find((bereich) => bereich.type === "module") ?? globalScope;
+  return modul.variables.filter(wirdGeteilt).map((variable) => variable.identifiers[0]);
+}
+
 const SIGKILL_NUMMER = 9;
 const HARTE_SIGNALE = new Set(["SIGKILL", SIGKILL_NUMMER]);
 
@@ -186,6 +224,7 @@ function wackelFunde(sourceCode) {
   const aufrufe = alleKnoten(sourceCode).filter((knoten) => knoten.type === "CallExpression");
   const harteSignale = (aufruf) => aufruf.arguments.some((argument) => HARTE_SIGNALE.has(argument.type === "Literal" ? argument.value : festerText(argument)));
   return [
+    ...geteilteVariablen(sourceCode).map((knoten) => ({ knoten, muster: "geteilter-zustand" })),
     ...aufrufe.filter((aufruf) => aufrufName(aufruf) === "listen" && festerPortArgument(aufruf.arguments[0])).map((knoten) => ({ knoten, muster: "fester-port" })),
     ...aufrufe.filter((aufruf) => aufrufName(aufruf) === "kill" && harteSignale(aufruf)).map((knoten) => ({ knoten, muster: "harter-abschuss" })),
   ];
