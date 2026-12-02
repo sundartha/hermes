@@ -132,3 +132,24 @@ test("pglite-socket-verbindungen-getrennt: ein Fehler im erweiterten Ablauf lief
     await server.stop();
   }
 });
+
+test("pglite-socket-verbindungen-getrennt: eine erweiterte Nachricht einer zweiten Verbindung wartet, bis die Transaktion der ersten endet, und das COMMIT der ersten kommt durch", { timeout: TEST_FRIST_MS }, async () => {
+  const db = await neuePglite();
+  const server = pgliteSocketServerMitVerbindungen(db, 2);
+  await server.start();
+  const a = await verbinden(server);
+  const b = await verbinden(server);
+  try {
+    b.socket.write(einfach("BEGIN"));
+    await b.mitschnitt.abwarten(endet("Z"));
+    a.socket.write(Buffer.concat([parse("SELECT 7"), bind(), ausfuehren(), sync()]));
+    b.socket.write(einfach("COMMIT"));
+    await b.mitschnitt.abwarten((liste) => liste.filter((eintrag) => eintrag.typ === "Z").length === 2);
+    await a.mitschnitt.abwarten(endet("Z"));
+    assert.deepEqual(zeilen(a.mitschnitt.eintraege()), ["7"]);
+  } finally {
+    a.socket.destroy();
+    b.socket.destroy();
+    await server.stop();
+  }
+});

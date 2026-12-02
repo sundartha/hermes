@@ -156,8 +156,9 @@ export function pgliteSocketServerMitVerbindungen(db, hoechstens) {
     for (const weiter of aufwecken) weiter();
   };
   warteschlange.enqueue = async (kennung, nachricht, beiDaten) => {
-    while (halter !== null && halter !== kennung) await new Promise((weiter) => wartende.push(weiter));
     const erweitert = ERWEITERT_BEGINN.has(nachricht[0]);
+    const fremdeTransaktion = () => erweitert && db.isInTransaction() && warteschlange.lastHandlerId !== null && warteschlange.lastHandlerId !== kennung;
+    while ((halter !== null && halter !== kennung) || fremdeTransaktion()) await new Promise((weiter) => wartende.push(weiter));
     if (erweitert) halter = kennung;
     const filter = bereitNachFehlerFilter();
     const weitergeben = erweitert ? (daten) => beiDaten(filter(daten)) : beiDaten;
@@ -165,6 +166,11 @@ export function pgliteSocketServerMitVerbindungen(db, hoechstens) {
       return await einreihen(kennung, nachricht, weitergeben);
     } finally {
       if (halter === kennung && nachricht[0] === SYNC) loslassen();
+      else {
+        const aufwecken = wartende;
+        wartende = [];
+        for (const weiter of aufwecken) weiter();
+      }
     }
   };
   warteschlange.clearQueueForHandler = (kennung) => {
