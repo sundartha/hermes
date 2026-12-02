@@ -85,11 +85,21 @@ interface Rede {
   conversation: Gespraech;
 }
 
+const MAX_GEMELDETE_ANRUFE = 1000;
+const gemeldeteAnrufe = new Set<string>();
+
+function merkeAlsGemeldet(callId: string): boolean {
+  if (gemeldeteAnrufe.has(callId)) return false;
+  if (gemeldeteAnrufe.size >= MAX_GEMELDETE_ANRUFE) gemeldeteAnrufe.delete(String(gemeldeteAnrufe.values().next().value));
+  gemeldeteAnrufe.add(callId);
+  return true;
+}
+
 const alsMs = (wert: number): string => (Number.isFinite(wert) ? String(Math.round(wert)) : KEIN_WERT);
 
 export function meldeAgentErsteRede({ call, conversation }: Rede): void {
   const zeile = conversation.transcript?.find((eintrag) => eintrag?.role === "agent" && Boolean(eintrag.message));
-  if (!zeile) return;
+  if (!zeile || !merkeAlsGemeldet(call.id)) return;
   const start = conversation.metadata?.start_time_unix_secs;
   const sekunden = zeile.time_in_call_secs;
   const redeMs = typeof start === "number" && typeof sekunden === "number" ? (start + sekunden) * MS_JE_SEKUNDE : Number.NaN;
