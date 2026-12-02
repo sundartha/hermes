@@ -4,10 +4,6 @@ import { config } from "../../src/config.ts";
 import { makeOutboundGates, tariffCentsPerMin } from "../../src/telephony/outbound-gates.ts";
 import { callTariffCentsPerMin, makeMetering } from "../../src/billing/metering.ts";
 import { RESERVE_LEAD_MINUTES, USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
-import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
-import { makeDefaultState } from "../../src/store/state-ops.js";
-
-const emptyUsage = () => makeDefaultState().usage[BOOTSTRAP_TENANT_ID];
 
 const TENANT_A = "t_origin";
 const DE_OWN_DID = "+4930111222333";
@@ -28,7 +24,7 @@ function fakeStore() {
     },
     addVoiceUsageCostCents(tenantId, costCents) {
       voiceCostCents.push({ tenantId, costCents });
-      return emptyUsage();
+      return { spendMonthKey: null, budgetPeriodKey: null };
     },
     recordCallEstimatedCostCents() {},
     tenantBudgetSnapshot: () => ({ capCents: 100000, spentCents: 0, remainingCents: 100000 }),
