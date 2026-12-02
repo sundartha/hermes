@@ -5,6 +5,7 @@ import { KOSTENPROFIL } from "../../src/billing/kostenarten.ts";
 import { seedState, seedCall, DOMESTIC_TEST_NUMBER } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID, makePgTestStore, starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { zeilenBis } from "./hermes-mit-postgres.js";
 
 const HTTP_OK = 200;
 const TESTFRIST_MS = 60000;
@@ -83,11 +84,10 @@ async function beendeAnruf() {
       body: new URLSearchParams({ CallStatus: "completed" }),
     });
     assert.equal(res.status, HTTP_OK);
-    let { rows } = await srv.sql(ZEILE_SQL, ["zsa_2520"]);
-    while (!rows[0].result) {
-      await new Promise((weiter) => setImmediate(weiter));
-      ({ rows } = await srv.sql(ZEILE_SQL, ["zsa_2520"]));
-    }
+    const rows = await zeilenBis(
+      async () => (await srv.sql(ZEILE_SQL, ["zsa_2520"])).rows,
+      (liste) => Boolean(liste[0].result),
+    );
     return {
       summary: rows[0].summary,
       objectiveAchieved: rows[0].objective_achieved,
