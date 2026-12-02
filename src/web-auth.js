@@ -451,7 +451,7 @@ async function resolveWebSession({ secret, sessions, accounts }, req) {
   const sessionId = readSignedCookie(req, SESSION_COOKIE_NAME, secret);
   if (!sessionId) return null;
   const row = await sessions.get(sessionId);
-  if (!row || row.invalidated_at != null || new Date(row.expires_at) <= new Date()) return null;
+  if (!row || row.invalidated_at != null || new Date(row.expires_at) <= new Date(Date.now())) return null;
   const acct = await accounts.resolve(row.sub);
   if (!acct) return null;
   return { acct, sub: row.sub };
