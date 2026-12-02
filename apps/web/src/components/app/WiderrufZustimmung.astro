@@ -1,0 +1,14 @@
+---
+interface Props {
+  prefix: string;
+}
+const { prefix } = Astro.props;
+---
+
+<div id={`${prefix}-consent-block`} class="billing-consent" hidden>
+  <label class="billing-consent__label" for={`${prefix}-consent`}>
+    <input id={`${prefix}-consent`} type="checkbox" autocomplete="off" />
+    <span data-i18n="widerrufBeginnLabel">I expressly request that Sundartha begins providing the service before the withdrawal period expires. I understand that if I withdraw, I must pay a proportionate amount for the service provided up to that point, and that my right of withdrawal expires once the service has been fully performed.</span>
+  </label>
+  <p id={`${prefix}-consent-hint`} class="billing-msg" data-i18n="widerrufBeginnHint">Please confirm the start of service before the withdrawal period expires to continue.</p>
+</div>

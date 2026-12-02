@@ -1,5 +1,6 @@
 import type { AnrufZustand } from "../begriffe/anruf-zustand.ts";
-import { persistEndWithReason } from "./call-termination.ts";
+import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
+import { persistEndWithReason, vermerkeFehlergrund } from "./call-termination.ts";
 import type { AbrechnungsSchritt, EndeSchritt, HangUp, HangUpFehler } from "./call-termination.ts";
 
 interface Anruf {
@@ -29,7 +30,7 @@ export interface Endespeicher<Beendet = unknown> {
   recordFailureReason: (callId: string, grund: string | null) => unknown;
 }
 
-interface Ergebnisspeicher {
+export interface Ergebnisspeicher {
   recordProviderCallResult: (callId: string, ergebnis: Anrufergebnis) => unknown;
 }
 
@@ -46,7 +47,7 @@ interface Abschlussauftrag {
   callId: string;
 }
 
-interface Abschlusswege<Fertig, Speicher> {
+export interface Abschlusswege<Fertig, Speicher> {
   store: Speicher;
   finishCall: Fertig;
   terminateAndBillCall: (auftrag: Abschlussauftrag) => Promise<void>;
@@ -64,7 +65,7 @@ export function ergebnisSchreiben(callId: string, ergebnis: Anrufergebnis, store
 
 function vermerkSchritt(call: Anruf, vermerk: Endevermerk, store: Endespeicher): EndeSchritt {
   const endCall = async () => {
-    if (!vermerk.nurWennNochAktiv || call.status === "active") await endeSchreiben(call.id, vermerk, store);
+    if (!vermerk.nurWennNochAktiv || call.status === ANRUF_AKTIV) await endeSchreiben(call.id, vermerk, store);
   };
   return persistEndWithReason({ store, callId: call.id, reason: vermerk.fehlergrund, endCall });
 }
@@ -88,6 +89,7 @@ export async function beendeOhneAbrechnung(
   { fehlergrund, ...ende }: Ende & { fehlergrund?: string },
   { store }: { store: Endespeicher },
 ): Promise<void> {
-  if (fehlergrund !== undefined) store.recordFailureReason(call.id, fehlergrund);
+  const geschrieben = fehlergrund === undefined ? undefined : vermerkeFehlergrund({ store, callId: call.id, reason: fehlergrund });
   await endeSchreiben(call.id, ende, store);
+  await geschrieben;
 }

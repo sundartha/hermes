@@ -32,7 +32,7 @@ test("DUBLETTE-1: ein Anruf, den eine andere Instanz beendet hat, blockiert kein
   });
 });
 
-test("DUBLETTE-2: fehlt die Zeile des Anrufs in der Datenbank, bleibt er eine Dublette", async (t) => {
+test("DUBLETTE-2: fehlt die Zeile eines schon geschriebenen Anrufs in der Datenbank, ist der zweite Anruf keine Dublette mehr", async (t) => {
   if (!postgresVorhanden()) return t.skip("kein Postgres");
   const { ziel } = neueAnrufe();
   await mitZweiHermesAufPostgres(t, {}, async ({ a, sql }) => {
@@ -40,8 +40,8 @@ test("DUBLETTE-2: fehlt die Zeile des Anrufs in der Datenbank, bleibt er eine Du
     const erster = await (await rufeAnMit(a, { to })).json();
     await sql(ZEILE_WEG_SQL, [erster.callId]);
     const zweiter = await (await rufeAnMit(a, { to })).json();
-    assert.equal(zweiter.deduplicated, true);
-    assert.equal(zweiter.callId, erster.callId);
+    assert.equal(zweiter.deduplicated, false);
+    assert.notEqual(zweiter.callId, erster.callId);
   });
 });
 
@@ -99,15 +99,16 @@ test("DUBLETTE-4: beendet eine andere Instanz den Anruf, fehlt er in der Liste d
   assert.deepEqual(await a.activeCallsForSql(KUNDE), []);
 });
 
-test("DUBLETTE-5: ein Anruf, den die Datenbank noch nicht kennt, bleibt in der Liste der laufenden Anrufe", async () => {
+test("DUBLETTE-5: ein bestaetigt angelegter eigener Anruf steht in der Liste der laufenden Anrufe", async () => {
   const { a } = await zweiInstanzen();
   const call = neuerAnruf(a);
+  await a.persistCall(call.id);
   assert.deepEqual((await a.activeCallsForSql(KUNDE)).map((c) => c.id), [call.id]);
 });
 
-test("DUBLETTE-6: scheitert die Prüfung auf beendete Anrufe, wird der Fehler geworfen und im Log genannt", async () => {
+test("DUBLETTE-6: scheitert das Lesen der laufenden Anrufe, wird der Fehler geworfen und im Log genannt", async () => {
   const { a } = await zweiInstanzen((text) => {
-    if (text.includes("ANY($2)")) throw new Error("Lesefehler erfunden");
+    if (text.includes("status = 'active'")) throw new Error("Lesefehler erfunden");
   });
   neuerAnruf(a);
   const meldungen = [];

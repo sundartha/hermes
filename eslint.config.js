@@ -43,7 +43,7 @@ const UHR_BESTAND = [
   "src/telephony/adapters/telnyx/signature.ts",
   "src/telephony/call-lifecycle.ts",
   "src/telephony/outage-report.ts",
-  "src/telephony/outbound-gates.js",
+  "src/telephony/outbound-gates.ts",
   "src/telephony/reattach.ts",
 ];
 const UHR_QUELLEN_ORDNER = ["store", "routes", "billing", "queue", "worker", "consult", "conversation"];
@@ -56,8 +56,8 @@ const UHR_QUELLEN_BESTAND = [
   "src/billing/provision-retry-sweep.ts",
   "src/billing/webhook.ts",
   "src/consult/delivery.ts",
-  "src/consult/in-call.js",
-  "src/conversation/consult-raised.js",
+  "src/consult/in-call.ts",
+  "src/conversation/consult-raised.ts",
   "src/queue/adapters/memory/queue.ts",
   "src/queue/adapters/pgboss/queue.ts",
   "src/routes/api-billing.ts",
@@ -143,7 +143,7 @@ const WORT_NUR_IN_EINTRAEGE = [
       "src/mcp/kontext.js",
       "src/self-service-routes.js",
       "src/store/greeting-notice-migration.js",
-      "src/telephony/outbound-gates.js",
+      "src/telephony/outbound-gates.ts",
     ],
     meldung:
       "Die Sprache eines Anrufs kommt nur aus src/anrufe/start/anrufstart.ts oder textePaketFuer(call); die Dateien dieser Liste lesen nur die Mandantensprache oder eine feste Sprache, die Liste schrumpft nur.",
@@ -168,6 +168,13 @@ const WORT_NUR_IN_EINTRAEGE = [
       "endCallRecord, setCallEndedAt und recordProviderCallResult nennen außerhalb von src/store.js und src/store/ nur src/telephony/anruf-abschluss.ts; rufe endeSchreiben oder ergebnisSchreiben von dort auf und beziehe den Speichertyp als Endespeicher von dort.",
   },
   {
+    name: "zustand-aktiv",
+    art: "zeichenkette",
+    nurIn: ["src/begriffe/anruf-zustand.ts", "src/begriffe/mandant.ts", "src/begriffe/nummern.ts", "src/billing/webhook.ts"],
+    meldung:
+      "Den Zustandswert für laufend nennen unter src/ nur die Begriffsdateien und src/billing/webhook.ts (Wortschatz von Stripe); beziehe ANRUF_AKTIV aus src/begriffe/anruf-zustand.ts, TENANT_STATUS.ACTIVE aus src/begriffe/mandant.ts oder NUMBER_STATUS.ACTIVE und NUMBER_DISPLAY_STATUS.ACTIVE aus src/begriffe/nummern.ts.",
+  },
+  {
     name: "telnyx-belegabruf",
     nurIn: ["src/billing/cost-truing.ts", "src/telephony/adapters/telnyx/voice.js"],
     meldung:
@@ -178,7 +185,7 @@ const WORT_NUR_IN_EINTRAEGE = [
     nurIn: [
       "src/billing/cancellation-mail.ts",
       "src/claude.js",
-      "src/elevenlabs/inbound-initiation.js",
+      "src/elevenlabs/inbound-initiation.ts",
       "src/elevenlabs/nanp-area-codes.ts",
       "src/elevenlabs/outbound.js",
       "src/elevenlabs/time-context.ts",
@@ -274,9 +281,9 @@ const WORT_NUR_IN_EINTRAEGE = [
   {
     name: "el-override-schreiben",
     art: "schluessel",
-    nurIn: ["src/elevenlabs/outbound.js", "src/elevenlabs/inbound-initiation.js", "src/elevenlabs/wirksame-stimme.ts"],
+    nurIn: ["src/elevenlabs/outbound.js", "src/elevenlabs/inbound-initiation.ts", "src/elevenlabs/wirksame-stimme.ts"],
     meldung:
-      "conversation_config_override schreiben nur der Anrufstart (src/elevenlabs/outbound.js), die Init-Antwort (src/elevenlabs/inbound-initiation.js) und das Schema in src/elevenlabs/wirksame-stimme.ts; seine Sprechtexte prüft src/elevenlabs/sprechtext.ts. Lesen bleibt überall erlaubt.",
+      "conversation_config_override schreiben nur der Anrufstart (src/elevenlabs/outbound.js), die Init-Antwort (src/elevenlabs/inbound-initiation.ts) und das Schema in src/elevenlabs/wirksame-stimme.ts; seine Sprechtexte prüft src/elevenlabs/sprechtext.ts. Lesen bleibt überall erlaubt.",
   },
 ];
 const WORT_NUR_IN = WORT_NUR_IN_EINTRAEGE.map((eintrag) => ({
@@ -298,7 +305,7 @@ const WEB_WORT_NUR_IN = [
   },
 ];
 const SKRIPT_MELDUNG_ADRESSE =
-  "Die öffentliche Adresse des Dienstes liest dieses Skript nicht selbst (IEL-B9-24, IEL-B10-15); das Webhook-Ziel kommt aus src/elevenlabs/init-webhook-ziel.js.";
+  "Die öffentliche Adresse des Dienstes liest dieses Skript nicht selbst (IEL-B9-24, IEL-B10-15); das Webhook-Ziel kommt aus src/elevenlabs/init-webhook-ziel.ts.";
 const WAHLSKRIPT_WORT_NUR_IN = [
   {
     name: "zugangsdaten",
@@ -374,6 +381,7 @@ const SELBSTPRUEFUNG_BESTAND = "tools/basis/selbstpruefung.json";
 const FESTER_IMPORTPFAD_BESTAND = "tools/basis/fester-importpfad.json";
 const SPEICHER_ATTRAPPE_BESTAND = "tools/basis/keine-speicher-attrappe.json";
 const ECHT_WARTEN_BESTAND = "tools/basis/echte-wartezeiten.json";
+const WACKEL_MUSTER_BESTAND = "tools/basis/wackel-muster.json";
 const hermesRegeln = (await import(HERMES_REGELN_DATEI.href)).default;
 const hermesBloecke = [
   {
@@ -467,7 +475,7 @@ const hermesBloecke = [
     files: [
       "src/telephony/adapters/telnyx/{webhook-events.js,speak-events.ts}",
       "src/billing/webhook.ts",
-      "src/elevenlabs/inbound-initiation.js",
+      "src/elevenlabs/inbound-initiation.ts",
     ],
     rules: { "hermes/eingabe-nur-mit-schema": ["error", { nutzlast: true }] },
   },
@@ -509,6 +517,7 @@ const testRegelBloecke = [
       "hermes-tests/keine-speicher-attrappe": ["error", { bestand: SPEICHER_ATTRAPPE_BESTAND }],
       "hermes-tests/testdatei-im-bereich": "error",
       "hermes-tests/kein-echt-warten": ["error", { bestand: ECHT_WARTEN_BESTAND, meldung: ZEITGLIEDER_MELDUNG }],
+      "hermes-tests/kein-wackel-muster": ["error", { bestand: WACKEL_MUSTER_BESTAND }],
     },
   },
   {

@@ -34,11 +34,14 @@ const WARTE_TAKT_MS = 10;
 
 const ZAHL_STATT_STRING = 42;
 
-let jsonStore, makePgStore, BOOTSTRAP, dataDir;
+const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "hermes-el-sipcallid-"));
+process.env.DATA_DIR = dataDir;
+const { pgSpeicherMitAbfrageFristen } = await import("../gemeinsam/pg-speicher-mit-fristen.js");
+const pgStore = await pgSpeicherMitAbfrageFristen();
+
+let jsonStore, makePgStore, BOOTSTRAP;
 
 before(async () => {
-  dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "hermes-el-sipcallid-"));
-  process.env.DATA_DIR = dataDir;
   await import("../../src/config.ts");
   jsonStore = await import("../../src/store/json.js");
   ({ makePgStore } = await import("../../src/store/pg.js"));
@@ -89,7 +92,7 @@ async function mitAttrappe({ gespraech }, fn) {
 }
 
 const neuerAnruf = () =>
-  jsonStore.createCall({
+  pgStore.createCall({
     direction: "outbound",
     from: "+4915005550001",
     to: "+4915005550002",
@@ -106,37 +109,37 @@ async function warteBis(pruefung) {
   return false;
 }
 
-const anrufStillegen = (callId) => jsonStore.endCallRecord(callId, "completed");
+const anrufStillegen = (callId) => pgStore.endCallRecord(callId, "completed");
 
 test("persistiert wird die sip_call_id aus dem Gespraechs-Datensatz, nicht der call_sid des Anbieters", async () => {
   const call = neuerAnruf();
   assert.equal(call.sipCallId, null, "Call-Default: null, nie undefined (json<->pg-Parity)");
 
-  const outbound = outboundFactory(jsonStore);
+  const outbound = outboundFactory(pgStore);
   const gefunden = await mitAttrappe(
     { gespraech: GESPRAECH_ANRUF_2 },
     async () => {
-      jsonStore.recordElevenlabsConversationId(call.id, CONVERSATION_ID);
-      await jsonStore.markAnswered(call.id);
+      pgStore.recordElevenlabsConversationId(call.id, CONVERSATION_ID);
+      await pgStore.markAnswered(call.id);
       await outbound.abfrageDurchLauf(call.id);
-      return warteBis(() => Boolean(jsonStore.getCall(call.id)?.sipCallId));
+      return warteBis(() => Boolean(pgStore.getCall(call.id)?.sipCallId));
     },
   );
   anrufStillegen(call.id);
 
   assert.ok(gefunden, "der Ergebnisabruf hat den Schluessel nicht geschrieben");
   assert.equal(
-    jsonStore.getCall(call.id).sipCallId,
+    pgStore.getCall(call.id).sipCallId,
     OTB_JOINT,
     "nur der 'otb_'-Wert steht auf dem Telnyx-Beleg - er kommt aus metadata.phone_call.call_id und wird gelesen, BEVOR der Loeschversuch den Anbieter-Datensatz mitnimmt",
   );
   assert.notEqual(
-    jsonStore.getCall(call.id).sipCallId,
+    pgStore.getCall(call.id).sipCallId,
     SCL_JOINT_NICHT,
     "die Anrufstart-Antwort liefert unter demselben Feldnamen ElevenLabs' call_sid - dieser Wert findet auf der Telefonie-Rechnung nichts (gemessen, Anruf 2 vom 17.08.2026)",
   );
   assert.equal(
-    jsonStore.getCall(call.id).elevenlabsConversationId,
+    pgStore.getCall(call.id).elevenlabsConversationId,
     CONVERSATION_ID,
     "die Gespraechskennung muss am Anruf stehen - sonst misst der Fall darueber nichts",
   );
@@ -184,16 +187,16 @@ test("der Waechter ist locker genug fuer eine harmlose Formaenderung des Anbiete
 });
 
 test("ein Wert in fremder Form belegt den set-once-Platz nicht und wird laut gemeldet", () => {
-  const call = jsonStore.createCall({
+  const call = pgStore.createCall({
     direction: "outbound",
     from: "+49",
     to: "+49",
     tenantId: BOOTSTRAP,
   });
 
-  const zeilen = fehlerausgabeVon(() => jsonStore.recordSipCallId(call.id, SCL_JOINT_NICHT));
+  const zeilen = fehlerausgabeVon(() => pgStore.recordSipCallId(call.id, SCL_JOINT_NICHT));
   assert.equal(
-    jsonStore.getCall(call.id).sipCallId,
+    pgStore.getCall(call.id).sipCallId,
     null,
     "ein Wert, der den Telnyx-Beleg nicht finden kann, darf nicht als Join-Schluessel durchgehen",
   );
@@ -203,9 +206,9 @@ test("ein Wert in fremder Form belegt den set-once-Platz nicht und wird laut gem
     `die Meldung muss den abgewiesenen Wert nennen, sonst ist sie nicht diagnostizierbar: ${zeilen[0]}`,
   );
 
-  jsonStore.recordSipCallId(call.id, OTB_JOINT);
+  pgStore.recordSipCallId(call.id, OTB_JOINT);
   assert.equal(
-    jsonStore.getCall(call.id).sipCallId,
+    pgStore.getCall(call.id).sipCallId,
     OTB_JOINT,
     "haette der fremde Wert den Platz belegt, waere der richtige Schluessel fuer immer ausgesperrt (set-once) - genau der Defekt vom 17.08.2026",
   );
@@ -250,6 +253,7 @@ test("der Schluessel ueberlebt das pg-Backend (Spalte + Flush + rowToCall)", asy
   assert.equal(call.sipCallId, null, "pg-Call-Default: null, nie undefined");
 
   store.recordSipCallId(call.id, OTB_JOINT);
+  store.recordSipCallId(call.id, "otb_zweiterversuch0000000000000");
   await store.save();
 
   const wiedergeoeffnet = makePgStore(runner);
@@ -279,7 +283,7 @@ test("publicCall zeigt den Join-Schluessel und streicht weiterhin die Kosten-Fel
 });
 
 test("die ausgehende Anbindung startet keinen Anruf mehr am SIP-Trunk, Init-Inhalt bleibt, die Absender-Beschaffung entfaellt", () => {
-  const anbindung = outboundFactory(jsonStore);
+  const anbindung = outboundFactory(pgStore);
 
   assert.equal(anbindung.originateCall, undefined);
   assert.equal(typeof anbindung.initInhaltFor, "function");

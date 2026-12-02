@@ -108,7 +108,7 @@
         "src/ui/chatgpt-egress.ts",
         "src/ui/contract.ts",
         "src/ui/registry.ts",
-        "src/ui/widget-catalog.js",
+        "src/ui/widget-catalog.ts",
         "src/ui/widget-i18n.js"
       ],
       "nutzt": []
@@ -166,12 +166,12 @@
     {
       "baustein": "rueckfrage",
       "zweck": "Rückfragen während des Anrufs.",
-      "quellen": ["src/consult/", "src/conversation/consult-raised.js"],
+      "quellen": ["src/consult/", "src/conversation/consult-raised.ts"],
       "eingaenge": [
         "src/consult/delivery.ts",
         "src/consult/gate.ts",
-        "src/consult/in-call.js",
-        "src/conversation/consult-raised.js"
+        "src/consult/in-call.ts",
+        "src/conversation/consult-raised.ts"
       ],
       "nutzt": []
     },
@@ -198,6 +198,7 @@
         "src/routes/stripe-webhook.ts"
       ],
       "eingaenge": [
+        "src/billing/abo-bestaetigung-mail.ts",
         "src/billing/activation.ts",
         "src/billing/cancellation-mail.ts",
         "src/billing/card-setup.ts",
@@ -340,7 +341,7 @@
         "src/telephony/fristen-lauf.ts",
         "src/telephony/number-denylist.ts",
         "src/telephony/outage-report.ts",
-        "src/telephony/outbound-gates.js",
+        "src/telephony/outbound-gates.ts",
         "src/telephony/registry.ts",
         "src/telephony/sip-call-id.ts",
         "src/telephony/stt-profile.ts"
@@ -388,22 +389,10 @@
     "src/chain-mutex.js",
     "src/claude.js",
     "src/config-fingerprint.js",
-    "src/consult/in-call.js",
-    "src/conversation/consult-raised.js",
     "src/cookie-consent-log.js",
     "src/db/migrate.js",
     "src/durable-audit.js",
-    "src/elevenlabs/inbound-initiation.js",
-    "src/elevenlabs/init-webhook-ziel.js",
-    "src/elevenlabs/opening-line-llm.js",
-    "src/elevenlabs/outbound-vorspann.js",
     "src/elevenlabs/outbound.js",
-    "src/elevenlabs/vorspann-ablauf.js",
-    "src/elevenlabs/vorspann-bruecke.js",
-    "src/elevenlabs/vorspann-erzeugen.js",
-    "src/elevenlabs/vorspann-fristen.js",
-    "src/elevenlabs/vorspann-ohne-zustand.js",
-    "src/elevenlabs/vorspann-pruefung.js",
     "src/lebenszeichen-regeln.js",
     "src/lebenszeichen.js",
     "src/llm-usage.js",
@@ -501,14 +490,10 @@
     "src/telephony/adapters/telnyx/numbers.js",
     "src/telephony/adapters/telnyx/voice.js",
     "src/telephony/adapters/telnyx/webhook-events.js",
-    "src/telephony/call-finish.js",
-    "src/telephony/outbound-gates.js",
     "src/ui/widget-bind.js",
-    "src/ui/widget-catalog.js",
     "src/ui/widget-i18n.js",
     "src/ui/wing-canvas-engine.js",
     "src/ui/wing-canvas-mount-idle.js",
-    "src/ui/wing-markup.js",
     "src/utils/healthz-route.js",
     "src/web-auth.js",
     "src/wiring/web-login.js",

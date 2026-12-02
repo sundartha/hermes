@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { makeOutboundGates, E164_FORMAT_ERROR } from "../../src/telephony/outbound-gates.js";
+import { makeOutboundGates, E164_FORMAT_ERROR } from "../../src/telephony/outbound-gates.ts";
 import { mitRoutenServer, postJson } from "../anrufe/routen-server.js";
 import { localeFor, SUPPORTED_LANGUAGES } from "../../src/i18n/locales.ts";
 import { spendMonthEndDate } from "../../src/begriffe/abrechnung.ts";

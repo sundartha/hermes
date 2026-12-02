@@ -47,7 +47,7 @@ interface Verbindung {
   account: ConvaiKonto;
 }
 
-type MitFrist = Verbindung & { timeoutMs?: number };
+type MitFrist = Verbindung & { timeoutMs?: number | undefined };
 
 interface Pfadbaum {
   readonly [schluessel: string]: Pfadbaum | undefined;
@@ -86,7 +86,7 @@ function assertConvaiOk(res: ConvaiAntwort, op: string): void {
 }
 
 export const OVERRIDE_ALLOWED_LEAF_PATHS = Object.freeze(["agent.language", "tts.voice_id"]);
-export const OVERRIDE_FIRST_MESSAGE_LEAF_PATHS = Object.freeze(["agent.first_message"]);
+export const OVERRIDE_FIRST_MESSAGE_LEAF_PATHS: readonly [string] = Object.freeze(["agent.first_message"]);
 export const OVERRIDE_ALL_LEAF_PATHS = Object.freeze([...OVERRIDE_ALLOWED_LEAF_PATHS, ...OVERRIDE_FIRST_MESSAGE_LEAF_PATHS]);
 const OVERRIDE_PATH_SEPARATOR = ".";
 

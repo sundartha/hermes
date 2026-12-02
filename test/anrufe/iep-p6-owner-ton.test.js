@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { inboundOwnerGreetingBannerLine } from "../../src/boot.js";
 import { callerIsOwnerGranted } from "../../src/callee-is-owner.ts";
 import { systemPrompt } from "../../src/claude.js";
-import { buildInitiationResponse } from "../../src/elevenlabs/inbound-initiation.js";
+import { buildInitiationResponse } from "../../src/elevenlabs/inbound-initiation.ts";
 import { hasInboundNotice } from "../../src/i18n/inbound-notice.ts";
 import { EROEFFNUNG_DEFEKT, EROEFFNUNG_VARIANTE, inboundEroeffnungDefekte } from "../../src/i18n/inbound-opening.ts";
 import { LOCALES } from "../../src/i18n/locales.ts";

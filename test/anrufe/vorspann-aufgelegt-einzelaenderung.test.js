@@ -6,6 +6,7 @@ import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { makeTelnyxSigner, nowSeconds } from "../helpers.js";
 import { starteAttrappe } from "./attrappen-server.js";
 import { mitZweiHermesAufPostgres, postgresVorhanden, zeilenBis } from "./hermes-mit-postgres.js";
+import { bisWartende } from "./vorspann-zwei-instanzen-hilfen.js";
 
 const ZEITGRENZE_MS = 120_000;
 const HTTP_OK = 200;
@@ -17,7 +18,6 @@ const EL = "cc_el_einzel";
 const ZIEL = "+4915112399005";
 const ZEILE_SQL = "SELECT aufgelegt FROM vorspann_zustand WHERE call_id = $1";
 const EL_BEIN_SQL = "SELECT el_call_control_id FROM call WHERE id = $1";
-const WARTENDE_SQL = "SELECT count(*)::int AS anzahl FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND pid <> pg_backend_pid()";
 const SPERRTRIGGER_SQL = `CREATE FUNCTION aufgelegt_gesperrt() RETURNS trigger AS $$ BEGIN
   IF NEW.aufgelegt IS DISTINCT FROM OLD.aufgelegt THEN RAISE EXCEPTION 'aufgelegt gesperrt'; END IF;
   RETURN NEW; END $$ LANGUAGE plpgsql;
@@ -126,9 +126,9 @@ test("Abnahme 1: Speichert Instanz A am Ereignisende mit veralteter Kopie, nachd
     await sql("BEGIN");
     await sql("SELECT 1 FROM vorspann_zustand WHERE call_id = $1 FOR UPDATE", [callId]);
     elFreigeben();
-    await zeilenBis(async () => (await sql(WARTENDE_SQL)).rows[0].anzahl, (anzahl) => anzahl >= 1);
+    await bisWartende(sql, 1);
     const veraltet = ereignis(signer, a, { callId, art: "call.playback.ended", bein: EL, kennung: "a" });
-    await zeilenBis(async () => (await sql(WARTENDE_SQL)).rows[0].anzahl, (anzahl) => anzahl >= 2);
+    await bisWartende(sql, 2);
     await sql("COMMIT");
     assert.equal((await veraltet).status, HTTP_OK);
     await zeilenBis(async () => verarbeitet([a, b]), (anzahl) => anzahl === 2);

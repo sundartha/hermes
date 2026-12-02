@@ -28,7 +28,7 @@ import {
   istInitWebhookAnfrage,
   makeElevenLabsInitWebhookRoutes,
 } from "./routes/webhooks-elevenlabs-init.ts";
-import { makeConsultRaised } from "./conversation/consult-raised.js";
+import { makeConsultRaised } from "./conversation/consult-raised.ts";
 import { makeReadRoutes } from "./routes/api-read.ts";
 import { makeInboxRoutes } from "./routes/api-inbox.ts";
 import { makeBillingRoutes } from "./routes/api-billing.ts";

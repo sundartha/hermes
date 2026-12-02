@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { startServer, makeTelnyxSigner, nowSeconds } from "../helpers.js";
+import { makeTelnyxSigner, nowSeconds } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const HTTP_NOT_FOUND = 404;
@@ -22,7 +23,7 @@ async function zustellen(srv, signer, pfad) {
 
 test("H4b: /voice/turn mit gueltiger Telnyx-Signatur liefert 404 und kein Gather", async () => {
   const signer = makeTelnyxSigner();
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: { SKIP_TWILIO_SIGNATURE_CHECK: "false", TELNYX_PUBLIC_KEY: signer.publicKeyBase64 },
   });
   try {
@@ -36,7 +37,7 @@ test("H4b: /voice/turn mit gueltiger Telnyx-Signatur liefert 404 und kein Gather
 
 test("H4b: /voice/turn mit ungueltiger Signatur bleibt 403", async () => {
   const signer = makeTelnyxSigner();
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: { SKIP_TWILIO_SIGNATURE_CHECK: "false", TELNYX_PUBLIC_KEY: signer.publicKeyBase64 },
   });
   try {

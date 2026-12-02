@@ -16,8 +16,10 @@ import {
   activateSubscriptionFromCheckoutSession,
   hasActiveSubscription,
   checkoutSessionIdempotencyKey,
+  WIDERRUF_BEGINN_VERSION,
 } from "./billing/subscribe.ts";
 import { activatePaidTenant, profileAuditDetail } from "./billing/activation.ts";
+import { sendeAboBestaetigung } from "./billing/abo-bestaetigung-mail.ts";
 import { attemptCancellationMailConfirm } from "./billing/cancellation-mail.ts";
 import { setSubscriptionCancellation } from "./billing/subscription-cancellation.ts";
 import { provisionAuditDetail } from "./billing/provision-outcome.ts";
@@ -125,7 +127,7 @@ function returnSuccessUrl(publicUrl, planSlug) {
   return planSlug ? `${base}&plan=${planSlug}` : base;
 }
 
-function createCheckoutSession({ billing, config, tenant, customerId, planSlug, priceId }) {
+function createCheckoutSession({ billing, config, tenant, customerId, planSlug, priceId, widerrufBeginn }) {
   const successUrl = returnSuccessUrl(config.server.publicUrl, planSlug);
   const cancelUrl = `${config.server.publicUrl}${CHECKOUT_RETURN.CARD_CANCELED}`;
   if (!planSlug)
@@ -137,8 +139,28 @@ function createCheckoutSession({ billing, config, tenant, customerId, planSlug, 
     planSlug,
     successUrl,
     cancelUrl,
-    idempotencyKey: checkoutSessionIdempotencyKey({ tenant, planSlug, priceId, customerId }),
+    idempotencyKey: checkoutSessionIdempotencyKey({
+      tenant,
+      planSlug,
+      priceId,
+      customerId,
+      widerrufBeginnAt: widerrufBeginn.at,
+    }),
+    widerrufBeginn,
   });
+}
+
+async function checkoutVoraussetzungen({ store, bereiche, config, tenant, planSlug, zugestimmt }) {
+  if (!planSlug) return { priceId: null, widerrufBeginn: undefined };
+  const priceId = priceIdForPlan(planSlug, config);
+  if (!priceId) return { fehler: { status: HTTP_SERVER_ERROR, error: "plan_unconfigured" } };
+  if (hasActiveSubscription(store, tenant)) return { fehler: { status: HTTP_CONFLICT, error: "already_subscribed" } };
+  if (!zugestimmt) return { fehler: { status: HTTP_BAD_REQUEST, error: "consent_required" } };
+  const { beginn } = await bereiche.widerruf.erfassen(tenant, {
+    nowMs: Date.now(),
+    version: WIDERRUF_BEGINN_VERSION,
+  });
+  return { priceId, widerrufBeginn: beginn };
 }
 
 async function subscribeAndActivate({ store, billing, config, accounts, provision, tenant, planSlug }) {
@@ -167,6 +189,10 @@ function asyncBilling(fn, onError) {
 
 const billingUnavailable = (res) => res.status(HTTP_BAD_GATEWAY).json({ error: "billing_unavailable" });
 
+async function schreibeGeaenderteTarifDecke(store, tenant, aboGeaendert) {
+  if (aboGeaendert) await store.tarifDeckeSchreiben?.(tenant);
+}
+
 async function finishCardOnlyReturn({ store, provision, config, audit, req, tenant }) {
   const { outcome } = await retriggerFailedProvisioning({
     store,
@@ -186,7 +212,7 @@ const PRIVATE_NUMBER_KOERPER = koerperMit({ privateNumber: z.unknown() });
 const CONSENT_KOERPER = koerperMit({ consent: z.unknown() });
 const EMAIL_KOERPER = koerperMit({ email: z.unknown() });
 const ABO_KOERPER = koerperMit({ plan: z.unknown() });
-const CHECKOUT_KOERPER = koerperMit({ plan: BEKANNTER_PLAN });
+const CHECKOUT_KOERPER = koerperMit({ plan: BEKANNTER_PLAN, widerrufBeginn: z.boolean().catch(false) });
 const AGENT_NAME_KOERPER = koerperMit({ agentName: z.unknown() });
 
 async function setzePrivateNummer({ bereiche, audit }, req, res) {
@@ -473,15 +499,14 @@ export function makeSelfServiceRoutes({
         if (!requirePaymentEnabled(res, config)) return;
         if (!requirePublicUrl(res, config)) return;
         const tenant = req.tenant.tenantId;
-        const { plan: planSlug } = pruefeKoerper(res, { schema: CHECKOUT_KOERPER }, req.body);
-        const priceId = planSlug ? priceIdForPlan(planSlug, config) : null;
-        if (planSlug && !priceId) return res.status(HTTP_SERVER_ERROR).json({ error: "plan_unconfigured" });
-        if (planSlug && hasActiveSubscription(store, tenant))
-          return res.status(HTTP_CONFLICT).json({ error: "already_subscribed" });
+        const { plan: planSlug, widerrufBeginn: zugestimmt } = pruefeKoerper(res, { schema: CHECKOUT_KOERPER }, req.body);
+        const voraussetzungen = await checkoutVoraussetzungen({ store, bereiche, config, tenant, planSlug, zugestimmt });
+        if (voraussetzungen.fehler) return res.status(voraussetzungen.fehler.status).json({ error: voraussetzungen.fehler.error });
+        const { priceId, widerrufBeginn } = voraussetzungen;
         const { session, healed } = await startCheckoutWithStaleCustomerHeal(
           { store, billing, tenant, retryDelayMs: config.billing.stripeCustomerRetryDelayMs },
           (customerId) =>
-            createCheckoutSession({ billing, config, tenant, customerId, planSlug, priceId }),
+            createCheckoutSession({ billing, config, tenant, customerId, planSlug, priceId, widerrufBeginn }),
         );
         if (healed) audit("stripe_customer_self_heal", req, `tenant=${tenant}`);
         audit(
@@ -533,12 +558,14 @@ export function makeSelfServiceRoutes({
           );
           return res.redirect(CHECKOUT_RETURN.SUB_FAILED);
         }
+        await sendeAboBestaetigung({ store, mailer, accounts, config, auditStore, tenantId: tenant });
         audit(
           "self_service_subscribe",
           req,
           `tenant=${tenant} plan=${carriedPlan} outcome=${result.ok ? "ok" : felder.reason} ` +
             `${profileAuditDetail(felder.profile)} ${provisionAuditDetail(felder.provisioned)}`,
         );
+        await schreibeGeaenderteTarifDecke(store, tenant, felder.profile);
         const returnPath = subscriptionReturnPath({ ok: result.ok, reason: felder.reason });
         res.redirect(returnPath);
       },
@@ -567,6 +594,7 @@ export function makeSelfServiceRoutes({
           req,
           `tenant=${tenant} plan=${planSlug} ${profileAuditDetail(result.wert.profile)} ${provisionAuditDetail(result.wert.provisioned)}`,
         );
+        await store.tarifDeckeSchreiben?.(tenant);
         res.json({ plan: result.wert.planSlug, currentPeriodEnd: result.wert.currentPeriodEnd });
       },
       billingUnavailable,
@@ -614,6 +642,7 @@ export function makeSelfServiceRoutes({
           req,
           `tenant=${tenant} already_applied=${result.wert.alreadyApplied}`,
         );
+        await schreibeGeaenderteTarifDecke(store, tenant, !result.wert.alreadyApplied);
         res.json({ cancelAtPeriodEnd: true, currentPeriodEnd: result.wert.currentPeriodEnd });
       },
       billingUnavailable,
@@ -645,6 +674,7 @@ export function makeSelfServiceRoutes({
           req,
           `tenant=${tenant} already_applied=${result.wert.alreadyApplied}`,
         );
+        await schreibeGeaenderteTarifDecke(store, tenant, !result.wert.alreadyApplied);
         res.json({ cancelAtPeriodEnd: false, currentPeriodEnd: result.wert.currentPeriodEnd });
       },
       billingUnavailable,

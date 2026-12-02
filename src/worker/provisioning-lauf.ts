@@ -28,6 +28,7 @@ interface LaufDeps {
   billing?: JobDeps["billing"];
   sipRegistrar?: SipRegistrar;
   inboundTrunkSchreiber?: TrunkSchreiber;
+  sichern?: (tenantId: string) => Promise<unknown>;
 }
 type JobOptionen = ReturnType<typeof jobOptionsFor>;
 
@@ -46,7 +47,7 @@ export interface WarteschlangenJob {
 }
 
 export interface LaufAbhaengigkeiten {
-  store: { load: () => Zustand; save: () => void };
+  store: { load: () => Zustand; save: () => void; nummernSichern?: (tenantId: string) => Promise<unknown> };
   config: ElevenlabsKonfig & { billing: BillingKonfig };
   queue: { drain: (handler: ((job: WarteschlangenJob) => unknown) | null, art?: string) => Promise<unknown> };
   billing: NonNullable<JobDeps["billing"]>;
@@ -116,6 +117,12 @@ export function makeProvisioningLauf({
       throw fehler;
     }
     meterNewNumber(result);
+    await sichereMandant(state, queuedJob, record);
+  }
+
+  async function sichereMandant(state: Zustand, queuedJob: WarteschlangenJob, record: { tenantId: string } | undefined) {
+    const mandant = record?.tenantId ?? findNumber(state, queuedJob.payload.numberId)?.tenantId;
+    if (mandant) await store.nummernSichern?.(mandant);
   }
 
   function meterNewNumber(result: JobErgebnis) {
@@ -133,7 +140,10 @@ export function makeProvisioningLauf({
   async function runProvisioningDrain() {
     if (istGestoppt()) return;
     const state = store.load();
-    const deps: LaufDeps = { provisioner: numberProvisioning(PROVIDER.TELNYX) };
+    const deps: LaufDeps = {
+      provisioner: numberProvisioning(PROVIDER.TELNYX),
+      sichern: (tenantId) => store.nummernSichern?.(tenantId) ?? Promise.resolve(),
+    };
     deps.sipRegistrar = elevenlabsNummern().sipRegistrarWennAktiv(config);
     deps.inboundTrunkSchreiber = elevenlabsNummern().inboundTrunkSchreiberWennErlaubt(config);
     if (config.billing.paymentEnabled) deps.billing = billing;

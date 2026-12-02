@@ -112,6 +112,7 @@ test("Fristen: Ergebnis-Belege abgelaufener Anrufe fallen weg, die uebrige Karte
   await anrufEinfuegen(db, { tenantId: KUNDE, id: "ohne_karte", endedAt: vorTagen(10) });
 
   const removed = await store.pruneOldData(0, 0, 7);
+  await store.drainFlushes();
 
   assert.equal(removed.resultEvidence, 2);
   const ergebnisse = await zeilen(db, KUNDE, `SELECT id, result FROM call ORDER BY id`);

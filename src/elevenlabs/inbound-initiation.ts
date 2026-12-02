@@ -1,0 +1,244 @@
+import { z } from "zod";
+import { LOCALES } from "../i18n/locales.ts";
+import { EROEFFNUNG_VARIANTE, inboundEroeffnungDefekte } from "../i18n/inbound-opening.ts";
+import { anrufStart, type AnrufStart } from "../anrufe/start/anrufstart.ts";
+import { inboundElLocaleOf, type LocaleAnruf } from "./call-locale.ts";
+import { callTimeContext } from "./time-context.ts";
+import {
+  OVERRIDE_ALL_LEAF_PATHS,
+  OVERRIDE_FIRST_MESSAGE_LEAF_PATHS,
+  isPlainObject,
+  overrideLeafPaths,
+  overrideValueAtPath,
+  verboteneOverridePfade,
+} from "./convai.ts";
+import { PLACEHOLDER_OPENER, auftraggeberAusdruck, dynamicVariables } from "./outbound.js";
+import { EL_CALL_BINDING_SIP_HEADER } from "./inbound-sip-uri.ts";
+import { agentTtsModell } from "../conversation/agent-stimme.ts";
+import { KLAMMER_IM_SPRECHTEXT, klammerOhneTags } from "./sprechtext.ts";
+
+export { EL_CALL_BINDING_SIP_HEADER };
+export interface Bindungskoerper {
+  sip_headers?: unknown;
+  dynamic_variables?: Partial<Record<string, unknown>> | null | undefined;
+}
+
+interface EroeffnungsSpeicher {
+  tenantContext(tenantId: string): { ownerName: unknown; firstName: string };
+}
+
+export interface InitiationsSpeicher extends EroeffnungsSpeicher {
+  tenantTimezone(tenantId: string): unknown;
+}
+
+interface Anruf extends Pick<LocaleAnruf, "language"> {
+  id: string;
+  tenantId: string;
+  callerIsOwner?: unknown;
+}
+
+interface Eroeffnungsauftrag {
+  store: EroeffnungsSpeicher;
+  config?: unknown;
+  call: Anruf;
+}
+
+type Textpaket = ReturnType<typeof inboundElLocaleOf>["gespraechTexte"];
+
+interface Sollform {
+  bundle: Textpaket;
+  ownerName: unknown;
+  firstName: string;
+  variante: string;
+}
+
+interface Eroeffnung {
+  text: string;
+  override: AnrufStart["override"];
+  fremd: string;
+  sollform: Sollform;
+}
+
+interface Antwort {
+  type: string;
+  dynamic_variables: Record<string, unknown>;
+  conversation_config_override: AnrufStart["override"];
+}
+
+export const EL_CALL_BINDING_VARIABLE = "sip_hermes_call_binding";
+export const INITIATION_RESPONSE_TYPE = "conversation_initiation_client_data";
+
+export const SIP_HEADERS_FORM = Object.freeze({
+  OBJEKT: "objekt",
+  LISTE: "liste",
+  FEHLT: "fehlt",
+  UNBEKANNT: "unbekannt",
+});
+
+const HEADER_KLEIN = EL_CALL_BINDING_SIP_HEADER.toLowerCase();
+const KEIN_TOKEN = "";
+const FIRST_MESSAGE_PFAD = OVERRIDE_FIRST_MESSAGE_LEAF_PATHS[0];
+const OHNE_AUFTRAG = Object.freeze({});
+const OHNE_GEGENSTELLE = "";
+
+const TOKEN_TEXT = z.string().catch(KEIN_TOKEN);
+const KOPFZEILE = z.object({ name: z.string(), value: z.unknown() }).catch({ name: KEIN_TOKEN });
+const KOPFZEILEN_LISTE = z.array(KOPFZEILE);
+const KOPFZEILEN_OBJEKT = z.record(z.string(), z.unknown());
+const TEXT = z.string();
+const PFADBAUM = z.custom<Parameters<typeof overrideValueAtPath>[0]>(isPlainObject).catch(undefined);
+
+const alsToken = (wert: unknown): string => TOKEN_TEXT.parse(wert);
+const blattAn = (override: unknown, pfad: string): unknown => overrideValueAtPath(PFADBAUM.parse(override), pfad);
+
+export function sipHeadersFormOf(body: Bindungskoerper | null | undefined): string {
+  const kopfzeilen = body?.sip_headers;
+  if (kopfzeilen === undefined || kopfzeilen === null) return SIP_HEADERS_FORM.FEHLT;
+  if (Array.isArray(kopfzeilen)) return SIP_HEADERS_FORM.LISTE;
+  return isPlainObject(kopfzeilen) ? SIP_HEADERS_FORM.OBJEKT : SIP_HEADERS_FORM.UNBEKANNT;
+}
+
+function tokenAusObjekt(kopfzeilen: Record<string, unknown>) {
+  const schluessel = Object.keys(kopfzeilen).find((name) => name.toLowerCase() === HEADER_KLEIN);
+  return schluessel ? alsToken(kopfzeilen[schluessel]) : KEIN_TOKEN;
+}
+
+function tokenAusListe(kopfzeilen: z.infer<typeof KOPFZEILEN_LISTE>) {
+  const eintrag = kopfzeilen.find((kandidat) => kandidat.name.toLowerCase() === HEADER_KLEIN);
+  return alsToken(eintrag?.value);
+}
+
+function tokenAusKopfzeilen(body: Bindungskoerper | null | undefined) {
+  const form = sipHeadersFormOf(body);
+  const kopfzeilen = body?.sip_headers;
+  if (form === SIP_HEADERS_FORM.OBJEKT) return tokenAusObjekt(KOPFZEILEN_OBJEKT.parse(kopfzeilen));
+  if (form === SIP_HEADERS_FORM.LISTE) return tokenAusListe(KOPFZEILEN_LISTE.parse(kopfzeilen));
+  return KEIN_TOKEN;
+}
+
+export function callBindingTokenOf(body: Bindungskoerper | null | undefined): string {
+  return tokenAusKopfzeilen(body) || alsToken(body?.dynamic_variables?.[EL_CALL_BINDING_VARIABLE]);
+}
+
+function inboundDynamicVariables({
+  owner,
+  bundle,
+  time,
+  situation,
+}: {
+  owner: string;
+  bundle: Textpaket;
+  time: ReturnType<typeof callTimeContext>;
+  situation: string;
+}) {
+  return {
+    ...dynamicVariables({
+      call: OHNE_AUFTRAG,
+      owner,
+      offenlegung: bundle,
+      openingLine: "",
+      time,
+      consultAllowed: false,
+      lookupAllowed: false,
+      tenantToken: KEIN_TOKEN,
+    }),
+    voicemail_line: "",
+    inbound_situation: situation,
+  };
+}
+
+function inboundSituationFuer({ variante, owner, fremdEroeffnung }: { variante: string; owner: string; fremdEroeffnung: string }) {
+  const vorlage = LOCALES.en.prompt;
+  return variante === EROEFFNUNG_VARIANTE.OWNER
+    ? vorlage.inboundSituationOwner({ owner, fremdEroeffnung })
+    : vorlage.inboundSituation({ owner });
+}
+
+function inboundEroeffnungFuer({ store, call }: Eroeffnungsauftrag): Eroeffnung {
+  const locale = inboundElLocaleOf({ call });
+  const bundle = locale.gespraechTexte;
+  const { ownerName, firstName } = store.tenantContext(call.tenantId);
+  const fremd = bundle.inboundEroeffnung(ownerName);
+  const ownerText = call.callerIsOwner === true ? bundle.inboundEroeffnungOwner(firstName) : "";
+  const variante = ownerText ? EROEFFNUNG_VARIANTE.OWNER : EROEFFNUNG_VARIANTE.FREMD;
+  const start = anrufStart({ sprachen: locale, dritt: fremd, ownerEroeffnung: ownerText, eroeffnungGesagt: false, folgesatz: "", eingehend: true });
+  return {
+    text: start.eroeffnung,
+    override: start.override,
+    fremd,
+    sollform: { bundle, ownerName, firstName, variante },
+  };
+}
+
+function defekteDerEroeffnung(text: unknown, sollform: Sollform) {
+  const klammer = klammerOhneTags(String(text), agentTtsModell()) ? [KLAMMER_IM_SPRECHTEXT] : [];
+  return [...inboundEroeffnungDefekte({ text, ...sollform }), ...klammer];
+}
+
+export function inboundEroeffnungsDefekteFuer({ store, config, call }: Eroeffnungsauftrag): string[] {
+  const { text, sollform } = inboundEroeffnungFuer({ store, config, call });
+  return defekteDerEroeffnung(text, sollform);
+}
+
+const istSichererText = (wert: unknown) => TEXT.safeParse(wert).success && !String(wert).includes(PLACEHOLDER_OPENER);
+
+function unsichereVariablen(variablen: Record<string, unknown>) {
+  return Object.entries(variablen)
+    .filter(([, wert]) => !istSichererText(wert))
+    .map(([name]) => `dynamic_variables.${name}`);
+}
+
+function unsichereOverridePfade(override: AnrufStart["override"]) {
+  const pfade = overrideLeafPaths(override, []);
+  const verboten = verboteneOverridePfade(override, OVERRIDE_ALL_LEAF_PATHS);
+  const unsicher = pfade.filter((pfad) => !istSichererText(blattAn(override, pfad)));
+  const eroeffnung = blattAn(override, FIRST_MESSAGE_PFAD);
+  const ohneEroeffnung = typeof eroeffnung === "string" && eroeffnung.trim() ? [] : [FIRST_MESSAGE_PFAD];
+  return [...verboten, ...unsicher, ...ohneEroeffnung];
+}
+
+const EROEFFNUNG_BEFUND_PRAEFIX = "eroeffnung.";
+
+function eroeffnungsDefekteDer(antwort: Antwort, sollform: Sollform) {
+  const text = blattAn(antwort.conversation_config_override, FIRST_MESSAGE_PFAD);
+  return defekteDerEroeffnung(text, sollform).map((defekt) => `${EROEFFNUNG_BEFUND_PRAEFIX}${defekt}`);
+}
+
+function assertAntwortSicher(antwort: Antwort, { callId, sollform }: { callId: string; sollform: Sollform }) {
+  const befunde = [
+    ...unsichereVariablen(antwort.dynamic_variables),
+    ...unsichereOverridePfade(antwort.conversation_config_override),
+    ...eroeffnungsDefekteDer(antwort, sollform),
+  ];
+  if (befunde.length === 0) return;
+  throw new Error(`Init-Antwort abgebrochen (call=${callId}): unsichere Felder ${[...new Set(befunde)].join(", ")}`);
+}
+
+export function buildInitiationResponse({
+  store,
+  config,
+  call,
+  jetzt,
+}: Eroeffnungsauftrag & { store: InitiationsSpeicher; jetzt: () => Date }): Antwort {
+  const eroeffnung = inboundEroeffnungFuer({ store, config, call });
+  const { sollform, fremd } = eroeffnung;
+  const { bundle, ownerName, variante } = sollform;
+  const owner = String(auftraggeberAusdruck(ownerName, bundle));
+  const time = callTimeContext({
+    tenantTimezone: store.tenantTimezone(call.tenantId),
+    callee: OHNE_GEGENSTELLE,
+    jetzt,
+  });
+  const antwort = {
+    type: INITIATION_RESPONSE_TYPE,
+    dynamic_variables: inboundDynamicVariables({
+      owner,
+      bundle,
+      time,
+      situation: inboundSituationFuer({ variante, owner, fremdEroeffnung: fremd }),
+    }),
+    conversation_config_override: eroeffnung.override,
+  };
+  assertAntwortSicher(antwort, { callId: call.id, sollform });
+  return antwort;
+}

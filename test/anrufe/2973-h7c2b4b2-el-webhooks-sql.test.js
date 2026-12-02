@@ -389,7 +389,7 @@ test("H7c2b4b2-13: ein Anruf, den Instanz B beendet hat, wird auf A bei Consult,
   assert.deepEqual(gefragt, []);
 });
 
-test("H7c2b4b2-14: ein eigener Anruf ohne Datenbankzeile wird bei Consult mit 200 beantwortet und steht in aktiveAnrufeAlle, ein beendeter nicht", async () => {
+test("H7c2b4b2-14: ein eigener Anruf ohne Datenbankzeile wird bei Consult mit 404 abgelehnt und fehlt in aktiveAnrufeAlle, ein beendeter ebenso", async () => {
   const { a, runner } = await zweiInstanzen();
   const call = nurImSpeicher(a, { elevenlabsConversationId: KONVERSATION });
   const beendet = nurImSpeicher(a, { elevenlabsConversationId: KONVERSATION_FREMD, status: "completed" });
@@ -398,12 +398,12 @@ test("H7c2b4b2-14: ein eigener Anruf ohne Datenbankzeile wird bei Consult mit 20
     await client.query(`SELECT set_config('app.current_tenant', $1, false)`, [BOOTSTRAP_TENANT_ID]);
     await client.query("DELETE FROM call WHERE id = ANY($1)", [[call.id, beendet.id]]);
   });
-  assert.deepEqual((await a.aktiveAnrufeAlle()).map((eintrag) => eintrag.id), [call.id]);
+  assert.deepEqual(await a.aktiveAnrufeAlle(), []);
   const gefragt = [];
   await mitServer(werkzeugRouter(a, gefragt), async (url) => {
-    assert.equal((await werkzeugRuf(url, "consult")).status, HTTP_OK);
+    assert.equal((await werkzeugRuf(url, "consult")).status, HTTP_NOT_FOUND);
   });
-  assert.deepEqual(gefragt, [call.id]);
+  assert.deepEqual(gefragt, []);
 });
 
 test("H7c2b4b2-15: steht der Anruf in der Liste, ist beim Anhängen aber schon beendet, lehnen Consult und Lookup mit 404 kein_laufender_anruf ab und loggen Grund und Anruf", async (t) => {
@@ -436,7 +436,7 @@ test("H7c2b4b2-15: steht der Anruf in der Liste, ist beim Anhängen aber schon b
   assert.deepEqual(gefragt, []);
 });
 
-test("H7c2b4b2-16: schlägt die Abfrage nach beendeten Anrufen fehl, lehnt aktiveAnrufeAlle mit genau dieser Meldung ab und loggt sie", async (t) => {
+test("H7c2b4b2-16: schlägt die Abfrage nach den laufenden Anrufen fehl, lehnt aktiveAnrufeAlle mit genau dieser Meldung ab und loggt sie", async (t) => {
   const fehlerLog = [];
   t.mock.method(console, "error", (...teile) => fehlerLog.push(teile));
   const { runner } = await zweiInstanzen();
@@ -445,7 +445,7 @@ test("H7c2b4b2-16: schlägt die Abfrage nach beendeten Anrufen fehl, lehnt aktiv
       runner.withClient((client) =>
         fn({
           query: (sql, werte) =>
-            sql.includes("id = ANY") ? Promise.reject(new Error("vorhanden-abfrage-kaputt")) : client.query(sql, werte),
+            sql.includes("status = 'active'") ? Promise.reject(new Error("vorhanden-abfrage-kaputt")) : client.query(sql, werte),
         }),
       ),
   };

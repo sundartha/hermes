@@ -10,12 +10,14 @@ export const STALE_SUB_OUTCOME = Object.freeze({
   CLEARED: "cleared",
   ALIVE: "alive",
   LOOKUP_FAILED: "lookup_failed",
+  BUDGET_WRITE_FAILED: "budget_write_failed",
 });
 
 interface Store {
   load: () => unknown;
   tenantSubscription: (tenant: string) => { subscriptionId?: string | null };
   setTenantSubscription: (tenant: string, patch: { subscriptionId: null }) => unknown;
+  tarifDeckeSchreiben?: ((tenant: string) => Promise<unknown>) | undefined;
 }
 
 interface Candidate {
@@ -64,8 +66,19 @@ export async function reconcileStaleSubscriptions({
       report.alive.push({ id: tenant.id, status: status ?? null });
       continue;
     }
+    if (apply) {
+      try {
+        await store.tarifDeckeSchreiben?.(tenant.id);
+      } catch (err) {
+        logger.warn(
+          `[stale-subs] Kostendecke nicht geschrieben tenant=${tenant.id}: ${fehlerText(err)}`,
+        );
+        report.errors.push({ id: tenant.id, reason: STALE_SUB_OUTCOME.BUDGET_WRITE_FAILED });
+        continue;
+      }
+      clearSubscriptionReference(store, tenant.id);
+    }
     report.cleared.push({ id: tenant.id, status });
-    if (apply) clearSubscriptionReference(store, tenant.id);
   }
   return report;
 }

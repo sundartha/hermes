@@ -1,4 +1,5 @@
-import { BASE_ENV, tempDataDir } from "../helpers.js";
+import { BASE_ENV } from "../helpers.js";
+import { pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 import { aufraeumenVormerken, vorlage } from "../pglite-helfer.js";
 import { poolAufPglite, serverImportieren } from "../abrechnung/server-mit-testdatenbank.js";
 
@@ -42,10 +43,7 @@ async function anrufNurInDerDatenbank(db) {
 }
 
 export async function startMitDatenbank(scheiterndAb, nachNeuemAnruf = -1) {
-  Object.assign(process.env, BASE_ENV, {
-    DATA_DIR: tempDataDir(),
-    STORE_BACKEND: "pg",
-    DATABASE_URL: "postgres://start-h7b-attrappe.invalid/hermes",
+  Object.assign(process.env, BASE_ENV, pgSpeicherUmgebung("postgres://start-h7b-attrappe.invalid/hermes"), {
     SESSION_SECRET: "start-h7b-signierwert",
   });
   ZAEHLER.gelesen = 0;

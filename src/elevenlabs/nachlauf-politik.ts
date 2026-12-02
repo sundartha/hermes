@@ -1,4 +1,5 @@
 import { BRIDGE_STATE, bridgeStateOf, istOutboundElProfil } from "./inbound-bridge-state.ts";
+import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
 
 interface Anruf {
   status?: unknown;
@@ -44,11 +45,11 @@ const OUTBOUND_EL_POLITIK = Object.freeze({
   naechsteSchritteAlsAufgabe: true,
 });
 
-export function nachlaufPolitikFuer(call: Anruf): NachlaufPolitik {
+export function nachlaufPolitikFuer(call: Anruf | null | undefined): NachlaufPolitik {
   if (istOutboundElProfil(call)) return OUTBOUND_EL_POLITIK;
   return bridgeStateOf(call) === BRIDGE_STATE.KEIN_EL_INBOUND ? HEUTIGE_POLITIK : INBOUND_EL_POLITIK;
 }
 
 export function pollDarfWirken(call: Anruf | null | undefined): boolean {
-  return call?.status === "active" && bridgeStateOf(call) !== BRIDGE_STATE.RUECKFALL;
+  return call?.status === ANRUF_AKTIV && bridgeStateOf(call) !== BRIDGE_STATE.RUECKFALL;
 }

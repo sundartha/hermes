@@ -100,6 +100,9 @@ pruefe "andere offene (pending) Prüfung: PAU_GRUND ist PENDING, nicht ROT" "$PA
 CHECKS="${PASSALLE}Freigabe-Prüfung${TAB}pass${TAB}5s${TAB}https://x/runs/77/job/8\n"
 pflicht_ausser_urteil 5; pruefe "alles grün: kein Halt" "$?" "0"
 CHECKS=""; pflicht_ausser_urteil 5; pruefe "keine Auskunft von GitHub ist kein Freibrief" "$?" "1"
+VP="Vorprobe Node 26 6/6${TAB}fail${TAB}9m${TAB}https://x/runs/9/job/1\n"
+CHECKS="$PASSALLE$VP"; pflicht_ausser_urteil 5; pruefe "rote freiwillige Vorprobe hält nicht" "$?" "0"
+CHECKS="$PASSALLE${VP}Vorprobe Node 25 1/6${TAB}pending${TAB}0${TAB}https://x/runs/9/job/2\n$FREI_ROT"; LOGTEXT="Es fehlt das KI-Urteil: ein Approve."; pflicht_ausser_urteil 5; pruefe "Vorprobe rot/offen plus nur fehlendes KI-Urteil: kein Halt" "$?" "0"
 # A-WZN9ZN 26.11.: cwarten wertete gh pr checks' eigenen Exit-Code aus (1, sobald irgendein Check rot ist, auch die Freigabe-Prüfung, die erst durch das von PASS ausgelöste Approve grün wird, während andere Checks noch laufen) statt der Checks ohne die Freigabe-Prüfung zu bewerten (Halt "PR 6365: PASS, aber Checks weiter rot", Kette 6343, 26.11. 19:16). Die Stelle wird aus paket.sh gelesen, derselbe gh-Ersatz wie oben.
 CWST=$(grep -oP 'O=\$\(gh pr checks \$1 -R sundartha/hermes 2>/dev/null\);.*?fi;' $S | head -1)
 [ -n "$CWST" ] || { echo "ROT  cwarten-Stelle nicht in paket.sh gefunden"; exit 1; }
@@ -112,6 +115,8 @@ CHECKS="${FREI_ROT}Tests 1/3${TAB}fail${TAB}1m${TAB}https://x/runs/9/job/1\n"
 pruefe "ein anderer Check ist rot: cwarten bleibt rot" "$(cw 6365)" "1"
 CHECKS="$PASSALLE"
 pruefe "alles grün: cwarten ist grün" "$(cw 6365)" "0"
+CHECKS="${PASSALLE}Vorprobe Node 26 6/6${TAB}fail${TAB}9m${TAB}https://x/runs/9/job/1\nVorprobe Node 25 1/6${TAB}pending${TAB}0${TAB}https://x/runs/9/job/2\n"
+pruefe "Vorprobe rot oder offen: cwarten ist grün" "$(cw 6365)" "0"
 CHECKS=""
 pruefe "keine Auskunft von GitHub: cwarten bleibt rot" "$(cw 6365)" "1"
 unset -f cw
@@ -308,6 +313,26 @@ eval "$HBF"; LOG=$T/hb; mkdir -p $LOG; echo "PR 7: nicht gemergt nach 30 Min." >
 entscheiden() { return 1; }; selbstneustart() { return 1; }; naechster() { echo weiter; }; melden() { :; }
 halt_behandeln
 pruefe "halt_behandeln schreibt das Kennwort in die Phase" "$(tail -1 $LOG/verlauf.txt | cut -d' ' -f2-)" "halt nicht-gemergt: PR 7: nicht gemergt nach 30 Min."
+hbgrund() { LOG=$T/hb-$1; rm -rf $LOG; mkdir -p $LOG; echo "$2" > $LOG/halt.txt; local i; for i in {1..$4}; do echo "$3 1" >> $LOG/halt-neustarts.txt; done; halt_behandeln; cat $LOG/halt-grund.txt; }
+pruefe "dreimal nicht-gemergt aufgebraucht steht als neustarts-aufgebraucht in halt-grund.txt" "$(hbgrund a 'PR 7: nicht gemergt nach 30 Min.' nicht-gemergt 3)" "neustarts-aufgebraucht"
+pruefe "dreimal sonst aufgebraucht steht als neustarts-aufgebraucht in halt-grund.txt" "$(hbgrund b 'Irgendwas' sonst 3)" "neustarts-aufgebraucht"
+pruefe "zwei Neustarts nicht-gemergt behalten das Kennwort" "$(hbgrund c 'PR 7: nicht gemergt nach 30 Min.' nicht-gemergt 2)" "nicht-gemergt"
+pruefe "zwei Neustarts sonst behalten das Kennwort" "$(hbgrund d 'Irgendwas' sonst 2)" "sonst"
+pruefe "mensch behaelt das Kennwort auch nach dreimal" "$(hbgrund e 'MENSCH: Frage' mensch 3)" "mensch"
+pruefe "startgrenze behaelt das Kennwort auch nach dreimal" "$(hbgrund f 'sechster Start' startgrenze 3)" "startgrenze"
+pruefe "wartet-pr behaelt das Kennwort auch nach dreimal" "$(hbgrund g 'wartet auf PR 9' wartet-pr 3)" "wartet-pr"
+SNF=$(sed -n '/^selbstneustart() {/,/^}/p' $S | sed 's/   # wartet-auf.txt weg.*//')
+pruefe "selbstneustart steht in paket.sh" "$([ -n "$SNF" ] && echo ja)" "ja"
+eval "$SNF"; phase() { :; }
+LOG=$T/hb-echt; rm -rf $LOG; mkdir -p $LOG; echo "Irgendwas" > $LOG/halt.txt; printf 'sonst 1\nsonst 1\nsonst 1\n' > $LOG/halt-neustarts.txt
+halt_behandeln
+pruefe "nach dreimal sonst startet das echte selbstneustart nicht mehr und die Zeilen bleiben bei drei" "$(wc -l < $LOG/halt-neustarts.txt | tr -d ' ')|$(cat $LOG/halt-grund.txt)" "3|neustarts-aufgebraucht"
+NSF=$(sed -n '/^naechster() {/,/esac; }$/p' $S)
+pruefe "naechster steht in paket.sh" "$([ -n "$NSF" ] && echo ja)" "ja"
+eval "$NSF"; melden() { echo "$2" > $LOG/gemeldet.txt; }
+hbschritt() { hbgrund $1 "$2" $3 3 > /dev/null; echo "$(sed -n 's/^Nächster Schritt:.*(Kennwort \([^,]*\),.*/\1/p' $LOG/halt.txt)|$(sed -n 's/.*(Kennwort \([^,]*\),.*/\1/p' $LOG/gemeldet.txt)"; }
+pruefe "nach dreimal nicht-gemergt nennen halt.txt und Meldung das verbrauchte Kennwort" "$(hbschritt h 'PR 7: nicht gemergt nach 30 Min.' nicht-gemergt)" "nicht-gemergt|nicht-gemergt"
+pruefe "nach dreimal sonst nennen halt.txt und Meldung das verbrauchte Kennwort" "$(hbschritt i 'Irgendwas' sonst)" "sonst|sonst"
 # 6516 Häppchen 2: eine stehende Kette (kein Prozess, nicht fertig, nicht abgelegt, Phase älter als Regel anstoss_min) wird mit paket-start angestoßen; mensch und startgrenze nie; je Grund und Häppchen höchstens anstoss_max Anstöße; jeder Anstoß steht in verlauf.txt. Die Stellen werden aus paket.sh gelesen.
 REGF=$(sed -n '/^regel() {/,/^}$/p' $S); GRF=$(grep -E '^grund\(\) \{' $S); ANF=$(sed -n '/^anstoss_eine() {/,/^}$/p' $S)
 pruefe "anstoss_eine, regel und grund stehen in paket.sh" "$([ -n "$REGF" ] && [ -n "$GRF" ] && [ -n "$ANF" ] && echo ja)" "ja"
@@ -356,6 +381,10 @@ pruefe "Grund nach halt_behandeln steht in verlauf.txt" "$(cut -d' ' -f2-3 $KETT
 bahn 25 halt 45 "MENSCH: Geld"; echo "Nächster Schritt: Antonio fragen" >> $KETTEN/paket-25/halt.txt
 pruefe "mensch ohne halt-grund.txt wird nicht angestossen" "$(anstosse 25)" ""
 unset -f pgrep
+JQU=$(grep -o "'\[\.statusCheckRollup | group_by(\.name)\[\] | select((\.\[0\]\.name // \"\") | startswith(\"Vorprobe Node\") | not)[^']*'" $S | head -1 | sed "s/^'//; s/'$//")
+[ -n "$JQU" ] || { echo "ROT  Umzug-Filter nicht in paket.sh gefunden"; exit 1; }
+RJ='{"statusCheckRollup":[{"name":"Freigabe-Prüfung","conclusion":"FAILURE","completedAt":"1","detailsUrl":"https://x/runs/77/job/8"},{"name":"Vorprobe Node 26 6/6","conclusion":"FAILURE","completedAt":"1","detailsUrl":"https://x/runs/9/job/1"}]}'
+pruefe "Umzug: rote Vorprobe neben roter Freigabe-Prüfung zählt nicht mit" "$(echo "$RJ" | jq -r "$JQU")" "https://x/runs/77/job/8"
 unset -f gh gitr kopf sleep
 pruefe "Bau- und Rücklauf-Auftrag tragen die PR-Text-Regel" "$(grep -cE 'sitzung bau-\$N(-ruecklauf-\$R)? "\$KEINPLAN \$PRTEXT ' $S)" "2"
 # PR-Text: der Agent legt $LOG/pr-text-<PR>.json ab, die Kette setzt ihn per PATCH (Probelauf 3374, PR 6557). Die Funktion wird aus paket.sh gelesen.

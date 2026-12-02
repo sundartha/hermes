@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as konfig from "../../src/config.ts";
+import { pgSpeicherKonfiguration } from "./pg-start-umgebung.js";
 
 test("isSelfServiceLive: braucht Self-Service und Multi-Tenant zugleich", () => {
   const tabelle = [
@@ -15,7 +16,7 @@ test("isSelfServiceLive: braucht Self-Service und Multi-Tenant zugleich", () => 
 
 const SICHERE_KONFIG = {
   server: { publicUrl: "https://agent.test", publicUrlExplicit: true },
-  store: { storeBackend: "pg" },
+  store: pgSpeicherKonfiguration("postgres://attrappe.invalid/hermes"),
   safety: { skipTwilioSignatureCheck: false },
   auth: { dashboardPassword: "geheim", mcpAuth: "oauth", oauthIssuerUrl: "", oauthAudience: "" },
 };

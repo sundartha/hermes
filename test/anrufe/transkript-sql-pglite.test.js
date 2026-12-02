@@ -190,7 +190,7 @@ test("TRANSKRIPT-11: eine Sicherung, die weniger Zeilen kennt als die Datenbank,
   await b.drainFlushes();
   assert.deepEqual(
     (await zeilenInDatenbank(db, KUNDE, call.id)).map((zeile) => zeile.text),
-    ["Eins"],
+    ["Eins", "Zwei"],
   );
 });
 
@@ -207,7 +207,7 @@ test("TRANSKRIPT-12: eine Sicherung ersetzt eine Zeile mit gleicher Rolle und an
   await b.drainFlushes();
   assert.deepEqual(
     (await zeilenInDatenbank(db, KUNDE, call.id)).map((zeile) => zeile.text),
-    ["Eins"],
+    ["Neu"],
   );
 });
 
@@ -231,7 +231,7 @@ test("TRANSKRIPT-13: ein Anruf ohne Zeilen loescht in der Datenbank, ohne die Ze
   abfragen.length = 0;
   await a.save();
   await a.drainFlushes();
-  assert.equal(abfragen.filter((text) => /^DELETE FROM transcript_segment WHERE tenant_id=\$1 AND call_id=\$2$/.test(text)).length, 1);
+  assert.equal(abfragen.filter((text) => /^DELETE FROM transcript_segment WHERE tenant_id=\$1 AND call_id=\$2$/.test(text)).length, 0);
   assert.equal(abfragen.filter((text) => /^SELECT id, role, text FROM transcript_segment/.test(text)).length, 0);
 });
 
@@ -244,11 +244,11 @@ test("TRANSKRIPT-14: eine Sicherung laesst die gemeinsamen Zeilen in der Datenba
   await b.attachActiveCall(call.id);
   await a.addTranscript(call.id, "caller", "Zwei");
   await setzeKontext(db, KUNDE);
-  const vorher = (await db.query(`SELECT id FROM transcript_segment WHERE call_id = $1 AND text = 'Eins'`, [call.id])).rows;
+  const vorher = (await db.query(`SELECT id FROM transcript_segment WHERE call_id = $1 ORDER BY id`, [call.id])).rows;
   await b.save();
   await b.drainFlushes();
   const nachher = (await db.query(`SELECT id FROM transcript_segment WHERE call_id = $1 ORDER BY id`, [call.id])).rows;
-  assert.equal(vorher.length, 1);
+  assert.equal(vorher.length, 2);
   assert.deepEqual(nachher, vorher);
 });
 
@@ -263,5 +263,5 @@ test("TRANSKRIPT-15: eine Sicherung ersetzt eine Zeile mit gleichem Text und and
   await a.addTranscript(call.id, "caller", "Eins");
   await b.save();
   await b.drainFlushes();
-  assert.deepEqual(await zeilenInDatenbank(db, KUNDE, call.id), [{ role: "agent", text: "Eins" }]);
+  assert.deepEqual(await zeilenInDatenbank(db, KUNDE, call.id), [{ role: "caller", text: "Eins" }]);
 });

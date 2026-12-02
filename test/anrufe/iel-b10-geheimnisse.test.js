@@ -1,13 +1,11 @@
 import { strict as assert } from "node:assert";
 import { spawn } from "node:child_process";
-import fs from "node:fs";
 import http from "node:http";
-import os from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
 import { pathToFileURL } from "node:url";
 
-import { HERMES_RENDER_SERVICE_ID, initWebhookUrl } from "../../src/elevenlabs/init-webhook-ziel.js";
+import { HERMES_RENDER_SERVICE_ID, initWebhookUrl } from "../../src/elevenlabs/init-webhook-ziel.ts";
 import { RENDER_API_BASE, schreibeRenderEnvVar } from "../../src/render-api.ts";
 import { makeAusgabeWaechter } from "../../scripts/iel-geheimnisse-ausgabe.mjs";
 import { stimmenUrteil } from "../../scripts/iel-geheimnisse-belege.mjs";
@@ -23,6 +21,7 @@ import {
 import { leseArgumente, runCli } from "../../scripts/iel-geheimnisse.mjs";
 import { ROOT } from "../helpers.js";
 import { kindUmgebung } from "../gemeinsam/kind-umgebung.mjs";
+import { pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 import { SPION_MARKE } from "../_import-spion-store.mjs";
 
 const HTTP_OK = 200;
@@ -831,6 +830,7 @@ function sammleKind({ nodeArgs, env }) {
 
 const STUB_NUMMER = "+490000000000";
 const STUB_AGENT = "agent_stub";
+const UNERREICHBARE_DATENBANK = "postgres://127.0.0.1:1/unerreichbar";
 
 function stubAntwort(url) {
   const registrierung = {
@@ -868,8 +868,7 @@ describe("IEL-B10 ohne Store und Quelltext-Pins", () => {
       const { code, ausgabe } = await sammleKind({
         nodeArgs: [...spion, "scripts/iel-geheimnisse.mjs", "setzen", `--nummer=${STUB_NUMMER}`],
         env: {
-          STORE_BACKEND: "pg",
-          DATABASE_URL: "postgres://127.0.0.1:1/unerreichbar",
+          ...pgSpeicherUmgebung(UNERREICHBARE_DATENBANK),
           ELEVENLABS_API_KEY: "stub",
           ELEVENLABS_API_BASE: basis,
           ELEVENLABS_AGENT_ID: STUB_AGENT,
@@ -882,10 +881,9 @@ describe("IEL-B10 ohne Store und Quelltext-Pins", () => {
       assert.ok(!/store/i.test(ausgabe), ausgabe);
       assert.ok(treffer.length > 0 && treffer.every((eintrag) => eintrag.methode === METHODE_GET), JSON.stringify(treffer));
     });
-    const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "iel-b10-spion-"));
     const kontrolle = await sammleKind({
       nodeArgs: [...spion, "--input-type=module", "-e", 'await import("./src/store.js")'],
-      env: { DATA_DIR: dataDir },
+      env: pgSpeicherUmgebung(UNERREICHBARE_DATENBANK),
     });
     assert.ok(kontrolle.ausgabe.includes(SPION_MARKE), `Positiv-Kontrolle: der Spion sieht nichts\n${kontrolle.ausgabe}`);
   });

@@ -24,6 +24,7 @@ export async function starteSelfServiceApp({
   billing,
   provision,
   auditStore,
+  mailer,
 }) {
   const accounts = makeAccounts(runner);
   const sessions = makeSessions(runner);
@@ -42,6 +43,7 @@ export async function starteSelfServiceApp({
       accounts,
       provision,
       auditStore,
+      mailer,
     }),
   );
   return {

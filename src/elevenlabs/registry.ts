@@ -8,7 +8,7 @@ import {
   mitAuftragsurteil,
 } from "./outbound.js";
 import { callLocaleOf, inboundElLocaleOf } from "./call-locale.ts";
-import { makeVorspannErzeuger } from "./outbound-vorspann.js";
+import { makeVorspannErzeuger } from "./outbound-vorspann.ts";
 import { probeAgentMaengel } from "./probe-agent-einstellung.ts";
 
 export type { ConvaiKonto } from "./convai.ts";

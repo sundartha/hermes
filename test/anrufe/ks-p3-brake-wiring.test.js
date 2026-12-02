@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { makeOutboundGates } from "../../src/telephony/outbound-gates.js";
+import { makeOutboundGates } from "../../src/telephony/outbound-gates.ts";
 import { config } from "../../src/config.ts";
 import { MAX_CALL_DURATION_CAP_S } from "../../src/begriffe/anrufe.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";

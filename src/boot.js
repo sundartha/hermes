@@ -42,6 +42,7 @@ import { ASSIGNABLE_COST_RECORD_TYPES } from "./telephony/adapters/telnyx/voice.
 import { pflichtTraegerFuerProfil, KOSTENPROFIL } from "./billing/kostenarten.ts";
 import { USAGE_EVENT_KIND } from "./begriffe/abrechnung.ts";
 import { BOOTSTRAP_TENANT_ID } from "./begriffe/mandant.ts";
+import { ANRUF_AKTIV } from "./begriffe/anruf-zustand.ts";
 import { normNum } from "./begriffe/rufnummern.ts";
 import { PLATFORM_NUMBER_PURPOSE, DEFAULT_PROVIDER } from "./begriffe/nummern-vergabe.ts";
 import { BOOTSTRAP_NUMBER_HOLD_PURPOSE } from "./begriffe/bootstrap-halt.ts";
@@ -54,7 +55,7 @@ import {
   tenantsOf,
   syncPlatformBindings,
 } from "./store/state-ops.js";
-import { CONSULT_OPEN_MS } from "./consult/in-call.js";
+import { CONSULT_OPEN_MS } from "./consult/in-call.ts";
 import { costTruingCoveragePercent } from "./billing/cost-truing.ts";
 import { tariffDriftReportFromConfig, driftLine, tarifpaarReport, tarifpaarZeile } from "./billing/cost-calibration.ts";
 import { CATALOG_SLUGS } from "./plans.ts";
@@ -71,6 +72,7 @@ import { numberProvisioning, inboundSignatureVerifier } from "./telephony/regist
 import { makeGracefulShutdown } from "./abschalten.js";
 import { warteAufOffeneAbrechnungen } from "./telephony/call-termination.ts";
 import { starteAufbewahrung, starteSweepTakt, starteFristenTakt } from "./zeitsteuerung.js";
+import { NACHBUCHEN_LOG } from "./billing/sprachminute-nachbuchen.ts";
 import { loeschtaktBefund } from "./queue/takt-pruefung.ts";
 import { starteLebenszeichen } from "./lebenszeichen.js";
 
@@ -390,6 +392,14 @@ function assertBootGates(config, store, durableAudit) {
   meldeElNummernregistrierung(config);
 }
 
+function assertLoeschtakt(config) {
+  const taktBefund = loeschtaktBefund(config);
+  if (taktBefund) {
+    console.error(`[boot] ${taktBefund} Kein Start.`);
+    process.exit(1);
+  }
+}
+
 export function budgetAxisLabel(budgetMonthEnabled, axisLabelWhenFlagOff) {
   return budgetMonthEnabled
     ? "Spend-Monat (BUDGET_MONTH_ENABLED=true)"
@@ -692,7 +702,7 @@ async function expireOrphanedConsults(store) {
   const lage = await store.besitzLage();
   const fremde = (await store.aktiveAnrufeAlle()).filter(
     (call) =>
-      call.status === "active" &&
+      call.status === ANRUF_AKTIV &&
       call.instanz !== lage.eigene &&
       !arbeitGehoertLebenderFremder(call.instanz, lage),
   );
@@ -731,6 +741,7 @@ export async function bootServer({
   paidWithoutNumberWatch,
   provisionRetryWatch,
   priceDriftWatch,
+  nachbuchlauf,
   messaging,
   consultDelivery,
   elevenLabsOutbound,
@@ -755,11 +766,7 @@ export async function bootServer({
   assertBootGates(config, store, durableAudit);
   await checkCallsGates(config, store);
 
-  const taktBefund = loeschtaktBefund(config);
-  if (taktBefund) {
-    console.error(`[boot] ${taktBefund} Kein Start.`);
-    process.exit(1);
-  }
+  assertLoeschtakt(config);
 
   try {
     await provisioning.startQueue();
@@ -788,6 +795,7 @@ export async function bootServer({
       paidWithoutNumberWatch,
       provisionRetryWatch,
       priceDriftWatch, vorspannZustand: store.vorspannZustand,
+      nachbuchlauf,
     },
     provisioning,
   );
@@ -816,6 +824,7 @@ export async function bootServer({
       console.error("[mail] Sonde unerwartet gescheitert", fehler?.code ?? fehler?.name ?? "unbekannt"),
     );
     void priceDriftWatch.runBootProbe().catch((err) => console.error("[price-drift] Boot-Sonde:", err.message));
+    void nachbuchlauf.nachbuchen().catch((err) => console.error(NACHBUCHEN_LOG, err.message));
     starteLebenszeichen(config.server);
   });
 

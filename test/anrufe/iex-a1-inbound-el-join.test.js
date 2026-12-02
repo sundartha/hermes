@@ -1,16 +1,16 @@
-import test, { before } from "node:test";
+import test from "node:test";
 import assert from "node:assert/strict";
-import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
 
+import { REIFE } from "../../src/begriffe/abrechnung.ts";
 import { KOSTENART, KOSTENPROFIL } from "../../src/billing/kostenarten.ts";
 import { legRefOfCall } from "../../src/billing/call-leg-ref.ts";
 import { makeElevenLabsOutbound } from "../../src/elevenlabs/outbound.js";
 import { anrufFuehrtTelnyxSip, recordElevenLabsKostenBelege } from "../../src/elevenlabs/kosten-beleg.ts";
 import * as ops from "../../src/store/state-ops.js";
 import { CONVERSATION_DONE_MIT_KOSTEN } from "../fixtures/elevenlabs-conversations.js";
+import { pgSpeicherMitAbfrageFristen } from "../gemeinsam/pg-speicher-mit-fristen.js";
 import { waitUntil, withFetch } from "../helpers.js";
+import { BOOTSTRAP_TENANT_ID as BOOTSTRAP } from "../pg-helpers.js";
 
 const HTTP_OK = 200;
 const POLL_MS = 5;
@@ -36,21 +36,11 @@ const GESPRAECH_MIT_UUID = Object.freeze({
   }),
 });
 
-let jsonStore;
-let BOOTSTRAP;
-let REIFE;
-
-before(async () => {
-  process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "hermes-iex-a1-"));
-  await import("../../src/config.ts");
-  jsonStore = await import("../../src/store/json.js");
-  ({ BOOTSTRAP_TENANT_ID: BOOTSTRAP } = await import("../../src/begriffe/mandant.ts"));
-  ({ REIFE } = await import("../../src/begriffe/abrechnung.ts"));
-});
+const pgStore = await pgSpeicherMitAbfrageFristen();
 
 function ergebnisweg() {
   return makeElevenLabsOutbound({
-    store: jsonStore,
+    store: pgStore,
     config: {
       voice: {
         elevenLabsOutbound: {
@@ -71,44 +61,45 @@ function ergebnisweg() {
   });
 }
 
-function seedInboundEl() {
-  const call = jsonStore.createCall({
+async function seedInboundEl() {
+  const call = pgStore.createCall({
     direction: "inbound",
     from: ANRUFER_NUMMER,
     to: EIGENE_NUMMER,
     twilioSid: TRAEGER_SID,
     tenantId: BOOTSTRAP,
   });
-  jsonStore.recordCostProfile(call.id, KOSTENPROFIL.TELNYX_INBOUND_EL_CONVAI);
-  jsonStore.markAnswered(call.id);
-  jsonStore.bindInboundElConversation(call.id, {
+  pgStore.recordCostProfile(call.id, KOSTENPROFIL.TELNYX_INBOUND_EL_CONVAI);
+  pgStore.markAnswered(call.id);
+  pgStore.bindInboundElConversation(call.id, {
     conversationId: "conv_iex_a1_inbound",
     nowIso: new Date().toISOString(),
   });
-  jsonStore.markInboundElNachlaufStarted(call.id, new Date().toISOString());
+  pgStore.markInboundElNachlaufStarted(call.id, new Date().toISOString());
+  await pgStore.save();
   return call.id;
 }
 
 function seedOutboundEl({ costProfile, conversationId }) {
-  const call = jsonStore.createCall({
+  const call = pgStore.createCall({
     direction: "outbound",
     from: OUTBOUND_ABSENDER,
     to: OUTBOUND_ZIEL,
     goal: "IEX-A1",
     tenantId: BOOTSTRAP,
   });
-  if (costProfile) jsonStore.recordCostProfile(call.id, costProfile);
-  jsonStore.recordElevenlabsConversationId(call.id, conversationId);
+  if (costProfile) pgStore.recordCostProfile(call.id, costProfile);
+  pgStore.recordElevenlabsConversationId(call.id, conversationId);
   return call.id;
 }
 
 function traegerZeile(callId, traeger) {
-  return jsonStore.callCostEvidence(callId).find((zeile) => zeile.traeger === traeger);
+  return pgStore.callCostEvidence(callId).find((zeile) => zeile.traeger === traeger);
 }
 
 function ergebniswegFertig(callId) {
   const elZeileDa = Boolean(traegerZeile(callId, KOSTENART.ELEVENLABS_CONVAI));
-  return elZeileDa && jsonStore.getCall(callId).status !== "active";
+  return elZeileDa && pgStore.getCall(callId).status !== "active";
 }
 
 async function holeErgebnis(callId, conversation) {
@@ -123,14 +114,14 @@ async function holeErgebnis(callId, conversation) {
     });
   } finally {
     console.error = originalError;
-    jsonStore.endCallRecord(callId, "completed");
+    pgStore.endCallRecord(callId, "completed");
   }
   const joinZeilen = fehlerZeilen.filter((zeile) => zeile.includes(JOIN_LOG));
-  return { call: jsonStore.getCall(callId), joinZeilen };
+  return { call: pgStore.getCall(callId), joinZeilen };
 }
 
 test("IEX-A1-1: Inbound-EL mit UUID-call_id -> kein Join-Log, kein sipCallId, keine telnyx_sip-Zeile, Leg-Referenz = Traeger", async () => {
-  const callId = seedInboundEl();
+  const callId = await seedInboundEl();
   const { call, joinZeilen } = await holeErgebnis(callId, GESPRAECH_MIT_UUID);
   assert.deepEqual(joinZeilen, []);
   assert.equal(call.sipCallId, null);

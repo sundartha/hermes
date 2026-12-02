@@ -266,6 +266,7 @@ test("Lesefehler beim Pruefen der Nummern: kein Kauf, keine Nummer, keine Bestel
   ausfall = false;
   const danach = await a.orchestrator.triggerTenantProvisioning(MANDANT);
   assert.equal(danach.ok, true);
+  await a.orchestrator.runProvisioningDrainExclusive();
   assert.deepEqual(await umgebung.zaehlen(), { nummern: 1, auftraege: 1 });
 });
 
@@ -279,6 +280,7 @@ test("Ein haengender Auftrag desselben Mandanten wird neu eingereiht statt eine 
   const ergebnis = await zweite.orchestrator.triggerTenantProvisioning(MANDANT);
   assert.equal(ergebnis.wert.reason, "redrive");
   assert.equal(ergebnis.wert.numberId, angelegt.wert.numberId);
+  await zweite.orchestrator.runProvisioningDrainExclusive();
   assert.deepEqual(await umgebung.zaehlen(), { nummern: 1, auftraege: 1 });
 });
 

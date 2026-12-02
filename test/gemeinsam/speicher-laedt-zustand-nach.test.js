@@ -1,14 +1,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
+import { pgSpeicherUmgebung } from "./pg-start-umgebung.js";
 import { oeffneSpeicherAn } from "./speicher-oeffnen.js";
 
 const NUMMER = "+15005550006";
 const MANDANT = "owner";
 const ANBIETER = "telnyx";
 
-process.env.STORE_BACKEND = "pg";
-process.env.DATABASE_URL = "postgres://attrappe.invalid/hermes";
+Object.assign(process.env, pgSpeicherUmgebung("postgres://attrappe.invalid/hermes"));
 const { makePgTestStore } = await import("../pg-helpers.js");
 const { poolAufPglite } = await import("../abrechnung/server-mit-testdatenbank.js");
 const { store: andere, db } = await makePgTestStore();

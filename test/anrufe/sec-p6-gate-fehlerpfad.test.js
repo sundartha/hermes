@@ -27,7 +27,7 @@ before(async () => {
   process.env.DATA_DIR = tempDataDir(seedState({}));
   ({ makeCallRoutes } = await import("../../src/routes/api-calls.ts"));
   ({ makeOutboundGates, GATE_ERROR_GRUND, GATE_ERROR_MESSAGE } = await import(
-    "../../src/telephony/outbound-gates.js"
+    "../../src/telephony/outbound-gates.ts"
   ));
 });
 

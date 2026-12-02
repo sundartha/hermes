@@ -1,8 +1,6 @@
 import { strict as assert } from "node:assert";
 import { execFileSync, spawn } from "node:child_process";
-import fs from "node:fs";
 import http from "node:http";
-import os from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
 import { pathToFileURL } from "node:url";
@@ -17,7 +15,7 @@ import {
   initWebhookUrl,
   renderDienstZiel,
   zielUrteil,
-} from "../../src/elevenlabs/init-webhook-ziel.js";
+} from "../../src/elevenlabs/init-webhook-ziel.ts";
 import { e164Endung } from "../../src/elevenlabs/inbound-path-decision.ts";
 import {
   REGISTRIERUNG_KLASSE,
@@ -28,6 +26,7 @@ import {
 import { BASE_ENV, ROOT } from "../helpers.js";
 import { SPION_MARKE } from "../_import-spion-store.mjs";
 import { kindUmgebung } from "../gemeinsam/kind-umgebung.mjs";
+import { pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 import {
   LIVE_MIT_DATENSCHUTZ,
   METHODE_GET,
@@ -207,7 +206,7 @@ function renderFake(szenario) {
 }
 
 const INIT_ADRESSE_AUSGEBEN =
-  "import(\"./src/elevenlabs/init-webhook-ziel.js\").then((modul) => process.stdout.write(modul.initWebhookUrl()));";
+  "import(\"./src/elevenlabs/init-webhook-ziel.ts\").then((modul) => process.stdout.write(modul.initWebhookUrl()));";
 
 describe("IEL-B9 A: Ziel-Urteil", () => {
   it("IEL-B9-1: zielUrteil - GRUEN nur bei erlaubtem https-Origin und zugeordneter Init-Domain", () => {
@@ -280,6 +279,14 @@ describe("IEL-B9 A: Ziel-Urteil", () => {
     };
     const ergebnis = await renderDienstZiel({ fetchImpl, apiKey: RENDER_TEST_SCHLUESSEL, serviceId: HERMES_RENDER_SERVICE_ID });
     assert.deepEqual(ergebnis, { lesbar: false, grund: ZIEL_GRUND.RENDER_NICHT_ERREICHBAR });
+  });
+
+  it("IEL-B9-2c: Domains werden mit Obergrenze abgefragt, ohne Dienst-URL zaehlen nur verifizierte Domains", async () => {
+    const domains = [null, domainEintrag("offen.sundartha.com", "unverified"), domainEintrag(SUNDARTHA_HOST)];
+    const { fetchImpl, aufrufe } = renderFake({ ...DIENST_GRUEN, serviceUrl: null, domains });
+    const gelesen = await renderDienstZiel({ fetchImpl, apiKey: RENDER_TEST_SCHLUESSEL, serviceId: HERMES_RENDER_SERVICE_ID });
+    assert.deepEqual(gelesen.dienstHosts, [SUNDARTHA_HOST]);
+    assert.equal(aufrufe.at(-1).adresse, `${RENDER_API}${HERMES_RENDER_SERVICE_ID}/custom-domains?limit=${DOMAINS_LIMIT}`);
   });
 
   it("IEL-B9-3: initWebhookUrl ist die Repo-Konstante, und die Werkzeug-URLs der Vorlage teilen ihren Origin", () => {
@@ -728,7 +735,7 @@ describe("IEL-B9 D2: el-nummern-registrierung als Kindprozess und Quelltext-Pins
 
   it("IEL-B9-23: Inventar und Loeschen laden den Store nie (Import-Spion mit Positiv-Kontrolle)", async () => {
     const spion = ["--import", pathToFileURL(path.join(ROOT, "test/_import-spion-store.mjs")).href];
-    const ohneDb = { STORE_BACKEND: "pg", DATABASE_URL: "postgres://127.0.0.1:1/unerreichbar" };
+    const ohneDb = pgSpeicherUmgebung("postgres://127.0.0.1:1/unerreichbar");
     await mitStub({}, async ({ basis }) => {
       for (const args of [["--trunk-inventar"], ["--registrierung-loeschen", "--id=phnum_test"]]) {
         const { code, ausgabe } = await nummernSkript({ basis, args, env: ohneDb, preload: spion });
@@ -736,8 +743,7 @@ describe("IEL-B9 D2: el-nummern-registrierung als Kindprozess und Quelltext-Pins
         assert.ok(!ausgabe.includes(SPION_MARKE), `${args.join(" ")} hat den Store geladen`);
         assert.ok(!ausgabe.includes("Store nicht erreichbar"));
       }
-      const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "iel-b9-spion-"));
-      const kontrolle = await nummernSkript({ basis, args: ["--pruefen"], env: { DATA_DIR: dataDir }, preload: spion });
+      const kontrolle = await nummernSkript({ basis, args: ["--pruefen"], env: ohneDb, preload: spion });
       assert.ok(kontrolle.ausgabe.includes(SPION_MARKE), `Positiv-Kontrolle: der Spion sieht nichts\n${kontrolle.ausgabe}`);
     });
   });

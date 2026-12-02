@@ -451,7 +451,7 @@ async function resolveWebSession({ secret, sessions, accounts }, req) {
   const sessionId = readSignedCookie(req, SESSION_COOKIE_NAME, secret);
   if (!sessionId) return null;
   const row = await sessions.get(sessionId);
-  if (!row || row.invalidated_at != null || new Date(row.expires_at) <= new Date()) return null;
+  if (!row || row.invalidated_at != null || new Date(row.expires_at) <= new Date(Date.now())) return null;
   const acct = await accounts.resolve(row.sub);
   if (!acct) return null;
   return { acct, sub: row.sub };
@@ -522,7 +522,7 @@ export function makeAdminRoutes({ accounts, sessions, audit, webAuthMw, adminMw,
   });
   router.post("/api/admin/tenants/:id/approve", webAuthMw, adminMw, async (req, res) => {
     try {
-      const ok = await accounts.setStatus(req.params.id, "active");
+      const ok = await accounts.setStatus(req.params.id, TENANT_STATUS.ACTIVE);
       if (!ok) return res.status(HTTP_NOT_FOUND).json({ error: "Tenant nicht gefunden" });
       await store.clearSuspendedAt(req.params.id);
       await audit.record({
@@ -530,7 +530,7 @@ export function makeAdminRoutes({ accounts, sessions, audit, webAuthMw, adminMw,
         tenantId: req.params.id,
         action: "tenant_approve",
       });
-      res.json({ tenantId: req.params.id, status: "active" });
+      res.json({ tenantId: req.params.id, status: TENANT_STATUS.ACTIVE });
     } catch (e) {
       console.error("[admin] approve", e.message);
       res.status(HTTP_SERVER_ERROR).json({ error: "interner Fehler" });
@@ -548,6 +548,7 @@ export function makeAdminRoutes({ accounts, sessions, audit, webAuthMw, adminMw,
         tenantId: req.params.id,
         action: "tenant_suspend",
       });
+      await store.tarifDeckeSchreiben?.(req.params.id);
       res.json({ tenantId: req.params.id, status: TENANT_STATUS.SUSPENDED });
     } catch (e) {
       console.error("[admin] suspend", e.message);

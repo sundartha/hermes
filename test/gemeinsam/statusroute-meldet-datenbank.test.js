@@ -39,10 +39,10 @@ import {
   pruefeAbgelehnt,
 } from "./statusroute-hilfe.mjs";
 import { oeffneSpeicherAn } from "./speicher-oeffnen.js";
+import { pgSpeicherUmgebung } from "./pg-start-umgebung.js";
 
 const pools = poolAufPglite(await neuePglite());
-process.env.STORE_BACKEND = "pg";
-process.env.DATABASE_URL = "postgres://attrappe.invalid/hermes";
+Object.assign(process.env, pgSpeicherUmgebung("postgres://attrappe.invalid/hermes"));
 const DATENORDNER = fs.mkdtempSync(path.join(os.tmpdir(), "statusroute-"));
 const { config } = await import("../../src/config.ts");
 Object.assign(config.server, {

@@ -2,6 +2,8 @@ import { afterEach, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
 import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { EventEmitter } from "node:events";
 
 import {
@@ -302,4 +304,52 @@ test("3365-D6: keine Geheimnisse in Logzeilen und Antworten bei gescheiterter Ue
   for (const geheimnis of geheimnisse) assert.ok(!srv.stdout.includes(geheimnis), "Geheimnis im Log");
   for (const anfrage of attrappe.anfragen)
     for (const geheimnis of geheimnisse) assert.ok(!anfrage.path.includes(geheimnis), `Geheimnis im Pfad ${anfrage.path}`);
+});
+
+const GRUND_START_ABBRUCH = "FAKE_ORIGINATE=true ist nur mit SKIP_TWILIO_SIGNATURE_CHECK=true";
+
+function vorspannDatei(inhalt) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "startserver-ausgabe-"));
+  const datei = path.join(dir, "vorspann.cjs");
+  fs.writeFileSync(datei, inhalt);
+  return datei;
+}
+
+test("startServer: Abbruch beim Start nennt den Grund des Servers im Fehler", async () => {
+  await assert.rejects(
+    startServer({ env: { FAKE_ORIGINATE: "true", SKIP_TWILIO_SIGNATURE_CHECK: "false" } }),
+    (fehler) => {
+      assert.match(fehler.message, /Server vorzeitig beendet \(code 1\)/);
+      assert.ok(fehler.message.includes(GRUND_START_ABBRUCH), fehler.message);
+      return true;
+    },
+  );
+});
+
+test("startServer: Ausgabe, die nach dem Exit des Servers noch in der Leitung steht, bleibt im Fehler", async () => {
+  const datei = vorspannDatei(
+    [
+      'const { spawn } = require("node:child_process");',
+      'const nachzuegler = "setTimeout(() => process.stderr.write(\\"SPAETE-MARKE\\\\n\\"), 300)";',
+      'spawn(process.execPath, ["-e", nachzuegler], { stdio: ["ignore", "inherit", "inherit"], env: {}, detached: true }).unref();',
+      'process.stderr.write("FRUEHE-MARKE\\n");',
+      "process.exit(1);",
+    ].join("\n"),
+  );
+  await assert.rejects(startServer({ env: { NODE_OPTIONS: `--require ${datei}` } }), (fehler) => {
+    assert.match(fehler.message, /Server vorzeitig beendet \(code 1\)/);
+    assert.ok(fehler.message.includes("FRUEHE-MARKE"), fehler.message);
+    assert.ok(fehler.message.includes("SPAETE-MARKE"), fehler.message);
+    return true;
+  });
+});
+
+test("startServer: regulärer Start liefert Port und erreichbaren Server", async () => {
+  const server = await startServer();
+  try {
+    assert.ok(server.port > 0);
+    assert.equal(server.localUrl, `http://localhost:${server.port}`);
+  } finally {
+    await server.stop();
+  }
 });

@@ -16,7 +16,7 @@ import {
   WIDGET_MY_NUMBER,
   WIDGET_CALLS,
   WIDGET_CALL,
-} from "../../src/ui/widget-catalog.js";
+} from "../../src/ui/widget-catalog.ts";
 
 const WIDGET_IDS = [
   WIDGET_AGENT_STATUS,

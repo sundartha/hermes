@@ -1,16 +1,15 @@
 import { test, mock, after } from "node:test";
 import assert from "node:assert/strict";
-import { BASE_ENV, OWNER_TEST_NUMBER, tempDataDir } from "../helpers.js";
+import { BASE_ENV, OWNER_TEST_NUMBER } from "../helpers.js";
 import { aufraeumenVormerken, vorlage } from "../pglite-helfer.js";
 import { oeffneSpeicherAn } from "../gemeinsam/speicher-oeffnen.js";
 import { poolAufPglite, serverImportieren } from "../abrechnung/server-mit-testdatenbank.js";
+import { pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 
 const EXIT_AUS = new Error("process.exit aufgerufen");
 
 Object.assign(process.env, BASE_ENV, {
-  DATA_DIR: tempDataDir(),
-  STORE_BACKEND: "pg",
-  DATABASE_URL: "postgres://loeschtakt-boot-attrappe.invalid/hermes",
+  ...pgSpeicherUmgebung("postgres://loeschtakt-boot-attrappe.invalid/hermes"),
   SESSION_SECRET: "loeschtakt-boot-signierwert",
   QUEUE_BACKEND: "pgboss",
   WEBHOOK_ZUSTELLUNG_LOESCHTAKT_MS: "500",

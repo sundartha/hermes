@@ -1,6 +1,7 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import { BASE_ENV, tempDataDir, waitUntil } from "../helpers.js";
+import { BASE_ENV, waitUntil } from "../helpers.js";
+import { pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 import { CONVERSATION_FAILED_UNVERIFIED_ORIGINATION } from "../fixtures/elevenlabs-conversations.js";
 import { aufraeumenVormerken, vorlage } from "../pglite-helfer.js";
 import { poolAufPglite, serverImportieren } from "../abrechnung/server-mit-testdatenbank.js";
@@ -17,10 +18,7 @@ const ABFRAGE_FRIST_MS = 60_000;
 const FEHLER_ZEILE = `[fristen] Abfrage-Frist schreiben fehlgeschlagen: ${ANRUF_FEHLER} `;
 
 function umgebungSetzen() {
-  Object.assign(process.env, BASE_ENV, {
-    DATA_DIR: tempDataDir(),
-    STORE_BACKEND: "pg",
-    DATABASE_URL: "postgres://abfrage-boot-attrappe.invalid/hermes",
+  Object.assign(process.env, BASE_ENV, pgSpeicherUmgebung("postgres://abfrage-boot-attrappe.invalid/hermes"), {
     SESSION_SECRET: "abfrage-boot-signierwert",
     TELNYX_API_KEY: "KEYtest-abfrage-boot",
     TELNYX_API_BASE: "https://telnyx.abfrage-boot.invalid",

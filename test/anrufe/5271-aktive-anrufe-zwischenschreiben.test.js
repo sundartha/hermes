@@ -53,6 +53,14 @@ async function zeileLoeschen(runner, id) {
   });
 }
 
+async function legeBeendetAndernortsAn(runner, id) {
+  const andere = makePgStore(runner);
+  await andere.init();
+  andere.createCall({ id, direction: "outbound", from: ABSENDER, to: ZIEL, goal: "Test", tenantId: BOOTSTRAP_TENANT_ID });
+  await andere.persistCall(id);
+  await andere.endCallRecord(id, "completed");
+}
+
 async function aufbau() {
   const { runner } = await makePgTestStore();
   const hook = { schreibe: async () => {} };
@@ -66,30 +74,39 @@ async function aufbau() {
   return { a, call, hook, runner };
 }
 
-test("5271-1: ein eigener Anruf, der zwischen den beiden Abfragen als active geschrieben wird, bleibt in aktiveAnrufeAlle", async () => {
+test("5271-1: ein eigener Anruf ohne Zeile wird nach der Abfrage der laufenden Anrufe nicht aus dem Spiegel ergaenzt", async () => {
   const { a, call, hook } = await aufbau();
   hook.schreibe = async () => {
-    await a.persistCall(call.id);
-  };
-  assert.deepEqual(
-    (await a.aktiveAnrufeAlle()).map((eintrag) => eintrag.id),
-    [call.id],
-  );
-});
-
-test("5271-2: ein eigener Anruf, den die Datenbank als beendet kennt, fällt aus aktiveAnrufeAlle heraus", async () => {
-  const { a, call, hook } = await aufbau();
-  hook.schreibe = async () => {
-    call.status = "completed";
     await a.persistCall(call.id);
   };
   assert.deepEqual(await a.aktiveAnrufeAlle(), []);
 });
 
-test("5271-3: ein eigener Anruf ohne Zeile bleibt in aktiveAnrufeAlle", async () => {
-  const { a, call } = await aufbau();
+test("5271-2: ein eigener Anruf, den die Datenbank als beendet kennt, fällt aus aktiveAnrufeAlle heraus", async () => {
+  const { a, call, hook, runner } = await aufbau();
+  hook.schreibe = async () => {
+    call.status = "completed";
+    await legeBeendetAndernortsAn(runner, call.id);
+  };
+  assert.deepEqual(await a.aktiveAnrufeAlle(), []);
+});
+
+test("5271-3: ein eigener Anruf ohne Zeile fehlt in aktiveAnrufeAlle", async () => {
+  const { a } = await aufbau();
+  assert.deepEqual(await a.aktiveAnrufeAlle(), []);
+});
+
+test("6579: aktiveAnrufeAlle nennt jeden laufenden Anruf der Datenbank genau einmal und keinen, den nur diese Instanz noch kennt", async () => {
+  const { runner } = await makePgTestStore();
+  const a = makePgStore(runner);
+  await a.init();
+  const [gespeichert, nurHier, beendet] = [eigenerAnruf(a), eigenerAnruf(a), eigenerAnruf(a)];
+  await a.drainFlushes();
+  await zeileLoeschen(runner, nurHier.id);
+  await zeileLoeschen(runner, beendet.id);
+  Object.assign(beendet, { status: "completed" });
   assert.deepEqual(
-    (await a.aktiveAnrufeAlle()).map((eintrag) => eintrag.id),
-    [call.id],
+    (await a.aktiveAnrufeAlle()).map((eintrag) => eintrag.id).sort(),
+    [gespeichert.id],
   );
 });

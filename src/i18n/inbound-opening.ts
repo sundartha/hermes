@@ -9,7 +9,7 @@ export const EROEFFNUNG_DEFEKT = Object.freeze({
 });
 
 interface Bundle {
-  inboundGrussSatz: (name: string) => string;
+  inboundGrussSatz: (name: unknown) => string;
   inboundGrussSatzOwner: (name: string) => string;
   inboundHinweisSatz: string;
 }
@@ -17,7 +17,7 @@ interface Bundle {
 interface Eingabe {
   text: string;
   bundle: Bundle;
-  ownerName: string;
+  ownerName: unknown;
   firstName: string;
   variante: string;
 }

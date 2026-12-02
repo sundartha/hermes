@@ -1,0 +1,74 @@
+{
+  "test/abrechnung/stripe-ereignis-register-fehlerwege.test.js": [
+    "harter-abschuss"
+  ],
+  "test/anrufe/hermes-mit-postgres.js": [
+    "harter-abschuss"
+  ],
+  "test/anrufe/iel-b10-geheimnisse.test.js": [
+    "harter-abschuss"
+  ],
+  "test/anrufe/iel-b9-cutover-skripte.test.js": [
+    "harter-abschuss"
+  ],
+  "test/ausfallproben/ausfallprobe-meldet-gruen-oder-rot-und-bleibt-lokal.test.js": [
+    "harter-abschuss"
+  ],
+  "test/gemeinsam/anruf-unterbrechungen-script.test.js": [
+    "harter-abschuss"
+  ],
+  "test/gemeinsam/check-setup-script.test.js": [
+    "harter-abschuss"
+  ],
+  "test/gemeinsam/elternwaechter.mjs": [
+    "harter-abschuss"
+  ],
+  "test/gemeinsam/erase-tenant-cli.test.js": [
+    "harter-abschuss"
+  ],
+  "test/gemeinsam/probe-as-faehigkeiten.test.js": [
+    "harter-abschuss"
+  ],
+  "test/gemeinsam/stopp-ignoriert-abgebrochene-anfrage.test.js": [
+    "harter-abschuss"
+  ],
+  "test/gemeinsam/stopp-wartet-auf-offene-anfragen.test.js": [
+    "harter-abschuss"
+  ],
+  "test/gemeinsam/stopp-weist-aussen-ab-und-laesst-interne-spruenge-durch.test.js": [
+    "harter-abschuss"
+  ],
+  "test/gemeinsam/widget-anruffolge-last.test.js": [
+    "harter-abschuss"
+  ],
+  "test/gemeinsam/widget-im-rahmen.js": [
+    "harter-abschuss"
+  ],
+  "test/gemeinsam/widget-ladezeit-messen.mjs": [
+    "harter-abschuss"
+  ],
+  "test/helpers.js": [
+    "harter-abschuss"
+  ],
+  "test/nummern/el-nummern-registrierung-cli-script.test.js": [
+    "harter-abschuss"
+  ],
+  "test/rueckfrage/el-consult-neustart.test.js": [
+    "harter-abschuss"
+  ],
+  "test/sicherheit/pruefen-lokal-schnell.test.js": [
+    "harter-abschuss"
+  ],
+  "test/start/anruf-uebernahme-zwei-instanzen.test.js": [
+    "harter-abschuss"
+  ],
+  "test/werkzeuge/lokaler-testlauf-grenzen.test.js": [
+    "harter-abschuss"
+  ],
+  "test/werkzeuge/mutation-frist-arbeiterzahl-aus-pid-dateien.test.js": [
+    "harter-abschuss"
+  ],
+  "test/werkzeuge/mutation-haengende-testdatei.test.js": [
+    "harter-abschuss"
+  ]
+}

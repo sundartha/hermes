@@ -2,6 +2,7 @@ import { anthropicWebSearch } from "./adapters/anthropic-web-search.ts";
 import { exaSearch } from "./adapters/exa-search.js";
 import { config } from "../config.ts";
 import { elevenLabsLookupCount } from "../store/state-ops.js";
+import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
 
 interface LookupAnruf {
   direction?: unknown;
@@ -44,7 +45,7 @@ export const LOOKUP_MAX_PER_CALL = 2;
 
 export function elevenLabsLookupProviderFor(call: LookupAnruf | null | undefined, resolveProfile: ProfilLeser): typeof exaSearch | null {
   if (call?.direction !== "outbound") return null;
-  if (call.status !== "active") return null;
+  if (call.status !== ANRUF_AKTIV) return null;
   return inCallSearchProvider({
     tenantAllows: Reflect.get(Object(resolveProfile(call.tenantId)), "allowLookup") === true,
   });

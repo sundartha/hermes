@@ -91,7 +91,7 @@ interface Abhaengigkeiten<A extends Anruf> {
     abschaltend?: (() => boolean) | undefined;
   };
   platz?: Platz<A>;
-  wartefristMs?: number;
+  wartefristMs?: number | undefined;
   beendeOhneWahl: (callId: string, grund: string) => Promise<void>;
   armeTimer: (call: A) => void;
   mandantenToken: (tenantId: string) => string;

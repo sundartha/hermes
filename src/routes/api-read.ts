@@ -1,6 +1,7 @@
 import { Router } from "express";
 import type { NextFunction, Request, RequestHandler, Response } from "express";
 import { publicCall, activeNumberFor, numberStatusFor, upcomingCalendar } from "../store/views.ts";
+import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
 import type { AnrufSicht, Zustand } from "../store/views.ts";
 import { tenantQuotaView, planUsagePercent } from "../billing/meter.js";
 import { internalOnly } from "../utils/vertrauter-aufruf.ts";
@@ -82,7 +83,7 @@ function usageView({
 const anrufKennung = (anruf: AnrufAnsicht): string => String(anruf["id"]);
 
 const wartetMoeglich = (anruf: AnrufAnsicht): boolean =>
-  anruf["direction"] === "outbound" && anruf["status"] === "active" && !anruf["answeredAt"] && !anruf["callControlId"];
+  anruf["direction"] === "outbound" && anruf["status"] === ANRUF_AKTIV && !anruf["answeredAt"] && !anruf["callControlId"];
 
 async function markiereWartende<T extends AnrufAnsicht>(store: Speicher, anrufe: T[]): Promise<T[]> {
   const kandidaten = anrufe.filter(wartetMoeglich).map(anrufKennung);
@@ -156,7 +157,7 @@ async function zeigeAnruf({
     antworteFehler(res, HTTP_NOT_FOUND, "not found");
     return;
   }
-  const sichtbar = call["status"] === "active" && call["elNachlaufStartedAt"] ? { ...call, status: "completed" } : call;
+  const sichtbar = call["status"] === ANRUF_AKTIV && call["elNachlaufStartedAt"] ? { ...call, status: "completed" } : call;
   res.json((await markiereWartende(store, [publicCall(sichtbar)]))[0]);
 }
 

@@ -54,7 +54,7 @@ before(async () => {
   store = await import("../../src/store.js");
   defaults = await import("../../src/begriffe/rueckfrage.ts");
   claude = await import("../../src/claude.js");
-  inCall = await import("../../src/consult/in-call.js");
+  inCall = await import("../../src/consult/in-call.ts");
   delivery = await import("../../src/consult/delivery.ts");
   ({ LOCALES, SUPPORTED_LANGUAGES } = await import("../../src/i18n/locales.ts"));
 });
@@ -182,3 +182,105 @@ test("GQ-P2-5: die Offen-Frist traegt zwei volle Poll-Zyklen", () => {
   assert.ok(!(inCall.CONSULT_WAIT_MS >= config.tenancy.consultOpenMs));
 });
 
+
+test("GQ-P2-6: eine gestellte Rueckfrage steht mit Wartezeit und Offen-Frist im Betreiberlog", async (t) => {
+  const call = inCallReadyCall();
+  call.answeredAt = new Date(Date.now() - 1000).toISOString();
+  call.consultPolledAtMs = Date.now();
+  const zeilen = [];
+  t.mock.method(console, "log", (...teile) => zeilen.push(teile.join(" ")));
+  const entscheid = await inCall.decideConsultRequest(call, [
+    { name: inCall.GET_CONSULT_TOOL_NAME, input: { question: QUESTION } },
+  ]);
+  assert.equal(entscheid.accepted, true);
+  assert.ok(
+    zeilen.includes(
+      `[consult] gestellt call=${call.id} warte_ms=${inCall.CONSULT_WAIT_MS} offen_ms=${inCall.CONSULT_OPEN_MS}`,
+    ),
+    zeilen.join("\n"),
+  );
+  endCall(call);
+});
+
+test("GQ-P2-7: ohne den Schalter fuer Rueckfragen im Gespraech gibt es weder Angebot noch Wartezustand", async () => {
+  const call = inCallReadyCall();
+  call.consultPolledAtMs = Date.now();
+  const vorher = config.tenancy.inCallConsultEnabled;
+  try {
+    config.tenancy.inCallConsultEnabled = false;
+    assert.equal(inCall.consultAvailableFor(call), false);
+    config.tenancy.inCallConsultEnabled = true;
+    assert.equal(inCall.consultAvailableFor(call), true);
+    store.emitConsult(call.id, [QUESTION]);
+    assert.notEqual(await inCall.advanceConsultWait(call), defaults.CONSULT_WAIT.NONE);
+    config.tenancy.inCallConsultEnabled = false;
+    assert.equal(await inCall.advanceConsultWait(call), defaults.CONSULT_WAIT.NONE);
+  } finally {
+    config.tenancy.inCallConsultEnabled = vorher;
+    endCall(call);
+  }
+});
+
+test("GQ-P2-8: ein Client, der nie gefragt hat, gilt nicht als pollend", () => {
+  const call = inCallReadyCall();
+  assert.equal(inCall.consultClientIsPolling(call), false);
+  call.consultPolledAtMs = Date.now();
+  assert.equal(inCall.consultClientIsPolling(call), true);
+  endCall(call);
+});
+
+test("6579: nur ein laufender Anruf bekommt eine Rueckfrage im Gespraech angeboten", () => {
+  const call = inCallReadyCall();
+  call.consultPolledAtMs = Date.now();
+  assert.equal(inCall.consultAvailableFor(call), true);
+  call.status = "completed";
+  assert.equal(inCall.consultAvailableFor(call), false);
+});
+
+function pollendeCall(answeredVorMs) {
+  const call = nextCall();
+  call.answeredAt = new Date(Date.now() - answeredVorMs).toISOString();
+  call.consultPolledAtMs = Date.now();
+  return call;
+}
+
+const abgelehnt = () => {
+  const { turnControl } = LOCALES.de.prompt;
+  return { accepted: false, toolResult: turnControl.consultDeclined };
+};
+
+const gestellteRueckfragen = (call) => (store.getCall(call.id).consults ?? []).length;
+
+const FRAGE_AUFRUF = () => ({ name: inCall.GET_CONSULT_TOOL_NAME, input: { question: QUESTION } });
+
+test("6585: ein einzelner Rueckfrage-Aufruf wird angenommen und mit dem Fuelltext der Anrufsprache beantwortet", async () => {
+  const call = pollendeCall(1000);
+  const entscheid = await inCall.decideConsultRequest(call, [FRAGE_AUFRUF()]);
+  assert.deepEqual(entscheid, { accepted: true, speech: LOCALES.de.consultFillerSpeech });
+  assert.equal(gestellteRueckfragen(call), 1);
+  endCall(call);
+});
+
+test("6585: zwei Werkzeugaufrufe gleichzeitig werden abgelehnt, ohne dass eine Rueckfrage entsteht", async () => {
+  const call = pollendeCall(1000);
+  const entscheid = await inCall.decideConsultRequest(call, [FRAGE_AUFRUF(), { name: "look_up", input: {} }]);
+  assert.deepEqual(entscheid, abgelehnt());
+  assert.equal(gestellteRueckfragen(call), 0);
+  endCall(call);
+});
+
+test("6585: eine Rueckfrage ausserhalb der Abrechnungsminute wird abgelehnt", async () => {
+  const call = pollendeCall(60_000 - inCall.CONSULT_WAIT_MS / 2);
+  const entscheid = await inCall.decideConsultRequest(call, [FRAGE_AUFRUF()]);
+  assert.deepEqual(entscheid, abgelehnt());
+  assert.equal(gestellteRueckfragen(call), 0);
+  endCall(call);
+});
+
+test("6585: ein Rueckfrage-Aufruf ohne verwertbare Frage wird abgelehnt, andere Werkzeuge bleiben unberuehrt", async () => {
+  const call = pollendeCall(1000);
+  const ohneFrage = await inCall.decideConsultRequest(call, [{ name: inCall.GET_CONSULT_TOOL_NAME, input: {} }]);
+  assert.deepEqual(ohneFrage, abgelehnt());
+  assert.equal(await inCall.decideConsultRequest(call, [{ name: "look_up", input: {} }]), null);
+  endCall(call);
+});

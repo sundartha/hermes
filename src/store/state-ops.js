@@ -12,6 +12,7 @@ import { DEFAULT_PROVIDER } from "../begriffe/nummern-vergabe.ts";
 import { E164 } from "../begriffe/rufnummern.ts";
 import { STARTSPRACHE } from "../konfiguration/standardsprache.ts";
 import { KEY_FACTS_LIMITS } from "../begriffe/anrufe.ts";
+import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
 import { CONSULT_STATUS, CONSULT_ANSWER, CONSULT_WAIT } from "../begriffe/rueckfrage.ts";
 import { isBookableCents } from "../begriffe/abrechnung.ts";
 import { istBekanntesKostenprofil } from "../billing/kostenarten.ts";
@@ -195,6 +196,10 @@ export {
   tenantsForPaymentMethodTypeReconcile,
   setNewsletterConsent,
   tenantNewsletterConsent,
+  widerrufBeginnErfassen,
+  tenantWiderrufBeginn,
+  tenantAboBestaetigung,
+  aboBestaetigungMarkieren,
   tenantNewsletterRecipients,
   confirmedNewsletterRecipients,
   dailyNewsletterConfirmMailCount,
@@ -307,7 +312,7 @@ export function createCall(
     maxDurationS: maxDurationS || null,
     requestedBy: requestedBy || null,
     tenantId: requireTenantId(tenantId),
-    status: "active",
+    status: ANRUF_AKTIV,
     startedAt: new Date().toISOString(),
     answeredAt: null,
     answeredUnclearReason: null,
@@ -319,8 +324,6 @@ export function createCall(
     consults: null,
     lookupLog: null,
     elDetectorCounts: null,
-    summarySmsSentAt: null,
-    summaryMailSentAt: null,
     failureReason: null,
     billedAt: null,
     estimatedCostCents: null,
@@ -442,7 +445,7 @@ export function setCallEndedAt(s, callId, status, endedAtIso) {
   const call = getCall(s, callId);
   if (!call) return { call: null, changed: false };
   let changed = false;
-  if (call.status === "active") {
+  if (call.status === ANRUF_AKTIV) {
     setzeEnde(s, callId, { status, endedAt: endedAtIso });
     changed = true;
     expireOpenConsults(s, callId);
@@ -679,6 +682,14 @@ export function recordProviderCallResult(state, callId, { summary, objectiveAchi
   return { call, changed: true };
 }
 
+export function recordCallAssessment(state, callId, { objectiveAchieved, result }) {
+  const call = getCall(state, callId);
+  if (!call) return { call: null, changed: false };
+  call.objectiveAchieved = objectiveAchieved;
+  call.result = result;
+  return { call, changed: true };
+}
+
 export function recordProviderCollectedFields(state, callId, { appointmentDate, appointmentTime, amount, currency }) {
   const call = getCall(state, callId);
   if (!call) return { call: null, changed: false };
@@ -778,7 +789,7 @@ function consultAlive(ageMs, openMs) {
 
 function openConsultFor(state, callId, eventId) {
   const call = getCall(state, callId);
-  if (!call || call.status !== "active")
+  if (!call || call.status !== ANRUF_AKTIV)
     return { call: call || null, consult: null, outcome: CONSULT_ANSWER.CALL_ENDED };
   const consult = Array.isArray(call.consults)
     ? call.consults.find((consultEntry) => consultEntry.id === eventId)
@@ -1010,14 +1021,14 @@ export function countOutboundCallsSince(
 }
 
 export function activeCallsFor(state, tenantId) {
-  return state.calls.filter((call) => call.tenantId === tenantId && call.status === "active");
+  return state.calls.filter((call) => call.tenantId === tenantId && call.status === ANRUF_AKTIV);
 }
 
 export function callMemoryAllowed(state, tenantId, e164) {
   return Boolean(e164) && settingsFor(state, tenantId).allowCallMemory === true;
 }
 
-export function memoryCandidates(state, tenantId, e164) {
+function memoryCandidates(state, tenantId, e164) {
   return state.calls.filter((call) => call.tenantId === tenantId && call.direction === "outbound" && call.to === e164);
 }
 
@@ -1174,7 +1185,7 @@ function pruneExpiredRecords(s, days) {
   if (!days || days <= 0) return removed;
   const cutoff = new Date(Date.now() - days * MS_PER_DAY).toISOString();
 
-  const keepCall = (c) => c.status === "active" || !c.endedAt || c.endedAt >= cutoff;
+  const keepCall = (c) => c.status === ANRUF_AKTIV || !c.endedAt || c.endedAt >= cutoff;
   const keepNotification = (n) => n.at >= cutoff;
   const keepActionItem = (a) => !a.done || a.createdAt >= cutoff;
 

@@ -102,7 +102,7 @@ async function addMissingItemsAbwarten(store, callId, texts) {
   let angelegt = 0;
   for (const text of texts) {
     const ergebnis = await store.addActionItem(callId, text, ACTION_ITEM_TYPE);
-    if (!ergebnis.duplicate) angelegt += 1;
+    if (ergebnis?.duplicate === false) angelegt += 1;
   }
   return angelegt;
 }

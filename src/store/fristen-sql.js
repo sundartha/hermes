@@ -1,11 +1,12 @@
 import { MAX_CALL_DURATION_CAP_S } from "../begriffe/anrufe.ts";
+import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
 import { MS_PER_SECOND } from "../utils/timer.ts";
 
 const ERSTER_PLATZ_NACH_LEASE = 4;
 const FEHLER ="[fristen] faellige Fristen lesen fehlgeschlagen:";
 const ABGEHOBEN_PLUS_DAUER = `(answered_at::timestamptz + COALESCE(NULLIF(max_duration_s, 0), $4::int) * interval '1 second')`;
 const AKTIV_SQL = "status = 'active'";
-const istAktiv = (call) => call.status === "active";
+const istAktiv = (call) => call.status === ANRUF_AKTIV;
 const FRISTEN = Object.freeze({
   hoechstdauer: {
     feld: "fristHoechstdauerAt",
@@ -200,12 +201,12 @@ export function faelligeAusSpiegel(state, { art, jetztMs, limitJeMandant, leaseM
 
 export function setzeHoechstdauerImSpiegel(state, { callId, faelligAt }) {
   const call = state.calls.find((eintrag) => eintrag.id === callId);
-  if (call?.status === "active") call.fristHoechstdauerAt = faelligAt;
+  if (call?.status === ANRUF_AKTIV) call.fristHoechstdauerAt = faelligAt;
 }
 
 export function setzeGeldImSpiegel(state, { callId, faelligAt }) {
   const call = state.calls.find((eintrag) => eintrag.id === callId);
-  if (call?.status !== "active") return;
+  if (call?.status !== ANRUF_AKTIV) return;
   call.fristGeldAt = faelligAt;
   call.fristGeldVersuche = 0;
 }
@@ -219,21 +220,21 @@ export function setzeReserveImSpiegel(state, { callId, faelligAt }) {
 
 export function setzeAbfrageImSpiegel(state, { callId, faelligAt }) {
   const call = state.calls.find((eintrag) => eintrag.id === callId);
-  if (call?.status !== "active") return;
+  if (call?.status !== ANRUF_AKTIV) return;
   call.fristAbfrageAt = faelligAt;
   call.fristAbfrageVersuche = 0;
 }
 
 export function fortschreibeFehlerserieImSpiegel(state, { callId, permanent }) {
   const call = state.calls.find((eintrag) => eintrag.id === callId);
-  if (call?.status !== "active") return undefined;
+  if (call?.status !== ANRUF_AKTIV) return undefined;
   call.permanentFehlerSerie = permanent ? (call.permanentFehlerSerie ?? 0) + 1 : 0;
   return call.permanentFehlerSerie;
 }
 
 export function setzeUebergabeImSpiegel(state, { callId, faelligAt }) {
   const call = state.calls.find((eintrag) => eintrag.id === callId);
-  if (call?.status !== "active") return;
+  if (call?.status !== ANRUF_AKTIV) return;
   const bleibt = alsMs(call.fristUebergabeAt) < alsMs(faelligAt);
   if (!bleibt) call.fristUebergabeAt = faelligAt;
   call.fristUebergabeVersuche = 0;

@@ -1,8 +1,9 @@
 import { WIDGET_CONTENT_LOCALE_META_KEY } from "../ui/widget-i18n.js";
-import { WIDGET_CALLS } from "../ui/widget-catalog.js";
+import { WIDGET_CALLS, type WidgetId } from "../ui/widget-catalog.ts";
 import { textePaketFuer } from "../i18n/texte-paket.ts";
 import { STARTSPRACHE } from "../konfiguration/standardsprache.ts";
 import { maskRestrictedText } from "../restricted-data.ts";
+import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
 import { jsonText, errText } from "./ausgabe.ts";
 import { requireFields } from "./gateway.ts";
 import {
@@ -216,7 +217,7 @@ export function registerGetCallResult({ call, uiTool }: { call: Abrufer; uiTool:
     },
     async ({ call_id }) => {
       const callRecord = await call("GET", `/api/calls/${call_id}`);
-      if (callRecord.status === "active") return errText(texteDesAnrufs(callRecord).mcp.callStillRunning);
+      if (callRecord.status === ANRUF_AKTIV) return errText(texteDesAnrufs(callRecord).mcp.callStillRunning);
       requireFields(callRecord, { transcript: "array" });
       return callResultReply(call_id, callRecord);
     },
@@ -227,7 +228,7 @@ export function registerListCalls({ call, loc, formatDate, enableWidgetUi, uiToo
   call: (method: string, path: string) => Promise<{ calls: Anruf[] }>;
   loc: Texte;
   formatDate: DatumFormat;
-  enableWidgetUi: (widgetId: string) => Record<string, unknown>;
+  enableWidgetUi: (widgetId: WidgetId) => Record<string, unknown>;
   uiTool: (name: string, config: Record<string, unknown>, handler: () => Promise<unknown>) => void;
 }): void {
   uiTool(

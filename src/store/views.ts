@@ -1,4 +1,4 @@
-import { NUMBER_STATUS } from "../begriffe/nummern.ts";
+import { NUMBER_DISPLAY_STATUS, NUMBER_STATUS } from "../begriffe/nummern.ts";
 import { GLOBAL_CAP_REASON } from "../begriffe/nummern-vergabe.ts";
 import { findTenant, ersatzZuAlterNummer } from "./state-ops.js";
 import { omitKeys } from "../utils/object.ts";
@@ -87,14 +87,7 @@ export function activeNumberFor(state: Zustand, tenantId: string): string | null
   return hit ? hit.e164 : "";
 }
 
-export const NUMBER_DISPLAY_STATUS = Object.freeze({
-  ACTIVE: "active",
-  PROVISIONING: "provisioning",
-  REQUESTED: "requested",
-  FAILED: "failed",
-  BLOCKED: "blocked",
-  NONE: "none",
-});
+export { NUMBER_DISPLAY_STATUS };
 
 export function numberStatusFor(state: Zustand, tenantId: string): string {
   const own = state.numbers.filter((number) => number.tenantId === tenantId);

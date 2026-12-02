@@ -35,3 +35,7 @@ test("CC-6: pg traegt KEINE json-fremde Methode ausser der Allowlist (init)", ()
   const extraInPg = [...pgKeys].filter((k) => !jsonKeys.has(k) && !PG_ONLY_ALLOWLIST.has(k));
   assert.deepEqual(extraInPg, [], "pg-Methoden ohne json-Pendant, ausserhalb der Allowlist");
 });
+
+test("Mit dem JSON-Speicher gibt es keine offenen Anrufe zum Nachbuchen", async () => {
+  assert.deepEqual(await json.offeneSprachminuten(new Date(0).toISOString()), []);
+});

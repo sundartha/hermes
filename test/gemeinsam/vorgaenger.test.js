@@ -22,6 +22,7 @@ import {
   WURZEL_PRAEFIX,
 } from "./vorgaenger.js";
 import { anfrage, gemeinsameUmgebung } from "./zwei-prozesse.js";
+import { pgSpeicherUmgebung } from "./pg-start-umgebung.js";
 
 const HTTP_OK = 200;
 const COMMITS_MIT_ELTERNTEIL = 3;
@@ -186,11 +187,7 @@ test(
   },
 );
 
-const OHNE_DATENBANK = { STORE_BACKEND: "json", DATABASE_URL: "" };
-const UNERREICHBARE_DATENBANK = {
-  STORE_BACKEND: "pg",
-  DATABASE_URL: "postgresql://127.0.0.1:1/nirgends",
-};
+const UNERREICHBARE_DATENBANK = pgSpeicherUmgebung("postgresql://127.0.0.1:1/nirgends");
 const NICHT_VORHANDENER_HASH = "0123456789abcdef0123456789abcdef01234567";
 const WARTEZEITEN_LISTE = "tools/basis/echte-wartezeiten.json";
 
@@ -245,9 +242,10 @@ test(
   { timeout: ZEITGRENZE_MS },
   async (t) => {
     const vorher = wurzelnMitPraefix();
-    const neu = await startServer();
-    t.after(() => neu.stop());
-    const vorgaenger = await vorgaengerStarten(t, { adresse: "", env: OHNE_DATENBANK });
+    const neuer = await neuStarten(t);
+    if (!neuer) return;
+    const { db, neu } = neuer;
+    const vorgaenger = await vorgaengerStarten(t, { adresse: db.adresse });
     assert.equal(fs.existsSync(vorgaenger.wurzel), true);
     await neu.stop();
     await vorgaenger.entfernen();
@@ -283,9 +281,11 @@ test(
       for (const hook of hooks.splice(0)) await hook();
     };
     t.after(hooksAusfuehren);
+    const db = await echteDatenbank(t);
+    if (!db) return;
     const vorgaenger = await vorgaengerStarten(
       { after: (hook) => hooks.push(hook) },
-      { adresse: "", env: OHNE_DATENBANK },
+      { adresse: db.adresse },
     );
     assert.equal(fs.existsSync(vorgaenger.wurzel), true);
     await hooksAusfuehren();
@@ -473,7 +473,9 @@ test(
   "[ELTERNWAECHTER] Schließt der Testprozess die stdin-Leitung des Vorgängers, endet dieser von selbst",
   { timeout: ZEITGRENZE_MS },
   async (t) => {
-    const vorgaenger = await vorgaengerStarten(t, { adresse: "", env: OHNE_DATENBANK });
+    const db = await echteDatenbank(t);
+    if (!db) return;
+    const vorgaenger = await vorgaengerStarten(t, { adresse: db.adresse });
     const beendet = new Promise((fertig) => vorgaenger.child.once("exit", fertig));
     vorgaenger.child.stdin.end();
     await beendet;
@@ -487,9 +489,10 @@ test(
   async (t) => {
     const arbeitsbaeumeVorher = git("worktree", "list", "--porcelain");
     const stand = git("status", "--porcelain");
-    const neu = await startServer();
-    t.after(() => neu.stop());
-    const vorgaenger = await vorgaengerStarten(t, { adresse: "", env: OHNE_DATENBANK });
+    const neuer = await neuStarten(t);
+    if (!neuer) return;
+    const { db, neu } = neuer;
+    const vorgaenger = await vorgaengerStarten(t, { adresse: db.adresse });
     await neu.stop();
     await vorgaenger.entfernen();
     assert.equal(git("worktree", "list", "--porcelain"), arbeitsbaeumeVorher);
@@ -501,7 +504,9 @@ test(
   "[NIE6] Start und Aufräumen brauchen keine eigene feste Wartezeit, kein Eintrag der Liste echter Wartezeiten gehört zum Vorgänger-Gerüst",
   { timeout: ZEITGRENZE_MS },
   async (t) => {
-    const vorgaenger = await vorgaengerStarten(t, { adresse: "", env: OHNE_DATENBANK });
+    const db = await echteDatenbank(t);
+    if (!db) return;
+    const vorgaenger = await vorgaengerStarten(t, { adresse: db.adresse });
     assert.equal((await (await anfrage(vorgaenger, "/healthz")).json()).ok, true);
     await vorgaenger.entfernen();
     assert.equal(istBeendet(vorgaenger.child), true);

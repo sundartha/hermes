@@ -69,3 +69,40 @@ test("Altzeile im JSON-Speicher: eine gesetzte Frist gilt vor dem Abhebe-Zeitpun
   assert.ok(!treffer.includes(mitFrist));
   assert.ok(!treffer.includes(nieAbgehoben));
 });
+
+test("6579: im JSON-Speicher wird ein beendeter Anruf mit abgelaufener Frist nicht faellig", async () => {
+  const beendet = anruf({ status: "completed", abgehobenVorMs: 2 * STANDARD_S * SEKUNDE_MS });
+  assert.ok(!ids(await speicher.faelligeFristen(ANFRAGE)).includes(beendet));
+});
+
+async function nurLaufendeBekommenDieFrist({ schreibe, zeitFeld, versucheFeld }) {
+  const aktiv = anruf();
+  const beendet = anruf({ status: "completed" });
+  const faelligAt = "2031-05-06T07:08:09.000Z";
+  for (const callId of [aktiv, beendet, "call_gibt_es_nicht"]) await schreibe({ callId, tenantId: A, faelligAt });
+  assert.equal(speicher.getCall(aktiv)[zeitFeld], faelligAt);
+  assert.equal(speicher.getCall(aktiv)[versucheFeld], 0);
+  assert.equal(speicher.getCall(beendet)[zeitFeld] ?? null, null);
+  assert.equal(speicher.getCall(beendet)[versucheFeld] ?? null, null);
+}
+
+test("6579: die Geld-Frist im JSON-Speicher gilt nur fuer einen laufenden Anruf, ein unbekannter wirft nicht", () =>
+  nurLaufendeBekommenDieFrist({ schreibe: speicher.setzeGeldFrist, zeitFeld: "fristGeldAt", versucheFeld: "fristGeldVersuche" }));
+
+test("6579: die Abfrage-Frist im JSON-Speicher gilt nur fuer einen laufenden Anruf, ein unbekannter wirft nicht", () =>
+  nurLaufendeBekommenDieFrist({ schreibe: speicher.setzeAbfrageFrist, zeitFeld: "fristAbfrageAt", versucheFeld: "fristAbfrageVersuche" }));
+
+test("6579: die Uebergabe-Frist im JSON-Speicher gilt nur fuer einen laufenden Anruf, ein unbekannter wirft nicht", () =>
+  nurLaufendeBekommenDieFrist({ schreibe: speicher.setzeUebergabeFrist, zeitFeld: "fristUebergabeAt", versucheFeld: "fristUebergabeVersuche" }));
+
+test("6579: die Fehlerserie im JSON-Speicher zaehlt nur fuer einen laufenden Anruf", async () => {
+  const aktiv = anruf();
+  const beendet = anruf({ status: "completed" });
+  const fortschreiben = (callId, permanent) => speicher.fortschreibeFehlerserie({ callId, tenantId: A, permanent });
+  assert.equal(await fortschreiben(aktiv, true), 1);
+  assert.equal(await fortschreiben(aktiv, true), 2);
+  assert.equal(await fortschreiben(aktiv, false), 0);
+  assert.equal(await fortschreiben(beendet, true), undefined);
+  assert.equal(speicher.getCall(beendet).permanentFehlerSerie ?? null, null);
+  assert.equal(await fortschreiben("call_gibt_es_nicht", true), undefined);
+});

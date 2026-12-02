@@ -9,6 +9,7 @@ import { echtWarten } from "../echt-warten.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { planProfileFor } from "../../src/plans.ts";
 import { oeffneSpeicherAn } from "../gemeinsam/speicher-oeffnen.js";
+import { pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 
 export const BETREIBER_MAIL = "betreiber@kv2.invalid";
 export const LOGIN_SUB = "kv2-betreiber";
@@ -48,8 +49,7 @@ function umgebungSetzen(alarmPostfach) {
   process.env.COST_TRUING_REQUIRED_RECORD_TYPES = BASE_ENV.COST_TRUING_REQUIRED_RECORD_TYPES;
   process.env.ELEVENLABS_API_BASE = BASE_ENV.ELEVENLABS_API_BASE;
   Object.assign(process.env, EL_INBOUND_ACCESS_BOOT_ENV, EL_OUTBOUND_ZUGANG_BOOT_ENV);
-  process.env.STORE_BACKEND = "pg";
-  process.env.DATABASE_URL = "postgres://kv2-attrappe.invalid/hermes";
+  Object.assign(process.env, pgSpeicherUmgebung("postgres://kv2-attrappe.invalid/hermes"));
   process.env.SESSION_SECRET = "kv2-test-signierwert";
   process.env.WORKOS_API_BASE = WORKOS_BASIS;
   process.env.ADMIN_EMAILS = BETREIBER_MAIL;
@@ -143,6 +143,7 @@ async function unbelegtenAnrufAnlegen(store) {
     closedAt: new Date(nowMs).toISOString(),
   });
   if (abgeschlossen?.costTruedSource !== KOSTENQUELLE_NICHT_VERFUEGBAR) throw new Error("Testaufbau: Kostenabgleich des Anrufs ließ sich nicht schließen");
+  await store.markBilled(call.id);
   await store.drainFlushes();
 }
 

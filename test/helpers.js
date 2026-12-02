@@ -381,6 +381,8 @@ function ensureOwnerNumber(seed, ownerNumber = OWNER_TEST_NUMBER) {
   return { ...state, tenants: ensureOwnerIdentity(state.tenants), numbers };
 }
 
+export { ensureOwnerNumber };
+
 function ensureOwnerIdentity(tenants) {
   const list = Array.isArray(tenants) ? [...tenants] : [];
   const owner = list.find((t) => t.id === BOOTSTRAP_TENANT_ID);
@@ -1004,7 +1006,7 @@ export async function startServer({
       }
     };
     child.stdout.on("data", onData);
-    child.on("exit", (code) => {
+    child.on("close", (code) => {
       clearTimeout(timer);
       reject(new Error(`Server vorzeitig beendet (code ${code}). Output:\n${output.text}`));
     });
@@ -1102,7 +1104,7 @@ const VORSPANN_MESS_UHR_VORLADEN = [
   "let zeit = 1_800_000_000_000;",
   "Date.now = () => {",
   '  const aufrufer = new Error().stack.split("\\n")[2] ?? "";',
-  '  if (!/vorspann-(ablauf|bruecke|ohne-zustand)\\.js/.test(aufrufer)) return echt();',
+  '  if (!/vorspann-(ablauf\\.ts|bruecke\\.ts|ohne-zustand\\.ts)/.test(aufrufer)) return echt();',
   `  const jetzt = zeit; zeit += ${VORSPANN_MESS_UHR_SCHRITT_MS}; return jetzt;`,
   "};",
 ].join("\n");
