@@ -298,7 +298,7 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
 
   const suche = macheAnrufSuche({ runner, requireState, gebunden, eigene });
 
-  const kontext = { requireState, save, runner, gebunden, eigene, anleger, kostenvergleich: macheKostenvergleichSql({ einreihen }), ttsZaehler: macheTtsZaehlerSql({ einreihen, runner }), plattformNutzung: machePlattformNutzungSql({ einreihen, runner }), kalender: macheKalenderSql({ einreihen }), tenantBudget: macheTenantBudgetSql({ einreihen }), kostenbelege: macheKostenbelegeSql({ einreihen }), nutzungsereignisse: macheNutzungsereignisSql({ einreihen }), ...suche, einstellungen, profil, mandant, einreihen, anrufe: macheAnrufeSql({ runner, einreihen, lese: suche.leseAnrufUngebunden, anhaengen: suche.leseAnrufMitClient }), anrufExport: macheAnrufExport({ runner, zeilenZuAnrufen }), aktiveAnrufe: macheAktiveAnrufeSql({ runner, zeilenZuAnrufen, eigene }), anrufNummern: macheAnrufNummernSql({ runner }), anrufSuche: macheAnrufSucheSql({ runner, zeilenZuAnrufen, geschrieben: () => flushChain }), posteingangAnrufe: macheAnrufePosteingangSql({ runner, zeilenZuAnrufen }), posteingang: macheAktionspunkteSql({ runner, einreihen, schluesselZu, leseCallUngebunden: suche.leseAnrufUngebunden }) };
+  const kontext = { requireState, save, runner, gebunden, eigene, anleger, kostenvergleich: macheKostenvergleichSql({ einreihen }), ttsZaehler: macheTtsZaehlerSql({ einreihen, runner }), plattformNutzung: machePlattformNutzungSql({ einreihen, runner }), kalender: macheKalenderSql({ einreihen }), tenantBudget: macheTenantBudgetSql({ einreihen }), kostenbelege: macheKostenbelegeSql({ einreihen }), nutzungsereignisse: macheNutzungsereignisSql({ einreihen }), ...suche, einstellungen, profil, mandant, einreihen, anrufe: macheAnrufeSql({ runner, einreihen, lese: suche.leseAnrufUngebunden, anhaengen: suche.leseAnrufMitClient }), anrufExport: macheAnrufExport({ runner, zeilenZuAnrufen }), aktiveAnrufe: macheAktiveAnrufeSql({ runner, zeilenZuAnrufen, eigene }), anrufNummern: macheAnrufNummernSql({ runner }), anrufSuche: macheAnrufSucheSql({ runner, zeilenZuAnrufen, geschrieben: () => flushChain }), posteingangAnrufe: macheAnrufePosteingangSql({ runner, zeilenZuAnrufen }), posteingang: macheAktionspunkteSql({ runner, einreihen, schluesselZu }) };
   kontext.nummernSichern = nummernSichern;
 
   return {
@@ -1106,14 +1106,9 @@ function mandantEinstellungenMethoden({ requireState, save, nummernSichern, post
 
     addNotification(title, body, callId) {
       const state = requireState();
-      const spiegeln = () => {
-        ops.addNotification(state, title, body, callId);
-        save();
-      };
-      if (!callId) return spiegeln();
-      return posteingang.benachrichtigen(state, { title, body, callId }).then((angelegt) => {
-        if (!angelegt) spiegeln();
-      });
+      if (callId) return posteingang.benachrichtigen(state, { title, body, callId });
+      ops.addNotification(state, title, body, callId);
+      save();
     },
 
     async seedBootstrapNumber(e164, tenantId, provider) {

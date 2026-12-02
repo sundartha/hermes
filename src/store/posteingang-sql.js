@@ -16,8 +16,6 @@ const ANLEGEN_SQL = `INSERT INTO action_item (id, tenant_id, call_id, text, type
   SELECT $1, tenant_id, id, $2, $3, false, $4 FROM call WHERE id = $5 AND tenant_id = $6 FOR SHARE RETURNING id`;
 const MELDUNG_ANLEGEN_SQL = `INSERT INTO notification (id, tenant_id, title, body, call_id, at)
   SELECT $1, tenant_id, $2, $3, id, $4 FROM call WHERE id = $5 AND tenant_id = $6 FOR SHARE ON CONFLICT (id) DO NOTHING RETURNING id`;
-const MELDUNG_NACHSCHREIBEN_SQL = `INSERT INTO notification (id, tenant_id, title, body, call_id, at)
-  SELECT $1, tenant_id, $2, $3, id, $4 FROM call WHERE id = $5 FOR SHARE ON CONFLICT (id) DO NOTHING`;
 const MELDUNG_OHNE_ANRUF_NACHSCHREIBEN_SQL = `INSERT INTO notification (id, tenant_id, title, body, call_id, at)
   SELECT $1, id, $2, $3, NULL, $4 FROM tenant WHERE id = $5 ON CONFLICT (id) DO NOTHING`;
 const ERLEDIGT_SQL = `UPDATE action_item SET done = $1 WHERE id = $2 AND tenant_id = $3`;
@@ -41,34 +39,22 @@ async function nurGeschriebene(client, eintraege, { sql, tenantId }) {
 
 async function ausstehendeSchreiben(client, tenantId, meldungen) {
   for (const meldung of meldungen.toReversed()) {
-    const [sql, ziel] = meldung.callId ? [MELDUNG_NACHSCHREIBEN_SQL, meldung.callId] : [MELDUNG_OHNE_ANRUF_NACHSCHREIBEN_SQL, tenantId];
-    await client.query(sql, [meldung.id, meldung.title, meldung.body, meldung.at, ziel]);
+    await client.query(MELDUNG_OHNE_ANRUF_NACHSCHREIBEN_SQL, [meldung.id, meldung.title, meldung.body, meldung.at, tenantId]);
   }
   await client.query(MELDUNG_KUERZEN_SQL, [tenantId, MAX_NOTIFICATIONS]);
   return nurGeschriebene(client, meldungen, { sql: MELDUNG_DA_SQL, tenantId });
 }
 
-function offenesVon(state, tenantId) {
-  const { callIds } = ops.tenantCallScope(state, tenantId);
-  const ohneAnrufHier = (meldung) => meldung.callId == null && tenantId === BOOTSTRAP_TENANT_ID;
-  return {
-    meldungen: state.notifications.filter((meldung) => (callIds.has(meldung.callId) || ohneAnrufHier(meldung)) && !inDatenbank.has(meldung)),
-  };
-}
-
 export async function offenesPosteingangSchreiben(client, state) {
-  let ersterFehler = null;
-  for (const tenant of state.tenants) {
-    const offenes = offenesVon(state, tenant.id);
-    if (!offenes.meldungen.length) continue;
-    try {
-      inDatenbankMerken(await inMandantTransaktion(client, tenant.id, () => ausstehendeSchreiben(client, tenant.id, offenes.meldungen)));
-    } catch (fehler) {
-      console.error("[pg] Posteingang speichern fehlgeschlagen:", fehler.message);
-      ersterFehler ??= fehler;
-    }
+  const offen = state.notifications.filter((meldung) => meldung.callId == null && !inDatenbank.has(meldung));
+  if (!offen.length) return null;
+  try {
+    inDatenbankMerken(await inMandantTransaktion(client, BOOTSTRAP_TENANT_ID, () => ausstehendeSchreiben(client, BOOTSTRAP_TENANT_ID, offen)));
+    return null;
+  } catch (fehler) {
+    console.error("[pg] Posteingang speichern fehlgeschlagen:", fehler.message);
+    return fehler;
   }
-  return ersterFehler;
 }
 
 async function imVorgang(client, arbeit) {
@@ -102,36 +88,32 @@ async function einfuegen(client, anruf, item) {
   return { zeile: null, angelegt: rows.length > 0 };
 }
 
-async function meldungEinfuegen(client, call, meldung) {
-  await client.query(KONTEXT_SQL, [call.tenantId]);
-  await client.query(MANDANT_SPERRE_SQL, [call.tenantId]);
-  const { rows } = await client.query(MELDUNG_ANLEGEN_SQL, [meldung.id, meldung.title, meldung.body, meldung.at, call.id, call.tenantId]);
-  await client.query(MELDUNG_KUERZEN_SQL, [call.tenantId, MAX_NOTIFICATIONS]);
+async function meldungEinfuegen(client, anruf, meldung) {
+  await client.query(KONTEXT_SQL, [anruf.tenantId]);
+  await client.query(MANDANT_SPERRE_SQL, [anruf.tenantId]);
+  const { rows } = await client.query(MELDUNG_ANLEGEN_SQL, [meldung.id, meldung.title, meldung.body, meldung.at, anruf.callId, anruf.tenantId]);
+  await client.query(MELDUNG_KUERZEN_SQL, [anruf.tenantId, MAX_NOTIFICATIONS]);
   return rows.length > 0;
 }
 
-export function macheAktionspunkteSql({ runner, einreihen, schluesselZu, leseCallUngebunden }) {
+export function macheAktionspunkteSql({ runner, einreihen, schluesselZu }) {
   const amAnruf = async (client, callId, arbeit) => {
     const anruf = await schluesselZu(client, callId);
     return anruf ? arbeit(anruf) : null;
   };
-  const anrufFuer = async (state, callId) => ops.getCall(state, callId) ?? (await leseCallUngebunden(callId));
   return {
     benachrichtigen: async (state, { title, body, callId }) => {
-      const call = await anrufFuer(state, callId);
-      if (!call) return null;
       ops.addNotification(state, title, body, callId);
       const meldung = state.notifications[0];
-      return einreihen((client) => imVorgang(client, () => meldungEinfuegen(client, call, meldung))).then(
-        (angelegt) => {
-          if (angelegt) inDatenbank.add(meldung);
-          return true;
-        },
-        (err) => {
-          state.notifications.splice(state.notifications.indexOf(meldung), 1);
-          throw err;
-        },
-      );
+      const verwerfen = () => state.notifications.splice(state.notifications.indexOf(meldung), 1);
+      try {
+        const angelegt = await einreihen((client) =>
+          amAnruf(client, callId, (anruf) => imVorgang(client, () => meldungEinfuegen(client, anruf, meldung))));
+        if (!angelegt) verwerfen();
+      } catch (err) {
+        verwerfen();
+        throw err;
+      }
     },
     umschalten: (item) =>
       einreihen((client) =>

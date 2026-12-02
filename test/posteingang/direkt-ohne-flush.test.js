@@ -81,7 +81,7 @@ test("Posteingang direkt: Instanz B liest den Aktionspunkt von Instanz A ohne Ne
   assert.deepEqual(await punkte(db), [{ id: item.id, text: "Rueckruf bei Meier", done: true }]);
 });
 
-test("Posteingang direkt: ein Aktionspunkt nur in der Kopie wird nicht nachgeschrieben, eine Benachrichtigung zu einem Anruf, den das gescheiterte Speichern nicht geschrieben hat, geht nicht verloren", async (t) => {
+test("Posteingang direkt: ein Aktionspunkt nur in der Kopie und eine Benachrichtigung zu einem Anruf, den das gescheiterte Speichern nicht geschrieben hat, werden nicht nachgeschrieben", async (t) => {
   t.mock.method(console, "error", () => {});
   const { db, runner } = await makePgTestStore();
   let abgelehnt = true;
@@ -95,7 +95,7 @@ test("Posteingang direkt: ein Aktionspunkt nur in der Kopie wird nicht nachgesch
   abgelehnt = false;
   await a.save();
   assert.deepEqual(await punkte(db), []);
-  assert.deepEqual((await meldungen(db)).map((zeile) => zeile.id), ["n_spaeter"]);
+  assert.deepEqual(await meldungen(db), []);
 });
 
 test("Posteingang direkt: ein abgelehntes Schreiben meldet den Fehler und wird beim naechsten Speichern wiederholt", async (t) => {
@@ -165,13 +165,14 @@ test("Posteingang direkt: eine Meldung zu einem Anruf eines anderen Mandanten la
   const { a, db } = await aufbauMitFremdemMandant({ flushAbgelehnt: () => false });
   const call = a.createCall({ direction: "inbound", from: "+4915112345678", to: "+49", tenantId: FREMDER_MANDANT });
   await a.persistCall(call.id);
-  neueMeldung(a, { callId: call.id, id: "n_fremd", title: "Zusammenfassung" });
+  await a.addNotification("Zusammenfassung", "x", call.id);
+  const [fremde] = a.load().notifications;
   neueMeldung(a, { id: "n_standard", title: "Hinweis ohne Anruf" });
   await a.save();
   const zeilen = (await db.query(`SELECT id, tenant_id FROM notification ORDER BY id`)).rows;
   assert.deepEqual(zeilen, [
-    { id: "n_fremd", tenant_id: FREMDER_MANDANT },
     { id: "n_standard", tenant_id: BOOTSTRAP_TENANT_ID },
+    { id: fremde.id, tenant_id: FREMDER_MANDANT },
   ]);
 });
 
