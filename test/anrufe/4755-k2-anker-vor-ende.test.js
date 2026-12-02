@@ -13,9 +13,6 @@ const GESPRAECH_OHNE_ANNAHME = {
   metadata: { call_duration_secs: 0, error: null },
 };
 
-// 4755 K2: Der Test in 4755-nicht-erreicht-frist.test.js liest den Speicher von aussen und trifft den
-// Zwischenstand nur unter Last. Dieser Test beobachtet den Moment des Endes selbst: sobald der Anruf
-// nicht mehr aktiv ist, darf der Buchungsanker eines nie angenommenen Anrufs nicht mehr gesetzt sein.
 test("4755 K2: ein beendeter Anruf ohne Annahme traegt im Moment des Endes keinen Buchungsanker mehr", async () => {
   const state = leererZustand();
   const call = seedAusgehenderElCall(state, { answeredVorS: ALTER_S, mitGespraech: true });
