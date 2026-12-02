@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { makeGracefulShutdown, zaehleAbschluesse } from "../../src/boot.js";
+import { makeGracefulShutdown, zaehleAbschluesse } from "../../src/abschalten.js";
 
 const CONFIG = { server: { shutdownDrainTimeoutMs: 10000 } };
 const TEILFRIST_MS = 8000;
