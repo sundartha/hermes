@@ -114,6 +114,7 @@ export function makeProvisioningLauf({
         );
       store.save();
       console.error("[provision-worker]", Reflect.get(Object(fehler), "message"));
+      await sichereMandantFailSoft(state, queuedJob, record);
       throw fehler;
     }
     const monatsbeleg = meterNewNumber(result);
@@ -125,6 +126,15 @@ export function makeProvisioningLauf({
     const mandant = record?.tenantId ?? findNumber(state, queuedJob.payload.numberId)?.tenantId;
     if (mandant) await store.nummernSichern?.(mandant);
   }
+
+  async function sichereMandantFailSoft(state: Zustand, queuedJob: WarteschlangenJob, record: { tenantId: string } | undefined) {
+    try {
+      await sichereMandant(state, queuedJob, record);
+    } catch (fehler) {
+      console.error("[provision-worker] Sichern FEHLGESCHLAGEN:", Reflect.get(Object(fehler), "message"));
+    }
+  }
+
 
   function meldeMonatsbeleg(fehler: unknown) {
     console.error("[provision-worker] Monatsbeleg fehlgeschlagen:", Reflect.get(Object(fehler), "message"));
