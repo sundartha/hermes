@@ -82,7 +82,7 @@ function anlage(tenantId) {
   return speicher.nummernSichern(tenantId, { neuanlageZuruecknehmen: true });
 }
 
-async function mitAbgelaufenerFrist(t, tenantId, numberId) {
+async function mitAbgelaufenerFrist(t, tenantId) {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   t.after(haengenLoesen);
   const ergebnis = anlage(tenantId).then(
@@ -95,11 +95,10 @@ async function mitAbgelaufenerFrist(t, tenantId, numberId) {
   return ergebnis;
 }
 
-const imSpeicher = (liste, tenantId) =>
-  speicher
-    .load()
-    [liste].filter((zeile) => zeile.tenantId === tenantId)
-    .map((zeile) => zeile.id);
+const imSpeicher = (liste, tenantId) => {
+  const zeilen = speicher.load()[liste];
+  return zeilen.filter((zeile) => zeile.tenantId === tenantId).map((zeile) => zeile.id);
+};
 
 const inDatenbank = async (tenantId, tabelle) =>
   (await db.query(`SELECT id FROM ${tabelle} WHERE tenant_id = $1 ORDER BY id`, [tenantId])).rows.map(({ id }) => id);
@@ -111,7 +110,7 @@ test("K1: laeuft die Frist nach gesendetem COMMIT ab, bleiben Nummer und Auftrag
   await db.query("INSERT INTO tenant (id, status) VALUES ($1, 'active')", [fremd]);
   plan = { haengtCommit: "danach", pruefungKaputt: false };
 
-  assert.equal(await mitAbgelaufenerFrist(t, tenantId, "num_k1"), FRIST_MELDUNG);
+  assert.equal(await mitAbgelaufenerFrist(t, tenantId), FRIST_MELDUNG);
 
   assert.deepEqual(imSpeicher("numbers", tenantId), ["num_k1"]);
   assert.equal(imSpeicher("provisioningJobs", tenantId).length, 1);
@@ -132,14 +131,14 @@ test("K2: laeuft die Frist ab, bevor das COMMIT angekommen ist, wird die Neuanla
   await mandantMitNeuerNummer(tenantId, "num_k2");
   plan = { haengtCommit: "davor", pruefungKaputt: false };
 
-  assert.equal(await mitAbgelaufenerFrist(t, tenantId, "num_k2"), FRIST_MELDUNG);
+  assert.equal(await mitAbgelaufenerFrist(t, tenantId), FRIST_MELDUNG);
 
   assert.deepEqual(imSpeicher("numbers", tenantId), []);
   assert.deepEqual(imSpeicher("provisioningJobs", tenantId), []);
   assert.deepEqual(await inDatenbank(tenantId, "number"), []);
 
   t.mock.timers.reset();
-  await mandantNummerNeu(tenantId, "num_k2_neu");
+  mandantNummerNeu(tenantId, "num_k2_neu");
   await anlage(tenantId);
   assert.deepEqual(await inDatenbank(tenantId, "number"), ["num_k2_neu"]);
   assert.equal((await inDatenbank(tenantId, "provisioning_job")).length, 1);
@@ -150,14 +149,10 @@ test("K3: scheitert die Pruefung, ob committet wurde, bleibt die Zeile im Speich
   await mandantMitNeuerNummer(tenantId, "num_k3");
   plan = { haengtCommit: "danach", pruefungKaputt: true };
 
-  assert.equal(await mitAbgelaufenerFrist(t, tenantId, "num_k3"), FRIST_MELDUNG);
+  assert.equal(await mitAbgelaufenerFrist(t, tenantId), FRIST_MELDUNG);
 
   assert.deepEqual(imSpeicher("numbers", tenantId), ["num_k3"]);
   assert.deepEqual(await inDatenbank(tenantId, "number"), ["num_k3"]);
-  assert.equal(
-    (await db.query("SELECT count(*)::int AS n FROM number WHERE tenant_id = $1", [tenantId])).rows[0].n,
-    1,
-  );
 });
 
 test("K4: eine bestehende Zeile desselben Mandanten und die Zeile eines fremden Mandanten bleiben in allen Faellen unberuehrt", async (t) => {
@@ -172,7 +167,7 @@ test("K4: eine bestehende Zeile desselben Mandanten und die Zeile eines fremden 
   mandantNummerNeu(tenantId, "num_k4_neu");
   plan = { haengtCommit: "danach", pruefungKaputt: false };
 
-  assert.equal(await mitAbgelaufenerFrist(t, tenantId, "num_k4_neu"), FRIST_MELDUNG);
+  assert.equal(await mitAbgelaufenerFrist(t, tenantId), FRIST_MELDUNG);
 
   assert.deepEqual(await inDatenbank(tenantId, "number"), ["num_k4_alt", "num_k4_neu"]);
   assert.deepEqual(imSpeicher("numbers", tenantId), ["num_k4_alt", "num_k4_neu"]);
