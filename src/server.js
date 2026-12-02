@@ -60,6 +60,7 @@ import { elevenLabsLookupAvailableFor } from "./research/registry.ts";
 import { buildApp } from "./app.js";
 import { makeAbschaltweiche } from "./abschaltweiche.js";
 import { bootServer } from "./boot.js";
+import { zaehleAbschluesse } from "./abschalten.js";
 import { anfrage } from "./utils/anfrage.ts";
 import { setzeKennungInLogzeilen } from "./utils/anfrage-kennung.ts";
 import { starteTelemetrie } from "./utils/telemetrie.ts";
@@ -140,9 +141,12 @@ const callFinishOhneUrteil = makeCallFinish({
   budgetReservierung: store.budgetReservierung,
 });
 
+const abschluesse = zaehleAbschluesse();
 const callFinish = {
   ...callFinishOhneUrteil,
-  finishCall: elevenlabsOutbound().mitAuftragsurteil({ finishCall: callFinishOhneUrteil.finishCall, summarizeCall }),
+  finishCall: abschluesse.umhuelle(
+    elevenlabsOutbound().mitAuftragsurteil({ finishCall: callFinishOhneUrteil.finishCall, summarizeCall }),
+  ),
 };
 
 const nachbuchlauf = makeNachbuchlauf({ store, abrechnen: callFinish.settleBilling, now: Date.now });
@@ -271,6 +275,7 @@ const telemetrie = await starteTelemetrie({
 
 const deps = {
   config,
+  abschluesse,
   store,
   audit,
   callFinish,

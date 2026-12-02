@@ -148,7 +148,7 @@ rm -f $T/rvn.count $T/rerun.ids; LEER_BIS=99
 pflicht_ausser_urteil 5; pruefe "derselbe Kopf wird nicht zweimal neu gestartet" "$?|$(rerunids)" "1|"
 unset -f gh
 pruefe "umzug (Prüfregel-PR) kommt vor der Ausnahme für das KI-Urteil" "$(grep -c 'cwarten \$PR > /dev/null 2>&1 || umzug \$PR \$MIG || pflicht_ausser_urteil \$PR ||' $S)" "1"
-pruefe "freigeben wartet nach dem Approve auf die grüne Freigabe-Prüfung" "$(grep -E '^freigeben\(\)' $S | grep -c 'eingereiht \$1 || { urteil_gruen \$1;')" "1"
+pruefe "freigeben wartet nach dem Approve auf die grüne Freigabe-Prüfung" "$(grep -E '^freigeben\(\)' $S | grep -cF 'exit 1; }; urteil_gruen $1;')" "1"
 # A-TGA9A5 26.11.: Merge-Warten lief über 60 Runden (je Runde mehrere gh/API-Aufrufe plus sleep 60), damit länger als die zugesagten 60 Min. (6183, 6344, früher 5927 standen 1,5 h+); es gab keinen Halt dafür, dass der PR-Kopf kein Approve hat oder ein Pflicht-Check außer der Freigabe-Prüfung rot ist. Jetzt läuft die Frist per Wanduhr ($SECONDS) und etwa alle 5 Min. prüft eine reine Funktion (merge_entscheidung), ob gehalten, freigegeben, neu gestartet oder weitergewartet wird.
 pruefe "Merge-Warten zählt keine Runden mehr (seq 1 60)" "$(grep -c 'for _ in \$(seq 1 60)' $S)" "0"
 pruefe "Merge-Warten läuft per Wanduhr (SECONDS) mit der zugesagten 60-Minuten-Frist" "$(grep -c 'phase merge "PR \$PR" 3600; MWT=\$SECONDS; MWLETZT=\$SECONDS; while (( SECONDS - MWT < 3600 ))' $S)" "1"
@@ -380,12 +380,38 @@ pruefe "nicht-gemergt nach halt_behandeln wird angestossen" "$(anstosse 24)" "24
 pruefe "Grund nach halt_behandeln steht in verlauf.txt" "$(cut -d' ' -f2-3 $KETTEN/paket-24/verlauf.txt)" "anstoss nicht-gemergt"
 bahn 25 halt 45 "MENSCH: Geld"; echo "Nächster Schritt: Antonio fragen" >> $KETTEN/paket-25/halt.txt
 pruefe "mensch ohne halt-grund.txt wird nicht angestossen" "$(anstosse 25)" ""
+AKT=$(awk '/^aktuell\(\) \{/{p=1} p{print} p&&/rebase\.txt; \}$/{exit}' $S)
+[ -n "$AKT" ] || { echo "ROT  aktuell nicht in paket.sh gefunden"; exit 1; }
+eval "$AKT"
+akt() { LOG=$(mktemp -d); APPU=$LOG/app.sh; : > $APPU; touch $LOG/rebase.txt $LOG/rebase-fehler.txt $LOG/graphql.txt; GQ=$1; BEHIND=$2; kopf() { printf '%040d\n' 7; }; sleep() { :; }
+  gh() { case "$*" in "pr view"*) echo NODEID;; "api graphql"*) echo "$*" >> $LOG/graphql.txt; [ "$GQ" = ok ] && echo '{}' || { echo "Resource not accessible by integration"; return 1; };; "api repos"*) echo $BEHIND;; esac; }
+  aktuell 9 > $LOG/aus.txt 2>&1; echo "$? $(grep -c REBASE $LOG/graphql.txt) $(cat $LOG/rebase.txt | wc -l | tr -d ' ') $(grep -c 'Resource not accessible' $LOG/rebase-fehler.txt)"; }
+pruefe "PR hinter master wird per GraphQL rebased und der neue Kopf vermerkt" "$(akt ok 20)" "0 1 1 0"
+pruefe "scheiternder Rebase steht im Log und liefert 1" "$(akt fail 20)" "1 1 0 1"
+pruefe "PR nicht hinter master wird nicht angefasst" "$(akt ok 0)" "1 0 0 0"
+SKIP=$(grep -o 'if \[ -n "\$PR" \] && prj \$PR.*\[ -z "\$CIROT" \] && ! aktuell \$PR; }; then' $S | head -1)
+[ -n "$SKIP" ] || { echo "ROT  Skip-Bedingung nicht in paket.sh gefunden"; exit 1; }
+skip() { PR=9; PRS=OPEN; PRK=k; CIROT=; LOG=$T/skip.log; mkdir -p $LOG; touch $LOG/.start; prj() { :; }; pass_auf_kopf() { return 0; }; ci_lage() { echo gruen; }; aktuell() { return $1; }; AK=$1; aktuell() { return $AK; }
+  eval "$SKIP echo skip; else echo bau; fi"; }
+pruefe "PASS-PR hinter master: erst rebasen, nicht ueberspringen" "$(skip 0)" "bau"
+pruefe "PASS-PR auf aktuellem master wird uebersprungen" "$(skip 1)" "skip"
 unset -f pgrep
+# PR 6605 29.11.: ein von Hand herausgenommener PR wird nicht wieder eingereiht; ein Queue-Abwurf durch roten Lauf und ein Mensch, der danach selbst einreiht, schon. Die Funktion wird aus paket.sh gelesen, gh liefert das letzte Queue-Ereignis aus einer Vorgabe.
+HAND=$(grep -E '^von_hand_heraus\(\) \{' $S | head -1 | sed 's/   # letztes Queue.*//')
+[ -n "$HAND" ] || { echo "ROT  von_hand_heraus nicht in paket.sh gefunden"; exit 1; }
+eval "$HAND"; gh() { local q; while [ $# -gt 0 ]; do [ "$1" = --jq ] && q=$2; shift; done; print -r -- "$EREIGNIS" | jq -r "$q"; }
+hand() { EREIGNIS="{\"data\":{\"repository\":{\"pullRequest\":{\"timelineItems\":{\"nodes\":[$1]}}}}}"; von_hand_heraus 1 && echo hand || echo weiter; }
+pruefe "von Hand herausgenommen: nicht wieder einreihen" "$(hand '{"__typename":"RemovedFromMergeQueueEvent","reason":"manual"}')" "hand"
+pruefe "durch roten Queue-Lauf herausgefallen: weiter einreihen" "$(hand '{"__typename":"RemovedFromMergeQueueEvent","reason":"merge_group_checks_failed"}')" "weiter"
+pruefe "danach von einem Menschen eingereiht: weiter" "$(hand '{"__typename":"AddedToMergeQueueEvent"}')" "weiter"
+pruefe "nie in der Queue: weiter" "$(hand '')" "weiter"
+pruefe "Merge-Schleife und Einreihen pruefen von_hand_heraus" "$(grep -c 'von_hand_heraus' $S)" "4"
+unset -f gh
 JQU=$(grep -o "'\[\.statusCheckRollup | group_by(\.name)\[\] | select((\.\[0\]\.name // \"\") | startswith(\"Vorprobe Node\") | not)[^']*'" $S | head -1 | sed "s/^'//; s/'$//")
 [ -n "$JQU" ] || { echo "ROT  Umzug-Filter nicht in paket.sh gefunden"; exit 1; }
 RJ='{"statusCheckRollup":[{"name":"Freigabe-Prüfung","conclusion":"FAILURE","completedAt":"1","detailsUrl":"https://x/runs/77/job/8"},{"name":"Vorprobe Node 26 6/6","conclusion":"FAILURE","completedAt":"1","detailsUrl":"https://x/runs/9/job/1"}]}'
 pruefe "Umzug: rote Vorprobe neben roter Freigabe-Prüfung zählt nicht mit" "$(echo "$RJ" | jq -r "$JQU")" "https://x/runs/77/job/8"
-unset -f gh gitr kopf sleep
+unset -f gitr kopf sleep
 pruefe "Bau- und Rücklauf-Auftrag tragen die PR-Text-Regel" "$(grep -cE 'sitzung bau-\$N(-ruecklauf-\$R)? "\$KEINPLAN \$PRTEXT ' $S)" "2"
 # PR-Text: der Agent legt $LOG/pr-text-<PR>.json ab, die Kette setzt ihn per PATCH (Probelauf 3374, PR 6557). Die Funktion wird aus paket.sh gelesen.
 PT=$(grep -E '^prtext_setzen\(\) \{' $S | sed 's/   # PR-Text ändern.*//'); [ -n "$PT" ] || { echo "ROT  prtext_setzen nicht in paket.sh gefunden"; exit 1; }

@@ -642,10 +642,12 @@ async function finishFromConversationOnce({ store, terminateAndBillCall, billThu
   const vorlaeufig = ankerFuerPolitik(politik, answeredAnchorOutcome(new Date(nowMs).toISOString(), conversation));
   const status = endeGrundFuer(vorlaeufig, conversation) ? CALL_FAILED : endStatusOf(conversation);
   const endCall = endeSchreiberFuer({ store, callId, status, politik, nowMs });
+  const ankerVorEnde = !vorlaeufig.answeredAtIso;
+  if (ankerVorEnde) await applyAnsweredAnchor(store, callId, vorlaeufig);
   await vermerkeFehlergrund({ store, callId, reason: endeGrundFuer(vorlaeufig, conversation) });
   const ended = await endCall();
   const anchor = ankerFuerPolitik(politik, answeredAnchorOutcome(ended?.endedAt, conversation));
-  await applyAnsweredAnchor(store, callId, anchor);
+  if (anchor.answeredAtIso || !ankerVorEnde) await applyAnsweredAnchor(store, callId, anchor);
   await beendeAnruf({ id: callId }, { ende: endCall, auflegen: null }, { store, finishCall, terminateAndBillCall, billThunk });
   store.leitungsplaetze?.freigeben(callId);
 }
