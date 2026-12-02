@@ -145,6 +145,7 @@ test("Das Auflegen auf einer Instanz ohne eigenen Zustand beendet den Anruf einm
     ]);
     assert.deepEqual(antworten.map((antwort) => antwort.status), [HTTP_OK, HTTP_OK]);
     await zeilenBis(async () => (await srv.sql(STATUS_SQL, [callId])).rows, (zeilen) => zeilen[0].status !== "active");
+    await zeilenBis(async () => (await abrufen(srv.b, token)).status, (status) => status === HTTP_NOT_FOUND);
     await zeilenBis(async () => elAuflegen(srv.aufrufe), (liste) => liste.length >= 1);
     assert.equal(elAuflegen(srv.aufrufe).length, 1);
     assert.equal(await zaehle(srv.sql, ZEILEN_SQL), 0);
