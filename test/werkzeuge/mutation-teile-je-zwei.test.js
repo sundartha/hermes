@@ -75,3 +75,40 @@ for (const [mutanten, teile] of TABELLE) {
     assert.match(ergebnis.ausgabe, new RegExp(`^${mutanten} Mutanten, ${teile} Teile$`, "m"));
   });
 }
+
+const VOLLER_MUTANT = "({ id: String(index), mutatorName: 'm', replacement: 'r', location: { start: { line: 3 } } })";
+const STRYKER_ATTRAPPE_VOLL = STRYKER_ATTRAPPE.replace("({ id: String(index) })", VOLLER_MUTANT);
+
+function meldungenJeTeil(anzahl, teile) {
+  const arbeit = mkdtempSync(join(tmpdir(), "mutation-verteilung-"));
+  try {
+    const ordner = join(arbeit, "repo");
+    mkdirSync(ordner);
+    imRepo(ordner, "init", "-q");
+    legeAn(ordner, "src/quelle.mjs", "export {};\n");
+    legeAn(ordner, "test/a.test.js", "");
+    imRepo(ordner, "add", "--", ".");
+    imRepo(ordner, "commit", "-q", "-m", "basis");
+    const basis = imRepo(ordner, "rev-parse", "HEAD");
+    legeAn(ordner, "src/quelle.mjs", QUELLE);
+    legeAn(arbeit, "stryker.mjs", STRYKER_ATTRAPPE_VOLL);
+    legeAn(arbeit, "bin/npx", `#!/bin/sh\nnode "${join(arbeit, "stryker.mjs")}" "$@"\n`);
+    chmodSync(join(arbeit, "bin/npx"), AUSFUEHRBAR);
+    const umgebung = umgebungOhneGit({ PATH: `${join(arbeit, "bin")}${delimiter}${process.env.PATH}`, ANZAHL: String(anzahl), TEILE: String(teile) });
+    delete umgebung.__STRYKER_ACTIVE_MUTANT__;
+    return Array.from({ length: teile }, (leer, teil) => {
+      const lauf = spawnSync(process.execPath, [PRUEFEN, "mutation", "--basis", basis], { cwd: ordner, env: { ...umgebung, TEIL: String(teil) }, encoding: "utf8" });
+      return [...lauf.stdout.matchAll(/^src\/quelle\.mjs:3\/(\d+) /gm)].map(([, id]) => Number(id));
+    });
+  } finally {
+    rmSync(arbeit, { recursive: true, force: true });
+  }
+}
+
+for (const [mutanten, teile] of [[3, 2], [5, 3], [40, 20], [41, 21 - 1]]) {
+  test(`${mutanten} Mutanten verteilen sich auf ${teile} Teile, jeder Teil meldet mindestens einen und keiner doppelt`, () => {
+    const jeTeil = meldungenJeTeil(mutanten, teile);
+    for (const [teil, ids] of jeTeil.entries()) assert.ok(ids.length >= 1, `Teil ${teil} ist leer`);
+    assert.deepEqual(jeTeil.flat().sort((a, b) => a - b), Array.from({ length: mutanten }, (leer, index) => index));
+  });
+}
