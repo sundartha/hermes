@@ -151,7 +151,7 @@ test("Nachzuschreibende Aktionspunkte und Benachrichtigungen werden in der Reihe
   neueMeldung(zustand, { callId: call.id, id: "nt_1", title: "Erste" });
   neueMeldung(zustand, { callId: call.id, id: "nt_2", title: "Zweite" });
   await store.save();
-  assert.deepEqual((await punkte(db)).map((zeile) => zeile.text), ["Erster", "Zweiter"]);
+  assert.deepEqual(await punkte(db), []);
   assert.deepEqual((await meldungen(db)).map((zeile) => zeile.title), ["Erste", "Zweite"]);
 });
 
@@ -192,7 +192,7 @@ test("Das Umschalten eines Aktionspunkts, dessen Anruf auf dieser Instanz nicht 
   assert.equal(meldung.mock.callCount(), 0);
 });
 
-test("Ein Aktionspunkt, dessen Anruf nur im Spiegel steht, loest ein eigenes Speichern aus und steht danach in der Tabelle", async () => {
+test("Ein Aktionspunkt, dessen Anruf nur im Spiegel steht, loest kein Speichern aus und steht nicht in der Tabelle", async () => {
   const { db, runner } = await makePgTestStore();
   let abgelehnt = true;
   const store = makePgStore({
@@ -210,10 +210,10 @@ test("Ein Aktionspunkt, dessen Anruf nur im Spiegel steht, loest ein eigenes Spe
   const call = store.createCall({ direction: "inbound", from: "+4915112345678", to: "+49", tenantId: BOOTSTRAP_TENANT_ID });
   await store.drainFlushes().catch(() => {});
   meldung.mock.restore();
-  await store.addActionItem(call.id, "Rueckruf bei Meier", "todo");
+  assert.equal(await store.addActionItem(call.id, "Rueckruf bei Meier", "todo"), null);
   abgelehnt = false;
-  await store.drainFlushes();
-  assert.deepEqual((await punkte(db)).map((zeile) => zeile.text), ["Rueckruf bei Meier"]);
+  await assert.rejects(() => store.drainFlushes(), /Anruf abgelehnt/);
+  assert.deepEqual(await punkte(db), []);
 });
 
 test("Das Umschalten eines unbekannten Aktionspunkts liefert nichts, wirft nicht und stoesst kein Speichern an", async () => {
@@ -240,5 +240,5 @@ test("Ein Punkt eines Anrufs, dessen Mandant auf dieser Instanz nicht im Spiegel
   neuerPunkt(store.load(), { callId: eigener.id, id: "ai_eigen", text: "Rueckruf eigen" });
   await store.save();
   assert.equal((await db.query(`SELECT id FROM call`)).rows.length, 2);
-  assert.deepEqual((await punkte(db)).map((zeile) => zeile.id), ["ai_eigen"]);
+  assert.deepEqual(await punkte(db), []);
 });

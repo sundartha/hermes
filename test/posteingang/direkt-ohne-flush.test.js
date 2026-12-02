@@ -48,9 +48,9 @@ test("Posteingang direkt: ein noch nicht geschriebener Aktionspunkt steht in der
   const a = await instanz(runnerMit(runner, { flushAbgelehnt: () => abgelehnt }));
   const call = await erfassterAnruf(a);
   abgelehnt = true;
-  neuerPunkt(a, { callId: call.id, id: "ai_offen", text: "Rueckruf bei Meier" });
+  const { item } = await a.addActionItem(call.id, "Rueckruf bei Meier");
   await a.save();
-  assert.deepEqual(await punkte(db), [{ id: "ai_offen", text: "Rueckruf bei Meier", done: false }]);
+  assert.deepEqual(await punkte(db), [{ id: item.id, text: "Rueckruf bei Meier", done: false }]);
 });
 
 test("Posteingang direkt: eine Benachrichtigung ohne Anruf steht in der Datenbank, auch wenn das Speichern des Bestands scheitert", async (t) => {
@@ -73,15 +73,15 @@ test("Posteingang direkt: Instanz B liest den Aktionspunkt von Instanz A ohne Ne
   const call = await erfassterAnruf(a);
   const b = await instanz(runner);
   abgelehnt = true;
-  neuerPunkt(a, { callId: call.id, id: "ai_von_a", text: "Rueckruf bei Meier" });
+  const { item } = await a.addActionItem(call.id, "Rueckruf bei Meier");
   await a.save();
   assert.deepEqual((await b.callActionItems(call.id)).map((punkt) => punkt.text), ["Rueckruf bei Meier"]);
   await db.query(`UPDATE action_item SET done = true`);
   await b.save();
-  assert.deepEqual(await punkte(db), [{ id: "ai_von_a", text: "Rueckruf bei Meier", done: true }]);
+  assert.deepEqual(await punkte(db), [{ id: item.id, text: "Rueckruf bei Meier", done: true }]);
 });
 
-test("Posteingang direkt: ein Eintrag zu einem Anruf, den das gescheiterte Speichern nicht geschrieben hat, geht nicht verloren", async (t) => {
+test("Posteingang direkt: ein Aktionspunkt nur in der Kopie wird nicht nachgeschrieben, eine Benachrichtigung zu einem Anruf, den das gescheiterte Speichern nicht geschrieben hat, geht nicht verloren", async (t) => {
   t.mock.method(console, "error", () => {});
   const { db, runner } = await makePgTestStore();
   let abgelehnt = true;
@@ -94,7 +94,7 @@ test("Posteingang direkt: ein Eintrag zu einem Anruf, den das gescheiterte Speic
   assert.deepEqual(await meldungen(db), []);
   abgelehnt = false;
   await a.save();
-  assert.deepEqual((await punkte(db)).map((zeile) => zeile.id), ["ai_spaeter"]);
+  assert.deepEqual(await punkte(db), []);
   assert.deepEqual((await meldungen(db)).map((zeile) => zeile.id), ["n_spaeter"]);
 });
 
@@ -102,16 +102,15 @@ test("Posteingang direkt: ein abgelehntes Schreiben meldet den Fehler und wird b
   const log = t.mock.method(console, "error", () => {});
   const { db, runner } = await makePgTestStore();
   let ablehnen = true;
-  const a = await instanz(runnerMit(runner, { abgelehnt: (text) => ablehnen && text.includes("INSERT INTO action_item") }));
-  const call = await erfassterAnruf(a);
-  neuerPunkt(a, { callId: call.id, id: "ai_offen", text: "Rueckruf bei Meier" });
+  const a = await instanz(runnerMit(runner, { abgelehnt: (text) => ablehnen && text.includes("INSERT INTO notification") }));
+  neueMeldung(a, { id: "n_offen", title: "Hinweis" });
   a.save();
   await assert.rejects(() => a.drainFlushes(), /Posteingang abgelehnt/);
   assert.ok(log.mock.calls.some((aufruf) => String(aufruf.arguments[0]).startsWith("[pg] Posteingang speichern fehlgeschlagen:")));
-  assert.deepEqual(await punkte(db), []);
+  assert.deepEqual(await meldungen(db), []);
   ablehnen = false;
   await a.save();
-  assert.deepEqual((await punkte(db)).map((zeile) => zeile.id), ["ai_offen"]);
+  assert.deepEqual((await meldungen(db)).map((zeile) => zeile.id), ["n_offen"]);
 });
 
 test("Posteingang direkt: Speichern ohne offene Eintraege schreibt nichts in die Posteingangs-Tabellen", async () => {
