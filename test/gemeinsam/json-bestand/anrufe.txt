@@ -1,4 +1,4 @@
-obergrenze 273
+obergrenze 270
 test/anrufe/2940-h1-consult-profil.test.js
 test/anrufe/2970-anruf-hier-bewacht-json.test.js
 test/anrufe/2973-h7b-nummer-json.test.js
@@ -10,7 +10,6 @@ test/anrufe/3303-outbound-telnyx-nachlauf.test.js
 test/anrufe/3365-vorspann-erzeugen.test.js
 test/anrufe/3365-vorspann-init.test.js
 test/anrufe/3394-h2-ausgehend-immer-el.test.js
-test/anrufe/3394-inbound-ohne-schalter.test.js
 test/anrufe/3395-routen-anrufe-verhalten.test.js
 test/anrufe/3395-routen-consult-verhalten.test.js
 test/anrufe/3395-routen-init-verhalten.test.js
@@ -36,7 +35,6 @@ test/anrufe/annahmezeit-ohne-messung.test.js
 test/anrufe/anruf-abbruch-kind.js
 test/anrufe/anruf-ende-null-sekunden-mit-text-zaehlt-nicht-angenommen.test.js
 test/anrufe/anruf-felder-setzt-der-speicher.test.js
-test/anrufe/anruf-fremder-mandant-404.test.js
 test/anrufe/anruf-lesen-ohne-anbinden.test.js
 test/anrufe/anruf-lesen-sieht-aenderung-anderer-instanz-postgres.test.js
 test/anrufe/anruf-name-am-datensatz.test.js
@@ -96,7 +94,6 @@ test/anrufe/eine-stimme-alle-sprachen.test.js
 test/anrufe/eingang-ansage-vor-auflegen.test.js
 test/anrufe/eingang-ein-weg-ohne-liste.test.js
 test/anrufe/eingang-logzeilen.test.js
-test/anrufe/eingang-schalter-weg.test.js
 test/anrufe/eingang-startsprache-de.test.js
 test/anrufe/eingehende-begruessung.test.js
 test/anrufe/el-bein-kennung-neustart.test.js
