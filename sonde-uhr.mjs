@@ -1,4 +1,4 @@
-const off = Number(process.env.UHR_VERSCHIEBUNG_MS || 0);
+const off = 172800000;
 if (off) {
   const Echt = Date;
   const jetzt = () => Echt.now() + off;
