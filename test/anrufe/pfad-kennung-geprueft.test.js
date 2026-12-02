@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { startServer, seedState, seedCall } from "../helpers.js";
+import { seedState, seedCall } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
@@ -24,7 +25,7 @@ const rufe = (srv, [methode, pfad, body], id) =>
   });
 
 async function mitServer(run) {
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: { CONSULT_ENABLED: "true", ASSISTANT_CONTEXT_ENABLED: "true", ALLOWED_COUNTRY_CODES: "+49" },
     seed: seedState({
       calls: [seedCall({ id: "call_pfad", status: "completed" })],
@@ -67,7 +68,7 @@ test("pfad-kennung-geprueft: eine gueltige Kennung verhaelt sich unveraendert", 
 
 test("pfad-kennung-geprueft: eine abgewiesene Kennung loest keine Wirkung am Anruf aus", async () => {
   const lang = "y".repeat(GRENZE + 1);
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: { ...vorspannMandantenUmgebung([MANDANT]), CONSULT_ENABLED: "true", ASSISTANT_CONTEXT_ENABLED: "true", ALLOWED_COUNTRY_CODES: "+49" },
     seed: seedState({
       calls: [
@@ -89,10 +90,10 @@ test("pfad-kennung-geprueft: eine abgewiesene Kennung loest keine Wirkung am Anr
     const abfrage = await rufe(srv, ROUTEN[1], lang);
     assert.equal(abfrage.status, HTTP_BAD_REQUEST);
     assert.doesNotMatch(srv.stdout, /ERR_HTTP_HEADERS_SENT|ZodError|\[error\]/);
+    const anrufe = (await srv.leseSpeicher()).calls;
+    assert.equal(anrufe.find((c) => c.id === lang).status, "active");
+    assert.equal(anrufe.find((c) => c.id === "call_ohne_kennung").consultPolledAtMs, 0);
   } finally {
     await srv.stop();
   }
-  const anrufe = srv.readStore().calls;
-  assert.equal(anrufe.find((c) => c.id === lang).status, "active");
-  assert.equal(anrufe.find((c) => c.id === "call_ohne_kennung").consultPolledAtMs, 0);
 });

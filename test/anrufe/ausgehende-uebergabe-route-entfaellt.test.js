@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { startServer, makeTelnyxSigner, nowSeconds, seedState, seedCall } from "../helpers.js";
+import { makeTelnyxSigner, nowSeconds, seedState, seedCall } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { KOSTENPROFIL } from "../../src/billing/kostenarten.ts";
 
@@ -25,7 +26,7 @@ function signiert(signer, pfad) {
 }
 
 async function mitPruefendemServer(signer, seed, arbeit) {
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: { SKIP_TWILIO_SIGNATURE_CHECK: "false", TELNYX_PUBLIC_KEY: signer.publicKeyBase64 },
     seed,
   });
@@ -51,7 +52,7 @@ test("H3b: /voice/outbound mit gueltiger Telnyx-Signatur liefert 404, kein Dial 
     const res = await abrufMitFrist(`${srv.localUrl}${anfrage.pfad}`, anfrage);
     assert.equal(res.status, HTTP_NOT_FOUND);
     assert.doesNotMatch(await res.text(), /<Dial|<Sip|<Hangup/);
-    const gespeichert = srv.readStore().calls.find((eintrag) => eintrag.id === CALL_ID);
+    const gespeichert = (await srv.leseSpeicher()).calls.find((eintrag) => eintrag.id === CALL_ID);
     assert.equal(gespeichert.answeredAt ?? null, null);
     assert.equal(gespeichert.status, "active");
   });
