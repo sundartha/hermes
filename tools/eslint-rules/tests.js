@@ -214,12 +214,11 @@ function geteilteVariablen(sourceCode) {
 const SIGKILL_NUMMER = 9;
 const HARTE_SIGNALE = new Set(["SIGKILL", SIGKILL_NUMMER]);
 
-const ZIFFERN = /^\d+$/;
-
 function festerPortArgument(sourceCode, argument) {
   const knoten = wert(sourceCode, argument);
   if (knoten?.type === "ObjectExpression") return knoten.properties.some((eigenschaft) => schluesselName(eigenschaft) === "port" && festerPortArgument(sourceCode, eigenschaft.value));
-  return ZIFFERN.test(knoten?.value) && Number(knoten.value) !== 0;
+  const port = knoten?.value;
+  return (typeof port === "number" || typeof port === "string") && Number(port) > 0;
 }
 
 function wackelFunde(sourceCode) {
