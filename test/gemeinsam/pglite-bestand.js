@@ -13,7 +13,6 @@ const ZEILENBEREICHE = Object.freeze({
   calls: { tabelle: "call", spalten: { from: "from_e164", to: "to_e164" } },
   actionItems: { tabelle: "action_item", jeAnruf: true },
   notifications: { tabelle: "notification", jeAnruf: true },
-  usageEvents: { tabelle: "usage_event" },
 });
 
 const MANDANTENBEREICHE = Object.freeze({
