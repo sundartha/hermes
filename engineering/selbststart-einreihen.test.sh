@@ -35,9 +35,9 @@ pruefe "eigene Kette wird nicht eingereiht" "$(wc -l < $KETTEN/paket-warteschlan
 # (2) Einreihen
 LISTE="5 aaaaaaaa"; GRUEN=1; FREI=1; DRIN=0; : > $KETTEN/nachgetragen.txt; AUFRUFE=$T/aufrufe
 gh() { [ "$1 $2" = "pr list" ] || return 1; [ "$GRUEN" = 1 ] && echo "$LISTE"; return 0; }   # nur grüne PR (mergeStateStatus CLEAN) erscheinen in der Liste
-approve() { [ "$FREI" = 1 ]; }; eingereiht() { [ "$DRIN" = 1 ]; }; antonio() { echo "$*" >> $AUFRUFE; }
+approve() { [ "$FREI" = 1 ]; }; eingereiht() { [ "$DRIN" = 1 ]; }; freigabe_review() { echo "review $*" >> $AUFRUFE; }
 neu() { : > $AUFRUFE; : > $KETTEN/einreihen.txt; }
-neu; einreihen_freigegebene; pruefe "freigegeben und gruen: wird eingereiht" "$(cat $AUFRUFE)" "pr merge 5 -R sundartha/hermes --rebase --auto"
+neu; einreihen_freigegebene; pruefe "freigegeben und gruen: wird eingereiht" "$(cat $AUFRUFE)" "review 5"
 einreihen_freigegebene; pruefe "derselbe Kopf: kein zweites Mal" "$(wc -l < $AUFRUFE | tr -d ' ')" "1"
 neu; FREI=0; einreihen_freigegebene; pruefe "ohne Approve: nichts" "$(wc -l < $AUFRUFE | tr -d ' ')" "0"; FREI=1
 neu; GRUEN=0; einreihen_freigegebene; pruefe "nicht gruen: nichts" "$(wc -l < $AUFRUFE | tr -d ' ')" "0"; GRUEN=1
