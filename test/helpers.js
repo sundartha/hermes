@@ -1006,7 +1006,7 @@ export async function startServer({
       }
     };
     child.stdout.on("data", onData);
-    child.on("exit", (code) => {
+    child.on("close", (code) => {
       clearTimeout(timer);
       reject(new Error(`Server vorzeitig beendet (code ${code}). Output:\n${output.text}`));
     });
