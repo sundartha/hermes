@@ -105,7 +105,7 @@ function meldungenJeTeil(anzahl, teile) {
   }
 }
 
-for (const [mutanten, teile] of [[3, 2], [5, 3], [40, 20], [41, 21 - 1]]) {
+for (const [mutanten, teile] of [[3, 2], [5, 3], [40, 20], [41, 20]]) {
   test(`${mutanten} Mutanten verteilen sich auf ${teile} Teile, jeder Teil meldet mindestens einen und keiner doppelt`, () => {
     const jeTeil = meldungenJeTeil(mutanten, teile);
     for (const [teil, ids] of jeTeil.entries()) assert.ok(ids.length >= 1, `Teil ${teil} ist leer`);
