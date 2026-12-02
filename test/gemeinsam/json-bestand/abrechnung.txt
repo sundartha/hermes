@@ -1,17 +1,9 @@
-obergrenze 60
-test/abrechnung/abo-abweichende-kennung.test.js
-test/abrechnung/abo-bestaetigung-marker.test.js
-test/abrechnung/abo-ende-fremdes-abo.test.js
-test/abrechnung/abo-plan-nach-verlorener-antwort.test.js
+obergrenze 52
 test/abrechnung/abrechnung-liest-anrufe-json.test.js
-test/abrechnung/api-cost-drift.test.js
 test/abrechnung/api-cost-truing-sweep.test.js
 test/abrechnung/api-platform-costs.test.js
 test/abrechnung/ausloeser-ergebnis-bei-abo-und-wiederholung.test.js
-test/abrechnung/b1a-period-anchor.test.js
-test/abrechnung/b2-quota-gate.test.js
 test/abrechnung/boot-meldungen-tarifkatalog.test.js
-test/abrechnung/budget-month-flip.test.js
 test/abrechnung/budget-period-window.test.js
 test/abrechnung/call-actual-cost-roundtrip.test.js
 test/abrechnung/cost-drift-boot.test.js
