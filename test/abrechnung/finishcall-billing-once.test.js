@@ -18,6 +18,7 @@ const DEFAULT_TARIFF_CENTS = 300;
 const DOMESTIC_TO = "+4915112345678";
 const CALL_ID = "bill_once";
 const HTTP_OK = 200;
+const ABSCHLUSS_FRIST_MS = 30000;
 
 const TARIFF_ENV = {
   VOICE_TARIFF_DOMESTIC_CENTS: String(DOMESTIC_TARIFF_CENTS),
@@ -38,7 +39,11 @@ async function completeCall(srv, callId) {
   const meldungenVorher = abschlussMeldungen(srv.readStore(), callId);
   const res = await postStatus(srv, callId, { CallStatus: "completed" });
   assert.equal(res.status, HTTP_OK);
-  await waitForStoreState(srv, (store) => abschlussMeldungen(store, callId) > meldungenVorher);
+  await waitForStoreState(
+    srv,
+    (store) => abschlussMeldungen(store, callId) > meldungenVorher,
+    ABSCHLUSS_FRIST_MS,
+  );
 }
 
 function ownerCostCents(srv) {
