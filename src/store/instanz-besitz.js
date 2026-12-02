@@ -48,11 +48,26 @@ export async function besitzLage(runner) {
   }
 }
 
-export function makeInstanzTakt(runner, { nachMeldung = async () => {} } = {}) {
+function ohneUeberlappung() {
+  let lauf = Promise.resolve();
+  let laeuft = false;
+  return {
+    starte(arbeit) {
+      if (laeuft) return;
+      laeuft = true;
+      lauf = arbeit().finally(() => {
+        laeuft = false;
+      });
+    },
+    ende: () => lauf,
+  };
+}
+
+export function makeInstanzTakt(runner, { nachMeldung = async () => {}, nachschreiben } = {}) {
   let timer = null;
   let meldeLauf = Promise.resolve();
-  let uebernahmeLauf = Promise.resolve();
-  let uebernahmeLaeuft = false;
+  const uebernahme = ohneUeberlappung();
+  const nachschrift = ohneUeberlappung();
 
   const melden = async () => {
     try {
@@ -71,14 +86,18 @@ export function makeInstanzTakt(runner, { nachMeldung = async () => {} } = {}) {
       console.error("[instanz] Uebernahme verwaister Arbeit fehlgeschlagen:", fehler.message);
     }
   };
+  const nachschreibenImTakt = async () => {
+    try {
+      await nachschreiben();
+    } catch (fehler) {
+      console.error("[instanz] Nachschreiben offener Nummern fehlgeschlagen:", fehler.message);
+    }
+  };
   const takt = () => {
     const gemeldet = meldeLauf.then(melden);
     meldeLauf = gemeldet;
-    if (uebernahmeLaeuft) return;
-    uebernahmeLaeuft = true;
-    uebernahmeLauf = gemeldet.then(uebernehmen).finally(() => {
-      uebernahmeLaeuft = false;
-    });
+    nachschrift.starte(nachschreibenImTakt);
+    uebernahme.starte(() => gemeldet.then(uebernehmen));
   };
 
   return {
@@ -90,8 +109,9 @@ export function makeInstanzTakt(runner, { nachMeldung = async () => {} } = {}) {
     },
     async stoppen() {
       clearInterval(timer);
-      await Promise.all([meldeLauf, uebernahmeLauf]);
+      await Promise.all([meldeLauf, uebernahme.ende(), nachschrift.ende()]);
     },
+    nachschreiben,
     async abmelden() {
       try {
         await runner.withClient((client) => client.query(ABMELDEN_SQL, [EIGENE_KENNUNG]));

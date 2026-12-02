@@ -224,7 +224,7 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
     state = await runner.withClient((client) =>
       mitStartFrist(client, () => aufbauen(client, prepareSchema, (kennungen) => anleger.zuruecksetzen(kennungen))),
     );
-    inDatenbankMerken([...state.actionItems, ...state.notifications]);
+    inDatenbankMerken(state.notifications);
     const { tenantBudget, nutzungsereignisse } = kontext;
     const nutzung = (tenantId) => nutzungAuffrischen({ einreihen, state, tenantId, tenantBudget });
     const tarifDecke = (tenantId) => tarifDeckeSchreiben({ state, tenantBudget }, tenantId);
@@ -266,7 +266,7 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
   const ausfallSql = macheAusfallSql(optionen);
   const nummernSql = macheNummernSql({ ...optionen, zeileZuNummer: rowToNumber, kennung });
   const anrufZeileAendern = macheAnrufZeileAendern({ einreihen, schluesselZu, anrufAusZeile });
-  const nummernSichern = macheNummernSichern({ ...optionen, anleger, nummernSchreiber, auftraegeSchreiber });
+  const { nummernSichern, nummernWiederholen } = macheNummernSichern({ ...optionen, anleger, nummernSchreiber, auftraegeSchreiber });
   const anrufAnlegen = macheAnrufAnlegen({ einreihen, schreiben: anrufZeileAnlegen });
 
   async function drainFlushes() {
@@ -281,13 +281,14 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
 
   const suche = macheAnrufSuche({ runner, requireState, gebunden, eigene });
 
-  const kontext = { requireState, save, runner, gebunden, eigene, anleger, kostenvergleich: macheKostenvergleichSql({ einreihen }), ttsZaehler: macheTtsZaehlerSql({ einreihen, runner }), plattformNutzung: machePlattformNutzungSql({ einreihen, runner }), kalender: macheKalenderSql({ einreihen }), tenantBudget: macheTenantBudgetSql({ einreihen }), kostenbelege: macheKostenbelegeSql({ einreihen }), nutzungsereignisse: macheNutzungsereignisSql({ einreihen }), ...suche, einstellungen, profil, mandant, einreihen, anrufe: macheAnrufeSql({ runner, einreihen, lese: suche.leseAnrufUngebunden, anhaengen: suche.leseAnrufMitClient }), anrufExport: macheAnrufExport({ runner, zeilenZuAnrufen }), aktiveAnrufe: macheAktiveAnrufeSql({ runner, zeilenZuAnrufen, eigene }), anrufNummern: macheAnrufNummernSql({ runner }), anrufSuche: macheAnrufSucheSql({ runner, zeilenZuAnrufen, geschrieben: () => flushChain }), posteingangAnrufe: macheAnrufePosteingangSql({ runner, zeilenZuAnrufen }), posteingang: macheAktionspunkteSql({ runner, einreihen, save, leseCallUngebunden: suche.leseAnrufUngebunden }) };
+  const kontext = { requireState, save, runner, gebunden, eigene, anleger, kostenvergleich: macheKostenvergleichSql({ einreihen }), ttsZaehler: macheTtsZaehlerSql({ einreihen, runner }), plattformNutzung: machePlattformNutzungSql({ einreihen, runner }), kalender: macheKalenderSql({ einreihen }), tenantBudget: macheTenantBudgetSql({ einreihen }), kostenbelege: macheKostenbelegeSql({ einreihen }), nutzungsereignisse: macheNutzungsereignisSql({ einreihen }), ...suche, einstellungen, profil, mandant, einreihen, anrufe: macheAnrufeSql({ runner, einreihen, lese: suche.leseAnrufUngebunden, anhaengen: suche.leseAnrufMitClient }), anrufExport: macheAnrufExport({ runner, zeilenZuAnrufen }), aktiveAnrufe: macheAktiveAnrufeSql({ runner, zeilenZuAnrufen, eigene }), anrufNummern: macheAnrufNummernSql({ runner }), anrufSuche: macheAnrufSucheSql({ runner, zeilenZuAnrufen, geschrieben: () => flushChain }), posteingangAnrufe: macheAnrufePosteingangSql({ runner, zeilenZuAnrufen }), posteingang: macheAktionspunkteSql({ runner, einreihen, schluesselZu, leseCallUngebunden: suche.leseAnrufUngebunden }) };
 
   return {
     init,
     ausfallSql: () => ausfallSql,
     nummernSql: () => nummernSql,
     nummernSichern,
+    nummernWiederholen,
     load: () => requireState(),
     save,
     drainFlushes,
@@ -654,6 +655,11 @@ function anrufBelegMethoden({ requireState, save, runner, kostenbelege, leseAnru
       if (changed) save();
       return call;
     },
+    recordCallAssessment(callId, assessment) {
+      const { call, changed } = ops.recordCallAssessment(requireState(), callId, assessment);
+      if (changed) save();
+      return call;
+    },
     recordProviderCollectedFields(callId, fields) {
       const { call, changed } = ops.recordProviderCollectedFields(requireState(), callId, fields);
       if (changed) save();
@@ -744,25 +750,14 @@ function rueckfrageRechercheMethoden({ requireState, save, anrufe }) {
 
 function aktionKalenderMethoden({ requireState, save, posteingang, kalender }) {
   return {
-    async addActionItem(callId, text, type = "todo") {
-      const state = requireState();
-      const ausDatenbank = await posteingang.anlegen(state, callId, { text, type });
-      if (ausDatenbank) return ausDatenbank;
-      const result = ops.addActionItem(state, callId, text, type);
-      if (!result.duplicate) save();
-      return result;
-    },
-    async callActionItems(callId) {
-      const state = requireState();
-      const zeilen = await posteingang.lesen(state, callId);
-      return zeilen ?? ops.callActionItems(state, callId);
-    },
+    addActionItem: async (callId, text, type = "todo") => posteingang.anlegen(requireState(), callId, { text, type }),
+    callActionItems: (callId) => posteingang.lesen(callId),
     callActionItemsGespiegelt: (callId) => ops.callActionItems(requireState(), callId),
     toggleActionItem(id) {
       const state = requireState();
       const item = ops.toggleActionItem(state, id);
       if (!item) return item;
-      posteingang.umschalten(state, item)?.catch((err) => console.error("[pg] Umschalten des Aktionspunkts fehlgeschlagen:", err.message));
+      posteingang.umschalten(item).catch((err) => console.error("[pg] Umschalten des Aktionspunkts fehlgeschlagen:", err.message));
       save();
       return item;
     },
