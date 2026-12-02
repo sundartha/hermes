@@ -13,6 +13,7 @@ const FRIST_MELDUNG = "[pg] gezieltes Schreiben der Nummern: Frist abgelaufen";
 const PRUEFUNG_KAPUTT = "Testaufbau: Pruefung nicht lesbar";
 const COMMIT = /^COMMIT/;
 const PRUEFUNG = /FROM number\b.*ANY/s;
+const ABFOLGE_PRUEFUNG = ["ROLLBACK", "BEGIN", "SELECT", "SELECT", "SELECT", "COMMIT"];
 const RUNDEN_HOECHSTENS = 10_000;
 
 const db = await neuePglite();
@@ -20,6 +21,8 @@ const haengende = [];
 let plan = { haengtCommit: "nie", pruefungKaputt: false };
 let nummerAngelegt = false;
 const gesendet = [];
+const pruefAbfragen = [];
+let haengIndex = -1;
 
 function haengenLoesen() {
   for (const ablehnen of haengende.splice(0)) ablehnen(new Error("Testaufbau: Verbindung beendet"));
@@ -33,10 +36,12 @@ pg.Pool = class HaengenderPool extends PoolAufPglite {
     return {
       async query(text, params) {
         gesendet.push(text.trim().split(/\s+/)[0]);
+        if (/FROM (number|provisioning_job)\b.*ANY/s.test(text)) pruefAbfragen.push({ text, params });
         if (/^INSERT INTO number/.test(text)) nummerAngelegt = true;
         if (plan.pruefungKaputt && PRUEFUNG.test(text)) throw new Error(PRUEFUNG_KAPUTT);
         if (nummerAngelegt && COMMIT.test(text) && plan.haengtCommit !== "nie") {
           nummerAngelegt = false;
+          haengIndex = gesendet.length - 1;
           const vorher = plan.haengtCommit;
           plan = { ...plan, haengtCommit: "nie" };
           if (vorher === "danach") await client.query(text, params);
@@ -111,8 +116,11 @@ test("K1: laeuft die Frist nach gesendetem COMMIT ab, bleiben Nummer und Auftrag
   await mandantMitNeuerNummer(tenantId, "num_k1");
   await db.query("INSERT INTO tenant (id, status) VALUES ($1, 'active')", [fremd]);
   plan = { haengtCommit: "danach", pruefungKaputt: false };
+  gesendet.length = 0;
 
   assert.equal(await mitAbgelaufenerFrist(t, tenantId), FRIST_MELDUNG);
+  assert.equal(gesendet[haengIndex], "COMMIT");
+  assert.deepEqual(gesendet.slice(haengIndex + 1), ABFOLGE_PRUEFUNG);
 
   assert.deepEqual(imSpeicher("numbers", tenantId), ["num_k1"]);
   assert.equal(imSpeicher("provisioningJobs", tenantId).length, 1);
@@ -170,8 +178,18 @@ test("K4: eine bestehende Zeile desselben Mandanten und die Zeile eines fremden 
   await speicher.nummernSichern(fremd);
   mandantNummerNeu(tenantId, "num_k4_neu");
   plan = { haengtCommit: "danach", pruefungKaputt: false };
+  gesendet.length = 0;
+  pruefAbfragen.length = 0;
 
   assert.equal(await mitAbgelaufenerFrist(t, tenantId), FRIST_MELDUNG);
+  assert.deepEqual(gesendet.slice(haengIndex + 1), ABFOLGE_PRUEFUNG);
+  assert.deepEqual(
+    pruefAbfragen.map(({ text, params }) => [/FROM number\b/.test(text), params]),
+    [
+      [true, [tenantId, ["num_k4_neu"]]],
+      [false, [tenantId, ["job_num_k4_neu"]]],
+    ],
+  );
 
   assert.deepEqual(await inDatenbank(tenantId, "number"), ["num_k4_alt", "num_k4_neu"]);
   assert.deepEqual(imSpeicher("numbers", tenantId), ["num_k4_alt", "num_k4_neu"]);
