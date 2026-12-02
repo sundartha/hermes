@@ -10,7 +10,7 @@ import { WEB_SITZUNGS_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
 
 const SUB = "sub-widerruf-gleichzeitig";
 const TENANT = "t_sub-widerruf-gleichzeitig";
-const START_MS = Date.parse("2026-12-01T10:00:00.000Z");
+const START_MS = Date.parse("2100-01-01T10:00:00.000Z");
 const CONFIG = {
   paymentEnabled: true,
   publicUrl: "https://test.local",
