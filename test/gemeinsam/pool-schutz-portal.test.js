@@ -5,6 +5,7 @@ import { test } from "node:test";
 
 import { startServer } from "../helpers.js";
 import { abrufMitFrist } from "./antwortfrist.mjs";
+import { pgStartUmgebung } from "./pg-start-umgebung.js";
 import { echteDatenbankMitRolle } from "./test-rolle.js";
 
 const ZEITGRENZE_MS = 90_000;
@@ -20,17 +21,13 @@ const HAUPT_MELDUNG = "[pool:haupt] Verbindung im Leerlauf verloren";
 const VERLUST_ZEILE = /\[pool:\w+\] Verbindung im Leerlauf verloren/g;
 
 function serverUmgebung(adresse) {
-  return {
-    STORE_BACKEND: "pg",
-    DATABASE_URL: adresse,
-    BOOTSTRAP_E164: "+15005550006",
-    BOOTSTRAP_PROVIDER: "telnyx",
+  return pgStartUmgebung(adresse, {
     HERMES_DEPLOY_TOKEN: "s1c-portal-hoerer-deploy-token-mindestens-32",
     HERMES_STATUS_TOKEN: STATUS_SCHLUESSEL,
     SESSION_SECRET: "s1c-portal-hoerer-sitzungsgeheimnis",
     OIDC_CLIENT_ID: "s1c-client",
     OIDC_CLIENT_SECRET: "s1c-geheimnis",
-  };
+  });
 }
 
 function einwilligung(server) {

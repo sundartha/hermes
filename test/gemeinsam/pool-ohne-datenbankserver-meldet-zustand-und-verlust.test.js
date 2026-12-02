@@ -5,6 +5,7 @@ import { neuePglite } from "../pglite-helfer.js";
 import { poolAufPglite } from "../abrechnung/server-mit-testdatenbank.js";
 import { fehlerausgabeVon } from "./fehlerausgabe.js";
 import { hauptPoolOptionen } from "../../src/utils/pg-pool.ts";
+import { pgSpeicherUmgebung } from "./pg-start-umgebung.js";
 import { oeffneSpeicherAn } from "./speicher-oeffnen.js";
 
 const WARTENDE_ANFRAGEN = 3;
@@ -13,8 +14,7 @@ const VERLUST_ZEILE = "[pool:haupt] Verbindung im Leerlauf verloren: terminating
 
 test("B8-Pool ohne Datenbankserver: der pg-Speicher meldet Warteschlange und offene Verbindungen seines Pools; ein Verlust im Leerlauf wird geloggt statt zu werfen", async () => {
   const pools = poolAufPglite(await neuePglite());
-  process.env.STORE_BACKEND = "pg";
-  process.env.DATABASE_URL = "postgres://attrappe.invalid/hermes";
+  Object.assign(process.env, pgSpeicherUmgebung("postgres://attrappe.invalid/hermes"));
   const speicher = await import("../../src/store.js").then(oeffneSpeicherAn);
   const [pool] = pools;
   assert.deepEqual(pool.optionen, hauptPoolOptionen("postgres://attrappe.invalid/hermes"));

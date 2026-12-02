@@ -189,6 +189,10 @@ function asyncBilling(fn, onError) {
 
 const billingUnavailable = (res) => res.status(HTTP_BAD_GATEWAY).json({ error: "billing_unavailable" });
 
+async function schreibeGeaenderteTarifDecke(store, tenant, aboGeaendert) {
+  if (aboGeaendert) await store.tarifDeckeSchreiben?.(tenant);
+}
+
 async function finishCardOnlyReturn({ store, provision, config, audit, req, tenant }) {
   const { outcome } = await retriggerFailedProvisioning({
     store,
@@ -561,6 +565,7 @@ export function makeSelfServiceRoutes({
           `tenant=${tenant} plan=${carriedPlan} outcome=${result.ok ? "ok" : felder.reason} ` +
             `${profileAuditDetail(felder.profile)} ${provisionAuditDetail(felder.provisioned)}`,
         );
+        await schreibeGeaenderteTarifDecke(store, tenant, felder.profile);
         const returnPath = subscriptionReturnPath({ ok: result.ok, reason: felder.reason });
         res.redirect(returnPath);
       },
@@ -589,6 +594,7 @@ export function makeSelfServiceRoutes({
           req,
           `tenant=${tenant} plan=${planSlug} ${profileAuditDetail(result.wert.profile)} ${provisionAuditDetail(result.wert.provisioned)}`,
         );
+        await store.tarifDeckeSchreiben?.(tenant);
         res.json({ plan: result.wert.planSlug, currentPeriodEnd: result.wert.currentPeriodEnd });
       },
       billingUnavailable,
@@ -636,6 +642,7 @@ export function makeSelfServiceRoutes({
           req,
           `tenant=${tenant} already_applied=${result.wert.alreadyApplied}`,
         );
+        await schreibeGeaenderteTarifDecke(store, tenant, !result.wert.alreadyApplied);
         res.json({ cancelAtPeriodEnd: true, currentPeriodEnd: result.wert.currentPeriodEnd });
       },
       billingUnavailable,
@@ -667,6 +674,7 @@ export function makeSelfServiceRoutes({
           req,
           `tenant=${tenant} already_applied=${result.wert.alreadyApplied}`,
         );
+        await schreibeGeaenderteTarifDecke(store, tenant, !result.wert.alreadyApplied);
         res.json({ cancelAtPeriodEnd: false, currentPeriodEnd: result.wert.currentPeriodEnd });
       },
       billingUnavailable,

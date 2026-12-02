@@ -1,3 +1,5 @@
+import { macheAlsGelesen, ohneRuecksprung, type AlsGelesen, type Auswahl } from "./nummern-schreiber-sql.ts";
+
 type Feld = "status" | "attempts" | "lastError";
 const SPALTEN: Record<Feld, string> = { status: "status", attempts: "attempts", lastError: "last_error" };
 type Werte = Record<Feld, unknown>;
@@ -44,37 +46,36 @@ function aendern(client: Client, { auftrag, geaendert, werte }: { auftrag: Auftr
 }
 
 export interface AuftraegeSchreiber {
-  alsGelesen: <T extends Auftrag>(auftrag: T) => T;
-  schreiben: (client: Client, auftraege: readonly Auftrag[], tenantId: string) => Promise<Geschrieben[]>;
+  alsGelesen: AlsGelesen<Auftrag>;
+  schreiben: (client: Client, auftraege: readonly Auftrag[], auswahl: Auswahl) => Promise<Geschrieben[]>;
   bestaetigen: (geschrieben: readonly Geschrieben[]) => void;
 }
 
 export function macheAuftraegeSchreiber(): AuftraegeSchreiber {
   const bekannt = new WeakMap<object, Werte>();
   return {
-    alsGelesen<T extends Auftrag>(auftrag: T): T {
-      bekannt.set(auftrag, werteVon(auftrag));
-      return auftrag;
-    },
-    async schreiben(client: Client, auftraege: readonly Auftrag[], tenantId: string): Promise<Geschrieben[]> {
+    alsGelesen: macheAlsGelesen(bekannt, werteVon),
+    async schreiben(client, auftraege, { tenantId, versuch = ohneRuecksprung }): Promise<Geschrieben[]> {
       const geschrieben: Geschrieben[] = [];
       for (const auftrag of auftraege.filter((zeile) => zeile.tenantId === tenantId)) {
         const werte = werteVon(auftrag);
         const vorher = bekannt.get(auftrag);
         const geaendert = vorher ? FELDER.filter((feld) => vorher[feld] !== werte[feld]) : FELDER;
         if (geaendert.length === 0) continue;
-        if (vorher) await aendern(client, { auftrag, geaendert, werte });
-        else
-          await client.query(ANLEGEN_SQL, [
-            auftrag.id,
-            auftrag.tenantId,
-            auftrag.numberId,
-            auftrag.kind,
-            auftrag.idempotencyKey,
-            auftrag.createdAt,
-            ...FELDER.map((feld) => werte[feld]),
-          ]);
-        geschrieben.push([auftrag, werte]);
+        const gelungen = await versuch(() =>
+          vorher
+            ? aendern(client, { auftrag, geaendert, werte })
+            : client.query(ANLEGEN_SQL, [
+                auftrag.id,
+                auftrag.tenantId,
+                auftrag.numberId,
+                auftrag.kind,
+                auftrag.idempotencyKey,
+                auftrag.createdAt,
+                ...FELDER.map((feld) => werte[feld]),
+              ]),
+        );
+        if (gelungen) geschrieben.push([auftrag, werte]);
       }
       return geschrieben;
     },

@@ -195,8 +195,9 @@ function kuendigungBereich(speicher) {
 
 function gleicheAn(liste, neu, alsGelesen) {
   const vorhanden = liste.find((eintrag) => eintrag.id === neu.id);
-  if (!vorhanden) liste.push(neu);
-  alsGelesen(Object.assign(vorhanden ?? neu, neu));
+  if (vorhanden) return alsGelesen(vorhanden, neu);
+  liste.push(neu);
+  alsGelesen(neu);
 }
 
 async function ladeFremdeOffeneAuftraege(speicher, sql, eigene) {
@@ -212,8 +213,8 @@ async function uebernimmAuftrag(speicher, sql, eingabe) {
   const gefunden = await sql.auftragUebernommen(eingabe);
   if (!gefunden) return false;
   const zustand = speicher.load();
-  if (gefunden.nummer) gleicheAn(zustand.numbers, gefunden.nummer, (nummer) => speicher.nummerAlsGelesen?.(nummer));
-  gleicheAn(zustand.provisioningJobs, gefunden.job, (auftrag) => speicher.auftragAlsGelesen(auftrag));
+  if (gefunden.nummer) gleicheAn(zustand.numbers, gefunden.nummer, (...zeilen) => speicher.nummerAlsGelesen(...zeilen));
+  gleicheAn(zustand.provisioningJobs, gefunden.job, (...zeilen) => speicher.auftragAlsGelesen(...zeilen));
   return true;
 }
 
@@ -221,14 +222,20 @@ function nummernkaufBereich(speicher) {
   return {
     ensureTenant: async (tenantId) => speicher.ensureTenant(tenantId),
     alleMandantenIds: async () => allTenantIds(speicher.load()),
-    legeNummerAn: async (eingabe) => speicher.nummernSql?.()?.nummerAnlegen(eingabe) ?? null,
+    legeNummerAn: async (eingabe) => {
+      const gebucht = await speicher.nummernSql?.()?.nummerAnlegen(eingabe);
+      if (gebucht?.ok) speicher.nummerAlsGelesen(eingabe.number);
+      return gebucht ?? null;
+    },
     entferneNummer: async (eingabe) => speicher.nummernSql?.()?.nummerEntfernen(eingabe) ?? null,
     legeAuftragAn: async (eingabe) => {
       const sql = speicher.nummernSql?.();
       if (!sql) return null;
       speicher.save();
-      await speicher.drainFlushes();
-      return sql.auftragAnlegen(eingabe);
+      await speicher.nummernSichern(eingabe.tenantId);
+      const auftrag = await sql.auftragAnlegen(eingabe);
+      speicher.auftragAlsGelesen(auftrag);
+      return auftrag;
     },
     ladeFremdeOffeneAuftraege: async (eigene) => {
       const sql = speicher.nummernSql?.();

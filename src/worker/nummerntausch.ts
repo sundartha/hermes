@@ -32,7 +32,7 @@ type Konfiguration = Parameters<NummernPort["sipRegistrarWennAktiv"]>[0] &
 type ProvisionDeps = Parameters<typeof provisionNumber>[1];
 type FreigabeDeps = Parameters<typeof performNumberRelease>[0];
 type Speicher = FreigabeDeps["store"] & {
-  drainFlushes: () => Promise<unknown>;
+  nummernSichern: (tenantId: string) => Promise<unknown>;
   load: () => Parameters<typeof provisionNumber>[0];
 };
 
@@ -84,7 +84,7 @@ async function fordereErsatzAn({ store, bereiche, config }: Kontext, alt: Alt): 
       oldNumberId: alt.id,
       maxNumbers: config.provisioning.maxNumbers,
     });
-    await store.drainFlushes();
+    await store.nummernSichern(alt.tenantId);
     return anspruch;
   });
 }
@@ -117,7 +117,7 @@ async function sichereRegistrierung(
       numberId: number.id,
     });
     await bereiche.nummern.registrierungAnhaengen(number.id, phoneNumberId);
-    await store.drainFlushes();
+    await store.nummernSichern(number.tenantId);
     return TAUSCH_ERGEBNIS.ERSATZ_AKTIV;
   } catch (err) {
     deps.logger.error(
@@ -144,6 +144,18 @@ function ersatzBereit({ store }: Kontext, neu: Nummer): boolean {
   return frisch?.status === NUMBER_STATUS.ACTIVE && Boolean(frisch.providerAgentPhoneNumberId);
 }
 
+async function ersatzGeschrieben({ store, deps }: Kontext, neu: Nummer): Promise<boolean> {
+  try {
+    await store.nummernSichern(neu.tenantId);
+    return true;
+  } catch (err) {
+    deps.logger.error(
+      `${LOG_PREFIX} Ersatz nicht geschrieben number=${neu.id}: ${String(Reflect.get(Object(err), "message"))}`,
+    );
+    return false;
+  }
+}
+
 async function gibAlteNummerFrei(kontext: Kontext, alt: Alt, neu: Nummer): Promise<Ausgang> {
   const { store, deps } = kontext;
   if (!deps.audit) {
@@ -152,7 +164,8 @@ async function gibAlteNummerFrei(kontext: Kontext, alt: Alt, neu: Nummer): Promi
     );
     return TAUSCH_ERGEBNIS.ERSATZ_AKTIV;
   }
-  if (!ersatzBereit(kontext, neu)) return TAUSCH_ERGEBNIS.FREIGABE_FEHLGESCHLAGEN;
+  if (!ersatzBereit(kontext, neu) || !(await ersatzGeschrieben(kontext, neu)))
+    return TAUSCH_ERGEBNIS.FREIGABE_FEHLGESCHLAGEN;
   const freigegeben = await performNumberRelease({
     store,
     provisioner: deps.provisioner,

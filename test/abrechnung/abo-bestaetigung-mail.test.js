@@ -106,6 +106,7 @@ async function setup({ plan = "starter", beginn = { version: VERSION }, mailer =
     await runner.withClient((c) =>
       c.query("INSERT INTO account (sub, email, tenant_id) VALUES ('sub-zwei', 'anders@kunde.de', $1)", [TENANT]),
     );
+  app.runner = runner;
   return { ...app, store, gesendet, audits };
 }
 
@@ -278,5 +279,90 @@ test("Marker eines anderen Abos haelt die Mail fuer das neue Abo nicht auf, der 
   } finally {
     await anderes.close();
     await gleiches.close();
+  }
+});
+
+const WARNZEILE = "[abo-bestaetigung-mail] Bestaetigung nicht abgeschlossen tenant=t_sub-bestaetigung: ";
+
+function warnungenSammeln(t) {
+  const zeilen = [];
+  t.mock.method(console, "warn", (zeile) => zeilen.push(String(zeile)));
+  return () => zeilen.filter((zeile) => zeile.startsWith("[abo-bestaetigung-mail]"));
+}
+
+const markerSperren = (s) =>
+  s.runner.withClient((c) =>
+    c.query("ALTER TABLE tenant ADD CONSTRAINT marker_gesperrt CHECK (widerruf_bestaetigt_abo IS NULL)"),
+  );
+
+function auditAusfall() {
+  throw Object.assign(new Error(`Audit nicht schreibbar fuer ${EMAIL}`), { code: "ECONNREFUSED" });
+}
+
+test("Marker scheitert nach dem Versand: eine Mail, Versand steht im Audit, Weiterleitung bleibt", async (t) => {
+  warnungenSammeln(t);
+  const s = await setup();
+  try {
+    await markerSperren(s);
+    const res = await rueckkehr(s);
+    assert.equal(res.location, "/app?sub=ok");
+    assert.equal(s.gesendet.length, 1);
+    assert.deepEqual(s.audits, [{ tenantId: TENANT, action: "abo_bestaetigung_mail_sent", detail: null }]);
+  } finally {
+    await s.close();
+  }
+});
+
+test("Marker scheitert: eine Warnung mit Mandant und Fehlercode, ohne Meldungstext und Adresse", async (t) => {
+  const warnungen = warnungenSammeln(t);
+  const s = await setup();
+  try {
+    await markerSperren(s);
+    await rueckkehr(s);
+    assert.deepEqual(warnungen(), [`${WARNZEILE}Error`]);
+  } finally {
+    await s.close();
+  }
+});
+
+test("unlesbarer Zeitpunkt der Zustimmung: eine Warnung mit Mandant und RangeError", async (t) => {
+  const warnungen = warnungenSammeln(t);
+  const s = await setup();
+  const { tenants } = s.store.load();
+  tenants.find((eintrag) => eintrag.id === TENANT).widerrufBeginnAt = "kaputt";
+  try {
+    const res = await rueckkehr(s);
+    assert.equal(res.location, "/app?sub=ok");
+    assert.equal(s.gesendet.length, 0);
+    assert.deepEqual(warnungen(), [`${WARNZEILE}RangeError`]);
+  } finally {
+    await s.close();
+  }
+});
+
+test("Versand-Audit scheitert: eine Warnung mit Mandant und Fehlercode, ohne Meldungstext und Adresse", async (t) => {
+  const warnungen = warnungenSammeln(t);
+  const s = await setup();
+  try {
+    s.audits.push = auditAusfall;
+    const res = await rueckkehr(s);
+    assert.equal(res.location, "/app?sub=ok");
+    assert.deepEqual(warnungen(), [`${WARNZEILE}ECONNREFUSED`]);
+  } finally {
+    await s.close();
+  }
+});
+
+test("Versand-Audit scheitert: der Marker steht trotzdem, die naechste Rueckkehr schickt keine zweite Mail", async (t) => {
+  warnungenSammeln(t);
+  const s = await setup();
+  try {
+    s.audits.push = auditAusfall;
+    await rueckkehr(s);
+    assert.equal(await markerVon(s), ABO);
+    await rueckkehr(s);
+    assert.equal(s.gesendet.length, 1);
+  } finally {
+    await s.close();
   }
 });

@@ -189,6 +189,7 @@ test("POST /api/calls: Ein Flush nach dem Start loescht die vom Init gebundene K
     assert.ok(instanzB.getCall(callId) ?? (await instanzB.attachActiveCall(callId)));
     instanzB.getCall(callId).answeredAt = ANGENOMMEN_ISO;
     await instanzB.persistCall(callId);
+    await instanzB.save();
     const bindungsToken = instanzB.getCall(callId).streamToken;
     const bindung = await abrufMitFrist(`${init.url}${ELEVENLABS_INIT_PATH}`, {
       method: "POST",

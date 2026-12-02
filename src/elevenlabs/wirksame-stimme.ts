@@ -42,7 +42,7 @@ interface Anruf {
   tenantId: string;
   from?: string;
   to: string;
-  language?: string;
+  language?: string | null | undefined;
   bridgedAt?: string | null;
 }
 

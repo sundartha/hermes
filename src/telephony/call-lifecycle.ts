@@ -4,7 +4,7 @@ import type { AnrufZustand } from "../begriffe/anruf-zustand.ts";
 import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
 import { beendeAnruf, beendeOhneAbrechnung } from "./anruf-abschluss.ts";
 import type { Endespeicher } from "./anruf-abschluss.ts";
-import { elevenLabsHangUpAction, hangUpForCall } from "./call-termination.ts";
+import { elevenLabsHangUpAction, hangUpForCall, vermerkeFehlergrund } from "./call-termination.ts";
 import type { AbrechnungsSchritt, EndeSchritt } from "./call-termination.ts";
 import { carrierEndMsOf } from "../store/state-ops.js";
 import { inDatenbankBeendet } from "./reattach.ts";
@@ -150,12 +150,13 @@ async function loescheElKonversation(call: Call, endActiveCall: CallLifecycleDep
 async function loescheOhneAuflegeweg(
   call: Call,
   { store, hangUpAction, voiceControl, endActiveCall }: Pick<CallLifecycleDeps, "store" | "hangUpAction" | "voiceControl" | "endActiveCall">,
-  grund?: string,
+  grund: string,
 ): Promise<void> {
   const weg = hangUpAction(voiceControl, call, call.twilioSid) ?? elevenLabsHangUpAction(endActiveCall, call);
   if (weg) return;
-  if (grund) store.recordFailureReason(call.id, grund);
+  const geschrieben = vermerkeFehlergrund({ store, callId: call.id, reason: grund });
   await loescheElKonversation(call, endActiveCall);
+  await geschrieben;
 }
 
 function activeCallsOf(store: Store): Call[] {
@@ -201,7 +202,7 @@ function makeBudgetAxisSeam({
 
 async function beendeUeberBudgetOhneWeg(
   call: Call,
-  ohneWeg: (call: Call, grund?: string) => Promise<void>,
+  ohneWeg: (call: Call, grund: string) => Promise<void>,
   { terminateOverBudgetCall }: Pick<ReturnType<typeof makeBudgetAxisSeam>, "terminateOverBudgetCall">,
 ): Promise<void> {
   await ohneWeg(call, BUDGET_FAILURE_REASON);
@@ -255,7 +256,7 @@ export function makeCallLifecycle({
     store, billing: config.billing, blockingBudgetAxis, terminateActiveCall,
   });
 
-  const ohneWeg = (call: Call, grund?: string) =>
+  const ohneWeg = (call: Call, grund: string) =>
     loescheOhneAuflegeweg(call, { store, hangUpAction, voiceControl, endActiveCall }, grund);
 
   async function terminateExpiredCall(call: Call): Promise<void> {

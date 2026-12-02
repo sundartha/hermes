@@ -7,10 +7,10 @@ import {
   readToolResult,
   seedState,
   startIdp,
-  startServer,
   toolCall,
   EL_OUTBOUND_BOOT_ENV,
 } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 import { registerTools } from "../../src/mcp-tools.js";
 import { starteJsonAttrappe } from "./attrappen-server.js";
@@ -44,7 +44,7 @@ function seed() {
 
 async function mitServer(lauf) {
   const idp = await startIdp();
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: {
       MCP_AUTH: "oauth",
       OAUTH_ISSUER_URL: idp.issuer,

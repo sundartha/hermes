@@ -1,5 +1,5 @@
 import { WIDGET_AGENT_STATUS } from "../ui/adapters/mcp-native.ts";
-import { WIDGET_MY_NUMBER } from "../ui/widget-catalog.js";
+import { WIDGET_MY_NUMBER, type WidgetId } from "../ui/widget-catalog.ts";
 import { jsonText } from "./ausgabe.ts";
 import { requireFields } from "./gateway.ts";
 import { AGENT_STATUS_OUTPUT, MY_NUMBER_OUTPUT } from "./schemata.ts";
@@ -39,7 +39,7 @@ interface BerechtigungsNamen {
 interface Ablage {
   call: (method: string, path: string) => Promise<Zustand>;
   loc: { mcp: { agentStatus: StatusTexte; permissionLabels: BerechtigungsNamen } };
-  enableWidgetUi: (widget: string) => Record<string, unknown>;
+  enableWidgetUi: (widget: WidgetId) => Record<string, unknown>;
   uiTool: (name: string, config: Record<string, unknown>, handler: () => Promise<unknown>) => void;
 }
 

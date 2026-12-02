@@ -101,7 +101,7 @@ test("Gespraechsgedaechtnis: ohne Freigabe des Mandanten bleibt es leer, auch we
   assert.deepEqual(await a.counterpartyMemoryGelesen(KUNDE, null), []);
 });
 
-test("Gespraechsgedaechtnis: ein auf dieser Instanz noch nicht geschriebenes Ergebnis zaehlt einmal und ersetzt die Datenbankzeile", async () => {
+test("Gespraechsgedaechtnis: ein auf dieser Instanz noch nicht geschriebenes Ergebnis zaehlt nicht, es gilt die Datenbankzeile", async () => {
   const db = await pgliteAlsRolleOhneSuperuser();
   const runner = runnerFuer(db);
   const a = await mitKunden(db, runner);
@@ -109,12 +109,12 @@ test("Gespraechsgedaechtnis: ein auf dieser Instanz noch nicht geschriebenes Erg
   await legeBeendetenAnrufAn(a, KUNDE, { outcome: SELBST_GELESEN, minute: 0 });
   call.result = { outcome: NUR_IM_SPIEGEL, facts: [] };
   assert.deepEqual(await a.counterpartyMemoryGelesen(KUNDE, ZIEL), [
-    { outcome: NUR_IM_SPIEGEL, facts: [] },
+    { outcome: "Alt in der Datenbank", facts: [] },
     { outcome: SELBST_GELESEN, facts: [] },
   ]);
 });
 
-test("Gespraechsgedaechtnis: ein Lesefehler der Datenbank wird gemeldet und das Gedaechtnis kommt aus dem eigenen Stand", async (t) => {
+test("Gespraechsgedaechtnis: ein Lesefehler der Datenbank wird gemeldet und das Gedaechtnis bleibt leer", async (t) => {
   const db = await pgliteAlsRolleOhneSuperuser();
   const runner = runnerFuer(db);
   const a = await mitKunden(db, runner);
@@ -123,7 +123,7 @@ test("Gespraechsgedaechtnis: ein Lesefehler der Datenbank wird gemeldet und das 
   await db.exec("ALTER TABLE call RENAME TO call_versteckt");
   const gedaechtnis = await a.counterpartyMemoryGelesen(KUNDE, ZIEL);
   await db.exec("ALTER TABLE call_versteckt RENAME TO call");
-  assert.deepEqual(gedaechtnis, [{ outcome: SELBST_GELESEN, facts: [] }]);
+  assert.deepEqual(gedaechtnis, []);
   const [aufruf] = meldung.mock.calls;
   assert.match(String(aufruf.arguments[0]), /^\[pg\] gedaechtnis lesen fehlgeschlagen:/);
 });

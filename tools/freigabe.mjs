@@ -1,7 +1,7 @@
 import { realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-import { APPROVERS, alleSeiten, api, ereignis, fremdeApi, geaenderteDateien, gepruefteAdvisories, inhaltAn, queueEintraege } from "./github.mjs";
+import { REVIEW_FREIGEBER, alleSeiten, api, ereignis, fremdeApi, geaenderteDateien, gepruefteAdvisories, inhaltAn, queueEintraege } from "./github.mjs";
 import { BESTAENDE, bestandAuf, gewachseneEintraege } from "./pruefen.mjs";
 import { NODE_JA_TEXT, NODE_LABEL, NOT_AUS_ABFRAGE, PAUSE_LABEL, nodeListeLesen, nodeLtsSeit, prueferEingabeBauen, updateArtBestimmen } from "./mutation-laeufe.mjs";
 
@@ -54,7 +54,7 @@ const NPM = "npm";
 function letzteUrteile(reviews) {
   const jeAutor = new Map();
   for (const review of reviews) {
-    if (APPROVERS.includes(review.user?.login) && review.state !== "COMMENTED") jeAutor.set(review.user.login, review);
+    if (REVIEW_FREIGEBER.includes(review.user?.login) && review.state !== "COMMENTED") jeAutor.set(review.user.login, review);
   }
   return [...jeAutor.values()];
 }
@@ -126,7 +126,7 @@ function approvesAufKopf(pull, reviews) {
   const jeAutor = new Map();
   for (const review of reviews) {
     const login = review.user?.login;
-    if (!APPROVERS.includes(login) || review.state === "COMMENTED") continue;
+    if (!REVIEW_FREIGEBER.includes(login) || review.state === "COMMENTED") continue;
     if (review.state === FREIGEGEBEN && review.commit_id === pull.head.sha) jeAutor.set(login, [...(jeAutor.get(login) ?? []), review]);
     else jeAutor.delete(login);
   }
@@ -138,7 +138,7 @@ export function freigabeBefunde(pull, reviews, dateien) {
   const ergebnis = herkunftBefunde(pull, dateien);
   const freigaben = freigabenAufKopf(pull, reviews);
   if (freigaben.length === 0) {
-    ergebnis.push(`Es fehlt das KI-Urteil: ein Approve von ${APPROVERS.join(" oder ")} auf dem Stand ${kopf.slice(0, KURZ)}.`);
+    ergebnis.push(`Es fehlt das KI-Urteil: ein Approve von ${REVIEW_FREIGEBER.join(" oder ")} auf dem Stand ${kopf.slice(0, KURZ)}.`);
   } else {
     console.log(`Freigegeben von ${freigaben.map(({ user }) => user.login).join(" und ")} auf ${kopf.slice(0, KURZ)}.`);
   }

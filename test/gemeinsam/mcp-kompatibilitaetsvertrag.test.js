@@ -5,7 +5,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { ROOT } from "../helpers.js";
-import { WIDGET_CALL, widgetHtml, widgetVersion } from "../../src/ui/widget-catalog.js";
+import { WIDGET_CALL, widgetHtml, widgetVersion } from "../../src/ui/widget-catalog.ts";
 import { widgetPins } from "../../src/ui/registry.ts";
 import {
   legacySnapshot,

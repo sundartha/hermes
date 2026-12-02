@@ -125,3 +125,15 @@ test("BEWACHT-10: nach einem Neuaufbau des Zustands ist kein Anruf mehr gebunden
   await a.attachActiveCall(call.id);
   assert.equal(a.anrufHierBewacht(call.id), true);
 });
+
+test("6579: die Uebernahme im Mandanten liefert und bindet nur einen laufenden Anruf", async () => {
+  const db = await pgliteAlsRolleOhneSuperuser();
+  const a = await mitKunde(db);
+  const [b, c] = [await neueInstanz(db), await neueInstanz(db)];
+  const call = await legeAn(a);
+  assert.equal((await b.attachActiveCall(call.id, { mandant: KUNDE }))?.id, call.id);
+  assert.equal(b.anrufHierBewacht(call.id), true);
+  await a.endCallRecord(call.id, "completed");
+  assert.equal(await c.attachActiveCall(call.id, { mandant: KUNDE }), null);
+  assert.equal(c.anrufHierBewacht(call.id), false);
+});

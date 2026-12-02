@@ -73,6 +73,18 @@ test("Fassade json.js exportiert seedBootstrapNumber -> Bestandsnummer routbar",
   );
 });
 
+test("Fassade pg.js (pglite) exportiert seedBootstrapNumber -> Bestandsnummer routbar", async () => {
+  const { store } = await makePgTestStore();
+  const E164 = "+13125550199";
+  assert.equal(store.findTenantByNumber(E164), null, "vor dem Seed routet die Nummer nicht");
+  await store.seedBootstrapNumber(E164, BOOTSTRAP_TENANT_ID, "telnyx");
+  assert.equal(
+    store.findTenantByNumber(E164),
+    BOOTSTRAP_TENANT_ID,
+    "geseedete Owner-Nummer routet",
+  );
+});
+
 test("Fassade json.js exportiert usageOf und liefert nie undefined", () => {
   assert.equal(typeof jsonBackend.usageOf, "function", "json.usageOf fehlt (Re-Export-Landmine)");
   assert.ok(jsonBackend.usageOf(BOOTSTRAP_TENANT_ID), "Owner-Bucket vorhanden");

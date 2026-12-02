@@ -47,7 +47,7 @@ interface Verbindung {
   account: ConvaiKonto;
 }
 
-type MitFrist = Verbindung & { timeoutMs?: number };
+type MitFrist = Verbindung & { timeoutMs?: number | undefined };
 
 interface Pfadbaum {
   readonly [schluessel: string]: Pfadbaum | undefined;

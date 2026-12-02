@@ -15,6 +15,7 @@ import {
   normalizePrivateNumber,
   requestNumber,
 } from "../store/state-ops.js";
+import { speicherBereiche } from "../store.js";
 import { operatorRoutes } from "../wiring/operator-routes.ts";
 import { fehler } from "../utils/ergebnis.ts";
 import {
@@ -95,6 +96,26 @@ function onboardStandort({ config, geoLookup }, req, userCountry) {
   return { country, geo, numberCountry };
 }
 
+function persistFehler(ursache) {
+  console.error("[onboard] Persistenz fehlgeschlagen:", ursache.message);
+  return fehler("persist_error");
+}
+
+async function nummerZuruecknehmen(store, { tenantId, id }) {
+  await speicherBereiche(store).nummernkauf.entferneNummer({ tenantId, numberId: id });
+  const zustand = store.load();
+  zustand.numbers = zustand.numbers.filter((nummer) => nummer.id !== id);
+}
+
+async function nummerUndDeckeSichern(store, tenantId, angefragt) {
+  const nummerGeschrieben = Promise.resolve(store.nummernSichern?.(tenantId));
+  const deckeGeschrieben = Promise.resolve(store.budgetVorbelegen?.(tenantId)).catch(persistFehler);
+  await nummerGeschrieben;
+  const deckenfehler = await deckeGeschrieben;
+  if (deckenfehler && angefragt) await nummerZuruecknehmen(store, angefragt);
+  return deckenfehler;
+}
+
 async function nummerBereitstellen({ config, audit, provisioning }, { req, res }, angebot) {
   const { tenantId, number, country } = angebot;
   const numberId = number.id;
@@ -160,6 +181,7 @@ export function makeOnboardRoutes({ store, config, audit, provisioning, operator
       );
     }
 
+    let gesichert;
     const numberResult = await store
       .withStoreLock(() => {
         const s = store.load();
@@ -181,16 +203,14 @@ export function makeOnboardRoutes({ store, config, audit, provisioning, operator
         });
         if (shouldPersistProvisionResult({ ok: r.ok, reason: r.fehler })) {
           store.save();
-          void store.budgetVorbelegen?.(tenantId);
+          gesichert = nummerUndDeckeSichern(store, tenantId, r.wert?.number);
           store.stammdatenSchreiben?.(tenantId, [...(sub ? ["idpSubject"] : []), ...SKIP_VERMERK_SCHLUESSEL]);
         }
         return r;
       })
-      .catch((e) => {
-        console.error("[onboard] Persistenz fehlgeschlagen:", e.message);
-        return fehler("persist_error");
-      });
-    if (!numberResult.ok && numberResult.fehler === "persist_error")
+      .catch(persistFehler);
+    const schreibfehler = await Promise.resolve(gesichert).catch(persistFehler);
+    if (schreibfehler || (!numberResult.ok && numberResult.fehler === "persist_error"))
       return antworteFehler(res, HTTP_SERVICE_UNAVAILABLE, "Persistenz fehlgeschlagen");
     if (!numberResult.ok) {
       audit("onboard_denied", req, `tenant=${tenantId} grund=${numberResult.fehler}`);

@@ -369,6 +369,31 @@ test("AUTH-P6-8: ohne pg-Backend sind die Betreiber-Routen gar nicht gemountet (
   }
 });
 
+function pruefeOhneBetreiberRouten(routen) {
+  const keys = keysOf(routen);
+  assert.ok(keys.has("GET /healthz"), "ohne Routen im Graph prueft dieser Test nichts");
+  assert.deepEqual(OPERATOR_ROUTE_KEYS.filter((key) => keys.has(key)), []);
+}
+
+test("AUTH-P6-8 mit pg: ohne Sitzungsgeheimnis sind die Betreiber-Routen gar nicht gemountet", async (kontext) => {
+  const vorher = config.auth.sessionSecret;
+  config.auth.sessionSecret = "";
+  kontext.after(() => {
+    config.auth.sessionSecret = vorher;
+  });
+  pruefeOhneBetreiberRouten(await graphFor(PRODUKTIONS_BACKEND));
+});
+
+test("AUTH-P6-8 mit pg: scheitert der Web-Login beim Start, sind die Betreiber-Routen gar nicht gemountet", async () => {
+  const deps = {
+    ...inventoryDeps(),
+    createPortalRunner: async () => {
+      throw new Error("Portal nicht erreichbar");
+    },
+  };
+  pruefeOhneBetreiberRouten(collectRoutes(await buildAppFor(PRODUKTIONS_BACKEND, deps)));
+});
+
 const STATUS_PATH = "/intern/status";
 const STATUS_TOKEN = "s".repeat(DEPLOY_TOKEN_MIN_LENGTH);
 

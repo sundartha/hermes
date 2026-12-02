@@ -7,7 +7,7 @@ import { qualifiesAsInboxEntry } from "./inbox-entry.ts";
 import { makeAblageBisFreigabe } from "./tts/ablage-bis-freigabe.ts";
 import { createTtsStore } from "./tts/store.ts";
 import { makeDirectiveSynth } from "./tts/directive-synth.ts";
-import { makeVorspannAblauf } from "./elevenlabs/vorspann-ablauf.js";
+import { makeVorspannAblauf } from "./elevenlabs/vorspann-ablauf.ts";
 import { audit } from "./util.ts";
 import { makeDurableAudit } from "./durable-audit.js";
 import { voiceControl, messaging, numberProvisioning } from "./telephony/registry.ts";
@@ -20,6 +20,7 @@ import { makeOutageWatch } from "./telephony/outage-report.ts";
 import { makePaidWithoutNumberWatch } from "./billing/paid-without-number-watch.ts";
 import { makePriceDriftWatch } from "./billing/price-drift-watch.ts";
 import { makeProvisionRetryWatch } from "./billing/provision-retry-sweep.ts";
+import { makeNachbuchlauf } from "./billing/sprachminute-nachbuchen.ts";
 import { makeElConfigRead } from "./telephony/outbound-config-soll.ts";
 import { umleitenOderAuflegen } from "./elevenlabs/inbound-bridges.ts";
 import { makeInboundBridges } from "./elevenlabs/inbound-fristen.ts";
@@ -143,6 +144,8 @@ const callFinish = {
   ...callFinishOhneUrteil,
   finishCall: elevenlabsOutbound().mitAuftragsurteil({ finishCall: callFinishOhneUrteil.finishCall, summarizeCall }),
 };
+
+const nachbuchlauf = makeNachbuchlauf({ store, abrechnen: callFinish.settleBilling, now: Date.now });
 
 const endCarrierCall = (callId, gelesen) => {
   const call = store.getCall(callId) ?? gelesen;
@@ -288,6 +291,7 @@ const deps = {
   paidWithoutNumberWatch,
   provisionRetryWatch,
   priceDriftWatch,
+  nachbuchlauf,
   messaging,
   consultDelivery,
   elevenLabsOutbound,

@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 
-process.env.STORE_BACKEND = "pg";
-process.env.DATABASE_URL = "postgres://attrappe.invalid/hermes";
+Object.assign(process.env, pgSpeicherUmgebung("postgres://attrappe.invalid/hermes"));
 const { makePgTestStore, schemaErneutAnwenden } = await import("../pg-helpers.js");
 const { db } = await makePgTestStore();
 

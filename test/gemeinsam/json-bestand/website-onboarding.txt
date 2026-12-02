@@ -1,0 +1,9 @@
+obergrenze 8
+test/website-onboarding/f1-geo-store.test.js
+test/website-onboarding/onboarding-identity.test.js
+test/website-onboarding/onboarding-wiederholung.test.js
+test/website-onboarding/p2-onboard-retry.test.js
+test/website-onboarding/p8-tenant-geo-timezone.test.js
+test/website-onboarding/portal-zugang.test.js
+test/website-onboarding/seiten-ohne-anruf-deutsch.test.js
+test/website-onboarding/self-service-schalter.test.js

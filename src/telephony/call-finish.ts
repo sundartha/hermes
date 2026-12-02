@@ -1,4 +1,5 @@
 import { KOSTENPROFIL } from "../billing/kostenarten.ts";
+import type { Nachbuchung } from "../billing/metering.ts";
 import { keepsTranscriptForCustomer, keepsTranscriptForDiagnosis } from "../diagnostic-retention.ts";
 import { ergebnisGrundSatz, terminSatz } from "../i18n/ergebnis-zustand-texte.ts";
 import { textePaketFuer } from "../i18n/texte-paket.ts";
@@ -60,6 +61,7 @@ interface Speicher extends Ergebnisspeicher {
   releaseOutboundReserve: (call: Anruf) => Promise<unknown>;
   markBilled: (callId: string) => Promise<unknown>;
   markInboxEntry: (callId: string, wuerdig: boolean) => Promise<unknown>;
+  getCall?: (callId: string) => Anruf | null | undefined;
   save: () => unknown;
 }
 
@@ -69,7 +71,7 @@ interface Konfiguration extends AlarmConfig {
 }
 
 interface Metering {
-  recordVoiceMinuteMeter: (call: Anruf) => unknown;
+  recordVoiceMinuteMeter: (call: Anruf, occurredAt?: string) => unknown;
   reconcileVoiceBudget: (call: Anruf) => Promise<unknown>;
 }
 
@@ -88,6 +90,7 @@ interface BudgetReservierung {
 interface Abschluss {
   finishCall: (call: Anruf | null | undefined) => Promise<void>;
   releaseReserve: (call: Anruf, optionen?: { wirfBeiFehler?: boolean }) => Promise<unknown>;
+  settleBilling: (call: Anruf, nachbuchung?: Nachbuchung) => Promise<void>;
 }
 
 type Audit = Parameters<typeof reportSystematicOutage>[0]["audit"];
@@ -207,8 +210,9 @@ async function summaryOf({ store, config, summarizeCall, call }: {
   call: Anruf;
 }): Promise<Zusammenfassung | null> {
   try {
-    return call.summary
-      ? { summary: call.summary, actionItems: await storedActionItemTexts(store, call.id) }
+    const summary = call.summary ?? store.getCall?.(call.id)?.summary;
+    return summary
+      ? { summary, actionItems: await storedActionItemTexts(store, call.id) }
       : await summarizeCall(call);
   } catch (err) {
     if (!keepsTranscriptForDiagnosis(call, config.privacy)) {
@@ -316,10 +320,11 @@ export function makeCallFinish({
     });
   }
 
-  async function settleBilling(call: Anruf): Promise<void> {
+  async function settleBilling(call: Anruf, nachbuchung?: Nachbuchung): Promise<void> {
     if (call.billedAt) return;
-    if (config.billing.paymentEnabled) metering.recordVoiceMinuteMeter(call);
-    await metering.reconcileVoiceBudget(call);
+    const meldet = config.billing.paymentEnabled && !nachbuchung?.ereignisVorhanden;
+    const ereignis = meldet ? metering.recordVoiceMinuteMeter(call, nachbuchung?.occurredAt) : null;
+    await Promise.all([ereignis, metering.reconcileVoiceBudget(call)]);
     await store.markBilled(call.id);
   }
 
@@ -376,5 +381,5 @@ export function makeCallFinish({
     await finishCompletedCall(call, texts);
   }
 
-  return { finishCall, releaseReserve };
+  return { finishCall, releaseReserve, settleBilling };
 }

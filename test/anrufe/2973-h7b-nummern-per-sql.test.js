@@ -79,10 +79,12 @@ test("H7b-5: ein aktiver Anruf eines anderen Mandanten sperrt die Nummer ebenfal
   assert.equal(await b.numberHasActiveCall(NUMMER), true);
 });
 
-test("H7b-6: ein Anruf, den nur der eigene Spiegel kennt, sperrt die Nummer", async () => {
-  const { b } = await zweiInstanzen();
-  b.createCall({ direction: "outbound", from: NUMMER, to: GEGENSTELLE, goal: "Test", tenantId: KUNDE, provider: "telnyx" });
-  assert.equal(await b.numberHasActiveCall(NUMMER), true);
+test("H7b-6: ein Anruf, den nur der eigene Spiegel kennt, sperrt die Nummer nicht", async () => {
+  const { b, db } = await zweiInstanzen();
+  await aktiverAnruf(b);
+  await db.query(`SELECT set_config('app.current_tenant', $1, false)`, [KUNDE]);
+  await db.query("DELETE FROM call WHERE tenant_id = $1", [KUNDE]);
+  assert.equal(await b.numberHasActiveCall(NUMMER), false);
 });
 
 test("H7b-6b: ein im Spiegel beendeter Anruf sperrt die Nummer nicht", async () => {
@@ -202,10 +204,10 @@ test("H7b-11: ohne aktiven Anruf wird die alte Nummer freigegeben", async () => 
 });
 
 function nachDemSchreibenVerandern(store, veraendern) {
-  const schreiben = store.drainFlushes.bind(store);
+  const schreiben = store.nummernSichern.bind(store);
   Object.assign(store, {
-    drainFlushes: async () => {
-      await schreiben();
+    nummernSichern: async (tenantId) => {
+      await schreiben(tenantId);
       veraendern(store.load());
     },
   });

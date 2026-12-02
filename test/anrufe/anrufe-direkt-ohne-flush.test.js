@@ -77,12 +77,13 @@ test("Anrufe direkt: ein abgelehntes Schreiben meldet den Fehler, haelt den ande
   const { store: basis, db, runner } = await makePgTestStore();
   await legeMandantAn(basis, FREMDER_MANDANT);
   let ablehnen = false;
-  const a = await instanz(runnerMit(runner, { abgelehnt: (text, params) => ablehnen && text.includes("INSERT INTO call") && params?.[1] === BOOTSTRAP_TENANT_ID }));
+  const grundAbgelehnt = (text, params) => text.includes("SET failure_reason") && params?.[0] === BOOTSTRAP_TENANT_ID;
+  const a = await instanz(runnerMit(runner, { abgelehnt: (text, params) => ablehnen && (grundAbgelehnt(text, params) || (text.includes("INSERT INTO call") && params?.[1] === BOOTSTRAP_TENANT_ID)) }));
   const fremd = await neuerAnruf(a, FREMDER_MANDANT);
   const eigen = await neuerAnruf(a);
   ablehnen = true;
-  a.recordFailureReason(fremd.id, "sip-neu");
-  a.recordFailureReason(eigen.id, "sip-neu");
+  await a.recordFailureReason(fremd.id, "sip-neu");
+  await assert.rejects(() => a.recordFailureReason(eigen.id, "sip-neu"), /Anruf abgelehnt/);
   a.save();
   await assert.rejects(() => a.drainFlushes(), /Anruf abgelehnt/);
   assert.ok(log.mock.calls.some((aufruf) => String(aufruf.arguments[0]).startsWith("[pg] Anrufe speichern fehlgeschlagen:")));
@@ -90,7 +91,7 @@ test("Anrufe direkt: ein abgelehntes Schreiben meldet den Fehler, haelt den ande
   assert.deepEqual(beiFehler, { [fremd.id]: true, [eigen.id]: false });
   ablehnen = false;
   await a.save();
-  assert.ok((await zeilen(db)).every((zeile) => zeile.failure_reason === "sip-neu"));
+  assert.deepEqual(Object.fromEntries((await zeilen(db)).map((zeile) => [zeile.id, zeile.failure_reason])), { [fremd.id]: "sip-neu", [eigen.id]: null });
 });
 
 test("Anrufe direkt: Speichern ohne Aenderung schreibt keine Anrufzeile erneut", async () => {

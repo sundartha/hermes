@@ -193,13 +193,14 @@ test("Kriterium 8: A schaltet das Anrufgedaechtnis ab, B nutzt es beim naechsten
   const b = await instanz(runner);
   const frueher = b.createCall({ direction: "outbound", from: BOOT_NUMMER, to: ANRUFER, tenantId: BOOTSTRAP_TENANT_ID });
   b.getCall(frueher.id).result = { outcome: "Termin vereinbart", facts: [] };
-  assert.equal(b.counterpartyMemory(BOOTSTRAP_TENANT_ID, ANRUFER).length, 1, "B erinnert sich");
+  await b.save();
+  assert.equal((await b.counterpartyMemoryGelesen(BOOTSTRAP_TENANT_ID, ANRUFER)).length, 1, "B erinnert sich");
 
   a.updateSettings(BOOTSTRAP_TENANT_ID, { allowCallMemory: false });
   await a.drainFlushes();
   await b.einstellungenNachladen(BOOTSTRAP_TENANT_ID);
 
-  assert.deepEqual(b.counterpartyMemory(BOOTSTRAP_TENANT_ID, ANRUFER), []);
+  assert.deepEqual(await b.counterpartyMemoryGelesen(BOOTSTRAP_TENANT_ID, ANRUFER), []);
 });
 
 test("Kriterium 9: scheitert das Lesen, bleibt die Sprache des alten Stands, die Rechte-Felder gelten als false und das Log meldet es", async () => {
@@ -486,7 +487,7 @@ test("Kriterium 6 (place_call): ein Auftrag ohne language ueber B nimmt die Spra
 });
 
 test("Kriterium 9 (Eingang): haengt die Datenbank, antwortet /voice/incoming im normalen Pfad, meldet es im Log und der naechste Eingang heilt", async (t) => {
-  await mitInstanzHinterRelais(t, { env: GEPINNTER_TENANT }, async ({ a, sql, signer, relais }) => {
+  await mitInstanzHinterRelais(t, { env: GEPINNTER_TENANT }, async ({ a, sql, signer }) => {
     const erster = await eingangAuf(a, signer, "CAlesen_basis");
     assert.equal(erster.status, HTTP_OK);
     await zeilenBis(
@@ -496,13 +497,13 @@ test("Kriterium 9 (Eingang): haengt die Datenbank, antwortet /voice/incoming im 
     assert.doesNotMatch(a.stdout, /\[pg\] einstellungen nachladen fehlgeschlagen/);
     await setzeSprache(sql, "fr");
 
-    relais.anhalten();
+    await sql("BEGIN");
+    await sql("LOCK TABLE settings IN ACCESS EXCLUSIVE MODE");
     let zweiter;
     try {
       zweiter = await eingangAuf(a, signer, "CAlesen_haengt");
     } finally {
-      relais.fortsetzen();
-      await relais.abwarten();
+      await sql("COMMIT");
     }
 
     assert.equal(zweiter.status, HTTP_OK);

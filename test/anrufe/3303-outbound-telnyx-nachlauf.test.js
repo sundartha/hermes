@@ -230,3 +230,10 @@ for (const { fall, baue } of WURF_FAELLE) {
     assert.equal(call.status, "failed");
   });
 }
+
+test("6759: scheitert das erste Ende-Schreiben im Rueckfall, vermerkt der Fehlerweg trotzdem Ende und Grund", async () => {
+  const call = { id: "call_6759_wurf", status: "active", provider: "telnyx", costProfile: OUTBOUND_EL, answeredAt: isoVor(FRISCH_S) };
+  const store = miniStore(call);
+  await rueckfallUeberRouter({ store: { ...store, endCallRecord: einmalWerfend(store.endCallRecord) } }, call.id);
+  assert.deepEqual([call.status, call.failureReason], ["failed", GRUND_GESCHEITERT]);
+});

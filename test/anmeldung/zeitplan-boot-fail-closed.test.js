@@ -1,18 +1,17 @@
 import { test, mock, after } from "node:test";
 import assert from "node:assert/strict";
 import pg from "pg";
-import { BASE_ENV, OWNER_TEST_NUMBER, tempDataDir } from "../helpers.js";
+import { BASE_ENV, OWNER_TEST_NUMBER } from "../helpers.js";
 import { aufraeumenVormerken, vorlage } from "../pglite-helfer.js";
 import { oeffneSpeicherAn } from "../gemeinsam/speicher-oeffnen.js";
 import { poolAufPglite, serverImportieren } from "../abrechnung/server-mit-testdatenbank.js";
+import { pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 
 const EXIT_AUS = new Error("process.exit aufgerufen");
 const ZEITPLAN_EINTRAG = /INSERT INTO \S+\.schedule/;
 
 Object.assign(process.env, BASE_ENV, {
-  DATA_DIR: tempDataDir(),
-  STORE_BACKEND: "pg",
-  DATABASE_URL: "postgres://zeitplan-boot-attrappe.invalid/hermes",
+  ...pgSpeicherUmgebung("postgres://zeitplan-boot-attrappe.invalid/hermes"),
   SESSION_SECRET: "zeitplan-boot-signierwert",
   QUEUE_BACKEND: "pgboss",
 });

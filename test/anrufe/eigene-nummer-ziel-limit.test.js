@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { seedState, startServer } from "../helpers.js";
+import { seedState } from "../helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
 import { starteAblehnendeAttrappe } from "../gemeinsam/vorspann-fahrzeug.js";
 
 const HTTP_GATE_PASSIERT = 502;
@@ -39,7 +39,7 @@ const seedMit = (privateNumber) =>
 
 async function mitServer({ env, privateNumber = EIGENE_NUMMER }, lauf) {
   const abgelehnt = await starteAblehnendeAttrappe(HTTP_BAD_REQUEST, "enzl", [BOOTSTRAP_TENANT_ID]);
-  const srv = await startServer({ env: { ...BASIS_ENV, ...abgelehnt.env, ...env }, seed: seedMit(privateNumber) });
+  const srv = await starteHermesAufPglite({ env: { ...BASIS_ENV, ...abgelehnt.env, ...env }, seed: seedMit(privateNumber) });
   try {
     return await lauf(srv);
   } finally {

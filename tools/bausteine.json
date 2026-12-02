@@ -108,7 +108,7 @@
         "src/ui/chatgpt-egress.ts",
         "src/ui/contract.ts",
         "src/ui/registry.ts",
-        "src/ui/widget-catalog.js",
+        "src/ui/widget-catalog.ts",
         "src/ui/widget-i18n.js"
       ],
       "nutzt": []
@@ -393,7 +393,6 @@
     "src/db/migrate.js",
     "src/durable-audit.js",
     "src/elevenlabs/outbound.js",
-    "src/elevenlabs/vorspann-ablauf.js",
     "src/lebenszeichen-regeln.js",
     "src/lebenszeichen.js",
     "src/llm-usage.js",
@@ -492,11 +491,9 @@
     "src/telephony/adapters/telnyx/voice.js",
     "src/telephony/adapters/telnyx/webhook-events.js",
     "src/ui/widget-bind.js",
-    "src/ui/widget-catalog.js",
     "src/ui/widget-i18n.js",
     "src/ui/wing-canvas-engine.js",
     "src/ui/wing-canvas-mount-idle.js",
-    "src/ui/wing-markup.js",
     "src/utils/healthz-route.js",
     "src/web-auth.js",
     "src/wiring/web-login.js",

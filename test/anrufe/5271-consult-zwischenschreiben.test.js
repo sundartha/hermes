@@ -14,7 +14,7 @@ const { H7C2B4B2_WERKZEUG_TOKEN, H7C2B4B2_BINDUNGS_TOKEN } = await import("../ge
 const { abrufMitFrist } = await import("../gemeinsam/antwortfrist.mjs");
 const { BOOTSTRAP_TENANT_ID, makePgStore, makePgTestStore, nutzungAuffrischenVon } = await import("../pg-helpers.js");
 
-const HTTP_OK = 200;
+const HTTP_NOT_FOUND = 404;
 const KONVERSATION = "conv_5271_consult";
 const ABSENDER = "+4930555000330";
 const ZIEL = "+4915112349941";
@@ -56,7 +56,7 @@ async function mitServer(router, lauf) {
   }
 }
 
-test("5271-4: der Consult-Webhook antwortet 200, wenn der Anruf zwischen den beiden Abfragen als active geschrieben wird", async () => {
+test("5271-4: der Consult-Webhook antwortet 404, wenn der Anruf beim Lesen der laufenden Anrufe noch nicht in der Datenbank steht", async () => {
   const { runner } = await makePgTestStore();
   const hook = { schreibe: async () => {} };
   const huelle = schreibtNachDerAktivenAbfrage(runner, () => hook.schreibe());
@@ -106,8 +106,8 @@ test("5271-4: der Consult-Webhook antwortet 200, wenn der Anruf zwischen den bei
       headers: { "Content-Type": "application/json", "x-hermes-tool-token": H7C2B4B2_WERKZEUG_TOKEN },
       body: JSON.stringify({ conversation_id: KONVERSATION, question: "Passt Donnerstag?" }),
     });
-    assert.equal(antwort.status, HTTP_OK);
-    assert.equal((await antwort.json()).status, "answered");
+    assert.equal(antwort.status, HTTP_NOT_FOUND);
+    assert.equal((await antwort.json()).error, "kein_laufender_anruf");
   });
-  assert.deepEqual(gefragt, [call.id]);
+  assert.deepEqual(gefragt, []);
 });

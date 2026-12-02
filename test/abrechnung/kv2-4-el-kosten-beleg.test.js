@@ -1,8 +1,5 @@
-import { test, before } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
-import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
 
 import {
   makeDefaultState,
@@ -24,12 +21,15 @@ import {
   CONVERSATION_FAILED_INVALID_DESTINATION,
 } from "../fixtures/elevenlabs-conversations.js";
 import { mitRegistrierterDid } from "../helpers/elevenlabs-anrufstart-attrappe.mjs";
+import { BOOTSTRAP_TENANT_ID as BOOTSTRAP, makePgTestStore } from "../pg-helpers.js";
 
 const B2_ANRUF_1_MIKRO_CENTS = 10_420_301;
 const ZWEI_ZEILEN = 2;
 const DAUER_SEKUNDEN_BELIEBIG = 10;
 const DAUER_SEKUNDEN_KURZ = 5;
 const NEGATIVER_TESTBETRAG_USD = -0.5;
+
+const { store: speicher } = await makePgTestStore();
 
 function seedCall() {
   const state = makeDefaultState();
@@ -293,16 +293,6 @@ test("KV2-4: elBelegBetrag ist rein - kein Wurf bei einer leeren/fehlenden metad
   assert.deepStrictEqual(elBelegBetrag({}), { ablehnung: EL_BELEG_ABLEHNUNG.FEHLT });
 });
 
-let jsonStore, BOOTSTRAP;
-
-before(async () => {
-  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "hermes-kv2-4-"));
-  process.env.DATA_DIR = dataDir;
-  await import("../../src/config.ts");
-  jsonStore = await import("../../src/store/json.js");
-  ({ BOOTSTRAP_TENANT_ID: BOOTSTRAP } = await import("../../src/begriffe/mandant.ts"));
-});
-
 async function ladeOutbound() {
   const { makeElevenLabsOutbound } = await import("../../src/elevenlabs/outbound.js");
   return makeElevenLabsOutbound;
@@ -359,7 +349,7 @@ async function mitAttrappe({ gespraech }, fn) {
 }
 
 const neuerAnruf = () =>
-  jsonStore.createCall({
+  speicher.createCall({
     direction: "outbound",
     from: "+4915005550001",
     to: "+4915005550002",
@@ -377,26 +367,26 @@ async function warteBis(pruefung) {
 }
 
 async function bindeGespraech(outbound, callId, conversationId) {
-  jsonStore.recordElevenlabsConversationId(callId, conversationId);
-  await jsonStore.markAnswered(callId);
+  speicher.recordElevenlabsConversationId(callId, conversationId);
+  await speicher.markAnswered(callId);
   await outbound.abfrageDurchLauf(callId);
 }
 
 test("KV2-4 (c): das regulaere Ende markiert nachreifbar=true, reife=vorlaeufig", async () => {
   const call = neuerAnruf();
-  const outbound = await outboundFactory(jsonStore);
+  const outbound = await outboundFactory(speicher);
   await mitAttrappe(
     { gespraech: CONVERSATION_DONE_MIT_KOSTEN },
     async () => {
       await bindeGespraech(outbound, call.id, CONVERSATION_DONE_MIT_KOSTEN.conversation_id);
       return warteBis(() =>
-        jsonStore
+        speicher
           .callCostEvidence(call.id)
           .some((zeile) => zeile.traeger === KOSTENART.ELEVENLABS_CONVAI),
       );
     },
   );
-  const zeile = jsonStore
+  const zeile = speicher
     .callCostEvidence(call.id)
     .find((zeile) => zeile.traeger === KOSTENART.ELEVENLABS_CONVAI);
   assert.ok(zeile, "die EL-Zeile muss entstanden sein");
@@ -407,17 +397,17 @@ test("KV2-4 (c): das regulaere Ende markiert nachreifbar=true, reife=vorlaeufig"
 
 test("KV2-4 (c): der Abbruchweg markiert nachreifbar=false, reife bleibt vorlaeufig (nicht beleg_strukturell_unbeschaffbar)", async () => {
   const call = neuerAnruf();
-  const outbound = await outboundFactory(jsonStore);
+  const outbound = await outboundFactory(speicher);
   await mitAttrappe(
     { gespraech: CONVERSATION_DONE_MIT_KOSTEN },
     () => bindeGespraech(outbound, call.id, CONVERSATION_DONE_MIT_KOSTEN.conversation_id),
   );
-  await warteBis(() => Boolean(jsonStore.getCall(call.id)?.elevenlabsConversationId));
+  await warteBis(() => Boolean(speicher.getCall(call.id)?.elevenlabsConversationId));
   await mitAttrappe(
     { gespraech: CONVERSATION_DONE_MIT_KOSTEN },
     () => outbound.endActiveCall(call.id),
   );
-  const zeile = jsonStore
+  const zeile = speicher
     .callCostEvidence(call.id)
     .find((zeile) => zeile.traeger === KOSTENART.ELEVENLABS_CONVAI);
   assert.ok(zeile, "die EL-Zeile muss auch auf dem Abbruchweg entstehen");
@@ -432,20 +422,20 @@ test("KV2-4 (c): der Abbruchweg markiert nachreifbar=false, reife bleibt vorlaeu
 
 test("KV2-4 (e): der Belegweg beruehrt weder Gate-Achse noch Erloes-Buch", async () => {
   const call = neuerAnruf();
-  const vorherUsage = JSON.parse(JSON.stringify(jsonStore.usageOf(BOOTSTRAP)));
-  const outbound = await outboundFactory(jsonStore);
+  const vorherUsage = JSON.parse(JSON.stringify(speicher.usageOf(BOOTSTRAP)));
+  const outbound = await outboundFactory(speicher);
   await mitAttrappe(
     { gespraech: CONVERSATION_DONE_MIT_KOSTEN },
     async () => {
       await bindeGespraech(outbound, call.id, CONVERSATION_DONE_MIT_KOSTEN.conversation_id);
       return warteBis(() =>
-        jsonStore
+        speicher
           .callCostEvidence(call.id)
           .some((zeile) => zeile.traeger === KOSTENART.ELEVENLABS_CONVAI),
       );
     },
   );
-  const nachherUsage = JSON.parse(JSON.stringify(jsonStore.usageOf(BOOTSTRAP)));
+  const nachherUsage = JSON.parse(JSON.stringify(speicher.usageOf(BOOTSTRAP)));
   assert.deepStrictEqual(nachherUsage, vorherUsage, "der Belegweg bucht auf KEINE Gate-/Erloes-Achse");
 });
 
@@ -453,7 +443,7 @@ test("KV2-4: Fail-soft - ein Store-Fehler im Belegweg haelt Terminierung/Abrechn
   const call = neuerAnruf();
   let billGerufen = false;
   const werfendeStore = {
-    ...jsonStore,
+    ...speicher,
     recordCallCostEvidence: () => {
       throw new Error("kv2-4-test-fehler");
     },

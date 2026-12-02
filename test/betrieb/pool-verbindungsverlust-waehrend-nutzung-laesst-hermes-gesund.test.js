@@ -6,7 +6,8 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { echteDatenbank } from "../gemeinsam/echtes-postgres.js";
 import { kindUmgebung } from "../gemeinsam/kind-umgebung.mjs";
-import { BASE_ENV, tempDataDir } from "../helpers.js";
+import { pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
+import { BASE_ENV } from "../helpers.js";
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const LOOPBACK = "127.0.0.1";
@@ -45,12 +46,7 @@ function startProxy(ziel) {
 function starteKind(datenbankUrl) {
   const kind = spawn(process.execPath, ["--input-type=module", "-e", KIND_SKRIPT], {
     cwd: ROOT,
-    env: kindUmgebung({
-      ...BASE_ENV,
-      STORE_BACKEND: "pg",
-      DATABASE_URL: datenbankUrl,
-      DATA_DIR: tempDataDir(),
-    }),
+    env: kindUmgebung({ ...BASE_ENV, ...pgSpeicherUmgebung(datenbankUrl) }),
     stdio: ["pipe", "pipe", "pipe"],
   });
   const ausgabe = { stdout: "", stderr: "" };

@@ -6,7 +6,7 @@ import {
   WIDGET_MY_NUMBER,
   WIDGET_CALLS,
   WIDGET_CALL,
-} from "../../src/ui/widget-catalog.js";
+} from "../../src/ui/widget-catalog.ts";
 import {
   WING_CSS_STATIC,
   WING_CSS_LIVE,
@@ -16,7 +16,7 @@ import {
   WING_CSS_DARK_LIVE,
   WING_MARKUP_DARK_STATIC,
   WING_MARKUP_DARK_LIVE,
-} from "../../src/ui/wing-markup.js";
+} from "../../src/ui/wing-markup.ts";
 import { WING_PNG } from "../../design-system/components/brand/wing-image.js";
 
 const STATIC_WIDGETS = [

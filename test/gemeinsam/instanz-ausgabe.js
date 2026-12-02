@@ -19,3 +19,21 @@ export function fristAblaufMeldung(zeilen, gewartetMs) {
   const spuren = ausgaben.flatMap((text) => text.match(WEBHOOK_SPUR) ?? []);
   return `Zustand per SQL nach ${gewartetMs} ms nicht erreicht: ${JSON.stringify(zeilen)}\n${instanzAusgabeText()}\nWebhook-Spuren der laufenden Server:\n${spuren.join("\n") || "(keine)"}${attrappenFehlerText()}`;
 }
+
+const aufgehobeneAusgaben = new Set();
+const aufgehobeneFehler = new Set();
+
+export function hebeAusgabenAuf() {
+  laufendeAusgaben.forEach((ausgabe) => aufgehobeneAusgaben.add(ausgabe));
+  attrappenFehler.forEach((fehler) => aufgehobeneFehler.add(fehler));
+}
+
+export function entnimmAufgehobeneAusgaben() {
+  const instanzen = [...aufgehobeneAusgaben].map(
+    (ausgabe, index) => `--- Ausgabe Instanz ${index + 1} ---\n${ausgabe.text}`,
+  );
+  const fehler = aufgehobeneFehler.size > 0 ? ["Fehler der Attrappe:", ...aufgehobeneFehler] : [];
+  aufgehobeneAusgaben.clear();
+  aufgehobeneFehler.clear();
+  return [...instanzen, ...fehler].join("\n");
+}

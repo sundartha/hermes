@@ -14,7 +14,7 @@ import {
   WIDGET_CALLS,
   WIDGET_CALL,
   widgetHtml,
-} from "../../src/ui/widget-catalog.js";
+} from "../../src/ui/widget-catalog.ts";
 import {
   UI_MIME,
   capabilityDeclaresUi,
