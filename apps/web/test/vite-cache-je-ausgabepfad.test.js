@@ -29,3 +29,7 @@ test("der Vite-Cache liegt unter node_modules des Webprojekts", () => {
   const dir = cacheDirFuer("/tmp/a/dist/");
   assert.ok(dir.startsWith(fileURLToPath(new URL("./node_modules/.vite-", ROOT))));
 });
+
+test("der Cache-Ordner heisst .vite-<Ordnername>-<12 Hex-Zeichen>", () => {
+  assert.match(cacheDirFuer("/tmp/a/dist/"), /\/\.vite-dist-[0-9a-f]{12}\/$/);
+});
