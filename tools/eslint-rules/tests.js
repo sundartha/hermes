@@ -211,6 +211,7 @@ function geteilteVariablen(sourceCode) {
   return modul.variables.filter(wirdGeteilt).map((variable) => variable.identifiers[0]);
 }
 
+const VERBINDUNGS_NAMEN = new Set(["listen", "connect", "createConnection"]);
 const SIGKILL_NUMMER = 9;
 const HARTE_SIGNALE = new Set(["SIGKILL", SIGKILL_NUMMER]);
 
@@ -226,7 +227,7 @@ function wackelFunde(sourceCode) {
   const harteSignale = (aufruf) => aufruf.arguments.some((argument) => HARTE_SIGNALE.has(argument.type === "Literal" ? argument.value : festerText(argument)));
   return [
     ...geteilteVariablen(sourceCode).map((knoten) => ({ knoten, muster: "geteilter-zustand" })),
-    ...aufrufe.filter((aufruf) => aufrufName(aufruf) === "listen" && festerPortArgument(sourceCode, aufruf.arguments[0])).map((knoten) => ({ knoten, muster: "fester-port" })),
+    ...aufrufe.filter((aufruf) => VERBINDUNGS_NAMEN.has(aufrufName(aufruf)) && festerPortArgument(sourceCode, aufruf.arguments[0])).map((knoten) => ({ knoten, muster: "fester-port" })),
     ...aufrufe.filter((aufruf) => aufrufName(aufruf) === "kill" && harteSignale(aufruf)).map((knoten) => ({ knoten, muster: "harter-abschuss" })),
   ];
 }
