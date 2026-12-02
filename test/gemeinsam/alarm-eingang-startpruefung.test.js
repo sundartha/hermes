@@ -21,7 +21,7 @@ const PRODUKTIV_OK = {
   betterstackAlertUrl: "",
 };
 
-const GUELTIGE_URL = "https://in.logs.betterstack.test/geheimes-token-4711";
+const GUELTIGE_URL = "https://in.logs.betterstack.com/geheimes-token-4711";
 
 async function hochgefahren(env) {
   const srv = await starteHermesAufPglite({ env });

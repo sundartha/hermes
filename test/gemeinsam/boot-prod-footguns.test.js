@@ -5,7 +5,7 @@ import { starteHermesAufPglite, starteHermesAufPgliteBisAbbruch } from "../pg-he
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const PROD_SAFE = { RENDER_EXTERNAL_URL: "https://agent.onrender.com", DASHBOARD_PASSWORD: "prod-geheim", SKIP_TWILIO_SIGNATURE_CHECK: "false" };
-const PROD_STARTFAEHIG = { ...PROD_SAFE, BETTERSTACK_ALERT_URL: "https://in.logs.betterstack.test/x" };
+const PROD_STARTFAEHIG = { ...PROD_SAFE, BETTERSTACK_ALERT_URL: "https://in.logs.betterstack.com/x" };
 
 async function hochgefahren(env) {
   const srv = await starteHermesAufPglite({ env });
