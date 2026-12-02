@@ -85,7 +85,7 @@ interface Rede {
   conversation: Gespraech;
 }
 
-const MAX_GEMELDETE_ANRUFE = 1000;
+const MAX_GEMELDETE_ANRUFE = 100;
 const gemeldeteAnrufe = new Set<string>();
 
 function merkeAlsGemeldet(callId: string): boolean {
