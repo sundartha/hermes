@@ -140,9 +140,12 @@ const callFinishOhneUrteil = makeCallFinish({
   budgetReservierung: store.budgetReservierung,
 });
 
+const abschluesse = zaehleAbschluesse();
 const callFinish = {
   ...callFinishOhneUrteil,
-  finishCall: elevenlabsOutbound().mitAuftragsurteil({ finishCall: callFinishOhneUrteil.finishCall, summarizeCall }),
+  finishCall: abschluesse.umhuelle(
+    elevenlabsOutbound().mitAuftragsurteil({ finishCall: callFinishOhneUrteil.finishCall, summarizeCall }),
+  ),
 };
 
 const nachbuchlauf = makeNachbuchlauf({ store, abrechnen: callFinish.settleBilling, now: Date.now });
@@ -271,6 +274,7 @@ const telemetrie = await starteTelemetrie({
 
 const deps = {
   config,
+  abschluesse,
   store,
   audit,
   callFinish,
