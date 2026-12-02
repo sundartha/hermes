@@ -148,8 +148,8 @@ test("Nachzuschreibende Aktionspunkte und Benachrichtigungen werden in der Reihe
   const zustand = store.load();
   neuerPunkt(zustand, { callId: call.id, id: "ai_1", text: "Erster" });
   neuerPunkt(zustand, { callId: call.id, id: "ai_2", text: "Zweiter" });
-  neueMeldung(zustand, { callId: call.id, id: "nt_1", title: "Erste" });
-  neueMeldung(zustand, { callId: call.id, id: "nt_2", title: "Zweite" });
+  neueMeldung(zustand, { callId: null, id: "nt_1", title: "Erste" });
+  neueMeldung(zustand, { callId: null, id: "nt_2", title: "Zweite" });
   await store.save();
   assert.deepEqual(await punkte(db), []);
   assert.deepEqual((await meldungen(db)).map((zeile) => zeile.title), ["Erste", "Zweite"]);
