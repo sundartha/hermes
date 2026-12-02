@@ -200,9 +200,9 @@ function wirdGeteilt(variable) {
   if (!variable.defs.some(veraenderlich)) return false;
   const schreibend = variable.references.filter((bezug) => bezug.isWrite() && !bezug.init);
   if (schreibend.some((bezug) => testKoerper(bezug.identifier, ZURUECKSETZEN_NAMEN) !== undefined)) return false;
-  const schreiber = schreibend.map((bezug) => testKoerper(bezug.identifier));
+  const schreiber = new Set(schreibend.map((bezug) => testKoerper(bezug.identifier)).filter((koerper) => koerper !== undefined));
   const leser = variable.references.filter((bezug) => bezug.isRead()).map((bezug) => testKoerper(bezug.identifier));
-  return schreiber.some((koerper) => koerper !== undefined && leser.some((lesend) => lesend !== undefined && lesend !== koerper));
+  return schreiber.size > 0 && leser.some((lesend) => lesend !== undefined && !schreiber.has(lesend));
 }
 
 function geteilteVariablen(sourceCode) {

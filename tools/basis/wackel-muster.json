@@ -2,9 +2,6 @@
   "test/abrechnung/stripe-ereignis-register-fehlerwege.test.js": [
     "harter-abschuss"
   ],
-  "test/anrufe/anthropic-pflichtfelder.test.js": [
-    "geteilter-zustand"
-  ],
   "test/anrufe/hermes-mit-postgres.js": [
     "harter-abschuss"
   ],
@@ -52,9 +49,6 @@
   ],
   "test/helpers.js": [
     "harter-abschuss"
-  ],
-  "test/mandant/newsletter-zwei-instanzen-liste.test.js": [
-    "geteilter-zustand"
   ],
   "test/nummern/el-nummern-registrierung-cli-script.test.js": [
     "harter-abschuss"
