@@ -11,13 +11,11 @@ import { buildSite, removeBuild } from "./gebaute-seite.js";
 const run = promisify(execFile);
 const WEB_ROOT = fileURLToPath(new URL("..", import.meta.url));
 const MODULES = join(WEB_ROOT, "node_modules");
-const GATEWAY = "https://vodafone-agent.onrender.com";
 
 function startBuild(workDir) {
   const distDir = join(workDir, "dist");
   return run("npx", ["astro", "build", "--outDir", distDir], {
     cwd: WEB_ROOT,
-    env: { ...process.env, PUBLIC_GATEWAY_URL: GATEWAY },
   });
 }
 
@@ -52,15 +50,12 @@ test("Zwei gleichzeitige Builds nutzen je einen eigenen Vite-Cache und enden bei
 });
 
 test("Scheitert der Build, steht die Fehlerausgabe von astro in der Fehlermeldung und der Arbeitsordner ist weg", () => {
-  const vorher = process.env.PUBLIC_GATEWAY_URL;
-  delete process.env.PUBLIC_GATEWAY_URL;
-  try {
-    assert.throws(() => buildSite(".cache-test-fehler-", "dist"), /PUBLIC_GATEWAY_URL fehlt/);
-    assert.deepEqual(
-      readdirSync(MODULES).filter((name) => name.includes("cache-test-fehler-")),
-      [],
-    );
-  } finally {
-    process.env.PUBLIC_GATEWAY_URL = vorher;
-  }
+  assert.throws(
+    () => buildSite(".cache-test-fehler-", "dist", ["--config", "gibt-es-nicht.mjs"]),
+    /gibt-es-nicht/,
+  );
+  assert.deepEqual(
+    readdirSync(MODULES).filter((name) => name.includes("cache-test-fehler-")),
+    [],
+  );
 });
