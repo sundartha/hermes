@@ -157,6 +157,7 @@ test("PG-GELD-WACHE-NEUSTART: reisst der Verbrauch die Decke, waehrend Hermes st
       const to = ziel();
       await startet(srv, { to });
       assert.equal((await anrufAnBis(sql, { ziel: to, genug: gestartet })).status, "active");
+      await vorspannAbgespielt(sql, to);
       const zweiter = await neustartHartNach((verwaltung) =>
         seedeVerbrauch(verwaltung, KOSTENDECKE_CENT),
       );
