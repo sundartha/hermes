@@ -46,6 +46,8 @@ const OHNE_TEILEN = [
   ["nur außerhalb der Tests gesetzt", "let n = 0;\nn = 2;\ntest('a', () => {\n  console.log(n);\n});\ntest('b', () => {\n  console.log(n);\n});\n"],
   ["const wird nie beschrieben", "const n = [];\ntest('a', () => {\n  n.push(1);\n});\ntest('b', () => {\n  console.log(n);\n});\n"],
   ["Test-eigene let in jedem Test", "test('a', () => {\n  let n = 0;\n  n = 1;\n  console.log(n);\n});\ntest('b', () => {\n  let n = 0;\n  console.log(n);\n});\n"],
+  ["jeder lesende Test setzt den Wert selbst zurück", "let n = [];\ntest('a', () => {\n  n = [];\n  n.push(1);\n});\ntest('b', () => {\n  n = [];\n  console.log(n);\n});\n"],
+  ["jeder lesende Test zählt selbst hoch", "let n = 0;\ntest('a', () => {\n  n += 1;\n  console.log(n);\n});\ntest('b', () => {\n  n += 1;\n  console.log(n);\n});\n"],
   ["in einem Test beschrieben, nur im Hook gelesen", "let n = 0;\nafterEach(() => {\n  console.log(n);\n});\ntest('a', () => {\n  n = 1;\n});\n"],
 ];
 
@@ -55,24 +57,11 @@ for (const [name, quelltext] of OHNE_TEILEN) {
   });
 }
 
-const GETEILT_QUELLE = KOPF + GETEILT[0][1];
-const GELISTET = Object.keys(LISTE).find((datei) => LISTE[datei].includes(MUSTER));
-
-test("gelistete Datei mit geteiltem Zustand bleibt grün", async () => {
-  assert.ok(GELISTET);
-  assert.deepEqual(await wackel(GELISTET, GETEILT_QUELLE), []);
-});
-
-test("gelistete Datei ohne geteilten Zustand meldet: Datei aus Liste streichen", async () => {
-  const gefunden = await wackel(GELISTET, "export const a = 1;\n");
-  assert.equal(gefunden.length, 1);
-  assert.equal(gefunden[0].message, `Datei aus Liste streichen: ${GELISTET} hat das Muster ${MUSTER} nicht mehr.`);
-});
-
-test("jede gelistete Datei lintet ohne Fund dieser Regel", async () => {
+test("die Liste führt keinen Altfall mit geteiltem Zustand und jede gelistete Datei lintet ohne Fund dieser Regel", async () => {
   const ergebnisse = await eslint.lintFiles(Object.keys(LISTE));
   const funde = ergebnisse.flatMap((ergebnis) => ergebnis.messages.filter((meldung) => meldung.ruleId === REGEL));
   assert.deepEqual(funde, []);
+  assert.deepEqual(Object.values(LISTE).flat().filter((muster) => muster === MUSTER), []);
 });
 
 function gitUmgebung() {
