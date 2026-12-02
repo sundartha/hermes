@@ -38,7 +38,8 @@ export const BESTAENDE = [
   { datei: "eslint-suppressions.json" },
   { datei: "tools/bausteine.json", feld: "altlast" },
   { datei: "tools/basis/lieferkette-ausnahmen.json" },
-  ...["fester-importpfad", "keine-speicher-attrappe", "quelltext-als-text", "selbstpruefung", "zeitglieder-bestand", "echte-wartezeiten", "wackel-muster"].map((name) => ({ datei: `tools/basis/${name}.json` })),
+  ...["fester-importpfad", "keine-speicher-attrappe", "quelltext-als-text", "selbstpruefung", "zeitglieder-bestand", "echte-wartezeiten"].map((name) => ({ datei: `tools/basis/${name}.json` })),
+  { datei: "tools/basis/wackel-muster.json", ohneZahl: Number.POSITIVE_INFINITY },
 ];
 const MIGRATIONEN = "src/db/migrations";
 const MIGRATE_DATEI = "src/db/migrate.js";
@@ -354,22 +355,23 @@ function blatt(eintrag) {
   return typeof eintrag === "string" ? eintrag : JSON.stringify(eintrag);
 }
 
-function eintraege(wert, schluessel = "", liste = new Map()) {
+function eintraege(wert, lage, schluessel = "") {
+  const { ohneZahl, liste } = lage;
   const dazu = (name, anzahl) => liste.set(name, (liste.get(name) ?? 0) + anzahl);
   if (typeof wert === "number") dazu(schluessel, wert);
   else if (typeof wert === "string") dazu(`${schluessel}|${wert}`, 1);
-  else if (Array.isArray(wert)) for (const eintrag of wert) dazu(`${schluessel}|${blatt(eintrag)}`, 1);
+  else if (Array.isArray(wert)) for (const eintrag of wert) dazu(`${schluessel}|${blatt(eintrag)}`, ohneZahl);
   else if (wert !== null && typeof wert === "object") {
-    for (const [name, eintrag] of Object.entries(wert)) eintraege(eintrag, `${schluessel}|${name}`, liste);
+    for (const [name, eintrag] of Object.entries(wert)) eintraege(eintrag, lage, `${schluessel}|${name}`);
   }
   return liste;
 }
 
-export function bestandAuf(stand, { datei, feld }) {
+export function bestandAuf(stand, { datei, feld, ohneZahl = 1 }) {
   const text = stand === null ? (existsSync(datei) ? readFileSync(datei, "utf8") : "") : spawnSync("git", ["show", `${stand}:${datei}`], { encoding: "utf8" }).stdout;
   if (!text) return new Map();
   const inhalt = JSON.parse(text);
-  return eintraege(feld === undefined ? inhalt : inhalt[feld]);
+  return eintraege(feld === undefined ? inhalt : inhalt[feld], { ohneZahl, liste: new Map() });
 }
 
 function teilersetzungen(text, muster, ersatz) {
@@ -397,8 +399,9 @@ function ohneUmzug(vorher, jetzt) {
     while (offen > 0 && !vorher.has(name)) {
       const alt = kandidaten.find((kandidat) => !jetzt.has(kandidat) && (verschwunden.get(kandidat) ?? 0) > 0);
       if (alt === undefined) break;
-      verschwunden.set(alt, verschwunden.get(alt) - 1);
-      offen -= 1;
+      const umgezogen = Math.min(offen, verschwunden.get(alt));
+      verschwunden.set(alt, verschwunden.get(alt) - umgezogen);
+      offen -= umgezogen;
     }
     return offen > 0;
   }).map(([name]) => name);
