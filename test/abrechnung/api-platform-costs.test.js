@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import express from "express";
-import { startServer, externalIp, seedState } from "../helpers.js";
+import { externalIp, seedState } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { makeBillingRoutes } from "../../src/routes/api-billing.ts";
 import { operatorAuthPassThrough } from "../operator-route-app.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
@@ -9,7 +10,6 @@ import { platformTtsUsageView, makeDefaultState } from "../../src/store/state-op
 import { countActiveNumbers } from "../../src/store/views.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { NUMBER_STATUS } from "../../src/begriffe/nummern.ts";
-import { emptyPlatformTtsUsage } from "../../src/store.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const EXTERNAL_IP = externalIp();
@@ -80,7 +80,7 @@ function mixedSeed() {
         number("num_rel", "+4930333", "kunde-1", NUMBER_STATUS.RELEASED),
       ],
     }),
-    platformTtsUsage: emptyPlatformTtsUsage(),
+    platformTtsUsage: makeDefaultState().platformTtsUsage,
   };
 }
 
@@ -133,7 +133,7 @@ test(
   "GET /api/billing/platform-costs extern ohne Admin-Sitzung -> 404 (Route ohne operatorAuth nicht gemountet)",
   { skip: !EXTERNAL_IP && "keine externe Interface-IP" },
   async () => {
-    const srv = await startServer({ env: { DASHBOARD_PASSWORD: "test-geheim" } });
+    const srv = await starteHermesAufPglite({ env: { DASHBOARD_PASSWORD: "test-geheim" } });
     try {
       const res = await abrufMitFrist(`${srv.externalUrl}/api/billing/platform-costs`);
       assert.equal(res.status, 404);
