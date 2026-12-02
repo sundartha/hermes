@@ -7,11 +7,11 @@ import config from "../astro.config.mjs";
 const WEB_ROOT = fileURLToPath(new URL("..", import.meta.url));
 const WORK_PARENT = join(WEB_ROOT, "node_modules");
 
-export function buildSite(prefix, buildDir) {
+export function buildSite(prefix, buildDir, extraArgs = []) {
   const workDir = mkdtempSync(join(WORK_PARENT, prefix));
   const distDir = join(workDir, buildDir);
   try {
-    execFileSync("npx", ["astro", "build", "--outDir", distDir], { cwd: WEB_ROOT, stdio: "pipe" });
+    execFileSync("npx", ["astro", "build", "--outDir", distDir, ...extraArgs], { cwd: WEB_ROOT, stdio: "pipe" });
   } catch (error) {
     removeBuild(workDir);
     throw error;
