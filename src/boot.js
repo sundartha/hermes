@@ -749,8 +749,7 @@ export async function bootServer({
   inboundBridges,
   inboundTrunkSweep,
   auditStore,
-  abschaltweiche,
-  abschluesse,
+  abschaltweiche, abschluesse,
   zeitplaeneAnmelden,
 }) {
   try {
