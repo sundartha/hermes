@@ -19,6 +19,7 @@ const db = await neuePglite();
 const haengende = [];
 let plan = { haengtCommit: "nie", pruefungKaputt: false };
 let nummerAngelegt = false;
+const gesendet = [];
 
 function haengenLoesen() {
   for (const ablehnen of haengende.splice(0)) ablehnen(new Error("Testaufbau: Verbindung beendet"));
@@ -31,6 +32,7 @@ pg.Pool = class HaengenderPool extends PoolAufPglite {
     const client = await super.connect();
     return {
       async query(text, params) {
+        gesendet.push(text.trim().split(/\s+/)[0]);
         if (/^INSERT INTO number/.test(text)) nummerAngelegt = true;
         if (plan.pruefungKaputt && PRUEFUNG.test(text)) throw new Error(PRUEFUNG_KAPUTT);
         if (nummerAngelegt && COMMIT.test(text) && plan.haengtCommit !== "nie") {
@@ -148,8 +150,10 @@ test("K3: scheitert die Pruefung, ob committet wurde, bleibt die Zeile im Speich
   const tenantId = "t_k3_pruefung";
   await mandantMitNeuerNummer(tenantId, "num_k3");
   plan = { haengtCommit: "danach", pruefungKaputt: true };
+  gesendet.length = 0;
 
   assert.equal(await mitAbgelaufenerFrist(t, tenantId), FRIST_MELDUNG);
+  assert.equal(gesendet.at(-1), "ROLLBACK");
 
   assert.deepEqual(imSpeicher("numbers", tenantId), ["num_k3"]);
   assert.deepEqual(await inDatenbank(tenantId, "number"), ["num_k3"]);
