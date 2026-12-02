@@ -1,7 +1,8 @@
-obergrenze 37
+obergrenze 39
 test/abrechnung/abrechnung-liest-anrufe-json.test.js
 test/abrechnung/b2-quota-gate.test.js
 test/abrechnung/call-actual-cost-roundtrip.test.js
+test/abrechnung/cost-drift-boot.test.js
 test/abrechnung/cost-truing-pool.test.js
 test/abrechnung/cost-truing-since.test.js
 test/abrechnung/drift-bericht-unbeantwortet.test.js
@@ -19,6 +20,7 @@ test/abrechnung/kv-p1-cost-ledger-map.test.js
 test/abrechnung/kv-p2-inbound-budget.test.js
 test/abrechnung/kv-p3-inbound-truing.test.js
 test/abrechnung/kv2-11-el-settlement.test.js
+test/abrechnung/kv2-2-kostenprofil-weichen.test.js
 test/abrechnung/kv2-5-telnyx-sip-beleg.test.js
 test/abrechnung/kv2-8-settlement.test.js
 test/abrechnung/llm-booking.test.js
