@@ -34,6 +34,7 @@ const SWEEP_NAMEN = [
   "provision-retry",
   "price-drift",
   "vorspann-aufraeumen",
+  "sprachminute-nachbuchen",
 ];
 
 test(

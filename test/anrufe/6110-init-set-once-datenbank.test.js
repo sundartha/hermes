@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import http from "node:http";
-import { test } from "node:test";
+import { test, mock } from "node:test";
 import express from "express";
 
 import { config } from "../../src/config.ts";
@@ -198,26 +198,40 @@ test("Der Init antwortet 200, wenn die Datenbank die eigene Konversation gespeic
   assert.equal((await zeileLesen(runner, callId)).elevenlabs_conversation_id, ZWEITE);
 });
 
-test("Der Init antwortet 200, wenn die Zeile noch nicht in der Datenbank steht", async () => {
+test("Der Init antwortet 404, wenn die Zeile nicht in der Datenbank steht", async () => {
   const { b, runner, callId } = await zweiInstanzen();
   await runner.withClient(async (client) => {
     await client.query(`SELECT set_config('app.current_tenant', $1, false)`, [BOOTSTRAP_TENANT_ID]);
     await client.query("DELETE FROM call WHERE id = $1", [callId]);
   });
   await mitInitServer(b, async (url) => {
-    assert.equal((await gegenInit(url, ZWEITE)).status, HTTP_OK);
+    assert.equal((await gegenInit(url, ZWEITE)).status, HTTP_NICHT_GEFUNDEN);
   });
 });
 
 test("Fehlt die Zeile beim Binden, kommt die Bindung mit dem naechsten Flush in die Datenbank", async () => {
-  const { b, runner, callId } = await zweiInstanzen();
-  await runner.withClient(async (client) => {
-    await client.query(`SELECT set_config('app.current_tenant', $1, false)`, [BOOTSTRAP_TENANT_ID]);
-    await client.query("DELETE FROM call WHERE id = $1", [callId]);
+  const { runner } = await makePgTestStore();
+  let abgelehnt = true;
+  const a = makePgStore({
+    withClient: (arbeit) =>
+      arbeit({
+        query: async (text, params) => {
+          if (abgelehnt && text.includes("INSERT INTO call\n")) throw new Error("Anruf abgelehnt");
+          return runner.withClient((echt) => echt.query(text, params));
+        },
+        exec: (sql) => runner.withClient((echt) => echt.exec(sql)),
+      }),
   });
-  assert.equal(await b.bindInboundElConversation(callId, { conversationId: ZWEITE, nowIso: JETZT_ISO }).dauerhaft, true);
-  await b.drainFlushes();
-  assert.equal((await zeileLesen(runner, callId)).elevenlabs_conversation_id, ZWEITE);
+  await a.init();
+  const meldung = mock.method(console, "error", () => {});
+  const call = a.createCall({ direction: "outbound", from: ABSENDER, to: ZIEL, goal: "Test", tenantId: BOOTSTRAP_TENANT_ID, provider: "telnyx" });
+  Object.assign(call, { elevenlabsConversationId: null, costProfile: KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI, answeredAt: JETZT_ISO, streamToken: H7C2B4B2_BINDUNGS_TOKEN });
+  await a.drainFlushes().catch(() => {});
+  meldung.mock.restore();
+  assert.equal(await a.bindInboundElConversation(call.id, { conversationId: ZWEITE, nowIso: JETZT_ISO }).dauerhaft, true);
+  abgelehnt = false;
+  await a.drainFlushes();
+  assert.equal((await zeileLesen(runner, call.id)).elevenlabs_conversation_id, ZWEITE);
 });
 
 test("Ist der Anruf beendet, kommt die Bindung mit dem naechsten Flush in die Datenbank", async () => {

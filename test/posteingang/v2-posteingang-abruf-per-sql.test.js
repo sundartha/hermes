@@ -102,10 +102,10 @@ test("Hat eine andere Instanz den Anruf zwischen Lesen und Markieren geliefert, 
   assert.equal(await markeVon(db, callId), "FRUEHER");
 });
 
-test("Ein Anruf, den nur der eigene Spiegel markiert hat, kommt einmal und ist danach gesehen", async () => {
+test("Ein Anruf, den die eigene Instanz markiert hat, kommt einmal und ist danach gesehen", async () => {
   const { store } = await makePgTestStore();
   const call = store.createCall({ direction: "inbound", from: "+4915112345678", to: "+49", tenantId: BOOTSTRAP_TENANT_ID });
-  store.markInboxEntry(call.id, true);
+  await store.markInboxEntry(call.id, true);
   const erster = await store.takeInboxEntries(BOOTSTRAP_TENANT_ID, { limit: 5, includeSeen: false });
   assert.deepEqual(erster.entries.map((e) => e.call_id), [call.id]);
   assert.equal(erster.marked, 1);
@@ -115,10 +115,10 @@ test("Ein Anruf, den nur der eigene Spiegel markiert hat, kommt einmal und ist d
   assert.equal(zweiter.marked, 0);
 });
 
-test("Zwei gleichzeitige Abrufe liefern einen nur im Spiegel markierten Anruf nur einmal", async () => {
+test("Zwei gleichzeitige Abrufe liefern einen selbst markierten Anruf nur einmal", async () => {
   const { store } = await makePgTestStore();
   const call = store.createCall({ direction: "inbound", from: "+4915112345678", to: "+49", tenantId: BOOTSTRAP_TENANT_ID });
-  store.markInboxEntry(call.id, true);
+  await store.markInboxEntry(call.id, true);
   const seiten = await Promise.all([
     store.takeInboxEntries(BOOTSTRAP_TENANT_ID, { limit: 5, includeSeen: false }),
     store.takeInboxEntries(BOOTSTRAP_TENANT_ID, { limit: 5, includeSeen: false }),
@@ -185,10 +185,10 @@ test("Mit includeSeen kommt ein ungesehener Anruf ohne Marke, danach liefert der
   assert.deepEqual(dritter.entries, []);
 });
 
-test("Mit includeSeen bleibt ein nur im Spiegel markierter Anruf ungesehen und kommt danach genau einmal", async () => {
+test("Mit includeSeen bleibt ein selbst markierter Anruf ungesehen und kommt danach genau einmal", async () => {
   const { store } = await makePgTestStore();
   const call = store.createCall({ direction: "inbound", from: "+4915112345678", to: "+49", tenantId: BOOTSTRAP_TENANT_ID });
-  store.markInboxEntry(call.id, true);
+  await store.markInboxEntry(call.id, true);
   const mitSeen = await store.takeInboxEntries(BOOTSTRAP_TENANT_ID, { limit: 5, includeSeen: true });
   assert.deepEqual(mitSeen.entries.map((e) => e.call_id), [call.id]);
   assert.equal(mitSeen.marked, 0);
@@ -216,16 +216,17 @@ function spiegelAnruf(store, startedAt, { marke = true } = {}) {
   return call;
 }
 
-test("Ein nur im Spiegel markierter Anruf mit frueherem Beginn kommt vor dem Datenbank-Anruf, der spaetere zaehlt in remaining", async () => {
+test("Ein eigener markierter Anruf mit frueherem Beginn kommt vor dem Anruf der anderen Instanz, der spaetere zaehlt in remaining", async () => {
   const { b, callId } = await markierterAnruf();
   const frueh = spiegelAnruf(b, "2001-01-01T00:00:00.000Z");
+  await b.drainFlushes();
   const seite = await b.takeInboxEntries(BOOTSTRAP_TENANT_ID, { limit: 1, includeSeen: false });
   assert.deepEqual(seite.entries.map((e) => e.call_id), [frueh.id]);
   assert.equal(seite.remaining, 1);
   assert.notEqual(frueh.id, callId);
 });
 
-test("Ein nur im Spiegel markierter Anruf mit spaeterem Beginn kommt nach zwei Datenbank-Anrufen und zaehlt in remaining", async () => {
+test("Ein eigener markierter Anruf mit spaeterem Beginn kommt nach zwei Anrufen der anderen Instanz und zaehlt in remaining", async () => {
   const { a, b, db, callId } = await markierterAnruf();
   const zweiter = a.createCall({ direction: "inbound", from: "+4915199999999", to: "+49", tenantId: BOOTSTRAP_TENANT_ID });
   await a.persistCall(zweiter.id);
@@ -235,6 +236,7 @@ test("Ein nur im Spiegel markierter Anruf mit spaeterem Beginn kommt nach zwei D
   await db.query(`UPDATE call SET started_at = '2002-01-01T00:00:00.000Z' WHERE id = $1`, [callId]);
   await b.init();
   const spaet = spiegelAnruf(b, "2099-01-01T00:00:00.000Z");
+  await b.drainFlushes();
   const seite = await b.takeInboxEntries(BOOTSTRAP_TENANT_ID, { limit: 2, includeSeen: false });
   assert.deepEqual(seite.entries.map((e) => e.call_id), [zweiter.id, callId]);
   assert.equal(seite.remaining, 1);
@@ -251,6 +253,7 @@ test("Schon aufsteigend vorliegende Anrufe bleiben nach Anrufbeginn geordnet, de
   await db.query(`UPDATE call SET started_at = '2002-01-01T00:00:00.000Z' WHERE id = $1`, [callId]);
   await b.init();
   const spaet = spiegelAnruf(b, "2099-01-01T00:00:00.000Z");
+  await b.drainFlushes();
   const alle = await b.takeInboxEntries(BOOTSTRAP_TENANT_ID, { limit: 5, includeSeen: true });
   assert.deepEqual(alle.entries.map((e) => e.call_id), [callId, zweiter.id, spaet.id]);
   const seite = await b.takeInboxEntries(BOOTSTRAP_TENANT_ID, { limit: 2, includeSeen: false });
@@ -300,7 +303,7 @@ test("Setzt der Spiegel die Marke waehrend des Markierens selbst, bleibt sein Ze
   assert.equal(eigener.getCall(call.id).inboxSeenAt, "2001-01-02T00:00:00.000Z");
 });
 
-test("Ein nur im Spiegel markierter Anruf geht nicht an das Markieren in der Datenbank", async () => {
+test("Ein nur im Spiegel markierter Anruf wird weder geliefert noch an das Markieren in der Datenbank gegeben", async () => {
   const markierte = [];
   const { b, callId } = await markierterAnruf({
     vorQuery: (text, params) => {
@@ -310,7 +313,8 @@ test("Ein nur im Spiegel markierter Anruf geht nicht an das Markieren in der Dat
   });
   const nurHier = spiegelAnruf(b, "2001-01-01T00:00:00.000Z");
   const seite = await b.takeInboxEntries(BOOTSTRAP_TENANT_ID, { limit: 5, includeSeen: false });
-  assert.deepEqual(seite.entries.map((e) => e.call_id), [nurHier.id, callId]);
+  assert.deepEqual(seite.entries.map((e) => e.call_id), [callId]);
+  assert.notEqual(nurHier.id, callId);
   assert.deepEqual(markierte, [[callId]]);
 });
 
@@ -331,7 +335,7 @@ test("Schlaegt das Markieren fehl, wirft der Abruf und der Fehler wird gemeldet"
   }
 });
 
-test("Ein in der Datenbank markierter Anruf ist danach auch im Spiegel gesehen, mit der Marke der Datenbank", async () => {
+test("Ein in der Datenbank markierter Anruf bleibt im Spiegel ungesehen, die Marke steht nur in der Datenbank", async () => {
   const { store, db } = await makePgTestStore();
   const call = store.createCall({ direction: "inbound", from: "+4915112345678", to: "+49", tenantId: BOOTSTRAP_TENANT_ID });
   await store.persistCall(call.id);
@@ -340,5 +344,7 @@ test("Ein in der Datenbank markierter Anruf ist danach auch im Spiegel gesehen, 
   const seite = await store.takeInboxEntries(BOOTSTRAP_TENANT_ID, { limit: 5, includeSeen: false });
   assert.deepEqual(seite.entries.map((e) => e.call_id), [call.id]);
   assert.equal(seite.marked, 1);
-  assert.equal(store.getCall(call.id).inboxSeenAt, await markeVon(db, call.id));
+  assert.equal(store.getCall(call.id).inboxSeenAt ?? null, null);
+  await store.save();
+  assert.match(await markeVon(db, call.id), /^\d{4}-\d\d-\d\dT/);
 });

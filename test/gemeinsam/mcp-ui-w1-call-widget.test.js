@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import vm from "node:vm";
-import { hasWidget, widgetTitle, widgetHtml, WIDGET_CALL } from "../../src/ui/widget-catalog.js";
+import { hasWidget, widgetTitle, widgetHtml, WIDGET_CALL } from "../../src/ui/widget-catalog.ts";
 import { BIND_SCRIPT, signalUiReady, UI_READY_FLAG, UI_READY_EVENT } from "../../src/ui/widget-bind.js";
 import { I18N_SCRIPT, WIDGET_LOCALE_META_KEY } from "../../src/ui/widget-i18n.js";
 import { WING_PNG } from "../../design-system/components/brand/wing-image.js";

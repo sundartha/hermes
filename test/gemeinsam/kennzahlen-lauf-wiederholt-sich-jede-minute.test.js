@@ -2,8 +2,8 @@ import { mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import pg from "pg";
-import { fileURLToPath } from "node:url";
 import { laufClients, starteHermesMitPglite } from "../abrechnung/server-mit-testdatenbank.js";
+import { pgSpeicherUmgebung } from "./pg-start-umgebung.js";
 
 const ROLLE = "kennzahlen_leser";
 const TAKT_MS = 60000;
@@ -75,13 +75,27 @@ test("Ein zweiter Start des Laufs stellt keinen zweiten Minutentakt", async () =
 });
 
 test("Der Minutentakt hält den Prozess nicht offen: ein Prozess mit gestartetem Lauf endet von selbst", () => {
-  const modul = fileURLToPath(new URL("../../src/store.js", import.meta.url));
-  const skript = `import { oeffneSpeicher, starteKennzahlenLauf } from ${JSON.stringify(modul)}; await oeffneSpeicher(); await starteKennzahlenLauf();`;
+  const [datenbankHilfe, poolHilfe, speicher] = [
+    new URL("../pglite-helfer.js", import.meta.url).href,
+    new URL("../abrechnung/server-mit-testdatenbank.js", import.meta.url).href,
+    new URL("../../src/store.js", import.meta.url).href,
+  ].map((adresse) => JSON.stringify(adresse));
+  const skript = [
+    'import { test } from "node:test";',
+    `import { neuePglite } from ${datenbankHilfe};`,
+    `import { poolAufPglite } from ${poolHilfe};`,
+    `import { oeffneSpeicher, starteKennzahlenLauf } from ${speicher};`,
+    'test("Kennzahlen-Lauf starten", async () => {',
+    "  poolAufPglite(await neuePglite());",
+    "  await oeffneSpeicher();",
+    "  await starteKennzahlenLauf();",
+    "});",
+  ].join("\n");
   const ergebnis = spawnSync(process.execPath, ["--input-type=module", "-e", skript], {
-    env: { ...process.env, NODE_ENV: "test", STORE_BACKEND: "json" },
+    env: { ...process.env, NODE_ENV: "test", ...pgSpeicherUmgebung("postgres://kennzahlen-lauf.invalid/hermes") },
     timeout: LEBENSDAUER_MS,
     encoding: "utf8",
   });
   assert.equal(ergebnis.signal, null, `der Prozess endete nicht von selbst: ${ergebnis.stderr}`);
-  assert.equal(ergebnis.status, 0, ergebnis.stderr);
+  assert.equal(ergebnis.status, 0, `${ergebnis.stdout}${ergebnis.stderr}`);
 });

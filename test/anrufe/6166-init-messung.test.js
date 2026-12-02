@@ -6,7 +6,8 @@ import express from "express";
 import { KOSTENPROFIL } from "../../src/billing/kostenarten.ts";
 import { EL_CALL_BINDING_SIP_HEADER } from "../../src/elevenlabs/inbound-sip-uri.ts";
 import { ELEVENLABS_INIT_PATH, INIT_TOKEN_HEADER, makeElevenLabsInitWebhookRoutes } from "../../src/routes/webhooks-elevenlabs-init.ts";
-import { EL_INBOUND_ACCESS_BOOT_ENV, startServer, waitForLog } from "../helpers.js";
+import { EL_INBOUND_ACCESS_BOOT_ENV, waitForLog } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { INBOUND_TO, elInboundInitSpawnEnv, spawnSeedWartenderElCall } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
@@ -32,7 +33,7 @@ const koerper = (extra = {}) => ({
 });
 
 async function mitServer(run) {
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: elInboundInitSpawnEnv(AGENT_ID),
     seed: spawnSeedWartenderElCall({ callId: CALL_ID, bindungsToken: TOKEN, answeredVorS: 1 }),
   });
@@ -151,7 +152,7 @@ test("6166-K2: Startsprache und erste 40 Zeichen first_message als Tabelle, ohne
 
 test("6166-K3: eingehender Anruf -> Zeile antwort enthaelt weder Namen des Inhabers noch Vor- oder Nachnamen, stattdessen ***", async () => {
   const seed = spawnSeedWartenderElCall({ callId: CALL_ID, bindungsToken: TOKEN, answeredVorS: 1 });
-  const srv = await startServer({ env: elInboundInitSpawnEnv(AGENT_ID), seed });
+  const srv = await starteHermesAufPglite({ env: elInboundInitSpawnEnv(AGENT_ID), seed });
   try {
     const antwort = await sende(srv, koerper());
     assert.equal(antwort.status, HTTP_OK);

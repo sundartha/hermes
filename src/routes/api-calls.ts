@@ -10,7 +10,7 @@ import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
 import { CONSULT_ANSWER, CONSULT_ANSWER_MODE } from "../begriffe/rueckfrage.ts";
 import { validateAssistantContext } from "../i18n/anruf-eingabe-texte.ts";
 import { consultAllowedFor } from "../consult/gate.ts";
-import { CONSULT_OPEN_MS } from "../consult/in-call.js";
+import { CONSULT_OPEN_MS } from "../consult/in-call.ts";
 import { CONSULT_EVENT } from "../consult/delivery.ts";
 import { isConsultEventId, newId } from "../store/state-ops.js";
 import {
@@ -27,8 +27,8 @@ import {
   klammerImSprechtextAblehnung,
   leitungsplatzAblehnung,
   runOutboundGates,
-} from "../telephony/outbound-gates.js";
-import { GatesBestanden, fuehreToreAus, type Ablehnung as TorAblehnung, type Tor } from "../telephony/gates-bestanden.ts";
+} from "../telephony/outbound-gates.ts";
+import { GatesBestanden, fuehreToreAus, type Ablehnung as TorAblehnung, type OffeneAblehnung, type Tor } from "../telephony/gates-bestanden.ts";
 import { NOT_PLACED, WARTEFRIST_REASON, startRejectionReason } from "../telephony/failure-reason.ts";
 import { findDuplicateOutboundCall } from "../telephony/call-dedup.ts";
 import { mapStatus } from "../call-result.ts";
@@ -72,7 +72,7 @@ export type WaehleAnruf = (call: Anruf, bestanden: GatesBestanden) => Promise<Wa
 
 type WegAufruf = Parameters<typeof outboundWegFuer>[0];
 
-const torePruefen: (args: { gates: unknown; ctx: Kontext }) => Promise<Ablehnung | GatesBestanden> = runOutboundGates;
+const torePruefen = runOutboundGates;
 const vorabBriefing: (args: {
   objective: unknown;
   ownerNotes: unknown;
@@ -276,7 +276,7 @@ interface Abhaengigkeiten {
   budgetReservierung?: BudgetReservierung;
   config: Konfiguration;
   audit: Protokoll;
-  outboundGates: unknown;
+  outboundGates: readonly Tor<Kontext, OffeneAblehnung>[];
   callQuotaDenial?: (ctx: Kontext) => Promise<Ablehnung | null | undefined>;
   voiceControl: (provider: string | undefined) => VoiceControl;
   erzeugeVorspann?: (call: Anruf) => Promise<Vorspann>;

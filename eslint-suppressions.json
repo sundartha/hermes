@@ -319,9 +319,6 @@
     "id-length": {
       "count": 24
     },
-    "no-param-reassign": {
-      "count": 2
-    },
     "no-restricted-syntax": {
       "count": 4
     }
@@ -442,7 +439,7 @@
   },
   "src/routes/api-onboard.js": {
     "id-length": {
-      "count": 3
+      "count": 2
     }
   },
   "src/routes/api-read.ts": {
@@ -481,7 +478,7 @@
       "count": 1
     },
     "id-length": {
-      "count": 12
+      "count": 11
     }
   },
   "src/store/portal.js": {
@@ -552,7 +549,7 @@
       "count": 1
     }
   },
-  "src/telephony/outbound-gates.js": {
+  "src/telephony/outbound-gates.ts": {
     "id-length": {
       "count": 13
     },

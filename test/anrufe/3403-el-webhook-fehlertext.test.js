@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import express from "express";
 import http from "node:http";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { startServer, seedState, seedCall, waitForLog } from "../helpers.js";
+import { seedState, seedCall, waitForLog } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 
 const { makeElevenLabsWebhookRoutes } = await import("../../src/routes/webhooks-elevenlabs.ts");
 const { config } = await import("../../src/config.ts");
@@ -153,7 +154,7 @@ const LOGGED_CONVERSATION_ID = "conv_3403_log";
 const LOGGED_TOKEN = "log-tool-token-testgeheim";
 
 async function lookupLogZeile(exaBase, muster) {
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: {
       LOOKUP_ENABLED: "true",
       EXA_API_KEY: "exa-test-key",

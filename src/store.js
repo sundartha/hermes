@@ -2,13 +2,13 @@ import { config } from "./config.ts";
 import * as jsonBackend from "./store/json.js";
 import { anrufpauseSetzen as anrufpauseSetzenImJson } from "./store/state-ops.js";
 import { setzeZusammenfassung as zusammenfassungImBestand } from "./store/anruf-ende.ts";
+import { ANRUF_AKTIV } from "./begriffe/anruf-zustand.ts";
 import { macheSpeicherSperre } from "./store/sperre.js";
 import { zustandsFunktionen } from "./store/zustand/anbindung.js";
 import { sperreAusZustand } from "./store/mandant-sql.js";
 import { rueckfrageAusZustand, rueckfrageLeser, zustellzeitAusZustand } from "./store/rueckfrage-sql.js";
 import { leitungsplaetze as speicherLeitungsplaetze } from "./store/leitungsplaetze.js";
 import { konsultPlaetze as speicherKonsultPlaetze } from "./utils/konsult-plaetze.ts";
-import { defaultSetTimer } from "./utils/uhr-warten.ts";
 import { KEINE_DB_RESERVIERUNG } from "./store/budget-reserve.js";
 import { starteLauf } from "./store/kennzahlen.js";
 import { EIGENE_KENNUNG, besitzLage as besitzLageVon, makeInstanzTakt, uebernimmAnruf as uebernimmAnrufVon } from "./store/instanz-besitz.js";
@@ -34,6 +34,7 @@ async function createPgBackend() {
     makePgStore,
     einstellungenNachladenVon,
     nutzungAuffrischenVon,
+    pflichtSchreibwegeVon,
     anrufpauseGelesenVon,
     anrufpauseSetzen,
     mandantSperreGelesenVon,
@@ -47,7 +48,7 @@ async function createPgBackend() {
   const { makePostgresTtsAblage } = await import("./store/tts-ablage.js");
   const { makePostgresKonsultPlaetze } = await import("./store/konsult-plaetze-pg.js");
   const { runner, poolZustand } = await createPgPoolRunner(config.store.databaseUrl);
-  const store = makePgStore(runner, { setTimer: defaultSetTimer });
+  const store = makePgStore(runner);
   await store.init();
   const pruefeVerbindung = () => runner.withClient((client) => client.query("SELECT 1"));
   const zustellungsSchluessel = leiteSchluesselAb(config.auth.webhookZustellungSecret);
@@ -67,12 +68,11 @@ async function createPgBackend() {
   const besitzLage = () => besitzLageVon(runner);
   const uebernimmAnruf = (anfrage) => uebernimmAnrufVon(runner, anfrage);
   const starteInstanzTakt = async (optionen) => {
-    const takt = makeInstanzTakt(runner, optionen);
+    const takt = makeInstanzTakt(runner, { ...optionen, nachschreiben: () => store.nummernWiederholen() });
     await takt.starten();
-    return { stoppen: takt.stoppen, abmelden: takt.abmelden };
+    return { stoppen: takt.stoppen, abmelden: takt.abmelden, nachschreiben: takt.nachschreiben };
   };
   const rolleVorhanden = (rolle) => runner.withClient((client) => rolleImKatalog(client, rolle));
-  const zustandNachladen = () => store.init();
   const einstellungenNachladen = (tenantId) => einstellungenNachladenVon(store.load(), tenantId);
   const nutzungAuffrischen = (tenantId) => nutzungAuffrischenVon(store.load(), tenantId);
   return {
@@ -118,9 +118,10 @@ async function createPgBackend() {
     uebernimmAnruf,
     starteInstanzTakt,
     rolleVorhanden,
-    zustandNachladen,
+    zustandNachladen: () => store.init(),
     einstellungenNachladen,
     nutzungAuffrischen,
+    ...pflichtSchreibwegeVon(store),
     anrufpauseGelesen: () => anrufpauseGelesenVon(store.load()),
     mandantSperreGelesen: (tenantId) => mandantSperreGelesenVon(store.load(), tenantId),
     ...rueckfrageLeser(macheRueckfrageSql({ runner })),
@@ -212,6 +213,8 @@ function setzeBackend(neu) {
   offenesBackend = neu;
   webhookZustellung = neu.webhookZustellung;
   stripeEreignisRegister = neu.stripeEreignisRegister;
+  recordUsageEventBestaetigt = neu.recordUsageEventBestaetigt;
+  bucheAnrufKosten = neu.bucheAnrufKosten;
 }
 
 function jsonBackendAufbauen() {
@@ -261,7 +264,7 @@ function jsonBackendAufbauen() {
     besitzLage: async () => ({ eigene: EIGENE_KENNUNG, lebende: [EIGENE_KENNUNG] }),
     uebernimmAnruf: async ({ callId, alt }) => {
       const call = jsonBackend.getCall(callId);
-      if (call?.status !== "active" || (call.instanz ?? null) !== (alt ?? null)) return false;
+      if (call?.status !== ANRUF_AKTIV || (call.instanz ?? null) !== (alt ?? null)) return false;
       call.instanz = EIGENE_KENNUNG;
       jsonBackend.save();
       return true;
@@ -322,8 +325,13 @@ const backend = new Proxy(
 export const zustellungSchreiben = async (...argumente) =>
   geoeffnetesBackend().zustellungSchreiben?.(...argumente);
 
+export const nummernSichern = async (...argumente) =>
+  geoeffnetesBackend().nummernSichern(...argumente);
+
 export let webhookZustellung = null;
 export let stripeEreignisRegister = null;
+export let recordUsageEventBestaetigt = null;
+export let bucheAnrufKosten = null;
 
 export const {
   poolZustand,
@@ -349,6 +357,7 @@ export const {
   zustandNachladen,
   einstellungenNachladen,
   nutzungAuffrischen,
+  tarifDeckeSchreiben,
   anrufpauseGelesen,
   mandantSperreGelesen,
   stammdatenSchreiben,
@@ -406,6 +415,7 @@ export const {
   recordElDetectorCounts,
   recordBridgedAt,
   recordProviderCallResult,
+  recordCallAssessment,
   recordProviderCollectedFields,
   recordCalleeConfirmedTimezone,
   countCallerTurn,
@@ -426,7 +436,6 @@ export const {
   countNoSpeechTurn,
   clearNoSpeechStreak,
   countOutboundCallsSince,
-  counterpartyMemory,
   counterpartyMemoryGelesen,
   findTenantByNumber,
   numberRecordByE164,
@@ -485,6 +494,7 @@ export const {
   pendingMeterEvents,
   markMeterEventsSent,
   nutzungsereignisseNachladen,
+  offeneSprachminuten,
   setKycLevel,
   kycReached,
   tenantActiveSubscriber,
@@ -522,6 +532,8 @@ export const {
   tenantNewsletterConsent,
   widerrufBeginnErfassen,
   tenantWiderrufBeginn,
+  tenantAboBestaetigung,
+  aboBestaetigungMarkieren,
   tenantNewsletterRecipients,
   confirmedNewsletterRecipients,
   dailyNewsletterConfirmMailCount,

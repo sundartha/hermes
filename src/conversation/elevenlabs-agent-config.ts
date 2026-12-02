@@ -1,7 +1,7 @@
 import VORLAGE from "../../elevenlabs/agent_configs/outbound-agent.template.json" with { type: "json" };
 import { stimmeAusVorlage, type AgentStimme, type VorlagenTts } from "./agent-stimme.ts";
 import { pruefeVorlageTts } from "../begriffe/tts-modelle.ts";
-import { GET_CONSULT_TOOL_NAME } from "../consult/in-call.js";
+import { GET_CONSULT_TOOL_NAME } from "../consult/in-call.ts";
 
 interface Vorlage {
   agent: { conversation_config: { agent?: { prompt?: { prompt?: string } }; tts?: VorlagenTts } };

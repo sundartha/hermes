@@ -938,3 +938,11 @@ test("6579: kennt der Prozess den in der Datenbank beendeten Anruf nicht mehr, s
   });
   assert.deepEqual(harness.order, []);
 });
+
+test("6759: ohne Auflegeweg steht der Kappungsgrund schon am Anruf, wenn die EL-Konversation geloescht wird", async () => {
+  const betrieb = fristBetrieb({ el: true, ohneCarrier: true });
+  const grundBeimLoeschen = [];
+  betrieb.elEnden.push = () => grundBeimLoeschen.push(betrieb.row.failureReason);
+  await fristAbgelaufen(betrieb);
+  assert.deepEqual(grundBeimLoeschen, [CAP_FAILURE_REASON]);
+});

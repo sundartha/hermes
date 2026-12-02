@@ -1,6 +1,7 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import { BASE_ENV, tempDataDir, waitUntil } from "../helpers.js";
+import { BASE_ENV, waitUntil } from "../helpers.js";
+import { pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 import { aufraeumenVormerken, vorlage } from "../pglite-helfer.js";
 import { poolAufPglite, serverImportieren } from "../abrechnung/server-mit-testdatenbank.js";
 
@@ -11,10 +12,7 @@ const TELNYX_BASIS = "https://telnyx.uebergabe-boot.invalid";
 const FRIST_BIS_AUFLEGEN_MS = 10_000;
 
 function umgebungSetzen() {
-  Object.assign(process.env, BASE_ENV, {
-    DATA_DIR: tempDataDir(),
-    STORE_BACKEND: "pg",
-    DATABASE_URL: "postgres://uebergabe-boot-attrappe.invalid/hermes",
+  Object.assign(process.env, BASE_ENV, pgSpeicherUmgebung("postgres://uebergabe-boot-attrappe.invalid/hermes"), {
     SESSION_SECRET: "uebergabe-boot-signierwert",
     TELNYX_API_KEY: "KEYtest-uebergabe-boot",
     TELNYX_API_BASE: TELNYX_BASIS,

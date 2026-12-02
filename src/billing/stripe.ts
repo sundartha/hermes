@@ -357,6 +357,7 @@ export const stripeBilling = umhuelleAnbieter("stripe", {
     successUrl,
     cancelUrl,
     idempotencyKey,
+    widerrufBeginn,
   }: {
     tenantRef: string;
     customerId: string;
@@ -365,6 +366,7 @@ export const stripeBilling = umhuelleAnbieter("stripe", {
     successUrl: string;
     cancelUrl: string;
     idempotencyKey?: string | undefined;
+    widerrufBeginn?: { at: string; version: string } | undefined;
   }) {
     const headers = idempotentHeaders(idempotencyKey);
     const body = new URLSearchParams({
@@ -380,6 +382,12 @@ export const stripeBilling = umhuelleAnbieter("stripe", {
     body.set("metadata[tenant_ref]", tenantRef);
     body.set("subscription_data[metadata][tenant_ref]", tenantRef);
     body.set("subscription_data[metadata][plan_slug]", planSlug);
+    if (widerrufBeginn) {
+      for (const prefix of ["metadata", "subscription_data[metadata]"]) {
+        body.set(`${prefix}[widerruf_beginn_at]`, widerrufBeginn.at);
+        body.set(`${prefix}[widerruf_beginn_text]`, widerrufBeginn.version);
+      }
+    }
     const res = await anfrage(url(CHECKOUT_SESSIONS_PATH), {
       method: "POST",
       headers,

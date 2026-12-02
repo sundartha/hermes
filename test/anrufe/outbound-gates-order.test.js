@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { makeOutboundGates, runOutboundGates } from "../../src/telephony/outbound-gates.js";
+import { makeOutboundGates, runOutboundGates } from "../../src/telephony/outbound-gates.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { mitSperreGelesen } from "../gemeinsam/sperre-gelesen-attrappe.js";
 

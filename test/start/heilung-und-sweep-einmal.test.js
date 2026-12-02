@@ -6,6 +6,7 @@ import { starteAnbieterServer } from "../gemeinsam/anbieter-attrappe.mjs";
 import { starteBetterStackAttrappe } from "../gemeinsam/better-stack-attrappe.mjs";
 import { POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
 import { parallelStarten } from "../gemeinsam/parallelstart.js";
+import { pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
 import { EL_INBOUND_ACCESS_BOOT_ENV, startServerExpectExit, waitUntil } from "../helpers.js";
 
@@ -101,7 +102,7 @@ async function gleichstandFreigeben(verbindung) {
 }
 
 async function schemaVorbereiten(db, nachher = async () => {}) {
-  const erstStart = await startServerExpectExit({ env: { STORE_BACKEND: "pg", DATABASE_URL: db.adresse } });
+  const erstStart = await startServerExpectExit({ env: pgSpeicherUmgebung(db.adresse) });
   assert.match(erstStart.output, /Keine aktive Nummer im Store/, "Vorlauf legt nur das Schema an");
   const verbindung = await db.verbinden();
   const { rows } = await verbindung.query("SELECT id FROM tenant");

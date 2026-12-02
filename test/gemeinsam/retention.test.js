@@ -98,3 +98,21 @@ test("RETENTION_DAYS=0 schaltet die Retention ab", () => {
   });
   assert.equal(store.load().calls.length, countsBefore);
 });
+
+test("6579: pruneOldData behaelt laufende Anrufe jeden Alters, beendete ohne Endezeit und den genau an der Grenze beendeten", (t) => {
+  const jetzt = Date.parse("2031-03-01T12:00:00.000Z");
+  const grenzeMs = jetzt - RETENTION_DAYS * 24 * 60 * 60 * 1000;
+  const genau = new Date(grenzeMs).toISOString();
+  const davor = new Date(grenzeMs - 1).toISOString();
+  t.mock.timers.enable({ apis: ["Date"], now: jetzt });
+  store.load().calls.push(
+    seedCall({ id: "call_grenze_laufend", status: "active", startedAt: davor, endedAt: davor }),
+    seedCall({ id: "call_grenze_ohne_ende", status: "completed", startedAt: davor, endedAt: null }),
+    seedCall({ id: "call_grenze_genau", status: "completed", startedAt: davor, endedAt: genau }),
+    seedCall({ id: "call_grenze_davor", status: "completed", startedAt: davor, endedAt: davor }),
+  );
+  store.pruneOldData(RETENTION_DAYS);
+  const { calls } = store.load();
+  const geblieben = calls.map((call) => call.id).filter((id) => id.startsWith("call_grenze_"));
+  assert.deepEqual(geblieben, ["call_grenze_laufend", "call_grenze_ohne_ende", "call_grenze_genau"]);
+});

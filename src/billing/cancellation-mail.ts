@@ -72,7 +72,7 @@ function kennungText(wert: unknown): string {
   return typeof wert === "string" || typeof wert === "number" ? String(wert) : "";
 }
 
-function fehlerKennung(err: unknown): string {
+export function fehlerKennung(err: unknown): string {
   const felder = typeof err === "object" && err !== null ? err : {};
   const code = "code" in felder ? felder.code : undefined;
   const name = "name" in felder ? felder.name : undefined;

@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
+import { afterEach } from "node:test";
 import pg from "pg";
 
 import { ANRUF_SPERRE_NAMENSRAUM } from "../../src/begriffe/speicher.ts";
 import { echtWarten } from "../echt-warten.js";
 import { attrappenFehlerText, fristAblaufMeldung, instanzAusgabeText } from "../gemeinsam/instanz-ausgabe.js";
+import { entnimmAufgehobeneAusgaben, hebeAusgabenAuf } from "../gemeinsam/instanz-ausgabe.js";
 import { OWNER_TEST_FIRST_NAME, OWNER_TEST_LAST_NAME, startServer } from "../helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
@@ -52,6 +54,7 @@ export async function starteAnAnbieter(db, anbieter, env) {
       ...env,
     }),
   });
+  hebeAusgabenAuf();
   anbieter.verbinde({
     host,
     url: srv.localUrl,
@@ -488,3 +491,15 @@ function gibInstanzAusgabeAus(instanzen) {
     console.log(instanz.stdout);
   });
 }
+
+const FRIST_GESPEICHERT_SQL = `SELECT id FROM call
+  WHERE to_e164 = $1 AND status = 'active' AND frist_hoechstdauer_at IS NOT NULL`;
+
+export async function hoechstdauerGespeichert(sql, ziel) {
+  await zeilenBis(async () => (await sql(FRIST_GESPEICHERT_SQL, [ziel])).rows, (zeilen) => zeilen.length === 1);
+}
+
+afterEach((t) => {
+  const ausgabe = entnimmAufgehobeneAusgaben();
+  if (!t.passed) console.log(ausgabe);
+});

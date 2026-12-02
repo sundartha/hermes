@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { withWingEngine } from "../../src/ui/widget-catalog.js";
+import { withWingEngine } from "../../src/ui/widget-catalog.ts";
 
 const PLACEHOLDER = "<!--__WING_ENGINE__-->";
 
@@ -24,7 +24,7 @@ test("T-wing-canvas-inject-no-network: injizierter Block ist self-contained", ()
 });
 
 test("T-wing-canvas-inject-no-leak: kein __WING_ENGINE__-Rest im Serve-Output aller Widgets", async () => {
-  const { widgetHtml } = await import("../../src/ui/widget-catalog.js");
+  const { widgetHtml } = await import("../../src/ui/widget-catalog.ts");
   for (const id of ["call", "agent-status", "my-number", "calls"]) {
     assert.ok(!widgetHtml(id).includes("__WING_ENGINE__"), `${id}: kein Platzhalter-Leak`);
   }

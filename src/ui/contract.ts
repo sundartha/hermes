@@ -1,4 +1,4 @@
-import { hasWidget, widgetHtml, widgetTitle, widgetVersion } from "./widget-catalog.js";
+import { hasWidget, widgetHtml, widgetTitle, widgetVersion, type WidgetId } from "./widget-catalog.ts";
 import { config } from "../config.ts";
 import { normalisierterOrigin } from "../middleware.ts";
 
@@ -27,7 +27,7 @@ interface UiRenderer {
   mimeType: string;
   hasWidget: (widgetId: string) => boolean;
   resourceUri: (widgetId: string) => string;
-  registerResource: (server: RessourcenServer, widgetId: string, optionen?: { chatgptEgress?: boolean }) => void;
+  registerResource: (server: RessourcenServer, widgetId: WidgetId, optionen?: { chatgptEgress?: boolean }) => void;
   toolMeta: (widgetId: string) => Record<string, unknown>;
 }
 
@@ -63,12 +63,12 @@ export function makeUiRenderer({ mimeType, metaKey, buildMeta }: RendererOptione
     mimeType,
     hasWidget: (widgetId: string) => hasWidget(widgetId),
     resourceUri: (widgetId: string) => uiResourceUri(widgetId),
-    registerResource(server: RessourcenServer, widgetId: string, { chatgptEgress = false } = {}) {
+    registerResource(server: RessourcenServer, widgetId: WidgetId, { chatgptEgress = false } = {}) {
       const uri = uiResourceUri(widgetId);
       server.registerResource(
         widgetId,
         uri,
-        { title: String(widgetTitle(widgetId)), mimeType },
+        { title: widgetTitle(widgetId), mimeType },
         () =>
           Promise.resolve({
             contents: [{ uri, mimeType, text: widgetHtml(widgetId), _meta: uiResourceMeta(chatgptEgress) }],

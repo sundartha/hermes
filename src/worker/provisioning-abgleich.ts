@@ -36,6 +36,7 @@ interface AbgleichSpeicher {
   withStoreLock: <T>(arbeit: () => Promise<T> | T) => Promise<T>;
   load: () => Zustand;
   save: () => void;
+  nummernSichern?: (tenantId: string) => Promise<unknown>;
   besitzLage?: () => Promise<Besitzlage>;
 }
 
@@ -68,18 +69,27 @@ export function makeProvisioningAbgleich({
   redriveProvisioningJobs,
   jetzt,
 }: AbgleichDeps): () => Promise<void> {
-    function closeSettledProvisioningJobs(jobs: Bereitstellung[]) {
+    async function closeSettledProvisioningJobs(jobs: Bereitstellung[]) {
       if (!jobs.length) return;
-      store
-        .withStoreLock(() => {
+      await store
+        .withStoreLock(async () => {
           const zustand = store.load();
           for (const eintrag of jobs)
             markProvisioningJob(zustand, eintrag.id, PROVISIONING_JOB_STATUS.DONE);
           store.save();
+          for (const mandant of new Set(jobs.map(({ tenantId }) => tenantId))) await sichereAbschluss(mandant);
         })
         .catch((fehler: unknown) => {
           console.error("[provision-reconcile] close:", Reflect.get(Object(fehler), "message"));
         });
+    }
+
+    async function sichereAbschluss(mandant: string) {
+      try {
+        await store.nummernSichern?.(mandant);
+      } catch (fehler) {
+        console.error(`[provision-reconcile] close: tenant=${mandant}`, Reflect.get(Object(fehler), "message"));
+      }
     }
 
     const gemeldeterHalt = new Map<string, string>();
@@ -137,7 +147,7 @@ export function makeProvisioningAbgleich({
           kycMinLevel: KYC_OUTBOUND_MIN,
         },
       );
-      closeSettledProvisioningJobs(buckets.close);
+      await closeSettledProvisioningJobs(buckets.close);
       const besitzer = new Map((kandidaten ?? []).map(({ job, instanz }) => [job.id, instanz]));
       for (const { job, reason } of buckets.hold)
         if (auftragHaltGrund(besitzer.get(job.id) ?? null, lage) !== FREMDER_AUFTRAG) meldeHalt(job, reason);

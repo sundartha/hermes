@@ -1,12 +1,20 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { startServer, startServerExpectExit } from "../helpers.js";
+import { startServerExpectExit, waitForLog } from "../helpers.js";
+import { starteHermesAufPglite, starteHermesAufPgliteBisAbbruch } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const PROD_SAFE = { RENDER_EXTERNAL_URL: "https://agent.onrender.com", DASHBOARD_PASSWORD: "prod-geheim", SKIP_TWILIO_SIGNATURE_CHECK: "false" };
+const PROD_STARTFAEHIG = { ...PROD_SAFE, BETTERSTACK_ALERT_URL: "https://in.logs.betterstack.test/x" };
+
+async function hochgefahren(env) {
+  const srv = await starteHermesAufPglite({ env });
+  await waitForLog(srv, /laeuft auf/);
+  return srv;
+}
 
 test("T-P0-5-10: Hosting + fehlendes DASHBOARD_PASSWORD -> Boot verweigert (exit 1), nennt Var", async () => {
-  const { code, output } = await startServerExpectExit({ env: { ...PROD_SAFE, DASHBOARD_PASSWORD: "" } });
+  const { code, output } = await starteHermesAufPgliteBisAbbruch({ env: { ...PROD_STARTFAEHIG, DASHBOARD_PASSWORD: "" } });
   assert.equal(code, 1, `erwartet exit 1, Output:\n${output}`);
   assert.match(output, /\[boot\] Start abgebrochen/);
   assert.match(output, /DASHBOARD_PASSWORD/);
@@ -14,28 +22,40 @@ test("T-P0-5-10: Hosting + fehlendes DASHBOARD_PASSWORD -> Boot verweigert (exit
 });
 
 test("T-P0-5-11: Hosting + MCP_AUTH=off -> Boot verweigert (exit 1), nennt Var", async () => {
-  const { code, output } = await startServerExpectExit({ env: { ...PROD_SAFE, MCP_AUTH: "off" } });
+  const { code, output } = await starteHermesAufPgliteBisAbbruch({ env: { ...PROD_STARTFAEHIG, MCP_AUTH: "off" } });
   assert.equal(code, 1, `erwartet exit 1, Output:\n${output}`);
   assert.match(output, /MCP_AUTH=off/);
   assert.doesNotMatch(output, /Gateway laeuft/, "darf NICHT gestartet sein");
 });
 
 test("T-P0-5-12: Hosting + SKIP_TWILIO_SIGNATURE_CHECK=true -> Boot verweigert (exit 1), nennt Var", async () => {
-  const { code, output } = await startServerExpectExit({ env: { ...PROD_SAFE, SKIP_TWILIO_SIGNATURE_CHECK: "true" } });
+  const { code, output } = await starteHermesAufPgliteBisAbbruch({ env: { ...PROD_STARTFAEHIG, SKIP_TWILIO_SIGNATURE_CHECK: "true" } });
   assert.equal(code, 1, `erwartet exit 1, Output:\n${output}`);
   assert.match(output, /SKIP_TWILIO_SIGNATURE_CHECK/);
   assert.doesNotMatch(output, /Gateway laeuft/, "darf NICHT gestartet sein");
 });
 
 test("T-P0-5-13: Hosting + http-OAUTH_ISSUER_URL -> Boot verweigert (exit 1), nennt Var", async () => {
-  const { code, output } = await startServerExpectExit({ env: { ...PROD_SAFE, OAUTH_ISSUER_URL: "http://idp.example" } });
+  const { code, output } = await starteHermesAufPgliteBisAbbruch({ env: { ...PROD_STARTFAEHIG, OAUTH_ISSUER_URL: "http://idp.example" } });
   assert.equal(code, 1, `erwartet exit 1, Output:\n${output}`);
   assert.match(output, /OAUTH_ISSUER_URL/);
   assert.doesNotMatch(output, /Gateway laeuft/, "darf NICHT gestartet sein");
 });
 
+test("Gegenprobe: Hosting mit Postgres ohne Sperrgrund -> bootet, /healthz 200, kein PUBLIC_URL-Befund", async () => {
+  const srv = await hochgefahren(PROD_STARTFAEHIG);
+  try {
+    const res = await abrufMitFrist(`${srv.localUrl}/healthz`);
+    assert.equal(res.status, 200, srv.stdout);
+    assert.doesNotMatch(srv.stdout, /der angekuendigte Origin faellt sonst still/);
+    assert.doesNotMatch(srv.stdout, /Boot wird verweigert/);
+  } finally {
+    await srv.stop();
+  }
+});
+
 test("T-P0-5-14: Saubere Basis-Config (kein RENDER_EXTERNAL_URL) -> bootet, /healthz 200", async () => {
-  const srv = await startServer({ env: { DASHBOARD_PASSWORD: "prod-geheim", SKIP_TWILIO_SIGNATURE_CHECK: "false" } });
+  const srv = await hochgefahren({ DASHBOARD_PASSWORD: "prod-geheim", SKIP_TWILIO_SIGNATURE_CHECK: "false" });
   try {
     const res = await abrufMitFrist(`${srv.localUrl}/healthz`);
     assert.equal(res.status, 200, "saubere Basis-Config darf keinen ungewollten Boot-Refusal ausloesen");
@@ -48,7 +68,7 @@ test("GAP-19 (SOLL, rot) - Kauf-Land != Herkunftsland wird beim Start nicht stum
   let bootLog;
   let srv = null;
   try {
-    srv = await startServer({ env: { FORCE_NUMBER_COUNTRY: "US" } });
+    srv = await hochgefahren({ FORCE_NUMBER_COUNTRY: "US" });
     bootLog = srv.stdout;
   } catch (err) {
     bootLog = err.message;
@@ -64,7 +84,7 @@ test("GAP-19 (SOLL, rot) - Kauf-Land != Herkunftsland wird beim Start nicht stum
 });
 
 test("Boot-Guard: PROVISIONING_ENABLED ohne TELNYX_CONNECTION_ID -> Konfig-Warnung nennt die Variable", async () => {
-  const srv = await startServer({ env: { PROVISIONING_ENABLED: "true", TELNYX_CONNECTION_ID: "" } });
+  const srv = await hochgefahren({ PROVISIONING_ENABLED: "true", TELNYX_CONNECTION_ID: "" });
   try {
     assert.match(srv.stdout, /\[boot\] Konfig-Warnung: .*TELNYX_CONNECTION_ID/);
   } finally {
@@ -73,7 +93,7 @@ test("Boot-Guard: PROVISIONING_ENABLED ohne TELNYX_CONNECTION_ID -> Konfig-Warnu
 });
 
 test("Boot-Guard: gesetzte TELNYX_CONNECTION_ID -> keine Warnung (gesunder Start bleibt still)", async () => {
-  const srv = await startServer({ env: { PROVISIONING_ENABLED: "true", TELNYX_CONNECTION_ID: "conn_x" } });
+  const srv = await hochgefahren({ PROVISIONING_ENABLED: "true", TELNYX_CONNECTION_ID: "conn_x" });
   try {
     assert.doesNotMatch(srv.stdout, /TELNYX_CONNECTION_ID/);
   } finally {
@@ -82,8 +102,8 @@ test("Boot-Guard: gesetzte TELNYX_CONNECTION_ID -> keine Warnung (gesunder Start
 });
 
 test("T-P0-5-18: Hosting + divergentes OAUTH_AUDIENCE -> Boot verweigert (exit 1), nennt Var", async () => {
-  const { code, output } = await startServerExpectExit({
-    env: { ...PROD_SAFE, PUBLIC_URL: "https://agent.onrender.com", OAUTH_AUDIENCE: "https://fremd.example/mcp" },
+  const { code, output } = await starteHermesAufPgliteBisAbbruch({
+    env: { ...PROD_STARTFAEHIG, PUBLIC_URL: "https://agent.onrender.com", OAUTH_AUDIENCE: "https://fremd.example/mcp" },
   });
   assert.equal(code, 1, `erwartet exit 1, Output:\n${output}`);
   assert.match(output, /OAUTH_AUDIENCE/);
@@ -91,7 +111,7 @@ test("T-P0-5-18: Hosting + divergentes OAUTH_AUDIENCE -> Boot verweigert (exit 1
 });
 
 test("T2-04-04: Hosting + fehlendes PUBLIC_URL -> Boot verweigert (exit 1), nennt Var + Sollform", async () => {
-  const { code, output } = await startServerExpectExit({ env: { ...PROD_SAFE, PUBLIC_URL: "" } });
+  const { code, output } = await starteHermesAufPgliteBisAbbruch({ env: { ...PROD_STARTFAEHIG, PUBLIC_URL: "" } });
   assert.equal(code, 1, `erwartet exit 1, Output:\n${output}`);
   assert.match(output, /\[boot\] Start abgebrochen/);
   assert.match(output, /PUBLIC_URL/);

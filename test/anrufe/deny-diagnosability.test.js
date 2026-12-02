@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { makeOutboundGates } from "../../src/telephony/outbound-gates.js";
+import { makeOutboundGates } from "../../src/telephony/outbound-gates.ts";
 import { spendMonthEndDate } from "../../src/begriffe/abrechnung.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 

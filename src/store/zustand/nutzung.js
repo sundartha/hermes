@@ -58,6 +58,7 @@ export function inputTokensOf(tokens) {
 export function recordUsageEvent(
   state,
   {
+    id = null,
     tenantId,
     callId = null,
     numberId = null,
@@ -70,8 +71,10 @@ export function recordUsageEvent(
 ) {
   if (!Object.values(USAGE_EVENT_KIND).includes(kind))
     throw new Error(`recordUsageEvent: unbekanntes kind '${kind}'`);
+  const vorhanden = state.usageEvents.find((usageEvent) => usageEvent.id === id);
+  if (vorhanden) return vorhanden;
   const event = {
-    id: newId("ue"),
+    id: id ?? newId("ue"),
     tenantId,
     callId,
     numberId,

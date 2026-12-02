@@ -89,7 +89,7 @@ before(async () => {
   ({ makePgStore } = await import("../../src/store/pg.js"));
   jsonStore = await import("../../src/store/json.js");
   ({ MAX_IN_CALL_CONSULTS_PER_CALL: maxConsultsPerCall } = await import(
-    "../../src/consult/in-call.js"
+    "../../src/consult/in-call.ts"
   ));
 });
 
@@ -147,6 +147,19 @@ test("EL-CONSULT BL-1b: die ElevenLabs-Kennung ueberlebt Schreiben und Wiederles
     "conv_el_pg",
     "Kennung ueberlebt den Reopen - ohne Spalte + ON CONFLICT DO UPDATE SET + rowToCall ginge sie beim Restart verloren UND der naechste Flush schriebe NULL zurueck",
   );
+});
+
+test("EL-CONSULT BL-1c: eine zweite ElevenLabs-Kennung aendert im pg-Store weder den Anruf noch die gespeicherte Zeile", async () => {
+  const { store, runner } = await makePgTestStore();
+  const created = store.createCall(newCall());
+  store.recordElevenlabsConversationId(created.id, "conv_el_pg_erste");
+  store.recordElevenlabsConversationId(created.id, "conv_el_pg_zweite");
+  assert.equal(store.getCall(created.id).elevenlabsConversationId, "conv_el_pg_erste");
+  await store.save();
+
+  const reopened = makePgStore(runner);
+  await reopened.init();
+  assert.equal((await reopened.leseCall(created.id)).elevenlabsConversationId, "conv_el_pg_erste");
 });
 
 test("EL-CONSULT BL-2: ist der Deckel fuer Rueckfragen je Anruf erreicht, lehnt der Webhook ab, statt eine weitere anzulegen", async (ctx) => {

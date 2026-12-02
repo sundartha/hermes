@@ -24,3 +24,13 @@ test("Postgres: Zeitpunkt und Version der Zustimmung stehen nach einem Neustart 
   const zweite = await neuGestartet.widerrufBeginnErfassen(MANDANT, { nowMs: JETZT_MS + 3_600_000, version: VERSION });
   assert.deepEqual(zweite, { beginn: BEGINN, neu: false });
 });
+
+test("Postgres: der Marker steht nach einem Neustart weiter am Mandanten", async () => {
+  const { store, runner } = await makePgTestStore();
+  await legeMandantAn(store, "t_marker_pg");
+  await store.init();
+  await store.aboBestaetigungMarkieren("t_marker_pg", "sub_pg_1");
+  const neuGestartet = makePgStore(runner);
+  await neuGestartet.init();
+  assert.equal(neuGestartet.tenantAboBestaetigung("t_marker_pg"), "sub_pg_1");
+});

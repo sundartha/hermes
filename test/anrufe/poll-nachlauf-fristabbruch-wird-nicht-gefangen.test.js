@@ -39,8 +39,18 @@ test("Fristabbruch beim Sichern des Anbieter-Ergebnisses im Nachlauf wird nicht 
       withFetch(
         async () => ({ ok: true, status: HTTP_OK, json: async () => GESPRAECH }),
         async () => {
-          await el.abfrageDurchLauf(call.id);
-          await waitUntil(() => abgelehnt.length > 0);
+          const ausgabe = console.error;
+          let gemeldet = false;
+          console.error = (...teile) => {
+            if (String(teile[0]).includes("[el-outbound] Ergebnisabruf unerwartet gescheitert")) gemeldet = true;
+            ausgabe(...teile);
+          };
+          try {
+            await el.abfrageDurchLauf(call.id);
+            await waitUntil(() => gemeldet);
+          } finally {
+            console.error = ausgabe;
+          }
         },
       ),
     );
@@ -51,7 +61,8 @@ test("Fristabbruch beim Sichern des Anbieter-Ergebnisses im Nachlauf wird nicht 
     for (const listener of laeuferListener) process.on("unhandledRejection", listener);
   }
 
-  assert.equal(abgelehnt[0], "Error: webhook_zustellung: Zugriffsfrist abgelaufen");
+  assert.deepEqual(abgelehnt, []);
+  assert.ok(zeilen.some((z) => z.includes("[el-outbound] Ergebnisabruf unerwartet gescheitert") && z.includes(`call=${call.id}`) && z.includes("webhook_zustellung: Zugriffsfrist abgelaufen")), zeilen.join("\n"));
 
   assert.deepEqual(freigegeben, []);
   assert.deepEqual(gebucht, []);

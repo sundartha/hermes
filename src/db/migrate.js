@@ -47,6 +47,7 @@ const OFFENER_AUFTRAG_SCHLUESSEL_NAME = "0035_offener_auftrag_schluessel.sql";
 const ANRUF_FEHLERSERIE_NAME = "0036_anruf_fehlerserie.sql";
 const ANRUF_SPRACHE_AUSDRUECKLICH_NAME = "0037_anruf_sprache_ausdruecklich.sql";
 const WIDERRUF_BEGINN_NAME = "0038_widerruf_beginn.sql";
+const WIDERRUF_BESTAETIGUNG_NAME = "0039_widerruf_bestaetigung.sql";
 
 const TAKEOVER_LOCK_TIMEOUT = "2s";
 
@@ -219,6 +220,10 @@ const MIGRATION_READERS = [
   {
     name: WIDERRUF_BEGINN_NAME,
     read: () => fs.readFileSync(path.join(__dirname, "migrations", WIDERRUF_BEGINN_NAME), "utf8"),
+  },
+  {
+    name: WIDERRUF_BESTAETIGUNG_NAME,
+    read: () => fs.readFileSync(path.join(__dirname, "migrations", WIDERRUF_BESTAETIGUNG_NAME), "utf8"),
   },
 ];
 

@@ -22,6 +22,8 @@ const POPULAR_BADGE_DE = "Beliebt";
 const ACTIVE_PLAN_PREFIX = "Active plan: ";
 const ACTIVE_PLAN_PREFIX_DE = "Aktiver Tarif: ";
 const PLAN_ATTR = "plan";
+const HTTP_BAD_REQUEST = 400;
+const CONSENT_REQUIRED_CODE = "consent_required";
 const FEE_NOTICE_PREFIX = "+ ";
 const FEE_NOTICE_SUFFIX = " one-time number setup fee";
 const FEE_NOTICE_SUFFIX_DE = " einmalige Einrichtungsgebühr für die Nummer";
@@ -35,6 +37,7 @@ export const SUBSCRIBE_MESSAGES = Object.freeze({
   sessionExpired: "Session expired - please sign in again.",
   failed: "Subscription couldn't be booked.",
   checkoutFailed: "Couldn't start checkout.",
+  consentRequired: "Please confirm the start of service before the withdrawal period expires.",
 });
 export const SUBSCRIBE_MESSAGES_DE = Object.freeze({
   booked: "Abo gebucht.",
@@ -42,6 +45,7 @@ export const SUBSCRIBE_MESSAGES_DE = Object.freeze({
   sessionExpired: "Sitzung abgelaufen - bitte erneut anmelden.",
   failed: "Das Abo konnte nicht gebucht werden.",
   checkoutFailed: "Checkout konnte nicht gestartet werden.",
+  consentRequired: "Bitte bestätige den Leistungsbeginn vor Ablauf der Widerrufsfrist.",
 });
 function subscribeMessage(key) {
   return tDyn({ en: SUBSCRIBE_MESSAGES, de: SUBSCRIBE_MESSAGES_DE }, key);
@@ -135,7 +139,12 @@ function isUnauthorized(err) {
   return err instanceof ApiError && err.status === HTTP_UNAUTHORIZED;
 }
 
+function isConsentRequired(err) {
+  return err instanceof ApiError && err.status === HTTP_BAD_REQUEST && err.code === CONSENT_REQUIRED_CODE;
+}
+
 function checkoutErrorMessage(err) {
+  if (isConsentRequired(err)) return subscribeMessage("consentRequired");
   if (isConflict(err)) return subscribeMessage("alreadySubscribed");
   if (isUnauthorized(err)) return subscribeMessage("sessionExpired");
   return subscribeMessage("checkoutFailed");
@@ -143,7 +152,7 @@ function checkoutErrorMessage(err) {
 
 async function runSubscribe(plan, opts) {
   try {
-    const url = await startBillingSetupCheckout(plan);
+    const url = await startBillingSetupCheckout(plan, { widerrufBeginn: opts.widerrufBeginn });
     opts.navigate(url);
   } catch (err) {
     opts.onMessage(checkoutErrorMessage(err), false);
@@ -154,16 +163,29 @@ function browserNavigate(url) {
   window.location.assign(url);
 }
 
-export function wireSubscribe(container, { onMessage, navigate = browserNavigate } = {}) {
+export function wireSubscribe(container, { onMessage, navigate = browserNavigate, consent } = {}) {
   let busy = false;
+  const sync = () => {
+    if (!consent) return;
+    const { box, hint } = consent;
+    for (const btn of container.querySelectorAll("[data-plan]")) btn.disabled = !box.checked;
+    hint.hidden = box.checked;
+  };
+  consent?.box.addEventListener("change", sync);
   container.addEventListener("click", (event) => {
     const btn = event.target.closest("[data-plan]");
     if (!btn || busy) return undefined;
+    if (consent && !consent.box.checked) {
+      onMessage(subscribeMessage("consentRequired"), false);
+      return undefined;
+    }
     busy = true;
-    return runSubscribe(btn.dataset[PLAN_ATTR], { onMessage, navigate }).finally(() => {
+    const widerrufBeginn = Boolean(consent);
+    return runSubscribe(btn.dataset[PLAN_ATTR], { onMessage, navigate, widerrufBeginn }).finally(() => {
       busy = false;
     });
   });
+  return sync;
 }
 
 export const PLAN_CHOICE_COPY = Object.freeze({

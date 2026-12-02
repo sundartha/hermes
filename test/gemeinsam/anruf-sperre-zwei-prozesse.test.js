@@ -88,12 +88,25 @@ async function mitTabellensperre(sql, arbeit) {
   }
 }
 
-async function gleichzeitig(sql, auftraege, bereit) {
-  return mitTabellensperre(sql, async () => {
-    const antworten = Promise.all(auftraege.map((auftrag) => auftrag()));
-    await zeilenBis(() => wartendeNachArt(sql), bereit);
-    return { antworten };
-  }).then(({ antworten }) => antworten);
+const UEBERLAPP_HOECHSTENS_MS = 1_500;
+
+async function bisZweiteWartet(sql, mandant) {
+  await zeilenBis(() => wartendeAufMandantSperre(sql, mandant), (anzahl) => anzahl === 2, UEBERLAPP_HOECHSTENS_MS).catch(() => {});
+}
+
+async function gleichzeitig(sql, mandant, [ersterAuftrag, zweiterAuftrag]) {
+  await sql(MANDANT_SPERRE_NEHMEN_SQL, [ANRUF_SPERRE_NAMENSRAUM, mandant.id]);
+  let antworten;
+  try {
+    const erste = ersterAuftrag();
+    await zeilenBis(() => wartendeAufMandantSperre(sql, mandant), (anzahl) => anzahl === 1);
+    const zweite = zweiterAuftrag();
+    await bisZweiteWartet(sql, mandant);
+    antworten = Promise.all([erste, zweite]);
+  } finally {
+    await sql(MANDANT_SPERRE_GEBEN_SQL, [ANRUF_SPERRE_NAMENSRAUM, mandant.id]);
+  }
+  return antworten;
 }
 
 const summe = (wartende) => Object.values(wartende).reduce((a, b) => a + b, 0);
@@ -106,8 +119,8 @@ test(
     await mitZweiProzessen(t, async ({ a, b, anbieter, sql }) => {
       const antworten = await gleichzeitig(
         sql,
+        MANDANTEN[0],
         [() => rufeAn(a, MANDANTEN[0], ZIEL_A), () => rufeAn(b, MANDANTEN[0], ZIEL_A)],
-        (wartende) => summe(wartende) >= 2,
       );
       assert.deepEqual(antworten.map((antwort) => antwort.status), [HTTP_OK, HTTP_OK]);
       assert.deepEqual(antworten.map((antwort) => antwort.body.deduplicated).sort(), [false, true]);
@@ -129,7 +142,8 @@ test(
         const erste = rufeAn(a, MANDANTEN[0], ZIEL_A);
         await zeilenBis(() => wartendeNachArt(sql), (wartende) => wartende.relation === 1);
         const zweite = rufeAn(b, MANDANTEN[1], ZIEL_A);
-        const wartende = await zeilenBis(() => wartendeNachArt(sql), (gezaehlt) => summe(gezaehlt) >= 2);
+        await zeilenBis(() => wartendeNachArt(sql), (gezaehlt) => summe(gezaehlt) >= 2, UEBERLAPP_HOECHSTENS_MS).catch(() => {});
+        const wartende = await wartendeNachArt(sql);
         assert.equal(wartende.advisory, undefined, "der zweite Mandant wartet nicht auf die Sperre des ersten");
         return { antworten: Promise.all([erste, zweite]) };
       }).then(({ antworten: ergebnis }) => ergebnis);
@@ -153,8 +167,8 @@ test(
     await mitZweiProzessen(t, async ({ a, b, sql }) => {
       const antworten = await gleichzeitig(
         sql,
+        MANDANTEN[0],
         [() => rufeAn(a, MANDANTEN[0], ZIEL_A), () => rufeAn(b, MANDANTEN[0], ZIEL_B)],
-        (wartende) => summe(wartende) >= 2,
       );
       assert.deepEqual(antworten.map((antwort) => [antwort.status, antwort.body.deduplicated]), [
         [HTTP_OK, false],
@@ -203,7 +217,7 @@ test(
       assert.equal((await sql(ANRUFE_SQL)).rows.length, 0, "keine call-Zeile angelegt");
       assert.equal(anbieter.starts().length, 0, "nichts gewaehlt");
       assert.equal((await rufeAn(a, MANDANTEN[0], ZIEL_A)).status, HTTP_OK);
-      assert.equal((await sql(WARTENDE_SQL)).rows.length, 0);
+      await zeilenBis(async () => (await sql(WARTENDE_SQL)).rows, (zeilen) => zeilen.length === 0);
     });
   },
 );

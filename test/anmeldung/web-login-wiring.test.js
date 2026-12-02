@@ -192,6 +192,7 @@ const { config } = await import("../../src/config.ts");
 const { poolAufPglite } = await import(".././abrechnung/server-mit-testdatenbank.js");
 const { pgliteAlsRolleOhneSuperuser } = await import(".././pg-helpers.js");
 const { appOhneAbhaengigkeiten } = await import(".././gemeinsam/app-ohne-abhaengigkeiten.js");
+const { pgSpeicherKonfiguration } = await import(".././gemeinsam/pg-start-umgebung.js");
 
 const DEV_LOGIN_SUB = "dev-user";
 const WEITERLEITUNG = 302;
@@ -199,7 +200,7 @@ const WEITERLEITUNG = 302;
 function pgStartKonfiguration(auth = {}) {
   return {
     ...config,
-    store: { ...config.store, storeBackend: "pg" },
+    store: { ...config.store, ...pgSpeicherKonfiguration(config.store.databaseUrl) },
     auth: { ...config.auth, sessionSecret: "nie-web-login-sitzungsgeheimnis", ...auth },
   };
 }

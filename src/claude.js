@@ -11,7 +11,7 @@ import { metrics } from "./metrics.ts";
 import { evidenceRetentionEnabled, normalizeCallResult } from "./call-result.ts";
 import { BESTAETIGUNGS_KLAUSEL, gegenseitenUrteil } from "./telephony/ergebnis-zustand.ts";
 import { budgetedMemoryLines } from "./call-memory.ts";
-import { GET_CONSULT_TOOL_NAME, consultAvailableFor } from "./consult/in-call.js";
+import { GET_CONSULT_TOOL_NAME, consultAvailableFor } from "./consult/in-call.ts";
 import { LOOK_UP_TOOL_NAME, lookupAvailableFor } from "./research/in-call.ts";
 
 const bereiche = speicherBereiche(store);
@@ -349,16 +349,16 @@ export async function summarizeCall(call) {
     const raw = turn.text || "{}";
     parsed = JSON.parse(raw.slice(raw.indexOf("{"), raw.lastIndexOf("}") + 1));
   } catch {
-    parsed.summary = turn.text;
+    parsed.summary = "";
   }
 
   store.setzeZusammenfassung(call.id, parsed.summary || call.summary || null);
-  call.objectiveAchieved = parsed.objective_achieved ?? "unclear";
-  call.result = normalizeCallResult(parsed, {
+  const objectiveAchieved = parsed.objective_achieved ?? "unclear";
+  const result = normalizeCallResult(parsed, {
     evidenceAllowed,
     counterparty: gegenseitenUrteil(parsed, call.transcript),
   });
-  store.save();
+  store.recordCallAssessment(call.id, { objectiveAchieved, result });
   for (const item of parsed.actionItems || []) await bereiche.posteingang.addActionItem(call.id, item, "todo");
-  return parsed;
+  return { ...parsed, objectiveAchieved, result };
 }

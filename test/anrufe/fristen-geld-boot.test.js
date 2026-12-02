@@ -1,6 +1,7 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import { BASE_ENV, tempDataDir, waitUntil } from "../helpers.js";
+import { BASE_ENV, waitUntil } from "../helpers.js";
+import { pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 import { aufraeumenVormerken, vorlage } from "../pglite-helfer.js";
 import { poolAufPglite, serverImportieren } from "../abrechnung/server-mit-testdatenbank.js";
 
@@ -16,10 +17,7 @@ const MAX_DAUER_S = 60;
 const BUDGET_FAILURE_REASON = "budget-exhausted";
 
 function umgebungSetzen() {
-  Object.assign(process.env, BASE_ENV, {
-    DATA_DIR: tempDataDir(),
-    STORE_BACKEND: "pg",
-    DATABASE_URL: "postgres://geld-boot-attrappe.invalid/hermes",
+  Object.assign(process.env, BASE_ENV, pgSpeicherUmgebung("postgres://geld-boot-attrappe.invalid/hermes"), {
     SESSION_SECRET: "geld-boot-signierwert",
     TELNYX_API_KEY: "KEYtest-geld-boot",
     TELNYX_API_BASE: TELNYX_BASIS,

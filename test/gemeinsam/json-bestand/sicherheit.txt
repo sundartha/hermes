@@ -1,0 +1,12 @@
+obergrenze 11
+test/sicherheit/anbieter-signaturen.test.js
+test/sicherheit/elevenlabs-werkzeuge.test.js
+test/sicherheit/fehler-log.test.js
+test/sicherheit/fehlerantwort.test.js
+test/sicherheit/gateway-eingaben.test.js
+test/sicherheit/intern-nur-antworttext.test.js
+test/sicherheit/log-wege.test.js
+test/sicherheit/mcp-zugang.test.js
+test/sicherheit/produktionsstart.test.js
+test/sicherheit/wahl-gates.test.js
+test/sicherheit/werkzeugtexte.test.js

@@ -117,6 +117,65 @@ export function neuePglite() {
 
 after(() => Promise.all([...offene].map(aufraeumen)));
 
-export function pgliteSocketServer(db) {
-  return new PGLiteSocketServer({ db, port: 0, host: "127.0.0.1" });
+export function pgliteSocketServer(db, optionen = {}) {
+  return new PGLiteSocketServer({ db, port: 0, host: "127.0.0.1", ...optionen });
+}
+
+const ERWEITERT_BEGINN = new Set("PBDECHF".split("").map((zeichen) => zeichen.charCodeAt(0)));
+const SYNC = "S".charCodeAt(0);
+const BEREIT = "Z".charCodeAt(0);
+const FEHLER = "E".charCodeAt(0);
+const KOPF_BYTES = 5;
+
+function bereitNachFehlerFilter() {
+  let fehlerGesehen = false;
+  return (daten) => {
+    const puffer = Buffer.from(daten);
+    const behalten = [];
+    for (let beginn = 0; beginn < puffer.length; ) {
+      const ende = beginn + 1 + puffer.readInt32BE(beginn + 1);
+      if (!(fehlerGesehen && puffer[beginn] === BEREIT)) behalten.push(puffer.subarray(beginn, ende));
+      if (puffer[beginn] === FEHLER) fehlerGesehen = true;
+      beginn = Math.max(ende, beginn + KOPF_BYTES);
+    }
+    return Buffer.concat(behalten);
+  };
+}
+
+export function pgliteSocketServerMitVerbindungen(db, hoechstens) {
+  const server = new PGLiteSocketServer({ db, port: 0, host: "127.0.0.1", maxConnections: hoechstens });
+  const warteschlange = server.queryQueue;
+  const einreihen = warteschlange.enqueue.bind(warteschlange);
+  const freigeben = warteschlange.clearQueueForHandler.bind(warteschlange);
+  let halter = null;
+  let wartende = [];
+  const loslassen = () => {
+    halter = null;
+    const aufwecken = wartende;
+    wartende = [];
+    for (const weiter of aufwecken) weiter();
+  };
+  warteschlange.enqueue = async (kennung, nachricht, beiDaten) => {
+    const erweitert = ERWEITERT_BEGINN.has(nachricht[0]);
+    const fremdeTransaktion = () => erweitert && db.isInTransaction() && warteschlange.lastHandlerId !== null && warteschlange.lastHandlerId !== kennung;
+    while ((halter !== null && halter !== kennung) || fremdeTransaktion()) await new Promise((weiter) => wartende.push(weiter));
+    if (erweitert) halter = kennung;
+    const filter = bereitNachFehlerFilter();
+    const weitergeben = erweitert ? (daten) => beiDaten(filter(daten)) : beiDaten;
+    try {
+      return await einreihen(kennung, nachricht, weitergeben);
+    } finally {
+      if (halter === kennung && nachricht[0] === SYNC) loslassen();
+      else {
+        const aufwecken = wartende;
+        wartende = [];
+        for (const weiter of aufwecken) weiter();
+      }
+    }
+  };
+  warteschlange.clearQueueForHandler = (kennung) => {
+    freigeben(kennung);
+    if (halter === kennung) loslassen();
+  };
+  return server;
 }

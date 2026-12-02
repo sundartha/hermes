@@ -34,8 +34,10 @@ import {
 } from "../../src/billing/cost-truing.ts";
 import { MS_PER_HOUR, MS_PER_MINUTE } from "../../src/utils/timer.ts";
 import { kindUmgebung } from "../gemeinsam/kind-umgebung.mjs";
+import { pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 
 const SCRIPT = "scripts/seed-reviewer-demo.mjs";
+const UNERREICHBARE_DATENBANK = "postgres://127.0.0.1:1/unerreichbar";
 const SPION = "./test/_import-spion-store.mjs";
 const REVIEWER_TENANT = "tenant_reviewer_test";
 const REVIEWER_SUB = "reviewer-sub-test";
@@ -164,10 +166,11 @@ test("Reviewer-Seed: unbekannter Mandant und Betreiber-Mandant brechen ab, nicht
 test("Reviewer-Seed: pg ohne --dienst-gestoppt bricht vor jedem Store-Import ab", () => {
   const dataDir = normalizedDataDir();
   const rawBefore = readRaw(dataDir);
-  const run = runSeed(dataDir, ["--apply", "--tenant", REVIEWER_TENANT], {
-    STORE_BACKEND: "pg",
-    DATABASE_URL: "postgres://127.0.0.1:1/unerreichbar",
-  });
+  const run = runSeed(
+    dataDir,
+    ["--apply", "--tenant", REVIEWER_TENANT],
+    pgSpeicherUmgebung(UNERREICHBARE_DATENBANK),
+  );
   assert.equal(run.code, EXIT_ABORT);
   assert.match(run.stderr, /--dienst-gestoppt/);
   assertUntouched(dataDir, run, rawBefore);
@@ -176,10 +179,11 @@ test("Reviewer-Seed: pg ohne --dienst-gestoppt bricht vor jedem Store-Import ab"
 test("Reviewer-Seed: pg mit --dienst-gestoppt laedt die Store-Fassade nie (keine Migration)", () => {
   const dataDir = normalizedDataDir();
   const rawBefore = readRaw(dataDir);
-  const run = runSeed(dataDir, ["--apply", "--tenant", REVIEWER_TENANT, "--dienst-gestoppt"], {
-    STORE_BACKEND: "pg",
-    DATABASE_URL: "postgres://127.0.0.1:1/unerreichbar",
-  });
+  const run = runSeed(
+    dataDir,
+    ["--apply", "--tenant", REVIEWER_TENANT, "--dienst-gestoppt"],
+    pgSpeicherUmgebung(UNERREICHBARE_DATENBANK),
+  );
   assert.equal(run.code, EXIT_ABORT);
   assert.match(run.stderr, /\[seed-reviewer-demo\] Abbruch: /);
   assert.ok(!run.stderr.includes("[store] FATAL"), "kein Boot-Pfad der Fassade");

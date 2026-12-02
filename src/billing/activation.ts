@@ -1,4 +1,4 @@
-import { KYC_LEVEL } from "../begriffe/mandant.ts";
+import { KYC_LEVEL, TENANT_STATUS } from "../begriffe/mandant.ts";
 import { resolveTierForTenant } from "./plan-profile-resolver.ts";
 import { provisionCleared, type Provisionsergebnis } from "./provision-outcome.ts";
 import { resolvePeriodStartIso } from "./period.ts";
@@ -104,7 +104,7 @@ async function activateAccountAndRefreshMirror({
   accounts: Accounts;
   tenant: string;
 }): Promise<void> {
-  await accounts.setStatus(tenant, "active");
+  await accounts.setStatus(tenant, TENANT_STATUS.ACTIVE);
   store.setTenantSubscription(tenant, { activationPending: false });
   await store.ensureTenant(tenant);
 }

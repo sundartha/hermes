@@ -1,6 +1,7 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import { BASE_ENV, tempDataDir, waitUntil } from "../helpers.js";
+import { BASE_ENV, waitUntil } from "../helpers.js";
+import { pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 import { aufraeumenVormerken, vorlage } from "../pglite-helfer.js";
 import { poolAufPglite, serverImportieren } from "../abrechnung/server-mit-testdatenbank.js";
 
@@ -14,10 +15,7 @@ const MAX_DAUER_S = 60;
 const CAP_FAILURE_REASON = "max-duration-cap";
 
 function umgebungSetzen() {
-  Object.assign(process.env, BASE_ENV, {
-    DATA_DIR: tempDataDir(),
-    STORE_BACKEND: "pg",
-    DATABASE_URL: "postgres://frist-boot-attrappe.invalid/hermes",
+  Object.assign(process.env, BASE_ENV, pgSpeicherUmgebung("postgres://frist-boot-attrappe.invalid/hermes"), {
     SESSION_SECRET: "frist-boot-signierwert",
     TELNYX_API_KEY: "KEYtest-frist-boot",
     TELNYX_API_BASE: TELNYX_BASIS,

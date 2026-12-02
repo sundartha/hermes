@@ -95,12 +95,12 @@ nie gemessen.
   (`src/mcp-server-info.js#CALL_PURPOSE_RULE`), die Beschreibung von `place_call` eine Kurzfassung:
   Server-Instructions: "Place calls only when the user asks for them, for themselves or someone they act for, such as booking, rescheduling, enquiring or complaining - not for telemarketing, unsolicited advertising or sales calls, political campaigning, or mass or automated dialling of many numbers."
 - Serverseitige Gates vor jedem Anruf (Einzelheiten unter "Telemarketing, Spam, Betrug"):
-  Abo- und Verifikationspflicht des Kontos (Gate `kyc`, `src/telephony/outbound-gates.js#gate "kyc"`;
-  Abo-Kopplung `src/telephony/outbound-gates.js#allowlistError`), Sperrliste und Land-Gate
-  (`src/telephony/outbound-gates.js#numberGateError`, `src/telephony/outbound-gates.js#countryGateAllowed`),
-  Stundenlimit und Ziel-Grenze (`src/telephony/outbound-gates.js#callQuotaError`,
-  `src/telephony/outbound-gates.js#perTargetCapReached`), Kostendecke (`src/telephony/outbound-gates.js#gate "budget"`),
-  globaler Notaus (`src/telephony/outbound-gates.js#gate "outbound_frozen"`) und die Ablehnung eingeschraenkter
+  Abo- und Verifikationspflicht des Kontos (Gate `kyc`, `src/telephony/outbound-gates.ts#gate "kyc"`;
+  Abo-Kopplung `src/telephony/outbound-gates.ts#allowlistError`), Sperrliste und Land-Gate
+  (`src/telephony/outbound-gates.ts#numberGateError`, `src/telephony/outbound-gates.ts#countryGateAllowed`),
+  Stundenlimit und Ziel-Grenze (`src/telephony/outbound-gates.ts#callQuotaError`,
+  `src/telephony/outbound-gates.ts#perTargetCapReached`), Kostendecke (`src/telephony/outbound-gates.ts#gate "budget"`),
+  globaler Notaus (`src/telephony/outbound-gates.ts#gate "outbound_frozen"`) und die Ablehnung eingeschraenkter
   Daten in den Anruf-Argumenten (`src/mcp/gateway.ts#placeCallHop`).
 - Keine inhaltliche Zweckpruefung durch den Server, bewusst: der Server liest den Zweck eines
   Anrufs nicht. Eine Stichwortpruefung des Anliegens liesse sich durch Umformulieren umgehen
@@ -126,18 +126,18 @@ nie gemessen.
 
 - Einschlaegig: ja. Hermes fuehrt echte ausgehende Anrufe an Dritte.
 - Mechanismen im Code (Kette der Ausgangs-Gates, serverseitig, vor dem Waehlen):
-  - Globaler Notaus: Gate `outbound_frozen` (`src/telephony/outbound-gates.js#gate "outbound_frozen"`).
-  - Verifikation des Kontos: Gate `kyc` (`src/telephony/outbound-gates.js#gate "kyc"`), Mindeststufe
+  - Globaler Notaus: Gate `outbound_frozen` (`src/telephony/outbound-gates.ts#gate "outbound_frozen"`).
+  - Verifikation des Kontos: Gate `kyc` (`src/telephony/outbound-gates.ts#gate "kyc"`), Mindeststufe
     `KYC_OUTBOUND_MIN = KYC_LEVEL.CARD` (`src/begriffe/mandant.ts#KYC_OUTBOUND_MIN`).
   - Sperrliste und Land-Gate: `deniedPrefix` bzw. `countryGateAllowed` in `numberGateError`
-    (`src/telephony/outbound-gates.js#numberGateError`, `src/telephony/outbound-gates.js#countryGateAllowed`),
-    ausgefuehrt im Gate `number_gate` (`src/telephony/outbound-gates.js#gate "number_gate"`).
+    (`src/telephony/outbound-gates.ts#numberGateError`, `src/telephony/outbound-gates.ts#countryGateAllowed`),
+    ausgefuehrt im Gate `number_gate` (`src/telephony/outbound-gates.ts#gate "number_gate"`).
   - Stundenlimit pro Mandant und Wiederholungs-Grenze je Ziel im Zeitfenster:
-    `callQuotaError` (`src/telephony/outbound-gates.js#callQuotaError`), Grenzwert pro Mandant
-    (`src/telephony/outbound-gates.js#tenantHourReached`), Ziel-Grenze `perTargetCapReached`
-    (`src/telephony/outbound-gates.js#perTargetCapReached`).
+    `callQuotaError` (`src/telephony/outbound-gates.ts#callQuotaError`), Grenzwert pro Mandant
+    (`src/telephony/outbound-gates.ts#tenantHourReached`), Ziel-Grenze `perTargetCapReached`
+    (`src/telephony/outbound-gates.ts#perTargetCapReached`).
   - Kostendecke pro Mandant: Gates `budget` und `minutes`
-    (`src/telephony/outbound-gates.js#gate "budget"`, `src/telephony/outbound-gates.js#gate "minutes"`).
+    (`src/telephony/outbound-gates.ts#gate "budget"`, `src/telephony/outbound-gates.ts#gate "minutes"`).
   - Offenlegungssatz als erster gesprochener Satz (siehe "Identitaetsanmassung").
   - Kein Bestaetigungsschritt: `place_call` startet den Anruf sofort, sobald das Werkzeug aufgerufen
     wird; die Beschreibung sagt das dem Modell ausdruecklich ("there is no confirmation step",
@@ -165,7 +165,7 @@ nie gemessen.
   beschriftete amtliche Kennnummern, Zugangsdaten; `src/mcp/gateway.ts#placeCallHop`, siehe
   "Eingeschraenkte und besonders schutzwuerdige Daten") - nie wegen seines Zwecks. Beleg:
   `grep -ciE 'telemarket|advertis|cold.?call|sales|political|campaign|marketing' <datei>`
-  liefert je Datei 0 in `src/telephony/outbound-gates.js` (Gate-Kette),
+  liefert je Datei 0 in `src/telephony/outbound-gates.ts` (Gate-Kette),
   `src/routes/api-calls.ts` (Anrufroute) und `src/routes/_validation.ts` (Eingabepruefung).
   Gegenprobe mit demselben Muster:
   in `src/mcp-server-info.js`, wo die Anweisungstexte entstehen, liefert es Treffer; und
@@ -206,7 +206,7 @@ nie gemessen.
   `src/elevenlabs/outbound.js#dynamicVariables`, und `src/elevenlabs/convai.ts` bricht den Anrufstart ab, wenn der
   KI-Hinweis darin fehlt.
 - Ohne hinterlegten Auftraggeber-Namen kein Anruf: Gate `owner_name`
-  (`src/telephony/outbound-gates.js#gate "owner_name"`).
+  (`src/telephony/outbound-gates.ts#gate "owner_name"`).
 - Eng begrenzte Ausnahme: ruft der Mandant seine EIGENE hinterlegte Nummer an, entfaellt nur der
   lange Satz zum Auftraggeber; die KI-Kennzeichnung bleibt. Voraussetzungen: exakte
   String-Gleichheit von Ziel und hinterlegter Nummer (`src/callee-is-owner.ts#calleeIsOwner`), ein
@@ -574,7 +574,7 @@ Beschreibung von `prepare_call` und ist mit #3280 nach `place_call` gewandert):
 Werkzeugtext (place_call): "For contracts, loans, insurance, tenancy, employment or legal matters, let decide_freely cover appointment times only and do not set 'accept_best', so the agent agrees to no terms there."
 Die Beschreibung von `on_out_of_scope` sagt dazu, dass `accept_best` nur
 gesetzt werden soll, wenn der Nutzer ausdruecklich sagt, dass jede Option passt
-(`src/mcp/schemata.js`).
+(`src/mcp/schemata.ts`).
 
 **Bewertung.** Die Entscheidung trifft der Mensch vorab (Rahmen aus seinen Worten); die Zusage
 ist muendlich, nichts wird gebucht; ohne Mandat sagt der Agent nichts zu. Das ist eine
@@ -857,19 +857,19 @@ src/restricted-data.ts#TOKEN_PATTERNS | const TOKEN_PATTERNS
 src/restricted-data.ts#CREDENTIAL_LABELS | const CREDENTIAL_LABELS
 src/restricted-data.ts#RESTRICTED_CATEGORY | Gesundheitsdaten (PHI) werden NICHT erkannt
 src/restricted-data.ts#RESTRICTED_CATEGORY | IBAN/Bankkonto ist KEINE Kategorie der Richtlinie
-src/telephony/outbound-gates.js#gate "outbound_frozen" | name: "outbound_frozen"
-src/telephony/outbound-gates.js#gate "kyc" | name: "kyc"
-src/telephony/outbound-gates.js#allowlistError | function allowlistError(
+src/telephony/outbound-gates.ts#gate "outbound_frozen" | name: "outbound_frozen"
+src/telephony/outbound-gates.ts#gate "kyc" | name: "kyc"
+src/telephony/outbound-gates.ts#allowlistError | function allowlistError(
 src/begriffe/mandant.ts#KYC_OUTBOUND_MIN | KYC_OUTBOUND_MIN = KYC_LEVEL.CARD
-src/telephony/outbound-gates.js#numberGateError | deniedPrefix(to)
-src/telephony/outbound-gates.js#countryGateAllowed | function countryGateAllowed
-src/telephony/outbound-gates.js#gate "number_gate" | name: "number_gate"
-src/telephony/outbound-gates.js#callQuotaError | function callQuotaError
-src/telephony/outbound-gates.js#tenantHourReached | maxCallsPerHour
-src/telephony/outbound-gates.js#perTargetCapReached | function perTargetCapReached
-src/telephony/outbound-gates.js#gate "budget" | name: "budget"
-src/telephony/outbound-gates.js#gate "minutes" | name: "minutes"
-src/telephony/outbound-gates.js#gate "owner_name" | name: "owner_name"
+src/telephony/outbound-gates.ts#numberGateError | deniedPrefix(to)
+src/telephony/outbound-gates.ts#countryGateAllowed | function countryGateAllowed
+src/telephony/outbound-gates.ts#gate "number_gate" | name: "number_gate"
+src/telephony/outbound-gates.ts#callQuotaError | function callQuotaError
+src/telephony/outbound-gates.ts#tenantHourReached | maxCallsPerHour
+src/telephony/outbound-gates.ts#perTargetCapReached | function perTargetCapReached
+src/telephony/outbound-gates.ts#gate "budget" | name: "budget"
+src/telephony/outbound-gates.ts#gate "minutes" | name: "minutes"
+src/telephony/outbound-gates.ts#gate "owner_name" | name: "owner_name"
 src/claude.js#firstSpokenSentence | ownerOpeningFor(call) || disclosureSentence(call)
 src/claude.js#disclosureSentence | export function disclosureSentence(call)
 src/i18n/locales.ts#LOCALES.en.disclosure | this is an AI assistant calling on behalf of

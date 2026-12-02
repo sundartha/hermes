@@ -149,8 +149,9 @@ async function beendetVonAnderer(status) {
   const fremd = await b.leseCall(call.id);
   fremd.summary = "Termin vereinbart";
   fremd.answeredAt = "2026-11-22T18:51:00.000Z";
-  fremd.transcript.push({ role: "agent", text: "Guten Tag", at: JETZT });
+  await b.addTranscript(call.id, "agent", "Guten Tag");
   await b.persistCall(call.id);
+  await b.save();
   await b.recordFailureReason(call.id, "el_uebergabe_gescheitert");
   await b.endCallRecord(call.id, status);
   return { a, b, zustand, id: call.id };
@@ -250,8 +251,8 @@ test("Anzeige: Kopie schon beendet und Zeile mit gleich vielen Transkriptzeilen 
   await anrufAnlegen(db);
   const a = await neueInstanz(db);
   const call = a.createCall({ direction: "outbound", from: "+4930555000322", to: ZIEL, goal: "Test", tenantId: KUNDE });
-  call.transcript.push({ role: "agent", text: "Eigener Satz", at: JETZT });
   await a.persistCall(call.id);
+  await a.addTranscript(call.id, "agent", "Eigener Satz");
   call.summary = "Eigene Zusammenfassung";
   await a.endCallRecord(call.id, "completed");
   await db.query(`UPDATE call SET summary = 'Fremde Zusammenfassung' WHERE id = $1`, [call.id]);
@@ -261,4 +262,53 @@ test("Anzeige: Kopie schon beendet und Zeile mit gleich vielen Transkriptzeilen 
   assert.equal(body.status, "completed");
   assert.equal(body.transcript.length, 1);
   assert.equal(body.summary, "Eigene Zusammenfassung");
+});
+
+async function eigenerGespeicherterAnruf() {
+  const db = await pgliteAlsRolleOhneSuperuser();
+  await anrufAnlegen(db);
+  const a = await neueInstanz(db);
+  const call = a.createCall({ direction: "outbound", from: "+4930555000322", to: ZIEL, goal: "Test", tenantId: KUNDE });
+  await a.persistCall(call.id);
+  await a.drainFlushes();
+  return { db, a, call };
+}
+
+async function genauEineZeileAendern(db, callId, zuweisung) {
+  await db.query(`SELECT set_config('app.current_tenant', $1, false)`, [KUNDE]);
+  const geaendert = await db.query(`UPDATE call SET ${zuweisung} WHERE id = $1 RETURNING id`, [callId]);
+  assert.equal(geaendert.rows.length, 1);
+}
+
+test("Anzeige: Kopie active, Zeile completed mit gleich vielen Transkriptzeilen -> die Route zeigt die Zeile", async () => {
+  const { db, a, call } = await eigenerGespeicherterAnruf();
+  await genauEineZeileAendern(db, call.id, "status = 'completed', summary = 'Termin vereinbart'");
+  const { body } = await abfrage(a, call.id);
+  assert.equal(body.status, "completed");
+  assert.equal(body.summary, "Termin vereinbart");
+});
+
+test("Anzeige: Kopie schon beendet, Zeile mit gleich vielen Transkriptzeilen -> eine nur in der Zeile stehende Zusammenfassung erscheint nicht", async () => {
+  const { db, a, call } = await eigenerGespeicherterAnruf();
+  await a.endCallRecord(call.id, "completed");
+  await genauEineZeileAendern(db, call.id, "summary = 'Fremde Zusammenfassung'");
+  const { body } = await abfrage(a, call.id);
+  assert.equal(body.status, "completed");
+  assert.equal(body.summary ?? null, null);
+});
+
+test("Anzeige: Kopie schon beendet, Zeile mit mehr Transkriptzeilen -> Endstand und Zusammenfassung der Kopie, Transkript und fehlender Grund aus der Zeile", async () => {
+  const { db, a, call } = await eigenerGespeicherterAnruf();
+  const b = await neueInstanz(db);
+  await b.leseCall(call.id);
+  await b.addTranscript(call.id, "agent", "Guten Tag");
+  await b.drainFlushes();
+  call.summary = "Eigene Zusammenfassung";
+  await a.endCallRecord(call.id, "cancelled");
+  await genauEineZeileAendern(db, call.id, "status = 'completed', summary = 'Fremde Zusammenfassung', failure_reason = 'el_uebergabe_gescheitert'");
+  const { body } = await abfrage(a, call.id);
+  assert.equal(body.status, "cancelled");
+  assert.equal(body.summary, "Eigene Zusammenfassung");
+  assert.equal(body.failureReason, "el_uebergabe_gescheitert");
+  assert.deepEqual(body.transcript.map((zeile) => zeile.text), ["Guten Tag"]);
 });

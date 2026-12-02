@@ -84,7 +84,10 @@ interface OnboardingDeps {
   sipRegistrar?: OnboardingSipRegistrar | null | undefined;
   inboundTrunkSchreiber?: OnboardingInboundTrunkSchreiber | null | undefined;
   logger?: OnboardingLogger;
+  sichern?: ((tenantId: string) => Promise<unknown>) | undefined;
 }
+
+type Sichern = () => Promise<unknown>;
 
 interface ProvisionAuftrag {
   numberId: string;
@@ -108,7 +111,15 @@ export async function provisionNumber(
 
   if (billing) requireTenantCard(state, numberId, number.tenantId);
 
+  const sichern: Sichern = () => deps.sichern?.(number.tenantId) ?? Promise.resolve();
+
   beginProvisioning(state, numberId);
+  try {
+    await sichern();
+  } catch (err) {
+    failNumber(state, numberId);
+    throw err;
+  }
 
   const candidate = await findPurchasableNumber(state, numberId, {
     provisioner,
@@ -153,6 +164,7 @@ export async function provisionNumber(
         paymentIntentId,
         holdAmountCents: effectiveHoldCents,
         exempt: setupFeeExempt,
+        sichern,
       });
     } catch (capErr) {
       await rollbackAfterOrder(state, numberId, {
@@ -165,6 +177,7 @@ export async function provisionNumber(
         paymentIntentId,
         logger,
       });
+      await sichereFailSoft(sichern, logger, numberId);
       throw capErr;
     }
   }
@@ -174,9 +187,18 @@ export async function provisionNumber(
     providerNumberId: ordered.providerNumberId,
     monthlyCostCents: monthlyCostCentsForProviderPrice(candidate.price),
   });
+  await sichereFailSoft(sichern, logger, numberId);
   await registriereNummerFailSoft(state, activatedNumber, { sipRegistrar, logger });
   await schreibeInboundTrunkFailSoft(state, activatedNumber, { e164: ordered.e164, inboundTrunkSchreiber, logger });
   return activatedNumber;
+}
+
+async function sichereFailSoft(sichern: Sichern, logger: OnboardingLogger, numberId: string) {
+  try {
+    await sichern();
+  } catch (err) {
+    logger.warn(`[nummern-sichern] FEHLGESCHLAGEN number=${numberId}: ${fehlerText(err)} - Stand bleibt im Speicher, die Wiederholung schreibt ihn`);
+  }
 }
 
 async function registriereNummerFailSoft(
@@ -323,9 +345,17 @@ async function settleSetupFeeHold(
     paymentIntentId,
     holdAmountCents,
     exempt,
-  }: { billing: OnboardingBilling; paymentIntentId: string | null; holdAmountCents: number | undefined; exempt: unknown },
+    sichern,
+  }: {
+    billing: OnboardingBilling;
+    paymentIntentId: string | null;
+    holdAmountCents: number | undefined;
+    exempt: unknown;
+    sichern: Sichern;
+  },
 ) {
   beginCapturing(state, numberId);
+  await sichern();
   if (exempt) return billing.cancelHold(paymentIntentId);
   return billing.captureHold(paymentIntentId, holdAmountCents);
 }

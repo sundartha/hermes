@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { CONVERSATION_IN_PROGRESS } from "../fixtures/elevenlabs-conversations.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { attrappenFehler } from "../gemeinsam/instanz-ausgabe.js";
+import { hebeAusgabenAuf } from "../gemeinsam/instanz-ausgabe.js";
 import { EL_INBOUND_ACCESS_BOOT_ENV, nowSeconds, waitUntil } from "../helpers.js";
 import { initBindungsKoerper } from "../_iel-inbound-harness.js";
 import { starteAttrappe } from "./attrappen-server.js";
@@ -29,6 +30,7 @@ const AUFLEGEN_SCHRITT = "Auflegen";
 function festhalten(eigeneFehler, fehler) {
   eigeneFehler.push(fehler.message);
   attrappenFehler.add(fehler.message);
+  hebeAusgabenAuf();
   meldeFehler(fehler);
 }
 

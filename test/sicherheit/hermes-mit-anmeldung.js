@@ -6,6 +6,7 @@ import { makeAccounts, SESSION_COOKIE_NAME } from "../../src/web-auth.js";
 import { tenantIdForSubject } from "../../src/begriffe/mandant.ts";
 import { makePgTestStore } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { pgSpeicherKonfiguration } from "../gemeinsam/pg-start-umgebung.js";
 
 const SIGNIERWERT = "negativtest";
 const PUBLIC_URL = "https://hermes-negativtest.invalid";
@@ -49,7 +50,7 @@ export async function startHermesMitAnmeldung(context) {
   const config = await configured(dataDir);
   const { store, runner } = await makePgTestStore();
   const { buildApp } = await import("../../src/app.js");
-  config.store.storeBackend = "pg";
+  Object.assign(config.store, pgSpeicherKonfiguration(config.store.databaseUrl));
   const dependencies = {
     ...Object.fromEntries(STANDIN_DEPENDENCIES.map((name) => [name, standIn])),
     config,

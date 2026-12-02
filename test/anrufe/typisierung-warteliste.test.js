@@ -13,10 +13,7 @@ const FOLGE = "Umstellung folgt als eigenes TS-Paket, Häppchen 2 von #3412 blei
 
 const WARTELISTE = {
   "src/claude.js": GROSS,
-  "src/conversation/consult-raised.js": FOLGE,
-  "src/elevenlabs/inbound-initiation.js": FOLGE,
   "src/elevenlabs/outbound.js": GROSS,
-  "src/elevenlabs/vorspann-ablauf.js": GROSS,
   "src/llm.js": GROSS,
   "src/precall-briefing.js": GROSS,
   "src/research/adapters/exa-search.js": FOLGE,
@@ -25,7 +22,6 @@ const WARTELISTE = {
   "src/telephony/adapters/telnyx/numbers.js": FOLGE,
   "src/telephony/adapters/telnyx/voice.js": GROSS,
   "src/telephony/adapters/telnyx/webhook-events.js": FOLGE,
-  "src/telephony/outbound-gates.js": GROSS,
 };
 
 function dateienDesBereichs() {
@@ -41,7 +37,6 @@ test("Bereich anrufe: jede JavaScript-Datei steht mit Grund auf der Warteliste",
 
 test("Bereich anrufe: die umgestellten Dateien sind .ts", () => {
   const dateien = dateienDesBereichs();
-  assert.ok(dateien.includes("src/elevenlabs/uebergabe-override.ts"));
   assert.ok(dateien.includes("src/telephony/call-control-ereignis.ts"));
   assert.ok(dateien.includes("src/telephony/ausgabenwarnung.ts"));
 });

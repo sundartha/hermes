@@ -1,8 +1,9 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import { BASE_ENV, tempDataDir } from "../helpers.js";
+import { BASE_ENV } from "../helpers.js";
 import { aufraeumenVormerken, vorlage } from "../pglite-helfer.js";
 import { poolAufPglite, serverImportieren } from "../abrechnung/server-mit-testdatenbank.js";
+import { pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 
 const MANDANT = "t_kauf_takt";
 const MANDANT_AKTIV = "t_kauf_takt_aktiv";
@@ -16,9 +17,7 @@ const EINMAL = 1;
 
 function umgebungSetzen() {
   Object.assign(process.env, BASE_ENV, {
-    DATA_DIR: tempDataDir(),
-    STORE_BACKEND: "pg",
-    DATABASE_URL: "postgres://kauf-takt-attrappe.invalid/hermes",
+    ...pgSpeicherUmgebung("postgres://kauf-takt-attrappe.invalid/hermes"),
     SESSION_SECRET: "kauf-takt-signierwert",
     PROVISIONING_ENABLED: "true",
     PROVISIONING_REDRIVE_MAX_AGE_MS: "3600000",

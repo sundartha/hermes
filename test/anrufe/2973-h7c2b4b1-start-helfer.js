@@ -1,5 +1,6 @@
 import http from "node:http";
-import { BASE_ENV, captureConsole, tempDataDir } from "../helpers.js";
+import { BASE_ENV, captureConsole } from "../helpers.js";
+import { pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 import { aufraeumenVormerken, vorlage } from "../pglite-helfer.js";
 import { poolAufPglite, serverImportieren } from "../abrechnung/server-mit-testdatenbank.js";
 import { WEB_SITZUNGS_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
@@ -13,10 +14,7 @@ const VOR_MS = 60_000;
 const SCHAETZUNG_CENT = 20;
 
 function umgebungSetzen() {
-  Object.assign(process.env, BASE_ENV, {
-    DATA_DIR: tempDataDir(),
-    STORE_BACKEND: "pg",
-    DATABASE_URL: "postgres://h7c2b4b1-attrappe.invalid/hermes",
+  Object.assign(process.env, BASE_ENV, pgSpeicherUmgebung("postgres://h7c2b4b1-attrappe.invalid/hermes"), {
     SESSION_SECRET: WEB_SITZUNGS_GEHEIMNIS,
     VOICE_TARIFF_FULL_COST_FLOOR_CENTS: "5",
   });

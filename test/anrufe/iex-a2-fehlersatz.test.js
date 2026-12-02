@@ -177,6 +177,7 @@ function baueRouteStore(state, spione = neueSpione()) {
   const fassade = storeOpsFacade(state);
   return {
     ...fassade,
+    persistCall: async () => {},
     markAnswered: (id) => ops.markAnswered(state, id),
     markInboundElFallback: (id, iso) => {
       spione.marker.push(id);
@@ -530,4 +531,27 @@ test("6579: ausgehend gilt nur ein laufender ungebundener Anruf im Rueckfall als
   for (const [call, erwartet] of faelle) {
     assert.equal(ausgehendeRueckfallEntscheidungFuer({ call, nowMs: SPAETER_MS }), erwartet, String(call?.status));
   }
+});
+
+test("6759: ein Eingang ohne EL-Zugang wird mit Marker und Grund vermerkt und seine Fristen sind geraeumt", async () => {
+  const state = baueRouteState();
+  const spione = neueSpione();
+  const store = {
+    ...baueRouteStore(state, spione),
+    budgetExceeded: () => false,
+    tenantPrivateNumber: () => null,
+    tenantBudgetSnapshot: () => ({ remainingCents: 1000 }),
+    leitungsplaetze: { belegenEingehend: () => {} },
+    createCall: (leg) => ops.createCall(state, leg),
+    recordCostProfile: async (callId, profil) => ops.recordCostProfile(state, callId, profil),
+  };
+  const ersetzt = { config: withConfigNamespaces({ skipTwilioSignatureCheck: true, publicUrl: PUBLIC_URL, ...OHNE_EL_ZUGANG }), lifecycle: { armMaxDurationTimer: () => {} } };
+  await mitKonsole(async () => {
+    await mitRoute(baueRouter({ store, spione, ersetzt }), async (post) => {
+      await post("/voice/incoming", { CallSid: "CA6759abgewiesen", From: INBOUND_FROM, To: INBOUND_TO });
+    });
+  });
+  assert.deepEqual(spione.gruende, [INBOUND_EL_GRUND.EL_OHNE_REGISTRIERUNG]);
+  assert.deepEqual(spione.marker, spione.fristenGeloescht);
+  assert.deepEqual(spione.marker, [state.calls.at(-1).id]);
 });

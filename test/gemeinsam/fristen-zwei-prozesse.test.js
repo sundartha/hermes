@@ -7,6 +7,7 @@ import pg from "pg";
 
 import { ROOT } from "../helpers.js";
 import { kindUmgebung } from "./kind-umgebung.mjs";
+import { pgSpeicherUmgebung } from "./pg-start-umgebung.js";
 import { echteDatenbankMitRolle } from "./test-rolle.js";
 
 const ZEITGRENZE_MS = 120_000;
@@ -22,7 +23,7 @@ process.exit(0);`;
 async function lauf(adresse) {
   const { stdout } = await promisify(execFile)(process.execPath, ["--input-type=module", "-e", SKRIPT], {
     cwd: ROOT,
-    env: kindUmgebung({ NODE_ENV: "test", STORE_BACKEND: "pg", DATABASE_URL: adresse }),
+    env: kindUmgebung({ NODE_ENV: "test", ...pgSpeicherUmgebung(adresse) }),
     timeout: KIND_FRIST_MS,
   });
   return JSON.parse(stdout.split("ERGEBNIS:").at(-1));

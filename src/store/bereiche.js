@@ -195,8 +195,9 @@ function kuendigungBereich(speicher) {
 
 function gleicheAn(liste, neu, alsGelesen) {
   const vorhanden = liste.find((eintrag) => eintrag.id === neu.id);
-  if (!vorhanden) liste.push(neu);
-  alsGelesen(Object.assign(vorhanden ?? neu, neu));
+  if (vorhanden) return alsGelesen(vorhanden, neu);
+  liste.push(neu);
+  alsGelesen(neu);
 }
 
 async function ladeFremdeOffeneAuftraege(speicher, sql, eigene) {
@@ -212,8 +213,8 @@ async function uebernimmAuftrag(speicher, sql, eingabe) {
   const gefunden = await sql.auftragUebernommen(eingabe);
   if (!gefunden) return false;
   const zustand = speicher.load();
-  if (gefunden.nummer) gleicheAn(zustand.numbers, gefunden.nummer, (nummer) => speicher.nummerAlsGelesen?.(nummer));
-  gleicheAn(zustand.provisioningJobs, gefunden.job, (auftrag) => speicher.auftragAlsGelesen(auftrag));
+  if (gefunden.nummer) gleicheAn(zustand.numbers, gefunden.nummer, (...zeilen) => speicher.nummerAlsGelesen(...zeilen));
+  gleicheAn(zustand.provisioningJobs, gefunden.job, (...zeilen) => speicher.auftragAlsGelesen(...zeilen));
   return true;
 }
 
@@ -221,14 +222,20 @@ function nummernkaufBereich(speicher) {
   return {
     ensureTenant: async (tenantId) => speicher.ensureTenant(tenantId),
     alleMandantenIds: async () => allTenantIds(speicher.load()),
-    legeNummerAn: async (eingabe) => speicher.nummernSql?.()?.nummerAnlegen(eingabe) ?? null,
+    legeNummerAn: async (eingabe) => {
+      const gebucht = await speicher.nummernSql?.()?.nummerAnlegen(eingabe);
+      if (gebucht?.ok) speicher.nummerAlsGelesen(eingabe.number);
+      return gebucht ?? null;
+    },
     entferneNummer: async (eingabe) => speicher.nummernSql?.()?.nummerEntfernen(eingabe) ?? null,
     legeAuftragAn: async (eingabe) => {
       const sql = speicher.nummernSql?.();
       if (!sql) return null;
       speicher.save();
-      await speicher.drainFlushes();
-      return sql.auftragAnlegen(eingabe);
+      await speicher.nummernSichern(eingabe.tenantId, { neuanlageZuruecknehmen: true });
+      const auftrag = await sql.auftragAnlegen(eingabe);
+      speicher.auftragAlsGelesen(auftrag);
+      return auftrag;
     },
     ladeFremdeOffeneAuftraege: async (eigene) => {
       const sql = speicher.nummernSql?.();
@@ -285,10 +292,8 @@ export function speicherBereiche(speicher) {
     newsletter: {
       tenantNewsletterConsent: async (tenantId) => speicher.tenantNewsletterConsent(tenantId),
       tenantNewsletterRecipients: async (tenantId) => speicher.tenantNewsletterRecipients(tenantId),
-      confirmedNewsletterRecipients: async (tenantId) =>
-        speicher.confirmedNewsletterRecipients(tenantId),
-      setNewsletterConsent: async (tenantId, consent) =>
-        speicher.setNewsletterConsent(tenantId, consent),
+      confirmedNewsletterRecipients: async (tenantId) => speicher.confirmedNewsletterRecipients(tenantId),
+      setNewsletterConsent: async (tenantId, consent) => speicher.setNewsletterConsent(tenantId, consent),
       removeNewsletterRecipient: async (tenantId, email) => nachAbgleich(speicher, { tenantId }, () => speicher.removeNewsletterRecipient(tenantId, email)),
       confirmNewsletterRecipientByToken: async (tokenHash, nowIso) => nachAbgleich(speicher, { tokenHash }, () => speicher.confirmNewsletterRecipientByToken(tokenHash, nowIso)),
       unsubscribeNewsletterRecipientByToken: async (token) => nachAbgleich(speicher, { unsubToken: token }, () => speicher.unsubscribeNewsletterRecipientByToken(token)),
@@ -296,6 +301,8 @@ export function speicherBereiche(speicher) {
     widerruf: {
       tenantWiderrufBeginn: async (tenantId) => speicher.tenantWiderrufBeginn(tenantId),
       erfassen: async (tenantId, eingabe) => speicher.widerrufBeginnErfassen(tenantId, eingabe),
+      bestaetigtesAbo: async (tenantId) => speicher.tenantAboBestaetigung(tenantId),
+      bestaetigungMarkieren: async (tenantId, subscriptionId) => speicher.aboBestaetigungMarkieren(tenantId, subscriptionId),
     },
     rueckfrage: {
       ackConsult: async (callId, eingabe) => speicher.ackConsult(callId, eingabe),

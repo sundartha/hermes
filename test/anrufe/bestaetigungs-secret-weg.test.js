@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { startServer } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 
 const VARIABLE = "CALL_CONFIRMATION_SECRET";
 const KURZER_WERT = "zu-kurz-3265";
 
 async function bootLogs(env) {
-  const srv = await startServer({ env: { FAKE_ORIGINATE: "true", ...env } });
+  const srv = await starteHermesAufPglite({ env: { FAKE_ORIGINATE: "true", ...env } });
   try {
     return srv.stdout + srv.stderr;
   } finally {

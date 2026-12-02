@@ -1,8 +1,6 @@
 import { strict as assert } from "node:assert";
 import { execFileSync, spawn } from "node:child_process";
-import fs from "node:fs";
 import http from "node:http";
-import os from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
 import { pathToFileURL } from "node:url";
@@ -28,6 +26,7 @@ import {
 import { BASE_ENV, ROOT } from "../helpers.js";
 import { SPION_MARKE } from "../_import-spion-store.mjs";
 import { kindUmgebung } from "../gemeinsam/kind-umgebung.mjs";
+import { pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 import {
   LIVE_MIT_DATENSCHUTZ,
   METHODE_GET,
@@ -736,7 +735,7 @@ describe("IEL-B9 D2: el-nummern-registrierung als Kindprozess und Quelltext-Pins
 
   it("IEL-B9-23: Inventar und Loeschen laden den Store nie (Import-Spion mit Positiv-Kontrolle)", async () => {
     const spion = ["--import", pathToFileURL(path.join(ROOT, "test/_import-spion-store.mjs")).href];
-    const ohneDb = { STORE_BACKEND: "pg", DATABASE_URL: "postgres://127.0.0.1:1/unerreichbar" };
+    const ohneDb = pgSpeicherUmgebung("postgres://127.0.0.1:1/unerreichbar");
     await mitStub({}, async ({ basis }) => {
       for (const args of [["--trunk-inventar"], ["--registrierung-loeschen", "--id=phnum_test"]]) {
         const { code, ausgabe } = await nummernSkript({ basis, args, env: ohneDb, preload: spion });
@@ -744,8 +743,7 @@ describe("IEL-B9 D2: el-nummern-registrierung als Kindprozess und Quelltext-Pins
         assert.ok(!ausgabe.includes(SPION_MARKE), `${args.join(" ")} hat den Store geladen`);
         assert.ok(!ausgabe.includes("Store nicht erreichbar"));
       }
-      const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "iel-b9-spion-"));
-      const kontrolle = await nummernSkript({ basis, args: ["--pruefen"], env: { DATA_DIR: dataDir }, preload: spion });
+      const kontrolle = await nummernSkript({ basis, args: ["--pruefen"], env: ohneDb, preload: spion });
       assert.ok(kontrolle.ausgabe.includes(SPION_MARKE), `Positiv-Kontrolle: der Spion sieht nichts\n${kontrolle.ausgabe}`);
     });
   });

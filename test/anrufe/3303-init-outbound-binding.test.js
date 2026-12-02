@@ -6,7 +6,8 @@ import { KOSTENPROFIL } from "../../src/billing/kostenarten.ts";
 import { disclosurePrefixFor } from "../../src/i18n/locales.ts";
 import { EL_CALL_BINDING_SIP_HEADER } from "../../src/elevenlabs/inbound-sip-uri.ts";
 import { ELEVENLABS_INIT_PATH, INIT_ANTWORT, INIT_TOKEN_HEADER } from "../../src/routes/webhooks-elevenlabs-init.ts";
-import { EL_INBOUND_ACCESS_BOOT_ENV, OWNER_TEST_FIRST_NAME, OWNER_TEST_LAST_NAME, seedCall, startServer } from "../helpers.js";
+import { EL_INBOUND_ACCESS_BOOT_ENV, OWNER_TEST_FIRST_NAME, OWNER_TEST_LAST_NAME, seedCall } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { INBOUND_FROM, INBOUND_TO, elInboundInitSpawnEnv, spawnSeedWartenderElCall } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
@@ -82,7 +83,7 @@ const CALLS = {
 };
 
 test("3303-Init-Outbound-Binding am echten Server", async (ctx) => {
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: { ...CONSULT_ENV, ...elInboundInitSpawnEnv(AGENT_ID), ELEVENLABS_TOOL_TOKEN: TOOL_TOKEN },
     seed: seedMitInbound(Object.values(CALLS)),
   });

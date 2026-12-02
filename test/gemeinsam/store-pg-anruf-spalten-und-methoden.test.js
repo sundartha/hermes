@@ -18,7 +18,6 @@ const EINDEUTIGE_ANRUFWERTE = {
   calleeConfirmedTimezoneOrigin: "herkunft-eindeutig-23",
   calleeConfirmedTimezoneAt: "2026-03-01T08:15:38.000Z", endedAt: "2026-03-01T08:19:49.000Z",
   summary: "zusammenfassung-eindeutig-26", objectiveAchieved: "unclear",
-  summarySmsSentAt: "2026-03-01T08:20:01.000Z", summaryMailSentAt: "2026-03-01T08:20:02.000Z",
   failureReason: "grund-eindeutig-30", billedAt: "2026-03-01T08:20:03.000Z",
   callControlId: "steuerung-eindeutig-32", assistantId: "assistent-eindeutig-33", diagnostic: true,
   calleeIsOwner: true, callerIsOwner: false, inboxEntryAt: "2026-03-01T08:20:04.000Z",
@@ -33,7 +32,6 @@ const EINDEUTIGE_ANRUFWERTE = {
   fromSource: "absender-quelle-eindeutig-55",
   elDetectorCounts: { schluessel: 57 }, elBoundAt: "2026-03-01T08:20:07.000Z",
   elFallbackAt: "2026-03-01T08:20:08.000Z", elNachlaufStartedAt: "2026-03-01T08:20:09.000Z",
-  notPlacedMailSentAt: "2026-03-01T08:20:10.000Z",
   bridgedAt: "2026-03-01T08:20:11.000Z", elCallControlId: "el-bein-eindeutig-60",
   instanz: "instanz-eindeutig-61",
   noSpeechStreak: 6201, lookups: 6302, consultPolledAtMs: 1760000000063,
@@ -94,7 +92,7 @@ const ERWARTETE_SPEICHER_METHODEN = [
   "cancellationMailPending", "claimPlatformSpendWarning", "clearBillingHold", "clearNoSpeechStreak",
   "clearNumberElInboundTrunkBeleg", "clearSuspendedAt", "confirmNewsletterRecipientByToken",
   "confirmedNewsletterRecipients", "contractEndCleanupPending", "costCrossCheckZustand", "countCallLookup", "countCallerTurn",
-  "countNoSpeechTurn", "countOutboundCallsSince", "counterpartyMemory",
+  "countNoSpeechTurn", "countOutboundCallsSince",
   "counterpartyMemoryGelesen",
   "createCall",
   "dailyNewsletterConfirmMailCount", "deleteProfile", "drainFlushes", "emitConsult",
@@ -142,6 +140,12 @@ ERWARTETE_SPEICHER_METHODEN.push("nummerAlsGelesen");
 ERWARTETE_SPEICHER_METHODEN.push("auftragAlsGelesen");
 ERWARTETE_SPEICHER_METHODEN.push("widerrufBeginnErfassen");
 ERWARTETE_SPEICHER_METHODEN.push("tenantWiderrufBeginn");
+ERWARTETE_SPEICHER_METHODEN.push("tenantAboBestaetigung");
+ERWARTETE_SPEICHER_METHODEN.push("aboBestaetigungMarkieren");
+ERWARTETE_SPEICHER_METHODEN.push("nummernSichern");
+ERWARTETE_SPEICHER_METHODEN.push("offeneSprachminuten");
+ERWARTETE_SPEICHER_METHODEN.push("recordCallAssessment");
+ERWARTETE_SPEICHER_METHODEN.push("nummernWiederholen");
 ERWARTETE_SPEICHER_METHODEN.sort();
 
 test("Speicher-Methodenliste: der Teststore liefert genau diese Schluessel, keinen doppelt", async () => {

@@ -53,6 +53,16 @@ export function widerrufBeginnErfassen(state, tenantId, { nowMs, version }) {
   return { beginn: { at: tenant.widerrufBeginnAt, version }, neu: true };
 }
 
+export function tenantAboBestaetigung(state, tenantId) {
+  return findTenant(state, tenantId)?.widerrufBestaetigtAbo ?? null;
+}
+
+export function aboBestaetigungMarkieren(state, tenantId, subscriptionId) {
+  const tenant = findTenant(state, tenantId);
+  if (!tenant) throw new Error(`aboBestaetigungMarkieren: Tenant ${tenantId} nicht gefunden`);
+  tenant.widerrufBestaetigtAbo = subscriptionId;
+}
+
 export function tenantsPendingCancellationMail(state) {
   return tenantsOf(state).filter((tenant) => tenant.cancellationMailPending);
 }

@@ -4,7 +4,7 @@ import test from "node:test";
 
 import { POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
-import { pgStartUmgebung } from "../gemeinsam/pg-start-umgebung.js";
+import { pgSpeicherKonfiguration, pgStartUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 import { importNachKonfiguration } from "../gemeinsam/umgebung-import.js";
 import { postgresVorhanden, zeilenBis } from "../anrufe/hermes-mit-postgres.js";
 import { startServer } from "../helpers.js";
@@ -38,7 +38,7 @@ test("Die Abbruch-Meldung wartet auf den Flush einer anderen Instanz, statt mit 
   const flush = await verbinde(db.adresse, t);
   const [{ addNotification, createCall, oeffneSpeicher, persistCall }] = await importNachKonfiguration(
     {},
-    { store: { storeBackend: "pg", databaseUrl: db.adresse } },
+    { store: pgSpeicherKonfiguration(db.adresse) },
     () => import("../../src/store.js"),
   );
   await oeffneSpeicher();
