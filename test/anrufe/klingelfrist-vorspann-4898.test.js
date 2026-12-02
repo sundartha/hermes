@@ -7,33 +7,40 @@ import { calleeVon, hebeAb, legeAnruf, makeTelnyxSigner, neueAnrufNummer, starte
 
 const TENANT_ID = seedCall().tenantId;
 const WARTE_FRIST_MS = 5_000;
+const KLINGEL_FRIST_MS = 300;
+const LANGE_KLINGEL_FRIST_MS = 3_000;
+const WARTE_LANGE_FRIST_MS = 10_000;
 const HTTP_OK = 200;
 const SCHRANKEN_ANRUF = 40;
 
 const umgebung = {};
 
-beforeEach(async () => {
+async function baueUmgebung(klingelFristMs) {
   umgebung.attrappe = await starteAttrappe();
   umgebung.signer = makeTelnyxSigner();
   const env = {
     ...vorspannUmgebung({ attrappe: umgebung.attrappe, signer: umgebung.signer, publicUrl: "https://agent.test", kennung: "4898-klingel" }),
-    VORSPANN_KLINGEL_FRIST_MS: "300",
+    VORSPANN_KLINGEL_FRIST_MS: String(klingelFristMs),
     FRISTEN_TAKT_MS: "200",
   };
   const seed = seedState({ tenants: [{ id: TENANT_ID, status: "active", ownerName: "Jonas Beispiel", firstName: OWNER_TEST_FIRST_NAME }] });
   umgebung.srv = await startServer({ env, seed });
-});
+}
 
-afterEach(async () => {
+async function raeumeUmgebungAuf() {
   await umgebung.srv.stop();
   await umgebung.attrappe.close();
-});
+}
+
+beforeEach(() => baueUmgebung(KLINGEL_FRIST_MS));
+
+afterEach(raeumeUmgebungAuf);
 
 const anrufe = () => umgebung.srv.readStore().calls;
 const anrufIn = (callId) => anrufe().find((eintrag) => eintrag.id === callId);
-async function fristFertig() {
+async function fristFertig(timeoutMs = WARTE_FRIST_MS) {
   const schranke = await legeAnruf(umgebung.srv, neueAnrufNummer(SCHRANKEN_ANRUF));
-  await waitUntil(() => anrufIn(schranke).status !== "active", { timeoutMs: WARTE_FRIST_MS });
+  await waitUntil(() => anrufIn(schranke).status !== "active", { timeoutMs });
 }
 const calleeAufgelegt = (callId) => umgebung.attrappe.pfade.some((pfad) => pfad.includes(calleeVon(callId)) && pfad.endsWith("/actions/hangup"));
 
@@ -99,10 +106,12 @@ test("4898: war der Anruf schon per Webhook als nicht angenommen beendet, legt d
 });
 
 test("4898: war der Anruf schon abgebrochen, bevor die Frist ablaeuft, bleibt er abgebrochen und das Bein wird kein zweites Mal aufgelegt", async () => {
+  await raeumeUmgebungAuf();
+  await baueUmgebung(LANGE_KLINGEL_FRIST_MS);
   const callId = await legeAnruf(umgebung.srv, neueAnrufNummer(4));
   const abbruch = await abrufMitFrist(`${umgebung.srv.localUrl}/api/calls/${callId}/cancel`, { method: "POST" });
   assert.equal(abbruch.status, HTTP_OK);
-  await fristFertig();
+  await fristFertig(WARTE_LANGE_FRIST_MS);
 
   assert.equal(anrufIn(callId).status, "cancelled");
   assert.equal(anrufIn(callId).failureReason ?? null, null);
