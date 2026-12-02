@@ -21,6 +21,7 @@ const ERLAUBT = [
   `https://betterstack.com/${GEHEIMER_PFAD}`,
   `https://uptime.betteruptime.com/api/v1/incoming-webhook/${GEHEIMER_PFAD}`,
   `http://127.0.0.1:4711/${GEHEIMER_PFAD}`,
+  "http://127.0.0.1:4711",
 ];
 
 const VERWORFEN = [
@@ -31,6 +32,7 @@ const VERWORFEN = [
   `http://in.logs.betterstack.com/${GEHEIMER_PFAD}`,
   `http://localhost:4711/${GEHEIMER_PFAD}`,
   `http://127.0.0.1.evil.example/${GEHEIMER_PFAD}`,
+  `http://127.0.0.1:4711.evil.example/${GEHEIMER_PFAD}`,
   "kein-url",
 ];
 
@@ -47,6 +49,7 @@ for (const eingabe of VERWORFEN) {
     const { adresse, ausgabe } = lade(eingabe);
     assert.equal(adresse, "");
     assert.match(ausgabe, /BETTERSTACK_ALERT_URL zeigt nicht auf Better Stack/);
+    assert.match(ausgabe, /und gilt als fehlend/);
     assert.equal(ausgabe.includes(GEHEIMER_PFAD), false);
   });
 }
