@@ -1,7 +1,4 @@
 import assert from "node:assert/strict";
-import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
 import { test } from "node:test";
 
 import { config } from "../../src/config.ts";
@@ -10,15 +7,16 @@ import { provisionAuditDetail, provisionCleared } from "../../src/billing/provis
 import { makeOnboardRoutes } from "../../src/routes/api-onboard.js";
 import { mitRoutenServer, postJson } from "../anrufe/routen-server.js";
 import { operatorAuthPassThrough } from "../operator-route-app.js";
+import { makePgTestStore } from "../pg-helpers.js";
 
-config.server.dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "hermes-ausloeser-ergebnis-"));
-const speicher = await import("../../src/store.js");
+const neuerSpeicher = async () => (await makePgTestStore()).store;
 
 const HTTP_OK = 200;
 const HTTP_TOO_MANY_REQUESTS = 429;
 const AUFTRAG = Object.freeze({ reason: "redrive", numberId: "num_ausloeser", jobId: "job_ausloeser" });
 
 async function wiederholung(tenantId, ergebnis) {
+  const speicher = await neuerSpeicher();
   speicher.load().tenants.push({ id: tenantId, status: "active", kycLevel: "card" });
   const protokoll = [];
   const router = makeOnboardRoutes({
@@ -51,6 +49,7 @@ test("Der Ausgang des Nummern-Ausloesers entscheidet ueber Klaerung und Pruefpro
 });
 
 test("Ein bezahltes Abo mit zurueckgehaltener Nummer bleibt unaktiviert und nennt den Grund im Pruefprotokoll", async () => {
+  const speicher = await neuerSpeicher();
   const tenant = "t_ausloeser_abo";
   speicher.bootstrapTenant("+493055500901", tenant);
   const protokoll = [];

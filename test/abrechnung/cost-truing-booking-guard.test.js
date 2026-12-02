@@ -5,7 +5,8 @@ import {
   ASSIGNABLE_COST_RECORD_TYPES,
   UNASSIGNABLE_COST_RECORD_TYPES,
 } from "../../src/telephony/adapters/telnyx/voice.js";
-import { startServer, startServerExpectExit, outboundCallsSeed } from "../helpers.js";
+import { outboundCallsSeed } from "../helpers.js";
+import { starteHermesAufPglite, starteHermesAufPgliteBisAbbruch } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const ASSIGNABLE = ASSIGNABLE_COST_RECORD_TYPES;
@@ -97,7 +98,7 @@ test("U7: nur zuordenbare Pflicht-Typen -> kein Unzuordenbar-Befund", () => {
 });
 
 test("(n1) leere COST_TRUING_REQUIRED_RECORD_TYPES -> Boot-Refusal, nennt die Env-Var, kein Boot-Banner", async () => {
-  const { code, output } = await startServerExpectExit({
+  const { code, output } = await starteHermesAufPgliteBisAbbruch({
     env: { COST_TRUING_REQUIRED_RECORD_TYPES: "" },
   });
   assert.equal(code, 1);
@@ -106,7 +107,7 @@ test("(n1) leere COST_TRUING_REQUIRED_RECORD_TYPES -> Boot-Refusal, nennt die En
 });
 
 test("(n2) Gegenprobe: Pflicht-Menge gesetzt -> Server startet", async () => {
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: { COST_TRUING_REQUIRED_RECORD_TYPES: "sip-trunking,call-control" },
   });
   try {
@@ -118,7 +119,7 @@ test("(n2) Gegenprobe: Pflicht-Menge gesetzt -> Server startet", async () => {
 });
 
 test("(n3) nie zuordenbarer Typ in der Pflicht-Menge -> Boot-Refusal, nennt den Typ, kein Boot-Banner", async () => {
-  const { code, output } = await startServerExpectExit({
+  const { code, output } = await starteHermesAufPgliteBisAbbruch({
     env: { COST_TRUING_REQUIRED_RECORD_TYPES: ["sip-trunking", ...UNASSIGNABLE].join(",") },
   });
   assert.equal(code, 1);
@@ -128,7 +129,7 @@ test("(n3) nie zuordenbarer Typ in der Pflicht-Menge -> Boot-Refusal, nennt den 
 });
 
 test("(n4) die VOLLE Menge der zuordenbaren Typen als Pflicht-Menge -> Server startet", async () => {
-  const srv = await startServer({ env: { COST_TRUING_REQUIRED_RECORD_TYPES: ASSIGNABLE.join(",") } });
+  const srv = await starteHermesAufPglite({ env: { COST_TRUING_REQUIRED_RECORD_TYPES: ASSIGNABLE.join(",") } });
   try {
     assert.equal((await abrufMitFrist(`${srv.localUrl}/healthz`)).status, 200);
     assert.doesNotMatch(srv.stdout, /Start abgebrochen/);
@@ -138,7 +139,7 @@ test("(n4) die VOLLE Menge der zuordenbaren Typen als Pflicht-Menge -> Server st
 });
 
 test("(p1) 1 von 5 bewiesen (20% < 80%) -> genau EINE WARN-Zeile, /healthz 200, kein Boot-Refusal", async () => {
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: { COST_TRUING_REQUIRED_RECORD_TYPES: "sip-trunking,call-control" },
     seed: outboundCallsSeed(5, 1, "call_p_"),
   });
@@ -154,7 +155,7 @@ test("(p1) 1 von 5 bewiesen (20% < 80%) -> genau EINE WARN-Zeile, /healthz 200, 
 });
 
 test("(p2) 5 von 5 bewiesen (100%) -> keine Deckungs-WARN", async () => {
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: { COST_TRUING_REQUIRED_RECORD_TYPES: "sip-trunking,call-control" },
     seed: outboundCallsSeed(5, 5, "call_p_"),
   });

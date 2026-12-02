@@ -1,16 +1,8 @@
-obergrenze 53
+obergrenze 45
 test/abrechnung/abrechnung-liest-anrufe-json.test.js
-test/abrechnung/api-cost-truing-sweep.test.js
-test/abrechnung/api-platform-costs.test.js
-test/abrechnung/ausloeser-ergebnis-bei-abo-und-wiederholung.test.js
 test/abrechnung/b2-quota-gate.test.js
-test/abrechnung/boot-meldungen-tarifkatalog.test.js
-test/abrechnung/budget-period-window.test.js
 test/abrechnung/call-actual-cost-roundtrip.test.js
 test/abrechnung/cost-drift-boot.test.js
-test/abrechnung/cost-origin-axis.test.js
-test/abrechnung/cost-truing-booking-guard.test.js
-test/abrechnung/cost-truing-booking.test.js
 test/abrechnung/cost-truing-pool.test.js
 test/abrechnung/cost-truing-since.test.js
 test/abrechnung/drift-bericht-unbeantwortet.test.js

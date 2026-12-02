@@ -4,8 +4,9 @@ import { makeCostTruing, SWEEP_TRIGGER, costTruingCoveragePercent } from "../../
 import { makeDefaultState, createCall, usageFor, budgetExceeded, setTenantBudget } from "../../src/store/state-ops.js";
 import { COST_TRUING_SOURCE } from "../../src/begriffe/abrechnung.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
-import { emptyUsage } from "../../src/store.js";
 import { makeStubStore, fakeConfig, isoMinutesAgo } from "../cost-truing-harness.js";
+
+const emptyUsage = () => makeDefaultState().usage[BOOTSTRAP_TENANT_ID];
 
 const FULL_RECORD_TYPES = ["sip-trunking", "call-control", "speech-to-text", "text-to-speech", "recording"];
 
