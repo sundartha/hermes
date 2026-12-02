@@ -3,14 +3,11 @@ import { afterEach, test } from "node:test";
 import { starteHermesMitPglite } from "../abrechnung/server-mit-testdatenbank.js";
 
 const ANGELEGT_AM = "2026-12-02T10:00:00.000Z";
-const SIP_USER = "trunk-direkt-sip-benutzer";
-const AGENT = "agent_trunk_direkt";
+const ZUGANG_FP = "fp_trunk_direkt";
 
 const laufendesHermes = await starteHermesMitPglite({ alarmPostfach: "" });
 const store = await import("../../src/store.js");
 const { BOOTSTRAP_TENANT_ID } = await import("../../src/begriffe/mandant.ts");
-const { makeTrunkSweep } = await import("../../src/elevenlabs/inbound-trunk-beleg.ts");
-const { zugangsFingerabdruck } = await import("../../src/elevenlabs/inbound-path-decision.ts");
 
 let zaehler = 0;
 
@@ -36,43 +33,10 @@ async function mandantMitNummer({ belegt = false } = {}) {
     country: "US",
     language: "en",
     paymentIntentId: null,
-    ...(belegt ? { elInboundTrunkBelegtAt: ANGELEGT_AM, elInboundTrunkZugangFp: zugangsFingerabdruck(SIP_USER) } : {}),
+    ...(belegt ? { elInboundTrunkBelegtAt: ANGELEGT_AM, elInboundTrunkZugangFp: ZUGANG_FP } : {}),
   });
   await store.nummernSichern(tenantId);
-  return { tenantId, numberId: `num_trunk_${zaehler}`, e164: `+1202556${String(zaehler).padStart(4, "0")}` };
-}
-
-const konfig = {
-  voice: {
-    elevenLabsInbound: {
-      enabled: true,
-      tenantIds: [],
-      scope: "allowlist",
-      sipUser: SIP_USER,
-      sipPassword: "p".repeat(32),
-      initWebhookToken: "t".repeat(32),
-    },
-    elevenLabsOutbound: { apiKey: "key_trunk_direkt", agentId: AGENT },
-  },
-};
-
-const passend = (e164) => ({
-  phone_number: e164,
-  assigned_agent: { agent_id: AGENT },
-  inbound_trunk: { has_auth_credentials: true, username: SIP_USER, allowed_numbers: [e164] },
-});
-
-async function sweepe(registrierung, { speicher = store } = {}) {
-  const zeilen = [];
-  const sweep = makeTrunkSweep({
-    store: speicher,
-    config: konfig,
-    elRead: { fetchPhoneNumber: async (kennung) => registrierung(kennung) },
-    logger: { log: (zeile) => zeilen.push(zeile), error: (zeile) => zeilen.push(zeile) },
-    jetzt: () => new Date(ANGELEGT_AM),
-  });
-  await sweep.runBootSweep();
-  return zeilen;
+  return { tenantId, numberId: `num_trunk_${zaehler}` };
 }
 
 async function mitFlushHindernis(arbeit) {
@@ -104,26 +68,31 @@ const belegInDatenbank = (tenantId) =>
   });
 
 test("K13: scheitert der Gesamt-Flush an einer fremden Tabelle, steht der gesetzte Trunk-Beleg trotzdem in der Datenbank", async () => {
-  const { tenantId, e164 } = await mandantMitNummer();
+  const { tenantId, numberId } = await mandantMitNummer();
 
-  await mitFlushHindernis(() => sweepe(() => passend(e164)));
+  const ergebnis = await mitFlushHindernis(async () => {
+    const gesetzt = store.markNumberElInboundTrunkBelegt(numberId, { nowIso: ANGELEGT_AM, zugangFp: ZUGANG_FP });
+    await gesetzt.geschrieben;
+    return gesetzt;
+  });
 
+  assert.equal(ergebnis.changed, true);
   const zeile = await belegInDatenbank(tenantId);
   assert.equal(new Date(zeile.el_inbound_trunk_belegt_at).toISOString(), ANGELEGT_AM);
-  assert.equal(zeile.el_inbound_trunk_zugang_fp, zugangsFingerabdruck(SIP_USER));
+  assert.equal(zeile.el_inbound_trunk_zugang_fp, ZUGANG_FP);
 });
 
 test("K13: scheitert der Gesamt-Flush an einer fremden Tabelle, ist der geleerte Trunk-Beleg trotzdem in der Datenbank geleert", async () => {
-  const { tenantId } = await mandantMitNummer({ belegt: true });
-  assert.notEqual((await belegInDatenbank(tenantId)).el_inbound_trunk_belegt_at, null);
+  const { tenantId, numberId } = await mandantMitNummer({ belegt: true });
+  assert.equal(new Date((await belegInDatenbank(tenantId)).el_inbound_trunk_belegt_at).toISOString(), ANGELEGT_AM);
 
-  await mitFlushHindernis(() => sweepe(() => ({ phone_number: "+10000000000", inbound_trunk: null })));
+  await mitFlushHindernis(() => store.clearNumberElInboundTrunkBeleg(numberId).geschrieben);
 
   assert.deepEqual(await belegInDatenbank(tenantId), { el_inbound_trunk_belegt_at: null, el_inbound_trunk_zugang_fp: null });
 });
 
-test("K13: scheitert das Schreiben eines Belegs, meldet der Lauf den Fehler statt Erfolg", async () => {
-  const { tenantId, e164 } = await mandantMitNummer();
+test("K13: ist der Beleg nicht geschrieben, scheitert das Schreiben des Rueckgabewerts", async () => {
+  const { tenantId, numberId } = await mandantMitNummer();
   await laufendesHermes().db.exec(`
     CREATE FUNCTION test_trunk_gesperrt() RETURNS trigger LANGUAGE plpgsql
       AS $$ BEGIN RAISE EXCEPTION 'Testaufbau: gesperrt'; END $$;
@@ -131,9 +100,18 @@ test("K13: scheitert das Schreiben eines Belegs, meldet der Lauf den Fehler stat
       FOR EACH ROW WHEN (NEW.tenant_id = '${tenantId}' AND NEW.el_inbound_trunk_belegt_at IS NOT NULL)
       EXECUTE FUNCTION test_trunk_gesperrt();`);
 
-  const zeilen = await sweepe(() => passend(e164));
+  const gesetzt = store.markNumberElInboundTrunkBelegt(numberId, { nowIso: ANGELEGT_AM, zugangFp: ZUGANG_FP });
+  await assert.rejects(gesetzt.geschrieben, { message: "Testaufbau: gesperrt" });
   await laufendesHermes().db.exec("DROP TRIGGER test_trunk_gesperrt ON number;");
 
-  assert.equal(zeilen.at(-1), "[el-trunk] sweep fehler");
   assert.equal((await belegInDatenbank(tenantId)).el_inbound_trunk_belegt_at, null);
+});
+
+test("K13: ein unveraenderter Beleg wird nicht noch einmal geschrieben", async () => {
+  const { numberId } = await mandantMitNummer({ belegt: true });
+
+  const gesetzt = store.markNumberElInboundTrunkBelegt(numberId, { nowIso: ANGELEGT_AM, zugangFp: ZUGANG_FP });
+
+  assert.equal(gesetzt.changed, false);
+  assert.equal(gesetzt.geschrieben, undefined);
 });
