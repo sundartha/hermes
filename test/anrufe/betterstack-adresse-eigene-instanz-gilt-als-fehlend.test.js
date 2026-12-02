@@ -33,6 +33,7 @@ const VERWORFEN = [
   `http://localhost:4711/${GEHEIMER_PFAD}`,
   `http://127.0.0.1.evil.example/${GEHEIMER_PFAD}`,
   `http://127.0.0.1:4711.evil.example/${GEHEIMER_PFAD}`,
+  `https://fremd.example/?ziel=http://127.0.0.1:4711/${GEHEIMER_PFAD}`,
   "kein-url",
 ];
 
