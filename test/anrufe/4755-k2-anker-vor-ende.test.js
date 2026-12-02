@@ -44,3 +44,37 @@ test("4755 K2: ein beendeter Anruf ohne Annahme traegt im Moment des Endes keine
   }
   assert.equal(call.answeredAt, null);
 });
+
+test("4755 K2: ein beendeter Anruf mit Gespraech schreibt den Buchungsanker genau einmal und erst nach dem Ende", async () => {
+  const state = leererZustand();
+  const call = seedAusgehenderElCall(state, { answeredVorS: ALTER_S, mitGespraech: true });
+  const freigegeben = [];
+  const { el, store } = baueHarness(state);
+  store.leitungsplaetze = { freigeben: (id) => freigegeben.push(id) };
+  const schritte = [];
+  const nachziehen = store.trueUpAnsweredAt;
+  store.trueUpAnsweredAt = (...args) => {
+    schritte.push(`anker:${call.status}`);
+    return nachziehen(...args);
+  };
+  const beenden = store.endCallRecord;
+  store.endCallRecord = (...args) => {
+    schritte.push("ende");
+    return beenden(...args);
+  };
+
+  await withFetch(
+    async () => ({
+      ok: true,
+      status: HTTP_OK,
+      json: async () => ({ ...GESPRAECH_OHNE_ANNAHME, transcript: [{ role: "agent", message: "Hallo" }], metadata: { call_duration_secs: 3, error: null } }),
+    }),
+    async () => {
+      await el.abfrageDurchLauf(call.id);
+      await waitUntil(() => freigegeben.length > 0);
+    },
+  );
+
+  assert.equal(schritte.filter((schritt) => schritt.startsWith("anker:")).length, 1);
+  assert.ok(schritte.indexOf("ende") < schritte.findIndex((schritt) => schritt.startsWith("anker:")));
+});
