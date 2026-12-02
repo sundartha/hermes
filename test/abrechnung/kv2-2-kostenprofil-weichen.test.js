@@ -1,11 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  startServer,
   placeCall,
   captureConsole,
   TELNYX_TEST_OWNER_NUMBER,
 } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import * as ops from "../../src/store/state-ops.js";
 import { KOSTENPROFIL, KOSTENPROFILE } from "../../src/billing/kostenarten.ts";
@@ -111,19 +111,19 @@ test("KV2-2-b4 (set-once): zweimal setzen - der erste Wert bleibt, changed=false
 
 test("KV2-2-e1: costProfile-Weiche bewegt weder usage.costCents noch usageEvents", async () => {
   const attrappe = await starteErfolgreicheAttrappe("kv22", [BOOTSTRAP_TENANT_ID]);
-  const srv = await starteHermesAufPglite({ env: attrappe.env, ownerNumber: TELNYX_TEST_OWNER_NUMBER });
+  const srv = await startServer({ env: attrappe.env, ownerNumber: TELNYX_TEST_OWNER_NUMBER });
   try {
-    const ownerUsage = async () => (await srv.leseSpeicher()).usage.owner;
-    const vorherCostCents = (await ownerUsage()).costCents;
-    const vorherEvents = JSON.stringify((await srv.leseSpeicher()).usageEvents ?? []);
+    const ownerUsage = () => srv.readStore().usage.owner;
+    const vorherCostCents = ownerUsage().costCents;
+    const vorherEvents = JSON.stringify(srv.readStore().usageEvents ?? []);
     const res = await placeCall(srv);
     assert.equal(res.status, HTTP_OK);
     assert.equal(
-      (await ownerUsage()).costCents,
+      ownerUsage().costCents,
       vorherCostCents,
       "das Setzen des Kostenprofils darf usage.costCents NICHT veraendern",
     );
-    assert.equal(JSON.stringify((await srv.leseSpeicher()).usageEvents ?? []), vorherEvents);
+    assert.equal(JSON.stringify(srv.readStore().usageEvents ?? []), vorherEvents);
   } finally {
     await srv.stop();
     await attrappe.close();
