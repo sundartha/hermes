@@ -1,12 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { startServer } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { COST_TRUING_SOURCE } from "../../src/begriffe/abrechnung.ts";
 import { mitDatenbankVorDemStart } from "../anrufe/zwei-instanzen-postgres.js";
 
 test("P5-B3: BASE_ENV (leerer Alarmkanal) -> Server startet, genau eine PLATFORM_ALERT_SMS_TO-WARN, kein Boot-Refusal", async () => {
-  const srv = await startServer({});
+  const srv = await starteHermesAufPglite({});
   try {
     const res = await abrufMitFrist(`${srv.localUrl}/healthz`);
     assert.equal(res.status, 200);
@@ -20,7 +20,7 @@ test("P5-B3: BASE_ENV (leerer Alarmkanal) -> Server startet, genau eine PLATFORM
 
 test("P5-B4: PLATFORM_ALERT_SMS_TO gesetzt -> keine Alarmkanal-WARN, die Nummer erscheint NIRGENDS im Log", async () => {
   const NUMBER = "+491234567890";
-  const srv = await startServer({ env: { PLATFORM_ALERT_SMS_TO: NUMBER } });
+  const srv = await starteHermesAufPglite({ env: { PLATFORM_ALERT_SMS_TO: NUMBER } });
   try {
     const res = await abrufMitFrist(`${srv.localUrl}/healthz`);
     assert.equal(res.status, 200);
@@ -36,7 +36,7 @@ test("P5-B4: PLATFORM_ALERT_SMS_TO gesetzt -> keine Alarmkanal-WARN, die Nummer 
 });
 
 test("P5-B5: genau eine [boot] Tarif-Drift:-Zeile, nicht eine je Praefix (WARN-Muedigkeit)", async () => {
-  const srv = await startServer({});
+  const srv = await starteHermesAufPglite({});
   try {
     const matches = srv.stdout.match(/\[boot\] Tarif-Drift:/g);
     assert.equal(matches ? matches.length : 0, 1, `erwartet genau eine Zeile, Output:\n${srv.stdout}`);
