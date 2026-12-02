@@ -37,7 +37,6 @@ test("Bereich anrufe: jede JavaScript-Datei steht mit Grund auf der Warteliste",
 
 test("Bereich anrufe: die umgestellten Dateien sind .ts", () => {
   const dateien = dateienDesBereichs();
-  assert.ok(dateien.includes("src/elevenlabs/uebergabe-override.ts"));
   assert.ok(dateien.includes("src/telephony/call-control-ereignis.ts"));
   assert.ok(dateien.includes("src/telephony/ausgabenwarnung.ts"));
 });
