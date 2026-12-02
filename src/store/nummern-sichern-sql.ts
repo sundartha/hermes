@@ -2,7 +2,7 @@ import { POOL_GRENZEN } from "../utils/pg-pool.ts";
 import { innerhalbFrist } from "./einstellungen-sql.js";
 import { inMandantTransaktion } from "./nutzung-pg.js";
 import { KONTEXT_SQL } from "./offene-auftraege-sql.js";
-import { neuanlageCommittet, type Committet } from "./nummern-neuanlage-sql.ts";
+import { committeteNeuanlageBehalten } from "./nummern-neuanlage-sql.ts";
 import type { Auftrag, AuftraegeSchreiber, Geschrieben as GeschriebenerAuftrag } from "./auftraege-schreiber-sql.ts";
 import type { MandantAnleger } from "./mandant-anlegen-sql.ts";
 import type { Geschrieben as GeschriebeneNummer, Nummer, NummernSchreiber, Versuch } from "./nummern-schreiber-sql.ts";
@@ -136,38 +136,11 @@ export function macheNummernSichern({ einreihen, requireState, anleger, nummernS
     zustand.provisioningJobs = zustand.provisioningJobs.filter(bleibt);
   }
 
-  async function committeteNeuanlage(tenantId: string, { numbers, provisioningJobs }: Zustand): Promise<Committet> {
-    const neu = {
-      nummernIds: numbers.filter(nummernSchreiber.istNeu).map(({ id }) => id),
-      auftragsIds: provisioningJobs.filter(auftraegeSchreiber.istNeu).map(({ id }) => id),
-    };
-    let committet: Committet = { nummern: new Set(), auftraege: new Set() };
-    await einreihen((client, verwerfen) =>
-      innerhalbSchreibfrist(
-        neuanlageCommittet(client, tenantId, neu).then((gelesen) => {
-          committet = gelesen;
-        }),
-        verwerfen,
-      ),
-    );
-    return committet;
-  }
-
-  async function nachFristBehalten(tenantId: string, beimAufruf: Zustand): Promise<void> {
-    const committet = await committeteNeuanlage(tenantId, beimAufruf);
-    for (const nummer of beimAufruf.numbers.filter(({ id }) => committet.nummern.has(id))) nummernSchreiber.alsGelesen(nummer);
-    for (const zeile of beimAufruf.provisioningJobs.filter(({ id }) => committet.auftraege.has(id)))
-      auftraegeSchreiber.alsGelesen(zeile);
-  }
-
   async function zuruecknehmenNachFehler(tenantId: string, beimAufruf: Zustand, fehler: unknown): Promise<void> {
-    if (Reflect.get(Object(fehler), "message") === FRIST_ABGELAUFEN) {
-      const geprueft = await nachFristBehalten(tenantId, beimAufruf).then(
-        () => true,
-        () => false,
-      );
-      if (!geprueft) return;
-    }
+    const schreiber = { nummernSchreiber, auftraegeSchreiber };
+    const behalten = (client: Client, verwerfen?: Verwerfen): Promise<void> =>
+      innerhalbSchreibfrist(committeteNeuanlageBehalten(client, { ...beimAufruf, tenantId }, schreiber), verwerfen);
+    if (Reflect.get(Object(fehler), "message") === FRIST_ABGELAUFEN && !(await einreihen(behalten).then(() => true, () => false))) return;
     zuruecknehmen(beimAufruf);
   }
 
