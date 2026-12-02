@@ -7,17 +7,22 @@ const ORDNER = fileURLToPath(new URL("../../.github/workflows/", import.meta.url
 const alle = () => readdirSync(ORDNER).filter((datei) => datei.endsWith(".yml")).map((datei) => ({ name: datei.replace(/\.yml$/, ""), text: readFileSync(`${ORDNER}${datei}`, "utf8") }));
 const bereinigt = (name) => name.trim().replace(/^["']|["']$/g, "");
 
+function eintraege(zeilen) {
+  const nichtLeer = zeilen.split("\n").filter(Boolean);
+  return nichtLeer.map((zeile) => bereinigt(zeile.replace(/^ *- /, "")));
+}
+
 function nachgestartet(text) {
   const abschnitt = /^ {2}workflow_run:\n((?: {4}.*\n)+)/m.exec(text)?.[1] ?? "";
   const fluss = [...abschnitt.matchAll(/^ {4}workflows:\s*\[([^\]]*)\]/gm)].flatMap(([, liste]) => liste.split(",").map(bereinigt));
-  const bloecke = [...abschnitt.matchAll(/^ {4}workflows:[ \t]*\n((?: {4,6}- .*\n)+)/gm)].flatMap(([, zeilen]) => zeilen.split("\n").filter(Boolean).map((zeile) => bereinigt(zeile.replace(/^ *- /, ""))));
+  const bloecke = [...abschnitt.matchAll(/^ {4}workflows:[ \t]*\n((?: {4,6}- .*\n)+)/gm)].flatMap(([, zeilen]) => eintraege(zeilen));
   return [...fluss, ...bloecke];
 }
 
 function selbstnachstarter(dateien) {
   return dateien.filter(({ text }) => {
-    const eigener = /^name: (.+)$/m.exec(text)?.[1].trim();
-    return eigener !== undefined && nachgestartet(text).includes(eigener);
+    const eigener = /^name: (.+)$/m.exec(text)?.[1];
+    return eigener !== undefined && nachgestartet(text).includes(bereinigt(eigener));
   }).map(({ name }) => name);
 }
 
