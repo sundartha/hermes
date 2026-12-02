@@ -152,3 +152,27 @@ for (const row of STATUS_MATRIX) {
     });
   }
 }
+
+test("Session mit Ablauf genau jetzt -> 401, eine Millisekunde davor -> 200", async () => {
+  const jetzt = Date.now();
+  const echteUhr = Date.now;
+  Date.now = () => jetzt;
+  const s = await mount(
+    fakeDeps({
+      session: { id: "x", sub: "u1", tenantId: "t_u1", expires_at: new Date(jetzt).toISOString(), invalidated_at: null },
+    }),
+  );
+  const t = await mount(
+    fakeDeps({
+      session: { id: "x", sub: "u1", tenantId: "t_u1", expires_at: new Date(jetzt + 1).toISOString(), invalidated_at: null },
+    }),
+  );
+  try {
+    assert.equal((await get(`${s.base}/probe`, sessionCookie("x"))).status, 401);
+    assert.equal((await get(`${t.base}/probe`, sessionCookie("x"))).status, 200);
+  } finally {
+    Date.now = echteUhr;
+    await s.close();
+    await t.close();
+  }
+});

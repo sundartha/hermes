@@ -2,7 +2,7 @@ import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
 import { KOSTENPROFIL } from "../../src/billing/kostenarten.ts";
-import { seedCall, seedState, startServer, waitForStoreState } from "../helpers.js";
+import { seedCall, seedState, startServer, waitForLog, waitForStoreState } from "../helpers.js";
 
 const HTTP_BAD_REQUEST = 400;
 const JSON_HEADER = { "content-type": "application/json" };
@@ -177,6 +177,7 @@ before(async () => {
       ),
     FRIST_MS,
   );
+  await waitForLog(srv, /^\[summary\] .*\n(.*\n)*\[summary\] /m, FRIST_MS);
 });
 
 after(async () => {
