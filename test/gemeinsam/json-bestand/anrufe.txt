@@ -1,4 +1,4 @@
-obergrenze 275
+obergrenze 273
 test/anrufe/2940-h1-consult-profil.test.js
 test/anrufe/2970-anruf-hier-bewacht-json.test.js
 test/anrufe/2973-h7b-nummer-json.test.js
@@ -149,7 +149,6 @@ test/anrufe/hoechstdauer.test.js
 test/anrufe/ie6-s1-assistant-entfernt.test.js
 test/anrufe/ie6-s1-katalog-umzug.test.js
 test/anrufe/ie6-s2-realtime-entfernt.test.js
-test/anrufe/iel-b1-schalter.test.js
 test/anrufe/iel-b10-geheimnisse.test.js
 test/anrufe/iel-b4a-brueckenzustand.test.js
 test/anrufe/iel-b5-status-ende.test.js
@@ -228,7 +227,6 @@ test/anrufe/uhr-telephony.test.js
 test/anrufe/uhr-vorspann.test.js
 test/anrufe/voice-body-fehlerweg.test.js
 test/anrufe/voice-eingaben-geprueft.test.js
-test/anrufe/voice-weg-verhalten.test.js
 test/anrufe/vorlage-tts-modell.test.js
 test/anrufe/vorspann-anlass-mit-hier-ist.test.js
 test/anrufe/vorspann-anschluss.test.js

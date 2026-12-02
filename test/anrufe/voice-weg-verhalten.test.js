@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { startServer, seedState, waitForLog, makeTelnyxSigner, nowSeconds } from "../helpers.js";
+import { seedState, waitForLog, makeTelnyxSigner, nowSeconds } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const HTTP_OK = 200;
@@ -29,7 +30,7 @@ const post = (srv, pfad, felder) => postRoh(srv, pfad, { Marke: eindeutig(), ...
 const zeilenMit = (srv, marke) => srv.stdout.split("\n").filter((zeile) => zeile.includes(marke));
 
 async function mitAnrufen(calls, pruefe) {
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: { SKIP_TWILIO_SIGNATURE_CHECK: "false", TELNYX_PUBLIC_KEY: signer.publicKeyBase64 },
     seed: seedState({ calls }),
   });
