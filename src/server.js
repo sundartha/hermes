@@ -60,6 +60,7 @@ import { elevenLabsLookupAvailableFor } from "./research/registry.ts";
 import { buildApp } from "./app.js";
 import { makeAbschaltweiche } from "./abschaltweiche.js";
 import { bootServer } from "./boot.js";
+import { zaehleAbschluesse } from "./abschalten.js";
 import { anfrage } from "./utils/anfrage.ts";
 import { setzeKennungInLogzeilen } from "./utils/anfrage-kennung.ts";
 import { starteTelemetrie } from "./utils/telemetrie.ts";
