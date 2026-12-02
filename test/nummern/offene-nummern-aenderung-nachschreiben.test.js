@@ -296,3 +296,12 @@ test("K6: bleibt nach dem Nachschreiben etwas offen, endet der Prozess mit Exit 
   assert.deepEqual(await statusIn(tenantId), [["num_ende_b", "provisioning"]]);
   assert.equal(await lebenszeichen(), 0);
 });
+
+test("K6: ein Takt ohne Nachschreiben-Funktion verhindert das saubere Ende nicht", async () => {
+  const takt = { stoppen: async () => {}, abmelden: async () => {} };
+
+  const ergebnis = await abschalten(geflusht, takt);
+
+  assert.deepEqual(ergebnis.beendet, [0]);
+  assert.deepEqual(ergebnis.fehler, []);
+});

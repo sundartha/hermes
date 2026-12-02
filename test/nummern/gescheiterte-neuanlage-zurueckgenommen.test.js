@@ -131,3 +131,24 @@ test("K5: ausserhalb der Anlage-Eingaenge bleibt die gescheiterte neue Zeile im 
   assert.deepEqual(await statusIn(tenantId), [["num_k5_bleibt", "requested"]]);
   assert.deepEqual(await statusIn(tenantId, "provisioning_job"), [["job_k5_bleibt", "queued"]]);
 });
+
+test("K5: ein schon geschriebener Auftrag desselben Mandanten bleibt bei der Ruecknahme im Speicherstand und in der Datenbank", async () => {
+  const tenantId = "t_k5_auftrag_bleibt";
+  const [bestehende] = await geschriebeneNummern(tenantId, "num_k5_alt");
+  const alterAuftrag = auftrag(tenantId, "job_k5_alt", "num_k5_alt");
+  speicher.load().provisioningJobs.push(alterAuftrag);
+  await speicher.nummernSichern(tenantId);
+  speicher.load().numbers.push(nummer(tenantId, "num_k5_neu_a"));
+  speicher.load().provisioningJobs.push(auftrag(tenantId, "job_k5_neu_a", "num_k5_neu_a"));
+  const aufheben = await sperren("k5_auftrag_gesperrt", "NEW.id = 'num_k5_neu_a'", ANLEGEN);
+
+  await assert.rejects(speicher.nummernSichern(tenantId, { neuanlageZuruecknehmen: true }), {
+    message: "k5_auftrag_gesperrt",
+  });
+  await aufheben();
+
+  assert.deepEqual(imSpeicher("numbers", tenantId), [bestehende.id]);
+  assert.deepEqual(imSpeicher("provisioningJobs", tenantId), ["job_k5_alt"]);
+  assert.equal(speicher.load().provisioningJobs.includes(alterAuftrag), true);
+  assert.deepEqual(await statusIn(tenantId, "provisioning_job"), [["job_k5_alt", "queued"]]);
+});
