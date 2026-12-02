@@ -135,7 +135,6 @@ export function makeProvisioningLauf({
     }
   }
 
-
   function meldeMonatsbeleg(fehler: unknown) {
     console.error("[provision-worker] Monatsbeleg fehlgeschlagen:", Reflect.get(Object(fehler), "message"));
   }
