@@ -173,6 +173,7 @@ const WACKEL_MUSTER = {
   "fester-port": { name: "fester Port", weg: "listen(0) und den Port aus address().port lesen, nach dem Test schließen." },
   "harter-abschuss": { name: "harter Abschuss", weg: "vorher auf den Datenbankstand oder das Ereignis warten, dann beenden (kill mit SIGTERM)." },
   "geteilter-zustand": { name: "geteilter Zustand", weg: "je Test eigenen Zustand anlegen oder im afterEach zurücksetzen." },
+  "kurze-klingelfrist": { name: "kurze Klingelfrist neben HTTP-Aufruf", weg: "VORSPANN_KLINGEL_FRIST_MS auf mindestens 1000 setzen; der HTTP-Aufruf rennt sonst gegen die Wanduhr." },
 };
 const TEST_NAMEN = new Set(["test", "it"]);
 const ZURUECKSETZEN_NAMEN = new Set(["beforeEach", "afterEach"]);
@@ -220,12 +221,40 @@ function festerPortArgument(argument) {
   return argument.properties.some((eigenschaft) => schluesselName(eigenschaft) === "port" && festerPortArgument(eigenschaft.value));
 }
 
+const KLINGELFRIST_SCHLUESSEL = "VORSPANN_KLINGEL_FRIST_MS";
+const KLINGELFRIST_MINDEST_MS = 1000;
+const HTTP_AUFRUFE = new Set(["fetch", "legeAnruf", "hebeAb"]);
+
+function festerWert(sourceCode, knoten) {
+  const ziel = wert(sourceCode, knoten);
+  if (ziel?.type === "CallExpression" && aufrufName(ziel) === "String") return festerWert(sourceCode, ziel.arguments[0]);
+  if (ziel?.type === "Literal") return Number(ziel.value);
+  return Number.NaN;
+}
+
+function inTabelle(knoten) {
+  for (let aktuell = knoten.parent; aktuell; aktuell = aktuell.parent) if (aktuell.type === "ArrayExpression") return true;
+  return false;
+}
+
+function kurzeKlingelfristen(sourceCode, aufrufe) {
+  if (!aufrufe.some((aufruf) => HTTP_AUFRUFE.has(aufrufName(aufruf)))) return [];
+  return alleKnoten(sourceCode).filter(
+    (knoten) =>
+      knoten.type === "Property" &&
+      schluesselName(knoten) === KLINGELFRIST_SCHLUESSEL &&
+      festerWert(sourceCode, knoten.value) < KLINGELFRIST_MINDEST_MS &&
+      !inTabelle(knoten),
+  );
+}
+
 function wackelFunde(sourceCode) {
   const aufrufe = alleKnoten(sourceCode).filter((knoten) => knoten.type === "CallExpression");
   const harteSignale = (aufruf) => aufruf.arguments.some((argument) => HARTE_SIGNALE.has(argument.type === "Literal" ? argument.value : festerText(argument)));
   return [
     ...geteilteVariablen(sourceCode).map((knoten) => ({ knoten, muster: "geteilter-zustand" })),
     ...aufrufe.filter((aufruf) => aufrufName(aufruf) === "listen" && festerPortArgument(aufruf.arguments[0])).map((knoten) => ({ knoten, muster: "fester-port" })),
+    ...kurzeKlingelfristen(sourceCode, aufrufe).map((knoten) => ({ knoten, muster: "kurze-klingelfrist" })),
     ...aufrufe.filter((aufruf) => aufrufName(aufruf) === "kill" && harteSignale(aufruf)).map((knoten) => ({ knoten, muster: "harter-abschuss" })),
   ];
 }
