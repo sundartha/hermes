@@ -58,3 +58,46 @@ test("Beenden einmal: ohne Grund des Gewinners bleibt failure_reason leer, auch 
   assert.equal(await b.beendeAnrufEinmal(call.id, "failed", "zustand_fehlt"), false);
   assert.deepEqual(await zeile(db, call.id), { status: "completed", failure_reason: null });
 });
+
+const spiegel = (store, callId) => {
+  const { status, failureReason } = store.getCall(callId);
+  return { status, failureReason };
+};
+
+test("Beenden einmal: der Gewinner traegt Status und Grund im Spiegel und in der Zeile", async () => {
+  const { db, runner } = await makePgTestStore();
+  const a = await instanz(runner);
+  const call = await neuerAnruf(a);
+  assert.equal(await a.beendeAnrufEinmal(call.id, "failed", "el_nicht_angenommen"), true);
+  assert.deepEqual(spiegel(a, call.id), { status: "failed", failureReason: "el_nicht_angenommen" });
+  assert.deepEqual(await zeile(db, call.id), { status: "failed", failure_reason: "el_nicht_angenommen" });
+});
+
+test("Beenden einmal: ein Aufruf mit Grund nach dem Ende setzt keinen failureReason im Spiegel", async () => {
+  const { runner } = await makePgTestStore();
+  const a = await instanz(runner);
+  const call = await neuerAnruf(a);
+  assert.equal(await a.beendeAnrufEinmal(call.id, "completed", null), true);
+  assert.deepEqual(spiegel(a, call.id), { status: "completed", failureReason: null });
+  assert.equal(await a.beendeAnrufEinmal(call.id, "failed", "zustand_fehlt"), false);
+  assert.deepEqual(spiegel(a, call.id), { status: "completed", failureReason: null });
+});
+
+test("Beenden einmal: ein vor dem Ende gesetzter failureReason bleibt beim Gewinner erhalten", async () => {
+  const { db, runner } = await makePgTestStore();
+  const a = await instanz(runner);
+  const call = await neuerAnruf(a);
+  await a.recordFailureReason(call.id, "el_nicht_angenommen");
+  assert.equal(await a.beendeAnrufEinmal(call.id, "failed", "zustand_fehlt"), true);
+  assert.deepEqual(spiegel(a, call.id), { status: "failed", failureReason: "el_nicht_angenommen" });
+  assert.deepEqual(await zeile(db, call.id), { status: "failed", failure_reason: "el_nicht_angenommen" });
+});
+
+test("Beenden einmal: ein leerer Grund laesst failureReason im Spiegel und in der Zeile ohne Wert", async () => {
+  const { db, runner } = await makePgTestStore();
+  const a = await instanz(runner);
+  const call = await neuerAnruf(a);
+  assert.equal(await a.beendeAnrufEinmal(call.id, "completed", ""), true);
+  assert.deepEqual(spiegel(a, call.id), { status: "completed", failureReason: null });
+  assert.deepEqual(await zeile(db, call.id), { status: "completed", failure_reason: null });
+});
