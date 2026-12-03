@@ -43,5 +43,5 @@ neu; FREI=0; einreihen_freigegebene; pruefe "ohne Approve: nichts" "$(wc -l < $A
 neu; GRUEN=0; einreihen_freigegebene; pruefe "nicht gruen: nichts" "$(wc -l < $AUFRUFE | tr -d ' ')" "0"; GRUEN=1
 neu; DRIN=1; einreihen_freigegebene; pruefe "schon in der Queue: nichts" "$(wc -l < $AUFRUFE | tr -d ' ')" "0"; DRIN=0
 # Auswahl der Liste (aus paket.sh gelesen): CLEAN, kein Entwurf, Zweig paket/ oder system/
-pruefe "Liste verlangt CLEAN, kein Entwurf, paket/system" "$(grep -c 'mergeStateStatus == "CLEAN") and (.headRefName | test("^(paket|system)/"))' $S)" "1"
+pruefe "Liste verlangt CLEAN, kein Entwurf, paket/system/dependabot" "$(grep -c 'mergeStateStatus == "CLEAN") and (.headRefName | test("^(paket|system|dependabot)/"))' $S)" "1"
 [ $fehler = 0 ] && echo "ALLES GRUEN" || exit 1
