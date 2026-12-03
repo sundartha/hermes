@@ -200,6 +200,7 @@ function laufendesKind({ child, port, vorbereitet, ausgabe, ereignisse }) {
       return ausgabe.text;
     },
     leseSpeicher: () => frageKind(child, { art: "leseSpeicher" }),
+    abschlussAbwarten: () => frageKind(child, { art: "abschlussAbwarten" }),
     sql: (text, werte) => frageKind(child, { art: "sql", text, werte }),
     sqlAlsHermes: (mandant, text, werte) => frageKind(child, { art: "sqlAlsHermes", mandant, text, werte }),
     stop: () => kindBeenden(child, fahrzeug),
