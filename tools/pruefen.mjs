@@ -488,7 +488,8 @@ export function mutantReihenfolge({ tests, geaendert = [], dauer = {} }, zeile) 
   return [...tests].sort((links, rechts) => Number(geaendert.includes(rechts)) - Number(geaendert.includes(links)) || Number(langsam(links)) - Number(langsam(rechts)) || treffer.get(rechts) - treffer.get(links) || links.localeCompare(rechts));
 }
 
-export function mutantKandidaten(plan, zeile, hoechstens, zeitMs = Infinity) {
+export function mutantKandidaten(plan, zeile, hoechstens) {
+  const zeitMs = plan.zeitMs ?? Infinity;
   const rang = mutantReihenfolge(plan, zeile);
   const geaendert = plan.geaendert ?? [];
   const dauer = (datei) => plan.dauer?.[datei] ?? 0;
@@ -621,7 +622,7 @@ async function mutantGegenTests(plan) {
   const basisRot = new Set(existsSync(plan.basisRot) ? JSON.parse(readFileSync(plan.basisRot, "utf8")) : []);
   const ort = schutzOrte(plan.dateien)[env[MUTANT]];
   const kandidat = (datei) => !basisRot.has(datei) && (plan.abdeckung[datei] ?? [env[MUTANT]]).includes(env[MUTANT]);
-  const { auswahl: offen, gekuerzt } = mutantKandidaten({ ...plan, tests: plan.tests.filter(kandidat) }, ort === undefined ? "" : mutantenZeile(ort), MUTANT_TESTS_HOECHSTENS, MUTANT_FRIST_MS * MUTATION_PARALLEL * MUTANT_ZEITANTEIL);
+  const { auswahl: offen, gekuerzt } = mutantKandidaten({ ...plan, tests: plan.tests.filter(kandidat), zeitMs: MUTANT_FRIST_MS * MUTATION_PARALLEL * MUTANT_ZEITANTEIL }, ort === undefined ? "" : mutantenZeile(ort), MUTANT_TESTS_HOECHSTENS);
   const ausgeschlossen = [];
   const basisRotAusgabe = {};
   const stand = { test: null, frist: false, liefNoch: [] };
