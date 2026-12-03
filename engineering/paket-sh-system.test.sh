@@ -407,6 +407,7 @@ pruefe "danach von einem Menschen eingereiht: weiter" "$(hand '{"__typename":"Ad
 pruefe "nie in der Queue: weiter" "$(hand '')" "weiter"
 pruefe "Merge-Schleife und Einreihen pruefen von_hand_heraus" "$(grep -c 'von_hand_heraus' $S)" "4"
 unset -f gh gitr kopf sleep
+pruefe "Rücklauf-Auftrag verbietet dem Bau den CI-Neustart" "$(grep -cE 'sitzung bau-\$N-ruecklauf-\$R .*CI-Jobs startet die Kette neu, nie der Bau\.' $S)" "1"
 pruefe "Bau- und Rücklauf-Auftrag tragen die PR-Text-Regel" "$(grep -cE 'sitzung bau-\$N(-ruecklauf-\$R)? "\$KEINPLAN \$PRTEXT ' $S)" "2"
 # PR-Text: der Agent legt $LOG/pr-text-<PR>.json ab, die Kette setzt ihn per PATCH (Probelauf 3374, PR 6557). Die Funktion wird aus paket.sh gelesen.
 PT=$(grep -E '^prtext_setzen\(\) \{' $S | sed 's/   # PR-Text ändern.*//'); [ -n "$PT" ] || { echo "ROT  prtext_setzen nicht in paket.sh gefunden"; exit 1; }
