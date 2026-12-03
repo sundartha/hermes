@@ -4,6 +4,7 @@ import { config } from "./config.ts";
 import { audit, safeEqual } from "./util.ts";
 import { pruefeAblehnungsDrossel, sende429WennGesperrt } from "./middleware.ts";
 import { anfrage } from "./utils/anfrage.ts";
+import { MS_PER_MINUTE } from "./utils/timer.ts";
 
 const isLocalSocket = (req) =>
   ["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(req.socket.remoteAddress);
@@ -48,7 +49,8 @@ async function discoverJwksUri() {
   throw lastErr || new Error("keine OAuth-Metadata gefunden");
 }
 
-const JWKS_ERNEUERUNG_TAKT_MS = 5 * 60_000;
+const JWKS_ERNEUERUNG_MINUTEN = 5;
+const JWKS_ERNEUERUNG_TAKT_MS = JWKS_ERNEUERUNG_MINUTEN * MS_PER_MINUTE;
 
 let jwks = null;
 let jwksTakt = null;
