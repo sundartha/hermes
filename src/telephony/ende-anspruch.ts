@@ -20,11 +20,11 @@ interface Auftrag {
 export function beanspruchtesEnde({ store, callId, endstatus, grund, auflegen, beiGewonnen, nurEinmal }: Auftrag): { ende: () => Promise<void>; auflegen: HangUp } {
   let verloren = false;
   const ende = async () => {
+    const vermerkt = vermerkeFehlergrund({ store, callId, reason: grund });
     const gewonnen = await store.beendeAnrufEinmal(callId, endstatus);
     verloren = nurEinmal && !gewonnen;
-    if (verloren) return;
-    beiGewonnen?.();
-    await vermerkeFehlergrund({ store, callId, reason: grund });
+    if (!verloren) beiGewonnen?.();
+    await vermerkt;
   };
   const legeAuf = auflegen ? async () => (verloren ? undefined : auflegen()) : auflegen;
   return { ende, auflegen: legeAuf };
