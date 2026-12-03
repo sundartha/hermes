@@ -10,7 +10,7 @@ const { makeCostTruing, SWEEP_TRIGGER } = await import("../../src/billing/cost-t
 const { makeDefaultState, usageFor } = await import("../../src/store/state-ops.js");
 const { COST_TRUING_SOURCE } = await import("../../src/begriffe/abrechnung.ts");
 const { BOOTSTRAP_TENANT_ID } = await import("../../src/begriffe/mandant.ts");
-const { emptyUsage } = await import("../../src/store.js");
+const emptyUsage = () => makeDefaultState().usage[BOOTSTRAP_TENANT_ID];
 const {
   makeStubStore, fakeConfig, makeDueOutboundCall, fakeVoiceControl, stubCountingFetch,
   foreignSipTrunkingPage, NEVER_LAST_PAGE_TOTAL,

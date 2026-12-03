@@ -4,10 +4,12 @@ import { makeMetering } from "../../src/billing/metering.ts";
 import { config } from "../../src/config.ts";
 import { NUMBER_STATUS } from "../../src/begriffe/nummern.ts";
 import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
-import { emptyUsage } from "../../src/store.js";
 import { makeDefaultState, recordUsageEvent } from "../../src/store/state-ops.js";
 import { tariffCentsPerMin } from "../../src/telephony/outbound-gates.ts";
 import { DOMESTIC_TEST_NUMBER } from "../helpers.js";
+import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
+
+const emptyUsage = () => makeDefaultState().usage[BOOTSTRAP_TENANT_ID];
 
 const TENANT_A = "tenant_a";
 const MONTHLY_RENT_CENTS = 92;

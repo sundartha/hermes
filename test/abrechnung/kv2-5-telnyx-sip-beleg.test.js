@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import { makeCostTruing, SWEEP_TRIGGER } from "../../src/billing/cost-truing.ts";
 import { makeDefaultState, createCall, usageFor } from "../../src/store/state-ops.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
-import { emptyUsage } from "../../src/store.js";
 import { makeStubStore, fakeConfig, isoMinutesAgo } from "../cost-truing-harness.js";
 import {
   KOSTENPROFIL, KOSTENART, KOSTENPROFILE, KOSTENARTEN,
@@ -372,6 +371,8 @@ test("assignCostRecords: ein 'v3:'-legId trifft KEIN sip_call_id-Feld und umgeke
 });
 
 import { schreibeSweepKostenbeleg, sumMicroCents, SIP_TRUNKING_RECORD_TYPE } from "../../src/billing/sweep-kostenbeleg.ts";
+
+const emptyUsage = () => makeDefaultState().usage[BOOTSTRAP_TENANT_ID];
 
 const H5B_SIP_ANRUF = { id: "call_h5b", costProfile: KOSTENPROFIL.EL_CONVAI_SIP, sipCallId: "otb_h5b" };
 const H5B_MESSUNG = { source: "detail_records", billedSecTotal: 40, actualCostMicroCents: 3_000_000 };
