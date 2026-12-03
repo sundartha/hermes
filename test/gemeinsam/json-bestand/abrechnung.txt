@@ -1,4 +1,4 @@
-obergrenze 23
+obergrenze 22
 test/abrechnung/abrechnung-liest-anrufe-json.test.js
 test/abrechnung/b2-quota-gate.test.js
 test/abrechnung/call-actual-cost-roundtrip.test.js
@@ -7,7 +7,6 @@ test/abrechnung/drift-bericht-unbeantwortet.test.js
 test/abrechnung/finishcall-billing-once.test.js
 test/abrechnung/h18c-bereich-abgleich-zahlend-ohne-nummer.test.js
 test/abrechnung/kostenabgleich-herkunft-gespeichert.test.js
-test/abrechnung/kostenabgleich-vormonat.test.js
 test/abrechnung/kostendecke-nachschreiben.test.js
 test/abrechnung/kv-p1-cost-ledger-map.test.js
 test/abrechnung/kv-p2-inbound-budget.test.js

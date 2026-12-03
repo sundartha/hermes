@@ -77,7 +77,16 @@ export function makePgStoreMitSperre(runner, optionen) {
 export const schemaErneutAnwenden = (db) =>
   applySchema({ query: (text, werte) => db.query(text, werte), exec: (sql) => db.exec(sql) });
 
+const ABBILD_VARIABLE = "HERMES_PGLITE_ABBILD";
+const KIND_ROLLE = "hermes_dienst";
+
 export async function neueHermesDatenbank() {
+  const abbildDatei = process.env[ABBILD_VARIABLE];
+  if (abbildDatei) {
+    const wiederhergestellt = await aufraeumenVormerken()(new Blob([fs.readFileSync(abbildDatei)]));
+    await wiederhergestellt.exec(`DROP OWNED BY ${KIND_ROLLE}; DROP ROLE ${KIND_ROLLE};`);
+    return wiederhergestellt;
+  }
   const anlegen = aufraeumenVormerken();
   const db = await anlegen(await schemaVorlageHolen());
   await migrate({ query: (text, werte) => db.query(text, werte), exec: (sql) => db.exec(sql) }, BOOTSTRAP_TENANT_ID);
@@ -180,7 +189,32 @@ function laufendesKind({ child, port, vorbereitet, ausgabe, ereignisse }) {
     sql: (text, werte) => frageKind(child, { art: "sql", text, werte }),
     sqlAlsHermes: (mandant, text, werte) => frageKind(child, { art: "sqlAlsHermes", mandant, text, werte }),
     stop: () => kindBeenden(child, fahrzeug),
+    neustart: () => kindNeuStarten({ child, vorbereitet }),
   };
+}
+
+async function kindNeuStarten({ child, vorbereitet }) {
+  const abbild = path.join(vorbereitet.dataDir, `abbild-${randomUUID()}.tar`);
+  await frageKind(child, { art: "abbild", datei: abbild });
+  if (child.exitCode === null && child.signalCode === null) {
+    const beendet = once(child, "exit");
+    child.kill("SIGTERM");
+    await beendet;
+  }
+  const { optionen } = vorbereitet;
+  const naechste = { ...vorbereitet, bestand: {}, optionen: { ...optionen, env: { ...optionen.env, [ABBILD_VARIABLE]: abbild } } };
+  const { laufendeAusgaben } = await import("./gemeinsam/instanz-ausgabe.js");
+  const kind = spawn(process.execPath, [KIND_SKRIPT], naechste.optionen);
+  const { ausgabe, ereignisse } = ausgabeSammeln(kind);
+  laufendeAusgaben.add(ausgabe);
+  kind.once("exit", () => laufendeAusgaben.delete(ausgabe));
+  try {
+    const port = await kindHochfahren(kind, naechste.bestand);
+    return laufendesKind({ child: kind, port, vorbereitet: naechste, ausgabe, ereignisse });
+  } catch (fehler) {
+    await kindBeenden(kind, vorbereitet.fahrzeug);
+    throw new Error(`Hermes auf pglite nicht neu gestartet: ${fehler.message}\nAusgabe:\n${ausgabe.text}`, { cause: fehler });
+  }
 }
 
 export async function starteHermesAufPglite(optionen = {}) {
