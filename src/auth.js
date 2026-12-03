@@ -48,15 +48,37 @@ async function discoverJwksUri() {
   throw lastErr || new Error("keine OAuth-Metadata gefunden");
 }
 
+const JWKS_ERNEUERUNG_TAKT_MS = 5 * 60_000;
+
 let jwks = null;
+let jwksTakt = null;
+let jwksFehlerGemeldet = false;
+
+async function erneuereJwks(satz) {
+  try {
+    await satz.reload();
+    jwksFehlerGemeldet = false;
+  } catch (err) {
+    if (jwksFehlerGemeldet) return;
+    jwksFehlerGemeldet = true;
+    audit("jwks_erneuerung_fehlgeschlagen", null, `grund=${auditGrund(err)}`);
+  }
+}
+
 async function getJwks() {
   if (jwks) return jwks;
-  jwks = createRemoteJWKSet(new URL(await discoverJwksUri()));
-  return jwks;
+  const satz = createRemoteJWKSet(new URL(await discoverJwksUri()), { cacheMaxAge: Infinity });
+  jwks = satz;
+  jwksTakt = setInterval(() => erneuereJwks(satz), JWKS_ERNEUERUNG_TAKT_MS);
+  jwksTakt.unref();
+  return satz;
 }
 
 export function _resetJwksCache() {
+  clearInterval(jwksTakt);
+  jwksTakt = null;
   jwks = null;
+  jwksFehlerGemeldet = false;
 }
 
 function sendBearerChallenge(res, challenge, { body, status = HTTP_UNAUTHORIZED } = {}) {
