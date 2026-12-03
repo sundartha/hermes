@@ -471,7 +471,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (method, status_class) (rate(hermes_http_server_duration_count{route=\"unbekannt\"}[5m]))",
+          "expr": "sum by (method, status_class) (rate(hermes_http_server_ohne_route_total[5m]))",
           "legendFormat": "{{method}} {{status_class}}"
         }
       ]

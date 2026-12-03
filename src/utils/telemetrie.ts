@@ -7,6 +7,7 @@ interface AnfrageMesswert {
   method: string;
   status: number;
   dauerMs: number;
+  ohneMuster?: boolean;
 }
 
 interface AnbieterMesswert {
@@ -37,6 +38,7 @@ interface Einstellungen {
 }
 
 const ANFRAGE_DAUER_NAME = "hermes.http.server.duration";
+const ANFRAGE_OHNE_ROUTE_NAME = "hermes.http.server.ohne_route";
 const ANBIETER_AUFRUFE_NAME = "hermes.anbieter.aufrufe";
 const ANBIETER_DAUER_NAME = "hermes.anbieter.dauer";
 const DAUER_GRENZEN_MS = Object.freeze({
@@ -86,12 +88,15 @@ function statusKlasse(code: number) {
   return stelle >= 1 && stelle < STATUS_KLASSEN_ANZAHL ? `${String(stelle)}xx` : ANDERE;
 }
 
-function anfrageLabels({ route, method, status }: AnfrageMesswert) {
+function anfrageLabelsOhneRoute({ method, status }: AnfrageMesswert) {
   return {
-    route,
     method: ERLAUBTE_METHODEN.has(method) ? method : ANDERE,
     status_class: statusKlasse(status),
   };
+}
+
+function anfrageLabels(anfrage: AnfrageMesswert) {
+  return { route: anfrage.route, ...anfrageLabelsOhneRoute(anfrage) };
 }
 
 function anfrageGrenzen(): number[] {
@@ -162,12 +167,14 @@ async function baueTelemetrie({
     messer.createHistogram(name, { unit: "ms", advice: { explicitBucketBoundaries: grenzen } });
   const dauer = histogramm(ANFRAGE_DAUER_NAME, anfrageGrenzen());
   const anbieterDauer = histogramm(ANBIETER_DAUER_NAME, Object.values(DAUER_GRENZEN_MS));
+  const anfragenOhneRoute = messer.createCounter(ANFRAGE_OHNE_ROUTE_NAME);
   const anbieterAufrufe = messer.createCounter(ANBIETER_AUFRUFE_NAME);
   const beendeBetriebsmessung = schalteScharf({ meter: messer, poolZustand, warteschlangeZustand, leitungsplaetzeBelegung });
   const telemetrie: Telemetrie = {
     aktiv: true,
     messeAnfrage(anfrage: AnfrageMesswert) {
       dauer.record(anfrage.dauerMs, anfrageLabels(anfrage));
+      if (anfrage.ohneMuster) anfragenOhneRoute.add(1, anfrageLabelsOhneRoute(anfrage));
     },
     messeAnbieter({ anbieter: name, vorgang, ergebnis, dauerMs }: AnbieterMesswert) {
       anbieterAufrufe.add(1, { anbieter: name, vorgang, ergebnis });
