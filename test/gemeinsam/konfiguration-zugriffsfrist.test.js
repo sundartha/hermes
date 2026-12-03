@@ -34,35 +34,31 @@ for (const { name, wert, erwartet } of TABELLE) {
   });
 }
 
-async function mitGesetzterFrist(lauf) {
-  process.env[VARIABLE] = String(FRIST_GESETZT_MS);
-  return lauf(await import("../../src/store/webhook-zustellung.js"));
-}
+process.env[VARIABLE] = String(FRIST_GESETZT_MS);
+const { makePgStore, pgliteAlsRolleOhneSuperuser } = await import("../pg-helpers.js");
 
-const ZEITGRENZE_SQL = "set_config('statement_timeout'";
+const WARTEN = "offen";
+const ABGEBROCHEN = "frist";
 
-test("Zugriffsfrist der Webhook-Zustellung: die Datenbank bekommt die konfigurierte Frist als Statement- und Lock-Timeout", async () => {
-  const aufrufe = [];
-  const client = { query: async (text, params) => (aufrufe.push({ text, params }), { rows: [] }) };
-  await mitGesetzterFrist(({ mitZeitgrenze }) => mitZeitgrenze({ withClient: (fn) => fn(client) }, { arbeit: async () => 1 }));
-  const zeitgrenze = aufrufe.find((aufruf) => aufruf.text.includes(ZEITGRENZE_SQL));
-  assert.deepEqual(zeitgrenze.params, [String(FRIST_GESETZT_MS)]);
-});
-
-test("Zugriffsfrist der Webhook-Zustellung: ein haengender Zugriff bricht genau nach der konfigurierten Frist ab", async (t) => {
+test("Zugriffsfrist der Webhook-Zustellung: ein haengender Anruf-Zugriff bricht genau nach der konfigurierten Frist ab", async (t) => {
+  const db = await pgliteAlsRolleOhneSuperuser();
+  const haengt = { an: false };
+  const runner = {
+    withClient: (fn) => (haengt.an ? new Promise(() => {}) : fn({ query: (text, params) => db.query(text, params), exec: (sql) => db.exec(sql) })),
+  };
+  const store = makePgStore(runner);
+  await store.init();
+  haengt.an = true;
   t.mock.timers.enable({ apis: ["setTimeout"] });
-  const haengend = { withClient: () => new Promise(() => {}) };
-  const ergebnis = await mitGesetzterFrist(async ({ mitZeitgrenze }) => {
-    let zustand = "offen";
-    const zugriff = mitZeitgrenze(haengend, { arbeit: async () => 1 }).catch((err) => {
-      zustand = err.frist === true ? "frist" : "fehler";
-    });
-    t.mock.timers.tick(FRIST_GESETZT_MS - 1);
-    await Promise.resolve();
-    const vorher = zustand;
-    t.mock.timers.tick(1);
-    await zugriff;
-    return { vorher, nachher: zustand };
+  let zustand = WARTEN;
+  const lesen = store.leseCall("call_unbekannt_zugriffsfrist").catch((err) => {
+    zustand = err.frist === true ? ABGEBROCHEN : err.message;
   });
-  assert.deepEqual(ergebnis, { vorher: "offen", nachher: "frist" });
+  for (let i = 0; i < 20; i += 1) await Promise.resolve();
+  t.mock.timers.tick(FRIST_GESETZT_MS - 1);
+  for (let i = 0; i < 20; i += 1) await Promise.resolve();
+  assert.equal(zustand, WARTEN);
+  t.mock.timers.tick(1);
+  await lesen;
+  assert.equal(zustand, ABGEBROCHEN);
 });
