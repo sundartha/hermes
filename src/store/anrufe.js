@@ -83,6 +83,12 @@ const LEBENSLAUF = {
     werte: ENDE_WERTE,
     aendern: ops.endCallRecord,
   },
+  endeEinmal: {
+    felder: [...ENDE_FELDER, "failureReason"],
+    sql: ENDE_SQL,
+    werte: ENDE_WERTE,
+    aendern: ops.endCallRecordMitGrund,
+  },
   ende: {
     felder: ENDE_FELDER,
     sql: ENDE_SQL,
@@ -186,7 +192,7 @@ export function macheAnrufeSql({ runner, einreihen, lese, anhaengen }) {
     trueUpAnsweredAt: lebenslauf("answeredNachziehen"),
     recordAnsweredUnclearReason: lebenslauf("unklarerGrund"),
     endCallRecord: lebenslauf("endeStandard"),
-    beendeAnrufEinmal: async (...args) => (await schreibe(LEBENSLAUF, "endeStandard")(...args)).geschrieben,
+    beendeAnrufEinmal: async (...args) => (await schreibe(LEBENSLAUF, "endeEinmal")(...args)).geschrieben,
     setCallEndedAt: lebenslauf("ende"),
     transkriptAnhaengen: async (state, callId, { role, text }) => {
       if (!ops.getCall(state, callId)) await nachlesen(callId);

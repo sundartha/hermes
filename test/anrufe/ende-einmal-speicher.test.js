@@ -36,3 +36,25 @@ test("Beenden einmal: ein zweiter Aufruf auf derselben Instanz und ein unbekannt
   assert.equal(await a.beendeAnrufEinmal(call.id), false);
   assert.equal(await a.beendeAnrufEinmal("call_gibt_es_nicht"), false);
 });
+
+test("Beenden einmal: nur der Gewinner schreibt den Grund, der Verlierer aendert failure_reason nicht", async () => {
+  const { db, runner } = await makePgTestStore();
+  const a = await instanz(runner);
+  const b = await instanz(runner);
+  const call = await neuerAnruf(a);
+  await b.leseCall(call.id);
+  assert.equal(await a.beendeAnrufEinmal(call.id, "failed", "el_nicht_angenommen"), true);
+  assert.equal(await b.beendeAnrufEinmal(call.id, "failed", "zustand_fehlt"), false);
+  assert.deepEqual(await zeile(db, call.id), { status: "failed", failure_reason: "el_nicht_angenommen" });
+});
+
+test("Beenden einmal: ohne Grund des Gewinners bleibt failure_reason leer, auch wenn der Verlierer einen nennt", async () => {
+  const { db, runner } = await makePgTestStore();
+  const a = await instanz(runner);
+  const b = await instanz(runner);
+  const call = await neuerAnruf(a);
+  await b.leseCall(call.id);
+  assert.equal(await a.beendeAnrufEinmal(call.id, "completed", null), true);
+  assert.equal(await b.beendeAnrufEinmal(call.id, "failed", "zustand_fehlt"), false);
+  assert.deepEqual(await zeile(db, call.id), { status: "completed", failure_reason: null });
+});

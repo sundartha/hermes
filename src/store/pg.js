@@ -603,7 +603,8 @@ function anrufStatusMethoden({ requireState, save, gebunden, eigene, attachActiv
     recordElDetectorCounts: (callId, zaehlung) => anrufe.recordElDetectorCounts(requireState(), callId, zaehlung),
     recordBridgedAt: (callId, bridgedAtIso) => anrufe.recordBridgedAt(requireState(), callId, bridgedAtIso),
     endCallRecord: (callId, status = "completed") => loesen(gebunden, callId, anrufe.endCallRecord(requireState(), callId, status)),
-    beendeAnrufEinmal: (callId, status = "completed") => loesen(gebunden, callId, anrufe.beendeAnrufEinmal(requireState(), callId, status)),
+    beendeAnrufEinmal: (callId, status = "completed", grund = null) =>
+      loesen(gebunden, callId, anrufe.beendeAnrufEinmal(requireState(), callId, status, grund)),
     setCallEndedAt: (callId, status, endedAtIso) =>
       loesen(gebunden, callId, anrufe.setCallEndedAt(requireState(), callId, status, endedAtIso)),
     markBilled: (callId) => anrufe.markBilled(requireState(), callId),
