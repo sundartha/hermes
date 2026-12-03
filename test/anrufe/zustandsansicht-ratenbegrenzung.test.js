@@ -4,7 +4,8 @@ import express from "express";
 
 import { makeReadRoutes } from "../../src/routes/api-read.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
-import { startServer, seedState } from "../helpers.js";
+import { seedState } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
@@ -76,7 +77,7 @@ const statusFolge = async (url, anzahl, optionen = {}) => {
 };
 
 test("am echten Server: RATE_LIMIT_PER_MIN begrenzt auch die lokalen Aufrufe von Zustandsansicht und Export", async () => {
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: { RATE_LIMIT_PER_MIN: String(GRENZE) },
     seed: seedState({}),
   });

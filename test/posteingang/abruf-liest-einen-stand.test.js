@@ -15,7 +15,7 @@ function runnerFuer(db, vorQuery) {
   };
 }
 
-test("Schreibt eine andere Instanz die Marke waehrend des Abrufs in die Datenbank, liefert der Abruf den Anruf genau einmal und zaehlt ihn nicht doppelt", async () => {
+test("Steht die Marke beim Lesen nicht in der Datenbank, liefert der Abruf den nur im Spiegel markierten Anruf nicht und zaehlt ihn nicht", async () => {
   const { db } = await makePgTestStore();
   let lesungen = 0;
   let callId = null;
@@ -34,7 +34,7 @@ test("Schreibt eine andere Instanz die Marke waehrend des Abrufs in die Datenban
   await db.query(`UPDATE call SET inbox_entry_at = NULL WHERE id = $1`, [callId]);
   lesungen = 0;
   const seite = await leser.takeInboxEntries(BOOTSTRAP_TENANT_ID, { limit: 5, includeSeen: false });
-  assert.deepEqual(seite.entries.map((e) => e.call_id), [callId]);
-  assert.equal(seite.marked, 1);
+  assert.deepEqual(seite.entries, []);
+  assert.equal(seite.marked, 0);
   assert.equal(seite.remaining, 0);
 });

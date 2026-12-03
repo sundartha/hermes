@@ -1,4 +1,4 @@
-import { macheAlsGelesen, ohneRuecksprung, type AlsGelesen, type Auswahl } from "./nummern-schreiber-sql.ts";
+import { macheAlsGelesen, macheStand, ohneRuecksprung, type AlsGelesen, type Auswahl, type Stand } from "./nummern-schreiber-sql.ts";
 
 type Feld = "status" | "attempts" | "lastError";
 const SPALTEN: Record<Feld, string> = { status: "status", attempts: "attempts", lastError: "last_error" };
@@ -45,7 +45,7 @@ function aendern(client: Client, { auftrag, geaendert, werte }: { auftrag: Auftr
   ]);
 }
 
-export interface AuftraegeSchreiber {
+export interface AuftraegeSchreiber extends Stand<Auftrag> {
   alsGelesen: AlsGelesen<Auftrag>;
   schreiben: (client: Client, auftraege: readonly Auftrag[], auswahl: Auswahl) => Promise<Geschrieben[]>;
   bestaetigen: (geschrieben: readonly Geschrieben[]) => void;
@@ -53,17 +53,19 @@ export interface AuftraegeSchreiber {
 
 export function macheAuftraegeSchreiber(): AuftraegeSchreiber {
   const bekannt = new WeakMap<object, Werte>();
+  const { geaenderte, istNeu, istOffen } = macheStand(bekannt, werteVon, FELDER);
   return {
     alsGelesen: macheAlsGelesen(bekannt, werteVon),
+    istNeu,
+    istOffen,
     async schreiben(client, auftraege, { tenantId, versuch = ohneRuecksprung }): Promise<Geschrieben[]> {
       const geschrieben: Geschrieben[] = [];
       for (const auftrag of auftraege.filter((zeile) => zeile.tenantId === tenantId)) {
         const werte = werteVon(auftrag);
-        const vorher = bekannt.get(auftrag);
-        const geaendert = vorher ? FELDER.filter((feld) => vorher[feld] !== werte[feld]) : FELDER;
+        const geaendert = geaenderte(auftrag, werte);
         if (geaendert.length === 0) continue;
         const gelungen = await versuch(() =>
-          vorher
+          bekannt.has(auftrag)
             ? aendern(client, { auftrag, geaendert, werte })
             : client.query(ANLEGEN_SQL, [
                 auftrag.id,

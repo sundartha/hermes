@@ -48,10 +48,9 @@ async function nachgebucht(hermes, anruf) {
 }
 
 test("Nach hartem Neustart bucht der Start das fehlende Minuten-Ereignis zum Anrufende nach und lässt die Kostendecke unverändert", async (t) => {
-  const lauf = await abzugMit(({ speicher }) => offenerAnruf(speicher, { kosten: null }));
+  const lauf = await abzugMit(({ speicher }) => offenerAnruf(speicher, { kosten: null }), { stoerung: ereignisStoerung(MANDANT_A) });
   const anruf = lauf.anrufe;
   const alt = await instanz(t, lauf);
-  await alt.fuehreAus(ereignisStoerung(MANDANT_A));
   const antwort = await alt.ruf(`/voice/status?callId=${anruf.callId}`, {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },
@@ -75,14 +74,14 @@ test("Nach hartem Neustart bucht der Start das fehlende Minuten-Ereignis zum Anr
 
 test("Der Sweep-Takt bucht einen nach dem Start offen gewordenen Anruf ohne Neustart nach", async (t) => {
   const lauf = await abzugMit(async ({ speicher }) => ({
-    spaeter: await offenerAnruf(speicher, { kosten: null }),
+    spaeter: await offenerAnruf(speicher, { kosten: null, beendet: false }),
     kontrolle: await offenerAnruf(speicher),
   }));
   const { spaeter, kontrolle } = lauf.anrufe;
   const hermes = await instanz(t, lauf);
   await nachgebucht(hermes, kontrolle);
   await hermes.fuehreAus(`SELECT set_config('app.current_tenant', '${MANDANT_A}', false);
-    UPDATE call SET estimated_cost_cents = ${KOSTEN_CENT} WHERE id = '${spaeter.callId}'`);
+    UPDATE call SET status = 'completed', ended_at = '${spaeter.ende}', estimated_cost_cents = ${KOSTEN_CENT} WHERE id = '${spaeter.callId}'`);
   await unberuehrt(hermes, spaeter);
 
   hermes.takt();
@@ -135,20 +134,18 @@ test("Ein vor 71 Stunden beendeter Anruf wird nachgebucht, ein vor 73 Stunden be
   await unberuehrt(hermes, knappAusserhalb);
 });
 
-test("Ein Anruf ohne gebuchte Kosten und ein laufender Anruf bleiben beim Nachbuchen unberührt", async (t) => {
+test("Ein laufender Anruf bleibt beim Nachbuchen unberührt", async (t) => {
   const lauf = await abzugMit(async ({ speicher, db }) => {
-    const ohneKosten = await offenerAnruf(speicher, { kosten: null });
     const laufend = await offenerAnruf(speicher, { endeVorStunden: 0, beendet: false });
     await db.query("SELECT set_config('app.current_tenant', $1, false)", [MANDANT_A]);
     await db.query("UPDATE call SET ended_at = $2 WHERE id = $1", [laufend.callId, laufend.ende]);
-    return { ohneKosten, laufend, kontrolle: await offenerAnruf(speicher) };
+    return { laufend, kontrolle: await offenerAnruf(speicher) };
   });
-  const { ohneKosten, laufend, kontrolle } = lauf.anrufe;
+  const { laufend, kontrolle } = lauf.anrufe;
 
   const hermes = await instanz(t, lauf);
 
   await nachgebucht(hermes, kontrolle);
-  await unberuehrt(hermes, ohneKosten);
   await unberuehrt(hermes, laufend);
   assert.equal(await hermes.nutzung(MANDANT_A), KOSTEN_CENT + KOSTEN_CENT);
 });

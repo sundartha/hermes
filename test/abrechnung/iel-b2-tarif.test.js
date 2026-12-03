@@ -17,7 +17,7 @@ const US_OWN_DID = "+15005550006";
 const UNKNOWN_CALLER = "unbekannt";
 const TENANT = "tenant_iel_b2";
 
-let callTariffCentsPerMin, liveVoiceSpendCents, makeMetering, emptyUsage, config;
+let callTariffCentsPerMin, liveVoiceSpendCents, makeMetering, config;
 
 before(async () => {
   process.env.VOICE_TARIFF_DOMESTIC_CENTS = String(DOMESTIC_CENTS);
@@ -25,7 +25,6 @@ before(async () => {
   process.env.VOICE_TARIFF_INBOUND_CENTS = String(INBOUND_CENTS);
   ({ config } = await import("../../src/config.ts"));
   ({ callTariffCentsPerMin, liveVoiceSpendCents, makeMetering } = await import("../../src/billing/metering.ts"));
-  ({ emptyUsage } = await import("../../src/store.js"));
 });
 
 function inboundLeg(costProfile, overrides) {
@@ -69,7 +68,7 @@ function fakeMeteringStore() {
     estimatedCostCents,
     addVoiceUsageCostCents(tenantId, costCents) {
       voiceCostCents.push({ tenantId, costCents });
-      return emptyUsage();
+      return { spendMonthKey: null, budgetPeriodKey: null };
     },
     recordCallEstimatedCostCents(callId, { costCents }) {
       estimatedCostCents.push({ callId, costCents });

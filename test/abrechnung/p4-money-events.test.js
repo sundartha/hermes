@@ -6,13 +6,9 @@ import {
   SUBSCRIPTION_EVENT,
 } from "../../src/billing/webhook.ts";
 import { MONEY_EVENT, PAYMENT_ACTION_GRACE_HOURS } from "../../src/billing/money-events.ts";
-import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
-import { config } from "../../src/config.ts";
+import { makePgTestStore } from "../pg-helpers.js";
 
-config.server.dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "hermes-p4-geldereignisse-"));
-const echterSpeicher = await import("../../src/store.js");
+let echterSpeicher;
 
 const CUSTOMER = "cus_money1";
 const TENANT = "t_money1";
@@ -178,7 +174,8 @@ const JANUAR = 1_890_864_000;
 const FEBRUAR = 1_893_456_000;
 let kundenZaehler = 0;
 
-function kundeImEchtenSpeicher(name) {
+async function kundeImEchtenSpeicher(name) {
+  ({ store: echterSpeicher } = await makePgTestStore());
   kundenZaehler += 1;
   const tenant = `t_p4_${name}`;
   echterSpeicher.bootstrapTenant(`+4940777${String(kundenZaehler).padStart(4, "0")}`, tenant);
@@ -220,7 +217,7 @@ function geldEreignisFuer(tenant, type, objekt = {}) {
 const entzogen = (tenant) => echterSpeicher.tenantSubscription(tenant).periodCreditRevoked;
 
 test("[NIE1] Verlängerung in eine spätere Periode nimmt den Entzug im Speicher zurück", async () => {
-  const tenant = kundeImEchtenSpeicher("verlaengert");
+  const tenant = await kundeImEchtenSpeicher("verlaengert");
   await zustellen(aboAktiv(tenant, { typ: SUBSCRIPTION_EVENT.CREATED, abo: "sub_p4_v", periodenstart: JANUAR }));
   await zustellen(geldEreignisFuer(tenant, MONEY_EVENT.REFUNDED));
   assert.equal(entzogen(tenant), true, "Vorbedingung: Erstattung entzieht");
@@ -231,7 +228,7 @@ test("[NIE1] Verlängerung in eine spätere Periode nimmt den Entzug im Speicher
 });
 
 test("[NIE1] Neues Abo mit neuer Periode nach beendetem Abo nimmt den Entzug im Speicher zurück", async () => {
-  const tenant = kundeImEchtenSpeicher("neu_abonniert");
+  const tenant = await kundeImEchtenSpeicher("neu_abonniert");
   await zustellen(aboAktiv(tenant, { typ: SUBSCRIPTION_EVENT.CREATED, abo: "sub_p4_alt", periodenstart: JANUAR }));
   await zustellen(geldEreignisFuer(tenant, MONEY_EVENT.REFUNDED));
   await zustellen({
@@ -246,7 +243,7 @@ test("[NIE1] Neues Abo mit neuer Periode nach beendetem Abo nimmt den Entzug im 
 });
 
 test("[NIE2] Aktivierung derselben Periode lässt den Entzug im Speicher stehen", async () => {
-  const tenant = kundeImEchtenSpeicher("gleiche_periode");
+  const tenant = await kundeImEchtenSpeicher("gleiche_periode");
   await zustellen(aboAktiv(tenant, { typ: SUBSCRIPTION_EVENT.CREATED, abo: "sub_p4_g", periodenstart: JANUAR }));
   await zustellen(geldEreignisFuer(tenant, MONEY_EVENT.REFUNDED));
 
@@ -256,7 +253,7 @@ test("[NIE2] Aktivierung derselben Periode lässt den Entzug im Speicher stehen"
 });
 
 test("[NIE3] Aktivierung derselben Periode nach Erstattung hebt die Sperre auf", async () => {
-  const tenant = kundeImEchtenSpeicher("gesperrt");
+  const tenant = await kundeImEchtenSpeicher("gesperrt");
   await zustellen(aboAktiv(tenant, { typ: SUBSCRIPTION_EVENT.CREATED, abo: "sub_p4_s", periodenstart: JANUAR }));
   await zustellen(geldEreignisFuer(tenant, MONEY_EVENT.REFUNDED));
   await zustellen(geldEreignisFuer(tenant, MONEY_EVENT.SUBSCRIPTION_PAUSED, { id: "sub_p4_s" }));
@@ -268,7 +265,7 @@ test("[NIE3] Aktivierung derselben Periode nach Erstattung hebt die Sperre auf",
 });
 
 test("[NIE3] Aktivierung einer späteren Periode hebt die Sperre auf", async () => {
-  const tenant = kundeImEchtenSpeicher("gesperrt_verlaengert");
+  const tenant = await kundeImEchtenSpeicher("gesperrt_verlaengert");
   await zustellen(aboAktiv(tenant, { typ: SUBSCRIPTION_EVENT.CREATED, abo: "sub_p4_sv", periodenstart: JANUAR }));
   await zustellen(geldEreignisFuer(tenant, MONEY_EVENT.SUBSCRIPTION_PAUSED, { id: "sub_p4_sv" }));
   assert.equal(echterSpeicher.billingHoldActive(tenant), "paused", "Vorbedingung: Pause sperrt");

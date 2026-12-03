@@ -131,20 +131,21 @@ test("Ein erfolgreicher Vorgang schliesst mit COMMIT ab", async () => {
   assert.equal(protokoll.includes("ROLLBACK"), false);
 });
 
-test("Anruf noch nicht in der Datenbank: der Aktionspunkt wird aus dem Spiegel geliefert und mit dem naechsten Speichern geschrieben", async () => {
+test("Anruf noch nicht in der Datenbank: es entsteht kein Aktionspunkt, auch nicht mit dem naechsten Speichern", async () => {
   const { store, db, call, sperre } = await storeMitNochNieGeschriebenemAnruf();
-  const { item } = await store.addActionItem(call.id, "Noch im Spiegel", "todo");
-  assert.deepEqual((await store.callActionItems(call.id)).map((punkt) => punkt.id), [item.id]);
+  assert.equal(await store.addActionItem(call.id, "Noch im Spiegel", "todo"), null);
+  assert.deepEqual(await store.callActionItems(call.id), []);
   sperre.aktiv = false;
+  await store.save();
   await store.drainFlushes();
-  assert.deepEqual((await db.query(`SELECT id FROM action_item`)).rows, [{ id: item.id }]);
+  assert.deepEqual((await db.query(`SELECT id FROM action_item`)).rows, []);
 });
 
-test("Eine unbekannte Anrufkennung legt weiter einen Spiegel-Eintrag an wie bisher", async () => {
+test("Eine unbekannte Anrufkennung legt keinen Eintrag an", async () => {
   const { store } = await makePgTestStore();
-  const { item, duplicate } = await store.addActionItem("call_unbekannt", "Text", "todo");
-  assert.equal(duplicate, false);
-  assert.deepEqual((await store.callActionItems("call_unbekannt")).map((punkt) => punkt.id), [item.id]);
+  assert.equal(await store.addActionItem("call_unbekannt", "Text", "todo"), null);
+  assert.deepEqual(await store.callActionItems("call_unbekannt"), []);
+  assert.deepEqual(store.load().actionItems, []);
 });
 
 test("Die Mandanten-Loeschung entfernt auch Aktionspunkte, die nur eine andere Instanz kennt", async () => {
@@ -235,10 +236,10 @@ test("Ein per SQL angelegter Aktionspunkt loest kein zusaetzliches Speichern des
   assert.equal(danach.some((text) => text.includes("INSERT INTO call")), false);
 });
 
-test("Fehlt die Anrufzeile in der Datenbank, loest der Aktionspunkt das Speichern des Anrufs aus", async () => {
+test("Fehlt die Anrufzeile in der Datenbank, loest der Aktionspunkt kein Speichern des Anrufs aus", async () => {
   const { store, db, call, sperre } = await storeMitNochNieGeschriebenemAnruf();
   await store.addActionItem(call.id, "Zeile fehlt", "todo");
   sperre.aktiv = false;
-  await store.drainFlushes();
-  assert.equal((await db.query(`SELECT id FROM call WHERE id = $1`, [call.id])).rows.length, 1);
+  await assert.rejects(() => store.drainFlushes(), /Anruf abgelehnt/);
+  assert.equal((await db.query(`SELECT id FROM call WHERE id = $1`, [call.id])).rows.length, 0);
 });

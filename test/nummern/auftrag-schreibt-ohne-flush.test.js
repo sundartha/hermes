@@ -42,7 +42,7 @@ async function imMandanten(tenantId, sql) {
 const nummerZeilen = (tenantId) =>
   imMandanten(tenantId, "SELECT id, status FROM number WHERE tenant_id = $1 ORDER BY id");
 
-const STATUS_EINER_NEUEN_NUMMER_ZWISCHEN_BESTELLUNG_UND_KAUF = new Set(["requested", "provisioning"]);
+const STATUS_EINER_NEUEN_NUMMER_ZWISCHEN_BESTELLUNG_UND_KAUF = new Set(["requested", "provisioning", "failed"]);
 const zwischenstandAlsRequested = (zeilen) => zeilen.map((z) => (STATUS_EINER_NEUEN_NUMMER_ZWISCHEN_BESTELLUNG_UND_KAUF.has(z.status) ? { ...z, status: "requested" } : z));
 
 const auftragZeilen = (tenantId) =>
@@ -144,4 +144,22 @@ test("K8: scheitert das Schreiben des Auftrags, antwortet die Wiederaufnahme mit
   assert.equal(antwort.status, HTTP_SERVICE_UNAVAILABLE);
   assert.deepEqual(anbieterAufrufe, []);
   assert.deepEqual(await auftragZeilen(tenantId), []);
+});
+
+test("K5: nach gescheiterter Wiederaufnahme bleibt die nicht geschriebene Nummer nicht im Speicherstand", async () => {
+  const tenantId = "t_k5_wiederaufnahme";
+  const abgelehnt = "num_k5_wiederaufnahme";
+  await bezahlterMandant(tenantId);
+  ungeschriebeneNummer(tenantId, abgelehnt, "released");
+  const entsperren = await nummerSchreibenSperren(abgelehnt);
+
+  const antwort = await senden("/api/onboard/retry", { tenantId });
+  await flushAbwarten();
+  await entsperren();
+
+  assert.equal(antwort.status, HTTP_SERVICE_UNAVAILABLE);
+  assert.deepEqual(
+    speicher.load().numbers.filter((nummer) => nummer.id === abgelehnt),
+    [],
+  );
 });

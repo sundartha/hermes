@@ -1,4 +1,5 @@
 import { createCipheriv, createDecipheriv, createHmac, hkdfSync, randomBytes } from "node:crypto";
+import { config } from "../config.ts";
 import { MS_PER_SECOND } from "../utils/timer.ts";
 
 export const WEBHOOK_ZUSTELLUNG_SECRET_MIN_LENGTH = 32;
@@ -10,7 +11,7 @@ const CIPHER = "aes-256-gcm";
 const IV_BYTES = 12;
 const TAG_BYTES = 16;
 const KENNUNG_BYTES = 16;
-export const ZUGRIFF_FRIST_MS = 1000;
+const zugriffFristMs = () => config.store.webhookZustellungZugriffFristMs;
 const FRIST_SQLSTATES = new Set(["57014", "55P03"]);
 
 export function leiteSchluesselAb(secret) {
@@ -52,7 +53,7 @@ async function inTransaktion(client, { frist, arbeit, abschluss = () => "COMMIT"
   if (nurFrist) return arbeit(anweisung);
   await anweisung.query("BEGIN");
   try {
-    await anweisung.query(ZEITGRENZE_SQL, [String(ZUGRIFF_FRIST_MS)]);
+    await anweisung.query(ZEITGRENZE_SQL, [String(zugriffFristMs())]);
     const ergebnis = await arbeit(anweisung);
     await anweisung.query(abschluss(ergebnis));
     return ergebnis;
@@ -70,7 +71,7 @@ export async function mitZeitgrenze(runner, transaktion, beiSpaeterBestaetigung 
   const zeitgeber = setTimeout(() => {
     frist.abgelaufen = true;
     ablauf.reject(fristFehler());
-  }, ZUGRIFF_FRIST_MS);
+  }, zugriffFristMs());
   try {
     const zugriff = runner.withClient((client) => inTransaktion(client, { frist, ...transaktion }));
     zugriff.then(

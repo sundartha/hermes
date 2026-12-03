@@ -1,6 +1,6 @@
-import { test, before } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
-import { tempDataDir } from "../helpers.js";
+import { makePgTestStore } from "../pg-helpers.js";
 import {
   makeDefaultState,
   registerTenant,
@@ -12,12 +12,6 @@ import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 const A = "tenant_a";
 const START = 1690000000;
 const SUB = "sub_b1a";
-
-let jsonBackend;
-before(async () => {
-  process.env.DATA_DIR = tempDataDir();
-  jsonBackend = await import("../../src/store/json.js");
-});
 
 test("selektiver Patch: currentPeriodStart setzen; Folge-Patch (subscriptionId) laesst den Start unberuehrt", () => {
   const s = makeDefaultState();
@@ -35,12 +29,13 @@ test("tenantSubscription: Tenant ohne Anker -> currentPeriodStart === null (nie 
   assert.equal(tenantSubscription(s, BOOTSTRAP_TENANT_ID).currentPeriodStart, null);
 });
 
-test("json-Round-Trip: setTenantSubscription via Fassade persistiert -> tenantSubscription liest currentPeriodStart", () => {
-  jsonBackend.setTenantSubscription(BOOTSTRAP_TENANT_ID, {
+test("pg-Round-Trip: setTenantSubscription via Fassade -> tenantSubscription liest currentPeriodStart", async () => {
+  const { store } = await makePgTestStore();
+  store.setTenantSubscription(BOOTSTRAP_TENANT_ID, {
     subscriptionId: SUB,
     planSlug: "starter",
     currentPeriodEnd: 1893456000,
     currentPeriodStart: START,
   });
-  assert.equal(jsonBackend.tenantSubscription(BOOTSTRAP_TENANT_ID).currentPeriodStart, START);
+  assert.equal(store.tenantSubscription(BOOTSTRAP_TENANT_ID).currentPeriodStart, START);
 });

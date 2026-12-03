@@ -24,8 +24,7 @@ const METADATUM = /^metadata\[(.+)\]$/;
 let config, wireWebLogin, installGlobalMiddleware, webAuth, makePgTestStore, withStripeStub;
 
 before(async () => {
-  let makeStripeStub;
-  [{ config }, { wireWebLogin }, { installGlobalMiddleware }, webAuth, { makePgTestStore }, { makeStripeStub }] =
+  [{ config }, { wireWebLogin }, { installGlobalMiddleware }, webAuth, { makePgTestStore }] =
     await importNachUmgebung(
       { VOICE_TARIFF_DEFAULT_CENTS: "6" },
       () => import("../../src/config.ts"),
@@ -33,8 +32,8 @@ before(async () => {
       () => import("../../src/app.js"),
       () => import("../../src/web-auth.js"),
       () => import("../pg-helpers.js"),
-      () => import("../helpers.js"),
     );
+  const { makeStripeStub } = await import("../helpers.js");
   Object.assign(config.billing, {
     paymentEnabled: true,
     stripeWebhookSecret: STRIPE_ROUTEN_GEHEIMNIS,

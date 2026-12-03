@@ -1,10 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { startServerExpectExit } from "../helpers.js";
+import { starteHermesAufPgliteBisAbbruch } from "../pg-helpers.js";
 
 test("Boot ohne Stripe-Price-Id nennt PLAN_CATALOG und keinen veralteten Dateipfad", async () => {
-  const { code, output } = await startServerExpectExit({
+  const { code, output } = await starteHermesAufPgliteBisAbbruch({
     env: {
       PAYMENT_ENABLED: "true",
       STRIPE_SECRET_KEY: "sk_test_x",

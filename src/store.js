@@ -68,9 +68,9 @@ async function createPgBackend() {
   const besitzLage = () => besitzLageVon(runner);
   const uebernimmAnruf = (anfrage) => uebernimmAnrufVon(runner, anfrage);
   const starteInstanzTakt = async (optionen) => {
-    const takt = makeInstanzTakt(runner, optionen);
+    const takt = makeInstanzTakt(runner, { ...optionen, nachschreiben: () => store.nummernWiederholen() });
     await takt.starten();
-    return { stoppen: takt.stoppen, abmelden: takt.abmelden };
+    return { stoppen: takt.stoppen, abmelden: takt.abmelden, nachschreiben: takt.nachschreiben };
   };
   const rolleVorhanden = (rolle) => runner.withClient((client) => rolleImKatalog(client, rolle));
   const einstellungenNachladen = (tenantId) => einstellungenNachladenVon(store.load(), tenantId);
@@ -214,6 +214,7 @@ function setzeBackend(neu) {
   webhookZustellung = neu.webhookZustellung;
   stripeEreignisRegister = neu.stripeEreignisRegister;
   recordUsageEventBestaetigt = neu.recordUsageEventBestaetigt;
+  recordUsageEventOhneVormerkung = neu.recordUsageEventOhneVormerkung;
   bucheAnrufKosten = neu.bucheAnrufKosten;
 }
 
@@ -331,6 +332,7 @@ export const nummernSichern = async (...argumente) =>
 export let webhookZustellung = null;
 export let stripeEreignisRegister = null;
 export let recordUsageEventBestaetigt = null;
+export let recordUsageEventOhneVormerkung = null;
 export let bucheAnrufKosten = null;
 
 export const {
@@ -415,6 +417,7 @@ export const {
   recordElDetectorCounts,
   recordBridgedAt,
   recordProviderCallResult,
+  recordCallAssessment,
   recordProviderCollectedFields,
   recordCalleeConfirmedTimezone,
   countCallerTurn,

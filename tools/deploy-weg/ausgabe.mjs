@@ -118,6 +118,7 @@ const KATALOG = new Map([
     "aufruf",
     "Aufruf: node tools/deploy-weg.mjs staging --commit <sha> | entscheiden | hoertest [--anlass nachtlauf|probe|staginglauf] [--seit <zeit>] [--grund <grund>] --commit <sha> --teile <namen> | deploy --commit <sha> --produktion <sha> | zurueckrollen --ziel vorher|<sha> | anrufpause --an ja|nein | nachkontrolle --commit <sha> | heartbeat --name nachtlauf|probe | pruefung",
   ],
+  ["betterstack_adresse_verworfen", "{name} zeigt nicht auf Better Stack und gilt als fehlend"],
   ["einstellung_ungueltig", "Einstellung fehlt oder ist ungültig: {name}"],
   ["ausgabe_verweigert", "Ausgabe verweigert: ein Wert ist für das Log nicht erlaubt"],
   ["unerwartet", "Abbruch: unerwarteter Fehler im Werkzeug"],

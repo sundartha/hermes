@@ -744,6 +744,7 @@ test("Rohwerte kleine Namensraeume: ohne Umgebung gelten die Standardwerte", () 
     kennzahlenDatabaseUrl: "",
     queueBackend: "memory",
     webhookZustellungLoeschtaktMs: 60000,
+    webhookZustellungZugriffFristMs: 1000,
   });
   assert.deepEqual(ist.privacy, { retentionDays: 30, diagnosticRetentionDays: 7, evidenceRetentionDays: 0 });
   assert.deepEqual(ist.mail, {
@@ -831,6 +832,7 @@ test("Rohwerte kleine Namensraeume: gesetzte Werte werden gelesen, gekuerzt und 
     kennzahlenDatabaseUrl: "postgres://kennzahlen.test/x",
     queueBackend: "redis",
     webhookZustellungLoeschtaktMs: 500,
+    webhookZustellungZugriffFristMs: 1000,
   });
   assert.deepEqual(ist.privacy, { retentionDays: 11, diagnosticRetentionDays: 12, evidenceRetentionDays: 13 });
   assert.deepEqual(ist.mail, {

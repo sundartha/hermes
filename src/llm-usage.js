@@ -5,7 +5,8 @@ import { aiCostCents, inputTokensOf, tokenCostMicroCents } from "./store/state-o
 
 function meterAiTokens({ tenantId, callId, tokens }) {
   if (!config.billing.paymentEnabled) return;
-  store.recordUsageEvent({
+  const schreiben = store.recordUsageEventOhneVormerkung ?? store.recordUsageEvent;
+  schreiben({
     tenantId,
     callId,
     kind: USAGE_EVENT_KIND.AI_TOKEN,

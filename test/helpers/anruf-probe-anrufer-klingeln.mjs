@@ -12,6 +12,7 @@ export const anrufer = {
   },
   ...(FALL.mitStimmen ? { stimmenAnzahl: async () => 1 } : {}),
   offeneBeenden: async () => 0,
+  vorab: async () => [],
 };
 
 export const uhr = { jetzt: () => Date.parse("2026-11-22T10:00:00.000Z"), warte: async () => {} };

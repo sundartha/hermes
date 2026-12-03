@@ -6,7 +6,7 @@ const MANDANTEN_SQL = `SELECT id FROM tenant ORDER BY id`;
 const OFFENE_SQL = `SELECT call.*, EXISTS (SELECT 1 FROM usage_event
     WHERE usage_event.tenant_id = $1 AND usage_event.call_id = call.id AND usage_event.kind = $3) AS ereignis_vorhanden
   FROM call WHERE tenant_id = $1 AND status <> $4 AND ended_at >= $2 COLLATE "C"
-    AND estimated_cost_cents IS NOT NULL AND billed_at IS NULL ORDER BY seq ASC`;
+    AND answered_at IS NOT NULL AND ended_at COLLATE "C" > answered_at COLLATE "C" AND billed_at IS NULL ORDER BY seq ASC`;
 
 interface Zeile {
   id: string;

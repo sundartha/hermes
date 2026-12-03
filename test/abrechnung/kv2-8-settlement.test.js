@@ -16,9 +16,10 @@ import {
 } from "../../src/store/state-ops.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { COST_TRUING_SOURCE, REIFE, istBeweisendeHerkunft } from "../../src/begriffe/abrechnung.ts";
-import { emptyUsage } from "../../src/store.js";
 import { makeStubStore, fakeConfig, fakeVoiceControl, isoMinutesAgo } from "../cost-truing-harness.js";
 import { captureConsole } from "../helpers.js";
+
+const emptyUsage = () => makeDefaultState().usage[BOOTSTRAP_TENANT_ID];
 
 const MINUTEN_JE_STUNDE = 60;
 const DEADLINE_H = 48;

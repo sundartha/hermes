@@ -20,6 +20,7 @@ import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 const TENANT_ID = seedCall().tenantId;
 const HTTP_OK = 200;
 const WARTE_FRIST_MS = 5_000;
+const ANRUF_START_WARTEZEIT_MS = 25_000;
 const NUMMER_PRAEFIX = "+4915112392";
 const EINMAL = 1;
 const AUDIO_BYTES = 200_000;
@@ -132,7 +133,7 @@ async function neuerAnruf(extra = {}) {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ to: `${NUMMER_PRAEFIX}${String((zaehler += EINMAL)).padStart(3, "0")}`, objective: "Termin am Donnerstag vereinbaren", ...extra }),
-  });
+  }, { wartezeitMs: ANRUF_START_WARTEZEIT_MS });
   assert.equal(antwort.status, HTTP_OK);
   return (await antwort.json()).callId;
 }

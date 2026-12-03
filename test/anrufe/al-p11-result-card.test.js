@@ -61,6 +61,7 @@ test("AL-P11-5: evidenceRetentionEnabled(privacy) spiegelt evidenceRetentionDays
 });
 
 const CALL_ID = "call_al_p11";
+const INBOUND_ID = "call_al_p11_inbound";
 const OWNER = "Jonas Beispiel";
 const GOAL = "Termin fuer eine Beratung vereinbaren";
 const TRANSCRIPT = [
@@ -118,6 +119,7 @@ before(async () => {
       calls: [
         seedCall({ id: CALL_ID, direction: "outbound", goal: GOAL, transcript: TRANSCRIPT }),
         seedCall({ id: "call_json_migration" }),
+        seedCall({ id: INBOUND_ID, direction: "inbound", from: "+491701111111", to: "+491700000000", status: "active", transcript: TRANSCRIPT }),
       ],
     }),
   );
@@ -322,6 +324,72 @@ test("AL-P11-12: get_call_result structuredContent traegt die fuenf Karten-Felde
     const serialized = JSON.stringify(result);
     assert.ok(!serialized.includes("woertliches Zitat der Gegenstelle"), "kein evidence-Leak");
     assert.ok(!serialized.includes("Werkstatt oeffnet um 8 Uhr"), "kein facts-Leak");
+  } finally {
+    if (prevGatewayUrl === undefined) delete process.env.GATEWAY_URL;
+    else process.env.GATEWAY_URL = prevGatewayUrl;
+    await new Promise((r) => gwServer.close(r));
+  }
+});
+
+const ABGESCHNITTEN = '{"summary": "Der Anrufer wollte';
+
+test("unlesbare Modellantwort: call.summary bleibt null und enthaelt nicht den Antworttext", async () => {
+  mockDecision = ABGESCHNITTEN;
+  const call = store.getCall(CALL_ID);
+  call.summary = null;
+  await summarizeCall(call);
+  mockDecision = MOCK_DECISION_WITH_CARD;
+  assert.equal(store.getCall(CALL_ID).summary, null);
+});
+
+test("unlesbare Modellantwort: ein Anbieter-Text bleibt erhalten", async () => {
+  mockDecision = ABGESCHNITTEN;
+  const call = store.getCall(CALL_ID);
+  call.summary = "Anbieter-Text";
+  await summarizeCall(call);
+  mockDecision = MOCK_DECISION_WITH_CARD;
+  assert.equal(store.getCall(CALL_ID).summary, "Anbieter-Text");
+});
+
+test("unlesbare Modellantwort bei eingehendem Anruf: keine Zusammenfassung, keine Meldung mit dem Antworttext, MCP-Ergebnis ohne Antworttext", async () => {
+  const { makeCallFinish } = await import("../../src/telephony/call-finish.ts");
+  const { registerTools } = await import("../../src/mcp-tools.js");
+  mockDecision = ABGESCHNITTEN;
+  const gemeldet = [];
+  const finish = makeCallFinish({
+    store: { ...store, addNotification: (eintrag) => gemeldet.push(eintrag) },
+    config: configModule.config,
+    metering: { recordVoiceMinuteMeter() {}, reconcileVoiceBudget: async () => {} },
+    messaging: () => ({ sendSms: async (...args) => gemeldet.push(args) }),
+    summarizeCall,
+    audit: () => {},
+    mailer: { send: async (...args) => gemeldet.push(args) },
+    metrics: { logCallCapacity() {} },
+  });
+  const call = store.getCall(INBOUND_ID);
+  call.summary = null;
+  call.status = "completed";
+  call.endedAt = new Date().toISOString();
+  await finish.finishCall(call);
+  mockDecision = MOCK_DECISION_WITH_CARD;
+
+  assert.equal(store.getCall(INBOUND_ID).summary, null);
+  assert.ok(!JSON.stringify(gemeldet).includes("Der Anrufer wollte"), JSON.stringify(gemeldet));
+
+  const gwServer = http.createServer((req, res) => {
+    res.setHeader("content-type", "application/json");
+    res.end(JSON.stringify(store.getCall(INBOUND_ID)));
+  });
+  await new Promise((r) => gwServer.listen(0, "127.0.0.1", r));
+  const prevGatewayUrl = process.env.GATEWAY_URL;
+  process.env.GATEWAY_URL = `http://127.0.0.1:${gwServer.address().port}`;
+  try {
+    const tools = new Map();
+    registerTools({ registerTool: (name, config, handler) => tools.set(name, { handler }), registerResource() {} }, undefined);
+    for (const name of ["get_call_result", "get_call_status"]) {
+      const antwort = await tools.get(name).handler({ call_id: INBOUND_ID });
+      assert.ok(!JSON.stringify(antwort).includes("Der Anrufer wollte"), `${name}: ${JSON.stringify(antwort)}`);
+    }
   } finally {
     if (prevGatewayUrl === undefined) delete process.env.GATEWAY_URL;
     else process.env.GATEWAY_URL = prevGatewayUrl;

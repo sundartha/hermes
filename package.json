@@ -63,7 +63,7 @@
     "zod": "^3.24.0"
   },
   "engines": {
-    "node": ">=22.23.4 <27"
+    "node": ">=22.23.5 <27"
   },
   "devDependencies": {
     "@electric-sql/pglite": "0.5.8",

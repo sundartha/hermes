@@ -183,7 +183,7 @@ const AGENT_ZEILE = { role: "agent", message: AGENT_TEXT, time_in_call_secs: ERS
 
 const nachlaufErgebnis = {};
 
-async function nachlaufMit(gespraechAntwort, id, nachlaeufe = EINMAL) {
+async function nachlaufMit(gespraechAntwort, id, { nachlaeufe = EINMAL, nachErsterMeldung = async () => {} } = {}) {
   const el = await starteAnbieterAttrappe();
   const telnyx = await startTelnyxProvisioningMock();
   const srv = await startServer({
@@ -192,12 +192,10 @@ async function nachlaufMit(gespraechAntwort, id, nachlaeufe = EINMAL) {
   });
   try {
     await waitUntil(() => el.gets().length >= EINMAL, WARTE);
+    el.setzeAntwort(gespraechAntwort);
     for (let nr = 0; nr < nachlaeufe; nr += EINMAL) {
       await abrufMitFrist(`${srv.localUrl}/voice/status?callId=${id}`, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: "CallStatus=completed" });
-      if (nr === 0) {
-        await waitUntil(() => srv.stdout.includes("[el-inbound] nachlauf gestartet"), WARTE);
-        el.setzeAntwort(gespraechAntwort);
-      }
+      if (nr === 0) await nachErsterMeldung(srv);
     }
     await waitForStoreState(srv, (stand) => Boolean(stand.calls.find((eintrag) => eintrag.id === id)?.billedAt), WARTE.timeoutMs);
     nachlaufErgebnis.anruf = srv.readStore().calls.find((eintrag) => eintrag.id === id);
@@ -213,7 +211,7 @@ const zeilenIn = (ausgabe, name) => ausgabe.split("\n").filter((zeile) => zeile.
 
 test("6161-K2: erste Agent-Rede im Ergebnis -> eine Zeile agent_erste_rede mit ms seit Start und seit Abheben, ohne Gespraechstext", async () => {
   const id = "call_6161_k2";
-  const ausgabe = await nachlaufMit(gespraech({ zeilen: [{ role: "user", message: "Hallo", time_in_call_secs: 1 }, AGENT_ZEILE, { role: "agent", message: "Zweiter Satz", time_in_call_secs: 9 }] }), id, ZWEIMAL);
+  const ausgabe = await nachlaufMit(gespraech({ zeilen: [{ role: "user", message: "Hallo", time_in_call_secs: 1 }, AGENT_ZEILE, { role: "agent", message: "Zweiter Satz", time_in_call_secs: 9 }] }), id, { nachlaeufe: ZWEIMAL });
   assert.deepEqual(zeilenIn(ausgabe, ZEILEN[0]), [`[el-vorspann] agent_erste_rede ms_seit_start=5000 ms_seit_abheben=4000 call=${id}`]);
   assert.ok(!zeilenIn(ausgabe, ZEILEN[0]).join("").includes("Guten Tag"));
 });
@@ -310,4 +308,11 @@ test("6161-K2h: Ergebnis ohne Metadaten -> Zeile mit - statt Zahlen, Anruf wird 
   const ausgabe = await nachlaufMit({ ...gespraech({ zeilen: [AGENT_ZEILE] }), metadata: null }, id);
   assert.deepEqual(zeilenIn(ausgabe, ZEILEN[0]), [`[el-vorspann] agent_erste_rede ms_seit_start=- ms_seit_abheben=- call=${id}`]);
   assert.ok(nachlaufErgebnis.anruf.billedAt);
+});
+
+test("6976-K1: Test laeuft nach der ersten Meldung erst weiter, wenn der Anruf abgerechnet ist -> Zeile agent_erste_rede ist trotzdem da", async () => {
+  const id = "call_6161_k2c";
+  const bisAbgerechnet = (srv) => waitForStoreState(srv, (stand) => Boolean(stand.calls.find((eintrag) => eintrag.id === id)?.billedAt), WARTE.timeoutMs);
+  const ausgabe = await nachlaufMit(gespraech({ zeilen: [AGENT_ZEILE], metadata: { start_time_unix_secs: null } }), id, { nachErsterMeldung: bisAbgerechnet });
+  assert.deepEqual(zeilenIn(ausgabe, ZEILEN[0]), [`[el-vorspann] agent_erste_rede ms_seit_start=- ms_seit_abheben=- call=${id}`]);
 });

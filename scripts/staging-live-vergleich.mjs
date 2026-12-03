@@ -1,14 +1,13 @@
 #!/usr/bin/env node
 import { pathToFileURL } from "node:url";
 
+import { ANRUFE_KOPF, STATUS_PATH } from "../src/routes/intern-status.js";
 import { besesseneFeldNamen, eintraegeAus, kuerzeText, vergleicheBesitz, wertAnPfad } from "./lib/elevenlabs-besitz.mjs";
 
 const EXIT_GLEICH = 0;
 const EXIT_ABWEICHUNG = 1;
 const EXIT_UNVOLLSTAENDIG = 2;
 const STANDARD_FRIST_MS = 10000;
-const STATUS_PFAD = "/intern/status";
-const ANRUFE_KOPF = "x-hermes-anrufe";
 const HTTP_OK = 200;
 const HTTP_SERVICE_UNAVAILABLE = 503;
 const FEHLT = "fehlt";
@@ -58,7 +57,7 @@ function agentAngaben(eingabe) {
 async function lese({ basis, token }, fristMs) {
   let antwort;
   try {
-    antwort = await fetch(`${basis}${STATUS_PFAD}`, {
+    antwort = await fetch(`${basis}${STATUS_PATH}`, {
       method: "GET",
       headers: { authorization: `Bearer ${token}` },
       signal: AbortSignal.timeout(fristMs),
@@ -100,7 +99,6 @@ function feldText(abweichung, maske) {
 function agentBild({ vorlage, live, maske }) {
   const befund = vergleicheBesitz({ vorlage, live });
   const werte = {
-    begruessungsversion: live.version_id ?? FEHLT,
     sprachliste: sprachliste(live),
     ...Object.fromEntries(besesseneFeldNamen(vorlage).map((feld) => [`besitz.${feld}`, WIE_VORLAGE])),
     verbote: befund.verletzungen,
@@ -111,7 +109,7 @@ function agentBild({ vorlage, live, maske }) {
     werte[`besitz.${abweichung.feld}`] = abweichung.ist;
     texte[`besitz.${abweichung.feld}`] = feldText(abweichung, maske);
   }
-  return { werte, texte, urteil: vorlagenUrteil(befund) };
+  return { werte, texte, urteil: vorlagenUrteil(befund), version: live.version_id ?? FEHLT };
 }
 
 async function agentenZugang(tokens) {
@@ -145,7 +143,10 @@ function bericht(gelesen, mitAgenten) {
   const abweichungen = vergleiche(gelesen[0].werte, gelesen[1].werte);
   const gleich = abweichungen.length === 0;
   const zeilen = gleich ? ["keine Abweichung"] : abweichungen.map((abweichung) => abweichungsZeile(abweichung, gelesen));
-  if (mitAgenten) zeilen.push(...SEITEN.map((seite, i) => `${seite}: weicht von der Repo-Vorlage ab: ${gelesen[i].urteil}`));
+  if (mitAgenten) {
+    zeilen.push(...SEITEN.map((seite, i) => `${seite}: weicht von der Repo-Vorlage ab: ${gelesen[i].urteil}`));
+    zeilen.push(...SEITEN.map((seite, i) => `${seite}: begruessungsversion: ${gelesen[i].version}`));
+  }
   return { status: gleich ? EXIT_GLEICH : EXIT_ABWEICHUNG, stdout: zeilen.join("\n"), stderr: mitAgenten ? "" : OHNE_AGENTEN };
 }
 

@@ -10,7 +10,7 @@ import { WEB_SITZUNGS_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
 
 const SUB = "sub-widerruf-gleichzeitig";
 const TENANT = "t_sub-widerruf-gleichzeitig";
-const START_MS = Date.parse("2026-12-01T10:00:00.000Z");
+const START_MS = Date.parse("2099-01-01T10:00:00.000Z");
 const CONFIG = {
   paymentEnabled: true,
   publicUrl: "https://test.local",
@@ -56,6 +56,7 @@ const checkout = (s) =>
   });
 
 test("zwei gleichzeitige Erstzustimmungen: ein Zeitpunkt am Mandanten, gleicher Idempotenzschlüssel in beiden Stripe-Sessions", async () => {
+  mock.timers.enable({ apis: ["Date"], now: START_MS });
   let t = START_MS;
   mock.method(Date, "now", () => (t += 1000));
   const s = await setup();
@@ -72,6 +73,7 @@ test("zwei gleichzeitige Erstzustimmungen: ein Zeitpunkt am Mandanten, gleicher 
     assert.ok(erste.idempotencyKey.endsWith(`_${gespeichert.at}`));
   } finally {
     mock.restoreAll();
+    mock.timers.reset();
     await s.close();
   }
 });

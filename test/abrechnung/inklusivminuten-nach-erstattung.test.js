@@ -1,9 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
-import { config } from "../../src/config.ts";
+import { makePgTestStore } from "../pg-helpers.js";
 import { applyStripeWebhook, SUBSCRIPTION_EVENT } from "../../src/billing/webhook.ts";
 import { includedMinutesFor } from "../../src/billing/plan-caps.ts";
 import {
@@ -14,8 +11,7 @@ import {
 } from "../../src/billing/money-events.ts";
 import { findPlan } from "../../src/plans.ts";
 
-config.server.dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "hermes-inklusivminuten-"));
-const speicher = await import("../../src/store.js");
+let speicher;
 
 const PLAN = "starter";
 const VOLLE_MINUTEN = findPlan(PLAN).includedMinutes;
@@ -26,7 +22,8 @@ const ZURUECKGEHALTEN = Object.freeze({ ok: false, fehler: "tenant_cap" });
 
 let laufendeNummer = 0;
 
-function neuerKunde(kennung) {
+async function neuerKunde(kennung) {
+  ({ store: speicher } = await makePgTestStore());
   laufendeNummer += 1;
   const tenant = `t_inklusiv_${kennung}`;
   const kunde = `cus_inklusiv_${kennung}`;
@@ -100,7 +97,7 @@ function inklusivminuten(tenant) {
 }
 
 test("Erstattung, Kündigen und Fortsetzen derselben Periode: Inklusivminuten bleiben entzogen", async () => {
-  const { tenant, kunde } = neuerKunde("fortsetzen");
+  const { tenant, kunde } = await neuerKunde("fortsetzen");
   const abo = "sub_inklusiv_fortsetzen";
   await sende(aboEreignis(SUBSCRIPTION_EVENT.CREATED, { tenant, kunde, abo, periode: PERIODE_1 }));
   assert.equal(inklusivminuten(tenant), VOLLE_MINUTEN, "Vorbedingung: Abo bringt volle Inklusivminuten");
@@ -118,7 +115,7 @@ test("Erstattung, Kündigen und Fortsetzen derselben Periode: Inklusivminuten bl
 });
 
 test("[NIE1] Verlängerung in eine spätere Periode nach Erstattung gibt die Inklusivminuten zurück", async () => {
-  const { tenant, kunde } = neuerKunde("verlaengerung");
+  const { tenant, kunde } = await neuerKunde("verlaengerung");
   const abo = "sub_inklusiv_verlaengerung";
   await sende(aboEreignis(SUBSCRIPTION_EVENT.CREATED, { tenant, kunde, abo, periode: PERIODE_1 }));
   await sende(erstattung(kunde));
@@ -130,7 +127,7 @@ test("[NIE1] Verlängerung in eine spätere Periode nach Erstattung gibt die Ink
 });
 
 test("[NIE2] Neues Abo nach beendetem Abo und Erstattung gibt die Inklusivminuten zurück", async () => {
-  const { tenant, kunde } = neuerKunde("neues_abo");
+  const { tenant, kunde } = await neuerKunde("neues_abo");
   await sende(
     aboEreignis(SUBSCRIPTION_EVENT.CREATED, { tenant, kunde, abo: "sub_inklusiv_alt", periode: PERIODE_1 }),
   );
@@ -146,7 +143,7 @@ test("[NIE2] Neues Abo nach beendetem Abo und Erstattung gibt die Inklusivminute
 });
 
 test("[NIE3] Sperre aus einem Zahlungsereignis wird bei Aktivierung derselben Periode aufgehoben", async () => {
-  const { tenant, kunde } = neuerKunde("sperre");
+  const { tenant, kunde } = await neuerKunde("sperre");
   const abo = "sub_inklusiv_sperre";
   await sende(aboEreignis(SUBSCRIPTION_EVENT.CREATED, { tenant, kunde, abo, periode: PERIODE_1 }));
   await sende(aboPausiert({ kunde, abo }));
@@ -158,7 +155,7 @@ test("[NIE3] Sperre aus einem Zahlungsereignis wird bei Aktivierung derselben Pe
 });
 
 test("[NIE4] Ohne Erstattung bleiben die Inklusivminuten bei Kündigen und Fortsetzen derselben Periode voll", async () => {
-  const { tenant, kunde } = neuerKunde("ohne_erstattung");
+  const { tenant, kunde } = await neuerKunde("ohne_erstattung");
   const abo = "sub_inklusiv_ohne_erstattung";
   await sende(aboEreignis(SUBSCRIPTION_EVENT.CREATED, { tenant, kunde, abo, periode: PERIODE_1 }));
 
@@ -174,7 +171,7 @@ test("[NIE4] Ohne Erstattung bleiben die Inklusivminuten bei Kündigen und Forts
 });
 
 test("[NIE5] Neues Abo nach Erstattung mit zurückgehaltenem Provisioning hat nach der nächsten Aktivierung volle Inklusivminuten", async () => {
-  const { tenant, kunde } = neuerKunde("zurueckgehalten");
+  const { tenant, kunde } = await neuerKunde("zurueckgehalten");
   await sende(
     aboEreignis(SUBSCRIPTION_EVENT.CREATED, { tenant, kunde, abo: "sub_inklusiv_vorher", periode: PERIODE_1 }),
   );
@@ -191,7 +188,7 @@ test("[NIE5] Neues Abo nach Erstattung mit zurückgehaltenem Provisioning hat na
 });
 
 test("Erstattung einer nicht eingezogenen Zahlung lässt Inklusivminuten voll, ohne Sperre und ohne Alarm", async () => {
-  const { tenant, kunde } = neuerKunde("nicht_eingezogen");
+  const { tenant, kunde } = await neuerKunde("nicht_eingezogen");
   const abo = "sub_inklusiv_nicht_eingezogen";
   await sende(aboEreignis(SUBSCRIPTION_EVENT.CREATED, { tenant, kunde, abo, periode: PERIODE_1 }));
   assert.equal(inklusivminuten(tenant), VOLLE_MINUTEN, "Vorbedingung: Abo bringt volle Inklusivminuten");
@@ -208,7 +205,7 @@ test("Erstattung einer nicht eingezogenen Zahlung lässt Inklusivminuten voll, o
 });
 
 test("[NIE1] Erstattung einer eingezogenen Zahlung entzieht die Inklusivminuten", async () => {
-  const { tenant, kunde } = neuerKunde("eingezogen");
+  const { tenant, kunde } = await neuerKunde("eingezogen");
   const abo = "sub_inklusiv_eingezogen";
   await sende(aboEreignis(SUBSCRIPTION_EVENT.CREATED, { tenant, kunde, abo, periode: PERIODE_1 }));
   assert.equal(inklusivminuten(tenant), VOLLE_MINUTEN, "Vorbedingung: Abo bringt volle Inklusivminuten");
@@ -219,7 +216,7 @@ test("[NIE1] Erstattung einer eingezogenen Zahlung entzieht die Inklusivminuten"
 });
 
 test("[NIE2] Erstattung ohne Angabe zum Einzug entzieht die Inklusivminuten", async () => {
-  const { tenant, kunde } = neuerKunde("ohne_angabe");
+  const { tenant, kunde } = await neuerKunde("ohne_angabe");
   const abo = "sub_inklusiv_ohne_angabe";
   await sende(aboEreignis(SUBSCRIPTION_EVENT.CREATED, { tenant, kunde, abo, periode: PERIODE_1 }));
   assert.equal(inklusivminuten(tenant), VOLLE_MINUTEN, "Vorbedingung: Abo bringt volle Inklusivminuten");
@@ -230,7 +227,7 @@ test("[NIE2] Erstattung ohne Angabe zum Einzug entzieht die Inklusivminuten", as
 });
 
 test("[NIE3] Streitfall meldet einen Alarm und lässt Inklusivminuten und Sperre unberührt", async () => {
-  const { tenant, kunde } = neuerKunde("streitfall");
+  const { tenant, kunde } = await neuerKunde("streitfall");
   const abo = "sub_inklusiv_streitfall";
   await sende(aboEreignis(SUBSCRIPTION_EVENT.CREATED, { tenant, kunde, abo, periode: PERIODE_1 }));
 
@@ -244,7 +241,7 @@ test("[NIE3] Streitfall meldet einen Alarm und lässt Inklusivminuten und Sperre
 });
 
 test("[NIE3] Pausiertes Abo sperrt sofort, ohne Alarm und ohne Entzug der Inklusivminuten", async () => {
-  const { tenant, kunde } = neuerKunde("pausiert");
+  const { tenant, kunde } = await neuerKunde("pausiert");
   const abo = "sub_inklusiv_pausiert";
   await sende(aboEreignis(SUBSCRIPTION_EVENT.CREATED, { tenant, kunde, abo, periode: PERIODE_1 }));
 
@@ -256,7 +253,7 @@ test("[NIE3] Pausiertes Abo sperrt sofort, ohne Alarm und ohne Entzug der Inklus
 });
 
 test("[NIE3] Ausstehende Zahlungsbestätigung sperrt erst nach Ablauf der Frist", async (t) => {
-  const { tenant, kunde } = neuerKunde("bestaetigung");
+  const { tenant, kunde } = await neuerKunde("bestaetigung");
   const abo = "sub_inklusiv_bestaetigung";
   await sende(aboEreignis(SUBSCRIPTION_EVENT.CREATED, { tenant, kunde, abo, periode: PERIODE_1 }));
 
