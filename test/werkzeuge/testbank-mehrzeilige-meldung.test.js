@@ -15,7 +15,7 @@ function ausgabeFuer(testName, meldung) {
       datei,
       `import { test } from "node:test";\ntest(${JSON.stringify(testName)}, () => { throw new Error(${JSON.stringify(meldung)}); });\n`,
     );
-    const { NODE_TEST_CONTEXT, ...umgebung } = process.env;
+    const umgebung = Object.fromEntries(Object.entries(process.env).filter(([name]) => name !== "NODE_TEST_CONTEXT"));
     const lauf = spawnSync(process.execPath, [BANK, "regression", "meldung.test.js"], {
       cwd: ordner,
       encoding: "utf8",

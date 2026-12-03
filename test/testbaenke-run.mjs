@@ -244,11 +244,9 @@ function messageOf(field) {
 
 function moreErrorLines(field) {
   if (!field || scalarOf(field) !== null) return [];
-  return field.block
-    .map((line) => line.trim())
-    .filter((line) => line !== "")
-    .slice(1, MAX_ERROR_LINES)
-    .map((line) => `    ${line.slice(0, MAX_ERROR_LINE_LENGTH)}`);
+  const filled = field.block.map((line) => line.trim()).filter((line) => line !== "");
+  const more = filled.slice(1, MAX_ERROR_LINES);
+  return more.map((line) => `    ${line.slice(0, MAX_ERROR_LINE_LENGTH)}`);
 }
 
 function detailOf(fields) {
