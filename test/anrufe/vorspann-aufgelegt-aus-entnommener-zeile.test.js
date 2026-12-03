@@ -4,9 +4,11 @@ import test from "node:test";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { nowSeconds } from "../helpers.js";
 import { postgresVorhanden, zeilenBis } from "./hermes-mit-postgres.js";
-import { CALLEE_BEIN, EL_BEIN, HTTP_OK, bisVerarbeitet, bisWartende, elAuflegen, mitAnbieter, mitFremdemWartenden, platziereUndHebeAb, zaehleMarke } from "./vorspann-zwei-instanzen-hilfen.js";
+import { CALLEE_BEIN, EL_BEIN, HTTP_OK, bisVerarbeitet, bisWartende, elAuflegen, mitAnbieter as mitAnbieterMitStandardfrist, mitFremdemWartenden, platziereUndHebeAb, zaehleMarke } from "./vorspann-zwei-instanzen-hilfen.js";
 
 const ZEITGRENZE_MS = 120_000;
+const GROSSE_ZUGRIFFSFRIST = { WEBHOOK_ZUSTELLUNG_ZUGRIFF_FRIST_MS: "10000" };
+const mitAnbieter = (t, lauf) => mitAnbieterMitStandardfrist(t, lauf, GROSSE_ZUGRIFFSFRIST);
 const ZEILE_SPERREN_SQL = "SELECT 1 FROM vorspann_zustand WHERE call_id = $1 FOR UPDATE";
 const AUFGELEGT_SETZEN_SQL = "UPDATE vorspann_zustand SET aufgelegt = $2::jsonb WHERE call_id = $1";
 const calleeAuflegen = (aufrufe) => aufrufe.auflegen.filter((url) => url.includes(CALLEE_BEIN));
