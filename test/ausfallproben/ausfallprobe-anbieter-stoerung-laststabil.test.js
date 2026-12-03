@@ -5,6 +5,7 @@ import {
   urteile,
 } from "../../scripts/ausfallproben/proben/anbieter-stoerung.mjs";
 import { starteAnbieterWeiche } from "../../scripts/ausfallproben/weiche.mjs";
+import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const SCHWELLE = { healthzMs: 2000, messungen: 4, messTaktMs: 500 };
 const NORMAL = { status: 200, ms: 100 };
@@ -58,7 +59,7 @@ test("anbieter-stoerung: Weiche misst den Verzug bis zur Timer-Feuerung, nicht d
     plane: (fn) => fn(),
   });
   try {
-    const antwort = await fetch(`${weiche.url}/v1/x`, { headers: { "xi-api-key": "k" } });
+    const antwort = await abrufMitFrist(`${weiche.url}/v1/x`, { headers: { "xi-api-key": "k" } });
     await antwort.text();
     assert.equal(antwort.status, 503);
     assert.equal(weiche.gesehen.length, 1);
