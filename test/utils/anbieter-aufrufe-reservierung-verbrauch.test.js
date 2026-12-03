@@ -126,16 +126,9 @@ async function verbrauchLauf() {
   const tenantId = `${TENANT}_${tenantZaehler++}`;
   store.load().tenants.push({ id: tenantId, status: "active" });
   for (const altes of store.load().usageEvents) altes.stripeMeterSent = true;
-  store.load().usageEvents.push({
-    id: `ue_${tenantId}`,
-    tenantId,
-    callId: null,
-    kind: "voice_minute",
-    quantity: 2,
-    costCents: 0,
-    occurredAt: new Date().toISOString(),
-    stripeMeterSent: false,
-  });
+  store.save();
+  await store.drainFlushes();
+  await store.recordUsageEventBestaetigt({ id: `ue_${tenantId}`, tenantId, kind: "voice_minute", quantity: 2, costCents: 0 });
   const res = await betreiberAnfrage(hermes, "/api/billing/flush-meters", { method: "POST" });
   return { status: res.status, koerper: await res.json() };
 }
