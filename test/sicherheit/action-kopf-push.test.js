@@ -76,7 +76,7 @@ async function kopfGepusht(eintraege, status = 200) {
 
 test("ein altes Action-Release mit vor drei Tagen gepushtem PR-Kopf wartet noch", async () => {
   const befunde = await lauf(AKTION, { kopfGepusht: async () => vorTagen(3) });
-  assert.deepEqual(befunde, [`Update-PR: actions/checkout ${"2".repeat(40)} ist jünger als 14 Tage.`]);
+  assert.deepEqual(befunde, [`Update-PR: actions/checkout ${"2".repeat(40)} ist jünger als 14 Tage (jüngstes Datum: Push auf den Kopf vom 2026-11-06).`]);
 });
 
 test("ohne Push-Zeitpunkt des PR-Kopfs ist das Alter der Action nicht bestimmbar", async () => {
