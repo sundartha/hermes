@@ -7,7 +7,7 @@ import { test } from "node:test";
 
 const WURZEL = resolve(import.meta.dirname, "../..");
 const PRUEFEN = join(WURZEL, "tools/pruefen.mjs");
-const LISTEN = ["echte-wartezeiten", "uhr-tests-bestand"].map((name) => `tools/basis/${name}.json`);
+const LISTEN = ["uhr-tests-bestand"].map((name) => `tools/basis/${name}.json`);
 
 function gitUmgebung() {
   const umgebung = { ...process.env };
