@@ -15,6 +15,8 @@ const TAG_S = 24 * 60 * 60;
 const ABRUF_RUNDEN = 2_000;
 const NACHLAUF_RUNDEN = 300;
 const FEHLER_LOG = "jwks_erneuerung_fehlgeschlagen";
+const FEHLER_ZEILE = "[audit] jwks_erneuerung_fehlgeschlagen ip=system grund=ERR_JOSE_GENERIC";
+let frischZaehler = 0;
 
 const runde = () => new Promise((r) => setImmediate(r));
 
@@ -85,7 +87,7 @@ function signiere(anbieter, uhr, schluessel) {
   return jwt.sign(schluessel.privateKey);
 }
 
-async function frage(token) {
+async function frage(token, auth = mcpAuth) {
   const antwort = { status: null };
   const res = {
     set: () => res,
@@ -97,7 +99,7 @@ async function frage(token) {
   };
   let weiter = false;
   const req = { socket: { remoteAddress: "203.0.113.7" }, headers: { authorization: `Bearer ${token}` } };
-  await mcpAuth(req, res, () => {
+  await auth(req, res, () => {
     weiter = true;
   });
   return weiter ? 200 : antwort.status;
@@ -174,6 +176,7 @@ test("jwks K4: scheitert die Hintergrunderneuerung, bleibt 200 mit der bekannten
     assert.equal(await frage(token), 200);
     const fehler = zeilen.filter((z) => z.includes(FEHLER_LOG));
     assert.equal(fehler.length, 1);
+    assert.equal(fehler[0], FEHLER_ZEILE);
     assert.equal(fehler[0].includes(token), false);
     assert.equal(fehler[0].includes(schluessel.jwk.n), false);
   });
@@ -191,6 +194,24 @@ test("jwks K4: nach gelungener Erneuerung wird ein neuer Fehler wieder gemeldet"
     anbieter.setzeAntwort(500);
     await erneuereImHintergrund(anbieter, uhr, 5 * MINUTE_MS);
     assert.equal(zeilen.filter((z) => z.includes(FEHLER_LOG)).length, 2);
+  });
+});
+
+test("jwks K4: der erste Fehler eines frisch geladenen Moduls wird gemeldet", async (t) => {
+  await mitAnbieter(t, async ({ anbieter, schluessel, uhr }) => {
+    frischZaehler += 1;
+    const frisch = await import(`../../src/auth.js?frisch=${frischZaehler}`);
+    const frischAuth = frisch.makeMcpAuth({ ablehnungsDrossel: ERLAUBT, ipSperre: ERLAUBT });
+    try {
+      assert.equal(await frage(await signiere(anbieter, uhr, schluessel), frischAuth), 200);
+      const zeilen = [];
+      t.mock.method(console, "log", (...teile) => zeilen.push(teile.join(" ")));
+      anbieter.setzeAntwort(500);
+      await erneuereImHintergrund(anbieter, uhr, 5 * MINUTE_MS);
+      assert.equal(zeilen.filter((z) => z.includes(FEHLER_LOG)).length, 1);
+    } finally {
+      frisch._resetJwksCache();
+    }
   });
 });
 
