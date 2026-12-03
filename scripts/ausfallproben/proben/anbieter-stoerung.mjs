@@ -22,15 +22,34 @@ async function warteAufAnbieterAufruf(weiche, SCHWELLE) {
   return weiche.gesehen.length > 0;
 }
 
-async function messeWaehrendDerStoerung(url, SCHWELLE) {
+export async function messeWaehrendDerStoerung(url, SCHWELLE, optionen = {}) {
+  const { messe = messeHealthz, pause = warte } = optionen;
   const messungen = [];
   for (let i = 0; i < SCHWELLE.messungen; i += 1) {
-    const messung = await messeHealthz(url);
+    let messung = await messe(url);
+    if (messung.status === HTTP_OK && messung.ms > SCHWELLE.healthzMs) messung = await messe(url);
     messungen.push(messung);
     if (messung.status !== HTTP_OK || messung.ms > SCHWELLE.healthzMs) break;
-    await warte(SCHWELLE.messTaktMs);
+    await pause(SCHWELLE.messTaktMs);
   }
   return messungen;
+}
+
+export function urteile(messungen, SCHWELLE, beleg = {}) {
+  const gemessen = Math.max(...messungen.map((messung) => messung.ms));
+  if (messungen.some((messung) => messung.status === null))
+    return rot(SCHWELLE, "Keine Antwort von /healthz", beleg);
+  if (messungen.some((messung) => messung.status !== HTTP_OK))
+    return rot(SCHWELLE, "/healthz war nicht 200", beleg);
+  if (gemessen > SCHWELLE.healthzMs)
+    return { ...rot(SCHWELLE, "/healthz zu langsam", beleg), gemessen };
+  return {
+    ergebnis: "gruen",
+    schwelle: SCHWELLE.healthzMs,
+    gemessen,
+    grund: "/healthz blieb waehrend der Anbieter-Stoerung 200",
+    ...beleg,
+  };
 }
 
 async function startePhaseEins({ weiche, datenVerzeichnis }) {
@@ -71,18 +90,5 @@ export async function anbieterStoerung(kontext, SCHWELLE) {
       schluessel: weiche.gesehen[0].schluessel,
     },
   };
-  const gemessen = Math.max(...messungen.map((messung) => messung.ms));
-  if (messungen.some((messung) => messung.status === null))
-    return rot(SCHWELLE, "Keine Antwort von /healthz", beleg);
-  if (messungen.some((messung) => messung.status !== HTTP_OK))
-    return rot(SCHWELLE, "/healthz war nicht 200", beleg);
-  if (gemessen > SCHWELLE.healthzMs)
-    return { ...rot(SCHWELLE, "/healthz zu langsam", beleg), gemessen };
-  return {
-    ergebnis: "gruen",
-    schwelle: SCHWELLE.healthzMs,
-    gemessen,
-    grund: "/healthz blieb waehrend der Anbieter-Stoerung 200",
-    ...beleg,
-  };
+  return urteile(messungen, SCHWELLE, beleg);
 }
