@@ -1,7 +1,7 @@
-import { test, before } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
-import { tempDataDir, seedState, DOMESTIC_TEST_NUMBER } from "../helpers.js";
-import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
+import { DOMESTIC_TEST_NUMBER } from "../helpers.js";
+import { importNachUmgebung } from "../gemeinsam/umgebung-import.js";
 import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
 import { NUMBER_STATUS } from "../../src/begriffe/nummern.ts";
 import {
@@ -41,22 +41,41 @@ const TENANT_TTS = "kvp1_tts";
 const TENANT_AI = "kvp1_ai_token";
 const TENANT_RESEARCH = "kvp1_research_fee";
 
-let config, store, makeMetering, tariffCentsPerMin, bookTokenUsage, bookResearchSearchFee, bookLookupSearchFee;
+const [
+  { config },
+  { oeffneFassadeAufPglite },
+  { makeMetering },
+  { tariffCentsPerMin },
+  { bookTokenUsage, bookResearchSearchFee, bookLookupSearchFee },
+] = await importNachUmgebung(
+  {
+    PAYMENT_ENABLED: "true",
+    RESEARCH_SEARCH_FEE_CENTS: String(RESEARCH_FEE_CENTS_FIXTURE),
+    LOOKUP_SEARCH_FEE_CENTS: String(LOOKUP_FEE_CENTS_FIXTURE),
+    VOICE_TARIFF_INBOUND_CENTS: String(INBOUND_TARIFF_CENTS_FIXTURE),
+  },
+  () => import("../../src/config.ts"),
+  () => import("../pg-helpers.js"),
+  () => import("../../src/billing/metering.ts"),
+  () => import("../../src/telephony/outbound-gates.ts"),
+  () => import("../../src/llm-usage.js"),
+);
+const { speicher: store, db } = await oeffneFassadeAufPglite();
+for (const id of [TENANT_AI, TENANT_RESEARCH]) {
+  await db.query(`INSERT INTO tenant (id, status) VALUES ($1, 'active')`, [id]);
+  await store.ensureTenant(id);
+}
 
-before(async () => {
-  process.env.PAYMENT_ENABLED = "true";
-  process.env.RESEARCH_SEARCH_FEE_CENTS = String(RESEARCH_FEE_CENTS_FIXTURE);
-  process.env.LOOKUP_SEARCH_FEE_CENTS = String(LOOKUP_FEE_CENTS_FIXTURE);
-  process.env.VOICE_TARIFF_INBOUND_CENTS = String(INBOUND_TARIFF_CENTS_FIXTURE);
-  process.env.DATA_DIR = tempDataDir(
-    seedState({ tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active" }] }),
-  );
-  config = (await import("../../src/config.ts")).config;
-  store = await import("../../src/store.js");
-  ({ makeMetering } = await import("../../src/billing/metering.ts"));
-  ({ tariffCentsPerMin } = await import("../../src/telephony/outbound-gates.ts"));
-  ({ bookTokenUsage, bookResearchSearchFee, bookLookupSearchFee } = await import("../../src/llm-usage.js"));
-});
+const BELEG_ABFRAGEN = 1000;
+
+async function aiTokenBelege(tenantId, erwartet) {
+  const belege = () =>
+    store.load().usageEvents.filter((e) => e.kind === USAGE_EVENT_KIND.AI_TOKEN && e.tenantId === tenantId);
+  for (let abfrage = 0; abfrage < BELEG_ABFRAGEN && belege().length < erwartet; abfrage += 1) {
+    await db.query("SELECT 1");
+  }
+  return belege();
+}
 
 function assertRowMatchesObservation(rowName, { ledgerWrote, gateWrote }) {
   const row = COST_LEDGER_MAP[rowName];
@@ -142,7 +161,7 @@ test("KV-P1-2 voice_minute_inbound: Ledger UND Gate tragen den kalibrierten Inbo
   );
 });
 
-test("KV-P1-3 ai_token: jede Buchung landet 0-gerundet im Ledger, das Gate akkumuliert den Mikro-Cent-Rest weiter", () => {
+test("KV-P1-3 ai_token: jede Buchung landet 0-gerundet im Ledger, das Gate akkumuliert den Mikro-Cent-Rest weiter", async () => {
   const billedForm = {
     inputUncachedTokens: AI_TOKEN_TURN.inputUncachedTokens,
     inputCacheWriteTokens: AI_TOKEN_TURN.inputCacheWriteTokens,
@@ -161,10 +180,9 @@ test("KV-P1-3 ai_token: jede Buchung landet 0-gerundet im Ledger, das Gate akkum
     bookTokenUsage({ tenantId: TENANT_AI, callId: "kvp1_call_ai", usage: AI_TOKEN_TURN });
     microRestVerlauf.push(store.usageOf(TENANT_AI).costMicroCentsRem);
   }
+  await store.drainFlushes();
 
-  const ledgerEvents = store
-    .load()
-    .usageEvents.filter((e) => e.kind === USAGE_EVENT_KIND.AI_TOKEN && e.tenantId === TENANT_AI);
+  const ledgerEvents = await aiTokenBelege(TENANT_AI, AI_TOKEN_TURNS_COUNT);
 
   assertRowMatchesObservation("ai_token", {
     ledgerWrote: ledgerEvents.length > 0,
@@ -186,12 +204,13 @@ test("KV-P1-3 ai_token: jede Buchung landet 0-gerundet im Ledger, das Gate akkum
   }
 });
 
-test("KV-P1-4 research_fee: die Suchgebuehr erreicht NUR das Gate, nie den Ledger", () => {
+test("KV-P1-4 research_fee: die Suchgebuehr erreicht NUR das Gate, nie den Ledger", async () => {
   const eventsVorher = store.load().usageEvents.length;
   const gateVorher = store.usageOf(TENANT_RESEARCH).costCents;
 
   bookResearchSearchFee({ tenantId: TENANT_RESEARCH, searches: 1 });
   bookLookupSearchFee({ tenantId: TENANT_RESEARCH });
+  await store.drainFlushes();
 
   const eventsNachher = store.load().usageEvents.length;
   const gateNachher = store.usageOf(TENANT_RESEARCH).costCents;
