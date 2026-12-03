@@ -65,12 +65,6 @@ export async function mitGemeldetemDienst({ antworte, umgebung }, pruefung) {
   );
 }
 
-export async function unerreichbaresMeldeZiel() {
-  const attrappe = await starteAnbieterServer(() => {});
-  await attrappe.close();
-  return meldeZiel(attrappe.url);
-}
-
 const PRIVILEGIERTER_PORT_OHNE_LAUSCHER = 2;
 
 export function meldeZielOhneLauscher() {

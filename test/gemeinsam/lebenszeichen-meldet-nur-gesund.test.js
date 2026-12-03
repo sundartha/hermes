@@ -10,7 +10,7 @@ import {
   mitEmpfaenger,
   mitGemeldetemDienst,
   mitLebenszeichenDienst,
-  unerreichbaresMeldeZiel,
+  meldeZielOhneLauscher,
   wirdWahr,
 } from "./lebenszeichen-hilfe.mjs";
 
@@ -123,7 +123,7 @@ test("Lebenszeichen: Antwort 500 ergibt je Meldung einen Logeintrag ohne Adresse
 });
 
 test("Lebenszeichen: eine unerreichbare Adresse nennt die Fehlerart des Netzes ohne Adresse, der Takt läuft weiter", async () => {
-  const { adresse, adressTeile } = await unerreichbaresMeldeZiel();
+  const { adresse, adressTeile } = meldeZielOhneLauscher();
   await mitLebenszeichenDienst({ HERZSCHLAG_URL: adresse, ...SCHNELLER_TAKT }, async (dienst) => {
     await assertZeilen(dienst, "ECONNREFUSED", 2);
     assertOhneAdresse(dienst, adressTeile);
