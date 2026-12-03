@@ -55,7 +55,7 @@ export function inputTokensOf(tokens) {
   return tokens.inputUncachedTokens + tokens.inputCacheWriteTokens + tokens.inputCacheReadTokens;
 }
 
-export function recordUsageEvent(
+export function baueUsageEvent(
   state,
   {
     id = null,
@@ -85,7 +85,12 @@ export function recordUsageEvent(
     occurredAt,
     stripeMeterSent: false,
   };
-  state.usageEvents.push(event);
+  return event;
+}
+
+export function recordUsageEvent(state, eingabe) {
+  const event = baueUsageEvent(state, eingabe);
+  if (!state.usageEvents.includes(event)) state.usageEvents.push(event);
   return event;
 }
 
