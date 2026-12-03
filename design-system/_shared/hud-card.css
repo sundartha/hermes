@@ -3,9 +3,9 @@
  * (agent-status.html/calls.html/my-number.html). Vorher war
  * dieser ~40-zeilige Block in allen Karten byte-identisch kopiert (G5/S2-
  * Duplizierung, H5-Review-Blocker) - jetzt EINE Quelle, per <link> eingebunden,
- * analog zu src/ui/hud-card-css.js fuer die echten Widgets.
+ * analog zu src/ui/hud-card-css.ts fuer die echten Widgets.
  *
- * Werte sind mit src/ui/hud-card-css.js absichtlich identisch (Produkt-weite
+ * Werte sind mit src/ui/hud-card-css.ts absichtlich identisch (Produkt-weite
  * Konsistenz). .hero-title ist der Default (16px); my-number.html ueberschreibt
  * ihn lokal groesser (21px, einziger Datenpunkt), exakt wie das echte
  * my-number.html-Widget seinen HUD_CARD_CSS-Default lokal ueberschreibt.
