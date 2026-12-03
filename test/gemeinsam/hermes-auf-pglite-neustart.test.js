@@ -52,11 +52,12 @@ test("neustart: die erste Instanz ist danach beendet", async () => {
 test("neustart: der Bestand bleibt ueber zwei Neustarts erhalten und die Nummer des Inhabers wird nicht doppelt", async () => {
   const erste = await starteHermesAufPglite({ seed: bestand() });
   const zweite = await erste.neustart();
+  const nummernZweite = (await zweite.sql("SELECT id FROM number ORDER BY id")).rows;
   const dritte = await zweite.neustart();
   try {
     assert.deepEqual(await status(dritte), [{ status: "active" }]);
     const nummern = (await dritte.sql("SELECT id FROM number ORDER BY id")).rows;
-    assert.deepEqual(nummern, (await zweite.sql("SELECT id FROM number ORDER BY id").catch(() => ({ rows: nummern }))).rows);
+    assert.deepEqual(nummern, nummernZweite);
     assert.equal(new Set(nummern.map((zeile) => zeile.id)).size, nummern.length);
   } finally {
     await dritte.stop();
