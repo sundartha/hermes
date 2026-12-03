@@ -214,10 +214,11 @@ function geteilteVariablen(sourceCode) {
 const SIGKILL_NUMMER = 9;
 const HARTE_SIGNALE = new Set(["SIGKILL", SIGKILL_NUMMER]);
 
-function festerPortArgument(argument) {
-  if (argument?.type === "Literal") return typeof argument.value === "number" && argument.value !== 0;
-  if (argument?.type !== "ObjectExpression") return false;
-  return argument.properties.some((eigenschaft) => schluesselName(eigenschaft) === "port" && festerPortArgument(eigenschaft.value));
+function festerPortArgument(sourceCode, argument) {
+  const knoten = wert(sourceCode, argument);
+  if (knoten?.type === "ObjectExpression") return knoten.properties.some((eigenschaft) => schluesselName(eigenschaft) === "port" && festerPortArgument(sourceCode, eigenschaft.value));
+  const port = knoten?.value;
+  return (typeof port === "number" || typeof port === "string") && Number(port) > 0;
 }
 
 function wackelFunde(sourceCode) {
@@ -225,7 +226,7 @@ function wackelFunde(sourceCode) {
   const harteSignale = (aufruf) => aufruf.arguments.some((argument) => HARTE_SIGNALE.has(argument.type === "Literal" ? argument.value : festerText(argument)));
   return [
     ...geteilteVariablen(sourceCode).map((knoten) => ({ knoten, muster: "geteilter-zustand" })),
-    ...aufrufe.filter((aufruf) => aufrufName(aufruf) === "listen" && festerPortArgument(aufruf.arguments[0])).map((knoten) => ({ knoten, muster: "fester-port" })),
+    ...aufrufe.filter((aufruf) => aufrufName(aufruf) === "listen" && festerPortArgument(sourceCode, aufruf.arguments[0])).map((knoten) => ({ knoten, muster: "fester-port" })),
     ...aufrufe.filter((aufruf) => aufrufName(aufruf) === "kill" && harteSignale(aufruf)).map((knoten) => ({ knoten, muster: "harter-abschuss" })),
   ];
 }
