@@ -230,20 +230,15 @@ for (const [name, ausfall] of [
 
 let zaehlerEreignisse = 0;
 
-function ereignisAnlegen() {
+async function ereignisAnlegen() {
   zaehlerEreignisse += 1;
-  store.load().usageEvents.length = 0;
+  store.markMeterEventsSent(store.pendingMeterEvents().map((zeile) => zeile.id));
   const id = `ue_geld_frist_${zaehlerEreignisse}`;
-  store.load().usageEvents.push({
-    id,
-    tenantId: `t_zaehler_${zaehlerEreignisse}`,
-    callId: null,
-    kind: "voice_minute",
-    quantity: 2,
-    costCents: 0,
-    occurredAt: new Date().toISOString(),
-    stripeMeterSent: false,
-  });
+  const tenantId = `t_zaehler_${zaehlerEreignisse}`;
+  store.load().tenants.push({ id: tenantId, status: "active" });
+  store.save();
+  await store.drainFlushes();
+  await store.recordUsageEventBestaetigt({ id, tenantId, kind: "voice_minute", quantity: 2, costCents: 0 });
   return id;
 }
 
@@ -254,7 +249,7 @@ async function zaehlerMelden(stripe) {
     "UPDATE tenant SET status = 'active' WHERE id IN (SELECT tenant_id FROM account WHERE sub = $1)",
     [LOGIN_SUB],
   );
-  const id = ereignisAnlegen();
+  const id = await ereignisAnlegen();
   const lauf = await mitAussenwelt({ stripe }, async () => {
     const antwort = await hermes.anfrage("/api/billing/flush-meters", {
       method: "POST",
