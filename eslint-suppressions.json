@@ -717,11 +717,6 @@
       "count": 1
     }
   },
-  "test/abrechnung/call-actual-cost-roundtrip.test.js": {
-    "no-restricted-syntax": {
-      "count": 1
-    }
-  },
   "test/abrechnung/cost-calibration.test.js": {
     "max-params": {
       "count": 1
