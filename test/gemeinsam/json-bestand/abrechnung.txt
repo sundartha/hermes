@@ -1,10 +1,8 @@
-obergrenze 39
+obergrenze 31
 test/abrechnung/abrechnung-liest-anrufe-json.test.js
 test/abrechnung/b2-quota-gate.test.js
 test/abrechnung/call-actual-cost-roundtrip.test.js
 test/abrechnung/cost-drift-boot.test.js
-test/abrechnung/cost-truing-pool.test.js
-test/abrechnung/cost-truing-since.test.js
 test/abrechnung/drift-bericht-unbeantwortet.test.js
 test/abrechnung/finishcall-billing-once.test.js
 test/abrechnung/fw1-webhook-haertung.test.js
@@ -15,16 +13,10 @@ test/abrechnung/inklusivminuten-nach-erstattung.test.js
 test/abrechnung/kostenabgleich-herkunft-gespeichert.test.js
 test/abrechnung/kostenabgleich-vormonat.test.js
 test/abrechnung/kostendecke-nachschreiben.test.js
-test/abrechnung/ks-p5-current-period-credits.test.js
 test/abrechnung/kv-p1-cost-ledger-map.test.js
 test/abrechnung/kv-p2-inbound-budget.test.js
-test/abrechnung/kv-p3-inbound-truing.test.js
-test/abrechnung/kv2-11-el-settlement.test.js
 test/abrechnung/kv2-2-kostenprofil-weichen.test.js
-test/abrechnung/kv2-5-telnyx-sip-beleg.test.js
-test/abrechnung/kv2-8-settlement.test.js
 test/abrechnung/llm-booking.test.js
-test/abrechnung/metering-unit.test.js
 test/abrechnung/openai-t2-09-neutrale-fehlertexte.test.js
 test/abrechnung/openai-t2-20-reviewer-seed.test.js
 test/abrechnung/p4-money-events.test.js
