@@ -39,7 +39,7 @@ const AUFBEWAHREN_MELDUNGEN_SQL = `DELETE FROM notification WHERE tenant_id = $1
 const GRENZE = (tage) => new Date(Date.now() - Math.max(tage, 0) * MS_PER_DAY).toISOString();
 
 const ENDE_FELDER = ["status", "endedAt", "consults"];
-const ENDE_SQL = `UPDATE call SET status = $3, ended_at = $4, consults = $5, failure_reason = COALESCE(failure_reason, $6) WHERE tenant_id = $1 AND id = $2 AND status = 'active'`;
+const ENDE_SQL = `UPDATE call SET status = $3, ended_at = $4, consults = $5, failure_reason = COALESCE(failure_reason, $6) WHERE tenant_id = $1 AND id = $2 AND status = 'active' RETURNING id`;
 const ENDE_WERTE = (call) => [call.status, call.endedAt, call.consults ? JSON.stringify(call.consults) : null, call.failureReason ?? null];
 
 const ZAEHLER = {
@@ -151,24 +151,25 @@ async function aufbewahrenJeMandant(client, { retentionDays, diagnosticRetention
 
 export function macheAnrufeSql({ runner, einreihen, lese, anhaengen }) {
   const nachlesen = (callId) => einreihen((client) => anhaengen(callId, client));
-  const schreibart = (tabelle, art) => async (state, callId, ...args) => {
+  const schreibe = (tabelle, art) => async (state, callId, ...args) => {
     const { felder, sql, werte, aendern } = tabelle[art];
     if (!ops.getCall(state, callId)) await nachlesen(callId);
     const vorher = ops.getCall(state, callId);
     const alt = vorher && Object.fromEntries(felder.map((feld) => [feld, structuredClone(vorher[feld])]));
     const { call, changed } = aendern(state, callId, ...args);
-    if (!changed) return call;
+    if (!changed) return { call, geschrieben: false };
     try {
-      await einreihen(async (client) => {
+      const { rows } = await einreihen(async (client) => {
         await client.query(KONTEXT_SQL, [call.tenantId]);
-        await client.query(sql, [call.tenantId, callId, ...werte(call)]);
+        return client.query(sql, [call.tenantId, callId, ...werte(call)]);
       });
+      return { call, geschrieben: rows.length > 0 };
     } catch (err) {
       Object.assign(call, alt);
       throw err;
     }
-    return call;
   };
+  const schreibart = (tabelle, art) => async (...args) => (await schreibe(tabelle, art)(...args)).call;
   const lebenslauf = (art) => schreibart(LEBENSLAUF, art);
   const feld = (art) => schreibart(FELDER, art);
 
@@ -185,6 +186,7 @@ export function macheAnrufeSql({ runner, einreihen, lese, anhaengen }) {
     trueUpAnsweredAt: lebenslauf("answeredNachziehen"),
     recordAnsweredUnclearReason: lebenslauf("unklarerGrund"),
     endCallRecord: lebenslauf("endeStandard"),
+    beendeAnrufEinmal: async (...args) => (await schreibe(LEBENSLAUF, "endeStandard")(...args)).geschrieben,
     setCallEndedAt: lebenslauf("ende"),
     transkriptAnhaengen: async (state, callId, { role, text }) => {
       if (!ops.getCall(state, callId)) await nachlesen(callId);
