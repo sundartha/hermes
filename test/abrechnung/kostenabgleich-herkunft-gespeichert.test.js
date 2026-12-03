@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
-import { startServer, seedState, seedCall, waitForStoreState } from "../helpers.js";
+import { seedState, seedCall, warteAufEreignis } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abschlussFuerAnruf } from "../../src/billing/kosten-abschluss.ts";
 
 const MS_PRO_MINUTE = 60_000;
@@ -15,6 +16,14 @@ const LEG_ID = "cc_herkunft_1";
 const SWEEP_TAKT_MS = 61_000;
 const KURZER_TAKT_MS = 50;
 const ABGLEICH_FRIST_MS = 10_000;
+const SWEEP_MIT_KANDIDAT = /\[cost-truing\] sweep trigger=\S+ kandidaten=[1-9]/;
+
+async function nachErstemSweep(srv, auswahl) {
+  await warteAufEreignis([srv.ereignisse], () => SWEEP_MIT_KANDIDAT.test(srv.stdout), { timeoutMs: ABGLEICH_FRIST_MS });
+  const gefunden = auswahl(await srv.leseSpeicher());
+  assert.ok(gefunden, "Zustand nach dem Sweep fehlt");
+  return gefunden;
+}
 
 const taktVerkuerzen = [
   "const takt = Number(process.env.COST_TRUING_SWEEP_INTERVAL_MS);",
@@ -60,6 +69,7 @@ function beendeterAnruf({ schaetzung = SCHAETZUNG_CENT, minutenHer = IN_FRIST_MI
     answeredAt: new Date(jetzt - (minutenHer + 1) * MS_PRO_MINUTE).toISOString(),
     endedAt: new Date(jetzt - minutenHer * MS_PRO_MINUTE).toISOString(),
     estimatedCostCents: schaetzung,
+    billedAt: new Date(jetzt - minutenHer * MS_PRO_MINUTE).toISOString(),
     costTruedAt: null,
     costTruedSource: null,
     costTruingAttempts: 0,
@@ -68,7 +78,7 @@ function beendeterAnruf({ schaetzung = SCHAETZUNG_CENT, minutenHer = IN_FRIST_MI
 
 async function gespeicherteHerkunftNachAbgleich({ anruf, records }) {
   return mitAnbieterAttrappe(records, async (anbieterUrl) => {
-    const srv = await startServer({
+    const srv = await starteHermesAufPglite({
       seed: seedState({ calls: [anruf] }),
       env: {
         TELNYX_API_KEY: "KEYtest-secret",
@@ -83,12 +93,7 @@ async function gespeicherteHerkunftNachAbgleich({ anruf, records }) {
       },
     });
     try {
-      const stand = await waitForStoreState(
-        srv,
-        (store) => store.calls.some((call) => call.id === anruf.id && call.costTruedSource !== null),
-        ABGLEICH_FRIST_MS,
-      );
-      return stand.calls.find((call) => call.id === anruf.id);
+      return await nachErstemSweep(srv, (stand) => stand.calls.find((call) => call.id === anruf.id));
     } finally {
       await srv.stop();
     }
@@ -204,7 +209,7 @@ test("Kostenabgleich: der Sweep ruft den ElevenLabs-Gespraechsabruf mit Konto un
   };
   const state = { ...seedState({ calls: [anruf] }), callCostEvidence: [elBelegZeile(anruf)] };
   await mitElAttrappe(async (el) => {
-    const srv = await startServer({
+    const srv = await starteHermesAufPglite({
       seed: state,
       env: {
         TELNYX_API_KEY: "KEYtest-secret",
@@ -221,12 +226,9 @@ test("Kostenabgleich: der Sweep ruft den ElevenLabs-Gespraechsabruf mit Konto un
       },
     });
     try {
-      const stand = await waitForStoreState(
-        srv,
-        (store) => store.callCostEvidence.some((zeile) => zeile.reife === "belegt"),
-        ABGLEICH_FRIST_MS,
+      const zeile = await nachErstemSweep(srv, (stand) =>
+        stand.callCostEvidence.find((eintrag) => eintrag.traeger === "elevenlabs_convai"),
       );
-      const zeile = stand.callCostEvidence.find((eintrag) => eintrag.traeger === "elevenlabs_convai");
       assert.equal(zeile.betragMikroCents, EL_NEU_MIKRO_CENTS);
       const abruf = el.anfragen.find((anfrage) => anfrage.url === EL_PFAD);
       assert.equal(abruf.schluessel, EL_SCHLUESSEL);
