@@ -1,14 +1,13 @@
 #!/usr/bin/env node
 import { pathToFileURL } from "node:url";
 
+import { ANRUFE_KOPF, STATUS_PATH } from "../src/routes/intern-status.js";
 import { besesseneFeldNamen, eintraegeAus, kuerzeText, vergleicheBesitz, wertAnPfad } from "./lib/elevenlabs-besitz.mjs";
 
 const EXIT_GLEICH = 0;
 const EXIT_ABWEICHUNG = 1;
 const EXIT_UNVOLLSTAENDIG = 2;
 const STANDARD_FRIST_MS = 10000;
-const STATUS_PFAD = "/intern/status";
-const ANRUFE_KOPF = "x-hermes-anrufe";
 const HTTP_OK = 200;
 const HTTP_SERVICE_UNAVAILABLE = 503;
 const FEHLT = "fehlt";
@@ -58,7 +57,7 @@ function agentAngaben(eingabe) {
 async function lese({ basis, token }, fristMs) {
   let antwort;
   try {
-    antwort = await fetch(`${basis}${STATUS_PFAD}`, {
+    antwort = await fetch(`${basis}${STATUS_PATH}`, {
       method: "GET",
       headers: { authorization: `Bearer ${token}` },
       signal: AbortSignal.timeout(fristMs),
