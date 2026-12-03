@@ -1,6 +1,7 @@
 import { test, before } from "node:test";
 import assert from "node:assert/strict";
 import { KOSTENPROFIL } from "../../src/billing/kostenarten.ts";
+import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 
 const DOMESTIC_CENTS = 23;
 const DEFAULT_CENTS = 37;
@@ -17,15 +18,15 @@ const US_OWN_DID = "+15005550006";
 const UNKNOWN_CALLER = "unbekannt";
 const TENANT = "tenant_iel_b2";
 
-let callTariffCentsPerMin, liveVoiceSpendCents, makeMetering, emptyUsage, config;
+let callTariffCentsPerMin, liveVoiceSpendCents, makeMetering, makeDefaultState, config;
 
 before(async () => {
   process.env.VOICE_TARIFF_DOMESTIC_CENTS = String(DOMESTIC_CENTS);
   process.env.VOICE_TARIFF_DEFAULT_CENTS = String(DEFAULT_CENTS);
   process.env.VOICE_TARIFF_INBOUND_CENTS = String(INBOUND_CENTS);
   ({ config } = await import("../../src/config.ts"));
+  ({ makeDefaultState } = await import("../../src/store/state-ops.js"));
   ({ callTariffCentsPerMin, liveVoiceSpendCents, makeMetering } = await import("../../src/billing/metering.ts"));
-  ({ emptyUsage } = await import("../../src/store.js"));
 });
 
 function inboundLeg(costProfile, overrides) {
@@ -69,7 +70,7 @@ function fakeMeteringStore() {
     estimatedCostCents,
     addVoiceUsageCostCents(tenantId, costCents) {
       voiceCostCents.push({ tenantId, costCents });
-      return emptyUsage();
+      return makeDefaultState().usage[BOOTSTRAP_TENANT_ID];
     },
     recordCallEstimatedCostCents(callId, { costCents }) {
       estimatedCostCents.push({ callId, costCents });
