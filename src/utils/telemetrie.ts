@@ -7,7 +7,6 @@ interface AnfrageMesswert {
   method: string;
   status: number;
   dauerMs: number;
-  ohneMuster?: boolean;
 }
 
 interface AnbieterMesswert {
@@ -20,6 +19,7 @@ interface AnbieterMesswert {
 export interface Telemetrie {
   aktiv: boolean;
   messeAnfrage: (anfrage: AnfrageMesswert) => void;
+  messeAnfrageOhneRoute: (anfrage: AnfrageMesswert) => void;
   messeAnbieter: (aufruf: AnbieterMesswert) => void;
   spuele: () => Promise<void>;
   stoppe: () => Promise<void>;
@@ -68,6 +68,7 @@ function keineAktion(): undefined {
 export const KEINE_TELEMETRIE: Readonly<Telemetrie> = Object.freeze({
   aktiv: false,
   messeAnfrage: keineAktion,
+  messeAnfrageOhneRoute: keineAktion,
   messeAnbieter: keineAktion,
   spuele: () => Promise.resolve(),
   stoppe: () => Promise.resolve(),
@@ -174,7 +175,9 @@ async function baueTelemetrie({
     aktiv: true,
     messeAnfrage(anfrage: AnfrageMesswert) {
       dauer.record(anfrage.dauerMs, anfrageLabels(anfrage));
-      if (anfrage.ohneMuster) anfragenOhneRoute.add(1, anfrageLabelsOhneRoute(anfrage));
+    },
+    messeAnfrageOhneRoute(anfrage: AnfrageMesswert) {
+      anfragenOhneRoute.add(1, anfrageLabelsOhneRoute(anfrage));
     },
     messeAnbieter({ anbieter: name, vorgang, ergebnis, dauerMs }: AnbieterMesswert) {
       anbieterAufrufe.add(1, { anbieter: name, vorgang, ergebnis });

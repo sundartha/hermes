@@ -82,7 +82,11 @@ export function anfrageMessung(telemetrie: Telemetrie, optionen: Optionen = {}):
     res.once("close", () => {
       const dauerMs = Number(zeit.hrtime() - beginn) / NANOSEKUNDEN_JE_MS;
       const { route, ohneMuster } = routenMuster(req, bekannte);
-      if (telemetrie.aktiv) telemetrie.messeAnfrage({ route, method: req.method, status: res.statusCode, dauerMs, ohneMuster });
+      if (telemetrie.aktiv) {
+        const messwert = { route, method: req.method, status: res.statusCode, dauerMs };
+        telemetrie.messeAnfrage(messwert);
+        if (ohneMuster) telemetrie.messeAnfrageOhneRoute(messwert);
+      }
       if (dauerMs <= LANGSAM_AB_MS) return;
       const nummer = Math.floor(zeit.jetzt() / MS_PER_HOUR);
       if (stunde?.nummer !== nummer) stunde = { nummer, anzahl: 0 };
