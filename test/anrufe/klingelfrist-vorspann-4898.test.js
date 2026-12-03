@@ -67,7 +67,21 @@ test("4898 K3: die Klingelfrist feuert genau einmal", async () => {
   assert.equal(calleeAuflegeAnfragen(callId), 1);
 });
 
+const LANGE_KLINGELFRIST_MS = "2000";
+
+async function starteMitKlingelfrist(klingelfristMs) {
+  await umgebung.srv.stop();
+  const env = {
+    ...vorspannUmgebung({ attrappe: umgebung.attrappe, signer: umgebung.signer, publicUrl: "https://agent.test", kennung: "4898-klingel" }),
+    VORSPANN_KLINGEL_FRIST_MS: klingelfristMs,
+    FRISTEN_TAKT_MS: "200",
+  };
+  const seed = seedState({ tenants: [{ id: TENANT_ID, status: "active", ownerName: "Jonas Beispiel", firstName: OWNER_TEST_FIRST_NAME }] });
+  umgebung.srv = await startServer({ env, seed });
+}
+
 test("4898 K4: nach dem Abheben aendert der Ablauf der Frist nichts, der Anruf bleibt aktiv und das Bein wird nicht aufgelegt", async () => {
+  await starteMitKlingelfrist(LANGE_KLINGELFRIST_MS);
   const callId = await legeAnruf(umgebung.srv, neueAnrufNummer(2));
   await hebeAb(umgebung.srv, umgebung.signer, callId);
   await fristFertig();
@@ -89,6 +103,7 @@ function meldeAufgelegt(callId) {
 }
 
 test("4898: war der Anruf schon per Webhook als nicht angenommen beendet, legt die Frist nichts mehr auf", async () => {
+  await starteMitKlingelfrist(LANGE_KLINGELFRIST_MS);
   const callId = await legeAnruf(umgebung.srv, neueAnrufNummer(3));
   await meldeAufgelegt(callId);
   await waitUntil(() => anrufIn(callId).status === "failed", { timeoutMs: WARTE_FRIST_MS });
@@ -97,19 +112,6 @@ test("4898: war der Anruf schon per Webhook als nicht angenommen beendet, legt d
   assert.equal(anrufIn(callId).failureReason, "no-answer");
   assert.equal(calleeAufgelegt(callId), false);
 });
-
-const LANGE_KLINGELFRIST_MS = "2000";
-
-async function starteMitKlingelfrist(klingelfristMs) {
-  await umgebung.srv.stop();
-  const env = {
-    ...vorspannUmgebung({ attrappe: umgebung.attrappe, signer: umgebung.signer, publicUrl: "https://agent.test", kennung: "4898-klingel" }),
-    VORSPANN_KLINGEL_FRIST_MS: klingelfristMs,
-    FRISTEN_TAKT_MS: "200",
-  };
-  const seed = seedState({ tenants: [{ id: TENANT_ID, status: "active", ownerName: "Jonas Beispiel", firstName: OWNER_TEST_FIRST_NAME }] });
-  umgebung.srv = await startServer({ env, seed });
-}
 
 test("4898: war der Anruf schon abgebrochen, bevor die Frist ablaeuft, bleibt er abgebrochen und das Bein wird kein zweites Mal aufgelegt", async () => {
   await starteMitKlingelfrist(LANGE_KLINGELFRIST_MS);
