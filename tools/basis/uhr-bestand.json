@@ -1,0 +1,10 @@
+[
+  "src/elevenlabs/outbound.js",
+  "src/telephony/adapters/telnyx/numbers.js",
+  "src/telephony/adapters/telnyx/rate-limit.ts",
+  "src/telephony/adapters/telnyx/signature.ts",
+  "src/telephony/call-lifecycle.ts",
+  "src/telephony/outage-report.ts",
+  "src/telephony/outbound-gates.ts",
+  "src/telephony/reattach.ts"
+]
