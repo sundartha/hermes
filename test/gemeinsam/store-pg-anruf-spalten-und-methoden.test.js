@@ -138,6 +138,7 @@ ERWARTETE_SPEICHER_METHODEN.push("callCostEvidenceNachladen");
 ERWARTETE_SPEICHER_METHODEN.push("nutzungsereignisseNachladen");
 ERWARTETE_SPEICHER_METHODEN.push("nummerAlsGelesen");
 ERWARTETE_SPEICHER_METHODEN.push("auftragAlsGelesen");
+ERWARTETE_SPEICHER_METHODEN.push("beendeAnrufEinmal");
 ERWARTETE_SPEICHER_METHODEN.push("widerrufBeginnErfassen");
 ERWARTETE_SPEICHER_METHODEN.push("tenantWiderrufBeginn");
 ERWARTETE_SPEICHER_METHODEN.push("tenantAboBestaetigung");

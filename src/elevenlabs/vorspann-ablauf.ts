@@ -5,8 +5,9 @@ import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
 import { callFailureReason } from "../telephony/failure-reason.ts";
 import { VERSAEUMTE_FRIST, zaehleFristVersaeumt } from "../utils/betriebsmessung.ts";
 import { CALL_CONTROL_EREIGNIS } from "../telephony/call-control-ereignis.ts";
-import { beendeAnruf, endeSchreiben } from "../telephony/anruf-abschluss.ts";
-import { hangUpForCall, persistEndWithReason, vermerkeFehlergrund } from "../telephony/call-termination.ts";
+import { beendeAnruf } from "../telephony/anruf-abschluss.ts";
+import { hangUpForCall, vermerkeFehlergrund } from "../telephony/call-termination.ts";
+import { beanspruchtesEnde } from "../telephony/ende-anspruch.ts";
 import { EL_DIAL_RING_TIMEOUT_S } from "./inbound-rueckfall.ts";
 import { INBOUND_EL_GRUND, vermerkeUebergabeGescheitert } from "./inbound-uebergabe-gescheitert.ts";
 import { EL_CALL_BINDING_SIP_HEADER, elSipZiel } from "./inbound-sip-uri.ts";
@@ -202,17 +203,10 @@ const protokolliereFehler = (callId: string, aktion: string, schritt: () => Prom
   }
 };
 
-const persistEndGeschuetzt = ({ store, call, abgehoben, endStatus }: { store: Speicher; call: Bezug; abgehoben: boolean | undefined; endStatus: AnrufZustand }) =>
-  protokolliereFehler(
-    call.id,
-    "ende",
-    persistEndWithReason({
-      store,
-      callId: call.id,
-      reason: abgehoben ? null : callFailureReason({ status: "no-answer" }),
-      endCall: () => endeSchreiben(call.id, { endstatus: endStatus }, store),
-    }),
-  );
+const beanspruchtGeschuetzt = ({ store, call, abgehoben, endStatus, auflegen, nurEinmal }: { store: Speicher; call: Bezug; abgehoben: boolean | undefined; endStatus: AnrufZustand; auflegen: HangUp; nurEinmal: boolean }) => {
+  const anspruch = beanspruchtesEnde({ store, callId: call.id, endstatus: endStatus, grund: abgehoben ? null : callFailureReason({ status: "no-answer" }), auflegen, nurEinmal });
+  return { ende: protokolliereFehler(call.id, "ende", anspruch.ende), auflegen: anspruch.auflegen };
+};
 
 const auflegenFuer = ({ warBereitsGebunden, aufzeichnung, traegerAuflegen, awaitAndPersistInboundElResult }: { warBereitsGebunden: boolean; aufzeichnung: Anruf; traegerAuflegen: HangUp; awaitAndPersistInboundElResult: Ergebnisabruf }) =>
   warBereitsGebunden ? hangUpForCall({ call: aufzeichnung, hangUp: traegerAuflegen, awaitAndPersistInboundElResult }) : traegerAuflegen;
@@ -346,13 +340,13 @@ export function makeVorspannAblauf({
   async function beiAufgelegt({ call, zustand, vomElBein, ereignis, abgehoben = zustand.abgehoben, aufgelegt = zustand.aufgelegt }: Aufgelegt) {
     ttsStore.release(zustand.token);
     if (call.status !== ANRUF_AKTIV) return;
-    if (elVorBruecke({ vomElBein, stand: zustand.stand })) await vermerkeElNichtAngenommen({ call, store, inboundBridges, now, ereignis, stand: zustand.stand });
+    const elNichtAngenommen = elVorBruecke({ vomElBein, stand: zustand.stand });
+    if (elNichtAngenommen) await vermerkeElNichtAngenommen({ call, store, inboundBridges, now, ereignis, stand: zustand.stand });
     const andereBeinId = vomElBein ? zustand.calleeId : elBeinVon(call, zustand);
     const nochOffen = andereBeinId && !aufgelegt.has(andereBeinId);
     const aufzeichnung = await store.leseCall(call.id);
     const warBereitsGebunden = Boolean(aufzeichnung.bridgedAt), traegerAuflegen = nochOffen ? () => legeBeinAuf(voiceControl(call.provider), call.id, andereBeinId) : null;
-    const ende = persistEndGeschuetzt({ store, call, abgehoben, endStatus: endStatusVon({ abgehoben, aufzeichnung }) });
-    const auflegen = auflegenFuer({ warBereitsGebunden, aufzeichnung, traegerAuflegen, awaitAndPersistInboundElResult });
+    const { ende, auflegen } = beanspruchtGeschuetzt({ store, call, abgehoben, endStatus: endStatusVon({ abgehoben, aufzeichnung }), nurEinmal: !elNichtAngenommen, auflegen: auflegenFuer({ warBereitsGebunden, aufzeichnung, traegerAuflegen, awaitAndPersistInboundElResult }) });
     const beiAuflegefehler = fehlerMelder("nachlauf", call.id);
     await beendeAnruf(call, { ende, auflegen, beiAuflegefehler }, { store, finishCall, terminateAndBillCall, billThunk });
     if (!warBereitsGebunden) void awaitAndPersistInboundElResult(call.id).catch(beiAuflegefehler);

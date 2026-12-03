@@ -394,6 +394,7 @@ export const {
   trueUpAnsweredAt,
   recordAnsweredUnclearReason,
   endCallRecord,
+  beendeAnrufEinmal,
   setCallEndedAt,
   markBilled,
   recordWebhookAnchors,

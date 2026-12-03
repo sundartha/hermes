@@ -1,0 +1,66 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { postgresVorhanden, zeilenBis } from "./hermes-mit-postgres.js";
+import {
+  ABRECHNUNG_SQL,
+  HTTP_OK,
+  ZUSTAND_FEHLT,
+  elAuflegen,
+  ereignis,
+  mitAnbieter,
+  platziereUndHebeAb,
+  zaehleMarke,
+} from "./vorspann-zwei-instanzen-hilfen.js";
+import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+
+const ZEITGRENZE_MS = 120_000;
+const HTTP_NOT_FOUND = 404;
+const ZEILE_SPERREN_SQL = "SELECT id FROM call WHERE id = $1 FOR UPDATE";
+const ENDE_SQL = "SELECT status, failure_reason FROM call WHERE id = $1";
+const ZEILEN_SQL = "SELECT count(*)::int AS anzahl FROM vorspann_zustand";
+const ABLAGE_SQL = "SELECT count(*)::int AS anzahl FROM tts_ablage";
+const TOKEN_SQL = "SELECT token FROM vorspann_zustand WHERE call_id = $1";
+const WARTENDE_SQL =
+  "SELECT count(*)::int AS anzahl FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock' AND pid <> pg_backend_pid()";
+const ZWEI_INSTANZEN = 2;
+const GRUND_ZUSTAND_FEHLT = "zustand_fehlt";
+
+const anzahl = async (srv, abfrage) => {
+  const { rows } = await srv.sql(abfrage);
+  return rows[0].anzahl;
+};
+const audio = (srv, token) => abrufMitFrist(new URL(`/voice/tts/${encodeURIComponent(token)}`, srv.b.localUrl).href);
+
+test("Haben beide Instanzen beim Auflegen den Anruf als aktiv gelesen, legt genau eine das EL-Bein auf und der Anruf endet einmal mit passendem Grund", { timeout: ZEITGRENZE_MS }, async (t) => {
+  if (!postgresVorhanden()) return;
+  await mitAnbieter(t, async (srv) => {
+    const { callId } = await platziereUndHebeAb(srv);
+    const { rows: zeile } = await srv.sql(TOKEN_SQL, [callId]);
+    const token = zeile[0].token;
+    await srv.sql("BEGIN");
+    const wartende = (mindestens) => zeilenBis(async () => await anzahl(srv, WARTENDE_SQL), (gezaehlt) => gezaehlt >= mindestens);
+    const antworten = [];
+    try {
+      await srv.sql(ZEILE_SPERREN_SQL, [callId]);
+      antworten.push(ereignis(srv.signer, srv.a, { callId, art: "call.hangup", kennung: "a" }));
+      await wartende(1);
+      antworten.push(ereignis(srv.signer, srv.b, { callId, art: "call.hangup", kennung: "b" }));
+      await wartende(ZWEI_INSTANZEN);
+    } finally {
+      await srv.sql("COMMIT");
+    }
+    assert.deepEqual((await Promise.all(antworten)).map((antwort) => antwort.status), [HTTP_OK, HTTP_OK]);
+    await zeilenBis(async () => (await srv.sql(ENDE_SQL, [callId])).rows, (zeilen) => zeilen[0].status !== "active");
+    await zeilenBis(async () => (await srv.sql(ABRECHNUNG_SQL, [callId])).rows, (zeilen) => zeilen[0].billed_at !== null);
+    await zeilenBis(async () => elAuflegen(srv.aufrufe), (liste) => liste.length >= 1);
+    const ende = (await srv.sql(ENDE_SQL, [callId])).rows[0];
+    assert.equal(elAuflegen(srv.aufrufe).length, 1);
+    const ohneZeileGewonnen = ende.status === "failed";
+    assert.equal(ende.failure_reason, ohneZeileGewonnen ? GRUND_ZUSTAND_FEHLT : null);
+    assert.equal(zaehleMarke([srv.a, srv.b], ZUSTAND_FEHLT), ohneZeileGewonnen ? 1 : 0);
+    assert.equal(await anzahl(srv, ZEILEN_SQL), 0);
+    assert.equal(await anzahl(srv, ABLAGE_SQL), 0);
+    assert.equal((await audio(srv, token)).status, HTTP_NOT_FOUND);
+  });
+});

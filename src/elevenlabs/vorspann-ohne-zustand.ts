@@ -1,8 +1,10 @@
 import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
-import { beendeAnruf, endeSchreiben } from "../telephony/anruf-abschluss.ts";
+import { beendeAnruf } from "../telephony/anruf-abschluss.ts";
 import type { Endespeicher } from "../telephony/anruf-abschluss.ts";
 import { CALL_CONTROL_EREIGNIS } from "../telephony/call-control-ereignis.ts";
 import { hangUpAction, persistEndWithReason } from "../telephony/call-termination.ts";
+import { beanspruchtesEnde } from "../telephony/ende-anspruch.ts";
+import type { Anspruchsspeicher } from "../telephony/ende-anspruch.ts";
 import { STAND } from "./vorspann-bruecke.ts";
 import type { VorspannZustand } from "./vorspann-bruecke.ts";
 import { meldeVorspannRueckfall } from "./vorspann-erzeugen.ts";
@@ -26,6 +28,7 @@ interface Ereignis {
 }
 
 type Speicher = Endespeicher &
+  Anspruchsspeicher &
   Parameters<typeof persistEndWithReason>[0]["store"] & {
     leseCallAusDatenbank: (callId: string) => Promise<{ status?: string } | null | undefined>;
   };
@@ -39,31 +42,37 @@ type Aufbau = Omit<Abrechnung, "store"> & {
   call: Anruf;
 };
 
-async function persistEndAufbau({ store, call, logFehler }: { store: Speicher; call: Anruf; logFehler: LogFehler }): Promise<void> {
-  try {
-    await persistEndWithReason({
-      store,
-      callId: call.id,
-      reason: VORSPANN_WAHL_GRUND.ZUSTAND_FEHLT,
-      endCall: () => endeSchreiben(call.id, { endstatus: "failed" }, store),
-    })();
-  } catch (fehler) {
-    logFehler("ende", call.id, fehler);
-  }
-}
-
-const beendeAufbau = ({ voiceControl, store, terminateAndBillCall, billThunk, finishCall, logFehler, call }: Aufbau): Promise<void> =>
-  beendeAnruf(
+function beendeAufbau({ voiceControl, store, terminateAndBillCall, billThunk, finishCall, logFehler, call }: Aufbau): Promise<void> {
+  const anspruch = beanspruchtesEnde({
+    store,
+    callId: call.id,
+    endstatus: "failed",
+    nurEinmal: true,
+    grund: VORSPANN_WAHL_GRUND.ZUSTAND_FEHLT,
+    auflegen: hangUpAction(voiceControl, call, null),
+    beiGewonnen: () => {
+      meldeVorspannRueckfall({ callId: call.id, grund: VORSPANN_WAHL_GRUND.ZUSTAND_FEHLT });
+    },
+  });
+  const ende = async () => {
+    try {
+      await anspruch.ende();
+    } catch (fehler) {
+      logFehler("ende", call.id, fehler);
+    }
+  };
+  return beendeAnruf(
     call,
     {
-      ende: () => persistEndAufbau({ store, call, logFehler }),
-      auflegen: hangUpAction(voiceControl, call, null),
+      ende,
+      auflegen: anspruch.auflegen,
       beiAuflegefehler: (fehler) => {
         logFehler("nachlauf", call.id, fehler);
       },
     },
     { store, finishCall, terminateAndBillCall, billThunk },
   );
+}
 
 function nachBruecke({
   beiAufgelegt,
@@ -98,6 +107,5 @@ export async function behandleOhneZustand(args: Aufbau & Parameters<typeof nachB
   if (!ereignis.ereignis || !ereignis.callControlId || !bekannt || call.status !== ANRUF_AKTIV) return;
   if (!(await nochAktiv(args))) return;
   if (call.bridgedAt) return nachBruecke(args);
-  meldeVorspannRueckfall({ callId: call.id, grund: VORSPANN_WAHL_GRUND.ZUSTAND_FEHLT });
   return beendeAufbau(args);
 }
