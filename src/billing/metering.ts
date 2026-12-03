@@ -128,8 +128,10 @@ function makeMonatsbelege(store: Speicher) {
     );
   }
 
-  function nachholen(bestaetigungen: Bestaetigungen): void {
-    for (const beleg of unbestaetigt.values()) schreiben(beleg, bestaetigungen);
+  function nachholen(bestaetigungen: Bestaetigungen, tenantId: string | null): void {
+    for (const beleg of unbestaetigt.values()) {
+      if (tenantId === null || beleg.tenantId === tenantId) schreiben(beleg, bestaetigungen);
+    }
   }
 
   return { schreiben, nachholen };
@@ -206,7 +208,7 @@ export function makeMetering({ store }: { store: Speicher }): Messung {
   ) {
     const faellige = numbersDueForMonthMeter(s, { nowIso, tenantId });
     const bestaetigungen: Bestaetigungen = [];
-    monatsbelege.nachholen(bestaetigungen);
+    monatsbelege.nachholen(bestaetigungen, tenantId);
     const nachzuholen = bestaetigungen.length;
     let gebucht = 0;
     let ohnePreis = 0;
