@@ -1,7 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { seedState, seedCall, DOMESTIC_TEST_NUMBER } from "../helpers.js";
-import { echtWarten } from "../echt-warten.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
@@ -15,7 +14,6 @@ const DOMESTIC_TO = "+4915112345678";
 const CALL_ID = "bill_once";
 const HTTP_OK = 200;
 const ABSCHLUSS_FRIST_MS = 30000;
-const ABFRAGE_ABSTAND_MS = 20;
 
 const TARIFF_ENV = {
   VOICE_TARIFF_DOMESTIC_CENTS: String(DOMESTIC_TARIFF_CENTS),
@@ -33,11 +31,10 @@ function abschlussMeldungen(store, callId) {
 }
 
 async function warteBisSpeicherzustand(srv, predicate, timeoutMs) {
-  const deadline = Date.now() + timeoutMs;
+  const frist = AbortSignal.timeout(timeoutMs);
   let store = await srv.leseSpeicher();
   while (!predicate(store)) {
-    if (Date.now() > deadline) throw new Error(`Store-Zustand nicht erreicht:\n${JSON.stringify(store.calls)}`);
-    await echtWarten(ABFRAGE_ABSTAND_MS);
+    if (frist.aborted) throw new Error(`Store-Zustand nicht erreicht:\n${JSON.stringify(store.calls)}`);
     store = await srv.leseSpeicher();
   }
   return store;
