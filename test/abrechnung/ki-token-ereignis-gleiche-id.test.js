@@ -101,7 +101,8 @@ async function aufbau(t) {
     await store.drainFlushes();
   }
   const fehlerausgabe = t.mock.method(console, "error", () => {});
-  const verloren = () => fehlerausgabe.mock.calls.map((aufruf) => aufruf.arguments).filter(([kopf]) => kopf === VERLOREN_LOG);
+  const meldungen = () => fehlerausgabe.mock.calls.map((aufruf) => aufruf.arguments);
+  const verloren = () => meldungen().filter(([kopf]) => kopf === VERLOREN_LOG);
   const verlustZeile = (quantity) => [VERLOREN_LOG, `mandant=${tenantId} anruf=null menge=${quantity} cost_cents=${CENT}`, "Datenbank weg"];
 
   await zaehlerLauf();
