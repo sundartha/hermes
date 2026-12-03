@@ -381,7 +381,7 @@ export async function endCallRecord(callId, status = "completed") {
 }
 
 export async function beendeAnrufEinmal(callId, status = "completed", grund = null) {
-  const { changed } = ops.endCallRecordMitGrund(load(), callId, status, grund);
+  const { changed } = ops.endCallRecordMitGrund(load(), callId, { status, grund });
   if (changed) save();
   return changed;
 }
