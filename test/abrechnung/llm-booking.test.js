@@ -1,6 +1,5 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { echtWarten } from "../echt-warten.js";
 import { importNachUmgebung } from "../gemeinsam/umgebung-import.js";
 import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
 
@@ -16,8 +15,7 @@ const USD_TO_EUR_MICRO = "920000";
 const EXPECTED_MICRO_CENTS = 6900;
 const EXPECTED_QUANTITY = 132;
 const MICRO_CENTS_PER_CENT = 1_000_000;
-const BELEG_ABFRAGEN = 300;
-const BELEG_ABSTAND_MS = 10;
+const BELEG_ABFRAGEN = 1000;
 
 const GATE_SCALE = 1_000_000;
 const EXPECTED_GATE_CENTS = 6900;
@@ -100,7 +98,7 @@ async function aiTokenBelege(tenantId) {
   const belege = () =>
     store.load().usageEvents.filter((e) => e.kind === USAGE_EVENT_KIND.AI_TOKEN && e.tenantId === tenantId);
   for (let abfrage = 0; abfrage < BELEG_ABFRAGEN && belege().length === 0; abfrage += 1) {
-    await echtWarten(BELEG_ABSTAND_MS);
+    await db.query("SELECT 1");
   }
   return belege();
 }
