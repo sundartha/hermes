@@ -34,6 +34,14 @@ for (const { name, wert, erwartet } of TABELLE) {
   });
 }
 
+const BEFUND_SKRIPT = 'import("./src/config.ts").then(({ configFatalErrors }) => { process.stdout.write(JSON.stringify(configFatalErrors())); });';
+
+test("Zugriffsfrist der Webhook-Zustellung: eine zu kleine Frist nennt ihren Namen im Fatal-Befund", () => {
+  const env = kindUmgebung({ NODE_ENV: "test", [VARIABLE]: "999" });
+  const meldungen = JSON.parse(execFileSync(process.execPath, ["--input-type=module", "-e", BEFUND_SKRIPT], { cwd: ROOT, env, encoding: "utf8" }));
+  assert.ok(meldungen.includes("WEBHOOK_ZUSTELLUNG_ZUGRIFF_FRIST_MS=999 unterschreitet das Minimum 1000."), meldungen.join("|"));
+});
+
 process.env[VARIABLE] = String(FRIST_GESETZT_MS);
 const { makePgStore, pgliteAlsRolleOhneSuperuser } = await import("../pg-helpers.js");
 
