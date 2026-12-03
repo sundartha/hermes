@@ -242,6 +242,15 @@ function messageOf(field) {
   return scalarOf(field) ?? firstBlockLine?.trim() ?? "ohne Meldung";
 }
 
+function moreErrorLines(field) {
+  if (!field || scalarOf(field) !== null) return [];
+  return field.block
+    .map((line) => line.trim())
+    .filter((line) => line !== "")
+    .slice(1, MAX_ERROR_LINES)
+    .map((line) => `    ${line.slice(0, MAX_ERROR_LINE_LENGTH)}`);
+}
+
 function detailOf(fields) {
   const expected = scalarOf(fields.expected);
   const actual = scalarOf(fields.actual);
@@ -298,6 +307,7 @@ export function resultsIn(tapText) {
         failed: directive === null && status !== PASSED_STATUS,
         location: locationOf(fields),
         detail: detailOf(fields),
+        moreLines: moreErrorLines(fields.error),
         message: fullMessageOf(fields),
         type: scalarOf(fields.type),
         failureType: scalarOf(fields.failureType),
@@ -329,9 +339,10 @@ function failureLines(failures, tapText = "") {
   const shown = failures.slice(0, MAX_SHOWN_FAILURES);
   const hidden = failures.length - shown.length;
   const more = hidden > 0 ? [`… und ${hidden} weitere rote Tests`] : [];
-  const listed = shown.flatMap(({ name, location, detail }) => [
+  const listed = shown.flatMap(({ name, location, detail, moreLines }) => [
     `✗ ${name} (${location})`,
     `  ${detail}`,
+    ...moreLines,
     ...(detail === BARE_FAILURE_DETAIL ? errorTailLines(tapText, name) : []),
   ]);
   return [...listed, ...more];
