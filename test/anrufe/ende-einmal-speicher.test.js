@@ -32,9 +32,9 @@ test("Beenden einmal: ein zweiter Aufruf auf derselben Instanz und ein unbekannt
   const { runner } = await makePgTestStore();
   const a = await instanz(runner);
   const call = await neuerAnruf(a);
-  assert.equal(await a.beendeAnrufEinmal(call.id), true);
-  assert.equal(await a.beendeAnrufEinmal(call.id), false);
-  assert.equal(await a.beendeAnrufEinmal("call_gibt_es_nicht"), false);
+  assert.equal(await a.beendeAnrufEinmal(call.id, "completed", null), true);
+  assert.equal(await a.beendeAnrufEinmal(call.id, "completed", null), false);
+  assert.equal(await a.beendeAnrufEinmal("call_gibt_es_nicht", "completed", null), false);
 });
 
 test("Beenden einmal: nur der Gewinner schreibt den Grund, der Verlierer aendert failure_reason nicht", async () => {
@@ -100,4 +100,16 @@ test("Beenden einmal: ein leerer Grund laesst failureReason im Spiegel und in de
   assert.equal(await a.beendeAnrufEinmal(call.id, "completed", ""), true);
   assert.deepEqual(spiegel(a, call.id), { status: "completed", failureReason: null });
   assert.deepEqual(await zeile(db, call.id), { status: "completed", failure_reason: null });
+});
+
+const ENDE_SPERRE_SQL = `CREATE FUNCTION ende_gesperrt() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'ende gesperrt'; END $$;
+  CREATE TRIGGER ende_gesperrt BEFORE UPDATE OF status ON call FOR EACH ROW WHEN (NEW.status <> 'active') EXECUTE FUNCTION ende_gesperrt()`;
+
+test("Beenden einmal: lehnt die Datenbank das Ende ab, bleibt der Anruf im Spiegel aktiv und ohne Grund", async () => {
+  const { db, runner } = await makePgTestStore();
+  const a = await instanz(runner);
+  const call = await neuerAnruf(a);
+  await db.exec(ENDE_SPERRE_SQL);
+  await assert.rejects(a.beendeAnrufEinmal(call.id, "failed", "zustand_fehlt"), /ende gesperrt/);
+  assert.deepEqual(spiegel(a, call.id), { status: "active", failureReason: null });
 });
