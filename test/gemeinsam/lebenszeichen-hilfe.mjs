@@ -70,3 +70,9 @@ export async function unerreichbaresMeldeZiel() {
   await attrappe.close();
   return meldeZiel(attrappe.url);
 }
+
+const PRIVILEGIERTER_PORT_OHNE_LAUSCHER = 2;
+
+export function meldeZielOhneLauscher() {
+  return meldeZiel(`http://127.0.0.1:${PRIVILEGIERTER_PORT_OHNE_LAUSCHER}`);
+}
