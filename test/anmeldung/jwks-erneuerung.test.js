@@ -16,7 +16,6 @@ const ABRUF_RUNDEN = 2_000;
 const NACHLAUF_RUNDEN = 300;
 const FEHLER_LOG = "jwks_erneuerung_fehlgeschlagen";
 const FEHLER_ZEILE = "[audit] jwks_erneuerung_fehlgeschlagen ip=system grund=ERR_JOSE_GENERIC";
-let frischZaehler = 0;
 
 const runde = () => new Promise((r) => setImmediate(r));
 
@@ -199,8 +198,7 @@ test("jwks K4: nach gelungener Erneuerung wird ein neuer Fehler wieder gemeldet"
 
 test("jwks K4: der erste Fehler eines frisch geladenen Moduls wird gemeldet", async (t) => {
   await mitAnbieter(t, async ({ anbieter, schluessel, uhr }) => {
-    frischZaehler += 1;
-    const frisch = await import(`../../src/auth.js?frisch=${frischZaehler}`);
+    const frisch = await import("../../src/auth.js?frisch");
     const frischAuth = frisch.makeMcpAuth({ ablehnungsDrossel: ERLAUBT, ipSperre: ERLAUBT });
     try {
       assert.equal(await frage(await signiere(anbieter, uhr, schluessel), frischAuth), 200);
