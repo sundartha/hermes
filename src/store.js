@@ -216,6 +216,7 @@ function setzeBackend(neu) {
   recordUsageEventBestaetigt = neu.recordUsageEventBestaetigt;
   recordUsageEventOhneVormerkung = neu.recordUsageEventOhneVormerkung;
   bucheAnrufKosten = neu.bucheAnrufKosten;
+  meterVormerkung = neu.meterVormerkung;
 }
 
 function jsonBackendAufbauen() {
@@ -334,6 +335,7 @@ export let stripeEreignisRegister = null;
 export let recordUsageEventBestaetigt = null;
 export let recordUsageEventOhneVormerkung = null;
 export let bucheAnrufKosten = null;
+export let meterVormerkung = null;
 
 export const {
   poolZustand,

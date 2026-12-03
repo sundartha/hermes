@@ -40,6 +40,7 @@ import { CONSULTS_BEIM_SCHREIBEN_SQL, macheRueckfrageSql } from "./rueckfrage-sq
 import { macheMandantAnleger } from "./mandant-anlegen-sql.ts";
 import { macheMandantSql, SPALTE_JE_SCHLUESSEL, sperreSchreiben } from "./mandant-sql.js";
 import { macheKalenderSql } from "./kalender-sql.js";
+import { macheMeterVormerkungSql } from "./meter-vormerkung-sql.ts";
 import { macheKostenvergleichSql } from "./kostenvergleich-sql.js";
 import { macheTenantBudgetSql } from "./tenant-budget-sql.ts";
 import { belegeUebernehmen, kostenbelegeLesen, macheKostenbelegeSql } from "./kostenbelege-sql.ts";
@@ -865,8 +866,9 @@ function suspendierungSchreiben(mandant, tenantId, changed) {
     return mandant.schreibenPflicht(tenantId, ["suspendedAt"]);
 }
 
-function mandantBudgetMethoden({ requireState, save, mandant, tenantBudget, nutzungsereignisse }) {
+function mandantBudgetMethoden({ requireState, save, mandant, tenantBudget, nutzungsereignisse, einreihen }) {
   return {
+    meterVormerkung: () => macheMeterVormerkungSql({ einreihen }),
     setTenantBudget(tenantId, amounts) {
       const row = ops.setTenantBudget(requireState(), tenantId, amounts);
       save();
