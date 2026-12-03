@@ -1,11 +1,9 @@
-obergrenze 22
-test/abrechnung/abrechnung-liest-anrufe-json.test.js
+obergrenze 19
 test/abrechnung/b2-quota-gate.test.js
 test/abrechnung/call-actual-cost-roundtrip.test.js
 test/abrechnung/cost-drift-boot.test.js
 test/abrechnung/drift-bericht-unbeantwortet.test.js
 test/abrechnung/finishcall-billing-once.test.js
-test/abrechnung/h18c-bereich-abgleich-zahlend-ohne-nummer.test.js
 test/abrechnung/kostenabgleich-herkunft-gespeichert.test.js
 test/abrechnung/kostendecke-nachschreiben.test.js
 test/abrechnung/kv-p1-cost-ledger-map.test.js
@@ -16,7 +14,6 @@ test/abrechnung/openai-t2-09-neutrale-fehlertexte.test.js
 test/abrechnung/openai-t2-20-reviewer-seed.test.js
 test/abrechnung/periodenbeginn-monatsende.test.js
 test/abrechnung/prov01-boot-reconcile.test.js
-test/abrechnung/speicher-bereiche-kosten.test.js
 test/abrechnung/speicher-bereiche-kostenbelege.test.js
 test/abrechnung/speicher-bereiche-kuendigung.test.js
 test/abrechnung/stripe-ereignis-register-fehlerwege.test.js
