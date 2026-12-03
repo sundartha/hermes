@@ -74,6 +74,8 @@ test("B1 (pg): Call ohne Kosten-Felder -> null/0 nach Flush+Reopen, kein NaN", a
 test("B2 (pg Alt-Shape): ein Call, dessen fuenf Kosten-Felder in der Datenbank leer sind, hydriert zu null/0", async () => {
   const { store, runner, db } = await makePgTestStore();
   const created = store.createCall(newCall());
+  const startedAt = new Date().toISOString();
+  created.startedAt = startedAt;
   created.estimatedCostCents = 18;
   created.actualCostMicroCents = 51300;
   created.costTruedAt = "2026-07-20T10:00:00.000Z";
@@ -90,6 +92,7 @@ test("B2 (pg Alt-Shape): ein Call, dessen fuenf Kosten-Felder in der Datenbank l
   await reopened.init();
   const hydrated = await reopened.leseCall(created.id);
   assert.ok(hydrated, "Alt-Call muss geladen werden");
+  assert.equal(hydrated.startedAt, startedAt);
   assert.equal(hydrated.estimatedCostCents, null);
   assert.equal(hydrated.actualCostMicroCents, null);
   assert.equal(hydrated.costTruedAt, null);
