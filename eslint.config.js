@@ -551,7 +551,6 @@ const UHR_TESTS_BESTAND = [
   "test/abrechnung/b2-quota-gate.test.js",
   "test/abrechnung/bk4-self-service-quota.test.js",
   "test/abrechnung/budget-reserve-tabelle.test.js",
-  "test/abrechnung/call-actual-cost-roundtrip.test.js",
   "test/abrechnung/cost-calibration.test.js",
   "test/abrechnung/cost-drift-boot.test.js",
   "test/abrechnung/cost-truing-booking.test.js",
