@@ -82,6 +82,7 @@ async function mitAnbieter(t, lauf) {
     ELEVENLABS_OUTBOUND_UEBER_TELNYX: "true",
     ELEVENLABS_OUTBOUND_VORSPANN: "true",
     WEBHOOK_ZUSTELLUNG_SECRET,
+    WEBHOOK_ZUSTELLUNG_ZUGRIFF_FRIST_MS: "10000",
     ELEVENLABS_API_BASE: attrappe.url,
     TELNYX_API_BASE: attrappe.url,
   };

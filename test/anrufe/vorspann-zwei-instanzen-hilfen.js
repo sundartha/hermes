@@ -60,7 +60,7 @@ export function ereignis(signer, srv, { callId, art: eventType, kennung }) {
 
 export const zaehleMarke = (instanzen, marke) => instanzen.reduce((summe, srv) => summe + srv.stdout.split(marke).length - 1, 0);
 
-export async function mitAnbieter(t, lauf) {
+export async function mitAnbieter(t, lauf, zusatzEnv = {}) {
   const signer = makeTelnyxSigner();
   const { attrappe, aufrufe } = await starteAnbieter();
   t.after(() => attrappe.close());
@@ -71,6 +71,7 @@ export async function mitAnbieter(t, lauf) {
     ELEVENLABS_OUTBOUND_VORSPANN: "true",
     ELEVENLABS_API_BASE: attrappe.url,
     TELNYX_API_BASE: attrappe.url,
+    ...zusatzEnv,
   };
   await mitZweiHermesAufPostgres(t, { env }, (instanzen) => lauf({ ...instanzen, signer, aufrufe }));
 }
