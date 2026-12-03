@@ -307,7 +307,7 @@ async function paketAlterBefund(paket, { quellen, jetzt }) {
   if (tage === undefined || zeiten.some(({ zeit }) => Number.isNaN(zeit))) return [`Update-PR: Alter von ${paket.name} ${paket.neu} nicht bestimmbar.`];
   const juengste = zeiten.reduce((spaeter, eintrag) => (eintrag.zeit > spaeter.zeit ? eintrag : spaeter));
   if (jetzt - juengste.zeit >= tage * TAG_MS || (await quellen.ersterFix(paket))) return [];
-  return [`Update-PR: ${paket.name} ${paket.neu} ist jünger als ${tage} Tage (jüngstes Datum: ${juengste.was} vom ${new Date(juengste.zeit).toISOString().slice(0, 10)}).`];
+  return [`Update-PR: ${paket.name} ${paket.neu} ist jünger als ${tage} Tage (jüngstes Datum: ${juengste.was} vom ${new Date(juengste.zeit).toISOString().split("T")[0]}).`];
 }
 
 async function alterBefunde(roh, umfeld) {
