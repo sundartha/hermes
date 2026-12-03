@@ -277,6 +277,15 @@ jobs:
           PUBLIC_GATEWAY_URL: https://gateway.example
         run: npm test -- "apps/web/test/**/*.test.js" -- --test-concurrency=4
 
+      - name: Protokoll bei Rot hochladen
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: protokoll-webtests
+          path: .pruefung/regression.log
+          if-no-files-found: ignore
+          retention-days: 14
+
   rotprobe:
     name: Rotprobe
     if: github.event_name == 'pull_request' && (github.event.action != 'edited' || github.event.changes.body != null)
