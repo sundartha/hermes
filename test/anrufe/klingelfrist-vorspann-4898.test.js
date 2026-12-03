@@ -17,7 +17,7 @@ beforeEach(async () => {
   umgebung.signer = makeTelnyxSigner();
   const env = {
     ...vorspannUmgebung({ attrappe: umgebung.attrappe, signer: umgebung.signer, publicUrl: "https://agent.test", kennung: "4898-klingel" }),
-    VORSPANN_KLINGEL_FRIST_MS: "300",
+    VORSPANN_KLINGEL_FRIST_MS: "2000",
     FRISTEN_TAKT_MS: "200",
   };
   const seed = seedState({ tenants: [{ id: TENANT_ID, status: "active", ownerName: "Jonas Beispiel", firstName: OWNER_TEST_FIRST_NAME }] });
