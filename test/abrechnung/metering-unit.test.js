@@ -319,3 +319,73 @@ test("voiceMinutesOf: Zeitpunkte als Zahl oder Date ergeben dieselben Minuten wi
   assert.equal(voiceMinutesOf({ answeredAt: new Date(start), endedAt: new Date(start + 90_000) }), 2);
   assert.equal(voiceMinutesOf({ answeredAt: "kein Datum", endedAt: "2026-01-01T00:01:00.000Z" }), 0);
 });
+
+function leererZustand(numbers) {
+  const s = makeDefaultState();
+  s.numbers = numbers;
+  return s;
+}
+
+async function mitZweiUnbestaetigten() {
+  const schreibversuche = [];
+  const ausfall = new Set(["ue_numbermonth_num_a_2026-01", "ue_numbermonth_num_b_2026-01"]);
+  const store = {
+    recordUsageEvent() {},
+    recordUsageEventBestaetigt(beleg) {
+      schreibversuche.push(beleg.tenantId);
+      return ausfall.has(beleg.id) ? Promise.reject(new Error("Ledger weg")) : Promise.resolve();
+    },
+  };
+  const { recordDueNumberMonthMeters } = makeMetering({ store });
+  const fehlkonsole = test.mock.method(console, "error", () => {});
+  try {
+    const erster = recordDueNumberMonthMeters(leererZustand([makeNumber({ id: "num_a", tenantId: "A", monthlyCostCents: MONTHLY_RENT_CENTS }), makeNumber({ id: "num_b", tenantId: "B", monthlyCostCents: MONTHLY_RENT_CENTS })]), { nowIso: ERSTER_MONAT });
+    await erster.bestaetigt;
+  } finally {
+    fehlkonsole.mock.restore();
+  }
+  schreibversuche.length = 0;
+  return { recordDueNumberMonthMeters, schreibversuche, ausfall };
+}
+
+test("Mandantenfilter: der Aufruf fuer A wiederholt nur Belege von A und zaehlt B nicht mit", async () => {
+  const { recordDueNumberMonthMeters, schreibversuche, ausfall } = await mitZweiUnbestaetigten();
+  ausfall.delete("ue_numbermonth_num_a_2026-01");
+
+  const bilanz = recordDueNumberMonthMeters(leererZustand([]), { nowIso: ERSTER_MONAT, tenantId: "A" });
+  const bestaetigt = await bilanz.bestaetigt;
+
+  assert.deepEqual(schreibversuche, ["A"]);
+  assert.equal(bilanz.faellig, 1);
+  assert.equal(bestaetigt.gebucht, 1);
+  assert.equal(bestaetigt.fehler, 0);
+  assert.equal(bestaetigt.abgelehnt, undefined);
+});
+
+test("Mandantenfilter: ein unbestaetigter Beleg von A wird bei tenantId A weiter wiederholt und zaehlt in faellig", async () => {
+  const { recordDueNumberMonthMeters, schreibversuche } = await mitZweiUnbestaetigten();
+
+  const bilanz = recordDueNumberMonthMeters(leererZustand([]), { nowIso: ERSTER_MONAT, tenantId: "A" });
+  const bestaetigt = await bilanz.bestaetigt;
+
+  assert.deepEqual(schreibversuche, ["A"]);
+  assert.equal(bilanz.faellig, 1);
+  assert.equal(bestaetigt.fehler, 1);
+});
+
+test("Mandantenfilter: ohne tenantId holt der Takt alle nach, auch den von B nach einem Aufruf fuer A", async () => {
+  const { recordDueNumberMonthMeters, schreibversuche, ausfall } = await mitZweiUnbestaetigten();
+  ausfall.clear();
+
+  await recordDueNumberMonthMeters(leererZustand([]), { nowIso: ERSTER_MONAT, tenantId: "A" }).bestaetigt;
+  assert.deepEqual(schreibversuche, ["A"]);
+  schreibversuche.length = 0;
+
+  const takt = recordDueNumberMonthMeters(leererZustand([]), { nowIso: ERSTER_MONAT });
+  const bestaetigt = await takt.bestaetigt;
+
+  assert.deepEqual(schreibversuche, ["B"]);
+  assert.equal(takt.faellig, 1);
+  assert.equal(bestaetigt.gebucht, 1);
+  assert.equal(bestaetigt.abgelehnt, undefined);
+});
