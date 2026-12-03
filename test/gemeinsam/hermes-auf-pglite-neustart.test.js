@@ -29,7 +29,8 @@ test("neustart: der Bestand beim Stopp steht in der zweiten Instanz, auch eine S
     const antwort = await aufMandant(zweite, `/api/calls/${ANRUF}`);
     assert.equal(antwort.status, HTTP_OK);
     assert.equal((await antwort.json()).goal, "Ziel vor dem Neustart");
-    assert.equal((await zweite.leseSpeicher()).calls.filter((anruf) => anruf.id === ANRUF).length, 1);
+    const { calls } = await zweite.leseSpeicher();
+    assert.equal(calls.filter((anruf) => anruf.id === ANRUF).length, 1);
   } finally {
     await zweite?.stop();
     await erste.stop();
