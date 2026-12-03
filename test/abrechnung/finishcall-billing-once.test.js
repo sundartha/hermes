@@ -13,7 +13,6 @@ const DEFAULT_TARIFF_CENTS = 300;
 const DOMESTIC_TO = "+4915112345678";
 const CALL_ID = "bill_once";
 const HTTP_OK = 200;
-const ABSCHLUSS_FRIST_MS = 30000;
 
 const TARIFF_ENV = {
   VOICE_TARIFF_DOMESTIC_CENTS: String(DOMESTIC_TARIFF_CENTS),
@@ -26,29 +25,10 @@ const postStatus = (srv, callId, fields) =>
     body: new URLSearchParams(fields),
   });
 
-function abschlussMeldungen(store, callId) {
-  return store.notifications.filter((notification) => notification.callId === callId).length;
-}
-
-async function warteBisSpeicherzustand(srv, predicate, timeoutMs) {
-  const frist = AbortSignal.timeout(timeoutMs);
-  let store = await srv.leseSpeicher();
-  while (!predicate(store)) {
-    if (frist.aborted) throw new Error(`Store-Zustand nicht erreicht:\n${JSON.stringify(store.calls)}`);
-    store = await srv.leseSpeicher();
-  }
-  return store;
-}
-
 async function completeCall(srv, callId) {
-  const meldungenVorher = abschlussMeldungen(await srv.leseSpeicher(), callId);
   const res = await postStatus(srv, callId, { CallStatus: "completed" });
   assert.equal(res.status, HTTP_OK);
-  await warteBisSpeicherzustand(
-    srv,
-    (store) => abschlussMeldungen(store, callId) > meldungenVorher,
-    ABSCHLUSS_FRIST_MS,
-  );
+  await srv.abschlussAbwarten();
 }
 
 async function ownerCostCents(srv) {

@@ -54,6 +54,10 @@ const AUFTRAEGE = Object.freeze({
     fs.writeFileSync(datei, Buffer.from(await abzug.arrayBuffer()));
     return datei;
   },
+  async abschlussAbwarten() {
+    const { warteAufOffeneAbrechnungen } = await import("../../src/telephony/call-finish.ts");
+    await warteAufOffeneAbrechnungen();
+  },
   async leseSpeicher({ db, pool }) {
     const { drainFlushes } = await import("../../src/store.js");
     await drainFlushes();
