@@ -32,6 +32,16 @@ uneu; ERGEBNIS=$'Befund: Bruch in a\nFAIL Changelog bricht die Nutzung'; update_
 pruefe "FAIL setzt kein Approve" "$([ -e $T/upd-approves ] && echo da)" ""
 pruefe "FAIL steht als Kommentar am PR mit Kopf und Satz" "$(head -1 $T/upd-kommentare)" "11|FAIL aaaaaaa update: Changelog bricht die Nutzung"
 pruefe "FAIL-Kommentar traegt die Lesung" "$(grep -c '^Befund: Bruch in a$' $T/upd-kommentare)" "1"
+uneu; rm -f $KETTEN/update-urteil-versuche.txt; ERGEBNIS=""; update_urteile; ERGEBNIS="$MIGR"$'\n\nPASS'; update_urteile
+pruefe "Sitzung ohne Ergebnis: derselbe Kopf bekommt beim naechsten Aufruf wieder ein Urteil" "$(cat $T/upd-sitzungen | tr '\n' ' ')$(cat $KETTEN/update-urteile.txt)" "pruefer-upd-11 pruefer-upd-11 11 aaaaaaaaab11"
+pruefe "Sitzung ohne Ergebnis schreibt keinen Kommentar" "$([ -e $T/upd-kommentare ] && echo da)" ""
+uneu; rm -f $KETTEN/update-urteil-versuche.txt; ERGEBNIS=$'Abbruch\nkein Ergebnis'; update_urteile; update_urteile
+pruefe "zwei Versuche ohne Ergebnis: noch keine Meldung, kein Merker" "$([ -e $T/upd-kommentare ] && echo da)$([ -e $KETTEN/update-urteile.txt ] && echo merker)" ""
+update_urteile
+pruefe "dritter Versuch ohne Ergebnis meldet am PR, einmal" "$(cat $T/upd-kommentare)" "11|Update-Urteil für Kopf aaaaaaa nach 3 Versuchen ohne Ergebnis; ein neuer Kopf bekommt wieder ein Urteil."
+update_urteile
+pruefe "nach der Hoechstzahl kommt der naechste PR dran, keine zweite Meldung" "$(cat $T/upd-sitzungen | tr '\n' ' ')$(wc -l < $T/upd-kommentare | tr -d ' ')" "pruefer-upd-11 pruefer-upd-11 pruefer-upd-11 pruefer-upd-12 1"
+rm -f $KETTEN/update-urteil-versuche.txt
 uneu; mkdir -p $KETTEN/update-urteil.sperre; echo $$ > $KETTEN/update-urteil.sperre/pid; update_urteile
 pruefe "Sperre eines laufenden Urteils: keine zweite Sitzung" "$([ -e $T/upd-sitzungen ] && echo da) $(cat $KETTEN/update-urteil.sperre/pid)" " $$"
 uneu; mkdir -p $KETTEN/update-urteil.sperre; echo 999999 > $KETTEN/update-urteil.sperre/pid; ERGEBNIS=PASS; update_urteile
