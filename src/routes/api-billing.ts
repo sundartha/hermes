@@ -35,6 +35,7 @@ type Speicher = KartenBindung["store"] & {
   save: () => unknown;
   nutzungsereignisseNachladen?: (tenantId?: string) => Promise<void>;
   markMeterEventsSent?: (ids: string[]) => number;
+  meterVormerkung?: (() => unknown) | undefined;
 };
 type Abrechner = KartenBindung["billing"] & {
   createSetupCheckoutSession: (args: {
@@ -72,7 +73,7 @@ interface Kostenabgleich {
 const bereicheVon: (store: Speicher) => Bereiche = speicherBereiche;
 const meldeVerbrauch: (
   state: Zustand,
-  args: { billing: Abrechner; flushEpochIso: string | null | undefined; gesendet: (ids: string[]) => void },
+  args: { billing: Abrechner; flushEpochIso: string | null | undefined; gesendet: (ids: string[]) => void; vormerkung: unknown },
 ) => Promise<Fluss> = flushMeters;
 const pruefeRueckkehr: (
   res: Response,
@@ -151,6 +152,7 @@ export function makeBillingRoutes({
       billing,
       flushEpochIso: config.billing.flushEpochIso,
       gesendet: (ids: string[]) => void store.markMeterEventsSent?.(ids),
+      vormerkung: store.meterVormerkung?.(),
     });
     await store.save();
     audit(
