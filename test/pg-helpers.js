@@ -77,6 +77,20 @@ export function makePgStoreMitSperre(runner, optionen) {
 export const schemaErneutAnwenden = (db) =>
   applySchema({ query: (text, werte) => db.query(text, werte), exec: (sql) => db.exec(sql) });
 
+const FASSADE_DATENBANK = "postgres://fassade-pglite.invalid/hermes";
+
+export async function oeffneFassadeAufPglite() {
+  const { pgSpeicherKonfiguration } = await import("./gemeinsam/pg-start-umgebung.js");
+  const { config } = await import("../src/config.ts");
+  Object.assign(config.store, pgSpeicherKonfiguration(FASSADE_DATENBANK));
+  const db = await neueHermesDatenbank();
+  const { poolAufPglite } = await import("./abrechnung/server-mit-testdatenbank.js");
+  poolAufPglite(db);
+  const { oeffneSpeicherAn } = await import("./gemeinsam/speicher-oeffnen.js");
+  const speicher = await oeffneSpeicherAn(await import("../src/store.js"));
+  return { speicher, db };
+}
+
 const ABBILD_VARIABLE = "HERMES_PGLITE_ABBILD";
 const KIND_ROLLE = "hermes_dienst";
 
