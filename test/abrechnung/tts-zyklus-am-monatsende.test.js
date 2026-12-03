@@ -1,13 +1,11 @@
 import { test, before } from "node:test";
 import assert from "node:assert/strict";
-import { tempDataDir } from "../helpers.js";
+import { makePgTestStore } from "../pg-helpers.js";
 
 let config;
 let store;
 before(async () => {
-  process.env.DATA_DIR = tempDataDir();
   config = (await import("../../src/config.ts")).config;
-  store = await import("../../src/store.js");
 });
 
 const useAnchor = (anchorDay) => {
@@ -25,21 +23,23 @@ const CASES = [
 ];
 
 for (const c of CASES) {
-  test(c.name, () => {
+  test(c.name, async () => {
+    ({ store } = await makePgTestStore());
     useAnchor(c.anchor);
-    store.recordTtsCharacters(10, c.at);
-    assert.equal(store.platformTtsUsageView(c.at).cycleKey, c.key);
+    await store.recordTtsCharacters(10, c.at);
+    assert.equal((await store.platformTtsUsageView(c.at)).cycleKey, c.key);
   });
 }
 
-test("Zaehler beginnt nach dem Zyklus-Wechsel am Monatsende bei null", () => {
+test("Zaehler beginnt nach dem Zyklus-Wechsel am Monatsende bei null", async () => {
+  ({ store } = await makePgTestStore());
   useAnchor(31);
-  store.recordTtsCharacters(100, "2031-02-28T10:00:00.000Z");
-  assert.equal(store.platformTtsUsageView("2031-02-28T10:00:00.000Z").cycleKey, "2031-01");
-  store.recordTtsCharacters(7, "2031-03-30T10:00:00.000Z");
-  const view = store.platformTtsUsageView("2031-03-30T10:00:00.000Z");
+  await store.recordTtsCharacters(100, "2031-02-28T10:00:00.000Z");
+  assert.equal((await store.platformTtsUsageView("2031-02-28T10:00:00.000Z")).cycleKey, "2031-01");
+  await store.recordTtsCharacters(7, "2031-03-30T10:00:00.000Z");
+  const view = await store.platformTtsUsageView("2031-03-30T10:00:00.000Z");
   assert.equal(view.cycleKey, "2031-02");
   assert.equal(view.characters, 7);
-  store.recordTtsCharacters(3, "2031-03-30T11:00:00.000Z");
-  assert.equal(store.platformTtsUsageView("2031-03-30T11:00:00.000Z").characters, 10);
+  await store.recordTtsCharacters(3, "2031-03-30T11:00:00.000Z");
+  assert.equal((await store.platformTtsUsageView("2031-03-30T11:00:00.000Z")).characters, 10);
 });
