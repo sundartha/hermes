@@ -46,6 +46,7 @@ jobs:
     permissions:
       contents: read
       actions: read
+      issues: write
     outputs:
       bauen: ${{ steps.urteil.outputs.bauen }}
     steps:
@@ -64,6 +65,22 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: node tools/deploy-weg.mjs staging-entscheiden --commit "$GITHUB_SHA"
+
+      - name: Roten Nachtlauf melden
+        if: failure() && github.event_name == 'schedule'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          BETTER_STACK_ALERT_URL: ${{ secrets.BETTER_STACK_ALERT_URL }}
+          SLACK_ALERT_URL: ${{ secrets.SLACK_ALERT_URL }}
+        run: node tools/deploy-weg.mjs hoertest --anlass nachtlauf --commit "$GITHUB_SHA" --teile ""
+
+      - name: Roten Staging-Deploy melden
+        if: failure() && github.event_name == 'push'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          BETTER_STACK_ALERT_URL: ${{ secrets.BETTER_STACK_ALERT_URL }}
+          SLACK_ALERT_URL: ${{ secrets.SLACK_ALERT_URL }}
+        run: node tools/deploy-weg.mjs hoertest --anlass staginglauf --commit "$GITHUB_SHA" --teile ""
 
   staging:
     name: Staging abwarten und prüfen
