@@ -4,6 +4,7 @@ import { config } from "./config.ts";
 import { audit, safeEqual } from "./util.ts";
 import { pruefeAblehnungsDrossel, sende429WennGesperrt } from "./middleware.ts";
 import { anfrage } from "./utils/anfrage.ts";
+import { MS_PER_MINUTE } from "./utils/timer.ts";
 
 const isLocalSocket = (req) =>
   ["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(req.socket.remoteAddress);
@@ -48,15 +49,38 @@ async function discoverJwksUri() {
   throw lastErr || new Error("keine OAuth-Metadata gefunden");
 }
 
+const JWKS_ERNEUERUNG_MINUTEN = 5;
+const JWKS_ERNEUERUNG_TAKT_MS = JWKS_ERNEUERUNG_MINUTEN * MS_PER_MINUTE;
+
 let jwks = null;
+let jwksTakt = null;
+let jwksFehlerGemeldet = false;
+
+async function erneuereJwks(satz) {
+  try {
+    await satz.reload();
+    jwksFehlerGemeldet = false;
+  } catch (err) {
+    if (jwksFehlerGemeldet) return;
+    jwksFehlerGemeldet = true;
+    audit("jwks_erneuerung_fehlgeschlagen", null, `grund=${auditGrund(err)}`);
+  }
+}
+
 async function getJwks() {
   if (jwks) return jwks;
-  jwks = createRemoteJWKSet(new URL(await discoverJwksUri()));
-  return jwks;
+  const satz = createRemoteJWKSet(new URL(await discoverJwksUri()), { cacheMaxAge: Infinity });
+  jwks = satz;
+  jwksTakt = setInterval(() => erneuereJwks(satz), JWKS_ERNEUERUNG_TAKT_MS);
+  jwksTakt.unref();
+  return satz;
 }
 
 export function _resetJwksCache() {
+  clearInterval(jwksTakt);
+  jwksTakt = null;
   jwks = null;
+  jwksFehlerGemeldet = false;
 }
 
 function sendBearerChallenge(res, challenge, { body, status = HTTP_UNAUTHORIZED } = {}) {

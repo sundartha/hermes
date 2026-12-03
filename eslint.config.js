@@ -326,6 +326,13 @@ const FESTER_IMPORTPFAD_BESTAND = "tools/basis/fester-importpfad.json";
 const SPEICHER_ATTRAPPE_BESTAND = "tools/basis/keine-speicher-attrappe.json";
 const ECHT_WARTEN_BESTAND = "tools/basis/echte-wartezeiten.json";
 const WACKEL_MUSTER_BESTAND = "tools/basis/wackel-muster.json";
+const WANDUHR_OBERGRENZE_AUSNAHMEN = [
+  "test/ausfallproben/ausfallprobe-deploy-bei-anruf-meldet-gruen-oder-rot.test.js",
+  "test/ausfallproben/ausfallprobe-elevenlabs-langsam-meldet-gruen-oder-rot.test.js",
+  "test/ausfallproben/ausfallprobe-instanz-tod-meldet-gruen-oder-rot.test.js",
+  "test/ausfallproben/ausfallprobe-meldet-gruen-oder-rot-und-bleibt-lokal.test.js",
+  "test/ausfallproben/ausfallprobe-postgres-neustart-meldet-gruen-oder-rot.test.js",
+];
 const hermesRegeln = (await import(HERMES_REGELN_DATEI.href)).default;
 const hermesBloecke = [
   {
@@ -462,6 +469,7 @@ const testRegelBloecke = [
       "hermes-tests/testdatei-im-bereich": "error",
       "hermes-tests/kein-echt-warten": ["error", { bestand: ECHT_WARTEN_BESTAND, meldung: ZEITGLIEDER_MELDUNG }],
       "hermes-tests/kein-wackel-muster": ["error", { bestand: WACKEL_MUSTER_BESTAND }],
+      "hermes-tests/keine-wanduhr-obergrenze": ["error", { ausnahmen: WANDUHR_OBERGRENZE_AUSNAHMEN }],
     },
   },
   {

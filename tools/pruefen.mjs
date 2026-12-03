@@ -97,6 +97,7 @@ const MUTANT_VORLADEN = `--import=data:text/javascript,${encodeURIComponent(MUTA
 const MUTATION_PARALLEL = 4;
 const MUTANTEN_JE_TEIL = 2;
 const MUTANT_TESTS_HOECHSTENS = 300;
+const MUTANT_ZEITANTEIL = 0.5;
 const TEILE_HOECHSTENS = 20;
 const ZAEHLEN = "MUTANTEN_ZAEHLEN";
 const ABDECKUNG = "MUTATION_ABDECKUNG";
@@ -488,10 +489,17 @@ export function mutantReihenfolge({ tests, geaendert = [], dauer = {} }, zeile) 
 }
 
 export function mutantKandidaten(plan, zeile, hoechstens) {
+  const zeitMs = plan.zeitMs ?? Infinity;
   const rang = mutantReihenfolge(plan, zeile);
   const geaendert = plan.geaendert ?? [];
-  const langsam = (datei) => (plan.dauer?.[datei] ?? 0) >= LANGSAME_TESTDATEI_MS;
-  const auswahl = rang.filter((datei, platz) => platz < hoechstens || geaendert.includes(datei) || langsam(datei));
+  const dauer = (datei) => plan.dauer?.[datei] ?? 0;
+  let summe = 0;
+  const auswahl = rang.filter((datei, platz) => {
+    if (geaendert.includes(datei)) return true;
+    if (platz >= hoechstens && dauer(datei) < LANGSAME_TESTDATEI_MS) return false;
+    summe += dauer(datei);
+    return summe <= zeitMs;
+  });
   return { auswahl, kandidaten: rang.length, ...(auswahl.length < rang.length && { gekuerzt: { geprueft: auswahl.length, kandidaten: rang.length } }) };
 }
 
@@ -614,7 +622,7 @@ async function mutantGegenTests(plan) {
   const basisRot = new Set(existsSync(plan.basisRot) ? JSON.parse(readFileSync(plan.basisRot, "utf8")) : []);
   const ort = schutzOrte(plan.dateien)[env[MUTANT]];
   const kandidat = (datei) => !basisRot.has(datei) && (plan.abdeckung[datei] ?? [env[MUTANT]]).includes(env[MUTANT]);
-  const { auswahl: offen, gekuerzt } = mutantKandidaten({ ...plan, tests: plan.tests.filter(kandidat) }, ort === undefined ? "" : mutantenZeile(ort), MUTANT_TESTS_HOECHSTENS);
+  const { auswahl: offen, gekuerzt } = mutantKandidaten({ ...plan, tests: plan.tests.filter(kandidat), zeitMs: MUTANT_FRIST_MS * MUTATION_PARALLEL * MUTANT_ZEITANTEIL }, ort === undefined ? "" : mutantenZeile(ort), MUTANT_TESTS_HOECHSTENS);
   const ausgeschlossen = [];
   const basisRotAusgabe = {};
   const stand = { test: null, frist: false, liefNoch: [] };
