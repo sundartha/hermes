@@ -116,7 +116,7 @@ test("Ein einzelnes Auflegen mit Zustandszeile beendet den Anruf ohne Fehlerzeil
     assert.equal((await ereignis(srv.signer, srv.a, { callId, art: "call.hangup", kennung: "a" })).status, HTTP_OK);
     await bisVerarbeitet(srv.a, callId, "aufgelegt");
     await zeilenBis(async () => (await srv.sql(ABRECHNUNG_SQL, [callId])).rows, (zeilen) => zeilen[0].billed_at !== null);
-    assert.equal((await srv.sql(ENDE_SQL, [callId])).rows[0].status, "completed");
+    assert.deepEqual((await srv.sql(ENDE_SQL, [callId])).rows, [{ status: "completed", failure_reason: null }]);
     assert.equal(elAuflegen(srv.aufrufe).length, 1);
     assert.equal(zaehleMarke([srv.a], "[el-vorspann] ende fehlgeschlagen"), 0);
   });
