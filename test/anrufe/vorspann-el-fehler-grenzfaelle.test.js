@@ -353,7 +353,7 @@ test("3365-Dc: Wiedergabe und EL-Wahl scheitern -> beide Logzeilen je einmal, ei
 const abgerechnet = (callId) => Boolean(anrufIn(callId).billedAt);
 const logZeileMit = (callId, aktion) => `[el-vorspann] ${aktion} fehlgeschlagen call=${callId}:`;
 
-async function elLegtAufBeiGesperrtemSpeicher() {
+async function elLegtAufBeiGesperrtemSpeicher(erwarteterFehler) {
   const { attrappe, srv } = umgebung;
   let oeffne;
   attrappe.steuerung.auflegTor = new Promise((resolve) => (oeffne = resolve));
@@ -363,6 +363,7 @@ async function elLegtAufBeiGesperrtemSpeicher() {
   try {
     await sende(callId, "call.hangup", elVon(callId));
     await warteAuf(() => aktionen(attrappe, calleeVon(callId), "hangup").length === EINMAL);
+    if (erwarteterFehler) await warteAuf(() => srv.stdout.includes(logZeileMit(callId, erwarteterFehler)));
   } finally {
     fs.chmodSync(srv.dataDir, SCHREIBBAR);
     oeffne();
@@ -373,7 +374,7 @@ async function elLegtAufBeiGesperrtemSpeicher() {
 
 test("3365-V3: EL-Bein legt vor der Bruecke auf, Vermerk scheitert -> Fehler vermerk im Log, Angerufener aufgelegt, einmal abgerechnet", async () => {
   const { srv } = umgebung;
-  const callId = await elLegtAufBeiGesperrtemSpeicher();
+  const callId = await elLegtAufBeiGesperrtemSpeicher("vermerk");
   await warteAuf(() => abgerechnet(callId));
   assert.equal(vorkommen(srv.stdout, logZeileMit(callId, "vermerk")), EINMAL);
   assert.equal(aktionen(umgebung.attrappe, calleeVon(callId), "hangup").length, EINMAL);
