@@ -51,7 +51,7 @@ export interface LaufAbhaengigkeiten {
   config: ElevenlabsKonfig & { billing: BillingKonfig };
   queue: { drain: (handler: ((job: WarteschlangenJob) => unknown) | null, art?: string) => Promise<unknown> };
   billing: NonNullable<JobDeps["billing"]>;
-  metering: { recordNumberMonthMeter: (nummer: Nummer | undefined, jetztIso: string) => unknown };
+  metering: { recordNumberMonthMeter: (nummer: Nummer | undefined, jetztIso: string, bestaetigungen: Promise<void>[]) => unknown };
   numberProvisioning: (anbieter: string) => JobDeps["provisioner"];
   handleProvisionJob: (zustand: Zustand, job: WarteschlangenJob, deps: LaufDeps & { opts: JobOptionen }) => Promise<JobErgebnis>;
   markProvisioningJob: (zustand: Zustand, jobId: string, ...ergebnis: [status: string, lastError?: unknown]) => unknown;
@@ -114,10 +114,12 @@ export function makeProvisioningLauf({
         );
       store.save();
       console.error("[provision-worker]", Reflect.get(Object(fehler), "message"));
+      await sichereMandantFailSoft(state, queuedJob, record);
       throw fehler;
     }
-    meterNewNumber(result);
+    const monatsbeleg = meterNewNumber(result);
     await sichereMandant(state, queuedJob, record);
+    await monatsbeleg;
   }
 
   async function sichereMandant(state: Zustand, queuedJob: WarteschlangenJob, record: { tenantId: string } | undefined) {
@@ -125,16 +127,29 @@ export function makeProvisioningLauf({
     if (mandant) await store.nummernSichern?.(mandant);
   }
 
-  function meterNewNumber(result: JobErgebnis) {
-    if (!isNewPaidNumber(result, config.billing)) return;
+  async function sichereMandantFailSoft(state: Zustand, queuedJob: WarteschlangenJob, record: { tenantId: string } | undefined) {
     try {
-      metering.recordNumberMonthMeter(result.number, new Date(jetzt()).toISOString());
+      await sichereMandant(state, queuedJob, record);
     } catch (fehler) {
-      console.error(
-        "[provision-worker] Monatsbeleg fehlgeschlagen:",
-        Reflect.get(Object(fehler), "message"),
-      );
+      console.error("[provision-worker] Sichern FEHLGESCHLAGEN:", Reflect.get(Object(fehler), "message"));
     }
+  }
+
+  function meldeMonatsbeleg(fehler: unknown) {
+    console.error("[provision-worker] Monatsbeleg fehlgeschlagen:", Reflect.get(Object(fehler), "message"));
+  }
+
+  function meterNewNumber(result: JobErgebnis): Promise<unknown> | undefined {
+    if (!isNewPaidNumber(result, config.billing)) return;
+    const bestaetigungen: Promise<void>[] = [];
+    try {
+      metering.recordNumberMonthMeter(result.number, new Date(jetzt()).toISOString(), bestaetigungen);
+    } catch (fehler) {
+      meldeMonatsbeleg(fehler);
+    }
+    const gespeichert = Promise.all(bestaetigungen);
+    gespeichert.catch(meldeMonatsbeleg);
+    return gespeichert;
   }
 
   async function runProvisioningDrain() {

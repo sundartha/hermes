@@ -682,6 +682,14 @@ export function recordProviderCallResult(state, callId, { summary, objectiveAchi
   return { call, changed: true };
 }
 
+export function recordCallAssessment(state, callId, { objectiveAchieved, result }) {
+  const call = getCall(state, callId);
+  if (!call) return { call: null, changed: false };
+  call.objectiveAchieved = objectiveAchieved;
+  call.result = result;
+  return { call, changed: true };
+}
+
 export function recordProviderCollectedFields(state, callId, { appointmentDate, appointmentTime, amount, currency }) {
   const call = getCall(state, callId);
   if (!call) return { call: null, changed: false };

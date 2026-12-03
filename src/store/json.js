@@ -46,6 +46,8 @@ export function nummerAlsGelesen() {}
 
 export async function nummernSichern() {}
 
+export async function nummernWiederholen() {}
+
 export function auftragAlsGelesen() {}
 
 export async function newsletterAbgleichen() {}
@@ -484,6 +486,12 @@ export function recordActualSender(callId, herkunft) {
 
 export function recordProviderCallResult(callId, result) {
   const { call, changed } = ops.recordProviderCallResult(load(), callId, result);
+  if (changed) save();
+  return call;
+}
+
+export function recordCallAssessment(callId, assessment) {
+  const { call, changed } = ops.recordCallAssessment(load(), callId, assessment);
   if (changed) save();
   return call;
 }

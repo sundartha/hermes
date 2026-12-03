@@ -337,7 +337,7 @@ test("IEX-A8-8: pg-Wrapper speichert nur bei Aenderung und die Felder ueberleben
   const ergebnis = store.markNumberElInboundTrunkBelegt(numberId, { nowIso: T0_ISO, zugangFp: "fp_wrapper" });
   assert.equal(ergebnis.changed, true);
   await store.drainFlushes();
-  assert.equal(speicherLaeufe, 1, "Positiv-Kontrolle: die Aenderung loest genau ein Speichern aus");
+  assert.equal(speicherLaeufe, 2, "Positiv-Kontrolle: die Aenderung loest den Flush und das gezielte Schreiben aus");
   const [zeile] = await runner.withClient(async (client) => {
     const sql = "SELECT el_inbound_trunk_belegt_at, el_inbound_trunk_zugang_fp FROM number WHERE id = $1";
     return (await client.query(sql, [numberId])).rows;
@@ -660,3 +660,35 @@ test("IEX-A8-19: Spawn E2E - Dienst laeuft waehrend des GET, Ergebniszeile und B
     await fakeEl.stop();
   }
 });
+
+const SCHREIB_FAELLE = [
+  ["gesetzter Beleg", "markNumberElInboundTrunkBelegt", {}, () => passendeRegistrierung(didFuer(1))],
+  [
+    "geleerter Beleg",
+    "clearNumberElInboundTrunkBeleg",
+    { elInboundTrunkBelegtAt: T0_ISO, elInboundTrunkZugangFp: "fp_alt" },
+    () => ({ phone_number: didFuer(1), inbound_trunk: null }),
+  ],
+];
+
+for (const [label, methode, beleg_, antwort] of SCHREIB_FAELLE) {
+  test(`IEX-A8-20: ${label} - der Sweep wartet auf das Schreiben des Speichers, bevor er fertig ist`, async () => {
+    let geschrieben = false;
+    const schreiben = new Promise((resolve) => setImmediate(resolve)).then(() => {
+      geschrieben = true;
+    });
+    const store = fakeStore([nummer({ index: 1, ...beleg_ })], { [methode]: () => ({ changed: true, geschrieben: schreiben }) });
+    const { laeuft } = lauf({ store, elRead: fakeElRead({ phnum_a8_1: antwort }) });
+    await laeuft;
+    assert.equal(geschrieben, true);
+  });
+
+  test(`IEX-A8-20: ${label} - scheitert das Schreiben des Speichers, meldet der Sweep genau "sweep fehler"`, async () => {
+    const geschrieben = Promise.reject(new Error(GEHEIMER_FEHLERTEXT));
+    const store = fakeStore([nummer({ index: 1, ...beleg_ })], { [methode]: () => ({ changed: true, geschrieben }) });
+    const { logger, laeuft } = lauf({ store, elRead: fakeElRead({ phnum_a8_1: antwort }) });
+    await assert.doesNotReject(laeuft);
+    assert.deepEqual(logger.zeilen.slice(-1), [{ stufe: "error", zeile: "[el-trunk] sweep fehler" }]);
+    assert.equal(logger.text().includes(GEHEIMER_FEHLERTEXT), false);
+  });
+}

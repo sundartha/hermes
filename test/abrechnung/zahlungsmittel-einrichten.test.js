@@ -5,7 +5,8 @@ import express from "express";
 import { requirePublicUrl, ERROR_SERVER_UNCONFIGURED } from "../../src/billing/payment-gate.ts";
 import { makeBillingRoutes } from "../../src/routes/api-billing.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
-import { startServer, seedState, PLAN_PRICE_BOOT_ENV } from "../helpers.js";
+import { seedState, PLAN_PRICE_BOOT_ENV } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const HTTP_OK = 200;
@@ -146,10 +147,10 @@ const postAs = (srv, idpSub, path) =>
   abrufMitFrist(`${srv.localUrl}${path}`, { method: "POST", headers: { "X-Internal-Identity": idpSub } });
 const getAs = (srv, idpSub, path) =>
   abrufMitFrist(`${srv.localUrl}${path}`, { headers: { "X-Internal-Identity": idpSub } });
-const ownerTenant = (srv) => srv.readStore().tenants.find((tenant) => tenant.id === BOOTSTRAP_TENANT_ID);
+const ownerTenant = async (srv) => (await srv.leseSpeicher()).tenants.find((tenant) => tenant.id === BOOTSTRAP_TENANT_ID);
 
 test("Flag aus (PAYMENT_ENABLED default false): beide Routen 404 (byte-identisch)", async () => {
-  const srv = await startServer({ seed: seedTenantA() });
+  const srv = await starteHermesAufPglite({ seed: seedTenantA() });
   try {
     assert.equal(
       (await postAs(srv, SUB_A, "/api/billing/setup-checkout")).status,
@@ -168,7 +169,7 @@ test("Flag aus (PAYMENT_ENABLED default false): beide Routen 404 (byte-identisch
 
 test("Happy-Path: setup-checkout legt Customer an (Store), checkout-return speichert payment_method", async () => {
   const stripe = await startFakeStripe();
-  const srv = await startServer({ env: PAY_ENV(stripe.url), seed: seedTenantA() });
+  const srv = await starteHermesAufPglite({ env: PAY_ENV(stripe.url), seed: seedTenantA() });
   try {
     const checkout = await postAs(srv, SUB_A, "/api/billing/setup-checkout");
     assert.equal(checkout.status, HTTP_OK);
@@ -177,12 +178,12 @@ test("Happy-Path: setup-checkout legt Customer an (Store), checkout-return speic
       `https://stripe.test/c/${SESSION}`,
       "Stripe-Checkout-URL durchgereicht",
     );
-    assert.equal(ownerTenant(srv).stripeCustomerId, CUST, "Customer im Store hinterlegt");
+    assert.equal((await ownerTenant(srv)).stripeCustomerId, CUST, "Customer im Store hinterlegt");
 
     const ret = await getAs(srv, SUB_A, `/api/billing/checkout-return?session_id=${SESSION}`);
     assert.equal(ret.status, HTTP_OK);
     assert.equal((await ret.json()).status, "card_on_file");
-    assert.equal(ownerTenant(srv).stripePaymentMethodId, PM, "payment_method im Store gespeichert");
+    assert.equal((await ownerTenant(srv)).stripePaymentMethodId, PM, "payment_method im Store gespeichert");
   } finally {
     await srv.stop();
     await stripe.close();
@@ -191,12 +192,12 @@ test("Happy-Path: setup-checkout legt Customer an (Store), checkout-return speic
 
 test("Customer-Mismatch (fremde session_id -> fremder Customer) -> 403, KEIN payment_method gebunden", async () => {
   const stripe = await startFakeStripe();
-  const srv = await startServer({ env: PAY_ENV(stripe.url), seed: seedTenantA() });
+  const srv = await starteHermesAufPglite({ env: PAY_ENV(stripe.url), seed: seedTenantA() });
   try {
     await postAs(srv, SUB_A, "/api/billing/setup-checkout");
     const ret = await getAs(srv, SUB_A, "/api/billing/checkout-return?session_id=cs_other");
     assert.equal(ret.status, HTTP_FORBIDDEN, "Customer-Mismatch -> 403");
-    assert.equal("stripePaymentMethodId" in ownerTenant(srv), false, "kein fremdes payment_method gebunden");
+    assert.equal("stripePaymentMethodId" in (await ownerTenant(srv)), false, "kein fremdes payment_method gebunden");
   } finally {
     await srv.stop();
     await stripe.close();
@@ -205,7 +206,7 @@ test("Customer-Mismatch (fremde session_id -> fremder Customer) -> 403, KEIN pay
 
 test("TENANT_REJECT (vorhandene, unbekannte Identitaet) -> setup-checkout 403", async () => {
   const stripe = await startFakeStripe();
-  const srv = await startServer({ env: PAY_ENV(stripe.url), seed: seedTenantA() });
+  const srv = await starteHermesAufPglite({ env: PAY_ENV(stripe.url), seed: seedTenantA() });
   try {
     assert.equal((await postAs(srv, "sub-unknown", "/api/billing/setup-checkout")).status, HTTP_FORBIDDEN);
   } finally {
@@ -219,13 +220,13 @@ const SESSION_ID_PFLICHT = "session_id ist Pflicht";
 
 async function pruefeAbgelehnteSessionId(abfrage) {
   const stripe = await startFakeStripe();
-  const srv = await startServer({ env: PAY_ENV(stripe.url), seed: seedTenantA() });
+  const srv = await starteHermesAufPglite({ env: PAY_ENV(stripe.url), seed: seedTenantA() });
   try {
     await postAs(srv, SUB_A, "/api/billing/setup-checkout");
     const ret = await getAs(srv, SUB_A, `/api/billing/checkout-return${abfrage}`);
     assert.equal(ret.status, HTTP_BAD_REQUEST);
     assert.equal((await ret.json()).error, SESSION_ID_PFLICHT);
-    assert.equal("stripePaymentMethodId" in ownerTenant(srv), false, "keine Karte gebunden");
+    assert.equal("stripePaymentMethodId" in (await ownerTenant(srv)), false, "keine Karte gebunden");
   } finally {
     await srv.stop();
     await stripe.close();

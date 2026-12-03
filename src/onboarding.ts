@@ -150,10 +150,12 @@ export async function provisionNumber(
       const gekauftE164 = err.e164;
       markNumberGekauft(state, numberId, gekauftE164);
       logger.warn(`[nummer-gekauft-id-offen] number=${numberId} e164=${gekauftE164}: ${err.message} - Hold bleibt, manuelle Klaerung`);
+      await sichereFailSoft(sichern, logger, numberId);
       throw err;
     }
     failNumber(state, numberId);
     await cancelHoldIfHeld(billing, paymentIntentId);
+    await sichereFailSoft(sichern, logger, numberId);
     throw err;
   }
 

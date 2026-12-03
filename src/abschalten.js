@@ -25,6 +25,32 @@ function zaehleOffeneAnfragen(httpServer) {
   };
 }
 
+export function zaehleAbschluesse() {
+  let offen = 0;
+  let wennLeer = null;
+  return {
+    offen: () => offen,
+    umhuelle:
+      (finishCall) =>
+      async (...args) => {
+        offen += 1;
+        try {
+          return await finishCall(...args);
+        } finally {
+          offen -= 1;
+          if (offen === 0 && wennLeer) wennLeer();
+        }
+      },
+    warteBis: (teilfristMs) => {
+      if (offen === 0) return Promise.resolve(false);
+      return new Promise((resolve) => {
+        setTimeout(() => resolve(true), teilfristMs).unref();
+        wennLeer = () => resolve(false);
+      });
+    },
+  };
+}
+
 const FRIST_ABGELAUFEN = Symbol("frist-abgelaufen");
 
 async function stoppeQueueInnerhalbFrist({ stopQueue, teilfristMs, log, logError }) {
@@ -45,6 +71,22 @@ async function stoppeQueueInnerhalbFrist({ stopQueue, teilfristMs, log, logError
   }
 }
 
+async function schreibeAbschliessend(store, instanzTakt) {
+  let fehler = null;
+  try {
+    await store.save();
+    await store.drainFlushes();
+  } catch (err) {
+    fehler = err;
+  }
+  try {
+    await instanzTakt.nachschreiben?.();
+  } catch (err) {
+    fehler ??= err;
+  }
+  return fehler;
+}
+
 export function makeGracefulShutdown({
   httpServer,
   store,
@@ -52,6 +94,7 @@ export function makeGracefulShutdown({
   releaseLongPolls = () => {},
   stopQueue = async () => false,
   abschaltweiche = { einschalten: () => {} },
+  abschluesse = zaehleAbschluesse(),
   instanzTakt = { stoppen: async () => {}, abmelden: async () => {} },
   exit = process.exit,
   log = console.log,
@@ -71,7 +114,12 @@ export function makeGracefulShutdown({
     const queueGestoppt = stoppeQueueInnerhalbFrist({ stopQueue, teilfristMs, log, logError });
     abschaltweiche.einschalten();
     releaseLongPolls();
-    const teilfristAbgelaufen = await zaehler.warteBis(teilfristMs);
+    const [teilfristAbgelaufen, abschlussFristAbgelaufen] = await Promise.all([
+      zaehler.warteBis(teilfristMs),
+      abschluesse.warteBis(teilfristMs),
+    ]);
+    if (abschlussFristAbgelaufen)
+      log(`[shutdown] Teilfrist abgelaufen - ${abschluesse.offen()} laufende Abschlüsse nicht abgewartet`);
     if (teilfristAbgelaufen)
       log(`[shutdown] Teilfrist abgelaufen - ${zaehler.offen()} offene Anfragen abgebrochen`);
     httpServer.close(() => {});
@@ -79,13 +127,7 @@ export function makeGracefulShutdown({
     if (teilfristAbgelaufen) httpServer.closeAllConnections();
     await queueGestoppt;
     await instanzTakt.stoppen();
-    let flushError = null;
-    try {
-      await store.save();
-      await store.drainFlushes();
-    } catch (err) {
-      flushError = err;
-    }
+    const flushError = await schreibeAbschliessend(store, instanzTakt);
     if (flushError) {
       logError(
         `[shutdown] Finaler Store-Flush FEHLGESCHLAGEN - Datenverlust moeglich: ${flushError.message}`,

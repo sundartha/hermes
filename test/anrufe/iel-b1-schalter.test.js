@@ -11,17 +11,15 @@ import {
   ZUGANG_MANGEL,
 } from "../../src/elevenlabs/inbound-path-decision.ts";
 import { EL_INBOUND_ACCESS_FINDING } from "../../src/boot-guard.ts";
-import {
-  BASE_ENV,
-  ROOT,
-  EL_INBOUND_ACCESS_BOOT_ENV,
-  startServerExpectExit,
-} from "../helpers.js";
+import { BASE_ENV, ROOT, EL_INBOUND_ACCESS_BOOT_ENV } from "../helpers.js";
+import { starteHermesAufPglite, starteHermesAufPgliteBisAbbruch } from "../pg-helpers.js";
+import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { gebauteKonfiguration } from "../gemeinsam/gebaute-konfiguration.js";
 import { kindUmgebung } from "../gemeinsam/kind-umgebung.mjs";
 
 const GEPINNT = "tenant_iel_gepinnt";
 const FREMD = "tenant_iel_fremd";
+const HTTP_OK = 200;
 const SPEC_MINDESTLAENGE = 32;
 const SENTINEL_PASSWORT = "ielb1-geheim-pw-".padEnd(SIP_PASSWORD_MIN_LENGTH - 1, "z");
 const SENTINEL_TOKEN = "ielb1-geheim-tk-".padEnd(INIT_WEBHOOK_TOKEN_MIN_LENGTH - 1, "z");
@@ -105,7 +103,7 @@ test("IEL-B1-3c: Benutzer leer + Passwort/Token zu kurz - genau ein Sentinel-Bef
 });
 
 test("IEL-B1-4: Schalter an, Token fehlt - Boot-Refusal nennt genau diesen Schluessel", async () => {
-  const { code, output } = await startServerExpectExit({
+  const { code, output } = await starteHermesAufPgliteBisAbbruch({
     env: {
       ELEVENLABS_INBOUND_ENABLED: "true",
       ELEVENLABS_INBOUND_SIP_USER: EL_INBOUND_ACCESS_BOOT_ENV.ELEVENLABS_INBOUND_SIP_USER,
@@ -118,8 +116,21 @@ test("IEL-B1-4: Schalter an, Token fehlt - Boot-Refusal nennt genau diesen Schlu
   assert.match(output, /ELEVENLABS_INIT_WEBHOOK_TOKEN fehlt/);
 });
 
+test("IEL-B1-4 Gegenprobe: Schalter an mit vollstaendigem Zugang startet Hermes", async () => {
+  const srv = await starteHermesAufPglite({
+    env: { ELEVENLABS_INBOUND_ENABLED: "true", ...EL_INBOUND_ACCESS_BOOT_ENV },
+  });
+  try {
+    const res = await abrufMitFrist(`${srv.localUrl}/healthz`);
+    assert.equal(res.status, HTTP_OK);
+    assert.doesNotMatch(srv.stdout, /Start abgebrochen/);
+  } finally {
+    await srv.stop();
+  }
+});
+
 test("IEL-B1-5: Schalter an, Passwort 31 Zeichen - Boot-Refusal ohne den Sentinel-Wert im Log", async () => {
-  const { code, output } = await startServerExpectExit({
+  const { code, output } = await starteHermesAufPgliteBisAbbruch({
     env: {
       ELEVENLABS_INBOUND_ENABLED: "true",
       ELEVENLABS_INBOUND_SIP_USER: EL_INBOUND_ACCESS_BOOT_ENV.ELEVENLABS_INBOUND_SIP_USER,
@@ -133,7 +144,7 @@ test("IEL-B1-5: Schalter an, Passwort 31 Zeichen - Boot-Refusal ohne den Sentine
 });
 
 test("IEL-B1-6: Schalter an, Token 31 Zeichen - Boot-Refusal ohne den Sentinel-Wert im Log", async () => {
-  const { code, output } = await startServerExpectExit({
+  const { code, output } = await starteHermesAufPgliteBisAbbruch({
     env: {
       ELEVENLABS_INBOUND_ENABLED: "true",
       ELEVENLABS_INBOUND_SIP_USER: EL_INBOUND_ACCESS_BOOT_ENV.ELEVENLABS_INBOUND_SIP_USER,

@@ -98,7 +98,21 @@ test("4898: war der Anruf schon per Webhook als nicht angenommen beendet, legt d
   assert.equal(calleeAufgelegt(callId), false);
 });
 
+const LANGE_KLINGELFRIST_MS = "2000";
+
+async function starteMitKlingelfrist(klingelfristMs) {
+  await umgebung.srv.stop();
+  const env = {
+    ...vorspannUmgebung({ attrappe: umgebung.attrappe, signer: umgebung.signer, publicUrl: "https://agent.test", kennung: "4898-klingel" }),
+    VORSPANN_KLINGEL_FRIST_MS: klingelfristMs,
+    FRISTEN_TAKT_MS: "200",
+  };
+  const seed = seedState({ tenants: [{ id: TENANT_ID, status: "active", ownerName: "Jonas Beispiel", firstName: OWNER_TEST_FIRST_NAME }] });
+  umgebung.srv = await startServer({ env, seed });
+}
+
 test("4898: war der Anruf schon abgebrochen, bevor die Frist ablaeuft, bleibt er abgebrochen und das Bein wird kein zweites Mal aufgelegt", async () => {
+  await starteMitKlingelfrist(LANGE_KLINGELFRIST_MS);
   const callId = await legeAnruf(umgebung.srv, neueAnrufNummer(4));
   const abbruch = await abrufMitFrist(`${umgebung.srv.localUrl}/api/calls/${callId}/cancel`, { method: "POST" });
   assert.equal(abbruch.status, HTTP_OK);

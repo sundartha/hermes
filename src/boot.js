@@ -76,7 +76,7 @@ import { NACHBUCHEN_LOG } from "./billing/sprachminute-nachbuchen.ts";
 import { loeschtaktBefund } from "./queue/takt-pruefung.ts";
 import { starteLebenszeichen } from "./lebenszeichen.js";
 
-export { makeGracefulShutdown } from "./abschalten.js";
+export { makeGracefulShutdown, zaehleAbschluesse } from "./abschalten.js";
 export { runSweepTick, starteSweepTakt, starteFristenTakt } from "./zeitsteuerung.js";
 
 const BOOTSTRAP_HEAL_SMS_PREFIX = "[Hermes] Bootstrap: ";
@@ -749,7 +749,7 @@ export async function bootServer({
   inboundBridges,
   inboundTrunkSweep,
   auditStore,
-  abschaltweiche,
+  abschaltweiche, abschluesse,
   zeitplaeneAnmelden,
 }) {
   try {
@@ -835,6 +835,7 @@ export async function bootServer({
     releaseLongPolls: consultDelivery.releaseOpenPolls,
     stopQueue: stoppeQueueMitAbrechnungen(provisioning),
     abschaltweiche,
+    abschluesse,
     instanzTakt,
   });
   process.once("SIGTERM", gracefulShutdown);

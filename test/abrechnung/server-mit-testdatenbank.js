@@ -231,7 +231,7 @@ export function poolAufPglite(db, { exklusiv = true } = {}) {
   return angelegt;
 }
 
-const EINGANG_ADRESSE = "https://eingang.kv2.invalid/hook";
+const EINGANG_ADRESSE = "https://eingang.kv2.betterstack.com/hook";
 
 export function aussenweltAbfangen(testPostfach, vorfaelle) {
   const echtesFetch = globalThis.fetch;

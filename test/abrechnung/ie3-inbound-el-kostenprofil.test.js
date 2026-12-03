@@ -13,7 +13,8 @@ import {
 } from "../../src/billing/kostenarten.ts";
 import { latentCostPathFindings, LATENT_COST_PATH_FINDING } from "../../src/boot-guard.ts";
 import { sweepTraegerFuerProfil } from "../../src/billing/sweep-kostenbeleg.ts";
-import { startServer, EL_INBOUND_ACCESS_BOOT_ENV } from "../helpers.js";
+import { EL_INBOUND_ACCESS_BOOT_ENV } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const HTTP_OK = 200;
@@ -132,7 +133,7 @@ test("IE3-5 (abgeleiteter Riegel): jedes Profil mit telnyx_call_records liefert 
 });
 
 test("IE3-6 (Verdrahtung, Spawn): ELEVENLABS_INBOUND_ENABLED=true mit vollstaendigem Zugang (IEL-B1) bootet sauber - kein el_inbound_carrier_uncollected", async () => {
-  const srv = await startServer({ env: { ELEVENLABS_INBOUND_ENABLED: "true", ...EL_INBOUND_ACCESS_BOOT_ENV } });
+  const srv = await starteHermesAufPglite({ env: { ELEVENLABS_INBOUND_ENABLED: "true", ...EL_INBOUND_ACCESS_BOOT_ENV } });
   try {
     const res = await abrufMitFrist(`${srv.localUrl}/healthz`);
     assert.equal(res.status, HTTP_OK);
@@ -144,7 +145,7 @@ test("IE3-6 (Verdrahtung, Spawn): ELEVENLABS_INBOUND_ENABLED=true mit vollstaend
 });
 
 test("IE3-8 (Regression, Default-Konfiguration): Schalter aus -> die Registry ist der einzige Unterschied, kein neuer Boot-Befund", async () => {
-  const srv = await startServer();
+  const srv = await starteHermesAufPglite();
   try {
     const res = await abrufMitFrist(`${srv.localUrl}/healthz`);
     assert.equal(res.status, HTTP_OK);

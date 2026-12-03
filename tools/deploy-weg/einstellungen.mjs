@@ -6,6 +6,7 @@ const GITHUB_API_STANDARD = "https://api.github.com";
 const GITHUB_SERVER_STANDARD = "https://github.com";
 const RENDER_API_STANDARD = "https://api.render.com/v1";
 const LOOPBACK = /^http:\/\/127\.0\.0\.1:\d{1,5}(?:\/[\w./-]*)?$/;
+const BETTER_STACK_HOST = /^(?:[a-z0-9-]+\.)*(?:betterstack\.com|betteruptime\.com)$/;
 const DIENST_ADRESSE = /^https:\/\/[a-z0-9.-]{1,200}(?::\d{1,5})?\/?$/;
 const LOGIN = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}(?:\[bot\])?$/;
 const PFAD = /^\S.{0,1023}$/;
@@ -47,6 +48,13 @@ function httpsOderLoopback(wert) {
   return /^https:\/\/\S{1,1000}$/.test(wert) || LOOPBACK.test(wert);
 }
 
+function betterStackAdresse(wert) {
+  if (LOOPBACK.test(wert)) return true;
+  if (!URL.canParse(wert)) return false;
+  const { protocol, hostname, username, password } = new URL(wert);
+  return protocol === "https:" && !username && !password && BETTER_STACK_HOST.test(hostname);
+}
+
 function dienstAdresse(wert) {
   return DIENST_ADRESSE.test(wert) || LOOPBACK.test(wert);
 }
@@ -75,7 +83,7 @@ const REGELN = new Map([
   ["STAGING_STATUS_TOKEN", muster(/^\S{32,512}$/)],
   ["STAGING_TELNYX_PRIVATE_KEY", muster(SCHLUESSEL_PEM)],
   ["UPDATE_WORKFLOW_TOKEN", muster(/^\S{1,1024}$/)],
-  ["BETTER_STACK_ALERT_URL", httpsOderLoopback],
+  ["BETTER_STACK_ALERT_URL", betterStackAdresse],
   ["SLACK_ALERT_URL", httpsOderLoopback],
   [HEARTBEAT_NACHTLAUF, httpsOderLoopback],
   [HEARTBEAT_PROBE, httpsOderLoopback],
@@ -137,11 +145,11 @@ const BEFEHLE = new Map([
       freiwillig: [
         "GITHUB_API_URL",
         "GITHUB_SERVER_URL",
-        "BETTER_STACK_ALERT_URL",
         "SLACK_ALERT_URL",
         "STATUS_TELNYX_URL",
         "STATUS_ELEVENLABS_URL",
       ],
+      tolerant: ["BETTER_STACK_ALERT_URL"],
     },
   ],
   [
@@ -246,7 +254,7 @@ function werteBauen(umgebung) {
     updateToken: umgebung.UPDATE_WORKFLOW_TOKEN || null,
     statusToken: umgebung.STAGING_STATUS_TOKEN,
     telnyxSchluessel: umgebung.STAGING_TELNYX_PRIVATE_KEY,
-    vorfallUrl: umgebung.BETTER_STACK_ALERT_URL || null,
+    vorfallUrl: gueltigOderNull("BETTER_STACK_ALERT_URL", umgebung),
     slackUrl: umgebung.SLACK_ALERT_URL || null,
     anbieterStatus: anbieterStatusBauen(umgebung),
     heartbeatNachtlaufUrl: gueltigOderNull(HEARTBEAT_NACHTLAUF, umgebung),
@@ -263,6 +271,9 @@ export function einstellungenLesen(befehl, umgebung, ausgabe) {
   const falsch = ungueltigeNamen(regeln, umgebung);
   for (const name of falsch) ausgabe.melde("einstellung_ungueltig", { name });
   if (falsch.length > 0) throw new Abbruch("einstellungen");
+  for (const name of regeln.tolerant ?? [])
+    if (name === "BETTER_STACK_ALERT_URL" && umgebung[name] && !gueltig(name, umgebung[name]))
+      ausgabe.melde("betterstack_adresse_verworfen", { name });
   const eigene = [...regeln.pflicht, ...regeln.freiwillig, ...(regeln.tolerant ?? [])];
   const geheimnisse = GEHEIM.filter(
     (name) => eigene.includes(name) && gueltig(name, umgebung[name]),

@@ -7,9 +7,8 @@ import {
   normalizeIncomingTexml,
   postTelnyxIncoming,
   seedWithTelnyxNumber,
-  startServer,
-  startServerExpectExit,
 } from "../helpers.js";
+import { starteHermesAufPglite, starteHermesAufPgliteBisAbbruch } from "../pg-helpers.js";
 
 const HTTP_OK = 200;
 const GEPINNT = "tenant_3394_gepinnt";
@@ -38,7 +37,7 @@ test("3394-1: ohne Schalter entscheidet allein Scope, Beleg und Zugang", () => {
 });
 
 test("3394-3: Zugang unvollstaendig ohne Schalter-Env - Boot-Refusal ohne Hinweis auf den Schalter", async () => {
-  const { code, output } = await startServerExpectExit({
+  const { code, output } = await starteHermesAufPgliteBisAbbruch({
     env: { ELEVENLABS_INIT_WEBHOOK_TOKEN: "" },
   });
   assert.equal(code, 1);
@@ -48,9 +47,9 @@ test("3394-3: Zugang unvollstaendig ohne Schalter-Env - Boot-Refusal ohne Hinwei
 });
 
 test("3394-4: POST /voice mit Zugang und gepinntem Tenant ohne Schalter-Env liefert den EL-Pfad", async () => {
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: { ...EL_INBOUND_ACCESS_BOOT_ENV, ELEVENLABS_INBOUND_TENANT_IDS: BOOTSTRAP_TENANT_ID },
-    seed: seedWithTelnyxNumber({ language: "de" }),
+    seed: seedWithTelnyxNumber(),
   });
   try {
     const res = await postTelnyxIncoming(srv, { callSid: "CA3394" });
@@ -64,9 +63,9 @@ test("3394-4: POST /voice mit Zugang und gepinntem Tenant ohne Schalter-Env lief
 });
 
 test("3394-5: POST /voice ohne gepinnten Tenant bleibt ohne EL-Dial", async () => {
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: { ...EL_INBOUND_ACCESS_BOOT_ENV, ELEVENLABS_INBOUND_TENANT_IDS: "" },
-    seed: seedWithTelnyxNumber({ language: "de" }),
+    seed: seedWithTelnyxNumber(),
   });
   try {
     const res = await postTelnyxIncoming(srv, { callSid: "CA3394b" });

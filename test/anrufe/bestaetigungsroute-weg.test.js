@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { startServer } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const HTTP_NOT_FOUND = 404;
@@ -9,7 +9,7 @@ const MODULE_NOT_FOUND = "ERR_MODULE_NOT_FOUND";
 const AUFTRAG = { to: "+4915112345678", objective: "Termin vereinbaren" };
 
 test("K-3a POST /api/call-confirmations antwortet 404 (auch intern) und startet keinen Anruf", async () => {
-  const srv = await startServer({ env: { FAKE_ORIGINATE: "true" } });
+  const srv = await starteHermesAufPglite({ env: { FAKE_ORIGINATE: "true" } });
   try {
     const antwort = await abrufMitFrist(`${srv.localUrl}/api/call-confirmations`, {
       method: "POST",
@@ -17,7 +17,7 @@ test("K-3a POST /api/call-confirmations antwortet 404 (auch intern) und startet 
       body: JSON.stringify(AUFTRAG),
     });
     assert.equal(antwort.status, HTTP_NOT_FOUND);
-    assert.equal(srv.readStore().calls.length, 0, "kein Anruf angelegt");
+    assert.equal((await srv.leseSpeicher()).calls.length, 0, "kein Anruf angelegt");
   } finally {
     await srv.stop();
   }

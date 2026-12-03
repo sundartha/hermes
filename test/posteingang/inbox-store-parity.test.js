@@ -126,12 +126,12 @@ test("INBOX-P1-S8: publicCall strippt BEIDE Marker (kein API-Leak)", async () =>
 test("INBOX-P2-S9 pg: Poll liefert den qualifizierten Call und setzt inbox_seen_at", async () => {
   const { store, runner } = await makePgTestStore();
   const created = store.createCall(newCall());
-  store.markInboxEntry(created.id, true);
+  await store.markInboxEntry(created.id, true);
   const { entries, marked } = await store.takeInboxEntries(BOOTSTRAP, { limit: 10, includeSeen: false });
   assert.equal(marked, 1, "genau ein Call wurde als gesehen markiert");
   assert.equal(entries.length, 1);
   assert.equal(entries[0].call_id, created.id);
-  assert.ok(store.getCall(created.id).inboxSeenAt, "inboxSeenAt steht sofort im Spiegel");
+  assert.equal(store.getCall(created.id).inboxSeenAt, null, "die Kopie wird nicht nachgezogen");
   const reopened = makePgStore(runner);
   await reopened.init();
   assert.ok((await reopened.leseCall(created.id)).inboxSeenAt, "inbox_seen_at ueberlebt den Reopen (Flush lief)");
@@ -140,7 +140,7 @@ test("INBOX-P2-S9 pg: Poll liefert den qualifizierten Call und setzt inbox_seen_
 test("INBOX-P2-S10 pg: zweiter Poll ist leer und markiert nichts (marked=0, save() unterbleibt)", async () => {
   const { store } = await makePgTestStore();
   const created = store.createCall(newCall());
-  store.markInboxEntry(created.id, true);
+  await store.markInboxEntry(created.id, true);
   const erster = await store.takeInboxEntries(BOOTSTRAP, { limit: 10, includeSeen: false });
   assert.equal(erster.marked, 1);
   const zweiter = await store.takeInboxEntries(BOOTSTRAP, { limit: 10, includeSeen: false });
@@ -151,7 +151,7 @@ test("INBOX-P2-S10 pg: zweiter Poll ist leer und markiert nichts (marked=0, save
 test("INBOX-P2-S11 pg: includeSeen liefert den Eintrag erneut, markiert aber nicht nochmal", async () => {
   const { store } = await makePgTestStore();
   const created = store.createCall(newCall());
-  store.markInboxEntry(created.id, true);
+  await store.markInboxEntry(created.id, true);
   store.takeInboxEntries(BOOTSTRAP, { limit: 10, includeSeen: false });
   const mitGesehenen = await store.takeInboxEntries(BOOTSTRAP, { limit: 10, includeSeen: true });
   assert.equal(mitGesehenen.marked, 0, "includeSeen markiert nicht");

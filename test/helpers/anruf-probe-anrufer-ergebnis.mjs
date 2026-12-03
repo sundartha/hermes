@@ -29,6 +29,7 @@ export const anrufer = {
     return wert;
   },
   offeneBeenden: async () => 0,
+  vorab: async () => [],
 };
 
 export const uhr = {

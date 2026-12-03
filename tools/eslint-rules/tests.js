@@ -237,6 +237,7 @@ const keinWackelMuster = {
     messages: {
       gefunden: "Wackel-Muster „{{ name }}“: Der Test wird zufällig rot. Richtig: {{ weg }}",
       streichen: "Datei aus Liste streichen: {{ datei }} hat das Muster {{ muster }} nicht mehr.",
+      senken: "Zahl in der Liste senken: {{ datei }} hat das Muster {{ muster }} nur noch {{ stellen }}-mal, gelistet sind {{ zahl }}.",
     },
   },
   create(context) {
@@ -245,10 +246,16 @@ const keinWackelMuster = {
       Program(programm) {
         const datei = pfadInDerWurzel(context.cwd, context.filename);
         const pfad = join(context.cwd, bestand);
-        const gelistet = (existsSync(pfad) ? JSON.parse(readFileSync(pfad, "utf8")) : {})[datei] ?? [];
+        const gelistet = (existsSync(pfad) ? JSON.parse(readFileSync(pfad, "utf8")) : {})[datei] ?? {};
         const funde = wackelFunde(context.sourceCode);
-        for (const muster of gelistet.filter((name) => !funde.some((fund) => fund.muster === name))) context.report({ node: programm, messageId: "streichen", data: { datei, muster } });
-        for (const { knoten, muster } of funde.filter((fund) => !gelistet.includes(fund.muster))) context.report({ node: knoten, messageId: "gefunden", data: WACKEL_MUSTER[muster] });
+        const stellenVon = (muster) => funde.filter((fund) => fund.muster === muster).length;
+        for (const [muster, zahl] of Object.entries(gelistet)) {
+          const stellen = stellenVon(muster);
+          if (stellen === 0) context.report({ node: programm, messageId: "streichen", data: { datei, muster } });
+          else if (stellen < zahl) context.report({ node: programm, messageId: "senken", data: { datei, muster, stellen, zahl } });
+        }
+        const ueberzaehlig = funde.filter((fund) => stellenVon(fund.muster) > (gelistet[fund.muster] ?? 0));
+        for (const { knoten, muster } of ueberzaehlig) context.report({ node: knoten, messageId: "gefunden", data: WACKEL_MUSTER[muster] });
       },
     };
   },

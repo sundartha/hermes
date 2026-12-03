@@ -52,9 +52,34 @@ export function macheAlsGelesen<Zeile extends object>(
   };
 }
 
+export interface Stand<Zeile> {
+  istNeu: (zeile: Zeile) => boolean;
+  istOffen: (zeile: Zeile) => boolean;
+}
+
+interface Vergleich<Zeile, Feld> extends Stand<Zeile> {
+  geaenderte: (zeile: Zeile, werte: Werte) => Feld[];
+}
+
+export function macheStand<Zeile extends object, Feld extends string>(
+  bekannt: WeakMap<object, Werte>,
+  werteVon: (zeile: Zeile) => Werte,
+  felder: Feld[],
+): Vergleich<Zeile, Feld> {
+  const geaenderte = (zeile: Zeile, werte: Werte): Feld[] => {
+    const vorher = bekannt.get(zeile);
+    return vorher ? felder.filter((feld) => vorher[feld] !== werte[feld]) : felder;
+  };
+  return {
+    geaenderte,
+    istNeu: (zeile) => !bekannt.has(zeile),
+    istOffen: (zeile) => bekannt.has(zeile) && geaenderte(zeile, werteVon(zeile)).length > 0,
+  };
+}
+
 const parameter = (index: number): string => `$${String(index + ERSTER_WERT)}`;
 
-export interface NummernSchreiber {
+export interface NummernSchreiber extends Stand<Nummer> {
   alsGelesen: AlsGelesen<Nummer>;
   schreiben: (client: Client, nummern: readonly Nummer[], auswahl: Auswahl) => Promise<Geschrieben[]>;
   bestaetigen: (geschrieben: readonly Geschrieben[]) => void;
@@ -86,17 +111,20 @@ export function macheNummernSchreiber(spalten: Spalten): NummernSchreiber {
     ]);
   }
 
+  const { geaenderte, istNeu, istOffen } = macheStand(bekannt, werteVon, felder);
+
   return {
     alsGelesen: macheAlsGelesen(bekannt, werteVon),
+    istNeu,
+    istOffen,
     async schreiben(client, nummern, { tenantId, versuch = ohneRuecksprung }): Promise<Geschrieben[]> {
       const geschrieben: Geschrieben[] = [];
       for (const nummer of nummern.filter((zeile) => zeile.tenantId === tenantId)) {
         const werte = werteVon(nummer);
-        const vorher = bekannt.get(nummer);
-        const geaendert = vorher ? felder.filter((feld) => vorher[feld] !== werte[feld]) : felder;
+        const geaendert = geaenderte(nummer, werte);
         if (geaendert.length === 0) continue;
         const gelungen = await versuch(() =>
-          vorher
+          bekannt.has(nummer)
             ? aendern(client, { nummer, geaendert, werte })
             : client.query(anlegenSql, [nummer.id, nummer.tenantId, ...felder.map((feld) => werte[feld])]),
         );

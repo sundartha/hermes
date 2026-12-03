@@ -92,7 +92,8 @@ test("Kostenabgleich im Sweep-Takt, 15.08.2026 mit geprüftem Juli (kein zweites
 
 const { after } = await import("node:test");
 const { default: http } = await import("node:http");
-const { startServer, seedState, PLAN_PRICE_BOOT_ENV } = await import("../helpers.js");
+const { seedCall, seedState, PLAN_PRICE_BOOT_ENV } = await import("../helpers.js");
+const { starteHermesAufPglite } = await import("../pg-helpers.js");
 const { config } = await import("../../src/config.ts");
 
 const SECHS_STUNDEN_MS = 21_600_000;
@@ -159,8 +160,8 @@ async function stripeOhnePreise() {
 async function starteKindprozess() {
   const stripe = await stripeOhnePreise();
   const endeVorFrist = new Date(echteJetztMs() - (AUFBEWAHRUNG_TAGE + 1) * TAG_MS).toISOString();
-  const seed = seedState({ calls: [{ id: ALTER_ANRUF_ID, direction: "inbound", status: "completed", endedAt: endeVorFrist }] });
-  const srv = await startServer({
+  const seed = seedState({ calls: [seedCall({ id: ALTER_ANRUF_ID, direction: "inbound", status: "completed", endedAt: endeVorFrist })] });
+  const srv = await starteHermesAufPglite({
     seed,
     env: {
       RETENTION_DAYS: String(AUFBEWAHRUNG_TAGE),
@@ -236,10 +237,11 @@ async function sechsStundenTakteAufrufen() {
 
 test("[NIE1] Start mit RETENTION_DAYS 30: Anruf von vor 31 Tagen ist gelöscht, Löschzeile steht vor dem Boot-Banner", KIND_FRIST, async () => {
   const { srv } = await hermesImKindprozess();
+  await warteAufAusgabe(srv, BOOT_BANNER);
   const loeschStelle = srv.stdout.indexOf(LOESCHZEILE);
   assert.notEqual(loeschStelle, -1, `keine Löschzeile beim Start:\n${srv.stdout}`);
   assert.ok(loeschStelle < srv.stdout.indexOf(BOOT_BANNER), `Löschzeile erst nach dem Boot-Banner:\n${srv.stdout}`);
-  assert.equal(srv.readStore().calls.some((anruf) => anruf.id === ALTER_ANRUF_ID), false);
+  assert.equal((await srv.leseSpeicher()).calls.some((anruf) => anruf.id === ALTER_ANRUF_ID), false);
 });
 
 test("[NIE1] nach dem Start löscht der 6-Stunden-Takt bei jedem Lauf erneut abgelaufene Anrufe", async () => {

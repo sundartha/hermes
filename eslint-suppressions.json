@@ -319,9 +319,6 @@
     "id-length": {
       "count": 24
     },
-    "no-param-reassign": {
-      "count": 2
-    },
     "no-restricted-syntax": {
       "count": 4
     }

@@ -173,6 +173,7 @@ store.kennzahlenDatabaseUrl
 store.queueBackend
 store.storeBackend
 store.webhookZustellungLoeschtaktMs
+store.webhookZustellungZugriffFristMs
 telemetry.telemetryInstanceId
 telemetry.telemetryIntervalMs
 telemetry.telemetryOtlpToken

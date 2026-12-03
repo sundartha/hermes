@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { startServer, seedState, seedCall } from "../helpers.js";
+import { seedState, seedCall } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import http from "node:http";
 
@@ -50,7 +51,7 @@ const LOOKUP_ENV = Object.freeze({
 
 async function fragRecherche(auszug) {
   const exa = await startExaFake({ facts: [{ title: TITEL, highlight: auszug }] });
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: { ...LOOKUP_ENV, EXA_API_BASE: exa.url },
     seed: seedState({
       calls: [

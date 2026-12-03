@@ -10,8 +10,8 @@ const USAGE_HEILUNG = "DROP TRIGGER usage_weg ON usage";
 const SETTLE_LOG = "[billing] settle:";
 
 async function aufbau({ speicher, db }) {
-  const a = await offenerAnruf(speicher, { mandant: MANDANT_A, kosten: null });
-  const b = await offenerAnruf(speicher, { mandant: MANDANT_B, kosten: null });
+  const a = await offenerAnruf(speicher, { mandant: MANDANT_A, kosten: null, beendet: false, endeVorStunden: 0 });
+  const b = await offenerAnruf(speicher, { mandant: MANDANT_B, kosten: null, beendet: false, endeVorStunden: 0 });
   await speicher.drainFlushes();
   for (const mandant of [MANDANT_A, MANDANT_B]) {
     await db.query(MANDANT_SETZEN_SQL, [mandant]);
