@@ -1,26 +1,17 @@
 import test, { before } from "node:test";
 import assert from "node:assert/strict";
-import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
 import { neuePglite } from "../pglite-helfer.js";
+import { makeConfigOverrides } from "../helpers.js";
 
 let makePgStore,
-  jsonStore,
   BOOTSTRAP,
-  dataDir,
   makeMetering,
-  config,
-  makeConfigOverrides;
+  config;
 before(async () => {
-  dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "hermes-cost-roundtrip-"));
-  process.env.DATA_DIR = dataDir;
   ({ config } = await import("../../src/config.ts"));
   ({ makePgStore } = await import("../../src/store/pg.js"));
-  jsonStore = await import("../../src/store/json.js");
   ({ BOOTSTRAP_TENANT_ID: BOOTSTRAP } = await import("../../src/begriffe/mandant.ts"));
   ({ makeMetering } = await import("../../src/billing/metering.ts"));
-  ({ makeConfigOverrides } = await import("../helpers.js"));
 });
 
 async function makePgTestStore() {
@@ -30,7 +21,7 @@ async function makePgTestStore() {
   };
   const store = makePgStore(runner);
   await store.init();
-  return { store, runner };
+  return { store, runner, db };
 }
 
 const newCall = (over = {}) => ({
@@ -53,13 +44,13 @@ test("A1 (pg): actualCostMicroCents=51300 ueberlebt Flush+Reopen als NUMBER (kei
   assert.equal(typeof hydrated.actualCostMicroCents, "number", "BIGINT darf nicht als String hydrieren");
 });
 
-test("A2 (json): actualCostMicroCents=51300 ueberlebt load() auf frischem Modulzustand", () => {
-  const created = jsonStore.createCall(newCall());
-  jsonStore.load().calls.find((c) => c.id === created.id).actualCostMicroCents = 51300;
-  jsonStore.save();
-  const onDisk = JSON.parse(fs.readFileSync(path.join(dataDir, "store.json"), "utf8"));
-  const persisted = onDisk.calls.find((c) => c.id === created.id);
-  assert.equal(persisted.actualCostMicroCents, 51300);
+test("A2 (pg): actualCostMicroCents=51300 steht als Ganzzahl in der Spalte der Datenbank", async () => {
+  const { store, db } = await makePgTestStore();
+  const created = store.createCall(newCall());
+  created.actualCostMicroCents = 51300;
+  await store.save();
+  const { rows } = await db.query("SELECT actual_cost_micro_cents::text AS wert FROM call WHERE id = $1", [created.id]);
+  assert.equal(rows[0].wert, "51300");
 });
 
 test("B1 (pg): Call ohne Kosten-Felder -> null/0 nach Flush+Reopen, kein NaN", async () => {
@@ -80,24 +71,24 @@ test("B1 (pg): Call ohne Kosten-Felder -> null/0 nach Flush+Reopen, kein NaN", a
   assert.ok(!Number.isNaN(hydrated.actualCostMicroCents));
 });
 
-test("B2 (json Alt-Shape): ein von Hand ohne die fuenf Felder geschriebener Call hydriert nach load() zu null/0", async () => {
-  const rawPath = path.join(dataDir, "store.json");
-  const raw = JSON.parse(fs.readFileSync(rawPath, "utf8"));
-  const legacyId = "call_legacy_altshape";
-  raw.calls.push({
-    id: legacyId,
-    tenantId: BOOTSTRAP,
-    direction: "outbound",
-    from: "+49",
-    to: "+49",
-    status: "completed",
-    startedAt: new Date().toISOString(),
-    transcript: [],
-    actionItemIds: [],
-  });
-  fs.writeFileSync(rawPath, JSON.stringify(raw, null, 2));
-  const freshJsonStore = await import("../../src/store/json.js?altshape");
-  const hydrated = freshJsonStore.load().calls.find((c) => c.id === legacyId);
+test("B2 (pg Alt-Shape): ein Call, dessen fuenf Kosten-Felder in der Datenbank leer sind, hydriert zu null/0", async () => {
+  const { store, runner, db } = await makePgTestStore();
+  const created = store.createCall(newCall());
+  created.estimatedCostCents = 18;
+  created.actualCostMicroCents = 51300;
+  created.costTruedAt = "2026-07-20T10:00:00.000Z";
+  created.costTruedSource = "incomplete";
+  created.costTruingAttempts = 3;
+  await store.save();
+  await db.query(
+    `UPDATE call SET estimated_cost_cents = NULL, actual_cost_micro_cents = NULL, cost_trued_at = NULL,
+       cost_trued_source = NULL, cost_truing_attempts = 0, estimated_cost_spend_month_key = NULL,
+       estimated_cost_period_key = NULL WHERE id = $1`,
+    [created.id],
+  );
+  const reopened = makePgStore(runner);
+  await reopened.init();
+  const hydrated = await reopened.leseCall(created.id);
   assert.ok(hydrated, "Alt-Call muss geladen werden");
   assert.equal(hydrated.estimatedCostCents, null);
   assert.equal(hydrated.actualCostMicroCents, null);

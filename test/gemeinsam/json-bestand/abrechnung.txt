@@ -1,7 +1,4 @@
-obergrenze 8
-test/abrechnung/call-actual-cost-roundtrip.test.js
-test/abrechnung/drift-bericht-unbeantwortet.test.js
-test/abrechnung/kostenabgleich-herkunft-gespeichert.test.js
+obergrenze 5
 test/abrechnung/kv2-2-kostenprofil-weichen.test.js
 test/abrechnung/openai-t2-20-reviewer-seed.test.js
 test/abrechnung/prov01-boot-reconcile.test.js
