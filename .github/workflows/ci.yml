@@ -563,7 +563,7 @@ jobs:
     if: always() && github.event_name != 'push'
     needs: [pruefungen, semgrep, tests, webtests, rotprobe, abdeckung, mutation, lastlauf]
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 45
     permissions:
       contents: read
       actions: read
@@ -586,9 +586,15 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           KOPF: ${{ github.event.pull_request.head.sha }}
+          WARTE_SEKUNDEN: 2400
+          TAKT_SEKUNDEN: 30
         run: |
           set -euo pipefail
-          stand=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$KOPF&event=pull_request&per_page=100" --jq '[.workflow_runs[] | select(.display_title != "CI-Text-Lauf")] | sort_by(.created_at) | last | "\(.status) \(.conclusion)"')
+          ende=$((SECONDS + WARTE_SEKUNDEN))
+          while :; do
+            stand=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$KOPF&event=pull_request&per_page=100" --jq '[.workflow_runs[] | select(.display_title != "CI-Text-Lauf")] | sort_by(.created_at) | last | "\(.status) \(.conclusion)"')
+            case "$stand" in "queued "*|"in_progress "*|"waiting "*|"pending "*) [ "$SECONDS" -lt "$ende" ] || break; sleep "$TAKT_SEKUNDEN";; *) break;; esac
+          done
           if [ "$stand" != "completed success" ]; then
             echo "Hauptlauf fehlt oder ist nicht grün (${stand:-kein Lauf}): zuerst einen Push oder Neustart des Hauptlaufs abwarten"
             exit 1

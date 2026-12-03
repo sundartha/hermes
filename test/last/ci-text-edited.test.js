@@ -81,7 +81,7 @@ function fuehreAus(name, env, gh) {
   try {
     return spawnSync("bash", ["-c", schrittRun(name)], {
       encoding: "utf8",
-      env: { ...process.env, PATH: `${ordner}:${process.env.PATH}`, GITHUB_REPOSITORY: "o/r", KOPF: "abc", ...env },
+      env: { ...process.env, PATH: `${ordner}:${process.env.PATH}`, GITHUB_REPOSITORY: "o/r", KOPF: "abc", WARTE_SEKUNDEN: "0", TAKT_SEKUNDEN: "0", ...env },
     });
   } finally {
     rmSync(ordner, { recursive: true, force: true });
@@ -105,14 +105,18 @@ test("ci-text-edited: Sammel-Job im Textlauf lässt übersprungene schwere Jobs 
   assert.equal(fuehreAus("Alle Pflicht-Jobs erfolgreich", { NEEDS: rot, TEXT_LAUF: "true" }).status, 1);
 });
 
-test("ci-text-edited: Textlauf ist nur grün, wenn der letzte Hauptlauf des Kopf-Commits grün abgeschlossen ist", () => {
+test("ci-text-edited: Textlauf wartet auf den letzten Hauptlauf des Kopf-Commits und ist nur grün, wenn der grün abgeschlossen ist", () => {
   const schritt = "Hauptlauf des Kopf-Commits ist grün";
   const gruen = lauf("Titel", "2026-11-22T10:00:00Z", ["completed", "success"]);
   assert.equal(fuehreAus(schritt, {}, ghMitLaeufen([gruen])).status, 0);
   const rot = fuehreAus(schritt, {}, ghMitLaeufen([lauf("Titel", "2026-11-22T10:00:00Z", ["completed", "failure"])]));
   assert.equal(rot.status, 1);
   assert.match(rot.stdout, /Hauptlauf/);
-  assert.equal(fuehreAus(schritt, {}, ghMitLaeufen([lauf("Titel", "2026-11-22T10:00:00Z", ["in_progress", null])])).status, 1);
+  const laeuft = ghMitLaeufen([lauf("Titel", "2026-11-22T10:00:00Z", ["in_progress", null])]);
+  assert.equal(fuehreAus(schritt, {}, laeuft).status, 1);
+  const spaeter = (ergebnis) => `n=$(cat "$(dirname "$0")/n" 2>/dev/null || echo 0); echo $((n + 1)) > "$(dirname "$0")/n"\nif [ "$n" -lt 2 ]; then\n${laeuft}\nelse\n${ghMitLaeufen([lauf("Titel", "2026-11-22T10:00:00Z", ["completed", ergebnis])])}\nfi`;
+  assert.equal(fuehreAus(schritt, { WARTE_SEKUNDEN: "60" }, spaeter("success")).status, 0);
+  assert.equal(fuehreAus(schritt, { WARTE_SEKUNDEN: "60" }, spaeter("failure")).status, 1);
   assert.equal(fuehreAus(schritt, {}, ghMitLaeufen([])).status, 1);
   assert.equal(fuehreAus(schritt, {}, ghMitLaeufen([lauf("CI-Text-Lauf", "2026-11-22T11:00:00Z", ["completed", "success"])])).status, 1);
   const neuerRot = [gruen, lauf("Titel", "2026-11-22T11:00:00Z", ["completed", "failure"])];
