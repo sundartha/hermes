@@ -84,7 +84,7 @@ function freigabeLauf(alterTage) {
 test("freigabe.mjs im merge_group-Ereignis meldet ein zu junges Update mit Exit-Code 1", () => {
   const ergebnis = freigabeLauf(1);
   assert.equal(ergebnis.status, 1, ergebnis.stdout + ergebnis.stderr);
-  assert.match(ergebnis.stdout, /Update-PR: ws 8\.1\.1 ist jünger als 7 Tage\./);
+  assert.match(ergebnis.stdout, /Update-PR: ws 8\.1\.1 ist jünger als 7 Tage \(jüngstes Datum: Veröffentlichung vom [0-9-]*\)\./);
 });
 
 test("freigabe.mjs im merge_group-Ereignis lässt dasselbe Update nach der Wartefrist durch", () => {
