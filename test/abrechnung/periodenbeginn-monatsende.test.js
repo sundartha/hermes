@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { startServer, seedState, PLAN_PRICE_BOOT_ENV } from "../helpers.js";
+import { seedState, PLAN_PRICE_BOOT_ENV } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { findPlan } from "../../src/plans.ts";
 import { periodStartFromEnd } from "../../src/billing/period.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
@@ -63,7 +64,7 @@ function abrechnungsStand({ abo, usageEvents = [] }) {
 
 async function anrufStarten(seed) {
   const attrappe = await starteAbbrechendeAttrappe("monatsende", [BOOTSTRAP_TENANT, TENANT]);
-  const srv = await startServer({ env: { ...attrappe.env, ...PAY_ENV }, seed });
+  const srv = await starteHermesAufPglite({ env: { ...attrappe.env, ...PAY_ENV }, seed });
   try {
     const res = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
       method: "POST",

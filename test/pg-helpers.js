@@ -247,6 +247,23 @@ export async function starteHermesAufPglite(optionen = {}) {
   }
 }
 
+const NUTZUNGSEREIGNIS_SQL = `INSERT INTO usage_event (id, tenant_id, call_id, kind, quantity, cost_cents, occurred_at, stripe_meter_sent)
+  VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`;
+
+export async function starteHermesAufPgliteMitNutzungsereignissen({ seed, ...optionen }) {
+  const { usageEvents = [], ...bestand } = seed;
+  const srv = await starteHermesAufPglite({ ...optionen, seed: bestand });
+  try {
+    for (const e of usageEvents) {
+      await srv.sql(NUTZUNGSEREIGNIS_SQL, [e.id, e.tenantId, e.callId, e.kind, e.quantity, e.costCents, e.occurredAt, e.stripeMeterSent]);
+    }
+  } catch (fehler) {
+    await srv.stop();
+    throw fehler;
+  }
+  return srv;
+}
+
 export async function starteHermesAufPgliteBisAbbruch(optionen = {}) {
   const vorbereitet = await kindVorbereiten(optionen);
   const child = spawn(process.execPath, [KIND_SKRIPT], vorbereitet.optionen);

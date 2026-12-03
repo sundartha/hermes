@@ -1,13 +1,7 @@
-import { test, before } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
-import {
-  startServer,
-  seedState,
-  seedCall,
-  waitForLog,
-  waitForStoreState,
-  DOMESTIC_TEST_NUMBER,
-} from "../helpers.js";
+import { seedState, seedCall, waitForLog, DOMESTIC_TEST_NUMBER } from "../helpers.js";
+import { importNachUmgebung } from "../gemeinsam/umgebung-import.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import {
   makeDefaultState,
@@ -33,14 +27,15 @@ const TENANT = "tenant_kv_p2";
 const OWN_DID = "+15005550006";
 const CALLER = "+4915112345678";
 
-let makeMetering;
-
-before(async () => {
-  process.env.VOICE_TARIFF_INBOUND_CENTS = String(INBOUND_CENTS);
-  process.env.VOICE_TARIFF_DOMESTIC_CENTS = String(DOMESTIC_CENTS);
-  process.env.VOICE_TARIFF_DEFAULT_CENTS = String(DEFAULT_CENTS);
-  ({ makeMetering } = await import("../../src/billing/metering.ts"));
-});
+const [{ makeMetering }, { starteHermesAufPglite }] = await importNachUmgebung(
+  {
+    VOICE_TARIFF_INBOUND_CENTS: String(INBOUND_CENTS),
+    VOICE_TARIFF_DOMESTIC_CENTS: String(DOMESTIC_CENTS),
+    VOICE_TARIFF_DEFAULT_CENTS: String(DEFAULT_CENTS),
+  },
+  () => import("../../src/billing/metering.ts"),
+  () => import("../pg-helpers.js"),
+);
 
 function realMeteringStore(state) {
   return {
@@ -150,10 +145,22 @@ function abschlussMeldungen(store, callId) {
   return store.notifications.filter((notification) => notification.callId === callId).length;
 }
 
+const ABSCHLUSS_FRIST_MS = 30000;
+
+async function warteBisSpeicherzustand(srv, predicate, timeoutMs) {
+  const frist = AbortSignal.timeout(timeoutMs);
+  let store = await srv.leseSpeicher();
+  while (!predicate(store)) {
+    if (frist.aborted) throw new Error(`Store-Zustand nicht erreicht:\n${JSON.stringify(store.calls)}`);
+    store = await srv.leseSpeicher();
+  }
+  return store;
+}
+
 async function completeCall(srv, callId) {
-  const meldungenVorher = abschlussMeldungen(srv.readStore(), callId);
+  const meldungenVorher = abschlussMeldungen(await srv.leseSpeicher(), callId);
   await postCompleted(srv, callId);
-  await waitForStoreState(srv, (store) => abschlussMeldungen(store, callId) > meldungenVorher);
+  await warteBisSpeicherzustand(srv, (store) => abschlussMeldungen(store, callId) > meldungenVorher, ABSCHLUSS_FRIST_MS);
 }
 
 async function repeatCompletedInSameProcess(srv, callId) {
@@ -161,8 +168,8 @@ async function repeatCompletedInSameProcess(srv, callId) {
   await waitForLog(srv, new RegExp(`\\[voice/status\\][^\\n]*"callId":"${callId}"`));
 }
 
-function ownerCostCents(srv) {
-  const { usage } = srv.readStore();
+async function ownerCostCents(srv) {
+  const { usage } = await srv.leseSpeicher();
   return usage[BOOTSTRAP_TENANT_ID].costCents;
 }
 
@@ -180,35 +187,30 @@ test("KV-P2-4: genau EINE Buchung je Inbound-Call, auch ueber einen Prozess-Neus
     ],
   });
 
-  const srv1 = await startServer({ env: SPAWN_TARIFF_ENV, seed });
+  const srv1 = await starteHermesAufPglite({ env: SPAWN_TARIFF_ENV, seed });
   const expectedCostCents = BILLED_MINUTES * INBOUND_CENTS;
-  let dataDir;
+  let laufend = srv1;
   try {
     await completeCall(srv1, CALL_ID);
-    assert.equal(ownerCostCents(srv1), expectedCostCents, "erste Buchung: Minuten x Inbound-Satz");
+    assert.equal(await ownerCostCents(srv1), expectedCostCents, "erste Buchung: Minuten x Inbound-Satz");
 
     await repeatCompletedInSameProcess(srv1, CALL_ID);
-    assert.equal(ownerCostCents(srv1), expectedCostCents, "zweiter Callback im selben Prozess bucht nicht erneut");
+    assert.equal(await ownerCostCents(srv1), expectedCostCents, "zweiter Callback im selben Prozess bucht nicht erneut");
 
-    const persisted = srv1.readStore().calls.find((call) => call.id === CALL_ID);
+    const persisted = (await srv1.leseSpeicher()).calls.find((call) => call.id === CALL_ID);
     assert.equal(persisted.billedAt !== null && persisted.billedAt !== undefined, true, "billedAt ist persistiert");
-    dataDir = srv1.dataDir;
-  } finally {
-    await srv1.stop();
-  }
-
-  const srv2 = await startServer({ env: SPAWN_TARIFF_ENV, dataDir });
-  try {
+    const srv2 = await srv1.neustart();
+    laufend = srv2;
     await completeCall(srv2, CALL_ID);
     assert.equal(
-      ownerCostCents(srv2),
+      await ownerCostCents(srv2),
       expectedCostCents,
       "dritter Callback nach Neustart bucht NICHT erneut (bleibt x, nicht 2x)",
     );
-    const persisted = srv2.readStore().calls.find((call) => call.id === CALL_ID);
-    assert.equal(persisted.billedAt !== null && persisted.billedAt !== undefined, true, "billedAt ueberlebt den Neustart");
+    const nachNeustart = (await srv2.leseSpeicher()).calls.find((call) => call.id === CALL_ID);
+    assert.equal(nachNeustart.billedAt !== null && nachNeustart.billedAt !== undefined, true, "billedAt ueberlebt den Neustart");
   } finally {
-    await srv2.stop();
+    await laufend.stop();
   }
 });
 
@@ -226,15 +228,15 @@ test("FAIL-RICHTUNG: VOICE_TARIFF_INBOUND_CENTS unset/leer bucht mit dem Code-Fa
       }),
     ],
   });
-  const srv = await startServer({ env: { VOICE_TARIFF_INBOUND_CENTS: "" }, seed });
+  const srv = await starteHermesAufPglite({ env: { VOICE_TARIFF_INBOUND_CENTS: "" }, seed });
   try {
     await completeCall(srv, "kv_p2_fallback");
     assert.equal(
-      ownerCostCents(srv),
+      await ownerCostCents(srv),
       BILLED_MINUTES * CODE_FALLBACK_INBOUND_CENTS,
       "unset/leer bucht den Code-Fallback (6), nie 0",
     );
-    assert.notEqual(ownerCostCents(srv), 0, "kein stilles 0-Buchen bei fehlendem Wert");
+    assert.notEqual(await ownerCostCents(srv), 0, "kein stilles 0-Buchen bei fehlendem Wert");
   } finally {
     await srv.stop();
   }

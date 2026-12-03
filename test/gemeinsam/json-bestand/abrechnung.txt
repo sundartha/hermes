@@ -1,15 +1,9 @@
-obergrenze 14
-test/abrechnung/b2-quota-gate.test.js
+obergrenze 8
 test/abrechnung/call-actual-cost-roundtrip.test.js
 test/abrechnung/drift-bericht-unbeantwortet.test.js
 test/abrechnung/kostenabgleich-herkunft-gespeichert.test.js
-test/abrechnung/kv-p1-cost-ledger-map.test.js
-test/abrechnung/kv-p2-inbound-budget.test.js
 test/abrechnung/kv2-2-kostenprofil-weichen.test.js
-test/abrechnung/openai-t2-09-neutrale-fehlertexte.test.js
 test/abrechnung/openai-t2-20-reviewer-seed.test.js
-test/abrechnung/periodenbeginn-monatsende.test.js
 test/abrechnung/prov01-boot-reconcile.test.js
-test/abrechnung/speicher-bereiche-kuendigung.test.js
 test/abrechnung/stripe-ereignis-register-fehlerwege.test.js
 test/abrechnung/stripe-ereignis-register-gemeinsam.test.js
