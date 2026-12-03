@@ -261,6 +261,49 @@ const keinWackelMuster = {
   },
 };
 
+const GEMESSEN_NAME = /Ms$|^gemessen$/;
+const OBERGRENZE_OPERATOREN = new Map([["<", "links"], ["<=", "links"], [">", "rechts"], [">=", "rechts"]]);
+const AUSFALLPROBEN_ORDNER = "test/ausfallproben/";
+
+function gemessenerName(knoten) {
+  if (knoten.type === "Identifier") return knoten.name;
+  return knoten.type === "MemberExpression" ? zugriffsName(knoten) : undefined;
+}
+
+function festeObergrenzen(sourceCode) {
+  return alleKnoten(sourceCode)
+    .filter((knoten) => knoten.type === "BinaryExpression" && OBERGRENZE_OPERATOREN.has(knoten.operator))
+    .filter((knoten) => {
+      const gemessenLinks = OBERGRENZE_OPERATOREN.get(knoten.operator) === "links";
+      const grenze = wert(sourceCode, gemessenLinks ? knoten.right : knoten.left);
+      return GEMESSEN_NAME.test(gemessenerName(gemessenLinks ? knoten.left : knoten.right) ?? "") && grenze.type === "Literal" && typeof grenze.value === "number";
+    })
+    .sort(nachAnfang);
+}
+
+const keineWanduhrObergrenze = {
+  meta: {
+    type: "problem",
+    schema: [{ type: "object", properties: { ausnahmen: { type: "array", items: { type: "string" } } }, required: ["ausnahmen"], additionalProperties: false }],
+    messages: {
+      gefunden: "Feste Wanduhr-Obergrenze: Die Messung schwankt unter Runner-Last und macht den Test zufällig rot. Richtig: die Uhr einspeisen (Vorbild test/ausfallproben/ausfallprobe-instanz-tod-laststabil.test.js) und den genauen Wert prüfen, oder den Abstand zur Last messen statt einer festen Obergrenze.",
+      streichen: "Datei aus Liste streichen: {{ datei }} hat keine feste Wanduhr-Obergrenze mehr.",
+    },
+  },
+  create(context) {
+    const [{ ausnahmen }] = context.options;
+    return {
+      Program(programm) {
+        const datei = pfadInDerWurzel(context.cwd, context.filename);
+        if (!datei.startsWith(AUSFALLPROBEN_ORDNER)) return;
+        const funde = festeObergrenzen(context.sourceCode);
+        if (!ausnahmen.includes(datei)) funde.forEach((knoten) => context.report({ node: knoten, messageId: "gefunden" }));
+        else if (funde.length === 0) context.report({ node: programm, messageId: "streichen", data: { datei } });
+      },
+    };
+  },
+};
+
 export default {
   meta: { name: "hermes-tests" },
   rules: {
@@ -272,5 +315,6 @@ export default {
     "testdatei-im-bereich": testdateiImBereich,
     "kein-echt-warten": keinEchtWarten,
     "kein-wackel-muster": keinWackelMuster,
+    "keine-wanduhr-obergrenze": keineWanduhrObergrenze,
   },
 };
