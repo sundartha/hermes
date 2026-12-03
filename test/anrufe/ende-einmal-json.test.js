@@ -12,7 +12,7 @@ let jsonStore;
 before(async () => {
   process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "hermes-ende-einmal-"));
   await import("../../src/config.ts");
-  jsonStore = await import("../../src/store/json.js");
+  jsonStore = await import("../../src/store.js");
 });
 
 test("Beenden einmal im JSON-Speicher: der erste Aufruf beendet, der zweite und ein unbekannter Anruf melden verloren", async () => {

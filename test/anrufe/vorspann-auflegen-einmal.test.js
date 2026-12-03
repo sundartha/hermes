@@ -64,3 +64,19 @@ test("Haben beide Instanzen beim Auflegen den Anruf als aktiv gelesen, legt gena
     assert.equal((await audio(srv, token)).status, HTTP_NOT_FOUND);
   });
 });
+
+const ENDE_SPERRE_SQL = `CREATE FUNCTION ende_gesperrt() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'ende gesperrt'; END $$;
+  CREATE TRIGGER ende_gesperrt BEFORE UPDATE OF status ON call FOR EACH ROW WHEN (NEW.status <> 'active') EXECUTE FUNCTION ende_gesperrt()`;
+
+test("Scheitert das Beenden in der Datenbank beim Auflegen, legt Hermes das EL-Bein trotzdem einmal auf", { timeout: ZEITGRENZE_MS }, async (t) => {
+  if (!postgresVorhanden()) return;
+  await mitAnbieter(t, async (srv) => {
+    const { callId } = await platziereUndHebeAb(srv);
+    await srv.sql(ENDE_SPERRE_SQL);
+    assert.equal((await ereignis(srv.signer, srv.a, { callId, art: "call.hangup", kennung: "a" })).status, HTTP_OK);
+    await zeilenBis(async () => elAuflegen(srv.aufrufe), (liste) => liste.length >= 1);
+    assert.equal(elAuflegen(srv.aufrufe).length, 1);
+    const { rows } = await srv.sql(ENDE_SQL, [callId]);
+    assert.equal(rows[0].status, "active");
+  });
+});
