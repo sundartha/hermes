@@ -13,4 +13,4 @@ env.STAGING_URL = stagingAdresse;
 const lokal = await import("./anruf-probe-anrufer-lokal.mjs");
 
 export const uhr = lokal.uhr;
-export const anrufer = { ...echt, ...lokal.anrufer };
+export const anrufer = { ...echt, ...lokal.anrufer, vorab: echt.vorab };
