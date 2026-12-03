@@ -1,7 +1,7 @@
-import { test, before } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
-import { tempDataDir, seedState } from "../helpers.js";
-import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
+import { echtWarten } from "../echt-warten.js";
+import { importNachUmgebung } from "../gemeinsam/umgebung-import.js";
 import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
 
 const ANTHROPIC_USAGE = Object.freeze({
@@ -16,6 +16,8 @@ const USD_TO_EUR_MICRO = "920000";
 const EXPECTED_MICRO_CENTS = 6900;
 const EXPECTED_QUANTITY = 132;
 const MICRO_CENTS_PER_CENT = 1_000_000;
+const BELEG_ABFRAGEN = 300;
+const BELEG_ABSTAND_MS = 10;
 
 const GATE_SCALE = 1_000_000;
 const EXPECTED_GATE_CENTS = 6900;
@@ -25,19 +27,19 @@ const TENANT_ADAPTER = "b4a_adapter";
 const TENANT_LEDGER = "b4a_ledger";
 const TENANT_GATE = "b4a_gate";
 
-let config, store, bookTokenUsage, createAnthropicProvider;
-
-before(async () => {
-  process.env.PAYMENT_ENABLED = "true";
-  process.env.PROVIDER_TO_BUCKET_RATE_MICRO = USD_TO_EUR_MICRO;
-  process.env.DATA_DIR = tempDataDir(
-    seedState({ tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active" }] }),
+const [{ config }, { oeffneFassadeAufPglite }, { bookTokenUsage }, { createAnthropicProvider }] =
+  await importNachUmgebung(
+    { PAYMENT_ENABLED: "true", PROVIDER_TO_BUCKET_RATE_MICRO: USD_TO_EUR_MICRO },
+    () => import("../../src/config.ts"),
+    () => import("../pg-helpers.js"),
+    () => import("../../src/llm-usage.js"),
+    () => import("../../src/llm/adapters/anthropic.ts"),
   );
-  config = (await import("../../src/config.ts")).config;
-  store = await import("../../src/store.js");
-  ({ bookTokenUsage } = await import("../../src/llm-usage.js"));
-  ({ createAnthropicProvider } = await import("../../src/llm/adapters/anthropic.ts"));
-});
+const { speicher: store, db } = await oeffneFassadeAufPglite();
+for (const id of [TENANT_CONTRACT, TENANT_ADAPTER, TENANT_LEDGER, TENANT_GATE]) {
+  await db.query(`INSERT INTO tenant (id, status) VALUES ($1, 'active')`, [id]);
+  await store.ensureTenant(id);
+}
 
 function contractUsage(scale = 1) {
   return {
@@ -94,14 +96,19 @@ test("B4A-BUCH-2 (Adapter Anthropic): dieselbe Rohantwort ergibt ueber den ECHTE
   );
 });
 
-test("B4A-BUCH-3 (Ledger-Achse): derselbe Betrag im Stripe-Beleg, die MENGE unveraendert", () => {
+async function aiTokenBelege(tenantId) {
+  const belege = () =>
+    store.load().usageEvents.filter((e) => e.kind === USAGE_EVENT_KIND.AI_TOKEN && e.tenantId === tenantId);
+  for (let abfrage = 0; abfrage < BELEG_ABFRAGEN && belege().length === 0; abfrage += 1) {
+    await echtWarten(BELEG_ABSTAND_MS);
+  }
+  return belege();
+}
+
+test("B4A-BUCH-3 (Ledger-Achse): derselbe Betrag im Stripe-Beleg, die MENGE unveraendert", async () => {
   bookTokenUsage({ tenantId: TENANT_LEDGER, callId: "b4a_call_ledger", usage: contractUsage() });
 
-  const events = store
-    .load()
-    .usageEvents.filter(
-      (e) => e.kind === USAGE_EVENT_KIND.AI_TOKEN && e.tenantId === TENANT_LEDGER,
-    );
+  const events = await aiTokenBelege(TENANT_LEDGER);
   assert.equal(events.length, 1, "genau ein ai_token-Beleg je Buchung");
   assert.equal(
     events[0].costMicroCents,
