@@ -44,7 +44,7 @@ async function schreibenVerbieten(db, tabelle) {
     CREATE TRIGGER ${tabelle}_gesperrt BEFORE INSERT OR UPDATE ON ${tabelle} FOR EACH ROW EXECUTE FUNCTION schreiben_verboten();`);
 }
 
-async function lauf(db, skript, args, zusatz = {}) {
+async function lauf(db, [skript, ...args], zusatz = {}) {
   const server = pgliteSocketServer(db);
   await server.start();
   const adresse = server.getServerConn();
@@ -68,7 +68,7 @@ async function zeilen(db, tenantId, text) {
 test("bootstrap-tenant: scheitert das Schreiben der Nummer, endet das Skript mit Status 1 ohne Erfolgsmeldung", async () => {
   const db = await datenbank();
   await schreibenVerbieten(db, "number");
-  const ergebnis = await lauf(db, "scripts/bootstrap-tenant.js", [NEU, "telnyx", ANDERER_MANDANT]);
+  const ergebnis = await lauf(db, ["scripts/bootstrap-tenant.js", NEU, "telnyx", ANDERER_MANDANT]);
   assert.equal(ergebnis.status, 1, ergebnis.ausgabe);
   assert.doesNotMatch(ergebnis.ausgabe, /eingetragen/);
   assert.deepEqual(await zeilen(db, ANDERER_MANDANT, NUMMERN), []);
@@ -76,7 +76,7 @@ test("bootstrap-tenant: scheitert das Schreiben der Nummer, endet das Skript mit
 
 test("bootstrap-tenant: gelingt das Schreiben, steht der Mandant mit aktiver Nummer in der Datenbank und Status 0", async () => {
   const db = await datenbank();
-  const ergebnis = await lauf(db, "scripts/bootstrap-tenant.js", [NEU, "telnyx", ANDERER_MANDANT]);
+  const ergebnis = await lauf(db, ["scripts/bootstrap-tenant.js", NEU, "telnyx", ANDERER_MANDANT]);
   assert.equal(ergebnis.status, 0, ergebnis.ausgabe);
   assert.match(ergebnis.ausgabe, /eingetragen/);
   assert.deepEqual(await zeilen(db, ANDERER_MANDANT, NUMMERN), [{ e164: NEU, registrierung: null }]);
@@ -85,7 +85,7 @@ test("bootstrap-tenant: gelingt das Schreiben, steht der Mandant mit aktiver Num
 test("seed-owner-number: scheitert das Schreiben der Nummer, endet das Skript mit Status 1 ohne Erfolgsmeldung", async () => {
   const db = await datenbank({ mitAlt: true });
   await schreibenVerbieten(db, "number");
-  const ergebnis = await lauf(db, "scripts/seed-owner-number.js", [NEU, "telnyx"]);
+  const ergebnis = await lauf(db, ["scripts/seed-owner-number.js", NEU, "telnyx"]);
   assert.equal(ergebnis.status, 1, ergebnis.ausgabe);
   assert.doesNotMatch(ergebnis.ausgabe, /eingetragen/);
   assert.deepEqual(await zeilen(db, BOOTSTRAP_TENANT_ID, NUMMERN), [{ e164: ALT, registrierung: null }]);
@@ -94,14 +94,14 @@ test("seed-owner-number: scheitert das Schreiben der Nummer, endet das Skript mi
 test("seed-owner-number --ersetzt: scheitert das Schreiben des Auftrags, endet das Skript mit Status 1 ohne Erfolgsmeldung", async () => {
   const db = await datenbank({ mitAlt: true });
   await schreibenVerbieten(db, "provisioning_job");
-  const ergebnis = await lauf(db, "scripts/seed-owner-number.js", [NEU, "telnyx", "--ersetzt", ALT]);
+  const ergebnis = await lauf(db, ["scripts/seed-owner-number.js", NEU, "telnyx", "--ersetzt", ALT]);
   assert.equal(ergebnis.status, 1, ergebnis.ausgabe);
   assert.doesNotMatch(ergebnis.ausgabe, /eingetragen/);
 });
 
 test("seed-owner-number: gelingt das Schreiben, steht die Nummer in der Datenbank und Status 0", async () => {
   const db = await datenbank({ mitAlt: true });
-  const ergebnis = await lauf(db, "scripts/seed-owner-number.js", [FRISCH, "telnyx"]);
+  const ergebnis = await lauf(db, ["scripts/seed-owner-number.js", FRISCH, "telnyx"]);
   assert.equal(ergebnis.status, 0, ergebnis.ausgabe);
   assert.match(ergebnis.ausgabe, /eingetragen/);
   assert.ok((await zeilen(db, BOOTSTRAP_TENANT_ID, NUMMERN)).some((zeile) => zeile.e164 === FRISCH));
@@ -120,7 +120,7 @@ async function elAnlegen(db) {
   const anbieter = await anbieterAttrappe();
   try {
     const { port } = anbieter.address();
-    return await lauf(db, "scripts/el-nummern-registrierung.mjs", ["--anlegen", "--ja-wirklich"], {
+    return await lauf(db, ["scripts/el-nummern-registrierung.mjs", "--anlegen", "--ja-wirklich"], {
       ...EL_ENV,
       ELEVENLABS_API_BASE: `http://127.0.0.1:${port}`,
     });
