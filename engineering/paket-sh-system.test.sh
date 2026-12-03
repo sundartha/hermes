@@ -101,7 +101,8 @@ CHECKS="${PASSALLE}Freigabe-Prüfung${TAB}pass${TAB}5s${TAB}https://x/runs/77/jo
 pflicht_ausser_urteil 5; pruefe "alles grün: kein Halt" "$?" "0"
 CHECKS=""; pflicht_ausser_urteil 5; pruefe "keine Auskunft von GitHub ist kein Freibrief" "$?" "1"
 VP="Vorprobe Node 26 6/6${TAB}fail${TAB}9m${TAB}https://x/runs/9/job/1\n"
-CHECKS="$PASSALLE$VP"; pflicht_ausser_urteil 5; pruefe "rote freiwillige Vorprobe hält nicht" "$?" "0"
+ST='Mutation ${{ matrix.teil }}/${{ strategy.job-total }}'"${TAB}fail${TAB}0${TAB}https://x/runs/9/job/3\n"
+CHECKS="$PASSALLE$VP$ST"; pflicht_ausser_urteil 5; pruefe "rote freiwillige Vorprobe und rotes Überbleibsel eines abgebrochenen Laufs (Name mit unaufgelöster Matrix) halten nicht" "$?" "0"
 CHECKS="$PASSALLE${VP}Vorprobe Node 25 1/6${TAB}pending${TAB}0${TAB}https://x/runs/9/job/2\n$FREI_ROT"; LOGTEXT="Es fehlt das KI-Urteil: ein Approve."; pflicht_ausser_urteil 5; pruefe "Vorprobe rot/offen plus nur fehlendes KI-Urteil: kein Halt" "$?" "0"
 # A-WZN9ZN 26.11.: cwarten wertete gh pr checks' eigenen Exit-Code aus (1, sobald irgendein Check rot ist, auch die Freigabe-Prüfung, die erst durch das von PASS ausgelöste Approve grün wird, während andere Checks noch laufen) statt der Checks ohne die Freigabe-Prüfung zu bewerten (Halt "PR 6365: PASS, aber Checks weiter rot", Kette 6343, 26.11. 19:16). Die Stelle wird aus paket.sh gelesen, derselbe gh-Ersatz wie oben.
 CWST=$(grep -oP 'O=\$\(gh pr checks \$1 -R sundartha/hermes 2>/dev/null\);.*?fi;' $S | head -1)
@@ -115,8 +116,8 @@ CHECKS="${FREI_ROT}Tests 1/3${TAB}fail${TAB}1m${TAB}https://x/runs/9/job/1\n"
 pruefe "ein anderer Check ist rot: cwarten bleibt rot" "$(cw 6365)" "1"
 CHECKS="$PASSALLE"
 pruefe "alles grün: cwarten ist grün" "$(cw 6365)" "0"
-CHECKS="${PASSALLE}Vorprobe Node 26 6/6${TAB}fail${TAB}9m${TAB}https://x/runs/9/job/1\nVorprobe Node 25 1/6${TAB}pending${TAB}0${TAB}https://x/runs/9/job/2\n"
-pruefe "Vorprobe rot oder offen: cwarten ist grün" "$(cw 6365)" "0"
+CHECKS="${PASSALLE}Vorprobe Node 26 6/6${TAB}fail${TAB}9m${TAB}https://x/runs/9/job/1\nVorprobe Node 25 1/6${TAB}pending${TAB}0${TAB}https://x/runs/9/job/2\n$ST"
+pruefe "Vorprobe rot oder offen und Überbleibsel mit unaufgelöster Matrix: cwarten ist grün" "$(cw 6365)" "0"
 CHECKS=""
 pruefe "keine Auskunft von GitHub: cwarten bleibt rot" "$(cw 6365)" "1"
 unset -f cw
