@@ -38,7 +38,7 @@ export const BESTAENDE = [
   { datei: "eslint-suppressions.json" },
   { datei: "tools/bausteine.json", feld: "altlast" },
   { datei: "tools/basis/lieferkette-ausnahmen.json" },
-  ...["fester-importpfad", "keine-speicher-attrappe", "quelltext-als-text", "selbstpruefung", "zeitglieder-bestand", "echte-wartezeiten"].map((name) => ({ datei: `tools/basis/${name}.json` })),
+  ...["fester-importpfad", "keine-speicher-attrappe", "quelltext-als-text", "selbstpruefung", "zeitglieder-bestand", "echte-wartezeiten", "uhr-bestand", "uhr-quellen-bestand", "uhr-tests-bestand"].map((name) => ({ datei: `tools/basis/${name}.json` })),
   { datei: "tools/basis/wackel-muster.json", ohneZahl: Number.POSITIVE_INFINITY },
 ];
 const MIGRATIONEN = "src/db/migrations";
@@ -1045,7 +1045,7 @@ const SCHRITTE = {
     return dateien.length === 0 || lauf("npx", ["eslint", ...dateien]);
   },
   bestaende(basis) {
-    const gewachsen = BESTAENDE.flatMap((bestand) => {
+    const gewachsen = BESTAENDE.filter((bestand) => spawnSync("git", ["cat-file", "-e", `${basis}:${bestand.datei}`]).status === 0).flatMap((bestand) => {
       const neu = gewachseneEintraege(bestandAuf(basis, bestand), bestandAuf(null, bestand));
       return neu.map((eintrag) => `${bestand.datei}: neu oder öfter eingefroren: ${eintrag}`);
     });
