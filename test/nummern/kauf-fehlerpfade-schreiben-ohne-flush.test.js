@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { mock, test } from "node:test";
+import { markProvisioningJob } from "../../src/store/state-ops.js";
 
 const ANGELEGT_AM = "2026-11-30T10:00:00.000Z";
 const MANDANT_GEKAUFT = "t_f1_gekauft";
@@ -39,10 +40,6 @@ function recordProvisioningJob(zustand, { numberId, tenantId, idempotencyKey }) 
   const job = { id: `job_${numberId}`, numberId, tenantId, kind: PROVISION_NUMBER_JOB, status: "queued", idempotencyKey, attempts: 0, lastError: null, createdAt: ANGELEGT_AM };
   zustand.provisioningJobs.push(job);
   return job;
-}
-
-function markProvisioningJob(zustand, id, status, lastError) {
-  Object.assign(zustand.provisioningJobs.find((job) => job.id === id), { status, lastError: lastError ?? null });
 }
 
 const classifyQueuedProvisioningJobs = () => ({ close: [], hold: [], redrive: [] });
