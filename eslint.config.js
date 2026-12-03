@@ -838,7 +838,6 @@ const UHR_TESTS_BESTAND = [
   "test/testbaenke-run.mjs",
   "test/utils/anbieter-aufrufe-anrufsteuerung.test.js",
   "test/utils/anbieter-aufrufe-lesen-webhook.test.js",
-  "test/utils/anbieter-aufrufe-reservierung-verbrauch.test.js",
   "test/utils/anbieter-aufrufe-werden-gemessen.test.js",
   "test/website-onboarding/onboarding-route.test.js",
   "test/website-onboarding/p8-tenant-geo-timezone.test.js",
