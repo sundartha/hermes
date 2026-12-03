@@ -42,7 +42,7 @@ async function imMandanten(tenantId, sql) {
 const nummerZeilen = (tenantId) =>
   imMandanten(tenantId, "SELECT id, status FROM number WHERE tenant_id = $1 ORDER BY id");
 
-const STATUS_EINER_NEUEN_NUMMER_ZWISCHEN_BESTELLUNG_UND_KAUF = new Set(["requested", "provisioning"]);
+const STATUS_EINER_NEUEN_NUMMER_ZWISCHEN_BESTELLUNG_UND_KAUF = new Set(["requested", "provisioning", "failed"]);
 const zwischenstandAlsRequested = (zeilen) => zeilen.map((z) => (STATUS_EINER_NEUEN_NUMMER_ZWISCHEN_BESTELLUNG_UND_KAUF.has(z.status) ? { ...z, status: "requested" } : z));
 
 const auftragZeilen = (tenantId) =>
