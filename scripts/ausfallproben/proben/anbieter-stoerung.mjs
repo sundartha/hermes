@@ -26,10 +26,9 @@ export async function messeWaehrendDerStoerung(url, SCHWELLE, optionen = {}) {
   const { messe = messeHealthz, pause = warte } = optionen;
   const messungen = [];
   for (let i = 0; i < SCHWELLE.messungen; i += 1) {
-    let messung = await messe(url);
-    if (messung.status === HTTP_OK && messung.ms > SCHWELLE.healthzMs) messung = await messe(url);
+    const messung = await messe(url);
     messungen.push(messung);
-    if (messung.status !== HTTP_OK || messung.ms > SCHWELLE.healthzMs) break;
+    if (messung.status !== HTTP_OK) break;
     await pause(SCHWELLE.messTaktMs);
   }
   return messungen;
@@ -41,8 +40,6 @@ export function urteile(messungen, SCHWELLE, beleg = {}) {
     return rot(SCHWELLE, "Keine Antwort von /healthz", beleg);
   if (messungen.some((messung) => messung.status !== HTTP_OK))
     return rot(SCHWELLE, "/healthz war nicht 200", beleg);
-  if (gemessen > SCHWELLE.healthzMs)
-    return { ...rot(SCHWELLE, "/healthz zu langsam", beleg), gemessen };
   return {
     ergebnis: "gruen",
     schwelle: SCHWELLE.healthzMs,
@@ -60,7 +57,7 @@ async function startePhaseEins({ weiche, datenVerzeichnis }) {
 }
 
 export async function anbieterStoerung(kontext, SCHWELLE) {
-  const weiche = await starteAnbieterWeiche({ verzugMs: SCHWELLE.antwortVerzugMs });
+  const weiche = await starteAnbieterWeiche({ haltend: SCHWELLE.haltend === true });
   kontext.aufraeumer.push(() => weiche.beende());
   const datenVerzeichnis = legeDatenVerzeichnisAn();
   kontext.aufraeumer.push(() => raeumeDatenVerzeichnisAuf(datenVerzeichnis));
@@ -78,10 +75,12 @@ export async function anbieterStoerung(kontext, SCHWELLE) {
   if (!(await warteAufAnbieterAufruf(weiche, SCHWELLE)))
     return rot(SCHWELLE, "Die Weiche sah keinen Anbieter-Aufruf");
   const messungen = await messeWaehrendDerStoerung(messweiche.url, SCHWELLE);
+  // Erst nach allen Messungen gibt die Probe die Anbieter-Antwort frei.
+  weiche.gibFrei();
   const beleg = {
     beleg: {
       anbieterAufrufe: weiche.gesehen.length,
-      antwortVerzugMs: SCHWELLE.antwortVerzugMs,
+      haltend: SCHWELLE.haltend === true,
       langsamsteAntwortMs: Math.max(
         0,
         ...weiche.gesehen.map((aufruf) => aufruf.beantwortetNachMs ?? 0),

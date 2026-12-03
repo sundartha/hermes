@@ -16,11 +16,14 @@ function schliesse(server) {
 
 export async function starteAnbieterWeiche({
   verzugMs = 0,
+  haltend = false,
   jetzt = () => performance.now(),
   plane = setTimeout,
 } = {}) {
   const gesehen = [];
+  const wartend = new Set();
   let verzug = verzugMs;
+  let freigegeben = false;
   const server = http.createServer((req, res) => {
     const aufruf = {
       methode: req.method,
@@ -30,16 +33,25 @@ export async function starteAnbieterWeiche({
     };
     const start = jetzt();
     gesehen.push(aufruf);
-    plane(() => {
+    const antworte = () => {
       aufruf.beantwortetNachMs = Math.round(jetzt() - start);
       res.writeHead(HTTP_NICHT_ERREICHBAR, { "content-type": "application/json" });
       res.end(JSON.stringify({ detail: "ausfallprobe: Anbieter gestoert" }));
-    }, verzug);
+    };
+    if (haltend && !freigegeben) wartend.add(antworte);
+    else plane(antworte, verzug);
   });
   const port = await lausche(server);
   return {
     url: `http://${LOOPBACK}:${port}`,
     gesehen,
+    // Haltend: Die Anbieter-Antwort kommt erst, wenn die Probe sie freigibt.
+    // Kein Zeitwert im Spiel: die Probe entscheidet ueber das Ereignis.
+    gibFrei: () => {
+      freigegeben = true;
+      for (const antworte of wartend) plane(antworte, 0);
+      wartend.clear();
+    },
     setzeVerzug: (ms) => void (verzug = ms),
     beende: () => schliesse(server),
   };

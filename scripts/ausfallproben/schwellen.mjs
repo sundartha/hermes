@@ -6,8 +6,8 @@ const ANBIETER_STOERUNG = {
 };
 
 export const SCHWELLEN = Object.freeze({
-  "elevenlabs-aus": Object.freeze({ ...ANBIETER_STOERUNG, antwortVerzugMs: 0 }),
-  "elevenlabs-langsam": Object.freeze({ ...ANBIETER_STOERUNG, antwortVerzugMs: 1000 }),
+  "elevenlabs-aus": Object.freeze({ ...ANBIETER_STOERUNG, haltend: false }),
+  "elevenlabs-langsam": Object.freeze({ ...ANBIETER_STOERUNG, haltend: true }),
   "postgres-neustart": Object.freeze({
     abweisenMs: 10_000,
     wiederBereitMs: 30_000,
