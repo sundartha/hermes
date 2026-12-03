@@ -380,8 +380,8 @@ export async function endCallRecord(callId, status = "completed") {
   return call;
 }
 
-export async function beendeAnrufEinmal(callId, status = "completed") {
-  const { changed } = ops.endCallRecord(load(), callId, status);
+export async function beendeAnrufEinmal(callId, status = "completed", grund = null) {
+  const { changed } = ops.endCallRecordMitGrund(load(), callId, status, grund);
   if (changed) save();
   return changed;
 }
