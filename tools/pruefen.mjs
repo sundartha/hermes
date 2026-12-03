@@ -495,8 +495,9 @@ export function mutantKandidaten(plan, zeile, hoechstens, zeitMs = Infinity) {
   let summe = 0;
   const auswahl = rang.filter((datei, platz) => {
     if (geaendert.includes(datei)) return true;
+    if (platz >= hoechstens && dauer(datei) < LANGSAME_TESTDATEI_MS) return false;
     summe += dauer(datei);
-    return platz < hoechstens && summe <= zeitMs;
+    return summe <= zeitMs;
   });
   return { auswahl, kandidaten: rang.length, ...(auswahl.length < rang.length && { gekuerzt: { geprueft: auswahl.length, kandidaten: rang.length } }) };
 }
