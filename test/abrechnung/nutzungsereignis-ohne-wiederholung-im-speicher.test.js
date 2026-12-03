@@ -99,5 +99,6 @@ test("Der Spiegel zaehlt ein gescheitertes Ereignis weiter fuer das Minutentor",
 test("Ein gelungenes Pflicht-Schreiben steht in der Tabelle", async () => {
   const { store, ids } = await bereit();
   await pflichtSchreibwegeVon(store).recordUsageEventBestaetigt(minute());
-  assert.deepEqual(await ids(), [store.load().usageEvents[0].id]);
+  const [ereignis] = store.load().usageEvents;
+  assert.deepEqual(await ids(), [ereignis.id]);
 });

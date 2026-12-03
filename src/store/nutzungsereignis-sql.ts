@@ -124,8 +124,11 @@ export function macheNutzungsereignisSql({ einreihen, protokoll = console }: Abh
           for (const zeile of zeilen) await client.query(SCHREIBEN_SQL, zeile);
           return true;
         });
-        if (!geschrieben) gescheitert.add(tenantId);
-        else for (const { id, stripeMeterSent } of gruppe) if (stripeMeterSent) inTabelleGesendet.add(id);
+        if (geschrieben === null) {
+          gescheitert.add(tenantId);
+          return;
+        }
+        for (const { id, stripeMeterSent } of gruppe) if (stripeMeterSent) inTabelleGesendet.add(id);
       }),
     );
     return gescheitert;
