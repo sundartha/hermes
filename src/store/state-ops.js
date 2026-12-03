@@ -101,6 +101,7 @@ export {
   usageOf,
   globalUsageTotals,
   inputTokensOf,
+  baueUsageEvent,
   recordUsageEvent,
   voiceMinutesUsedSince,
   planMinutesExceeded,

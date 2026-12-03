@@ -118,8 +118,7 @@ export const pflichtSchreibwegeVon = (speicher) => ({
 });
 
 async function ereignisEinmalSchreiben({ state, nutzungsereignisse }, eingabe) {
-  const ereignis = ops.recordUsageEvent(state, eingabe);
-  state.usageEvents.splice(state.usageEvents.indexOf(ereignis), 1);
+  const ereignis = ops.baueUsageEvent(state, eingabe);
   if (await nutzungsereignisse.schreibenEinmal(ereignis)) ereignisseUebernehmen(state.usageEvents, [ereignis]);
 }
 
