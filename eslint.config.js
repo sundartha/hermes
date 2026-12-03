@@ -36,9 +36,9 @@ const KALIBRIERUNG_IMPORTE = {
 
 const UHR_MELDUNG =
   "Uhr als Wert übergeben: Fachlogik im Anrufbereich liest die Uhr nicht selbst (Date.now, new Date(), performance.now, setTimeout, setInterval, setImmediate, node:timers, sleep und defaultSetTimer aus utils/uhr-warten), sondern bekommt sie vom Aufrufer. Tests steuern die Zeit mit t.mock.timers oder einem übergebenen now-Wert.";
-const UHR_BESTAND = JSON.parse(readFileSync(new URL("./tools/basis/uhr-bestand.json", import.meta.url), "utf8"));
+const UHR_BESTAND = JSON.parse(readFileSync(new URL("./bestand/uhr-bestand.json", import.meta.url), "utf8"));
 const UHR_QUELLEN_ORDNER = ["store", "routes", "billing", "queue", "worker", "consult", "conversation"];
-const UHR_QUELLEN_BESTAND = JSON.parse(readFileSync(new URL("./tools/basis/uhr-quellen-bestand.json", import.meta.url), "utf8"));
+const UHR_QUELLEN_BESTAND = JSON.parse(readFileSync(new URL("./bestand/uhr-quellen-bestand.json", import.meta.url), "utf8"));
 const UHR_DATUM_REGEL = { selector: "NewExpression[callee.name='Date'][arguments.length=0]", message: UHR_MELDUNG };
 const QUELL_DATEIEN = `src/**/*.${ENDUNGEN}`;
 export const HERMES_REGELN_DATEI = new URL("./tools/eslint-rules/index.js", import.meta.url);
@@ -490,7 +490,7 @@ const demeterChainMessage =
 const demeterRegel = { selector: demeterChainSelector, message: demeterChainMessage };
 const UHR_TESTS_MELDUNG =
   "Echte Uhr in Tests ist gesperrt (Date.now, performance.now, new Date() ohne Argument, process.hrtime). Erlaubt: die gemeinsame Uhr aus test/fake-clock.js oder t.mock.timers, ein fester Zeitwert wie new Date(\"2026-01-01\"), oder auf ein Ereignis warten.";
-const UHR_TESTS_BESTAND = JSON.parse(readFileSync(new URL("./tools/basis/uhr-tests-bestand.json", import.meta.url), "utf8"));
+const UHR_TESTS_BESTAND = JSON.parse(readFileSync(new URL("./bestand/uhr-tests-bestand.json", import.meta.url), "utf8"));
 const TEST_SYNTAX_REGELN = [
   {
     selector: demeterChainSelector,
