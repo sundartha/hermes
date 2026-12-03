@@ -11,10 +11,10 @@ export function buildSite(prefix, buildDir, extraArgs = []) {
   const workDir = mkdtempSync(join(WORK_PARENT, prefix));
   const distDir = join(workDir, buildDir);
   try {
-    execFileSync("npx", ["astro", "build", "--outDir", distDir, ...extraArgs], { cwd: WEB_ROOT, stdio: "pipe" });
+    execFileSync("npx", ["astro", "build", "--outDir", distDir, ...extraArgs], { cwd: WEB_ROOT, stdio: "pipe", encoding: "utf8" });
   } catch (error) {
     removeBuild(workDir);
-    throw error;
+    throw new Error(`${error.message}\n${error.stdout}\n${error.stderr}`, { cause: error });
   }
   return { workDir, distDir };
 }
