@@ -62,7 +62,7 @@ test("Testdatei außerhalb von test/ausfallproben wird nicht geprüft", async ()
 });
 
 test("eine ausgenommene Datei mit fester Grenze bleibt grün", async () => {
-  assert.deepEqual(await wanduhr(AUSNAHME, GRENZE), []);
+  assert.deepEqual(await wanduhr(AUSNAHME, `${GRENZE}export const b = lauf.gemessen <= 2000;\n`), []);
 });
 
 test("eine ausgenommene Datei ohne feste Grenze meldet: Datei aus Liste streichen", async () => {
