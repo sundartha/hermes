@@ -176,6 +176,7 @@ function kettenStoreTeilB(state, overrides = {}) {
       return call;
     },
     recordCostProfile: () => {},
+    recordCallControlId: async () => {},
     save: () => {},
     ...overrides,
   });
