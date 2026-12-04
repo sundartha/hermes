@@ -2,13 +2,12 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import pg from "pg";
 
+import { starteHermesAufPostgresBisAustritt, starteHermesNebenher } from "../anrufe/hermes-mit-postgres.js";
 import { starteAnbieterServer } from "../gemeinsam/anbieter-attrappe.mjs";
 import { starteBetterStackAttrappe } from "../gemeinsam/better-stack-attrappe.mjs";
 import { POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
-import { parallelStarten } from "../gemeinsam/parallelstart.js";
-import { pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
-import { EL_INBOUND_ACCESS_BOOT_ENV, startServerExpectExit, waitUntil } from "../helpers.js";
+import { EL_INBOUND_ACCESS_BOOT_ENV, waitUntil } from "../helpers.js";
 
 const ZEITGRENZE_MS = 120_000;
 const HTTP_OK = 200;
@@ -102,7 +101,7 @@ async function gleichstandFreigeben(verbindung) {
 }
 
 async function schemaVorbereiten(db, nachher = async () => {}) {
-  const erstStart = await startServerExpectExit({ env: pgSpeicherUmgebung(db.adresse) });
+  const erstStart = await starteHermesAufPostgresBisAustritt(db.adresse);
   assert.match(erstStart.output, /Keine aktive Nummer im Store/, "Vorlauf legt nur das Schema an");
   const verbindung = await db.verbinden();
   const { rows } = await verbindung.query("SELECT id FROM tenant");
@@ -245,7 +244,7 @@ test(
       await halter.query("SELECT pg_advisory_lock($1)", [HALTE_SCHLUESSEL]);
       const umgebung = heilUmgebung(sms, vorfaelle);
       const gleichstand = await gleichstandHerstellen(db);
-      const instanzen = parallelStarten(t, db.adresse, [umgebung, umgebung]);
+      const instanzen = starteHermesNebenher(t, db.adresse, [umgebung, umgebung]);
       const amGleichstand = await gleichstandFreigeben(gleichstand);
       await waitUntil(() => zaehleZeilen(instanzen, HEILUNG_UEBERSPRUNGEN) > 0, { timeoutMs: UEBERSPRINGEN_FRIST_MS }).catch(() => {});
       await halter.query("SELECT pg_advisory_unlock($1)", [HALTE_SCHLUESSEL]);
@@ -270,11 +269,11 @@ test(
       const verwaltung = await db.verbinden();
       const umgebung = heilUmgebung(sms, vorfaelle);
       const gleichstand = await gleichstandHerstellen(db);
-      const [b] = parallelStarten(t, db.adresse, [umgebung]);
+      const [b] = starteHermesNebenher(t, db.adresse, [umgebung]);
       await bisAmGleichstand(gleichstand);
       b.anhalten();
       await gleichstand.query("COMMIT");
-      const [a] = parallelStarten(t, db.adresse, [umgebung]);
+      const [a] = starteHermesNebenher(t, db.adresse, [umgebung]);
       await bisHeilungDieSperreFreigibt(verwaltung, a);
       b.fortsetzen();
       await Promise.all([a.bereit, b.bereit]);
@@ -297,7 +296,7 @@ test(
       await schemaVorbereiten(db);
       const verwaltung = await db.verbinden();
       const gleichstand = await gleichstandHerstellen(db);
-      const [b] = parallelStarten(t, db.adresse, [heilUmgebung(sms, vorfaelle)]);
+      const [b] = starteHermesNebenher(t, db.adresse, [heilUmgebung(sms, vorfaelle)]);
       await bisAmGleichstand(gleichstand);
       await verwaltung.query(`INSERT INTO tenant (id, status) VALUES ($1, 'active')`, [FREMDER_MANDANT]);
       await nummernEinfuegen(verwaltung, FREMDER_MANDANT);
@@ -319,7 +318,7 @@ test(
       const el = await starteElAttrappe(t, { halten: true });
       const mandant = await schemaVorbereiten(db, nummernEinfuegen);
       const umgebung = sweepUmgebung(el, mandant);
-      const instanzen = parallelStarten(t, db.adresse, [umgebung, umgebung]);
+      const instanzen = starteHermesNebenher(t, db.adresse, [umgebung, umgebung]);
       await waitUntil(() => zaehleZeilen(instanzen, SWEEP_UEBERSPRUNGEN) >= EINMAL, { timeoutMs: SWEEP_LAEUFT_FRIST_MS });
       el.freigeben();
       assert.deepEqual(
@@ -344,7 +343,7 @@ test(
       for (const wert of ["anmeldung@example.test", mandant, "2"]) {
         await halter.query("SELECT pg_advisory_lock(hashtext($1))", [wert]);
       }
-      const [instanz] = parallelStarten(t, db.adresse, [sweepUmgebung(el, mandant)]);
+      const [instanz] = starteHermesNebenher(t, db.adresse, [sweepUmgebung(el, mandant)]);
       assert.equal(await instanz.bereit, true, instanz.ausgabe());
       await waitUntil(() => el.abfragen.length > 0, { timeoutMs: SWEEP_LAEUFT_FRIST_MS });
       const { rows } = await halter.query(

@@ -3,10 +3,11 @@ import { test } from "node:test";
 
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { mitVerbindung, POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
-import { gemeinsameUmgebung } from "../gemeinsam/zwei-prozesse.js";
+import { starteHermesAufEchtemPostgres } from "../anrufe/hermes-mit-postgres.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
 import { starteAblehnendeAttrappe } from "../gemeinsam/vorspann-fahrzeug.js";
-import { EL_OUTBOUND_ZUGANG_BOOT_ENV, OWNER_TEST_NUMBER, placeCall, seedCall, seedState, startServer } from "../helpers.js";
+import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
+import { EL_OUTBOUND_ZUGANG_BOOT_ENV, placeCall } from "../helpers.js";
 
 const ZEITGRENZE_MS = 120_000;
 const TAKT_FRIST_MS = 30_000;
@@ -18,7 +19,7 @@ const RUECKFRAGEN_GESCHLOSSEN = "[boot] verwaiste Rueckfragen geschlossen";
 const REGISTRIERUNG = "phnum_rueckfrage_zwei";
 const ANRUF = "call_rueckfrage_zwei";
 const ANDERER_ANRUF = "call_rueckfrage_zwei_b";
-const MANDANT = seedCall().tenantId;
+const MANDANT = BOOTSTRAP_TENANT_ID;
 const ALTE_ZEILE = "alt-host:00000000-0000-4000-8000-000000000001";
 const JUNGE_ZEILE = "jung-host:00000000-0000-4000-8000-000000000002";
 const FREMD = "fremd-host:00000000-0000-4000-8000-000000000003";
@@ -35,7 +36,7 @@ async function mitDatenbank(t, lauf) {
 }
 
 async function starteInstanz(t, db, env = {}) {
-  const instanz = await startServer({ env: gemeinsameUmgebung(db.adresse, env) });
+  const instanz = await starteHermesAufEchtemPostgres(db.adresse, env);
   t.after(() => instanz.stop());
   return instanz;
 }
@@ -154,22 +155,15 @@ test("Anlegen: ein neuer Anruf traegt die Kennung der anlegenden Instanz, ein Ge
   }),
 );
 
-test("Anlegen: unter dem JSON-Speicher traegt ein neuer Anruf die Kennung der Instanz", async () => {
-  const srv = await startServer({ env: voiceUmgebung("http://127.0.0.1:1"), ownerNumber: OWNER_TEST_NUMBER });
-  try {
-    await placeCall(srv);
-    const [anruf, ...weitere] = srv.readStore().calls;
-    assert.equal(weitere.length, 0);
-    assert.match(anruf.instanz, KENNUNG);
-  } finally {
-    await srv.stop();
-  }
-});
-
-test("Sicht: Anruf-Ansichten des Gateways enthalten weder Kennung noch Hostnamen", async () => {
-  const seed = seedState({ calls: [seedCall({ id: ANRUF, status: "completed", endedAt: new Date().toISOString(), instanz: GEHEIME_KENNUNG })] });
-  const srv = await startServer({ seed });
-  try {
+test("Sicht: Anruf-Ansichten des Gateways enthalten weder Kennung noch Hostnamen", { timeout: ZEITGRENZE_MS }, (t) =>
+  mitDatenbank(t, async ({ db, sql }) => {
+    await (await starteInstanz(t, db)).stop();
+    await sql.query(
+      `INSERT INTO call (id, tenant_id, stream_token, direction, status, started_at, ended_at, max_duration_s, instanz)
+       VALUES ($1, $2, 'token', 'outbound', 'completed', $3, $3, 3600, $4)`,
+      [ANRUF, MANDANT, new Date().toISOString(), GEHEIME_KENNUNG],
+    );
+    const srv = await starteInstanz(t, db);
     for (const pfad of [`/api/calls/${ANRUF}`, "/api/state", "/api/tenant-data/export"]) {
       const antwort = await abrufMitFrist(`${srv.localUrl}${pfad}`);
       const text = await antwort.text();
@@ -177,10 +171,8 @@ test("Sicht: Anruf-Ansichten des Gateways enthalten weder Kennung noch Hostnamen
       assert.ok(!text.includes('"instanz"'), `${pfad} ohne Feld instanz`);
       assert.ok(!text.includes(SICHTBARER_HOST), `${pfad} ohne Hostnamen`);
     }
-  } finally {
-    await srv.stop();
-  }
-});
+  }),
+);
 
 async function schemaAnlegen(t, db) {
   const a = await starteInstanz(t, db);

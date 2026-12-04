@@ -1,3 +1,4 @@
+import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
 import { afterEach } from "node:test";
 import pg from "pg";
@@ -6,12 +7,14 @@ import { ANRUF_SPERRE_NAMENSRAUM } from "../../src/begriffe/speicher.ts";
 import { echtWarten } from "../echt-warten.js";
 import { attrappenFehlerText, fristAblaufMeldung, instanzAusgabeText } from "../gemeinsam/instanz-ausgabe.js";
 import { entnimmAufgehobeneAusgaben, hebeAusgabenAuf } from "../gemeinsam/instanz-ausgabe.js";
-import { OWNER_TEST_FIRST_NAME, OWNER_TEST_LAST_NAME, startServer } from "../helpers.js";
+import { BASE_ENV, OWNER_TEST_FIRST_NAME, OWNER_TEST_LAST_NAME, ROOT, startServer, startServerExpectExit, tempDataDir } from "../helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
 import { mitVerbindung } from "../gemeinsam/echtes-postgres.js";
 import { elInboundInitSpawnEnv } from "../_iel-inbound-harness.js";
-import { pgStartUmgebung } from "../gemeinsam/pg-start-umgebung.js";
+import { pgSpeicherUmgebung, pgStartUmgebung } from "../gemeinsam/pg-start-umgebung.js";
+import { STDIN_FUER_ELTERNWAECHTER } from "../gemeinsam/elternwaechter.mjs";
+import { kindUmgebung } from "../gemeinsam/kind-umgebung.mjs";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
 import { BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
 import { starteAnrufstartAttrappe } from "./elevenlabs-anrufstart-attrappe.js";
@@ -73,6 +76,47 @@ export async function starteAnAnbieter(db, anbieter, env) {
 export function starteHermesAufEchtemPostgres(adresse, zusatz = {}) {
   return startServer({ env: pgStartUmgebung(adresse, zusatz) });
 }
+
+export function starteHermesAufPostgresBisAustritt(adresse, zusatz = {}) {
+  return startServerExpectExit({ env: { ...pgSpeicherUmgebung(adresse), ...zusatz } });
+}
+
+const LAEUFT_AUF = /laeuft auf http:\/\/localhost:\d+/;
+
+function starteNebenher(t, adresse, zusatz) {
+  const kind = spawn(process.execPath, ["test/helpers/server-mit-elternwaechter.mjs"], {
+    cwd: ROOT,
+    env: kindUmgebung({ ...BASE_ENV, ...pgStartUmgebung(adresse, zusatz), DATA_DIR: tempDataDir() }),
+    stdio: [STDIN_FUER_ELTERNWAECHTER, "pipe", "pipe"],
+  });
+  const ausgabe = { text: "" };
+  const beendet = new Promise((fertig) => kind.once("exit", fertig));
+  const bereit = new Promise((fertig) => {
+    for (const strom of [kind.stdout, kind.stderr]) {
+      strom.on("data", (teil) => {
+        ausgabe.text += teil;
+        if (LAEUFT_AUF.test(ausgabe.text)) fertig(true);
+      });
+    }
+    void beendet.then(() => fertig(false));
+  });
+  t.after(async () => {
+    if (kind.exitCode === null && kind.signalCode === null) {
+      kind.kill("SIGCONT");
+      kind.kill("SIGTERM");
+    }
+    await beendet;
+  });
+  return {
+    ausgabe: () => ausgabe.text,
+    bereit,
+    anhalten: () => kind.kill("SIGSTOP"),
+    fortsetzen: () => kind.kill("SIGCONT"),
+  };
+}
+
+export const starteHermesNebenher = (t, adresse, umgebungen) =>
+  umgebungen.map((zusatz) => starteNebenher(t, adresse, zusatz));
 
 export async function leseAnrufBis(lies, callId, fristMs = SQL_FRIST_MS) {
   const start = Date.now();
