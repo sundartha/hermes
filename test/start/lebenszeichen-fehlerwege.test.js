@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import { mock, test } from "node:test";
 
 import { mitVerbindung, POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
-import { gemeinsameUmgebung } from "../gemeinsam/zwei-prozesse.js";
+import { pgStartUmgebung } from "../gemeinsam/pg-start-umgebung.js";
+import { starteHermesAufEchtemPostgres } from "../anrufe/hermes-mit-postgres.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
-import { startServer } from "../helpers.js";
 
 const ZEITGRENZE_MS = 120_000;
 const KENNUNG = /^.+:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -12,9 +12,9 @@ const KENNUNG = /^.+:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12
 async function mitOffenemSpeicher(t, lauf) {
   const db = await echteDatenbankMitRolle(t);
   if (!db) return;
-  const schema = await startServer({ env: gemeinsameUmgebung(db.adresse, {}) });
+  const schema = await starteHermesAufEchtemPostgres(db.adresse);
   await schema.stop();
-  Object.assign(process.env, gemeinsameUmgebung(db.adresse, {}));
+  Object.assign(process.env, pgStartUmgebung(db.adresse));
   const speicher = await import("../../src/store.js");
   await speicher.oeffneSpeicher();
   const verwaltung = new URL(process.env[POSTGRES_VARIABLE]);

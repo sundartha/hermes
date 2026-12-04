@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { before, test } from "node:test";
 
-import * as speicher from "../../src/store.js";
+import { oeffneFassadeAufPglite } from "../pg-helpers.js";
+
+let speicher;
+
+before(async () => {
+  ({ speicher } = await oeffneFassadeAufPglite());
+});
 
 const FREMD = "fremd-host:00000000-0000-4000-8000-000000000021";
 const EIGENE = "eigene-host:00000000-0000-4000-8000-000000000022";
