@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
 
-import { startServer, seedState, waitUntil } from "../helpers.js";
+import { seedState, waitUntil } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { starteBetterStackAttrappe } from "../gemeinsam/better-stack-attrappe.mjs";
 
 const FRIST = { timeout: 60_000 };
@@ -37,18 +38,14 @@ function takt() {
 }
 
 function haltStand() {
-  const stand = seedState({
-    tenants: [{ id: "t_halt", numberReleasePending: true, workosDeletePending: false, suspendedAt: SEIT }],
-    numbers: [{ id: "n_halt", tenantId: "t_halt", status: "active", provider: "telnyx", providerNumberId: "ext_halt", e164: HALT_NUMMER }],
+  return seedState({
+    tenants: [{ id: "owner", numberReleasePending: true, workosDeletePending: false, suspendedAt: SEIT }],
+    numbers: [{ id: "n_halt", tenantId: "owner", status: "active", provider: "telnyx", providerNumberId: "ext_halt", e164: HALT_NUMMER }],
   });
-  stand.platformNumberUse = [
-    { id: "pnu_halt", e164: HALT_NUMMER, purpose: "outbound_ani", provider: "telnyx", tenantId: null, providerNumberId: null, boundAt: SEIT, releasedAt: null, note: null },
-  ];
-  return stand;
 }
 
 const nurHold = (eingang) => eingang.meldungen.filter(({ id }) => id.startsWith(HOLD_PRAEFIX));
-const marker = (srv) => srv.readStore().outageAlerts.find((alert) => alert.code === `${HOLD_PRAEFIX}n_halt`);
+const marker = async (srv) => (await srv.leseSpeicher()).outageAlerts.find((alert) => alert.code === `${HOLD_PRAEFIX}n_halt`);
 const warteAuf = (bedingung) => waitUntil(bedingung, { timeoutMs: 30_000 });
 const taktStand = (srv) => Math.max(0, ...[...srv.stdout.matchAll(/\[takt\] minimum=(\d+)/g)].map((treffer) => Number(treffer[1])));
 
@@ -58,20 +55,21 @@ test("eine Hold-Meldung in Zustellung wird in den Takten nach der Wiederholfrist
   const env = {
     COST_TRUING_SWEEP_INTERVAL_MS: "61000",
     OUTAGE_ALERT_RETRY_MS: String(WIEDERHOLUNG_MS),
+    COST_TRUING_MIN_COVERAGE_PERCENT: "0",
     OUTAGE_ALERT_SELF_TEST_INTERVAL_MS: "0",
     PLATFORM_HOLD_ESCALATION_MAX_AGE_MS: "60000",
     INBOUND_OUTAGE_ALERT_WINDOW_MS: "0",
     BETTERSTACK_ALERT_URL: eingang.url,
     NODE_OPTIONS: `--import=data:text/javascript,${encodeURIComponent(takt())}`,
   };
-  const srv = await startServer({ env, seed: haltStand() });
+  const srv = await starteHermesAufPglite({ env, seed: haltStand() });
   try {
     await warteAuf(() => nurHold(eingang).length === 1);
     const ziel = taktStand(srv) + TAKTE_NACH_FRIST;
     await warteAuf(() => taktStand(srv) >= ziel);
     assert.equal(nurHold(eingang).length, 1, srv.stdout);
     eingang.freigeben();
-    await warteAuf(() => marker(srv)?.reportedAt);
+    await warteAuf(async () => (await marker(srv))?.reportedAt);
     assert.equal(nurHold(eingang).length, 1);
     assert.equal(nurHold(eingang)[0].status, "alert");
   } finally {
