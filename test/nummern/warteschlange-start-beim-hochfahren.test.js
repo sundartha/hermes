@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { mitVerbindung } from "../gemeinsam/echtes-postgres.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
 import { starteHermesAufEchtemPostgres } from "../anrufe/hermes-mit-postgres.js";
 import { starteHermesAufPglite, starteHermesAufPgliteBisAbbruch } from "../pg-helpers.js";
@@ -26,8 +27,7 @@ test(
     const srv = await starteHermesAufEchtemPostgres(db.adresse, { QUEUE_BACKEND: "pgboss" });
     t.after(() => srv.stop());
     assert.equal(await healthzStatus(srv), HTTP_OK);
-    const verbindung = await db.verbinden();
-    const { rows } = await verbindung.query(PGBOSS_TABELLE);
+    const { rows } = await mitVerbindung(db.adresse, (verbindung) => verbindung.query(PGBOSS_TABELLE));
     assert.notEqual(rows[0].tabelle, null, "pgboss.version fehlt: Warteschlange wurde nicht gestartet");
   },
 );
