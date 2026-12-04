@@ -38,7 +38,8 @@ export const BESTAENDE = [
   { datei: "eslint-suppressions.json" },
   { datei: "tools/bausteine.json", feld: "altlast" },
   { datei: "tools/basis/lieferkette-ausnahmen.json" },
-  ...["fester-importpfad", "keine-speicher-attrappe", "quelltext-als-text", "selbstpruefung", "zeitglieder-bestand", "echte-wartezeiten"].map((name) => ({ datei: `tools/basis/${name}.json` })),
+  ...["fester-importpfad", "keine-speicher-attrappe", "quelltext-als-text", "zeitglieder-bestand", "echte-wartezeiten"].map((name) => ({ datei: `tools/basis/${name}.json` })),
+  ...["befunde", "uhrBestand", "uhrQuellenBestand", "uhrTestsBestand"].map((feld) => ({ datei: "tools/basis/selbstpruefung.json", feld })),
   { datei: "tools/basis/wackel-muster.json", ohneZahl: Number.POSITIVE_INFINITY },
 ];
 const MIGRATIONEN = "src/db/migrations";
@@ -366,6 +367,12 @@ function eintraege(wert, lage, schluessel = "") {
     for (const [name, eintrag] of Object.entries(wert)) eintraege(eintrag, lage, `${schluessel}|${name}`);
   }
   return liste;
+}
+
+export function feldFehlt(stand, { datei, feld }) {
+  if (feld === undefined) return false;
+  const text = spawnSync("git", ["show", `${stand}:${datei}`], { encoding: "utf8" }).stdout;
+  return Boolean(text) && JSON.parse(text)[feld] === undefined;
 }
 
 export function bestandAuf(stand, { datei, feld, ohneZahl = 1 }) {
@@ -1046,7 +1053,7 @@ const SCHRITTE = {
   },
   bestaende(basis) {
     const gewachsen = BESTAENDE.flatMap((bestand) => {
-      const neu = gewachseneEintraege(bestandAuf(basis, bestand), bestandAuf(null, bestand));
+      const neu = feldFehlt(basis, bestand) ? [] : gewachseneEintraege(bestandAuf(basis, bestand), bestandAuf(null, bestand));
       return neu.map((eintrag) => `${bestand.datei}: neu oder öfter eingefroren: ${eintrag}`);
     });
     for (const zeile of gewachsen) console.log(zeile);

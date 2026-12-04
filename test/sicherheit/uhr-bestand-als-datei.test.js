@@ -96,3 +96,19 @@ for (const [pfad, feld, gemeldet] of FAELLE) {
     assert.equal((await uhrMeldungen(pfad)).length > 0, gemeldet);
   });
 }
+
+test("uhr-bestand-als-datei: der Umzug der Listen in die Datei gilt nicht als Wachstum", () => {
+  assert.equal(bestaende({ befunde: bestand.befunde }, bestand).gruen, true);
+});
+
+test("uhr-bestand-als-datei: ein neuer Befund in den bisherigen Befunden bleibt rot", () => {
+  const ergebnis = bestaende(bestand, { ...bestand, befunde: [...bestand.befunde, "test/neu.test.js|0123456789abcdef"] });
+  assert.equal(ergebnis.gruen, false);
+  assert.match(ergebnis.text, /selbstpruefung\.json: neu oder öfter eingefroren: test\/neu\.test\.js/);
+});
+
+test("uhr-bestand-als-datei: fehlt nur ein Feld in der Basis, bleibt ein neuer Eintrag in den anderen Feldern rot", () => {
+  const ohneFeld = { ...bestand, uhrBestand: undefined };
+  const ergebnis = bestaende(ohneFeld, { ...bestand, uhrTestsBestand: [...bestand.uhrTestsBestand, "neu/datei.js"] });
+  assert.equal(ergebnis.gruen, false);
+});
