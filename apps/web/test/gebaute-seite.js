@@ -13,8 +13,11 @@ export function buildSite(prefix, buildDir, extraArgs = []) {
   try {
     execFileSync("npx", ["astro", "build", "--outDir", distDir, ...extraArgs], { cwd: WEB_ROOT, stdio: "pipe" });
   } catch (error) {
+    const stderrMsg = error.stderr ? error.stderr.toString() : "";
+    const stdoutMsg = error.stdout ? error.stdout.toString() : "";
+    const details = [stderrMsg, stdoutMsg].filter(Boolean).join("\n");
     removeBuild(workDir);
-    throw error;
+    throw new Error(`Astro build failed: ${error.message}${details ? `\nDetails:\n${details}` : ""}`);
   }
   return { workDir, distDir };
 }
