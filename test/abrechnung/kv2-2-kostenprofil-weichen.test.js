@@ -1,26 +1,73 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import {
-  startServer,
-  placeCall,
-  captureConsole,
-  TELNYX_TEST_OWNER_NUMBER,
-} from "../helpers.js";
+import express from "express";
+import { placeCall, captureConsole, TELNYX_TEST_OWNER_NUMBER } from "../helpers.js";
+import { oeffneFassadeAufPglite, starteHermesAufPglite } from "../pg-helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import * as ops from "../../src/store/state-ops.js";
 import { KOSTENPROFIL, KOSTENPROFILE } from "../../src/billing/kostenarten.ts";
-import { startInboundHarness, ownerNumberSeed } from "../helpers/inbound-router-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { starteErfolgreicheAttrappe } from "../gemeinsam/vorspann-fahrzeug.js";
 
 const HTTP_OK = 200;
 
-function callWithTwilioSid(calls, twilioSid) {
-  return calls.find((call) => call.twilioSid === twilioSid);
-}
+const BUDGET_KONFIG = {
+  billing: {
+    voiceTariffInboundCents: 6,
+    defaultTenantBudgetCents: 150000,
+    platformSpendCapCents: 300000,
+    budgetMonthEnabled: false,
+  },
+  safety: { capFarewellLeadMs: 0, skipTwilioSignatureCheck: true },
+  server: { publicUrl: "https://agent.test" },
+  voice: {
+    elevenLabsInbound: { enabled: false },
+    inboundOwnerGreetingEnabled: false,
+    inboundOwnerGreetingTenantIds: [],
+  },
+};
 
-function inboundSeed() {
-  return ownerNumberSeed(TELNYX_TEST_OWNER_NUMBER);
+const fassadeDeps = (speicher) => ({
+  store: speicher,
+  config: BUDGET_KONFIG,
+  audit: () => {},
+  directiveSynth: { synthesizeDirectiveAudio: async (_call, directives) => directives },
+  ttsStore: { takeOnce: () => null },
+  lifecycle: {
+    armMaxDurationTimer() {},
+    reattachActiveCall: async () => ({ call: null, logUnknown: true }),
+  },
+  finishCall: async () => {},
+  webhookEvents: () => ({ parseSpeechResult: () => "" }),
+  providerFromHeaders: () => "telnyx",
+  inboundSignatureVerifier: () => ({ verifyInboundSignature: () => true }),
+  terminateAndBillCall: async () => {},
+  billThunk: () => async () => {},
+});
+
+const { speicher, db } = await oeffneFassadeAufPglite();
+speicher.seedBootstrapNumber(
+  TELNYX_TEST_OWNER_NUMBER.e164,
+  BOOTSTRAP_TENANT_ID,
+  TELNYX_TEST_OWNER_NUMBER.provider,
+);
+
+async function startBudgetRouter() {
+  const { makeVoiceRoutes } = await import("../../src/routes/voice.ts");
+  const { makeVoiceRender } = await import("../../src/telephony/voice-render.ts");
+  const app = express();
+  app.use(express.urlencoded({ extended: false }));
+  app.use(express.json());
+  app.use(makeVoiceRoutes({ ...fassadeDeps(speicher), voiceRender: makeVoiceRender({ config: BUDGET_KONFIG }) }));
+  const server = await new Promise((resolve) => {
+    const srv = app.listen(0, "127.0.0.1", () => resolve(srv));
+  });
+  return {
+    url: `http://127.0.0.1:${server.address().port}`,
+    kostenprofilVon: async (twilioSid) =>
+      (await db.query("SELECT cost_profile FROM call WHERE twilio_sid = $1", [twilioSid])).rows[0]?.cost_profile,
+    stop: () => new Promise((resolve) => server.close(resolve)),
+  };
 }
 
 async function postIncoming(harness, callSid) {
@@ -35,24 +82,21 @@ async function postIncoming(harness, callSid) {
 }
 
 test("KV2-2-c4: Inbound-Budget-Zweig setzt costProfile=telnyx_inbound_budget", async () => {
-  const harness = await startInboundHarness({ seed: inboundSeed() });
+  const harness = await startBudgetRouter();
   try {
     const res = await postIncoming(harness, "CAbudget");
     assert.equal(res.status, HTTP_OK);
-    const calls = harness.store.load().calls;
-    const call = callWithTwilioSid(calls, "CAbudget");
-    assert.equal(call.costProfile, KOSTENPROFIL.TELNYX_INBOUND_BUDGET);
+    assert.equal(await harness.kostenprofilVon("CAbudget"), KOSTENPROFIL.TELNYX_INBOUND_BUDGET);
   } finally {
     await harness.stop();
   }
 });
 
 test("KV2-2-c7: der Inbound-Zweig liefert ein Profil aus der Registry", async () => {
-  const budgetHarness = await startInboundHarness({ seed: inboundSeed() });
+  const budgetHarness = await startBudgetRouter();
   try {
     await postIncoming(budgetHarness, "CAc7b");
-    const { calls } = budgetHarness.store.load();
-    const profil = callWithTwilioSid(calls, "CAc7b").costProfile;
+    const profil = await budgetHarness.kostenprofilVon("CAc7b");
     assert.ok(Object.hasOwn(KOSTENPROFILE, profil), `Profil '${profil}' steht nicht in der Registry`);
   } finally {
     await budgetHarness.stop();
@@ -111,19 +155,19 @@ test("KV2-2-b4 (set-once): zweimal setzen - der erste Wert bleibt, changed=false
 
 test("KV2-2-e1: costProfile-Weiche bewegt weder usage.costCents noch usageEvents", async () => {
   const attrappe = await starteErfolgreicheAttrappe("kv22", [BOOTSTRAP_TENANT_ID]);
-  const srv = await startServer({ env: attrappe.env, ownerNumber: TELNYX_TEST_OWNER_NUMBER });
+  const srv = await starteHermesAufPglite({ env: attrappe.env, ownerNumber: TELNYX_TEST_OWNER_NUMBER });
   try {
-    const ownerUsage = () => srv.readStore().usage.owner;
-    const vorherCostCents = ownerUsage().costCents;
-    const vorherEvents = JSON.stringify(srv.readStore().usageEvents ?? []);
+    const ownerUsage = async () => (await srv.leseSpeicher()).usage.owner;
+    const vorherCostCents = (await ownerUsage()).costCents;
+    const vorherEvents = JSON.stringify((await srv.leseSpeicher()).usageEvents ?? []);
     const res = await placeCall(srv);
     assert.equal(res.status, HTTP_OK);
     assert.equal(
-      ownerUsage().costCents,
+      (await ownerUsage()).costCents,
       vorherCostCents,
       "das Setzen des Kostenprofils darf usage.costCents NICHT veraendern",
     );
-    assert.equal(JSON.stringify(srv.readStore().usageEvents ?? []), vorherEvents);
+    assert.equal(JSON.stringify((await srv.leseSpeicher()).usageEvents ?? []), vorherEvents);
   } finally {
     await srv.stop();
     await attrappe.close();
