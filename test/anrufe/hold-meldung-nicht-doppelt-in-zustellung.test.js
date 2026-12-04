@@ -6,11 +6,11 @@ import { starteBetterStackAttrappe } from "../gemeinsam/better-stack-attrappe.mj
 
 const FRIST = { timeout: 60_000 };
 const KURZER_TAKT_MS = 50;
-const TAG_MS = 86_400_000;
 const WIEDERHOLUNG_MS = 200;
 const TAKTE_NACH_FRIST = Math.ceil(WIEDERHOLUNG_MS / KURZER_TAKT_MS) + 2;
 const HOLD_PRAEFIX = "hold:platform_number_in_use:";
 const HALT_NUMMER = "+493012345000";
+const SEIT = "2026-01-01T00:00:00.000Z";
 
 const geoeffnet = [];
 after(async () => {
@@ -37,13 +37,12 @@ function takt() {
 }
 
 function haltStand() {
-  const seit = new Date(Date.now() - 2 * TAG_MS).toISOString();
   const stand = seedState({
-    tenants: [{ id: "t_halt", numberReleasePending: true, workosDeletePending: false, suspendedAt: seit }],
+    tenants: [{ id: "t_halt", numberReleasePending: true, workosDeletePending: false, suspendedAt: SEIT }],
     numbers: [{ id: "n_halt", tenantId: "t_halt", status: "active", provider: "telnyx", providerNumberId: "ext_halt", e164: HALT_NUMMER }],
   });
   stand.platformNumberUse = [
-    { id: "pnu_halt", e164: HALT_NUMMER, purpose: "outbound_ani", provider: "telnyx", tenantId: null, providerNumberId: null, boundAt: new Date().toISOString(), releasedAt: null, note: null },
+    { id: "pnu_halt", e164: HALT_NUMMER, purpose: "outbound_ani", provider: "telnyx", tenantId: null, providerNumberId: null, boundAt: SEIT, releasedAt: null, note: null },
   ];
   return stand;
 }
