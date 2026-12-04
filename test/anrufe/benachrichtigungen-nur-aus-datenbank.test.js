@@ -119,3 +119,12 @@ test("6759 H3e: eine abgelehnte Benachrichtigung ohne Anruf steht im Log und wir
   await setzeKontext(db, BOOTSTRAP_TENANT_ID);
   assert.deepEqual((await db.query("SELECT title FROM notification")).rows, [{ title: "Hinweis" }]);
 });
+
+test("6759 H3e: der Posteingang liefert einen markierten Anruf aus der Datenbank", async (t) => {
+  const { a } = await aufbau(t);
+  const call = await geschriebenerAnruf(a);
+  await a.markInboxEntry(call.id, true);
+  const seite = await a.takeInboxEntries(KUNDE, { limit: 10, includeSeen: true });
+  assert.deepEqual(seite.entries.map((eintrag) => eintrag.call_id), [call.id]);
+  assert.equal(seite.remaining, 0);
+});
