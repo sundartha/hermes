@@ -36,7 +36,7 @@ module.exports = {
       comment:
         "ElevenLabs-Adapter-Code aus src/elevenlabs/convai.ts, outbound.ts, outbound-vorspann.ts und nummern-registrierung.ts nur über die Registry ansprechen: die Ports elevenlabsConvai, elevenlabsOutbound und elevenlabsNummern aus src/elevenlabs/registry.ts holen.",
       from: { path: "^src/", pathNot: "^src/elevenlabs/" },
-      to: { path: "^src/elevenlabs/(convai\\.ts|outbound\\.ts|outbound-vorspann\\.ts|nummern-registrierung\\.ts)$" },
+      to: { path: "^src/elevenlabs/(convai\\.ts|outbound\\.(js|ts)|outbound-vorspann\\.ts|nummern-registrierung\\.ts)$" },
     },
     {
       name: "speicher-nur-ueber-fassade",
