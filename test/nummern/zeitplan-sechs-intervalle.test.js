@@ -7,8 +7,10 @@ import { wireWebLogin } from "../../src/wiring/web-login.js";
 import { createQueue } from "../../src/queue/registry.ts";
 import { config } from "../../src/config.ts";
 import { makeConfigOverrides } from "../helpers.js";
-import { mitDatenbankVorDemStart } from "../anrufe/zwei-instanzen-postgres.js";
+import { starteHermesAufEchtemPostgres } from "../anrufe/hermes-mit-postgres.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { mitVerbindung } from "../gemeinsam/echtes-postgres.js";
+import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
 import { webLoginBasisKonfiguration } from "../gemeinsam/web-login-konfiguration.js";
 
 const { withConfigOverrides } = makeConfigOverrides(config);
@@ -122,11 +124,14 @@ test(
   "Sechs-Intervalle-11: der Boot mit pgboss legt den Zeitplan webhook-zustellung im Takt des Löschtakts an",
   { timeout: ZEITGRENZE_MS },
   async (t) => {
-    await mitDatenbankVorDemStart(t, { env: { QUEUE_BACKEND: "pgboss" } }, async ({ sql, starte }) => {
-      const srv = await starte();
-      assert.equal((await abrufMitFrist(`${srv.localUrl}/healthz`)).status, HTTP_OK);
-      const { rows } = await sql("SELECT name, cron FROM pgboss.schedule WHERE name LIKE '%webhook%'");
-      assert.deepEqual(rows, [{ name: "zeitplan_webhook-zustellung", cron: "*/1 * * * *" }]);
-    });
+    const db = await echteDatenbankMitRolle(t);
+    if (!db) return;
+    const srv = await starteHermesAufEchtemPostgres(db.adresse, { QUEUE_BACKEND: "pgboss" });
+    t.after(() => srv.stop());
+    assert.equal((await abrufMitFrist(`${srv.localUrl}/healthz`)).status, HTTP_OK);
+    const { rows } = await mitVerbindung(db.adresse, (verbindung) =>
+      verbindung.query("SELECT name, cron FROM pgboss.schedule WHERE name LIKE '%webhook%'"),
+    );
+    assert.deepEqual(rows, [{ name: "zeitplan_webhook-zustellung", cron: "*/1 * * * *" }]);
   },
 );
