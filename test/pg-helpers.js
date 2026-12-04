@@ -282,3 +282,11 @@ export async function starteHermesAufPgliteBisAbbruch(optionen = {}) {
   if (gestartet) throw new Error(`Hermes auf pglite gestartet, Abbruch erwartet. Ausgabe:\n${ausgabe.text}`);
   return { code, output: ausgabe.text };
 }
+
+export async function oeffneSpeicherAufGesetzterUmgebung() {
+  const { config } = await import("../src/config.ts");
+  if (!config.store.databaseUrl) throw new Error("Speicher ist nicht pg: keine Datenbankadresse gesetzt");
+  const { oeffneSpeicherAn } = await import("./gemeinsam/speicher-oeffnen.js");
+  const speicher = await import("../src/store.js");
+  return oeffneSpeicherAn(speicher);
+}

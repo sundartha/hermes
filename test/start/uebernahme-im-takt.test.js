@@ -18,12 +18,9 @@ async function mitOffenemSpeicher(t, lauf) {
   const db = await echteDatenbankMitRolle(t);
   if (!db) return;
   Object.assign(process.env, gemeinsameUmgebung(db.adresse, {}));
-  const { schemaMitStartdatenAnlegen } = await import("../pg-helpers.js");
+  const { schemaMitStartdatenAnlegen, oeffneSpeicherAufGesetzterUmgebung } = await import("../pg-helpers.js");
   await mitVerbindung(db.adresse, (verbindung) => schemaMitStartdatenAnlegen({ query: (text, werte) => verbindung.query(text, werte), exec: (text) => verbindung.query(text) }));
-  const { config } = await import("../../src/config.ts");
-  assert.equal(config.store.storeBackend, "pg");
-  const speicher = await import("../../src/store.js");
-  await speicher.oeffneSpeicher();
+  const speicher = await oeffneSpeicherAufGesetzterUmgebung();
   const verwaltung = new URL(process.env[POSTGRES_VARIABLE]);
   verwaltung.pathname = new URL(db.adresse).pathname;
   await mitVerbindung(verwaltung.href, (sql) => lauf({ sql, speicher }));
