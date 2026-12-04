@@ -404,12 +404,28 @@ function holdMeldungFrei({ marker, nowMs, retryMs }: {
   return !marker.reportedAt && nowMs - Date.parse(marker.lastAttemptAt) >= retryMs;
 }
 
+const holdInZustellung = new Set<string>();
+
 async function meldeHoldEskalation({ store, config, audit, messaging, mailer, numberId, zahlen, nowMs }: Required<Pick<Sweep, "nowMs">> &
   Omit<Sweep, "nowMs"> & {
     numberId: string;
     zahlen: { kuendigungen: number; nummern: number };
   }): Promise<void> {
   const bucket = platformHoldBucket(numberId);
+  if (holdInZustellung.has(bucket)) return;
+  holdInZustellung.add(bucket);
+  try {
+    await claimeUndMelde({ store, config, audit, messaging, mailer, bucket, zahlen, nowMs });
+  } finally {
+    holdInZustellung.delete(bucket);
+  }
+}
+
+async function claimeUndMelde({ store, config, audit, messaging, mailer, bucket, zahlen, nowMs }: Required<Pick<Sweep, "nowMs">> &
+  Omit<Sweep, "nowMs"> & {
+    bucket: string;
+    zahlen: { kuendigungen: number; nummern: number };
+  }): Promise<void> {
   const bereiche = await bereicheVon(store);
   const retryMs = config.billing.outageAlertRetryMs;
   const zuMelden = await bereiche.ausfall.holdEskalationClaimen({
