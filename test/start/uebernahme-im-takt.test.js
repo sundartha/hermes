@@ -18,9 +18,8 @@ async function mitOffenemSpeicher(t, lauf) {
   const db = await echteDatenbankMitRolle(t);
   if (!db) return;
   Object.assign(process.env, gemeinsameUmgebung(db.adresse, {}));
-  const { migrate } = await import("../../src/db/migrate.js");
-  await mitVerbindung(db.adresse, (verbindung) => migrate({ query: (text, werte) => verbindung.query(text, werte), exec: (text) => verbindung.query(text) }, BOOTSTRAP_TENANT_ID));
-  const { oeffneSpeicherAufGesetzterUmgebung } = await import("../pg-helpers.js");
+  const { schemaMitStartdatenAnlegen, oeffneSpeicherAufGesetzterUmgebung } = await import("../pg-helpers.js");
+  await mitVerbindung(db.adresse, (verbindung) => schemaMitStartdatenAnlegen({ query: (text, werte) => verbindung.query(text, werte), exec: (text) => verbindung.query(text) }));
   const speicher = await oeffneSpeicherAufGesetzterUmgebung();
   const verwaltung = new URL(process.env[POSTGRES_VARIABLE]);
   verwaltung.pathname = new URL(db.adresse).pathname;
