@@ -67,13 +67,19 @@ async function erneuereJwks(satz) {
   }
 }
 
-async function getJwks() {
-  if (jwks) return jwks;
+async function ladeJwks() {
   const satz = createRemoteJWKSet(new URL(await discoverJwksUri()), { cacheMaxAge: Infinity });
-  jwks = satz;
   jwksTakt = setInterval(() => erneuereJwks(satz), JWKS_ERNEUERUNG_TAKT_MS);
   jwksTakt.unref();
   return satz;
+}
+
+function getJwks() {
+  jwks ||= ladeJwks().catch((err) => {
+    jwks = null;
+    throw err;
+  });
+  return jwks;
 }
 
 export function _resetJwksCache() {
