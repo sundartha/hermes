@@ -64,7 +64,7 @@ function kleinerBaum(dateien, karte) {
 function echterBaum() {
   const ordner = mkdtempSync(join(tmpdir(), "sofort-architektur-echt-"));
   arbeitsbaeume.push(ordner);
-  for (const eintrag of ["src", "test", "docs", "tools", "package.json", ".dependency-cruiser.cjs", "eslint.config.js", "eslint-suppressions.json", "tsconfig.json", "gitleaks.toml"]) {
+  for (const eintrag of ["src", "test", "docs", "tools", "bestand", "package.json", ".dependency-cruiser.cjs", "eslint.config.js", "eslint-suppressions.json", "tsconfig.json", "gitleaks.toml"]) {
     cpSync(join(WURZEL, eintrag), join(ordner, eintrag), { recursive: true });
   }
   einchecken(ordner);
