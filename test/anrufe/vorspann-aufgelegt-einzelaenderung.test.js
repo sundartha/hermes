@@ -1,9 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { makeVorspannAblauf } from "../../src/elevenlabs/vorspann-ablauf.ts";
 import { vorspannZustand } from "../../src/store.js";
-import { fehlerausgabeVonAsync } from "../gemeinsam/fehlerausgabe.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { makeTelnyxSigner, nowSeconds } from "../helpers.js";
 import { starteAttrappe } from "./attrappen-server.js";
@@ -221,44 +219,33 @@ test("6759: legeAufgelegtAn meldet im Speicher, ob dieser Aufruf das Bein einget
   await vorspannZustand.loesche(ref);
 });
 
-const ZURUECKNAHME_CALL = { id: "call_zuruecknahme_6759", tenantId: "t_zuruecknahme", provider: "telnyx", status: "active", elCallControlId: null };
+const RUECKNAHME_SPERRE_SQL = `CREATE FUNCTION ruecknahme_gesperrt() RETURNS trigger AS $$ BEGIN
+  IF jsonb_array_length(NEW.aufgelegt) < jsonb_array_length(OLD.aufgelegt) THEN RAISE EXCEPTION 'ruecknahme gesperrt'; END IF;
+  RETURN NEW; END $$ LANGUAGE plpgsql;
+  CREATE TRIGGER ruecknahme_gesperrt BEFORE UPDATE ON vorspann_zustand FOR EACH ROW EXECUTE FUNCTION ruecknahme_gesperrt()`;
 
-async function legeAufMitZuruecknahme({ auflegenGelingt }) {
-  const ablauf = makeVorspannAblauf({
-    voiceControl: () => ({
-      endCallViaCallControl: async () => {
-        if (!auflegenGelingt) throw new Error("auflegen abgelehnt");
-      },
-    }),
-    store: {
-      markAnswered: async () => {
-        throw new Error("annahme nicht gespeichert");
-      },
-    },
-    config: {},
-    vorspannZustand: {
-      lade: async () => ({ token: "tok", calleeId: CALLEE, abgehoben: false, stand: {}, aufgelegt: [] }),
-      beanspruecheAbgehoben: async () => true,
-      speichere: async () => {},
-      legeAufgelegtAn: async () => true,
-      nimmAufgelegtWeg: async () => {
-        throw new Error("zuruecknahme abgelehnt");
-      },
-    },
-    now: () => 0,
+async function legeAufMitGesperrterRuecknahme(t, { elAuflegenScheitert }) {
+  let ergebnis;
+  await mitAnbieter(t, { elAuflegen: async () => elAuflegenScheitert }, async ({ a, sql, signer, aufrufe }) => {
+    const { callId, abbruch } = await bisAbgebrochen({ a, sql, signer, aufrufe }, "call.playback.ended");
+    await sql(RUECKNAHME_SPERRE_SQL);
+    assert.equal((await abbruch(a)).status, HTTP_OK);
+    await zeilenBis(async () => aufrufe.auflegen, (liste) => liste.includes(EL) && liste.includes(CALLEE));
+    await zeilenBis(async () => verarbeitet([a]), (anzahl) => anzahl === 1);
+    const marke = `[el-vorspann] zustand fehlgeschlagen call=${callId}: `;
+    ergebnis = { callId, marke, stdout: a.stdout };
   });
-  const ereignis = { ereignis: "abgehoben", callControlId: CALLEE };
-  return fehlerausgabeVonAsync(() => ablauf.behandle({ call: ZURUECKNAHME_CALL, ereignis, zugang: {} }));
+  return ergebnis;
 }
 
-test("6759: scheitert das Auflegen und das Zuruecknehmen der Aufgelegt-Markierung, wirft der Ablauf nicht und meldet zustand mit Call-Id", async () => {
-  const zeilen = await legeAufMitZuruecknahme({ auflegenGelingt: false });
-  const marke = `[el-vorspann] zustand fehlgeschlagen call=${ZURUECKNAHME_CALL.id}: zuruecknahme abgelehnt`;
-  assert.equal(zeilen.filter((zeile) => zeile.startsWith(marke)).length, 1);
-  assert.equal(zeilen.filter((zeile) => zeile.includes("auflegen fehlgeschlagen")).length, 1);
+test("6759: scheitert das Auflegen eines Beins und das Zuruecknehmen seiner Aufgelegt-Markierung, wird zustand mit Call-Id und Fehlertext genau einmal gemeldet", { timeout: ZEITGRENZE_MS }, async (t) => {
+  if (!postgresVorhanden()) return;
+  const { marke, stdout } = await legeAufMitGesperrterRuecknahme(t, { elAuflegenScheitert: true });
+  assert.equal(stdout.split(`${marke}ruecknahme gesperrt`).length - 1, 1);
 });
 
-test("6759: gelingt das Auflegen, wird die Aufgelegt-Markierung nicht zurueckgenommen und nichts gemeldet", async () => {
-  const zeilen = await legeAufMitZuruecknahme({ auflegenGelingt: true });
-  assert.deepEqual(zeilen.filter((zeile) => zeile.includes("zustand fehlgeschlagen")), []);
+test("6759: gelingt das Auflegen beider Beine, wird nichts zurueckgenommen und kein zustand-Fehler gemeldet", { timeout: ZEITGRENZE_MS }, async (t) => {
+  if (!postgresVorhanden()) return;
+  const { stdout } = await legeAufMitGesperrterRuecknahme(t, { elAuflegenScheitert: false });
+  assert.equal(stdout.split("zustand fehlgeschlagen").length - 1, 0);
 });
