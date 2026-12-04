@@ -84,6 +84,8 @@ export async function starteDatenbankWeiche({ zielHost, zielPort }) {
   const zaehler = { angenommen: 0, gekappt: 0, abgewiesen: 0 };
   const offene = new Set();
   let abweisen = false;
+  let meldeErste;
+  const ersteVerbindung = new Promise((resolve) => void (meldeErste = resolve));
   const server = net.createServer((aussen) => {
     if (abweisen) {
       zaehler.abgewiesen += 1;
@@ -92,11 +94,13 @@ export async function starteDatenbankWeiche({ zielHost, zielPort }) {
     }
     zaehler.angenommen += 1;
     verbinde(aussen, { zielHost, zielPort }, offene);
+    meldeErste();
   });
   const port = await lausche(server);
   return {
     port,
     zaehler,
+    ersteVerbindung,
     async stoere(abweisenMs) {
       abweisen = true;
       zaehler.gekappt += offene.size;
