@@ -70,6 +70,10 @@ export async function starteAnAnbieter(db, anbieter, env) {
   return srv;
 }
 
+export function starteHermesAufEchtemPostgres(adresse, zusatz = {}) {
+  return startServer({ env: pgStartUmgebung(adresse, zusatz) });
+}
+
 export async function leseAnrufBis(lies, callId, fristMs = SQL_FRIST_MS) {
   const start = Date.now();
   for (;;) {

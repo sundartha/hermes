@@ -3,7 +3,7 @@ import { createHmac } from "node:crypto";
 import { test } from "node:test";
 
 import * as regeln from "../../src/store/stripe-ereignis-regeln.js";
-import { startServer } from "../helpers.js";
+import { starteHermesAufEchtemPostgres } from "../anrufe/hermes-mit-postgres.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { mitVerbindung, POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
 import { STRIPE_REGISTER_SCHLUESSEL, STRIPE_ROUTEN_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
@@ -110,14 +110,14 @@ async function laufenderProzess(t) {
   const gestartet = [];
   t.after(() => Promise.all(gestartet.map((prozess) => prozess.stop())));
   const env = gemeinsameUmgebung(db.adresse, UMGEBUNG);
-  const ersterStart = await startServer({ env });
+  const ersterStart = await starteHermesAufEchtemPostgres(db.adresse, env);
   await ersterStart.stop();
   await abfrage(
     db,
     `INSERT INTO tenant (id, status, owner_name, first_name, kyc_level, stripe_subscription_id)
      VALUES ('t_frist', 'active', 'Mandant Test', 'Mandant', 'card', 'sub_frist')`,
   );
-  const prozess = await startServer({ env });
+  const prozess = await starteHermesAufEchtemPostgres(db.adresse, env);
   gestartet.push(prozess);
   return { db, prozess };
 }
@@ -249,7 +249,7 @@ async function wirkungUmgebung(t) {
   t.after(() => Promise.all(gestartet.filter((prozess) => prozess.child.signalCode === null).map((prozess) => prozess.stop())));
   const env = gemeinsameUmgebung(db.adresse, UMGEBUNG);
   const starten = async () => {
-    const prozess = await startServer({ env });
+    const prozess = await starteHermesAufEchtemPostgres(db.adresse, env);
     gestartet.push(prozess);
     return prozess;
   };
