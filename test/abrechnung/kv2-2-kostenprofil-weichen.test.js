@@ -54,18 +54,19 @@ speicher.seedBootstrapNumber(
 
 async function startBudgetRouter() {
   const { makeVoiceRoutes } = await import("../../src/routes/voice.ts");
-  const { makeVoiceRender } = await import("../../src/telephony/voice-render.ts");
   const app = express();
   app.use(express.urlencoded({ extended: false }));
   app.use(express.json());
-  app.use(makeVoiceRoutes({ ...fassadeDeps(speicher), voiceRender: makeVoiceRender({ config: BUDGET_KONFIG }) }));
+  app.use(makeVoiceRoutes({ ...fassadeDeps(speicher), voiceRender: { render: () => "<Response/>" } }));
   const server = await new Promise((resolve) => {
     const srv = app.listen(0, "127.0.0.1", () => resolve(srv));
   });
   return {
     url: `http://127.0.0.1:${server.address().port}`,
-    kostenprofilVon: async (twilioSid) =>
-      (await db.query("SELECT cost_profile FROM call WHERE twilio_sid = $1", [twilioSid])).rows[0]?.cost_profile,
+    kostenprofilVon: async (twilioSid) => {
+      const { rows } = await db.query("SELECT cost_profile FROM call WHERE twilio_sid = $1", [twilioSid]);
+      return rows[0]?.cost_profile;
+    },
     stop: () => new Promise((resolve) => server.close(resolve)),
   };
 }
