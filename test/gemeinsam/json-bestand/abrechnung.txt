@@ -1,6 +1,3 @@
-obergrenze 5
+obergrenze 2
 test/abrechnung/kv2-2-kostenprofil-weichen.test.js
 test/abrechnung/openai-t2-20-reviewer-seed.test.js
-test/abrechnung/prov01-boot-reconcile.test.js
-test/abrechnung/stripe-ereignis-register-fehlerwege.test.js
-test/abrechnung/stripe-ereignis-register-gemeinsam.test.js
