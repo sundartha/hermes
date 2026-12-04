@@ -204,6 +204,17 @@ test("6759: steht ein Bein beim Auflegen schon als aufgelegt in der Zeile, legt 
     assert.equal((await antwort).status, HTTP_OK);
     await zeilenBis(async () => verarbeitet([a]), (anzahl) => anzahl === 1);
     assert.deepEqual(aufrufe.auflegen, []);
-    assert.deepEqual([...(await sql(ZEILE_SQL, [callId])).rows[0].aufgelegt].sort(), [CALLEE, EL]);
+    const { aufgelegt } = (await sql(ZEILE_SQL, [callId])).rows[0];
+    assert.deepEqual([...aufgelegt].sort(), [CALLEE, EL]);
   });
+});
+
+test("6759: legeAufgelegtAn meldet im Speicher, ob dieser Aufruf das Bein eingetragen hat", async () => {
+  const ref = { tenantId: "t_einzel", callId: "call_einzel_anspruch" };
+  await vorspannZustand.anlegen({ ...ref, token: "tok", text: "Satz", ttlMs: TTL_MS });
+  assert.equal(await vorspannZustand.legeAufgelegtAn({ ...ref, bein: "a" }), true);
+  assert.equal(await vorspannZustand.legeAufgelegtAn({ ...ref, bein: "a" }), false);
+  assert.equal(await vorspannZustand.legeAufgelegtAn({ ...ref, bein: "b" }), true);
+  assert.equal(await vorspannZustand.legeAufgelegtAn({ tenantId: "t_einzel", callId: "call_einzel_ohne_zeile", bein: "a" }), false);
+  await vorspannZustand.loesche(ref);
 });

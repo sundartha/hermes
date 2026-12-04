@@ -52,7 +52,8 @@ async function neuerAnrufMitPlatte() {
   const store = await import("../../src/store.js");
   const { BOOTSTRAP_TENANT_ID } = await import("../../src/begriffe/mandant.ts");
   const call = store.createCall({ direction: "outbound", from: "+49", to: "+49", tenantId: BOOTSTRAP_TENANT_ID });
-  const vonDerPlatte = () => JSON.parse(fs.readFileSync(path.join(process.env.DATA_DIR, "store.json"), "utf8")).calls.find((eintrag) => eintrag.id === call.id);
+  const platte = () => JSON.parse(fs.readFileSync(path.join(process.env.DATA_DIR, "store.json"), "utf8"));
+  const vonDerPlatte = () => platte().calls.find((eintrag) => eintrag.id === call.id);
   return { store, call, vonDerPlatte };
 }
 
