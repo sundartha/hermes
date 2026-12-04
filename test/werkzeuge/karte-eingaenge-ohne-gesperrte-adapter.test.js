@@ -19,7 +19,7 @@ const alleEingaenge = karte.bausteine.flatMap((baustein) =>
 );
 
 test("Kein Eingang der Karte ist outbound.js", () => {
-  assert.deepEqual(alleEingaenge.filter((e) => e.datei === GESPERRTE_ADAPTER[0]), []);
+  assert.deepEqual(alleEingaenge.filter((e) => e.datei === GESPERRTE_ADAPTER[0] || e.datei === "src/elevenlabs/outbound.ts"), []);
 });
 
 test("Kein Eingang der Karte ist outbound-vorspann.ts", () => {

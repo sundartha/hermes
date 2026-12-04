@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -6,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { ESLint } from "eslint";
 
 const WURZEL = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
+const OUTBOUND = existsSync(resolve(WURZEL, "src/elevenlabs/outbound.ts")) ? "src/elevenlabs/outbound.ts" : "src/elevenlabs/outbound.js";
 const eslint = new ESLint({ cwd: WURZEL });
 
 const NAMEN = ["eroeffnung-platzhalter", "eroeffnung-schreiben", "offenlegung-lesen"];
@@ -58,7 +60,7 @@ for (const quelltext of ERLAUBT_UEBERALL) {
   });
 }
 
-for (const datei of ["src/elevenlabs/outbound.js", "src/elevenlabs/inbound-initiation.ts", "src/claude.js"]) {
+for (const datei of [OUTBOUND, "src/elevenlabs/inbound-initiation.ts", "src/claude.js"]) {
   test(`${datei}: kein Schreiber und kein Leser der Eröffnung oder Offenlegung außerhalb von anrufstart.ts`, async () => {
     const [ergebnis] = await eslint.lintFiles([datei]);
     assert.deepEqual(dieseRegeln(ergebnis), []);
