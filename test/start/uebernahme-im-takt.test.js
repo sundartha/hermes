@@ -4,7 +4,6 @@ import { mock, test } from "node:test";
 import { mitVerbindung, POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
 import { gemeinsameUmgebung } from "../gemeinsam/zwei-prozesse.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
-import { schemaMitStartdatenAnlegen } from "../pg-helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 
 const ZEITGRENZE_MS = 120_000;
@@ -18,8 +17,9 @@ const FREMDER = "fremd-host:00000000-0000-4000-8000-000000000012";
 async function mitOffenemSpeicher(t, lauf) {
   const db = await echteDatenbankMitRolle(t);
   if (!db) return;
-  await mitVerbindung(db.adresse, (verbindung) => schemaMitStartdatenAnlegen({ query: (text, werte) => verbindung.query(text, werte), exec: (text) => verbindung.query(text) }));
   Object.assign(process.env, gemeinsameUmgebung(db.adresse, {}));
+  const { schemaMitStartdatenAnlegen } = await import("../pg-helpers.js");
+  await mitVerbindung(db.adresse, (verbindung) => schemaMitStartdatenAnlegen({ query: (text, werte) => verbindung.query(text, werte), exec: (text) => verbindung.query(text) }));
   const { config } = await import("../../src/config.ts");
   assert.equal(config.store.storeBackend, "pg");
   const speicher = await import("../../src/store.js");
