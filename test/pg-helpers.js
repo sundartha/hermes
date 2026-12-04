@@ -77,7 +77,30 @@ export function makePgStoreMitSperre(runner, optionen) {
 export const schemaErneutAnwenden = (db) =>
   applySchema({ query: (text, werte) => db.query(text, werte), exec: (sql) => db.exec(sql) });
 
+const FASSADE_DATENBANK = "postgres://fassade-pglite.invalid/hermes";
+
+export async function oeffneFassadeAufPglite() {
+  const { pgSpeicherKonfiguration } = await import("./gemeinsam/pg-start-umgebung.js");
+  const { config } = await import("../src/config.ts");
+  Object.assign(config.store, pgSpeicherKonfiguration(FASSADE_DATENBANK));
+  const db = await neueHermesDatenbank();
+  const { poolAufPglite } = await import("./abrechnung/server-mit-testdatenbank.js");
+  poolAufPglite(db);
+  const { oeffneSpeicherAn } = await import("./gemeinsam/speicher-oeffnen.js");
+  const speicher = await oeffneSpeicherAn(await import("../src/store.js"));
+  return { speicher, db };
+}
+
+const ABBILD_VARIABLE = "HERMES_PGLITE_ABBILD";
+const KIND_ROLLE = "hermes_dienst";
+
 export async function neueHermesDatenbank() {
+  const abbildDatei = process.env[ABBILD_VARIABLE];
+  if (abbildDatei) {
+    const wiederhergestellt = await aufraeumenVormerken()(new Blob([fs.readFileSync(abbildDatei)]));
+    await wiederhergestellt.exec(`DROP OWNED BY ${KIND_ROLLE}; DROP ROLE ${KIND_ROLLE};`);
+    return wiederhergestellt;
+  }
   const anlegen = aufraeumenVormerken();
   const db = await anlegen(await schemaVorlageHolen());
   await migrate({ query: (text, werte) => db.query(text, werte), exec: (sql) => db.exec(sql) }, BOOTSTRAP_TENANT_ID);
@@ -177,10 +200,36 @@ function laufendesKind({ child, port, vorbereitet, ausgabe, ereignisse }) {
       return ausgabe.text;
     },
     leseSpeicher: () => frageKind(child, { art: "leseSpeicher" }),
+    abschlussAbwarten: () => frageKind(child, { art: "abschlussAbwarten" }),
     sql: (text, werte) => frageKind(child, { art: "sql", text, werte }),
     sqlAlsHermes: (mandant, text, werte) => frageKind(child, { art: "sqlAlsHermes", mandant, text, werte }),
     stop: () => kindBeenden(child, fahrzeug),
+    neustart: () => kindNeuStarten({ child, vorbereitet }),
   };
+}
+
+async function kindNeuStarten({ child, vorbereitet }) {
+  const abbild = path.join(vorbereitet.dataDir, `abbild-${randomUUID()}.tar`);
+  await frageKind(child, { art: "abbild", datei: abbild });
+  if (child.exitCode === null && child.signalCode === null) {
+    const beendet = once(child, "exit");
+    child.kill("SIGTERM");
+    await beendet;
+  }
+  const { optionen } = vorbereitet;
+  const naechste = { ...vorbereitet, bestand: {}, optionen: { ...optionen, env: { ...optionen.env, [ABBILD_VARIABLE]: abbild } } };
+  const { laufendeAusgaben } = await import("./gemeinsam/instanz-ausgabe.js");
+  const kind = spawn(process.execPath, [KIND_SKRIPT], naechste.optionen);
+  const { ausgabe, ereignisse } = ausgabeSammeln(kind);
+  laufendeAusgaben.add(ausgabe);
+  kind.once("exit", () => laufendeAusgaben.delete(ausgabe));
+  try {
+    const port = await kindHochfahren(kind, naechste.bestand);
+    return laufendesKind({ child: kind, port, vorbereitet: naechste, ausgabe, ereignisse });
+  } catch (fehler) {
+    await kindBeenden(kind, vorbereitet.fahrzeug);
+    throw new Error(`Hermes auf pglite nicht neu gestartet: ${fehler.message}\nAusgabe:\n${ausgabe.text}`, { cause: fehler });
+  }
 }
 
 export async function starteHermesAufPglite(optionen = {}) {
@@ -197,6 +246,23 @@ export async function starteHermesAufPglite(optionen = {}) {
     await kindBeenden(child, vorbereitet.fahrzeug);
     throw new Error(`Hermes auf pglite nicht gestartet: ${fehler.message}\nAusgabe:\n${ausgabe.text}`, { cause: fehler });
   }
+}
+
+const NUTZUNGSEREIGNIS_SQL = `INSERT INTO usage_event (id, tenant_id, call_id, kind, quantity, cost_cents, occurred_at, stripe_meter_sent)
+  VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`;
+
+export async function starteHermesAufPgliteMitNutzungsereignissen({ seed, ...optionen }) {
+  const { usageEvents = [], ...bestand } = seed;
+  const srv = await starteHermesAufPglite({ ...optionen, seed: bestand });
+  try {
+    for (const e of usageEvents) {
+      await srv.sql(NUTZUNGSEREIGNIS_SQL, [e.id, e.tenantId, e.callId, e.kind, e.quantity, e.costCents, e.occurredAt, e.stripeMeterSent]);
+    }
+  } catch (fehler) {
+    await srv.stop();
+    throw fehler;
+  }
+  return srv;
 }
 
 export async function starteHermesAufPgliteBisAbbruch(optionen = {}) {

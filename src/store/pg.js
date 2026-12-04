@@ -28,6 +28,7 @@ import { macheAusfallSql } from "./ausfall-sql.js";
 import { macheProfilSql } from "./profil-sql.js";
 import { macheAnrufeSql } from "./anrufe.js";
 import { macheAnrufAnlegen } from "./anruf-anlegen-sql.ts";
+import { macheAnrufAnlegenZuruecknehmen } from "./anruf-anlegen-zuruecknehmen.ts";
 import { macheAnrufZeileAendern } from "./anruf-zeile-aendern-sql.ts";
 import { macheAnrufExport } from "./anruf-export-sql.js";
 import { macheAktiveAnrufeSql } from "./aktive-anrufe-sql.js";
@@ -39,6 +40,7 @@ import { CONSULTS_BEIM_SCHREIBEN_SQL, macheRueckfrageSql } from "./rueckfrage-sq
 import { macheMandantAnleger } from "./mandant-anlegen-sql.ts";
 import { macheMandantSql, SPALTE_JE_SCHLUESSEL, sperreSchreiben } from "./mandant-sql.js";
 import { macheKalenderSql } from "./kalender-sql.js";
+import { macheMeterVormerkungSql } from "./meter-vormerkung-sql.ts";
 import { macheKostenvergleichSql } from "./kostenvergleich-sql.js";
 import { macheTenantBudgetSql } from "./tenant-budget-sql.ts";
 import { belegeUebernehmen, kostenbelegeLesen, macheKostenbelegeSql } from "./kostenbelege-sql.ts";
@@ -101,13 +103,25 @@ const tarifDeckeJeZustand = new WeakMap();
 
 const ereignisPflichtJeZustand = new WeakMap();
 
+const ereignisEinmalJeZustand = new WeakMap();
+
 const anrufKostenJeZustand = new WeakMap();
+
+const meterVormerkungJeZustand = new WeakMap();
 
 export const pflichtSchreibwegeVon = (speicher) => ({
   tarifDeckeSchreiben: (tenantId) => tarifDeckeJeZustand.get(speicher.load())(tenantId),
   recordUsageEventBestaetigt: (eingabe) => ereignisPflichtJeZustand.get(speicher.load())(eingabe),
+  recordUsageEventOhneVormerkung: (eingabe) => ereignisEinmalJeZustand.get(speicher.load())(eingabe),
   bucheAnrufKosten: (eingabe) => anrufKostenJeZustand.get(speicher.load())(eingabe),
+  meterVormerkung: () => meterVormerkungJeZustand.get(speicher.load()),
 });
+
+async function ereignisEinmalSchreiben({ state, nutzungsereignisse }, eingabe) {
+  const ereignis = ops.recordUsageEvent(state, eingabe);
+  state.usageEvents.splice(state.usageEvents.indexOf(ereignis), 1);
+  if (await nutzungsereignisse.schreibenEinmal(ereignis)) ereignisseUebernehmen(state.usageEvents, [ereignis]);
+}
 
 async function tarifDeckeSchreiben({ state, tenantBudget }, tenantId) {
   const abgeleitet = ops.deriveTenantBudgetFromPlan(state, tenantId, config.billing);
@@ -167,11 +181,13 @@ const STAMMDATEN_SPALTEN = Object.freeze({
   widerrufBestaetigtAbo: "widerruf_bestaetigt_abo",
 });
 
-function anbinden(zustand, { einstellungen, profil, anrufpause, mandant, nutzung, tarifDecke, ereignisPflicht, anrufKosten }) {
+function anbinden(zustand, { einstellungen, profil, anrufpause, mandant, nutzung, tarifDecke, ereignisPflicht, ereignisEinmal, anrufKosten, meterVormerkung }) {
   nutzungJeZustand.set(zustand, nutzung);
   tarifDeckeJeZustand.set(zustand, tarifDecke);
   ereignisPflichtJeZustand.set(zustand, ereignisPflicht);
+  ereignisEinmalJeZustand.set(zustand, ereignisEinmal);
   anrufKostenJeZustand.set(zustand, anrufKosten);
+  meterVormerkungJeZustand.set(zustand, meterVormerkung);
   einstellungenJeZustand.set(zustand, {
     nachladen: async (tenantId) => {
       const [lesbar] = await Promise.all([einstellungen.nachladen(tenantId), profil.nachladen(tenantId)]);
@@ -229,8 +245,9 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
     const nutzung = (tenantId) => nutzungAuffrischen({ einreihen, state, tenantId, tenantBudget });
     const tarifDecke = (tenantId) => tarifDeckeSchreiben({ state, tenantBudget }, tenantId);
     const ereignisPflicht = (eingabe) => nutzungsereignisse.schreibenPflicht(ops.recordUsageEvent(state, eingabe));
+    const ereignisEinmal = (eingabe) => ereignisEinmalSchreiben({ state, nutzungsereignisse }, eingabe);
     const anrufKosten = macheAnrufKostenBuchen({ einreihen, state, auffrischen: nutzung, jetzt: () => new Date().toISOString() });
-    anbinden(state, { einstellungen, profil, anrufpause: macheAnrufpauseSql(optionen), mandant, nutzung, tarifDecke, ereignisPflicht, anrufKosten });
+    anbinden(state, { einstellungen, profil, anrufpause: macheAnrufpauseSql(optionen), mandant, nutzung, tarifDecke, ereignisPflicht, ereignisEinmal, anrufKosten, meterVormerkung: macheMeterVormerkungSql({ einreihen }) });
     return state;
   }
 
@@ -282,6 +299,7 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
   const suche = macheAnrufSuche({ runner, requireState, gebunden, eigene });
 
   const kontext = { requireState, save, runner, gebunden, eigene, anleger, kostenvergleich: macheKostenvergleichSql({ einreihen }), ttsZaehler: macheTtsZaehlerSql({ einreihen, runner }), plattformNutzung: machePlattformNutzungSql({ einreihen, runner }), kalender: macheKalenderSql({ einreihen }), tenantBudget: macheTenantBudgetSql({ einreihen }), kostenbelege: macheKostenbelegeSql({ einreihen }), nutzungsereignisse: macheNutzungsereignisSql({ einreihen }), ...suche, einstellungen, profil, mandant, einreihen, anrufe: macheAnrufeSql({ runner, einreihen, lese: suche.leseAnrufUngebunden, anhaengen: suche.leseAnrufMitClient }), anrufExport: macheAnrufExport({ runner, zeilenZuAnrufen }), aktiveAnrufe: macheAktiveAnrufeSql({ runner, zeilenZuAnrufen, eigene }), anrufNummern: macheAnrufNummernSql({ runner }), anrufSuche: macheAnrufSucheSql({ runner, zeilenZuAnrufen, geschrieben: () => flushChain }), posteingangAnrufe: macheAnrufePosteingangSql({ runner, zeilenZuAnrufen }), posteingang: macheAktionspunkteSql({ runner, einreihen, schluesselZu, leseCallUngebunden: suche.leseAnrufUngebunden }) };
+  kontext.nummernSichern = nummernSichern;
 
   return {
     init,
@@ -293,7 +311,7 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
     save,
     drainFlushes,
     newId: ops.newId,
-    ...anrufStatusMethoden({ ...kontext, anrufAnlegen }),
+    ...anrufStatusMethoden({ ...kontext, anrufAnlegen, anlegenZuruecknehmen: macheAnrufAnlegenZuruecknehmen(runner) }),
     ...anrufBelegMethoden({ ...kontext, anrufZeileAendern }),
     ...rueckfrageRechercheMethoden(kontext),
     ...aktionKalenderMethoden(kontext),
@@ -455,9 +473,14 @@ function beendeteKopieStand(bekannt, gelesen) {
   return stand;
 }
 
+function abgebrochenStand(mitNachlauf, gelesen) {
+  return { ...mitNachlauf, status: "completed", endedAt: gelesen.endedAt || mitNachlauf.endedAt, failureReason: null };
+}
+
 function anzeigeStand(bekannt, gelesen) {
   const mitNachlauf = gelesen?.elNachlaufStartedAt ? { ...bekannt, elNachlaufStartedAt: gelesen.elNachlaufStartedAt } : bekannt;
   if (!gelesen || gelesen.status === ANRUF_AKTIV) return mitNachlauf;
+  if (bekannt.status === "failed" && gelesen.status === "cancelled") return abgebrochenStand(mitNachlauf, gelesen);
   if (bekannt.status !== ANRUF_AKTIV && gelesen.transcript.length <= bekannt.transcript.length) return mitNachlauf;
   if (bekannt.status !== ANRUF_AKTIV) return beendeteKopieStand(mitNachlauf, gelesen);
   const { status, answeredAt, endedAt, summary, failureReason, transcript } = gelesen;
@@ -537,7 +560,7 @@ function plattformBindungMethoden({ requireState, plattformNutzung }) {
   };
 }
 
-function anrufStatusMethoden({ requireState, save, gebunden, eigene, attachActiveCallRow, attachActiveCallImMandanten, attachActiveCallByKey, leseAnruf, leseAnrufUngebunden, leseAnrufAusDatenbank, leseAnrufFuerAnzeige, anrufAnlegen, anrufe, posteingang, posteingangAnrufe }) {
+function anrufStatusMethoden({ requireState, save, gebunden, eigene, attachActiveCallRow, attachActiveCallImMandanten, attachActiveCallByKey, leseAnruf, leseAnrufUngebunden, leseAnrufAusDatenbank, leseAnrufFuerAnzeige, anrufAnlegen, anlegenZuruecknehmen, anrufe, posteingang, posteingangAnrufe }) {
   return {
     createCall(input) {
       const call = ops.createCall(requireState(), { ...input, instanz: EIGENE_KENNUNG });
@@ -556,6 +579,7 @@ function anrufStatusMethoden({ requireState, save, gebunden, eigene, attachActiv
         state.calls.splice(state.calls.indexOf(call), 1);
         gebunden.delete(callId);
         eigene.delete(callId);
+        await anlegenZuruecknehmen(call);
         throw err;
       }
     },
@@ -600,7 +624,7 @@ function anrufStatusMethoden({ requireState, save, gebunden, eigene, attachActiv
   };
 }
 
-function anrufBelegMethoden({ requireState, save, runner, kostenbelege, leseAnrufUngebunden, anrufZeileAendern }) {
+function anrufBelegMethoden({ requireState, save, nummernSichern, runner, kostenbelege, leseAnrufUngebunden, anrufZeileAendern }) {
   return {
     ...kostenAbschlussMutatoren({ requireState, save }),
     async recordFailureReason(callId, reason) {
@@ -631,7 +655,7 @@ function anrufBelegMethoden({ requireState, save, runner, kostenbelege, leseAnru
       return call;
     },
     ...brueckenZustandMutatoren({ requireState, save, runner }),
-    ...inboundTrunkBelegMutatoren({ requireState, save }),
+    ...inboundTrunkBelegMutatoren({ requireState, save, nummernSichern }),
     recordCallCostEvidence(eingabe) {
       const { evidence, changed } = ops.recordCallCostEvidence(requireState(), eingabe);
       if (changed) void kostenbelege.schreiben({ ...evidence });
@@ -998,7 +1022,7 @@ const GEO_SCHLUESSEL = [
   ["timezone", "timezone"],
 ];
 
-function mandantEinstellungenMethoden({ requireState, save, posteingang, mandant }) {
+function mandantEinstellungenMethoden({ requireState, save, nummernSichern, posteingang, mandant }) {
   return {
     stammdatenSchreiben: (tenantId, schluessel) => mandant.schreiben(tenantId, schluessel),
 
@@ -1090,14 +1114,16 @@ function mandantEinstellungenMethoden({ requireState, save, posteingang, mandant
       });
     },
 
-    seedBootstrapNumber(e164, tenantId, provider) {
+    async seedBootstrapNumber(e164, tenantId, provider) {
       ops.seedBootstrapNumber(requireState(), e164, tenantId, provider);
-      return save();
+      save();
+      await nummernSichern(tenantId);
     },
 
-    bootstrapTenant(e164, tenantId, provider) {
+    async bootstrapTenant(e164, tenantId, provider) {
       ops.bootstrapTenant(requireState(), e164, tenantId, provider);
-      return save();
+      save();
+      await nummernSichern(tenantId);
     },
   };
 }
@@ -1574,8 +1600,17 @@ function brueckenZustandMutatoren({ requireState, save, runner }) {
     },
   };
 }
-function inboundTrunkBelegMutatoren({ requireState, save }) {
-  const speichereBeiAenderung = mitSpeichernBeiAenderung(save);
+function mitSichernBeiAenderung(save, nummernSichern) {
+  return (ergebnis) => {
+    if (!ergebnis.changed) return ergebnis;
+    save();
+    const geschrieben = nummernSichern(ergebnis.number.tenantId);
+    geschrieben.catch(() => {});
+    return { ...ergebnis, geschrieben };
+  };
+}
+function inboundTrunkBelegMutatoren({ requireState, save, nummernSichern }) {
+  const speichereBeiAenderung = mitSichernBeiAenderung(save, nummernSichern);
   return {
     markNumberElInboundTrunkBelegt(numberId, beleg) {
       return speichereBeiAenderung(ops.markNumberElInboundTrunkBelegt(requireState(), numberId, beleg));

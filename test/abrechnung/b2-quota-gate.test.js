@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { startServer, seedState, PLAN_PRICE_BOOT_ENV } from "../helpers.js";
+import { seedState, PLAN_PRICE_BOOT_ENV } from "../helpers.js";
+import { starteHermesAufPgliteMitNutzungsereignissen } from "../pg-helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
 import { findPlan } from "../../src/plans.ts";
@@ -87,15 +88,15 @@ function placeCall(srv, identity, body = {}) {
   });
 }
 
-const outboundCallsTo = (srv) =>
-  srv.readStore().calls.filter((c) => c.direction === "outbound" && c.to === TO);
+const outboundCallsTo = async (srv) =>
+  (await srv.leseSpeicher()).calls.filter((c) => c.direction === "outbound" && c.to === TO);
 
 async function tryOutbound(env, seed, identity) {
   const attrappe = await starteAbbrechendeAttrappe("quota", seed.tenants.map((eintrag) => eintrag.id));
-  const srv = await startServer({ env: { ...attrappe.env, ...env }, seed });
+  const srv = await starteHermesAufPgliteMitNutzungsereignissen({ env: { ...attrappe.env, ...env }, seed });
   try {
     const res = await placeCall(srv, identity);
-    return { status: res.status, body: await res.text(), callCount: outboundCallsTo(srv).length };
+    return { status: res.status, body: await res.text(), callCount: (await outboundCallsTo(srv)).length };
   } finally {
     await srv.stop();
     await attrappe.close();
@@ -164,7 +165,7 @@ test("PAYMENT_ENABLED=false: Minuten-Gate ist No-Op -> erreicht Originate (500)"
 
 test("Inbound nicht minuten-gegated: erschoepfte Minuten -> normale Begruessung (200)", async () => {
   const seed = seedQuota({ subscription: STARTER_SUB, usageEvents: [voiceMinuteEvent(A, STARTER_MIN)] });
-  const srv = await startServer({ env: PAY_ENV, seed });
+  const srv = await starteHermesAufPgliteMitNutzungsereignissen({ env: PAY_ENV, seed });
   try {
     const res = await abrufMitFrist(`${srv.localUrl}/voice/incoming`, {
       method: "POST",

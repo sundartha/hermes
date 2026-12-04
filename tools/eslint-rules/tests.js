@@ -211,13 +211,15 @@ function geteilteVariablen(sourceCode) {
   return modul.variables.filter(wirdGeteilt).map((variable) => variable.identifiers[0]);
 }
 
+const VERBINDUNGS_NAMEN = new Set(["listen", "connect", "createConnection"]);
 const SIGKILL_NUMMER = 9;
 const HARTE_SIGNALE = new Set(["SIGKILL", SIGKILL_NUMMER]);
 
-function festerPortArgument(argument) {
-  if (argument?.type === "Literal") return typeof argument.value === "number" && argument.value !== 0;
-  if (argument?.type !== "ObjectExpression") return false;
-  return argument.properties.some((eigenschaft) => schluesselName(eigenschaft) === "port" && festerPortArgument(eigenschaft.value));
+function festerPortArgument(sourceCode, argument) {
+  const knoten = wert(sourceCode, argument);
+  if (knoten?.type === "ObjectExpression") return knoten.properties.some((eigenschaft) => schluesselName(eigenschaft) === "port" && festerPortArgument(sourceCode, eigenschaft.value));
+  const port = knoten?.value;
+  return (typeof port === "number" || typeof port === "string") && Number(port) > 0;
 }
 
 function wackelFunde(sourceCode) {
@@ -225,7 +227,7 @@ function wackelFunde(sourceCode) {
   const harteSignale = (aufruf) => aufruf.arguments.some((argument) => HARTE_SIGNALE.has(argument.type === "Literal" ? argument.value : festerText(argument)));
   return [
     ...geteilteVariablen(sourceCode).map((knoten) => ({ knoten, muster: "geteilter-zustand" })),
-    ...aufrufe.filter((aufruf) => aufrufName(aufruf) === "listen" && festerPortArgument(aufruf.arguments[0])).map((knoten) => ({ knoten, muster: "fester-port" })),
+    ...aufrufe.filter((aufruf) => VERBINDUNGS_NAMEN.has(aufrufName(aufruf)) && festerPortArgument(sourceCode, aufruf.arguments[0])).map((knoten) => ({ knoten, muster: "fester-port" })),
     ...aufrufe.filter((aufruf) => aufrufName(aufruf) === "kill" && harteSignale(aufruf)).map((knoten) => ({ knoten, muster: "harter-abschuss" })),
   ];
 }
@@ -237,6 +239,7 @@ const keinWackelMuster = {
     messages: {
       gefunden: "Wackel-Muster „{{ name }}“: Der Test wird zufällig rot. Richtig: {{ weg }}",
       streichen: "Datei aus Liste streichen: {{ datei }} hat das Muster {{ muster }} nicht mehr.",
+      senken: "Zahl in der Liste senken: {{ datei }} hat das Muster {{ muster }} nur noch {{ stellen }}-mal, gelistet sind {{ zahl }}.",
     },
   },
   create(context) {
@@ -245,10 +248,59 @@ const keinWackelMuster = {
       Program(programm) {
         const datei = pfadInDerWurzel(context.cwd, context.filename);
         const pfad = join(context.cwd, bestand);
-        const gelistet = (existsSync(pfad) ? JSON.parse(readFileSync(pfad, "utf8")) : {})[datei] ?? [];
+        const gelistet = (existsSync(pfad) ? JSON.parse(readFileSync(pfad, "utf8")) : {})[datei] ?? {};
         const funde = wackelFunde(context.sourceCode);
-        for (const muster of gelistet.filter((name) => !funde.some((fund) => fund.muster === name))) context.report({ node: programm, messageId: "streichen", data: { datei, muster } });
-        for (const { knoten, muster } of funde.filter((fund) => !gelistet.includes(fund.muster))) context.report({ node: knoten, messageId: "gefunden", data: WACKEL_MUSTER[muster] });
+        const stellenVon = (muster) => funde.filter((fund) => fund.muster === muster).length;
+        for (const [muster, zahl] of Object.entries(gelistet)) {
+          const stellen = stellenVon(muster);
+          if (stellen === 0) context.report({ node: programm, messageId: "streichen", data: { datei, muster } });
+          else if (stellen < zahl) context.report({ node: programm, messageId: "senken", data: { datei, muster, stellen, zahl } });
+        }
+        const ueberzaehlig = funde.filter((fund) => stellenVon(fund.muster) > (gelistet[fund.muster] ?? 0));
+        for (const { knoten, muster } of ueberzaehlig) context.report({ node: knoten, messageId: "gefunden", data: WACKEL_MUSTER[muster] });
+      },
+    };
+  },
+};
+
+const GEMESSEN_NAME = /Ms$|^gemessen$/;
+const OBERGRENZE_OPERATOREN = new Map([["<", "links"], ["<=", "links"], [">", "rechts"], [">=", "rechts"]]);
+const AUSFALLPROBEN_ORDNER = "test/ausfallproben/";
+
+function gemessenerName(knoten) {
+  if (knoten.type === "Identifier") return knoten.name;
+  return knoten.type === "MemberExpression" ? zugriffsName(knoten) : undefined;
+}
+
+function festeObergrenzen(sourceCode) {
+  return alleKnoten(sourceCode)
+    .filter((knoten) => knoten.type === "BinaryExpression" && OBERGRENZE_OPERATOREN.has(knoten.operator))
+    .filter((knoten) => {
+      const gemessenLinks = OBERGRENZE_OPERATOREN.get(knoten.operator) === "links";
+      const grenze = wert(sourceCode, gemessenLinks ? knoten.right : knoten.left);
+      return GEMESSEN_NAME.test(gemessenerName(gemessenLinks ? knoten.left : knoten.right) ?? "") && grenze.type === "Literal" && typeof grenze.value === "number";
+    })
+    .sort(nachAnfang);
+}
+
+const keineWanduhrObergrenze = {
+  meta: {
+    type: "problem",
+    schema: [{ type: "object", properties: { ausnahmen: { type: "array", items: { type: "string" } } }, required: ["ausnahmen"], additionalProperties: false }],
+    messages: {
+      gefunden: "Feste Wanduhr-Obergrenze: Die Messung schwankt unter Runner-Last und macht den Test zufällig rot. Richtig: die Uhr einspeisen (Vorbild test/ausfallproben/ausfallprobe-instanz-tod-laststabil.test.js) und den genauen Wert prüfen, oder den Abstand zur Last messen statt einer festen Obergrenze.",
+      streichen: "Datei aus Liste streichen: {{ datei }} hat keine feste Wanduhr-Obergrenze mehr.",
+    },
+  },
+  create(context) {
+    const [{ ausnahmen }] = context.options;
+    return {
+      Program(programm) {
+        const datei = pfadInDerWurzel(context.cwd, context.filename);
+        if (!datei.startsWith(AUSFALLPROBEN_ORDNER)) return;
+        const funde = festeObergrenzen(context.sourceCode);
+        if (!ausnahmen.includes(datei)) funde.forEach((knoten) => context.report({ node: knoten, messageId: "gefunden" }));
+        else if (funde.length === 0) context.report({ node: programm, messageId: "streichen", data: { datei } });
       },
     };
   },
@@ -265,5 +317,6 @@ export default {
     "testdatei-im-bereich": testdateiImBereich,
     "kein-echt-warten": keinEchtWarten,
     "kein-wackel-muster": keinWackelMuster,
+    "keine-wanduhr-obergrenze": keineWanduhrObergrenze,
   },
 };

@@ -1,4 +1,5 @@
 import { once } from "node:events";
+import fs from "node:fs";
 import pg from "pg";
 import { poolAufPglite, serverImportieren } from "../abrechnung/server-mit-testdatenbank.js";
 import { neueHermesDatenbank } from "../pg-helpers.js";
@@ -46,6 +47,17 @@ const AUFTRAEGE = Object.freeze({
   sql: ({ db, pool }, { text, werte }) =>
     inEigenerSitzung(pool, () => alsEigentuemer(db, async () => ({ rows: (await db.query(text, werte)).rows }))),
   sqlAlsHermes: ({ db, pool }, auftrag) => inEigenerSitzung(pool, () => alsDienst(db, auftrag)),
+  async abbild({ db, pool }, { datei }) {
+    const { drainFlushes } = await import("../../src/store.js");
+    await drainFlushes();
+    const abzug = await inEigenerSitzung(pool, () => alsEigentuemer(db, () => db.dumpDataDir("none")));
+    fs.writeFileSync(datei, Buffer.from(await abzug.arrayBuffer()));
+    return datei;
+  },
+  async abschlussAbwarten() {
+    const { warteAufOffeneAbrechnungen } = await import("../../src/telephony/call-finish.ts");
+    await warteAufOffeneAbrechnungen();
+  },
   async leseSpeicher({ db, pool }) {
     const { drainFlushes } = await import("../../src/store.js");
     await drainFlushes();

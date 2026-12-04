@@ -12,7 +12,7 @@ const eslint = new ESLint({ cwd: WURZEL });
 const REGEL = "hermes-tests/kein-wackel-muster";
 const NEUE_DATEI = "test/anrufe/neu-ohne-liste.test.js";
 const ABSCHUSS = "harter-abschuss";
-const GELISTET = Object.keys(LISTE).find((datei) => LISTE[datei].includes(ABSCHUSS));
+const GELISTET = Object.keys(LISTE).find((datei) => LISTE[datei][ABSCHUSS] === 1);
 
 async function lint(datei, quelltext) {
   const [ergebnis] = await eslint.lintText(quelltext, { filePath: resolve(WURZEL, datei) });
@@ -128,7 +128,7 @@ test("echte Uhr meldet weiter über die bestehende Regel", async () => {
 test("die Liste ist nach Dateien sortiert, nennt nur bekannte Muster und hat keinen festen Port", () => {
   const dateien = Object.keys(LISTE);
   assert.deepEqual(dateien, [...dateien].sort());
-  for (const muster of Object.values(LISTE)) assert.deepEqual(muster, [ABSCHUSS]);
+  for (const muster of Object.values(LISTE)) assert.deepEqual(Object.keys(muster), [ABSCHUSS]);
   assert.equal(dateien.length > 0, true);
 });
 

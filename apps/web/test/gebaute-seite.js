@@ -1,18 +1,40 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import config from "../astro.config.mjs";
 
 const WEB_ROOT = fileURLToPath(new URL("..", import.meta.url));
 const WORK_PARENT = join(WEB_ROOT, "node_modules");
 
-export function buildSite(prefix, buildDir) {
+export function buildSite(prefix, buildDir, extraArgs = []) {
   const workDir = mkdtempSync(join(WORK_PARENT, prefix));
   const distDir = join(workDir, buildDir);
-  execFileSync("npx", ["astro", "build", "--outDir", distDir], { cwd: WEB_ROOT, stdio: "pipe" });
+  try {
+    execFileSync("npx", ["astro", "build", "--outDir", distDir, ...extraArgs], { cwd: WEB_ROOT, stdio: "pipe" });
+  } catch (error) {
+    removeBuild(workDir);
+    throw error;
+  }
   return { workDir, distDir };
 }
 
+function viteCacheOf(outDir) {
+  const integration = config.integrations.find((i) => i.name === "vite-cache-je-outdir");
+  let cacheDir;
+  integration.hooks["astro:config:setup"]({
+    config: { outDir: pathToFileURL(`${outDir}/`), root: pathToFileURL(`${WEB_ROOT}`) },
+    updateConfig: (neu) => {
+      cacheDir = neu.vite.cacheDir;
+    },
+  });
+  return cacheDir;
+}
+
 export function removeBuild(workDir) {
-  if (workDir) rmSync(workDir, { recursive: true, force: true });
+  if (!workDir) return;
+  for (const name of readdirSync(workDir)) {
+    rmSync(viteCacheOf(join(workDir, name)), { recursive: true, force: true });
+  }
+  rmSync(workDir, { recursive: true, force: true });
 }

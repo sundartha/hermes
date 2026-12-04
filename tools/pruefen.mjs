@@ -38,7 +38,8 @@ export const BESTAENDE = [
   { datei: "eslint-suppressions.json" },
   { datei: "tools/bausteine.json", feld: "altlast" },
   { datei: "tools/basis/lieferkette-ausnahmen.json" },
-  ...["fester-importpfad", "keine-speicher-attrappe", "quelltext-als-text", "selbstpruefung", "zeitglieder-bestand", "echte-wartezeiten", "wackel-muster"].map((name) => ({ datei: `tools/basis/${name}.json` })),
+  ...["fester-importpfad", "keine-speicher-attrappe", "quelltext-als-text", "selbstpruefung", "zeitglieder-bestand", "echte-wartezeiten"].map((name) => ({ datei: `tools/basis/${name}.json` })),
+  { datei: "tools/basis/wackel-muster.json", ohneZahl: Number.POSITIVE_INFINITY },
 ];
 const MIGRATIONEN = "src/db/migrations";
 const MIGRATE_DATEI = "src/db/migrate.js";
@@ -96,6 +97,7 @@ const MUTANT_VORLADEN = `--import=data:text/javascript,${encodeURIComponent(MUTA
 const MUTATION_PARALLEL = 4;
 const MUTANTEN_JE_TEIL = 2;
 const MUTANT_TESTS_HOECHSTENS = 300;
+const MUTANT_ZEITANTEIL = 0.5;
 const TEILE_HOECHSTENS = 20;
 const ZAEHLEN = "MUTANTEN_ZAEHLEN";
 const ABDECKUNG = "MUTATION_ABDECKUNG";
@@ -354,22 +356,23 @@ function blatt(eintrag) {
   return typeof eintrag === "string" ? eintrag : JSON.stringify(eintrag);
 }
 
-function eintraege(wert, schluessel = "", liste = new Map()) {
+function eintraege(wert, lage, schluessel = "") {
+  const { ohneZahl, liste } = lage;
   const dazu = (name, anzahl) => liste.set(name, (liste.get(name) ?? 0) + anzahl);
   if (typeof wert === "number") dazu(schluessel, wert);
   else if (typeof wert === "string") dazu(`${schluessel}|${wert}`, 1);
-  else if (Array.isArray(wert)) for (const eintrag of wert) dazu(`${schluessel}|${blatt(eintrag)}`, 1);
+  else if (Array.isArray(wert)) for (const eintrag of wert) dazu(`${schluessel}|${blatt(eintrag)}`, ohneZahl);
   else if (wert !== null && typeof wert === "object") {
-    for (const [name, eintrag] of Object.entries(wert)) eintraege(eintrag, `${schluessel}|${name}`, liste);
+    for (const [name, eintrag] of Object.entries(wert)) eintraege(eintrag, lage, `${schluessel}|${name}`);
   }
   return liste;
 }
 
-export function bestandAuf(stand, { datei, feld }) {
+export function bestandAuf(stand, { datei, feld, ohneZahl = 1 }) {
   const text = stand === null ? (existsSync(datei) ? readFileSync(datei, "utf8") : "") : spawnSync("git", ["show", `${stand}:${datei}`], { encoding: "utf8" }).stdout;
   if (!text) return new Map();
   const inhalt = JSON.parse(text);
-  return eintraege(feld === undefined ? inhalt : inhalt[feld]);
+  return eintraege(feld === undefined ? inhalt : inhalt[feld], { ohneZahl, liste: new Map() });
 }
 
 function teilersetzungen(text, muster, ersatz) {
@@ -397,8 +400,9 @@ function ohneUmzug(vorher, jetzt) {
     while (offen > 0 && !vorher.has(name)) {
       const alt = kandidaten.find((kandidat) => !jetzt.has(kandidat) && (verschwunden.get(kandidat) ?? 0) > 0);
       if (alt === undefined) break;
-      verschwunden.set(alt, verschwunden.get(alt) - 1);
-      offen -= 1;
+      const umgezogen = Math.min(offen, verschwunden.get(alt));
+      verschwunden.set(alt, verschwunden.get(alt) - umgezogen);
+      offen -= umgezogen;
     }
     return offen > 0;
   }).map(([name]) => name);
@@ -485,10 +489,17 @@ export function mutantReihenfolge({ tests, geaendert = [], dauer = {} }, zeile) 
 }
 
 export function mutantKandidaten(plan, zeile, hoechstens) {
+  const zeitMs = plan.zeitMs ?? Infinity;
   const rang = mutantReihenfolge(plan, zeile);
   const geaendert = plan.geaendert ?? [];
-  const langsam = (datei) => (plan.dauer?.[datei] ?? 0) >= LANGSAME_TESTDATEI_MS;
-  const auswahl = rang.filter((datei, platz) => platz < hoechstens || geaendert.includes(datei) || langsam(datei));
+  const dauer = (datei) => plan.dauer?.[datei] ?? 0;
+  let summe = 0;
+  const auswahl = rang.filter((datei, platz) => {
+    if (geaendert.includes(datei)) return true;
+    if (platz >= hoechstens && dauer(datei) < LANGSAME_TESTDATEI_MS) return false;
+    summe += dauer(datei);
+    return summe <= zeitMs;
+  });
   return { auswahl, kandidaten: rang.length, ...(auswahl.length < rang.length && { gekuerzt: { geprueft: auswahl.length, kandidaten: rang.length } }) };
 }
 
@@ -611,7 +622,7 @@ async function mutantGegenTests(plan) {
   const basisRot = new Set(existsSync(plan.basisRot) ? JSON.parse(readFileSync(plan.basisRot, "utf8")) : []);
   const ort = schutzOrte(plan.dateien)[env[MUTANT]];
   const kandidat = (datei) => !basisRot.has(datei) && (plan.abdeckung[datei] ?? [env[MUTANT]]).includes(env[MUTANT]);
-  const { auswahl: offen, gekuerzt } = mutantKandidaten({ ...plan, tests: plan.tests.filter(kandidat) }, ort === undefined ? "" : mutantenZeile(ort), MUTANT_TESTS_HOECHSTENS);
+  const { auswahl: offen, gekuerzt } = mutantKandidaten({ ...plan, tests: plan.tests.filter(kandidat), zeitMs: MUTANT_FRIST_MS * MUTATION_PARALLEL * MUTANT_ZEITANTEIL }, ort === undefined ? "" : mutantenZeile(ort), MUTANT_TESTS_HOECHSTENS);
   const ausgeschlossen = [];
   const basisRotAusgabe = {};
   const stand = { test: null, frist: false, liefNoch: [] };

@@ -3,6 +3,7 @@ import { inMandantTransaktion } from "./nutzung-pg.js";
 
 const FEHLER = "[pg] nutzungsereignisse fehlgeschlagen:";
 const NICHT_GESPEICHERT = "Nutzungsereignis nicht gespeichert";
+const VERLOREN = "[billing] ki-token-ereignis verloren:";
 const LESEN_SQL = `SELECT id, tenant_id, call_id, number_id, kind, quantity, cost_cents, cost_micro_cents,
   occurred_at, stripe_meter_sent FROM usage_event WHERE tenant_id = $1 ORDER BY id ASC`;
 const SCHREIBEN_SQL = `INSERT INTO usage_event
@@ -48,6 +49,7 @@ interface Abhaengigkeiten {
 export interface NutzungsereignisSql {
   schreiben: (ereignisse: Nutzungsereignis[]) => Promise<unknown>;
   schreibenPflicht: (ereignis: Nutzungsereignis) => Promise<void>;
+  schreibenEinmal: (ereignis: Nutzungsereignis) => Promise<boolean>;
   nachladen: (tenantId: string, abIso?: string | null) => Promise<Nutzungsereignis[] | null>;
 }
 
@@ -96,54 +98,56 @@ function werte(ereignis: Nutzungsereignis): unknown[] {
 }
 
 export function macheNutzungsereignisSql({ einreihen, protokoll = console }: Abhaengigkeiten): NutzungsereignisSql {
-  const offen = new Map<string, Nutzungsereignis>();
-  const bestaetigt = new Set<string>();
+  const inTabelleGesendet = new Set<string>();
 
-  async function ausfuehren<T>(tenantId: string, arbeit: (client: Client) => Promise<T>): Promise<T | null> {
+  const fehlerMelden = (grund: string): void => {
+    protokoll.error(FEHLER, grund);
+  };
+
+  async function ausfuehren<T>(tenantId: string, arbeit: (client: Client) => Promise<T>, melden = fehlerMelden): Promise<T | null> {
     try {
       return await einreihen((client) => inTransaktion(client, tenantId, arbeit));
     } catch (fehler) {
-      protokoll.error(FEHLER, fehlerText(fehler));
+      melden(fehlerText(fehler));
       return null;
     }
   }
 
-  async function offeneSchreiben(): Promise<Set<string>> {
+  async function jetztSchreiben(ereignisse: Nutzungsereignis[]): Promise<Set<string>> {
     const gescheitert = new Set<string>();
-    const jeMandant = Map.groupBy([...offen.values()], (ereignis) => ereignis.tenantId);
+    const offene = ereignisse.filter((ereignis) => !(ereignis.stripeMeterSent && inTabelleGesendet.has(ereignis.id)));
+    const jeMandant = Map.groupBy(offene, (ereignis) => ereignis.tenantId);
     await Promise.all(
-      [...jeMandant].map(async ([tenantId, ereignisse]) => {
-        const staende = ereignisse.map((ereignis) => ({ ...ereignis }));
+      [...jeMandant].map(async ([tenantId, gruppe]) => {
+        const zeilen = gruppe.map(werte);
         const geschrieben = await ausfuehren(tenantId, async (client) => {
-          for (const stand of staende) await client.query(SCHREIBEN_SQL, werte(stand));
+          for (const zeile of zeilen) await client.query(SCHREIBEN_SQL, zeile);
           return true;
         });
-        if (!geschrieben) {
+        if (geschrieben === null) {
           gescheitert.add(tenantId);
           return;
         }
-        for (const { id, stripeMeterSent } of staende) {
-          if (offen.get(id)?.stripeMeterSent === stripeMeterSent) offen.delete(id);
-          if (stripeMeterSent) bestaetigt.add(id);
-        }
+        for (const { id, stripeMeterSent } of gruppe) if (stripeMeterSent) inTabelleGesendet.add(id);
       }),
     );
     return gescheitert;
   }
 
   return {
-    schreiben: (ereignisse) => {
-      for (const ereignis of ereignisse) {
-        if (!(ereignis.stripeMeterSent && bestaetigt.has(ereignis.id))) offen.set(ereignis.id, ereignis);
-      }
-      return offeneSchreiben();
-    },
+    schreiben: (ereignisse) => jetztSchreiben(ereignisse),
     schreibenPflicht: async (ereignis) => {
-      offen.set(ereignis.id, ereignis);
-      if ((await offeneSchreiben()).has(ereignis.tenantId)) throw new Error(NICHT_GESPEICHERT);
+      if ((await jetztSchreiben([ereignis])).has(ereignis.tenantId)) throw new Error(NICHT_GESPEICHERT);
+    },
+    schreibenEinmal: async (ereignis) => {
+      const { tenantId, callId, quantity, costCents } = ereignis;
+      const verlustMelden = (grund: string): void => {
+        protokoll.error(VERLOREN, `mandant=${tenantId} anruf=${String(callId)} menge=${String(quantity)} cost_cents=${String(costCents)}`, grund);
+      };
+      const geschrieben = await ausfuehren(tenantId, (client) => client.query(SCHREIBEN_SQL, werte(ereignis)), verlustMelden);
+      return geschrieben !== null;
     },
     nachladen: async (tenantId, abIso) => {
-      await offeneSchreiben();
       const zeilen = await ausfuehren(tenantId, (client) =>
         abIso === undefined
           ? client.query(LESEN_SQL, [tenantId])
@@ -154,7 +158,7 @@ export function macheNutzungsereignisSql({ einreihen, protokoll = console }: Abh
       );
       if (zeilen === null) return null;
       const gelesen = zeilen.rows.map(zeileZuNutzungsereignis);
-      for (const ereignis of gelesen) if (ereignis.stripeMeterSent) bestaetigt.add(ereignis.id);
+      for (const ereignis of gelesen) if (ereignis.stripeMeterSent) inTabelleGesendet.add(ereignis.id);
       return gelesen;
     },
   };

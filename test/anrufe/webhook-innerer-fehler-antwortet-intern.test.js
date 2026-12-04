@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { startServer, seedState, seedCall } from "../helpers.js";
+import { seedState, seedCall } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const HTTP_SERVER_ERROR = 500;
@@ -53,7 +54,7 @@ const post = (srv, pfad, body) =>
   });
 
 test("Konsultations-Webhook antwortet bei innerem Fehler mit 500 und { error: intern }", async () => {
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: WEBHOOK_ENV,
     seed: laufenderAnrufMitDefekt({ consults: {} }),
   });
@@ -67,7 +68,7 @@ test("Konsultations-Webhook antwortet bei innerem Fehler mit 500 und { error: in
 });
 
 test("Recherche-Webhook antwortet bei innerem Fehler mit 500 und { error: intern }", async () => {
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: WEBHOOK_ENV,
     seed: laufenderAnrufMitDefekt({ lookupLog: {} }),
   });

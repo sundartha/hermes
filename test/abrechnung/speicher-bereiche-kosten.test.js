@@ -2,7 +2,11 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { PROVIDER } from "../../src/begriffe/nummern-vergabe.ts";
-import { speicherBereiche } from "../../src/store.js";
+import { oeffneFassadeAufPglite } from "../pg-helpers.js";
+
+const {
+  speicher: { speicherBereiche },
+} = await oeffneFassadeAufPglite();
 
 function marker(code, felder = {}) {
   return {

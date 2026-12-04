@@ -2,10 +2,12 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
+import { abrufMitFrist } from "./antwortfrist.mjs";
 import { echteDatenbank } from "./echtes-postgres.js";
 import { ANRUF_SPERREN_SQL, mitZweiHermesAufPostgres, postgresVorhanden, rufeAnMit, zeilenBis } from "../anrufe/hermes-mit-postgres.js";
 
 const ZEITGRENZE_MS = 240_000;
+const SPERRZEIT_MS = 30_000;
 const HTTP_OK = 200;
 const HTTP_TOO_MANY = 429;
 const HTTP_UNAVAILABLE = 503;
@@ -27,6 +29,17 @@ const ROLLE_SQL = `SELECT DISTINCT usename FROM pg_stat_activity
 const SPALTEN_SQL = "SELECT column_name FROM information_schema.columns WHERE table_name = 'call'";
 const ALTANRUF_SQL = `INSERT INTO call (id, tenant_id, stream_token, direction, status, from_e164, to_e164, goal, started_at)
   VALUES ('call_asl_alt', $1, 'tok_asl_alt', 'outbound', 'completed', (SELECT e164 FROM number WHERE tenant_id = $1), $2, 'Altauftrag', to_char((now() - interval '10 minutes') AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'))`;
+
+const rufeAnUnterSperre = (srv, auftrag) =>
+  abrufMitFrist(
+    `${srv.localUrl}/api/calls`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ objective: `Auftrag ${auftrag.to}`, ...auftrag }),
+    },
+    { wartezeitMs: SPERRZEIT_MS },
+  );
 
 const antwort = async (aufruf) => {
   const res = await aufruf;
@@ -60,7 +73,7 @@ test(
   async (t) => {
     if (!postgresVorhanden()) return;
     await mitZweiHermesAufPostgres(t, { env: { MAX_CALLS_PER_HOUR: "1" } }, async ({ a, b, anbieter, sql }) => {
-      const antworten = await gleichzeitig(sql, [() => rufeAnMit(a, { to: ZIEL_A }), () => rufeAnMit(b, { to: ZIEL_B })]);
+      const antworten = await gleichzeitig(sql, [() => rufeAnUnterSperre(a, { to: ZIEL_A }), () => rufeAnUnterSperre(b, { to: ZIEL_B })]);
       assert.deepEqual(antworten.map((a1) => a1.status).sort(), [HTTP_OK, HTTP_TOO_MANY]);
       assert.equal(antworten.find((a1) => a1.status === HTTP_TOO_MANY).body.reason, "stundenlimit");
       assert.equal((await sql(ANRUFE_SQL)).rows.length, 1);
@@ -78,7 +91,7 @@ test(
     const env = { MAX_CALLS_PER_HOUR: "50", PER_TARGET_CALL_CAP: "1" };
     await mitZweiHermesAufPostgres(t, { env }, async ({ a, b, anbieter, sql }) => {
       await sql(ALTANRUF_SQL, [BOOTSTRAP_TENANT_ID, ZIEL_A]);
-      const antworten = await gleichzeitig(sql, [() => rufeAnMit(a, { to: ZIEL_A }), () => rufeAnMit(b, { to: ZIEL_A })], "lesen");
+      const antworten = await gleichzeitig(sql, [() => rufeAnUnterSperre(a, { to: ZIEL_A }), () => rufeAnUnterSperre(b, { to: ZIEL_A })], "lesen");
       assert.deepEqual(antworten.map((a1) => [a1.status, a1.body.reason]), [
         [HTTP_TOO_MANY, "ziel_limit"],
         [HTTP_TOO_MANY, "ziel_limit"],

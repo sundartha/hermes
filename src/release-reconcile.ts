@@ -18,6 +18,7 @@ type ReleaseState = Parameters<typeof releaseNumber>[0] & Parameters<typeof clas
 export interface ReleaseStore {
   load: () => ReleaseState;
   save: () => unknown;
+  nummernSichern?: ((tenantId: string) => Promise<unknown>) | undefined;
   withStoreLock: <T>(fn: () => T) => Promise<T>;
   numberHasActiveCall?: ((e164: string | null) => Promise<boolean>) | undefined;
   plattformBindungenNachladen?: (() => Promise<unknown>) | undefined;
@@ -169,6 +170,7 @@ export async function performNumberRelease({
       }
       await store.plattformBindungenSchreiben?.();
       store.save();
+      await store.nummernSichern?.(number.tenantId);
     });
   } catch (err) {
     return abortRelease({

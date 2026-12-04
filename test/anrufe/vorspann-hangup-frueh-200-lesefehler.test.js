@@ -15,6 +15,7 @@ import { POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
 
 const ZEITGRENZE_MS = 120_000;
+const ZUGRIFFSFRIST_MS = 10_000;
 const HTTP_OK = 200;
 const AUDIO = Buffer.alloc(200_000, 0xab);
 const CALLEE_BEIN = "cc_callee_frueh200";
@@ -62,7 +63,7 @@ function ereignis(signer, srv, { callId, art: eventType }) {
     method: "POST",
     headers: { "Content-Type": "application/json", "telnyx-signature-ed25519": signer.sign(zeitstempel, rumpf), "telnyx-timestamp": zeitstempel },
     body: rumpf,
-  });
+  }, { wartezeitMs: ZUGRIFFSFRIST_MS });
 }
 
 const platziere = (srv) =>
@@ -82,6 +83,7 @@ async function mitAnbieter(t, lauf) {
     ELEVENLABS_OUTBOUND_UEBER_TELNYX: "true",
     ELEVENLABS_OUTBOUND_VORSPANN: "true",
     WEBHOOK_ZUSTELLUNG_SECRET,
+    WEBHOOK_ZUSTELLUNG_ZUGRIFF_FRIST_MS: String(ZUGRIFFSFRIST_MS),
     ELEVENLABS_API_BASE: attrappe.url,
     TELNYX_API_BASE: attrappe.url,
   };

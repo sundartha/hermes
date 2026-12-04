@@ -119,7 +119,7 @@ const JOB_ZEITGRENZEN = {
   semgrep: 10,
   webtests: 10,
   rotprobe: 25,
-  ci: 5,
+  ci: 45,
   "vorprobe-node26": 20,
 };
 

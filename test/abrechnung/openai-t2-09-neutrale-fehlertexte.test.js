@@ -6,10 +6,11 @@ import { registerTools, toolErrorText } from "../../src/mcp-tools.js";
 import { MCP_TEXTS, MCP_ERROR_CODE } from "../../src/i18n/mcp-texts.ts";
 import { MCP_DENIAL_TEXTS } from "../../src/i18n/mcp-denial-texts.ts";
 import { SUPPORTED_LANGUAGES, localeFor } from "../../src/i18n/locales.ts";
-import { startServer, startIdp, mcpPost, toolCall, readToolResult, PLAN_PRICE_BOOT_ENV, stdioServerTransport } from "../helpers.js";
-import { makeDefaultState, settingsFor } from "../../src/store/state-ops.js";
+import { seedState, startIdp, mcpPost, toolCall, readToolResult, PLAN_PRICE_BOOT_ENV, stdioServerTransport } from "../helpers.js";
+import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
 import { findPlan } from "../../src/plans.ts";
+import { starteHermesAufPglite, starteHermesAufPgliteMitNutzungsereignissen } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const HTTP_OK = 200;
@@ -62,11 +63,11 @@ test("T2: jeder Ablehnungstext und die fuenf neuen Fehlertexte sind neutral (all
 });
 
 test("T3 (Draht HTTP /mcp, Legacy/Bootstrap): OUTBOUND_FROZEN liefert den neutralen Text, kein Env-Name", async () => {
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: { OUTBOUND_FROZEN: "true" },
   });
   try {
-    const before = srv.readStore().calls.length;
+    const before = (await srv.leseSpeicher()).calls.length;
     const placeCallArgs = {
       to: "+4915112345678",
       objective: "Termin vereinbaren",
@@ -78,7 +79,7 @@ test("T3 (Draht HTTP /mcp, Legacy/Bootstrap): OUTBOUND_FROZEN liefert den neutra
     const text = result.content[0].text;
     assert.equal(text, MCP_TEXTS.en.denials.frozen, "die Startsprache des Anrufs bestimmt den Text");
     assert.doesNotMatch(text, /OUTBOUND_FROZEN/, "kein Env-Name im Tool-Text");
-    assert.equal(srv.readStore().calls.length, before, "kein Call entstanden");
+    assert.equal((await srv.leseSpeicher()).calls.length, before, "kein Call entstanden");
 
     const apiRes = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
       method: "POST",
@@ -89,7 +90,7 @@ test("T3 (Draht HTTP /mcp, Legacy/Bootstrap): OUTBOUND_FROZEN liefert den neutra
     const apiBody = await apiRes.json();
     assert.match(apiBody.error, /OUTBOUND_FROZEN/, "REST-error bleibt wie im Bestand");
     assert.equal(apiBody.reason, "frozen", "REST traegt additiv den Grund");
-    assert.equal(srv.readStore().calls.length, before, "auch die direkte REST-Ablehnung erzeugt keinen Call");
+    assert.equal((await srv.leseSpeicher()).calls.length, before, "auch die direkte REST-Ablehnung erzeugt keinen Call");
   } finally {
     await srv.stop();
   }
@@ -107,42 +108,49 @@ const T4_PERIOD_START_SEC =
 const T4_STARTER_MIN = findPlan("starter").includedMinutes;
 
 function t4MinutesExhaustedSeed() {
-  const state = makeDefaultState();
-  state.tenants.push({
-    id: T4_TENANT,
-    status: "active",
-    idpSubject: T4_SUB,
-    ownerName: "T2-09 OAuth Tenant",
-    kycLevel: "card",
-    stripePlanSlug: "starter",
-    stripeCurrentPeriodStart: T4_PERIOD_START_SEC,
+  const state = seedState({
+    tenants: [
+      { id: BOOTSTRAP_TENANT_ID, status: "active" },
+      {
+        id: T4_TENANT,
+        status: "active",
+        idpSubject: T4_SUB,
+        ownerName: "T2-09 OAuth Tenant",
+        kycLevel: "card",
+        stripePlanSlug: "starter",
+        stripeCurrentPeriodStart: T4_PERIOD_START_SEC,
+      },
+    ],
+    numbers: [
+      {
+        id: "num_t4_oauth",
+        e164: T4_NUMBER,
+        tenantId: T4_TENANT,
+        provider: "telnyx",
+        status: "active",
+        providerNumberId: null,
+      },
+    ],
+    profiles: { [T4_TENANT]: { maxCallsPerHour: null } },
   });
-  state.numbers.push({
-    id: "num_t4_oauth",
-    e164: T4_NUMBER,
-    tenantId: T4_TENANT,
-    provider: "telnyx",
-    status: "active",
-    providerNumberId: null,
-  });
-  state.profiles[T4_TENANT] = { maxCallsPerHour: null };
-  state.usageEvents.push({
-    id: "ue_t4_oauth",
-    tenantId: T4_TENANT,
-    callId: null,
-    kind: USAGE_EVENT_KIND.VOICE_MINUTE,
-    quantity: T4_STARTER_MIN,
-    costCents: 0,
-    occurredAt: new Date().toISOString(),
-    stripeMeterSent: false,
-  });
-  settingsFor(state, T4_TENANT).language = "en";
+  state.usageEvents = [
+    {
+      id: "ue_t4_oauth",
+      tenantId: T4_TENANT,
+      callId: null,
+      kind: USAGE_EVENT_KIND.VOICE_MINUTE,
+      quantity: T4_STARTER_MIN,
+      costCents: 0,
+      occurredAt: new Date().toISOString(),
+      stripeMeterSent: false,
+    },
+  ];
   return state;
 }
 
 test("T4 (Draht HTTP /mcp, OAuth, echtes Minuten-Gate): erschoepfte Plan-Minuten -> isError mit dem Tabellentext, REST 402 reason=minutes, kein Call", async () => {
   const idp = await startIdp();
-  const srv = await startServer({
+  const srv = await starteHermesAufPgliteMitNutzungsereignissen({
     env: {
       ...PLAN_PRICE_BOOT_ENV,
       MULTI_TENANT: "true",
@@ -157,7 +165,7 @@ test("T4 (Draht HTTP /mcp, OAuth, echtes Minuten-Gate): erschoepfte Plan-Minuten
     seed: t4MinutesExhaustedSeed(),
   });
   try {
-    const before = srv.readStore().calls.length;
+    const before = (await srv.leseSpeicher()).calls.length;
     const token = await idp.sign({ sub: T4_SUB });
     const placeCallArgs = { to: T4_TARGET, objective: "Termin vereinbaren", language: "en" };
     const res = await mcpPost(`${srv.localUrl}/mcp`, token, toolCall("place_call", placeCallArgs));
@@ -168,7 +176,7 @@ test("T4 (Draht HTTP /mcp, OAuth, echtes Minuten-Gate): erschoepfte Plan-Minuten
       MCP_TEXTS.en.denials.minutes,
       "Wortlaut-Pin gegen den Tabellentext (Startsprache en, deterministisch gesetzt)",
     );
-    assert.equal(srv.readStore().calls.length, before, "kein Call entstanden");
+    assert.equal((await srv.leseSpeicher()).calls.length, before, "kein Call entstanden");
 
     const apiRes = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
       method: "POST",
@@ -179,7 +187,7 @@ test("T4 (Draht HTTP /mcp, OAuth, echtes Minuten-Gate): erschoepfte Plan-Minuten
     const apiBody = await apiRes.json();
     assert.equal(apiBody.reason, "minutes", "REST traegt additiv den Grund");
     assert.equal(
-      srv.readStore().calls.length,
+      (await srv.leseSpeicher()).calls.length,
       before,
       "auch die direkte REST-Ablehnung erzeugt keinen Call",
     );
@@ -190,7 +198,7 @@ test("T4 (Draht HTTP /mcp, OAuth, echtes Minuten-Gate): erschoepfte Plan-Minuten
 });
 
 test("S1 (REST): ein reiner 400-Formfehler (fehlendes Pflichtfeld) traegt KEIN reason-Feld", async () => {
-  const srv = await startServer();
+  const srv = await starteHermesAufPglite();
   try {
     const res = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
       method: "POST",
