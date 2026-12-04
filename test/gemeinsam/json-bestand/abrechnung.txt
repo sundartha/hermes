@@ -1,3 +1,2 @@
-obergrenze 2
-test/abrechnung/kv2-2-kostenprofil-weichen.test.js
+obergrenze 1
 test/abrechnung/openai-t2-20-reviewer-seed.test.js
