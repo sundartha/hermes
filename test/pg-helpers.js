@@ -77,9 +77,6 @@ export function makePgStoreMitSperre(runner, optionen) {
 export const schemaErneutAnwenden = (db) =>
   applySchema({ query: (text, werte) => db.query(text, werte), exec: (sql) => db.exec(sql) });
 
-export const schemaMitStartdatenAnlegen = (db) =>
-  migrate({ query: (text, werte) => db.query(text, werte), exec: (sql) => db.exec(sql) }, BOOTSTRAP_TENANT_ID);
-
 const FASSADE_DATENBANK = "postgres://fassade-pglite.invalid/hermes";
 
 export async function oeffneFassadeAufPglite() {
@@ -281,12 +278,4 @@ export async function starteHermesAufPgliteBisAbbruch(optionen = {}) {
   const [code] = await geschlossen;
   if (gestartet) throw new Error(`Hermes auf pglite gestartet, Abbruch erwartet. Ausgabe:\n${ausgabe.text}`);
   return { code, output: ausgabe.text };
-}
-
-export async function oeffneSpeicherAufGesetzterUmgebung() {
-  const { config } = await import("../src/config.ts");
-  if (!config.store.databaseUrl) throw new Error("Speicher ist nicht pg: keine Datenbankadresse gesetzt");
-  const { oeffneSpeicherAn } = await import("./gemeinsam/speicher-oeffnen.js");
-  const speicher = await import("../src/store.js");
-  return oeffneSpeicherAn(speicher);
 }
