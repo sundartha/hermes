@@ -209,7 +209,7 @@ async function mitRoute({ ctx, plaetze, vorspann } = {}, run) {
   };
   const messzeilen = () => zeilen.filter((zeile) => zeile.includes("place_call_bis_wahl"));
   try {
-    return await run({ anlegen, messzeilen });
+    return await run({ anlegen, messzeilen, zeilen });
   } finally {
     Object.assign(console, { log, error });
     await new Promise((resolve) => server.close(resolve));
@@ -223,10 +223,15 @@ const erwarteteZeile = ({ ms, briefing = DAUER.briefing, platz = DAUER.platz, tt
 const GEWAEHLT_MS = BIS_ANGELEGT + DAUER.tts + DAUER.pruefe + DAUER.waehle;
 
 test("7028-A1: ein angelegter Anruf schreibt genau eine Zeile ab Eingang mit allen Teilzeiten", async () => {
-  await mitRoute({}, async ({ anlegen, messzeilen }) => {
+  await mitRoute({}, async ({ anlegen, messzeilen, zeilen }) => {
     const { status, body } = await anlegen();
     assert.equal(status, HTTP_OK);
     assert.deepEqual(messzeilen(), [erwarteteZeile({ ms: GEWAEHLT_MS, callId: body.callId })]);
+    const [auftrag] = zeilen.filter((zeile) => zeile.includes("auftrag_bis_wahl"));
+    assert.ok(
+      auftrag.endsWith(` ms_tts=${DAUER.tts} ms_pruefe=${DAUER.pruefe} ms_waehle=${DAUER.waehle} call=${body.callId}`),
+      auftrag,
+    );
   });
 });
 
