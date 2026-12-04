@@ -39,6 +39,7 @@ export const BESTAENDE = [
   { datei: "tools/bausteine.json", feld: "altlast" },
   { datei: "tools/basis/lieferkette-ausnahmen.json" },
   ...["fester-importpfad", "keine-speicher-attrappe", "quelltext-als-text", "zeitglieder-bestand", "echte-wartezeiten"].map((name) => ({ datei: `tools/basis/${name}.json` })),
+  { datei: "tools/basis/selbstpruefung.json", nurSchranke: true },
   ...["befunde", "uhrBestand", "uhrQuellenBestand", "uhrTestsBestand"].map((feld) => ({ datei: "tools/basis/selbstpruefung.json", feld })),
   { datei: "tools/basis/wackel-muster.json", ohneZahl: Number.POSITIVE_INFINITY },
 ];
@@ -1052,7 +1053,7 @@ const SCHRITTE = {
     return dateien.length === 0 || lauf("npx", ["eslint", ...dateien]);
   },
   bestaende(basis) {
-    const gewachsen = BESTAENDE.filter((bestand) => !feldFehlt(basis, bestand)).flatMap((bestand) => {
+    const gewachsen = BESTAENDE.filter((bestand) => !bestand.nurSchranke && !feldFehlt(basis, bestand)).flatMap((bestand) => {
       const neu = gewachseneEintraege(bestandAuf(basis, bestand), bestandAuf(null, bestand));
       return neu.map((eintrag) => `${bestand.datei}: neu oder öfter eingefroren: ${eintrag}`);
     });
