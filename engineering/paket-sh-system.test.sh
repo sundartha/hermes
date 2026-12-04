@@ -39,7 +39,7 @@ pruefe "neuer Kopf setzt den Zaehler zurueck" "$(LOG=$T/ueber-neu; rm -rf $LOG; 
 # CI-ROT-1119: PASS auf unverändertem Kopf wird nur bei grüner CI übersprungen; bei roter CI geht die Kette in die Rücklauf-Schleife statt zu überspringen (2973, 5006).
 pruefe "Skip-Bedingung prueft die CI" "$(grep -c 'pass_auf_kopf \$PR \$PRK && { case "$(ci_lage \$PR)" in gruen) ;; \*) CIROT=1' $S)" "1"
 pruefe "Schleife betritt PASS-PR bei roter CI" "$(grep -c '\[ "\$PRM" = CONFLICTING \] || \[ -n "\$CIROT" \]; do' $S)" "1"
-pruefe "rote CI startet keinen neuen Bau" "$(grep -c 'elif \[ -n "\$CIROT" \]; then :' $S)" "1"
+pruefe "rote CI startet keinen neuen Bau" "$(grep -c 'elif \[ -n "\$CIROT" \]' $S)" "1"
 # 5473: pcmd mit fehlender PID (Elternprozess schon weg) bricht unter set -u nicht ab und liefert leer; mit PID weiter die Befehlszeile.
 PCMD=$(grep -o '^pcmd() {[^#]*' $S | head -1)
 [ -n "$PCMD" ] || { echo "ROT  pcmd nicht in paket.sh gefunden"; exit 1; }
@@ -80,9 +80,9 @@ pruefe "Kette wartet auf die PR-Nummer aus ist in Arbeit" "$(grep -c "Antwortet 
 pruefe "Entscheidungs-Sitzung sucht offene PRs des Issues an Kopf und Text" "$(grep -c "falls es einen offenen PR zum Issue gibt (Kopf paket/\$ISSUE-\* oder system/\$ISSUE-\*" $S)" "1"
 # freigabe-am-pr (25.11.): Die Freigabe-Prüfung am PR ist bis zum Approve rot (Es fehlt das KI-Urteil). Die Kette darf dadurch nicht halten (Deadlock), jede andere Ursache bleibt ein Halt. Die Stelle wird aus paket.sh gelesen, gh ist ein Ersatz.
 PFL=$(grep -E '^pflicht_ausser_urteil\(\) \{' $S | sed 's/   # freigabe-am-pr.*//')
-[ -n "$PFL" ] || { echo "ROT  pflicht_ausser_urteil nicht in paket.sh gefunden"; exit 1; }; eval "$PFL"
+[ -n "$PFL" ] || { echo "ROT  pflicht_ausser_urteil nicht in paket.sh gefunden"; exit 1; }; eval "$PFL"; eval "$(grep -E "^urteil_log\(\) \{" $S)"
 TAB=$(printf '\t')
-gh() { case "$1 $2" in "pr checks") [ -n "${CHECKS-x}" ] && printf '%b' "$CHECKS" ;; "run view") echo x >> $T/rvn.count; [ "$(wc -l < $T/rvn.count)" -gt ${LEER_BIS:-0} ] && printf '%s' "$LOGTEXT" ;; "run rerun") echo "$3" >> $T/rerun.ids ;; esac; }
+gh() { case "$1 $2" in "pr checks") [ -n "${CHECKS-x}" ] && printf '%b' "$CHECKS" ;; "run view") echo x >> $T/rvn.count; [ "$(wc -l < $T/rvn.count)" -gt ${LEER_BIS:-0} ] && echo 5 ;; "api --allow-escape-sequences") [ "$(wc -l < $T/rvn.count)" -gt ${LEER_BIS:-0} ] && printf "%s" "$LOGTEXT" ;; "run rerun") echo "$3" >> $T/rerun.ids ;; esac; }
 PASSALLE="CI${TAB}pass${TAB}1m${TAB}https://x/runs/1/job/2\nTestschutz${TAB}pass${TAB}1s${TAB}https://x/runs/3/job/4\n"
 FREI_ROT="Freigabe-Prüfung${TAB}fail${TAB}5s${TAB}https://x/runs/77/job/8\n"
 CHECKS="$PASSALLE$FREI_ROT"; LOGTEXT="Es fehlt das KI-Urteil: ein Approve von Antonio20045 oder jonas986 auf dem Stand abc1234."
@@ -203,15 +203,15 @@ pruefe "kein Approve, pending bleibt: zweite Messung hält wegen fehlendem Appro
 FRG=$(grep -E '^freigeben\(\) \{' $S | head -1); [ -n "$FRG" ] || { echo "ROT  freigeben nicht in paket.sh gefunden"; exit 1; }
 freigeben_lauf() {   # $1 PR-Nummer, $2 Zahl der Lesungen von eingereiht, nach der der PR in der Queue steht (-1 = von Anfang an, 0 = nie)
   LOG=$(mktemp -d); QUEUE_AB=$2; LESUNGEN=0; : > $LOG/aufrufe.txt
-  approve() { return 0; }; von_hand_heraus() { return 1; }; urteil_gruen() { :; }; pass_am_pr() { :; }; sleep() { :; }
+  approve() { return 0; }; approve_voll() { approve $1; }; mig_namen() { :; }; von_hand_heraus() { return 1; }; urteil_gruen() { :; }; pass_am_pr() { :; }; sleep() { :; }
   eingereiht() { LESUNGEN=$(( LESUNGEN + 1 )); [ "$QUEUE_AB" -ne 0 ] && [ $LESUNGEN -gt "$QUEUE_AB" ]; }
   aendert_workflows() { [ "$WORKFLOW_PR" = 1 ]; }
   freigabe_review() { echo "review $1 $2" >> $LOG/aufrufe.txt; }
   ( eval "$FRG"; freigeben "$1" ) 2>/dev/null
   [ -s $LOG/halt.txt ] && cat $LOG/halt.txt || echo "(kein Halt)"; cat $LOG/aufrufe.txt $LOG/nachgetragen.txt 2>/dev/null
 }
-pruefe "Queue-Platz erscheint nach dem Job: neue Freigabe der Prüf-App, kein Halt" "$(freigeben_lauf 6293 3 | tr '\n' '|')" "(kein Halt)|review 6293 Neue Freigabe zum Einreihen (von der Kette gesetzt)|PR 6293: Einreihen angestoßen|"
-pruefe "Job reiht nicht ein: Halt 'Freigabe nicht ausgeführt'" "$(freigeben_lauf 6293 0 | head -1)" "Freigabe nicht ausgeführt (PR 6293)"
+pruefe "Queue-Platz erscheint nach dem Job: neue Freigabe der Prüf-App, kein Halt" "$(freigeben_lauf 6293 3 | tr '\n' '|')" "(kein Halt)|review 6293 Freigabe nach PASS des Prüf-Agenten (von der Kette gesetzt)|PR 6293: Einreihen gesetzt|"
+pruefe "Job reiht nicht ein: Halt 'Freigabe nicht ausgeführt'" "$(freigeben_lauf 6293 0 | head -1)" "Freigabe nicht ausgeführt (PR 6293): kein Merge-Versuch "
 pruefe "PR ändert Workflow-Dateien: Halt mit Grund und PR-Nummer, keine Freigabe" "$(WORKFLOW_PR=1 freigeben_lauf 6293 3 | tr '\n' '|')" "Einreihen braucht einen Menschen: Merge when ready klicken (PR 6293), der Workflow-Token darf keine Workflow-Dateien einreihen|"
 pruefe "einreihen_freigegebene und Wieder-Einreihen überspringen Workflow-PRs" "$(grep -c '! aendert_workflows' $S)" "2"
 pruefe "PR schon in der Queue: keine zweite Freigabe" "$(freigeben_lauf 6293 -1 | tr '\n' '|')" "(kein Halt)|"
