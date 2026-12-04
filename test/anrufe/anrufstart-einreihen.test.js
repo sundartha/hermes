@@ -65,6 +65,10 @@ async function baueStore(protokoll) {
       return angelegt;
     },
     recordCostProfile: () => {},
+    recordCallControlId: (callId, callControlId) => {
+      const call = protokoll.angelegt.find((eintrag) => eintrag.id === callId);
+      if (call) call.callControlId = callControlId;
+    },
     leseCall: async (callId) => protokoll.angelegt.find((call) => call.id === callId) ?? null,
     getCall: (callId) => protokoll.angelegt.find((call) => call.id === callId) ?? null,
     anrufpauseAktiv: () => protokoll.pause,
@@ -350,7 +354,7 @@ test("Wartender Anruf: der Auftrag waehlt ueber die Wahlfolge der Route genau ei
   assert.deepEqual(ergebnis.gewaehlt, []);
   const gespeichertVorher = ergebnis.protokoll.gespeichert.length;
   await verbindung.starte(anruf);
-  assert.equal(ergebnis.protokoll.gespeichert.length, gespeichertVorher + 1);
+  assert.equal(ergebnis.protokoll.gespeichert.length, gespeichertVorher);
   assert.deepEqual(ergebnis.gewaehlt, [anruf.id]);
   assert.equal(anruf.callControlId, `cc_callee_${anruf.id}`);
   assert.deepEqual(ergebnis.protokoll.gruende, []);

@@ -3,9 +3,24 @@ import { LEITUNGSPLATZ_DB_FRIST_MS } from "../begriffe/speicher.ts";
 const FRIST_SQL = `SELECT set_config('statement_timeout', $1, true), set_config('lock_timeout', $1, true)`;
 const MANDANT_SQL = `SELECT set_config('app.current_tenant', $1, true)`;
 const SPERREN_SQL = `SELECT * FROM call WHERE tenant_id = $1 AND id = $2 FOR UPDATE`;
-const SCHREIBEN_SQL = Object.freeze({
-  failureReason: `UPDATE call SET failure_reason = $3 WHERE tenant_id = $1 AND id = $2`,
-});
+const SPALTEN = Object.freeze({
+  failureReason: [["failure_reason", "failureReason"]],
+  elevenlabsConversationId: [["elevenlabs_conversation_id", "elevenlabsConversationId"]],
+  sipCallId: [["sip_call_id", "sipCallId"]],
+  costProfile: [["cost_profile", "costProfile"]],
+  actualSender: [
+    ["from_actual_e164", "fromActualE164"],
+    ["from_source", "fromSource"],
+  ],
+  callControlId: [["call_control_id", "callControlId"]],
+  elCallControlId: [["el_call_control_id", "elCallControlId"]],
+} as const);
+type Feld = keyof typeof SPALTEN;
+
+const ERSTER_WERT = 3;
+const schreibenSql = (spalten: readonly (readonly [string, string])[]) =>
+  `UPDATE call SET ${spalten.map(([spalte], index) => `${spalte} = $${String(index + ERSTER_WERT)}`).join(", ")} WHERE tenant_id = $1 AND id = $2`;
+const SCHREIBEN_SQL = Object.freeze(Object.fromEntries(Object.entries(SPALTEN).map(([feld, spalten]) => [feld, schreibenSql(spalten)])) as Record<Feld, string>);
 
 interface Client {
   query: (sql: string, werte?: unknown[]) => Promise<{ rows: unknown[] }>;
@@ -13,12 +28,13 @@ interface Client {
 
 interface Anruf {
   id: string;
-  failureReason?: string | null;
+  [eigenschaft: string]: unknown;
 }
 
 interface Aenderung {
   callId: string;
-  feld: keyof typeof SCHREIBEN_SQL;
+  feld: Feld;
+  kopie?: Anruf | null | undefined;
   anwenden: (bestand: { calls: Anruf[] }, callId: string) => unknown;
 }
 
@@ -31,7 +47,7 @@ interface Abhaengigkeiten {
 export type AnrufZeileAendern = (aenderung: Aenderung) => Promise<Anruf | null>;
 
 export function macheAnrufZeileAendern({ einreihen, schluesselZu, anrufAusZeile }: Abhaengigkeiten): AnrufZeileAendern {
-  async function gesperrtAendern(client: Client, { callId, feld, anwenden }: Aenderung): Promise<Anruf | null> {
+  async function gesperrtAendern(client: Client, { callId, feld, anwenden, kopie }: Aenderung): Promise<Anruf | null> {
     const schluessel = await schluesselZu(client, callId);
     if (!schluessel) return null;
     await client.query(MANDANT_SQL, [schluessel.tenantId]);
@@ -39,7 +55,9 @@ export function macheAnrufZeileAendern({ einreihen, schluesselZu, anrufAusZeile 
     if (!zeile) return null;
     const anruf = await anrufAusZeile(client, zeile);
     anwenden({ calls: [anruf] }, anruf.id);
-    await client.query(SCHREIBEN_SQL[feld], [schluessel.tenantId, anruf.id, anruf[feld]]);
+    const werte = SPALTEN[feld].map(([, eigenschaft]) => [eigenschaft, anruf[eigenschaft] ?? null] as const);
+    await client.query(SCHREIBEN_SQL[feld], [schluessel.tenantId, anruf.id, ...werte.map(([, wert]) => wert)]);
+    if (kopie) Object.assign(kopie, Object.fromEntries(werte));
     return anruf;
   }
 
