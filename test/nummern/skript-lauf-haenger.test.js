@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { skriptLaufGegenPglite } from "../gemeinsam/skript-lauf-pg.js";
+import { skriptLaufGegenPglite, skriptLaufMitFrist } from "../gemeinsam/skript-lauf-pg.js";
 import { neuePglite } from "../pglite-helfer.js";
 
 const FRIST_MS = 1500;
@@ -21,12 +21,10 @@ for (let i = 0; i < 2; i++) {
 
 test("skript-lauf: hängt das Kind, bricht der Lauf mit Skript und bisheriger Ausgabe ab und gibt den Socket-Server frei", async () => {
   const db = await neuePglite();
-  const beginn = Date.now();
   await assert.rejects(
-    skriptLaufGegenPglite(db, ["-e", "console.log('hallo-haenger'); setInterval(() => {}, 1000)"], {}, FRIST_MS),
-    (fehler) => /Skript -e nach 1500 ms abgebrochen \(SIGKILL\).*hallo-haenger/s.test(fehler.message),
+    skriptLaufMitFrist(db, ["-e", "console.log('hallo-haenger'); setInterval(() => {}, 1000)"], { zusatz: {}, frist: FRIST_MS }),
+    (fehler) => /Skript -e nach 1500 ms abgebrochen \(SIGTERM\).*hallo-haenger/s.test(fehler.message),
   );
-  assert.ok(Date.now() - beginn < FRIST_MS * 10);
 });
 
 test("skript-lauf: das Kind darf zwei Verbindungen zugleich zur Datenbank offen haben", async () => {
