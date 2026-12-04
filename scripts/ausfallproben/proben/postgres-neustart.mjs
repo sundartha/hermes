@@ -7,6 +7,7 @@ import {
   stoppeKind,
   warteBereit,
 } from "../hermes-kind.mjs";
+import { BEREIT_FRIST_MS } from "../schwellen.mjs";
 import { starteAnbieterWeiche, starteDatenbankWeiche, starteMessweiche } from "../weiche.mjs";
 
 const HTTP_OK = 200;
@@ -75,14 +76,26 @@ export async function baueAuf(kontext, url, { anzahl = 1, mitRolle = false } = {
   return { kind: kinder[0], kinder, weiche, anbieter };
 }
 
+export async function pruefeErsteVerbindung(kind, weiche, schwelle, fristMs = BEREIT_FRIST_MS) {
+  let frist;
+  const abgelaufen = new Promise((resolve) => void (frist = setTimeout(resolve, fristMs, false)));
+  const gesehen = await Promise.race([weiche.ersteVerbindung.then(() => true), abgelaufen]);
+  clearTimeout(frist);
+  if (gesehen) return null;
+  return mitKind(
+    kind,
+    rot(schwelle, "Die Weiche sah keine Datenbankverbindung", { beleg: { ...weiche.zaehler } }),
+  );
+}
+
 export async function postgresNeustart(kontext, SCHWELLE) {
   if (!kontext.postgresUrl) return rot(SCHWELLE, "HERMES_TEST_POSTGRES_URL fehlt");
   const url = lokaleDatenbank(kontext.postgresUrl);
   if (!url) return rot(SCHWELLE, "Postgres ist nicht lokal (nur 127.0.0.1 oder localhost)");
   const { kind, weiche } = await baueAuf(kontext, url);
   if (!(await warteBereit(kind))) return mitKind(kind, rot(SCHWELLE, "Hermes wurde nicht bereit"));
-  if (weiche.zaehler.angenommen === 0)
-    return mitKind(kind, rot(SCHWELLE, "Die Weiche sah keine Datenbankverbindung"));
+  const ohneVerbindung = await pruefeErsteVerbindung(kind, weiche, SCHWELLE);
+  if (ohneVerbindung) return ohneVerbindung;
   const messweiche = await starteMessweiche({
     zielPort: kind.port,
     verzugMs: kontext.messVerzugMs,
