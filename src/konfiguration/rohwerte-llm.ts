@@ -86,7 +86,7 @@ export function rohwerteLlm(
 
     briefingModel: textEnv(env.PRECALL_BRIEFING_MODEL, "claude-sonnet-5"),
     briefingTimeoutMs: numEnv("PRECALL_BRIEFING_TIMEOUT_MS", env.PRECALL_BRIEFING_TIMEOUT_MS, {
-      fallback: 6000,
+      fallback: 3000,
       min: 1,
     }),
 

@@ -900,35 +900,34 @@ export function makeCallRoutes({
         ctx,
       });
 
-      if (!ctx.context) {
-        const briefed = await vorlauf.teil("ms_briefing", () =>
-          vorabBriefing({
-            objective: ctx.objective,
-            ownerNotes: b.briefing,
-            constraints: b.constraints,
-            to: ctx.to,
-            tenantId: ctx.tenantId,
-          }),
-        );
-        if (briefed) {
-          ctx.context = briefed.context;
-          ctx.mandate = ctx.mandate ?? briefed.mandate;
-        }
-      }
-
       const { ownerName } = await bereiche.mandant.tenantContext(ctx.tenantId);
       const callLocale = anrufSprache({
         call: { language: requestedLanguage },
         ownerName,
       });
-      const opening = await vorlauf.teil("ms_eroeffnung", () =>
-        eroeffnungHolen({
-          objective: ctx.objective,
-          tenantId: ctx.tenantId,
-          locale: textePaketFuer({ language: callLocale.language }),
-          calleeIsOwner: calleeIsOwnerOfThisCall,
-        }),
-      );
+      const [briefed, opening] = await vorlauf.briefingUndEroeffnung({
+        briefing: ctx.context
+          ? null
+          : () =>
+              vorabBriefing({
+                objective: ctx.objective,
+                ownerNotes: b.briefing,
+                constraints: b.constraints,
+                to: ctx.to,
+                tenantId: ctx.tenantId,
+              }),
+        eroeffnung: () =>
+          eroeffnungHolen({
+            objective: ctx.objective,
+            tenantId: ctx.tenantId,
+            locale: textePaketFuer({ language: callLocale.language }),
+            calleeIsOwner: calleeIsOwnerOfThisCall,
+          }),
+      });
+      if (briefed) {
+        ctx.context = briefed.context;
+        ctx.mandate = ctx.mandate ?? briefed.mandate;
+      }
       const openingLine = opening.line;
       console.log(`[opening-line] quelle=${opening.source} zeichen=${String(openingLine.length)}`);
 

@@ -200,7 +200,9 @@ function isBillingError(): boolean {
   return false;
 }
 
-export const deepseekErrors = { isTransient, isBillingError };
+const isTimeout = (err: unknown): boolean => Reflect.get(Object(err), "name") === "TimeoutError";
+
+export const deepseekErrors = { isTransient, isBillingError, isTimeout };
 
 const finiteNumber = (value: unknown): number | undefined =>
   typeof value === "number" && Number.isFinite(value) ? value : undefined;
