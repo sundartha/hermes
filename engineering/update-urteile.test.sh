@@ -73,7 +73,7 @@ unset -f approve sitzung freigabe_review
 AUFR=$T/upd-einreihen; : > $AUFR; : > $KETTEN/einreihen.txt; : > $KETTEN/rerun.txt; : > $KETTEN/nachgetragen.txt
 approve() { return 0; }; eingereiht() { return 1; }; von_hand_heraus() { return 1; }; antonio() { echo "$*" >> $AUFR; }; rote_neu() { echo "rote_neu $1" >> $AUFR; }
 PRS_JSON='[{"number":21,"headRefName":"dependabot/npm_and_yarn/d-1.0.1","headRefOid":"dddddddddd21","isDraft":false,"mergeStateStatus":"CLEAN"}]'; einreihen_freigegebene
-pruefe "freigegebener gruener Update-PR wird eingereiht" "$(cat $AUFR)" "pr merge 21 -R sundartha/hermes --rebase --auto"
+pruefe "freigegebener gruener Update-PR wird eingereiht" "$(cat $AUFR)" "pr merge 21 -R sundartha/hermes"
 : > $AUFR; PRS_JSON='[{"number":22,"headRefName":"dependabot/npm_and_yarn/e-1.0.1","headRefOid":"eeeeeeeeee22","isDraft":false,"mergeStateStatus":"BLOCKED"}]'
 gh() { case "$1 $2" in "pr list") local q; while [ $# -gt 0 ]; do [ "$1" = --jq ] && q=$2; shift; done; print -r -- "$PRS_JSON" | jq -r "$q";; "pr checks") printf 'Freigabe-Prüfung\tfail\n';; esac; }
 einreihen_freigegebene; pruefe "freigegebener Update-PR mit altem rotem Lauf wird neu gestartet" "$(cat $AUFR)" "rote_neu 22"
