@@ -17,7 +17,7 @@ const TEST = "test/rueckfrage/probe-test.test.js";
 const ALLE = [ROUTE, FACHDATEI, TEST];
 const EXIT_OK = 0;
 const EXIT_FEHLER = 1;
-const KOPIERT = ["src", "tools", "bestand", "eslint.config.js", "eslint-suppressions.json", ".dependency-cruiser.cjs", "package.json", "tsconfig.json"];
+const KOPIERT = ["src", "tools", "eslint.config.js", "eslint-suppressions.json", ".dependency-cruiser.cjs", "package.json", "tsconfig.json"];
 const ordner = [];
 let wurzel;
 
@@ -37,6 +37,7 @@ function wegwerfWurzel() {
   const root = mkdtempSync(join(tmpdir(), "neu-"));
   ordner.push(root);
   for (const eintrag of KOPIERT) cpSync(join(WURZEL, eintrag), join(root, eintrag), { recursive: true });
+  cpSync(join(WURZEL, "bestand"), join(root, "bestand"), { recursive: true });
   symlinkSync(join(WURZEL, "node_modules"), join(root, "node_modules"));
   mkdirSync(join(root, "test"));
   rmSync(join(root, ALTE_ROUTE));
