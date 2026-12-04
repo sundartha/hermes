@@ -3,7 +3,7 @@ import { mock, test } from "node:test";
 
 import { mitVerbindung, POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
 import { gemeinsameUmgebung } from "../gemeinsam/zwei-prozesse.js";
-import { starteHermesAufEchtemPostgres } from "../anrufe/hermes-mit-postgres.js";
+import { mitGestartetemHermes } from "../gemeinsam/pg-start-umgebung.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
 
 const ZEITGRENZE_MS = 120_000;
@@ -12,8 +12,7 @@ const KENNUNG = /^.+:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12
 async function mitOffenemSpeicher(t, lauf) {
   const db = await echteDatenbankMitRolle(t);
   if (!db) return;
-  const schema = await starteHermesAufEchtemPostgres(db.adresse, { HERMES_DEPLOY_TOKEN: gemeinsameUmgebung(db.adresse, {}).HERMES_DEPLOY_TOKEN });
-  await schema.stop();
+  await mitGestartetemHermes(db.adresse, { HERMES_DEPLOY_TOKEN: gemeinsameUmgebung(db.adresse, {}).HERMES_DEPLOY_TOKEN }, async () => {});
   Object.assign(process.env, gemeinsameUmgebung(db.adresse, {}));
   const speicher = await import("../../src/store.js");
   await speicher.oeffneSpeicher();
