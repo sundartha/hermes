@@ -2,7 +2,7 @@ import { realpathSync } from "node:fs";
 import { env } from "node:process";
 import { fileURLToPath } from "node:url";
 
-import { APPROVERS, IMPORT_PRAEFIX, QUELLDATEI, alleSeiten, api, apiSenden, entfernteZeilen, ereignis, geaenderteDateien, inhaltAn, jobLog } from "./github.mjs";
+import { IMPORT_PRAEFIX, QUELLDATEI, REVIEW_FREIGEBER, alleSeiten, api, apiSenden, entfernteZeilen, ereignis, geaenderteDateien, inhaltAn, jobLog } from "./github.mjs";
 
 const LABEL = "verhalten-geaendert";
 const GESCHUETZT = /^test\//;
@@ -86,13 +86,13 @@ export function testschutzBefunde(basis, kopf) {
     });
 }
 
-export const TESTSCHUTZ_AUSWEG = `Bestehende Tests dürfen nur ergänzt werden. Ändert der PR absichtlich Verhalten, setzt ${APPROVERS.join(" oder ")} das Label ${LABEL} am PR.`;
+export const TESTSCHUTZ_AUSWEG = `Bestehende Tests dürfen nur ergänzt werden. Ändert der PR absichtlich Verhalten, setzt ${REVIEW_FREIGEBER.join(" oder ")} das Label ${LABEL} am PR.`;
 
 async function freigegebenVon(pr) {
   const ereignisse = await alleSeiten(`/issues/${pr}/events`);
   const letztes = ereignisse.filter(({ label }) => label?.name === LABEL).at(-1);
   if (letztes?.event !== "labeled") return null;
-  return APPROVERS.includes(letztes.actor?.login) ? letztes.actor.login : null;
+  return REVIEW_FREIGEBER.includes(letztes.actor?.login) ? letztes.actor.login : null;
 }
 
 const WACKELIG = "wackelig";

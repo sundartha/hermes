@@ -40,3 +40,18 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: node tools/freigabe.mjs
+
+  einreihen:
+    name: Einreihen nach Freigabe
+    if: github.event_name == 'pull_request_review' && github.event.review.state == 'approved' && github.event.review.user.login == 'sundartha-pruefer[bot]' && github.event.review.commit_id == github.event.pull_request.head.sha && github.event.pull_request.base.ref == 'master'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Auto-Merge vormerken, die Merge-Queue prüft den Rest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+        run: gh pr merge "$PR" --repo "$REPO" --rebase --auto

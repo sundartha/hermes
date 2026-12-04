@@ -1,5 +1,5 @@
 #!/bin/zsh
-# Verhaltenstest zu paket.sh (A-55NDA7): (1) abgelaufene Parkzeit startet die Kette einmal selbst (Eintrag in die Warteschlange, Sperre wird umbenannt = Marker), Fünf-Starts-Bremse, Mensch-Frage und Mac-Ketten bleiben ausgenommen; (2) freigegebener, grüner PR ohne Queue-Platz wird eingereiht, sonst nie. Die Stellen werden aus paket.sh gelesen; ein falsches gh/antonio ersetzt GitHub.
+# Verhaltenstest zu paket.sh (A-55NDA7): (1) abgelaufene Parkzeit startet die Kette einmal selbst (Eintrag in die Warteschlange, Sperre wird umbenannt = Marker), Fünf-Starts-Bremse, Mensch-Frage und Mac-Ketten bleiben ausgenommen; (2) freigegebener, grüner PR ohne Queue-Platz bekommt eine neue Freigabe der Prüf-App (sie stößt das Einreihen an), sonst nie. Die Stellen werden aus paket.sh gelesen; ein falsches gh/freigabe_review ersetzt GitHub.
 S=${1:-${0:A:h}/paket.sh}
 T=$(mktemp -d); fehler=0
 pruefe() { [[ "$2" == "$3" ]] && echo "ok   $1" || { echo "ROT  $1: '$2' != '$3'"; fehler=1; }; }
@@ -35,9 +35,9 @@ pruefe "eigene Kette wird nicht eingereiht" "$(wc -l < $KETTEN/paket-warteschlan
 # (2) Einreihen
 LISTE="5 aaaaaaaa"; GRUEN=1; FREI=1; DRIN=0; : > $KETTEN/nachgetragen.txt; AUFRUFE=$T/aufrufe
 gh() { [ "$1 $2" = "pr list" ] || return 1; [ "$GRUEN" = 1 ] && echo "$LISTE"; return 0; }   # nur grüne PR (mergeStateStatus CLEAN) erscheinen in der Liste
-approve() { [ "$FREI" = 1 ]; }; eingereiht() { [ "$DRIN" = 1 ]; }; antonio() { echo "$*" >> $AUFRUFE; }
+approve() { [ "$FREI" = 1 ]; }; eingereiht() { [ "$DRIN" = 1 ]; }; freigabe_review() { echo "$1" >> $AUFRUFE; }
 neu() { : > $AUFRUFE; : > $KETTEN/einreihen.txt; }
-neu; einreihen_freigegebene; pruefe "freigegeben und gruen: wird eingereiht" "$(cat $AUFRUFE)" "pr merge 5 -R sundartha/hermes"
+neu; einreihen_freigegebene; pruefe "freigegeben und gruen: wird eingereiht" "$(cat $AUFRUFE)" "5"
 einreihen_freigegebene; pruefe "derselbe Kopf: kein zweites Mal" "$(wc -l < $AUFRUFE | tr -d ' ')" "1"
 neu; FREI=0; einreihen_freigegebene; pruefe "ohne Approve: nichts" "$(wc -l < $AUFRUFE | tr -d ' ')" "0"; FREI=1
 neu; GRUEN=0; einreihen_freigegebene; pruefe "nicht gruen: nichts" "$(wc -l < $AUFRUFE | tr -d ' ')" "0"; GRUEN=1
