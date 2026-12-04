@@ -77,6 +77,9 @@ export function makePgStoreMitSperre(runner, optionen) {
 export const schemaErneutAnwenden = (db) =>
   applySchema({ query: (text, werte) => db.query(text, werte), exec: (sql) => db.exec(sql) });
 
+export const schemaMitStartdatenAnlegen = (db) =>
+  migrate({ query: (text, werte) => db.query(text, werte), exec: (sql) => db.exec(sql) }, BOOTSTRAP_TENANT_ID);
+
 const FASSADE_DATENBANK = "postgres://fassade-pglite.invalid/hermes";
 
 export async function oeffneFassadeAufPglite() {
