@@ -1,4 +1,4 @@
-import { attemptReachedProvider, createSecondaryLlmClient } from "./llm.js";
+import { attemptReachedProvider, createSecondaryLlmClient, isFristAblauf } from "./llm.js";
 import { config } from "./config.ts";
 import { metrics } from "./metrics.ts";
 import {
@@ -14,6 +14,7 @@ import { MANDATE_OUT_OF_SCOPE, MANDATE_OUT_OF_SCOPE_VALUES } from "./begriffe/an
 import * as store from "./store.js";
 import { speicherBereiche } from "./store.js";
 import { omitKeys } from "./utils/object.ts";
+import { fehlerText } from "./utils/fehler-text.ts";
 import { precallResearchProvider } from "./research/registry.ts";
 import { researchEgressInput } from "./research/sanitize.ts";
 
@@ -207,7 +208,8 @@ export async function fetchPrecallBriefing({ objective, ownerNotes, constraints,
     bookAbortedAttempt({ err, tenantId, promptChars: system.length + userText.length });
     if (attemptReachedProvider(err))
       bookResearchSearchFee({ tenantId, searches: searchesToBook(provider, undefined) });
-    console.warn(`[precall-briefing] uebersprungen: ${err?.message || String(err)}`);
+    const grund = isFristAblauf(err) ? "timeout" : fehlerText(err) || String(err);
+    console.warn(`[precall-briefing] uebersprungen: ${grund}`);
     return null;
   }
   bookTokenUsage({ tenantId, callId: null, usage: turn.usage });

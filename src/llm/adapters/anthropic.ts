@@ -104,7 +104,9 @@ function isBillingError(err: { type?: unknown; message?: unknown } | null | unde
   return message.toLowerCase().includes(CREDIT_EXHAUSTED_MARKER);
 }
 
-export const anthropicErrors = { isTransient, isBillingError };
+const isTimeout = (err: unknown): boolean => err instanceof Anthropic.APIConnectionTimeoutError;
+
+export const anthropicErrors = { isTransient, isBillingError, isTimeout };
 
 const blocksOf = (resp: Message | undefined): ContentBlock[] =>
   Array.isArray(resp?.content) ? resp.content : [];

@@ -10,10 +10,11 @@ export const LLM_UNAVAILABLE_REASON = Object.freeze({
 });
 
 export class LlmUnavailableError extends Error {
-  constructor(reason) {
+  constructor(reason, ursache) {
     super(`LLM nicht verfuegbar: ${reason}`);
     this.name = "LlmUnavailableError";
     this.reason = reason;
+    this.ursache = ursache;
   }
 }
 
@@ -37,6 +38,8 @@ export function attemptReachedProvider(err) {
 }
 
 export const isTransient = (err) => activeLlmErrors().isTransient(err);
+
+export const isFristAblauf = (err) => activeLlmErrors().isTimeout(err.ursache ?? err);
 
 function backoffDelay({ baseMs, attempt, jitter, random }) {
   const exp = baseMs * BACKOFF_FACTOR ** attempt;
@@ -170,7 +173,7 @@ export function createLlmClient({
         breakerState: breaker.state(),
         ...metricsExtra(callId),
       });
-      if (exhausted) throw new LlmUnavailableError(LLM_UNAVAILABLE_REASON.RETRIES_EXHAUSTED);
+      if (exhausted) throw new LlmUnavailableError(LLM_UNAVAILABLE_REASON.RETRIES_EXHAUSTED, err);
       throw err;
     }
   }

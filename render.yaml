@@ -175,7 +175,7 @@ services:
       - key: PRECALL_BRIEFING_MODEL
         value: claude-sonnet-5
       - key: PRECALL_BRIEFING_TIMEOUT_MS
-        value: "6000"
+        value: "3000"
       - key: CALL_SUMMARY_TIMEOUT_MS
         value: "20000"
       - key: RESEARCH_ENABLED

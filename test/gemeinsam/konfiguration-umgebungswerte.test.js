@@ -1274,7 +1274,7 @@ test("Rohwerte Anmeldung und Sprachmodell: ohne Umgebung gelten die Standardwert
   assert.equal(ist.llm.llmProviderFallback, "");
   assert.equal(ist.llm.llmBillingLatchCooldownMs, 900000);
   assert.equal(ist.llm.briefingModel, "claude-sonnet-5");
-  assert.equal(ist.llm.briefingTimeoutMs, 6000);
+  assert.equal(ist.llm.briefingTimeoutMs, 3000);
   assert.equal(ist.llm.summaryTimeoutMs, 20000);
 });
 
@@ -1374,7 +1374,7 @@ const AUTH_LLM_AM_MINIMUM = {
   LLM_BREAKER_WINDOW_MS: ["1", 10000],
   LLM_BREAKER_COOLDOWN_MS: ["1", 30000],
   LLM_BILLING_LATCH_COOLDOWN_MS: ["1", 900000],
-  PRECALL_BRIEFING_TIMEOUT_MS: ["1", 6000],
+  PRECALL_BRIEFING_TIMEOUT_MS: ["1", 3000],
   CALL_SUMMARY_TIMEOUT_MS: ["1", 20000],
 };
 

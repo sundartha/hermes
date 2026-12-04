@@ -27,8 +27,7 @@ const DAUER = Object.freeze({
   waehle: 30,
   einreihen: 15,
 });
-const BIS_ANGELEGT =
-  DAUER.tore + DAUER.briefing + DAUER.eroeffnung + DAUER.sperre + DAUER.kontingent + DAUER.platz + DAUER.speichern;
+const BIS_ANGELEGT = DAUER.tore + DAUER.briefing + DAUER.sperre + DAUER.kontingent + DAUER.platz + DAUER.speichern;
 const SPERRE_GESAMT = DAUER.sperre + DAUER.kontingent;
 
 let jetzt = 0;
@@ -46,6 +45,8 @@ const WERKZEUG_ANTWORT = Object.freeze({
   hintergrund: { dauer: DAUER.briefing, input: { summary: "Termin verschieben" } },
   eroeffnungszeile: { dauer: DAUER.eroeffnung, input: { reason: "Ich rufe an, um einen Termin zu vereinbaren." } },
 });
+let gleichzeitig = 2;
+const offen = [];
 
 const llm = http.createServer((req, res) => {
   let roh = "";
@@ -53,20 +54,25 @@ const llm = http.createServer((req, res) => {
   req.on("end", () => {
     const { name } = JSON.parse(roh).tools[0];
     const { dauer, input } = WERKZEUG_ANTWORT[name];
-    vor(dauer);
-    res.setHeader("content-type", "application/json");
-    res.end(
-      JSON.stringify({
-        id: "msg_7028",
-        type: "message",
-        role: "assistant",
-        model: "claude-sonnet-5",
-        content: [{ type: "tool_use", id: "tu_7028", name, input }],
-        stop_reason: "tool_use",
-        stop_sequence: null,
-        usage: { input_tokens: 1, output_tokens: 1 },
-      }),
-    );
+    const antworte = () => {
+      res.setHeader("content-type", "application/json");
+      res.end(
+        JSON.stringify({
+          id: "msg_7028",
+          type: "message",
+          role: "assistant",
+          model: "claude-sonnet-5",
+          content: [{ type: "tool_use", id: "tu_7028", name, input }],
+          stop_reason: "tool_use",
+          stop_sequence: null,
+          usage: { input_tokens: 1, output_tokens: 1 },
+        }),
+      );
+    };
+    offen.push({ dauer, antworte });
+    if (offen.length < gleichzeitig) return;
+    vor(Math.max(...offen.map((anfrage) => anfrage.dauer)));
+    offen.splice(0).forEach((anfrage) => anfrage.antworte());
   });
 });
 await new Promise((resolve) => llm.listen(0, "127.0.0.1", resolve));
@@ -156,6 +162,7 @@ let nummer = NUMMERN_AB;
 const naechsteNummer = () => `+4915${String((nummer += 1))}`;
 
 async function mitRoute({ ctx, plaetze, vorspann } = {}, run) {
+  gleichzeitig = ctx?.context ? 1 : 2;
   const app = express();
   app.use(express.json());
   app.use(
@@ -208,8 +215,15 @@ async function mitRoute({ ctx, plaetze, vorspann } = {}, run) {
   }
 }
 
-const erwarteteZeile = ({ ms, briefing = DAUER.briefing, platz = DAUER.platz, tts = DAUER.tts, callId }) =>
-  `[el-vorspann] place_call_bis_wahl ms=${ms} ms_briefing=${briefing} ms_eroeffnung=${DAUER.eroeffnung}` +
+const erwarteteZeile = ({
+  ms,
+  briefing = DAUER.briefing,
+  eroeffnung = DAUER.briefing,
+  platz = DAUER.platz,
+  tts = DAUER.tts,
+  callId,
+}) =>
+  `[el-vorspann] place_call_bis_wahl ms=${ms} ms_briefing=${briefing} ms_eroeffnung=${eroeffnung}` +
   ` ms_sperre=${SPERRE_GESAMT} ms_platz=${platz} ms_speichern=${DAUER.speichern} ms_tts=${tts} call=${callId}`;
 
 const GEWAEHLT_MS = BIS_ANGELEGT + DAUER.tts + DAUER.pruefe + DAUER.waehle;
@@ -231,7 +245,12 @@ test("7028-A1: bringt der Auftrag den Kontext mit, steht ms_briefing=0 in der Ze
   await mitRoute({ ctx: { context: {} } }, async ({ anlegen, messzeilen }) => {
     const { body } = await anlegen();
     assert.deepEqual(messzeilen(), [
-      erwarteteZeile({ ms: GEWAEHLT_MS - DAUER.briefing, briefing: 0, callId: body.callId }),
+      erwarteteZeile({
+        ms: GEWAEHLT_MS - DAUER.briefing + DAUER.eroeffnung,
+        briefing: 0,
+        eroeffnung: DAUER.eroeffnung,
+        callId: body.callId,
+      }),
     ]);
   });
 });
