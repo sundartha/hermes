@@ -177,3 +177,17 @@ test("Abnahme 2 und 3 (Speicher): ein Speichern mit veralteter Kopie nimmt ein e
   assert.equal(await vorspannZustand.lade({ tenantId: "t_einzel", callId: "call_ohne_zeile" }), undefined);
   await vorspannZustand.loesche(ref);
 });
+
+test("6759 K11: wirft das Schreiben von aufgelegt, wird je Bein trotzdem aufgelegt und je Bein genau eine Fehlerzeile mit zustand und dem Fehlertext geloggt", { timeout: ZEITGRENZE_MS }, async (t) => {
+  if (!postgresVorhanden()) return;
+  await mitAnbieter(t, { elAuflegen: async () => false }, async ({ a, sql, signer, aufrufe }) => {
+    const { callId, abbruch } = await bisAbgebrochen({ a, sql, signer, aufrufe }, "call.playback.ended");
+    await sql(SPERRTRIGGER_SQL);
+    assert.equal((await abbruch(a)).status, HTTP_OK);
+    await zeilenBis(async () => aufrufe.auflegen, (liste) => liste.includes(EL) && liste.includes(CALLEE));
+    const marke = `[el-vorspann] zustand fehlgeschlagen call=${callId}: `;
+    await zeilenBis(async () => a.stdout.split(marke).length - 1, (anzahl) => anzahl === 2);
+    assert.equal(a.stdout.split(`${marke}aufgelegt gesperrt`).length - 1, 2);
+    assert.equal(a.stdout.split("auflegen fehlgeschlagen").length - 1, 0);
+  });
+});

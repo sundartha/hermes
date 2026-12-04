@@ -178,14 +178,13 @@ test("POST /api/calls: Ein Flush nach dem Start loescht die vom Init gebundene K
   const anruf = await lauschen(anrufApp({ store: instanzA, gehalten }));
   const init = await lauschen(initApp(instanzB));
   try {
-    const antwort = await abrufMitFrist(`${anruf.url}/api/calls`, {
+    const antwortOffen = abrufMitFrist(`${anruf.url}/api/calls`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ to: ZIEL, objective: "Termin vereinbaren" }),
     });
-    assert.equal(antwort.status, HTTP_OK);
-    const { callId } = await antwort.json();
     await gehalten.begonnen;
+    const [{ id: callId }] = instanzA.load().calls;
     assert.ok(instanzB.getCall(callId) ?? (await instanzB.attachActiveCall(callId)));
     instanzB.getCall(callId).answeredAt = ANGENOMMEN_ISO;
     await instanzB.persistCall(callId);
@@ -203,6 +202,9 @@ test("POST /api/calls: Ein Flush nach dem Start loescht die vom Init gebundene K
     });
     assert.equal(bindung.status, HTTP_OK, await bindung.text());
     gehalten.freigeben();
+    const antwort = await antwortOffen;
+    assert.equal(antwort.status, HTTP_OK);
+    assert.equal((await antwort.json()).callId, callId);
     await instanzA.drainFlushes();
     await instanzB.drainFlushes();
     assert.deepEqual(await zeileLesen(runner, callId), { status: "active", elevenlabs_conversation_id: KONVERSATION });

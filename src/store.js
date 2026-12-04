@@ -408,6 +408,8 @@ export const {
   recordElevenlabsConversationId,
   recordSipCallId,
   recordCostProfile,
+  recordCallControlId,
+  recordElCallControlId,
   bindInboundElConversation,
   markInboundElFallback,
   markInboundElNachlaufStarted,
