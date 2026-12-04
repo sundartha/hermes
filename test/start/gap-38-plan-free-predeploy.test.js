@@ -3,8 +3,7 @@ import assert from "node:assert/strict";
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
-import { starteHermesAufEchtemPostgres } from "../anrufe/hermes-mit-postgres.js";
-import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
+import { startServer } from "../helpers.js";
 
 const REPO_ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const RENDER_YAML = fs.readFileSync(path.join(REPO_ROOT, "render.yaml"), "utf8");
@@ -22,13 +21,14 @@ test("Blueprint (GAP-38): kein Service mit plan:free traegt einen preDeployComma
   );
 });
 
-test("Blueprint (GAP-38): ein leerer Store + gesetzte BOOTSTRAP_E164/BOOTSTRAP_PROVIDER heilt den Boot IN-PROZESS (kein preDeploy noetig)", async (t) => {
-  const db = await echteDatenbankMitRolle(t);
-  if (!db) return;
+test("Blueprint (GAP-38): ein leerer Store + gesetzte BOOTSTRAP_E164/BOOTSTRAP_PROVIDER heilt den Boot IN-PROZESS (kein preDeploy noetig)", async () => {
   let srv;
   await assert.doesNotReject(
     async () => {
-      srv = await starteHermesAufEchtemPostgres(db.adresse, { BOOTSTRAP_E164: "+15005550006", BOOTSTRAP_PROVIDER: "telnyx" });
+      srv = await startServer({
+        env: { BOOTSTRAP_E164: "+15005550006", BOOTSTRAP_PROVIDER: "telnyx" },
+        ownerNumber: null,
+      });
     },
     "der In-Prozess-Boot muss sich mit BOOTSTRAP_E164/BOOTSTRAP_PROVIDER selbst heilen " +
       "koennen, ohne auf den preDeployCommand angewiesen zu sein",
