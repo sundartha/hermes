@@ -104,21 +104,24 @@ const speichereZustand = ({ vorspannZustand, call, zustand }: { vorspannZustand:
     .speichere({ ...zustandsRef(call), stand: standNachObjekt(zustand.stand) })
     .catch(fehlerMelder("zustand", call.id));
 
-const aendereAufgelegt = (aenderung: "legeAufgelegtAn" | "nimmAufgelegtWeg", { vorspannZustand, call, bein }: { vorspannZustand: ZustandsAblage; call: Bezug; bein: Bein }) =>
-  vorspannZustand[aenderung]({ ...zustandsRef(call), bein }).catch(fehlerMelder("zustand", call.id));
+async function legeBeinAnspruchsvollAuf({ steuerung, vorspannZustand, call, zustand, bein }: { steuerung: Pick<Steuerung, "endCallViaCallControl">; vorspannZustand: ZustandsAblage; call: Bezug; zustand: VorspannZustand; bein: Bein }) {
+  zustand.aufgelegt.add(bein);
+  const beansprucht = await vorspannZustand.legeAufgelegtAn({ ...zustandsRef(call), bein }).catch((fehler: unknown) => {
+    logFehler("zustand", call.id, fehler);
+    return true;
+  });
+  if (!beansprucht) return;
+  if (await legeBeinAuf(steuerung, call.id, bein)) return;
+  zustand.aufgelegt.delete(bein);
+  await vorspannZustand.nimmAufgelegtWeg({ ...zustandsRef(call), bein }).catch(fehlerMelder("zustand", call.id));
+}
 
 async function legeBeideBeineAuf({ call, zustand, steuerung, now, vorspannZustand }: Beine & { now: () => number; vorspannZustand: ZustandsAblage }) {
   zustand.stand.set(STAND.ABGEBROCHEN, now());
   const beine = [zustand.calleeId, elBeinVon(call, zustand)].filter((bein) => bein && !zustand.aufgelegt.has(bein));
   await speichereZustand({ vorspannZustand, call, zustand });
   await Promise.all(
-    beine.map(async (bein) => {
-      zustand.aufgelegt.add(bein);
-      await aendereAufgelegt("legeAufgelegtAn", { vorspannZustand, call, bein });
-      if (await legeBeinAuf(steuerung, call.id, bein)) return;
-      zustand.aufgelegt.delete(bein);
-      await aendereAufgelegt("nimmAufgelegtWeg", { vorspannZustand, call, bein });
-    }),
+    beine.map((bein) => legeBeinAnspruchsvollAuf({ steuerung, vorspannZustand, call, zustand, bein })),
   );
   await speichereZustand({ vorspannZustand, call, zustand });
 }
@@ -130,10 +133,7 @@ async function waehleElBein({ call, zustand, steuerung, zugang, store, config, v
   try {
     await store.recordElCallControlId(call.id, callControlId);
   } catch (fehler) {
-    if (await legeBeinAuf(steuerung, call.id, callControlId)) {
-      zustand.aufgelegt.add(callControlId);
-      await aendereAufgelegt("legeAufgelegtAn", { vorspannZustand, call, bein: callControlId });
-    }
+    await legeBeinAnspruchsvollAuf({ steuerung, vorspannZustand, call, zustand, bein: callControlId });
     throw fehler;
   }
   if (aufzeichnung.status !== ANRUF_AKTIV) await legeBeinAuf(steuerung, call.id, callControlId);

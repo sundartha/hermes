@@ -101,7 +101,7 @@ export interface ZustandsAblage {
   leseText: (ref: ZustandsRef) => Promise<string | null | undefined>;
   setzeCallee: (ref: ZustandsRef & { calleeId: string }) => Promise<string | undefined>;
   speichere: (zeile: ZustandsRef & { stand: Record<string, number> }) => Promise<unknown>;
-  legeAufgelegtAn: (ref: BeinRef) => Promise<unknown>;
+  legeAufgelegtAn: (ref: BeinRef) => Promise<boolean>;
   nimmAufgelegtWeg: (ref: BeinRef) => Promise<unknown>;
   beanspruecheAbgehoben: (ref: ZustandsRef) => Promise<boolean>;
   beanspruecheMarke: Parameters<typeof makeVorspannBruecke>[0]["vorspannZustand"]["beanspruecheMarke"];
