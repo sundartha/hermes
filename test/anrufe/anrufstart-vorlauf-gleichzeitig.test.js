@@ -152,46 +152,46 @@ test("7028-A2: Briefing und Eroeffnungszeile starten im selben Moment, die Dauer
   });
 });
 
-async function pruefeFrist(t, { auftrag, quelle }) {
-  await mitRoute(async ({ anlegen, zeilen, hat }) => {
-    t.mock.timers.enable({ apis: ["setTimeout"] });
-    try {
-      let fertig = false;
-      const antwort = anlegen(auftrag).finally(() => (fertig = true));
-      const beideOffen = await bis(() => anfragen.length === BEIDE.length);
-      t.mock.timers.tick(FRIST_MS - 1);
-      await ruhe();
-      const vorFrist = zeilen.filter((zeile) => zeile.includes("uebersprungen") || zeile.includes("quelle="));
-      t.mock.timers.tick(1);
-      const inFrist = await bis(() => hat("[opening-line] quelle="));
-      if (!inFrist) {
-        await bis(() => {
-          t.mock.timers.tick(DRAIN_MS);
-          return fertig;
-        });
-      }
-      assert.equal(beideOffen, true, "beide Anfragen laufen gleichzeitig");
-      assert.deepEqual(vorFrist, [], "einen Takt vor der Frist wartet der Anruf noch");
-      assert.equal(inFrist, true, "nach 3000 ms geht es weiter");
-      const { status, body } = await antwort;
-      assert.equal(status, HTTP_OK);
-      assert.ok(zeilen.includes(BRIEFING_TIMEOUT_ZEILE), zeilen.join("\n"));
-      assert.ok(hat(`[opening-line] quelle=${quelle} `), zeilen.join("\n"));
-      const call = await speicher.leseCall(body.callId);
-      assert.equal(Boolean(call.context), false);
-      return call;
-    } finally {
-      t.mock.timers.reset();
-    }
-  });
+async function pruefeOhneAntwort({ anlegen, zeilen, hat, auftrag, quelle }) {
+  const { status, body } = await anlegen(auftrag);
+  assert.equal(status, HTTP_OK);
+  assert.ok(zeilen.includes(BRIEFING_TIMEOUT_ZEILE), zeilen.join("\n"));
+  assert.ok(hat(`[opening-line] quelle=${quelle} `), zeilen.join("\n"));
+  const call = await speicher.leseCall(body.callId);
+  assert.equal(Boolean(call.context), false);
 }
 
 test("7028-A3/A4: nach 3000 ms laeuft der Anruf ohne Briefing und mit der Vorlage aus dem Auftrag", async (t) => {
-  await pruefeFrist(t, { auftrag: AUFTRAG, quelle: "auftrag" });
+  await mitRoute(async ({ anlegen, zeilen, hat }) => {
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    let fertig = false;
+    const lauf = pruefeOhneAntwort({ anlegen, zeilen, hat, auftrag: AUFTRAG, quelle: "auftrag" }).finally(
+      () => (fertig = true),
+    );
+    const beideOffen = await bis(() => anfragen.length === BEIDE.length);
+    t.mock.timers.tick(FRIST_MS - 1);
+    await ruhe();
+    const vorFrist = zeilen.filter((zeile) => zeile.includes("uebersprungen") || zeile.includes("quelle="));
+    t.mock.timers.tick(1);
+    const inFrist = await bis(() => hat("[opening-line] quelle="));
+    if (!inFrist) {
+      await bis(() => {
+        t.mock.timers.tick(DRAIN_MS);
+        return fertig;
+      });
+    }
+    t.mock.timers.reset();
+    assert.equal(beideOffen, true, "beide Anfragen laufen gleichzeitig");
+    assert.deepEqual(vorFrist, [], "einen Takt vor der Frist wartet der Anruf noch");
+    assert.equal(inFrist, true, "nach 3000 ms geht es weiter");
+    await lauf;
+  });
 });
 
-test("7028-A4: taugt der Auftrag nicht als Vorlage, nimmt der Anruf nach 3000 ms die feste Zeile", async (t) => {
-  await pruefeFrist(t, { auftrag: LANGER_AUFTRAG, quelle: "fest" });
+test("7028-A4: taugt der Auftrag nicht als Vorlage, nimmt der Anruf nach der Frist die feste Zeile", async () => {
+  await mitRoute(({ anlegen, zeilen, hat }) =>
+    pruefeOhneAntwort({ anlegen, zeilen, hat, auftrag: LANGER_AUFTRAG, quelle: "fest" }),
+  );
 });
 
 test("7028-A3: ein anderer Fehler des Briefings nennt weiter seine eigene Ursache", async () => {
