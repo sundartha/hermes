@@ -104,13 +104,8 @@ function lauschen(app) {
 
 const schliessen = (server) => new Promise((fertig) => server.close(fertig));
 
-function anrufApp({ store, gehalten }) {
+function anrufApp({ store }) {
   const diAttrappe = vorspannDiAttrappe();
-  const waehle = diAttrappe.vorspannAblauf.waehle;
-  diAttrappe.vorspannAblauf.waehle = async (angaben) => {
-    gehalten.haltenAb();
-    return waehle(angaben);
-  };
   const app = express();
   app.use(express.json());
   app.use(
@@ -175,7 +170,7 @@ test("POST /api/calls: Ein Flush nach dem Start loescht die vom Init gebundene K
   const gehalten = haltbarMachen(t, runner);
   const instanzB = makePgStore(runner);
   await instanzB.init();
-  const anruf = await lauschen(anrufApp({ store: instanzA, gehalten }));
+  const anruf = await lauschen(anrufApp({ store: instanzA }));
   const init = await lauschen(initApp(instanzB));
   try {
     const antwort = await abrufMitFrist(`${anruf.url}/api/calls`, {
@@ -185,6 +180,9 @@ test("POST /api/calls: Ein Flush nach dem Start loescht die vom Init gebundene K
     });
     assert.equal(antwort.status, HTTP_OK);
     const { callId } = await antwort.json();
+    await instanzA.drainFlushes();
+    gehalten.haltenAb();
+    void instanzA.save();
     await gehalten.begonnen;
     assert.ok(instanzB.getCall(callId) ?? (await instanzB.attachActiveCall(callId)));
     instanzB.getCall(callId).answeredAt = ANGENOMMEN_ISO;

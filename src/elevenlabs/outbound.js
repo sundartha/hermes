@@ -803,8 +803,13 @@ function makeInitInhalt(inhaltsAnfrageFor) {
 
 function macheAnrufstartAuftragMit(verbindung, { store, config, settings, schreibeAbfrageFrist, beende }) {
   async function haltAnrufStartFest(call, conversationId) {
-    await store.recordElevenlabsConversationId(call.id, conversationId);
+    try {
+      await store.recordElevenlabsConversationId(call.id, conversationId);
+    } catch (fehler) {
+      console.error("[pg] Flush fehlgeschlagen:", fehler.message);
+    }
     await store.markAnswered(call.id);
+    await store.save();
     await schreibeAbfrageFrist(call, settings().resultPollMs ?? 0);
   }
 

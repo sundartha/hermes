@@ -8,6 +8,7 @@ const ANRUF = "call_gespraech_1";
 const GESPRAECH = [
   ["getCall", [ANRUF], { id: ANRUF, status: "active" }],
   ["countCallerTurn", [ANRUF], { id: ANRUF, callerTurns: 3 }],
+  ["recordCallControlId", [ANRUF, "cc_1"], { id: ANRUF }],
 ];
 
 function attrappe(tabelle) {
