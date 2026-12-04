@@ -4,7 +4,7 @@ import { mock, test } from "node:test";
 import { mitVerbindung, POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
 import { gemeinsameUmgebung } from "../gemeinsam/zwei-prozesse.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
-import { startServer } from "../helpers.js";
+import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 
 const ZEITGRENZE_MS = 120_000;
 const KENNUNG = /^.+:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -12,11 +12,11 @@ const KENNUNG = /^.+:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12
 async function mitOffenemSpeicher(t, lauf) {
   const db = await echteDatenbankMitRolle(t);
   if (!db) return;
-  const schema = await startServer({ env: gemeinsameUmgebung(db.adresse, {}) });
-  await schema.stop();
   Object.assign(process.env, gemeinsameUmgebung(db.adresse, {}));
-  const speicher = await import("../../src/store.js");
-  await speicher.oeffneSpeicher();
+  const { migrate } = await import("../../src/db/migrate.js");
+  await mitVerbindung(db.adresse, (verbindung) => migrate({ query: (text, werte) => verbindung.query(text, werte), exec: (text) => verbindung.query(text) }, BOOTSTRAP_TENANT_ID));
+  const { oeffneSpeicherAufGesetzterUmgebung } = await import("../pg-helpers.js");
+  const speicher = await oeffneSpeicherAufGesetzterUmgebung();
   const verwaltung = new URL(process.env[POSTGRES_VARIABLE]);
   verwaltung.pathname = new URL(db.adresse).pathname;
   const meldungen = mock.method(console, "error", () => {});
