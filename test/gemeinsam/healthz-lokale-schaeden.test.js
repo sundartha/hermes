@@ -17,12 +17,12 @@ const POOL_STAU_MS = 300_000;
 const KURZ = Object.freeze({
   taktMs: 4,
   taktJeFenster: 2,
-  loopGrenzeMs: 30,
+  loopGrenzeMs: 150,
   loopFensterFolge: 2,
   poolStauMs: 1000,
 });
-const BLOCKADE_MS = 60;
-const RUNDEN = 8;
+const BLOCKADE_MS = 400;
+const RUNDEN = 6;
 
 function blockiere(ms) {
   const ende = performance.now() + ms;
