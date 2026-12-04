@@ -636,6 +636,10 @@ export const recordElevenlabsConversationId = recordProviderHandleOnce(
   "elevenlabsConversationId",
 );
 
+export const recordCallControlId = recordProviderHandleOnce("callControlId");
+
+export const recordElCallControlId = recordProviderHandleOnce("elCallControlId");
+
 const setSipCallIdOnce = recordProviderHandleOnce("sipCallId");
 
 export function recordSipCallId(state, callId, sipCallId) {
@@ -643,7 +647,7 @@ export function recordSipCallId(state, callId, sipCallId) {
     console.error(
       `[join-schluessel] verworfen grund=keine_telnyx_sip_call_id call=${callId} wert=${sipCallId}`,
     );
-    return { call: getCall(state, callId), changed: false };
+    return { call: getCall(state, callId), changed: false, verworfen: true };
   }
   return setSipCallIdOnce(state, callId, sipCallId);
 }

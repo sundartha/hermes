@@ -281,6 +281,12 @@ async function nachAbgleich(speicher, filter, aufruf) {
   return aufruf();
 }
 
+const gespraechBereich = (speicher) => ({
+  getCall: async (callId) => speicher.getCall(callId),
+  countCallerTurn: async (callId) => speicher.countCallerTurn(callId),
+  recordCallControlId: async (callId, callControlId) => speicher.recordCallControlId(callId, callControlId),
+});
+
 export function speicherBereiche(speicher) {
   return {
     einstellungen: {
@@ -343,10 +349,7 @@ export function speicherBereiche(speicher) {
       clearNoSpeechStreak: async (callId) => speicher.clearNoSpeechStreak(callId),
       numberRecordByE164: async (e164) => nummerSuchen(speicher, e164),
     },
-    gespraech: {
-      getCall: async (callId) => speicher.getCall(callId),
-      countCallerTurn: async (callId) => speicher.countCallerTurn(callId),
-    },
+    gespraech: gespraechBereich(speicher),
     kostenbelege: kostenbelegeBereich(speicher),
     kostenabgleich: kostenabgleichBereich(speicher),
     tts: {

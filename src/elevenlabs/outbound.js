@@ -357,7 +357,7 @@ export function dynamicVariables({
 }
 
 function recordAbsenderMessung(store, callId, conversation) {
-  store.recordActualSender(callId, {
+  return store.recordActualSender(callId, {
     e164: conversation.metadata?.phone_call?.agent_number,
     source: FROM_SOURCE.PROVIDER_MEASURED,
   });
@@ -406,6 +406,16 @@ async function sichereErgebnisUndFelder({ store, callId, conversation, politik }
   }
 }
 
+async function sichereAnbieterKennungen({ store, callId, conversation, fuehrtTelnyxSip }) {
+  try {
+    if (fuehrtTelnyxSip) await store.recordSipCallId(callId, conversation.metadata?.phone_call?.call_id);
+    await recordAbsenderMessung(store, callId, conversation);
+    return null;
+  } catch (fehler) {
+    return { fehler };
+  }
+}
+
 async function persistProviderResult({ store, callId, conversation, belegNachreifbar, politik, stimmenAnzahlFuer }) {
   const zeilen = spokenLines(conversation);
   const audioTagMarken = reportAudioTags(callId, zeilen);
@@ -421,8 +431,7 @@ async function persistProviderResult({ store, callId, conversation, belegNachrei
   const call = await store.leseCall(callId);
   if (call) meldeAgentErsteRede({ call, conversation });
   const fuehrtTelnyxSip = anrufFuehrtTelnyxSip(call);
-  if (fuehrtTelnyxSip) store.recordSipCallId(callId, conversation.metadata?.phone_call?.call_id);
-  recordAbsenderMessung(store, callId, conversation);
+  const kennungFehler = await sichereAnbieterKennungen({ store, callId, conversation, fuehrtTelnyxSip });
   recordElevenLabsKostenBelege({
     store,
     callId,
@@ -431,7 +440,7 @@ async function persistProviderResult({ store, callId, conversation, belegNachrei
     erwarteTelnyxSip: fuehrtTelnyxSip,
     jetzt: () => new Date(),
   });
-  if (speicherFehler) throw speicherFehler.fehler;
+  if (speicherFehler ?? kennungFehler) throw (speicherFehler ?? kennungFehler).fehler;
 }
 
 function ownerFirstMessage({ call, offenlegung, firstName }) {
@@ -794,7 +803,7 @@ function makeInitInhalt(inhaltsAnfrageFor) {
 
 function macheAnrufstartAuftragMit(verbindung, { store, config, settings, schreibeAbfrageFrist, beende }) {
   async function haltAnrufStartFest(call, conversationId) {
-    store.recordElevenlabsConversationId(call.id, conversationId);
+    await store.recordElevenlabsConversationId(call.id, conversationId);
     await store.markAnswered(call.id);
     await schreibeAbfrageFrist(call, settings().resultPollMs ?? 0);
   }

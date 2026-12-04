@@ -458,6 +458,18 @@ export function recordSipCallId(callId, sipCallId) {
   return call;
 }
 
+export function recordCallControlId(callId, callControlId) {
+  const { call, changed } = ops.recordCallControlId(load(), callId, callControlId);
+  if (changed) save();
+  return call;
+}
+
+export function recordElCallControlId(callId, callControlId) {
+  const { call, changed } = ops.recordElCallControlId(load(), callId, callControlId);
+  if (changed) save();
+  return call;
+}
+
 export function recordCostProfile(callId, profil) {
   const { call, changed } = ops.recordCostProfile(load(), callId, profil);
   if (changed) save();

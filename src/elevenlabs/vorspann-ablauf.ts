@@ -123,20 +123,16 @@ async function legeBeideBeineAuf({ call, zustand, steuerung, now, vorspannZustan
   await speichereZustand({ vorspannZustand, call, zustand });
 }
 
-function speichereElBein(callId: string, store: Speicher) {
-  try {
-    store.save();
-  } catch (fehler) {
-    logFehler("el-bein-speichern", callId, fehler);
-  }
-}
-
 async function waehleElBein({ call, zustand, steuerung, zugang, store, config }: Auftrag & { steuerung: Steuerung; zugang: Zugang; store: Speicher; config: Konfiguration }) {
   const { callControlId } = await steuerung.dialCallControl(elBeinAnfrage({ call, config, calleeId: zustand.calleeId, zugang }));
   if (!callControlId) throw new Error("Der Anbieter hat keine Kennung fuer das EL-Bein geliefert");
   const aufzeichnung = await store.leseCall(call.id);
-  aufzeichnung.elCallControlId = callControlId;
-  speichereElBein(call.id, store);
+  try {
+    await store.recordElCallControlId(call.id, callControlId);
+  } catch (fehler) {
+    await legeBeinAuf(steuerung, call.id, callControlId);
+    throw fehler;
+  }
   if (aufzeichnung.status !== ANRUF_AKTIV) await legeBeinAuf(steuerung, call.id, callControlId);
 }
 

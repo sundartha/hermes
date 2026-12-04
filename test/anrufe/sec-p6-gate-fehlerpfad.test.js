@@ -67,6 +67,7 @@ function kettenStore(overrides = {}) {
     persistCall: async () => {},
     createCall: (felder) => ({ id: "call_secp6", ...felder }),
     recordCostProfile: () => {},
+    recordCallControlId: () => {},
     save: () => {},
     ...overrides,
   };
@@ -219,6 +220,7 @@ const NICHT_KETTEN_QUELLEN = Object.freeze([
   "createCall",
   "persistCall",
   "recordCostProfile",
+  "recordCallControlId",
   "save",
 ]);
 

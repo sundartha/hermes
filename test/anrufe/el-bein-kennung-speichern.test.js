@@ -48,7 +48,7 @@ test("3553-K1: die Kennung des EL-Beins steht nach der Wahl in der Ablage", asyn
   await waitUntil(() => anrufIn(callId).elCallControlId === elVon(callId));
 });
 
-test("3553-K1: scheitert das Speichern, laeuft der Anruf weiter und der Fehler steht nur im Log", async () => {
+test("3553-K1: scheitert das Speichern, legt Hermes das EL-Bein auf und der Fehler steht im Log", async () => {
   const { srv } = umgebung;
   const datei = path.join(srv.dataDir, STORE_DATEI);
   const sicherung = `${datei}.sicherung`;
@@ -60,13 +60,12 @@ test("3553-K1: scheitert das Speichern, laeuft der Anruf weiter und der Fehler s
   assert.ok(callId);
   try {
     assert.equal((await hebeAbIn(callId)).status, HTTP_OK);
-    await waitUntil(() => srv.stdout.includes(`[el-vorspann] el-bein-speichern fehlgeschlagen call=${callId}:`));
+    await waitUntil(() => srv.stdout.includes(`[el-vorspann] el-wahl fehlgeschlagen call=${callId}:`));
   } finally {
     umgebung.vorElAntwort = async () => {};
     fs.rmSync(datei, { recursive: true, force: true });
     fs.renameSync(sicherung, datei);
   }
-  assert.ok(!srv.stdout.includes(`el-wahl fehlgeschlagen call=${callId}`), srv.stdout);
   assert.ok(!srv.stdout.includes(`abheben fehlgeschlagen call=${callId}`), srv.stdout);
 });
 
