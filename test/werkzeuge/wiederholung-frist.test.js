@@ -42,7 +42,10 @@ const tabelle = [
   [15, 15],
   [16, 16],
   [31, 26],
+  [58, 44],
   [60, 45],
+  [61, 45],
+  [200, 45],
 ];
 
 for (const [dateien, minuten] of tabelle) {

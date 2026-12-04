@@ -28,6 +28,7 @@ const WIEDERHOLUNG_PROZESSE = "--test-concurrency=4";
 const WIEDERHOLUNG_SEKUNDEN_JE_DATEI = 4;
 const WIEDERHOLUNG_PUFFER_MINUTEN = 5;
 const WIEDERHOLUNG_MINDESTFRIST_MINUTEN = 15;
+const WIEDERHOLUNG_HOECHSTFRIST_MINUTEN = 45;
 const WEB_TEST_UMGEBUNG = { PUBLIC_GATEWAY_URL: "https://gateway.example" };
 export const SEMGREP_REGELN = ["p/javascript", "p/typescript", "p/nodejsscan", "p/expressjs"];
 const SEMGREP_PUFFER = 268435456;
@@ -1134,7 +1135,7 @@ function wiederholungPruefen(basis) {
 export function wiederholungFrist(basis) {
   const dateien = wiederholungsTests(geaendert(basis));
   const gesamtMs = dateien.length * WIEDERHOLUNG_SEKUNDEN_JE_DATEI * WIEDERHOLUNGEN * SEKUNDE_MS;
-  const minuten = Math.max(WIEDERHOLUNG_MINDESTFRIST_MINUTEN, Math.ceil(gesamtMs / MINUTE_MS) + WIEDERHOLUNG_PUFFER_MINUTEN);
+  const minuten = Math.min(WIEDERHOLUNG_HOECHSTFRIST_MINUTEN, Math.max(WIEDERHOLUNG_MINDESTFRIST_MINUTEN, Math.ceil(gesamtMs / MINUTE_MS) + WIEDERHOLUNG_PUFFER_MINUTEN));
   console.log(String(minuten));
   return true;
 }
