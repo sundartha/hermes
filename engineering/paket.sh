@@ -140,9 +140,9 @@ einreihen_freigegebene() {   # A-55NDA7: offene PR der Ketten (paket/*, system/*
     echo "$n $k" >> $KETTEN/rerun.txt; rote_neu $n; echo "PR $n: alte rote Läufe von paket.sh neu gestartet (freigegeben, BLOCKED)" >> $KETTEN/nachgetragen.txt
   done
 }
-update_urteile() {   # #7053: offener Update-PR (dependabot/*, kein Entwurf) ohne Approve auf dem Kopf bekommt genau ein Prüf-Urteil je Kopf (Merker update-urteile.txt, erst nach gesetztem Approve bzw. FAIL-Kommentar; Sitzung ohne Ergebnis zählt in update-urteil-versuche.txt, nach 3 Versuchen einmal ein Kommentar am PR und dieser Kopf ruht), höchstens eines zur Zeit (Sperre update-urteil.sperre mit PID, verwaist = übernommen), je Aufruf der erste nach PR-Nummer. Die Sitzung schreibt nichts auf GitHub; bei PASS setzt die Kette das Approve mit der Migrationsprüfung (freigabe_review), bei FAIL nur einen Kommentar. Die Phase der Kette bleibt stehen.
-  local D=$KETTEN/update-urteil.sperre F n k W= L Z
-  mkdir $D 2>/dev/null || { kill -0 "$(cat $D/pid 2>/dev/null)" 2>/dev/null && return 0; }
+update_urteile() {   # #7053: offener Update-PR (dependabot/*, kein Entwurf) ohne Approve auf dem Kopf bekommt genau ein Prüf-Urteil je Kopf (Merker update-urteile.txt, erst nach gesetztem Approve bzw. FAIL-Kommentar; Sitzung ohne Ergebnis zählt in update-urteil-versuche.txt, nach 3 Versuchen einmal ein Kommentar am PR und dieser Kopf ruht), höchstens eines zur Zeit (Sperre update-urteil.sperre mit PID; leere PID gilt als belegt, nur eine lebende PID eines paket.sh-Prozesses hält sie, sonst wird sie übernommen; freigegeben wird nur mit der eigenen PID, #7057), je Aufruf der erste nach PR-Nummer. Die Sitzung schreibt nichts auf GitHub; bei PASS setzt die Kette das Approve mit der Migrationsprüfung (freigabe_review), bei FAIL nur einen Kommentar. Die Phase der Kette bleibt stehen.
+  local D=$KETTEN/update-urteil.sperre F n k W= L Z P
+  if ! mkdir $D 2>/dev/null; then P=$(cat $D/pid 2>/dev/null); [ -z "$P" ] || [ "$P" = "$$" ] || { kill -0 $P 2>/dev/null && [[ "$(pcmd $P)" == *paket.sh* ]]; } && return 0; fi
   echo $$ > $D/pid
   for n k in $(gh pr list -R sundartha/hermes --state open --limit 100 --json number,headRefName,headRefOid,isDraft --jq '[.[] | select((.isDraft | not) and (.headRefName | test("^dependabot/")))] | sort_by(.number) | .[] | "\(.number) \(.headRefOid)"' 2>/dev/null); do grep -qsx "$n $k" $KETTEN/update-urteile.txt || [ "$(grep -cx "$n $k" $KETTEN/update-urteil-versuche.txt 2>/dev/null)" -ge 3 ] || approve $n $k || { W=1; break; }; done
   if [ -n "$W" ]; then
@@ -156,7 +156,7 @@ update_urteile() {   # #7053: offener Update-PR (dependabot/*, kein Entwurf) ohn
       *) echo "PR $n: Update-Urteil ohne Ergebnis (Kopf ${k:0:7})" >> $KETTEN/nachgetragen.txt; [ "$(grep -cx "$n $k" $KETTEN/update-urteil-versuche.txt)" -ge 3 ] && gh pr comment $n -R sundartha/hermes --body "Update-Urteil für Kopf ${k:0:7} nach 3 Versuchen ohne Ergebnis; ein neuer Kopf bekommt wieder ein Urteil." > /dev/null 2>&1 ;;
     esac
   fi
-  rm -rf $D
+  if [ "$(cat $D/pid 2>/dev/null)" = "$$" ]; then rm -rf $D; fi
 }
 ende() { rm -rf $LOG/.lauf; [ -n "${LAEUFT:-}" ] && [ -z "${PAKET_PROBE:-}" ] || return   # Halt sofort melden ohne Modelllauf (Befund 1) und Warteschlange nachrücken (Befund 7)
   if [ "$1" != 0 ] && [ $LOG/halt.txt -nt $LOG/.start ]; then phase halt "$(tail -1 $LOG/halt.txt)" 0; halt_behandeln; fi; [ "$1" = 0 ] && [ $LOG/fertig.txt -nt $LOG/.start ] && phase fertig "" 0   # LAGE-1115: Phase halt bzw. fertig
