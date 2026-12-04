@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { mock, test } from "node:test";
 
 import { mitVerbindung, POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
-import { mitGestartetemHermes, pgStartUmgebung } from "../gemeinsam/pg-start-umgebung.js";
+import { pgStartUmgebung } from "../gemeinsam/pg-start-umgebung.js";
+import { starteHermesAufEchtemPostgres } from "../anrufe/hermes-mit-postgres.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
 import { seedCall } from "../helpers.js";
 
@@ -17,7 +18,8 @@ const FREMDER = "fremd-host:00000000-0000-4000-8000-000000000012";
 async function mitOffenemSpeicher(t, lauf) {
   const db = await echteDatenbankMitRolle(t);
   if (!db) return;
-  await mitGestartetemHermes(db.adresse, {}, async () => {});
+  const schema = await starteHermesAufEchtemPostgres(db.adresse);
+  await schema.stop();
   Object.assign(process.env, pgStartUmgebung(db.adresse));
   const speicher = await import("../../src/store.js");
   await speicher.oeffneSpeicher();
