@@ -2,7 +2,7 @@ import { realpathSync } from "node:fs";
 import { env } from "node:process";
 import { fileURLToPath } from "node:url";
 
-import { APPROVERS, IMPORT_PRAEFIX, QUELLDATEI, alleSeiten, api, apiSenden, entfernteZeilen, ereignis, geaenderteDateien, inhaltAn, jobLog } from "./github.mjs";
+import { APPROVERS, FREIGABE_APP, IMPORT_PRAEFIX, QUELLDATEI, alleSeiten, api, apiSenden, entfernteZeilen, ereignis, geaenderteDateien, inhaltAn, jobLog } from "./github.mjs";
 
 const LABEL = "verhalten-geaendert";
 const GESCHUETZT = /^test\//;
@@ -88,11 +88,17 @@ export function testschutzBefunde(basis, kopf) {
 
 export const TESTSCHUTZ_AUSWEG = `Bestehende Tests dürfen nur ergänzt werden. Ändert der PR absichtlich Verhalten, setzt ${APPROVERS.join(" oder ")} das Label ${LABEL} am PR.`;
 
-async function freigegebenVon(pr) {
-  const ereignisse = await alleSeiten(`/issues/${pr}/events`);
-  const letztes = ereignisse.filter(({ label }) => label?.name === LABEL).at(-1);
+export function freigabeDurch(letztes, dateien) {
   if (letztes?.event !== "labeled") return null;
-  return APPROVERS.includes(letztes.actor?.login) ? letztes.actor.login : null;
+  const wer = letztes.actor?.login;
+  if (APPROVERS.includes(wer)) return wer;
+  if (wer === FREIGABE_APP && dateien.length > 0 && dateien.every(({ pfad }) => GESCHUETZT.test(pfad))) return wer;
+  return null;
+}
+
+async function freigegebenVon(pr, dateien) {
+  const ereignisse = await alleSeiten(`/issues/${pr}/events`);
+  return freigabeDurch(ereignisse.filter(({ label }) => label?.name === LABEL).at(-1), dateien);
 }
 
 const WACKELIG = "wackelig";
@@ -220,13 +226,14 @@ async function main() {
     return;
   }
   const { pr, basis, kopf } = ereignis();
+  const dateien = geaenderteDateien(basis, kopf);
   const befunde = testschutzBefunde(basis, kopf);
   if (befunde.length === 0) {
     console.log("Testschutz: bestehende Tests nur ergänzt.");
     return;
   }
   for (const befund of befunde) console.log(befund);
-  const wer = await freigegebenVon(pr);
+  const wer = await freigegebenVon(pr, dateien);
   if (wer !== null) {
     console.log(`Testschutz: Änderung bestehender Tests freigegeben von ${wer} (Label ${LABEL}).`);
     return;
