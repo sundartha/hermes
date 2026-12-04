@@ -4,7 +4,7 @@ import { mock, test } from "node:test";
 import { mitVerbindung, POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
 import { gemeinsameUmgebung } from "../gemeinsam/zwei-prozesse.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
-import { schemaErneutAnwenden } from "../pg-helpers.js";
+import { schemaMitStartdatenAnlegen } from "../pg-helpers.js";
 
 const ZEITGRENZE_MS = 120_000;
 const KENNUNG = /^.+:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -12,7 +12,7 @@ const KENNUNG = /^.+:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12
 async function mitOffenemSpeicher(t, lauf) {
   const db = await echteDatenbankMitRolle(t);
   if (!db) return;
-  await mitVerbindung(db.adresse, (verbindung) => schemaErneutAnwenden({ query: (text, werte) => verbindung.query(text, werte), exec: (text) => verbindung.query(text) }));
+  await mitVerbindung(db.adresse, (verbindung) => schemaMitStartdatenAnlegen({ query: (text, werte) => verbindung.query(text, werte), exec: (text) => verbindung.query(text) }));
   Object.assign(process.env, gemeinsameUmgebung(db.adresse, {}));
   const speicher = await import("../../src/store.js");
   await speicher.oeffneSpeicher();
