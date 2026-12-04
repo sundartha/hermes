@@ -1,4 +1,4 @@
-const LOG_TAG = "[el-vorspann]";
+export const LOG_TAG = "[el-vorspann]";
 const TEILE = ["ms_tts", "ms_pruefe", "ms_waehle"];
 
 interface Messbarer {
@@ -9,24 +9,44 @@ interface Messbarer {
 
 const msSeitStart = ({ call, jetzt }: { call: Messbarer; jetzt: number }): string => String(jetzt - Date.parse(call.startedAt));
 
-export function beginneAnrufstartMessung(jetztMs: () => number): {
+export interface Teilzeiten {
+  starte: (name: string) => () => void;
   teil: <T>(name: string, lauf: () => Promise<T>) => Promise<T>;
-  melde: (call: Messbarer) => void;
-} {
+  felder: (namen: readonly string[]) => string;
+}
+
+export function beginneTeilzeiten(jetztMs: () => number): Teilzeiten {
   const teile: Record<string, number> = {};
+  const starte = (name: string) => {
+    const von = jetztMs();
+    return () => {
+      teile[name] = jetztMs() - von;
+    };
+  };
   return {
+    starte,
     async teil<T>(name: string, lauf: () => Promise<T>): Promise<T> {
-      const von = jetztMs();
+      const stoppe = starte(name);
       try {
         return await lauf();
       } finally {
-        teile[name] = jetztMs() - von;
+        stoppe();
       }
     },
+    felder: (namen) => namen.map((name) => `${name}=${String(teile[name] ?? 0)}`).join(" "),
+  };
+}
+
+export function beginneAnrufstartMessung(jetztMs: () => number): {
+  teil: Teilzeiten["teil"];
+  melde: (call: Messbarer) => void;
+} {
+  const teilzeiten = beginneTeilzeiten(jetztMs);
+  return {
+    teil: teilzeiten.teil,
     melde(call: Messbarer): void {
       const ms = msSeitStart({ call, jetzt: jetztMs() });
-      const teilzeiten = TEILE.map((name) => `${name}=${String(teile[name])}`).join(" ");
-      console.log(`${LOG_TAG} auftrag_bis_wahl ms=${ms} ${teilzeiten} call=${call.id}`);
+      console.log(`${LOG_TAG} auftrag_bis_wahl ms=${ms} ${teilzeiten.felder(TEILE)} call=${call.id}`);
     },
   };
 }
