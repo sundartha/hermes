@@ -341,3 +341,17 @@ test("SEC-P6-7: ein nicht lesbarer Auftraggeber-Name wird nicht als Klammer im S
   assert.equal(body.reason, GATE_ERROR_GRUND);
   assert.equal(wahlversuche, 0);
 });
+
+test("6759: lehnt der Speicher die Call-Control-ID des gewaehlten Beins ab, antwortet der Anruf nicht mit 200", async (t) => {
+  t.mock.method(console, "error", () => {});
+  const abgelehnt = kettenStore({
+    recordCallControlId: async () => {
+      throw new Error("Kennung abgelehnt");
+    },
+  });
+  const { store, aufrufe } = zaehlenderStore(abgelehnt);
+  const ergebnis = await postCall({ store, aufrufe, config: testConfig() });
+  assert.equal(ergebnis.wahlversuche, 1);
+  assert.equal(aufrufe.get("recordCallControlId"), 1);
+  assert.ok(ergebnis.status >= HTTP_CLIENT_ERROR, String(ergebnis.status));
+});
