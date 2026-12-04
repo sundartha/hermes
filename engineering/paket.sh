@@ -133,7 +133,7 @@ einreihen_freigegebene() {   # A-55NDA7: offene PR der Ketten (paket/*, system/*
   local n k s
   gh pr list -R sundartha/hermes --state open --limit 100 --json number,headRefName,headRefOid,isDraft,mergeStateStatus --jq '.[] | select((.isDraft | not) and (.mergeStateStatus == "CLEAN") and (.headRefName | test("^(paket|system|dependabot)/"))) | "\(.number) \(.headRefOid)"' 2>/dev/null | while read -r n k; do
     [ -n "$k" ] && ! grep -qsx "$n $k" $KETTEN/einreihen.txt && approve $n $k && ! eingereiht $n && ! von_hand_heraus $n || continue
-    echo "$n $k" >> $KETTEN/einreihen.txt; antonio pr merge $n -R sundartha/hermes --rebase --auto > /dev/null 2>&1 && echo "PR $n: von paket.sh eingereiht (freigegeben, grün)" >> $KETTEN/nachgetragen.txt
+    echo "$n $k" >> $KETTEN/einreihen.txt; antonio pr merge $n -R sundartha/hermes > /dev/null 2>&1 && echo "PR $n: von paket.sh eingereiht (freigegeben, grün)" >> $KETTEN/nachgetragen.txt
   done
   gh pr list -R sundartha/hermes --state open --limit 100 --json number,headRefName,headRefOid,isDraft,mergeStateStatus --jq '.[] | select((.isDraft | not) and (.mergeStateStatus == "BLOCKED") and (.headRefName | test("^(paket|system|dependabot)/"))) | "\(.number) \(.headRefOid)"' 2>/dev/null | while read -r n k; do   # A-TJATPQ: freigegeben (Approve auf dem Kopf), aber BLOCKED durch einen alten roten Lauf: einmal je Kopf neu starten (rerun.txt)
     [ -n "$k" ] && ! grep -qsx "$n $k" $KETTEN/rerun.txt && approve $n $k && gh pr checks $n -R sundartha/hermes 2>/dev/null | awk -F'\t' '$2 == "fail" {f = 1} END {exit !f}' || continue
@@ -333,7 +333,7 @@ $BEW" > /dev/null 2>&1 )
     fi
     [ "$S" = OPEN ] && ! eingereiht $PR && von_hand_heraus $PR && { echo "MENSCH: PR $PR wurde von Hand aus der Merge-Schlange genommen, die Kette reiht ihn nicht wieder ein" > $LOG/halt.txt; exit 1; }
     [ "$S" = OPEN ] && ! eingereiht $PR && { sleep 15; ! eingereiht $PR; } && pass_auf_kopf $PR $PRK && approve $PR $PRK && gh pr checks $PR -R sundartha/hermes --required > /dev/null 2>&1 && {
-      [ "$(grep -c "^$PR " $LOG/requeue.txt 2>/dev/null)" -ge 3 ] && { echo "dreimal wieder eingereiht, jedes Mal aus der Queue gefallen: $(queue_rot $PR)" > $LOG/halt.txt; exit 1; }; antonio pr merge $PR -R sundartha/hermes --rebase --auto > /dev/null 2>&1 && echo "$PR $(date -u +%FT%TZ)" >> $LOG/requeue.txt; }
+      [ "$(grep -c "^$PR " $LOG/requeue.txt 2>/dev/null)" -ge 3 ] && { echo "dreimal wieder eingereiht, jedes Mal aus der Queue gefallen: $(queue_rot $PR)" > $LOG/halt.txt; exit 1; }; antonio pr merge $PR -R sundartha/hermes > /dev/null 2>&1 && echo "$PR $(date -u +%FT%TZ)" >> $LOG/requeue.txt; }
     sleep 60
   done
   [ "$(gh pr view $PR -R sundartha/hermes --json state --jq .state)" = "MERGED" ] || { echo "PR $PR nicht gemergt nach 60 Min." > $LOG/halt.txt; exit 1; }
