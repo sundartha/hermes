@@ -173,6 +173,8 @@ const WACKEL_MUSTER = {
   "fester-port": { name: "fester Port", weg: "listen(0) und den Port aus address().port lesen, nach dem Test schließen." },
   "harter-abschuss": { name: "harter Abschuss", weg: "vorher auf den Datenbankstand oder das Ereignis warten, dann beenden (kill mit SIGTERM)." },
   "geteilter-zustand": { name: "geteilter Zustand", weg: "je Test eigenen Zustand anlegen oder im afterEach zurücksetzen." },
+  "echte-uhr": { name: "echte Uhr", weg: "Uhr einspeisen (jumpClock aus test/fake-clock.js) statt Date.now() oder new Date() zu lesen." },
+  "feste-wartezeit": { name: "feste Wartezeit", weg: "auf Ereignis warten (Zustand abfragen, bis er erreicht ist) statt eine Zahl abzuwarten." },
 };
 const TEST_NAMEN = new Set(["test", "it"]);
 const ZURUECKSETZEN_NAMEN = new Set(["beforeEach", "afterEach"]);
@@ -214,6 +216,28 @@ function geteilteVariablen(sourceCode) {
 const VERBINDUNGS_NAMEN = new Set(["listen", "connect", "createConnection"]);
 const SIGKILL_NUMMER = 9;
 const HARTE_SIGNALE = new Set(["SIGKILL", SIGKILL_NUMMER]);
+const WARTE_NAMEN = new Set(["sleep", "delay"]);
+const FRIST_NAMEN = new Set(["setTimeout", "setInterval"]);
+
+function festeZahl(sourceCode, argument) {
+  const zahl = wert(sourceCode, argument)?.value;
+  return typeof zahl === "number" && zahl > 0;
+}
+
+function festeFrist(sourceCode, aufruf) {
+  const name = aufrufName(aufruf);
+  if (WARTE_NAMEN.has(name)) return festeZahl(sourceCode, aufruf.arguments[0]);
+  return aufruf.callee.type === "MemberExpression" && FRIST_NAMEN.has(name) && festeZahl(sourceCode, aufruf.arguments[1]);
+}
+
+function istGlobalDate(knoten) {
+  return knoten?.type === "MemberExpression" && knoten.object.name === "globalThis" && zugriffsName(knoten) === "Date";
+}
+
+function echteUhr(knoten) {
+  if (knoten.type === "NewExpression") return istGlobalDate(knoten.callee) && knoten.arguments.length === 0;
+  return knoten.type === "CallExpression" && istGlobalDate(knoten.callee.object) && zugriffsName(knoten.callee) === "now";
+}
 
 function festerPortArgument(sourceCode, argument) {
   const knoten = wert(sourceCode, argument);
@@ -224,18 +248,21 @@ function festerPortArgument(sourceCode, argument) {
 
 function wackelFunde(sourceCode) {
   const aufrufe = alleKnoten(sourceCode).filter((knoten) => knoten.type === "CallExpression");
+  const uhrKnoten = alleKnoten(sourceCode).filter(echteUhr);
   const harteSignale = (aufruf) => aufruf.arguments.some((argument) => HARTE_SIGNALE.has(argument.type === "Literal" ? argument.value : festerText(argument)));
   return [
     ...geteilteVariablen(sourceCode).map((knoten) => ({ knoten, muster: "geteilter-zustand" })),
     ...aufrufe.filter((aufruf) => VERBINDUNGS_NAMEN.has(aufrufName(aufruf)) && festerPortArgument(sourceCode, aufruf.arguments[0])).map((knoten) => ({ knoten, muster: "fester-port" })),
     ...aufrufe.filter((aufruf) => aufrufName(aufruf) === "kill" && harteSignale(aufruf)).map((knoten) => ({ knoten, muster: "harter-abschuss" })),
+    ...uhrKnoten.map((knoten) => ({ knoten, muster: "echte-uhr" })),
+    ...aufrufe.filter((aufruf) => festeFrist(sourceCode, aufruf)).map((knoten) => ({ knoten, muster: "feste-wartezeit" })),
   ];
 }
 
 const keinWackelMuster = {
   meta: {
     type: "problem",
-    schema: [{ type: "object", properties: { bestand: { type: "string" } }, required: ["bestand"], additionalProperties: false }],
+    schema: [{ type: "object", properties: { bestand: { type: "string" }, zusatz: { type: "object" } }, required: ["bestand"], additionalProperties: false }],
     messages: {
       gefunden: "Wackel-Muster „{{ name }}“: Der Test wird zufällig rot. Richtig: {{ weg }}",
       streichen: "Datei aus Liste streichen: {{ datei }} hat das Muster {{ muster }} nicht mehr.",
@@ -243,12 +270,12 @@ const keinWackelMuster = {
     },
   },
   create(context) {
-    const [{ bestand }] = context.options;
+    const [{ bestand, zusatz = {} }] = context.options;
     return {
       Program(programm) {
         const datei = pfadInDerWurzel(context.cwd, context.filename);
         const pfad = join(context.cwd, bestand);
-        const gelistet = (existsSync(pfad) ? JSON.parse(readFileSync(pfad, "utf8")) : {})[datei] ?? {};
+        const gelistet = { ...(existsSync(pfad) ? JSON.parse(readFileSync(pfad, "utf8")) : {})[datei], ...zusatz[datei] };
         const funde = wackelFunde(context.sourceCode);
         const stellenVon = (muster) => funde.filter((fund) => fund.muster === muster).length;
         for (const [muster, zahl] of Object.entries(gelistet)) {
