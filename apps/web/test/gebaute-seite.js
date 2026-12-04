@@ -17,7 +17,7 @@ export function buildSite(prefix, buildDir, extraArgs = []) {
     const stdoutMsg = error.stdout ? error.stdout.toString() : "";
     const details = [stderrMsg, stdoutMsg].filter(Boolean).join("\n");
     removeBuild(workDir);
-    throw new Error(`Astro build failed: ${error.message}${details ? `\nDetails:\n${details}` : ""}`);
+    throw new Error(`Astro build failed: ${error.message}${details ? `\nDetails:\n${details}` : ""}`, { cause: error });
   }
   return { workDir, distDir };
 }
