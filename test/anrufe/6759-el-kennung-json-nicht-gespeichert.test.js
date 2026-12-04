@@ -17,7 +17,7 @@ before(async () => {
   datenordner = fs.mkdtempSync(path.join(os.tmpdir(), "hermes-6759-json-"));
   process.env.DATA_DIR = datenordner;
   await import("../../src/config.ts");
-  speicher = await import("../../src/store/json.js");
+  speicher = await import("../../src/store.js");
 });
 
 after(() => {
