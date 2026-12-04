@@ -264,6 +264,7 @@ function makeMemoryStore({ numbers, throwOnCreateCall = { value: false } } = {})
     },
     recordFailureReason: () => {},
     recordCostProfile: () => {},
+    recordCallControlId: async () => {},
     save: () => {},
   });
 }
