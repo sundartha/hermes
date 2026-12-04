@@ -2,7 +2,6 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import { mitKurzerFrist, antwortetNie } from "../gemeinsam/kurze-antwortfrist.mjs";
-import { jsonSpeicherImDatenordner } from "../gemeinsam/json-speicher-im-datenordner.js";
 import { fakeBilling, withFetch } from "../helpers.js";
 
 process.env.TELNYX_API_BASE = "https://telnyx.test";
@@ -10,7 +9,8 @@ process.env.TELNYX_API_KEY = "KEYtest-gekauft-id-offen";
 
 const { numberProvisioning } = await import("../../src/telephony/registry.ts");
 const { handleProvisionJob } = await import("../../src/worker/provisioning.ts");
-const { speicher } = await jsonSpeicherImDatenordner("gekauft-id-offen-");
+const { oeffneFassadeAufPglite } = await import("../pg-helpers.js");
+const { speicher } = await oeffneFassadeAufPglite();
 const { NUMBER_STATUS } = speicher;
 
 const E164 = "+12025550100";

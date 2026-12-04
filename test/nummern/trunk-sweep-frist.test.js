@@ -5,9 +5,9 @@ import {
   EL_INBOUND_ACCESS_BOOT_ENV,
   TELNYX_TEST_TENANT_NUMBER,
   seedWithTelnyxNumber,
-  startServer,
   waitForLog,
 } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 
 const FRIST_MS = 10000;
@@ -42,7 +42,7 @@ async function sweepLog(verhalten, zusatzEnv = {}) {
   seed.numbers[0].providerAgentPhoneNumberId = "phnum_frist";
   let srv;
   try {
-    srv = await startServer({
+    srv = await starteHermesAufPglite({
       env: {
         ELEVENLABS_INBOUND_ENABLED: "true",
         ELEVENLABS_INBOUND_TENANT_IDS: BOOTSTRAP_TENANT_ID,
@@ -55,7 +55,7 @@ async function sweepLog(verhalten, zusatzEnv = {}) {
       seed,
     });
     await waitForLog(srv, /\[el-trunk\] sweep fertig/, E2E_FRIST_MS);
-    return { text: srv.stdout, anfragen: fakeEl.empfangen.anzahl, nummer: srv.readStore().numbers[0] };
+    return { text: srv.stdout, anfragen: fakeEl.empfangen.anzahl, nummer: (await srv.leseSpeicher()).numbers[0] };
   } finally {
     await srv?.stop();
     await fakeEl.stop();

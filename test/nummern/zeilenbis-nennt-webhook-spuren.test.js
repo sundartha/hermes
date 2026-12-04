@@ -3,7 +3,8 @@ import test from "node:test";
 
 import { zeilenBis } from "../anrufe/hermes-mit-postgres.js";
 import { laufendeAusgaben } from "../gemeinsam/instanz-ausgabe.js";
-import { startServer } from "../helpers.js";
+import { waitForLog } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 
 const KURZE_FRIST_MS = 50;
 const NIE_ERREICHT = [async () => ({ nummern: 0, auftraege: 0 }), () => false, KURZE_FRIST_MS];
@@ -40,10 +41,14 @@ test("Frist von zeilenBis abgelaufen: Meldung nennt die Webhook-Spuren der laufe
 });
 
 test("startServer führt die Ausgabe des Prozesses, solange er läuft", async () => {
-  const server = await startServer();
+  const server = await starteHermesAufPglite();
   const marke = `laeuft auf http://localhost:${server.port}`;
   const fuehrt = () => [...laufendeAusgaben].some((ausgabe) => ausgabe.text.includes(marke));
-  assert.equal(fuehrt(), true);
-  await server.stop();
+  try {
+    await waitForLog(server, /laeuft auf/);
+    assert.equal(fuehrt(), true);
+  } finally {
+    await server.stop();
+  }
   assert.equal(fuehrt(), false);
 });
