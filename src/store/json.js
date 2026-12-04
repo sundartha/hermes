@@ -467,12 +467,7 @@ export function recordCallControlId(callId, callControlId) {
 export function recordElCallControlId(callId, callControlId) {
   const { call, changed } = ops.recordElCallControlId(load(), callId, callControlId);
   if (!changed) return call;
-  try {
-    save();
-  } catch (fehler) {
-    call.elCallControlId = null;
-    throw fehler;
-  }
+  save();
   return call;
 }
 

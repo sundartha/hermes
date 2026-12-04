@@ -109,7 +109,7 @@ const aendereAufgelegt = (aenderung: "legeAufgelegtAn" | "nimmAufgelegtWeg", { v
 
 async function legeBeideBeineAuf({ call, zustand, steuerung, now, vorspannZustand }: Beine & { now: () => number; vorspannZustand: ZustandsAblage }) {
   zustand.stand.set(STAND.ABGEBROCHEN, now());
-  const beine = [zustand.calleeId, elBeinVon(call, zustand)].filter(Boolean);
+  const beine = [zustand.calleeId, elBeinVon(call, zustand)].filter((bein) => bein && !zustand.aufgelegt.has(bein));
   await speichereZustand({ vorspannZustand, call, zustand });
   await Promise.all(
     beine.map(async (bein) => {
@@ -123,14 +123,17 @@ async function legeBeideBeineAuf({ call, zustand, steuerung, now, vorspannZustan
   await speichereZustand({ vorspannZustand, call, zustand });
 }
 
-async function waehleElBein({ call, zustand, steuerung, zugang, store, config }: Auftrag & { steuerung: Steuerung; zugang: Zugang; store: Speicher; config: Konfiguration }) {
+async function waehleElBein({ call, zustand, steuerung, zugang, store, config, vorspannZustand }: Auftrag & { steuerung: Steuerung; zugang: Zugang; store: Speicher; config: Konfiguration; vorspannZustand: ZustandsAblage }) {
   const { callControlId } = await steuerung.dialCallControl(elBeinAnfrage({ call, config, calleeId: zustand.calleeId, zugang }));
   if (!callControlId) throw new Error("Der Anbieter hat keine Kennung fuer das EL-Bein geliefert");
   const aufzeichnung = await store.leseCall(call.id);
   try {
     await store.recordElCallControlId(call.id, callControlId);
   } catch (fehler) {
-    await legeBeinAuf(steuerung, call.id, callControlId);
+    if (await legeBeinAuf(steuerung, call.id, callControlId)) {
+      zustand.aufgelegt.add(callControlId);
+      await aendereAufgelegt("legeAufgelegtAn", { vorspannZustand, call, bein: callControlId });
+    }
     throw fehler;
   }
   if (aufzeichnung.status !== ANRUF_AKTIV) await legeBeinAuf(steuerung, call.id, callControlId);
@@ -317,7 +320,7 @@ export function makeVorspannAblauf({
     const steuerung = voiceControl(call.provider);
     const [wiedergabe, elWahl] = await Promise.allSettled([
       steuerung.playbackStart(zustand.calleeId, { audioUrl }).then(meldeStart(call.id, zustand.stand, now)),
-      waehleElBein({ call, zustand, steuerung, zugang, store, config }),
+      waehleElBein({ call, zustand, steuerung, zugang, store, config, vorspannZustand }),
     ]);
     behandleWiedergabeStartFehler({ call, store, wiedergabe, elWahl });
     if (elWahl.status === "rejected") logFehler("el-wahl", call.id, elWahl.reason);
