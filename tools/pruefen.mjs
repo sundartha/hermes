@@ -38,7 +38,8 @@ export const BESTAENDE = [
   { datei: "eslint-suppressions.json" },
   { datei: "tools/bausteine.json", feld: "altlast" },
   { datei: "tools/basis/lieferkette-ausnahmen.json" },
-  ...["fester-importpfad", "keine-speicher-attrappe", "quelltext-als-text", "selbstpruefung", "zeitglieder-bestand", "echte-wartezeiten"].map((name) => ({ datei: `tools/basis/${name}.json` })),
+  ...["fester-importpfad", "keine-speicher-attrappe", "quelltext-als-text", "zeitglieder-bestand", "echte-wartezeiten"].map((name) => ({ datei: `tools/basis/${name}.json` })),
+  ...["befunde", "uhrBestand", "uhrQuellenBestand", "uhrTestsBestand"].map((feld) => ({ datei: "tools/basis/selbstpruefung.json", feld })),
   { datei: "tools/basis/wackel-muster.json", ohneZahl: Number.POSITIVE_INFINITY },
 ];
 const MIGRATIONEN = "src/db/migrations";
@@ -373,6 +374,12 @@ export function bestandAuf(stand, { datei, feld, ohneZahl = 1 }) {
   if (!text) return new Map();
   const inhalt = JSON.parse(text);
   return eintraege(feld === undefined ? inhalt : inhalt[feld], { ohneZahl, liste: new Map() });
+}
+
+export function feldFehlt(stand, { datei, feld }) {
+  if (feld === undefined) return false;
+  const text = spawnSync("git", ["show", `${stand}:${datei}`], { encoding: "utf8" }).stdout;
+  return Boolean(text) && !Object.hasOwn(JSON.parse(text), feld);
 }
 
 function teilersetzungen(text, muster, ersatz) {
@@ -1045,7 +1052,7 @@ const SCHRITTE = {
     return dateien.length === 0 || lauf("npx", ["eslint", ...dateien]);
   },
   bestaende(basis) {
-    const gewachsen = BESTAENDE.flatMap((bestand) => {
+    const gewachsen = BESTAENDE.filter((bestand) => !feldFehlt(basis, bestand)).flatMap((bestand) => {
       const neu = gewachseneEintraege(bestandAuf(basis, bestand), bestandAuf(null, bestand));
       return neu.map((eintrag) => `${bestand.datei}: neu oder öfter eingefroren: ${eintrag}`);
     });
