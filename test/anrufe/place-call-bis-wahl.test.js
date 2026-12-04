@@ -1,9 +1,9 @@
-import { after, before, test } from "node:test";
+import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
 import express from "express";
 
-import { schalteNebenkanaeleAb, seedState, tempDataDir } from "../helpers.js";
+import { schalteNebenkanaeleAb } from "../helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { vorspannDiAttrappe } from "../gemeinsam/vorspann-fahrzeug.js";
 
@@ -47,47 +47,39 @@ const WERKZEUG_ANTWORT = Object.freeze({
   eroeffnungszeile: { dauer: DAUER.eroeffnung, input: { reason: "Ich rufe an, um einen Termin zu vereinbaren." } },
 });
 
-let llm;
-let speicher;
-let makeCallRoutes;
-let withConfigNamespaces;
-
-before(async () => {
-  llm = http.createServer((req, res) => {
-    let roh = "";
-    req.on("data", (teil) => (roh += teil));
-    req.on("end", () => {
-      const { name } = JSON.parse(roh).tools[0];
-      const { dauer, input } = WERKZEUG_ANTWORT[name];
-      vor(dauer);
-      res.setHeader("content-type", "application/json");
-      res.end(
-        JSON.stringify({
-          id: "msg_7028",
-          type: "message",
-          role: "assistant",
-          model: "claude-sonnet-5",
-          content: [{ type: "tool_use", id: "tu_7028", name, input }],
-          stop_reason: "tool_use",
-          stop_sequence: null,
-          usage: { input_tokens: 1, output_tokens: 1 },
-        }),
-      );
-    });
+const llm = http.createServer((req, res) => {
+  let roh = "";
+  req.on("data", (teil) => (roh += teil));
+  req.on("end", () => {
+    const { name } = JSON.parse(roh).tools[0];
+    const { dauer, input } = WERKZEUG_ANTWORT[name];
+    vor(dauer);
+    res.setHeader("content-type", "application/json");
+    res.end(
+      JSON.stringify({
+        id: "msg_7028",
+        type: "message",
+        role: "assistant",
+        model: "claude-sonnet-5",
+        content: [{ type: "tool_use", id: "tu_7028", name, input }],
+        stop_reason: "tool_use",
+        stop_sequence: null,
+        usage: { input_tokens: 1, output_tokens: 1 },
+      }),
+    );
   });
-  await new Promise((resolve) => llm.listen(0, "127.0.0.1", resolve));
-  schalteNebenkanaeleAb();
-  process.env.ANTHROPIC_BASE_URL = `http://127.0.0.1:${llm.address().port}`;
-  process.env.ANTHROPIC_API_KEY = "test-7028-key";
-  process.env.PRECALL_BRIEFING_ENABLED = "true";
-  process.env.ASSISTANT_CONTEXT_ENABLED = "true";
-  process.env.DATA_DIR = tempDataDir(
-    seedState({ tenants: [{ id: MANDANT, status: "active", ownerName: "Jonas Beispiel" }] }),
-  );
-  speicher = await import("../../src/store.js");
-  ({ withConfigNamespaces } = await import("../config-namespaces-helper.js"));
-  ({ makeCallRoutes } = await import("../../src/routes/api-calls.ts"));
 });
+await new Promise((resolve) => llm.listen(0, "127.0.0.1", resolve));
+schalteNebenkanaeleAb();
+process.env.ANTHROPIC_BASE_URL = `http://127.0.0.1:${llm.address().port}`;
+process.env.ANTHROPIC_API_KEY = "test-7028-key";
+process.env.PRECALL_BRIEFING_ENABLED = "true";
+process.env.ASSISTANT_CONTEXT_ENABLED = "true";
+const { oeffneFassadeAufPglite } = await import("../pg-helpers.js");
+const { speicher, db } = await oeffneFassadeAufPglite();
+await db.query(`INSERT INTO tenant (id, status, owner_name) VALUES ($1, 'active', $2)`, [MANDANT, "Jonas Beispiel"]);
+const { withConfigNamespaces } = await import("../config-namespaces-helper.js");
+const { makeCallRoutes } = await import("../../src/routes/api-calls.ts");
 
 after(() => {
   llm.closeAllConnections();
