@@ -2,7 +2,7 @@ import { realpathSync } from "node:fs";
 import { env } from "node:process";
 import { fileURLToPath } from "node:url";
 
-import { APPROVERS, IMPORT_PRAEFIX, QUELLDATEI, alleSeiten, api, apiSenden, entfernteZeilen, ereignis, geaenderteDateien, inhaltAn, jobLog } from "./github.mjs";
+import { APPROVERS, FREIGABE_APP, IMPORT_PRAEFIX, QUELLDATEI, alleSeiten, api, apiSenden, entfernteZeilen, ereignis, geaenderteDateien, inhaltAn, jobLog } from "./github.mjs";
 
 const LABEL = "verhalten-geaendert";
 const GESCHUETZT = /^test\//;
@@ -86,13 +86,18 @@ export function testschutzBefunde(basis, kopf) {
     });
 }
 
-export const TESTSCHUTZ_AUSWEG = `Bestehende Tests dürfen nur ergänzt werden. Ändert der PR absichtlich Verhalten, setzt ${APPROVERS.join(" oder ")} das Label ${LABEL} am PR.`;
+export const TESTSCHUTZ_AUSWEG = `Bestehende Tests dürfen nur ergänzt werden. Ändert der PR absichtlich Verhalten, setzt ${APPROVERS.join(" oder ")} das Label ${LABEL} am PR. ${FREIGABE_APP} darf es nur bei einem PR setzen, der ausschließlich Testdateien ändert.`;
 
-async function freigegebenVon(pr) {
+export function darfLabelSetzen(login, dateien) {
+  if (APPROVERS.includes(login)) return true;
+  return login === FREIGABE_APP && dateien.every(({ pfad }) => GESCHUETZT.test(pfad));
+}
+
+async function freigegebenVon(pr, dateien) {
   const ereignisse = await alleSeiten(`/issues/${pr}/events`);
   const letztes = ereignisse.filter(({ label }) => label?.name === LABEL).at(-1);
   if (letztes?.event !== "labeled") return null;
-  return APPROVERS.includes(letztes.actor?.login) ? letztes.actor.login : null;
+  return darfLabelSetzen(letztes.actor?.login, dateien) ? letztes.actor.login : null;
 }
 
 const WACKELIG = "wackelig";
@@ -226,7 +231,7 @@ async function main() {
     return;
   }
   for (const befund of befunde) console.log(befund);
-  const wer = await freigegebenVon(pr);
+  const wer = await freigegebenVon(pr, geaenderteDateien(basis, kopf));
   if (wer !== null) {
     console.log(`Testschutz: Änderung bestehender Tests freigegeben von ${wer} (Label ${LABEL}).`);
     return;
