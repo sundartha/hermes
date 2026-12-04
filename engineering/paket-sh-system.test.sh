@@ -199,21 +199,26 @@ D3=$(mktemp -d)
 pruefe "kein Approve, nur pending: erste Messung hält noch nicht" "$(pruefstelle 0 1 0 300 PENDING $D3)" "weiter"
 pruefe "kein Approve, pending bleibt: zweite Messung hält wegen fehlendem Approve, nicht wegen 'rot'" "$(pruefstelle 0 1 0 300 PENDING $D3)" "halt: PR 9: kein Approve auf dem aktuellen Kopf (Kopf kopfabc)"
 
-# A-FSY74P 26.11.: Einreihen über Antonios OAuth-Token (gh pr merge) scheitert ohne "workflow"-Scope, wenn der PR eine Workflow-Datei ändert (#6293, Kette 3776); bisher schluckte freigeben() den gh-Fehler stumm (> /dev/null 2>&1) und die Kette hielt erst indirekt über den "PASS übersprungen"-Zähler nach mehreren Neustarts. freigeben() erkennt den Fehlertext jetzt direkt und hält sofort mit eigenem Grund, über den vorhandenen Haltweg (kein starts.txt-Zähler betroffen).
+# #6964: Einreihen ist eine neue Freigabe der Prüf-App (freigabe.yml, Job "Einreihen nach Freigabe" merkt Auto-Merge mit dem Workflow-Token vor); die Kette nutzt keinen gespeicherten Nutzer-Login mehr.
 FRG=$(grep -E '^freigeben\(\) \{' $S | head -1); [ -n "$FRG" ] || { echo "ROT  freigeben nicht in paket.sh gefunden"; exit 1; }
-freigeben_lauf() {   # $1 PR-Nummer, $2 Fehlertext der zweiten "antonio pr merge"-Stelle (leer = die Stelle meldet Erfolg)
-  LOG=$(mktemp -d); FEHLERTEXT=$2
-  approve() { return 0; }; eingereiht() { return 1; }; urteil_gruen() { :; }; pass_am_pr() { :; }
-  antonio() { case "$*" in *--disable-auto*) return 0 ;; *) [ -n "$FEHLERTEXT" ] && echo "$FEHLERTEXT" >&2; return 1 ;; esac; }
+freigeben_lauf() {   # $1 PR-Nummer, $2 Zahl der Lesungen von eingereiht, nach der der PR in der Queue steht (-1 = von Anfang an, 0 = nie)
+  LOG=$(mktemp -d); QUEUE_AB=$2; LESUNGEN=0; : > $LOG/aufrufe.txt
+  approve() { return 0; }; von_hand_heraus() { return 1; }; urteil_gruen() { :; }; pass_am_pr() { :; }; sleep() { :; }
+  eingereiht() { LESUNGEN=$(( LESUNGEN + 1 )); [ "$QUEUE_AB" -ne 0 ] && [ $LESUNGEN -gt "$QUEUE_AB" ]; }
+  aendert_workflows() { [ "$WORKFLOW_PR" = 1 ]; }
+  freigabe_review() { echo "review $1 $2" >> $LOG/aufrufe.txt; }
   ( eval "$FRG"; freigeben "$1" ) 2>/dev/null
-  [ -s $LOG/halt.txt ] && cat $LOG/halt.txt || echo "(kein Halt)"
+  [ -s $LOG/halt.txt ] && cat $LOG/halt.txt || echo "(kein Halt)"; cat $LOG/aufrufe.txt $LOG/nachgetragen.txt 2>/dev/null
 }
-pruefe "Fehlertext nennt die fehlende workflow-Berechtigung: Halt nennt Grund und PR-Nummer" \
-  "$(freigeben_lauf 6293 'GraphQL: refusing to allow an OAuth App to create or update workflow `.github/workflows/ci.yml` without `workflow` scope')" \
-  "Einreihen braucht workflow-Berechtigung: Antonio klickt Merge when ready (PR 6293) oder gh auth refresh -s workflow"
-pruefe "anderer gh-Fehler (keine workflow-Berechtigung betroffen): bisheriges Verhalten bleibt (Halt 'Freigabe nicht ausgeführt')" \
-  "$(freigeben_lauf 6293 'HTTP 502: Bad Gateway')" \
-  "Freigabe nicht ausgeführt (PR 6293)"
+pruefe "Queue-Platz erscheint nach dem Job: neue Freigabe der Prüf-App, kein Halt" "$(freigeben_lauf 6293 3 | tr '\n' '|')" "(kein Halt)|review 6293 Neue Freigabe zum Einreihen (von der Kette gesetzt)|PR 6293: Einreihen angestoßen|"
+pruefe "Job reiht nicht ein: Halt 'Freigabe nicht ausgeführt'" "$(freigeben_lauf 6293 0 | head -1)" "Freigabe nicht ausgeführt (PR 6293)"
+pruefe "PR ändert Workflow-Dateien: Halt mit Grund und PR-Nummer, keine Freigabe" "$(WORKFLOW_PR=1 freigeben_lauf 6293 3 | tr '\n' '|')" "Einreihen braucht einen Menschen: Merge when ready klicken (PR 6293), der Workflow-Token darf keine Workflow-Dateien einreihen|"
+pruefe "einreihen_freigegebene und Wieder-Einreihen überspringen Workflow-PRs" "$(grep -c '! aendert_workflows' $S)" "2"
+pruefe "PR schon in der Queue: keine zweite Freigabe" "$(freigeben_lauf 6293 -1 | tr '\n' '|')" "(kein Halt)|"
+pruefe "paket.sh ruft nirgends gh als Nutzer-Login" "$(grep -c 'antonio *(\|antonio pr \|antonio api \|env -u GH_TOKEN' $S)" "0"
+pruefe "Urteils-Label und Approve laufen über die Prüf-App" "$(grep -c 'pruefer_app api -X POST repos/sundartha/hermes/issues/\$PR/labels\|pruefer_app pr review' $S)" "2"
+pruefe "Testschutz kennt die Prüf-App als Setzer des Labels" "$(grep -c 'REVIEW_FREIGEBER.includes(letztes.actor' ${S:h}/../tools/testschutz.mjs)" "1"
+pruefe "freigabe.yml reiht nur nach Freigabe der Prüf-App auf dem Kopf ein" "$(grep -c "review.user.login == 'sundartha-pruefer\[bot\]' && github.event.review.commit_id == github.event.pull_request.head.sha" ${S:h}/../.github/workflows/freigabe.yml)" "1"
 
 # Kette #6183/PR 6402, 26.11.: WARTET=<PR> auf einem offenen eigenen Zweig (paket/<ISSUE>-*) lief nie an, weil kein Prüfer draufwartete. Ist WA selbst ein solcher PR, läuft die Kette wie bei einem gemeldeten PR=<WA> weiter statt zu halten.
 STELLE_WARTET=$(grep -oE 'WA=\$\(grep -oE .WARTET=\[0-9\]\+. \$LOG/bau-\$N\.log \| tail -1 \| cut -d= -f2\); if .*fi; fi' $S | head -1)
@@ -419,4 +424,5 @@ pruefe "gueltiger PR-Text wird per PATCH gesetzt" "$(grep -c 'api -X PATCH repos
 pruefe "gesetzte Datei ist abgelegt" "$(ls $LOG | grep -c 'pr-text-7.json.gesetzt')$(ls $LOG | grep -c '^pr-text-7.json$')" "10"
 echo '{"title":"Neu","body":"Teil von #1"}' > $LOG/pr-text-8.json; : > $T/ghproto; ( prtext_setzen 8 ) > /dev/null 2>&1; rc=$?
 pruefe "falscher Titel: kein PATCH, die Kette haelt" "$(grep -c PATCH $T/ghproto) rc=$rc $(grep -c 'nicht gesetzt' $LOG/halt.txt)" "0 rc=1 1"
+pruefe "freigabe.yml übergibt keine Merge-Strategie" "$(grep -E "gh pr merge" "${S:h:h}/.github/workflows/freigabe.yml" | grep -cE -- '--(rebase|squash|merge|auto)')" "0"
 exit $fehler
