@@ -286,10 +286,11 @@ function festeObergrenzen(sourceCode) {
 const keineWanduhrObergrenze = {
   meta: {
     type: "problem",
-    schema: [{ type: "object", properties: { ausnahmen: { type: "array", items: { type: "string" } } }, required: ["ausnahmen"], additionalProperties: false }],
+    schema: [{ type: "object", properties: { ausnahmen: { type: "object", additionalProperties: { type: "integer", minimum: 1 } } }, required: ["ausnahmen"], additionalProperties: false }],
     messages: {
       gefunden: "Feste Wanduhr-Obergrenze: Die Messung schwankt unter Runner-Last und macht den Test zufällig rot. Richtig: die Uhr einspeisen (Vorbild test/ausfallproben/ausfallprobe-instanz-tod-laststabil.test.js) und den genauen Wert prüfen, oder den Abstand zur Last messen statt einer festen Obergrenze.",
       streichen: "Datei aus Liste streichen: {{ datei }} hat keine feste Wanduhr-Obergrenze mehr.",
+      "zahl-senken": "Zahl senken: {{ datei }} hat nur noch {{ ist }} feste Wanduhr-Obergrenzen, geführt sind {{ soll }} (eslint.config.js, WANDUHR_OBERGRENZE_AUSNAHMEN).",
     },
   },
   create(context) {
@@ -299,8 +300,10 @@ const keineWanduhrObergrenze = {
         const datei = pfadInDerWurzel(context.cwd, context.filename);
         if (!datei.startsWith(AUSFALLPROBEN_ORDNER)) return;
         const funde = festeObergrenzen(context.sourceCode);
-        if (!ausnahmen.includes(datei)) funde.forEach((knoten) => context.report({ node: knoten, messageId: "gefunden" }));
-        else if (funde.length === 0) context.report({ node: programm, messageId: "streichen", data: { datei } });
+        const soll = ausnahmen[datei] ?? 0;
+        if (soll > 0 && funde.length === 0) context.report({ node: programm, messageId: "streichen", data: { datei } });
+        else if (funde.length < soll) context.report({ node: programm, messageId: "zahl-senken", data: { datei, ist: funde.length, soll } });
+        funde.slice(soll).forEach((knoten) => context.report({ node: knoten, messageId: "gefunden" }));
       },
     };
   },
