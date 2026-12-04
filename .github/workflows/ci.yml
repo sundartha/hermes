@@ -362,9 +362,14 @@ jobs:
           fi
           echo "Rotprobe: Alle ${#neu[@]} neuen Testdateien scheitern ohne die Änderung unter src/, wie erwartet."
 
+      - name: Frist für Testwiederholung berechnen
+        id: wiederholung_frist
+        if: github.event.action != 'edited'
+        run: echo "minuten=$(node tools/pruefen.mjs wiederholung-frist --basis "$BASIS")" >> "$GITHUB_OUTPUT"
+
       - name: Neue und geänderte Tests wiederholen
         if: github.event.action != 'edited'
-        timeout-minutes: 15
+        timeout-minutes: ${{ fromJSON(steps.wiederholung_frist.outputs.minuten) }}
         run: node tools/pruefen.mjs wiederholung --basis "$BASIS"
 
   abdeckung:
