@@ -84,8 +84,8 @@ test("uhr-bestand-als-datei: der Bestand liegt unverändert in der Datei", () =>
 const FAELLE = [
   ["src/telephony/call-lifecycle.ts", "uhrBestand", false],
   ["src/telephony/neue-fachlogik.js", "uhrBestand", true],
-  ["src/store/json.js", "uhrQuellenBestand", false],
-  ["src/store/neue-fachlogik.js", "uhrQuellenBestand", true],
+  ["src/billing/webhook.ts", "uhrQuellenBestand", false],
+  ["src/billing/neue-fachlogik.js", "uhrQuellenBestand", true],
   ["test/helpers.js", "uhrTestsBestand", false],
   ["test/gemeinsam/neuer-test.test.js", "uhrTestsBestand", true],
 ];
