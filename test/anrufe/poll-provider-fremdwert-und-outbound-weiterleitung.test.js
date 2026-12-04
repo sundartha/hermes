@@ -6,6 +6,8 @@ import { dirname, join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { pollProviderErrorReason } from "../../src/telephony/failure-reason.ts";
+
 const WURZEL = fileURLToPath(new URL("../../", import.meta.url));
 const REGEL = "elevenlabs-nur-ueber-port";
 const GROSSE_AUSGABE = 268_435_456;
@@ -53,3 +55,19 @@ test("Weder outbound.js noch outbound.ts ist Eingang eines Bausteins der Karte",
   const eingaenge = karte.bausteine.flatMap((b) => (Array.isArray(b.eingaenge) ? b.eingaenge : []));
   assert.deepEqual(eingaenge.filter((d) => /^src\/elevenlabs\/outbound\.(js|ts)$/.test(d)), []);
 });
+
+const TABELLE = [
+  [404, "result-unknown:poll-provider-404"],
+  ["503", "result-unknown:poll-provider-503"],
+  [[404], "result-unknown:poll-provider"],
+  [{}, "result-unknown:poll-provider"],
+  [true, "result-unknown:poll-provider"],
+  [null, "result-unknown:poll-provider"],
+  [undefined, "result-unknown:poll-provider"],
+];
+
+for (const [eingabe, erwartet] of TABELLE) {
+  test(`pollProviderErrorReason(${JSON.stringify(eingabe)}) ergibt ${erwartet}`, () => {
+    assert.equal(pollProviderErrorReason(eingabe), erwartet);
+  });
+}
