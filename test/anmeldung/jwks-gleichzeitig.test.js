@@ -41,6 +41,9 @@ async function startAnbieter(jwk) {
   return {
     issuer,
     zustand,
+    erkennung: (offen) => {
+      zustand.erkennungOffen = offen;
+    },
     close: () => new Promise((r) => server.close(r)),
   };
 }
@@ -71,14 +74,14 @@ async function mitAnbieter(t, lauf) {
   _resetJwksCache();
   const gesichert = { ...config.auth };
   Object.assign(config.auth, { mcpAuth: "oauth", oauthIssuerUrl: anbieter.issuer, oauthAudience: AUDIENCE });
-  const token = await new SignJWT({ scope: OAUTH_SCOPES.join(" ") })
-    .setProtectedHeader({ alg: "RS256", kid: "kid-eins" })
-    .setIssuer(anbieter.issuer)
-    .setAudience(AUDIENCE)
-    .setSubject("sub-gleichzeitig")
-    .setIssuedAt(Math.floor(START_MS / 1000))
-    .setExpirationTime(Math.floor(START_MS / 1000) + TAG_S)
-    .sign(privateKey);
+  const jwt = new SignJWT({ scope: OAUTH_SCOPES.join(" ") });
+  jwt.setProtectedHeader({ alg: "RS256", kid: "kid-eins" });
+  jwt.setIssuer(anbieter.issuer);
+  jwt.setAudience(AUDIENCE);
+  jwt.setSubject("sub-gleichzeitig");
+  jwt.setIssuedAt(Math.floor(START_MS / 1000));
+  jwt.setExpirationTime(Math.floor(START_MS / 1000) + TAG_S);
+  const token = await jwt.sign(privateKey);
   try {
     await lauf({ anbieter, token, vor: (ms) => t.mock.timers.tick(ms) });
   } finally {
@@ -117,11 +120,11 @@ test("jwks gleichzeitig: nach dem Zuruecksetzen holt kein Takt der gleichzeitige
 
 test("jwks gleichzeitig: scheitert die Erkennung, scheitern alle gleichzeitigen Aufrufer und die naechste Anfrage versucht es neu", async (t) => {
   await mitAnbieter(t, async ({ anbieter, token }) => {
-    anbieter.zustand.erkennungOffen = false;
+    anbieter.erkennung(false);
     assert.deepEqual(await Promise.all([frage(token), frage(token)]), [401, 401]);
     assert.equal(anbieter.zustand.erkennungen >= 1, true);
     const nachFehler = anbieter.zustand.erkennungen;
-    anbieter.zustand.erkennungOffen = true;
+    anbieter.erkennung(true);
     assert.equal(await frage(token), 200);
     assert.ok(anbieter.zustand.erkennungen > nachFehler);
   });
