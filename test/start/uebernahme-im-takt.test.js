@@ -5,12 +5,12 @@ import { mitVerbindung, POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.j
 import { gemeinsameUmgebung } from "../gemeinsam/zwei-prozesse.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
 import { schemaMitStartdatenAnlegen } from "../pg-helpers.js";
-import { seedCall } from "../helpers.js";
+import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 
 const ZEITGRENZE_MS = 120_000;
 const TAKT_MS = 10_000;
 const TAKT_FRIST_MS = 30_000;
-const MANDANT = seedCall().tenantId;
+const MANDANT = BOOTSTRAP_TENANT_ID;
 const ANDERER_MANDANT = "t_ohne_anruf";
 const ALT = "alt-host:00000000-0000-4000-8000-000000000011";
 const FREMDER = "fremd-host:00000000-0000-4000-8000-000000000012";
@@ -20,6 +20,8 @@ async function mitOffenemSpeicher(t, lauf) {
   if (!db) return;
   await mitVerbindung(db.adresse, (verbindung) => schemaMitStartdatenAnlegen({ query: (text, werte) => verbindung.query(text, werte), exec: (text) => verbindung.query(text) }));
   Object.assign(process.env, gemeinsameUmgebung(db.adresse, {}));
+  const { config } = await import("../../src/config.ts");
+  assert.equal(config.store.storeBackend, "pg");
   const speicher = await import("../../src/store.js");
   await speicher.oeffneSpeicher();
   const verwaltung = new URL(process.env[POSTGRES_VARIABLE]);
