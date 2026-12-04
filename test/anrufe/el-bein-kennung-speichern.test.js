@@ -84,3 +84,24 @@ test("3553-K2: nach einem Neustart kennt Hermes das EL-Bein und legt beim Abbrec
   await waitUntil(() => aufgelegt().length >= 2);
   assert.deepEqual(aufgelegt(), [`/v2/calls/${calleeVon(callId)}/actions/hangup`, `/v2/calls/${elVon(callId)}/actions/hangup`]);
 });
+
+test("6759 K6: scheitert das Speichern der EL-Bein-Kennung im JSON-Speicher, bekommt der Aufrufer den Fehler", async () => {
+  const os = await import("node:os");
+  const nurLesen = 0o500;
+  const schreibbar = 0o700;
+  const kennung = "cc_el_6759";
+  const datenordner = fs.mkdtempSync(path.join(os.tmpdir(), "hermes-6759-json-"));
+  const { config } = await import("../../src/config.ts");
+  config.server.dataDir = datenordner;
+  const speicher = await import("../../src/store.js");
+  const { BOOTSTRAP_TENANT_ID } = await import("../../src/begriffe/mandant.ts");
+  const call = speicher.createCall({ direction: "outbound", from: "+4930111222333", to: "+491713920012", tenantId: BOOTSTRAP_TENANT_ID });
+  fs.chmodSync(datenordner, nurLesen);
+  try {
+    assert.throws(() => speicher.recordElCallControlId(call.id, kennung), /EACCES|EPERM|permission/i);
+  } finally {
+    fs.chmodSync(datenordner, schreibbar);
+  }
+  speicher.recordElCallControlId(call.id, kennung);
+  assert.equal(speicher.getCall(call.id).elCallControlId, kennung);
+});
