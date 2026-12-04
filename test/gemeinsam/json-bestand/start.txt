@@ -1,4 +1,5 @@
-obergrenze 4
+obergrenze 5
+test/start/anruf-uebernahme-zwei-instanzen.test.js
 test/start/boot-decoupling.test.js
 test/start/el-uebernahme-zwei-instanzen.test.js
 test/start/heilung-und-sweep-einmal.test.js
