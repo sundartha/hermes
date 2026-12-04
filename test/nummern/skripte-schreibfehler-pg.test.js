@@ -1,17 +1,11 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
 import http from "node:http";
-import path from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
 
-import { BASE_ENV } from "../helpers.js";
-import { kindUmgebung } from "../gemeinsam/kind-umgebung.mjs";
-import { pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
+import { skriptLaufGegenPglite } from "../gemeinsam/skript-lauf-pg.js";
 import { BOOTSTRAP_TENANT_ID, makePgStoreMitSperre } from "../pg-helpers.js";
-import { neuePglite, pgliteSocketServer } from "../pglite-helfer.js";
+import { neuePglite } from "../pglite-helfer.js";
 
-const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const ALT = "+17067101188";
 const NEU = "+12025550143";
 const FRISCH = "+12025550144";
@@ -44,21 +38,7 @@ async function schreibenVerbieten(db, tabelle) {
     CREATE TRIGGER ${tabelle}_gesperrt BEFORE INSERT OR UPDATE ON ${tabelle} FOR EACH ROW EXECUTE FUNCTION schreiben_verboten();`);
 }
 
-async function lauf(db, [skript, ...args], zusatz = {}) {
-  const server = pgliteSocketServer(db);
-  await server.start();
-  const adresse = server.getServerConn();
-  const kind = spawn(process.execPath, [skript, ...args], {
-    cwd: ROOT,
-    env: kindUmgebung({ ...BASE_ENV, ...pgSpeicherUmgebung(`postgres://postgres@${adresse}/postgres?sslmode=disable`), ...zusatz }),
-  });
-  let ausgabe = "";
-  kind.stdout.on("data", (teil) => (ausgabe += teil));
-  kind.stderr.on("data", (teil) => (ausgabe += teil));
-  const status = await new Promise((fertig) => kind.on("close", fertig));
-  await server.stop();
-  return { status, ausgabe };
-}
+const lauf = skriptLaufGegenPglite;
 
 async function zeilen(db, tenantId, text) {
   await db.query("SELECT set_config('app.current_tenant', $1, false)", [tenantId]);
