@@ -1,9 +1,9 @@
-import { mandantenAbruf, zeilenBis } from "../anrufe/hermes-mit-postgres.js";
+import { mandantenAbruf, starteHermesAufEchtemPostgres, zeilenBis } from "../anrufe/hermes-mit-postgres.js";
 import { starteAnbieterServer } from "./anbieter-attrappe.mjs";
 import { mitVerbindung, POSTGRES_VARIABLE } from "./echtes-postgres.js";
 import { echteDatenbankMitRolle } from "./test-rolle.js";
 import { gemeinsameUmgebung } from "./zwei-prozesse.js";
-import { startServer, startTelnyxProvisioningMock } from "../helpers.js";
+import { startTelnyxProvisioningMock } from "../helpers.js";
 
 const HTTP_OK = 200;
 const EXPORT_PFAD = "/api/tenant-data/export";
@@ -39,7 +39,7 @@ export async function kaufAufbau(t, { umgebung, stripeAntwort, mandant, sub, see
   t.after(() => Promise.all([...gestartet.map((prozess) => prozess.stop()), telnyx.close(), stripe.close()]));
   const env = gemeinsameUmgebung(db.adresse, { ...umgebung, TELNYX_API_BASE: telnyx.url, STRIPE_API_BASE: stripe.url });
   const starten = async () => {
-    const prozess = await startServer({ env });
+    const prozess = await starteHermesAufEchtemPostgres(db.adresse, env);
     gestartet.push(prozess);
     return prozess;
   };

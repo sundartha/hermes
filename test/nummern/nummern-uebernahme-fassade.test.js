@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import * as store from "../../src/store.js";
+import { oeffneFassadeAufPglite } from "../pg-helpers.js";
 
 test("Uebernahme: der Speicher des laufenden Dienstes reicht nummerAlsGelesen weiter", async () => {
-  await store.oeffneSpeicher();
+  const { speicher: store } = await oeffneFassadeAufPglite();
   assert.equal(typeof store.nummerAlsGelesen, "function");
-  assert.equal(store.nummerAlsGelesen({ id: "num_x" }), undefined);
+  const zeile = { id: "num_x" };
+  assert.equal(store.nummerAlsGelesen(zeile), zeile);
 });
