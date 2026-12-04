@@ -1,13 +1,5 @@
-obergrenze 12
-test/start/anruf-uebernahme-zwei-instanzen.test.js
-test/start/auftrag-besitz-regel.test.js
-test/start/besitz-regel.test.js
+obergrenze 4
 test/start/boot-decoupling.test.js
 test/start/el-uebernahme-zwei-instanzen.test.js
-test/start/gap-38-plan-free-predeploy.test.js
 test/start/heilung-und-sweep-einmal.test.js
-test/start/lebenszeichen-fehlerwege.test.js
-test/start/lebenszeichen-json-speicher.test.js
 test/start/rueckfrage-zwei-instanzen.test.js
-test/start/uebernahme-im-takt.test.js
-test/start/uebernahme-json-speicher.test.js
