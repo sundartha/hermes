@@ -91,3 +91,25 @@ test("6759: recordSipCallId schreibt im JSON-Speicher eine Kennung des Anbieters
   store.recordSipCallId(call.id, OTB_KENNUNG);
   assert.equal(vonDerPlatte().sipCallId, OTB_KENNUNG);
 });
+
+const PLATTE_PFAD = () => path.join(process.env.DATA_DIR, "store.json");
+
+for (const [schreiber, feld] of [
+  ["recordCallControlId", "callControlId"],
+  ["recordElCallControlId", "elCallControlId"],
+]) {
+  test(`6759: ${schreiber} schreibt im JSON-Speicher nur bei neuer Kennung auf die Platte`, async () => {
+    const { store, call, vonDerPlatte } = await neuerAnrufMitPlatte();
+    fs.rmSync(PLATTE_PFAD());
+    store[schreiber](call.id, "cc_schreib_1");
+    assert.equal(fs.existsSync(PLATTE_PFAD()), true);
+    assert.equal(vonDerPlatte()[feld], "cc_schreib_1");
+    fs.rmSync(PLATTE_PFAD());
+    store[schreiber](call.id, "cc_schreib_1");
+    assert.equal(fs.existsSync(PLATTE_PFAD()), false);
+    store[schreiber](call.id, "cc_schreib_2");
+    assert.equal(fs.existsSync(PLATTE_PFAD()), false);
+    store[schreiber]("call_unbekannt_6759", "cc_schreib_3");
+    assert.equal(fs.existsSync(PLATTE_PFAD()), false);
+  });
+}

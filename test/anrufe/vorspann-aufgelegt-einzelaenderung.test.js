@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { makeVorspannAblauf } from "../../src/elevenlabs/vorspann-ablauf.ts";
 import { vorspannZustand } from "../../src/store.js";
+import { fehlerausgabeVonAsync } from "../gemeinsam/fehlerausgabe.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { makeTelnyxSigner, nowSeconds } from "../helpers.js";
 import { starteAttrappe } from "./attrappen-server.js";
@@ -217,4 +219,46 @@ test("6759: legeAufgelegtAn meldet im Speicher, ob dieser Aufruf das Bein einget
   assert.equal(await vorspannZustand.legeAufgelegtAn({ ...ref, bein: "b" }), true);
   assert.equal(await vorspannZustand.legeAufgelegtAn({ tenantId: "t_einzel", callId: "call_einzel_ohne_zeile", bein: "a" }), false);
   await vorspannZustand.loesche(ref);
+});
+
+const ZURUECKNAHME_CALL = { id: "call_zuruecknahme_6759", tenantId: "t_zuruecknahme", provider: "telnyx", status: "active", elCallControlId: null };
+
+async function legeAufMitZuruecknahme({ auflegenGelingt }) {
+  const ablauf = makeVorspannAblauf({
+    voiceControl: () => ({
+      endCallViaCallControl: async () => {
+        if (!auflegenGelingt) throw new Error("auflegen abgelehnt");
+      },
+    }),
+    store: {
+      markAnswered: async () => {
+        throw new Error("annahme nicht gespeichert");
+      },
+    },
+    config: {},
+    vorspannZustand: {
+      lade: async () => ({ token: "tok", calleeId: CALLEE, abgehoben: false, stand: {}, aufgelegt: [] }),
+      beanspruecheAbgehoben: async () => true,
+      speichere: async () => {},
+      legeAufgelegtAn: async () => true,
+      nimmAufgelegtWeg: async () => {
+        throw new Error("zuruecknahme abgelehnt");
+      },
+    },
+    now: () => 0,
+  });
+  const ereignis = { ereignis: "abgehoben", callControlId: CALLEE };
+  return fehlerausgabeVonAsync(() => ablauf.behandle({ call: ZURUECKNAHME_CALL, ereignis, zugang: {} }));
+}
+
+test("6759: scheitert das Auflegen und das Zuruecknehmen der Aufgelegt-Markierung, wirft der Ablauf nicht und meldet zustand mit Call-Id", async () => {
+  const zeilen = await legeAufMitZuruecknahme({ auflegenGelingt: false });
+  const marke = `[el-vorspann] zustand fehlgeschlagen call=${ZURUECKNAHME_CALL.id}: zuruecknahme abgelehnt`;
+  assert.equal(zeilen.filter((zeile) => zeile.startsWith(marke)).length, 1);
+  assert.equal(zeilen.filter((zeile) => zeile.includes("auflegen fehlgeschlagen")).length, 1);
+});
+
+test("6759: gelingt das Auflegen, wird die Aufgelegt-Markierung nicht zurueckgenommen und nichts gemeldet", async () => {
+  const zeilen = await legeAufMitZuruecknahme({ auflegenGelingt: true });
+  assert.deepEqual(zeilen.filter((zeile) => zeile.includes("zustand fehlgeschlagen")), []);
 });
