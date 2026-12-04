@@ -126,3 +126,18 @@ test("die Uhr in einer gelisteten Datei wird weiter gemeldet, wenn nur Wartezeit
   assert.equal(gefunden.length, 1);
   assert.match(gefunden[0].message, /echte Uhr/);
 });
+
+const EINGEFROREN = {
+  "test/anrufe/el-lookup-webhook.test.js": 1,
+  "test/conversation-driver-contract.js": 3,
+  "test/rueckfrage/el-consult-neustart.test.js": 5,
+  "test/sicherheit/fehler-log.test.js": 1,
+};
+
+test("der Bestand der festen Wartezeiten in der Config wächst nicht über den eingefrorenen Stand", () => {
+  for (const [datei, muster] of Object.entries(ZUSATZ)) {
+    assert.deepEqual(Object.keys(muster), ["feste-wartezeit"], datei);
+    assert.ok(datei in EINGEFROREN, `${datei} ist neu in der Liste`);
+    assert.ok(muster["feste-wartezeit"] <= EINGEFROREN[datei], `${datei} ist gewachsen`);
+  }
+});
