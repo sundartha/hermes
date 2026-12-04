@@ -302,11 +302,14 @@ function wartetageVon(paket) {
 async function paketAlterBefund(paket, { quellen, jetzt }) {
   const tage = wartetageVon(paket);
   const zeiten = [];
-  for (const stand of String(paket.neu).split(" ")) zeiten.push(Date.parse(await quellen.veroeffentlicht(paket.oekosystem, paket.name, stand)));
-  if (paket.oekosystem === "actions") zeiten.push(Date.parse(await quellen.kopfGepusht()));
-  if (tage === undefined || zeiten.some(Number.isNaN)) return [`Update-PR: Alter von ${paket.name} ${paket.neu} nicht bestimmbar.`];
-  if (jetzt - Math.max(...zeiten) >= tage * TAG_MS || (await quellen.ersterFix(paket))) return [];
-  return [`Update-PR: ${paket.name} ${paket.neu} ist jünger als ${tage} Tage.`];
+  for (const stand of String(paket.neu).split(" ")) zeiten.push({ zeit: Date.parse(await quellen.veroeffentlicht(paket.oekosystem, paket.name, stand)), was: "Veröffentlichung" });
+  if (paket.oekosystem === "actions") zeiten.push({ zeit: Date.parse(await quellen.kopfGepusht()), was: "Push auf den Kopf" });
+  if (tage === undefined || zeiten.some(({ zeit }) => Number.isNaN(zeit))) return [`Update-PR: Alter von ${paket.name} ${paket.neu} nicht bestimmbar.`];
+  const juengste = zeiten.reduce((spaeter, eintrag) => (eintrag.zeit > spaeter.zeit ? eintrag : spaeter));
+  if (jetzt - juengste.zeit >= tage * TAG_MS || (await quellen.ersterFix(paket))) return [];
+  const datum = new Date(juengste.zeit).toISOString();
+  const tag = datum.split("T")[0];
+  return [`Update-PR: ${paket.name} ${paket.neu} ist jünger als ${tage} Tage (jüngstes Datum: ${juengste.was} vom ${tag}).`];
 }
 
 async function alterBefunde(roh, umfeld) {
