@@ -76,7 +76,7 @@ export async function baueAuf(kontext, url, { anzahl = 1, mitRolle = false } = {
   return { kind: kinder[0], kinder, weiche, anbieter };
 }
 
-export async function pruefeErsteVerbindung(kind, weiche, schwelle, fristMs = BEREIT_FRIST_MS) {
+export async function pruefeErsteVerbindung({ kind, weiche }, schwelle, fristMs = BEREIT_FRIST_MS) {
   let frist;
   const abgelaufen = new Promise((resolve) => void (frist = setTimeout(resolve, fristMs, false)));
   const gesehen = await Promise.race([weiche.ersteVerbindung.then(() => true), abgelaufen]);
@@ -94,7 +94,7 @@ export async function postgresNeustart(kontext, SCHWELLE) {
   if (!url) return rot(SCHWELLE, "Postgres ist nicht lokal (nur 127.0.0.1 oder localhost)");
   const { kind, weiche } = await baueAuf(kontext, url);
   if (!(await warteBereit(kind))) return mitKind(kind, rot(SCHWELLE, "Hermes wurde nicht bereit"));
-  const ohneVerbindung = await pruefeErsteVerbindung(kind, weiche, SCHWELLE);
+  const ohneVerbindung = await pruefeErsteVerbindung({ kind, weiche }, SCHWELLE);
   if (ohneVerbindung) return ohneVerbindung;
   const messweiche = await starteMessweiche({
     zielPort: kind.port,
