@@ -22,7 +22,10 @@ test("Eintragung: unter dem Postgres-Speicher wechselt ein aktiver Anruf nur bei
     [`call_pg_beendet_${LAUF}`, "completed", ALT],
   ];
   for (const [id, status, instanz] of anrufe) await db.query(EINFUEGEN_SQL, [id, MANDANT, status, instanz]);
-  const besitzerVon = async (id) => (await db.query("SELECT instanz FROM call WHERE id = $1", [id])).rows[0].instanz;
+  const besitzerVon = async (id) => {
+    const { rows } = await db.query("SELECT instanz FROM call WHERE id = $1", [id]);
+    return rows[0].instanz;
+  };
   const uebernimm = (callId, alt) => speicher.uebernimmAnruf({ callId, tenantId: MANDANT, alt });
   assert.equal(await uebernimm(`call_pg_alt_${LAUF}`, FREMDER), false);
   assert.equal(await besitzerVon(`call_pg_alt_${LAUF}`), ALT);
