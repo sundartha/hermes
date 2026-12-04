@@ -21,6 +21,7 @@
   ],
   "uhrBestand": [
     "src/elevenlabs/outbound.js",
+    "src/elevenlabs/outbound.ts",
     "src/telephony/adapters/telnyx/numbers.js",
     "src/telephony/adapters/telnyx/rate-limit.ts",
     "src/telephony/adapters/telnyx/signature.ts",
