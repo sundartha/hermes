@@ -3,9 +3,9 @@ import { test } from "node:test";
 import pg from "pg";
 
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { mitZweiHermesAufPostgres, postgresVorhanden } from "../anrufe/hermes-mit-postgres.js";
+import { mitZweiHermesAufPostgres, postgresVorhanden, zeilenBis } from "../anrufe/hermes-mit-postgres.js";
 import { BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
-import { JETZT, KOSTEN_CENT, MINUTEN, MS_JE_MINUTE, warteBis, zahlungsUmgebung } from "./nachbuchlauf-hilfen.js";
+import { JETZT, KOSTEN_CENT, MINUTEN, MS_JE_MINUTE, zahlungsUmgebung } from "./nachbuchlauf-hilfen.js";
 
 const ZEITGRENZE_MS = 120_000;
 const HALTEPUNKT = 6760;
@@ -51,10 +51,16 @@ test(
       try {
         await sql("SELECT pg_advisory_lock($1)", [HALTEPUNKT]);
         const antworten = [abschliessen(a), abschliessen(b)];
-        await warteBis(async () => (await zaehle(AM_HALTEPUNKT_SQL)) === 1 && (await zaehle(AN_ZEILENSPERRE_SQL)) >= 1, () => a.stdout + b.stdout);
+        await zeilenBis(
+          async () => ({ amHaltepunkt: await zaehle(AM_HALTEPUNKT_SQL), anZeilensperre: await zaehle(AN_ZEILENSPERRE_SQL) }),
+          ({ amHaltepunkt, anZeilensperre }) => amHaltepunkt === 1 && anZeilensperre >= 1,
+        );
         await sql("SELECT pg_advisory_unlock($1)", [HALTEPUNKT]);
         await Promise.all(antworten);
-        await warteBis(async () => (await sql(STAND_SQL, [CALL_ID])).rows[0].abgerechnet, () => a.stdout + b.stdout);
+        await zeilenBis(
+          async () => (await sql(STAND_SQL, [CALL_ID])).rows,
+          (zeilen) => zeilen[0].abgerechnet,
+        );
       } finally {
         await halter.end();
       }
