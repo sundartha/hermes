@@ -6,9 +6,9 @@ import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import {
   TELNYX_TEST_PEER_NUMBER,
   seedState,
-  startServer,
   waitForLog,
 } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { CONVERSATION_DONE_WITH_ANALYSIS } from "../fixtures/elevenlabs-conversations.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
@@ -125,7 +125,7 @@ const REGISTRIERUNG_NACHHOLEN_ENV = Object.freeze({
 async function withElevenLabs(run, extraEnv = {}, optionen = {}) {
   const { seed = seedZweiTenants(), ...mockOptionen } = optionen;
   const mock = await startElevenLabsMock(mockOptionen);
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: { ...EL_ENV, ...extraEnv, ELEVENLABS_API_BASE: mock.url },
     seed,
   });
@@ -140,7 +140,7 @@ async function withElevenLabs(run, extraEnv = {}, optionen = {}) {
 async function withVorspann(run, extraEnv = {}, { wahlAblehnung = null, seed = seedZweiTenants(), ...mockOptionen } = {}) {
   const mock = await startElevenLabsMock(mockOptionen);
   const telnyx = await starteAttrappe(undefined, wahlAblehnung);
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: {
       ...vorspannUmgebung({ attrappe: telnyx, signer: makeTelnyxSigner(), publicUrl: "https://agent.test", kennung: "b" }),
       ...vorspannMandantenUmgebung([TENANT_A, TENANT_B]),
@@ -170,7 +170,7 @@ function placeCall(srv, identity, to = TELNYX_TEST_PEER_NUMBER) {
   });
 }
 
-const ownCall = (srv) => srv.readStore().calls.find((call) => call.goal === OBJECTIVE);
+const ownCall = async (srv) => (await srv.leseSpeicher()).calls.find((call) => call.goal === OBJECTIVE);
 
 test("B1: Tenant mit eigener Registrierung -> die Wahl geht von der eigenen DID aus, byte-genau", async () => {
   await withVorspann(async ({ srv, telnyx }) => {
@@ -205,7 +205,7 @@ test("B3: der Abbruch ist LAUT im Log - benannt, mit Grund, ohne Rufnummer", asy
 test("B4: Abbruch am Datensatz erkennbar - failed und failureReason=not-placed:<grund>", async () => {
   await withVorspann(async ({ srv }) => {
     await placeCall(srv, SUBJECT_B);
-    const call = ownCall(srv);
+    const call = await ownCall(srv);
     assert.equal(call.status, "failed");
     assert.equal(call.failureReason, "not-placed:keine_eigene_registrierung");
   });
@@ -215,11 +215,11 @@ test("B6: Bestandsschutz - call.from bleibt in BEIDEN Faellen die gebuchte Tenan
   await withVorspann(async ({ srv }) => {
     const resA = await placeCall(srv, SUBJECT_A);
     assert.equal(resA.status, HTTP_OK, JSON.stringify(await resA.json()));
-    assert.equal(ownCall(srv).from, NUMBER_A);
+    assert.equal((await ownCall(srv)).from, NUMBER_A);
   });
   await withVorspann(async ({ srv }) => {
     await placeCall(srv, SUBJECT_B);
-    assert.equal(ownCall(srv).from, NUMBER_B);
+    assert.equal((await ownCall(srv)).from, NUMBER_B);
   });
 });
 
@@ -237,7 +237,7 @@ test("ANR: fehlende Registrierung wird zur Anrufzeit NICHT nachgeholt - der Anru
     assert.equal(res.status, HTTP_CONFLICT);
     assert.equal(mock.registrierungen.length, 0, "keine Registrierung angelegt");
     assert.equal(telnyx.waehlaufrufe.length, 0);
-    const nummer = srv.readStore().numbers.find((number) => number.e164 === NUMBER_B);
+    const nummer = (await srv.leseSpeicher()).numbers.find((number) => number.e164 === NUMBER_B);
     assert.ok(!nummer.providerAgentPhoneNumberId, "Kennung bleibt leer");
   }, REGISTRIERUNG_NACHHOLEN_ENV);
 });
@@ -298,7 +298,7 @@ async function anrufPruefen({ subject = SUBJECT_A, env = {}, ...optionen }, prue
     async ({ srv, mock, telnyx }) => {
       const res = await placeCall(srv, subject);
       const kennungen = telnyx.waehlaufrufe.map((wahl) => wahl.from);
-      await pruefe({ srv, mock, res, kennungen, call: ownCall(srv) });
+      await pruefe({ srv, mock, res, kennungen, call: await ownCall(srv) });
     },
     env,
     optionen,

@@ -1,15 +1,9 @@
-obergrenze 14
-test/nummern/absender-el-registrierung.test.js
+obergrenze 8
 test/nummern/bootstrap-halt.test.js
 test/nummern/el-nummern-registrierung-cli-script.test.js
 test/nummern/kauf-zwei-instanzen-aktivierung-signal.test.js
 test/nummern/kauf-zwei-instanzen-echte-logik.test.js
-test/nummern/number-gate.test.js
 test/nummern/nummern-uebernahme-fassade.test.js
-test/nummern/plattform-bindung-json-speicher.test.js
 test/nummern/speicher-bereiche-nummern.test.js
-test/nummern/warteschlange-abschalten.test.js
 test/nummern/warteschlange-start-beim-hochfahren.test.js
-test/nummern/zeitplan-aufbewahrung-name.test.js
-test/nummern/zeitplan-herzschlag-boot.test.js
 test/nummern/zeitplan-sechs-intervalle.test.js
