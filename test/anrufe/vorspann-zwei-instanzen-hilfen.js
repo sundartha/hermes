@@ -13,6 +13,7 @@ export const EL_BEIN = "cc_el_spaet";
 export const ZIEL = "+4915112399006";
 export const ZUSTAND_FEHLT = "rueckfall grund=zustand_fehlt";
 export const EL_BEIN_SQL = "SELECT el_call_control_id FROM call WHERE id = $1";
+export const GEWAEHLT_SQL = "SELECT call_control_id FROM call WHERE id = $1";
 export const ABRECHNUNG_SQL = "SELECT billed_at FROM call WHERE id = $1";
 export const SCHLUESSEL_SPERRE_SQL = "LOCK TABLE anruf_schluessel IN ACCESS EXCLUSIVE MODE";
 export const NUTZUNG_SQL = "SELECT * FROM usage";
@@ -86,6 +87,7 @@ export async function platziereUndHebeAb({ a, b, sql, signer, aufrufe }) {
   const { rows } = await sql("SELECT id FROM call WHERE to_e164 = $1", [ZIEL]);
   assert.equal(rows.length, 1);
   const callId = rows[0].id;
+  await zeilenBis(async () => (await sql(GEWAEHLT_SQL, [callId])).rows, (zeilen) => Boolean(zeilen[0]?.call_control_id));
   assert.equal((await ereignis(signer, b, { callId, art: "call.answered", kennung: "ab" })).status, HTTP_OK);
   await zeilenBis(async () => aufrufe.wiedergaben, (liste) => liste.length === 1);
   await zeilenBis(async () => (await sql(EL_BEIN_SQL, [callId])).rows, (zeilen) => zeilen[0]?.el_call_control_id === EL_BEIN);
