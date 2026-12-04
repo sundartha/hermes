@@ -165,7 +165,7 @@ const EXIT_AUFRUF = 2;
 const ERSTES_ARGUMENT = 2;
 
 const PFADE = Object.freeze({
-  anrufstart: "src/elevenlabs/outbound.js",
+  anrufstart: "src/elevenlabs/outbound.ts",
   eingangsstart: "src/elevenlabs/inbound-initiation.js",
   prompts: "src/i18n/prompts",
   locales: "src/i18n/locales.js",

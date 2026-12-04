@@ -134,7 +134,7 @@ const WORT_NUR_IN_EINTRAEGE = [
       "src/claude.js",
       "src/elevenlabs/inbound-initiation.ts",
       "src/elevenlabs/nanp-area-codes.ts",
-      "src/elevenlabs/outbound.js",
+      "src/elevenlabs/outbound.ts",
       "src/elevenlabs/time-context.ts",
       "src/geo/resolve.js",
       "src/store.js",
@@ -228,9 +228,9 @@ const WORT_NUR_IN_EINTRAEGE = [
   {
     name: "el-override-schreiben",
     art: "schluessel",
-    nurIn: ["src/elevenlabs/outbound.js", "src/elevenlabs/inbound-initiation.ts", "src/elevenlabs/wirksame-stimme.ts"],
+    nurIn: ["src/elevenlabs/outbound.ts", "src/elevenlabs/inbound-initiation.ts", "src/elevenlabs/wirksame-stimme.ts"],
     meldung:
-      "conversation_config_override schreiben nur der Anrufstart (src/elevenlabs/outbound.js), die Init-Antwort (src/elevenlabs/inbound-initiation.ts) und das Schema in src/elevenlabs/wirksame-stimme.ts; seine Sprechtexte prüft src/elevenlabs/sprechtext.ts. Lesen bleibt überall erlaubt.",
+      "conversation_config_override schreiben nur der Anrufstart (src/elevenlabs/outbound.ts), die Init-Antwort (src/elevenlabs/inbound-initiation.ts) und das Schema in src/elevenlabs/wirksame-stimme.ts; seine Sprechtexte prüft src/elevenlabs/sprechtext.ts. Lesen bleibt überall erlaubt.",
   },
 ];
 const WORT_NUR_IN = WORT_NUR_IN_EINTRAEGE.map((eintrag) => ({
@@ -278,7 +278,7 @@ const GEHEIMNIS_SKRIPT_WORT_NUR_IN = [
 ];
 const STEUERUNG_AUSNAHMEN = [
   {
-    datei: "src/elevenlabs/outbound.js",
+    datei: "src/elevenlabs/outbound.ts",
     grund: "zeile.message ist eine Transkriptzeile, kein Fehlerobjekt (reportAudioTags meldet nur).",
   },
   {

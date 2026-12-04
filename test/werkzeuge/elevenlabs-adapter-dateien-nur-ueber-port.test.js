@@ -34,7 +34,7 @@ function verstoesse(von, ziel) {
 }
 
 for (const [datei, ziel] of [
-  ["src/routes/probe.ts", "src/elevenlabs/outbound.js"],
+  ["src/routes/probe.ts", "src/elevenlabs/outbound.ts"],
   ["src/telephony/probe.js", "src/elevenlabs/outbound-vorspann.ts"],
   ["src/worker/probe.js", "src/elevenlabs/nummern-registrierung.ts"],
 ]) {
@@ -44,7 +44,7 @@ for (const [datei, ziel] of [
 }
 
 test("Import von outbound.js innerhalb von src/elevenlabs/ bleibt erlaubt", () => {
-  assert.deepEqual(verstoesse("src/elevenlabs/probe.ts", "src/elevenlabs/outbound.js"), []);
+  assert.deepEqual(verstoesse("src/elevenlabs/probe.ts", "src/elevenlabs/outbound.ts"), []);
 });
 
 test("Der Nummern-Port liefert Registrar und Trunk-Schreiber nur bei eingeschalteter Bereitstellung", async () => {

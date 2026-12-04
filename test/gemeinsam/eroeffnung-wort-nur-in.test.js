@@ -58,7 +58,7 @@ for (const quelltext of ERLAUBT_UEBERALL) {
   });
 }
 
-for (const datei of ["src/elevenlabs/outbound.js", "src/elevenlabs/inbound-initiation.ts", "src/claude.js"]) {
+for (const datei of ["src/elevenlabs/outbound.ts", "src/elevenlabs/inbound-initiation.ts", "src/claude.js"]) {
   test(`${datei}: kein Schreiber und kein Leser der Eröffnung oder Offenlegung außerhalb von anrufstart.ts`, async () => {
     const [ergebnis] = await eslint.lintFiles([datei]);
     assert.deepEqual(dieseRegeln(ergebnis), []);

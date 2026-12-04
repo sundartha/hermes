@@ -24,7 +24,7 @@ async function istSelbstAbschliessenRot(datei) {
 }
 
 test("anrufabschluss: der Nachlauf der Anbieter-Abfrage schliesst keinen Anruf selbst ab", async () => {
-  await istSelbstAbschliessenRot("src/elevenlabs/outbound.js");
+  await istSelbstAbschliessenRot("src/elevenlabs/outbound.ts");
 });
 
 test("anrufabschluss: der Vorspann-Ablauf schliesst keinen Anruf selbst ab", async () => {
