@@ -166,6 +166,25 @@ test("6759: eine SIP-Kennung, die keine des Anbieters ist, wird einmal gemeldet 
   assert.equal(await spalteVon(db, callId, "sip_call_id"), null);
 });
 
+test("6759 K1: eine SIP-Kennung ohne Anbieter-Kennung wird verworfen: die Zeile bleibt leer, auch neben einer zweiten Instanz", async (t) => {
+  t.mock.method(console, "error", () => {});
+  const { db, callId } = await mitAnruf();
+  const mitschrift = [];
+  const b = await neueInstanz(db, mitschrift);
+  const c = await neueInstanz(db);
+  await b.leseCall(callId);
+  mitschrift.length = 0;
+  await b.recordSipCallId(callId, "SCL_keine_otb_kennung");
+  await b.drainFlushes();
+  assert.deepEqual(mitschrift.filter((text) => text.startsWith("UPDATE call")), []);
+  assert.equal(await spalteVon(db, callId, "sip_call_id"), null);
+  assert.equal(b.getCall(callId).sipCallId, null);
+  await c.recordSipCallId(callId, "otb_6759gueltig0000000000000");
+  assert.equal(await spalteVon(db, callId, "sip_call_id"), "otb_6759gueltig0000000000000");
+  await b.recordSipCallId(callId, "SCL_keine_otb_kennung");
+  assert.equal(await spalteVon(db, callId, "sip_call_id"), "otb_6759gueltig0000000000000");
+});
+
 function telnyxNimmtAn(t) {
   const aufgelegt = [];
   const gewaehlt = [];
