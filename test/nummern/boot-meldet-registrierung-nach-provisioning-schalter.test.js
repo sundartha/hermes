@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { startServer, waitForLog } from "../helpers.js";
+import { waitForLog } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { EL_REGISTRIERUNG_BOOT_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
 
 const BOOT_ENV = Object.freeze({
@@ -9,7 +10,7 @@ const BOOT_ENV = Object.freeze({
 });
 
 test("Boot ohne Provisioning meldet die Nummernregistrierung als nicht eingehaengt und nie als eingehaengt", async () => {
-  const srv = await startServer({ env: { ...BOOT_ENV, PROVISIONING_ENABLED: "false" } });
+  const srv = await starteHermesAufPglite({ env: { ...BOOT_ENV, PROVISIONING_ENABLED: "false" } });
   try {
     await waitForLog(srv, /\[boot\] Konfig-Warnung: ElevenLabs-Nummernregistrierung NICHT eingehaengt/);
     assert.doesNotMatch(srv.stdout, /ElevenLabs-Nummernregistrierung: eingehaengt/);
@@ -19,7 +20,7 @@ test("Boot ohne Provisioning meldet die Nummernregistrierung als nicht eingehaen
 });
 
 test("Boot mit Provisioning meldet die Nummernregistrierung als eingehaengt und ohne Warnung", async () => {
-  const srv = await startServer({ env: { ...BOOT_ENV, PROVISIONING_ENABLED: "true" } });
+  const srv = await starteHermesAufPglite({ env: { ...BOOT_ENV, PROVISIONING_ENABLED: "true" } });
   try {
     await waitForLog(srv, /\[boot\] ElevenLabs-Nummernregistrierung: eingehaengt/);
     assert.doesNotMatch(srv.stdout, /Nummernregistrierung NICHT eingehaengt/);

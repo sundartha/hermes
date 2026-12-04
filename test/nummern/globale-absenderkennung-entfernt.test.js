@@ -3,7 +3,8 @@ import { execFileSync } from "node:child_process";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { startServer, waitForLog } from "../helpers.js";
+import { waitForLog } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const GLOBALE_KENNUNG = "ELEVENLABS_AGENT_PHONE_NUMBER_ID";
@@ -31,7 +32,7 @@ test("Kriterium 4: die Konfiguration liest ELEVENLABS_AGENT_PHONE_NUMBER_ID nich
 });
 
 test("Kriterium 4: der Start warnt nicht vor einer leeren globalen Absenderkennung", async () => {
-  const srv = await startServer({ env: { ...EL_OUTBOUND_AN, [GLOBALE_KENNUNG]: "" } });
+  const srv = await starteHermesAufPglite({ env: { ...EL_OUTBOUND_AN, [GLOBALE_KENNUNG]: "" } });
   try {
     await waitForLog(srv, /laeuft auf/);
     assert.doesNotMatch(srv.stdout, BOOT_WARNUNG);

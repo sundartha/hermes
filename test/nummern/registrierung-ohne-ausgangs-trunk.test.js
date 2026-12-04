@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { startServer, waitForLog } from "../helpers.js";
+import { waitForLog } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { EL_REGISTRIERUNG_BOOT_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
 
 const BOOT_ENV = Object.freeze({
@@ -10,7 +11,7 @@ const BOOT_ENV = Object.freeze({
 });
 
 test("Boot: mit PROVISIONING_ENABLED allein ist die Nummernregistrierung eingehaengt", async () => {
-  const srv = await startServer({ env: BOOT_ENV });
+  const srv = await starteHermesAufPglite({ env: BOOT_ENV });
   try {
     await waitForLog(srv, /\[boot\] ElevenLabs-Nummernregistrierung: eingehaengt/);
     assert.doesNotMatch(srv.stdout, /NICHT eingehaengt/);
@@ -21,7 +22,7 @@ test("Boot: mit PROVISIONING_ENABLED allein ist die Nummernregistrierung eingeha
 });
 
 test("Boot: ohne PROVISIONING_ENABLED nennt die Warnung nur diesen einen Schalter", async () => {
-  const srv = await startServer({ env: { ...BOOT_ENV, PROVISIONING_ENABLED: "false" } });
+  const srv = await starteHermesAufPglite({ env: { ...BOOT_ENV, PROVISIONING_ENABLED: "false" } });
   try {
     await waitForLog(srv, /ElevenLabs-Nummernregistrierung NICHT eingehaengt/);
     assert.match(
