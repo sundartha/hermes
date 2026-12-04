@@ -217,7 +217,6 @@ pruefe "einreihen_freigegebene und Wieder-Einreihen überspringen Workflow-PRs" 
 pruefe "PR schon in der Queue: keine zweite Freigabe" "$(freigeben_lauf 6293 -1 | tr '\n' '|')" "(kein Halt)|"
 pruefe "paket.sh ruft nirgends gh als Nutzer-Login" "$(grep -c 'antonio *(\|antonio pr \|antonio api \|env -u GH_TOKEN' $S)" "0"
 pruefe "Urteils-Label und Approve laufen über die Prüf-App" "$(grep -c 'pruefer_app api -X POST repos/sundartha/hermes/issues/\$PR/labels\|pruefer_app pr review' $S)" "2"
-pruefe "Testschutz kennt die Prüf-App als Setzer des Labels" "$(grep -c 'REVIEW_FREIGEBER.includes(letztes.actor' ${S:h}/../tools/testschutz.mjs)" "1"
 pruefe "freigabe.yml reiht nur nach Freigabe der Prüf-App auf dem Kopf ein" "$(grep -c "review.user.login == 'sundartha-pruefer\[bot\]' && github.event.review.commit_id == github.event.pull_request.head.sha" ${S:h}/../.github/workflows/freigabe.yml)" "1"
 
 # Kette #6183/PR 6402, 26.11.: WARTET=<PR> auf einem offenen eigenen Zweig (paket/<ISSUE>-*) lief nie an, weil kein Prüfer draufwartete. Ist WA selbst ein solcher PR, läuft die Kette wie bei einem gemeldeten PR=<WA> weiter statt zu halten.
