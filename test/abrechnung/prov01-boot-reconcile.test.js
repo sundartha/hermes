@@ -14,6 +14,7 @@ const PROVISION_KEY = `provision_${NUMBER_ID}`;
 const ORDERED_E164 = "+12025550101";
 const PROVIDER_NUMBER_ID = "num_ext_1";
 const ONE_HOUR_MS = 3600000;
+const TEST_GRENZE_MS = 60000;
 
 async function startTelnyxOrderIdempotentMock({ seedPreOrder = false } = {}) {
   const orders = new Map();
@@ -142,29 +143,27 @@ const PAY_ENV = {
   ...PLAN_PRICE_BOOT_ENV,
 };
 
-async function pollNumberStatus(srv, id, status, timeoutMs = 4000) {
-  const deadline = Date.now() + timeoutMs;
+async function pollNumberStatus(srv, id, status, signal) {
   for (;;) {
     const num = (await srv.leseSpeicher()).numbers.find((n) => n.id === id);
     if (num && num.status === status) return num;
-    if (Date.now() > deadline) return num;
+    signal.throwIfAborted();
     await new Promise((r) => setTimeout(r, 25));
   }
 }
 
-async function pollJobStatus(srv, id, status, timeoutMs = 4000) {
-  const deadline = Date.now() + timeoutMs;
+async function pollJobStatus(srv, id, status, signal) {
   for (;;) {
     const job = (await srv.leseSpeicher()).provisioningJobs.find((j) => j.id === id);
     if (job && job.status === status) return job;
-    if (Date.now() > deadline) return job;
+    signal.throwIfAborted();
     await new Promise((r) => setTimeout(r, 25));
   }
 }
 
 const settle = () => new Promise((r) => setTimeout(r, 400));
 
-test("scharf (maxAge=1h, PAYMENT): junger stuck-requested -> active, GENAU EINE effektive Order + EIN captured PI trotz Vor-Order", async () => {
+test("scharf (maxAge=1h, PAYMENT): junger stuck-requested -> active, GENAU EINE effektive Order + EIN captured PI trotz Vor-Order", { timeout: TEST_GRENZE_MS }, async (t) => {
   const telnyx = await startTelnyxOrderIdempotentMock({ seedPreOrder: true });
   const stripe = await startStripeHoldCaptureMock();
   const srv = await starteHermesAufPglite({
@@ -177,7 +176,8 @@ test("scharf (maxAge=1h, PAYMENT): junger stuck-requested -> active, GENAU EINE 
     },
   });
   try {
-    const num = await pollNumberStatus(srv, NUMBER_ID, "active");
+    const num = await pollNumberStatus(srv, NUMBER_ID, "active", t.signal);
+    await pollJobStatus(srv, "job_x", "done", t.signal);
     assert.equal(num.status, "active");
     assert.equal(num.e164, ORDERED_E164);
     assert.equal(num.providerNumberId, PROVIDER_NUMBER_ID);
@@ -243,7 +243,7 @@ test("createdAt zu alt (> maxAge): stuck bleibt 'requested', hold-Log, KEIN Kauf
   }
 });
 
-test("close-Korb: Nummer bereits 'active' -> Job wird 'done', KEIN Provider-Call", async () => {
+test("close-Korb: Nummer bereits 'active' -> Job wird 'done', KEIN Provider-Call", { timeout: TEST_GRENZE_MS }, async (t) => {
   const telnyx = await startTelnyxOrderIdempotentMock();
   const stripe = await startStripeHoldCaptureMock();
   const seed = seedStuck();
@@ -259,7 +259,7 @@ test("close-Korb: Nummer bereits 'active' -> Job wird 'done', KEIN Provider-Call
     },
   });
   try {
-    const job = await pollJobStatus(srv, "job_x", "done");
+    const job = await pollJobStatus(srv, "job_x", "done", t.signal);
     assert.equal(job.status, "done", "gegenstandsloser Job wird geschlossen statt nachgekauft");
     assert.equal((await srv.leseSpeicher()).numbers.find((n) => n.id === NUMBER_ID).status, "active");
     assert.equal(telnyx.orderPosts.length, 0, "kein Nachkauf fuer eine bereits aktive Nummer");
