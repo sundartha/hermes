@@ -119,7 +119,7 @@ test("Scheitert das Einmal-Schreiben mit der Id eines ungemeldeten Ereignisses, 
   await store.recordUsageEventOhneVormerkung(lauf.eingabe("ue_gleiche_id_ausfall", MENGE_ZWEITER_VERSUCH));
 
   assert.deepEqual(lauf.ausstehend("ue_gleiche_id_ausfall"), [MENGE_VORHANDEN]);
-  assert.deepEqual(lauf.verloren(), [lauf.verlustZeile(MENGE_VORHANDEN)]);
+  assert.deepEqual(lauf.verloren(), []);
   await lauf.heilen();
   assert.deepEqual(await lauf.zaehlerLauf(), [MENGE_VORHANDEN]);
 });
