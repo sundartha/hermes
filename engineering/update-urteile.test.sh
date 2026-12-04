@@ -46,6 +46,26 @@ uneu; mkdir -p $KETTEN/update-urteil.sperre; echo $$ > $KETTEN/update-urteil.spe
 pruefe "Sperre eines laufenden Urteils: keine zweite Sitzung" "$([ -e $T/upd-sitzungen ] && echo da) $(cat $KETTEN/update-urteil.sperre/pid)" " $$"
 uneu; mkdir -p $KETTEN/update-urteil.sperre; echo 999999 > $KETTEN/update-urteil.sperre/pid; ERGEBNIS=PASS; update_urteile
 pruefe "verwaiste Sperre wird uebernommen und danach freigegeben" "$(cat $T/upd-sitzungen) $([ -e $KETTEN/update-urteil.sperre ] && echo da)" "pruefer-upd-11 "
+eval "$(grep '^pcmd() {' $S)"
+sneu() { uneu; rm -f $KETTEN/update-urteil-versuche.txt; }
+sneu; mkdir -p $KETTEN/update-urteil.sperre; ERGEBNIS=PASS; update_urteile
+pruefe "Sperre ohne pid-Datei gilt als belegt: keine Sitzung, Sperre bleibt" "$([ -e $T/upd-sitzungen ] && echo da) $([ -d $KETTEN/update-urteil.sperre ] && echo da)" " da"
+sneu; mkdir -p $KETTEN/update-urteil.sperre; : > $KETTEN/update-urteil.sperre/pid; update_urteile
+pruefe "Sperre mit leerer PID gilt als belegt: keine Sitzung, Sperre bleibt" "$([ -e $T/upd-sitzungen ] && echo da) $([ -d $KETTEN/update-urteil.sperre ] && echo da)" " da"
+sleep 30 & FP=$!
+sneu; mkdir -p $KETTEN/update-urteil.sperre; echo $FP > $KETTEN/update-urteil.sperre/pid; update_urteile
+pruefe "Sperre mit lebender fremder PID ohne paket.sh wird uebernommen und freigegeben" "$(cat $T/upd-sitzungen) $([ -e $KETTEN/update-urteil.sperre ] && echo da)" "pruefer-upd-11 "
+kill $FP 2>/dev/null
+zsh -c 'sleep 30; :' paket.sh & PP=$!
+sneu; mkdir -p $KETTEN/update-urteil.sperre; echo $PP > $KETTEN/update-urteil.sperre/pid; update_urteile
+pruefe "Sperre eines lebenden paket.sh-Prozesses: keine Sitzung, pid unveraendert" "$([ -e $T/upd-sitzungen ] && echo da) $(cat $KETTEN/update-urteil.sperre/pid)" " $PP"
+pkill -P $PP 2>/dev/null; kill $PP 2>/dev/null
+sitzung() { echo "$1" >> $T/upd-sitzungen; print -r -- "$ERGEBNIS" > $LOG/$1.log; [ -n "${UEBERNIMMT:-}" ] && echo $UEBERNIMMT > $KETTEN/update-urteil.sperre/pid; }
+sneu; UEBERNIMMT=424242; update_urteile
+pruefe "von einem anderen Ende uebernommene Sperre bleibt beim Freigeben mit dessen PID stehen" "$(cat $T/upd-sitzungen) $(cat $KETTEN/update-urteil.sperre/pid 2>/dev/null)" "pruefer-upd-11 424242"
+sneu; UEBERNIMMT=$$; update_urteile
+pruefe "Sperre mit der eigenen PID ist nach dem Urteil weg" "$(cat $T/upd-sitzungen) $([ -e $KETTEN/update-urteil.sperre ] && echo da)" "pruefer-upd-11 "
+unset UEBERNIMMT
 pruefe "ende ruft update_urteile neben einreihen_freigegebene" "$(grep -c '^  anstoss; update_urteile; einreihen_freigegebene' $S)" "1"
 pruefe "freigabe_review setzt einen mitgegebenen Text als Approve-Text" "$(grep -E '^freigabe_review\(\) \{' $S | grep -o -- '--approve --body "\${2:-Freigabe nach PASS des Prüf-Agenten (von der Kette gesetzt)}"' | wc -l | tr -d ' ')" "2"
 pruefe "Pruef-Sitzung fuer Update-PRs zaehlt nicht als Start der Kette" "$(grep -c 'case \$1 in entscheiden-\*|pruefer-upd-\*) ;;' $S)" "1"
