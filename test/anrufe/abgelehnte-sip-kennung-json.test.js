@@ -7,7 +7,7 @@ import { test } from "node:test";
 const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "hermes-sip-abgelehnt-"));
 process.env.DATA_DIR = dataDir;
 await import("../../src/config.ts");
-const jsonStore = await import("../../src/store/json.js");
+const jsonStore = await import("../../src/store.js");
 const { BOOTSTRAP_TENANT_ID } = await import("../../src/begriffe/mandant.ts");
 
 const STORE_DATEI = path.join(dataDir, "store.json");
@@ -26,7 +26,9 @@ test("6759 K1: eine gueltige SIP-Kennung schreibt im JSON-Speicher auf die Platt
   const call = jsonStore.createCall({ direction: "outbound", from: "+49", to: "+49", tenantId: BOOTSTRAP_TENANT_ID });
   fs.rmSync(STORE_DATEI);
   jsonStore.recordSipCallId(call.id, GUELTIGE_KENNUNG);
-  assert.equal(JSON.parse(fs.readFileSync(STORE_DATEI, "utf8")).calls.find((eintrag) => eintrag.id === call.id).sipCallId, GUELTIGE_KENNUNG);
+  const gespeichert = JSON.parse(fs.readFileSync(STORE_DATEI, "utf8"));
+  const zeile = gespeichert.calls.find((eintrag) => eintrag.id === call.id);
+  assert.equal(zeile.sipCallId, GUELTIGE_KENNUNG);
 });
 
 for (const schreibe of ["recordCallControlId", "recordElCallControlId"]) {
