@@ -1,21 +1,17 @@
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
-import express from "express";
 
 import { schalteNebenkanaeleAb } from "../helpers.js";
-import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { vorspannDiAttrappe } from "../gemeinsam/vorspann-fahrzeug.js";
+import { MANDANT, starteAnrufRoute } from "../gemeinsam/anrufstart-route.js";
 
-const MANDANT = "T";
 const HTTP_OK = 200;
 const HTTP_FORBIDDEN = 403;
 const HTTP_ERROR = 500;
 const FRIST_MS = 3000;
 const EROEFFNUNG_DAUER_MS = 1000;
 const BRIEFING_DAUER_MS = 2500;
-const WARTE_GRENZE_MS = 2000;
-const ANTWORT_WARTEZEIT_MS = 20_000;
+const WARTE_GRENZE_MS = 15_000;
 const DRAIN_MS = 60_000;
 const RUHE_RUNDEN = 50;
 const LANGES_BRIEFING_MS = 60_000;
@@ -69,7 +65,6 @@ process.env.ASSISTANT_CONTEXT_ENABLED = "true";
 const { oeffneFassadeAufPglite } = await import("../pg-helpers.js");
 const { speicher, db } = await oeffneFassadeAufPglite();
 await db.query(`INSERT INTO tenant (id, status, owner_name) VALUES ($1, 'active', $2)`, [MANDANT, "Jonas Beispiel"]);
-const { withConfigNamespaces } = await import("../config-namespaces-helper.js");
 const { makeCallRoutes } = await import("../../src/routes/api-calls.ts");
 const { placeCallHopFristMs } = await import("../../src/telephony/anruf-fristen.ts");
 
@@ -90,95 +85,21 @@ async function ruhe() {
   for (let runde = 0; runde < RUHE_RUNDEN; runde += 1) await naechsteRunde();
 }
 
-const freieFahrt = {
-  name: "freie-fahrt",
-  run: (ctx) => {
-    Object.assign(ctx, {
-      tenantId: MANDANT,
-      outboundProvider: "telnyx",
-      fromNumber: "+491700000000",
-      requestedBy: "test",
-      maxDur: 60,
-      reserveCents: 60,
-    });
-    return null;
-  },
-};
 const gesperrt = {
   name: "gesperrt",
   run: () => ({ status: HTTP_FORBIDDEN, body: { error: "gesperrt" }, audit: { event: "gesperrt", grund: "test", detail: "t" } }),
 };
 
-let nummer = 70_281_000;
-
-async function mitRoute(run, { tor = freieFahrt } = {}) {
+async function mitRoute(run, { tor } = {}) {
   anfragen = [];
   jetzt = 0;
-  const app = express();
-  app.use(express.json());
-  app.use(
-    makeCallRoutes({
-      ...vorspannDiAttrappe(),
-      store: { ...speicher, numberRecordByE164: () => ({ providerAgentPhoneNumberId: "phnum_7028" }) },
-      leitungsplaetze: speicher.makeLeitungsplaetze(),
-      mitAnrufSperre: (_mandant, arbeit) => arbeit(),
-      callQuotaDenial: async () => null,
-      config: withConfigNamespaces({
-        outboundFrozen: false,
-        assistantContextEnabled: true,
-        diagnosticRetentionDays: 0,
-        ownerSelfCallEnabled: false,
-        ownerSelfCallTenantIds: [],
-        publicUrl: "http://127.0.0.1:1",
-        telnyxCallControlAppId: "cc_app_7028",
-        elevenLabsInbound: {
-          scope: "allowlist",
-          tenantIds: [MANDANT],
-          sipUser: "sip-user-7028",
-          sipPassword: "p".repeat(40),
-          initWebhookToken: "t".repeat(40),
-        },
-      }),
-      audit: () => {},
-      outboundGates: [tor],
-      voiceControl: () => ({}),
-      terminateAndBillCall: async () => {},
-      hangUpAction: () => null,
-      billThunk: () => () => {},
-      finishCall: () => {},
-      arm: { armMaxDurationTimer: () => {}, armReserveReleaseTimer: () => {} },
-      anrufstart: { uhr: { jetztMs: () => jetzt, warte: async () => {} }, einreihen: async () => true },
-      tenant: { requestTenant: () => MANDANT, requireTenant: () => MANDANT, tenantOwnsCall: () => true },
-      consultDelivery: { waitForEvent: async () => ({}) },
-      internalIdentity: () => null,
-      OWNER_ID: "owner",
-    }),
-  );
-  const server = await new Promise((resolve) => {
-    const srv = app.listen(0, "127.0.0.1", () => resolve(srv));
-  });
-  const zeilen = [];
-  const { log, warn, error } = console;
-  console.log = console.warn = console.error = (...teile) => zeilen.push(teile.join(" "));
-  const anlegen = async (objective = AUFTRAG, zusatz = {}) => {
-    nummer += 1;
-    const antwort = await abrufMitFrist(
-      `http://127.0.0.1:${server.address().port}/api/calls`,
-      {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ to: `+4915${nummer}`, objective, ...zusatz }),
-      },
-      { wartezeitMs: ANTWORT_WARTEZEIT_MS },
-    );
-    return { status: antwort.status, body: await antwort.json() };
-  };
+  const route = await starteAnrufRoute({ makeCallRoutes, speicher, jetztMs: () => jetzt, tor });
+  const { zeilen, ziel } = route;
+  const anlegen = (objective = AUFTRAG, zusatz = {}) => route.anlegen(objective, zusatz);
   try {
-    return await run({ anlegen, zeilen, ziel: () => `+4915${nummer}`, hat: (anfang) => zeilen.some((zeile) => zeile.startsWith(anfang)) });
+    return await run({ anlegen, zeilen, ziel, hat: (anfang) => zeilen.some((zeile) => zeile.startsWith(anfang)) });
   } finally {
-    Object.assign(console, { log, warn, error });
-    server.closeAllConnections();
-    await new Promise((resolve) => server.close(resolve));
+    await route.schliesse();
   }
 }
 
