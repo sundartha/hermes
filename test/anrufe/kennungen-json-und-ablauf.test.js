@@ -12,7 +12,6 @@ const FREMDE_KENNUNG = "scl_fremd_1";
 const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "hermes-6759-json-"));
 process.env.DATA_DIR = dataDir;
 const jsonStore = await import("../../src/store.js");
-const stateOps = await import("../../src/store/state-ops.js");
 const { BOOTSTRAP_TENANT_ID } = await import("../../src/begriffe/mandant.ts");
 
 const neuerAnruf = () => jsonStore.createCall({ direction: "outbound", from: "+49", to: "+49", tenantId: BOOTSTRAP_TENANT_ID });
@@ -34,25 +33,19 @@ test("6759 K6: eine zweite Kennung ueberschreibt die erste auf der Platte nicht"
   assert.equal(vonDerPlatte().find((eintrag) => eintrag.id === call.id).callControlId, "cc_erste");
 });
 
-test("6759: recordSipCallId verwirft eine Kennung, die keine des Anbieters ist, genau mit changed false und verworfen true", async () => {
-  const state = stateOps.makeDefaultState();
-  const call = stateOps.createCall(state, { direction: "outbound", from: "+49", to: "+49", tenantId: BOOTSTRAP_TENANT_ID });
-  let ergebnis;
-  const zeilen = await fehlerausgabeVonAsync(() => {
-    ergebnis = stateOps.recordSipCallId(state, call.id, FREMDE_KENNUNG);
-  });
-  assert.strictEqual(ergebnis.changed, false);
-  assert.strictEqual(ergebnis.verworfen, true);
-  assert.equal(ergebnis.call.id, call.id);
+test("6759: recordSipCallId verwirft im JSON-Speicher eine Kennung, die keine des Anbieters ist, laut und ohne Schreiben", async () => {
+  const call = neuerAnruf();
+  const zeilen = await fehlerausgabeVonAsync(() => jsonStore.recordSipCallId(call.id, FREMDE_KENNUNG));
+  assert.equal(jsonStore.getCall(call.id).sipCallId, null);
+  assert.equal(vonDerPlatte().find((eintrag) => eintrag.id === call.id).sipCallId, null);
   assert.equal(zeilen.length, 1);
   assert.ok(zeilen[0].includes("[join-schluessel] verworfen"));
+  assert.ok(zeilen[0].includes(FREMDE_KENNUNG));
 });
 
-test("6759: recordSipCallId nimmt eine Kennung des Anbieters an, verworfen ist dann nicht wahr", () => {
-  const state = stateOps.makeDefaultState();
-  const call = stateOps.createCall(state, { direction: "outbound", from: "+49", to: "+49", tenantId: BOOTSTRAP_TENANT_ID });
-  const ergebnis = stateOps.recordSipCallId(state, call.id, OTB_KENNUNG);
-  assert.strictEqual(ergebnis.changed, true);
-  assert.ok(!ergebnis.verworfen);
-  assert.equal(ergebnis.call.sipCallId, OTB_KENNUNG);
+test("6759: recordSipCallId schreibt im JSON-Speicher eine Kennung des Anbieters auf die Platte, auch nach einer verworfenen", () => {
+  const call = neuerAnruf();
+  jsonStore.recordSipCallId(call.id, FREMDE_KENNUNG);
+  jsonStore.recordSipCallId(call.id, OTB_KENNUNG);
+  assert.equal(vonDerPlatte().find((eintrag) => eintrag.id === call.id).sipCallId, OTB_KENNUNG);
 });
