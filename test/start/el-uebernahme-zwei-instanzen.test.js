@@ -4,15 +4,16 @@ import { test } from "node:test";
 
 import { mitVerbindung, POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
 import { TELNYX_MESSZEILE_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
-import { gemeinsameUmgebung } from "../gemeinsam/zwei-prozesse.js";
+import { starteHermesAufEchtemPostgres } from "../anrufe/hermes-mit-postgres.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
-import { EL_OUTBOUND_ZUGANG_BOOT_ENV, seedCall, startServer } from "../helpers.js";
+import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
+import { EL_OUTBOUND_ZUGANG_BOOT_ENV } from "../helpers.js";
 
 const ZEITGRENZE_MS = 180_000;
 const WARTE_FRIST_MS = 45_000;
 const HTTP_OK = 200;
 const EINMAL = 1;
-const MANDANT = seedCall().tenantId;
+const MANDANT = BOOTSTRAP_TENANT_ID;
 const FRISTEN_TAKT_MS = "200";
 const LEBENDER_BESITZER = "lebender-host:00000000-0000-4000-8000-0000000000a1";
 const KONVERSATION_FREMD = "conv_fremd_abfrage";
@@ -52,15 +53,13 @@ async function starteAttrappe(t) {
 }
 
 async function starteInstanz(t, { db, attrappe }) {
-  const instanz = await startServer({
-    env: gemeinsameUmgebung(db.adresse, {
-      TELNYX_API_KEY: TELNYX_MESSZEILE_SCHLUESSEL,
-      TELNYX_ACCOUNT_SID: "acct_el_uebernahme",
-      TELNYX_API_BASE: attrappe.url,
-      ELEVENLABS_API_BASE: attrappe.url,
-      FRISTEN_TAKT_MS,
-      ...EL_OUTBOUND_ZUGANG_BOOT_ENV,
-    }),
+  const instanz = await starteHermesAufEchtemPostgres(db.adresse, {
+    TELNYX_API_KEY: TELNYX_MESSZEILE_SCHLUESSEL,
+    TELNYX_ACCOUNT_SID: "acct_el_uebernahme",
+    TELNYX_API_BASE: attrappe.url,
+    ELEVENLABS_API_BASE: attrappe.url,
+    FRISTEN_TAKT_MS,
+    ...EL_OUTBOUND_ZUGANG_BOOT_ENV,
   });
   t.after(() => instanz.stop());
   return instanz;
