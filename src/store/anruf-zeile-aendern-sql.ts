@@ -20,7 +20,15 @@ type Feld = keyof typeof SPALTEN;
 const ERSTER_WERT = 3;
 const schreibenSql = (spalten: readonly (readonly [string, string])[]) =>
   `UPDATE call SET ${spalten.map(([spalte], index) => `${spalte} = $${String(index + ERSTER_WERT)}`).join(", ")} WHERE tenant_id = $1 AND id = $2`;
-const SCHREIBEN_SQL = Object.freeze(Object.fromEntries(Object.entries(SPALTEN).map(([feld, spalten]) => [feld, schreibenSql(spalten)])) as Record<Feld, string>);
+const SCHREIBEN_SQL = Object.freeze({
+  failureReason: schreibenSql(SPALTEN.failureReason),
+  elevenlabsConversationId: schreibenSql(SPALTEN.elevenlabsConversationId),
+  sipCallId: schreibenSql(SPALTEN.sipCallId),
+  costProfile: schreibenSql(SPALTEN.costProfile),
+  actualSender: schreibenSql(SPALTEN.actualSender),
+  callControlId: schreibenSql(SPALTEN.callControlId),
+  elCallControlId: schreibenSql(SPALTEN.elCallControlId),
+});
 
 interface Client {
   query: (sql: string, werte?: unknown[]) => Promise<{ rows: unknown[] }>;
