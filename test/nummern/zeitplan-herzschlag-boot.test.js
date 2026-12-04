@@ -24,9 +24,13 @@ test(
     const gesund = await healthz(srv);
     assert.equal(gesund.status, HTTP_OK);
     assert.equal(gesund.koerper.zeitplaeneUeberfaellig, undefined);
+    const { rows } = await mitVerbindung(db.adresse, (verbindung) =>
+      verbindung.query("SELECT count(*)::int AS anzahl FROM pgboss.schedule"),
+    );
+    const anzahl = rows[0].anzahl;
     await mitVerbindung(db.adresse, (verbindung) => verbindung.query("DROP SCHEMA pgboss CASCADE"));
     const gestoert = await healthz(srv);
     assert.equal(gestoert.status, HTTP_OK);
-    assert.equal(gestoert.koerper.zeitplaeneUeberfaellig, 12);
+    assert.equal(gestoert.koerper.zeitplaeneUeberfaellig, anzahl);
   },
 );

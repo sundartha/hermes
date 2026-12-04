@@ -23,6 +23,9 @@ test(
   },
 );
 
+const LOESCHTAKT_MS = "60000";
+const LOESCHTAKT_CRON = "*/1 * * * *";
+
 const SWEEP_NAMEN = [
   "cost-truing",
   "number-month",
@@ -43,13 +46,17 @@ test(
   async (t) => {
     const db = await echteDatenbankMitRolle(t);
     if (!db) return;
-    const srv = await starteHermesAufEchtemPostgres(db.adresse, { QUEUE_BACKEND: "pgboss" });
+    const srv = await starteHermesAufEchtemPostgres(db.adresse, {
+      QUEUE_BACKEND: "pgboss",
+      WEBHOOK_ZUSTELLUNG_LOESCHTAKT_MS: LOESCHTAKT_MS,
+    });
     t.after(() => srv.stop());
     assert.equal((await abrufMitFrist(`${srv.localUrl}/healthz`)).status, HTTP_OK);
     const { rows } = await mitVerbindung(db.adresse, (verbindung) =>
       verbindung.query("SELECT name, cron FROM pgboss.schedule ORDER BY name"),
     );
     const erwartet = SWEEP_NAMEN.map((name) => ({ name: `zeitplan_${name}`, cron: "0 */1 * * *" }));
+    erwartet.push({ name: "zeitplan_webhook-zustellung", cron: LOESCHTAKT_CRON });
     assert.deepEqual(
       rows.filter((zeile) => zeile.name !== "zeitplan_aufbewahrung"),
       erwartet.sort((a, b) => a.name.localeCompare(b.name)),
