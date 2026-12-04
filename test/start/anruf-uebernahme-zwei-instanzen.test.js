@@ -5,15 +5,15 @@ import { test } from "node:test";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { mitVerbindung, POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
 import { TELNYX_MESSZEILE_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
-import { gemeinsameUmgebung } from "../gemeinsam/zwei-prozesse.js";
+import { starteHermesAufEchtemPostgres } from "../anrufe/hermes-mit-postgres.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
-import { seedCall, startServer } from "../helpers.js";
+import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 
 const ZEITGRENZE_MS = 180_000;
 const WARTE_FRIST_MS = 45_000;
 const HTTP_OK = 200;
 const EINMAL = 1;
-const MANDANT = seedCall().tenantId;
+const MANDANT = BOOTSTRAP_TENANT_ID;
 const FRIST_BIS_FALLIG_S = 5;
 const HOECHSTDAUER_GRUND = "max-duration-cap";
 const BUDGET_GRUND = "budget-exhausted";
@@ -51,14 +51,12 @@ async function starteTelnyxAttrappe(t) {
 const beendet = (instanz) => instanz.child.exitCode !== null || instanz.child.signalCode !== null;
 
 async function starteInstanz(t, { db, attrappe, env = {} }) {
-  const instanz = await startServer({
-    env: gemeinsameUmgebung(db.adresse, {
-      TELNYX_API_KEY: TELNYX_MESSZEILE_SCHLUESSEL,
-      TELNYX_ACCOUNT_SID: "acct_uebernahme",
-      TELNYX_API_BASE: attrappe.url,
-      FRISTEN_TAKT_MS,
-      ...env,
-    }),
+  const instanz = await starteHermesAufEchtemPostgres(db.adresse, {
+    TELNYX_API_KEY: TELNYX_MESSZEILE_SCHLUESSEL,
+    TELNYX_ACCOUNT_SID: "acct_uebernahme",
+    TELNYX_API_BASE: attrappe.url,
+    FRISTEN_TAKT_MS,
+    ...env,
   });
   t.after(() => (beendet(instanz) ? undefined : instanz.stop()));
   return instanz;
