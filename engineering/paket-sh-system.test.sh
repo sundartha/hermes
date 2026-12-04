@@ -205,12 +205,15 @@ freigeben_lauf() {   # $1 PR-Nummer, $2 Zahl der Lesungen von eingereiht, nach d
   LOG=$(mktemp -d); QUEUE_AB=$2; LESUNGEN=0; : > $LOG/aufrufe.txt
   approve() { return 0; }; von_hand_heraus() { return 1; }; urteil_gruen() { :; }; pass_am_pr() { :; }; sleep() { :; }
   eingereiht() { LESUNGEN=$(( LESUNGEN + 1 )); [ "$QUEUE_AB" -ne 0 ] && [ $LESUNGEN -gt "$QUEUE_AB" ]; }
+  aendert_workflows() { [ "$WORKFLOW_PR" = 1 ]; }
   freigabe_review() { echo "review $1 $2" >> $LOG/aufrufe.txt; }
   ( eval "$FRG"; freigeben "$1" ) 2>/dev/null
   [ -s $LOG/halt.txt ] && cat $LOG/halt.txt || echo "(kein Halt)"; cat $LOG/aufrufe.txt $LOG/nachgetragen.txt 2>/dev/null
 }
 pruefe "Queue-Platz erscheint nach dem Job: neue Freigabe der Prüf-App, kein Halt" "$(freigeben_lauf 6293 3 | tr '\n' '|')" "(kein Halt)|review 6293 Neue Freigabe zum Einreihen (von der Kette gesetzt)|PR 6293: Einreihen angestoßen|"
 pruefe "Job reiht nicht ein: Halt 'Freigabe nicht ausgeführt'" "$(freigeben_lauf 6293 0 | head -1)" "Freigabe nicht ausgeführt (PR 6293)"
+pruefe "PR ändert Workflow-Dateien: Halt mit Grund und PR-Nummer, keine Freigabe" "$(WORKFLOW_PR=1 freigeben_lauf 6293 3 | tr '\n' '|')" "Einreihen braucht einen Menschen: Merge when ready klicken (PR 6293), der Workflow-Token darf keine Workflow-Dateien einreihen|"
+pruefe "einreihen_freigegebene und Wieder-Einreihen überspringen Workflow-PRs" "$(grep -c '! aendert_workflows' $S)" "2"
 pruefe "PR schon in der Queue: keine zweite Freigabe" "$(freigeben_lauf 6293 -1 | tr '\n' '|')" "(kein Halt)|"
 pruefe "paket.sh ruft nirgends gh als Nutzer-Login" "$(grep -c 'antonio *(\|antonio pr \|antonio api \|env -u GH_TOKEN' $S)" "0"
 pruefe "Urteils-Label und Approve laufen über die Prüf-App" "$(grep -c 'pruefer_app api -X POST repos/sundartha/hermes/issues/\$PR/labels\|pruefer_app pr review' $S)" "2"
