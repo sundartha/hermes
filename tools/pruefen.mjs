@@ -25,6 +25,12 @@ const LOKALE_SCHRITTE = ["lint", "bestaende", "typen", "architektur", "katalog",
 const LOKALE_PROZESSE = "--test-concurrency=2";
 const WIEDERHOLUNGEN = 10;
 const WIEDERHOLUNG_PROZESSE = "--test-concurrency=4";
+// PR 6860: Bei 31 betroffenen Testdateien brauchte ein Durchlauf ca. 103 s (--test-concurrency=4);
+// 10 Durchläufe davon sprengen die feste 15-Minuten-Frist der Kette, obwohl alle Durchläufe grün waren.
+// Die Frist wächst jetzt mit der Zahl der betroffenen Dateien statt fest zu bleiben.
+const WIEDERHOLUNG_SEKUNDEN_JE_DATEI = 4; // Sicherheitsspanne über den gemessenen ca. 3,3 s/Datei/Durchlauf
+const WIEDERHOLUNG_PUFFER_MINUTEN = 5; // Checkout, npm ci, Worktree außerhalb der Testläufe
+const WIEDERHOLUNG_MINDESTFRIST_MINUTEN = 15; // bisherige feste Frist bleibt die Untergrenze für kleine PRs
 const WEB_TEST_UMGEBUNG = { PUBLIC_GATEWAY_URL: "https://gateway.example" };
 export const SEMGREP_REGELN = ["p/javascript", "p/typescript", "p/nodejsscan", "p/expressjs"];
 const SEMGREP_PUFFER = 268435456;
@@ -1128,6 +1134,16 @@ function wiederholungPruefen(basis) {
   return true;
 }
 
+// Frist in Minuten für den Kette-Schritt "Neue und geänderte Tests wiederholen" (PR 6860):
+// wächst mit der Zahl der betroffenen Testdateien, statt wie bisher fest bei 15 zu bleiben.
+export function wiederholungFrist(basis) {
+  const dateien = wiederholungsTests(geaendert(basis));
+  const sekunden = dateien.length * WIEDERHOLUNG_SEKUNDEN_JE_DATEI * WIEDERHOLUNGEN;
+  const minuten = Math.max(WIEDERHOLUNG_MINDESTFRIST_MINUTEN, Math.ceil(sekunden / 60) + WIEDERHOLUNG_PUFFER_MINUTEN);
+  console.log(String(minuten));
+  return true;
+}
+
 async function rotePruefschritte(namen, basis) {
   const rot = [];
   for (const name of namen) {
@@ -1140,7 +1156,7 @@ async function rotePruefschritte(namen, basis) {
 async function main() {
   pruefeTiefe("tools/pruefen.mjs");
   const [, , gewuenscht] = process.argv;
-  const mutation = { mutant: mutantPruefen, mutation: () => mutationTeil(process.argv), "rotprobe-ausnahmen": rotprobeAusnahmenAusgeben, wiederholung: () => wiederholungPruefen(basisAus(process.argv)), "fehlerfall-pflicht": () => fehlerfallPruefen(basisAus(process.argv), env.PR_TEXT) }[gewuenscht];
+  const mutation = { mutant: mutantPruefen, mutation: () => mutationTeil(process.argv), "rotprobe-ausnahmen": rotprobeAusnahmenAusgeben, wiederholung: () => wiederholungPruefen(basisAus(process.argv)), "wiederholung-frist": () => wiederholungFrist(basisAus(process.argv)), "fehlerfall-pflicht": () => fehlerfallPruefen(basisAus(process.argv), env.PR_TEXT) }[gewuenscht];
   if (mutation !== undefined) {
     if (!(await mutation())) process.exitCode = EXIT_ROT;
     return;
