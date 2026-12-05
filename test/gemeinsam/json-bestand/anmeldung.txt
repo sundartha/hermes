@@ -1,11 +1,8 @@
-obergrenze 16
+obergrenze 13
 test/anmeldung/auth-p3-bootstrap-fallback.test.js
 test/anmeldung/auth-p4-deleted-routes.test.js
 test/anmeldung/auth-p5-internal-only.test.js
 test/anmeldung/auth-p6-mount-gate.test.js
-test/anmeldung/login-bremse-aufraeumen.test.js
-test/anmeldung/login-bremse-ausfall.test.js
-test/anmeldung/login-bremse-gemeinsam.test.js
 test/anmeldung/openai-t2-05-reauth-challenge.test.js
 test/anmeldung/openai-t2-23-scopes.test.js
 test/anmeldung/probe-zugang.test.js

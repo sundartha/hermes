@@ -5,7 +5,7 @@ import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { mitVerbindung, POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
 import { waitUntil } from "../helpers.js";
-import { zweiProzesse } from "../gemeinsam/zwei-prozesse.js";
+import { zweiProzesseAnAdresse } from "../gemeinsam/zwei-prozesse.js";
 
 const ZEITGRENZE_MS = 120_000;
 const HTTP_FOUND = 302;
@@ -41,7 +41,7 @@ async function mitSitzung(t, arbeit) {
   }
   const rolle = await echteDatenbankMitRolle(t);
   if (!rolle) return;
-  const prozesse = await zweiProzesse(t, { ...UMGEBUNG, DATABASE_URL: rolle.adresse });
+  const prozesse = await zweiProzesseAnAdresse(t, rolle.adresse, UMGEBUNG);
   const kontrolle = await abruf(prozesse.a, "203.0.113.200");
   assert.equal(kontrolle.status, HTTP_FOUND, "Positiv-Kontrolle: /auth/login leitet um");
   const meldungen = { text: "" };

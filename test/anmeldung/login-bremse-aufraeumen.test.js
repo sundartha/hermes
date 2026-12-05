@@ -5,7 +5,7 @@ import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { mitVerbindung, POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
 import { statusNachWiederholung } from "../gemeinsam/status-nach-wiederholung.mjs";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
-import { zweiProzesse } from "../gemeinsam/zwei-prozesse.js";
+import { zweiProzesseAnAdresse } from "../gemeinsam/zwei-prozesse.js";
 
 const ZEITGRENZE_MS = 180_000;
 const GRENZE = 10;
@@ -85,7 +85,7 @@ test(
     }
     const rolle = await echteDatenbankMitRolle(t);
     if (!rolle) return;
-    const { a, b } = await zweiProzesse(t, { ...UMGEBUNG, DATABASE_URL: rolle.adresse });
+    const { a, b } = await zweiProzesseAnAdresse(t, rolle.adresse, UMGEBUNG);
     await positivKontrolle(a, b, rolle.adresse);
 
     const abgelaufen = await neuerSchluessel(rolle.adresse, a, ABLAUFENDE_ADRESSE);

@@ -126,6 +126,7 @@ export async function neueHermesDatenbank() {
 const KIND_SKRIPT = "test/gemeinsam/hermes-auf-pglite-kind.js";
 const KIND_DATENBANK = "postgres://hermes-pglite.invalid/hermes";
 const KIND_FRIST_MS = 30_000;
+const STARTZEILE = /Hermes Gateway laeuft auf http:\/\/localhost:\d+/;
 
 async function kindVorbereiten({ env = {}, seed, ownerNumber }) {
   const helfer = await import("./helpers.js");
@@ -169,6 +170,11 @@ async function kindHochfahren(child, bestand) {
   } finally {
     abbruch.abort();
   }
+}
+
+async function startzeileAbwarten(ausgabe, ereignisse) {
+  const { warteAufEreignis } = await import("./helpers.js");
+  await warteAufEreignis([ereignisse], () => STARTZEILE.test(ausgabe.text), { timeoutMs: KIND_FRIST_MS });
 }
 
 async function frageKind(child, auftrag) {
@@ -241,6 +247,7 @@ async function kindNeuStarten({ child, vorbereitet }) {
   kind.once("exit", () => laufendeAusgaben.delete(ausgabe));
   try {
     const port = await kindHochfahren(kind, naechste.bestand);
+    await startzeileAbwarten(ausgabe, ereignisse);
     return laufendesKind({ child: kind, port, vorbereitet: naechste, ausgabe, ereignisse });
   } catch (fehler) {
     await kindBeenden(kind, vorbereitet.fahrzeug);
@@ -257,6 +264,7 @@ export async function starteHermesAufPglite(optionen = {}) {
   child.once("exit", () => laufendeAusgaben.delete(ausgabe));
   try {
     const port = await kindHochfahren(child, vorbereitet.bestand);
+    await startzeileAbwarten(ausgabe, ereignisse);
     return laufendesKind({ child, port, vorbereitet, ausgabe, ereignisse });
   } catch (fehler) {
     await kindBeenden(child, vorbereitet.fahrzeug);
