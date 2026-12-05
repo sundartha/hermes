@@ -1,4 +1,4 @@
-obergrenze 20
+obergrenze 16
 test/anmeldung/auth-p3-bootstrap-fallback.test.js
 test/anmeldung/auth-p4-deleted-routes.test.js
 test/anmeldung/auth-p5-internal-only.test.js
@@ -8,14 +8,10 @@ test/anmeldung/login-bremse-ausfall.test.js
 test/anmeldung/login-bremse-gemeinsam.test.js
 test/anmeldung/openai-t2-05-reauth-challenge.test.js
 test/anmeldung/openai-t2-23-scopes.test.js
-test/anmeldung/probe-voraussetzungen.test.js
 test/anmeldung/probe-zugang.test.js
 test/anmeldung/route-auth-inventory.test.js
 test/anmeldung/s2-mcp-origin.test.js
 test/anmeldung/sec-p4-mandanten-token.test.js
 test/anmeldung/sec-p6-waechter-werkzeugsatz.test.js
-test/anmeldung/security.test.js
-test/anmeldung/single-origin-serving.test.js
-test/anmeldung/startseite-zur-anmeldung.test.js
 test/anmeldung/web-login-wiring.test.js
 test/anmeldung/zeitplan-app-uebergabe.test.js

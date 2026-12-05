@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { startServer, externalIp, ROOT } from "../helpers.js";
+import { externalIp, ROOT } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import anfrageMitFrist from "../gemeinsam/anfrage-mit-frist.mjs";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
@@ -40,7 +41,7 @@ test(
   "WEB_DIST_DIR: Marketing OHNE Auth erreichbar, /api/state bleibt 403 (internalOnly)",
   { skip: !EXTERNAL_IP && "keine externe Interface-IP" },
   async () => {
-    const srv = await startServer({
+    const srv = await starteHermesAufPglite({
       env: { WEB_DIST_DIR: WEB_DIST, DASHBOARD_PASSWORD: "test-geheim" },
     });
     try {
@@ -56,7 +57,7 @@ test(
 );
 
 test("WEB_DIST_DIR: /tenant.html -> 302 /app (Altpfad-Redirect, Bookmarks)", async () => {
-  const srv = await startServer({ env: { WEB_DIST_DIR: WEB_DIST } });
+  const srv = await starteHermesAufPglite({ env: { WEB_DIST_DIR: WEB_DIST } });
   try {
     const res = await rawGet(`${srv.localUrl}/tenant.html`);
     assert.equal(res.status, 302);
@@ -67,7 +68,7 @@ test("WEB_DIST_DIR: /tenant.html -> 302 /app (Altpfad-Redirect, Bookmarks)", asy
 });
 
 test("WEB_DIST_DIR: /tenant.html?sub=ok -> 302 /app?sub=ok (Query erhalten)", async () => {
-  const srv = await startServer({ env: { WEB_DIST_DIR: WEB_DIST } });
+  const srv = await starteHermesAufPglite({ env: { WEB_DIST_DIR: WEB_DIST } });
   try {
     const res = await rawGet(`${srv.localUrl}/tenant.html?sub=ok`);
     assert.equal(res.status, 302);
@@ -80,7 +81,7 @@ test("WEB_DIST_DIR: /tenant.html?sub=ok -> 302 /app?sub=ok (Query erhalten)", as
 });
 
 test("WEB_DIST_DIR: /app + Deep-Links liefern die App-Shell (SPA-Fallback)", async () => {
-  const srv = await startServer({ env: { WEB_DIST_DIR: WEB_DIST } });
+  const srv = await starteHermesAufPglite({ env: { WEB_DIST_DIR: WEB_DIST } });
   try {
     const app = await abrufMitFrist(`${srv.localUrl}/app`);
     assert.equal(app.status, 200, "App-Shell unter /app erreichbar");
@@ -100,7 +101,7 @@ test("WEB_DIST_DIR: /app + Deep-Links liefern die App-Shell (SPA-Fallback)", asy
 
 test("WEB_DIST_DIR relativ: /app-Deep-Link liefert die App-Shell (sendFile absolut)", async () => {
   const relDist = path.relative(ROOT, WEB_DIST);
-  const srv = await startServer({ env: { WEB_DIST_DIR: relDist } });
+  const srv = await starteHermesAufPglite({ env: { WEB_DIST_DIR: relDist } });
   try {
     const deep = await abrufMitFrist(`${srv.localUrl}/app/foo`);
     assert.equal(deep.status, 200, "Deep-Link unter relativem WEB_DIST_DIR -> 200 (war 500)");
