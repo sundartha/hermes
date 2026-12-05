@@ -1,0 +1,55 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { starteHermesAufPglite, starteHermesAufPgliteBisAbbruch } from "../pg-helpers.js";
+import { waitForLog } from "../helpers.js";
+
+const PRODUKTION = {
+  RENDER_EXTERNAL_URL: "https://agent.onrender.com",
+  DASHBOARD_PASSWORD: "prod-geheim",
+  SKIP_TWILIO_SIGNATURE_CHECK: "false",
+};
+const GUELTIG = "https://in.logs.betterstack.com/geheimes-token-4711";
+const HTTP_OK = 200;
+
+async function startetMitHealthz(env) {
+  const srv = await starteHermesAufPglite({ env: { ...PRODUKTION, ...env } });
+  try {
+    await waitForLog(srv, /laeuft auf/);
+    const antwort = await fetch(`http://127.0.0.1:${srv.port}/healthz`);
+    return { status: antwort.status, stdout: srv.stdout };
+  } finally {
+    await srv.stop();
+  }
+}
+
+for (const adresse of ["", "http://x", "https://evilbetterstack.com/x"]) {
+  test(`Staging ohne nutzbare Better-Stack-Adresse (${adresse || "leer"}): startet, healthz 200, Warnung im Log`, async () => {
+    const { status, stdout } = await startetMitHealthz({
+      ELEVENLABS_ENVIRONMENT: "staging",
+      BETTERSTACK_ALERT_URL: adresse,
+    });
+    assert.equal(status, HTTP_OK);
+    assert.match(stdout, /\[boot\] Konfig-Warnung: BETTERSTACK_ALERT_URL ist leer/);
+  });
+}
+
+test("Staging mit gueltiger Adresse: startet ohne Warnung, Adresse nicht im Log", async () => {
+  const { status, stdout } = await startetMitHealthz({
+    ELEVENLABS_ENVIRONMENT: "staging",
+    BETTERSTACK_ALERT_URL: GUELTIG,
+  });
+  assert.equal(status, HTTP_OK);
+  assert.doesNotMatch(stdout, /BETTERSTACK_ALERT_URL/);
+  assert.doesNotMatch(stdout, /geheimes-token-4711/);
+});
+
+for (const umgebung of ["production", undefined]) {
+  test(`Live (ELEVENLABS_ENVIRONMENT=${umgebung ?? "ungesetzt"}) ohne Adresse: Start verweigert`, async () => {
+    const env = { ...PRODUKTION, BETTERSTACK_ALERT_URL: "" };
+    if (umgebung) env.ELEVENLABS_ENVIRONMENT = umgebung;
+    const { code, output } = await starteHermesAufPgliteBisAbbruch({ env });
+    assert.equal(code, 1, output);
+    assert.match(output, /BETTERSTACK_ALERT_URL/);
+  });
+}
