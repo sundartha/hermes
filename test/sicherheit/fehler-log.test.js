@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { setTimeout as sleep } from "node:timers/promises";
 import { after, before, test } from "node:test";
 
-import { startServer } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const PHONE = "+4915112345678";
@@ -15,7 +15,7 @@ const LOG_POLL_MS = 50;
 const hermes = {};
 
 before(async () => {
-  hermes.srv = await startServer();
+  hermes.srv = await starteHermesAufPglite();
 });
 
 after(async () => {

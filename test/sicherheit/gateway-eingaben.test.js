@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 
 import { E164_FORMAT_ERROR } from "../../src/telephony/outbound-gates.ts";
-import { seedCall, seedState, startServer, waitForLog } from "../helpers.js";
+import { seedCall, seedState, waitForLog } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { maskNumber } from "../../src/util.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
@@ -28,7 +29,7 @@ before(async () => {
     status: "completed",
     summary: KUNDENDATEN_MARKER,
   });
-  hermes = await startServer({ seed: seedState({ calls: [storedCall] }) });
+  hermes = await starteHermesAufPglite({ seed: seedState({ calls: [storedCall] }) });
 });
 
 after(() => hermes.stop());
@@ -47,7 +48,7 @@ test("SG-14 Wahlziel mit Sonderzeichen wird abgelehnt statt weitergereicht", asy
     assert.equal(response.status, HTTP_BAD_REQUEST, JSON.stringify(target));
     assert.equal((await response.json()).error, E164_FORMAT_ERROR);
   }
-  const dialled = hermes.readStore().calls.map((call) => call.to);
+  const dialled = (await hermes.leseSpeicher()).calls.map((call) => call.to);
   assert.deepEqual(
     dialled.filter((to) => INJECTED_TARGETS.includes(to)),
     [],
