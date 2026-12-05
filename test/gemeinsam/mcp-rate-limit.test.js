@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { startServer, startIdp, seedState, externalIp, waitForLog } from "../helpers.js";
+import { startIdp, seedState, externalIp, waitForLog } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
@@ -68,7 +69,7 @@ const oauthEnv = (idp, overrides = {}) => ({
 
 test("MRL-a: Mandant A dreimal 200, 4. 429 mit Retry-After; Mandant B teilt die IP, nicht den Zaehler", async () => {
   const idp = await startIdp();
-  const srv = await startServer({ env: oauthEnv(idp), seed: seedTwoTenants() });
+  const srv = await starteHermesAufPglite({ env: oauthEnv(idp), seed: seedTwoTenants() });
   try {
     const ip = "203.0.113.11";
     const tokenA = await idp.sign({ sub: SUB_A });
@@ -91,7 +92,7 @@ test("MRL-a: Mandant A dreimal 200, 4. 429 mit Retry-After; Mandant B teilt die 
 
 test("MRL-b: 3 falsch signierte Tokens 401, 4. 429; gueltiges Token derselben IP danach 200", async () => {
   const idp = await startIdp();
-  const srv = await startServer({ env: oauthEnv(idp), seed: seedTwoTenants() });
+  const srv = await starteHermesAufPglite({ env: oauthEnv(idp), seed: seedTwoTenants() });
   try {
     const ip = "203.0.113.12";
     for (let i = 0; i < FENSTER_LIMIT; i++) {
@@ -115,7 +116,7 @@ test("MRL-b: 3 falsch signierte Tokens 401, 4. 429; gueltiges Token derselben IP
 
 test("MRL-c: 4 abgelaufene Tokens mit 4 verschiedenen subs, gleiche IP -> je 401, kein 429", async () => {
   const idp = await startIdp();
-  const srv = await startServer({ env: oauthEnv(idp), seed: seedTwoTenants() });
+  const srv = await starteHermesAufPglite({ env: oauthEnv(idp), seed: seedTwoTenants() });
   try {
     const ip = "203.0.113.13";
     for (let i = 0; i < UEBER_LIMIT; i++) {
@@ -132,7 +133,7 @@ test("MRL-c: 4 abgelaufene Tokens mit 4 verschiedenen subs, gleiche IP -> je 401
 
 test("MRL-d: 4 abgelaufene Tokens derselben sub -> 3x 401, 4. 429", async () => {
   const idp = await startIdp();
-  const srv = await startServer({ env: oauthEnv(idp), seed: seedTwoTenants() });
+  const srv = await starteHermesAufPglite({ env: oauthEnv(idp), seed: seedTwoTenants() });
   try {
     const ip = "203.0.113.14";
     for (let i = 0; i < FENSTER_LIMIT; i++) {
@@ -151,7 +152,7 @@ test("MRL-d: 4 abgelaufene Tokens derselben sub -> 3x 401, 4. 429", async () => 
 
 test("MRL-e: Muell-Tokens mit 4 verschiedenen unverifizierten subs -> zaehlen ueber die IP, 4. 429", async () => {
   const idp = await startIdp();
-  const srv = await startServer({ env: oauthEnv(idp), seed: seedTwoTenants() });
+  const srv = await starteHermesAufPglite({ env: oauthEnv(idp), seed: seedTwoTenants() });
   try {
     const ip = "203.0.113.15";
     for (let i = 0; i < FENSTER_LIMIT; i++) {
@@ -170,7 +171,7 @@ test("MRL-e: Muell-Tokens mit 4 verschiedenen unverifizierten subs -> zaehlen ue
 
 test("MRL-f: kein Token 3x 401, 4. 429", async () => {
   const idp = await startIdp();
-  const srv = await startServer({ env: oauthEnv(idp), seed: seedTwoTenants() });
+  const srv = await starteHermesAufPglite({ env: oauthEnv(idp), seed: seedTwoTenants() });
   try {
     const ip = "203.0.113.16";
     for (let i = 0; i < FENSTER_LIMIT; i++) {
@@ -187,7 +188,7 @@ test("MRL-f: kein Token 3x 401, 4. 429", async () => {
 
 test("MRL-g: Body-Parser laufen HINTER mcpAuth auf POST /mcp", async () => {
   const idp = await startIdp();
-  const srv = await startServer({ env: oauthEnv(idp), seed: seedTwoTenants() });
+  const srv = await starteHermesAufPglite({ env: oauthEnv(idp), seed: seedTwoTenants() });
   try {
     const ip = "203.0.113.17";
     const grosserBody = {
@@ -226,7 +227,7 @@ test("MRL-g: Body-Parser laufen HINTER mcpAuth auf POST /mcp", async () => {
 
 test("MRL-h: /healthz bleibt vom /mcp-Zaehler unberuehrt; der globale IP-Limiter fuer andere Routen bleibt", async () => {
   const idp = await startIdp();
-  const srv = await startServer({ env: oauthEnv(idp), seed: seedTwoTenants() });
+  const srv = await starteHermesAufPglite({ env: oauthEnv(idp), seed: seedTwoTenants() });
   try {
     const ipX = "203.0.113.18";
     const tokenA = await idp.sign({ sub: SUB_A });
@@ -251,7 +252,7 @@ test("MRL-h: /healthz bleibt vom /mcp-Zaehler unberuehrt; der globale IP-Limiter
 
 test("MRL-i: Token-Modus zaehlt je IP (kein Mandant), Ablehnung und Erfolg getrennt gedrosselt", async () => {
   const tokenEnv = { MCP_AUTH: "token", MCP_AUTH_TOKEN: "t0p-secret", RATE_LIMIT_PER_MIN: RATE_LIMIT_PER_MIN_TEST };
-  const srv = await startServer({ env: tokenEnv, seed: seedTwoTenants() });
+  const srv = await starteHermesAufPglite({ env: tokenEnv, seed: seedTwoTenants() });
   try {
     const ipGueltig = "203.0.113.20";
     for (let i = 0; i < FENSTER_LIMIT; i++) {
@@ -279,7 +280,7 @@ test("MRL-i: Token-Modus zaehlt je IP (kein Mandant), Ablehnung und Erfolg getre
 
 test("MRL-j: Interface-IP-Gegenprobe (ohne XFF) - Mandant A/B getrennt gezaehlt", { skip: !externalIp() }, async () => {
   const idp = await startIdp();
-  const srv = await startServer({ env: oauthEnv(idp), seed: seedTwoTenants() });
+  const srv = await starteHermesAufPglite({ env: oauthEnv(idp), seed: seedTwoTenants() });
   try {
     const tokenA = await idp.sign({ sub: SUB_A });
     for (let i = 0; i < FENSTER_LIMIT; i++) {
@@ -296,7 +297,7 @@ test("MRL-j: Interface-IP-Gegenprobe (ohne XFF) - Mandant A/B getrennt gezaehlt"
 
 test("MRL-k: OAuth ohne Mandant zaehlt je sub, nicht je IP - zwei unbekannte subs, gleiche IP, je 3x kein 429", async () => {
   const idp = await startIdp();
-  const srv = await startServer({ env: oauthEnv(idp), seed: seedTwoTenants() });
+  const srv = await starteHermesAufPglite({ env: oauthEnv(idp), seed: seedTwoTenants() });
   try {
     const ip = "203.0.113.22";
     const tokenGhost1 = await idp.sign({ sub: "sub-unbekannt-1" });
@@ -315,7 +316,7 @@ test("MRL-k: OAuth ohne Mandant zaehlt je sub, nicht je IP - zwei unbekannte sub
 
 test("MRL-l: fremder Origin zaehlt jetzt ueber den Ablehnungs-Zaehler - 3x 403, 4. 429; gueltiges Token danach weiter 200", async () => {
   const idp = await startIdp();
-  const srv = await startServer({ env: oauthEnv(idp), seed: seedTwoTenants() });
+  const srv = await starteHermesAufPglite({ env: oauthEnv(idp), seed: seedTwoTenants() });
   try {
     const ip = "203.0.113.23";
     for (let i = 0; i < FENSTER_LIMIT; i++) {
@@ -345,7 +346,7 @@ test("MRL-l: fremder Origin zaehlt jetzt ueber den Ablehnungs-Zaehler - 3x 403, 
 
 test("MRL-m: insufficient_scope zaehlt je sub, nicht je IP - zwei subs ohne Scope, gleiche IP, je 3x kein 429", async () => {
   const idp = await startIdp();
-  const srv = await startServer({ env: oauthEnv(idp), seed: seedTwoTenants() });
+  const srv = await starteHermesAufPglite({ env: oauthEnv(idp), seed: seedTwoTenants() });
   try {
     const ip = "203.0.113.24";
     const tokenOhneScope1 = await idp.sign({ sub: "sub-ohne-scope-1", scope: null });
@@ -365,7 +366,7 @@ test("MRL-m: insufficient_scope zaehlt je sub, nicht je IP - zwei subs ohne Scop
 
 test("MRL-n: auth_failed-Zeilen bleiben unter einer Flut auf FENSTER_LIMIT begrenzt", async () => {
   const idp = await startIdp();
-  const srv = await startServer({ env: oauthEnv(idp), seed: seedTwoTenants() });
+  const srv = await starteHermesAufPglite({ env: oauthEnv(idp), seed: seedTwoTenants() });
   try {
     const ip = "203.0.113.25";
     const FLUT_VERSUCHE = FENSTER_LIMIT + FLUT_UEBERSCHUSS;
@@ -389,7 +390,7 @@ test("MRL-n: auth_failed-Zeilen bleiben unter einer Flut auf FENSTER_LIMIT begre
 
 const STATISCHES_TOKEN = "t0p-secret";
 async function belegeIpSperreVorVergleich(env) {
-  const srv = await startServer({ env: { ...env, RATE_LIMIT_PER_MIN: RATE_LIMIT_PER_MIN_TEST }, seed: seedTwoTenants() });
+  const srv = await starteHermesAufPglite({ env: { ...env, RATE_LIMIT_PER_MIN: RATE_LIMIT_PER_MIN_TEST }, seed: seedTwoTenants() });
   try {
     const url = `${srv.localUrl}/mcp`;
     const angreiferIp = "203.0.113.30";

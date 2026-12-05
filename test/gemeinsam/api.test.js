@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { startServer, seedState, seedCall } from "../helpers.js";
+import { seedState, seedCall } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { defaultSettings } from "../../src/store.js";
 import { makeDefaultState, updateSettings } from "../../src/store/state-ops.js";
@@ -14,7 +15,7 @@ const postJson = (url, body) =>
   });
 
 test("Body-Size-Limit 100kb", async (t) => {
-  const srv = await startServer();
+  const srv = await starteHermesAufPglite();
   try {
     await t.test("POST mit 200kb-Body -> 413", async () => {
       const res = await postJson(`${srv.localUrl}/api/calls`, {
@@ -45,7 +46,7 @@ test("Body-Size-Limit 100kb", async (t) => {
 });
 
 test("Eingabe-Validierung /api/calls", async (t) => {
-  const srv = await startServer({ env: { ALLOWED_NUMBERS: "+4915112345678" } });
+  const srv = await starteHermesAufPglite({ env: { ALLOWED_NUMBERS: "+4915112345678" } });
   const call = (body) => postJson(`${srv.localUrl}/api/calls`, body);
   try {
     await t.test("fehlende Pflichtfelder -> 400", async () => {
@@ -107,7 +108,7 @@ test("Settings-Whitelist (Store-Ebene, updateSettings)", () => {
 });
 
 test("GET /api/tenant-data/export liefert Owner-Daten ohne streamToken", async (t) => {
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     seed: seedState({
       calls: [
         seedCall({
