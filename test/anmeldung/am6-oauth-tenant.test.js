@@ -1,7 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  startServer,
   startIdp,
   mcpPost,
   toolCall,
@@ -10,6 +9,7 @@ import {
   seedState,
   assertReauthChallenge,
 } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { hashEmail } from "../../src/util.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 
@@ -33,7 +33,7 @@ async function myNumberOver(srv, token) {
 
 test("AM6: geseedeter Owner-sub -> Gateway-Tenant=owner (auch mit email-Claim)", async () => {
   const idp = await startIdp();
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: oauthEnv(idp),
     ownerNumber: { e164: OWNER_NUM, provider: "telnyx" },
   });
@@ -53,7 +53,7 @@ test("AM6: geseedeter Owner-sub -> Gateway-Tenant=owner (auch mit email-Claim)",
 
 test("AM6 e2e: Owner-Token MIT email -> get_agent_number traegt die aktive Nummer (honest-green)", async () => {
   const idp = await startIdp();
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: oauthEnv(idp),
     ownerNumber: { e164: OWNER_NUM, provider: "telnyx" },
   });
@@ -68,7 +68,7 @@ test("AM6 e2e: Owner-Token MIT email -> get_agent_number traegt die aktive Numme
 
 test("AM6 T2-05: unbekannter sub -> Tool-Fehler mit Re-Auth-Challenge, kein echter Tool-Zugriff", async () => {
   const idp = await startIdp();
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: oauthEnv(idp),
     ownerNumber: { e164: OWNER_NUM, provider: "telnyx" },
   });
@@ -88,7 +88,7 @@ test("AM6 T2-05: unbekannter sub -> Tool-Fehler mit Re-Auth-Challenge, kein echt
 
 test("AM6 T2-05: verifiziertes Token OHNE sub -> Tool-Fehler mit Re-Auth-Challenge, NIE Owner", async () => {
   const idp = await startIdp();
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: oauthEnv(idp),
     ownerNumber: { e164: OWNER_NUM, provider: "telnyx" },
   });
@@ -118,7 +118,7 @@ test("AM6 set-if-absent: bestehende idpSubject-Bindung gewinnt gegen OWNER_IDP_S
       },
     ],
   });
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: oauthEnv(idp, { OWNER_IDP_SUBJECT: "other-sub" }),
     seed,
     ownerNumber: { e164: OWNER_NUM, provider: "telnyx" },
