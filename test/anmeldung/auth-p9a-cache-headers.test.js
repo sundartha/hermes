@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { startServer } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const HTTP_OK = 200;
@@ -27,7 +27,7 @@ fs.writeFileSync(path.join(WEB_DIST, "assets", "hero.js"), "console.log('hero');
 
 let srv;
 before(async () => {
-  srv = await startServer({ env: { WEB_DIST_DIR: WEB_DIST } });
+  srv = await starteHermesAufPglite({ env: { WEB_DIST_DIR: WEB_DIST } });
 });
 after(async () => {
   await srv?.stop();
