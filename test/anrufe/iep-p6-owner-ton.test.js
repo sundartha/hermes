@@ -15,10 +15,9 @@ import {
   postTelnyxIncoming,
   seedCall,
   seedWithTelnyxNumber,
-  startServer,
   storeOpsFacade,
-  waitForStoreState,
 } from ".././helpers.js";
+import { starteHermesAufPglite, waitForStoreStatePg } from ".././pg-helpers.js";
 
 const TENANT = BOOTSTRAP_TENANT_ID;
 const FREMDER_TENANT = "t_fremd";
@@ -380,14 +379,14 @@ function spawnSeed() {
 async function eingehenderAnruf(srv, { from, callSid }) {
   const res = await postTelnyxIncoming(srv, { from, callSid });
   assert.equal(res.status, HTTP_OK, `/voice/incoming -> ${res.status}`);
-  const store = await waitForStoreState(srv, (zustand) =>
+  const store = await waitForStoreStatePg(srv, (zustand) =>
     zustand.calls.some((call) => call.twilioSid === callSid),
   );
   return store.calls.find((call) => call.twilioSid === callSid);
 }
 
 test("IEP-P6-70: Schalter an + Tenant gepinnt - nur die exakte eigene Nummer setzt callerIsOwner", async () => {
-  const srv = await startServer({ env: SPAWN_ENV_AN, seed: spawnSeed() });
+  const srv = await starteHermesAufPglite({ env: SPAWN_ENV_AN, seed: spawnSeed() });
   try {
     const faelle = [
       ["CAowner1", EIGENE_NUMMER, true],
@@ -414,7 +413,7 @@ test("IEP-P6-71: Schalter aus bzw. Tenant nicht gepinnt -> callerIsOwner bleibt 
     ["Liste leer", { INBOUND_OWNER_GREETING_ENABLED: "true", INBOUND_OWNER_GREETING_TENANT_IDS: "" }],
   ];
   for (const [name, env] of faelle) {
-    const srv = await startServer({ env, seed: spawnSeed() });
+    const srv = await starteHermesAufPglite({ env, seed: spawnSeed() });
     try {
       const call = await eingehenderAnruf(srv, { from: EIGENE_NUMMER, callSid: "CArueckweg" });
       assert.strictEqual(call.callerIsOwner, false, name);

@@ -1,16 +1,11 @@
-obergrenze 126
-test/anrufe/ie6-s1-assistant-entfernt.test.js
+obergrenze 121
 test/anrufe/ie6-s1-katalog-umzug.test.js
 test/anrufe/ie6-s2-realtime-entfernt.test.js
 test/anrufe/iel-b10-geheimnisse.test.js
 test/anrufe/iel-b4a-brueckenzustand.test.js
-test/anrufe/iel-b5-status-ende.test.js
 test/anrufe/iel-b8-weiche.test.js
 test/anrufe/iel-eingang-sprache-ueber-voice-5789.test.js
 test/anrufe/iel-inbound-bridges.test.js
-test/anrufe/iel-init-webhook.test.js
-test/anrufe/iep-p6-owner-ton.test.js
-test/anrufe/iex-a7-init-limit.test.js
 test/anrufe/intern-anrufe-laufend.test.js
 test/anrufe/intern-anrufpause.test.js
 test/anrufe/ip2-sprechpfad-klassifikation.test.js
