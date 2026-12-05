@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { startServer, startIdp, mcpPost as post, MCP_AUDIENCE as AUDIENCE } from "../helpers.js";
+import { startIdp, mcpPost as post, MCP_AUDIENCE as AUDIENCE } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 
 const HTTP_OK = 200;
 const HTTP_UNAUTHORIZED = 401;
@@ -13,7 +14,7 @@ const MS_PRO_SEKUNDE = 1000;
 
 test("OpenAI-P7: Token-Pruefachsen (iss, nbf, Scope) am echten tools/list", async (ctx) => {
   const idp = await startIdp();
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: {
       MCP_AUTH: "oauth",
       OAUTH_ISSUER_URL: idp.issuer,

@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { startServer, seedState, seedCall, waitForLog } from ".././helpers.js";
+import { seedState, seedCall, waitForLog } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from ".././gemeinsam/antwortfrist.mjs";
 
 const SEED_FROM = "+15005550006";
@@ -22,7 +23,7 @@ const postLifecycle = (srv, callId, fields) =>
 async function waitForCall(srv, callId, predicate, timeoutMs = 3000) {
   const deadline = Date.now() + timeoutMs;
   for (;;) {
-    const call = srv.readStore().calls.find((c) => c.id === callId);
+    const call = (await srv.leseSpeicher()).calls.find((c) => c.id === callId);
     if (call && predicate(call)) return call;
     if (Date.now() > deadline) throw new Error(`Store-Praedikat fuer ${callId} nicht erfuellt`);
     await new Promise((r) => setTimeout(r, 20));
@@ -30,7 +31,7 @@ async function waitForCall(srv, callId, predicate, timeoutMs = 3000) {
 }
 
 test("/voice/status: Telnyx speak_failed -> [voice/speak]-Log, PII-frei, kein Lifecycle-Effekt", async () => {
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     seed: seedState({
       calls: [seedCall({ id: "sp_failed", provider: "telnyx", status: "active" })],
     }),
@@ -55,7 +56,7 @@ test("/voice/status: Telnyx speak_failed -> [voice/speak]-Log, PII-frei, kein Li
       `speak_failed darf keine [voice/status]-Zeile erzeugen:\n${srv.stdout}`,
     );
 
-    const call = srv.readStore().calls.find((c) => c.id === "sp_failed");
+    const call = (await srv.leseSpeicher()).calls.find((c) => c.id === "sp_failed");
     assert.equal(call.status, "active");
     assert.equal(call.answeredAt, null);
     assert.equal(call.endedAt, null);
@@ -68,7 +69,7 @@ test("/voice/status: Telnyx speak_failed -> [voice/speak]-Log, PII-frei, kein Li
 });
 
 test("/voice/status: Regression - Telnyx-Lifecycle (completed) endet den Call weiterhin", async () => {
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     seed: seedState({
       calls: [seedCall({ id: "sp_lifecycle", provider: "telnyx", status: "active" })],
     }),

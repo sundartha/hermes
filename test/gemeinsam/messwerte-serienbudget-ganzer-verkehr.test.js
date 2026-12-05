@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
 
-import { startServer } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "./antwortfrist.mjs";
 import { OTLP_MESSWERTE_TOKEN as TOKEN } from "./erfundene-geheimnisse.js";
 
@@ -82,7 +82,7 @@ test("Auswahl des Exports: count-Summe 44 abgelehnt, 45 angenommen", () => {
 
 test("Messwerte: Serien werden erst gezaehlt, wenn der Export den ganzen Verkehr enthaelt", async () => {
   const empfaenger = await startEmpfaenger();
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: {
       METRIKEN_OTLP_URL: empfaenger.url,
       METRIKEN_OTLP_BENUTZER: "123456",

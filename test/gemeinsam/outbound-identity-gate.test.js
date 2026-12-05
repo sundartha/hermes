@@ -1,6 +1,7 @@
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
-import { startServer, seedState } from "../helpers.js";
+import { seedState } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { starteAbbrechendeAttrappe, vorspannSeedNummer } from "./vorspann-fahrzeug.js";
@@ -45,11 +46,11 @@ const placeCall = (srv, identity) =>
   });
 
 const FLAG_ON = { ...abbrechend.env, MULTI_TENANT: "true", ALLOWED_NUMBERS: TO };
-const outboundCalls = (srv) =>
-  srv.readStore().calls.filter((c) => c.direction === "outbound" && c.to === TO);
+const outboundCalls = async (srv) =>
+  (await srv.leseSpeicher()).calls.filter((c) => c.direction === "outbound" && c.to === TO);
 
 test("Flag an: Tenant MIT ownerName passiert das Identitaets-Gate (erreicht Originate, offline 500)", async () => {
-  const srv = await startServer({ env: FLAG_ON, seed: seedIdentity("Alice Anwender") });
+  const srv = await starteHermesAufPglite({ env: FLAG_ON, seed: seedIdentity("Alice Anwender") });
   try {
     const res = await placeCall(srv, SUB_A);
     assert.equal(
@@ -57,7 +58,7 @@ test("Flag an: Tenant MIT ownerName passiert das Identitaets-Gate (erreicht Orig
       500,
       "registrierter Name passiert Identitaet+KYC+Gates+Budget -> scheitert erst am Offline-Originate",
     );
-    const call = outboundCalls(srv).find((c) => c.tenantId === A);
+    const call = (await outboundCalls(srv)).find((c) => c.tenantId === A);
     assert.ok(call, "Call mit tenantId=A erzeugt (Identitaets-Gate passiert)");
     assert.equal(call.from, NUM_A, "unter eigener Nummer");
   } finally {
@@ -66,12 +67,12 @@ test("Flag an: Tenant MIT ownerName passiert das Identitaets-Gate (erreicht Orig
 });
 
 test("Flag an: Tenant OHNE ownerName -> 403 keine_identitaet, KEIN Call (fail-closed)", async () => {
-  const srv = await startServer({ env: FLAG_ON, seed: seedIdentity(null) });
+  const srv = await starteHermesAufPglite({ env: FLAG_ON, seed: seedIdentity(null) });
   try {
     const res = await placeCall(srv, SUB_A);
     assert.equal(res.status, 403, "kein registrierter Auftraggeber-Name -> Reject");
     assert.match((await res.json()).error, /Auftraggeber-Name/, "Identitaets-Gate-Fehlertext");
-    assert.equal(outboundCalls(srv).length, 0, "Reject VOR createCall -> kein Call");
+    assert.equal((await outboundCalls(srv)).length, 0, "Reject VOR createCall -> kein Call");
   } finally {
     await srv.stop();
   }

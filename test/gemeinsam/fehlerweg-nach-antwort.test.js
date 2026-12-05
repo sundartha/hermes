@@ -4,7 +4,8 @@ import anfrageMitFrist from "./anfrage-mit-frist.mjs";
 import { test } from "node:test";
 import { errorHandler } from "../../src/middleware.ts";
 import { fehlerausgabeVon } from "./fehlerausgabe.js";
-import { startServer, seedState, seedCall, waitForLog } from "../helpers.js";
+import { seedState, seedCall, waitForLog } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 
 const HTTP_OK = 200;
 const HTTP_SERVER_ERROR = 500;
@@ -85,7 +86,7 @@ function anfrage(agent, url) {
 }
 
 test("/voice/status bei Altdaten-Provider: Verbindung bleibt nach dem 200 bestehen", async () => {
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     seed: seedState({
       calls: [seedCall({ id: "st_alt", provider: "altanbieter", status: "active" })],
     }),

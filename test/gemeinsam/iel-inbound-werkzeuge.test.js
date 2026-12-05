@@ -4,7 +4,8 @@ import assert from "node:assert/strict";
 import { KOSTENPROFIL } from "../../src/billing/kostenarten.ts";
 import { tenantToolToken } from "../../src/elevenlabs/tenant-tool-token.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
-import { seedCall, seedState, startServer, waitForLog } from "../helpers.js";
+import { seedCall, seedState, waitForLog } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const HTTP_BAD_REQUEST = 400;
@@ -56,7 +57,7 @@ function werkzeugSeed() {
 }
 
 async function mitWerkzeugServer(tenantTokenRequired, run) {
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: { ...WERKZEUG_ENV, ELEVENLABS_TENANT_TOKEN_REQUIRED: String(tenantTokenRequired) },
     seed: werkzeugSeed(),
   });
