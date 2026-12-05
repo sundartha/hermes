@@ -4,10 +4,9 @@ import test from "node:test";
 
 import { POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
-import { pgSpeicherKonfiguration, pgStartUmgebung } from "../gemeinsam/pg-start-umgebung.js";
+import { pgSpeicherKonfiguration } from "../gemeinsam/pg-start-umgebung.js";
 import { importNachKonfiguration } from "../gemeinsam/umgebung-import.js";
-import { postgresVorhanden, zeilenBis } from "../anrufe/hermes-mit-postgres.js";
-import { startServer } from "../helpers.js";
+import { postgresVorhanden, starteHermesAufEchtemPostgres, zeilenBis } from "../anrufe/hermes-mit-postgres.js";
 
 const ZEITGRENZE_MS = 240_000;
 const MANDANT = "t_meldung_sperre";
@@ -33,7 +32,7 @@ async function verbinde(adresse, t) {
 test("Die Abbruch-Meldung wartet auf den Flush einer anderen Instanz, statt mit ihm in einen Deadlock (40P01) zu laufen", { timeout: ZEITGRENZE_MS }, async (t) => {
   if (!postgresVorhanden() || !process.env[POSTGRES_VARIABLE]) return;
   const db = await echteDatenbankMitRolle(t);
-  await (await startServer({ env: pgStartUmgebung(db.adresse) })).stop();
+  await (await starteHermesAufEchtemPostgres(db.adresse)).stop();
   const verwaltung = await verbinde(db.adresse, t);
   const flush = await verbinde(db.adresse, t);
   const [{ addNotification, createCall, oeffneSpeicher, persistCall }] = await importNachKonfiguration(
