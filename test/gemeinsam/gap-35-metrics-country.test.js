@@ -6,7 +6,8 @@ import { fileURLToPath } from "url";
 import { createMetrics } from "../../src/metrics.ts";
 import { makeOutboundGates } from "../../src/telephony/outbound-gates.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
-import { startServer, seedState, placeCall, waitForLog } from "../helpers.js";
+import { seedState, placeCall, waitForLog } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 
 const REPO_ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -172,7 +173,7 @@ test("eine Land-Ablehnung erzeugt eine call_denied-Zeile mit Land und Sprache (G
       },
     ],
   });
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: { METRICS_ENABLED: "true", ALLOWED_COUNTRY_CODES: "+49" },
     seed,
   });

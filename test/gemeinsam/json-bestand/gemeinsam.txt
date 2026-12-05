@@ -1,4 +1,4 @@
-obergrenze 267
+obergrenze 256
 test/gemeinsam/3303-outbound-ueber-telnyx.test.js
 test/gemeinsam/3322-outbound-el-uebergabe-meldung.test.js
 test/gemeinsam/3329-erholung-outbound-el.test.js
@@ -28,7 +28,6 @@ test/gemeinsam/app-ohne-abhaengigkeiten.js
 test/gemeinsam/assistant-context-http.test.js
 test/gemeinsam/assistant-context-persist-pg.test.js
 test/gemeinsam/assistant-context-render.test.js
-test/gemeinsam/audit.test.js
 test/gemeinsam/ausfall-server-wiring.test.js
 test/gemeinsam/ausgabenwarnung-als-vorfall.test.js
 test/gemeinsam/ausgelieferte-ablehnungen.js
@@ -38,7 +37,6 @@ test/gemeinsam/bestaetigungscodes-loeschen.test.js
 test/gemeinsam/boot-failclosed.test.js
 test/gemeinsam/boot-prod-footguns.test.js
 test/gemeinsam/bootstrap-heal-boot.test.js
-test/gemeinsam/bootstrap-tenant.test.js
 test/gemeinsam/c1-auftragstreue.test.js
 test/gemeinsam/check-setup-ohne-texml.test.js
 test/gemeinsam/check-setup-script.test.js
@@ -65,7 +63,6 @@ test/gemeinsam/fristen-spiegel.test.js
 test/gemeinsam/fristen-uebergabe-spiegel.test.js
 test/gemeinsam/fristen-zwei-prozesse.test.js
 test/gemeinsam/gap-10-hour-limit-per-tenant.test.js
-test/gemeinsam/gap-35-metrics-country.test.js
 test/gemeinsam/gap-36-healthz-fingerprint.test.js
 test/gemeinsam/gespeicherte-kyc-stufen-einstufung.test.js
 test/gemeinsam/greeting-notice-migration.test.js
@@ -87,7 +84,6 @@ test/gemeinsam/konfiguration-startpruefung.test.js
 test/gemeinsam/konfiguration-umgebungswerte.test.js
 test/gemeinsam/kv-m0-boot-banner-config.test.js
 test/gemeinsam/kv-p6-json-durchstich.test.js
-test/gemeinsam/kv-p7-latent-paths.test.js
 test/gemeinsam/kyc-gate-outbound.test.js
 test/gemeinsam/language-switch-midcall.test.js
 test/gemeinsam/lebenszeichen-einstellungen.test.js
@@ -102,7 +98,6 @@ test/gemeinsam/mail-boot-probe.test.js
 test/gemeinsam/max-duration-rearm.test.js
 test/gemeinsam/mcp-kompatibilitaetsvertrag.test.js
 test/gemeinsam/mcp-rate-limit.test.js
-test/gemeinsam/mcp-server-icon.test.js
 test/gemeinsam/mcp-tool-annotations.test.js
 test/gemeinsam/mcp-tools-i18n.test.js
 test/gemeinsam/mcp-tools-language.test.js
@@ -131,7 +126,6 @@ test/gemeinsam/openai-s3-place-call-idempotenz.test.js
 test/gemeinsam/openai-t2-01-widget-resource-meta.test.js
 test/gemeinsam/openai-t2-11-werkzeugtexte.test.js
 test/gemeinsam/openai-t2-12-widget-namen.test.js
-test/gemeinsam/openai-t2-13-bestaetigung.test.js
 test/gemeinsam/openai-t2-15-restricted-data.test.js
 test/gemeinsam/openai-t2-16-place-call-texte.test.js
 test/gemeinsam/openai-t2-17-instructions-kern.test.js
@@ -144,17 +138,14 @@ test/gemeinsam/owner-number-seed.test.js
 test/gemeinsam/p11-greeting-language.test.js
 test/gemeinsam/parallelstart.js
 test/gemeinsam/pg-start-umgebung.js
-test/gemeinsam/place-call-context-bridge.test.js
 test/gemeinsam/platform-spend-warning.test.js
 test/gemeinsam/pool-schutz-portal.test.js
 test/gemeinsam/probe-as-faehigkeiten.test.js
 test/gemeinsam/process-guards.test.js
 test/gemeinsam/prod-config-smoke.test.js
 test/gemeinsam/profiles.test.js
-test/gemeinsam/provider-threading.test.js
 test/gemeinsam/rate-limit-instanzen.test.js
 test/gemeinsam/read-scope-tenant.test.js
-test/gemeinsam/request-tenant.test.js
 test/gemeinsam/reservation-json-ephemeral.test.js
 test/gemeinsam/resolve-tenant.test.js
 test/gemeinsam/ressourcenmessung-im-export.test.js
@@ -186,7 +177,6 @@ test/gemeinsam/store-purge.test.js
 test/gemeinsam/subindex-json-ephemeral.test.js
 test/gemeinsam/telemetrie-einstellungen-im-selben-prozess.test.js
 test/gemeinsam/telnyx-p6-boot-rearm.test.js
-test/gemeinsam/telnyx-schluessel-sichtbar.test.js
 test/gemeinsam/tenant-context.test.js
 test/gemeinsam/tenant-erasure.test.js
 test/gemeinsam/tenant-registrierung-bestehender-tenant.test.js
@@ -195,7 +185,6 @@ test/gemeinsam/tts-quota-counter.test.js
 test/gemeinsam/usage-correction-booking.test.js
 test/gemeinsam/usage-spend-month-axis.test.js
 test/gemeinsam/voice-budget-reconcile-finishcall.test.js
-test/gemeinsam/voice-tariff-full-cost-guard.test.js
 test/gemeinsam/vorgaenger.js
 test/gemeinsam/vorgaenger.test.js
 test/gemeinsam/vorspann-fahrzeug.js

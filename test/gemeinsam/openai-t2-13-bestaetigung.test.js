@@ -3,15 +3,15 @@ import assert from "node:assert/strict";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { MCP_TEXTS } from "../../src/i18n/mcp-texts.ts";
 import { MCP_BASE_INSTRUCTIONS } from "../../src/mcp-server-info.js";
-import { startServer, stdioServerTransport } from "../helpers.js";
-import { BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
+import { stdioServerTransport } from "../helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
 import { vorspannMandantenUmgebung } from "./vorspann-fahrzeug.js";
 
 const TARGET = "+4915112340099";
 const OBJECTIVE = "Termin vereinbaren";
 
 test("(h) stdio (echter Kindprozess): place_call Rundlauf ueber einen echten tools/call", async () => {
-  const gateway = await startServer({
+  const gateway = await starteHermesAufPglite({
     env: {
       ...vorspannMandantenUmgebung([BOOTSTRAP_TENANT_ID]),
       ALLOWED_COUNTRY_CODES: "*",
@@ -21,14 +21,14 @@ test("(h) stdio (echter Kindprozess): place_call Rundlauf ueber einen echten too
   const client = new Client({ name: "hermes-t2-13-stdio-client", version: "0.0.0" });
   try {
     await client.connect(transport);
-    const before = gateway.readStore().calls.length;
+    const before = (await gateway.leseSpeicher()).calls.length;
     const placed = await client.callTool({
       name: "place_call",
       arguments: { to: TARGET, objective: OBJECTIVE },
     });
     assert.notEqual(placed.isError, true, `place_call ueber stdio (stderr: ${stderr.text})`);
     assert.ok(placed.structuredContent.call_id, "call_id vorhanden");
-    assert.equal(gateway.readStore().calls.length, before + 1, "genau EIN Anruf entstanden");
+    assert.equal((await gateway.leseSpeicher()).calls.length, before + 1, "genau EIN Anruf entstanden");
   } finally {
     await client.close();
     await gateway.stop();
