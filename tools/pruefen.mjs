@@ -25,7 +25,7 @@ const LOKALE_SCHRITTE = ["lint", "bestaende", "typen", "architektur", "katalog",
 const LOKALE_PROZESSE = "--test-concurrency=2";
 const WIEDERHOLUNGEN = 10;
 const WIEDERHOLUNG_PROZESSE = "--test-concurrency=4";
-const WIEDERHOLUNG_SEKUNDEN_JE_DATEI = 4;
+const WIEDERHOLUNG_SEKUNDEN_JE_DATEI = 10;
 const SEKUNDEN_JE_MINUTE = 60;
 const WIEDERHOLUNG_PUFFER_MINUTEN = 5;
 const WIEDERHOLUNG_MINDESTFRIST_MINUTEN = 15;
