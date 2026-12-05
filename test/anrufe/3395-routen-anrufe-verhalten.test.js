@@ -124,7 +124,7 @@ test("3395-R4: Abbrechen - unbekannter Anruf 404, aktiver wird beendet, schon be
 });
 
 test("3395-R5: Konsultation - ohne Freigabe 403, unbekannter Anruf 404, mit Freigabe pruefen Event-ID und Status", async () => {
-  const beendet = () => seedCall({ id: "call_k", status: "completed", endedAt: new Date().toISOString() });
+  const beendet = () => seedCall({ id: "call_k", status: "completed", endedAt: "2026-12-05T10:00:00.000Z" });
   const laden = (srv) => post(srv, "/api/calls/call_k/cancel");
   const seed = seedState({ calls: [beendet()] });
   const aus = await starteHermesAufPglite({ env: BASE_ENV, seed });
