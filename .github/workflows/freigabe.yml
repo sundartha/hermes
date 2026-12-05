@@ -48,7 +48,6 @@ jobs:
     permissions:
       contents: write
       pull-requests: write
-    timeout-minutes: 90
     steps:
       - name: Pflichtprüfungen abwarten, dann in die Merge-Queue einreihen
         env:
