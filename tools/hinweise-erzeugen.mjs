@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { expectedBlocks, FOLDER_INSTRUCTIONS, withBlock } from "./anweisungen-karte.mjs";
+import { expectedBlocks, FOLDER_INSTRUCTIONS, withBlock } from "./pruefen.mjs";
 
 const root = process.cwd();
 const blocks = expectedBlocks(root);
