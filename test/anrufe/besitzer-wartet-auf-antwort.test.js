@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { OWNER_TEST_FIRST_NAME, OWNER_TEST_LAST_NAME, seedState, startServer } from "../helpers.js";
-import { BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
+import { OWNER_TEST_FIRST_NAME, OWNER_TEST_LAST_NAME, seedState } from "../helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { initInhaltFuer } from "../gemeinsam/vorspann-fahrzeug.js";
+import { initInhaltAufPglite } from "./init-inhalt-pglite.js";
 
 const HTTP_OK = 200;
 const OWNER = `${OWNER_TEST_FIRST_NAME} ${OWNER_TEST_LAST_NAME}`;
@@ -29,10 +29,9 @@ const FAELLE = [
 ];
 
 async function ausgehenderAnruf({ sprache, nummer, auftrag, ziel = nummer }) {
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: { ...EL_WEG, OWNER_SELF_CALL_TENANT_IDS: BOOTSTRAP_TENANT_ID },
     seed: seedState({
-      settings: { language: sprache },
       tenants: [
         { id: BOOTSTRAP_TENANT_ID, status: "active", ownerName: OWNER, firstName: OWNER_TEST_FIRST_NAME, privateNumber: nummer },
       ],
@@ -47,7 +46,7 @@ async function ausgehenderAnruf({ sprache, nummer, auftrag, ziel = nummer }) {
     const antwort = await res.text();
     assert.equal(res.status, HTTP_OK, antwort);
     const { callId } = JSON.parse(antwort);
-    return await initInhaltFuer(srv, { callId });
+    return await initInhaltAufPglite(srv, { callId });
   } finally {
     await srv.stop();
   }

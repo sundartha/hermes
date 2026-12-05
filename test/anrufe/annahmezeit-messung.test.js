@@ -6,8 +6,8 @@ import {
   seedCall,
   seedState,
   seedWithTelnyxNumber,
-  startServer,
 } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { startEmpfaenger } from "../gemeinsam/otlp-empfaenger.js";
 import { OTLP_MESSWERTE_TOKEN as TOKEN } from "../gemeinsam/erfundene-geheimnisse.js";
@@ -59,7 +59,7 @@ const warteAufEnde = (empfaenger) => warteAuf(empfaenger, (e) => zaehlerVon(e, E
 
 async function mitServer(optionen, lauf) {
   const empfaenger = await startEmpfaenger();
-  const srv = await startServer({ ...optionen, env: { ...BASIS_ENV, METRIKEN_OTLP_URL: empfaenger.url, ...optionen.env } });
+  const srv = await starteHermesAufPglite({ ...optionen, env: { ...BASIS_ENV, METRIKEN_OTLP_URL: empfaenger.url, ...optionen.env } });
   try {
     return await lauf({ srv, empfaenger });
   } finally {
@@ -84,7 +84,7 @@ function anruf(id, richtung, zusatz = {}) {
   });
 }
 
-const seedMit = (calls) => seedState({ ...seedWithTelnyxNumber({ language: "de" }), calls });
+const seedMit = (calls) => seedState({ ...seedWithTelnyxNumber(), calls });
 
 const meldeStatus = (srv, id, status) =>
   abrufMitFrist(`${srv.localUrl}/voice/status?callId=${id}`, {
