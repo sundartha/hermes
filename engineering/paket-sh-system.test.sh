@@ -423,5 +423,30 @@ pruefe "gueltiger PR-Text wird per PATCH gesetzt" "$(grep -c 'api -X PATCH repos
 pruefe "gesetzte Datei ist abgelegt" "$(ls $LOG | grep -c 'pr-text-7.json.gesetzt')$(ls $LOG | grep -c '^pr-text-7.json$')" "10"
 echo '{"title":"Neu","body":"Teil von #1"}' > $LOG/pr-text-8.json; : > $T/ghproto; ( prtext_setzen 8 ) > /dev/null 2>&1; rc=$?
 pruefe "falscher Titel: kein PATCH, die Kette haelt" "$(grep -c PATCH $T/ghproto) rc=$rc $(grep -c 'nicht gesetzt' $LOG/halt.txt)" "0 rc=1 1"
+# #7125: der Job "Einreihen nach Freigabe" übergibt PRs mit Workflow-Dateien an den Menschen, statt am Workflow-Token rot zu werden; der Schritt wird aus freigabe.yml gelesen, gh ist ein Ersatz im Suchpfad.
+FRY=${S:h:h}/.github/workflows/freigabe.yml
+EINREIHEN_SCHRITT=$(sed -n '/Auto-Merge vormerken/,$p' $FRY | sed -n '/run: |/,$p' | sed '1d; s/^          //')
+[ -n "$EINREIHEN_SCHRITT" ] || { echo "ROT  Einreihen-Schritt nicht in freigabe.yml gefunden"; exit 1; }
+GHBIN=$T/ghbin; mkdir -p $GHBIN
+cat > $GHBIN/gh <<'GHEOF'
+#!/bin/sh
+echo "$*" >> "$GHPROTO"
+case "$*" in
+  "api --paginate repos/sundartha/hermes/pulls/77/files "*) [ "$GHDATEIEN" = FEHLER ] && exit 1; printf '%s\n' $GHDATEIEN ;;
+  "pr merge "*) : ;;
+esac
+GHEOF
+chmod +x $GHBIN/gh
+einreihen_lauf() {   # $1 Dateien des PR (Leerzeichen getrennt) oder FEHLER
+  GHPROTO=$T/ghproto-einreihen; : > $GHPROTO
+  AUS=$(PATH=$GHBIN:$PATH GHPROTO=$GHPROTO GHDATEIEN="$1" PR=77 REPO=sundartha/hermes bash --noprofile --norc -eo pipefail -c "$EINREIHEN_SCHRITT" 2>&1); RC=$?
+  echo "rc=$RC merge=$(grep -c '^pr merge' $GHPROTO) $AUS"
+}
+pruefe "PR ändert Workflow-Datei: kein Merge, grün, Meldung für den Menschen" "$(einreihen_lauf 'src/a.ts .github/workflows/ci.yml')" "rc=0 merge=0 ::notice::PR 77 ändert .github/workflows/: Einreihen braucht einen Menschen (Merge when ready)"
+pruefe "PR ohne Workflow-Dateien: gh pr merge ohne Strategie und ohne --auto" "$(einreihen_lauf 'src/a.ts docs/github/workflows/x.md'; grep '^pr merge' $GHPROTO)" "rc=0 merge=1 
+pr merge 77 --repo sundartha/hermes"
+pruefe "Dateiliste nicht lesbar: Job scheitert, kein Merge" "$(einreihen_lauf FEHLER)" "rc=1 merge=0 ::error::PR 77: Dateiliste nicht lesbar, Einreihen abgebrochen"
+pruefe "freigabe.yml gibt dem Job keine neue Berechtigung" "$(sed -n '/^  einreihen:/,$p' $FRY | grep -A3 'permissions:' | tr -s ' ' | tr '\n' '|')" " permissions:| contents: write| pull-requests: write| steps:|"
+
 pruefe "freigabe.yml übergibt keine Merge-Strategie" "$(grep -E "gh pr merge" "${S:h:h}/.github/workflows/freigabe.yml" | grep -cE -- '--(rebase|squash|merge|auto)')" "0"
 exit $fehler

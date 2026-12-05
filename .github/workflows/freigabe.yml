@@ -54,4 +54,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}
           REPO: ${{ github.repository }}
-        run: gh pr merge "$PR" --repo "$REPO"
+        run: |
+          DATEIEN=$(gh api --paginate "repos/$REPO/pulls/$PR/files" --jq '.[].filename') || { echo "::error::PR $PR: Dateiliste nicht lesbar, Einreihen abgebrochen"; exit 1; }
+          if printf '%s\n' "$DATEIEN" | grep -q '^\.github/workflows/'; then
+            echo "::notice::PR $PR ändert .github/workflows/: Einreihen braucht einen Menschen (Merge when ready)"
+            exit 0
+          fi
+          gh pr merge "$PR" --repo "$REPO"
