@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { seedState, startServer, EL_OUTBOUND_ZUGANG_BOOT_ENV } from "../helpers.js";
+import { seedState, EL_OUTBOUND_ZUGANG_BOOT_ENV } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 import { KOSTENPROFIL } from "../../src/billing/kostenarten.ts";
@@ -30,7 +31,6 @@ const seed = () =>
         status: "active",
         providerNumberId: null,
         providerAgentPhoneNumberId: "phnum_3394_h2",
-        language: "de",
       },
     ],
     profiles: { [MANDANT]: { maxCallsPerHour: 100 } },
@@ -45,25 +45,25 @@ async function anrufen(srv, zusatz) {
   return { status: res.status, body: await res.json() };
 }
 
-const gespeicherterAnruf = (srv, id) => srv.readStore().calls.find((anruf) => anruf.id === id);
+const gespeicherterAnruf = async (srv, id) => (await srv.leseSpeicher()).calls.find((anruf) => anruf.id === id);
 
 test("Ausgehend: ohne Schalter-Wert startet der Anruf ueber den ElevenLabs-Weg", async () => {
-  const srv = await startServer({ seed: seed(), env: SERVER_ENV });
+  const srv = await starteHermesAufPglite({ seed: seed(), env: SERVER_ENV });
   try {
     const { status, body } = await anrufen(srv, {});
     assert.equal(status, HTTP_OK);
-    assert.equal(gespeicherterAnruf(srv, body.callId).costProfile, KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI);
+    assert.equal((await gespeicherterAnruf(srv, body.callId)).costProfile, KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI);
   } finally {
     await srv.stop();
   }
 });
 
 test("Ausgehend: ein Sprachwunsch wird angenommen und gilt fuer den Anruf", async () => {
-  const srv = await startServer({ seed: seed(), env: SERVER_ENV });
+  const srv = await starteHermesAufPglite({ seed: seed(), env: SERVER_ENV });
   try {
     const { status, body } = await anrufen(srv, { language: "en" });
     assert.equal(status, HTTP_OK);
-    const anruf = gespeicherterAnruf(srv, body.callId);
+    const anruf = (await gespeicherterAnruf(srv, body.callId));
     assert.equal(anruf.language, "en");
     assert.equal(anruf.costProfile, KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI);
     assert.ok(anruf.openingLine.length > 0);
@@ -73,21 +73,21 @@ test("Ausgehend: ein Sprachwunsch wird angenommen und gilt fuer den Anruf", asyn
 });
 
 test("Ausgehend: der frueher Schalter genannte Wert ELEVENLABS_OUTBOUND_ENABLED=false aendert nichts mehr", async () => {
-  const srv = await startServer({ seed: seed(), env: { ...SERVER_ENV, ELEVENLABS_OUTBOUND_ENABLED: "false" } });
+  const srv = await starteHermesAufPglite({ seed: seed(), env: { ...SERVER_ENV, ELEVENLABS_OUTBOUND_ENABLED: "false" } });
   try {
     const { status, body } = await anrufen(srv, { language: "en" });
     assert.equal(status, HTTP_OK);
-    assert.equal(gespeicherterAnruf(srv, body.callId).costProfile, KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI);
+    assert.equal((await gespeicherterAnruf(srv, body.callId)).costProfile, KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI);
   } finally {
     await srv.stop();
   }
 });
 
 test("Ausgehend: die Logzeile zur Eroeffnung nennt Quelle und die Zeichenzahl der gespeicherten Eroeffnungszeile", async () => {
-  const srv = await startServer({ seed: seed(), env: SERVER_ENV });
+  const srv = await starteHermesAufPglite({ seed: seed(), env: SERVER_ENV });
   try {
     const { body } = await anrufen(srv, {});
-    const zeichen = gespeicherterAnruf(srv, body.callId).openingLine.length;
+    const zeichen = (await gespeicherterAnruf(srv, body.callId)).openingLine.length;
     assert.match(srv.stdout, new RegExp(`^\\[opening-line\\] quelle=\\S+ zeichen=${zeichen}$`, "m"));
   } finally {
     await srv.stop();

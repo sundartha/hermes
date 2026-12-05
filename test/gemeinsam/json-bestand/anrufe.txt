@@ -1,15 +1,7 @@
-obergrenze 270
-test/anrufe/2940-h1-consult-profil.test.js
+obergrenze 262
 test/anrufe/2970-anruf-hier-bewacht-json.test.js
-test/anrufe/2973-h7b-nummer-json.test.js
-test/anrufe/2973-h7c2b4b3-anrufstart-mail-json.test.js
 test/anrufe/2973-h7c2b4b5b-hydrate-ohne-anrufe.test.js
-test/anrufe/3266-a4-ausgehend-stille.test.js
-test/anrufe/3303-outbound-el-profil.test.js
-test/anrufe/3303-outbound-telnyx-nachlauf.test.js
-test/anrufe/3365-vorspann-erzeugen.test.js
 test/anrufe/3365-vorspann-init.test.js
-test/anrufe/3394-h2-ausgehend-immer-el.test.js
 test/anrufe/3395-routen-anrufe-verhalten.test.js
 test/anrufe/3395-routen-consult-verhalten.test.js
 test/anrufe/3395-routen-init-verhalten.test.js
