@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { mitVerbindung, POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
-import { beenden, zweiProzesseAnAdresse } from "../gemeinsam/zwei-prozesse.js";
+import { beenden, zweiProzesseAnAdresse } from "../gemeinsam/zwei-prozesse-an-adresse.js";
 
 const ZEITGRENZE_MS = 180_000;
 const GRENZE = 10;

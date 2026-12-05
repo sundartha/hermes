@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { echteDatenbank, mitVerbindung } from "./echtes-postgres.js";
-import * as zweiProzesse from "./zwei-prozesse.js";
+import * as zweiProzesse from "./zwei-prozesse-an-adresse.js";
 
 const HTTP_OK = 200;
 const SAUBER_BEENDET = 0;
