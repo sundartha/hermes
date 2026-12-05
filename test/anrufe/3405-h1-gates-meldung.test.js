@@ -1,8 +1,8 @@
-import { makeLeitungsplaetze } from "../../src/store.js";
 import { test, before, mock } from "node:test";
 import assert from "node:assert/strict";
 import express from "express";
-import { schalteNebenkanaeleAb, tempDataDir, seedState, EL_OUTBOUND_CONFIG } from "../helpers.js";
+import { schalteNebenkanaeleAb, EL_OUTBOUND_CONFIG } from "../helpers.js";
+import { oeffneFassadeAufPglite } from "../pg-helpers.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { mitSperreGelesen } from "../gemeinsam/sperre-gelesen-attrappe.js";
@@ -14,10 +14,11 @@ const OBJECTIVE = "Termin vereinbaren";
 const HTTP_SERVICE_UNAVAILABLE = 503;
 
 let makeCallRoutes;
+let makeLeitungsplaetze;
 
 before(async () => {
   schalteNebenkanaeleAb();
-  process.env.DATA_DIR = tempDataDir(seedState({}));
+  ({ speicher: { makeLeitungsplaetze } } = await oeffneFassadeAufPglite());
   ({ makeCallRoutes } = await import("../../src/routes/api-calls.ts"));
 });
 
