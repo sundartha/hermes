@@ -301,31 +301,54 @@ function bereichVon(datei) {
   return teile.length === PFADTEILE_IN_DER_WURZEL ? WURZEL_BEREICH : teile[1];
 }
 
-function befundeImBereich(bereich, nutzer, text = "obergrenze 0") {
+const bereichDerListe = (name) => name.split(".")[0];
+
+function listeLesen(name, text) {
   const [kopf, ...zeilen] = text.split("\n").filter((zeile) => zeile !== "");
   const grenze = OBERGRENZE.exec(kopf ?? "")?.[1];
-  if (grenze === undefined) return [`${bereich}: erste Zeile muss obergrenze ZAHL sein`];
-  const gelistet = new Set(zeilen);
-  const doppelt = [...gelistet].filter((datei) => zeilen.indexOf(datei) !== zeilen.lastIndexOf(datei));
-  if (doppelt.length > 0) return doppelt.map((datei) => `${bereich}: ${datei} steht doppelt in der Liste`);
+  if (grenze === undefined) return { fehler: [`${name}: erste Zeile muss obergrenze ZAHL sein`] };
+  const doppelt = [...new Set(zeilen)].filter((datei) => zeilen.indexOf(datei) !== zeilen.lastIndexOf(datei));
+  if (doppelt.length > 0) return { fehler: doppelt.map((datei) => `${name}: ${datei} steht doppelt in der Liste`) };
+  return { name, zeilen, grenze: Number(grenze) };
+}
+
+function inMehrerenTeillisten(bereich, gelesen) {
+  const alle = gelesen.flatMap(({ zeilen }) => zeilen);
+  return [...new Set(alle)]
+    .filter((datei) => alle.indexOf(datei) !== alle.lastIndexOf(datei))
+    .map((datei) => `${bereich}: ${datei} steht in mehr als einer Teilliste`);
+}
+
+function befundeImBereich(bereich, nutzer, teile) {
+  const gelesen = teile.map(([name, text]) => listeLesen(name, text));
+  const fehler = gelesen.flatMap((liste) => liste.fehler ?? []);
+  if (fehler.length > 0) return fehler;
+  const mehrfach = inMehrerenTeillisten(bereich, gelesen);
+  if (mehrfach.length > 0) return mehrfach;
+  const gelistet = new Set(gelesen.flatMap(({ zeilen }) => zeilen));
   const neu = nutzer.filter((datei) => !gelistet.has(datei)).map((datei) =>
     `${bereich}: ${datei} nutzt den JSON-Speicher und steht nicht in der Bestandsliste; gegen Postgres schreiben (starteHermesAufPglite in test/pg-helpers.js)`,
   );
-  const erledigt = zeilen.filter((datei) => !nutzer.includes(datei)).map((datei) =>
-    `${bereich}: ${datei} steht in der Liste, nutzt den JSON-Speicher dort aber nicht; Zeile streichen und Obergrenze senken`,
-  );
+  const erledigt = gelesen.flatMap(({ name, zeilen }) => zeilen.filter((datei) => !nutzer.includes(datei)).map((datei) =>
+    `${name}: ${datei} steht in der Liste, nutzt den JSON-Speicher dort aber nicht; Zeile streichen und Obergrenze senken`,
+  ));
   if (neu.length > 0 || erledigt.length > 0) return [...neu, ...erledigt];
-  if (zeilen.length === Number(grenze)) return [];
-  return [`${bereich}: ${zeilen.length} Zeilen, Obergrenze ${grenze}; beide muessen gleich sein und sinken nur`];
+  return gelesen
+    .filter(({ zeilen, grenze }) => zeilen.length !== grenze)
+    .map(({ name, zeilen, grenze }) =>
+      `${name}: ${zeilen.length} Zeilen, Obergrenze ${grenze}; beide muessen gleich sein und sinken nur`,
+    );
 }
 
 export function ratschenBefunde(nutzer, listen) {
-  const bereiche = [...new Set([...nutzer.map(bereichVon), ...listen.keys()])].sort();
+  const namen = [...listen.keys()].sort();
+  const bereiche = [...new Set([...nutzer.map(bereichVon), ...namen.map(bereichDerListe)])].sort();
   return bereiche.flatMap((bereich) => {
-    if (!BEREICHE.has(bereich) && listen.has(bereich)) {
+    const teile = namen.filter((name) => bereichDerListe(name) === bereich).map((name) => [name, listen.get(name)]);
+    if (!BEREICHE.has(bereich) && teile.length > 0) {
       return [`${bereich}: fuer diesen Bereich gibt es keine Bestandsliste`];
     }
     const eigene = nutzer.filter((datei) => bereichVon(datei) === bereich);
-    return befundeImBereich(bereich, eigene, listen.get(bereich));
+    return befundeImBereich(bereich, eigene, teile.length > 0 ? teile : [[bereich, "obergrenze 0"]]);
   });
 }
