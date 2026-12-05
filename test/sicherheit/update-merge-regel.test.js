@@ -323,9 +323,9 @@ test("das Veröffentlichungsdatum eines Scope-Pakets kommt aus der npm-Registry"
   });
 });
 
-test("das Datum einer Action kommt aus dem Commit ihres Repos, auch bei Unterpfaden", async () => {
+test("ohne Release hat eine Action kein Veröffentlichungsdatum, auch bei Unterpfaden", async () => {
   await mitFetch([["/repos/a/b/releases", () => antwort([])], ["/repos/a/b/commits/v4", () => antwort({ commit: { committer: { date: "2026-10-02T00:00:00Z" } } })]], async () => {
-    assert.equal(await echteQuellen(PULL, GRUPPE).veroeffentlicht("actions", "a/b/unter/pfad", "v4"), "2026-10-02T00:00:00Z");
+    assert.equal(await echteQuellen(PULL, GRUPPE).veroeffentlicht("actions", "a/b/unter/pfad", "v4"), undefined);
   });
 });
 
@@ -512,8 +512,8 @@ test("eine Action mit Tag-Stand zählt ab dem Release dieses Tags", async () => 
   });
 });
 
-test("ein Release-Entwurf ohne Veröffentlichung zählt nicht, es bleibt das Commit-Datum", async () => {
-  assert.equal(await gepinnteActionZeit([{ tag_name: "v4.2.0", published_at: null }]), "2020-01-01T00:00:00Z");
+test("ein Release-Entwurf ohne Veröffentlichung zählt nicht, ohne Release gibt es kein Datum", async () => {
+  assert.equal(await gepinnteActionZeit([{ tag_name: "v4.2.0", published_at: null }]), undefined);
 });
 
 async function ltsLauf(stand) {
