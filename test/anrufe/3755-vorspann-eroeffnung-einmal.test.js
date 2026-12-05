@@ -11,10 +11,9 @@ import {
   nowSeconds,
   seedCall,
   seedState,
+  startServer,
   waitUntil as wartebis,
 } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
-import { bisEreignis } from "./hermes-mit-postgres.js";
 import { elInboundInitSpawnEnv } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
@@ -103,7 +102,7 @@ beforeEach(async () => {
   const seed = seedState({
     tenants: [{ id: TENANT_ID, status: "active", ownerName: "Jonas Beispiel", firstName: OWNER_TEST_FIRST_NAME, privateNumber: EIGENE_NUMMER }],
   });
-  umgebung.srv = await starteHermesAufPglite({ env, seed });
+  umgebung.srv = await startServer({ env, seed });
 });
 
 afterEach(async () => {
@@ -111,8 +110,8 @@ afterEach(async () => {
   await umgebung.attrappe.close();
 });
 
-const anrufIn = async (id) => {
-  const { calls } = await umgebung.srv.leseSpeicher();
+const anrufIn = (id) => {
+  const { calls } = umgebung.srv.readStore();
   return calls.find((eintrag) => eintrag.id === id);
 };
 
@@ -164,7 +163,7 @@ async function angenommenerAnruf(extra) {
 
 async function beendeAnruf(callId) {
   await sende(callId, "call.hangup");
-  await bisEreignis(() => anrufIn(callId), (anruf) => anruf.status !== "active", { signal: AbortSignal.timeout(WARTE_FRIST_MS) });
+  await waitUntil(() => anrufIn(callId).status !== "active");
 }
 
 for (const [fall, extra] of [
@@ -178,8 +177,8 @@ for (const [fall, extra] of [
   test(`3755-K1: ${fall} -> Init nach dem Vorspann traegt leere first_message und den gesprochenen Text`, async () => {
     const callId = await angenommenerAnruf(extra);
     const { text: gesprochen } = koerper(sprachAnfragen().at(-1));
-    assert.equal((await anrufIn(callId)).calleeIsOwner === true, extra.to === EIGENE_NUMMER);
-    const antwort = await init(await anrufIn(callId));
+    assert.equal(anrufIn(callId).calleeIsOwner === true, extra.to === EIGENE_NUMMER);
+    const antwort = await init(anrufIn(callId));
     assert.match(antwort.conversation_config_override.agent.first_message, /Termin am Donnerstag vereinbaren\. \S/);
     assert.equal(antwort.dynamic_variables.eroeffnung_gesagt, gesprochen);
     await beendeAnruf(callId);
@@ -190,14 +189,14 @@ test("3755-K3: zwei Anrufe nacheinander an dieselbe Nummer mit verschiedenem Anl
   const nummer = `${NUMMER_PRAEFIX}777`;
   const erster = await angenommenerAnruf({ to: nummer, objective: "Zahnarzttermin am Montag verschieben" });
   const spracherster = koerper(sprachAnfragen().at(-1)).text;
-  const initErster = await init(await anrufIn(erster));
+  const initErster = await init(anrufIn(erster));
   await beendeAnruf(erster);
   const zweiter = await angenommenerAnruf({ to: nummer, objective: "Blumen fuer Freitag bestellen" });
   const sprachzweiter = koerper(sprachAnfragen().at(-1)).text;
   assert.notEqual(zweiter, erster);
   assert.ok(spracherster.toLowerCase().includes("zahnarzt"), spracherster);
   assert.ok(sprachzweiter.toLowerCase().includes("blumen"), sprachzweiter);
-  const initZweiter = await init(await anrufIn(zweiter));
+  const initZweiter = await init(anrufIn(zweiter));
   assert.equal(initZweiter.dynamic_variables.eroeffnung_gesagt, sprachzweiter);
   assert.ok(!JSON.stringify(initZweiter).toLowerCase().includes("zahnarzt"));
   assert.equal(initErster.dynamic_variables.eroeffnung_gesagt, spracherster);
