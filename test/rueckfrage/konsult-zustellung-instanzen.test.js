@@ -4,10 +4,9 @@ import test from "node:test";
 
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
-import { pgStartUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
-import { postgresVorhanden, seedeMandant, zeilenBis } from "../anrufe/hermes-mit-postgres.js";
-import { startServer, waitUntil } from "../helpers.js";
+import { postgresVorhanden, seedeMandant, starteHermesAufEchtemPostgres, zeilenBis } from "../anrufe/hermes-mit-postgres.js";
+import { waitUntil } from "../helpers.js";
 
 const ZEITGRENZE_MS = 240_000;
 const ABRUF_FRIST_MS = 40_000;
@@ -58,7 +57,7 @@ async function mitInstanzen(t, anrufId, lauf) {
   await verwaltung.query(MELDUNGSSPRACHE_SQL);
   const gestartet = [];
   const starte = async (takt = {}) => {
-    const instanz = await startServer({ env: pgStartUmgebung(db.adresse, { ...UMGEBUNG, ...takt }) });
+    const instanz = await starteHermesAufEchtemPostgres(db.adresse, { ...UMGEBUNG, ...takt });
     gestartet.push(instanz);
     return instanz;
   };

@@ -2,10 +2,8 @@ import pg from "pg";
 
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
-import { pgStartUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
-import { seedeMandant } from "../anrufe/hermes-mit-postgres.js";
-import { startServer } from "../helpers.js";
+import { seedeMandant, starteHermesAufEchtemPostgres } from "../anrufe/hermes-mit-postgres.js";
 
 export const ZEITGRENZE_MS = 240_000;
 const ABRUF_FRIST_MS = 60_000;
@@ -32,7 +30,7 @@ export async function mitInstanzB(t, { anrufId, status }, lauf) {
   const sql = (text, parameter) => verwaltung.query(text, parameter);
   const gestartet = [];
   const starte = async () => {
-    const instanz = await startServer({ env: pgStartUmgebung(db.adresse, UMGEBUNG) });
+    const instanz = await starteHermesAufEchtemPostgres(db.adresse, UMGEBUNG);
     gestartet.push(instanz);
     return instanz;
   };
