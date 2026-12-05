@@ -45,13 +45,32 @@ jobs:
     name: Einreihen nach Freigabe
     if: github.event_name == 'pull_request_review' && github.event.review.state == 'approved' && github.event.review.user.login == 'sundartha-pruefer[bot]' && github.event.review.commit_id == github.event.pull_request.head.sha && github.event.pull_request.base.ref == 'master'
     runs-on: ubuntu-latest
+    timeout-minutes: 90
     permissions:
       contents: write
       pull-requests: write
     steps:
-      - name: Auto-Merge vormerken, die Merge-Queue prüft den Rest
+      - name: Pflichtprüfungen abwarten
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}
           REPO: ${{ github.repository }}
-        run: gh pr merge "$PR" --repo "$REPO"
+        run: |
+          gh pr checks "$PR" --repo "$REPO" --required --watch --fail-fast || { echo "::error::Eine Pflichtprüfung von PR $PR ist rot, der PR wird nicht eingereiht"; exit 1; }
+
+      - name: In die Merge-Queue einreihen
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+        run: |
+          ID=$(gh pr view "$PR" --repo "$REPO" --json id -q .id)
+          if ! AUSGABE=$(gh api graphql -f query='mutation($id:ID!){enqueuePullRequest(input:{pullRequestId:$id}){mergeQueueEntry{state}}}' -f id="$ID" 2>&1); then
+            if [ "$(gh pr view "$PR" --repo "$REPO" --json isInMergeQueue -q .isInMergeQueue)" = "true" ]; then
+              echo "PR $PR steht schon in der Merge-Queue"
+              exit 0
+            fi
+            echo "::error::Einreihen von PR $PR fehlgeschlagen: $AUSGABE"
+            exit 1
+          fi
+          echo "$AUSGABE"

@@ -423,5 +423,9 @@ pruefe "gueltiger PR-Text wird per PATCH gesetzt" "$(grep -c 'api -X PATCH repos
 pruefe "gesetzte Datei ist abgelegt" "$(ls $LOG | grep -c 'pr-text-7.json.gesetzt')$(ls $LOG | grep -c '^pr-text-7.json$')" "10"
 echo '{"title":"Neu","body":"Teil von #1"}' > $LOG/pr-text-8.json; : > $T/ghproto; ( prtext_setzen 8 ) > /dev/null 2>&1; rc=$?
 pruefe "falscher Titel: kein PATCH, die Kette haelt" "$(grep -c PATCH $T/ghproto) rc=$rc $(grep -c 'nicht gesetzt' $LOG/halt.txt)" "0 rc=1 1"
-pruefe "freigabe.yml übergibt keine Merge-Strategie" "$(grep -E "gh pr merge" "${S:h:h}/.github/workflows/freigabe.yml" | grep -cE -- '--(rebase|squash|merge|auto)')" "0"
+FY="${S:h:h}/.github/workflows/freigabe.yml"; EIN=$(sed -n '/^  einreihen:/,$p' $FY)
+pruefe "freigabe.yml wartet vor dem Einreihen auf die Pflichtprüfungen" "$(echo "$EIN" | grep -n -E 'gh pr checks "\$PR" --repo "\$REPO" --required --watch --fail-fast|enqueuePullRequest' | cut -d: -f2- | grep -oE 'gh pr checks|enqueuePullRequest' | tr '\n' ' ')" "gh pr checks enqueuePullRequest "
+pruefe "freigabe.yml reiht per enqueuePullRequest ein und ruft kein gh pr merge" "$(echo "$EIN" | grep -c 'enqueuePullRequest')$(echo "$EIN" | grep -c 'gh pr merge')" "10"
+pruefe "Job einreihen hat 90 Minuten Frist" "$(echo "$EIN" | grep -c 'timeout-minutes: 90')" "1"
+pruefe "Job einreihen behält genau seine zwei Berechtigungen" "$(echo "$EIN" | sed -n '/permissions:/,/steps:/p' | grep -E '^ +[a-z-]+: (read|write)' | tr -s ' ' | tr '\n' ',')" " contents: write, pull-requests: write,"
 exit $fehler
