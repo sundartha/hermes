@@ -13,9 +13,9 @@ import {
   TELNYX_TEST_PEER_NUMBER,
   seedCall,
   seedState,
-  startServer,
   waitUntil,
 } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { elInboundInitSpawnEnv } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { starteBetterStackAttrappe } from "../gemeinsam/better-stack-attrappe.mjs";
@@ -116,15 +116,11 @@ async function mitServer({ env = {}, seed, ttsModus, ersteTtsAntwortNach }, run)
     ...SCHALTER_AN,
     ...env,
   };
-  let srv = await startServer({ env: serverEnv, seed });
-  const neustart = async () => {
-    const { dataDir } = srv;
-    await srv.stop();
-    srv = await startServer({ env: serverEnv, dataDir });
-    return srv;
-  };
+  const { platformTtsUsage, ...bestand } = seed ?? {};
+  const srv = await starteHermesAufPglite({ env: serverEnv, seed: seed && bestand });
   try {
-    await run({ srv, attrappe, neustart });
+    if (platformTtsUsage) await ttsVerbrauchSetzen(srv, platformTtsUsage);
+    await run({ srv, attrappe });
   } finally {
     await srv.stop();
     await attrappe.close();
@@ -143,7 +139,12 @@ const anrufStarten = (srv, wartezeitMs = 0, to = TELNYX_TEST_PEER_NUMBER) =>
     },
     { wartezeitMs },
   );
-const anrufIn = (srv, id) => srv.readStore().calls.find((eintrag) => eintrag.id === id);
+const anrufIn = async (srv, id) => (await srv.leseSpeicher()).calls.find((eintrag) => eintrag.id === id);
+
+const TTS_VERBRAUCH_SQL = `INSERT INTO platform_tts_usage (id, cycle_key, characters, warned_cycle) VALUES (1, $1, $2, $3)
+  ON CONFLICT (id) DO UPDATE SET cycle_key = EXCLUDED.cycle_key, characters = EXCLUDED.characters, warned_cycle = EXCLUDED.warned_cycle`;
+const ttsVerbrauchSetzen = (srv, { cycleKey, characters, warnedCycle }) =>
+  srv.sql(TTS_VERBRAUCH_SQL, [cycleKey, characters, warnedCycle]);
 
 const angenommen = (srv, callId) =>
   abrufMitFrist(`${srv.localUrl}/voice/vorspann?callId=${callId}`, {
@@ -181,7 +182,10 @@ function mitTtsVerbrauch(zeichen) {
   };
 }
 
-const zeichenGebucht = (srv) => srv.readStore().platformTtsUsage?.characters ?? 0;
+async function zeichenGebucht(srv) {
+  const { rows } = await srv.sql("SELECT characters FROM platform_tts_usage WHERE id = 1");
+  return Number(rows[0]?.characters ?? 0);
+}
 
 test("3365-K3: Vorspann-Text und Stimme stammen aus der Init-Eroeffnung -> TTS 1x, danach TeXML, Logzeile bereit, Zeichen gebucht, keine Geheimnisse im Log", async () => {
   const env = { ...VORSPANN_AN, ELEVENLABS_TOOL_TOKEN: "el-tool-token-3365" };
@@ -189,7 +193,7 @@ test("3365-K3: Vorspann-Text und Stimme stammen aus der Init-Eroeffnung -> TTS 1
     const antwort = await anrufStarten(srv);
     const { callId } = await antwort.json();
     assert.equal(antwort.status, HTTP_OK);
-    const call = anrufIn(srv, callId);
+    const call = await anrufIn(srv, callId);
     const tts = nach(attrappe, TTS_PFAD);
     assert.equal(tts.length, EINMAL);
     assert.equal(call.language, "en");
@@ -202,7 +206,7 @@ test("3365-K3: Vorspann-Text und Stimme stammen aus der Init-Eroeffnung -> TTS 1
     assert.ok(srv.stdout.includes(`[el-vorspann] bereit call=${callId}`), srv.stdout);
     assert.ok(srv.stdout.includes(`[el-outbound-weg] weg=telnyx_vorspann call=${callId}`), srv.stdout);
     assert.equal(call.costProfile, UEBER_TELNYX);
-    assert.equal(zeichenGebucht(srv), text.length, "K4: die Vorspann-Zeichen stehen auf der Plattform-TTS-Quote");
+    assert.equal(await zeichenGebucht(srv), text.length, "K4: die Vorspann-Zeichen stehen auf der Plattform-TTS-Quote");
     keineGeheimnisseIm(srv.stdout, call);
     assert.equal((await angenommen(srv, callId)).status, HTTP_OK);
     const init = await initAntwort(srv, call);
@@ -246,7 +250,7 @@ test("3365-K3: Anruf an die eigene Nummer -> Vorspann ist die Owner-Eroeffnung, 
   };
   await mitServer({ env, seed: mitEigentuemer({ privateNumber: TELNYX_TEST_PEER_NUMBER }) }, async ({ srv, attrappe }) => {
     const { callId } = await (await anrufStarten(srv)).json();
-    const call = anrufIn(srv, callId);
+    const call = await anrufIn(srv, callId);
     assert.equal(call.calleeIsOwner, true);
     const text = JSON.parse(nach(attrappe, TTS_PFAD)[0].roh).text;
     assert.equal(text, `Hey, it's Hermes, your AI assistant. Here's what I'm calling about: ${OBJECTIVE}.`);

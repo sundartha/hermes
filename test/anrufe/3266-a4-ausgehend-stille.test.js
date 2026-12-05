@@ -6,8 +6,8 @@ import {
   postTelnyxIncoming,
   seedCall,
   seedWithTelnyxNumber,
-  startServer,
 } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 
 const PUBLIC_URL = "https://agent.test";
 const EL_STILLE_PFAD = "/brand/hermes-stille.wav";
@@ -21,7 +21,7 @@ const EL_AN_ENV = Object.freeze({
 const LAUT_AUS = Object.freeze({ ELEVENLABS_INBOUND_BEGRUESSUNGSLAUT_ENABLED: "false" });
 
 async function mitServer({ env, seed }, run) {
-  const srv = await startServer({ env, seed });
+  const srv = await starteHermesAufPglite({ env, seed });
   try {
     return await run(srv);
   } finally {
@@ -30,7 +30,7 @@ async function mitServer({ env, seed }, run) {
 }
 
 async function eingehendeUebergabeXml(env) {
-  return mitServer({ env, seed: seedWithTelnyxNumber({ language: "de" }) }, async (srv) => {
+  return mitServer({ env, seed: seedWithTelnyxNumber() }, async (srv) => {
     const antwort = await postTelnyxIncoming(srv, { callSid: "CA3266a4" });
     assert.equal(antwort.status, HTTP_OK);
     return antwort.text();

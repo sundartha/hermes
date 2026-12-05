@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { EL_INBOUND_ACCESS_BOOT_ENV, seedCall, seedState, startServer, waitForLog } from "../helpers.js";
+import { EL_INBOUND_ACCESS_BOOT_ENV, seedCall, seedState, waitForLog } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { BRIDGE_STATE, bridgeStateOf, uebergabeGescheitert } from "../../src/elevenlabs/inbound-bridge-state.ts";
 import { AUSFALL_KLASSE } from "../../src/telephony/outage-classes.ts";
 import { outageWindow } from "../../src/telephony/outage-detection.ts";
@@ -37,8 +38,9 @@ const FRIST_UEBERSCHRITTEN_MS = 35000;
 const MAX_DAUER_S = 600;
 const FRISTEN_TAKT_MS = 40;
 
+const ABGEHOBEN_SEIT = new Date(Date.now() - FRIST_UEBERSCHRITTEN_MS).toISOString();
+
 function neustartSeed() {
-  const abgehobenAt = new Date(Date.now() - FRIST_UEBERSCHRITTEN_MS).toISOString();
   const gemeinsam = { direction: "outbound", provider: "telnyx", maxDurationS: MAX_DAUER_S, costProfile: OUTBOUND_EL };
   return seedState({
     settings: { allowSummaries: false },
@@ -48,16 +50,15 @@ function neustartSeed() {
         ...gemeinsam,
         id: ABGEHOBEN_ID,
         twilioSid: "v3:abgehoben",
-        answeredAt: abgehobenAt,
-        startedAt: abgehobenAt,
-        fristUebergabeAt: abgehobenAt,
+        answeredAt: ABGEHOBEN_SEIT,
+        startedAt: ABGEHOBEN_SEIT,
       }),
     ],
   });
 }
 
 test("3303-K6: Neustart re-armiert nur den abgehobenen ausgehenden Anruf, der klingelnde loest keine Umleitung aus", async () => {
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: {
       FAKE_ORIGINATE: "true",
       FRISTEN_TAKT_MS: String(FRISTEN_TAKT_MS),
@@ -68,6 +69,7 @@ test("3303-K6: Neustart re-armiert nur den abgehobenen ausgehenden Anruf, der kl
     seed: neustartSeed(),
   });
   try {
+    await srv.sql("UPDATE call SET frist_uebergabe_at = $1 WHERE id = $2", [ABGEHOBEN_SEIT, ABGEHOBEN_ID]);
     await waitForLog(srv, new RegExp(`\\[el-inbound\\] frist_abgelaufen call=${ABGEHOBEN_ID}`), LOG_FRIST_MS);
     assert.ok(!srv.stdout.includes(`call=${KLINGELT_ID}`), "der klingelnde Anruf darf keine el-inbound-Zeile erzeugen");
   } finally {

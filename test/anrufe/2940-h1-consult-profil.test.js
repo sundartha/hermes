@@ -1,7 +1,8 @@
 import { before, test } from "node:test";
 import assert from "node:assert/strict";
 import express from "express";
-import { schalteNebenkanaeleAb, startServer, seedState, seedCall, tempDataDir } from "../helpers.js";
+import { schalteNebenkanaeleAb, seedState, seedCall } from "../helpers.js";
+import { BOOTSTRAP_TENANT_ID, oeffneFassadeAufPglite, starteHermesAufPglite } from "../pg-helpers.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { vorspannDiAttrappe, vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
@@ -21,12 +22,16 @@ const KOPF = { "x-internal-identity": "alice", "x-internal-tenant": MANDANT };
 
 const seedMit = (profil) =>
   seedState({
+    tenants: [
+      { id: BOOTSTRAP_TENANT_ID, status: "active", ownerName: "Jonas" },
+      { id: MANDANT, status: "active", ownerName: "Kunde" },
+    ],
     calls: [seedCall({ id: "call_h1", tenantId: MANDANT, status: "completed", endedAt: new Date().toISOString() })],
     profiles: { [MANDANT]: profil },
   });
 
 async function mitServer(seed, run) {
-  const srv = await startServer({ env: ENV, seed });
+  const srv = await starteHermesAufPglite({ env: ENV, seed });
   try {
     return await run(srv);
   } finally {
@@ -60,6 +65,7 @@ test("2940-H1-2: mit Rueckfrage-Freigabe liefert die Abfrage das Ende-Ereignis m
 
 test("2940-H1-3: ohne Rueckfrage-Freigabe weist die Antwort-Route mit 403 ab", async () => {
   await mitServer(seedMit({ allowConsult: false }), async (srv) => {
+    await abrufMitFrist(`${srv.localUrl}/api/calls/call_h1/cancel`, { method: "POST", headers: KOPF });
     const res = await antworten(srv);
     assert.equal(res.status, HTTP_FORBIDDEN);
     assert.deepEqual(await res.json(), {
@@ -74,11 +80,10 @@ let speicher;
 
 before(async () => {
   schalteNebenkanaeleAb();
-  process.env.DATA_DIR = tempDataDir(seedState({}));
   const { config } = await import("../../src/config.ts");
   config.tenancy.consultEnabled = true;
   config.tenancy.assistantContextEnabled = true;
-  speicher = await import("../../src/store.js");
+  ({ speicher } = await oeffneFassadeAufPglite());
   ({ makeCallRoutes } = await import("../../src/routes/api-calls.ts"));
 });
 
