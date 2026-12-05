@@ -16,6 +16,7 @@ const ZIEL = "+4915112399003";
 const ZWEITES_ZIEL = "+4915112399004";
 const ZUSTAND_FEHLT = "rueckfall grund=zustand_fehlt";
 const STATUS_SQL = "SELECT status, failure_reason FROM call WHERE id = $1";
+const GEWAEHLT_SQL = "SELECT call_control_id FROM call WHERE id = $1";
 const ZEILE_SQL = "SELECT callee_id, abgehoben, stand FROM vorspann_zustand WHERE call_id = $1";
 
 const beinFuer = (roh) => (roh.includes('-el"') ? EL_BEIN : CALLEE_BEIN);
@@ -85,6 +86,7 @@ async function mitAnbieter(t, verhalten, lauf) {
 const callIdVon = async (sql, ziel = ZIEL) => {
   const { rows } = await sql("SELECT id FROM call WHERE to_e164 = $1", [ziel]);
   assert.equal(rows.length, 1);
+  await zeilenBis(async () => (await sql(GEWAEHLT_SQL, [rows[0].id])).rows, (zeilen) => Boolean(zeilen[0]?.call_control_id));
   return rows[0].id;
 };
 
