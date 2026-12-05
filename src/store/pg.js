@@ -626,36 +626,24 @@ function anrufStatusMethoden({ requireState, save, gebunden, eigene, attachActiv
   };
 }
 
+async function kennungAufZeile({ requireState, anrufZeileAendern, feld, op, werte, callId }) {
+  const { call, verworfen } = op(requireState(), callId, ...werte);
+  if (!werte[0] || verworfen) return call;
+  await anrufZeileAendern({ callId, feld, anwenden: (bestand, id) => op(bestand, id, ...werte), kopie: call });
+  return call;
+}
+
 function anrufBelegMethoden({ requireState, save, nummernSichern, runner, kostenbelege, leseAnrufUngebunden, anrufZeileAendern }) {
+  const kennung = { requireState, anrufZeileAendern };
   return {
     ...kostenAbschlussMutatoren({ requireState, save }),
-    async recordFailureReason(callId, reason) {
-      const { call } = ops.recordFailureReason(requireState(), callId, reason);
-      if (!reason) return call;
-      const anwenden = (bestand, id) => ops.recordFailureReason(bestand, id, reason);
-      const zeile = await anrufZeileAendern({ callId, feld: "failureReason", anwenden });
-      if (call && zeile) call.failureReason = zeile.failureReason;
-      return call;
-    },
-    recordElevenlabsConversationId(callId, conversationId) {
-      const { call, changed } = ops.recordElevenlabsConversationId(
-        requireState(),
-        callId,
-        conversationId,
-      );
-      if (changed) save();
-      return call;
-    },
-    recordSipCallId(callId, sipCallId) {
-      const { call, changed } = ops.recordSipCallId(requireState(), callId, sipCallId);
-      if (changed) save();
-      return call;
-    },
-    recordCostProfile(callId, profil) {
-      const { call, changed } = ops.recordCostProfile(requireState(), callId, profil);
-      if (changed) save();
-      return call;
-    },
+    recordFailureReason: (callId, reason) => kennungAufZeile({ ...kennung, feld: "failureReason", op: ops.recordFailureReason, werte: [reason], callId }),
+    recordElevenlabsConversationId: (callId, conversationId) => kennungAufZeile({ ...kennung, feld: "elevenlabsConversationId", op: ops.recordElevenlabsConversationId, werte: [conversationId], callId }),
+    recordSipCallId: (callId, sipCallId) => kennungAufZeile({ ...kennung, feld: "sipCallId", op: ops.recordSipCallId, werte: [sipCallId], callId }),
+    recordCostProfile: (callId, profil) => kennungAufZeile({ ...kennung, feld: "costProfile", op: ops.recordCostProfile, werte: [profil], callId }),
+    recordCallControlId: (callId, callControlId) => kennungAufZeile({ ...kennung, feld: "callControlId", op: ops.recordCallControlId, werte: [callControlId], callId }),
+    recordElCallControlId: (callId, callControlId) => kennungAufZeile({ ...kennung, feld: "elCallControlId", op: ops.recordElCallControlId, werte: [callControlId], callId }),
+    recordActualSender: (callId, herkunft) => kennungAufZeile({ ...kennung, feld: "actualSender", op: ops.recordActualSender, werte: [herkunft], callId }),
     ...brueckenZustandMutatoren({ requireState, save, runner }),
     ...inboundTrunkBelegMutatoren({ requireState, save, nummernSichern }),
     recordCallCostEvidence(eingabe) {
@@ -675,7 +663,6 @@ function anrufBelegMethoden({ requireState, save, nummernSichern, runner, kosten
     callCostEvidence(callId) {
       return ops.callCostEvidence(requireState(), callId);
     },
-    ...absenderWahrheitMutatoren({ requireState, save }),
     recordProviderCallResult(callId, result) {
       const { call, changed } = ops.recordProviderCallResult(requireState(), callId, result);
       if (changed) save();
@@ -1477,16 +1464,6 @@ function elDetektorWerte(call) {
   return [call.elDetectorCounts ? JSON.stringify(call.elDetectorCounts) : null];
 }
 
-function absenderWahrheitMutatoren({ requireState, save }) {
-  return {
-    recordActualSender(callId, herkunft) {
-      const { call, changed } = ops.recordActualSender(requireState(), callId, herkunft);
-      if (changed) save();
-      return call;
-    },
-  };
-}
-
 function kostenAbschlussMutatoren({ requireState, save }) {
   return {
     schliesseKostenAbgleich(callId, eingabe) {
@@ -1957,7 +1934,7 @@ async function schreibeAnrufZeile(client, tenantId, call) {
          summary=EXCLUDED.summary,
          objective_achieved=EXCLUDED.objective_achieved, provider=EXCLUDED.provider,
          billed_at=COALESCE(call.billed_at, EXCLUDED.billed_at),
-         call_control_id=EXCLUDED.call_control_id, assistant_id=EXCLUDED.assistant_id,
+         assistant_id=EXCLUDED.assistant_id,
          estimated_cost_cents=COALESCE(EXCLUDED.estimated_cost_cents, call.estimated_cost_cents),
          actual_cost_micro_cents=COALESCE(EXCLUDED.actual_cost_micro_cents, call.actual_cost_micro_cents),
          cost_trued_at=COALESCE(EXCLUDED.cost_trued_at, call.cost_trued_at),
@@ -1975,15 +1952,13 @@ async function schreibeAnrufZeile(client, tenantId, call) {
          callee_confirmed_timezone=EXCLUDED.callee_confirmed_timezone,
          callee_confirmed_timezone_origin=EXCLUDED.callee_confirmed_timezone_origin,
          callee_confirmed_timezone_at=EXCLUDED.callee_confirmed_timezone_at,
-         sip_call_id=EXCLUDED.sip_call_id, lookup_log=EXCLUDED.lookup_log,
+         lookup_log=EXCLUDED.lookup_log,
          inbox_entry_at=COALESCE(call.inbox_entry_at, EXCLUDED.inbox_entry_at), inbox_seen_at=COALESCE(call.inbox_seen_at, EXCLUDED.inbox_seen_at),
-         from_actual_e164=EXCLUDED.from_actual_e164, from_source=EXCLUDED.from_source,
-         cost_profile=EXCLUDED.cost_profile,
          el_detector_counts=EXCLUDED.el_detector_counts,
          webhook_anchors=EXCLUDED.webhook_anchors,
          el_bound_at=COALESCE(call.el_bound_at, EXCLUDED.el_bound_at), el_fallback_at=EXCLUDED.el_fallback_at,
          el_nachlauf_started_at=COALESCE(call.el_nachlauf_started_at, EXCLUDED.el_nachlauf_started_at),
-         bridged_at=EXCLUDED.bridged_at, el_call_control_id=COALESCE(EXCLUDED.el_call_control_id, call.el_call_control_id)`,
+         bridged_at=EXCLUDED.bridged_at`,
       callRowValues(call, tenantId),
     );
 }

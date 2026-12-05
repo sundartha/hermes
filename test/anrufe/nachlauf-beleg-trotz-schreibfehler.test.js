@@ -67,3 +67,10 @@ test("recordProviderCallResult scheitert im Abfrage-Weg: SIP-Kennung und Absende
   assert.ok(zeilen.some((z) => z.includes("[el-nachlauf] Anbieter-Ergebnis nicht gesichert") && z.includes("db weg 5747")), zeilen.join("\n"));
   assert.equal(call.status, "completed");
 });
+
+test("6759: recordSipCallId scheitert im Abfrage-Weg: Fehler wird gemeldet, EL-Kostenbeleg ist gebucht, Anruf beendet", async () => {
+  const { call, zeilen, belege } = await laufeMitSchreibfehler("recordSipCallId");
+  assert.ok(zeilen.some((z) => z.includes("[el-nachlauf] Anbieter-Ergebnis nicht gesichert") && z.includes("db weg 5747")), zeilen.join("\n"));
+  assert.ok(belege.some((beleg) => beleg.traeger === "elevenlabs_convai"));
+  assert.equal(call.status, "completed");
+});

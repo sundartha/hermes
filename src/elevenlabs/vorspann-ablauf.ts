@@ -104,39 +104,36 @@ const speichereZustand = ({ vorspannZustand, call, zustand }: { vorspannZustand:
     .speichere({ ...zustandsRef(call), stand: standNachObjekt(zustand.stand) })
     .catch(fehlerMelder("zustand", call.id));
 
-const aendereAufgelegt = (aenderung: "legeAufgelegtAn" | "nimmAufgelegtWeg", { vorspannZustand, call, bein }: { vorspannZustand: ZustandsAblage; call: Bezug; bein: Bein }) =>
-  vorspannZustand[aenderung]({ ...zustandsRef(call), bein }).catch(fehlerMelder("zustand", call.id));
+async function legeBeinAnspruchsvollAuf({ steuerung, vorspannZustand, call, zustand, bein }: { steuerung: Pick<Steuerung, "endCallViaCallControl">; vorspannZustand: ZustandsAblage; call: Bezug; zustand: VorspannZustand; bein: Bein }) {
+  zustand.aufgelegt.add(bein);
+  const beansprucht = await vorspannZustand.legeAufgelegtAn({ ...zustandsRef(call), bein }).catch((fehler: unknown) => {
+    logFehler("zustand", call.id, fehler);
+    return true;
+  });
+  if (!beansprucht) return;
+  if (await legeBeinAuf(steuerung, call.id, bein)) return;
+  zustand.aufgelegt.delete(bein);
+  await vorspannZustand.nimmAufgelegtWeg({ ...zustandsRef(call), bein }).catch(fehlerMelder("zustand", call.id));
+}
 
 async function legeBeideBeineAuf({ call, zustand, steuerung, now, vorspannZustand }: Beine & { now: () => number; vorspannZustand: ZustandsAblage }) {
   zustand.stand.set(STAND.ABGEBROCHEN, now());
-  const beine = [zustand.calleeId, elBeinVon(call, zustand)].filter(Boolean);
+  const beine = [zustand.calleeId, elBeinVon(call, zustand)].filter((bein) => bein && !zustand.aufgelegt.has(bein));
   await speichereZustand({ vorspannZustand, call, zustand });
-  await Promise.all(
-    beine.map(async (bein) => {
-      zustand.aufgelegt.add(bein);
-      await aendereAufgelegt("legeAufgelegtAn", { vorspannZustand, call, bein });
-      if (await legeBeinAuf(steuerung, call.id, bein)) return;
-      zustand.aufgelegt.delete(bein);
-      await aendereAufgelegt("nimmAufgelegtWeg", { vorspannZustand, call, bein });
-    }),
-  );
+  await Promise.all(beine.map((bein) => legeBeinAnspruchsvollAuf({ steuerung, vorspannZustand, call, zustand, bein })));
   await speichereZustand({ vorspannZustand, call, zustand });
 }
 
-function speichereElBein(callId: string, store: Speicher) {
-  try {
-    store.save();
-  } catch (fehler) {
-    logFehler("el-bein-speichern", callId, fehler);
-  }
-}
-
-async function waehleElBein({ call, zustand, steuerung, zugang, store, config }: Auftrag & { steuerung: Steuerung; zugang: Zugang; store: Speicher; config: Konfiguration }) {
+async function waehleElBein({ call, zustand, steuerung, zugang, store, config, vorspannZustand }: Auftrag & { steuerung: Steuerung; zugang: Zugang; store: Speicher; config: Konfiguration; vorspannZustand: ZustandsAblage }) {
   const { callControlId } = await steuerung.dialCallControl(elBeinAnfrage({ call, config, calleeId: zustand.calleeId, zugang }));
   if (!callControlId) throw new Error("Der Anbieter hat keine Kennung fuer das EL-Bein geliefert");
   const aufzeichnung = await store.leseCall(call.id);
-  aufzeichnung.elCallControlId = callControlId;
-  speichereElBein(call.id, store);
+  try {
+    await store.recordElCallControlId(call.id, callControlId);
+  } catch (fehler) {
+    await legeBeinAnspruchsvollAuf({ steuerung, vorspannZustand, call, zustand, bein: callControlId });
+    throw fehler;
+  }
   if (aufzeichnung.status !== ANRUF_AKTIV) await legeBeinAuf(steuerung, call.id, callControlId);
 }
 
@@ -321,7 +318,7 @@ export function makeVorspannAblauf({
     const steuerung = voiceControl(call.provider);
     const [wiedergabe, elWahl] = await Promise.allSettled([
       steuerung.playbackStart(zustand.calleeId, { audioUrl }).then(meldeStart(call.id, zustand.stand, now)),
-      waehleElBein({ call, zustand, steuerung, zugang, store, config }),
+      waehleElBein({ call, zustand, steuerung, zugang, store, config, vorspannZustand }),
     ]);
     behandleWiedergabeStartFehler({ call, store, wiedergabe, elWahl });
     if (elWahl.status === "rejected") logFehler("el-wahl", call.id, elWahl.reason);
