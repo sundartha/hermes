@@ -4,11 +4,9 @@ import { test } from "node:test";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { nowSeconds } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
-import { bisEreignis } from "./hermes-mit-postgres.js";
-import { mitInstanzenAufEchtemPostgres } from "./instanzen-auf-echtem-postgres.js";
+import { mitInstanzenAufPostgres, zeilenBis } from "./zwei-instanzen-postgres.js";
 
 const HTTP_OK = 200;
-const FRIST_MS = 5_000;
 const BEENDET_AUF_A = "call_flush_beendet_a";
 const AKTIV_AUF_B = "call_flush_aktiv_b";
 const LANG_VERGANGEN = "2020-01-01T00:00:00.000Z";
@@ -45,17 +43,16 @@ function signierterStatus(signer, callId) {
 }
 
 test("Ein Flush auf Instanz B loescht den auf Instanz A beendeten Anruf samt Transkript nicht", async (t) => {
-  await mitInstanzenAufEchtemPostgres(t, {}, async ({ instanzen: [, b], sql, signer }) => {
+  await mitInstanzenAufPostgres(t, {}, async ({ instanzen: [, b], sql, signer }) => {
     await legeAnruf(sql, BEENDET_AUF_A, "completed");
     await sql(SEGMENT_SQL, [BEENDET_AUF_A, BOOTSTRAP_TENANT_ID, "agent", "Auf Wiederhoeren"]);
     await legeAnruf(sql, AKTIV_AUF_B, "active");
     const zustellung = signierterStatus(signer, AKTIV_AUF_B);
     const antwort = await abrufMitFrist(`${b.localUrl}${zustellung.pfad}`, zustellung.optionen);
     assert.equal(antwort.status, HTTP_OK);
-    const status = await bisEreignis(
+    const status = await zeilenBis(
       async () => (await sql(STATUS_SQL, [AKTIV_AUF_B])).rows[0].status,
       (wert) => wert !== "active",
-      { signal: AbortSignal.timeout(FRIST_MS) },
     );
     assert.equal(status, "failed");
     assert.equal((await sql(ZAHL_SQL, [BEENDET_AUF_A])).rows[0].n, 1);

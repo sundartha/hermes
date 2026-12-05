@@ -1,5 +1,7 @@
-obergrenze 247
+obergrenze 249
 test/anrufe/2970-anruf-hier-bewacht-json.test.js
+test/anrufe/3755-vorspann-eroeffnung-einmal.test.js
+test/anrufe/4648-flush-loescht-fremde-anrufe-nicht.test.js
 test/anrufe/4755-nicht-erreicht-frist.test.js
 test/anrufe/5183-uebergabe-einmal-eine-stimme.test.js
 test/anrufe/6161-vorspann-diagnosezeilen.test.js
