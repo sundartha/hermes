@@ -5,7 +5,7 @@ on:
     - cron: "17 5 * * 1"
   workflow_dispatch:
   workflow_run:
-    workflows: [paket-gemeldet]
+    workflows: [paket-gemeldet, Freigabe]
     types: [completed]
 
 permissions: {}
@@ -46,7 +46,7 @@ jobs:
 
   paket-pr:
     name: Paket-PR
-    if: github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.actor.login != 'sundartha-agent[bot]' && github.event.workflow_run.head_repository.full_name == github.repository
+    if: github.event_name == 'workflow_run' && github.event.workflow_run.name == 'paket-gemeldet' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.actor.login != 'sundartha-agent[bot]' && github.event.workflow_run.head_repository.full_name == github.repository
     runs-on: ubuntu-latest
     environment: paket-pr
     permissions:
@@ -69,3 +69,64 @@ jobs:
           BRANCH: ${{ github.event.workflow_run.head_branch }}
           REPO: ${{ github.repository }}
         run: printf '%s' "$APP_KEY" | node tools/mutation-laeufe.mjs paket-pr --app-id "$APP_ID" --repo "$REPO" --branch "$BRANCH"
+
+  einreihen:
+    name: Einreihen nach Freigabe
+    if: github.event_name == 'workflow_run' && github.event.workflow_run.name == 'Freigabe' && github.event.workflow_run.event == 'pull_request_review' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - name: Freigabe und Stand prüfen
+        id: pruefen
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.workflow_run.pull_requests[0].number }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+          REPO: ${{ github.repository }}
+        run: |
+          echo "weiter=false" >> "$GITHUB_OUTPUT"
+          [ -n "$PR" ] || { echo "Kein PR am Lauf"; exit 0; }
+          KOPF=$(gh api "repos/$REPO/pulls/$PR" --jq 'select(.state == "open" and .base.ref == "master") | .head.sha')
+          [ "$KOPF" = "$SHA" ] || { echo "PR $PR ist nicht offen, nicht auf master oder nicht mehr auf $SHA"; exit 0; }
+          FREIGEGEBEN=$(gh api "repos/$REPO/pulls/$PR/reviews" --paginate --jq ".[] | select(.state == \"APPROVED\" and .user.login == \"sundartha-pruefer[bot]\" and .commit_id == \"$SHA\") | .id")
+          [ -n "$FREIGEGEBEN" ] || { echo "Keine Freigabe des Prüfers für $SHA"; exit 0; }
+          echo "weiter=true" >> "$GITHUB_OUTPUT"
+
+      - name: Pflichtprüfungen abwarten
+        if: steps.pruefen.outputs.weiter == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.workflow_run.pull_requests[0].number }}
+          REPO: ${{ github.repository }}
+        run: |
+          gh pr checks "$PR" --repo "$REPO" --required --watch --fail-fast || { echo "::error::Eine Pflichtprüfung von PR $PR ist rot, der PR wird nicht eingereiht"; exit 1; }
+
+      - name: App-Token erzeugen
+        if: steps.pruefen.outputs.weiter == 'true'
+        id: app-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc
+        with:
+          app-id: ${{ secrets.SUNDARTHA_AGENT_APP_ID }}
+          private-key: ${{ secrets.SUNDARTHA_AGENT_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+
+      - name: In die Merge-Queue einreihen
+        if: steps.pruefen.outputs.weiter == 'true'
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          PR: ${{ github.event.workflow_run.pull_requests[0].number }}
+          REPO: ${{ github.repository }}
+        run: |
+          ID=$(gh pr view "$PR" --repo "$REPO" --json id -q .id)
+          if ! AUSGABE=$(gh api graphql -f query='mutation($id:ID!){enqueuePullRequest(input:{pullRequestId:$id}){mergeQueueEntry{state}}}' -f id="$ID" 2>&1); then
+            if [ "$(gh pr view "$PR" --repo "$REPO" --json isInMergeQueue -q .isInMergeQueue)" = "true" ]; then
+              echo "PR $PR steht schon in der Merge-Queue"
+              exit 0
+            fi
+            echo "::error::Einreihen von PR $PR fehlgeschlagen: $AUSGABE"
+            exit 1
+          fi
+          echo "$AUSGABE"
