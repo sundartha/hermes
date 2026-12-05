@@ -23,6 +23,8 @@ const MANDANTENBEREICHE = Object.freeze({
   profiles: { tabelle: "profile", zeile: (data) => ({ data }) },
 });
 
+const KALENDERTABELLE = { tabelle: "calendar_event", konflikt: "id", spalten: { start: "starts_at", end: "ends_at" } };
+
 const NICHT_AUS_DER_DATENBANK = Object.freeze(["calendar", "reservations", "platformTtsUsage", "costCrossCheck", "platformNumberUse"]);
 
 const spalteVon = (feld) => feld.replace(/[A-Z]/g, (buchstabe) => `_${buchstabe.toLowerCase()}`);
@@ -82,6 +84,14 @@ async function schreibeZeilen(db, bestand) {
   }
 }
 
+async function schreibeKalender(db, bestand) {
+  for (const [tenantId, termine] of Object.entries(bestand.calendar ?? {})) {
+    for (const [index, termin] of termine.entries()) {
+      await fuegeZeileEin(db, KALENDERTABELLE, { werte: { tenantId, ...termin }, pfad: `calendar.${tenantId}.${index}` });
+    }
+  }
+}
+
 async function schreibeMandantenwerte(db, bestand) {
   for (const [bereich, ziel] of Object.entries(MANDANTENBEREICHE)) {
     for (const [tenantId, eintrag] of Object.entries(bestand[bereich] ?? {})) {
@@ -95,6 +105,7 @@ const traegtNichts = (wert) => !wert || (typeof wert === "object" && Object.valu
 
 function lehneUngesaetesAb(bestand) {
   for (const [bereich, wert] of Object.entries(bestand)) {
+    if (bereich === "calendar") continue;
     if (bereich in ZEILENBEREICHE || bereich in MANDANTENBEREICHE) continue;
     if (!traegtNichts(wert)) throw new Error(`Bestand: ${bereich} wird von der Testhilfe nicht gesät`);
   }
@@ -137,10 +148,28 @@ function pruefeWertgleich(bestand, gelesen) {
   const mandantenwerte = Object.keys(MANDANTENBEREICHE).flatMap((bereich) =>
     Object.entries(bestand[bereich] ?? {}).map(([tenantId, werte]) => [werte, gelesen[bereich][tenantId], `${bereich}.${tenantId}`]),
   );
+  for (const [tenantId, liste] of Object.entries(bestand.calendar ?? {})) {
+    for (const [index, eintrag] of liste.entries()) {
+      mandantenwerte.push([eintrag, gelesen.calendar[tenantId]?.find((termin) => termin.id === eintrag.id), `calendar.${tenantId}.${index}`]);
+    }
+  }
   for (const [gesaet, wiedergelesen, pfad] of [...zeilen, ...mandantenwerte]) {
     const feld = abweichung(gesaet, wiedergelesen, pfad);
     if (feld) throw new Error(`Bestand: ${feld} ist nicht wertgleich lesbar`);
   }
+}
+
+const FRIST_ABFRAGE_SQL = "SELECT id, frist_abfrage_at FROM call WHERE frist_abfrage_at IS NOT NULL";
+
+async function ergaenzeFristAbfrage(abzug, calls) {
+  const { rows } = await abzug.query(FRIST_ABFRAGE_SQL);
+  const fristen = new Map(rows.map((zeile) => [zeile.id, new Date(zeile.frist_abfrage_at).toISOString()]));
+  for (const anruf of calls) if (fristen.has(anruf.id)) anruf.fristAbfrageAt = fristen.get(anruf.id);
+}
+
+async function leseKalender(speicher, mandanten) {
+  const eintraege = await Promise.all(mandanten.map(async ({ id }) => [id, await speicher.getCalendar(id)]));
+  return Object.fromEntries(eintraege);
 }
 
 export async function leseBestand(abzug) {
@@ -151,7 +180,9 @@ export async function leseBestand(abzug) {
     const calls = [];
     for (const mandant of zustand.tenants) calls.push(...(await speicher.exportTenantDataGelesen(mandant.id)).calls);
     await speicher.drainFlushes();
+    await ergaenzeFristAbfrage(abzug, calls);
     const gelesen = Object.entries({ ...zustand, calls }).filter(([bereich]) => !NICHT_AUS_DER_DATENBANK.includes(bereich));
+    gelesen.push(["calendar", await leseKalender(speicher, zustand.tenants)]);
     return JSON.parse(JSON.stringify(Object.fromEntries(gelesen)));
   } finally {
     await abzug.close();
@@ -163,5 +194,6 @@ export async function saeeBestand(db, rohbestand) {
   lehneUngesaetesAb(bestand);
   await schreibeZeilen(db, bestand);
   await schreibeMandantenwerte(db, bestand);
+  await schreibeKalender(db, bestand);
   pruefeWertgleich(bestand, await leseBestand(await db.clone()));
 }
