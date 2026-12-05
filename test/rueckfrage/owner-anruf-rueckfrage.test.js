@@ -1,6 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { startServer, seedState, seedCall } from "../helpers.js";
+import { seedState, seedCall } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const WERKZEUG_GEHEIMNIS = "owner-anruf-rueckfrage-geheimnis";
@@ -38,7 +39,7 @@ const anrufMit = (id, gespraech, calleeIsOwner) =>
 async function rueckfrageBisZurAntwort(calleeIsOwner) {
   const id = `call_owner_rf_${calleeIsOwner}`;
   const gespraech = `conv_owner_rf_${calleeIsOwner}`;
-  const srv = await startServer({ env: ENV, seed: seedState({ calls: [anrufMit(id, gespraech, calleeIsOwner)] }) });
+  const srv = await starteHermesAufPglite({ env: ENV, seed: seedState({ calls: [anrufMit(id, gespraech, calleeIsOwner)] }) });
   try {
     const gestellt = jsonPost(
       `${srv.localUrl}/webhooks/elevenlabs/consult`,
