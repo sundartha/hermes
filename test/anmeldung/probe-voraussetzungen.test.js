@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { mcpPost, readToolResult, seedState, waitForLog, EL_OUTBOUND_BOOT_ENV } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { mcpPost, readToolResult, seedState, startServer, waitForLog, EL_OUTBOUND_BOOT_ENV } from "../helpers.js";
 import { probeAgentFuerDatei } from "../helpers/probe-agent-attrappe.mjs";
 import {
   PROBE_ZUGANG_SCHLUESSEL as TOKEN,
@@ -35,7 +34,7 @@ const BETREIBER_NUMMER = Object.freeze({
 const anfrage = (params = SOLL, abweichung = {}) => ({ jsonrpc: "2.0", id: KENNUNG, method: METHODE, params, ...abweichung });
 
 async function mitMandant({ owner = GUT, weitere = [], env = {} }, lauf) {
-  const srv = await starteHermesAufPglite({
+  const srv = await startServer({
     env: { HERMES_PROBE_TOKEN: TOKEN, MULTI_TENANT: "true", ...EL_OUTBOUND_BOOT_ENV, ELEVENLABS_API_BASE: PROBE_AGENT.url, ...env },
     seed: seedState({ tenants: [{ id: "owner", ...owner }, ...weitere], numbers: [BETREIBER_NUMMER] }),
     ownerNumber: null,
