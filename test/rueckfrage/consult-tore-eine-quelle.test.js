@@ -7,6 +7,7 @@ import { planProfileFor } from "../../src/plans.ts";
 import {
   EL_OUTBOUND_BOOT_ENV,
   mcpPost,
+  nowSeconds,
   readRpcMessage,
   seedCall,
   seedState,
@@ -158,6 +159,7 @@ const KOPF = { "x-internal-identity": "alice", "x-internal-tenant": TENANT };
 const WERKZEUG_GEHEIMNIS = "consult-tore-werkzeug-geheimnis";
 const GESPRAECH = "conv_tore";
 const ANBINDEN_FRIST_MS = 3000;
+const MS_JE_S = 1000;
 
 async function antwortStatus(f) {
   const srv = await starteHermesAufPglite({
@@ -177,7 +179,7 @@ async function antwortStatus(f) {
           status: "active",
           direction: "outbound",
           maxDurationS: 600,
-          answeredAt: new Date().toISOString(),
+          answeredAt: new Date(nowSeconds() * MS_JE_S).toISOString(),
           elevenlabsConversationId: GESPRAECH,
         }),
       ],
