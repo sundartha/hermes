@@ -198,6 +198,26 @@ test("JSON-Ratsche: eine Liste fuer einen fremden Bereich, ohne Obergrenze oder 
   assert.deepEqual(befunde(NUTZER, doppelt), ["wurzel: test/helpers.js steht doppelt in der Liste"]);
 });
 
+test("JSON-Ratsche: ein Bereich darf auf Teillisten mit eigener Obergrenze verteilt sein", () => {
+  const geteilt = { anrufe: "obergrenze 1\ntest/anrufe/a.test.js\n", "anrufe.2": "obergrenze 1\ntest/anrufe/b.test.js\n" };
+  assert.deepEqual(befunde(NUTZER, geteilt), []);
+  assert.deepEqual(befunde(NUTZER.slice(1), geteilt), [
+    "anrufe: test/anrufe/a.test.js steht in der Liste, nutzt den JSON-Speicher dort aber nicht; Zeile streichen und Obergrenze senken",
+  ]);
+  assert.deepEqual(befunde([...NUTZER, NEU], geteilt), [
+    `anrufe: ${NEU} nutzt den JSON-Speicher und steht nicht in der Bestandsliste; gegen Postgres schreiben (starteHermesAufPglite in test/pg-helpers.js)`,
+  ]);
+  const zuHoch = { ...geteilt, "anrufe.2": "obergrenze 2\ntest/anrufe/b.test.js\n" };
+  assert.deepEqual(befunde(NUTZER, zuHoch), [
+    "anrufe.2: 1 Zeilen, Obergrenze 2; beide muessen gleich sein und sinken nur",
+  ]);
+  const beide = { ...geteilt, "anrufe.2": "obergrenze 2\ntest/anrufe/a.test.js\ntest/anrufe/b.test.js\n" };
+  assert.deepEqual(befunde(NUTZER, beide), ["anrufe: test/anrufe/a.test.js steht in mehr als einer Teilliste"]);
+  assert.deepEqual(befunde(NUTZER, { "neubereich.2": "obergrenze 0\n" }), [
+    "neubereich: fuer diesen Bereich gibt es keine Bestandsliste",
+  ]);
+});
+
 const bestand = testBestand(ROOT);
 const listen = bestandslisten(ROOT);
 
