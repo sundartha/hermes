@@ -1,4 +1,4 @@
-obergrenze 279
+obergrenze 267
 test/gemeinsam/3303-outbound-ueber-telnyx.test.js
 test/gemeinsam/3322-outbound-el-uebergabe-meldung.test.js
 test/gemeinsam/3329-erholung-outbound-el.test.js
@@ -57,7 +57,6 @@ test/gemeinsam/ersatz-nummer-skript.test.js
 test/gemeinsam/f1-i18n-locale.test.js
 test/gemeinsam/f1-p8-outbound-lang.test.js
 test/gemeinsam/fehlerserie-spiegel.test.js
-test/gemeinsam/fehlerweg-nach-antwort.test.js
 test/gemeinsam/fristen-abfrage-spiegel.test.js
 test/gemeinsam/fristen-geld-spiegel.test.js
 test/gemeinsam/fristen-reserve-spiegel.test.js
@@ -76,7 +75,6 @@ test/gemeinsam/healthz-lokale-schaeden.test.js
 test/gemeinsam/healthz-ohne-fruehwarnung-still.test.js
 test/gemeinsam/healthz-zeitplaene.test.js
 test/gemeinsam/i6-write-scope.test.js
-test/gemeinsam/iel-inbound-werkzeuge.test.js
 test/gemeinsam/inbound-routing.test.js
 test/gemeinsam/json-speicher-im-datenordner.js
 test/gemeinsam/json-speicher-nutzung.js
@@ -102,9 +100,7 @@ test/gemeinsam/leitungsplaetze-frist-verbindung.test.js
 test/gemeinsam/leitungsplaetze-pg-entscheidung.test.js
 test/gemeinsam/mail-boot-probe.test.js
 test/gemeinsam/max-duration-rearm.test.js
-test/gemeinsam/mcp-initialize-meldet-anzeigename.test.js
 test/gemeinsam/mcp-kompatibilitaetsvertrag.test.js
-test/gemeinsam/mcp-method-not-allowed.test.js
 test/gemeinsam/mcp-rate-limit.test.js
 test/gemeinsam/mcp-server-icon.test.js
 test/gemeinsam/mcp-tool-annotations.test.js
@@ -114,7 +110,6 @@ test/gemeinsam/mcp-ui-hud-card-css-sync.test.js
 test/gemeinsam/mcp-ui-wing-canvas-mount-idle.test.js
 test/gemeinsam/mcp-ui-wing-canvas-sync.test.js
 test/gemeinsam/messwerte-gehen-an-otlp.test.js
-test/gemeinsam/messwerte-serienbudget-ganzer-verkehr.test.js
 test/gemeinsam/migrationen-abgleich.test.js
 test/gemeinsam/migrationen-bereich-frist.test.js
 test/gemeinsam/migrationen-neustart.test.js
@@ -131,11 +126,9 @@ test/gemeinsam/openai-p4-ergebnisstruktur-instructions.test.js
 test/gemeinsam/openai-p5a-datenminimierung.test.js
 test/gemeinsam/openai-p5b-geldpfad.test.js
 test/gemeinsam/openai-p6-challenge.test.js
-test/gemeinsam/openai-p7-token-pruefachsen.test.js
 test/gemeinsam/openai-p8-widget-ui.test.js
 test/gemeinsam/openai-s3-place-call-idempotenz.test.js
 test/gemeinsam/openai-t2-01-widget-resource-meta.test.js
-test/gemeinsam/openai-t2-03-boot-auth-hints.test.js
 test/gemeinsam/openai-t2-11-werkzeugtexte.test.js
 test/gemeinsam/openai-t2-12-widget-namen.test.js
 test/gemeinsam/openai-t2-13-bestaetigung.test.js
@@ -144,7 +137,6 @@ test/gemeinsam/openai-t2-16-place-call-texte.test.js
 test/gemeinsam/openai-t2-17-instructions-kern.test.js
 test/gemeinsam/outbound-budget-concurrency.test.js
 test/gemeinsam/outbound-frozen.test.js
-test/gemeinsam/outbound-identity-gate.test.js
 test/gemeinsam/outbound-per-target-cap.test.js
 test/gemeinsam/outbound-reserve-backstop.test.js
 test/gemeinsam/outbound-tenant.test.js
@@ -161,7 +153,6 @@ test/gemeinsam/prod-config-smoke.test.js
 test/gemeinsam/profiles.test.js
 test/gemeinsam/provider-threading.test.js
 test/gemeinsam/rate-limit-instanzen.test.js
-test/gemeinsam/rate-limit.test.js
 test/gemeinsam/read-scope-tenant.test.js
 test/gemeinsam/request-tenant.test.js
 test/gemeinsam/reservation-json-ephemeral.test.js
@@ -181,8 +172,6 @@ test/gemeinsam/speicher-neustart-kind.js
 test/gemeinsam/speichern-messung.test.js
 test/gemeinsam/spike1-consult-echo.test.js
 test/gemeinsam/start-verweigert-gleiche-schluessel.test.js
-test/gemeinsam/status-monatszaehlung.test.js
-test/gemeinsam/statusroute-meldet-anrufe.test.js
 test/gemeinsam/statusroute-meldet-flush.test.js
 test/gemeinsam/statusroute-meldet-fruehwarnung.test.js
 test/gemeinsam/stopp-gesamtfrist-haengender-flush.test.js
@@ -206,7 +195,6 @@ test/gemeinsam/tts-quota-counter.test.js
 test/gemeinsam/usage-correction-booking.test.js
 test/gemeinsam/usage-spend-month-axis.test.js
 test/gemeinsam/voice-budget-reconcile-finishcall.test.js
-test/gemeinsam/voice-speak-status.test.js
 test/gemeinsam/voice-tariff-full-cost-guard.test.js
 test/gemeinsam/vorgaenger.js
 test/gemeinsam/vorgaenger.test.js

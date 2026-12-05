@@ -1,13 +1,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { startServer, externalIp } from "../helpers.js";
+import { externalIp } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const EXTERNAL_IP = externalIp();
 const LIMIT = 3;
 
 test("Rate-Limiting", { skip: !EXTERNAL_IP && "keine externe Interface-IP" }, async (t) => {
-  const srv = await startServer({ env: { RATE_LIMIT_PER_MIN: String(LIMIT) } });
+  const srv = await starteHermesAufPglite({ env: { RATE_LIMIT_PER_MIN: String(LIMIT) } });
   try {
     await t.test("Request N+1 von Nicht-localhost-IP -> 429 mit JSON-Error", async () => {
       const statuses = [];
@@ -44,7 +45,7 @@ test("Rate-Limiting", { skip: !EXTERNAL_IP && "keine externe Interface-IP" }, as
 });
 
 test("Rate-Limiting: Loopback-Socket mit X-Forwarded-For ist NICHT ausgenommen (Render-Proxy)", async () => {
-  const srv = await startServer({ env: { RATE_LIMIT_PER_MIN: String(LIMIT) } });
+  const srv = await starteHermesAufPglite({ env: { RATE_LIMIT_PER_MIN: String(LIMIT) } });
   try {
     const statuses = [];
     for (let i = 0; i < LIMIT + 1; i++) {
