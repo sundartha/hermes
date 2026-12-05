@@ -11,6 +11,11 @@ import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 const TELNYX_NR = "+13125550100";
 const TELNYX_HEADERS = { "telnyx-signature-ed25519": "sig", "telnyx-timestamp": "1" };
 
+async function letzteCallId(srv) {
+  const { calls } = await srv.leseSpeicher();
+  return calls.at(-1).id;
+}
+
 test("C-P3: providerFromHeaders - x-twilio-signature ist keine Provider-Quelle -> null", () => {
   assert.equal(providerFromHeaders({ "x-twilio-signature": "x" }), null);
 });
@@ -77,7 +82,7 @@ test("Telnyx-Inbound -> TeXML-Greeting (kein speechModel) + call.provider=telnyx
     });
     assert.equal(res.status, 200);
     assert.match(await res.text(), /<Dial/);
-    const body = await (await postElRueckfall(srv, { callId: (await srv.leseSpeicher()).calls.at(-1).id })).text();
+    const body = await (await postElRueckfall(srv, { callId: await letzteCallId(srv) })).text();
     assert.match(body, /<Say[^>]*>[^<]+<\/Say><Hangup\/>/, "Telnyx-Inbound ohne EL-Bedienung bekommt den Fehlersatz");
     assert.ok(!body.includes("speechModel"), "TeXML traegt KEIN speechModel");
     const calls = (await srv.leseSpeicher()).calls;
@@ -101,7 +106,7 @@ test("C-P1 B: Inbound ohne Provider-Header -> Telnyx-Pfad (TeXML, kein speechMod
     });
     assert.equal(res.status, 200);
     assert.match(await res.text(), /<Dial/);
-    const body = await (await postElRueckfall(srv, { callId: (await srv.leseSpeicher()).calls.at(-1).id })).text();
+    const body = await (await postElRueckfall(srv, { callId: await letzteCallId(srv) })).text();
     assert.match(body, /<Say [^>]*>[^<]+<\/Say><Hangup\/>/, "Rueckfall rendert TeXML (Telnyx)");
     assert.ok(!body.includes("speechModel"), "kein TwiML-Attribut");
     const [call] = (await srv.leseSpeicher()).calls;
