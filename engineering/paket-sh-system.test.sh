@@ -423,5 +423,8 @@ pruefe "gueltiger PR-Text wird per PATCH gesetzt" "$(grep -c 'api -X PATCH repos
 pruefe "gesetzte Datei ist abgelegt" "$(ls $LOG | grep -c 'pr-text-7.json.gesetzt')$(ls $LOG | grep -c '^pr-text-7.json$')" "10"
 echo '{"title":"Neu","body":"Teil von #1"}' > $LOG/pr-text-8.json; : > $T/ghproto; ( prtext_setzen 8 ) > /dev/null 2>&1; rc=$?
 pruefe "falscher Titel: kein PATCH, die Kette haelt" "$(grep -c PATCH $T/ghproto) rc=$rc $(grep -c 'nicht gesetzt' $LOG/halt.txt)" "0 rc=1 1"
-pruefe "freigabe.yml übergibt keine Merge-Strategie" "$(grep -E "gh pr merge" "${S:h:h}/.github/workflows/freigabe.yml" | grep -cE -- '--(rebase|squash|merge|auto)')" "0"
+FY="${S:h:h}/.github/workflows/freigabe.yml"
+pruefe "freigabe.yml wartet auf Pflichtprüfungen vor der Mutation" "$(awk '/gh pr checks .*--required.*--watch/{a=NR} /enqueuePullRequest/{b=NR} END{print (a>0 && b>a) ? "ok" : "falsch"}' $FY)" "ok"
+pruefe "freigabe.yml reiht per enqueuePullRequest ein, ohne gh pr merge" "$(grep -c 'enqueuePullRequest' $FY)$(grep -c 'gh pr merge' $FY)" "10"
+pruefe "freigabe.yml hat keine neue Berechtigung" "$(grep -E '^ +[a-z-]+: (read|write)$' $FY | sort | uniq -c | tr -s ' ' | tr '\n' ';')" " 1 contents: read; 1 contents: write; 1 issues: read; 1 pull-requests: read; 1 pull-requests: write;"
 exit $fehler
