@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { registerTools } from "../../src/mcp-tools.js";
-import { startServer, seedState, mcpPost, toolCall, readToolResult, stdioServerTransport } from "../helpers.js";
+import { seedState, mcpPost, toolCall, readToolResult, stdioServerTransport } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const HTTP_OK = 200;
@@ -80,7 +81,7 @@ test("P5a (O-13 Teil 1, in-process): get_agent_status wirft agent.voiceEngine/ag
 });
 
 test("P5a (O-13 Teil 1, HTTP /mcp): der echte Serverprozess liefert agent.voiceEngine/model an /api/state, aber nicht mehr im Tool-Output", async () => {
-  const srv = await startServer({ seed: seedState({}) });
+  const srv = await starteHermesAufPglite({ seed: seedState({}) });
   try {
     const stateRes = await abrufMitFrist(`${srv.localUrl}/api/state`);
     const state = await stateRes.json();
@@ -125,7 +126,7 @@ test("P5a (O-13 Teil 1, HTTP /mcp): der echte Serverprozess liefert agent.voiceE
 });
 
 test("P5a (O-13 Teil 1, Beschreibung): die ausgelieferte tools/list-Beschreibung von get_agent_status verspricht kein voice engine/model mehr", async () => {
-  const srv = await startServer({ seed: seedState({}) });
+  const srv = await starteHermesAufPglite({ seed: seedState({}) });
   try {
     const listRes = await mcpPost(`${srv.localUrl}/mcp`, null, TOOLS_LIST_BODY);
     const listResult = await readToolResult(listRes);

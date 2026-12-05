@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { registerTools } from "../../src/mcp-tools.js";
-import { startServer, seedState, mcpPost, readToolResult } from "../helpers.js";
+import { seedState, mcpPost, readToolResult } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 
 const EXPECTED_ANNOTATIONS = {
   place_call: {
@@ -124,7 +125,7 @@ test("P0-1/P1 (X-1): kein registriertes Werkzeug kommt ohne die drei Pflicht-Ann
 });
 
 test("P0-1 (E2E): tools/list liefert ueber die echte /mcp-Route fuer JEDES Werkzeug Annotations", async () => {
-  const srv = await startServer({ seed: seedState({}) });
+  const srv = await starteHermesAufPglite({ seed: seedState({}) });
   try {
     const result = await readToolResult(
       await mcpPost(`${srv.localUrl}/mcp`, null, {
@@ -148,7 +149,7 @@ test("P0-1 (E2E): tools/list liefert ueber die echte /mcp-Route fuer JEDES Werkz
 });
 
 test("P1 (N-1/X-1/N-3/N-4/N-11): tools/list ueber /mcp liefert mit Consult-Faehigkeit alle 10 Werkzeuge - Annotationen vollstaendig und tabellentreu, await_call_event nennt seinen Schreibeffekt", async () => {
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     seed: seedState({}),
     env: { CONSULT_ENABLED: "true", ASSISTANT_CONTEXT_ENABLED: "true" },
   });

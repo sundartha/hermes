@@ -5,7 +5,7 @@ import express from "express";
 
 import { registerPublicRoutes } from "../../src/app.js";
 import { mitRoutenServer } from "../anrufe/routen-server.js";
-import { startServer } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "./antwortfrist.mjs";
 import { logBis } from "./log-bis.mjs";
 
@@ -33,7 +33,7 @@ async function fremderWebhook(server) {
 }
 
 async function mitServer(optionen, arbeit) {
-  const server = await startServer({ env: ENV, ...optionen });
+  const server = await starteHermesAufPglite({ env: ENV, ...optionen });
   try {
     return await arbeit(server);
   } finally {
