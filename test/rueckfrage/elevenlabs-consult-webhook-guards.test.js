@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { startServer, waitForLog, seedState, seedCall } from "../helpers.js";
+import { waitForLog, seedState, seedCall } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
@@ -41,6 +42,9 @@ const SHORT_CONSULT_ENV = Object.freeze({
   EL_CONSULT_ANSWER_MS: "1500",
 });
 
+const KOSTENDECKE_SQL =
+  "INSERT INTO tenant_budget (tenant_id, budget_cents, hard_cap_cents) VALUES ($1, 0, 0)";
+
 const post = (srv, body, headers = {}) =>
   abrufMitFrist(`${srv.localUrl}${CONSULT_PATH}`, {
     method: "POST",
@@ -51,7 +55,7 @@ const post = (srv, body, headers = {}) =>
 const withToken = (srv, body, token = TOOL_TOKEN) =>
   post(srv, body, { [TOOL_TOKEN_HEADER]: token });
 
-const callOf = (srv, id) => srv.readStore().calls.find((call) => call.id === id);
+const callOf = async (srv, id) => (await srv.leseSpeicher()).calls.find((call) => call.id === id);
 const consultCount = (call) => (Array.isArray(call.consults) ? call.consults.length : 0);
 
 const activeCall = (overrides) => seedCall({ status: "active", maxDurationS: 300, ...overrides });
@@ -59,6 +63,7 @@ const activeCall = (overrides) => seedCall({ status: "active", maxDurationS: 300
 function seedOwnAndForeign(extra = {}) {
   return {
     ...seedState({
+      tenants: [{ id: FOREIGN_TENANT_ID, status: "active", ownerName: "Fremd", kycLevel: "card" }],
       calls: [
         activeCall({ id: OWN_CALL_ID, elevenlabsConversationId: OWN_CONVERSATION_ID }),
         activeCall({
@@ -83,7 +88,7 @@ async function logBarrier(srv) {
 }
 
 test("EL-CONSULT S1: fehlender/gefaelschter Tool-Token -> 403, nichts aus der Nutzlast im Protokoll, keine Zustandsaenderung", async (ctx) => {
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: {
       ...CONSULT_ON_ENV,
       ELEVENLABS_TOOL_TOKEN: TOOL_TOKEN,
@@ -111,9 +116,9 @@ test("EL-CONSULT S1: fehlender/gefaelschter Tool-Token -> 403, nichts aus der Nu
       });
     }
 
-    await ctx.test("kein Consult entstanden (keine Wirkung, keine Zustandsaenderung)", () => {
-      assert.equal(consultCount(callOf(srv, OWN_CALL_ID)), 0);
-      assert.equal(consultCount(callOf(srv, FOREIGN_CALL_ID)), 0);
+    await ctx.test("kein Consult entstanden (keine Wirkung, keine Zustandsaenderung)", async () => {
+      assert.equal(consultCount(await callOf(srv, OWN_CALL_ID)), 0);
+      assert.equal(consultCount(await callOf(srv, FOREIGN_CALL_ID)), 0);
     });
 
     await ctx.test("keine Protokollzeile traegt die Rueckfrage", async () => {
@@ -124,7 +129,7 @@ test("EL-CONSULT S1: fehlender/gefaelschter Tool-Token -> 403, nichts aus der Nu
     await srv.stop();
   }
 
-  const offen = await startServer({
+  const offen = await starteHermesAufPglite({
     env: { ...CONSULT_ON_ENV, ELEVENLABS_TOOL_TOKEN: "", ...SHORT_CONSULT_ENV },
     seed: seedOwnAndForeign(),
   });
@@ -140,7 +145,7 @@ test("EL-CONSULT S1: fehlender/gefaelschter Tool-Token -> 403, nichts aus der Nu
         question: QUESTION,
       });
       assert.equal(ohneToken.status, HTTP_FORBIDDEN);
-      assert.equal(consultCount(callOf(offen, OWN_CALL_ID)), 0);
+      assert.equal(consultCount(await callOf(offen, OWN_CALL_ID)), 0);
     });
   } finally {
     await offen.stop();
@@ -148,10 +153,11 @@ test("EL-CONSULT S1: fehlender/gefaelschter Tool-Token -> 403, nichts aus der Nu
 });
 
 test("EL-CONSULT S2: fremde bzw. erfundene conversation_id -> 404, kein Zugriff auf einen fremden Anruf", async (ctx) => {
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: { ...CONSULT_ON_ENV, ELEVENLABS_TOOL_TOKEN: TOOL_TOKEN, ...SHORT_CONSULT_ENV },
     seed: {
       ...seedState({
+        tenants: [{ id: FOREIGN_TENANT_ID, status: "active", ownerName: "Fremd", kycLevel: "card" }],
         calls: [
           activeCall({ id: OWN_CALL_ID, elevenlabsConversationId: OWN_CONVERSATION_ID }),
           activeCall({
@@ -190,15 +196,15 @@ test("EL-CONSULT S2: fremde bzw. erfundene conversation_id -> 404, kein Zugriff 
           question: QUESTION,
         });
         assert.equal(res.status, HTTP_NOT_FOUND);
-        assert.equal(consultCount(callOf(srv, ENDED_CALL_ID)), 0);
+        assert.equal(consultCount(await callOf(srv, ENDED_CALL_ID)), 0);
       },
     );
 
-    await ctx.test("kein anderer laufender Anruf hat eine Rueckfrage erhalten", () => {
-      assert.equal(consultCount(callOf(srv, OWN_CALL_ID)), 0, "eigener Anruf unberuehrt");
-      assert.equal(consultCount(callOf(srv, FOREIGN_CALL_ID)), 0, "fremder Anruf unberuehrt");
+    await ctx.test("kein anderer laufender Anruf hat eine Rueckfrage erhalten", async () => {
+      assert.equal(consultCount(await callOf(srv, OWN_CALL_ID)), 0, "eigener Anruf unberuehrt");
+      assert.equal(consultCount(await callOf(srv, FOREIGN_CALL_ID)), 0, "fremder Anruf unberuehrt");
       assert.equal(
-        callOf(srv, FOREIGN_CALL_ID).tenantId,
+        (await callOf(srv, FOREIGN_CALL_ID)).tenantId,
         FOREIGN_TENANT_ID,
         "Mandant unveraendert",
       );
@@ -217,24 +223,25 @@ test("EL-CONSULT S2: fremde bzw. erfundene conversation_id -> 404, kein Zugriff 
 });
 
 test("EL-CONSULT S3: gerissene Budget-Achse -> 402, die Rueckfrage wird nicht weitergereicht", async (ctx) => {
-  const srv = await startServer({
+  const erster = await starteHermesAufPglite({
     env: { ...CONSULT_ON_ENV, ELEVENLABS_TOOL_TOKEN: TOOL_TOKEN, ...SHORT_CONSULT_ENV },
-    seed: seedOwnAndForeign({
-      tenantBudgets: [{ tenantId: BOOTSTRAP_TENANT_ID, budgetCents: 0, hardCapCents: 0 }],
-    }),
+    seed: seedOwnAndForeign(),
   });
+  let srv = erster;
   try {
+    await erster.sql(KOSTENDECKE_SQL, [BOOTSTRAP_TENANT_ID]);
+    srv = await erster.neustart();
     const res = await withToken(srv, {
       conversation_id: OWN_CONVERSATION_ID,
       question: QUESTION,
     });
 
-    await ctx.test("Geld-Denial nach Bestandsmuster -> 402", () => {
+    await ctx.test("Geld-Denial nach Bestandsmuster -> 402", async () => {
       assert.equal(res.status, HTTP_PAYMENT_REQUIRED);
     });
 
-    await ctx.test("die Rueckfrage ist nicht weitergereicht worden", () => {
-      assert.equal(consultCount(callOf(srv, OWN_CALL_ID)), 0);
+    await ctx.test("die Rueckfrage ist nicht weitergereicht worden", async () => {
+      assert.equal(consultCount(await callOf(srv, OWN_CALL_ID)), 0);
     });
   } finally {
     await srv.stop();
@@ -246,7 +253,7 @@ test("EL-CONSULT S4: Nutzlast mit Rufnummer + Gespraechsinhalt taucht in KEINER 
   const PII_INHALT = "Frau Sommer sagt, die Rechnung 4711 sei seit Mai offen";
   const PII_FRAGE = `Soll ich ${PII_NUMMER} zurueckrufen? ${PII_INHALT}`;
 
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: {
       ...CONSULT_ON_ENV,
       ELEVENLABS_TOOL_TOKEN: TOOL_TOKEN,
@@ -285,7 +292,7 @@ test("EL-CONSULT S4: Nutzlast mit Rufnummer + Gespraechsinhalt taucht in KEINER 
 });
 
 test("EL-CONSULT Gutfall: gueltiger Token + laufender eigener Anruf + freies Budget -> angenommen, Rueckfrage nur am eigenen Anruf", async (ctx) => {
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: {
       ...CONSULT_ON_ENV,
       ELEVENLABS_TOOL_TOKEN: TOOL_TOKEN,
@@ -306,9 +313,9 @@ test("EL-CONSULT Gutfall: gueltiger Token + laufender eigener Anruf + freies Bud
       );
     });
 
-    await ctx.test("die Rueckfrage haengt am eigenen Anruf - und nur dort", () => {
-      assert.equal(consultCount(callOf(srv, OWN_CALL_ID)), 1, "Consult am gebundenen Anruf");
-      assert.equal(consultCount(callOf(srv, FOREIGN_CALL_ID)), 0, "fremder Anruf unberuehrt");
+    await ctx.test("die Rueckfrage haengt am eigenen Anruf - und nur dort", async () => {
+      assert.equal(consultCount(await callOf(srv, OWN_CALL_ID)), 1, "Consult am gebundenen Anruf");
+      assert.equal(consultCount(await callOf(srv, FOREIGN_CALL_ID)), 0, "fremder Anruf unberuehrt");
     });
   } finally {
     await srv.stop();
@@ -316,7 +323,7 @@ test("EL-CONSULT Gutfall: gueltiger Token + laufender eigener Anruf + freies Bud
 });
 
 test("EL-CONSULT S5: Rueckfrage auf einem OWNER-Anruf -> angenommen (#4395), mit Halt und mit Datensatz", async (ctx) => {
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: { ...CONSULT_ON_ENV, ELEVENLABS_TOOL_TOKEN: TOOL_TOKEN, ...SHORT_CONSULT_ENV },
     seed: seedState({
       calls: [
@@ -337,22 +344,22 @@ test("EL-CONSULT S5: Rueckfrage auf einem OWNER-Anruf -> angenommen (#4395), mit
     });
     const dauer = Date.now() - start;
 
-    await ctx.test("kein Gate hat gesperrt (2xx)", () => {
+    await ctx.test("kein Gate hat gesperrt (2xx)", async () => {
       assert.ok(res.ok, `2xx erwartet, war ${res.status}`);
     });
 
-    await ctx.test("Halt: die Antwort kommt erst nach der Zustellfrist", () => {
+    await ctx.test("Halt: die Antwort kommt erst nach der Zustellfrist", async () => {
       assert.ok(dauer >= ZUSTELLFRIST_MS - ZEITTOLERANZ_MS, `Antwort nach ${dauer} ms - es wurde nicht gehalten`);
     });
 
-    await ctx.test("ein Consult-Datensatz am Owner-Anruf", () => {
-      assert.equal(consultCount(callOf(srv, OWNER_CALL_ID)), 1);
+    await ctx.test("ein Consult-Datensatz am Owner-Anruf", async () => {
+      assert.equal(consultCount(await callOf(srv, OWNER_CALL_ID)), 1);
     });
 
     await ctx.test("Gegenprobe: derselbe Aufruf auf einem NICHT-Owner-Anruf bleibt unveraendert", async () => {
       const ok = await withToken(srv, { conversation_id: OWN_CONVERSATION_ID, question: QUESTION });
       assert.ok(ok.ok, `2xx erwartet, war ${ok.status} - dann misst der 404 oben nichts`);
-      assert.equal(consultCount(callOf(srv, OWN_CALL_ID)), 1);
+      assert.equal(consultCount(await callOf(srv, OWN_CALL_ID)), 1);
       await waitForLog(srv, new RegExp(`\\[consult-raised\\] gestellt call=${OWN_CALL_ID}`));
     });
 
@@ -365,7 +372,7 @@ test("EL-CONSULT S5: Rueckfrage auf einem OWNER-Anruf -> angenommen (#4395), mit
 });
 
 test("EL-CONSULT 3479-5a: conversation_id und Koerper aus der Hand gegeben -> 404, keine Rueckfrage", async (ctx) => {
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: { ...CONSULT_ON_ENV, ELEVENLABS_TOOL_TOKEN: TOOL_TOKEN, ...SHORT_CONSULT_ENV },
     seed: seedOwnAndForeign(),
   });
@@ -383,14 +390,14 @@ test("EL-CONSULT 3479-5a: conversation_id und Koerper aus der Hand gegeben -> 40
         assert.deepEqual(await res.json(), { error: "kein_laufender_anruf" });
       });
     }
-    assert.equal(consultCount(callOf(srv, OWN_CALL_ID)), 0);
+    assert.equal(consultCount(await callOf(srv, OWN_CALL_ID)), 0);
   } finally {
     await srv.stop();
   }
 });
 
 test("EL-CONSULT 3479-5b: question als Zahl, Liste, null, leer oder nur Leerraum -> 400 keine_frage, keine Rueckfrage", async (ctx) => {
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: { ...CONSULT_ON_ENV, ELEVENLABS_TOOL_TOKEN: TOOL_TOKEN, ...SHORT_CONSULT_ENV },
     seed: seedOwnAndForeign(),
   });
@@ -409,7 +416,7 @@ test("EL-CONSULT 3479-5b: question als Zahl, Liste, null, leer oder nur Leerraum
         assert.deepEqual(await res.json(), { error: "keine_frage" });
       });
     }
-    assert.equal(consultCount(callOf(srv, OWN_CALL_ID)), 0);
+    assert.equal(consultCount(await callOf(srv, OWN_CALL_ID)), 0);
   } finally {
     await srv.stop();
   }

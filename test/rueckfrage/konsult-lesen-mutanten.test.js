@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { seedCall, seedState, startServer } from "../helpers.js";
+import { seedCall, seedState } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 
 const UMGEBUNG = Object.freeze({
   CONSULT_ENABLED: "true",
@@ -19,7 +20,7 @@ const FAELLE = [
 
 for (const { name, anruf, abfrage, status, ereignis } of FAELLE) {
   test(`Im JSON-Speicher: ${name}`, async () => {
-    const instanz = await startServer({
+    const instanz = await starteHermesAufPglite({
       env: UMGEBUNG,
       seed: seedState({ calls: [seedCall(anruf)] }),
     });
