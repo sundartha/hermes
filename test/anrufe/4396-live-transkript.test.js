@@ -2,7 +2,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import { KOSTENPROFIL } from "../../src/billing/kostenarten.ts";
-import { seedCall, seedState, startServer, waitForStoreState } from "../helpers.js";
+import { seedCall, seedState } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
+import { bisEreignis } from "./hermes-mit-postgres.js";
 import { CONV_ID, isoVor, starteAnbieterAttrappe } from "../_iel-inbound-harness.js";
 
 const FRIST_MS = 15000;
@@ -12,6 +14,8 @@ const MAX_DAUER_S = 3600;
 const FRISCH_S = 5;
 const GESPRAECH_S = 30;
 const ID = "call_4396_live";
+const BINDUNG_SETZEN_SQL = `UPDATE call SET el_bound_at = now() - make_interval(secs => $1),
+  frist_abfrage_at = now() - make_interval(secs => $1) WHERE id = $2`;
 const VORSPANN = "Hallo, hier ist Hermes";
 const ZEILEN = [
   { role: "agent", message: "Guten Tag, hier spricht ein KI-Assistent." },
@@ -36,10 +40,11 @@ const gespraech = (status, zeilen) => ({
 });
 
 const anrufIn = (stand) => stand.calls.find((call) => call.id === ID);
-const zeilenVon = (srv) => anrufIn(srv.readStore()).transcript;
-const texte = (srv) => zeilenVon(srv).map((zeile) => zeile.text);
+const bisSpeicherStand = (srv, genug, frist) => bisEreignis(() => srv.leseSpeicher(), genug, { signal: AbortSignal.timeout(frist) });
+const zeilenVon = async (srv) => anrufIn(await srv.leseSpeicher()).transcript;
+const texte = async (srv) => (await zeilenVon(srv)).map((zeile) => zeile.text);
 const warteAufZeilen = (srv, anzahl) =>
-  waitForStoreState(srv, (stand) => anrufIn(stand).transcript.length >= anzahl, FRIST_MS);
+  bisSpeicherStand(srv, (stand) => anrufIn(stand).transcript.length >= anzahl, FRIST_MS);
 
 async function mitLaufendemAnruf(lauf, bisher = [{ role: "agent", text: VORSPANN }]) {
   const el = await starteAnbieterAttrappe();
@@ -54,15 +59,14 @@ async function mitLaufendemAnruf(lauf, bisher = [{ role: "agent", text: VORSPANN
     answeredAt,
     startedAt: answeredAt,
     elevenlabsConversationId: CONV_ID,
-    elBoundAt: answeredAt,
-    fristAbfrageAt: answeredAt,
     transcript: bisher.map((zeile) => ({ ...zeile, at: answeredAt })),
   });
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: { ELEVENLABS_API_BASE: el.url, ELEVENLABS_API_KEY: "test-key", ELEVENLABS_RESULT_POLL_MS: String(POLL_TAKT_MS), FRISTEN_TAKT_MS: String(FRISTEN_TAKT_MS), DIAGNOSTIC_RETENTION_DAYS: "7" },
     seed: seedState({ settings: { allowSummaries: false }, calls: [call] }),
   });
   try {
+    await srv.sql(BINDUNG_SETZEN_SQL, [FRISCH_S, ID]);
     await lauf({ srv, el });
   } finally {
     await srv.stop();
@@ -74,20 +78,20 @@ test("4396: laufender Anruf zeigt die Zeilen des Anbieters, neue Zeilen kommen d
   await mitLaufendemAnruf(async ({ srv, el }) => {
     el.setzeAntwort(gespraech("in-progress", ZEILEN.slice(0, 2)));
     await warteAufZeilen(srv, 3);
-    assert.equal(anrufIn(srv.readStore()).status, "active");
-    assert.deepEqual(texte(srv), [VORSPANN, SPRECHBAR[0], SPRECHBAR[1]]);
+    assert.equal(anrufIn(await srv.leseSpeicher()).status, "active");
+    assert.deepEqual(await texte(srv), [VORSPANN, SPRECHBAR[0], SPRECHBAR[1]]);
 
     const abrufe = el.gets().length;
-    await waitForStoreState(srv, () => el.gets().length >= abrufe + 2, FRIST_MS);
-    assert.deepEqual(texte(srv), [VORSPANN, SPRECHBAR[0], SPRECHBAR[1]], "kein Duplikat bei unverändertem Stand");
+    await bisSpeicherStand(srv, () => el.gets().length >= abrufe + 2, FRIST_MS);
+    assert.deepEqual(await texte(srv), [VORSPANN, SPRECHBAR[0], SPRECHBAR[1]], "kein Duplikat bei unverändertem Stand");
 
     el.setzeAntwort(gespraech("in-progress", ZEILEN.slice(0, 3)));
     await warteAufZeilen(srv, 4);
-    assert.deepEqual(texte(srv), [VORSPANN, ...SPRECHBAR.slice(0, 3)]);
+    assert.deepEqual(await texte(srv), [VORSPANN, ...SPRECHBAR.slice(0, 3)]);
 
     el.setzeAntwort(gespraech("done", ZEILEN));
-    await waitForStoreState(srv, (stand) => Boolean(anrufIn(stand).billedAt), FRIST_MS);
-    assert.deepEqual(texte(srv), [VORSPANN, ...SPRECHBAR]);
+    await bisSpeicherStand(srv, (stand) => Boolean(anrufIn(stand).billedAt), FRIST_MS);
+    assert.deepEqual(await texte(srv), [VORSPANN, ...SPRECHBAR]);
   });
 });
 
@@ -95,13 +99,13 @@ test("4396: ein Abruf ohne Gespräch schreibt nichts und stoppt den Takt nicht; 
   await mitLaufendemAnruf(async ({ srv, el }) => {
     el.setzeAntwort(null);
     const abrufe = el.gets().length;
-    await waitForStoreState(srv, () => el.gets().length >= abrufe + 2, FRIST_MS);
-    assert.deepEqual(texte(srv), [VORSPANN]);
+    await bisSpeicherStand(srv, () => el.gets().length >= abrufe + 2, FRIST_MS);
+    assert.deepEqual(await texte(srv), [VORSPANN]);
 
     el.setzeAntwort(gespraech("in-progress", [{ role: "user", message: VORSPANN }]));
     await warteAufZeilen(srv, 2);
-    assert.deepEqual(texte(srv), [VORSPANN, VORSPANN]);
-    assert.deepEqual(zeilenVon(srv).map((zeile) => zeile.role), ["agent", "caller"]);
+    assert.deepEqual(await texte(srv), [VORSPANN, VORSPANN]);
+    assert.deepEqual((await zeilenVon(srv)).map((zeile) => zeile.role), ["agent", "caller"]);
   });
 });
 
@@ -110,7 +114,7 @@ test("4396: nur ein Teil des gespeicherten Endes passt zum Anfang der Anbieterze
   await mitLaufendemAnruf(async ({ srv, el }) => {
     el.setzeAntwort(gespraech("in-progress", ZEILEN.slice(0, 3)));
     await warteAufZeilen(srv, 5);
-    assert.deepEqual(texte(srv), ["Davor", SPRECHBAR[1], ...SPRECHBAR.slice(0, 3)]);
+    assert.deepEqual(await texte(srv), ["Davor", SPRECHBAR[1], ...SPRECHBAR.slice(0, 3)]);
   }, bisher);
 });
 
@@ -120,7 +124,7 @@ test("4396: das letzte gespeicherte Stück ist der Anfang der Anbieterzeilen: nu
     el.setzeAntwort(gespraech("in-progress", ZEILEN.slice(0, 3)));
     await warteAufZeilen(srv, 4);
     const abrufe = el.gets().length;
-    await waitForStoreState(srv, () => el.gets().length >= abrufe + 2, FRIST_MS);
-    assert.deepEqual(texte(srv), ["Davor", SPRECHBAR[0], SPRECHBAR[1], SPRECHBAR[2]]);
+    await bisSpeicherStand(srv, () => el.gets().length >= abrufe + 2, FRIST_MS);
+    assert.deepEqual(await texte(srv), ["Davor", SPRECHBAR[0], SPRECHBAR[1], SPRECHBAR[2]]);
   }, bisher);
 });
