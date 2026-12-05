@@ -27,13 +27,12 @@ import {
   captureConsole,
   seedCall,
   seedState,
-  startServer,
   voiceAttrappenOhneSignatur,
   waitForLog,
-  waitForStoreState,
   warteAufEreignis,
   withFetch,
 } from "../helpers.js";
+import { starteHermesAufPglite, waitForStoreStatePg } from "../pg-helpers.js";
 import {
   CONV_ID,
   FIXTURE_ZEILEN,
@@ -644,7 +643,7 @@ function gebundenerSeed({ answeredVorS = FRISCH_BEANTWORTET_S, maxDurationS = KU
 
 async function mitServer({ env, seed }, run) {
   const attrappe = await starteAnbieterAttrappe();
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: { ELEVENLABS_API_BASE: attrappe.url, ELEVENLABS_API_KEY: "test-key", FRISTEN_TAKT_MS: String(FRISTEN_TAKT_MS), ...env },
     seed,
   });
@@ -674,18 +673,18 @@ test("IEL-B5-17: Neustart waehrend GEBUNDEN - Status-Callback startet keine zwei
     await warteAufEreignis([attrappe.ereignisse], () => attrappe.gets().length >= EINMAL, SPAWN_WARTE);
     await postSpawnStatus(srv, "completed");
     await waitForLog(srv, NACHLAUF_LOG_MUSTER, SPAWN_FRIST_MS);
-    const nachStatus = spawnCall(srv.readStore());
+    const nachStatus = spawnCall(await srv.leseSpeicher());
     assert.ok(nachStatus.elNachlaufStartedAt);
     assert.equal(nachStatus.status, "active");
 
     const getsNachStatus = attrappe.gets().length;
     await warteAufEreignis([attrappe.ereignisse], () => attrappe.gets().length >= getsNachStatus + WEITERE_TAKTE, SPAWN_WARTE);
-    assert.equal(spawnCall(srv.readStore()).status, "active");
+    assert.equal(spawnCall(await srv.leseSpeicher()).status, "active");
     for (const abstand of abstaendeMs(attrappe.gets().slice(getsNachStatus)))
       assert.ok(abstand >= MINDEST_ABSTAND_ANTEIL * POLL_TAKT_MS, `eine Schleife: Abstand ${abstand} ms`);
 
     attrappe.setzeAntwort(CONVERSATION_DONE_WITH_ANALYSIS);
-    const stand = await waitForStoreState(srv, (state) => spawnCall(state).status !== "active" && Boolean(spawnCall(state).billedAt), SPAWN_FRIST_MS);
+    const stand = await waitForStoreStatePg(srv, (state) => spawnCall(state).status !== "active" && Boolean(spawnCall(state).billedAt), SPAWN_FRIST_MS);
     const call = spawnCall(stand);
     assert.equal(call.endedAt, nachStatus.elNachlaufStartedAt);
     assert.equal(zeilenMit(srv, NACHLAUF_LOG), EINMAL);
@@ -697,11 +696,11 @@ test("IEL-B5-18: Neustart waehrend RUECKFALL - Status-Callback schliesst wie heu
   const seed = gebundenerSeed({ extra: { elFallbackAt: new Date().toISOString() } });
   await mitServer({ env: {}, seed }, async ({ srv, attrappe }) => {
     await postSpawnStatus(srv, "completed");
-    const erster = spawnCall(await waitForStoreState(srv, (state) => Boolean(spawnCall(state).billedAt), SPAWN_FRIST_MS));
+    const erster = spawnCall(await waitForStoreStatePg(srv, (state) => Boolean(spawnCall(state).billedAt), SPAWN_FRIST_MS));
     await postSpawnStatus(srv, "completed");
     await warteAufEreignis([srv.ereignisse], () => zeilenMit(srv, "[voice/status]") >= ZWEIMAL, SPAWN_WARTE);
 
-    const call = spawnCall(srv.readStore());
+    const call = spawnCall(await srv.leseSpeicher());
     assert.equal(attrappe.gets().length, 0);
     assert.equal(call.status, "completed");
     assert.equal(call.billedAt, erster.billedAt);
@@ -715,7 +714,7 @@ test("IEL-B5-19: Verdrahtung Cap (server.js) - Zombie beim Boot holt das Ergebni
   const seed = gebundenerSeed({ answeredVorS: CAP_S, maxDurationS: CAP_S });
   await mitServer({ env, seed }, async ({ srv, attrappe }) => {
     attrappe.setzeAntwort(CONVERSATION_DONE_WITH_ANALYSIS);
-    const call = spawnCall(await waitForStoreState(srv, (state) => Boolean(spawnCall(state).billedAt), SPAWN_FRIST_MS));
+    const call = spawnCall(await waitForStoreStatePg(srv, (state) => Boolean(spawnCall(state).billedAt), SPAWN_FRIST_MS));
     assert.ok(attrappe.gets().length >= EINMAL);
     assert.equal(attrappe.deletes().length, 0);
     assert.equal(call.status, "completed");
@@ -737,7 +736,7 @@ test("IEL-B5-20: Verdrahtung cancel_call (app.js) - Traeger auflegen, Ergebnis h
       body: "{}",
     });
     assert.deepEqual(await res.json(), { status: "cancelled" });
-    const call = spawnCall(await waitForStoreState(srv, (state) => Boolean(spawnCall(state).billedAt), SPAWN_FRIST_MS));
+    const call = spawnCall(await waitForStoreStatePg(srv, (state) => Boolean(spawnCall(state).billedAt), SPAWN_FRIST_MS));
     assert.ok(attrappe.gets().length > getsNachBoot);
     assert.equal(attrappe.deletes().length, 0);
     assert.equal(call.status, "cancelled");

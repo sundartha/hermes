@@ -30,10 +30,9 @@ import { templatePlaceholderNames } from ".././helpers/el-vorlage-variablen.mjs"
 import {
   EL_INBOUND_ACCESS_BOOT_ENV,
   captureConsole,
-  startServer,
   storeOpsFacade,
-  waitForStoreState,
 } from ".././helpers.js";
+import { starteHermesAufPglite, waitForStoreStatePg } from ".././pg-helpers.js";
 import {
   INBOUND_FROM,
   INBOUND_TO,
@@ -602,7 +601,7 @@ const SPAWN_CALL_ID = "call_iel_b6_init";
 const SPAWN_BINDUNGS_TOKEN = "fedcba9876543210fedcba9876543210";
 
 test("IEL-B6-14: am echten Server ist die Route gemountet - ohne Init-Token 403, mit Bindungs-Token 200 und gebunden", async () => {
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: elInboundInitSpawnEnv(AGENT_ID),
     seed: spawnSeedWartenderElCall({
       callId: SPAWN_CALL_ID,
@@ -617,7 +616,7 @@ test("IEL-B6-14: am echten Server ist die Route gemountet - ohne Init-Token 403,
     assert.equal(ohneToken.status, HTTP_FORBIDDEN);
     const mitToken = await initAnfrage(url, { token: EL_INBOUND_ACCESS_BOOT_ENV.ELEVENLABS_INIT_WEBHOOK_TOKEN, body });
     assert.equal(mitToken.status, HTTP_OK, mitToken.text);
-    const stand = await waitForStoreState(srv, (zustand) =>
+    const stand = await waitForStoreStatePg(srv, (zustand) =>
       zustand.calls.some((eintrag) => eintrag.id === SPAWN_CALL_ID && eintrag.elevenlabsConversationId === CONV_A),
     );
     assert.ok(stand);

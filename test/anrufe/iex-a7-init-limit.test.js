@@ -15,7 +15,8 @@ import {
   makeElevenLabsInitWebhookRoutes,
 } from "../../src/routes/webhooks-elevenlabs-init.ts";
 import { MS_PER_SECOND } from "../../src/utils/timer.ts";
-import { captureConsole, startServer, waitForStoreState } from "../helpers.js";
+import { captureConsole } from "../helpers.js";
+import { starteHermesAufPglite, waitForStoreStatePg } from "../pg-helpers.js";
 import { elInboundInitSpawnEnv, initBindungsKoerper, spawnSeedWartenderElCall } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
@@ -289,7 +290,7 @@ test("IEX-A7-8: Pfadvarianten erreichen weder Schranke noch Handler, die exakte 
 });
 
 async function mitSpawnServer(env, run) {
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: { ...elInboundInitSpawnEnv(AGENT_ID), ...env },
     seed: spawnSeedWartenderElCall({ callId: SPAWN_CALL_ID, bindungsToken: SPAWN_BINDUNGS_TOKEN, answeredVorS: FRISCH_BEANTWORTET_S }),
   });
@@ -321,7 +322,7 @@ test("IEX-A7-9: am echten Server (app.js) - Schranke vor den Parsern und ausserh
 
     const bindung = await initPost(baseUrl, { token: SPAWN_INIT_TOKEN, ip: IP_X, rohKoerper: bindungsKoerper(SPAWN_BINDUNGS_TOKEN) });
     assert.equal(bindung.status, HTTP_OK, bindung.text);
-    assert.ok(istGebunden(await waitForStoreState(srv, istGebunden)));
+    assert.ok(istGebunden(await waitForStoreStatePg(srv, istGebunden)));
 
     const getStatus = [];
     for (let nummer = 0; nummer <= GLOBALES_TESTLIMIT; nummer += 1) getStatus.push(await getVonIp(baseUrl, IP_X));
@@ -343,11 +344,11 @@ test("IEX-A7-10: am echten Server erreicht die Pfadvariante den Handler nicht, d
       rohKoerper: bindungsKoerper(SPAWN_BINDUNGS_TOKEN),
     });
     assert.notEqual(variante.status, HTTP_OK, variante.text);
-    assert.equal(istGebunden(srv.readStore()), false);
+    assert.equal(istGebunden(await srv.leseSpeicher()), false);
     assert.deepEqual(initZeilen(srv.stdout), []);
 
     const exakt = await initPost(baseUrl, { token: SPAWN_INIT_TOKEN, rohKoerper: bindungsKoerper(SPAWN_BINDUNGS_TOKEN) });
     assert.equal(exakt.status, HTTP_OK, exakt.text);
-    assert.ok(istGebunden(await waitForStoreState(srv, istGebunden)));
+    assert.ok(istGebunden(await waitForStoreStatePg(srv, istGebunden)));
   });
 });
