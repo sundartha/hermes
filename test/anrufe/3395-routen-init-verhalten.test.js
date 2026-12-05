@@ -8,7 +8,8 @@ import {
   INIT_TOKEN_HEADER,
   istInitWebhookAnfrage,
 } from "../../src/routes/webhooks-elevenlabs-init.ts";
-import { EL_INBOUND_ACCESS_BOOT_ENV, seedCall, startServer, waitForLog } from "../helpers.js";
+import { EL_INBOUND_ACCESS_BOOT_ENV, seedCall, waitForLog } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { INBOUND_TO, elInboundInitSpawnEnv, spawnSeedWartenderElCall } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
@@ -46,7 +47,7 @@ function seed() {
 }
 
 async function mitServer(run) {
-  const srv = await startServer({ env: elInboundInitSpawnEnv(AGENT_ID), seed: seed() });
+  const srv = await starteHermesAufPglite({ env: elInboundInitSpawnEnv(AGENT_ID), seed: seed() });
   try {
     return await run(srv);
   } finally {
@@ -69,7 +70,8 @@ const koerper = ({ token, calledNumber, conversationId = "conv_3395", agentId = 
 });
 
 const zeilen = (srv, anfang) => srv.stdout.split("\n").filter((zeile) => zeile.startsWith(anfang));
-const gespeichert = (srv, id) => srv.readStore().calls.find((call) => call.id === id);
+const KONVERSATION_SQL = "SELECT elevenlabs_conversation_id AS \"elevenlabsConversationId\" FROM call WHERE id = $1";
+const gespeichert = async (srv, id) => (await srv.sql(KONVERSATION_SQL, [id])).rows[0];
 
 test("3395-I1: nur POST auf den exakten Pfad zaehlt als Init-Anfrage", () => {
   const faelle = [
@@ -113,7 +115,7 @@ test("3395-I3: falsche agent_id und falsche called_number -> 404 mit Grund und A
     const zeile = (grund) => zeilen(srv, `[el-init] abgelehnt grund=${grund} `);
     assert.match(zeile("agent")[0], new RegExp(`^\\[el-init\\] abgelehnt grund=agent schluessel=\\S+ sip_headers=objekt call=${EINGEHEND_ID}$`));
     assert.match(zeile("called_number")[0], new RegExp(`^\\[el-init\\] abgelehnt grund=called_number schluessel=\\S+ sip_headers=objekt call=${EINGEHEND_ID}$`));
-    assert.equal(gespeichert(srv, EINGEHEND_ID).elevenlabsConversationId, null);
+    assert.equal((await gespeichert(srv, EINGEHEND_ID)).elevenlabsConversationId, null);
   });
 });
 
@@ -123,12 +125,12 @@ test("3395-I4: ausgehende Bruecke - called_number muss die eigene Absendernummer
       const antwort = await sende(srv, koerper({ token: bindungsToken(1), calledNumber }));
       assert.equal(antwort.status, HTTP_NOT_FOUND, String(calledNumber));
     }
-    assert.equal(gespeichert(srv, AUSGEHEND_ID).elevenlabsConversationId, null);
+    assert.equal((await gespeichert(srv, AUSGEHEND_ID)).elevenlabsConversationId, null);
     await waitForLog(srv, /(abgelehnt grund=called_number [^\n]*\n[^]*){4}/);
     assert.equal(zeilen(srv, "[el-init] abgelehnt grund=called_number ").length, 4);
     const ok = await sende(srv, koerper({ token: bindungsToken(1), calledNumber: "+1 500-555-0006" }));
     assert.equal(ok.status, HTTP_OK);
-    assert.equal(gespeichert(srv, AUSGEHEND_ID).elevenlabsConversationId, "conv_3395");
+    assert.equal((await gespeichert(srv, AUSGEHEND_ID)).elevenlabsConversationId, "conv_3395");
   });
 });
 
@@ -136,7 +138,7 @@ test("3395-I5: beendete Bruecke und unbekannte Kennung -> 404 ohne Bindung, Wied
   await mitServer(async (srv) => {
     const beendet = await sende(srv, koerper({ token: bindungsToken(3), calledNumber: ABSENDER }));
     assert.equal(beendet.status, HTTP_NOT_FOUND);
-    assert.equal(gespeichert(srv, BEENDET_ID).elevenlabsConversationId ?? null, null);
+    assert.equal((await gespeichert(srv, BEENDET_ID)).elevenlabsConversationId ?? null, null);
     const unbekannt = await sende(srv, koerper({ token: bindungsToken(9), calledNumber: ABSENDER }));
     assert.equal(unbekannt.status, HTTP_NOT_FOUND);
 

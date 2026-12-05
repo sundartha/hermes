@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { startServer, seedState, seedCall, waitForLog } from "../helpers.js";
+import { seedState, seedCall, waitForLog } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const MAX_OPEN_POLLS_PER_TENANT = 4;
@@ -49,7 +50,7 @@ const frage = (srv, body, token = TOOL_TOKEN) =>
   });
 
 async function mitServer(run) {
-  const srv = await startServer({ env: ENV, seed: seed() });
+  const srv = await starteHermesAufPglite({ env: ENV, seed: seed() });
   try {
     return await run(srv);
   } finally {
@@ -57,8 +58,8 @@ async function mitServer(run) {
   }
 }
 
-const consultsOf = (srv) => {
-  const anrufe = srv.readStore().calls;
+const consultsOf = async (srv) => {
+  const anrufe = (await srv.leseSpeicher()).calls;
   return anrufe.find((call) => call.id === CALL_ID).consults ?? [];
 };
 
@@ -72,13 +73,13 @@ test("3395-C1: eine Rueckfrage, die nur aus zitiertem Text besteht, wird mit eig
     assert.equal(body.reason, "frage_abgelehnt");
     assert.ok(body.answer.length > 0);
     await waitForLog(srv, new RegExp(`\\[el-consult\\] call=${CALL_ID} ergebnis=rejected`));
-    assert.equal(consultsOf(srv).length, 0);
+    assert.equal((await consultsOf(srv)).length, 0);
 
     const unbeantwortet = await (await frage(srv, { question: QUESTION })).json();
     assert.equal(unbeantwortet.status, "timeout");
     assert.notEqual(unbeantwortet.answer, body.answer);
     assert.ok(unbeantwortet.answer.length > 0);
-    assert.equal(consultsOf(srv).length, 1);
+    assert.equal((await consultsOf(srv)).length, 1);
   });
 });
 
@@ -90,7 +91,7 @@ test("3395-C2: leere, nur aus Leerraum bestehende oder fehlende Frage -> 400 kei
       assert.deepEqual(await res.json(), { error: "keine_frage" }, JSON.stringify(body));
     }
     await waitForLog(srv, /\[el-consult\] abgelehnt grund=keine_frage\n/);
-    assert.equal(consultsOf(srv).length, 0);
+    assert.equal((await consultsOf(srv)).length, 0);
   });
 });
 
@@ -113,7 +114,7 @@ test("3395-C3: Ablehnungen nennen im Protokoll Grund und Anruf, die Antwort nur 
     assert.equal(falschesMandantenToken.status, HTTP_NOT_FOUND);
     assert.deepEqual(await falschesMandantenToken.json(), { error: "kein_laufender_anruf" });
     await waitForLog(srv, new RegExp(`\\[el-consult\\] abgelehnt grund=mandant_fremd call=${CALL_ID}\\n`));
-    assert.equal(consultsOf(srv).length, 0);
+    assert.equal((await consultsOf(srv)).length, 0);
   });
 });
 
@@ -121,7 +122,7 @@ test("3395-C4: mehr gleichzeitige Rueckfragen des Mandanten als offene Plaetze -
   const anzahl = MAX_OPEN_POLLS_PER_TENANT + 1;
   const ids = Array.from({ length: anzahl }, (_, nr) => nr);
   const anrufe = ids.map((nr) => laufenderAnruf(`${CALL_ID}_${nr}`, `${CONVERSATION_ID}_${nr}`));
-  const srv = await startServer({ env: ENV, seed: seedState({ calls: anrufe }) });
+  const srv = await starteHermesAufPglite({ env: ENV, seed: seedState({ calls: anrufe }) });
   try {
     const antworten = await Promise.all(
       ids.map((nr) => frage(srv, { question: QUESTION, conversation_id: `${CONVERSATION_ID}_${nr}` })),
@@ -132,7 +133,7 @@ test("3395-C4: mehr gleichzeitige Rueckfragen des Mandanten als offene Plaetze -
     assert.equal(abgewiesen.length, 1);
     assert.deepEqual(await abgewiesen[0].json(), { error: "kein_freier_platz" });
     await waitForLog(srv, /\[el-consult\] abgelehnt grund=kein_freier_platz\n/);
-    const angelegt = srv.readStore().calls.filter((call) => (call.consults ?? []).length > 0);
+    const angelegt = (await srv.leseSpeicher()).calls.filter((call) => (call.consults ?? []).length > 0);
     assert.equal(angelegt.length, MAX_OPEN_POLLS_PER_TENANT);
   } finally {
     await srv.stop();
