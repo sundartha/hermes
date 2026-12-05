@@ -1,4 +1,4 @@
-obergrenze 123
+obergrenze 118
 test/anrufe/2970-anruf-hier-bewacht-json.test.js
 test/anrufe/3755-vorspann-eroeffnung-einmal.test.js
 test/anrufe/4648-flush-loescht-fremde-anrufe-nicht.test.js
@@ -9,8 +9,6 @@ test/anrufe/al-p10-precall-research.test.js
 test/anrufe/al-p11-result-card.test.js
 test/anrufe/al-p12-call-memory.test.js
 test/anrufe/al-p14-in-call-consult.test.js
-test/anrufe/annahmezeit-messung.test.js
-test/anrufe/annahmezeit-ohne-messung.test.js
 test/anrufe/anruf-abbruch-kind.js
 test/anrufe/anruf-ende-null-sekunden-mit-text-zaehlt-nicht-angenommen.test.js
 test/anrufe/anruf-felder-setzt-der-speicher.test.js
@@ -29,7 +27,6 @@ test/anrufe/anrufende-messung.test.js
 test/anrufe/anrufkarte-startsprache.test.js
 test/anrufe/anrufreserve.test.js
 test/anrufe/anrufsprache-eine-sprache.test.js
-test/anrufe/anrufstart-abnahme-voll.test.js
 test/anrufe/anrufstart-einreihen-sprachen.test.js
 test/anrufe/anrufstart-einreihen.test.js
 test/anrufe/anrufstart-frist-vor-platz.test.js
@@ -50,9 +47,7 @@ test/anrufe/ausgang-ohne-nummernsatz.test.js
 test/anrufe/ausgehend-nur-vorspann.test.js
 test/anrufe/b3-wire-golden-master.test.js
 test/anrufe/begruessung-einmal.test.js
-test/anrufe/besitzer-eroeffnung-kurz.test.js
 test/anrufe/besitzer-eroeffnung.test.js
-test/anrufe/besitzer-wartet-auf-antwort.test.js
 test/anrufe/budget-reserve-anlegen-fehler.test.js
 test/anrufe/call-lifecycle-logzeilen.test.js
 test/anrufe/call-termination-order.test.js
