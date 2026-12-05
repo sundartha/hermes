@@ -7,10 +7,10 @@ import { widgetPins } from "../../src/ui/registry.ts";
 const AUSGELASTET = "at-capacity";
 const AUSGELASTET_BESCHRIFTUNG = "At capacity";
 const ALLE_WIDGETS = ["agent-status", "my-number", "calls", "call"];
-const NAECHSTE_VERSION = { "agent-status": "36", "my-number": "37", calls: "37", call: "55" };
+const NAECHSTE_VERSION = { "agent-status": "36", "my-number": "38", calls: "37", call: "55" };
 const LETZTER_BESTEHENDER_PIN = {
   "agent-status": ["35", "b38000d5998ddc576c96161c984029eaa3bed37f0e75b7e6063beee713a54476"],
-  "my-number": ["36", "32da2998b905f0443253c8dd9452ece8140539e95ecdb7a457c674224411bb16"],
+  "my-number": ["37", "3d2767af7d753162c22f924850be7f06c7fd962bb37c7c6ef5ff02ef0cbac43e"],
   calls: ["36", "04241f7268d659d929367aa0533a2d32bb072457e4e697a413aa7f3eabf3a170"],
   call: ["54", "80c5fcb804fd03feb9b421bdb1046d5dec11ea2908182594271655e4082e244b"],
 };
