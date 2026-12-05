@@ -4,64 +4,64 @@
     "title": "HTTP-Antwortzeit p95 zu hoch",
     "condition": "C",
     "data": [
-      {"refId":"A","relativeTimeRange":{"from":600,"to":0},"datasourceUid":"prometheus","model":{"refId":"A","expr":"histogram_quantile(0.95, sum by (le) (rate(hermes_http_server_duration_bucket[5m])))"}},
-      {"refId":"C","datasourceUid":"__expr__","model":{"refId":"C","type":"threshold","expression":"A","conditions":[{"evaluator":{"type":"gt","params":[1000]}}]}}
+      {"refId":"A","relativeTimeRange":{"from":600,"to":0},"datasourceUid":"grafanacloud-prom","model":{"refId":"A","expr":"histogram_quantile(0.95, sum by (le) (rate(hermes_http_server_duration_bucket[5m])))"}},
+      {"refId":"B","relativeTimeRange":{"from":0,"to":0},"datasourceUid":"__expr__","model":{"refId":"B","type":"reduce","expression":"A","reducer":"last","settings":{"mode":"dropNN"}}},
+      {"refId":"C","relativeTimeRange":{"from":0,"to":0},"datasourceUid":"__expr__","model":{"refId":"C","type":"threshold","expression":"B","conditions":[{"evaluator":{"type":"gt","params":[1000]}}]}}
     ],
     "for": "5m",
     "labels": {"bereich":"betrieb"},
-    "annotations": {"summary":"HTTP-Antwortzeit p95 zu hoch","runbook_url":"docs/betrieb/alarme/http-dauer-p95.md"},
-    "notification_settings": {"receiver":"bereitschaft"}
+    "annotations": {"summary":"HTTP-Antwortzeit p95 zu hoch","runbook_url":"docs/betrieb/alarme/http-dauer-p95.md"}
   },
   {
     "uid": "eventloop-p99",
     "title": "Event-Loop-Verzögerung p99 zu hoch",
     "condition": "C",
     "data": [
-      {"refId":"A","relativeTimeRange":{"from":600,"to":0},"datasourceUid":"prometheus","model":{"refId":"A","expr":"max(hermes_eventloop_delay_p99)"}},
-      {"refId":"C","datasourceUid":"__expr__","model":{"refId":"C","type":"threshold","expression":"A","conditions":[{"evaluator":{"type":"gt","params":[200]}}]}}
+      {"refId":"A","relativeTimeRange":{"from":600,"to":0},"datasourceUid":"grafanacloud-prom","model":{"refId":"A","expr":"max(hermes_eventloop_delay_p99)"}},
+      {"refId":"B","relativeTimeRange":{"from":0,"to":0},"datasourceUid":"__expr__","model":{"refId":"B","type":"reduce","expression":"A","reducer":"last","settings":{"mode":"dropNN"}}},
+      {"refId":"C","relativeTimeRange":{"from":0,"to":0},"datasourceUid":"__expr__","model":{"refId":"C","type":"threshold","expression":"B","conditions":[{"evaluator":{"type":"gt","params":[200]}}]}}
     ],
     "for": "5m",
     "labels": {"bereich":"betrieb"},
-    "annotations": {"summary":"Event-Loop-Verzögerung p99 zu hoch","runbook_url":"docs/betrieb/alarme/eventloop-p99.md"},
-    "notification_settings": {"receiver":"bereitschaft"}
+    "annotations": {"summary":"Event-Loop-Verzögerung p99 zu hoch","runbook_url":"docs/betrieb/alarme/eventloop-p99.md"}
   },
   {
     "uid": "db-pool-wartend",
     "title": "Datenbank-Pool: Anfragen warten",
     "condition": "C",
     "data": [
-      {"refId":"A","relativeTimeRange":{"from":600,"to":0},"datasourceUid":"prometheus","model":{"refId":"A","expr":"max(hermes_db_pool_waiting)"}},
-      {"refId":"C","datasourceUid":"__expr__","model":{"refId":"C","type":"threshold","expression":"A","conditions":[{"evaluator":{"type":"gt","params":[0]}}]}}
+      {"refId":"A","relativeTimeRange":{"from":600,"to":0},"datasourceUid":"grafanacloud-prom","model":{"refId":"A","expr":"max(hermes_db_pool_waiting)"}},
+      {"refId":"B","relativeTimeRange":{"from":0,"to":0},"datasourceUid":"__expr__","model":{"refId":"B","type":"reduce","expression":"A","reducer":"last","settings":{"mode":"dropNN"}}},
+      {"refId":"C","relativeTimeRange":{"from":0,"to":0},"datasourceUid":"__expr__","model":{"refId":"C","type":"threshold","expression":"B","conditions":[{"evaluator":{"type":"gt","params":[0]}}]}}
     ],
     "for": "5m",
     "labels": {"bereich":"betrieb"},
-    "annotations": {"summary":"Datenbank-Pool: Anfragen warten","runbook_url":"docs/betrieb/alarme/db-pool-wartend.md"},
-    "notification_settings": {"receiver":"bereitschaft"}
+    "annotations": {"summary":"Datenbank-Pool: Anfragen warten","runbook_url":"docs/betrieb/alarme/db-pool-wartend.md"}
   },
   {
     "uid": "anbieter-fehlerquote",
     "title": "Anbieter-Fehlerquote zu hoch",
     "condition": "C",
     "data": [
-      {"refId":"A","relativeTimeRange":{"from":600,"to":0},"datasourceUid":"prometheus","model":{"refId":"A","expr":"sum(rate(hermes_anbieter_aufrufe_total{ergebnis!=\"ok\"}[5m])) / sum(rate(hermes_anbieter_aufrufe_total[5m]))"}},
-      {"refId":"C","datasourceUid":"__expr__","model":{"refId":"C","type":"threshold","expression":"A","conditions":[{"evaluator":{"type":"gt","params":[0.1]}}]}}
+      {"refId":"A","relativeTimeRange":{"from":600,"to":0},"datasourceUid":"grafanacloud-prom","model":{"refId":"A","expr":"sum(rate(hermes_anbieter_aufrufe_total{ergebnis!=\"ok\"}[5m])) / sum(rate(hermes_anbieter_aufrufe_total[5m]))"}},
+      {"refId":"B","relativeTimeRange":{"from":0,"to":0},"datasourceUid":"__expr__","model":{"refId":"B","type":"reduce","expression":"A","reducer":"last","settings":{"mode":"dropNN"}}},
+      {"refId":"C","relativeTimeRange":{"from":0,"to":0},"datasourceUid":"__expr__","model":{"refId":"C","type":"threshold","expression":"B","conditions":[{"evaluator":{"type":"gt","params":[0.1]}}]}}
     ],
     "for": "10m",
     "labels": {"bereich":"betrieb"},
-    "annotations": {"summary":"Anbieter-Fehlerquote zu hoch","runbook_url":"docs/betrieb/alarme/anbieter-fehlerquote.md"},
-    "notification_settings": {"receiver":"bereitschaft"}
+    "annotations": {"summary":"Anbieter-Fehlerquote zu hoch","runbook_url":"docs/betrieb/alarme/anbieter-fehlerquote.md"}
   },
   {
     "uid": "anruf-frist-versaeumt",
     "title": "Anruf ohne Annahme oder Abschluss in der Frist",
     "condition": "C",
     "data": [
-      {"refId":"A","relativeTimeRange":{"from":900,"to":0},"datasourceUid":"prometheus","model":{"refId":"A","expr":"sum by (frist) (increase(hermes_call_deadline_missed_total[15m])) or vector(0)"}},
-      {"refId":"C","datasourceUid":"__expr__","model":{"refId":"C","type":"threshold","expression":"A","conditions":[{"evaluator":{"type":"gt","params":[0]}}]}}
+      {"refId":"A","relativeTimeRange":{"from":900,"to":0},"datasourceUid":"grafanacloud-prom","model":{"refId":"A","expr":"sum by (frist) (increase(hermes_call_deadline_missed_total[15m])) or vector(0)"}},
+      {"refId":"B","relativeTimeRange":{"from":0,"to":0},"datasourceUid":"__expr__","model":{"refId":"B","type":"reduce","expression":"A","reducer":"last","settings":{"mode":"dropNN"}}},
+      {"refId":"C","relativeTimeRange":{"from":0,"to":0},"datasourceUid":"__expr__","model":{"refId":"C","type":"threshold","expression":"B","conditions":[{"evaluator":{"type":"gt","params":[0]}}]}}
     ],
     "for": "0s",
     "labels": {"bereich":"anrufe"},
-    "annotations": {"summary":"Anruf ohne Annahme oder Abschluss in der Frist","runbook_url":"docs/betrieb/alarme/anruf-frist-versaeumt.md"},
-    "notification_settings": {"receiver":"bereitschaft"}
+    "annotations": {"summary":"Anruf ohne Annahme oder Abschluss in der Frist","runbook_url":"docs/betrieb/alarme/anruf-frist-versaeumt.md"}
   }
 ]
