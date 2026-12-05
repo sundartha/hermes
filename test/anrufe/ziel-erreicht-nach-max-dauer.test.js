@@ -8,6 +8,7 @@ const FRIST_MS = 20000;
 const POLL_TAKT_MS = 600000;
 const MAX_DAUER_S = 2;
 const MS_PRO_S = 1000;
+const OFFEN = "unclear";
 const TENANT = "t_3491_max";
 const PROVIDER_SUMMARY = "The assistant asked about prices and ended the call.";
 const MODEL_SUMMARY = "Preis fuer 5 l Olivenoel erfragt: 64,50 Euro.";
@@ -84,7 +85,7 @@ before(async () => {
       ],
     }),
   });
-  stand = await waitForStoreState(srv, (s) => s.calls.every((c) => c.billedAt), FRIST_MS);
+  stand = await waitForStoreState(srv, (s) => s.calls.every((c) => c.billedAt && c.objectiveAchieved !== OFFEN), FRIST_MS);
 });
 
 after(async () => {
