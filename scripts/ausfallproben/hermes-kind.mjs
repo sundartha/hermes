@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import net from "node:net";
 import os from "node:os";
@@ -21,9 +22,10 @@ function speicher(datenbankUrl) {
   return { STORE_BACKEND: "pg", DATABASE_URL: datenbankUrl };
 }
 
-export function kindUmgebung({ weicheUrl, datenVerzeichnis, port, datenbankUrl }) {
+export function kindUmgebung({ weicheUrl, datenVerzeichnis, port, datenbankUrl, kennung }) {
   return {
     ...speicher(datenbankUrl),
+    ...(kennung ? { RENDER_INSTANCE_ID: kennung } : {}),
     NODE_ENV: "production",
     HOME: datenVerzeichnis,
     DATA_DIR: datenVerzeichnis,
@@ -86,21 +88,21 @@ function freierPort() {
 
 const SCHADEN_WERTE = ["fehler", "event-loop", "pool"];
 
-async function leseSchaden(antwort) {
-  if (antwort.status === HTTP_OK) return null;
+async function leseKoerper(antwort) {
   const koerper = await antwort.json().catch(() => null);
-  return SCHADEN_WERTE.includes(koerper?.schaden) ? koerper.schaden : null;
+  const schaden = antwort.status !== HTTP_OK && SCHADEN_WERTE.includes(koerper?.schaden) ? koerper.schaden : null;
+  const instanz = typeof koerper?.instanz === "string" ? koerper.instanz : null;
+  return { schaden, instanz };
 }
 
 export function messeHealthz(url) {
   const start = performance.now();
   return fetch(`${url}/healthz`, { signal: AbortSignal.timeout(ANFRAGE_FRIST_MS) }).then(
-    async (antwort) => ({
-      status: antwort.status,
-      schaden: await leseSchaden(antwort),
-      ms: Math.round(performance.now() - start),
-    }),
-    () => ({ status: null, schaden: null, ms: Math.round(performance.now() - start) }),
+    async (antwort) => {
+      const { schaden, instanz } = await leseKoerper(antwort);
+      return { status: antwort.status, schaden, instanz, ms: Math.round(performance.now() - start) };
+    },
+    () => ({ status: null, schaden: null, instanz: null, ms: Math.round(performance.now() - start) }),
   );
 }
 
@@ -108,7 +110,8 @@ const warte = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export async function starteKind({ weicheUrl, datenVerzeichnis, datenbankUrl }) {
   const port = await freierPort();
-  const umgebung = kindUmgebung({ weicheUrl, datenVerzeichnis, port, datenbankUrl });
+  const kennung = `ausfallprobe-${randomUUID()}`;
+  const umgebung = kindUmgebung({ weicheUrl, datenVerzeichnis, port, datenbankUrl, kennung });
   const kopie = legeCodeKopieAn(datenVerzeichnis);
   const prozess = spawn(process.execPath, ["--import", NUR_LOOPBACK, "src/server.js"], {
     cwd: kopie,
@@ -119,7 +122,7 @@ export async function starteKind({ weicheUrl, datenVerzeichnis, datenbankUrl }) 
   for (const strom of [prozess.stdout, prozess.stderr])
     strom.on("data", (stueck) => (ausgabe.text += stueck));
   const beendet = new Promise((resolve) => prozess.once("exit", resolve));
-  return { prozess, port, umgebung, kopie, ausgabe, beendet, url: `http://${LOOPBACK}:${port}` };
+  return { prozess, port, kennung, umgebung, kopie, ausgabe, beendet, url: `http://${LOOPBACK}:${port}` };
 }
 
 export async function warteBereit(kind, optionen = {}) {
@@ -127,7 +130,8 @@ export async function warteBereit(kind, optionen = {}) {
   const frist = jetzt() + BEREIT_FRIST_MS;
   while (jetzt() < frist) {
     if (kind.prozess.exitCode !== null) return false;
-    if ((await messe(kind.url)).status === HTTP_OK) return true;
+    const messung = await messe(kind.url);
+    if (messung.status === HTTP_OK && kind.kennung && messung.instanz === kind.kennung) return true;
     await pause(BEREIT_TAKT_MS);
   }
   return false;
