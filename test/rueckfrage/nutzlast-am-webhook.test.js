@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { startServer, seedState, seedCall } from "../helpers.js";
+import { seedState, seedCall } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const CONSULT_PATH = "/webhooks/elevenlabs/consult";
@@ -37,8 +38,8 @@ const postRaw = (srv, rawBody) =>
 
 const post = (srv, body) => postRaw(srv, JSON.stringify(body));
 
-const callOf = (srv) => srv.readStore().calls.find((call) => call.id === CALL_ID);
-const consultCount = (srv) => (callOf(srv).consults ?? []).length;
+const callOf = async (srv) => (await srv.leseSpeicher()).calls.find((call) => call.id === CALL_ID);
+const consultCount = async (srv) => ((await callOf(srv)).consults ?? []).length;
 
 const anbieterNutzlast = (question) => ({ question, conversation_id: CONVERSATION_ID });
 
@@ -56,7 +57,7 @@ const seedFor = (conversationId) =>
   });
 
 async function mitServer(conversationId, pruefen) {
-  const srv = await startServer({ env: CONSULT_ON_ENV, seed: seedFor(conversationId) });
+  const srv = await starteHermesAufPglite({ env: CONSULT_ON_ENV, seed: seedFor(conversationId) });
   try {
     await pruefen(srv);
   } finally {
@@ -83,8 +84,8 @@ test("EL-CONSULT NUTZLAST 1: die gemessene flache Anbieter-Form wird angenommen,
 
     await ctx.test("angenommen (2xx), kein Gate hat gesperrt", () => assertAngenommen(res));
 
-    await ctx.test("die Frage von oberster Ebene steht am Consult, nicht leer", () => {
-      const consults = callOf(srv).consults;
+    await ctx.test("die Frage von oberster Ebene steht am Consult, nicht leer", async () => {
+      const consults = (await callOf(srv)).consults;
       assert.equal(consults.length, 1);
       assert.equal(
         consults[0].questions[0],
@@ -100,8 +101,8 @@ test("EL-CONSULT NUTZLAST 2: ein Rumpf ohne question wird als Fehler beantwortet
 
     await ctx.test("400, kein stiller Erfolg", () => assertKeineFrage(res));
 
-    await ctx.test("kein Consult mit leerer Frage entstanden", () => {
-      assert.equal(consultCount(srv), 0, "eine leere Frage waere die schlechtere Luege");
+    await ctx.test("kein Consult mit leerer Frage entstanden", async () => {
+      assert.equal(await consultCount(srv), 0, "eine leere Frage waere die schlechtere Luege");
     });
   }));
 
@@ -118,8 +119,8 @@ test("EL-CONSULT NUTZLAST 3: question als Nicht-String oder leer/nur Leerraum ->
     await ctx.test("Liste -> 400", () => fragtMit([QUESTION]));
     await ctx.test("boolesch true -> 400", () => fragtMit(true));
 
-    await ctx.test("kein einziger Consult entstanden", () => {
-      assert.equal(consultCount(srv), 0);
+    await ctx.test("kein einziger Consult entstanden", async () => {
+      assert.equal(await consultCount(srv), 0);
     });
   }));
 
@@ -134,8 +135,8 @@ test("EL-CONSULT NUTZLAST 4: die alte parameters-Umschlag-Form wird abgelehnt (k
 
     await ctx.test("400 mit demselben Grund wie eine fehlende Frage", () => assertKeineFrage(res));
 
-    await ctx.test("kein Consult aus dem Umschlag entstanden", () => {
-      assert.equal(consultCount(srv), 0, "kein stiller Rueckfall auf parameters.question");
+    await ctx.test("kein Consult aus dem Umschlag entstanden", async () => {
+      assert.equal(await consultCount(srv), 0, "kein stiller Rueckfall auf parameters.question");
     });
   }));
 
@@ -151,8 +152,8 @@ test("EL-CONSULT NUTZLAST 5: der woertlich aufgezeichnete Anbieter-Aufruf wird a
       assertAngenommen(res),
     );
 
-    await ctx.test("die Frage des Anbieters steht am Consult", () => {
-      const consults = callOf(srv).consults;
+    await ctx.test("die Frage des Anbieters steht am Consult", async () => {
+      const consults = (await callOf(srv)).consults;
       assert.equal(consults.length, 1);
       assert.match(consults[0].questions[0], /Automarke/);
     });

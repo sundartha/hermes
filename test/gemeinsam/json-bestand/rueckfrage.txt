@@ -1,14 +1,9 @@
-obergrenze 13
+obergrenze 8
 test/rueckfrage/al-p13-consult-channel.test.js
 test/rueckfrage/consult-tore-eine-quelle.test.js
 test/rueckfrage/el-consult-neustart.test.js
 test/rueckfrage/elevenlabs-consult-webhook-blockers.test.js
 test/rueckfrage/konsult-plaetze-speicher.test.js
-test/rueckfrage/leere-antwort.test.js
-test/rueckfrage/nutzlast-am-webhook.test.js
-test/rueckfrage/rueckfrage-staende-am-echten-server.test.js
-test/rueckfrage/zusammenfassung-bei-done-abruf.test.js
 test/rueckfrage/zusammenfassung-bei-done-anruf.js
 test/rueckfrage/zusammenfassung-bei-done-mcp-ende.test.js
 test/rueckfrage/zusammenfassung-bei-done-mcp-haltezeit.test.js
-test/rueckfrage/zusammenfassung-wartefrist.test.js

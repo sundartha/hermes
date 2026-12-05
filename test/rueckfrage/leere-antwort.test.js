@@ -1,8 +1,9 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
-import { startServer, seedState, seedCall, anthropicAttrappe, waitForStoreState } from "../helpers.js";
+import { seedState, seedCall, anthropicAttrappe } from "../helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
+import { bisEreignis } from "../anrufe/hermes-mit-postgres.js";
 import { starteErfolgreicheAttrappe } from "../gemeinsam/vorspann-fahrzeug.js";
 import { captureToolHandlers } from "../gemeinsam/werkzeug-registrierung.js";
 
@@ -46,7 +47,7 @@ let gatewayVorher;
 const offeneWebhooks = [];
 
 before(async () => {
-  srv = await startServer({
+  srv = await starteHermesAufPglite({
     env: RUECKFRAGE_AN,
     seed: seedState({ calls: [ANRUF_LEER, ANRUF_ARBEITET, ANRUF_ROUTE].map(laufenderAnruf) }),
   });
@@ -61,11 +62,10 @@ after(async () => {
   await Promise.allSettled(offeneWebhooks);
 });
 
-const gespeicherterAnruf = (id) => srv.readStore().calls.find((c) => c.id === id);
-const rueckfrageStatus = (id) => {
-  const [rueckfrage] = gespeicherterAnruf(id)?.consults ?? [];
-  return rueckfrage?.status;
-};
+const anrufIn = (stand, id) => stand.calls.find((c) => c.id === id);
+const gespeicherterAnruf = async (id) => anrufIn(await srv.leseSpeicher(), id);
+const statusIn = (stand, id) => anrufIn(stand, id)?.consults?.[0]?.status;
+const rueckfrageStatus = async (id) => statusIn(await srv.leseSpeicher(), id);
 
 async function stelleRueckfrage(id) {
   const webhook = abrufMitFrist(
@@ -78,7 +78,7 @@ async function stelleRueckfrage(id) {
     { wartezeitMs: OFFEN_MS },
   );
   offeneWebhooks.push(webhook.catch(() => null));
-  await waitForStoreState(srv, () => rueckfrageStatus(id) === OFFEN);
+  await bisEreignis(() => srv.leseSpeicher(), (stand) => statusIn(stand, id) === OFFEN, { signal: AbortSignal.timeout(OFFEN_MS) });
 }
 
 const answerConsult = () => captureToolHandlers({ consultAllowed: true, language: "de" }).get("answer_consult");
@@ -87,11 +87,11 @@ test("answer_consult mit leerer Liste wird abgewiesen, die Rückfrage bleibt off
   await stelleRueckfrage(ANRUF_LEER);
   const leer = await answerConsult()({ call_id: ANRUF_LEER, event_id: RUECKFRAGE, answers: [] });
   assert.equal(leer.structuredContent.accepted, false, LEERE_ANTWORT_SCHLIESST);
-  assert.equal(rueckfrageStatus(ANRUF_LEER), OFFEN, LEERE_ANTWORT_SCHLIESST);
+  assert.equal(await rueckfrageStatus(ANRUF_LEER), OFFEN, LEERE_ANTWORT_SCHLIESST);
 
   const echt = await answerConsult()({ call_id: ANRUF_LEER, event_id: RUECKFRAGE, answers: [ECHTE_ANTWORT] });
   assert.deepEqual(echt.structuredContent, { accepted: true, merged_facts: 1 });
-  assert.ok(gespeicherterAnruf(ANRUF_LEER).context.key_facts.includes(ECHTE_ANTWORT));
+  assert.ok((await gespeicherterAnruf(ANRUF_LEER)).context.key_facts.includes(ECHTE_ANTWORT));
 });
 
 test("die leere Liste bekommt am Eingang dieselbe 400-Meldung wie ein fehlendes answers", async () => {
@@ -103,14 +103,14 @@ test("die leere Liste bekommt am Eingang dieselbe 400-Meldung wie ein fehlendes 
   });
   assert.equal(antwort.status, HTTP_BAD_REQUEST, LEERE_ANTWORT_SCHLIESST);
   assert.deepEqual(await antwort.json(), { error: "answers ist Pflicht" });
-  assert.equal(rueckfrageStatus(ANRUF_ROUTE), OFFEN);
+  assert.equal(await rueckfrageStatus(ANRUF_ROUTE), OFFEN);
 });
 
 test("answer_consult mit status working ohne answers quittiert weiter und lässt die Rückfrage offen", async () => {
   await stelleRueckfrage(ANRUF_ARBEITET);
   const quittung = await answerConsult()({ call_id: ANRUF_ARBEITET, event_id: RUECKFRAGE, status: "working" });
   assert.equal(quittung.structuredContent.accepted, true);
-  assert.equal(rueckfrageStatus(ANRUF_ARBEITET), OFFEN);
+  assert.equal(await rueckfrageStatus(ANRUF_ARBEITET), OFFEN);
 });
 
 const ZIEL = "+4915112345678";
@@ -118,7 +118,7 @@ const TELNYX_BESITZER = { e164: "+13125550100", provider: "telnyx", providerAgen
 
 async function placeCallMitBriefing(context) {
   const sprache = await starteErfolgreicheAttrappe("leere", [BOOTSTRAP_TENANT_ID]);
-  const anrufServer = await startServer({
+  const anrufServer = await starteHermesAufPglite({
     env: {
       ...sprache.env,
       ELEVENLABS_OPENING_LINE_LLM_ENABLED: "false",
@@ -185,7 +185,7 @@ test("consult/answer: jeder Körper ohne gültige Felder antwortet 400 mit dem T
 });
 
 test("consult/answer: status working quittiert, danach nimmt answers die Antwort an", async () => {
-  if (rueckfrageStatus(ANRUF_ROUTE) !== OFFEN) await stelleRueckfrage(ANRUF_ROUTE);
+  if (await rueckfrageStatus(ANRUF_ROUTE) !== OFFEN) await stelleRueckfrage(ANRUF_ROUTE);
   const quittung = await sendeAnJson(ANTWORT_PFAD, JSON.stringify({ event_id: RUECKFRAGE, status: "working" }));
   assert.equal(quittung.status, HTTP_OK);
   assert.deepEqual(await quittung.json(), { accepted: true, merged_facts: 0 });

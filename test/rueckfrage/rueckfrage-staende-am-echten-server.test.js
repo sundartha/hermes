@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { startServer, seedState, seedCall, waitForLog } from "../helpers.js";
+import { seedState, seedCall, waitForLog } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const WERKZEUG_GEHEIMNIS = "staende-am-server-geheimnis";
@@ -67,12 +68,12 @@ const rueckfrageAbholen = (srv) => abrufMitFrist(`${srv.localUrl}/api/calls/${AN
 const antwortSenden = (srv, koerper) =>
   jsonPost(`${srv.localUrl}/api/calls/${ANRUF}/consult/answer`, { event_id: "c0", ...koerper });
 
-const gespeicherterAnruf = (srv) => srv.readStore().calls.find((anruf) => anruf.id === ANRUF);
+const gespeicherterAnruf = async (srv) => (await srv.leseSpeicher()).calls.find((anruf) => anruf.id === ANRUF);
 
-const gespeicherteRueckfrage = (srv) => gespeicherterAnruf(srv).consults[0];
+const gespeicherteRueckfrage = async (srv) => (await gespeicherterAnruf(srv)).consults[0];
 
 async function mitAbgeholterRueckfrage(ablauf, { env = KURZE_STAFFEL, seed = anrufMit({}) } = {}) {
-  const srv = await startServer({ env, seed });
+  const srv = await starteHermesAufPglite({ env, seed });
   try {
     const gestellt = rueckfrageStellen(srv);
     assert.equal((await rueckfrageAbholen(srv)).status, ERFOLG);
@@ -89,7 +90,7 @@ test("eine beantwortete Rueckfrage steht als answered im Speicher und der Audit 
     assert.equal(antwort.status, ERFOLG);
     await gestellt;
     await waitForLog(srv, new RegExp(`\\[audit\\] consult_answered .*call=${ANRUF} .*ergebnis=accepted `));
-    assert.equal(gespeicherteRueckfrage(srv).status, "answered");
+    assert.equal((await gespeicherteRueckfrage(srv)).status, "answered");
   }));
 
 test("eine quittierte Rueckfrage meldet im Audit accepted", () =>
@@ -109,7 +110,7 @@ test("eine Antwort nach Ablauf der Frist wird mit deadline_passed abgewiesen und
       assert.equal(antwort.status, KONFLIKT);
       assert.deepEqual(await antwort.json(), { error: "deadline_passed" });
       await gestellt;
-      assert.notEqual(gespeicherteRueckfrage(srv).status, "answered");
+      assert.notEqual((await gespeicherteRueckfrage(srv)).status, "answered");
     },
     {
       env: { ...KURZE_STAFFEL, CONSULT_OPEN_MS: "0" },
@@ -118,13 +119,13 @@ test("eine Antwort nach Ablauf der Frist wird mit deadline_passed abgewiesen und
   ));
 
 test("beim Start werden offene Rueckfragen verwaister Anrufe als expired gespeichert", async () => {
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: RUECKFRAGE_ENV,
     seed: anrufMit({ consults: [offeneRueckfrage(new Date().toISOString())] }),
   });
   try {
     await waitForLog(srv, /verwaiste Rueckfragen geschlossen/);
-    assert.equal(gespeicherteRueckfrage(srv).status, "expired");
+    assert.equal((await gespeicherteRueckfrage(srv)).status, "expired");
   } finally {
     await srv.stop();
   }
@@ -135,8 +136,8 @@ test("eine zugestellte aber nie quittierte Rueckfrage endet mit not_acked und st
     const antwort = await gestellt;
 
     assert.equal((await antwort.json()).reason, "not_acked");
-    assert.equal(gespeicherteRueckfrage(srv).status, "timed_out");
-    assert.equal(gespeicherteRueckfrage(srv).timeoutReason, "not_acked");
+    assert.equal((await gespeicherteRueckfrage(srv)).status, "timed_out");
+    assert.equal((await gespeicherteRueckfrage(srv)).timeoutReason, "not_acked");
   }));
 
 test("eine quittierte aber nie beantwortete Rueckfrage endet mit timeout und steht als timed_out im Speicher", () =>
@@ -146,6 +147,6 @@ test("eine quittierte aber nie beantwortete Rueckfrage endet mit timeout und ste
     const antwort = await gestellt;
 
     assert.equal((await antwort.json()).reason, "timeout");
-    assert.equal(gespeicherteRueckfrage(srv).status, "timed_out");
-    assert.equal(gespeicherteRueckfrage(srv).timeoutReason, "timeout");
+    assert.equal((await gespeicherteRueckfrage(srv)).status, "timed_out");
+    assert.equal((await gespeicherteRueckfrage(srv)).timeoutReason, "timeout");
   }));
