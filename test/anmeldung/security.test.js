@@ -1,13 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { externalIp, OWNER_TEST_NUMBER, makeTelnyxSigner, nowSeconds } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { startServer, externalIp, OWNER_TEST_NUMBER, makeTelnyxSigner, nowSeconds } from "../helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const EXTERNAL_IP = externalIp();
 
 test("healthz ist offen erreichbar", async () => {
-  const srv = await starteHermesAufPglite();
+  const srv = await startServer();
   try {
     const res = await abrufMitFrist(`${srv.localUrl}/healthz`);
     assert.equal(res.status, 200);
@@ -20,7 +19,7 @@ test("healthz ist offen erreichbar", async () => {
 
 test("Provider-Signaturpruefung (Telnyx/Ed25519) fuer /voice/*", async (t) => {
   const signer = makeTelnyxSigner();
-  const srv = await starteHermesAufPglite({
+  const srv = await startServer({
     env: { SKIP_TWILIO_SIGNATURE_CHECK: "false", TELNYX_PUBLIC_KEY: signer.publicKeyBase64 },
   });
   try {
@@ -66,7 +65,7 @@ test(
   "Auth fail-closed (internalOnly) fuer Dashboard + API",
   { skip: !EXTERNAL_IP && "keine externe Interface-IP" },
   async (t) => {
-    const srv = await starteHermesAufPglite({ env: { DASHBOARD_PASSWORD: "test-geheim" } });
+    const srv = await startServer({ env: { DASHBOARD_PASSWORD: "test-geheim" } });
     try {
       await t.test("localhost ist ausgenommen (interne MCP-Tools)", async () => {
         const res = await abrufMitFrist(`${srv.localUrl}/api/state`);
@@ -91,7 +90,7 @@ test(
 );
 
 test("internalOnly: Loopback-Socket + X-Forwarded-For umgeht Auth NICHT (Render-Proxy)", async (t) => {
-  const srv = await starteHermesAufPglite({ env: { DASHBOARD_PASSWORD: "test-geheim" } });
+  const srv = await startServer({ env: { DASHBOARD_PASSWORD: "test-geheim" } });
   try {
     await t.test("Loopback OHNE X-Forwarded-For -> 200 (echter In-Process-MCP-Aufruf)", async () => {
       const res = await abrufMitFrist(`${srv.localUrl}/api/state`);
@@ -113,7 +112,7 @@ test(
   "/mcp fail-closed ohne MCP_AUTH_TOKEN",
   { skip: !EXTERNAL_IP && "keine externe Interface-IP" },
   async (t) => {
-    const srv = await starteHermesAufPglite();
+    const srv = await startServer();
     try {
       await t.test("extern -> 401", async () => {
         const res = await abrufMitFrist(`${srv.externalUrl}/mcp`, { method: "POST" });
@@ -132,7 +131,7 @@ test(
 );
 
 test("/mcp mit MCP_AUTH_TOKEN verlangt korrektes Bearer-Token", async (t) => {
-  const srv = await starteHermesAufPglite({ env: { MCP_AUTH_TOKEN: "test-mcp-token" } });
+  const srv = await startServer({ env: { MCP_AUTH_TOKEN: "test-mcp-token" } });
   try {
     await t.test("ohne Token -> 401 (auch von localhost)", async () => {
       const res = await abrufMitFrist(`${srv.localUrl}/mcp`, { method: "POST" });
