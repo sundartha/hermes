@@ -6,14 +6,16 @@ interface AlarmEingangFinding {
 export function alarmEingangFindings({
   betterstackAlertUrl,
   isProduction,
+  istStaging,
 }: {
   betterstackAlertUrl: string | undefined;
   isProduction: boolean;
+  istStaging: boolean;
 }): AlarmEingangFinding[] {
   if (!betterstackAlertUrl)
     return [
       {
-        fatal: isProduction,
+        fatal: isProduction && !istStaging,
         message:
           "BETTERSTACK_ALERT_URL ist leer - Betriebsmeldungen (Ausfall, Ausgabenwarnung, " +
           "Kostenabgleich, TTS-Kontingent, Stripe, Start) haben keinen Eingang und sieht niemand.",
@@ -22,7 +24,7 @@ export function alarmEingangFindings({
   if (!betterstackAlertUrl.startsWith("https://"))
     return [
       {
-        fatal: isProduction,
+        fatal: isProduction && !istStaging,
         message: "BETTERSTACK_ALERT_URL ist keine https-Adresse - der Wert wird hier nie ausgegeben.",
       },
     ];

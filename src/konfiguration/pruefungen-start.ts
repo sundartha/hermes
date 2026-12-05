@@ -29,7 +29,10 @@ export type StartKonfiguration = PruefungenKonfiguration & {
     numberSetupFeeCents: number;
     betterstackAlertUrl: string | undefined;
   };
-  voice: { elevenLabsInbound: { begruessungslautEnabled: boolean } };
+  voice: {
+    elevenLabsInbound: { begruessungslautEnabled: boolean };
+    elevenLabsOutbound: { environment: string };
+  };
   provisioning: { provisioningEnabled: boolean };
   mail: object;
 };
@@ -159,11 +162,12 @@ function fatalConfigFindings(
     mail: config.mail,
   });
   const { betterstackAlertUrl } = config.billing;
+  const istStaging = config.voice.elevenLabsOutbound.environment === "staging";
   return [
     ...fehlerliste(),
     ...productionFootguns(config, isProduction),
     ...sharedTokenFindings(config.auth),
-    ...fatalMessages(alarmEingangFindings({ betterstackAlertUrl, isProduction })),
+    ...fatalMessages(alarmEingangFindings({ betterstackAlertUrl, isProduction, istStaging })),
     ...fatalMessages(alertChannelFindings(alertChannelConfig)),
   ];
 }
