@@ -48,6 +48,7 @@ function antworte({ name, res }, status = HTTP_OK) {
 }
 
 const llm = http.createServer((req, res) => {
+  res.setHeader("connection", "close");
   let roh = "";
   req.on("data", (teil) => (roh += teil));
   req.on("end", () => {
