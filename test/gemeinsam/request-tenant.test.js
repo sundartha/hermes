@@ -1,7 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  startServer,
   waitForLog,
   startIdp,
   seedState,
@@ -11,6 +10,7 @@ import {
   readToolResult,
   assertReauthChallenge,
 } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { hashEmail } from "../../src/util.ts";
 
 const TENANT_B = "B";
@@ -29,7 +29,7 @@ const oauthEnv = (issuer, extra = {}) => ({
 
 test("V1: bekannter sub loest unbedingt auf tenant=B, OHNE MULTI_TENANT gesetzt zu haben", async () => {
   const idp = await startIdp();
-  const srv = await startServer({ env: oauthEnv(idp.issuer), seed: seedTenantB() });
+  const srv = await starteHermesAufPglite({ env: oauthEnv(idp.issuer), seed: seedTenantB() });
   try {
     const token = await idp.sign({ sub: SUB_B, email: "alice@team.test" });
     const res = await post(`${srv.localUrl}/mcp`, token);
@@ -43,7 +43,7 @@ test("V1: bekannter sub loest unbedingt auf tenant=B, OHNE MULTI_TENANT gesetzt 
 
 test("V2: bekannter sub -> tenant=B", async () => {
   const idp = await startIdp();
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: oauthEnv(idp.issuer, { MULTI_TENANT: "true" }),
     seed: seedTenantB(),
   });
@@ -60,7 +60,7 @@ test("V2: bekannter sub -> tenant=B", async () => {
 
 test("V3: unbekannter sub -> Tool-Fehler mit Re-Auth-Challenge (T2-05, NIE Owner)", async () => {
   const idp = await startIdp();
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: oauthEnv(idp.issuer, { MULTI_TENANT: "true" }),
     seed: seedTenantB(),
   });
@@ -78,7 +78,7 @@ test("V3: unbekannter sub -> Tool-Fehler mit Re-Auth-Challenge (T2-05, NIE Owner
 
 test("V4: verifiziertes Token OHNE sub -> Tool-Fehler mit Re-Auth-Challenge (T2-05, NIE Owner)", async () => {
   const idp = await startIdp();
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: oauthEnv(idp.issuer, { MULTI_TENANT: "true" }),
     seed: seedTenantB(),
   });

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import { test } from "node:test";
 
-import { startServer } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "./antwortfrist.mjs";
 import {
   HTTP_OK,
@@ -75,7 +75,7 @@ const BOOT_FAELLE = [
 
 for (const [name, wert, warnt] of BOOT_FAELLE) {
   test(`Boot: TELNYX_PUBLIC_KEY ${name} -> ${warnt ? "Konfig-Warnung" : "keine Warnung"}, der Wert steht nie im Log`, async () => {
-    const srv = await startServer({ env: { TELNYX_PUBLIC_KEY: wert } });
+    const srv = await starteHermesAufPglite({ env: { TELNYX_PUBLIC_KEY: wert } });
     try {
       const antwort = await abrufMitFrist(`${srv.localUrl}/healthz`);
       assert.equal(antwort.status, HTTP_OK);
@@ -96,7 +96,7 @@ const API_SCHLUESSEL_FAELLE = [
 
 for (const [name, zustand, env, warnt] of API_SCHLUESSEL_FAELLE) {
   test(`Boot: ${name} ${zustand} -> ${warnt ? "Konfig-Warnung" : "keine Warnung"}, der Wert steht nie im Log`, async () => {
-    const srv = await startServer({ env });
+    const srv = await starteHermesAufPglite({ env });
     try {
       await abrufMitFrist(`${srv.localUrl}/healthz`);
       const zeile = new RegExp(`\\[boot\\] Konfig-Warnung: [^\\n]*${name}`);
@@ -131,7 +131,7 @@ for (const [name, wert] of ANDERER_TYP_FAELLE) {
   });
 
   test(`Boot: TELNYX_PUBLIC_KEY ${name} -> Konfig-Warnung, der Wert steht nie im Log`, async () => {
-    const srv = await startServer({ env: { TELNYX_PUBLIC_KEY: wert } });
+    const srv = await starteHermesAufPglite({ env: { TELNYX_PUBLIC_KEY: wert } });
     try {
       const antwort = await abrufMitFrist(`${srv.localUrl}/healthz`);
       assert.equal(antwort.status, HTTP_OK);

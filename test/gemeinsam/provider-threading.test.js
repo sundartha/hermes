@@ -4,7 +4,8 @@ import { providerFromHeaders } from "../../src/telephony/registry.ts";
 import { makeDefaultState, createCall } from "../../src/store/state-ops.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { PROVIDER, DEFAULT_PROVIDER } from "../../src/begriffe/nummern-vergabe.ts";
-import { startServer, postElRueckfall } from "../helpers.js";
+import { postElRueckfall } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const TELNYX_NR = "+13125550100";
@@ -67,7 +68,7 @@ test("createCall mit explizitem tenantId -> Call dem Tenant zugeordnet (P3)", ()
 });
 
 test("Telnyx-Inbound -> TeXML-Greeting (kein speechModel) + call.provider=telnyx", async () => {
-  const srv = await startServer({ ownerNumber: { e164: TELNYX_NR, provider: PROVIDER.TELNYX } });
+  const srv = await starteHermesAufPglite({ ownerNumber: { e164: TELNYX_NR, provider: PROVIDER.TELNYX } });
   try {
     const res = await abrufMitFrist(`${srv.localUrl}/voice/incoming`, {
       method: "POST",
@@ -76,10 +77,10 @@ test("Telnyx-Inbound -> TeXML-Greeting (kein speechModel) + call.provider=telnyx
     });
     assert.equal(res.status, 200);
     assert.match(await res.text(), /<Dial/);
-    const body = await (await postElRueckfall(srv)).text();
+    const body = await (await postElRueckfall(srv, { callId: (await srv.leseSpeicher()).calls.at(-1).id })).text();
     assert.match(body, /<Say[^>]*>[^<]+<\/Say><Hangup\/>/, "Telnyx-Inbound ohne EL-Bedienung bekommt den Fehlersatz");
     assert.ok(!body.includes("speechModel"), "TeXML traegt KEIN speechModel");
-    const calls = srv.readStore().calls;
+    const calls = (await srv.leseSpeicher()).calls;
     assert.equal(calls.length, 1);
     assert.equal(
       calls[0].provider,
@@ -92,7 +93,7 @@ test("Telnyx-Inbound -> TeXML-Greeting (kein speechModel) + call.provider=telnyx
 });
 
 test("C-P1 B: Inbound ohne Provider-Header -> Telnyx-Pfad (TeXML, kein speechModel)", async () => {
-  const srv = await startServer({ ownerNumber: { e164: TELNYX_NR, provider: PROVIDER.TELNYX } });
+  const srv = await starteHermesAufPglite({ ownerNumber: { e164: TELNYX_NR, provider: PROVIDER.TELNYX } });
   try {
     const res = await abrufMitFrist(`${srv.localUrl}/voice/incoming`, {
       method: "POST",
@@ -100,10 +101,10 @@ test("C-P1 B: Inbound ohne Provider-Header -> Telnyx-Pfad (TeXML, kein speechMod
     });
     assert.equal(res.status, 200);
     assert.match(await res.text(), /<Dial/);
-    const body = await (await postElRueckfall(srv)).text();
+    const body = await (await postElRueckfall(srv, { callId: (await srv.leseSpeicher()).calls.at(-1).id })).text();
     assert.match(body, /<Say [^>]*>[^<]+<\/Say><Hangup\/>/, "Rueckfall rendert TeXML (Telnyx)");
     assert.ok(!body.includes("speechModel"), "kein TwiML-Attribut");
-    const [call] = srv.readStore().calls;
+    const [call] = (await srv.leseSpeicher()).calls;
     assert.equal(call.provider, PROVIDER.TELNYX);
   } finally {
     await srv.stop();

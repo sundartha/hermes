@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import { z } from "zod";
 import { registerTools } from "../../src/mcp-tools.js";
-import { mcpPost, startServer, toolCall } from "../helpers.js";
+import { mcpPost, toolCall } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { captureToolHandlers } from "../gemeinsam/werkzeug-registrierung.js";
 
 function captureSchemas() {
@@ -138,14 +139,14 @@ const E2E_ENV = Object.freeze({
 });
 
 test("AL-P9-11: ueber die MCP-Route uebergebene open_questions stehen am Call-Datensatz", async () => {
-  const srv = await startServer({ env: E2E_ENV });
+  const srv = await starteHermesAufPglite({ env: E2E_ENV });
   try {
     const placeCallArgs = { ...PLACE_CALL_INPUT, to: CALL_ZIEL, context: CONTEXT_MIT_FRAGEN };
     const res = await mcpPost(`${srv.localUrl}/mcp`, null, toolCall("place_call", placeCallArgs));
     assert.notEqual(res.status, HTTP_UNAUTHORIZED, "Vorbedingung: die MCP-Route nimmt den Aufruf an");
     const antwort = await res.text();
 
-    const call = srv.readStore().calls.find((eintrag) => eintrag.to === CALL_ZIEL);
+    const call = (await srv.leseSpeicher()).calls.find((eintrag) => eintrag.to === CALL_ZIEL);
     assert.ok(call, `Vorbedingung: kein Call-Datensatz angelegt - Antwort: ${antwort}`);
     assert.deepEqual(
       call.context?.key_facts,
