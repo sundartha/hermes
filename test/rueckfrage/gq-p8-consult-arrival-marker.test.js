@@ -1,7 +1,6 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
-import { tempDataDir, seedState, seedCall } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 
 function textOnly(text) {
@@ -20,8 +19,7 @@ function textOnly(text) {
 let server;
 let queue = [];
 let bodies = [];
-let store, defaults, claude, LOCALES, SUPPORTED_LANGUAGES;
-let callSeq = 0;
+let db, store, defaults, claude, LOCALES, SUPPORTED_LANGUAGES;
 
 before(async () => {
   server = http.createServer((req, res) => {
@@ -39,17 +37,10 @@ before(async () => {
   process.env.IN_CALL_CONSULT_ENABLED = "true";
   process.env.CONSULT_ENABLED = "true";
   process.env.ASSISTANT_CONTEXT_ENABLED = "true";
-  const calls = [];
-  for (let i = 1; i <= 12; i++)
-    calls.push(seedCall({ id: `call_gqp8_${i}`, direction: "outbound", answeredAt: null }));
-  process.env.DATA_DIR = tempDataDir(
-    seedState({
-      tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active", ownerName: "Jonas Beispiel" }],
-      calls,
-    }),
-  );
   await import("../../src/config.ts");
-  store = await import("../../src/store.js");
+  const { oeffneFassadeAufPglite } = await import("../pg-helpers.js");
+  ({ speicher: store, db } = await oeffneFassadeAufPglite());
+  await db.query("UPDATE tenant SET owner_name = $2 WHERE id = $1", [BOOTSTRAP_TENANT_ID, "Jonas Beispiel"]);
   defaults = await import("../../src/begriffe/rueckfrage.ts");
   claude = await import("../../src/claude.js");
   ({ LOCALES, SUPPORTED_LANGUAGES } = await import("../../src/i18n/locales.ts"));
@@ -60,8 +51,7 @@ after(async () => {
 });
 
 function callWithArrivedAnswer(consultOverrides = {}) {
-  callSeq += 1;
-  const call = store.getCall(`call_gqp8_${callSeq}`);
+  const call = store.createCall({ direction: "outbound", from: "+4930111222333", to: "+4915112345678", tenantId: BOOTSTRAP_TENANT_ID });
   call.answeredAt = new Date(Date.now() - 600_000).toISOString();
   call.consults = [
     {

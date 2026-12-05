@@ -1,7 +1,6 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
-import { tempDataDir, seedState, seedCall } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 
 const QUESTION = "Darf ich den Termin auch auf Freitag legen?";
@@ -21,8 +20,7 @@ const textOnly = (text) => message([{ type: "text", text }], "end_turn");
 let server;
 let queue = [];
 let bodies = [];
-let store, defaults, claude, inCall, delivery, config, LOCALES, SUPPORTED_LANGUAGES;
-let callSeq = 0;
+let db, store, defaults, claude, inCall, delivery, config, LOCALES, SUPPORTED_LANGUAGES;
 
 before(async () => {
   server = http.createServer((req, res) => {
@@ -40,18 +38,10 @@ before(async () => {
   process.env.IN_CALL_CONSULT_ENABLED = "true";
   process.env.CONSULT_ENABLED = "true";
   process.env.ASSISTANT_CONTEXT_ENABLED = "true";
-  const calls = [];
-  for (let i = 1; i <= 30; i++) {
-    calls.push(seedCall({ id: `call_gqp2_${i}`, direction: "outbound", answeredAt: null }));
-  }
-  process.env.DATA_DIR = tempDataDir(
-    seedState({
-      tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active", ownerName: "Jonas Beispiel" }],
-      calls,
-    }),
-  );
   ({ config } = await import("../../src/config.ts"));
-  store = await import("../../src/store.js");
+  const { oeffneFassadeAufPglite } = await import("../pg-helpers.js");
+  ({ speicher: store, db } = await oeffneFassadeAufPglite());
+  await db.query("UPDATE tenant SET owner_name = $2 WHERE id = $1", [BOOTSTRAP_TENANT_ID, "Jonas Beispiel"]);
   defaults = await import("../../src/begriffe/rueckfrage.ts");
   claude = await import("../../src/claude.js");
   inCall = await import("../../src/consult/in-call.ts");
@@ -64,8 +54,7 @@ after(async () => {
 });
 
 function nextCall() {
-  callSeq += 1;
-  return store.getCall(`call_gqp2_${callSeq}`);
+  return store.createCall({ direction: "outbound", from: "+4930111222333", to: "+4915112345678", tenantId: BOOTSTRAP_TENANT_ID });
 }
 
 function inCallReadyCall() {

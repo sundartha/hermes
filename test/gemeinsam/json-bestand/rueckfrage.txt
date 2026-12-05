@@ -1,18 +1,10 @@
-obergrenze 29
-test/rueckfrage/2970-h5c-2b-1-consult-liest-anruf-ungebunden.test.js
-test/rueckfrage/abbruch-spur-am-server.test.js
+obergrenze 21
 test/rueckfrage/al-p13-consult-channel.test.js
 test/rueckfrage/consult-tore-eine-quelle.test.js
 test/rueckfrage/el-consult-neustart.test.js
 test/rueckfrage/elevenlabs-consult-webhook-blockers.test.js
-test/rueckfrage/elevenlabs-consult-webhook-guards.test.js
-test/rueckfrage/erste-rueckfrage-zuverlaessig.test.js
-test/rueckfrage/gq-b1-briefing-openness.test.js
-test/rueckfrage/gq-p2-consult-deadline.test.js
-test/rueckfrage/gq-p8-consult-arrival-marker.test.js
 test/rueckfrage/konsult-lesen-instanz-b.js
 test/rueckfrage/konsult-lesen-instanzen.test.js
-test/rueckfrage/konsult-lesen-mutanten.test.js
 test/rueckfrage/konsult-lesen-status-tabelle.test.js
 test/rueckfrage/konsult-lesen-verschwunden.test.js
 test/rueckfrage/konsult-plaetze-instanzen.test.js

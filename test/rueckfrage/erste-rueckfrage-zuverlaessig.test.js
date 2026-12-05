@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { startServer, seedState, seedCall } from "../helpers.js";
+import { seedState, seedCall } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { ELEVENLABS_TOOL_TOKEN_ERSTE_RUECKFRAGE } from "../gemeinsam/erfundene-geheimnisse.js";
 
@@ -38,8 +39,8 @@ const outboundSeed = (n) => {
   return seedState({ calls: [{ ...call, answeredAt: call.startedAt }] });
 };
 
-const consultCount = (srv, n) => {
-  const call = srv.readStore().calls.find((c) => c.id === callId(n));
+const consultCount = async (srv, n) => {
+  const call = (await srv.leseSpeicher()).calls.find((c) => c.id === callId(n));
   return Array.isArray(call.consults) ? call.consults.length : 0;
 };
 
@@ -59,15 +60,15 @@ async function ersteRueckfrage(srv, n) {
   }
 }
 
-const beschreibung = (antwort, srv, n) =>
-  `Status ${antwort.status}, Koerper ${antwort.koerper}, consultCount ${consultCount(srv, n)}`;
+const beschreibung = async (antwort, srv, n) =>
+  `Status ${antwort.status}, Koerper ${antwort.koerper}, consultCount ${await consultCount(srv, n)}`;
 
 test("erste-rueckfrage-zuverlaessig: die erste Rueckfrage eines laufenden Outbound-Anrufs wird angenommen und angelegt", async () => {
-  const srv = await startServer({ env: WEBHOOK_ENV, seed: outboundSeed(0) });
+  const srv = await starteHermesAufPglite({ env: WEBHOOK_ENV, seed: outboundSeed(0) });
   try {
     const antwort = await ersteRueckfrage(srv, 0);
-    assert.ok(antwort.ok, `erste Rueckfrage muss 2xx liefern: ${beschreibung(antwort, srv, 0)}`);
-    assert.equal(consultCount(srv, 0), ERSTE_RUECKFRAGE, beschreibung(antwort, srv, 0));
+    assert.ok(antwort.ok, `erste Rueckfrage muss 2xx liefern: ${await beschreibung(antwort, srv, 0)}`);
+    assert.equal(await consultCount(srv, 0), ERSTE_RUECKFRAGE, await beschreibung(antwort, srv, 0));
   } finally {
     await srv.stop();
   }
@@ -76,16 +77,16 @@ test("erste-rueckfrage-zuverlaessig: die erste Rueckfrage eines laufenden Outbou
 test("erste-rueckfrage-zuverlaessig: zwei gleichzeitig gestartete Server nehmen je ihre erste Rueckfrage an", async () => {
   const nummern = Array.from({ length: PARALLELE_SERVER }, (_, n) => n);
   const server = await Promise.all(
-    nummern.map((n) => startServer({ env: WEBHOOK_ENV, seed: outboundSeed(n) })),
+    nummern.map((n) => starteHermesAufPglite({ env: WEBHOOK_ENV, seed: outboundSeed(n) })),
   );
   try {
     const antworten = await Promise.all(nummern.map((n) => ersteRueckfrage(server[n], n)));
     for (const n of nummern) {
-      assert.ok(antworten[n].ok, `Server ${n}: ${beschreibung(antworten[n], server[n], n)}`);
+      assert.ok(antworten[n].ok, `Server ${n}: ${await beschreibung(antworten[n], server[n], n)}`);
       assert.equal(
-        consultCount(server[n], n),
+        await consultCount(server[n], n),
         ERSTE_RUECKFRAGE,
-        `Server ${n}: ${beschreibung(antworten[n], server[n], n)}`,
+        `Server ${n}: ${await beschreibung(antworten[n], server[n], n)}`,
       );
     }
   } finally {

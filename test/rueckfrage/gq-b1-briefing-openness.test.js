@@ -1,13 +1,11 @@
 import { test, before } from "node:test";
 import assert from "node:assert/strict";
-import { tempDataDir, seedState } from "../helpers.js";
 
 let captureToolDescriptions;
 let maxInCallConsultsPerCall;
 let consultInstructions;
 
 before(async () => {
-  process.env.DATA_DIR = tempDataDir(seedState({}));
   ({ captureToolDescriptions } = await import("../gemeinsam/werkzeug-registrierung.js"));
   ({ MCP_CONSULT_INSTRUCTIONS: consultInstructions } = await import("../../src/mcp-server-info.js"));
   ({ MAX_IN_CALL_CONSULTS_PER_CALL: maxInCallConsultsPerCall } = await import(

@@ -8,11 +8,10 @@ import {
   postgresVorhanden,
   seedeMandant,
   sperreDatenbank,
+  starteHermesAufEchtemPostgres,
 } from "../anrufe/hermes-mit-postgres.js";
 import { POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
-import { pgStartUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
-import { startServer } from "../helpers.js";
 
 const HTTP_OK = 200;
 const HTTP_NOT_FOUND = 404;
@@ -38,12 +37,11 @@ async function mitZweiInstanzen(t, lauf) {
   const verwaltung = new pg.Client({ connectionString: adminAdresse(db.adresse) });
   await verwaltung.connect();
   const sql = (text, parameter) => verwaltung.query(text, parameter);
-  const umgebung = pgStartUmgebung(db.adresse, ENV);
   const gestartet = [];
   try {
-    await (await startServer({ env: umgebung })).stop();
+    await (await starteHermesAufEchtemPostgres(db.adresse, ENV)).stop();
     for (const mandant of [MANDANT_M, MANDANT_N]) await seedeMandant(sql, mandant);
-    for (let nr = 0; nr < 2; nr += 1) gestartet.push(await startServer({ env: umgebung }));
+    for (let nr = 0; nr < 2; nr += 1) gestartet.push(await starteHermesAufEchtemPostgres(db.adresse, ENV));
     return await lauf({ b: gestartet[1], db, sql });
   } finally {
     await gibDatenbankFrei(db);
