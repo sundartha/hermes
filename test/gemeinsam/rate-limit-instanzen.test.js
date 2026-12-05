@@ -1,7 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { startIdp, seedState } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { startServer, startIdp, seedState } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { abrufMitFrist } from "./antwortfrist.mjs";
 import { execFileSync } from "node:child_process";
@@ -23,7 +22,7 @@ function loadConfig(umgebung) {
 const initBody = { jsonrpc: "2.0", id: 1, method: "initialize" };
 
 async function stati(env, anzahl, ip = IP) {
-  const srv = await starteHermesAufPglite({ env });
+  const srv = await startServer({ env });
   try {
     const ergebnis = [];
     for (let i = 0; i < anzahl; i++) {
@@ -77,7 +76,7 @@ test("RLI-4: die MCP-Drossel gilt anteilig je Mandant", async () => {
       { id: TENANT, status: "active", idpSubject: SUB },
     ],
   });
-  const srv = await starteHermesAufPglite({
+  const srv = await startServer({
     env: { MCP_AUTH: "oauth", OAUTH_ISSUER_URL: idp.issuer, SERVER_INSTANCES: "4", RATE_LIMIT_PER_MIN: "8" },
     seed,
   });
