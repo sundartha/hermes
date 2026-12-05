@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import http from "node:http";
 import test from "node:test";
-import { startServer, waitForLog } from "../helpers.js";
+import { waitForLog } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { ANTWORTFRIST_MS, abrufMitFrist, fristSignal, mitAntwortfrist } from "./antwortfrist.mjs";
 
 const STOPP_FRIST_MS = 2000;
@@ -24,7 +25,7 @@ function abbrechbareAnfrage(srv) {
 }
 
 test("B3: eine vom Client abgebrochene Anfrage haelt den Stopp nicht bis zur Teilfrist auf", async (t) => {
-  const srv = await startServer({ env: { SHUTDOWN_DRAIN_TIMEOUT_MS: String(TEILFRIST_MS) } });
+  const srv = await starteHermesAufPglite({ env: { SHUTDOWN_DRAIN_TIMEOUT_MS: String(TEILFRIST_MS) } });
   t.after(() => {
     if (srv.child.exitCode === null) srv.child.kill("SIGKILL");
   });
