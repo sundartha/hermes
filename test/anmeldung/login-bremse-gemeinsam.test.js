@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { mitVerbindung, POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
-import { beenden, zweiProzesse } from "../gemeinsam/zwei-prozesse.js";
+import { beenden, zweiProzesseAnAdresse } from "../gemeinsam/zwei-prozesse.js";
 
 const ZEITGRENZE_MS = 180_000;
 const GRENZE = 10;
@@ -74,8 +74,8 @@ async function mitSitzung(t, arbeit, env = {}) {
   }
   const rolle = await echteDatenbankMitRolle(t);
   if (!rolle) return;
-  const umgebung = { ...UMGEBUNG, ...env, DATABASE_URL: rolle.adresse };
-  const prozesse = await zweiProzesse(t, umgebung);
+  const umgebung = { ...UMGEBUNG, ...env };
+  const prozesse = await zweiProzesseAnAdresse(t, rolle.adresse, umgebung);
   const sitzung = { t, adresse: rolle.adresse, umgebung, a: prozesse.a, b: prozesse.b };
   await positivKontrolle(sitzung);
   await arbeit(sitzung);
@@ -93,7 +93,7 @@ async function neustarten(sitzung, env = {}) {
   await beenden(sitzung.a);
   await beenden(sitzung.b);
   const umgebung = { ...sitzung.umgebung, ...env };
-  const { a, b } = await zweiProzesse(sitzung.t, umgebung);
+  const { a, b } = await zweiProzesseAnAdresse(sitzung.t, sitzung.adresse, umgebung);
   Object.assign(sitzung, { a, b, umgebung });
 }
 
