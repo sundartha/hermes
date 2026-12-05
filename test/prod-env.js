@@ -56,6 +56,7 @@ export const PROD_DUMMY_SECRETS = Object.freeze({
 
 export const PROD_ENV_EXEMPTIONS = Object.freeze({
   STORE_BACKEND: "die Suite laeuft offline ohne Postgres (DATABASE_URL ist ein Secret)",
+  DATABASE_URL: "die Adresse kommt vom Speicher der Testhilfe (pglite) oder vom Aufrufer, nie aus dem Blueprint",
   WEB_DIST_DIR: "setzt einen apps/web-Build voraus, der in der Suite nicht existiert",
   COST_TRUING_REQUIRED_RECORD_TYPES:
     "Blueprint-Wert ist leer (= Boot-Refusal), exakter Live-Wert aus keinem Log ablesbar",
