@@ -3,6 +3,7 @@ import { test } from "node:test";
 
 import { starteHermesAufPglite, starteHermesAufPgliteBisAbbruch } from "../pg-helpers.js";
 import { waitForLog } from "../helpers.js";
+import { abrufMitFrist } from "./antwortfrist.mjs";
 
 const PRODUKTION = {
   RENDER_EXTERNAL_URL: "https://agent.onrender.com",
@@ -16,7 +17,7 @@ async function startetMitHealthz(env) {
   const srv = await starteHermesAufPglite({ env: { ...PRODUKTION, ...env } });
   try {
     await waitForLog(srv, /laeuft auf/);
-    const antwort = await fetch(`http://127.0.0.1:${srv.port}/healthz`);
+    const antwort = await abrufMitFrist(`http://127.0.0.1:${srv.port}/healthz`);
     return { status: antwort.status, stdout: srv.stdout };
   } finally {
     await srv.stop();
