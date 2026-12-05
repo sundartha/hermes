@@ -9,7 +9,22 @@ import { makePgStore, BOOTSTRAP_TENANT_ID, anrufpauseSetzen } from "../src/store
 import { macheSpeicherSperre } from "../src/store/pg.js";
 import { applySchema, schemaDdl } from "../src/db/migrate.js";
 import { migrate } from "../src/db/migrate.js";
+import { echtWarten } from "./echt-warten.js";
 import { aufraeumenVormerken, neuePglite, vorlage } from "./pglite-helfer.js";
+
+const SPEICHER_ABFRAGE_FRIST_MS = 4000;
+const SPEICHER_ABFRAGE_TAKT_MS = 20;
+
+export async function waitForStoreStatePg(hermes, predicate, timeoutMs = SPEICHER_ABFRAGE_FRIST_MS) {
+  const deadline = Date.now() + timeoutMs;
+  let stand = await hermes.leseSpeicher();
+  while (!predicate(stand)) {
+    if (Date.now() > deadline) throw new Error(`Store-Zustand nicht erreicht:\n${JSON.stringify(stand.calls)}`);
+    await echtWarten(SPEICHER_ABFRAGE_TAKT_MS);
+    stand = await hermes.leseSpeicher();
+  }
+  return stand;
+}
 
 const ROLLE_OHNE_SUPERUSER = "migrations_rolle";
 
