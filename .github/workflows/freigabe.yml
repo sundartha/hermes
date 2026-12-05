@@ -45,7 +45,6 @@ jobs:
     name: Einreihen nach Freigabe
     if: github.event_name == 'pull_request_review' && github.event.review.state == 'approved' && github.event.review.user.login == 'sundartha-pruefer[bot]' && github.event.review.commit_id == github.event.pull_request.head.sha && github.event.pull_request.base.ref == 'master'
     runs-on: ubuntu-latest
-    timeout-minutes: 90
     permissions:
       contents: write
       pull-requests: write
