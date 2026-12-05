@@ -80,7 +80,7 @@ test("Hermes auf pglite: eine Route liefert den gesaeten Anruf, und der gesaete 
     assert.equal(gelesen.tenants.find((mandant) => mandant.id === "tenant_c").ownerName, "Inhaber tenant_c");
     assert.equal(gelesen.numbers.find((nummer) => nummer.id === "num_owner_seed").tenantId, BOOTSTRAP_TENANT_ID);
     assert.equal(gelesen.settings[BOOTSTRAP_TENANT_ID].agentName, "Hermes");
-    assert.equal("calendar" in gelesen, false, "nicht aus der Datenbank gelesene Bereiche liefert leseSpeicher nicht");
+    assert.equal("reservations" in gelesen, false, "nicht aus der Datenbank gelesene Bereiche liefert leseSpeicher nicht");
   });
 });
 
