@@ -7,7 +7,8 @@ import readline from "node:readline";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { BASE_ENV, startServer, waitForLog, MCP_STDIO_ARGS } from "../helpers.js";
+import { BASE_ENV, waitForLog, MCP_STDIO_ARGS } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { maskRestrictedText } from "../../src/restricted-data.ts";
 import { hashEmail, maskNumber, maskNumbersInText } from "../../src/util.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
@@ -160,7 +161,7 @@ test("SG-13 jeder Logweg kommt maskiert an", async () => {
 });
 
 test("SG-13 Server-Log enthält weder Nummer noch Token noch E-Mail im Klartext", async () => {
-  const srv = await startServer();
+  const srv = await starteHermesAufPglite();
   try {
     const abgelehnt = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
       method: "POST",

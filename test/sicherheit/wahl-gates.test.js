@@ -3,9 +3,9 @@ import { after, before, test } from "node:test";
 
 import { planProfileFor } from "../../src/plans.ts";
 import { KYC_LEVEL } from "../../src/begriffe/mandant.ts";
-import { TELNYX_TEST_OWNER_NUMBER, placeCall, seedState, startServer, EL_OUTBOUND_BOOT_ENV } from "../helpers.js";
+import { TELNYX_TEST_OWNER_NUMBER, placeCall, seedState, EL_OUTBOUND_BOOT_ENV } from "../helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 
 const HTTP_OK = 200;
@@ -23,7 +23,7 @@ const CUSTOMER_SUBJECT = "sub-sg09";
 const hermes = {};
 
 before(async () => {
-  hermes.srv = await startServer({
+  hermes.srv = await starteHermesAufPglite({
     env: { ...EL_OUTBOUND_BOOT_ENV, ...vorspannMandantenUmgebung([BOOTSTRAP_TENANT_ID, CUSTOMER]), MAX_CALLS_PER_HOUR: CALLS_PER_HOUR },
     ownerNumber: TELNYX_TEST_OWNER_NUMBER,
     seed: seedState({
@@ -56,8 +56,8 @@ after(async () => {
   await hermes.srv?.stop();
 });
 
-function callsTo(target) {
-  const { calls } = hermes.srv.readStore();
+async function callsTo(target) {
+  const { calls } = await hermes.srv.leseSpeicher();
   return calls.filter((call) => call.to === target);
 }
 
@@ -73,20 +73,20 @@ test("SG-08 Anruf an eine Premium-Nummer wird vor dem Wählen abgelehnt", async 
   for (const target of [GERMAN_PREMIUM, SATELLITE]) {
     const res = await placeCall(hermes.srv, target);
     assert.equal(res.status, HTTP_FORBIDDEN, target);
-    assert.deepEqual(callsTo(target), [], target);
+    assert.deepEqual(await callsTo(target), [], target);
   }
 
   const ordinary = await placeCall(hermes.srv, ORDINARY_TARGET);
   assert.equal(ordinary.status, HTTP_OK);
-  assert.equal(callsTo(ORDINARY_TARGET).length, 1);
+  assert.equal((await callsTo(ORDINARY_TARGET)).length, 1);
 });
 
 test("SG-09 Anruf über dem Stundenlimit des Mandanten wird abgelehnt", async () => {
   const first = await customerCalls(FIRST_TARGET);
   assert.equal(first.status, HTTP_OK);
-  assert.equal(callsTo(FIRST_TARGET).length, 1);
+  assert.equal((await callsTo(FIRST_TARGET)).length, 1);
 
   const second = await customerCalls(SECOND_TARGET);
   assert.equal(second.status, HTTP_TOO_MANY_REQUESTS);
-  assert.deepEqual(callsTo(SECOND_TARGET), []);
+  assert.deepEqual(await callsTo(SECOND_TARGET), []);
 });

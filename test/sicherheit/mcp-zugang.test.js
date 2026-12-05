@@ -10,10 +10,10 @@ import {
   seedCall,
   seedState,
   startIdp,
-  startServer,
   toolCall,
   EL_OUTBOUND_BOOT_ENV,
 } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 
 const HTTP_OK = 200;
 const HTTP_UNAUTHORIZED = 401;
@@ -56,7 +56,7 @@ const hermes = {};
 
 before(async () => {
   hermes.idp = await startIdp();
-  hermes.srv = await startServer({
+  hermes.srv = await starteHermesAufPglite({
     env: {
       MCP_AUTH: "oauth",
       OAUTH_ISSUER_URL: hermes.idp.issuer,
@@ -84,7 +84,7 @@ after(async () => {
 
 const toMcp = (token, body) => mcpPost(`${hermes.srv.localUrl}/mcp`, token, body);
 const useTool = async (token, name, args) => readToolResult(await toMcp(token, toolCall(name, args)));
-const storedCalls = () => hermes.srv.readStore().calls;
+const storedCalls = async () => (await hermes.srv.leseSpeicher()).calls;
 
 test("SG-01 Token mit fremder Audience wird an /mcp mit 401 abgelehnt", async () => {
   const foreignAudience = await hermes.idp.sign({ sub: SUB_A }, { aud: FOREIGN_AUDIENCE });
@@ -124,16 +124,16 @@ test("SG-03 Token ohne verlangte Scopes wird an /mcp abgelehnt", async () => {
 test("SG-10 place_call ohne Anmeldung oder mit Sperrdaten im Anruf-Argument löst keinen Anruf aus", async () => {
   const tokenA = await hermes.idp.sign({ sub: SUB_A });
   const request = { to: TARGET, objective: OBJECTIVE };
-  const callsBefore = storedCalls().length;
+  const callsBefore = (await storedCalls()).length;
 
   const anonymous = await toMcp(null, toolCall("place_call", request));
   const withCardData = await useTool(tokenA, "place_call", { ...request, briefing: `Karte ${CARD_NUMBER}` });
 
   assert.equal(anonymous.status, HTTP_UNAUTHORIZED);
   assert.equal(withCardData.isError, true);
-  assert.equal(storedCalls().length, callsBefore);
+  assert.equal((await storedCalls()).length, callsBefore);
 
   const placed = await useTool(tokenA, "place_call", request);
   assert.notEqual(placed.isError, true);
-  assert.equal(storedCalls().length, callsBefore + 1);
+  assert.equal((await storedCalls()).length, callsBefore + 1);
 });
