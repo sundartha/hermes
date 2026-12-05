@@ -1,6 +1,7 @@
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
-import { startServer, seedState, seedCall } from ".././helpers.js";
+import { seedState, seedCall } from ".././helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { abrufMitFrist } from ".././gemeinsam/antwortfrist.mjs";
 import { starteAbbrechendeAttrappe } from "./vorspann-fahrzeug.js";
@@ -54,16 +55,16 @@ const placeCall = (srv, identity, to = TO) =>
     body: JSON.stringify({ to, objective: "Termin vereinbaren", language: "en" }),
   });
 
-const outboundCalls = (srv) => srv.readStore().calls.filter((c) => c.direction === "outbound");
+const outboundCalls = async (srv) => (await srv.leseSpeicher()).calls.filter((c) => c.direction === "outbound");
 const recent = () => new Date().toISOString();
 const MT = { MULTI_TENANT: "true" };
 
 test("W5-1: aktiver Subscriber (kyc=card) waehlt beliebiges Ziel OHNE ALLOWED_NUMBERS-Eintrag", async () => {
-  const srv = await startServer({ env: { ...abbrechend.env, ...MT }, seed: seed({ kycLevel: "card" }) });
+  const srv = await starteHermesAufPglite({ env: { ...abbrechend.env, ...MT }, seed: seed({ kycLevel: "card" }) });
   try {
     const res = await placeCall(srv, SUB_A);
     assert.equal(res.status, 500, "Abo+KYC ersetzt die statische Allowlist -> alle Gates passiert");
-    const call = outboundCalls(srv).find((c) => c.tenantId === A);
+    const call = (await outboundCalls(srv)).find((c) => c.tenantId === A);
     assert.ok(call, "Call mit tenantId=A erzeugt (Allowlist abo-erfuellt)");
     assert.equal(call.from, NUM_A, "unter eigener Nummer");
     assert.equal(call.to, TO);
@@ -73,21 +74,21 @@ test("W5-1: aktiver Subscriber (kyc=card) waehlt beliebiges Ziel OHNE ALLOWED_NU
 });
 
 test("W5-2: aktiver Subscriber -> Denylist (Notruf/Premium) trotzdem 403, kein Call", async () => {
-  const srv = await startServer({ env: { FAKE_ORIGINATE_ELEVENLABS: "false", ...MT }, seed: seed({ kycLevel: "card" }) });
+  const srv = await starteHermesAufPglite({ env: { FAKE_ORIGINATE_ELEVENLABS: "false", ...MT }, seed: seed({ kycLevel: "card" }) });
   try {
     for (const to of [DENY_EMERGENCY, DENY_PREMIUM]) {
       const res = await placeCall(srv, SUB_A, to);
       assert.equal(res.status, 403, `${to} muss trotz Abo gesperrt bleiben (Denylist)`);
       assert.match((await res.json()).error, /is blocked/);
     }
-    assert.equal(outboundCalls(srv).length, 0, "Denylist-Sperre VOR createCall -> kein Call");
+    assert.equal((await outboundCalls(srv)).length, 0, "Denylist-Sperre VOR createCall -> kein Call");
   } finally {
     await srv.stop();
   }
 });
 
 test("W5-3: suspendierter Tenant -> 403 (Defense-in-depth), auch mit unrestricted-Profil", async () => {
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: { FAKE_ORIGINATE_ELEVENLABS: "false", ...MT },
     seed: seed({ kycLevel: "card", status: "suspended", profiles: { [A]: { unrestricted: true, maxCallsPerHour: null } } }),
   });
@@ -95,37 +96,37 @@ test("W5-3: suspendierter Tenant -> 403 (Defense-in-depth), auch mit unrestricte
     const res = await placeCall(srv, SUB_A);
     assert.equal(res.status, 403, "suspended -> hart abgewiesen, trotz unrestricted-Profil");
     assert.match((await res.json()).error, /Subscription inactive|blocked/i);
-    assert.equal(outboundCalls(srv).length, 0, "Reject VOR createCall -> kein Call");
+    assert.equal((await outboundCalls(srv)).length, 0, "Reject VOR createCall -> kein Call");
   } finally {
     await srv.stop();
   }
 });
 
 test("W5-4: aktiver Subscriber kyc<card (otp) -> 403 KYC, Lockerung greift NICHT", async () => {
-  const srv = await startServer({ env: { FAKE_ORIGINATE_ELEVENLABS: "false", ...MT }, seed: seed({ kycLevel: "otp" }) });
+  const srv = await starteHermesAufPglite({ env: { FAKE_ORIGINATE_ELEVENLABS: "false", ...MT }, seed: seed({ kycLevel: "otp" }) });
   try {
     const res = await placeCall(srv, SUB_A);
     assert.equal(res.status, 403, "otp < card -> KYC-Gate sperrt, Abo-Lockerung verlangt card");
     assert.match((await res.json()).error, /KYC/i);
-    assert.equal(outboundCalls(srv).length, 0);
+    assert.equal((await outboundCalls(srv)).length, 0);
   } finally {
     await srv.stop();
   }
 });
 
 test("W5-5a: Owner ist via Boot-Seed Subscriber -> passiert OHNE ALLOWED_NUMBERS (Pfad 2, 500)", async () => {
-  const srv = await startServer({ env: abbrechend.env, seed: seed({}) });
+  const srv = await starteHermesAufPglite({ env: abbrechend.env, seed: seed({}) });
   try {
     const res = await placeCall(srv, null);
     assert.equal(res.status, 500, "Owner als Subscriber -> Allowlist-Bypass (Pfad 2), bis Originate");
-    assert.equal(outboundCalls(srv)[0].tenantId, BOOTSTRAP_TENANT_ID);
+    assert.equal((await outboundCalls(srv))[0].tenantId, BOOTSTRAP_TENANT_ID);
   } finally {
     await srv.stop();
   }
 });
 
 test("W5-6a: aktiver Subscriber -> Land-Gate greift weiter (US -> 403 grund=land)", async () => {
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: { FAKE_ORIGINATE_ELEVENLABS: "false", ...MT, ALLOWED_COUNTRY_CODES: "+49" },
     seed: seed({ kycLevel: "card" }),
   });
@@ -133,14 +134,14 @@ test("W5-6a: aktiver Subscriber -> Land-Gate greift weiter (US -> 403 grund=land
     const res = await placeCall(srv, SUB_A, US);
     assert.equal(res.status, 403, "Abo lockert NUR die Allowlist, nicht das Land-Gate");
     assert.match((await res.json()).error, /Country code/);
-    assert.equal(outboundCalls(srv).filter((c) => c.tenantId === A).length, 0);
+    assert.equal((await outboundCalls(srv)).filter((c) => c.tenantId === A).length, 0);
   } finally {
     await srv.stop();
   }
 });
 
 test("W5-6b: aktiver Subscriber -> Stundenlimit (pro Tenant) greift weiter (429)", async () => {
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: { FAKE_ORIGINATE_ELEVENLABS: "false", ...MT, MAX_CALLS_PER_HOUR: "1" },
     seed: seed({
       kycLevel: "card",

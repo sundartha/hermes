@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { startServer, seedState, seedCall, waitForLog, DOMESTIC_TEST_NUMBER } from ".././helpers.js";
+import { seedState, seedCall, waitForLog, DOMESTIC_TEST_NUMBER } from ".././helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { abrufMitFrist } from ".././gemeinsam/antwortfrist.mjs";
 
@@ -25,21 +26,21 @@ async function completeCall(srv, callId) {
   await waitForLog(srv, new RegExp(`\\[voice/status\\][^\\n]*"callId":"${callId}"`));
 }
 
-const ownerCostCents = (srv) => srv.readStore().usage[BOOTSTRAP_TENANT_ID].costCents;
+const ownerCostCents = async (srv) => (await srv.leseSpeicher()).usage[BOOTSTRAP_TENANT_ID].costCents;
 
 const BUCHUNGS_FRIST_MS = 3000;
 const POLL_TAKT_MS = 20;
 async function ownerCostCentsNachBuchung(srv, standDavor) {
   const frist = Date.now() + BUCHUNGS_FRIST_MS;
   for (;;) {
-    const cents = ownerCostCents(srv);
+    const cents = await ownerCostCents(srv);
     if (cents !== standDavor || Date.now() > frist) return cents;
     await new Promise((aufloesen) => setTimeout(aufloesen, POLL_TAKT_MS));
   }
 }
 
 test("Reconcile-Verdrahtung: outbound bucht tarif-x-minuten, inbound bucht den kalibrierten Inbound-Satz", async () => {
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: {
       VOICE_TARIFF_DOMESTIC_CENTS: String(DOMESTIC_TARIFF_CENTS),
       VOICE_TARIFF_DEFAULT_CENTS: String(DEFAULT_TARIFF_CENTS),

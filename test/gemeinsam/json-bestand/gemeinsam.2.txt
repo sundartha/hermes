@@ -1,4 +1,4 @@
-obergrenze 120
+obergrenze 116
 test/gemeinsam/p11-greeting-language.test.js
 test/gemeinsam/parallelstart.js
 test/gemeinsam/pg-start-umgebung.js
@@ -26,7 +26,6 @@ test/gemeinsam/speicher-meldet-datenbankverbindung-json.test.js
 test/gemeinsam/speicher-neustart-kind.js
 test/gemeinsam/speichern-messung.test.js
 test/gemeinsam/spike1-consult-echo.test.js
-test/gemeinsam/start-verweigert-gleiche-schluessel.test.js
 test/gemeinsam/statusroute-meldet-flush.test.js
 test/gemeinsam/statusroute-meldet-fruehwarnung.test.js
 test/gemeinsam/stopp-gesamtfrist-haengender-flush.test.js
@@ -40,7 +39,6 @@ test/gemeinsam/store-pg-json-parity.test.js
 test/gemeinsam/store-purge.test.js
 test/gemeinsam/subindex-json-ephemeral.test.js
 test/gemeinsam/telemetrie-einstellungen-im-selben-prozess.test.js
-test/gemeinsam/telnyx-p6-boot-rearm.test.js
 test/gemeinsam/tenant-context.test.js
 test/gemeinsam/tenant-erasure.test.js
 test/gemeinsam/tenant-registrierung-bestehender-tenant.test.js
@@ -48,7 +46,6 @@ test/gemeinsam/tenant-settings-calendar-map.test.js
 test/gemeinsam/tts-quota-counter.test.js
 test/gemeinsam/usage-correction-booking.test.js
 test/gemeinsam/usage-spend-month-axis.test.js
-test/gemeinsam/voice-budget-reconcile-finishcall.test.js
 test/gemeinsam/vorgaenger.js
 test/gemeinsam/vorgaenger.test.js
 test/gemeinsam/vorspann-fahrzeug.js
@@ -58,7 +55,6 @@ test/gemeinsam/vorspann-zustand-speicher-ereignisse.test.js
 test/gemeinsam/vorspann-zustand-speicher-marken.test.js
 test/gemeinsam/vorspann-zustand-speicher.test.js
 test/gemeinsam/voucher-fee-b-exempt-flag.test.js
-test/gemeinsam/w5-abo-allowlist-gate.test.js
 test/gemeinsam/warte-auf-ereignis.test.js
 test/gemeinsam/widget-abfragetakt.test.js
 test/gemeinsam/widget-anruf-bewegung.test.js
