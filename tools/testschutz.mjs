@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { realpathSync } from "node:fs";
 import { env } from "node:process";
 import { fileURLToPath } from "node:url";
@@ -13,6 +14,11 @@ const NEU = "A";
 const EXIT_ROT = 1;
 const FLACHE_TIEFE = 2;
 const BEREICHS_TIEFE = 3;
+const ZITAT_ABSCHNITT = "## Geänderte bestehende Testerwartung";
+const ABSCHNITT_ENDE = /^## /m;
+const ISSUE_VERKNUEPFUNG = /\b(?:Refs|Closes|Teil von) #(\d+)/gi;
+const SCHREIBRECHTE = new Set(["admin", "maintain", "write"]);
+const BOT_AUTOREN = new Set(["sundartha-agent[bot]", "sundartha-pruefer[bot]"]);
 
 const UEBERSPRUNGEN = String.raw`'(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"|` + "`(?:\\\\.|[^`\\\\])*`" + String.raw`|\/\/[^\n]*|\/\*[\s\S]*?\*\/`;
 const RELATIVER_IMPORT = new RegExp(String.raw`(${UEBERSPRUNGEN})|${IMPORT_PRAEFIX}(?:\.\/|(\.\.\/))((?:\\.|(?!\3)[^\\\n])*)\3`, "g");
@@ -86,7 +92,7 @@ export function testschutzBefunde(basis, kopf) {
     });
 }
 
-export const TESTSCHUTZ_AUSWEG = `Bestehende Tests dürfen nur ergänzt werden. Ändert der PR absichtlich Verhalten, setzt ${APPROVERS.join(" oder ")} das Label ${LABEL} am PR.`;
+export const TESTSCHUTZ_AUSWEG = `Bestehende Tests dürfen nur ergänzt werden. Ändert der PR absichtlich Verhalten, setzt ${APPROVERS.join(" oder ")} das Label ${LABEL} am PR, oder der PR-Text zitiert unter "${ZITAT_ABSCHNITT}" den Satz aus dem verknüpften Issue (Refs/Closes/Teil von #N), der die Änderung verlangt.`;
 
 export function freigabeDurch(letztes, dateien) {
   if (letztes?.event !== "labeled") return null;
@@ -94,6 +100,80 @@ export function freigabeDurch(letztes, dateien) {
   if (APPROVERS.includes(wer)) return wer;
   if (wer === FREIGABE_APP && dateien.length > 0 && dateien.every(({ pfad }) => GESCHUETZT.test(pfad))) return wer;
   return null;
+}
+
+function normalisiert(text) {
+  return text.replace(/\s+/g, " ").trim();
+}
+
+function zitatAus(prText) {
+  const start = prText.indexOf(ZITAT_ABSCHNITT);
+  if (start === -1) return "";
+  const rest = prText.slice(start + ZITAT_ABSCHNITT.length);
+  const ende = rest.search(ABSCHNITT_ENDE);
+  const abschnitt = ende === -1 ? rest : rest.slice(0, ende);
+  const zeilen = abschnitt.split("\n").filter((zeile) => zeile.trimStart().startsWith(">"));
+  return normalisiert(zeilen.map((zeile) => zeile.trimStart().slice(1)).join(" "));
+}
+
+function verknuepfteIssues(prText) {
+  return [...new Set([...prText.matchAll(ISSUE_VERKNUEPFUNG)].map(([, nummer]) => Number(nummer)))];
+}
+
+function darfSchreiben(autor, rechte) {
+  return BOT_AUTOREN.has(autor) || SCHREIBRECHTE.has(rechte[autor]);
+}
+
+function absage(quellen, rechte, ersterTestCommit) {
+  if (quellen.length === 0) return "Zitat nicht im Issue";
+  if (!quellen.some(({ autor }) => darfSchreiben(autor, rechte))) return "Zitat nicht von einem Autor mit Schreibrecht";
+  return `Zitat jünger als der Commit (${ersterTestCommit})`;
+}
+
+export function zitatBelegt({ prText, issues, kommentare, rechte, ersterTestCommit }) {
+  const nummern = verknuepfteIssues(prText);
+  if (nummern.length === 0) return { belegt: false, grund: "Issue nicht verknüpft" };
+  const zitat = zitatAus(prText);
+  const grenze = Date.parse(ersterTestCommit);
+  const quellen = [...issues, ...kommentare].filter(({ nummer, text }) => zitat !== "" && nummern.includes(nummer) && normalisiert(text).includes(zitat));
+  const gueltig = quellen.find(({ autor, zeit }) => darfSchreiben(autor, rechte) && Date.parse(zeit) < grenze);
+  if (gueltig !== undefined) return { belegt: true, nummer: gueltig.nummer };
+  return { belegt: false, grund: absage(quellen, rechte, ersterTestCommit) };
+}
+
+function ersterTestCommit(basis, kopf, dateien) {
+  const pfade = dateien.filter(({ status, pfad }) => status !== NEU && GESCHUETZT.test(pfad) && !AUSGENOMMEN.has(pfad)).map(({ pfad }) => pfad);
+  const zeiten = execFileSync("git", ["log", "--format=%aI%n%cI", `${basis}..${kopf ?? "HEAD"}`, "--", ...pfade], { encoding: "utf8" }).split("\n").filter((zeile) => zeile !== "");
+  return new Date(zeiten.length === 0 ? 0 : Math.min(...zeiten.map((zeit) => Date.parse(zeit)))).toISOString();
+}
+
+async function schreibrecht(login) {
+  try {
+    return (await api(`/collaborators/${login}/permission`)).permission;
+  } catch {
+    return "none";
+  }
+}
+
+export async function zitatQuellen(prText, lesen, seiten) {
+  const issues = [];
+  const kommentare = [];
+  for (const nummer of verknuepfteIssues(prText)) {
+    const issue = await lesen(`/issues/${nummer}`);
+    issues.push({ nummer, text: issue.body ?? "", autor: issue.user?.login, zeit: issue.updated_at });
+    for (const kommentar of await seiten(`/issues/${nummer}/comments`)) {
+      kommentare.push({ nummer, text: kommentar.body ?? "", autor: kommentar.user?.login, zeit: kommentar.updated_at });
+    }
+  }
+  return { issues, kommentare };
+}
+
+async function durchZitat({ pr, basis, kopf, dateien }) {
+  const prText = (await api(`/pulls/${pr}`)).body ?? "";
+  const { issues, kommentare } = await zitatQuellen(prText, api, alleSeiten);
+  const autoren = [...new Set([...issues, ...kommentare].map(({ autor }) => autor))];
+  const rechte = Object.fromEntries(await Promise.all(autoren.map(async (autor) => [autor, await schreibrecht(autor)])));
+  return zitatBelegt({ prText, issues, kommentare, rechte, ersterTestCommit: ersterTestCommit(basis, kopf, dateien) });
 }
 
 async function freigegebenVon(pr, dateien) {
@@ -238,6 +318,12 @@ async function main() {
     console.log(`Testschutz: Änderung bestehender Tests freigegeben von ${wer} (Label ${LABEL}).`);
     return;
   }
+  const zitat = await durchZitat({ pr, basis, kopf, dateien });
+  if (zitat.belegt) {
+    console.log(`Testschutz: Änderung bestehender Tests durch Issue-Zitat belegt (#${zitat.nummer})`);
+    return;
+  }
+  console.log(`Testschutz: ${zitat.grund}`);
   console.log(`Testschutz: ${TESTSCHUTZ_AUSWEG}`);
   process.exitCode = EXIT_ROT;
 }
