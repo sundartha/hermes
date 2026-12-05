@@ -5,7 +5,7 @@ import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { mitVerbindung, POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
 import { waitUntil } from "../helpers.js";
-import { zweiProzesseAnAdresse } from "../gemeinsam/zwei-prozesse.js";
+import { zweiProzesseAnAdresse } from "../gemeinsam/zwei-prozesse-an-adresse.js";
 
 const ZEITGRENZE_MS = 120_000;
 const HTTP_FOUND = 302;
