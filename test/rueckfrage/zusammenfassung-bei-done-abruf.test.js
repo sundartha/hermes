@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { startServer, seedState, seedCall } from "../helpers.js";
+import { seedState, seedCall } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { ENV, ABGELAUFEN, vorFrist } from "./zusammenfassung-bei-done-anruf.js";
 
@@ -26,7 +27,7 @@ async function abholen({ anruf = {}, settings = {}, wartezeitMs = 0, grenzeMs = 
       }),
     ],
   });
-  const srv = await startServer({ env: ENV, seed });
+  const srv = await starteHermesAufPglite({ env: ENV, seed });
   try {
     const anfrage = abrufMitFrist(
       `${srv.localUrl}/api/calls/${ANRUF}/consult`,
@@ -79,7 +80,7 @@ test("zusammenfassung-bei-done: beim Herunterfahren wartet ein offener Abruf nic
       seedCall({ id: ANRUF, direction: "outbound", status: "completed", transcript: SPRECHER }),
     ],
   });
-  const srv = await startServer({ env: ENV, seed });
+  const srv = await starteHermesAufPglite({ env: ENV, seed });
   const abruf = abrufMitFrist(`${srv.localUrl}/api/calls/${ANRUF}/consult`).catch(() => null);
   await abrufMitFrist(`${srv.localUrl}/healthz`);
   const beendet = srv.stop().then(() => abruf);
