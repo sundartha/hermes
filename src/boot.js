@@ -197,7 +197,6 @@ function warnAlarmEingangUnset(config) {
   for (const finding of alarmEingangFindings({
     betterstackAlertUrl: config.billing.betterstackAlertUrl,
     isProduction: config.server.isProduction,
-    istStaging: config.voice.elevenLabsOutbound.environment === "staging",
   }))
     console.warn(`[boot] Konfig-Warnung: ${finding.message}`);
 }
