@@ -65,6 +65,7 @@ test("Einreihen nach Freigabe: der Job liegt ohne PR-Auslöser in node-erkennung
   const enqueue = schritt(erkennung, "In die Merge-Queue einreihen");
   assert.match(enqueue, /GH_TOKEN: \$\{\{ steps\.app-token\.outputs\.token \}\}/);
   assert.doesNotMatch(enqueue, /github\.token/);
+  assert.match(erkennung.slice(erkennung.indexOf("  einreihen:")), /^ {4}environment: paket-pr$/m);
   const token = schritt(erkennung, "App-Token erzeugen");
   assert.match(token, /uses: actions\/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc/);
   assert.match(token, /id: app-token/);

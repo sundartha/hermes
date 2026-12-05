@@ -28,7 +28,7 @@ test("Die Meldung l채uft bei einem Push nach paket/**, ohne Rechte, ohne Geheimn
 });
 
 test("Der Job Paket-PR startet nach der Meldung, l채uft in der Umgebung paket-pr und checkt den Paket-Zweig nicht aus", () => {
-  assert.deepEqual(nachgestartet(lies("node-erkennung")), ["paket-gemeldet"]);
+  assert.deepEqual(nachgestartet(lies("node-erkennung")), ["paket-gemeldet", "Freigabe"]);
   assert.match(lies("node-erkennung"), /types: \[completed\]/);
   const job = paketJob();
   assert.match(job, /^ {4}name: Paket-PR$/m);
@@ -56,12 +56,14 @@ test("Der Zweigname steht nur in env, nie im run-Text, und der Schl체ssel geht �
   for (const zeile of runZeilen) assert.doesNotMatch(zeile, /\$\{\{/);
 });
 
-test("Die Geheimnisse der App stehen nur im Job Paket-PR und der Wochenlauf l채uft nicht bei workflow_run", () => {
+test("Die Geheimnisse der App stehen nur in den Jobs Paket-PR und Einreihen und der Wochenlauf l채uft nicht bei workflow_run", () => {
   const mitSchluessel = alle().filter(({ text }) => /SUNDARTHA_AGENT_/.test(text)).map(({ name }) => name);
   assert.deepEqual(mitSchluessel, ["node-erkennung"]);
-  const ohneJob = lies("node-erkennung").replace(paketJob(), "");
-  assert.doesNotMatch(ohneJob, /SUNDARTHA_AGENT_/);
-  assert.match(ohneJob, /^ {4}if: github\.event_name != 'workflow_run'$/m);
+  const text = lies("node-erkennung");
+  const einreihen = text.slice(text.indexOf("  einreihen:"));
+  const ohneJobs = text.replace(paketJob(), "").replace(einreihen, "");
+  assert.doesNotMatch(ohneJobs, /SUNDARTHA_AGENT_/);
+  assert.match(ohneJobs, /^ {4}if: github\.event_name != 'workflow_run'$/m);
 });
 
 test("Kein Workflow startet sich 체ber workflow_run selbst nach", () => {
