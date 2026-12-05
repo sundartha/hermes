@@ -11,6 +11,7 @@ const LEERE_ANTWORT_SCHLIESST = "Leere Antwort schließt die Rückfrage";
 const ANRUF_LEER = "call_leere_antwort";
 const ANRUF_ARBEITET = "call_working_quittung";
 const ANRUF_ROUTE = "call_leere_antwort_route";
+const ANRUF_QUITTUNG = "call_leere_antwort_quittung";
 const RUECKFRAGE = "c0";
 const ECHTE_ANTWORT = "Dienstag 10 Uhr passt";
 const OFFEN = "open";
@@ -49,7 +50,7 @@ const offeneWebhooks = [];
 before(async () => {
   srv = await starteHermesAufPglite({
     env: RUECKFRAGE_AN,
-    seed: seedState({ calls: [ANRUF_LEER, ANRUF_ARBEITET, ANRUF_ROUTE].map(laufenderAnruf) }),
+    seed: seedState({ calls: [ANRUF_LEER, ANRUF_ARBEITET, ANRUF_ROUTE, ANRUF_QUITTUNG].map(laufenderAnruf) }),
   });
   gatewayVorher = process.env.GATEWAY_URL;
   process.env.GATEWAY_URL = srv.localUrl;
@@ -163,6 +164,7 @@ const sendeAnJson = (pfad, koerper, kopf = { "Content-Type": "application/json" 
   abrufMitFrist(`${srv.localUrl}${pfad}`, { method: "POST", headers: kopf, body: koerper });
 
 const ANTWORT_PFAD = `/api/calls/${ANRUF_ROUTE}/consult/answer`;
+const QUITTUNG_PFAD = `/api/calls/${ANRUF_QUITTUNG}/consult/answer`;
 
 const UNGUELTIGE_ANTWORT_KOERPER = [
   ["Array leer", "[]", "application/json", "event_id ist ungueltig"],
@@ -185,11 +187,11 @@ test("consult/answer: jeder Körper ohne gültige Felder antwortet 400 mit dem T
 });
 
 test("consult/answer: status working quittiert, danach nimmt answers die Antwort an", async () => {
-  if (await rueckfrageStatus(ANRUF_ROUTE) !== OFFEN) await stelleRueckfrage(ANRUF_ROUTE);
-  const quittung = await sendeAnJson(ANTWORT_PFAD, JSON.stringify({ event_id: RUECKFRAGE, status: "working" }));
+  await stelleRueckfrage(ANRUF_QUITTUNG);
+  const quittung = await sendeAnJson(QUITTUNG_PFAD, JSON.stringify({ event_id: RUECKFRAGE, status: "working" }));
   assert.equal(quittung.status, HTTP_OK);
   assert.deepEqual(await quittung.json(), { accepted: true, merged_facts: 0 });
-  const endgueltig = await sendeAnJson(ANTWORT_PFAD, JSON.stringify({ event_id: RUECKFRAGE, answers: [ECHTE_ANTWORT] }));
+  const endgueltig = await sendeAnJson(QUITTUNG_PFAD, JSON.stringify({ event_id: RUECKFRAGE, answers: [ECHTE_ANTWORT] }));
   assert.equal(endgueltig.status, HTTP_OK);
   assert.deepEqual(await endgueltig.json(), { accepted: true, merged_facts: 1 });
 });
