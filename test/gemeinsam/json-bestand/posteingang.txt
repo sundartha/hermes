@@ -1,9 +1,7 @@
-obergrenze 8
+obergrenze 6
 test/posteingang/inbox-mcp-tool.test.js
 test/posteingang/inbox-poll-flush-disk.test.js
 test/posteingang/inbox-store-parity.test.js
-test/posteingang/meldung-deadlock-flush.test.js
 test/posteingang/posteingang-poll-gleichzeitig.test.js
 test/posteingang/posteingang-poll-seite.test.js
 test/posteingang/posteingang-poll.test.js
-test/posteingang/speicher-bereiche-posteingang.test.js
