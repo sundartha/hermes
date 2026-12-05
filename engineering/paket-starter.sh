@@ -45,5 +45,5 @@ for n in $KANDIDATEN; do
   if [ "$belegt" -ge "$MAX" ]; then log "$n" "übersprungen: keine freien Plätze ($belegt von $MAX)"; continue; fi
   belegt=$((belegt + 1))
   if [ $ZEIGEN = 1 ]; then echo "würde starten: $n"; continue; fi
-  if "$START" "$n" > /dev/null 2>&1; then log "$n" "gestartet"; else log "$n" "übersprungen: paket-start scheiterte"; belegt=$((belegt - 1)); fi
+  if "$START" "$n" 9>&- > /dev/null 2>&1; then log "$n" "gestartet"; else log "$n" "übersprungen: paket-start scheiterte"; belegt=$((belegt - 1)); fi
 done

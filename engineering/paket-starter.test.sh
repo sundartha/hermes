@@ -25,6 +25,7 @@ STUB
 cat > $T/bin/paket-start <<'STUB'
 #!/bin/bash
 echo "$1" >> "$GESTARTET"; mkdir -p "$KETTEN/paket-$1"
+[ -z "$HINTERGRUND" ] || ( nohup sleep 20 > /dev/null 2>&1 & echo $! >> "$KETTEN/../bg.pid" )
 STUB
 chmod +x $T/bin/*
 export PATH=$T/bin:$PATH T_DEP=$T KETTEN=$T/ketten REGELN=$T/regeln PAKET_START=$T/bin/paket-start
@@ -72,6 +73,9 @@ neu; issues 81 82 83; for n in 81 82 83; do dep $n '[]'; done; bash "$S" & bash 
 pruefe "gleichzeitige Läufe starten alle genau einmal" "$(sort $GESTARTET | tr '\n' ' ')" "81 82 83 "
 neu; issues 84; dep 84 '[]'; exec 8> $T/ketten/starter.lock; flock 8; bash "$S"; pruefe "gehaltene Sperre: kein Start" "$(gestartet)" ""; exec 8>&-
 pruefe "gehaltene Sperre steht im Log" "$(log)" "#- Lauf übersprungen: ein anderer Lauf ist aktiv|"
+neu; issues 85 86; dep 85 '[]'; dep 86 '[]'; echo "bahnen_max 1" > $REGELN; HINTERGRUND=1 bash "$S"; echo 85 > $LAUFEN; rm -rf $T/ketten/paket-85; HINTERGRUND=1 bash "$S"
+pruefe "Hintergrundprozess des Starts hält die Sperre nicht" "$(grep -c 'Lauf übersprungen' $T/ketten/starter.log)" "0"
+[ ! -f $T/bg.pid ] || kill $(cat $T/bg.pid) 2>/dev/null; rm -f $T/bg.pid
 
 neu; rm $LABELS; : > $LABELS; issues 91; dep 91 '[]'; bash "$S"; pruefe "fehlendes Label wird angelegt" "$(cat $LABEL_NEU)" "bereit"
 neu; bash "$S"; pruefe "vorhandenes Label wird nicht neu angelegt" "$([ -e $LABEL_NEU ] && echo da)" ""
