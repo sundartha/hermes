@@ -1,13 +1,8 @@
-import { before, test } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import express from "express";
-import {
-  schalteNebenkanaeleAb,
-  startServer,
-  seedState,
-  seedCall,
-  tempDataDir,
-} from "../helpers.js";
+import { schalteNebenkanaeleAb, seedState, seedCall } from "../helpers.js";
+import { BOOTSTRAP_TENANT_ID, oeffneFassadeAufPglite, starteHermesAufPglite } from "../pg-helpers.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { vorspannDiAttrappe, vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
@@ -42,7 +37,7 @@ const post = (srv, pfad, { body, kopfzeilen = {} } = {}) =>
   });
 
 async function mitServer(seed, run) {
-  const srv = await startServer({ env: ENV, seed });
+  const srv = await starteHermesAufPglite({ env: ENV, seed });
   try {
     return await run(srv);
   } finally {
@@ -50,19 +45,19 @@ async function mitServer(seed, run) {
   }
 }
 
-const speicherAnruf = (srv, id) => srv.readStore().calls.find((call) => call.id === id);
+const speicherAnruf = async (srv, id) => (await srv.leseSpeicher()).calls.find((call) => call.id === id);
 
 test("3403-A1: objective gilt vor goal, ein leeres objective faellt auf goal zurueck", async () => {
   await mitServer(seedState(), async (srv) => {
     const beide = await (
       await post(srv, "/api/calls", { body: { to: PEER, objective: "Ziel A", goal: "Ziel B" } })
     ).json();
-    assert.equal(speicherAnruf(srv, beide.callId).goal, "Ziel A");
+    assert.equal((await speicherAnruf(srv, beide.callId)).goal, "Ziel A");
     const leer = await post(srv, "/api/calls", {
       body: { to: ANDERER_PEER, objective: "", goal: "Ziel C" },
     });
     assert.equal(leer.status, HTTP_OK);
-    assert.equal(speicherAnruf(srv, (await leer.json()).callId).goal, "Ziel C");
+    assert.equal((await speicherAnruf(srv, (await leer.json()).callId)).goal, "Ziel C");
   });
 });
 
@@ -112,7 +107,9 @@ test("3403-A2: Rueckfrage eroeffnen, abholen, vorlaeufig und endgueltig beantwor
 });
 
 test("3403-A3: Endgueltige Antwort mit ungueltigen answers nennt den Pruefgrund, leere answers die Pflicht", async () => {
-  await mitServer(mitKonsult([seedCall({ id: "call_k" })]), async (srv) => {
+  const beendet = seedCall({ id: "call_k", status: "completed", endedAt: new Date().toISOString() });
+  await mitServer(mitKonsult([beendet]), async (srv) => {
+    await post(srv, "/api/calls/call_k/cancel");
     const faelle = [
       [{ event_id: "c0", answers: [123] }, "context.key_facts darf nur Texte enthalten"],
       [{ event_id: "c0", answers: "kein-array" }, "context.key_facts muss eine Liste sein"],
@@ -129,7 +126,15 @@ test("3403-A3: Endgueltige Antwort mit ungueltigen answers nennt den Pruefgrund,
 
 test("3403-A4: Anrufe eines anderen Mandanten sind bei Abfrage, Antwort und Abbruch nicht zu finden", async () => {
   const fremd = seedCall({ id: "call_fremd", tenantId: "anderer-mandant", status: "active" });
-  await mitServer(mitKonsult([fremd]), async (srv) => {
+  const mitMandant = seedState({
+    calls: [fremd],
+    profiles: { [MANDANT]: { allowConsult: true } },
+    tenants: [
+      { id: BOOTSTRAP_TENANT_ID, status: "active", ownerName: "Jonas" },
+      { id: "anderer-mandant", status: "active", ownerName: "Fremd" },
+    ],
+  });
+  await mitServer(mitMandant, async (srv) => {
     const nichtGefunden = { error: "not found" };
     const abfrage = await abrufMitFrist(`${srv.localUrl}/api/calls/call_fremd/consult`);
     assert.equal(abfrage.status, HTTP_NOT_FOUND);
@@ -142,7 +147,7 @@ test("3403-A4: Anrufe eines anderen Mandanten sind bei Abfrage, Antwort und Abbr
     const abbruch = await post(srv, "/api/calls/call_fremd/cancel");
     assert.equal(abbruch.status, HTTP_NOT_FOUND);
     assert.deepEqual(await abbruch.json(), nichtGefunden);
-    assert.equal(speicherAnruf(srv, "call_fremd").status, "active");
+    assert.equal((await speicherAnruf(srv, "call_fremd")).status, "active");
   });
 });
 
@@ -208,15 +213,10 @@ test("3403-A6: Abbruch mit interner Identitaet nennt diese im Audit statt des Be
 const TENANT = "T";
 const RESERVE_CENTS = 60;
 
-let makeCallRoutes;
-let speicher;
-
-before(async () => {
-  schalteNebenkanaeleAb();
-  process.env.DATA_DIR = tempDataDir(seedState({}));
-  speicher = await import("../../src/store.js");
-  ({ makeCallRoutes } = await import("../../src/routes/api-calls.ts"));
-});
+schalteNebenkanaeleAb();
+const { speicher, db } = await oeffneFassadeAufPglite();
+await db.query(`INSERT INTO tenant (id, status) VALUES ($1, 'active')`, [TENANT]);
+const { makeCallRoutes } = await import("../../src/routes/api-calls.ts");
 
 const innereConfig = (zusatz = {}) =>
   withConfigNamespaces({

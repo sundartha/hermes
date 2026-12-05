@@ -8,12 +8,15 @@ import { OHNE_EL_ZUGANG } from "../config-namespaces-helper.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { EL_INBOUND_ACCESS_BOOT_ENV, normalizeIncomingTexml, postTelnyxIncoming } from "../helpers.js";
-import { seedCall, seedWithTelnyxNumber, startServer, TELNYX_TEST_PEER_NUMBER, TELNYX_TEST_SIGNATURE_HEADERS, TELNYX_TEST_TENANT_NUMBER, waitForStoreState } from "../helpers.js";
+import { seedCall, seedWithTelnyxNumber, TELNYX_TEST_PEER_NUMBER, TELNYX_TEST_SIGNATURE_HEADERS, TELNYX_TEST_TENANT_NUMBER } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
+import { bisEreignis } from "./hermes-mit-postgres.js";
 
 const CALL_ID = "s3403_voice";
 const HTTP_FORBIDDEN = 403;
 const HTTP_NOT_FOUND = 404;
 const HTTP_OK = 200;
+const WARTE_FRIST_MS = 5_000;
 const FORMULAR = { "content-type": "application/x-www-form-urlencoded" };
 
 function baueApp({ store, lifecycle, optionen = {} }) {
@@ -174,7 +177,7 @@ test("3403 Signaturpruefung bekommt den Formularkoerper, ohne Koerper eine leere
 });
 
 async function eingehend(felder) {
-  const srv = await startServer({ seed: seedWithTelnyxNumber({ language: "de" }) });
+  const srv = await starteHermesAufPglite({ seed: seedWithTelnyxNumber() });
   try {
     const antwort = await abrufMitFrist(`${srv.localUrl}/voice/incoming`, {
       method: "POST",
@@ -182,7 +185,7 @@ async function eingehend(felder) {
       body: new URLSearchParams([["To", TELNYX_TEST_TENANT_NUMBER], ...felder]),
     });
     await antwort.text();
-    const store = await waitForStoreState(srv, (zustand) => zustand.calls.some((anruf) => anruf.direction === "inbound"));
+    const store = await bisEreignis(() => srv.leseSpeicher(), (zustand) => zustand.calls.some((anruf) => anruf.direction === "inbound"), { signal: AbortSignal.timeout(WARTE_FRIST_MS) });
     return store.calls.find((anruf) => anruf.direction === "inbound");
   } finally {
     await srv.stop();
@@ -404,9 +407,9 @@ test("3403 Wache bei Statusmeldung mit Zeitstempel-Header: Umschlag-Anker mit Pr
 });
 
 async function eingehendeDialAntwort(schalter) {
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: { ...EL_INBOUND_ACCESS_BOOT_ENV, ELEVENLABS_INBOUND_TENANT_IDS: BOOTSTRAP_TENANT_ID, ELEVENLABS_INBOUND_BEGRUESSUNGSLAUT_ENABLED: schalter },
-    seed: seedWithTelnyxNumber({ language: "de" }),
+    seed: seedWithTelnyxNumber(),
   });
   try {
     const res = await postTelnyxIncoming(srv, { callSid: "CA3403laut" });

@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { BOOTSTRAP_TENANT_ID, makePgStore, makePgTestStore } from "../pg-helpers.js";
-import { mitInstanzHinterRelais } from "./zwei-instanzen-postgres.js";
+import { mitInstanzHinterDatenbankRelais } from "./instanzen-auf-echtem-postgres.js";
 
 const HTTP_FEHLER = 500;
 const FREMDER_ANRUF = "call_h7c2b5b_fremd";
@@ -43,7 +43,7 @@ test("H7c2b5b-2: ensureTenant legt keinen Anruf des Mandanten in den Spiegel, di
 });
 
 test("H7c2b5b-3: hängt die Datenbank, antwortet GET /api/calls/:id für einen Anruf von Instanz A mit 500, nie mit 404 oder Anrufkörper", async (t) => {
-  await mitInstanzHinterRelais(t, { anrufe: [FREMDER_ANRUF] }, async ({ a: b, relais }) => {
+  await mitInstanzHinterDatenbankRelais(t, { anrufe: [FREMDER_ANRUF] }, async ({ a: b, relais }) => {
     relais.anhalten();
     try {
       const antwort = await abrufMitFrist(`${b.localUrl}/api/calls/${FREMDER_ANRUF}`);
