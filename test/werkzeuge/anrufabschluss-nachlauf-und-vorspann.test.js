@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -6,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { ESLint } from "eslint";
 
 const WURZEL = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
+const OUTBOUND = existsSync(resolve(WURZEL, "src/elevenlabs/outbound.ts")) ? "src/elevenlabs/outbound.ts" : "src/elevenlabs/outbound.js";
 const eslint = new ESLint({ cwd: WURZEL });
 
 const SELBST_ABSCHLIESSEN = [
@@ -24,7 +26,7 @@ async function istSelbstAbschliessenRot(datei) {
 }
 
 test("anrufabschluss: der Nachlauf der Anbieter-Abfrage schliesst keinen Anruf selbst ab", async () => {
-  await istSelbstAbschliessenRot("src/elevenlabs/outbound.js");
+  await istSelbstAbschliessenRot(OUTBOUND);
 });
 
 test("anrufabschluss: der Vorspann-Ablauf schliesst keinen Anruf selbst ab", async () => {

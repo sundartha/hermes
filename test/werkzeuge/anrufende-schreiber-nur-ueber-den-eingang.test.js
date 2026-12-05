@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -6,10 +7,11 @@ import { fileURLToPath } from "node:url";
 import { ESLint } from "eslint";
 
 const WURZEL = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
+const OUTBOUND = existsSync(resolve(WURZEL, "src/elevenlabs/outbound.ts")) ? "src/elevenlabs/outbound.ts" : "src/elevenlabs/outbound.js";
 const eslint = new ESLint({ cwd: WURZEL });
 const ROUTEN = ["src/routes/api-read.ts", "src/routes/api-calls.ts", "src/routes/voice.ts"];
 const TELEFONIE = ["src/telephony/webhook-idempotenz.ts", "src/telephony/call-lifecycle.ts", "src/telephony/call-finish.ts"];
-const ANBIETER = ["src/elevenlabs/outbound.js", "src/elevenlabs/vorspann-ablauf.ts", "src/elevenlabs/vorspann-ohne-zustand.ts"];
+const ANBIETER = [OUTBOUND, "src/elevenlabs/vorspann-ablauf.ts", "src/elevenlabs/vorspann-ohne-zustand.ts"];
 const AUSSERHALB = [...ROUTEN, ...TELEFONIE, ...ANBIETER];
 const EINGANG = "src/telephony/anruf-abschluss.ts";
 const SPEICHER = ["src/store.js", "src/store/json.js", "src/store/pg.js", "src/store/anrufe.js", "src/store/state-ops.js"];
