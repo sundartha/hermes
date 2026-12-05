@@ -4,7 +4,8 @@ import express from "express";
 import { createRateLimiter } from "../../src/middleware.ts";
 import { config } from "../../src/config.ts";
 import { makeMcpAuth } from "../../src/auth.js";
-import { startServer, startIdp, mcpPost, MCP_AUDIENCE } from "../helpers.js";
+import { startIdp, mcpPost, MCP_AUDIENCE } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 
 const ERLAUBT = () => ({ allowed: true, retryAfterS: 0 });
 const mcpAuth = makeMcpAuth({ ablehnungsDrossel: ERLAUBT, ipSperre: ERLAUBT });
@@ -48,7 +49,7 @@ async function assertStatic401(res, expectedBody) {
 const TOOLS_LIST_BODY = { jsonrpc: "2.0", id: 1, method: "tools/list" };
 
 test("P6-T1: MCP_AUTH=token ohne MCP_AUTH_TOKEN -> 401 statische Challenge, kein resource_metadata", async () => {
-  const srv = await startServer({ env: { MCP_AUTH: "token" } });
+  const srv = await starteHermesAufPglite({ env: { MCP_AUTH: "token" } });
   try {
     const res = await mcpPost(`${srv.localUrl}/mcp`, null, TOOLS_LIST_BODY);
     await assertStatic401(res, { error: "unauthorized" });
@@ -58,7 +59,7 @@ test("P6-T1: MCP_AUTH=token ohne MCP_AUTH_TOKEN -> 401 statische Challenge, kein
 });
 
 test("P6-T2: MCP_AUTH=token mit MCP_AUTH_TOKEN gesetzt - falsches/fehlendes/korrektes Bearer", async (ctx) => {
-  const srv = await startServer({ env: { MCP_AUTH: "token", MCP_AUTH_TOKEN: "p6-token" } });
+  const srv = await starteHermesAufPglite({ env: { MCP_AUTH: "token", MCP_AUTH_TOKEN: "p6-token" } });
   try {
     await ctx.test("P6-T2a: falsches Bearer -> 401 statische Challenge", async () => {
       const res = await mcpPost(`${srv.localUrl}/mcp`, "falsch", TOOLS_LIST_BODY);
@@ -80,7 +81,7 @@ test("P6-T2: MCP_AUTH=token mit MCP_AUTH_TOKEN gesetzt - falsches/fehlendes/korr
 });
 
 test("P6-T3: Legacy (MCP_AUTH=\"\") mit MCP_AUTH_TOKEN gesetzt, falsches Bearer -> 401 statische Challenge", async () => {
-  const srv = await startServer({ env: { MCP_AUTH: "", MCP_AUTH_TOKEN: "p6-legacy" } });
+  const srv = await starteHermesAufPglite({ env: { MCP_AUTH: "", MCP_AUTH_TOKEN: "p6-legacy" } });
   try {
     const res = await mcpPost(`${srv.localUrl}/mcp`, "falsch", TOOLS_LIST_BODY);
     await assertStatic401(res, { error: "unauthorized" });
@@ -141,7 +142,7 @@ test("P6-T4b (Gegenprobe): dieselbe Anfrage ausserhalb Produktion - Bypass unver
 
 test("P6-T5: MCP_AUTH=oauth - Bestand byte-exakt (Gegenprobe gegen Aufweichung/Verschlucken)", async () => {
   const idp = await startIdp();
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: { MCP_AUTH: "oauth", OAUTH_ISSUER_URL: idp.issuer, OAUTH_AUDIENCE: MCP_AUDIENCE },
   });
   try {

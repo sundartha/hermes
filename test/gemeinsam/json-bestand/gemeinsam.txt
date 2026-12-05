@@ -1,4 +1,4 @@
-obergrenze 130
+obergrenze 123
 test/gemeinsam/3303-outbound-ueber-telnyx.test.js
 test/gemeinsam/3322-outbound-el-uebergabe-meldung.test.js
 test/gemeinsam/3329-erholung-outbound-el.test.js
@@ -61,7 +61,6 @@ test/gemeinsam/fristen-schreiben-spiegel.test.js
 test/gemeinsam/fristen-spiegel.test.js
 test/gemeinsam/fristen-uebergabe-spiegel.test.js
 test/gemeinsam/fristen-zwei-prozesse.test.js
-test/gemeinsam/gap-10-hour-limit-per-tenant.test.js
 test/gemeinsam/gap-36-healthz-fingerprint.test.js
 test/gemeinsam/gespeicherte-kyc-stufen-einstufung.test.js
 test/gemeinsam/greeting-notice-migration.test.js
@@ -69,7 +68,6 @@ test/gemeinsam/healthz-in-der-app.test.js
 test/gemeinsam/healthz-lokale-schaeden.test.js
 test/gemeinsam/healthz-ohne-fruehwarnung-still.test.js
 test/gemeinsam/healthz-zeitplaene.test.js
-test/gemeinsam/i6-write-scope.test.js
 test/gemeinsam/inbound-routing.test.js
 test/gemeinsam/json-speicher-im-datenordner.js
 test/gemeinsam/json-speicher-nutzung.js
@@ -95,7 +93,6 @@ test/gemeinsam/leitungsplaetze-pg-entscheidung.test.js
 test/gemeinsam/mail-boot-probe.test.js
 test/gemeinsam/max-duration-rearm.test.js
 test/gemeinsam/mcp-kompatibilitaetsvertrag.test.js
-test/gemeinsam/mcp-rate-limit.test.js
 test/gemeinsam/mcp-tools-i18n.test.js
 test/gemeinsam/mcp-tools-language.test.js
 test/gemeinsam/mcp-ui-hud-card-css-sync.test.js
@@ -111,12 +108,10 @@ test/gemeinsam/migrationen-uebernahme-scheitert.test.js
 test/gemeinsam/migrationen-uebernahme-trennzeichen.test.js
 test/gemeinsam/openai-e7-challenge.test.js
 test/gemeinsam/openai-p10a-ui-capabilities.test.js
-test/gemeinsam/openai-p10b-healthz.test.js
 test/gemeinsam/openai-p2-tool-metadaten.test.js
 test/gemeinsam/openai-p3-security-schemes.test.js
 test/gemeinsam/openai-p4-ergebnisstruktur-instructions.test.js
 test/gemeinsam/openai-p5b-geldpfad.test.js
-test/gemeinsam/openai-p6-challenge.test.js
 test/gemeinsam/openai-p8-widget-ui.test.js
 test/gemeinsam/openai-s3-place-call-idempotenz.test.js
 test/gemeinsam/openai-t2-01-widget-resource-meta.test.js

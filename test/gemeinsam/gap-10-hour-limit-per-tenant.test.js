@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { startServer, seedState, seedCall, EL_OUTBOUND_BOOT_ENV } from "../helpers.js";
+import { seedState, seedCall, EL_OUTBOUND_BOOT_ENV } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { starteAblehnendeAttrappe, starteErfolgreicheAttrappe } from "./vorspann-fahrzeug.js";
@@ -54,7 +55,7 @@ function placeCall(srv, identity) {
 
 test("Stundenlimit gilt PRO Tenant - Tenant B bleibt frei, obwohl Tenant A sein Limit (6) ausschoepft", async () => {
   const abgelehnt = await starteAblehnendeAttrappe(400, "gap10", MANDANTEN);
-  const srv = await startServer({ env: { ...FLAG_ON, ...abgelehnt.env }, seed: seedTenants() });
+  const srv = await starteHermesAufPglite({ env: { ...FLAG_ON, ...abgelehnt.env }, seed: seedTenants() });
   try {
     for (let i = 1; i <= 6; i++) {
       const res = await placeCall(srv, SUB_A);
@@ -73,7 +74,7 @@ test("Stundenlimit gilt PRO Tenant - Tenant B bleibt frei, obwohl Tenant A sein 
 });
 
 test("der Ablehnungstext des Stundenlimits nennt keinen internen Env-Variablennamen", async () => {
-  const srv = await startServer({ env: { ...FLAG_ON, MAX_CALLS_PER_HOUR: "1" }, seed: seedTenants() });
+  const srv = await starteHermesAufPglite({ env: { ...FLAG_ON, MAX_CALLS_PER_HOUR: "1" }, seed: seedTenants() });
   try {
     await placeCall(srv, SUB_A);
     const res = await placeCall(srv, SUB_A);
@@ -89,7 +90,7 @@ test("der Ablehnungstext des Stundenlimits nennt keinen internen Env-Variablenna
 });
 
 test("zwei Identitaeten desselben Tenants teilen sich EIN Stundenlimit", async () => {
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: { ...FLAG_ON, MAX_CALLS_PER_HOUR: "1" },
     seed: seedTenants([seedCall({ id: "c_other_identity", tenantId: A, requestedBy: "other-identity" })]),
   });
@@ -111,7 +112,7 @@ test("Ziel-Limit gilt PRO Tenant - Tenant B erreicht die Nummer, an der Tenant A
     seedCall({ id: `c_gap10_ziel_${i}`, tenantId: A, to: TO, status: "completed", requestedBy: SUB_A }),
   );
   const erfolgreich = await starteErfolgreicheAttrappe("gap10-ok", MANDANTEN);
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: { ...FLAG_ON, ...erfolgreich.env, PER_TARGET_CALL_CAP: String(zielLimit) },
     seed: seedTenants(frueheAnrufeVonA),
   });
