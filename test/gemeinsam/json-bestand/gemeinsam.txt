@@ -1,4 +1,4 @@
-obergrenze 286
+obergrenze 279
 test/gemeinsam/3303-outbound-ueber-telnyx.test.js
 test/gemeinsam/3322-outbound-el-uebergabe-meldung.test.js
 test/gemeinsam/3329-erholung-outbound-el.test.js
@@ -42,11 +42,9 @@ test/gemeinsam/bootstrap-tenant.test.js
 test/gemeinsam/c1-auftragstreue.test.js
 test/gemeinsam/check-setup-ohne-texml.test.js
 test/gemeinsam/check-setup-script.test.js
-test/gemeinsam/config-verweis-meldungen.test.js
 test/gemeinsam/cq-p6-mandate-http.test.js
 test/gemeinsam/cq-p6-mandate-persist.test.js
 test/gemeinsam/cq-p8-briefing-http.test.js
-test/gemeinsam/de-umlaut-orthography.test.js
 test/gemeinsam/dial-target-normalization.test.js
 test/gemeinsam/dienst-testen.mjs
 test/gemeinsam/e2e-02-two-tenant-two-language.test.js
@@ -72,7 +70,6 @@ test/gemeinsam/gap-35-metrics-country.test.js
 test/gemeinsam/gap-36-healthz-fingerprint.test.js
 test/gemeinsam/gespeicherte-kyc-stufen-einstufung.test.js
 test/gemeinsam/greeting-notice-migration.test.js
-test/gemeinsam/headers.test.js
 test/gemeinsam/healthz-fruehwarnung-nur-bei-aenderung.test.js
 test/gemeinsam/healthz-in-der-app.test.js
 test/gemeinsam/healthz-lokale-schaeden.test.js
@@ -117,7 +114,6 @@ test/gemeinsam/mcp-ui-hud-card-css-sync.test.js
 test/gemeinsam/mcp-ui-wing-canvas-mount-idle.test.js
 test/gemeinsam/mcp-ui-wing-canvas-sync.test.js
 test/gemeinsam/messwerte-gehen-an-otlp.test.js
-test/gemeinsam/messwerte-serienbudget-alle-arten.test.js
 test/gemeinsam/messwerte-serienbudget-ganzer-verkehr.test.js
 test/gemeinsam/migrationen-abgleich.test.js
 test/gemeinsam/migrationen-bereich-frist.test.js
@@ -163,7 +159,6 @@ test/gemeinsam/probe-as-faehigkeiten.test.js
 test/gemeinsam/process-guards.test.js
 test/gemeinsam/prod-config-smoke.test.js
 test/gemeinsam/profiles.test.js
-test/gemeinsam/provider-rate-guard.test.js
 test/gemeinsam/provider-threading.test.js
 test/gemeinsam/rate-limit-instanzen.test.js
 test/gemeinsam/rate-limit.test.js
@@ -191,8 +186,6 @@ test/gemeinsam/statusroute-meldet-anrufe.test.js
 test/gemeinsam/statusroute-meldet-flush.test.js
 test/gemeinsam/statusroute-meldet-fruehwarnung.test.js
 test/gemeinsam/stopp-gesamtfrist-haengender-flush.test.js
-test/gemeinsam/stopp-ignoriert-abgebrochene-anfrage.test.js
-test/gemeinsam/stopp-wartet-auf-offene-anfragen.test.js
 test/gemeinsam/stopp-weist-aussen-ab-und-laesst-interne-spruenge-durch.test.js
 test/gemeinsam/store-backend-parity.test.js
 test/gemeinsam/store-integrity.test.js

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { LOCALES } from "../../src/i18n/locales.ts";
-import { startServer } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { SPOKEN_TRANSLITERATION_STEMS as TRANSLITERATION_STEMS } from "../umlaut-stems-helper.js";
 import { greetingTemplatesFor } from "../../src/i18n/greeting-catalog.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
@@ -53,7 +53,7 @@ test("P1-U3: Abgrenzung - der LLM-Prompt bleibt transliteriert (nicht mitfixen)"
 });
 
 test("P1-U4: S8 - Unerreichbar-Hangup spricht Umlaute und geht als UTF-8 byte-korrekt raus", async () => {
-  const srv = await startServer();
+  const srv = await starteHermesAufPglite();
   try {
     const res = await abrufMitFrist(`${srv.localUrl}/voice/incoming`, {
       method: "POST",

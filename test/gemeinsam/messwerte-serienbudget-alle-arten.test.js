@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { startServer } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "./antwortfrist.mjs";
 import { startEmpfaenger } from "./otlp-empfaenger.js";
 import { OTLP_MESSWERTE_TOKEN as TOKEN } from "./erfundene-geheimnisse.js";
@@ -57,7 +57,7 @@ test("Serienrechnung: zusaetzliche Gauge-Punkte lassen die Grenze von 150 reisse
 
 test("Messwerte: alle Serien des Exports (Histogramme, Gauges, Summen) bleiben unter 150 je Instanz", async () => {
   const empfaenger = await startEmpfaenger();
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: {
       METRIKEN_OTLP_URL: empfaenger.url,
       METRIKEN_OTLP_BENUTZER: "123456",
