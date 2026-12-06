@@ -30,7 +30,10 @@ afterEach(async () => {
   await umgebung.attrappe.close();
 });
 
-const anrufIn = async (callId) => (await umgebung.srv.leseSpeicher()).calls.find((eintrag) => eintrag.id === callId);
+const anrufIn = async (callId) => {
+  const { calls } = await umgebung.srv.leseSpeicher();
+  return calls.find((eintrag) => eintrag.id === callId);
+};
 const warteBisBeendet = (callId, status) =>
   waitForStoreStatePg(
     umgebung.srv,
