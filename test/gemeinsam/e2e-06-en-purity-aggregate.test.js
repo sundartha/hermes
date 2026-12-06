@@ -4,9 +4,9 @@ import {
   tempDataDir,
   seedState,
   seedCall,
+  startServer,
   postTelnyxIncoming,
 } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
 import { GERMAN_STOPWORDS } from "../gemeinsam/deutsch-erkennung.mjs";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { makeCallFinish } from "../../src/telephony/call-finish.ts";
@@ -44,7 +44,7 @@ test("Sprachreinheit: germanLeakCount ueber sieben Kanaele ist 0 fuer einen EN-T
   leaksOf("systemPrompt", systemPrompt(callEn), leaks);
   leaksOf("toolDefs", JSON.stringify(toolDefs("en")), leaks);
 
-  const srv = await starteHermesAufPglite({
+  const srv = await startServer({
     seed: seedState({
       tenants: [
         { id: BOOTSTRAP_TENANT_ID, status: "active", ownerName: "Jonas Beispiel" },
