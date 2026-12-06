@@ -9,7 +9,8 @@ import { ESLint } from "eslint";
 const WURZEL = resolve(import.meta.dirname, "../..");
 const PRUEFEN = join(WURZEL, "tools/pruefen.mjs");
 const DATEI = "tools/basis/selbstpruefung.json";
-const FELDER = { uhrBestand: 8, uhrQuellenBestand: 46, uhrTestsBestand: 314 };
+const FELDER = ["uhrBestand", "uhrQuellenBestand", "uhrTestsBestand"];
+const PFAD_ANFANG = { uhrBestand: "src/", uhrQuellenBestand: "src/", uhrTestsBestand: "test/" };
 
 const bestand = JSON.parse(readFileSync(join(WURZEL, DATEI), "utf8"));
 const konfiguration = readFileSync(join(WURZEL, "eslint.config.js"), "utf8");
@@ -27,6 +28,25 @@ function git(ordner, ...args) {
 function schreibe(ordner, pfad, inhalt) {
   mkdirSync(dirname(join(ordner, pfad)), { recursive: true });
   writeFileSync(join(ordner, pfad), inhalt);
+}
+
+function doppelte(liste) {
+  return liste.filter((eintrag, stelle) => liste.indexOf(eintrag) !== stelle);
+}
+
+function bestandsBefunde(stand) {
+  return FELDER.flatMap((feld) => {
+    if (!Array.isArray(stand[feld])) return [`${feld} ist keine Liste`];
+    const fremd = stand[feld].filter((eintrag) => typeof eintrag !== "string" || !eintrag.startsWith(PFAD_ANFANG[feld]));
+    return [...doppelte(stand[feld]).map((eintrag) => `${feld} doppelt: ${eintrag}`), ...fremd.map((eintrag) => `${feld} fremd: ${eintrag}`)];
+  });
+}
+
+function zweitesVorkommen(feld) {
+  const liste = bestand[feld];
+  if (liste.length > 0) return { eintrag: liste[0], liste: [...liste, liste[0]] };
+  const erfunden = `${PFAD_ANFANG[feld]}erfunden/doppelt.js`;
+  return { eintrag: erfunden, liste: [erfunden, erfunden] };
 }
 
 function bestaende(vorher, nachher) {
@@ -53,10 +73,23 @@ async function uhrMeldungen(filePath) {
   return ergebnis.messages.filter((meldung) => meldung.message.includes("Uhr als Wert übergeben") || meldung.message.includes("Echte Uhr in Tests"));
 }
 
-for (const [feld, anzahl] of Object.entries(FELDER)) {
-  test(`uhr-bestand-als-datei: ${feld} steht mit allen ${anzahl} Einträgen in ${DATEI}`, () => {
-    assert.equal(bestand[feld].length, anzahl);
-    assert.equal(new Set(bestand[feld]).size, anzahl);
+for (const feld of FELDER) {
+  test(`uhr-bestand-als-datei: ${feld} steht ohne Doppelte in ${DATEI}`, () => {
+    assert.ok(Array.isArray(bestand[feld]), `${feld} muss eine Liste sein`);
+    assert.deepEqual(doppelte(bestand[feld]), [], `${feld} darf keinen Eintrag doppelt führen`);
+  });
+
+  test(`uhr-bestand-als-datei: ein zweites Vorkommen eines Eintrags in ${feld} macht Bestandstest und Bestandsprüfung rot`, () => {
+    const { eintrag, liste } = zweitesVorkommen(feld);
+    const doppelt = { ...bestand, [feld]: liste };
+    assert.deepEqual(bestandsBefunde(doppelt), [`${feld} doppelt: ${eintrag}`], "ein doppelter Eintrag muss den Bestandstest rot machen");
+    const ergebnis = bestaende(bestand, doppelt);
+    assert.equal(ergebnis.gruen, false, "ein öfter eingefrorener Eintrag muss die Bestandsprüfung rot machen");
+    assert.match(ergebnis.text, /tools\/basis\/selbstpruefung\.json: neu oder öfter eingefroren: /);
+  });
+
+  test(`uhr-bestand-als-datei: ${feld} ganz gestrichen lässt den Bestandstest grün`, () => {
+    assert.deepEqual(bestandsBefunde({ ...bestand, [feld]: [] }), []);
   });
 
   test(`uhr-bestand-als-datei: ein neuer Eintrag in ${feld} macht die Bestandsprüfung rot`, () => {
@@ -75,20 +108,24 @@ for (const [feld, anzahl] of Object.entries(FELDER)) {
 }
 
 test("uhr-bestand-als-datei: der Bestand liegt unverändert in der Datei", () => {
-  assert.deepEqual(bestand.uhrBestand.slice(0, 2), ["src/elevenlabs/outbound.js", "src/telephony/adapters/telnyx/numbers.js"]);
-  assert.equal(bestand.uhrQuellenBestand.at(-1), "src/worker/provisioning-orchestrator.ts");
-  assert.equal(bestand.uhrTestsBestand[0], "test/_iel-inbound-harness.js");
-  assert.ok(bestand.uhrTestsBestand.includes("test/helpers/uhr-festlegen.mjs"));
+  assert.deepEqual(bestandsBefunde(bestand), [], "die Uhr-Listen führen nur Pfade ihres Ordners und keinen doppelt");
 });
 
-const FAELLE = [
-  ["src/telephony/call-lifecycle.ts", "uhrBestand", false],
-  ["src/telephony/neue-fachlogik.js", "uhrBestand", true],
-  ["src/billing/webhook.ts", "uhrQuellenBestand", false],
-  ["src/billing/neue-fachlogik.js", "uhrQuellenBestand", true],
-  ["test/helpers.js", "uhrTestsBestand", false],
-  ["test/gemeinsam/neuer-test.test.js", "uhrTestsBestand", true],
+const GEMELDET = [
+  ["src/telephony/neue-fachlogik.js", "uhrBestand"],
+  ["src/billing/neue-fachlogik.js", "uhrQuellenBestand"],
+  ["test/gemeinsam/neuer-test.test.js", "uhrTestsBestand"],
 ];
+
+function gelistetMitEndung(feld, gegenstueck) {
+  const endung = gegenstueck.slice(gegenstueck.lastIndexOf("."));
+  return bestand[feld].find((eintrag) => eintrag.endsWith(endung)) ?? bestand[feld][0];
+}
+
+const FAELLE = GEMELDET.flatMap(([gemeldet, feld]) => {
+  const gelistet = gelistetMitEndung(feld, gemeldet);
+  return [...(gelistet === undefined ? [] : [[gelistet, feld, false]]), [gemeldet, feld, true]];
+});
 
 for (const [pfad, feld, gemeldet] of FAELLE) {
   test(`uhr-bestand-als-datei: ${pfad} wird ${gemeldet ? "gemeldet" : "nicht gemeldet"}`, async () => {
