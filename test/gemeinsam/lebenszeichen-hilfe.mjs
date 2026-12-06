@@ -1,5 +1,6 @@
 import { startServer, waitUntil } from "../helpers.js";
 import { starteAnbieterServer } from "./anbieter-attrappe.mjs";
+import { starteHermesAufEchtemPostgres } from "../anrufe/hermes-mit-postgres.js";
 
 const WARTE_FRIST_MS = 3000;
 const LOG_VORSILBE = "[lebenszeichen]";
@@ -69,4 +70,21 @@ const PRIVILEGIERTER_PORT_OHNE_LAUSCHER = 2;
 
 export function meldeZielOhneLauscher() {
   return meldeZiel(`http://127.0.0.1:${PRIVILEGIERTER_PORT_OHNE_LAUSCHER}`);
+}
+
+export async function mitLebenszeichenDienstAufPostgres(umgebung, pruefung) {
+  const dienst = await starteHermesAufEchtemPostgres(umgebung.DATABASE_URL, umgebung);
+  try {
+    await pruefung(dienst);
+  } finally {
+    await dienst.stop();
+  }
+}
+
+export async function mitGemeldetemDienstAufPostgres({ antworte, umgebung }, pruefung) {
+  await mitEmpfaenger(antworte, (empfaenger) =>
+    mitLebenszeichenDienstAufPostgres({ HERZSCHLAG_URL: empfaenger.adresse, ...umgebung }, (dienst) =>
+      pruefung(dienst, empfaenger),
+    ),
+  );
 }

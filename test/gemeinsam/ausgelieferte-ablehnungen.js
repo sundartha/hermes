@@ -3,6 +3,7 @@ import { seedState, startServer, withFetch } from "../helpers.js";
 import { abrufMitFrist } from "./antwortfrist.mjs";
 import { captureToolHandlers } from "./werkzeug-registrierung.js";
 import { vorspannMandantenUmgebung } from "./vorspann-fahrzeug.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 
 const HTTP_OK = 200;
 const HTTP_BAD_REQUEST = 400;
@@ -177,6 +178,57 @@ export async function gateRejectionTexts() {
   try {
     const texts = [];
     for (const [index, fall] of GATE_CASES.entries()) {
+      texts.push(await gateRejection(srv, fall, index));
+    }
+    return texts;
+  } finally {
+    await srv.stop();
+  }
+}
+
+const BUDGET_SQL =
+  "INSERT INTO tenant_budget (tenant_id, budget_cents, hard_cap_cents) VALUES ($1, $2, $2)";
+const VERBRAUCH_SQL = `INSERT INTO usage (tenant_id, cost_eur, spend_month_key, spend_month_cost_cents)
+  VALUES ($1, $2, $3, $4)`;
+const CENT_JE_EURO = 100;
+const MONAT_ZEICHEN = 7;
+
+const nummerOhneSprache = (fall, index) =>
+  Object.fromEntries(Object.entries(numberRow(fall, index)).filter(([schluessel]) => schluessel !== "language"));
+
+const pgGateSeed = (faelle) =>
+  seedState({
+    tenants: faelle.map(tenantRow),
+    numbers: faelle.map(nummerOhneSprache),
+    profiles: Object.fromEntries(
+      faelle.map((fall, index) => [
+        tenantIdOf(index),
+        { maxCallsPerHour: MAX_CALLS_PER_HOUR, ...fall.profile },
+      ]),
+    ),
+    calls: faelle.flatMap(earlierCallRows),
+  });
+
+async function verbrauchUndDeckenSaeen(srv, faelle) {
+  const monat = new Date().toISOString().slice(0, MONAT_ZEICHEN);
+  for (const [fall, index] of budgetCases(faelle)) {
+    await srv.sql(BUDGET_SQL, [tenantIdOf(index), fall.cap]);
+    await srv.sql(VERBRAUCH_SQL, [tenantIdOf(index), fall.spent / CENT_JE_EURO, monat, fall.spent]);
+  }
+  return srv.neustart();
+}
+
+export async function gateRejectionTextsAufPglite() {
+  const mandanten = GATE_CASES.map((_, index) => tenantIdOf(index));
+  let srv = await starteHermesAufPglite({
+    seed: pgGateSeed(GATE_CASES),
+    env: { ...GATE_SERVER_ENV, ...vorspannMandantenUmgebung(mandanten) },
+  });
+  try {
+    srv = await verbrauchUndDeckenSaeen(srv, GATE_CASES);
+    const texts = [];
+    for (const [index, fall] of GATE_CASES.entries()) {
+      if (fall.spent === UNREADABLE_SPENT_CENTS) continue;
       texts.push(await gateRejection(srv, fall, index));
     }
     return texts;
