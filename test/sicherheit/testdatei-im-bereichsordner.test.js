@@ -64,3 +64,23 @@ for (const datei of ["test/erfunden/neu.test.js", "test/neu.test.js"]) {
     for (const name of [...BEREICHE, ...QUERSCHNITT]) assert.match(befund.message, new RegExp(`\\b${name}\\b`));
   });
 }
+
+const KARTEN_ORDNER_FAELLE = [
+  ["test/anrufe/x.test.js", 0],
+  ["test/selbstbedienung/x.test.js", 0],
+  ["test/website-onboarding/x.test.js", 0],
+  ["test/gemeinsam/x.test.js", 0],
+  ["test/werkzeuge/x.test.js", 0],
+  ["test/erfunden/x.test.js", 1],
+];
+
+for (const [datei, erwartet] of KARTEN_ORDNER_FAELLE) {
+  test(`Testordner aus der Bausteinkarte: ${datei} hat ${erwartet} Befunde`, () => {
+    assert.equal(befunde(datei).length, erwartet, `${datei}: gültige Testordner kommen aus tools/bausteine.json`);
+  });
+}
+
+test("Testordner aus der Bausteinkarte: die Meldung für test/erfunden/x.test.js nennt tools/bausteine.json", () => {
+  const [befund] = befunde("test/erfunden/x.test.js");
+  assert.match(befund.message, /tools\/bausteine\.json/, "die Meldung nennt die einzige Karte tools/bausteine.json");
+});

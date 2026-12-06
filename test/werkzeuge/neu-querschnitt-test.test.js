@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { after, test } from "node:test";
+
+import { schreibeFixtureKarte } from "../helpers/bausteinkarte.js";
 
 const WURZEL = resolve(import.meta.dirname, "../..");
 const NEU = join(WURZEL, "tools/neu.mjs");
@@ -17,7 +19,7 @@ function neu(...argumente) {
   const root = mkdtempSync(join(tmpdir(), "neu-querschnitt-"));
   ordner.push(root);
   mkdirSync(join(root, "tools"));
-  cpSync(join(WURZEL, "tools/bereiche.json"), join(root, "tools/bereiche.json"));
+  schreibeFixtureKarte(root);
   const ergebnis = spawnSync(process.execPath, [NEU, "--wurzel", root, ...argumente], { cwd: root, encoding: "utf8" });
   return { root, ergebnis };
 }
