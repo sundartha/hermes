@@ -747,6 +747,12 @@ export default [
   },
   js.configs.recommended,
   {
+    name: "meldungen-mit-absicht-und-weg",
+    files: [...TS_DATEIEN, "**/*.{js,mjs,cjs}"],
+    plugins: { hermes: hermesRegeln },
+    processor: "hermes/meldungen",
+  },
+  {
     linterOptions: {
       noInlineConfig: true,
       reportUnusedDisableDirectives: "error",
