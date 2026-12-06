@@ -21,7 +21,7 @@ const WEB_TESTDATEI = /^apps\/web\/test\/.*\.test\.js$/;
 const WIDGET_LADER = "test/gemeinsam/ausgelieferte-widgets.js";
 const AUSGELIEFERT = /^src\/ui\//;
 const OHNE_LOKALE_SPERRE = 20;
-const LOKALE_SCHRITTE = ["lint", "bestaende", "typen", "architektur", "katalog", "testschutz", "tests"];
+const LOKALE_SCHRITTE = ["lint", "bestaende", "typen", "architektur", "katalog", "testschutz", "tests", "mutanten"];
 const LOKALE_PROZESSE = "--test-concurrency=2";
 const WIEDERHOLUNGEN = 10;
 const WIEDERHOLUNG_PROZESSE = "--test-concurrency=4";
@@ -714,23 +714,52 @@ function eigeneMutanten(bericht, protokoll) {
   }));
 }
 
-function teileSchreiben(bericht) {
-  const anzahl = bericht === null ? 0 : Object.values(JSON.parse(readFileSync(bericht, "utf8")).files).reduce((summe, { mutants }) => summe + mutants.length, 0);
+function mutantenZeilen(bericht) {
+  const dateien = Object.entries(JSON.parse(readFileSync(bericht, "utf8")).files);
+  const je = dateien.map(([datei, { mutants }]) => ({ datei: relative(process.cwd(), datei), mutants }));
+  const zeilen = je.flatMap(({ datei, mutants }) => mutants.map(({ location, mutatorName }) => `${datei}:${location?.start?.line ?? "?"} ${mutatorName ?? "?"}`));
+  const proDatei = je.filter(({ mutants }) => mutants.length > 0).map(({ datei, mutants }) => `${datei}: ${mutants.length} Mutanten`);
+  return { anzahl: je.reduce((summe, { mutants }) => summe + mutants.length, 0), zeilen: [...zeilen, ...proDatei] };
+}
+
+function zaehlungAusgeben(bericht) {
+  const { anzahl, zeilen } = bericht === null ? { anzahl: 0, zeilen: [] } : mutantenZeilen(bericht);
   const teile = Math.min(TEILE_HOECHSTENS, Math.max(1, Math.ceil(anzahl / MUTANTEN_JE_TEIL)));
+  for (const zeile of zeilen) console.log(zeile);
   console.log(`${anzahl} Mutanten, ${teile} Teile`);
+  return teile;
+}
+
+function teileSchreiben(bericht) {
+  const teile = zaehlungAusgeben(bericht);
   if (env.GITHUB_OUTPUT) appendFileSync(env.GITHUB_OUTPUT, `teile=${JSON.stringify(Array.from({ length: teile }, (leer, index) => index + 1))}\n`);
   return true;
+}
+
+const STATUS_PFAD = 3;
+const srcStatus = () => execFileSync("git", ["status", "--porcelain", "--untracked-files=all", "--", "src"], { encoding: "utf8" }).split("\n").filter((zeile) => zeile !== "");
+
+function srcMomentaufnahme(dateien) {
+  return { status: srcStatus(), inhalte: new Map(dateien.map((datei) => [datei, readFileSync(datei, "utf8")])) };
+}
+
+function srcZuruecksetzen(vorher, dateien) {
+  const geaendert = dateien.filter((datei) => readFileSync(datei, "utf8") !== vorher.inhalte.get(datei));
+  for (const datei of geaendert) writeFileSync(datei, vorher.inhalte.get(datei));
+  const neu = srcStatus().filter((zeile) => !vorher.status.includes(zeile));
+  for (const zeile of neu) {
+    const pfad = zeile.slice(STATUS_PFAD);
+    if (zeile.startsWith("??")) rmSync(pfad, { force: true });
+    else execFileSync("git", ["checkout", "--", pfad]);
+  }
+  return [...geaendert, ...neu.map((zeile) => zeile.slice(STATUS_PFAD))];
 }
 
 export function strykerKonfiguration(mutate, bericht) {
   return { testRunner: "command", commandRunner: { command: "node tools/pruefen.mjs mutant" }, inPlace: true, disableTypeChecks: false, concurrency: 1, coverageAnalysis: "off", timeoutMS: MUTATION_FRIST_MS, dryRunTimeoutMinutes: FRIST_MINUTEN, mutate, reporters: ["json"], jsonReporter: { fileName: bericht }, logLevel: "warn" };
 }
 
-function mutationTeil(argv) {
-  const zaehlen = argv.includes("--zaehlen");
-  const basis = basisAus(argv);
-  const bereiche = geaenderteBereiche(basis);
-  if (bereiche.length === 0) return zaehlen ? teileSchreiben(null) : mutationUrteil([], 0);
+function mutationVorbereiten(basis, bereiche) {
   const ordner = mkdtempSync(join(tmpdir(), "mutation-"));
   const [planDatei, bericht, konfiguration, protokoll, meldungen] = ["plan.json", "bericht.json", "stryker.json", "protokoll.jsonl", "meldungen.txt"].map((name) => join(ordner, name));
   const dateien = [...new Set(bereiche.map(({ datei }) => datei))];
@@ -739,14 +768,41 @@ function mutationTeil(argv) {
   const mutate = bereiche.map(({ datei, von, bis }) => `${datei}:${von}-${bis}`);
   writeFileSync(konfiguration, JSON.stringify(strykerKonfiguration(mutate, bericht)));
   console.log(`${mutate.join(" ")}: ${Object.keys(plan.abdeckung).length} von ${plan.tests.length} Testdateien mit Abdeckung, zuerst die im PR geänderten: ${plan.geaendert.join(" ")}`);
+  return { planDatei, bericht, konfiguration, protokoll, meldungen, dateien };
+}
+
+function strykerLaufen(vorbereitet, umgebung) {
+  const gelaufen = lauf("npx", ["stryker", "run", vorbereitet.konfiguration], { env: { ...umgebung, [MUTATION_PLAN]: vorbereitet.planDatei } });
+  if (existsSync(vorbereitet.meldungen)) process.stdout.write(readFileSync(vorbereitet.meldungen, "utf8"));
+  return gelaufen;
+}
+
+function mutationTeil(argv) {
+  const zaehlen = argv.includes("--zaehlen");
+  const basis = basisAus(argv);
+  const bereiche = geaenderteBereiche(basis);
+  if (bereiche.length === 0) return zaehlen ? teileSchreiben(null) : mutationUrteil([], 0);
+  const vorbereitet = mutationVorbereiten(basis, bereiche);
   const start = Date.now();
-  const gelaufen = lauf("npx", ["stryker", "run", konfiguration], { env: { ...env, [MUTATION_PLAN]: planDatei, ...(zaehlen && { [ZAEHLEN]: "1" }) } });
-  if (existsSync(meldungen)) process.stdout.write(readFileSync(meldungen, "utf8"));
-  if (!gelaufen) return false;
-  if (zaehlen) return teileSchreiben(bericht);
-  const mutanten = eigeneMutanten(bericht, protokoll);
+  if (!strykerLaufen(vorbereitet, { ...env, ...(zaehlen && { [ZAEHLEN]: "1" }) })) return false;
+  if (zaehlen) return teileSchreiben(vorbereitet.bericht);
+  const mutanten = eigeneMutanten(vorbereitet.bericht, vorbereitet.protokoll);
   for (const mutant of mutanten) console.log([`${mutant.schluessel} ${mutant.mutation} → ${mutant.ergebnis} ${mutant.test ?? ""}${mutant.dauer === undefined ? "" : ` (${mutant.dauer} s, ${mutant.laeufe} Läufe)`}`, ...basisRotZeilen(mutant)].join("\n"));
   return mutationUrteil(mutanten, (Date.now() - start) / MINUTE_MS);
+}
+
+function mutantenVorschau(argv) {
+  const basis = basisAus(argv);
+  const bereiche = geaenderteBereiche(basis);
+  if (bereiche.length === 0) return zaehlungAusgeben(null) > 0;
+  const vorbereitet = mutationVorbereiten(basis, bereiche);
+  const vorher = srcMomentaufnahme(vorbereitet.dateien);
+  const gelaufen = strykerLaufen(vorbereitet, { ...ohneWerkzeugSteuerung(env), [ZAEHLEN]: "1" });
+  const zurueckgelassen = srcZuruecksetzen(vorher, vorbereitet.dateien);
+  if (zurueckgelassen.length > 0) console.log(`Stryker hat Dateien unter src/ verändert (zurückgesetzt): ${zurueckgelassen.join(" ")}`);
+  if (!gelaufen) console.log("Stryker ist gescheitert.");
+  if (gelaufen) zaehlungAusgeben(vorbereitet.bericht);
+  return gelaufen && zurueckgelassen.length === 0;
 }
 
 function ueberlebendeAbschnitt(prText) {
@@ -1102,6 +1158,7 @@ const SCHRITTE = {
   migrationen: migrationenPruefen,
   umbenennung: umbenennungPruefen,
   katalog: () => lauf("node", ["tools/katalog-pruefen.mjs"]),
+  mutanten: (basis, argv) => mutantenVorschau(argv),
   testschutz(basis) {
     const befunde = testschutzBefunde(basis);
     for (const befund of befunde) console.log(befund);
