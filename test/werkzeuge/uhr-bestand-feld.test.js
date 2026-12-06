@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { schrankeBefunde } from "../../tools/freigabe.mjs";
+import { befundeFuerLauf } from "../../tools/freigabe.mjs";
 import * as pruefen from "../../tools/pruefen.mjs";
 
 const PRUEFEN = fileURLToPath(new URL("../../tools/pruefen.mjs", import.meta.url));
@@ -87,9 +87,11 @@ test("Freigabe-Schranke: ein neues Uhr-Feld in selbstpruefung.json auf einem pak
     execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "-am", "kopf"], { cwd: stand.ordner });
     const kopf = execFileSync("git", ["rev-parse", "HEAD"], { cwd: stand.ordner, encoding: "utf8" }).trim();
     process.chdir(stand.ordner);
-    const befunde = schrankeBefunde({ branch: "paket/x", dateien: [{ pfad: DATEI, status: "M" }], basis: stand.basis, kopf });
-    assert.equal(befunde.length, 1);
-    assert.match(befunde[0], /selbstpruefung\.json: Prüfregel auf Branch paket\/x/);
+    const pull = { number: 1, head: { sha: kopf, ref: "paket/x" }, user: { login: "sundartha-agent[bot]" } };
+    const reviews = [{ user: { login: "sundartha-pruefer[bot]" }, state: "APPROVED", commit_id: kopf }];
+    const befunde = befundeFuerLauf({ pull, reviews, dateien: [{ pfad: DATEI, status: "M" }], imQueue: false, basis: stand.basis, kopf, ziel: kopf });
+    assert.equal(befunde.length, 0, `erwartet: nach unabhängiger Prüfung kein Befund der Freigabe auf paket/*, bekommen: ${JSON.stringify(befunde)}`);
+    assert.doesNotMatch(befunde.join("\n"), /Prüfregel auf Branch/);
   } finally {
     process.chdir(cwd);
     rmSync(stand.ordner, { recursive: true, force: true });

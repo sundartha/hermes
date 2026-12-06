@@ -1,7 +1,8 @@
-import { createWriteStream, globSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { createWriteStream, globSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { join, relative, resolve } from "node:path";
-import { pathToFileURL } from "node:url";
+import { tmpdir } from "node:os";
+import { dirname, join, relative, resolve } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { nimmLaufSperre, nimmSperreAuchFuerKindprozesse, schwerErlaubt, tiefe } from "../tools/schwerlauf/sperre.mjs";
 import { gruppenlauf } from "./gemeinsam/testgruppe.mjs";
@@ -58,6 +59,8 @@ const COMMENT_PREFIX = "# ";
 const SUBTEST_PREFIX = "# Subtest: ";
 const MAX_DETAIL_LENGTH = 200;
 const MS_PER_SECOND = 1000;
+const SKIPPED_REASON_SEPARATOR = "; ";
+const REPORTER_MODULE = fileURLToPath(new URL("./gemeinsam/uebersprungen-bericht.mjs", import.meta.url));
 const COUNT_FORMAT = new Intl.NumberFormat("de-DE");
 
 const REASON_LINE = /\|\s*ROT WEIL:([^|]*)\|\s*FIX:([\s\S]*)$/;
@@ -177,9 +180,34 @@ function isPatternOrDirectory(file) {
   return PATTERN_CHARACTERS.test(file) || statSync(file, { throwIfNoEntry: false })?.isDirectory() === true;
 }
 
-function nodeTestArguments(mode, extraArgs, files) {
+function nodeTestArguments(mode, { extraArgs, files, skippedPath }) {
   const { options, paths } = optionsAndPaths(files);
-  return ["--test", "--test-reporter=tap", ...patternFlagsFor(mode), ...extraArgs, ...options, ...paths];
+  const reporters = [
+    "--test-reporter=tap",
+    "--test-reporter-destination=stdout",
+    `--test-reporter=${REPORTER_MODULE}`,
+    `--test-reporter-destination=${skippedPath}`,
+  ];
+  return ["--test", ...reporters, ...patternFlagsFor(mode), ...extraArgs, ...options, ...paths];
+}
+
+function readSkipped(path) {
+  const text = readFileSync(path, { encoding: "utf8", flag: "a+" });
+  rmSync(dirname(path), { recursive: true, force: true });
+  return text.split("\n").filter(Boolean).map((line) => JSON.parse(line));
+}
+
+export function skippedLines(skipped) {
+  const byFile = new Map();
+  for (const { file, reason } of skipped) {
+    const entry = byFile.get(file) ?? { count: 0, reasons: [] };
+    entry.count += 1;
+    if (!entry.reasons.includes(reason)) entry.reasons.push(reason);
+    byFile.set(file, entry);
+  }
+  return [...byFile].map(
+    ([file, { count, reasons }]) => `übersprungen: ${file} (${count}): ${reasons.join(SKIPPED_REASON_SEPARATOR)}`,
+  );
 }
 
 function runNodeTest(
@@ -193,10 +221,11 @@ function runNodeTest(
 ) {
   mkdirSync(PROTOCOL_DIR, { recursive: true });
   const protocolPath = join(PROTOCOL_DIR, `${protocolName}.log`);
+  const skippedPath = join(mkdtempSync(join(tmpdir(), "uebersprungen-")), "bericht");
   const protocol = createWriteStream(protocolPath);
   return new Promise((resolve) => {
     const { kind: child, ende: finished } = gruppenlauf(
-      nodeTestArguments(mode, extraArgs, files),
+      nodeTestArguments(mode, { extraArgs, files, skippedPath }),
       { stdio: ["inherit", "pipe", "pipe"], env: environment },
     );
     let buffered = "";
@@ -207,7 +236,9 @@ function runNodeTest(
     });
     child.stderr.pipe(protocol, { end: false });
     finished.then(({ code }) => {
-      protocol.end(() => resolve({ code: code ?? 1, tapText: buffered, protocolPath }));
+      protocol.end(() =>
+        resolve({ code: code ?? 1, tapText: buffered, protocolPath, skipped: readSkipped(skippedPath) }),
+      );
     });
   });
 }
@@ -346,20 +377,21 @@ function failureLines(failures, tapText = "") {
   return [...listed, ...more];
 }
 
-function summaryLine(counts, elapsedMs) {
+function summaryLine(counts, elapsedMs, skippedCount) {
   const red = counts.fail + counts.cancelled;
   const seconds = Math.round(elapsedMs / MS_PER_SECOND);
-  return `${COUNT_FORMAT.format(counts.pass)} bestanden, ${COUNT_FORMAT.format(red)} rot, ${seconds} s`;
+  const skipped = `${COUNT_FORMAT.format(skippedCount)} übersprungen`;
+  return `${COUNT_FORMAT.format(counts.pass)} bestanden, ${COUNT_FORMAT.format(red)} rot, ${seconds} s, ${skipped}`;
 }
 
-function printReport(mode, { code, tapText, protocolPath }, elapsedMs) {
+function printReport(mode, { code, tapText, protocolPath, skipped }, elapsedMs) {
   const counts = correctedCounts(tapText, mode);
   const head = counts
-    ? summaryLine(counts, elapsedMs)
+    ? summaryLine(counts, elapsedMs, skipped.length)
     : `Testlauf ohne Ergebnis abgebrochen (Exit ${code})`;
   const green = code === 0 && counts !== null;
   const details = green ? [] : [...failureLines(failuresIn(tapText), tapText), `Protokoll: ${protocolPath}`];
-  for (const line of [head, ...details]) console.log(line);
+  for (const line of [head, ...skippedLines(skipped), ...details]) console.log(line);
 }
 
 function writeResult(mode, tapText, recovered) {
