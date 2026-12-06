@@ -105,11 +105,12 @@ const keineSelbstaufruf = {
 
 const TESTDATEI_ENDUNGEN = [".test.js", ".test.ts", ".test.mjs", ".test.cjs", ".test.mts", ".test.cts"];
 const FLACHE_PFADTEILE = 2;
-export const QUERSCHNITT_ORDNER = ["anrufpause", "ausfallproben", "betrieb", "einstellungen", "fixtures", "helpers", "last", "mandant", "sicherheit", "start", "utils"];
-const BEREICHE_DATEI = join(import.meta.dirname, "..", "bereiche.json");
+export const QUERSCHNITT_ORDNER = ["anrufpause", "ausfallproben", "betrieb", "einstellungen", "fixtures", "gemeinsam", "helpers", "last", "mandant", "sicherheit", "start", "utils", "werkzeuge"];
+const KARTE_DATEI = join(import.meta.dirname, "..", "bausteine.json");
 
 function bereichsNamen() {
-  return JSON.parse(readFileSync(BEREICHE_DATEI, "utf8")).map((eintrag) => eintrag.bereich);
+  const bausteine = JSON.parse(readFileSync(KARTE_DATEI, "utf8")).bausteine;
+  return [...new Set(bausteine.flatMap((eintrag) => [eintrag.baustein, eintrag.testordner].filter(Boolean)))];
 }
 
 function falscherOrt(pfad, bereiche) {
@@ -121,7 +122,7 @@ function falscherOrt(pfad, bereiche) {
 }
 
 const testdateiImBereich = {
-  meta: { type: "problem", schema: [], messages: { flach: "Testdatei nicht in einem gültigen Ordner unter test/: Jeder Test liegt in einem Bereichsordner test/<bereich>/<name>.test.js. Bereiche aus tools/bereiche.json: {{bereiche}}. Hilfs- und Querschnittsordner: {{querschnitt}}." } },
+  meta: { type: "problem", schema: [], messages: { flach: "Testdatei nicht in einem gültigen Ordner unter test/: Jeder Test liegt in einem Bereichsordner test/<bereich>/<name>.test.js. Bausteine aus tools/bausteine.json: {{bereiche}}. Hilfs- und Querschnittsordner: {{querschnitt}}." } },
   create(context) {
     return {
       Program(node) {

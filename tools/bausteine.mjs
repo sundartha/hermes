@@ -46,6 +46,18 @@ export function karteAus(roh) {
   return { bausteine, nachName: new Map(bausteine.map((eintrag) => [eintrag.baustein, eintrag])), altlast, javascriptBestand };
 }
 
+export function testZugaenge(roh) {
+  return roh?.testEingaenge ?? [];
+}
+
+export function fachlogikVon(roh, baustein) {
+  return roh?.bausteine?.find((eintrag) => eintrag.baustein === baustein)?.fachlogik ?? [];
+}
+
+export function testordner(roh) {
+  return Object.fromEntries((roh?.bausteine ?? []).filter((eintrag) => eintrag.testordner).map((eintrag) => [eintrag.testordner, eintrag.baustein]));
+}
+
 export function zuordnung(karte, pfad) {
   const genannt = karte.bausteine.filter(({ dateien }) => dateien.has(javascriptPfad(pfad)));
   const imOrdner = karte.bausteine.filter(({ ordner }) => ordner.some((anfang) => pfad.startsWith(anfang)));
