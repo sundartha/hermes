@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { startServer, placeCall } from "../helpers.js";
+import { placeCall } from "../helpers.js";
 import {
   LIVE_ENV,
   LIVE_MEASURED,
@@ -13,7 +13,7 @@ import {
 } from "../prod-env.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { starteAbbrechendeAttrappe } from "../gemeinsam/vorspann-fahrzeug.js";
-import { BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
 
 const TARGET_DOMESTIC = "+4915112345678";
 const TARGET_INTERNATIONAL = "+12025550143";
@@ -56,7 +56,7 @@ test("Produktionskonfiguration (GAP-33) Meta: die ungemessenen Achsen sind wider
 });
 
 test("Produktionskonfiguration (GAP-33): der Server bootet unter den ausgelieferten Live-Werten", async () => {
-  const srv = await startServer({ env: prodEnv() });
+  const srv = await starteHermesAufPglite({ env: prodEnv() });
   try {
     const res = await abrufMitFrist(`${srv.localUrl}/healthz`);
     assert.equal(res.status, 200, "Boot unter ausgelieferten Werten muss /healthz bedienen");
@@ -67,7 +67,7 @@ test("Produktionskonfiguration (GAP-33): der Server bootet unter den ausgeliefer
 
 test("Produktionskonfiguration (GAP-33): Outbound ins Inland kommt unter ausgelieferten Werten bis zum Provider durch", async () => {
   const anbieter = await starteAbbrechendeAttrappe("prod", [BOOTSTRAP_TENANT_ID]);
-  const srv = await startServer({ env: { ...prodEnv(), ...anbieter.env } });
+  const srv = await starteHermesAufPglite({ env: { ...prodEnv(), ...anbieter.env } });
   try {
     const res = await placeCall(srv, TARGET_DOMESTIC);
     assert.equal(
@@ -84,7 +84,7 @@ test("Produktionskonfiguration (GAP-33): Outbound ins Inland kommt unter ausgeli
 
 test("Produktionskonfiguration (GAP-33): Outbound ins Ausland kommt unter ausgelieferten Werten bis zum Provider durch", async () => {
   const anbieter = await starteAbbrechendeAttrappe("prod", [BOOTSTRAP_TENANT_ID]);
-  const srv = await startServer({ env: { ...prodEnv(), ...anbieter.env } });
+  const srv = await starteHermesAufPglite({ env: { ...prodEnv(), ...anbieter.env } });
   try {
     const res = await placeCall(srv, TARGET_INTERNATIONAL);
     assert.equal(
@@ -109,7 +109,7 @@ test("Produktionskonfiguration (GAP-33): der Blueprint render.yaml bootet mit de
   assert.ok("COST_TRUING_REQUIRED_RECORD_TYPES" in PROD_ENV_EXEMPTIONS, "der Boot unten ersetzt den Blocker-Wert");
   let srv = null;
   try {
-    srv = await startServer({ env: blueprintEnv() });
+    srv = await starteHermesAufPglite({ env: blueprintEnv() });
   } catch (err) {
     assert.fail(
       `render.yaml ist die einzige versionierte Beschreibung des Dienstes und damit der ` +
