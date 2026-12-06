@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -6,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { ESLint } from "eslint";
 
 const WURZEL = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
+const OUTBOUND = existsSync(resolve(WURZEL, "src/elevenlabs/outbound.ts")) ? "src/elevenlabs/outbound.ts" : "src/elevenlabs/outbound.js";
 const REGEL = "hermes/wort-nur-in";
 const VORSPANN = "zustand-aktiv:";
 const eslint = new ESLint({ cwd: WURZEL, ruleFilter: ({ ruleId }) => ruleId === REGEL });
@@ -13,7 +15,7 @@ const AUSSERHALB_JS = [
   "src/web-auth.js",
   "src/store.js",
   "src/store/state-ops.js",
-  "src/elevenlabs/outbound.js",
+  OUTBOUND,
   "src/telephony/call-finish.js",
 ];
 const AUSSERHALB_TS = [

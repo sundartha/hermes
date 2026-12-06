@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -6,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { ESLint } from "eslint";
 
 const WURZEL = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
+const OUTBOUND = existsSync(resolve(WURZEL, "src/elevenlabs/outbound.ts")) ? "src/elevenlabs/outbound.ts" : "src/elevenlabs/outbound.js";
 const eslint = new ESLint({ cwd: WURZEL });
 
 const TTS_AUFRUF = "hermes-tts-aufruf";
@@ -71,7 +73,7 @@ test("hermes-tts-aufruf: Import, Weitergabe und Aufruf außerhalb von src/tts si
 
 test("hermes-tts-aufruf: eine Nachbardatei in src/tts oder src/elevenlabs ist rot", async () => {
   await erwarteRot(TTS_AUFRUF, "src/tts/probe-sprechtext.js", AUFRUFE);
-  await erwarteRot(TTS_AUFRUF, "src/elevenlabs/outbound.js", AUFRUFE);
+  await erwarteRot(TTS_AUFRUF, OUTBOUND, AUFRUFE);
 });
 
 test("hermes-tts-aufruf: in synth.ts und directive-synth.ts grün", async () => {
@@ -117,7 +119,7 @@ test("el-override-schreiben: eine Nachbardatei in src/elevenlabs ist rot", async
 });
 
 test("el-override-schreiben: in outbound.js, inbound-initiation.js und wirksame-stimme.ts grün", async () => {
-  await erwarteGruen("src/elevenlabs/outbound.js", OVERRIDE_GESCHRIEBEN);
+  await erwarteGruen(OUTBOUND, OVERRIDE_GESCHRIEBEN);
   await erwarteGruen("src/elevenlabs/inbound-initiation.ts", OVERRIDE_GESCHRIEBEN);
   await erwarteGruen("src/elevenlabs/wirksame-stimme.ts", OVERRIDE_GESCHRIEBEN);
 });
@@ -135,7 +137,7 @@ test("der Bestand unter src meldet in den erlaubten und den lesenden Dateien kei
   const dateien = [
     "src/tts/synth.ts",
     "src/tts/directive-synth.ts",
-    "src/elevenlabs/outbound.js",
+    OUTBOUND,
     "src/elevenlabs/inbound-initiation.ts",
     "src/elevenlabs/wirksame-stimme.ts",
     "src/elevenlabs/convai.ts",

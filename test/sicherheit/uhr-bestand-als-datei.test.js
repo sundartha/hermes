@@ -75,7 +75,8 @@ for (const [feld, anzahl] of Object.entries(FELDER)) {
 }
 
 test("uhr-bestand-als-datei: der Bestand liegt unverändert in der Datei", () => {
-  assert.deepEqual(bestand.uhrBestand.slice(0, 2), ["src/elevenlabs/outbound.js", "src/telephony/adapters/telnyx/numbers.js"]);
+  assert.ok(["src/elevenlabs/outbound.js", "src/elevenlabs/outbound.ts"].includes(bestand.uhrBestand[0]));
+  assert.equal(bestand.uhrBestand[1], "src/telephony/adapters/telnyx/numbers.js");
   assert.equal(bestand.uhrQuellenBestand.at(-1), "src/worker/provisioning-orchestrator.ts");
   assert.equal(bestand.uhrTestsBestand[0], "test/_iel-inbound-harness.js");
   assert.ok(bestand.uhrTestsBestand.includes("test/helpers/uhr-festlegen.mjs"));
