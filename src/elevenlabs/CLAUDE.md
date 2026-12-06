@@ -1,6 +1,6 @@
 **MELDEN, NICHT ENTFERNEN:** Detektoren ([el-tags], [el-b1]) melden ausschliesslich —
 Transkripte werden NIE nachtraeglich gestript oder geschoent (Art. 50 EU AI Act: das
-Transkript ist der Nachweis; outbound.js-Kommentar "WARUM MELDEN UND NICHT ENTFERNEN").
+Transkript ist der Nachweis; gezeigt in `test/anrufe/el-fixtures-echte-antworten.test.js`, Tests „… Transkript unveraendert gespeichert …“).
 Ein Zaehlfeld am Call-Datensatz macht die Rate messbar, ohne den Nachweis anzufassen. Ab wie vielen gesprochenen Klammern der Agenten-Beitraege `[el-tags]` meldet, steht nur in `EL_TAGS_SCHWELLE` (`src/i18n/audio-tags.ts`).
 **Modell und Tags:** Ob ein TTS-Modell Klammer-Tags kann, steht nur in `TTS_MODELLE` (`src/begriffe/tts-modelle.ts`); `sprechtext` (`sprechtext.ts`) liest es je Sprechtext, `pruefeVorlageTts` prueft damit den `tts`-Block der Agent-Vorlage beim Start (`conversation/elevenlabs-agent-config.ts`) und in `npm run elevenlabs:check`. Ein neues Modell wird zuerst dort eingetragen. Einen zweiten Weg zu Hermes-TTS oder zum Override an `sprechtext` vorbei sperrt Lint: die Eintraege `hermes-tts-aufruf`, `tts-anbieterpfad` und `el-override-schreiben` mit ihren erlaubten Dateien in `eslint.config.js`.
 **Dashboard schlaegt ungepinntes Repo:** nur GEPINNTE
