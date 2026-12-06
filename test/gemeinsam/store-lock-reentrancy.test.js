@@ -1,6 +1,6 @@
 import { test, before } from "node:test";
 import assert from "node:assert/strict";
-import { tempDataDir } from "../helpers.js";
+import { oeffneFassadeAufPglite } from "../pg-helpers.js";
 
 const WATCHDOG_MS = 1000;
 
@@ -17,8 +17,7 @@ function withWatchdog(promise, label) {
 
 let store;
 before(async () => {
-  process.env.DATA_DIR = tempDataDir();
-  store = await import("../../src/store.js");
+  ({ speicher: store } = await oeffneFassadeAufPglite());
 });
 
 test("T1: verschachtelter withStoreLock-Aufruf lehnt sofort mit reentrant-Fehler ab", async () => {
