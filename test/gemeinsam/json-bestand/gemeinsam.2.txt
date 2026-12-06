@@ -1,14 +1,11 @@
-obergrenze 116
+obergrenze 112
 test/gemeinsam/p11-greeting-language.test.js
 test/gemeinsam/parallelstart.js
 test/gemeinsam/pg-start-umgebung.js
 test/gemeinsam/platform-spend-warning.test.js
 test/gemeinsam/pool-schutz-portal.test.js
-test/gemeinsam/probe-as-faehigkeiten.test.js
 test/gemeinsam/process-guards.test.js
-test/gemeinsam/prod-config-smoke.test.js
 test/gemeinsam/profiles.test.js
-test/gemeinsam/rate-limit-instanzen.test.js
 test/gemeinsam/read-scope-tenant.test.js
 test/gemeinsam/reservation-json-ephemeral.test.js
 test/gemeinsam/resolve-tenant.test.js
@@ -29,7 +26,6 @@ test/gemeinsam/spike1-consult-echo.test.js
 test/gemeinsam/statusroute-meldet-flush.test.js
 test/gemeinsam/statusroute-meldet-fruehwarnung.test.js
 test/gemeinsam/stopp-gesamtfrist-haengender-flush.test.js
-test/gemeinsam/stopp-weist-aussen-ab-und-laesst-interne-spruenge-durch.test.js
 test/gemeinsam/store-backend-parity.test.js
 test/gemeinsam/store-integrity.test.js
 test/gemeinsam/store-json-migrate-shapes.test.js
