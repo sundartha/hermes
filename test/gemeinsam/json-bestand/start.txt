@@ -1,2 +1,1 @@
-obergrenze 1
-test/start/anruf-uebernahme-zwei-instanzen.test.js
+obergrenze 0
