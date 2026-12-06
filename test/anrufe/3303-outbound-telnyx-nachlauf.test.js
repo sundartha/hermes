@@ -155,8 +155,8 @@ test("3303-K6: nicht angenommen, besetzt, vor dem Abheben abgebrochen -> failed 
 
 test("3303-K2e: Rueckfall eines ausgehenden Auftrags -> nur <Hangup/>, kein Fehlersatz, Anruf endet failed", async () => {
   const faelle = [
-    { call: abgehoben("call_3303_k2e_frist"), quelle: "frist" },
     { call: gebunden("call_3303_k2e_jung", JUNG_GEBUNDEN_S), quelle: "dial_ende" },
+    { call: abgehoben("call_3303_k2e_frist"), quelle: "frist" },
   ];
   const alt = gebunden("call_3303_k2e_alt", ALT_GEBUNDEN_S);
   await mitServer({ calls: [...faelle.map(({ call }) => call), alt], pollMs: LANGER_TAKT_MS }, async ({ srv }) => {
