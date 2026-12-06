@@ -1,2 +1,1 @@
-obergrenze 1
-test/einstellungen/lesen-zwei-instanzen.test.js
+obergrenze 0
