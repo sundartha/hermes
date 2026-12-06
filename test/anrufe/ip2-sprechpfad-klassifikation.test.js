@@ -8,6 +8,11 @@ import { starteHermesAufPglite } from "../pg-helpers.js";
 
 const HTTP_OK = 200;
 
+async function letzteAnrufKennung(srv) {
+  const { calls } = await srv.leseSpeicher();
+  return calls.at(-1).id;
+}
+
 test("Klassifikation: <Play> -> play_tts", () => {
   const xml = renderDirectives([
     gather({ action: "/voice/turn", promptAudioUrl: "https://agent.test/voice/tts/tok123" }),
@@ -38,7 +43,7 @@ test("Integration: Repo-Defaults rendern azure_say/Katja (IP3/IP4-Regressionsfan
     const res = await postTelnyxIncoming(srv, { callSid: "CAip2test" });
     assert.equal(res.status, HTTP_OK);
     assert.match(await res.text(), /<Dial/);
-    const xml = await (await postElRueckfall(srv, { callId: (await srv.leseSpeicher()).calls.at(-1).id })).text();
+    const xml = await (await postElRueckfall(srv, { callId: await letzteAnrufKennung(srv) })).text();
     assert.equal(classifySprechpfad(xml), SPRECHPFAD.AZURE_SAY);
     assert.match(xml, /voice="Azure\.de-DE-KatjaNeural"/);
   } finally {

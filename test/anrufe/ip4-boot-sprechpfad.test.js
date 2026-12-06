@@ -16,6 +16,11 @@ function bannerZeile(enabled) {
   return inboundSprechpfadBannerLine({ elevenLabsPlayTts: { enabled } });
 }
 
+async function letzteAnrufKennung(srv) {
+  const { calls } = await srv.leseSpeicher();
+  return calls.at(-1).id;
+}
+
 test("IP4-1: die Boot-Zeile nennt bei Flag AUS azure_say", () => {
   assert.equal(
     bannerZeile(false),
@@ -47,7 +52,7 @@ test("IP4-4: die Boot-Zeile stimmt mit dem TeXML ueberein, das derselbe Server r
     const res = await postTelnyxIncoming(srv, { callSid: "CAip4boot" });
     assert.equal(res.status, HTTP_OK);
     assert.match(await res.text(), /<Dial/);
-    const texml = await (await postElRueckfall(srv, { callId: (await srv.leseSpeicher()).calls.at(-1).id })).text();
+    const texml = await (await postElRueckfall(srv, { callId: await letzteAnrufKennung(srv) })).text();
 
     const treffer = srv.stdout.match(new RegExp(SPRECHPFAD_ZEILE, "g"));
     assert.equal(treffer?.length, 1, `genau EINE Sprechpfad-Zeile erwartet:\n${srv.stdout}`);
