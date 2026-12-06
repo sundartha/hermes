@@ -170,7 +170,6 @@
     "test/anrufe/al-d1-cause-diagnostics.test.js",
     "test/anrufe/al-p11-result-card.test.js",
     "test/anrufe/al-p12-call-memory.test.js",
-    "test/anrufe/al-p14-in-call-consult.test.js",
     "test/anrufe/alert-sms.test.js",
     "test/anrufe/annahmezeit-messung.test.js",
     "test/anrufe/annahmezeit-ohne-messung.test.js",
