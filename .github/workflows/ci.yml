@@ -198,6 +198,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+<<<<<<< HEAD
   vorprobe-node26:
     name: Vorprobe Node 26 ${{ matrix.teil }}/6
     if: github.event_name != 'push'
@@ -244,6 +245,8 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+=======
+>>>>>>> 50f000630 (Node-26-Probe laeuft woechentlich statt bei jedem PR und meldet Rot als ein Issue; fuer Kunden aendert sich nichts)
   webtests:
     name: Web-Tests
     if: github.event_name != 'push'

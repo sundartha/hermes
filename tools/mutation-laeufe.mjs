@@ -1,6 +1,6 @@
 import { execFileSync, spawn } from "node:child_process";
 import { sign } from "node:crypto";
-import { readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
@@ -179,7 +179,7 @@ export const NODE_JA_TEXT = "Ja: Node-Hauptversion";
 export const PAUSE_LABEL = "updates-pausiert";
 export const NOT_AUS_ABFRAGE = `issues?state=open&labels=${PAUSE_LABEL}&per_page=1`;
 const GH_REPO = "repos/{owner}/{repo}";
-const CI_DATEI = ".github/workflows/ci.yml";
+const CI_DATEIEN = [".github/workflows/ci.yml", ".github/workflows/node-erkennung.yml"];
 const YAML_ORDNER = [".github/workflows", ".github/actions"];
 const YAML_DATEI = /\.ya?ml$/;
 const LTS_VERSION = /^v(\d+)\.(\d+)\.(\d+)$/;
@@ -257,8 +257,9 @@ function nodeStellen(ziel) {
 }
 
 function zielLaeuftInCi(ziel) {
-  const zahlen = [...readFileSync(CI_DATEI, "utf8").matchAll(NODE_VERSION_ZEILE)].map((treffer) => Number(treffer[2]));
-  if (!zahlen.includes(ziel.haupt)) throw new Error(`Node ${ziel.haupt} läuft noch nicht in der CI (${CI_DATEI}); erst dort aufnehmen.`);
+  const texte = CI_DATEIEN.filter((datei) => existsSync(datei)).map((datei) => readFileSync(datei, "utf8"));
+  const zahlen = texte.flatMap((text) => [...text.matchAll(NODE_VERSION_ZEILE)].map((treffer) => Number(treffer[2])));
+  if (!zahlen.includes(ziel.haupt)) throw new Error(`Node ${ziel.haupt} läuft noch nicht in der CI (${CI_DATEIEN.join(", ")}); erst dort aufnehmen.`);
 }
 
 function ausfuehren(programm, argumente) {
@@ -394,8 +395,29 @@ async function paketPr(argumente) {
   }
 }
 
+const PROBE_LABEL = "node26-vorprobe";
+const PROBE_BEREICH = "bereich:tests";
+
+function probeIssueText(lauf) {
+  return `Kurz: Die Testsuite läuft unter Node 26 nicht grün; die Produktion (Node 22) ist nicht betroffen.\n\nLauf: ${lauf}\n\nKeine Pflicht (#7239); ob Node 26 kommt, entscheidet #6176.`;
+}
+
+async function nodeVorprobeMelden(argumente) {
+  const { values } = parseArgs({ args: argumente, options: { lauf: { type: "string" } } });
+  if (!values.lauf) throw new Error("--lauf <URL des Laufs> fehlt.");
+  const [offen] = JSON.parse(ausfuehren("gh", ["issue", "list", "--state", "open", "--label", PROBE_LABEL, "--json", "number", "--limit", "1"]));
+  if (offen) {
+    ausfuehren("gh", ["issue", "comment", String(offen.number), "--body", `Wieder rot: ${values.lauf}`]);
+    return console.log(`Kommentar an #${offen.number} geschrieben.`);
+  }
+  ausfuehren("gh", ["label", "create", PROBE_LABEL, "--force", "--description", "Node-26-Probe im Wochenlauf rot"]);
+  ausfuehren("gh", ["issue", "create", "--title", "Node-26-Probe rot", "--label", PROBE_LABEL, "--label", PROBE_BEREICH, "--body", probeIssueText(values.lauf)]);
+  return console.log("Issue angelegt.");
+}
+
 const BEFEHLE = new Map([
   ["node-erkennung", nodeErkennen],
+  ["node-vorprobe-melden", nodeVorprobeMelden],
   ["paket-pr", paketPr],
 ]);
 

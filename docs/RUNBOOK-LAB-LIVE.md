@@ -185,6 +185,10 @@ Er mergt nie selbst. Er und die Nachkontrolle nutzen das Repository-Geheimnis
 `UPDATE_WORKFLOW_TOKEN`, damit die Pflicht-CI auf diesen PRs startet; fehlt es,
 endet der Lauf rot ohne PR.
 
+Derselbe Workflow prueft woechentlich die Testsuite unter der naechsten
+Node-Version und meldet Rot als ein Issue mit dem Label `node26-vorprobe`
+(Quelle: Job `vorprobe-melden`, Befehl `node-vorprobe-melden`).
+
 **PR fuer einen Paket-Zweig (Issue #4297).** Ein Push nach `paket/*` startet
 `paket-gemeldet`; danach legt der Job `paket-pr` in `node-erkennung.yml` (Datei
 und Werkzeug aus `master`, Umgebung `paket-pr`) den PR als `sundartha-agent[bot]`
