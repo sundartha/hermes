@@ -4,7 +4,8 @@ import { createServer } from "node:http";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 
-import { seedState, startServer, EL_OUTBOUND_BOOT_ENV } from "../helpers.js";
+import { seedState, EL_OUTBOUND_BOOT_ENV } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { probeAgentFuerDatei } from "../helpers/probe-agent-attrappe.mjs";
 import { PROBE_ZUGANG_SCHLUESSEL as TOKEN } from "../gemeinsam/erfundene-geheimnisse.js";
 
@@ -260,7 +261,7 @@ test("Vorab: der Aufruf auflegen fragt kein Vorab ab", async () => {
 });
 
 function ohneAuftraggeber() {
-  return startServer({
+  return starteHermesAufPglite({
     env: { HERMES_PROBE_TOKEN: TOKEN, MULTI_TENANT: "true", ...EL_OUTBOUND_BOOT_ENV, ELEVENLABS_API_BASE: PROBE_AGENT.url },
     seed: seedState({
       tenants: [{ id: "owner", status: "active" }],
@@ -286,7 +287,7 @@ test("Vorab: fehlt dem Staging-Mandanten der Auftraggeber, ist die Probe am echt
     const ergebnis = await mitAlarmwegen((umgebung) => probeStarten({ umgebung, basis: srv.localUrl }));
     assert.equal(ergebnis.code, 1);
     assert.match(ergebnis.ausgabe, /^Probe rot: auftraggeber_fehlt,vorname_weicht_ab$/m);
-    assert.equal(srv.readStore().calls.length, 0);
+    assert.equal((await srv.leseSpeicher()).calls.length, 0);
   } finally {
     await srv.stop();
   }

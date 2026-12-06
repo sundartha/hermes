@@ -90,3 +90,42 @@ describe("INBOX-P2 Ebene B: json-Backend, save() NUR bei marked > 0", () => {
     assert.equal(result.entries.length, 1);
   });
 });
+
+const QUALIFIED_CALL_COUNT = 3;
+const NO_LIMIT_CAP = 20;
+
+function threeQualifiedCalls(prefix) {
+  return Array.from({ length: QUALIFIED_CALL_COUNT }, (_unused, index) =>
+    seedCall({
+      id: `${prefix}${index}`,
+      direction: "inbound",
+      status: "completed",
+      startedAt: `2026-08-21T09:0${index}:00.000Z`,
+      inboxEntryAt: "2026-08-21T10:00:00.000Z",
+      inboxSeenAt: null,
+    }),
+  );
+}
+
+test("INBOX-P2 C3: Struktur-Beleg - takeInboxEntries ist kein Thenable und markiert im selben synchronen Durchlauf", async () => {
+  const store = await import("../../src/store.js");
+  store.load().calls.push(...threeQualifiedCalls("call_sync_"));
+  const result = store.takeInboxEntries(TENANT, {
+    limit: NO_LIMIT_CAP,
+    includeSeen: false,
+  });
+
+  assert.equal(
+    typeof result.then,
+    "undefined",
+    "die Rueckgabe darf kein Thenable sein (kein await dazwischen)",
+  );
+  assert.equal(result.entries.length, QUALIFIED_CALL_COUNT);
+  assert.equal(result.marked, QUALIFIED_CALL_COUNT);
+
+  const { calls } = store.load();
+  for (const entry of result.entries) {
+    const matchingCall = calls.find((call) => call.id === entry.call_id);
+    assert.notEqual(matchingCall.inboxSeenAt, null);
+  }
+});
