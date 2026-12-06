@@ -27,7 +27,7 @@ function holeKopf(pr) {
 function prStand(basisSha) {
   const [, master, pr, weiterer] = git(["rev-list", "--parents", "-n", "1", "HEAD"]).split(" ");
   if (pr === undefined || weiterer !== undefined) return { basis: basisSha, kopf: undefined };
-  return { basis: git(["merge-base", master, pr]), kopf: pr };
+  return { basis: git(["merge-base", master, pr]), kopf: pr, ziel: master };
 }
 
 export function ereignis() {
@@ -36,7 +36,7 @@ export function ereignis() {
   const treffer = QUEUE_REF.exec(daten.merge_group.head_ref ?? "");
   if (!treffer) throw new Error(`Keine PR-Nummer im Ref ${daten.merge_group.head_ref}`);
   const kopf = holeKopf(treffer[1]);
-  return { pr: Number(treffer[1]), basis: git(["merge-base", daten.merge_group.base_sha, kopf]), kopf, gruppenKopf: daten.merge_group.head_sha };
+  return { pr: Number(treffer[1]), basis: git(["merge-base", daten.merge_group.base_sha, kopf]), kopf, ziel: daten.merge_group.base_sha, gruppenKopf: daten.merge_group.head_sha };
 }
 
 async function anfrage(adresse) {

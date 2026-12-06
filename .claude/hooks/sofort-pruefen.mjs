@@ -98,11 +98,9 @@ function wachstumsVerstoesse(ziel) {
 }
 
 async function schrankenVerstoesse(ziel) {
-  const { PRUEFREGELN, SYSTEM_BRANCH } = await import("../../tools/freigabe.mjs");
-  if (!PRUEFREGELN.some((muster) => muster.test(ziel.pfad))) return [];
-  const zweig = git(ziel.wurzel, ["symbolic-ref", "--short", "-q", "HEAD"]);
-  if (!zweig.ok || SYSTEM_BRANCH.test(zweig.text)) return [];
-  return [`${ziel.pfad}:${ERSTE_ZEILE}  freigabe-schranke  ${ziel.pfad} ist eine Prüfregel-Datei, Branch ${zweig.text}, die Freigabe-Prüfung wird rot. ${WEG} nur ändern, wenn der Plan im Issue diese Datei nennt, sonst die Änderung zurücknehmen; den Branch nie umbenennen, um die Prüfung zu umgehen; nach PASS zieht die Kette den PR auf system/* um.`];
+  const { KERN_DATEIEN, kernHinweis } = await import("../../tools/freigabe.mjs");
+  if (!KERN_DATEIEN.includes(ziel.pfad)) return [];
+  return [`${ziel.pfad}:${ERSTE_ZEILE}  freigabe-schranke  ${kernHinweis(ziel.pfad)} ${WEG} nur ändern, wenn der Plan im Issue diese Datei nennt, sonst die Änderung zurücknehmen; den Branch nie umbenennen, um die Prüfung zu umgehen.`];
 }
 
 async function architekturVerstoesse(ziel) {
