@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { EL_INBOUND_ACCESS_BOOT_ENV, seedState, startServer, waitForStoreState, EL_OUTBOUND_BOOT_ENV } from "../helpers.js";
+import { EL_INBOUND_ACCESS_BOOT_ENV, seedState, EL_OUTBOUND_BOOT_ENV } from "../helpers.js";
+import { starteHermesAufPglite, waitForStoreStatePg } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 
@@ -25,7 +26,6 @@ const seed = () =>
         status: "active",
         providerNumberId: null,
         providerAgentPhoneNumberId: "phnum_el_ein",
-        language: "en",
       },
     ],
     profiles: { [KUNDE]: { maxCallsPerHour: 100 } },
@@ -45,7 +45,7 @@ const nimmEingehendAn = (srv, nummer) =>
   });
 
 test("Eingehend ElevenLabs: sechs ueber /voice/incoming angenommene ElevenLabs-Anrufe fuellen die ElevenLabs-Plaetze, der naechste ausgehende ElevenLabs-Anruf wartet mit dialing", async () => {
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: {
       ...EL_INBOUND_ACCESS_BOOT_ENV,
       ...EL_OUTBOUND_BOOT_ENV,
@@ -59,14 +59,14 @@ test("Eingehend ElevenLabs: sechs ueber /voice/incoming angenommene ElevenLabs-A
   try {
     assert.equal((await rufeAusgehendAn(srv, 0)).status, HTTP_OK);
     for (let nummer = 1; nummer <= EL_PLAETZE; nummer += 1) assert.equal((await nimmEingehendAn(srv, nummer)).status, HTTP_OK);
-    const stand = await waitForStoreState(srv, (s) => s.calls.filter((call) => call.direction === "inbound").length >= EL_PLAETZE);
+    const stand = await waitForStoreStatePg(srv, (s) => s.calls.filter((call) => call.direction === "inbound").length >= EL_PLAETZE);
     assert.ok(stand.calls.filter((call) => call.direction === "inbound").every((call) => call.costProfile === "telnyx_inbound_el_convai"));
     const wartend = await rufeAusgehendAn(srv, 1);
     assert.equal(wartend.status, HTTP_OK);
     const koerper = await wartend.json();
     assert.equal(koerper.status, "dialing");
     assert.equal(koerper.deduplicated, false);
-    const warteAnruf = srv.readStore().calls.find((call) => call.id === koerper.callId);
+    const warteAnruf = (await srv.leseSpeicher()).calls.find((call) => call.id === koerper.callId);
     assert.equal(warteAnruf.status, "active");
     assert.equal(warteAnruf.callControlId, null);
   } finally {

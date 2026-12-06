@@ -5,8 +5,7 @@ import { EL_CALL_BINDING_SIP_HEADER } from "../../src/elevenlabs/inbound-sip-uri
 import { LOCALES } from "../../src/i18n/locales.ts";
 import { ELEVENLABS_INIT_PATH, INIT_TOKEN_HEADER } from "../../src/routes/webhooks-elevenlabs-init.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
-import { EL_INBOUND_ACCESS_BOOT_ENV, TELNYX_TEST_TENANT_NUMBER, postTelnyxIncoming, seedWithTelnyxNumber } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { EL_INBOUND_ACCESS_BOOT_ENV, TELNYX_TEST_TENANT_NUMBER, postTelnyxIncoming, seedWithTelnyxNumber, startServer } from "../helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const HTTP_OK = 200;
@@ -21,8 +20,13 @@ const ENV = {
   ELEVENLABS_AGENT_ID: AGENT_ID,
 };
 
-async function agentNachVoiceEingang() {
-  const srv = await starteHermesAufPglite({ env: ENV, seed: seedWithTelnyxNumber() });
+function seedMitKontoDe(nummerSprache) {
+  const seed = seedWithTelnyxNumber({ language: nummerSprache });
+  return seed;
+}
+
+async function agentNachVoiceEingang(nummerSprache) {
+  const srv = await startServer({ env: ENV, seed: seedMitKontoDe(nummerSprache) });
   try {
     const res = await postTelnyxIncoming(srv, { callSid: "CA5789" });
     assert.equal(res.status, HTTP_OK);
@@ -45,13 +49,13 @@ async function agentNachVoiceEingang() {
 }
 
 test("5789: Anruf ueber /voice, Konto de, Nummer ohne Sprache -> agent.language de", async () => {
-  const agent = await agentNachVoiceEingang();
+  const agent = await agentNachVoiceEingang(undefined);
   assert.equal(agent.language, "de");
   assert.equal(agent.first_message, LOCALES.de.inboundEroeffnung(OWNER_NAME));
 });
 
 test("5789: Anruf ueber /voice, Konto de, Nummer ausdruecklich fr -> agent.language fr", async () => {
-  const agent = await agentNachVoiceEingang();
+  const agent = await agentNachVoiceEingang("fr");
   assert.equal(agent.language, "de");
   assert.equal(agent.first_message, LOCALES.de.inboundEroeffnung(OWNER_NAME));
 });
