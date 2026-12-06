@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 
 import { inboundSprechpfadBannerLine } from "../../src/boot.js";
 import { classifySprechpfad, SPRECHPFAD } from "../../src/telephony/sprechpfad.ts";
-import { seedWithTelnyxNumber, postTelnyxIncoming, postElRueckfall } from "../helpers.js";
+import { seedWithTelnyxNumber, postTelnyxIncoming, TELNYX_TEST_SIGNATURE_HEADERS } from "../helpers.js";
+import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 
 const HTTP_OK = 200;
@@ -16,9 +17,14 @@ function bannerZeile(enabled) {
   return inboundSprechpfadBannerLine({ elevenLabsPlayTts: { enabled } });
 }
 
-async function letzteAnrufKennung(srv) {
+async function postElRueckfallDerLetztenAnrufs(srv) {
   const { calls } = await srv.leseSpeicher();
-  return calls.at(-1).id;
+  const callId = calls.at(-1).id;
+  return abrufMitFrist(`${srv.localUrl}/voice/el-rueckfall?callId=${callId}&quelle=dial_ende`, {
+    method: "POST",
+    headers: TELNYX_TEST_SIGNATURE_HEADERS,
+    body: new URLSearchParams({ CallSid: `rueckfall-${callId}` }),
+  });
 }
 
 test("IP4-1: die Boot-Zeile nennt bei Flag AUS azure_say", () => {
@@ -52,7 +58,7 @@ test("IP4-4: die Boot-Zeile stimmt mit dem TeXML ueberein, das derselbe Server r
     const res = await postTelnyxIncoming(srv, { callSid: "CAip4boot" });
     assert.equal(res.status, HTTP_OK);
     assert.match(await res.text(), /<Dial/);
-    const texml = await (await postElRueckfall(srv, { callId: await letzteAnrufKennung(srv) })).text();
+    const texml = await (await postElRueckfallDerLetztenAnrufs(srv)).text();
 
     const treffer = srv.stdout.match(new RegExp(SPRECHPFAD_ZEILE, "g"));
     assert.equal(treffer?.length, 1, `genau EINE Sprechpfad-Zeile erwartet:\n${srv.stdout}`);
