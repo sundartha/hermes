@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import * as store from "../../src/store.js";
+import { oeffneFassadeAufPglite } from "../pg-helpers.js";
+
+const { speicher: store } = await oeffneFassadeAufPglite();
 
 test("store.js re-exportiert die F2-Private-Number-API (sonst TypeError zur Laufzeit)", () => {
   assert.equal(

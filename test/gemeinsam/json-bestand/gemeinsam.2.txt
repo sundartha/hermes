@@ -1,5 +1,4 @@
-obergrenze 112
-test/gemeinsam/p11-greeting-language.test.js
+obergrenze 105
 test/gemeinsam/parallelstart.js
 test/gemeinsam/pg-start-umgebung.js
 test/gemeinsam/platform-spend-warning.test.js
@@ -14,7 +13,6 @@ test/gemeinsam/retention.test.js
 test/gemeinsam/speicher-bereiche-einstellungen.test.js
 test/gemeinsam/speicher-bereiche-newsletter.test.js
 test/gemeinsam/speicher-bereiche-rueckfrage.test.js
-test/gemeinsam/speicher-fassade.test.js
 test/gemeinsam/speicher-import-ohne-wirkung.test.js
 test/gemeinsam/speicher-json-korruptions-sicherung.test.js
 test/gemeinsam/speicher-json-pfad-lazy.test.js
@@ -29,18 +27,13 @@ test/gemeinsam/stopp-gesamtfrist-haengender-flush.test.js
 test/gemeinsam/store-backend-parity.test.js
 test/gemeinsam/store-integrity.test.js
 test/gemeinsam/store-json-migrate-shapes.test.js
-test/gemeinsam/store-lock-reentrancy.test.js
 test/gemeinsam/store-newid-uhrsprung.test.js
 test/gemeinsam/store-pg-json-parity.test.js
-test/gemeinsam/store-purge.test.js
 test/gemeinsam/subindex-json-ephemeral.test.js
-test/gemeinsam/telemetrie-einstellungen-im-selben-prozess.test.js
 test/gemeinsam/tenant-context.test.js
-test/gemeinsam/tenant-erasure.test.js
 test/gemeinsam/tenant-registrierung-bestehender-tenant.test.js
 test/gemeinsam/tenant-settings-calendar-map.test.js
 test/gemeinsam/tts-quota-counter.test.js
-test/gemeinsam/usage-correction-booking.test.js
 test/gemeinsam/usage-spend-month-axis.test.js
 test/gemeinsam/vorgaenger.js
 test/gemeinsam/vorgaenger.test.js
