@@ -10,6 +10,8 @@ STELLE=$(grep -E '^kopie_von\(\) \{' $S | head -1)   # 24.11.: eine Funktion fü
 [ -n "$STELLE" ] || { echo "ROT  Stelle nicht in paket.sh gefunden"; exit 1; }
 eval "$STELLE"; suche() { kopie_von "$1"; }
 pruefe() { [[ "$2" == "$3" ]] && echo "ok   $1" || { echo "ROT  $1: '$2' != '$3'"; fehler=1; }; }
+WF="${S:h:h}/.github/workflows"   # #7326: kein Workflow reiht ein oder setzt Auto-Merge, das tut Auto-Merge als sundartha-agent; steht vorn, damit er vor den frühen Abbrüchen weiter unten läuft
+pruefe "freigabe.yml ohne Job einreihen, kein Workflow mit enqueuePullRequest, gh pr merge oder enablePullRequestAutoMerge" "$(grep -c '^  einreihen:' $WF/freigabe.yml)$(cat $WF/*.y*ml | grep -cE 'enqueuePullRequest|gh pr merge|enablePullRequestAutoMerge')" "00"
 W=$(cd $T/wt-x1 && pwd -P)
 pruefe "PR auf paket/x1 findet den Worktree" "$(suche paket/x1)" "$W"
 pruefe "PR auf system/x1 findet denselben Worktree" "$(suche system/x1)" "$W"
@@ -217,7 +219,6 @@ pruefe "einreihen_freigegebene und Wieder-Einreihen überspringen Workflow-PRs" 
 pruefe "PR schon in der Queue: keine zweite Freigabe" "$(freigeben_lauf 6293 -1 | tr '\n' '|')" "(kein Halt)|"
 pruefe "paket.sh ruft nirgends gh als Nutzer-Login" "$(grep -c 'antonio *(\|antonio pr \|antonio api \|env -u GH_TOKEN' $S)" "0"
 pruefe "Urteils-Label und Approve laufen über die Prüf-App" "$(grep -c 'pruefer_app api -X POST repos/sundartha/hermes/issues/\$PR/labels\|pruefer_app pr review' $S)" "2"
-pruefe "freigabe.yml reiht nur nach Freigabe der Prüf-App auf dem Kopf ein" "$(grep -c "review.user.login == 'sundartha-pruefer\[bot\]' && github.event.review.commit_id == github.event.pull_request.head.sha" ${S:h}/../.github/workflows/freigabe.yml)" "1"
 
 # Kette #6183/PR 6402, 26.11.: WARTET=<PR> auf einem offenen eigenen Zweig (paket/<ISSUE>-*) lief nie an, weil kein Prüfer draufwartete. Ist WA selbst ein solcher PR, läuft die Kette wie bei einem gemeldeten PR=<WA> weiter statt zu halten.
 STELLE_WARTET=$(grep -oE 'WA=\$\(grep -oE .WARTET=\[0-9\]\+. \$LOG/bau-\$N\.log \| tail -1 \| cut -d= -f2\); if .*fi; fi' $S | head -1)
@@ -423,8 +424,4 @@ pruefe "gueltiger PR-Text wird per PATCH gesetzt" "$(grep -c 'api -X PATCH repos
 pruefe "gesetzte Datei ist abgelegt" "$(ls $LOG | grep -c 'pr-text-7.json.gesetzt')$(ls $LOG | grep -c '^pr-text-7.json$')" "10"
 echo '{"title":"Neu","body":"Teil von #1"}' > $LOG/pr-text-8.json; : > $T/ghproto; ( prtext_setzen 8 ) > /dev/null 2>&1; rc=$?
 pruefe "falscher Titel: kein PATCH, die Kette haelt" "$(grep -c PATCH $T/ghproto) rc=$rc $(grep -c 'nicht gesetzt' $LOG/halt.txt)" "0 rc=1 1"
-FY="${S:h:h}/.github/workflows/freigabe.yml"; EIN=$(sed -n '/^  einreihen:/,$p' $FY)
-pruefe "freigabe.yml wartet vor dem Einreihen auf die Pflichtprüfungen" "$(echo "$EIN" | grep -n -E 'gh pr checks "\$PR" --repo "\$REPO" --required --watch --fail-fast|enqueuePullRequest' | cut -d: -f2- | grep -oE 'gh pr checks|enqueuePullRequest' | tr '\n' ' ')" "gh pr checks enqueuePullRequest "
-pruefe "freigabe.yml reiht per enqueuePullRequest ein und ruft kein gh pr merge" "$(echo "$EIN" | grep -c 'enqueuePullRequest')$(echo "$EIN" | grep -c 'gh pr merge')" "10"
-pruefe "Job einreihen behält genau seine zwei Berechtigungen" "$(echo "$EIN" | sed -n '/permissions:/,/steps:/p' | grep -E '^ +[a-z-]+: (read|write)' | tr -s ' ' | tr '\n' ',')" " contents: write, pull-requests: write,"
 exit $fehler
