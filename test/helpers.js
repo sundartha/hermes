@@ -872,7 +872,11 @@ export async function startIdp({ metadataPath = "/.well-known/openid-configurati
     issuer,
     sign,
     wrongKey: wrong.privateKey,
-    close: () => new Promise((r) => server.close(r)),
+    close: () =>
+      new Promise((r) => {
+        server.close(r);
+        server.closeAllConnections();
+      }),
   };
 }
 
