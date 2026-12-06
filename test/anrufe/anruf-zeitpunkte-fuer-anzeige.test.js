@@ -2,10 +2,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { z } from "zod";
 import { registerTools } from "../../src/mcp-tools.js";
-import { startServer, DOMESTIC_TEST_NUMBER } from "../helpers.js";
+import { DOMESTIC_TEST_NUMBER } from "../helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { starteJsonAttrappe } from "./attrappen-server.js";
-import { BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 
 const SECOND_MS = 1000;
@@ -147,7 +147,7 @@ test("Ausgabe-Schema: alte Antwort ohne die drei Felder bleibt gueltig, neue Fel
 });
 
 test("POST /api/calls nennt startedAt des Anrufs, auch bei deduplicated", async () => {
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     ownerNumber: DOMESTIC_TEST_NUMBER,
     env: { ALLOWED_COUNTRY_CODES: "*", ...vorspannMandantenUmgebung([BOOTSTRAP_TENANT_ID]) },
   });
@@ -161,7 +161,7 @@ test("POST /api/calls nennt startedAt des Anrufs, auch bei deduplicated", async 
     const erst = await post();
     const zweit = await post();
     assert.equal(zweit.deduplicated, true);
-    const [anruf] = srv.readStore().calls;
+    const [anruf] = (await srv.leseSpeicher()).calls;
     const gespeichert = anruf.startedAt;
     assert.equal(erst.startedAt, gespeichert);
     assert.equal(zweit.startedAt, gespeichert);
