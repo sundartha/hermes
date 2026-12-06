@@ -14,6 +14,7 @@ const ABLAEUFE = new URL("./ablaeufe.js", import.meta.url).pathname;
 const UMGEBUNG_CI = "ci";
 const EXIT_ROT = 1;
 const ARGUMENTE_AB = 2;
+const MS_JE_SEKUNDE = 1000;
 const ROTPROBE_ARGUMENT = "--rotprobe=";
 const BEGRENZER_SCHLUESSEL = Object.freeze(["ausgelastet", "gleichzeitig_limit"]);
 const ROTPROBEN = Object.freeze(["fehler", "verwerfen"]);
@@ -55,7 +56,12 @@ export async function laufeMitDateien(k6Befehl, konfiguration) {
   }
 }
 
-function messeEinmal(umgebung, k6Befehl) {
+function mitFrischenWebhooks(umgebung, jetztMs) {
+  if (umgebung.signiereWebhooks === undefined) return umgebung.konfiguration;
+  return { ...umgebung.konfiguration, webhooks: umgebung.signiereWebhooks(Math.floor(jetztMs() / MS_JE_SEKUNDE)) };
+}
+
+function messeEinmal(umgebung, k6Befehl, jetztMs) {
   const geprueft = [];
   const messung = [...umgebung.ziele, ...(umgebung.konfiguration.ziele ?? umgebung.ziele)].reduceRight(
     (innen, ziel) => () =>
@@ -63,7 +69,7 @@ function messeEinmal(umgebung, k6Befehl) {
         geprueft.push(origin);
         return innen();
       }),
-    () => laufeMitDateien(k6Befehl, { ...umgebung.konfiguration, ziele: geprueft.slice(umgebung.ziele.length) }),
+    () => laufeMitDateien(k6Befehl, { ...mitFrischenWebhooks(umgebung, jetztMs), ziele: geprueft.slice(umgebung.ziele.length) }),
   );
   return messung().then((ergebnis) => ({ ergebnis, urteil: bewerteLauf(ergebnis) }));
 }
@@ -76,14 +82,14 @@ function beschreibeErstenLauf({ ergebnis }) {
   return `Lastlauf: erster Lauf Fehlerquote ${ergebnis.fehlerquoteProzent} %${aufteilung}, einmalige Wiederholung`;
 }
 
-export async function fuehreLastlaufAus({ k6Befehl = ["k6"], starte = starteLokaleUmgebung, rotprobe } = {}) {
+export async function fuehreLastlaufAus({ k6Befehl = ["k6"], starte = starteLokaleUmgebung, rotprobe, jetztMs = Date.now } = {}) {
   if (rotprobe !== undefined && !ROTPROBEN.includes(rotprobe)) throw new Error(`Lastlauf abgebrochen: rotprobe ${rotprobe} unbekannt`);
   const umgebung = await starte({ rotprobe });
   try {
-    const erster = await messeEinmal(umgebung, k6Befehl);
+    const erster = await messeEinmal(umgebung, k6Befehl, jetztMs);
     if (!nurFehlerquoteUeberGrenze(erster.urteil)) return erster;
     console.error(beschreibeErstenLauf(erster));
-    return { ...(await messeEinmal(umgebung, k6Befehl)), ersterLauf: erster };
+    return { ...(await messeEinmal(umgebung, k6Befehl, jetztMs)), ersterLauf: erster };
   } finally {
     await umgebung.schliessen();
   }
