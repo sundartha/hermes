@@ -11,6 +11,7 @@ import { withoutGitVariables } from "./umgebung.mjs";
 import { STDIN_FUER_ELTERNWAECHTER } from "./elternwaechter.mjs";
 import { echteDatenbank } from "./echtes-postgres.js";
 import { gemeinsameUmgebung } from "./zwei-prozesse.js";
+import { starteHermesAufEchtemPostgres } from "../anrufe/hermes-mit-postgres.js";
 
 export const VORGAENGER_VARIABLE = "HERMES_VORGAENGER_COMMIT";
 const STARTUP_TIMEOUT_MS = 15_000;
@@ -218,5 +219,60 @@ export async function neuUndVorgaenger(t, env = {}) {
   const neuer = await neuStarten(t, env);
   if (!neuer) return null;
   vorgaenger = await vorgaengerStarten(t, { adresse: neuer.db.adresse, env });
+  return { ...neuer, vorgaenger };
+}
+
+export async function vorgaengerStartenAufPostgres(t, { adresse, env = {}, festgelegt }) {
+  const commit = vorgaengerCommit(festgelegt === undefined ? {} : { festgelegt });
+  const wurzel = fs.mkdtempSync(path.join(os.tmpdir(), WURZEL_PRAEFIX));
+  let child = null;
+  const entfernen = async () => {
+    if (child) await kindBeenden(child);
+    await fs.promises.rm(wurzel, { recursive: true, force: true });
+  };
+  t.after(entfernen);
+  try {
+    entpacken(commit, wurzel);
+    await abhaengigkeitenBereitstellen(wurzel);
+    const dataDir = path.join(wurzel, "daten");
+    fs.mkdirSync(dataDir);
+    const umgebung = {
+      PATH: process.env.PATH,
+      ...BASE_ENV,
+      ...gemeinsameUmgebung(adresse, env),
+      DATA_DIR: dataDir,
+    };
+    child = spawn(process.execPath, ["--import", VORSPANN, SERVER_DATEI], {
+      cwd: wurzel,
+      env: umgebung,
+      stdio: [STDIN_FUER_ELTERNWAECHTER, "pipe", "pipe"],
+    });
+    const ausgabe = { text: "" };
+    for (const kanal of [child.stdout, child.stderr])
+      kanal.on("data", (d) => (ausgabe.text += d.toString()));
+    const port = await aufPortWarten(child, ausgabe);
+    return vorgaengerProzess({ port, child, wurzel, commit, dataDir, umgebung, ausgabe, entfernen });
+  } catch (fehler) {
+    await entfernen();
+    fehler.wurzel = wurzel;
+    throw fehler;
+  }
+}
+
+export async function neuStartenAufPostgres(t, env = {}) {
+  let neu = null;
+  t.after(() => neu?.stop());
+  const db = await echteDatenbank(t);
+  if (!db) return null;
+  neu = await starteHermesAufEchtemPostgres(db.adresse, gemeinsameUmgebung(db.adresse, env));
+  return { db, neu };
+}
+
+export async function neuUndVorgaengerAufPostgres(t, env = {}) {
+  let vorgaenger = null;
+  t.after(() => vorgaenger?.entfernen());
+  const neuer = await neuStartenAufPostgres(t, env);
+  if (!neuer) return null;
+  vorgaenger = await vorgaengerStartenAufPostgres(t, { adresse: neuer.db.adresse, env });
   return { ...neuer, vorgaenger };
 }
