@@ -924,8 +924,21 @@ const anrufFelderNurIn = {
   },
 };
 
+const MELDUNGS_TABELLE = JSON.parse(readFileSync(new URL("../../eslint-meldungen.json", import.meta.url), "utf8"));
+
+const meldungen = {
+  supportsAutofix: true,
+  preprocess: (text) => [text],
+  postprocess: (listen) =>
+    listen.flat().map((meldung) => {
+      const eintrag = meldung.ruleId ? MELDUNGS_TABELLE[meldung.ruleId] : undefined;
+      return eintrag ? { ...meldung, message: `${meldung.message} Absicht: ${eintrag.absicht} Weg: ${eintrag.weg}` } : meldung;
+    }),
+};
+
 export default {
   meta: { name: "hermes" },
+  processors: { meldungen },
   rules: {
     "keine-kommentare": keineKommentare,
     "kein-quelltext-als-text": keinQuelltextAlsText,
