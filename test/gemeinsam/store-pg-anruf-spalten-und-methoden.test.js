@@ -147,6 +147,7 @@ ERWARTETE_SPEICHER_METHODEN.push("nummernSichern");
 ERWARTETE_SPEICHER_METHODEN.push("offeneSprachminuten");
 ERWARTETE_SPEICHER_METHODEN.push("recordCallAssessment");
 ERWARTETE_SPEICHER_METHODEN.push("nummernWiederholen");
+ERWARTETE_SPEICHER_METHODEN.push("recordCallControlId", "recordElCallControlId");
 ERWARTETE_SPEICHER_METHODEN.sort();
 
 test("Speicher-Methodenliste: der Teststore liefert genau diese Schluessel, keinen doppelt", async () => {
@@ -190,7 +191,7 @@ test("Anruf-Spalten: eine Altzeile mit from_registration_source bleibt beim erne
   await store.drainFlushes();
   await db.query("UPDATE call SET from_registration_source = $1 WHERE id = $2", ["altwert-tenant-did", angelegt.id]);
   store.getCall(angelegt.id).summary = "neu-gespeichert";
-  store.getCall(angelegt.id).fromSource = "neu-quelle";
+  await store.recordActualSender(angelegt.id, { e164: "+4930111222333", source: "neu-quelle" });
   await store.save();
   await store.drainFlushes();
 

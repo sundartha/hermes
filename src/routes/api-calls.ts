@@ -203,6 +203,7 @@ interface Speicher extends Endespeicher {
   resolveProfile: (tenantId: string | undefined) => unknown;
   einstellungenNachladen?: (tenantId: string | undefined) => Promise<unknown>;
   save: () => unknown;
+  recordCallControlId: (callId: string, callControlId: string) => Promise<unknown>;
   anrufpauseGelesen?: () => Promise<unknown>;
   anrufpauseAktiv?: () => unknown;
   numberRecordByE164: WegAufruf["store"]["numberRecordByE164"];
@@ -743,6 +744,19 @@ export function makeCallRoutes({
     return res.status(HTTP_CONFLICT).json({ ...vorWahlAbgebrochenBody(call.id), grund });
   }
 
+  async function haltKennungFest(call: Anruf, callControlId: string) {
+    try {
+      await store.recordCallControlId(call.id, callControlId);
+    } catch (fehler) {
+      await voiceControl(call.provider)
+        .endCallViaCallControl(callControlId)
+        .catch((auflegeFehler: unknown) => {
+          console.error(`[place_call] Auflegen nach abgelehnter Kennung fehlgeschlagen call=${call.id}:`, beschreibungOf(auflegeFehler));
+        });
+      throw fehler;
+    }
+  }
+
   const waehleAnruf: WaehleAnruf = async (call, bestanden, vorlauf = beginneVorlauf(uhr.jetztMs)) => {
     if (!bestanden.gilt) throw new TypeError("Wählen ohne bestandene Gates");
     const wahl = outboundWegFuer({ config, store, call });
@@ -755,6 +769,7 @@ export function makeCallRoutes({
     if (vorspann.rueckfall) return { abbruch: { grund: vorspann.rueckfall } };
     const gewaehlt = await messung.teil("ms_waehle", () => vorspannAblauf.waehle({ call, vorspann }));
     messung.melde(call);
+    await haltKennungFest(call, gewaehlt.callControlId);
     return { callControlId: gewaehlt.callControlId };
   };
 
@@ -806,9 +821,6 @@ export function makeCallRoutes({
     const { abbruch } = ausgang;
     if (abbruch?.grund) await beendeOhneAnbieter(call.id, `${NOT_PLACED}:${abbruch.grund}`);
     if (abbruch) throw new Error(`[anrufstart] nicht gewaehlt (call=${call.id})`);
-    const aufzeichnung = await leseAnruf(store, call.id);
-    if (aufzeichnung) aufzeichnung.callControlId = ausgang.callControlId;
-    store.save();
   }
 
   async function belegePlatzFuer(call: Anruf) {
@@ -980,8 +992,6 @@ export function makeCallRoutes({
       const { abbruch } = ausgang;
       if (abbruch?.grund) return await brichVorWahlAb({ call, grund: abbruch.grund, res });
       if (abbruch) return res.status(HTTP_CONFLICT).json(vorWahlAbgebrochenBody(call.id));
-      call.callControlId = ausgang.callControlId;
-      store.save();
       armeTimer(call);
       return res.json(placeCallResponseBody({ call, ctx, config, deduplicated: false }));
     } catch (err) {

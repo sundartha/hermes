@@ -60,13 +60,13 @@ test("3553-K1: scheitert das Speichern, laeuft der Anruf weiter und der Fehler s
   assert.ok(callId);
   try {
     assert.equal((await hebeAbIn(callId)).status, HTTP_OK);
-    await waitUntil(() => srv.stdout.includes(`[el-vorspann] el-bein-speichern fehlgeschlagen call=${callId}:`));
+    await waitUntil(() => srv.stdout.includes(`[el-vorspann] el-wahl fehlgeschlagen call=${callId}:`));
   } finally {
     umgebung.vorElAntwort = async () => {};
     fs.rmSync(datei, { recursive: true, force: true });
     fs.renameSync(sicherung, datei);
   }
-  assert.ok(!srv.stdout.includes(`el-wahl fehlgeschlagen call=${callId}`), srv.stdout);
+  assert.ok(!srv.stdout.includes(`el-bein-speichern fehlgeschlagen call=${callId}`), srv.stdout);
   assert.ok(!srv.stdout.includes(`abheben fehlgeschlagen call=${callId}`), srv.stdout);
 });
 

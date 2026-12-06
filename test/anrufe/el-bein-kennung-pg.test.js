@@ -29,9 +29,8 @@ test("3553-K4: ein aelterer Stand ohne Kennung ueberschreibt die gespeicherte Ke
   const call = store.createCall(neuerAnruf());
   await store.save();
   const aeltererStand = await oeffne(runner);
-  store.getCall(call.id).elCallControlId = "cc_el_gespeichert";
-  await store.save();
-  aeltererStand.recordFailureReason(call.id, "unreachable:probe");
+  await store.recordElCallControlId(call.id, "cc_el_gespeichert");
+  await aeltererStand.recordFailureReason(call.id, "unreachable:probe");
   await aeltererStand.save();
   const geladen = await (await oeffne(runner)).leseCall(call.id);
   assert.equal(geladen.elCallControlId, "cc_el_gespeichert");

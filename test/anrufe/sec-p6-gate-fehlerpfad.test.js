@@ -5,6 +5,7 @@ import express from "express";
 import { schalteNebenkanaeleAb, tempDataDir, seedState, EL_OUTBOUND_CONFIG } from "../helpers.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { fehlerausgabeVonAsync } from "../gemeinsam/fehlerausgabe.js";
 import { mitSperreGelesen } from "../gemeinsam/sperre-gelesen-attrappe.js";
 import { vorspannDiAttrappe, vorspannKonfig, vorspannSeedNummer } from "../gemeinsam/vorspann-fahrzeug.js";
 
@@ -67,6 +68,7 @@ function kettenStore(overrides = {}) {
     persistCall: async () => {},
     createCall: (felder) => ({ id: "call_secp6", ...felder }),
     recordCostProfile: () => {},
+    recordCallControlId: async () => {},
     save: () => {},
     ...overrides,
   };
@@ -108,7 +110,7 @@ function testConfig(overrides = {}) {
   });
 }
 
-async function postCall({ store, aufrufe, config, audit = () => {} }) {
+async function postCall({ store, aufrufe, config, audit = () => {}, voiceControl = () => ({}) }) {
   const attrappe = vorspannDiAttrappe();
   const { gates: outboundGates, callQuotaDenial } = makeOutboundGates({
     store,
@@ -130,7 +132,7 @@ async function postCall({ store, aufrufe, config, audit = () => {} }) {
       audit,
       outboundGates,
       callQuotaDenial,
-      voiceControl: () => ({}),
+      voiceControl,
       terminateAndBillCall: async () => {},
       hangUpAction: () => null,
       billThunk: () => () => {},
@@ -219,6 +221,7 @@ const NICHT_KETTEN_QUELLEN = Object.freeze([
   "createCall",
   "persistCall",
   "recordCostProfile",
+  "recordCallControlId",
   "save",
 ]);
 
@@ -338,4 +341,60 @@ test("SEC-P6-7: ein nicht lesbarer Auftraggeber-Name wird nicht als Klammer im S
   assert.equal(body.error, GATE_ERROR_MESSAGE);
   assert.equal(body.reason, GATE_ERROR_GRUND);
   assert.equal(wahlversuche, 0);
+});
+
+test("6759: lehnt der Speicher die Call-Control-ID des gewaehlten Beins ab, antwortet der Anruf nicht mit 200", async (t) => {
+  t.mock.method(console, "error", () => {});
+  const abgelehnt = kettenStore({
+    recordCallControlId: async () => {
+      throw new Error("Kennung abgelehnt");
+    },
+  });
+  const { store, aufrufe } = zaehlenderStore(abgelehnt);
+  const ergebnis = await postCall({ store, aufrufe, config: testConfig() });
+  assert.equal(ergebnis.wahlversuche, 1);
+  assert.equal(aufrufe.get("recordCallControlId"), 1);
+  assert.ok(ergebnis.status >= HTTP_CLIENT_ERROR, String(ergebnis.status));
+});
+
+async function postMitAbgelehnterKennung({ auflegenGelingt }) {
+  let aufgelegt = 0;
+  let callId = null;
+  const abgelehnt = kettenStore({
+    recordCallControlId: async (id) => {
+      callId = id;
+      throw new Error("Kennung abgelehnt");
+    },
+  });
+  const { store, aufrufe } = zaehlenderStore(abgelehnt);
+  const zeilen = await fehlerausgabeVonAsync(async () => {
+    const ergebnis = await postCall({
+      store,
+      aufrufe,
+      config: testConfig(),
+      voiceControl: () => ({
+        endCallViaCallControl: async () => {
+          aufgelegt += 1;
+          if (!auflegenGelingt) throw new Error("Auflegen abgelehnt");
+        },
+      }),
+    });
+    assert.ok(ergebnis.status >= HTTP_CLIENT_ERROR, String(ergebnis.status));
+  });
+  return { zeilen, aufgelegt, callId };
+}
+
+test("6759: scheitert nach abgelehnter Kennung auch das Auflegen, wird es genau einmal mit Call-Id gemeldet", async () => {
+  const { zeilen, aufgelegt, callId } = await postMitAbgelehnterKennung({ auflegenGelingt: false });
+  assert.equal(aufgelegt, 1);
+  const meldungen = zeilen.filter((zeile) => zeile.includes("Auflegen nach abgelehnter Kennung fehlgeschlagen"));
+  assert.equal(meldungen.length, 1, zeilen.join(" | "));
+  assert.ok(meldungen[0].includes(`call=${callId}:`), meldungen[0]);
+  assert.ok(meldungen[0].includes("Auflegen abgelehnt"), meldungen[0]);
+});
+
+test("6759: gelingt nach abgelehnter Kennung das Auflegen, wird nichts gemeldet", async () => {
+  const { zeilen, aufgelegt } = await postMitAbgelehnterKennung({ auflegenGelingt: true });
+  assert.equal(aufgelegt, 1);
+  assert.equal(zeilen.filter((zeile) => zeile.includes("Auflegen nach abgelehnter Kennung")).length, 0);
 });

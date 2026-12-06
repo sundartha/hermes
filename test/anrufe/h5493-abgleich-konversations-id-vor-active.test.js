@@ -173,3 +173,21 @@ test("h5493 K3: laeuft die Max-Dauer eines Abgleich-Anrufs nach verzoegertem Spe
   const [zeile] = (await db.query("SELECT status FROM call WHERE id = $1", [call.id])).rows;
   assert.notEqual(zeile.status, "active");
 });
+
+test("6759: lehnt die Zeile das Schreiben der Konversations-ID ab, steht der Fehlertext hinter der Flush-Meldung im Protokoll und der Anruf hebt trotzdem ab", async (t) => {
+  const meldungen = [];
+  t.mock.method(console, "error", (...teile) => meldungen.push(teile.join(" ")));
+  const { db, store, call } = await neuerAufbau({ bremsSchritte: 0 });
+  const abgelehnt = {
+    ...store,
+    recordElevenlabsConversationId: async () => {
+      throw new Error("Zeile lehnt die ID ab");
+    },
+  };
+  const { ausgang } = await gleicheAb({ store: abgelehnt, call });
+  assert.equal(ausgang, "abgeglichen");
+  assert.ok(meldungen.includes(`${FLUSH_MELDUNG} Zeile lehnt die ID ab`), meldungen.join("\n"));
+  const [zeile] = (await db.query(ZEILE_SQL, [call.id])).rows;
+  assert.equal(zeile.status, "active");
+  assert.ok(zeile.answered_at);
+});

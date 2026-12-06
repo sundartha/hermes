@@ -15,7 +15,7 @@ const MARKE_SQL = `UPDATE vorspann_zustand SET stand = stand || jsonb_build_obje
   WHERE call_id = $1 AND NOT stand ? $2::text RETURNING stand`;
 const ENTNEHMEN_SQL = `DELETE FROM vorspann_zustand WHERE call_id = $1 RETURNING callee_id, token, text, stand, aufgelegt, abgehoben`;
 const SPEICHERN_SQL = `UPDATE vorspann_zustand SET stand = $2::jsonb || stand, aufgelegt = COALESCE($3::jsonb, aufgelegt) WHERE call_id = $1`;
-const AUFGELEGT_ANLEGEN_SQL = `UPDATE vorspann_zustand SET aufgelegt = CASE WHEN aufgelegt ? $2::text THEN aufgelegt ELSE aufgelegt || to_jsonb($2::text) END WHERE call_id = $1`;
+const AUFGELEGT_ANLEGEN_SQL = `UPDATE vorspann_zustand SET aufgelegt = aufgelegt || to_jsonb($2::text) WHERE call_id = $1 AND NOT aufgelegt ? $2::text RETURNING call_id`;
 const AUFGELEGT_WEGNEHMEN_SQL = `UPDATE vorspann_zustand SET aufgelegt = aufgelegt - $2::text WHERE call_id = $1`;
 
 const zeileVon = (zeile) => zeile && { calleeId: zeile.callee_id, token: zeile.token, text: zeile.text, stand: zeile.stand, aufgelegt: zeile.aufgelegt, abgehoben: zeile.abgehoben, elBeinId: zeile.el_bein_id };
@@ -60,9 +60,7 @@ export function makePostgresVorspannZustand(runner) {
     speichere: async ({ tenantId, callId, stand, aufgelegt }) => {
       await imMandanten(tenantId, [[SPEICHERN_SQL, [callId, JSON.stringify(stand), aufgelegt && JSON.stringify(aufgelegt)]]]);
     },
-    legeAufgelegtAn: async ({ tenantId, callId, bein }) => {
-      await imMandanten(tenantId, [[AUFGELEGT_ANLEGEN_SQL, [callId, bein]]]);
-    },
+    legeAufgelegtAn: async ({ tenantId, callId, bein }) => (await imMandanten(tenantId, [[AUFGELEGT_ANLEGEN_SQL, [callId, bein]]])).length === 1,
     nimmAufgelegtWeg: async ({ tenantId, callId, bein }) => {
       await imMandanten(tenantId, [[AUFGELEGT_WEGNEHMEN_SQL, [callId, bein]]]);
     },
@@ -112,7 +110,10 @@ export function makeSpeicherVorspannZustand() {
       ersetze(anfrage, (zeile) => ({ stand: { ...anfrage.stand, ...zeile.stand }, aufgelegt: anfrage.aufgelegt ? [...anfrage.aufgelegt] : zeile.aufgelegt }));
     },
     legeAufgelegtAn: async (anfrage) => {
-      ersetze(anfrage, (zeile) => ({ aufgelegt: zeile.aufgelegt.includes(anfrage.bein) ? zeile.aufgelegt : [...zeile.aufgelegt, anfrage.bein] }));
+      const zeile = zeilen.get(schluessel(anfrage));
+      if (!zeile || zeile.aufgelegt.includes(anfrage.bein)) return false;
+      ersetze(anfrage, () => ({ aufgelegt: [...zeile.aufgelegt, anfrage.bein] }));
+      return true;
     },
     nimmAufgelegtWeg: async (anfrage) => {
       ersetze(anfrage, (zeile) => ({ aufgelegt: zeile.aufgelegt.filter((bein) => bein !== anfrage.bein) }));
