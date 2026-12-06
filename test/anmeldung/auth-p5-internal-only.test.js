@@ -4,7 +4,6 @@ import express from "express";
 import { SESSION_COOKIE_NAME, webAuth, adminOnly, signValue } from "../../src/web-auth.js";
 import { TENANT_STATUS, BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import {
-  startServer,
   seedState,
   seedCall,
   mcpPost,
@@ -14,6 +13,7 @@ import {
   captureConsole,
   assertGateAbsent,
 } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const SECRET = "auth-p5-web-secret-0123456789";
@@ -54,7 +54,7 @@ const ROUTEN = [
 ];
 
 test("AUTH-P5-1: die sieben internalOnly-Routen weisen den externen Aufrufer ab (403), auditieren genau einmal und loesen keinen Seiteneffekt aus", async (testContext) => {
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: { MULTI_TENANT: "true" },
     seed: seedState({ calls: [seedCall({ id: "call_p5", status: "active" })] }),
   });
@@ -79,7 +79,7 @@ test("AUTH-P5-1: die sieben internalOnly-Routen weisen den externen Aufrufer ab 
         await waitForLog(srv, new RegExp(auditRegex));
         assert.equal(countMatches(srv.stdout, auditRegex), 1, `Audit-Zeile fuer ${pfad} fehlt oder kommt mehrfach vor`);
 
-        const store = srv.readStore();
+        const store = await srv.leseSpeicher();
         assert.equal(store.calls.length, 1, "kein neuer Call entstand");
         assert.equal(store.calls[0].status, "active", "der geseedete Call wurde nicht abgebrochen");
       });
@@ -90,7 +90,7 @@ test("AUTH-P5-1: die sieben internalOnly-Routen weisen den externen Aufrufer ab 
 });
 
 test("AUTH-P5-2: der In-Process-MCP-Pfad ueber Loopback (ohne XFF) bleibt unveraendert offen", async () => {
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: { MULTI_TENANT: "true" },
     seed: seedState({ calls: [seedCall({ id: "call_p5", status: "active" })] }),
   });
@@ -120,7 +120,7 @@ test("AUTH-P5-2: der In-Process-MCP-Pfad ueber Loopback (ohne XFF) bleibt unvera
 });
 
 test("AUTH-P5-3 (W9): der Audit-Eintrag von internalOnly traegt NIE den Query-String", async () => {
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: { MULTI_TENANT: "true" },
     seed: seedState({ calls: [seedCall({ id: "call_p5", status: "active" })] }),
   });
