@@ -1,7 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { startServerExpectExit } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { startServer, startServerExpectExit } from "../helpers.js";
 import { starteAnbieterServer } from "./anbieter-attrappe.mjs";
 
 const ADRESSE = "HERZSCHLAG_URL";
@@ -122,7 +121,7 @@ test("Lebenszeichen: Standardwerte und Werte an den Grenzen starten den Dienst m
       assert.equal(server[zeile.schluessel], erwartet(zeile), `${beschreibung}: ${zeile.variable}`);
       assert.deepEqual(befundeZu(befunde, zeile.variable), [], `${beschreibung}: ${zeile.variable}`);
     }
-    const dienst = await starteHermesAufPglite({ env: umgebung });
+    const dienst = await startServer({ env: umgebung });
     await dienst.stop();
   }
 });
