@@ -5,12 +5,12 @@ import express from "express";
 import { makeLeitungsplaetze } from "../../src/store.js";
 import { makeCallRoutes } from "../../src/routes/api-calls.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
-import { makePgTestStore } from "../pg-helpers.js";
-import { legeMandantAn } from "../pg-helpers.js";
-import { seedState, startServer, waitForStoreState, waitUntil, EL_OUTBOUND_BOOT_ENV, EL_OUTBOUND_CONFIG } from "../helpers.js";
+import { makePgTestStore, legeMandantAn, starteHermesAufPglite, waitForStoreStatePg } from "../pg-helpers.js";
+import { seedState, waitUntil, EL_OUTBOUND_BOOT_ENV, EL_OUTBOUND_CONFIG } from "../helpers.js";
 import { elVon } from "./el-bein-attrappe.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { initInhaltFuer, vorspannDiAttrappe, vorspannKonfig, vorspannMandantenUmgebung, vorspannSeedNummer } from "../gemeinsam/vorspann-fahrzeug.js";
+import { vorspannDiAttrappe, vorspannKonfig, vorspannMandantenUmgebung, vorspannSeedNummer } from "../gemeinsam/vorspann-fahrzeug.js";
+import { initInhaltAufPglite } from "./init-inhalt-pglite.js";
 
 const HTTP_OK = 200;
 const HTTP_UNAVAILABLE = 503;
@@ -72,7 +72,6 @@ function seedKunden(verbrauchtJeKunde = {}) {
       status: "active",
       providerNumberId: null,
       providerAgentPhoneNumberId: `phnum_elf_${index}`,
-      language: "en",
     })),
     profiles: Object.fromEntries(indizes.map((index) => [kundeVon(index), { maxCallsPerHour: 100 }])),
   });
@@ -101,7 +100,8 @@ async function assertWartet(srv, nummer) {
   assert.equal(antwort.status, HTTP_OK);
   assert.equal(antwort.body.status, "dialing");
   assert.equal(antwort.body.deduplicated, false);
-  const wartend = srv.readStore().calls.find((call) => call.id === antwort.body.callId);
+  const { calls } = await srv.leseSpeicher();
+  const wartend = calls.find((call) => call.id === antwort.body.callId);
   assert.equal(wartend.status, "active");
   assert.equal(wartend.callControlId, null, "bei belegten Plaetzen wird nicht gewaehlt");
   return antwort.body.callId;
@@ -109,7 +109,7 @@ async function assertWartet(srv, nummer) {
 
 async function aufDemElWeg({ env = {}, seed }, lauf) {
   const kunden = Array.from({ length: KUNDEN }, (_, index) => kundeVon(index));
-  const srv = await startServer({ env: { ...EL_ENV, ...vorspannMandantenUmgebung(kunden), ...env }, seed });
+  const srv = await starteHermesAufPglite({ env: { ...EL_ENV, ...vorspannMandantenUmgebung(kunden), ...env }, seed });
   const anbieter = {
     beendetGespraech: (callId) => {
       assert.ok(callId, "ohne Anruf-ID laesst sich das Beenden keinem Anruf zuordnen");
@@ -127,8 +127,9 @@ test("S17: cancel_call bei einem ElevenLabs-Anruf mit laufendem Gespraech gibt d
   await aufDemElWeg({ env: { ELEVENLABS_RESULT_POLL_MS: "100" }, seed: seedKunden() }, async ({ srv }) => {
     await fuelleElPlaetze(srv);
     const wartendeId = await assertWartet(srv, 900);
-    const erster = srv.readStore().calls.find((call) => call.tenantId === kundeVon(0));
-    await initInhaltFuer(srv, { callId: erster.id, agentId: EL_ENV.ELEVENLABS_AGENT_ID });
+    const { calls } = await srv.leseSpeicher();
+    const erster = calls.find((call) => call.tenantId === kundeVon(0));
+    await initInhaltAufPglite(srv, { callId: erster.id, agentId: EL_ENV.ELEVENLABS_AGENT_ID });
     const abbruch = await abrufMitFrist(`${srv.localUrl}/api/calls/${erster.id}/cancel`, {
       method: "POST",
       headers: { "X-Internal-Tenant": erster.tenantId },
@@ -137,8 +138,8 @@ test("S17: cancel_call bei einem ElevenLabs-Anruf mit laufendem Gespraech gibt d
     const antwort = await abbruch.json();
     assert.equal(antwort.status, "cancelled");
     assert.equal("line_hangup_confirmed" in antwort, false);
-    await waitForStoreState(srv, (s) => s.calls.find((call) => call.id === erster.id).status === "cancelled");
-    const gewaehlt = await waitForStoreState(srv, (s) => Boolean(s.calls.find((call) => call.id === wartendeId).callControlId));
+    await waitForStoreStatePg(srv, (s) => s.calls.find((call) => call.id === erster.id).status === "cancelled");
+    const gewaehlt = await waitForStoreStatePg(srv, (s) => Boolean(s.calls.find((call) => call.id === wartendeId).callControlId));
     assert.equal(gewaehlt.calls.find((call) => call.id === wartendeId).status, "active");
   });
 });
@@ -151,17 +152,19 @@ async function s22Lauf({ verzoegerungMs }) {
   const env = { ...WACHE_ENV, BUDGET_WATCHDOG_INTERVAL_MS: String(WACHE_TAKT_MS), FRISTEN_TAKT_MS: "40" };
   await aufDemElWeg({ env, seed: seedKunden({ 0: VERBRAUCH_UNTER_DECKE_CENT }) }, async ({ srv, anbieter }) => {
     assert.equal((await rufeAn(srv, 0, 1)).status, HTTP_OK);
-    const erster = srv.readStore().calls.find((call) => call.tenantId === kundeVon(0) && call.goal === AUFTRAG);
+    const { calls } = await srv.leseSpeicher();
+    const erster = calls.find((call) => call.tenantId === kundeVon(0) && call.goal === AUFTRAG);
     const ersterAuftrag = (s) => s.calls.find((call) => call.id === erster.id);
     const platziertUm = Date.now();
     await waitUntil(() => Date.now() - platziertUm >= verzoegerungMs, { timeoutMs: verzoegerungMs + 3000 });
-    await initInhaltFuer(srv, { callId: erster.id, agentId: EL_ENV.ELEVENLABS_AGENT_ID });
-    assert.equal(ersterAuftrag(srv.readStore()).status, "active", "vor dem Ueberschreiten der Kostendecke laeuft der Anruf");
+    await initInhaltAufPglite(srv, { callId: erster.id, agentId: EL_ENV.ELEVENLABS_AGENT_ID });
+    const stand = await srv.leseSpeicher();
+    assert.equal(ersterAuftrag(stand).status, "active", "vor dem Ueberschreiten der Kostendecke laeuft der Anruf");
     assert.equal((await rufeAn(srv, 0, 2)).status, HTTP_OK);
     for (let index = 1; index < EL_PLAETZE_NUTZBAR - 1; index += 1) {
       assert.equal((await rufeAn(srv, index, index + 2)).status, HTTP_OK);
     }
-    const beendet = ersterAuftrag(await waitForStoreState(srv, (s) => ersterAuftrag(s).status !== "active", 6000));
+    const beendet = ersterAuftrag(await waitForStoreStatePg(srv, (s) => ersterAuftrag(s).status !== "active", 6000));
     assert.equal(beendet.failureReason, "budget-exhausted");
     await waitUntil(() => anbieter.beendetGespraech(beendet.id), { timeoutMs: 3000 });
     await assertWartet(srv, 902);

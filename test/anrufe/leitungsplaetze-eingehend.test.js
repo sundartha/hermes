@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { makeLeitungsplaetze } from "../../src/store.js";
-import { normalizeIncomingTexml, seedState, startServer } from "../helpers.js";
+import { normalizeIncomingTexml, seedState } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 
@@ -36,7 +37,6 @@ function seedKunden(anzahl) {
       status: "active",
       providerNumberId: null,
       providerAgentPhoneNumberId: `phnum_le_${index}`,
-      language: "en",
     })),
     profiles: Object.fromEntries(indizes.map((index) => [kundeVon(index), { maxCallsPerHour: 100 }])),
   });
@@ -63,7 +63,7 @@ async function nimmAn(srv, index) {
 
 async function mitServer(lauf) {
   const kunden = Array.from({ length: KUNDEN }, (_, index) => kundeVon(index));
-  const srv = await startServer({ env: vorspannMandantenUmgebung(kunden), seed: seedKunden(KUNDEN) });
+  const srv = await starteHermesAufPglite({ env: vorspannMandantenUmgebung(kunden), seed: seedKunden(KUNDEN) });
   try {
     return await lauf(srv);
   } finally {

@@ -1,8 +1,8 @@
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 
-import { seedState, startServer } from "../helpers.js";
-import { BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
+import { seedState } from "../helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
 import { CONVERSATION_IN_PROGRESS } from "../fixtures/elevenlabs-conversations.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
@@ -104,7 +104,7 @@ const alleAnfragen = ({ anbieter, telnyx }) => `${anbieter.kennungenAllerAnfrage
 async function rufeAn(eigeneKennung, { registrierungStatus, umgebung = {} } = {}) {
   const anbieter = await starteAnbieter(registrierungStatus);
   const telnyx = await starteTelnyxAttrappe();
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: {
       ...vorspannUmgebung({ attrappe: telnyx, signer: makeTelnyxSigner(), publicUrl: "https://agent.test", kennung: "k" }),
       ...vorspannMandantenUmgebung([TENANT]),
@@ -120,7 +120,8 @@ async function rufeAn(eigeneKennung, { registrierungStatus, umgebung = {} } = {}
     headers: { "Content-Type": "application/json", "X-Internal-Identity": SUBJEKT },
     body: JSON.stringify({ to: ZIEL, objective: ZIEL_TEXT }),
   });
-  const call = srv.readStore().calls.find((eintrag) => eintrag.goal === ZIEL_TEXT);
+  const { calls } = await srv.leseSpeicher();
+  const call = calls.find((eintrag) => eintrag.goal === ZIEL_TEXT);
   return { res, call, anbieter, telnyx };
 }
 

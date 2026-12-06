@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { seedState, startServer, waitForStoreState } from "../helpers.js";
+import { seedState } from "../helpers.js";
+import { starteHermesAufPglite, waitForStoreStatePg } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { beinLegtAuf, initInhaltFuer, vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
+import { beinLegtAuf, vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
+import { initInhaltAufPglite } from "./init-inhalt-pglite.js";
 import { calleeVon, elVon, makeTelnyxSigner, vorspannUmgebung } from "./el-bein-attrappe.js";
 import { CONVERSATION_DONE_WITH_ANALYSIS, CONVERSATION_IN_PROGRESS } from "../fixtures/elevenlabs-conversations.js";
 import { starteAttrappe } from "./attrappen-server.js";
@@ -39,7 +41,6 @@ function seedKunden(anzahl) {
       status: "active",
       providerNumberId: null,
       providerAgentPhoneNumberId: `phnum_le_${index}`,
-      language: "en",
     })),
     profiles: Object.fromEntries(indizes.map((index) => [kundeVon(index), { maxCallsPerHour: 100 }])),
   });
@@ -101,7 +102,7 @@ const erster = (stand) => stand.calls.find((call) => call.tenantId === kundeVon(
 
 test("Ende: ein abgeholtes ElevenLabs-Ergebnis gibt den Platz frei, ein noch laufendes Gespraech nicht", async () => {
   const anbieter = await starteElAnbieter();
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: {
       ...vorspannUmgebung({ attrappe: anbieter, signer: makeTelnyxSigner(), publicUrl: "https://agent.test", kennung: AGENT_KENNUNG }),
       ...vorspannMandantenUmgebung(Array.from({ length: EL_PLAETZE_NUTZBAR + 1 }, (_, index) => kundeVon(index))),
@@ -116,22 +117,22 @@ test("Ende: ein abgeholtes ElevenLabs-Ergebnis gibt den Platz frei, ein noch lau
     assert.equal(erstesWarten.status, HTTP_OK);
     assert.equal(erstesWarten.body.status, "dialing");
     const gewaehlt = (zustand, callId) => Boolean(zustand.calls.find((call) => call.id === callId).callControlId);
-    assert.equal(gewaehlt(srv.readStore(), erstesWarten.body.callId), false, "bei belegten Plaetzen wird nicht gewaehlt");
-    const stand = await waitForStoreState(srv, (s) => s.calls.length >= EL_PLAETZE_NUTZBAR);
-    await initInhaltFuer(srv, { callId: erster(stand).id, agentId: `agent_${AGENT_KENNUNG}` });
-    const gebunden = await waitForStoreState(srv, (s) => Boolean(erster(s).elevenlabsConversationId));
+    assert.equal(gewaehlt(await srv.leseSpeicher(), erstesWarten.body.callId), false, "bei belegten Plaetzen wird nicht gewaehlt");
+    const stand = await waitForStoreStatePg(srv, (s) => s.calls.length >= EL_PLAETZE_NUTZBAR);
+    await initInhaltAufPglite(srv, { callId: erster(stand).id, agentId: `agent_${AGENT_KENNUNG}` });
+    const gebunden = await waitForStoreStatePg(srv, (s) => Boolean(erster(s).elevenlabsConversationId));
     const callId = erster(gebunden).id;
     await meldeBein(srv, callId, { typ: "call.playback.ended", status: "completed" });
     await meldeBein(srv, callId, { typ: "call.answered", bein: elVon(callId) });
-    await waitForStoreState(srv, (s) => Boolean(erster(s).bridgedAt));
+    await waitForStoreStatePg(srv, (s) => Boolean(erster(s).bridgedAt));
     anbieter.melde(erster(gebunden).elevenlabsConversationId);
     await beinLegtAuf(srv, callId);
-    await waitForStoreState(srv, (s) => erster(s).status === "completed" && Boolean(erster(s).billedAt) && Boolean(erster(s).summary));
-    await waitForStoreState(srv, (s) => gewaehlt(s, erstesWarten.body.callId));
+    await waitForStoreStatePg(srv, (s) => erster(s).status === "completed" && Boolean(erster(s).billedAt) && Boolean(erster(s).summary));
+    await waitForStoreStatePg(srv, (s) => gewaehlt(s, erstesWarten.body.callId));
     const zweitesWarten = await rufeAn(srv, EL_PLAETZE_NUTZBAR, zielVon(901));
     assert.equal(zweitesWarten.status, HTTP_OK);
     assert.equal(zweitesWarten.body.status, "dialing");
-    assert.equal(gewaehlt(srv.readStore(), zweitesWarten.body.callId), false, "der eine frei gewordene Platz ist vergeben");
+    assert.equal(gewaehlt(await srv.leseSpeicher(), zweitesWarten.body.callId), false, "der eine frei gewordene Platz ist vergeben");
   } finally {
     await srv.stop();
     await anbieter.close();

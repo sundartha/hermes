@@ -1,4 +1,4 @@
-obergrenze 108
+obergrenze 103
 test/anrufe/ie6-s1-katalog-umzug.test.js
 test/anrufe/iel-b10-geheimnisse.test.js
 test/anrufe/iel-b4a-brueckenzustand.test.js
@@ -9,13 +9,8 @@ test/anrufe/ks-p4-snapshot-gate-axis.test.js
 test/anrufe/ks-p9-platform-axis-observation.test.js
 test/anrufe/lebenslauf-json.test.js
 test/anrufe/lebenslauf-sql-pglite.test.js
-test/anrufe/leitungsplaetze-eingehend.test.js
-test/anrufe/leitungsplaetze-elevenlabs-freigabe.test.js
-test/anrufe/leitungsplaetze-ende.test.js
 test/anrufe/leitungsplaetze-kunde.test.js
-test/anrufe/leitungsplaetze-start-unklar.test.js
 test/anrufe/leitungsplaetze.test.js
-test/anrufe/nur-eigene-nummer.test.js
 test/anrufe/oc-p1-owner-call-http.test.js
 test/anrufe/openai-t2-08-stundenlimit-sperre.test.js
 test/anrufe/outbound-gates-verhalten.test.js
