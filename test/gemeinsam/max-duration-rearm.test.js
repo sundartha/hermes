@@ -1,12 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  startServer,
   seedState,
   seedCall,
-  waitForStoreState,
   DOMESTIC_TEST_NUMBER,
 } from "../helpers.js";
+import { starteHermesAufPglite, waitForStoreStatePg } from "../pg-helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 
 const DOMESTIC_TARIFF_CENTS = 20;
@@ -26,7 +25,7 @@ const ZOMBIE_ENDED_AT = new Date(
 const ZOMBIE_MINUTES = 1;
 
 test("Boot-Re-Arm terminalisiert einen Zombie gekappt + gebucht (nie Boot-Zeit)", async () => {
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: TARIFF_ENV,
     seed: seedState({
       calls: [
@@ -45,7 +44,7 @@ test("Boot-Re-Arm terminalisiert einen Zombie gekappt + gebucht (nie Boot-Zeit)"
     }),
   });
   try {
-    const s = await waitForStoreState(
+    const s = await waitForStoreStatePg(
       srv,
       (st) => st.calls.find((c) => c.id === "zombie")?.billedAt,
     );
@@ -68,7 +67,7 @@ test("Boot-Re-Arm terminalisiert einen Zombie gekappt + gebucht (nie Boot-Zeit)"
 
 test("Fristen-Lauf laesst einen aktiven Call mit Restzeit active, waehrend er den abgelaufenen beendet", async () => {
   const answeredAt = new Date(Date.now() - 10_000).toISOString();
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: TARIFF_ENV,
     seed: seedState({
       calls: [
@@ -95,8 +94,8 @@ test("Fristen-Lauf laesst einen aktiven Call mit Restzeit active, waehrend er de
     }),
   });
   try {
-    await waitForStoreState(srv, (st) => st.calls.find((c) => c.id === "zombie_takt")?.status === "failed");
-    const live = srv.readStore().calls.find((c) => c.id === "live");
+    await waitForStoreStatePg(srv, (st) => st.calls.find((c) => c.id === "zombie_takt")?.status === "failed");
+    const live = (await srv.leseSpeicher()).calls.find((c) => c.id === "live");
     assert.equal(live.status, "active", "aktiver Call mit Restzeit bleibt active");
     assert.equal(live.endedAt, null, "kein Ende gesetzt (nicht terminalisiert)");
   } finally {

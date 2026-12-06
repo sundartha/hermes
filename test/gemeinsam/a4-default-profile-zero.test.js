@@ -1,6 +1,7 @@
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
-import { startServer, seedState } from "../helpers.js";
+import { seedState } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { resolveProfileFrom, sanitizeProfile } from "../../src/begriffe/profil.ts";
 import { BOOTSTRAP_TENANT_ID, KYC_LEVEL } from "../../src/begriffe/mandant.ts";
 import { planProfileFor } from "../../src/plans.ts";
@@ -22,7 +23,7 @@ const postCall = (url, to, identity) =>
     body: JSON.stringify({ to, objective: "Test", language: "en" }),
   });
 
-const outboundCalls = (srv) => srv.readStore().calls.filter((c) => c.direction === "outbound");
+const outboundCalls = async (srv) => (await srv.leseSpeicher()).calls.filter((c) => c.direction === "outbound");
 
 const subscriberTenant = (id, idpSubject) => ({
   id,
@@ -52,7 +53,7 @@ test("A4: resolveProfileFrom - DEFAULT=0 harter Block, Owner/Tier unberuehrt", (
 });
 
 test("A4: profil-loser Tenant -> 429 bei 0 Calls (harter Block)", async () => {
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: MT,
     seed: seedState({
       tenants: [subscriberTenant("t_np", "sub-np")],
@@ -63,7 +64,7 @@ test("A4: profil-loser Tenant -> 429 bei 0 Calls (harter Block)", async () => {
     const res = await postCall(srv.localUrl, TO, "sub-np");
     assert.equal(res.status, 429, "DEFAULT_PROFILE(maxCallsPerHour=0) blockt sofort");
     assert.match((await res.json()).error, /Hourly limit/);
-    assert.equal(outboundCalls(srv).length, 0, "Block VOR createCall -> kein Call-Record");
+    assert.equal((await outboundCalls(srv)).length, 0, "Block VOR createCall -> kein Call-Record");
   } finally {
     await srv.stop();
   }
@@ -171,7 +172,7 @@ test("[NIE3] sanitizeProfile verwirft geerbte Schluessel aus JSON.parse still", 
 });
 
 test("A4: provisioniertes Tier-Profil + Owner passieren das Gate (500)", async () => {
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: MT,
     seed: seedState({
       tenants: [subscriberTenant("t_paid", "sub-paid")],
