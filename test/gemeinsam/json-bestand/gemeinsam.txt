@@ -1,8 +1,7 @@
-obergrenze 125
+obergrenze 116
 test/gemeinsam/3303-outbound-ueber-telnyx.test.js
 test/gemeinsam/3322-outbound-el-uebergabe-meldung.test.js
 test/gemeinsam/3329-erholung-outbound-el.test.js
-test/gemeinsam/3330-ausfallklasse-trennung.test.js
 test/gemeinsam/3365-vorspann-abheben.test.js
 test/gemeinsam/3365-vorspann-bruecke.test.js
 test/gemeinsam/3365-vorspann-el-bein.test.js
@@ -12,7 +11,6 @@ test/gemeinsam/3365-vorspann-uebergabe.test.js
 test/gemeinsam/3365-vorspann-waehlen.test.js
 test/gemeinsam/3737-tag-set-und-entfernung.test.js
 test/gemeinsam/3737-transkript-ohne-text.test.js
-test/gemeinsam/a4-default-profile-zero.test.js
 test/gemeinsam/al-p1-store-fields.test.js
 test/gemeinsam/al-p10b-lookup.test.js
 test/gemeinsam/al-p16-boot-probes.test.js
@@ -21,14 +19,12 @@ test/gemeinsam/al-p7b-prompt.test.js
 test/gemeinsam/anfrage-kennung-im-server.test.js
 test/gemeinsam/anruf-abschluss-ueber-status-webhook.test.js
 test/gemeinsam/anruf-sperre-zwei-prozesse.test.js
-test/gemeinsam/anrufstart-ablehnung-grund.test.js
 test/gemeinsam/anrufstart-queued-karte.test.js
 test/gemeinsam/app-ohne-abhaengigkeiten.js
 test/gemeinsam/assistant-context-http.test.js
 test/gemeinsam/assistant-context-persist-pg.test.js
 test/gemeinsam/assistant-context-render.test.js
 test/gemeinsam/ausfall-server-wiring.test.js
-test/gemeinsam/ausgabenwarnung-als-vorfall.test.js
 test/gemeinsam/ausgelieferte-ablehnungen.js
 test/gemeinsam/ausgelieferte-widgets.js
 test/gemeinsam/b5-llm-registry.test.js
@@ -46,8 +42,6 @@ test/gemeinsam/dial-target-normalization.test.js
 test/gemeinsam/dienst-testen.mjs
 test/gemeinsam/e2e-02-two-tenant-two-language.test.js
 test/gemeinsam/e2e-04-no-geo-tenant-full-chain.test.js
-test/gemeinsam/e2e-05-us-launch-full-chain.test.js
-test/gemeinsam/e2e-06-en-purity-aggregate.test.js
 test/gemeinsam/e4-mandantentrennung-default.test.js
 test/gemeinsam/erase-tenant-cli.test.js
 test/gemeinsam/ersatz-nummer-skript.test.js
@@ -82,7 +76,6 @@ test/gemeinsam/kv-m0-boot-banner-config.test.js
 test/gemeinsam/kv-p6-json-durchstich.test.js
 test/gemeinsam/kyc-gate-outbound.test.js
 test/gemeinsam/language-switch-midcall.test.js
-test/gemeinsam/lebenszeichen-einstellungen.test.js
 test/gemeinsam/lebenszeichen-hilfe.mjs
 test/gemeinsam/lebenszeichen-meldet-nur-gesund.test.js
 test/gemeinsam/lebenszeichen-prueft-event-loop-und-datenbank.test.js
@@ -91,7 +84,6 @@ test/gemeinsam/leitungsplaetze-eingehend-bleibt-gezaehlt.test.js
 test/gemeinsam/leitungsplaetze-frist-verbindung.test.js
 test/gemeinsam/leitungsplaetze-pg-entscheidung.test.js
 test/gemeinsam/mail-boot-probe.test.js
-test/gemeinsam/max-duration-rearm.test.js
 test/gemeinsam/mcp-kompatibilitaetsvertrag.test.js
 test/gemeinsam/mcp-tools-i18n.test.js
 test/gemeinsam/mcp-tools-language.test.js
@@ -111,7 +103,6 @@ test/gemeinsam/openai-p10a-ui-capabilities.test.js
 test/gemeinsam/openai-p2-tool-metadaten.test.js
 test/gemeinsam/openai-p3-security-schemes.test.js
 test/gemeinsam/openai-p4-ergebnisstruktur-instructions.test.js
-test/gemeinsam/openai-p5b-geldpfad.test.js
 test/gemeinsam/openai-p8-widget-ui.test.js
 test/gemeinsam/openai-s3-place-call-idempotenz.test.js
 test/gemeinsam/openai-t2-01-widget-resource-meta.test.js

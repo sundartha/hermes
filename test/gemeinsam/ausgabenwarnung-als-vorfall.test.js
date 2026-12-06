@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
 
-import { startServer, DOMESTIC_TEST_NUMBER, waitForLog } from "../helpers.js";
+import { DOMESTIC_TEST_NUMBER, waitForLog } from "../helpers.js";
 import { abrufMitFrist } from "./antwortfrist.mjs";
 import { starteBetterStackAttrappe, starteEingangOhneAnnahme } from "./better-stack-attrappe.mjs";
-import { BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
+import { starteHermesAufPglite, BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
 import { starteErfolgreicheAttrappe } from "./vorspann-fahrzeug.js";
 import { starteAttrappe } from "../anrufe/attrappen-server.js";
 
@@ -84,7 +84,7 @@ async function warnServer({ eingangOptionen, adresse }, ablauf) {
   geoeffnet.push(erfolg.close);
   const telnyx = { anfragen: erfolg.attrappe.pfade };
   const env = { ...erfolg.env, ...umgebung({ brevo, adresse: adresse ?? `${eingang.url}/${GEHEIMER_PFAD}` }) };
-  const srv = await startServer({ ownerNumber: DOMESTIC_TEST_NUMBER, env });
+  const srv = await starteHermesAufPglite({ ownerNumber: DOMESTIC_TEST_NUMBER, env });
   try {
     return await ablauf({ srv, telnyx, brevo, eingang });
   } catch (fehler) {

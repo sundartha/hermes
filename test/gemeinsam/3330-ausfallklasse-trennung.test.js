@@ -2,7 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import { KOSTENPROFIL } from "../../src/billing/kostenarten.ts";
-import { EL_OUTBOUND_BOOT_ENV, seedCall, seedState, startServer, startTelnyxProvisioningMock, waitForStoreState, waitUntil } from "../helpers.js";
+import { EL_OUTBOUND_BOOT_ENV, seedCall, seedState, startTelnyxProvisioningMock, waitUntil } from "../helpers.js";
+import { starteHermesAufPglite, waitForStoreStatePg } from "../pg-helpers.js";
 import { isoVor, starteAnbieterAttrappe } from "../_iel-inbound-harness.js";
 import { PLATFORM_ALERT_SMS_TO_BEISPIEL } from "./erfundene-geheimnisse.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
@@ -62,7 +63,7 @@ const frueherNichtZustandeGekommen = (id) =>
 async function mitServer({ calls }, run) {
   const el = await starteAnbieterAttrappe();
   const telnyx = await startTelnyxProvisioningMock();
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: {
       ...EL_OUTBOUND_BOOT_ENV,
       PLATFORM_ALERT_SMS_TO: PLATFORM_ALERT_SMS_TO_BEISPIEL,
@@ -88,10 +89,10 @@ async function mitServer({ calls }, run) {
 const post = (srv, pfad, felder = {}) =>
   abrufMitFrist(`${srv.localUrl}${pfad}`, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(felder).toString() });
 const postRueckfall = (srv, id) => post(srv, `/voice/el-rueckfall?${new URLSearchParams({ callId: id, quelle: "frist" })}`);
-const markerCodes = (srv) => srv.readStore().outageAlerts.map((marker) => marker.code);
+const markerCodes = async (srv) => (await srv.leseSpeicher()).outageAlerts.map((marker) => marker.code);
 const abwarten = (bedingung) => bedingung().catch(() => undefined);
 const meldungErschienen = (srv) => abwarten(() => waitUntil(() => meldezeilen(srv.stdout).length > NIE, WARTE));
-const markerAngelegt = (srv) => abwarten(() => waitForStoreState(srv, (stand) => stand.outageAlerts.length > NIE, FRIST_MS));
+const markerAngelegt = (srv) => abwarten(() => waitForStoreStatePg(srv, (stand) => stand.outageAlerts.length > NIE, FRIST_MS));
 
 test("3330-AK1: eingehende EL-Rueckfaelle und ein nicht zustande gekommener ausgehender EL-Anruf im Fenster zaehlen nicht zur Klasse outbound-el:uebergabe", async () => {
   const id = "call_3330_ak1";
@@ -103,7 +104,7 @@ test("3330-AK1: eingehende EL-Rueckfaelle und ein nicht zustande gekommener ausg
     await meldungErschienen(srv);
     await markerAngelegt(srv);
     assert.deepEqual(meldezeilen(srv.stdout), [ZEILE_UEBERGABE], srv.stdout);
-    assert.deepEqual(markerCodes(srv), [UEBERGABE_EIMER]);
+    assert.deepEqual(await markerCodes(srv), [UEBERGABE_EIMER]);
   });
 });
 
@@ -115,6 +116,6 @@ test("3330-AK2: ein nicht abgehobener ausgehender EL-Anruf endet im Eimer der no
     await markerAngelegt(srv);
     assert.deepEqual(meldezeilen(srv.stdout), [ZEILE_NOT_PLACED], srv.stdout);
     assert.equal(zeilenMit(srv.stdout, KLASSE_UEBERGABE).length, NIE, srv.stdout);
-    assert.deepEqual(markerCodes(srv), [NOT_PLACED_EIMER]);
+    assert.deepEqual(await markerCodes(srv), [NOT_PLACED_EIMER]);
   });
 });

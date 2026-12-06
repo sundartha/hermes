@@ -10,7 +10,6 @@ import { FAILURE_REASON_TEXTS } from "../../src/i18n/failure-reason-texts.ts";
 import { localeFor, SUPPORTED_LANGUAGES } from "../../src/i18n/locales.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import {
-  startServer,
   seedState,
   seedCall,
   mcpPost,
@@ -18,6 +17,7 @@ import {
   readToolResult,
   stdioServerTransport,
 } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const CALL_ID = "call_p5b";
@@ -128,7 +128,7 @@ test("P5b (O-13 Teil 2, Fall E): detailfreie Token reisen unveraendert durch - d
 
 test("P5b (O-13 Teil 2, Fall B, HTTP): der echte Serverprozess kuerzt failure_reason im Tool-Output, /api/calls/:id traegt das volle Token weiter", async () => {
   const rohesToken = `${NOT_PLACED}:start-403`;
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     seed: seedState({
       calls: [
         seedCall({
