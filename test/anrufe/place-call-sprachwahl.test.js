@@ -6,9 +6,10 @@ import { callLocaleFor } from "../../src/elevenlabs/call-locale.ts";
 import { assertEroeffnungGeprueft } from "../../src/elevenlabs/convai.ts";
 import { disclosurePrefixFor } from "../../src/i18n/locales.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
-import { TELNYX_TEST_OWNER_NUMBER, TELNYX_TEST_PEER_NUMBER, seedState, startServer } from "../helpers.js";
+import { TELNYX_TEST_OWNER_NUMBER, TELNYX_TEST_PEER_NUMBER, seedState } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { initInhaltFuer } from "../gemeinsam/vorspann-fahrzeug.js";
+import { initInhaltAufPglite } from "./init-inhalt-pglite.js";
 
 const HTTP_OK = 200;
 const HTTP_BAD_REQUEST = 400;
@@ -25,13 +26,12 @@ const VORSPANN_ENV = Object.freeze({
 
 function seedOwnerDe() {
   return seedState({
-    settings: { language: "de" },
     tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active" }],
   });
 }
 
 async function withVorspann(run) {
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: { ...VORSPANN_ENV },
     seed: seedOwnerDe(),
     ownerNumber: TELNYX_TEST_OWNER_NUMBER,
@@ -55,10 +55,10 @@ async function vorspannInit(srv, optionen) {
   const res = await placeCall(srv, optionen);
   const antwort = await res.text();
   assert.equal(res.status, HTTP_OK, antwort);
-  return initInhaltFuer(srv, { callId: JSON.parse(antwort).callId });
+  return initInhaltAufPglite(srv, { callId: JSON.parse(antwort).callId });
 }
 
-const outboundCall = (srv) => srv.readStore().calls.find((call) => call.direction === "outbound");
+const outboundCall = async (srv) => (await srv.leseSpeicher()).calls.find((call) => call.direction === "outbound");
 const wahlen = (srv) => srv.vorspannAttrappe.pfade.filter((pfad) => pfad === "/v2/calls");
 
 describe("P4a-A: der Sprachwunsch ueber die echte HTTP-Route", () => {
@@ -68,8 +68,8 @@ describe("P4a-A: der Sprachwunsch ueber die echte HTTP-Route", () => {
       const antwort = await res.text();
       assert.equal(res.status, HTTP_OK, antwort);
       assert.equal(wahlen(srv).length, 1);
-      const inhalt = await initInhaltFuer(srv, { callId: JSON.parse(antwort).callId });
-      assert.equal(outboundCall(srv).language, "fr");
+      const inhalt = await initInhaltAufPglite(srv, { callId: JSON.parse(antwort).callId });
+      assert.equal((await outboundCall(srv)).language, "fr");
       assert.equal(inhalt.conversation_config_override.agent.language, "fr");
     });
   });
@@ -87,14 +87,14 @@ describe("P4a-A: der Sprachwunsch ueber die echte HTTP-Route", () => {
 
   it("P4a-A3: 'zz' und 'pt' werden mit 400 unsupported_language abgelehnt - kein Anruf, kein Datensatz", async () => {
     await withVorspann(async ({ srv }) => {
-      const vorAnzahl = srv.readStore().calls.length;
+      const vorAnzahl = (await srv.leseSpeicher()).calls.length;
       for (const code of ["zz9", "p"]) {
         const res = await placeCall(srv, { language: code });
         assert.equal(res.status, HTTP_BAD_REQUEST, `code=${code}`);
         const json = await res.json();
         assert.equal(json.code, "invalid_language");
       }
-      assert.equal(srv.readStore().calls.length, vorAnzahl);
+      assert.equal((await srv.leseSpeicher()).calls.length, vorAnzahl);
       assert.equal(wahlen(srv).length, 0);
     });
   });
@@ -103,7 +103,7 @@ describe("P4a-A: der Sprachwunsch ueber die echte HTTP-Route", () => {
     await withVorspann(async ({ srv }) => {
       const gross = await placeCall(srv, { language: "DE" });
       assert.equal(gross.status, HTTP_OK, JSON.stringify(await gross.json()));
-      assert.equal(outboundCall(srv).language, "de");
+      assert.equal((await outboundCall(srv)).language, "de");
 
       const region = await placeCall(srv, { to: FR_TARGET, language: "de_DE" });
       assert.equal(region.status, HTTP_BAD_REQUEST);
