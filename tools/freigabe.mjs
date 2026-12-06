@@ -22,7 +22,7 @@ export const PRUEFREGELN = [
 ];
 export const KERN_DATEIEN = ["tools/freigabe.mjs", ".github/workflows/freigabe.yml", "tools/github.mjs"];
 const FREIGABE_WERKZEUG = "tools/freigabe.mjs";
-const ALTE_FASSUNG = /^export function schrankeBefunde\(/m;
+const ALTE_FASSUNG_ZEILE = "export function schrankeBefunde(";
 const EXIT_ROT = 1;
 const MODULPFAD = "node_modules/";
 const UPDATE_BRANCH = "dependabot/";
@@ -233,7 +233,7 @@ export function kernHinweis(pfad) {
 function zielHatAlteFassung(ziel, lesen) {
   if (ziel === undefined) return false;
   try {
-    return ALTE_FASSUNG.test(lesen(ziel, FREIGABE_WERKZEUG) ?? "");
+    return `\n${lesen(ziel, FREIGABE_WERKZEUG) ?? ""}`.includes(`\n${ALTE_FASSUNG_ZEILE}`);
   } catch {
     return false;
   }
