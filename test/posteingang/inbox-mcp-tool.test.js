@@ -6,7 +6,8 @@ import { MCP_TEXTS } from "../../src/i18n/mcp-texts.ts";
 import { SUPPORTED_LANGUAGES } from "../../src/i18n/locales.ts";
 import * as ops from "../../src/store/state-ops.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
-import { seedState, seedCall, startServer, mcpPost, toolCall, readToolResult } from "../helpers.js";
+import { seedState, seedCall, mcpPost, toolCall, readToolResult } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 
 const HTTP_OK = 200;
 
@@ -261,8 +262,8 @@ test("INBOX-P3 (h): degradierte Gateway-Antwort wird zur sauberen Tool-Fehlermel
 });
 
 test("INBOX-P3 (i, E2E): erster Aufruf liefert den Eintrag, zweiter ist eindeutig leer, dritter mit include_seen liefert ihn erneut", async () => {
-  const seed = seedState({ settings: { language: "en" }, calls: [qualifiedCall()] });
-  const srv = await startServer({ seed });
+  const seed = seedState({ calls: [qualifiedCall()] });
+  const srv = await starteHermesAufPglite({ seed });
   try {
     const first = await readToolResult(
       await mcpPost(`${srv.localUrl}/mcp`, null, toolCall("check_inbox", {})),
@@ -272,7 +273,7 @@ test("INBOX-P3 (i, E2E): erster Aufruf liefert den Eintrag, zweiter ist eindeuti
     assert.equal(firstEntries[0].call_id, "call_inbox_p3");
     assert.equal(first.structuredContent.remaining, 0);
 
-    const storeAfterFirst = srv.readStore();
+    const storeAfterFirst = await srv.leseSpeicher();
     assert.notEqual(storeAfterFirst.calls[0].inboxSeenAt, null);
 
     const second = await readToolResult(

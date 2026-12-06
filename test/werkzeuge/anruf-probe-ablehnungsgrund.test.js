@@ -8,9 +8,9 @@ import {
   OWNER_TEST_NUMBER,
   OWNER_TEST_REGISTRIERUNG,
   seedState,
-  startServer,
   waitForLog,
 } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { PROBE_ZUGANG_SCHLUESSEL as TOKEN } from "../gemeinsam/erfundene-geheimnisse.js";
 import { vorspannSeedNummer } from "../gemeinsam/vorspann-fahrzeug.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
@@ -32,7 +32,7 @@ function ohneAuftraggeberName() {
 }
 
 async function mitStaging({ env = {} }, lauf) {
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: { MULTI_TENANT: "true", HERMES_PROBE_TOKEN: TOKEN, ...EL_OUTBOUND_BOOT_ENV, ...env },
     seed: ohneAuftraggeberName(),
     ownerNumber: null,
@@ -113,7 +113,7 @@ test("Probe: ohne Auftraggeber-Namen des Mandanten endet sie mit grund keine_ide
     for (const verboten of [TOKEN, ZIEL, denials.keine_identitaet]) {
       assert.equal(sichtbar.includes(verboten), false);
     }
-    assert.equal(srv.readStore().calls.length, 0);
+    assert.equal((await srv.leseSpeicher()).calls.length, 0);
   });
 });
 
@@ -134,7 +134,7 @@ test("Probe-Anrufer: OUTBOUND_FROZEN ergibt bei englischer Anrufsprache den Grun
     });
     const { denials } = LOCALES.en.mcp;
     assert.ok(antworten[0].includes(denials.frozen));
-    assert.equal(srv.readStore().calls.length, 0);
+    assert.equal((await srv.leseSpeicher()).calls.length, 0);
   });
 });
 
