@@ -1,8 +1,5 @@
-obergrenze 7
-test/anmeldung/auth-p4-deleted-routes.test.js
-test/anmeldung/auth-p5-internal-only.test.js
+obergrenze 4
 test/anmeldung/auth-p6-mount-gate.test.js
-test/anmeldung/openai-t2-05-reauth-challenge.test.js
 test/anmeldung/probe-zugang.test.js
 test/anmeldung/route-auth-inventory.test.js
 test/anmeldung/web-login-wiring.test.js

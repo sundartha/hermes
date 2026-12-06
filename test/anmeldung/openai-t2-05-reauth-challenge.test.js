@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import {
-  startServer,
   startIdp,
   seedState,
   mcpPost,
@@ -14,6 +13,7 @@ import {
   TOOL_COUNT_WITHOUT_CONSULT,
   stdioServerTransport,
 } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { registerTools } from "../../src/mcp-tools.js";
 import { registerNoTenantStubs, buildNoTenantResult, _noTenantFacade } from "../../src/mcp-no-tenant.js";
 import { localeFor } from "../../src/i18n/locales.ts";
@@ -173,7 +173,7 @@ const oauthEnv = (idp, spy, extra = {}) => ({
 async function withOauthFixture(run) {
   const idp = await startIdp();
   const spy = await startSpyGateway();
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: oauthEnv(idp, spy),
     seed: seedTenantC(),
     ownerNumber: { e164: OWNER_NUM, provider: "telnyx" },
@@ -233,7 +233,7 @@ test("T05-1 (unbekannter sub, localhost): initialize/tools/list unveraendert, pl
     assert.ok(!JSON.stringify(result).includes(OWNER_NUM), "NIE die Owner-Nummer");
 
     assert.equal(spy.count, 0, "der Stub ruft NIE den internen REST-Hop");
-    assert.equal(srv.readStore().calls.length, 0, "kein neuer Anruf im Store");
+    assert.equal((await srv.leseSpeicher()).calls.length, 0, "kein neuer Anruf im Store");
     await waitForLog(srv, /\[audit\] auth_failed .*path=\/mcp grund=kein_tenant/);
     assert.ok(!/requestedBy=owner/.test(srv.stdout));
   });
@@ -295,7 +295,7 @@ test("T05-5: dieselben resource_metadata/scope-Parameter wie der HTTP-401-Header
 });
 
 test("T05-6: Token-Modus unveraendert - HTTP 403, kein mcp/www_authenticate im Body", async () => {
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: { MCP_AUTH: "token", MCP_AUTH_TOKEN: "tok-t05-6" },
     seed: seedTenantC(),
     ownerNumber: { e164: OWNER_NUM, provider: "telnyx" },
@@ -312,7 +312,7 @@ test("T05-6: Token-Modus unveraendert - HTTP 403, kein mcp/www_authenticate im B
 });
 
 test("T05-7: Legacy-Modus unveraendert - 401 ohne resource_metadata, kein JSON-RPC-Ergebnis", async () => {
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: { MCP_AUTH: "" },
     seed: seedTenantC(),
     ownerNumber: { e164: OWNER_NUM, provider: "telnyx" },
