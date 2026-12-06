@@ -1,10 +1,6 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
-import { tempDataDir, seedState, seedCall } from "../helpers.js";
-import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
-
-const OWNER = "Jonas Beispiel";
 
 function message(content, stopReason) {
   return {
@@ -28,11 +24,6 @@ let bodies = [];
 
 let ops, inCall, question;
 
-function answeredOutbound(id, overrides = {}) {
-  const answeredAt = new Date().toISOString();
-  return seedCall({ id, direction: "outbound", language: "de", answeredAt, ...overrides });
-}
-
 before(async () => {
   server = http.createServer((req, res) => {
     let raw = "";
@@ -49,15 +40,6 @@ before(async () => {
   process.env.IN_CALL_CONSULT_ENABLED = "true";
   process.env.CONSULT_ENABLED = "true";
   process.env.ASSISTANT_CONTEXT_ENABLED = "true";
-  const calls = [];
-  for (let i = 1; i <= 22; i++) calls.push(answeredOutbound(`call_alp14_${i}`));
-  calls.push(answeredOutbound("call_alp14_inbound", { direction: "inbound" }));
-  process.env.DATA_DIR = tempDataDir(
-    seedState({
-      tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active", ownerName: OWNER }],
-      calls,
-    }),
-  );
   await import("../../src/config.ts");
   ops = await import("../../src/store/state-ops.js");
   inCall = await import("../../src/consult/in-call.ts");

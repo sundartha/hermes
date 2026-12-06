@@ -12,9 +12,9 @@ import {
   nowSeconds,
   seedCall,
   seedState,
-  startServer,
   waitUntil as wartebis,
 } from "../helpers.js";
+import { starteHermesAufPglite, waitForStoreStatePg } from "../pg-helpers.js";
 import { elInboundInitSpawnEnv } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
@@ -118,7 +118,7 @@ async function starteDienst() {
     tenants: [{ id: TENANT_ID, status: "active", ownerName: "Jonas Beispiel", firstName: OWNER_TEST_FIRST_NAME, privateNumber: EIGENE_NUMMER }],
     calls: Object.values(VERWAISTE),
   });
-  umgebung.srv = await startServer({ env, seed });
+  umgebung.srv = await starteHermesAufPglite({ env, seed });
 }
 
 beforeEach(async () => {
@@ -131,8 +131,8 @@ afterEach(async () => {
   await umgebung.attrappe.close();
 });
 
-const anrufIn = (id) => {
-  const { calls } = umgebung.srv.readStore();
+const anrufIn = async (id) => {
+  const { calls } = await umgebung.srv.leseSpeicher();
   return calls.find((eintrag) => eintrag.id === id);
 };
 
@@ -184,7 +184,7 @@ async function angenommenerAnruf(extra) {
 
 async function beendeAnruf(callId) {
   await sende(callId, "call.hangup");
-  await waitUntil(() => anrufIn(callId).status !== "active");
+  await waitForStoreStatePg(umgebung.srv, (stand) => stand.calls.find((eintrag) => eintrag.id === callId).status !== "active");
 }
 
 const FAELLE = [
@@ -201,7 +201,7 @@ for (const [fall, extra] of FAELLE) {
   test(`5183-K1: ${fall} -> nach dem Vorspann traegt die Init-Antwort keine Eroeffnung, die der Agent sprechen koennte`, async () => {
     const callId = await angenommenerAnruf(extra);
     const { text: gesprochen } = koerper(sprachAnfragen().at(-1));
-    const antwort = await init(anrufIn(callId));
+    const antwort = await init(await anrufIn(callId));
     assert.match(antwort.conversation_config_override.agent.first_message, /Termin am Donnerstag vereinbaren\. \S/);
     assert.equal(antwort.dynamic_variables.eroeffnung, "");
     assert.equal(antwort.dynamic_variables.eroeffnung_gesagt, gesprochen);
@@ -212,7 +212,7 @@ for (const [fall, extra] of FAELLE) {
     const callId = await angenommenerAnruf(extra);
     const vorspannStimme = stimmeVon(sprachAnfragen().at(-1));
     assert.ok(vorspannStimme.length > 0);
-    const antwort = await init(anrufIn(callId));
+    const antwort = await init(await anrufIn(callId));
     assert.equal(antwort.conversation_config_override.tts.voice_id, vorspannStimme);
     await beendeAnruf(callId);
   });
