@@ -19,10 +19,10 @@ import {
   captureConsole,
   seedCall,
   seedState,
-  startServer,
   storeOpsFacade,
   waitForLog,
 } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { CONV_ID, INBOUND_FROM, INBOUND_TO, TRAEGER_SID, seedWartenderElCall } from "../_iel-inbound-harness.js";
 
 const OFFSET_MS = 5000;
@@ -245,8 +245,11 @@ const PUFFER_MS = 5000;
 const SPAWN_MAX_DAUER_S = 600;
 const LOG_FRIST_MS = 8000;
 
-function abgelaufenerSeed() {
-  const answeredAt = new Date(Date.now() - EL_BRIDGE_START_DEADLINE_MS - PUFFER_MS).toISOString();
+const FRIST_UEBERGABE_SETZEN_SQL = "UPDATE call SET frist_uebergabe_at = $1 WHERE id = $2";
+
+const abgelaufenSeit = () => new Date(Date.now() - EL_BRIDGE_START_DEADLINE_MS - PUFFER_MS).toISOString();
+
+function abgelaufenerSeed(answeredAt) {
   return seedState({
     settings: { allowSummaries: false },
     calls: [
@@ -261,14 +264,14 @@ function abgelaufenerSeed() {
         startedAt: answeredAt,
         maxDurationS: SPAWN_MAX_DAUER_S,
         costProfile: KOSTENPROFIL.TELNYX_INBOUND_EL_CONVAI,
-        fristUebergabeAt: answeredAt,
       }),
     ],
   });
 }
 
 test("IEL-B6-28: der Fristen-Lauf des Boots leitet die abgelaufene aeussere Frist um und die Wirkung laeuft ueber server.js", async () => {
-  const srv = await startServer({
+  const answeredAt = abgelaufenSeit();
+  const srv = await starteHermesAufPglite({
     env: {
       FAKE_ORIGINATE: "true",
       FRISTEN_TAKT_MS: String(FRISTEN_TAKT_MS),
@@ -276,9 +279,10 @@ test("IEL-B6-28: der Fristen-Lauf des Boots leitet die abgelaufene aeussere Fris
       ELEVENLABS_INBOUND_TENANT_IDS: BOOTSTRAP_TENANT_ID,
       ...EL_INBOUND_ACCESS_BOOT_ENV,
     },
-    seed: abgelaufenerSeed(),
+    seed: abgelaufenerSeed(answeredAt),
   });
   try {
+    await srv.sql(FRIST_UEBERGABE_SETZEN_SQL, [answeredAt, SPAWN_CALL_ID]);
     await waitForLog(srv, new RegExp(`\\[el-inbound\\] (umgeleitet|umleitung_fehlgeschlagen) call=${SPAWN_CALL_ID}`), LOG_FRIST_MS);
   } finally {
     await srv.stop();

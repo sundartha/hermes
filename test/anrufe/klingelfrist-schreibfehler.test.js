@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 
-import { OWNER_TEST_FIRST_NAME, seedCall, seedState, startServer, waitUntil } from "../helpers.js";
+import { OWNER_TEST_FIRST_NAME, seedCall, seedState, waitUntil } from "../helpers.js";
+import { starteHermesAufPglite, waitForStoreStatePg } from "../pg-helpers.js";
 import { calleeVon, legeAnruf, makeTelnyxSigner, neueAnrufNummer, starteAttrappe, vorspannUmgebung } from "./el-bein-attrappe.js";
 
 const TENANT_ID = seedCall().tenantId;
@@ -32,7 +33,7 @@ async function starte(zusatz) {
     ...zusatz,
   };
   const seed = seedState({ tenants: [{ id: TENANT_ID, status: "active", ownerName: "Jonas Beispiel", firstName: OWNER_TEST_FIRST_NAME }] });
-  umgebung.srv = await startServer({ env, seed });
+  umgebung.srv = await starteHermesAufPglite({ env, seed });
 }
 
 afterEach(async () => {
@@ -40,8 +41,7 @@ afterEach(async () => {
   await umgebung.attrappe.close();
 });
 
-const anrufe = () => umgebung.srv.readStore().calls;
-const anrufIn = (callId) => anrufe().find((eintrag) => eintrag.id === callId);
+const anrufIn = async (callId) => (await umgebung.srv.leseSpeicher()).calls.find((eintrag) => eintrag.id === callId);
 const waehlbefehle = () => umgebung.attrappe.waehlbefehle;
 const pfade = () => umgebung.attrappe.pfade;
 const aufgelegt = (callId) => pfade().filter((pfad) => pfad.includes(calleeVon(callId)) && pfad.endsWith("/actions/hangup")).length;
@@ -49,9 +49,9 @@ const aufgelegt = (callId) => pfade().filter((pfad) => pfad.includes(calleeVon(c
 test("6072: scheitert das Schreiben der Klingelfrist, legt Hermes das Bein auf und der Anruf endet als no-answer ohne Annahme", async () => {
   await starte({ NODE_OPTIONS: `--import=data:text/javascript,${encodeURIComponent(SCHREIBFEHLER)}` });
   const callId = await legeAnruf(umgebung.srv, neueAnrufNummer(20));
-  await waitUntil(() => anrufIn(callId).status !== "active", { timeoutMs: WARTE_FRIST_MS });
+  await waitForStoreStatePg(umgebung.srv, (stand) => stand.calls.find((eintrag) => eintrag.id === callId).status !== "active", WARTE_FRIST_MS);
 
-  const call = anrufIn(callId);
+  const call = await anrufIn(callId);
   assert.equal(call.status, "failed");
   assert.equal(call.failureReason, "no-answer");
   assert.equal(aufgelegt(callId), 1);
@@ -63,6 +63,6 @@ test("6072: gelingt das Schreiben der Klingelfrist, klingelt das Bein weiter und
   const callId = await legeAnruf(umgebung.srv, neueAnrufNummer(21));
   await waitUntil(() => waehlbefehle().includes(`vorspann-${callId}`), { timeoutMs: WARTE_FRIST_MS });
 
-  assert.equal(anrufIn(callId).status, "active");
+  assert.equal((await anrufIn(callId)).status, "active");
   assert.equal(aufgelegt(callId), 0);
 });
