@@ -7,7 +7,6 @@ import {
   TENANT_REJECT,
 } from "../../src/routes/_tenant.js";
 import {
-  startServer,
   seedState,
   seedCall,
   mcpPost,
@@ -15,6 +14,7 @@ import {
   readToolResult,
   assertGateAbsent,
 } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 function makeStore(map = {}) {
@@ -133,7 +133,7 @@ test("AUTH-P3-9: operatorChannelTenant liefert BOOTSTRAP_TENANT_ID NUR bei Loopb
 });
 
 test("AUTH-P3-10: GET /api/tenant-data/export, MULTI_TENANT=true, externer Aufrufer (XFF) -> 403", async () => {
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: { MULTI_TENANT: "true" },
     seed: seedState({ calls: [seedCall()] }),
   });
@@ -155,7 +155,7 @@ test("AUTH-P3-10: GET /api/tenant-data/export, MULTI_TENANT=true, externer Aufru
 });
 
 test("AUTH-P3-11: GET /api/tenant-data/export, MULTI_TENANT=false, externer Aufrufer (XFF) -> 403", async () => {
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: { MULTI_TENANT: "false" },
     seed: seedState({ calls: [seedCall()] }),
   });
@@ -171,7 +171,7 @@ test("AUTH-P3-11: GET /api/tenant-data/export, MULTI_TENANT=false, externer Aufr
 });
 
 test("AUTH-P3-12: POST /api/calls/:id/consult/answer, MULTI_TENANT=true, externer Aufrufer (XFF) -> 403, kein Schreibzugriff", async () => {
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: { MULTI_TENANT: "true" },
     seed: seedState({ calls: [seedCall({ id: "call_ap312", status: "active" })] }),
   });
@@ -189,7 +189,7 @@ test("AUTH-P3-12: POST /api/calls/:id/consult/answer, MULTI_TENANT=true, externe
 });
 
 test("AUTH-P3-13: POST /api/calls, MULTI_TENANT=false, externer Aufrufer (XFF) -> 403 (tenant_reject), kein Anruf", async () => {
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: {
       MULTI_TENANT: "false",
       ALLOWED_COUNTRY_CODES: "+49",
@@ -204,14 +204,14 @@ test("AUTH-P3-13: POST /api/calls, MULTI_TENANT=false, externer Aufrufer (XFF) -
     });
     assert.equal(res.status, 403, "tenant_reject, NICHT 500 (das Gate schliesst vor dem Originate)");
     assertGateAbsent(res);
-    assert.equal(srv.readStore().calls.length, 0, "der anonyme Anruf entsteht gar nicht mehr");
+    assert.equal((await srv.leseSpeicher()).calls.length, 0, "der anonyme Anruf entsteht gar nicht mehr");
   } finally {
     await srv.stop();
   }
 });
 
 test("AUTH-P3-14: In-Process-Pfad lebt - Loopback ohne XFF sieht weiter Owner-Daten (200)", async () => {
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: { MULTI_TENANT: "true" },
     seed: seedState({ calls: [seedCall()] }),
   });
@@ -232,7 +232,7 @@ test("AUTH-P3-14: In-Process-Pfad lebt - Loopback ohne XFF sieht weiter Owner-Da
 });
 
 test("AUTH-P3-15: MCP-Tools sterben nicht - list_calls ueber Loopback ohne XFF (MCP_AUTH=off)", async () => {
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: { MULTI_TENANT: "true" },
     seed: seedState({ calls: [seedCall()] }),
   });
@@ -246,7 +246,7 @@ test("AUTH-P3-15: MCP-Tools sterben nicht - list_calls ueber Loopback ohne XFF (
 });
 
 test("AUTH-P3-16: GET /api/state MIT XFF -> 403 (die in P3 bewusst offen gelassene Luecke ist mit AUTH-P5/internalOnly geschlossen)", async () => {
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: { MULTI_TENANT: "true" },
     seed: seedState({ calls: [seedCall()] }),
   });

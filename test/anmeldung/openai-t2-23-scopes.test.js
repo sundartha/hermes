@@ -1,8 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { startServer, startIdp, mcpPost as post, readToolResult, waitForLog, MCP_AUDIENCE as AUDIENCE } from "../helpers.js";
+import { startIdp, mcpPost as post, readToolResult, waitForLog, MCP_AUDIENCE as AUDIENCE } from "../helpers.js";
 import { OAUTH_SCOPES, ENFORCED_OAUTH_SCOPES } from "../../src/auth.js";
 import { TOOL_SECURITY_SCHEMES } from "../../src/mcp-security-schemes.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const HTTP_OK = 200;
@@ -15,7 +16,7 @@ const EXPECTED_CHALLENGE_401 =
 
 test("OpenAI-T2-23-A1: PRM traegt scopes_supported nur mit Authorization-Server", async () => {
   const idp = await startIdp();
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: { MCP_AUTH: "oauth", OAUTH_ISSUER_URL: idp.issuer, OAUTH_AUDIENCE: AUDIENCE },
   });
   try {
@@ -31,7 +32,7 @@ test("OpenAI-T2-23-A1: PRM traegt scopes_supported nur mit Authorization-Server"
 });
 
 test("OpenAI-T2-23-A2: PRM ohne Authorization-Server hat kein scopes_supported-Feld", async () => {
-  const srv = await startServer({ env: { MCP_AUTH: "token", MCP_AUTH_TOKEN: "geheim" } });
+  const srv = await starteHermesAufPglite({ env: { MCP_AUTH: "token", MCP_AUTH_TOKEN: "geheim" } });
   try {
     const res = await abrufMitFrist(`${srv.localUrl}/.well-known/oauth-protected-resource`);
     const doc = await res.json();
@@ -44,7 +45,7 @@ test("OpenAI-T2-23-A2: PRM ohne Authorization-Server hat kein scopes_supported-F
 
 test("OpenAI-T2-23-A3: oauth-401-Challenge traegt scope= (kein Token, Muell-Token)", async () => {
   const idp = await startIdp();
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: { MCP_AUTH: "oauth", OAUTH_ISSUER_URL: idp.issuer, OAUTH_AUDIENCE: AUDIENCE },
   });
   try {
@@ -64,7 +65,7 @@ test("OpenAI-T2-23-A3: oauth-401-Challenge traegt scope= (kein Token, Muell-Toke
 });
 
 test("OpenAI-T2-23-A4: token- und Legacy-Challenge bleiben byte-gleich (kein scope=)", async () => {
-  const srv = await startServer({ env: { MCP_AUTH: "token", MCP_AUTH_TOKEN: "geheim" } });
+  const srv = await starteHermesAufPglite({ env: { MCP_AUTH: "token", MCP_AUTH_TOKEN: "geheim" } });
   try {
     const res = await post(`${srv.localUrl}/mcp`, "falsch", TOOLS_LIST_BODY);
     assert.equal(res.status, HTTP_UNAUTHORIZED);
@@ -79,7 +80,7 @@ test("OpenAI-T2-23-A4: token- und Legacy-Challenge bleiben byte-gleich (kein sco
 
 test("OpenAI-T2-23-A5: securitySchemes traegt S auf jedem Werkzeug (HTTP, echter tools/list)", async () => {
   const idp = await startIdp();
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: { MCP_AUTH: "oauth", OAUTH_ISSUER_URL: idp.issuer, OAUTH_AUDIENCE: AUDIENCE, OWNER_IDP_SUBJECT: "user-1" },
   });
   try {
@@ -121,7 +122,7 @@ async function assertAuditLoggedWithoutTokenLeak(srv, token, email) {
 
 test("OpenAI-T2-23-B1: Token mit vollstaendigem scope-String -> 200", async () => {
   const idp = await startIdp();
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: { MCP_AUTH: "oauth", OAUTH_ISSUER_URL: idp.issuer, OAUTH_AUDIENCE: AUDIENCE, OWNER_IDP_SUBJECT: "user-1" },
   });
   try {
@@ -136,7 +137,7 @@ test("OpenAI-T2-23-B1: Token mit vollstaendigem scope-String -> 200", async () =
 
 test("OpenAI-T2-23-B2: Token mit vollstaendigem scp-Array -> 200", async () => {
   const idp = await startIdp();
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: { MCP_AUTH: "oauth", OAUTH_ISSUER_URL: idp.issuer, OAUTH_AUDIENCE: AUDIENCE, OWNER_IDP_SUBJECT: "user-1" },
   });
   try {
@@ -151,7 +152,7 @@ test("OpenAI-T2-23-B2: Token mit vollstaendigem scp-Array -> 200", async () => {
 
 test("OpenAI-T2-23-B3: Token mit erzwungenen Scopes ohne offline_access -> 200 (Grant-Scope wird nicht erzwungen)", async () => {
   const idp = await startIdp();
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: { MCP_AUTH: "oauth", OAUTH_ISSUER_URL: idp.issuer, OAUTH_AUDIENCE: AUDIENCE, OWNER_IDP_SUBJECT: "user-1" },
   });
   try {
@@ -170,7 +171,7 @@ test("OpenAI-T2-23-B3: Token mit erzwungenen Scopes ohne offline_access -> 200 (
 
 test("OpenAI-T2-23-B3b: Token ohne ein erzwungenes Element (email fehlt) -> 403 insufficient_scope", async () => {
   const idp = await startIdp();
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: { MCP_AUTH: "oauth", OAUTH_ISSUER_URL: idp.issuer, OAUTH_AUDIENCE: AUDIENCE, OWNER_IDP_SUBJECT: "user-1" },
   });
   try {
@@ -190,7 +191,7 @@ test("OpenAI-T2-23-B3b: Token ohne ein erzwungenes Element (email fehlt) -> 403 
 
 test("OpenAI-T2-23-B4: Token ganz ohne scope/scp -> 403 insufficient_scope (fail-closed, erzwungene Menge nicht leer)", async () => {
   const idp = await startIdp();
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: { MCP_AUTH: "oauth", OAUTH_ISSUER_URL: idp.issuer, OAUTH_AUDIENCE: AUDIENCE, OWNER_IDP_SUBJECT: "user-1" },
   });
   try {
