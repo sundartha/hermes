@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { seedState, startServer, waitForStoreState } from "../helpers.js";
+import { seedState } from "../helpers.js";
+import { starteHermesAufPglite, waitForStoreStatePg } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 import { calleeVon, makeTelnyxSigner, vorspannUmgebung } from "./el-bein-attrappe.js";
@@ -34,7 +35,6 @@ function seedKunden(anzahl) {
       status: "active",
       providerNumberId: null,
       providerAgentPhoneNumberId: `phnum_su_${index}`,
-      language: "en",
     })),
     profiles: Object.fromEntries(indizes.map((index) => [kundeVon(index), { maxCallsPerHour: 100 }])),
   });
@@ -112,21 +112,21 @@ for (const weg of WEGE)
         scheitertMit: fall.scheitertMit,
         erfolg: weg.erfolg,
       });
-      const srv = await startServer({ env: weg.env(anbieter), seed: seedKunden(weg.kunden) });
+      const srv = await starteHermesAufPglite({ env: weg.env(anbieter), seed: seedKunden(weg.kunden) });
       try {
         await belegePlaetze(srv, weg.belegt);
         const fehlerNummer = weg.belegt + 1;
         const fehlerKunde = Math.floor(weg.belegt / ANRUFE_PRO_KUNDE);
         assert.equal(await rufeAn(srv, fehlerKunde, fehlerNummer), fall.antwort, "Antwort an den Kunden beim Startfehler");
-        const stand = await waitForStoreState(srv, (s) => s.calls.some((call) => call.status === "failed" && Boolean(call.billedAt)));
+        const stand = await waitForStoreStatePg(srv, (s) => s.calls.some((call) => call.status === "failed" && Boolean(call.billedAt)));
         assert.deepEqual(stand.calls.filter((call) => call.status === "failed").map((call) => call.failureReason), [fall.grund]);
         const folgeAnruf = await rufeAnMitKoerper(srv, weg.kunden - 1, fehlerNummer + 1);
         assert.equal(folgeAnruf.status, HTTP_OK);
         assert.equal(folgeAnruf.body.status, "dialing");
         const folgeCallId = folgeAnruf.body.callId;
         const gewaehlt = (zustand) => Boolean(zustand.calls.find((call) => call.id === folgeCallId).callControlId);
-        if (fall.frei) await waitForStoreState(srv, gewaehlt);
-        else assert.equal(gewaehlt(srv.readStore()), false, "der Platz bleibt belegt: der Folgeanruf wartet ohne Wahl");
+        if (fall.frei) await waitForStoreStatePg(srv, gewaehlt);
+        else assert.equal(gewaehlt(await srv.leseSpeicher()), false, "der Platz bleibt belegt: der Folgeanruf wartet ohne Wahl");
       } finally {
         await srv.stop();
         await anbieter.close();
