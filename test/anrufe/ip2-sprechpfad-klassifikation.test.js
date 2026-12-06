@@ -3,14 +3,20 @@ import assert from "node:assert/strict";
 import { classifySprechpfad, SPRECHPFAD } from "../../src/telephony/sprechpfad.ts";
 import { renderDirectives } from "../../src/telephony/adapters/telnyx/render.ts";
 import { say, gather, VOICE_PROFILE } from "../../src/telephony/directives.ts";
-import { seedWithTelnyxNumber, postTelnyxIncoming, postElRueckfall } from "../helpers.js";
+import { seedWithTelnyxNumber, postTelnyxIncoming, TELNYX_TEST_SIGNATURE_HEADERS } from "../helpers.js";
+import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 
 const HTTP_OK = 200;
 
-async function letzteAnrufKennung(srv) {
+async function postElRueckfallDerLetztenAnrufs(srv) {
   const { calls } = await srv.leseSpeicher();
-  return calls.at(-1).id;
+  const callId = calls.at(-1).id;
+  return abrufMitFrist(`${srv.localUrl}/voice/el-rueckfall?callId=${callId}&quelle=dial_ende`, {
+    method: "POST",
+    headers: TELNYX_TEST_SIGNATURE_HEADERS,
+    body: new URLSearchParams({ CallSid: `rueckfall-${callId}` }),
+  });
 }
 
 test("Klassifikation: <Play> -> play_tts", () => {
@@ -43,7 +49,7 @@ test("Integration: Repo-Defaults rendern azure_say/Katja (IP3/IP4-Regressionsfan
     const res = await postTelnyxIncoming(srv, { callSid: "CAip2test" });
     assert.equal(res.status, HTTP_OK);
     assert.match(await res.text(), /<Dial/);
-    const xml = await (await postElRueckfall(srv, { callId: await letzteAnrufKennung(srv) })).text();
+    const xml = await (await postElRueckfallDerLetztenAnrufs(srv)).text();
     assert.equal(classifySprechpfad(xml), SPRECHPFAD.AZURE_SAY);
     assert.match(xml, /voice="Azure\.de-DE-KatjaNeural"/);
   } finally {
