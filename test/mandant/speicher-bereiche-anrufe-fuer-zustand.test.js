@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { speicherBereiche } from "../../src/store/bereiche.js";
+import { speicherBereiche } from "../../src/store.js";
 
 const DREI = [{ id: "c1" }, { id: "c2" }, { id: "c3" }];
 
