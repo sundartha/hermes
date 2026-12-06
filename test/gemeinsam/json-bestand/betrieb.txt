@@ -1,3 +1,2 @@
-obergrenze 2
-test/betrieb/staging-live-begruessung-quelle.test.js
+obergrenze 1
 test/betrieb/staging-live-zustandsabfrage-sprache.test.js
