@@ -1,7 +1,92 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { startServer, seedState, seedCall } from "../helpers.js";
+import { seedState, seedCall } from "../helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+
+const IDENTITAET_MAX_LAENGE = 254;
+const IDENTITAET_REGEL = `(nicht leer, ohne Whitespace, <=${IDENTITAET_MAX_LAENGE} Zeichen)`;
+const TENANT_FEHLER = `tenantId ist Pflicht ${IDENTITAET_REGEL}`;
+const SUBJECT_FEHLER = `idpSubject ungueltig ${IDENTITAET_REGEL}`;
+const GUELTIGER_BODY_TENANT = "t_nie3_body";
+const KONTROLL_TENANT = "t_nie3_kontrolle";
+const LEERZEICHEN_TENANT = "t nie3 leer";
+const ZU_LANGER_TENANT = "t".repeat(IDENTITAET_MAX_LAENGE + 1);
+const UNGUELTIGE_ONBOARD_KOERPER = Object.freeze([
+  ["tenantId fehlt", {}, TENANT_FEHLER],
+  ["tenantId leer", { tenantId: "" }, TENANT_FEHLER],
+  ["tenantId mit Leerzeichen", { tenantId: LEERZEICHEN_TENANT }, TENANT_FEHLER],
+  ["tenantId zu lang", { tenantId: ZU_LANGER_TENANT }, TENANT_FEHLER],
+  ["tenantId als Zahl", { tenantId: 42 }, TENANT_FEHLER],
+  ["idpSubject leer", { idpSubject: "", tenantId: GUELTIGER_BODY_TENANT }, SUBJECT_FEHLER],
+  [
+    "idpSubject mit Leerzeichen",
+    { idpSubject: "sub nie3", tenantId: GUELTIGER_BODY_TENANT },
+    SUBJECT_FEHLER,
+  ],
+  ["idpSubject als Zahl", { idpSubject: 42, tenantId: GUELTIGER_BODY_TENANT }, SUBJECT_FEHLER],
+]);
+const ONBOARD_FRIST_MS = 5000;
+const ONBOARD_TAKT_MS = 20;
+
+async function tenantZeilen(hermes, tenantId) {
+  const { rows } = await hermes.db.query("SELECT id FROM tenant WHERE id = $1", [tenantId]);
+  return rows.length;
+}
+
+function nummernZeilen(hermes, tenantId) {
+  return hermes.db.transaction(async (tx) => {
+    await tx.query("SELECT set_config('app.current_tenant', $1, true)", [tenantId]);
+    const { rows } = await tx.query("SELECT id FROM number WHERE tenant_id = $1", [tenantId]);
+    return rows.length;
+  });
+}
+
+async function warteAufNummer(hermes, tenantId) {
+  const { echtWarten } = await import("../echt-warten.js");
+  const frist = Date.now() + ONBOARD_FRIST_MS;
+  while ((await nummernZeilen(hermes, tenantId)) === 0) {
+    if (Date.now() > frist)
+      throw new Error(
+        `Testaufbau: Kontroll-Onboarding von ${tenantId} kam nicht in der Datenbank an`,
+      );
+    await echtWarten(ONBOARD_TAKT_MS);
+  }
+}
+
+test("[NIE3] POST /api/onboard mit ungültiger idpSubject oder tenantId antwortet 400 mit bisherigem Text und legt weder Tenant noch Nummer an", async () => {
+  const { starteHermesMitPglite, LOGIN_SUB } =
+    await import("../abrechnung/server-mit-testdatenbank.js");
+  const hermes = (await starteHermesMitPglite({ alarmPostfach: "postfach@nie3.invalid" }))();
+  const { sessionCookie } = await hermes.anmelden();
+  await hermes.db.query(
+    "UPDATE tenant SET status = 'active' WHERE id IN (SELECT tenant_id FROM account WHERE sub = $1)",
+    [LOGIN_SUB],
+  );
+  const onboard = (koerper) =>
+    hermes.anfrage("/api/onboard", {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie: sessionCookie },
+      body: JSON.stringify(koerper),
+    });
+
+  for (const [fall, koerper, fehler] of UNGUELTIGE_ONBOARD_KOERPER) {
+    const res = await onboard(koerper);
+    assert.equal(res.status, HTTP_BAD_REQUEST, fall);
+    assert.deepEqual(await res.json(), { error: fehler }, fall);
+  }
+
+  const kontrolle = await onboard({ tenantId: KONTROLL_TENANT });
+  assert.equal(kontrolle.status, HTTP_OK);
+  await warteAufNummer(hermes, KONTROLL_TENANT);
+  assert.equal(await tenantZeilen(hermes, KONTROLL_TENANT), 1);
+
+  for (const tenantId of [GUELTIGER_BODY_TENANT, LEERZEICHEN_TENANT, ZU_LANGER_TENANT, ""]) {
+    assert.equal(await tenantZeilen(hermes, tenantId), 0, `Tenant ${tenantId}`);
+    assert.equal(await nummernZeilen(hermes, tenantId), 0, `Nummer ${tenantId}`);
+  }
+});
+
+const adresseVon = (srv) => `http://127.0.0.1:${srv.port}`;
 
 const HTTP_OK = 200;
 const HTTP_BAD_REQUEST = 400;
@@ -41,7 +126,7 @@ function idsVon(von, bis) {
 }
 
 function poll(srv, body) {
-  return abrufMitFrist(`${srv.localUrl}/api/inbox/poll`, {
+  return abrufMitFrist(`${adresseVon(srv)}/api/inbox/poll`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
@@ -49,7 +134,8 @@ function poll(srv, body) {
 }
 
 async function mitServer({ gesehen }, ablauf) {
-  const srv = await startServer({ seed: seedEintraege({ gesehen }) });
+  const { starteHermesAufPglite } = await import("../pg-helpers.js");
+  const srv = await starteHermesAufPglite({ seed: seedEintraege({ gesehen }) });
   try {
     await ablauf(srv);
   } finally {
@@ -299,8 +385,9 @@ async function starteStripeAttrappe() {
 
 async function mitZahlungsServer(ablauf) {
   const { PLAN_PRICE_BOOT_ENV } = await import("../helpers.js");
+  const { starteHermesAufPglite } = await import("../pg-helpers.js");
   const stripe = await starteStripeAttrappe();
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: {
       MULTI_TENANT: "true",
       PAYMENT_ENABLED: "true",
@@ -330,10 +417,11 @@ async function mitZahlungsServer(ablauf) {
 }
 
 const kartenRueckweg = (srv, query) =>
-  abrufMitFrist(`${srv.localUrl}/api/billing/checkout-return?${query}`, {
+  abrufMitFrist(`${adresseVon(srv)}/api/billing/checkout-return?${query}`, {
     headers: { "X-Internal-Identity": KARTEN_SUB },
   });
-const kartenTenant = (srv) => srv.readStore().tenants.find((tenant) => tenant.id === KARTEN_TENANT);
+const kartenTenant = async (srv) =>
+  (await srv.leseSpeicher()).tenants.find((tenant) => tenant.id === KARTEN_TENANT);
 
 test("[NIE2] Stripe-Rückweg ohne, mit leerer oder doppelter session_id antwortet 400 mit bisherigem Text und bindet keine Karte", async () => {
   await mitZahlungsServer(async (srv, stripe) => {
@@ -343,93 +431,10 @@ test("[NIE2] Stripe-Rückweg ohne, mit leerer oder doppelter session_id antworte
       assert.deepEqual(await res.json(), { error: SESSION_FEHLER }, fall);
     }
     assert.deepEqual(stripe.sitzungsAbrufe, []);
-    assert.equal(kartenTenant(srv).stripePaymentMethodId, undefined);
+    assert.equal((await kartenTenant(srv)).stripePaymentMethodId, undefined);
 
     const gueltig = await kartenRueckweg(srv, "session_id=cs_nie2_ok");
     assert.equal(gueltig.status, HTTP_OK);
-    assert.equal(kartenTenant(srv).stripePaymentMethodId, STRIPE_KARTE);
+    assert.equal((await kartenTenant(srv)).stripePaymentMethodId, STRIPE_KARTE);
   });
-});
-
-const IDENTITAET_MAX_LAENGE = 254;
-const IDENTITAET_REGEL = `(nicht leer, ohne Whitespace, <=${IDENTITAET_MAX_LAENGE} Zeichen)`;
-const TENANT_FEHLER = `tenantId ist Pflicht ${IDENTITAET_REGEL}`;
-const SUBJECT_FEHLER = `idpSubject ungueltig ${IDENTITAET_REGEL}`;
-const GUELTIGER_BODY_TENANT = "t_nie3_body";
-const KONTROLL_TENANT = "t_nie3_kontrolle";
-const LEERZEICHEN_TENANT = "t nie3 leer";
-const ZU_LANGER_TENANT = "t".repeat(IDENTITAET_MAX_LAENGE + 1);
-const UNGUELTIGE_ONBOARD_KOERPER = Object.freeze([
-  ["tenantId fehlt", {}, TENANT_FEHLER],
-  ["tenantId leer", { tenantId: "" }, TENANT_FEHLER],
-  ["tenantId mit Leerzeichen", { tenantId: LEERZEICHEN_TENANT }, TENANT_FEHLER],
-  ["tenantId zu lang", { tenantId: ZU_LANGER_TENANT }, TENANT_FEHLER],
-  ["tenantId als Zahl", { tenantId: 42 }, TENANT_FEHLER],
-  ["idpSubject leer", { idpSubject: "", tenantId: GUELTIGER_BODY_TENANT }, SUBJECT_FEHLER],
-  [
-    "idpSubject mit Leerzeichen",
-    { idpSubject: "sub nie3", tenantId: GUELTIGER_BODY_TENANT },
-    SUBJECT_FEHLER,
-  ],
-  ["idpSubject als Zahl", { idpSubject: 42, tenantId: GUELTIGER_BODY_TENANT }, SUBJECT_FEHLER],
-]);
-const ONBOARD_FRIST_MS = 5000;
-const ONBOARD_TAKT_MS = 20;
-
-async function tenantZeilen(hermes, tenantId) {
-  const { rows } = await hermes.db.query("SELECT id FROM tenant WHERE id = $1", [tenantId]);
-  return rows.length;
-}
-
-function nummernZeilen(hermes, tenantId) {
-  return hermes.db.transaction(async (tx) => {
-    await tx.query("SELECT set_config('app.current_tenant', $1, true)", [tenantId]);
-    const { rows } = await tx.query("SELECT id FROM number WHERE tenant_id = $1", [tenantId]);
-    return rows.length;
-  });
-}
-
-async function warteAufNummer(hermes, tenantId) {
-  const { echtWarten } = await import("../echt-warten.js");
-  const frist = Date.now() + ONBOARD_FRIST_MS;
-  while ((await nummernZeilen(hermes, tenantId)) === 0) {
-    if (Date.now() > frist)
-      throw new Error(
-        `Testaufbau: Kontroll-Onboarding von ${tenantId} kam nicht in der Datenbank an`,
-      );
-    await echtWarten(ONBOARD_TAKT_MS);
-  }
-}
-
-test("[NIE3] POST /api/onboard mit ungültiger idpSubject oder tenantId antwortet 400 mit bisherigem Text und legt weder Tenant noch Nummer an", async () => {
-  const { starteHermesMitPglite, LOGIN_SUB } =
-    await import("../abrechnung/server-mit-testdatenbank.js");
-  const hermes = (await starteHermesMitPglite({ alarmPostfach: "postfach@nie3.invalid" }))();
-  const { sessionCookie } = await hermes.anmelden();
-  await hermes.db.query(
-    "UPDATE tenant SET status = 'active' WHERE id IN (SELECT tenant_id FROM account WHERE sub = $1)",
-    [LOGIN_SUB],
-  );
-  const onboard = (koerper) =>
-    hermes.anfrage("/api/onboard", {
-      method: "POST",
-      headers: { "content-type": "application/json", cookie: sessionCookie },
-      body: JSON.stringify(koerper),
-    });
-
-  for (const [fall, koerper, fehler] of UNGUELTIGE_ONBOARD_KOERPER) {
-    const res = await onboard(koerper);
-    assert.equal(res.status, HTTP_BAD_REQUEST, fall);
-    assert.deepEqual(await res.json(), { error: fehler }, fall);
-  }
-
-  const kontrolle = await onboard({ tenantId: KONTROLL_TENANT });
-  assert.equal(kontrolle.status, HTTP_OK);
-  await warteAufNummer(hermes, KONTROLL_TENANT);
-  assert.equal(await tenantZeilen(hermes, KONTROLL_TENANT), 1);
-
-  for (const tenantId of [GUELTIGER_BODY_TENANT, LEERZEICHEN_TENANT, ZU_LANGER_TENANT, ""]) {
-    assert.equal(await tenantZeilen(hermes, tenantId), 0, `Tenant ${tenantId}`);
-    assert.equal(await nummernZeilen(hermes, tenantId), 0, `Nummer ${tenantId}`);
-  }
 });
