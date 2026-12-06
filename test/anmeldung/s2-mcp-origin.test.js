@@ -2,8 +2,6 @@ import test from "node:test";
 import { describe, it, before, after } from "node:test";
 import assert from "node:assert/strict";
 import {
-  startServer,
-  startServerExpectExit,
   startIdp,
   mcpPost as post,
   MCP_AUDIENCE,
@@ -17,6 +15,7 @@ import {
   mcpCorsOrigin,
 } from "../../src/middleware.ts";
 import { angekuendigterOriginFindings, kanonischeAudience } from "../../src/boot-guard.ts";
+import { starteHermesAufPglite, starteHermesAufPgliteBisAbbruch } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const HTTP_OK = 200;
@@ -165,7 +164,7 @@ describe("E5-H: Herkunftswache am laufenden Server", () => {
 
   before(async () => {
     idp = await startIdp();
-    srv = await startServer({
+    srv = await starteHermesAufPglite({
       env: {
         MCP_AUTH: "oauth",
         OAUTH_ISSUER_URL: idp.issuer,
@@ -270,7 +269,7 @@ describe("E5-H (Methoden, Pfad, Forensik, Formel-Pin)", () => {
 
   before(async () => {
     idp = await startIdp();
-    srv = await startServer({
+    srv = await starteHermesAufPglite({
       env: { MCP_AUTH: "oauth", OAUTH_ISSUER_URL: idp.issuer, OAUTH_AUDIENCE: MCP_AUDIENCE },
     });
     gueltigesToken = await idp.sign({ email: "e5b@team.test" });
@@ -358,7 +357,7 @@ describe("E5-H14: MCP_ALLOWED_ORIGINS ist additiv, nicht ersetzend", () => {
 
   before(async () => {
     idp = await startIdp();
-    srv = await startServer({
+    srv = await starteHermesAufPglite({
       env: {
         MCP_AUTH: "oauth",
         OAUTH_ISSUER_URL: idp.issuer,
@@ -392,7 +391,7 @@ describe("E5-H14: MCP_ALLOWED_ORIGINS ist additiv, nicht ersetzend", () => {
 });
 
 test("E5-H15: Notventil MCP_ORIGIN_ENFORCE=false loest die Wache, schreibt keine Zeile", async () => {
-  const srv = await startServer({ env: { MCP_ORIGIN_ENFORCE: "false", MCP_AUTH: "token" } });
+  const srv = await starteHermesAufPglite({ env: { MCP_ORIGIN_ENFORCE: "false", MCP_AUTH: "token" } });
   try {
     const vorher = srv.stdout.length;
     const res = await mcpPostMitOrigin(`${srv.localUrl}/mcp`, { origin: "https://evil.example" });
@@ -404,7 +403,7 @@ test("E5-H15: Notventil MCP_ORIGIN_ENFORCE=false loest die Wache, schreibt keine
 });
 
 test("E5-B01: divergente OAUTH_AUDIENCE -> Boot-Refusal, nennt OAUTH_AUDIENCE", async () => {
-  const { code, output } = await startServerExpectExit({
+  const { code, output } = await starteHermesAufPgliteBisAbbruch({
     env: { MCP_AUTH: "oauth", OAUTH_ISSUER_URL: "https://idp.test", OAUTH_AUDIENCE: "https://andere.test/mcp" },
   });
   assert.equal(code, 1);
@@ -414,7 +413,7 @@ test("E5-B01: divergente OAUTH_AUDIENCE -> Boot-Refusal, nennt OAUTH_AUDIENCE", 
 });
 
 test("E5-B02: PUBLIC_URL mit Pfad -> Boot-Refusal, nennt PUBLIC_URL", async () => {
-  const { code, output } = await startServerExpectExit({
+  const { code, output } = await starteHermesAufPgliteBisAbbruch({
     env: { PUBLIC_URL: "https://agent.test/gateway" },
   });
   assert.equal(code, 1);
@@ -422,7 +421,7 @@ test("E5-B02: PUBLIC_URL mit Pfad -> Boot-Refusal, nennt PUBLIC_URL", async () =
 });
 
 test("E5-B03: MCP_ALLOWED_ORIGINS ohne Schema -> Boot-Refusal, Wert nicht im Output", async () => {
-  const { code, output } = await startServerExpectExit({
+  const { code, output } = await starteHermesAufPgliteBisAbbruch({
     env: { MCP_ALLOWED_ORIGINS: "agent.test" },
   });
   assert.equal(code, 1);
@@ -431,7 +430,7 @@ test("E5-B03: MCP_ALLOWED_ORIGINS ohne Schema -> Boot-Refusal, Wert nicht im Out
 });
 
 test("E5-B04: Hosting (RENDER_EXTERNAL_URL) + PUBLIC_URL=http -> Boot-Refusal", async () => {
-  const { code } = await startServerExpectExit({
+  const { code } = await starteHermesAufPgliteBisAbbruch({
     env: {
       RENDER_EXTERNAL_URL: "https://hermes.onrender.com",
       PUBLIC_URL: "http://agent.test",
@@ -442,7 +441,7 @@ test("E5-B04: Hosting (RENDER_EXTERNAL_URL) + PUBLIC_URL=http -> Boot-Refusal", 
 });
 
 test("E5-B05: Happy-Path-Schraegstrich - PUBLIC_URL/OAUTH_AUDIENCE mit/ohne Slash startet", async () => {
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: { PUBLIC_URL: "https://agent.test/", OAUTH_AUDIENCE: "" },
   });
   try {
@@ -466,7 +465,7 @@ describe("T2-06-A: leere Liste (BASE_ENV) - byte-identisch zu vor T2-06", () => 
 
   before(async () => {
     idp = await startIdp();
-    srv = await startServer({
+    srv = await starteHermesAufPglite({
       env: {
         MCP_AUTH: "oauth",
         OAUTH_ISSUER_URL: idp.issuer,
@@ -534,7 +533,7 @@ describe("T2-06-B1: MCP_ALLOWED_ORIGINS=https://chatgpt.com - Preflight, 401, 20
 
   before(async () => {
     idp = await startIdp();
-    srv = await startServer({
+    srv = await starteHermesAufPglite({
       env: {
         MCP_AUTH: "oauth",
         OAUTH_ISSUER_URL: idp.issuer,
@@ -616,7 +615,7 @@ describe("T2-06-B2: MCP_ALLOWED_ORIGINS=https://chatgpt.com - fremde/aehnliche O
 
   before(async () => {
     idp = await startIdp();
-    srv = await startServer({
+    srv = await starteHermesAufPglite({
       env: {
         MCP_AUTH: "oauth",
         OAUTH_ISSUER_URL: idp.issuer,
@@ -701,7 +700,7 @@ describe("T2-06-B2: MCP_ALLOWED_ORIGINS=https://chatgpt.com - fremde/aehnliche O
 
 describe("T2-06-C: Auth-Modi und Notventil", () => {
   it("T2-06-H12: MCP_AUTH=token + Liste gesetzt - POST ohne Token von gelistetem Origin -> 401 statische Challenge UND ACAO exakt", async () => {
-    const srv = await startServer({
+    const srv = await starteHermesAufPglite({
       env: {
         MCP_AUTH: "token",
         MCP_AUTH_TOKEN: "t2-06-geheimes-token",
@@ -719,7 +718,7 @@ describe("T2-06-C: Auth-Modi und Notventil", () => {
   });
 
   it("T2-06-H13: Legacy (MCP_AUTH leer, kein Token) + Liste gesetzt - externe IP 401 mit ACAO, localhost 200-Bypass mit ACAO", async () => {
-    const srv = await startServer({
+    const srv = await starteHermesAufPglite({
       env: { MCP_AUTH: "", MCP_ALLOWED_ORIGINS: "https://chatgpt.com" },
     });
     try {
@@ -738,7 +737,7 @@ describe("T2-06-C: Auth-Modi und Notventil", () => {
   });
 
   it("T2-06-H14: MCP_ORIGIN_ENFORCE=false + leere Liste + fremder Origin -> 401 (Wache geloest), aber KEINE CORS-Header", async () => {
-    const srv = await startServer({ env: { MCP_ORIGIN_ENFORCE: "false", MCP_AUTH: "token" } });
+    const srv = await starteHermesAufPglite({ env: { MCP_ORIGIN_ENFORCE: "false", MCP_AUTH: "token" } });
     try {
       const res = await mcpPostMitOrigin(`${srv.localUrl}/mcp`, { origin: "https://evil.example" });
       assert.equal(res.status, HTTP_UNAUTHORIZED);
