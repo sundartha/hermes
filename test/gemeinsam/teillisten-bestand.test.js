@@ -40,6 +40,31 @@ for (const [erste, zweite, grenzname] of TEILUNGEN) {
   });
 }
 
+const NEUE_TEILUNGEN = [
+  ["anrufe", "anrufe.3", "e"],
+  ["anrufe.3", "anrufe.2", "ie6"],
+  ["anrufe.2", "anrufe.4", "t"],
+  ["gemeinsam", "gemeinsam.3", "g"],
+  ["gemeinsam.3", "gemeinsam.2", "p"],
+];
+
+for (const [erste, zweite, grenzname] of NEUE_TEILUNGEN) {
+  test(`Teillisten: ${erste} liegt ganz vor ${grenzname}, ${zweite} ab ${grenzname}, ohne Doppel`, () => {
+    for (const name of [erste, zweite]) {
+      assert.doesNotThrow(() => liste(name), `Teilliste ${name}.txt muss in ${ORDNER} stehen`);
+    }
+    const vorn = liste(erste);
+    const hinten = liste(zweite);
+    const zuWeitHinten = vorn.zeilen.filter((zeile) => dateiname(zeile) >= grenzname);
+    const zuWeitVorn = hinten.zeilen.filter((zeile) => dateiname(zeile) < grenzname);
+    assert.deepEqual(zuWeitHinten, [], `${erste} darf nur Dateinamen vor ${grenzname} enthalten`);
+    assert.deepEqual(zuWeitVorn, [], `${zweite} darf nur Dateinamen ab ${grenzname} enthalten`);
+    assert.equal(new Set([...vorn.zeilen, ...hinten.zeilen]).size, vorn.zeilen.length + hinten.zeilen.length);
+    assert.equal(vorn.grenze, vorn.zeilen.length, `Obergrenze von ${erste} ist ihre Zeilenzahl`);
+    assert.equal(hinten.grenze, hinten.zeilen.length, `Obergrenze von ${zweite} ist ihre Zeilenzahl`);
+  });
+}
+
 test("Teillisten: ein Bereich darf auf Teillisten mit eigener Obergrenze verteilt sein", () => {
   const geteilt = { anrufe: "obergrenze 1\ntest/anrufe/a.test.js\n", "anrufe.2": "obergrenze 1\ntest/anrufe/b.test.js\n" };
   assert.deepEqual(befunde(NUTZER, geteilt), []);
