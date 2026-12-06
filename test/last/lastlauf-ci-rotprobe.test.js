@@ -121,6 +121,7 @@ const JOB_ZEITGRENZEN = {
   rotprobe: 60,
   ci: 45,
   "vorprobe-node26": 20,
+  ueberholt: 5,
 };
 
 test("CI: jeder Job hat auf Job-Ebene genau seine Zeitgrenze, kein Job liegt ausserhalb der Tabelle", () => {
