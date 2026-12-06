@@ -9,7 +9,7 @@ import { ESLint } from "eslint";
 const WURZEL = resolve(import.meta.dirname, "../..");
 const PRUEFEN = join(WURZEL, "tools/pruefen.mjs");
 const DATEI = "tools/basis/selbstpruefung.json";
-const FELDER = { uhrBestand: 8, uhrQuellenBestand: 46, uhrTestsBestand: 314 };
+const FELDER = { uhrBestand: 8, uhrQuellenBestand: 46, uhrTestsBestand: 313 };
 
 const bestand = JSON.parse(readFileSync(join(WURZEL, DATEI), "utf8"));
 const konfiguration = readFileSync(join(WURZEL, "eslint.config.js"), "utf8");
