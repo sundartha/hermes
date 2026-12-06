@@ -1,6 +1,7 @@
-import { createWriteStream, globSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { createWriteStream, globSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { join, relative, resolve } from "node:path";
+import { tmpdir } from "node:os";
+import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { nimmLaufSperre, nimmSperreAuchFuerKindprozesse, schwerErlaubt, tiefe } from "../tools/schwerlauf/sperre.mjs";
@@ -58,7 +59,6 @@ const COMMENT_PREFIX = "# ";
 const SUBTEST_PREFIX = "# Subtest: ";
 const MAX_DETAIL_LENGTH = 200;
 const MS_PER_SECOND = 1000;
-const SKIPPED_REPORT_SUFFIX = ".uebersprungen";
 const SKIPPED_REASON_SEPARATOR = "; ";
 const REPORTER_MODULE = fileURLToPath(new URL("./gemeinsam/uebersprungen-bericht.mjs", import.meta.url));
 const COUNT_FORMAT = new Intl.NumberFormat("de-DE");
@@ -180,10 +180,6 @@ function isPatternOrDirectory(file) {
   return PATTERN_CHARACTERS.test(file) || statSync(file, { throwIfNoEntry: false })?.isDirectory() === true;
 }
 
-function skippedReportPath(protocolName) {
-  return join(PROTOCOL_DIR, `${protocolName}${SKIPPED_REPORT_SUFFIX}`);
-}
-
 function nodeTestArguments(mode, { extraArgs, files, skippedPath }) {
   const { options, paths } = optionsAndPaths(files);
   const reporters = [
@@ -197,6 +193,7 @@ function nodeTestArguments(mode, { extraArgs, files, skippedPath }) {
 
 function readSkipped(path) {
   const text = readFileSync(path, { encoding: "utf8", flag: "a+" });
+  rmSync(dirname(path), { recursive: true, force: true });
   return text.split("\n").filter(Boolean).map((line) => JSON.parse(line));
 }
 
@@ -224,8 +221,7 @@ function runNodeTest(
 ) {
   mkdirSync(PROTOCOL_DIR, { recursive: true });
   const protocolPath = join(PROTOCOL_DIR, `${protocolName}.log`);
-  const skippedPath = skippedReportPath(protocolName);
-  rmSync(skippedPath, { force: true });
+  const skippedPath = join(mkdtempSync(join(tmpdir(), "uebersprungen-")), "bericht");
   const protocol = createWriteStream(protocolPath);
   return new Promise((resolve) => {
     const { kind: child, ende: finished } = gruppenlauf(
