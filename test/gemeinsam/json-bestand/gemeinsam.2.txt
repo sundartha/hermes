@@ -1,4 +1,4 @@
-obergrenze 105
+obergrenze 104
 test/gemeinsam/parallelstart.js
 test/gemeinsam/pg-start-umgebung.js
 test/gemeinsam/platform-spend-warning.test.js
@@ -31,7 +31,6 @@ test/gemeinsam/store-newid-uhrsprung.test.js
 test/gemeinsam/store-pg-json-parity.test.js
 test/gemeinsam/subindex-json-ephemeral.test.js
 test/gemeinsam/tenant-context.test.js
-test/gemeinsam/tenant-registrierung-bestehender-tenant.test.js
 test/gemeinsam/tenant-settings-calendar-map.test.js
 test/gemeinsam/tts-quota-counter.test.js
 test/gemeinsam/usage-spend-month-axis.test.js

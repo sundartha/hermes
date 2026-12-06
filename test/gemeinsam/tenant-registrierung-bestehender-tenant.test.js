@@ -2,24 +2,21 @@ import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import express from "express";
 import { once } from "node:events";
-import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
 import { abrufMitFrist } from "./antwortfrist.mjs";
+import { oeffneFassadeAufPglite } from "../pg-helpers.js";
+
+const { speicher: store } = await oeffneFassadeAufPglite();
 
 const NUMMER_A = "+4915112345678";
 const NUMMER_B = "+4915187654321";
 
-let store;
 let app;
 let server;
 let base;
 
 before(async () => {
-  process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "hermes-test-"));
   const { operatorAuthPassThrough } = await import("../operator-route-app.js");
   const { withConfigNamespaces } = await import("../config-namespaces-helper.js");
-  store = await import("../../src/store.js");
   const { makeOnboardRoutes } = await import("../../src/routes/api-onboard.js");
   app = express();
   app.use(express.json());
