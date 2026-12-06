@@ -3,12 +3,12 @@ test/anrufe/ie6-s1-katalog-umzug.test.js
 test/anrufe/iel-b10-geheimnisse.test.js
 test/anrufe/iel-b4a-brueckenzustand.test.js
 test/anrufe/iel-b8-weiche.test.js
+test/anrufe/iel-eingang-sprache-ueber-voice-5789.test.js
 test/anrufe/intern-anrufpause.test.js
 test/anrufe/ks-p4-snapshot-gate-axis.test.js
 test/anrufe/ks-p9-platform-axis-observation.test.js
 test/anrufe/lebenslauf-json.test.js
 test/anrufe/lebenslauf-sql-pglite.test.js
-test/anrufe/leitungsplaetze-eingehend-elevenlabs.test.js
 test/anrufe/leitungsplaetze-eingehend.test.js
 test/anrufe/leitungsplaetze-elevenlabs-freigabe.test.js
 test/anrufe/leitungsplaetze-ende.test.js
