@@ -9,6 +9,7 @@ import {
   readRpcMessage,
   stdioServerTransport,
 } from "./helpers.js";
+import { starteHermesAufPglite } from "./pg-helpers.js";
 
 export const CONSULT_ON = Object.freeze({ CONSULT_ENABLED: "true", ASSISTANT_CONTEXT_ENABLED: "true" });
 const TOOLS_LIST_BODY = { jsonrpc: "2.0", id: 1, method: "tools/list" };
@@ -169,6 +170,67 @@ export const MCP_WIRE_PATHS = Object.freeze([
     snapshot: () => oauthSnapshot({ subject: OAUTH_SUBJECT, env: CONSULT_ON }),
   },
   { label: "HTTP OAuth, ohne Mandant", snapshot: () => oauthSnapshot({ subject: NO_TENANT_SUBJECT }) },
+  { label: "stdio, ohne Consult-Env", snapshot: () => stdioSnapshot({}) },
+  { label: "stdio, mit Consult-Env", snapshot: () => stdioSnapshot(CONSULT_ON) },
+]);
+
+export async function legacySnapshotPglite(env, optionen = {}) {
+  const srv = await starteHermesAufPglite({ seed: seedState({}), env });
+  try {
+    return await httpSnapshot(`${srv.localUrl}/mcp`, null, optionen);
+  } finally {
+    await srv.stop();
+  }
+}
+
+export async function tokenSnapshotPglite(env = {}, optionen = {}) {
+  const srv = await starteHermesAufPglite({
+    seed: seedState({}),
+    env: { MCP_AUTH: "token", MCP_AUTH_TOKEN: TOKEN_FIXTURE, ...env },
+  });
+  try {
+    const lokal = `${srv.localUrl}/mcp`;
+    const extern = srv.externalUrl ? `${srv.externalUrl}/mcp` : null;
+    const interfaceIp = extern
+      ? { ohneToken: await toolsListStatus(extern, null), mitToken: await toolsListStatus(extern, TOKEN_FIXTURE) }
+      : null;
+    const ohneTokenStatus = await toolsListStatus(lokal, null);
+    return { ...(await httpSnapshot(lokal, TOKEN_FIXTURE, optionen)), ohneTokenStatus, interfaceIp };
+  } finally {
+    await srv.stop();
+  }
+}
+
+export async function oauthSnapshotPglite({ subject, env = {}, ressourcen = false, zusatzUris = [] }) {
+  const idp = await startIdp();
+  const srv = await starteHermesAufPglite({
+    seed: seedState({}),
+    env: {
+      MCP_AUTH: "oauth",
+      OAUTH_ISSUER_URL: idp.issuer,
+      MULTI_TENANT: "true",
+      OWNER_IDP_SUBJECT: OAUTH_SUBJECT,
+      ...env,
+    },
+  });
+  try {
+    const token = await idp.sign({ sub: subject });
+    return await httpSnapshot(`${srv.localUrl}/mcp`, token, { ressourcen, zusatzUris });
+  } finally {
+    await srv.stop();
+    await idp.close();
+  }
+}
+
+export const MCP_WIRE_PATHS_PGLITE = Object.freeze([
+  { label: "HTTP Legacy, ohne Consult", snapshot: () => legacySnapshotPglite({}) },
+  { label: "HTTP Legacy, mit Consult", snapshot: () => legacySnapshotPglite(CONSULT_ON) },
+  { label: "HTTP OAuth, ohne Consult", snapshot: () => oauthSnapshotPglite({ subject: OAUTH_SUBJECT }) },
+  {
+    label: "HTTP OAuth, mit Consult",
+    snapshot: () => oauthSnapshotPglite({ subject: OAUTH_SUBJECT, env: CONSULT_ON }),
+  },
+  { label: "HTTP OAuth, ohne Mandant", snapshot: () => oauthSnapshotPglite({ subject: NO_TENANT_SUBJECT }) },
   { label: "stdio, ohne Consult-Env", snapshot: () => stdioSnapshot({}) },
   { label: "stdio, mit Consult-Env", snapshot: () => stdioSnapshot(CONSULT_ON) },
 ]);
