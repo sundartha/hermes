@@ -189,6 +189,11 @@ const MUTATION_PRAEFIX = "Mutation ";
 const MUTATION_TEILE = 2;
 const LAUF_ZAEHLER = /^Neulauf-Wackler Nr\. \d+: /;
 const ERSTES_VORKOMMEN_ZAEHLT_MIT = 2;
+const STABIL_SCHWELLE = 229;
+const BOT_AUTOR = "github-actions[bot]";
+const TITEL_PRAEFIX = "Wackelig: ";
+const PR_JOBTITEL = /^Wackelig: (?:Abdeckung \d+\/\d+|Mutation \d+\/\d+|Rotprobe)$/;
+const LAEUFE_PRO_SEITE = 100;
 const ZEITSTEMPEL = /^\S+Z /;
 const DATEI_ZEILE = /^# Subtest: (.+\.test\.[cm]?[jt]s)$/;
 const TEST_ZEILE = /^(\s+)not ok \d+ - (.+?)(?: # .*)?$/;
@@ -260,20 +265,88 @@ function wacklerTitel(versuche, logs) {
   return [...titel];
 }
 
-export function wacklerAuswerten({ versuche, logs, offeneIssues, laufLink }) {
+function istBotWackelIssue(issue) {
+  return issue.user?.login === BOT_AUTOR && issue.title.startsWith(TITEL_PRAEFIX);
+}
+
+function neuesterBotIssue(issues, title) {
+  const treffer = issues.filter((issue) => issue.title === title);
+  return treffer.reduce((neuester, issue) => (neuester === undefined || issue.number > neuester.number ? issue : neuester), undefined);
+}
+
+function folgeKommentar(issue, laufLink) {
+  return `Neulauf-Wackler Nr. ${issue.laeufe + ERSTES_VORKOMMEN_ZAEHLT_MIT}: ${laufLink}`;
+}
+
+export function wacklerAuswerten({ versuche, logs, offeneIssues, geschlosseneIssues = [], laufLink }) {
   return wacklerTitel(versuche, logs).map((title) => {
     const offen = offeneIssues.find((issue) => issue.title === title);
-    if (offen === undefined) return { anlegen: { title, labels: [WACKELIG], body: `Neulauf-Wackler Nr. 1: ${laufLink}` } };
-    return { kommentieren: { nummer: offen.number, body: `Neulauf-Wackler Nr. ${offen.laeufe + ERSTES_VORKOMMEN_ZAEHLT_MIT}: ${laufLink}` } };
+    if (offen !== undefined) return { kommentieren: { nummer: offen.number, body: folgeKommentar(offen, laufLink) } };
+    const geschlossen = neuesterBotIssue(geschlosseneIssues, title);
+    if (geschlossen !== undefined) return { wiedereroeffnen: { nummer: geschlossen.number, body: folgeKommentar(geschlossen, laufLink) } };
+    return { anlegen: { title, labels: [WACKELIG], body: `Neulauf-Wackler Nr. 1: ${laufLink}` } };
   });
+}
+
+async function mitLaeufen(github, { number, title }) {
+  const kommentare = await github.alleSeiten(`/issues/${number}/comments`);
+  return { number, title, laeufe: kommentare.filter(({ body }) => LAUF_ZAEHLER.test(body)).length };
 }
 
 async function offeneWackler(github) {
   const offene = await github.alleSeiten(`/issues?state=open&labels=${WACKELIG}`);
-  return Promise.all(offene.map(async ({ number, title }) => {
-    const kommentare = await github.alleSeiten(`/issues/${number}/comments`);
-    return { number, title, laeufe: kommentare.filter(({ body }) => LAUF_ZAEHLER.test(body)).length };
-  }));
+  return Promise.all(offene.map((issue) => mitLaeufen(github, issue)));
+}
+
+async function geschlosseneWackler(github, titel) {
+  const geschlossene = (await github.alleSeiten(`/issues?state=closed&labels=${WACKELIG}`)).filter(istBotWackelIssue);
+  const treffer = titel.map((title) => neuesterBotIssue(geschlossene, title)).filter((issue) => issue !== undefined);
+  return Promise.all(treffer.map((issue) => mitLaeufen(github, issue)));
+}
+
+function letzterVorfall({ issue, kommentare, ereignisse }) {
+  const zeiten = [
+    issue.created_at,
+    ...kommentare.filter(({ body }) => LAUF_ZAEHLER.test(body)).map(({ created_at }) => created_at),
+    ...ereignisse.filter(({ event, actor }) => event === "reopened" && actor?.login !== BOT_AUTOR).map(({ created_at }) => created_at),
+  ];
+  return Math.max(...zeiten.map((zeit) => Date.parse(zeit)));
+}
+
+export function stabilAuswerten({ kandidaten, laeufe, schwelle = STABIL_SCHWELLE }) {
+  const zeiten = laeufe.map(({ created_at }) => Date.parse(created_at));
+  return kandidaten.flatMap(({ nummer, vorfall }) => {
+    const anzahl = zeiten.filter((zeit) => zeit > vorfall).length;
+    if (anzahl < schwelle) return [];
+    const zahl = anzahl === zeiten.length ? `mindestens ${anzahl}` : String(anzahl);
+    return [{ nummer, body: `Stabil: ${zahl} grüne Läufe auf master seit dem letzten Vorfall (Schwellwert ${schwelle}).` }];
+  });
+}
+
+async function masterLaeufe(github, bis) {
+  const laeufe = [];
+  for (let nummer = 1; ; nummer += 1) {
+    const { workflow_runs: seite } = await github.lesen(`/actions/workflows/ci.yml/runs?event=merge_group&status=success&per_page=${LAEUFE_PRO_SEITE}&page=${nummer}`);
+    laeufe.push(...seite);
+    if (seite.length === 0 || seite.some(({ created_at }) => Date.parse(created_at) <= bis)) return laeufe;
+  }
+}
+
+async function stabilKandidat(github, issue) {
+  const [kommentare, ereignisse] = await Promise.all([github.alleSeiten(`/issues/${issue.number}/comments`), github.alleSeiten(`/issues/${issue.number}/events`)]);
+  return { nummer: issue.number, vorfall: letzterVorfall({ issue, kommentare, ereignisse }) };
+}
+
+export async function stabileWacklerSchliessen(github) {
+  const offene = await github.alleSeiten(`/issues?state=open&labels=${WACKELIG}`);
+  const anwaerter = offene.filter((issue) => istBotWackelIssue(issue) && !PR_JOBTITEL.test(issue.title));
+  if (anwaerter.length === 0) return;
+  const kandidaten = await Promise.all(anwaerter.map((issue) => stabilKandidat(github, issue)));
+  const laeufe = await masterLaeufe(github, Math.min(...kandidaten.map(({ vorfall }) => vorfall)));
+  for (const { nummer, body } of stabilAuswerten({ kandidaten, laeufe })) {
+    await github.senden(`/issues/${nummer}/comments`, "POST", { body });
+    await github.senden(`/issues/${nummer}`, "PATCH", { state: "closed", state_reason: "completed" });
+  }
 }
 
 async function fruehereVersuche(github, umgebung) {
@@ -293,16 +366,24 @@ export async function wacklerErfassen(github, umgebung) {
     for (const job of jobs.filter(({ conclusion, name }) => conclusion === ROT && name !== SAMMEL_JOB)) logs[job.id] = await github.log(job.id);
   }
   const laufLink = `${umgebung.GITHUB_SERVER_URL}/${umgebung.GITHUB_REPOSITORY}/actions/runs/${umgebung.GITHUB_RUN_ID}/attempts/${umgebung.GITHUB_RUN_ATTEMPT}`;
-  const aktionen = wacklerAuswerten({ versuche, logs, offeneIssues: await offeneWackler(github), laufLink });
-  for (const { anlegen, kommentieren } of aktionen) {
-    if (anlegen === undefined) await github.senden(`/issues/${kommentieren.nummer}/comments`, "POST", { body: kommentieren.body });
-    else await github.senden("/issues", "POST", anlegen);
+  const offeneIssues = await offeneWackler(github);
+  const geschlosseneIssues = await geschlosseneWackler(github, wacklerTitel(versuche, logs));
+  const aktionen = wacklerAuswerten({ versuche, logs, offeneIssues, geschlosseneIssues, laufLink });
+  for (const { anlegen, kommentieren, wiedereroeffnen } of aktionen) {
+    if (anlegen !== undefined) await github.senden("/issues", "POST", anlegen);
+    if (wiedereroeffnen !== undefined) await github.senden(`/issues/${wiedereroeffnen.nummer}`, "PATCH", { state: "open" });
+    const kommentar = kommentieren ?? wiedereroeffnen;
+    if (kommentar !== undefined) await github.senden(`/issues/${kommentar.nummer}/comments`, "POST", { body: kommentar.body });
   }
 }
 
 async function main() {
   if (process.argv.includes("--wackler")) {
     await wacklerErfassen({ lesen: api, alleSeiten, senden: apiSenden, log: jobLog }, env);
+    return;
+  }
+  if (process.argv.includes("--stabil")) {
+    await stabileWacklerSchliessen({ lesen: api, alleSeiten, senden: apiSenden });
     return;
   }
   const { pr, basis, kopf } = ereignis();
