@@ -3,7 +3,11 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 const DATEI = ".github/workflows/node-erkennung.yml";
-const text = () => readFileSync(DATEI, "utf8");
+const gesamt = () => readFileSync(DATEI, "utf8");
+const JOB = /\n {2}einreihen:\n[\s\S]*?(?=\n {2}[\w-]+:\n|$)/;
+const text = () => gesamt().replace(JOB, "");
+const einreihen = () => gesamt().match(JOB)[0];
+const schritt = (name) => einreihen().split("\n      - name: ").find((teil) => teil.startsWith(name));
 
 test("startet wöchentlich und von Hand", () => {
   assert.match(text(), /^on:\n {2}schedule:\n {4}- cron: "\d+ \d+ \* \* \d"\n {2}workflow_dispatch:/m);
@@ -20,6 +24,15 @@ test("Checkout und gh nutzen das Update-Token, nie GITHUB_TOKEN", () => {
   assert.doesNotMatch(inhalt, /GITHUB_TOKEN|github\.token/);
 });
 
+test("im Job einreihen steht github.token nur in den zwei lesenden Schritten", () => {
+  assert.equal(einreihen().match(/github\.token/g).length, 2);
+  assert.match(schritt("Freigabe und Stand prüfen"), /GH_TOKEN: \$\{\{ github\.token \}\}/);
+  assert.match(schritt("Pflichtprüfungen abwarten"), /GH_TOKEN: \$\{\{ github\.token \}\}/);
+  assert.doesNotMatch(schritt("App-Token erzeugen"), /github\.token|GITHUB_TOKEN/);
+  assert.doesNotMatch(schritt("In die Merge-Queue einreihen"), /github\.token|GITHUB_TOKEN/);
+  assert.match(schritt("In die Merge-Queue einreihen"), /GH_TOKEN: \$\{\{ steps\.app-token\.outputs\.token \}\}/);
+});
+
 test("das Token steht nur in env und with, nie in einem run-Text", () => {
   const zeilen = text().split("\n");
   const mitToken = zeilen.filter((zeile) => zeile.includes("secrets.UPDATE_WORKFLOW_TOKEN"));
@@ -33,6 +46,10 @@ test("Rechte minimal, kein Auto-Merge", () => {
   assert.match(inhalt, /^permissions: \{\}$/m);
   assert.match(inhalt, /^ {4}permissions:\n {6}contents: read\n {6}pull-requests: read\n/m);
   assert.doesNotMatch(inhalt, /: write/);
+  const schreibend = einreihen().match(/^\s*[\w-]+: write$/gm).map((zeile) => zeile.trim());
+  assert.deepEqual(schreibend, ["permission-contents: write", "permission-pull-requests: write"]);
+  assert.deepEqual(schritt("App-Token erzeugen").match(/^\s*[\w-]+: write$/gm).map((zeile) => zeile.trim()), schreibend);
+  assert.match(einreihen(), /^ {4}permissions:\n {6}contents: read\n {6}pull-requests: read\n/m);
   assert.doesNotMatch(inhalt, /gh pr merge|--auto|auto-merge/i);
 });
 
