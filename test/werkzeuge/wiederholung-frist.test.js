@@ -43,10 +43,12 @@ const testdateien = (anzahl) => Array.from({ length: anzahl }, (_, nr) => `test/
 const TABELLE = [
   [0, "15"],
   [1, "15"],
-  [15, "15"],
-  [16, "16"],
-  [17, "17"],
-  [31, "26"],
+  [6, "15"],
+  [7, "17"],
+  [12, "25"],
+  [20, "39"],
+  [25, "47"],
+  [31, "57"],
 ];
 
 for (const [anzahl, erwartet] of TABELLE) {
@@ -59,8 +61,8 @@ for (const [anzahl, erwartet] of TABELLE) {
 
 test("Dateien ohne Testdatei und Web-Testdateien: nur Testdateien zählen, Web-Tests gehören dazu", () => {
   const nichtTests = ["src/a.js", "tools/x.mjs", "test/b/hilfe.js", "docs/a.md"];
-  assert.equal(fristMit([...testdateien(15), ...nichtTests]).minuten, "15");
-  assert.equal(fristMit([...testdateien(15), "apps/web/test/neu.test.js"]).minuten, "16");
+  assert.equal(fristMit([...testdateien(6), ...nichtTests]).minuten, "15");
+  assert.equal(fristMit([...testdateien(6), "apps/web/test/neu.test.js"]).minuten, "17");
 });
 
 test("Der Wiederholungsschritt der Rotprobe nimmt seine Frist aus der berechneten Ausgabe, der Job deckelt sie nicht", () => {
@@ -69,5 +71,5 @@ test("Der Wiederholungsschritt der Rotprobe nimmt seine Frist aus der berechnete
   const wiederholung = job.steps.find((schritt) => String(schritt.run).includes("pruefen.mjs wiederholung --basis"));
   assert.match(String(frist.run), /minuten=\$\(node tools\/pruefen\.mjs wiederholung-frist --basis "\$BASIS"\)/);
   assert.equal(wiederholung["timeout-minutes"], `\${{ fromJSON(steps.${frist.id}.outputs.minuten) }}`);
-  assert.ok(job["timeout-minutes"] >= 26);
+  assert.ok(job["timeout-minutes"] === 60);
 });
