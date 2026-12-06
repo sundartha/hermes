@@ -58,7 +58,16 @@ async function pruefeTelefonie({ abfrage, basis, statusToken }) {
   if (antwort.headers.get(ANRUFE_KOPF) !== OHNE_ECHTE_TELEFONIE) abbruch("anrufe_nicht_belegt_ohne_echte_telefonie");
 }
 
-function baueKonfiguration({ basis, werte, zeitpunktS, art }) {
+function baueSignierer(werte) {
+  const echt = signerAusPem(werte.telnyxSchluessel);
+  const fremd = fremderSigner();
+  return (zeitpunktS) => ({
+    gueltig: baueWebhooks(echt, WEBHOOKS_JE_LAUF, zeitpunktS),
+    ungueltig: baueWebhooks(fremd, WEBHOOKS_JE_LAUF, zeitpunktS),
+  });
+}
+
+function baueKonfiguration({ basis, werte, art }) {
   return {
     art,
     ziele: [basis],
@@ -66,10 +75,6 @@ function baueKonfiguration({ basis, werte, zeitpunktS, art }) {
     werkzeugToken: "",
     szenarien: SZENARIEN,
     ausgelassen: AUSGELASSEN,
-    webhooks: {
-      gueltig: baueWebhooks(signerAusPem(werte.telnyxSchluessel), WEBHOOKS_JE_LAUF, zeitpunktS),
-      ungueltig: baueWebhooks(fremderSigner(), WEBHOOKS_JE_LAUF, zeitpunktS),
-    },
   };
 }
 
@@ -86,13 +91,14 @@ export async function fuehreStagingLastlaufAus({
   return fuehreAusWennErlaubt(adresse, UMGEBUNG_STAGING, async (basis) => {
     await pruefeStand({ abfrage, basis, commit: werte.commit });
     await pruefeTelefonie({ abfrage, basis, statusToken: werte.statusToken });
-    const zeitpunktS = Math.floor(jetztMs() / MS_JE_SEKUNDE);
-    const konfiguration = baueKonfiguration({ basis, werte, zeitpunktS, art });
+    const konfiguration = baueKonfiguration({ basis, werte, art });
+    const signiereWebhooks = baueSignierer(werte);
     if (art === ART_STRESS) {
       const zugang = { abfrage, adresse: werte.metrikUrl, token: werte.metrikToken };
-      return laufeStufen({ fuehreAus, k6Befehl, konfiguration, zugang });
+      return laufeStufen({ fuehreAus, k6Befehl, konfiguration, signiereWebhooks, jetztMs, zugang });
     }
-    const ergebnis = await fuehreAus(k6Befehl, konfiguration);
+    const webhooks = signiereWebhooks(Math.floor(jetztMs() / MS_JE_SEKUNDE));
+    const ergebnis = await fuehreAus(k6Befehl, { ...konfiguration, webhooks });
     return { ergebnis, urteil: bewerteLauf(ergebnis) };
   });
 }

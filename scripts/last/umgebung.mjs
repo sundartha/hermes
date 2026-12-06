@@ -5,7 +5,7 @@ import { POSTGRES_VARIABLE } from "../../test/gemeinsam/echtes-postgres.js";
 import { verwaltungsAdresse } from "../../test/gemeinsam/verwaltungsadresse.js";
 import { echteDatenbankMitRolle } from "../../test/gemeinsam/test-rolle.js";
 import { seedeMandant, starteAnAnbieter } from "../../test/anrufe/hermes-mit-postgres.js";
-import { makeTelnyxSigner, nowSeconds, startIdp } from "../../test/helpers.js";
+import { makeTelnyxSigner, startIdp } from "../../test/helpers.js";
 import { starteLastAttrappe } from "./attrappe.mjs";
 import { baueWebhooks, WEBHOOKS_JE_LAUF } from "./webhooks.mjs";
 
@@ -73,7 +73,7 @@ export async function starteLokaleUmgebung({ rotprobe } = {}) {
     const tokens = await Promise.all(
       MANDANTEN.map((mandant) => idp.sign({ sub: mandant.sub }, { exp: TOKEN_GUELTIG, aud: audiences })),
     );
-    const jetzt = nowSeconds();
+    const fremd = makeTelnyxSigner();
     return {
       ziele: prozesse.map((prozess) => prozess.localUrl),
       konfiguration: {
@@ -83,11 +83,11 @@ export async function starteLokaleUmgebung({ rotprobe } = {}) {
         rotprobe,
         appSub: MANDANTEN[0].sub,
         appEmail: `${MANDANTEN[0].sub}@test.invalid`,
-        webhooks: {
-          gueltig: baueWebhooks(signer, WEBHOOKS_JE_LAUF, jetzt),
-          ungueltig: baueWebhooks(makeTelnyxSigner(), WEBHOOKS_JE_LAUF, jetzt),
-        },
       },
+      signiereWebhooks: (zeitpunktS) => ({
+        gueltig: baueWebhooks(signer, WEBHOOKS_JE_LAUF, zeitpunktS),
+        ungueltig: baueWebhooks(fremd, WEBHOOKS_JE_LAUF, zeitpunktS),
+      }),
       schliessen,
     };
   } catch (fehler) {
