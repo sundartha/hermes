@@ -1,8 +1,5 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
 
 import {
   ANRUFE_LAUFEND_PATH,
@@ -14,6 +11,7 @@ import { MAX_CALL_DURATION_CAP_S } from "../../src/begriffe/anrufe.ts";
 import { classifyCallTime } from "../../src/store/state-ops.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { mitRoutenServer } from "../anrufe/routen-server.js";
+import { oeffneFassadeAufPglite } from "../pg-helpers.js";
 
 const HTTP_OK = 200;
 const HTTP_UNAUTHORIZED = 401;
@@ -152,12 +150,8 @@ test("Paket 15: gezaehlt werden nur aktive Anrufe innerhalb ihrer Hoechstdauer",
   assert.equal(await nur("call_p15_abgebrochen"), 0);
 });
 
-test("Paket 15: die Speicher-Fassade reicht classifyCallTime und MAX_CALL_DURATION_CAP_S an den Endpunkt weiter", async (kontext) => {
-  const ordner = fs.mkdtempSync(path.join(os.tmpdir(), "intern-anrufe-laufend-"));
-  kontext.after(() => fs.rmSync(ordner, { recursive: true, force: true }));
-  const { config } = await import("../../src/config.ts");
-  config.server.dataDir = ordner;
-  const fassade = await import("../../src/store.js");
+test("Paket 15: die Speicher-Fassade reicht classifyCallTime und MAX_CALL_DURATION_CAP_S an den Endpunkt weiter", async () => {
+  const { speicher: fassade } = await oeffneFassadeAufPglite();
   assert.equal(fassade.classifyCallTime, classifyCallTime);
   assert.equal(fassade.MAX_CALL_DURATION_CAP_S, MAX_CALL_DURATION_CAP_S);
 });

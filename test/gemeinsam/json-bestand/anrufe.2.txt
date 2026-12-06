@@ -1,15 +1,9 @@
-obergrenze 115
+obergrenze 108
 test/anrufe/ie6-s1-katalog-umzug.test.js
 test/anrufe/iel-b10-geheimnisse.test.js
 test/anrufe/iel-b4a-brueckenzustand.test.js
 test/anrufe/iel-b8-weiche.test.js
-test/anrufe/iel-eingang-sprache-ueber-voice-5789.test.js
-test/anrufe/iel-inbound-bridges.test.js
-test/anrufe/intern-anrufe-laufend.test.js
 test/anrufe/intern-anrufpause.test.js
-test/anrufe/kanalgrenze-grund.test.js
-test/anrufe/klingelfrist-schreibfehler.test.js
-test/anrufe/klingelfrist-vorspann-4898.test.js
 test/anrufe/ks-p4-snapshot-gate-axis.test.js
 test/anrufe/ks-p9-platform-axis-observation.test.js
 test/anrufe/lebenslauf-json.test.js
@@ -22,7 +16,6 @@ test/anrufe/leitungsplaetze-kunde.test.js
 test/anrufe/leitungsplaetze-start-unklar.test.js
 test/anrufe/leitungsplaetze.test.js
 test/anrufe/nur-eigene-nummer.test.js
-test/anrufe/nur-us-herkunft.test.js
 test/anrufe/oc-p1-owner-call-http.test.js
 test/anrufe/openai-t2-08-stundenlimit-sperre.test.js
 test/anrufe/outbound-gates-verhalten.test.js

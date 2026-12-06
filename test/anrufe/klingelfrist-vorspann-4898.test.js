@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, test } from "node:test";
 
-import { OWNER_TEST_FIRST_NAME, nowSeconds, seedCall, seedState, startServer, waitUntil } from "../helpers.js";
+import { OWNER_TEST_FIRST_NAME, nowSeconds, seedCall, seedState } from "../helpers.js";
+import { starteHermesAufPglite, waitForStoreStatePg } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { calleeVon, hebeAb, legeAnruf, makeTelnyxSigner, neueAnrufNummer, starteAttrappe, vorspannUmgebung } from "./el-bein-attrappe.js";
 
@@ -21,7 +22,7 @@ beforeEach(async () => {
     FRISTEN_TAKT_MS: "200",
   };
   const seed = seedState({ tenants: [{ id: TENANT_ID, status: "active", ownerName: "Jonas Beispiel", firstName: OWNER_TEST_FIRST_NAME }] });
-  umgebung.srv = await startServer({ env, seed });
+  umgebung.srv = await starteHermesAufPglite({ env, seed });
 });
 
 afterEach(async () => {
@@ -29,20 +30,28 @@ afterEach(async () => {
   await umgebung.attrappe.close();
 });
 
-const anrufe = () => umgebung.srv.readStore().calls;
-const anrufIn = (callId) => anrufe().find((eintrag) => eintrag.id === callId);
+const anrufIn = async (callId) => (await umgebung.srv.leseSpeicher()).calls.find((eintrag) => eintrag.id === callId);
+const warteBisBeendet = (callId, status) =>
+  waitForStoreStatePg(
+    umgebung.srv,
+    (stand) => {
+      const eintrag = stand.calls.find((anruf) => anruf.id === callId);
+      return status ? eintrag.status === status : eintrag.status !== "active";
+    },
+    WARTE_FRIST_MS,
+  );
 async function fristFertig() {
   const schranke = await legeAnruf(umgebung.srv, neueAnrufNummer(SCHRANKEN_ANRUF));
-  await waitUntil(() => anrufIn(schranke).status !== "active", { timeoutMs: WARTE_FRIST_MS });
+  await warteBisBeendet(schranke);
 }
 const calleeAufgelegt = (callId) => umgebung.attrappe.pfade.some((pfad) => pfad.includes(calleeVon(callId)) && pfad.endsWith("/actions/hangup"));
 
 test("4898 K1: wird das Vorspann-Bein nie abgehoben und kommt kein Webhook, ist der Anruf nach der Frist failed/no-answer und das Bein aufgelegt", async () => {
   const callId = await legeAnruf(umgebung.srv, neueAnrufNummer(0));
   await fristFertig();
-  await waitUntil(() => anrufIn(callId).status !== "active", { timeoutMs: WARTE_FRIST_MS });
+  await warteBisBeendet(callId);
 
-  const call = anrufIn(callId);
+  const call = await anrufIn(callId);
   assert.equal(call.status, "failed");
   assert.equal(call.failureReason, "no-answer");
   assert.equal(call.answeredAt ?? null, null);
@@ -77,7 +86,7 @@ async function starteMitKlingelfrist(klingelfristMs) {
     FRISTEN_TAKT_MS: "200",
   };
   const seed = seedState({ tenants: [{ id: TENANT_ID, status: "active", ownerName: "Jonas Beispiel", firstName: OWNER_TEST_FIRST_NAME }] });
-  umgebung.srv = await startServer({ env, seed });
+  umgebung.srv = await starteHermesAufPglite({ env, seed });
 }
 
 test("4898 K4: nach dem Abheben aendert der Ablauf der Frist nichts, der Anruf bleibt aktiv und das Bein wird nicht aufgelegt", async () => {
@@ -86,7 +95,7 @@ test("4898 K4: nach dem Abheben aendert der Ablauf der Frist nichts, der Anruf b
   await hebeAb(umgebung.srv, umgebung.signer, callId);
   await fristFertig();
 
-  const call = anrufIn(callId);
+  const call = await anrufIn(callId);
   assert.equal(call.status, "active");
   assert.ok(call.answeredAt);
   assert.equal(calleeAufgelegt(callId), false);
@@ -106,10 +115,10 @@ test("4898: war der Anruf schon per Webhook als nicht angenommen beendet, legt d
   await starteMitKlingelfrist(LANGE_KLINGELFRIST_MS);
   const callId = await legeAnruf(umgebung.srv, neueAnrufNummer(3));
   await meldeAufgelegt(callId);
-  await waitUntil(() => anrufIn(callId).status === "failed", { timeoutMs: WARTE_FRIST_MS });
+  await warteBisBeendet(callId, "failed");
   await fristFertig();
 
-  assert.equal(anrufIn(callId).failureReason, "no-answer");
+  assert.equal((await anrufIn(callId)).failureReason, "no-answer");
   assert.equal(calleeAufgelegt(callId), false);
 });
 
@@ -120,7 +129,8 @@ test("4898: war der Anruf schon abgebrochen, bevor die Frist ablaeuft, bleibt er
   assert.equal(abbruch.status, HTTP_OK);
   await fristFertig();
 
-  assert.equal(anrufIn(callId).status, "cancelled");
-  assert.equal(anrufIn(callId).failureReason ?? null, null);
+  const abgebrochen = await anrufIn(callId);
+  assert.equal(abgebrochen.status, "cancelled");
+  assert.equal(abgebrochen.failureReason ?? null, null);
   assert.equal(calleeAuflegeAnfragen(callId), 1);
 });

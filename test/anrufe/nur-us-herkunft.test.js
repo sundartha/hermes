@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { seedState, startServer, waitForLog, EL_OUTBOUND_BOOT_ENV } from "../helpers.js";
+import { seedState, waitForLog, EL_OUTBOUND_BOOT_ENV } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
@@ -35,12 +36,11 @@ const nummer = (felder) => ({
   status: "active",
   providerNumberId: null,
   providerAgentPhoneNumberId: "phnum_h2t1_1",
-  language: "de",
   ...felder,
 });
 
 function startMit(mandanten, nummern, env = {}) {
-  return startServer({
+  return starteHermesAufPglite({
     seed: seedState({
       tenants: mandanten.map(deutscherMandant),
       numbers: nummern,
