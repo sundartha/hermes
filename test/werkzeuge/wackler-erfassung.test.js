@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { wacklerAuswerten, wacklerErfassen } from "../../tools/testschutz.mjs";
+import { fakeGithub as fakeWackelGithub, issue as wackelIssue, neulauf } from "../helpers/wackel-github.js";
 
 const LAUF_LINK = "https://github.com/sundartha/hermes/actions/runs/900/attempts/2";
 const ALTER_LINK = "https://github.com/sundartha/hermes/actions/runs/900/attempts/1";
@@ -254,3 +255,22 @@ test("Basis-rot-Zeile mit Zeitstempel und CRLF ergibt in Mutations- und Testjob 
   assert.deepEqual(titel({ id: 14, name: "Mutation 14/14", conclusion: "failure" }), erwartet);
   assert.deepEqual(titel({ id: 11, name: "Tests 3/12", conclusion: "failure" }), erwartet);
 });
+
+async function wacklerMitAbgeschlossenen(daten) {
+  const github = fakeWackelGithub(daten);
+  await wacklerErfassen(github, UMGEBUNG);
+  return github.gesendet;
+}
+
+test("Offenes und geschlossenes Issue zum selben Titel: nur das offene wird kommentiert, auch wenn es von Hand stammt", async () => {
+  const issues = [wackelIssue({ number: 42, state: "closed", state_reason: "completed" }), wackelIssue({ number: 50, autor: "jonas986" })];
+  const gesendet = await wacklerMitAbgeschlossenen({ issues, kommentare: { 42: [neulauf(1, 400), neulauf(2, 300)], 50: [neulauf(1, 20)] } });
+  assert.deepEqual(gesendet.map(({ pfad, methode, koerper }) => [pfad, methode, koerper.body]), [["/issues/50/comments", "POST", `Neulauf-Wackler Nr. 3: ${LAUF_LINK}`]], "nichts wird wiedereroeffnet");
+});
+
+for (const autor of ["sundartha-agent[bot]", "jonas986"]) {
+  test(`Nur ein geschlossenes Issue von ${autor} zum selben Titel: neues Issue wie heute, das alte bleibt unberuehrt`, async () => {
+    const gesendet = await wacklerMitAbgeschlossenen({ issues: [wackelIssue({ number: 42, autor, state: "closed", state_reason: "completed" })], kommentare: { 42: [neulauf(1, 400)] } });
+    assert.deepEqual(gesendet, [{ pfad: "/issues", methode: "POST", koerper: { title: TITEL, labels: ["wackelig"], body: `Neulauf-Wackler Nr. 1: ${LAUF_LINK}` } }], "fremde Issues werden weder wiedereroeffnet noch kommentiert");
+  });
+}
