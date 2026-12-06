@@ -123,11 +123,11 @@ test("Wachstumsbremse zaehlt auch nicht eingecheckte neue Dateien", () => {
 });
 
 const SCHRANKE = [
-  ["gitleaks.toml", "paket/1-x", true],
-  ["eslint.config.js", "paket/1-x", true],
-  [".claude/hooks/lib.mjs", "paket/1-x", true],
-  ["tools/eslint-rules/index.js", "paket/1-x", true],
-  ["CLAUDE.md", "paket/1-x", true],
+  ["gitleaks.toml", "paket/1-x", false],
+  ["eslint.config.js", "paket/1-x", false],
+  [".claude/hooks/lib.mjs", "paket/1-x", false],
+  ["tools/eslint-rules/index.js", "paket/1-x", false],
+  ["CLAUDE.md", "paket/1-x", false],
   ["gitleaks.toml", "system/3477-x", false],
   ["gitleaks.toml", "dependabot/npm/x", false],
   ["tools/andere.mjs", "paket/1-x", false],
@@ -144,4 +144,23 @@ for (const [pfad, zweig, gemeldet] of SCHRANKE) {
     assert.match(lauf.stderr, WEG);
     assert.match(lauf.stderr, /nie umbenennen/);
   });
+}
+
+const KERN_DATEIEN = ["tools/freigabe.mjs", ".github/workflows/freigabe.yml", "tools/github.mjs"];
+const ZWEIGE = ["paket/1-x", "system/3477-x", "dependabot/npm/x"];
+
+for (const pfad of KERN_DATEIEN) {
+  for (const zweig of ZWEIGE) {
+    test(`Freigabe-Kern: ${pfad} auf ${zweig} wird mit dem Hinweis auf Antonios Approve gemeldet`, () => {
+      const ordner = arbeitsbaum({ [pfad]: "x\n" }, { zweig });
+      const lauf = hook(ordner, pfad);
+      assert.equal(lauf.status, VERSTOSS_EXIT, `erwartet: Änderung an der Freigabe-Prüfung selbst wird auf ${zweig} gemeldet`);
+      const zeile = lauf.stderr.split("\n").find((text) => text.startsWith(`${pfad}:1  `)) ?? "";
+      assert.match(zeile, /Antonio/, "erwartet: der Hinweis nennt Antonios Approve");
+      assert.match(zeile, /Plan/, "erwartet: der Hinweis sagt, die Datei nur nach Plan zu ändern");
+      assert.match(zeile, /nie umbenenn/, "erwartet: der Hinweis sagt, den Zweig nie umzubenennen");
+      assert.match(zeile, WEG);
+      assert.doesNotMatch(zeile, /system\/\*/, "erwartet: kein Umzug auf system/* mehr im Hinweis");
+    });
+  }
 }

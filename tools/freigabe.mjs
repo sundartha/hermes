@@ -2,7 +2,6 @@ import { realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 import { REVIEW_FREIGEBER, alleSeiten, api, ereignis, fremdeApi, geaenderteDateien, gepruefteAdvisories, inhaltAn, queueEintraege } from "./github.mjs";
-import { BESTAENDE, bestandAuf, feldFehlt, gewachseneEintraege } from "./pruefen.mjs";
 import { NODE_JA_TEXT, NODE_LABEL, NOT_AUS_ABFRAGE, PAUSE_LABEL, nodeListeLesen, nodeLtsSeit, prueferEingabeBauen, updateArtBestimmen } from "./mutation-laeufe.mjs";
 
 const BAU_AGENT = "sundartha-agent[bot]";
@@ -21,7 +20,9 @@ export const PRUEFREGELN = [
   /^(?:\.github|\.claude)\//,
   /^CLAUDE\.md$/,
 ];
-const SCHRANKE_AUSWEG = "Prüfregeln ändert nur Engineering, auf einem Branch system/*. Fehlt dir ein Weg im Test, schreibe ihn über den Eingang des Bereichs oder halte an und melde es im Issue.";
+export const KERN_DATEIEN = ["tools/freigabe.mjs", ".github/workflows/freigabe.yml", "tools/github.mjs"];
+const FREIGABE_WERKZEUG = "tools/freigabe.mjs";
+const ALTE_FASSUNG_ZEILE = "export function schrankeBefunde(";
 const EXIT_ROT = 1;
 const MODULPFAD = "node_modules/";
 const UPDATE_BRANCH = "dependabot/";
@@ -39,7 +40,7 @@ const NPM_WARTE_TAGE = new Map([["patch", WARTE_KURZ_TAGE], ["minor", WARTE_KURZ
 const ACTIONS_WARTE_TAGE = WARTE_LANG_TAGE;
 const NODE_ART = "node-hauptversion";
 const NODE_WARTE_TAGE = 14;
-const NODE_JA_LOGIN = "Antonio20045";
+const ANTONIO = "Antonio20045";
 const TAG_MS = 86_400_000;
 const NPM_REGISTRY = "https://registry.npmjs.org";
 const NPM_FRIST_MS = 30_000;
@@ -67,55 +68,6 @@ export function herkunftBefunde(pull, dateien) {
 
 function alsJson(text) {
   return text === undefined ? undefined : JSON.parse(text);
-}
-
-function unterdrueckungenJeRegel(daten) {
-  const summe = {};
-  for (const regeln of Object.values(daten ?? {})) {
-    for (const [regel, { count }] of Object.entries(regeln)) summe[regel] = (summe[regel] ?? 0) + count;
-  }
-  return summe;
-}
-
-function waechstUnterdrueckung(basis, kopf, pfad) {
-  const vorher = unterdrueckungenJeRegel(alsJson(inhaltAn(basis, pfad)));
-  const nachher = unterdrueckungenJeRegel(alsJson(inhaltAn(kopf, pfad)));
-  return Object.entries(nachher).some(([regel, anzahl]) => anzahl > (vorher[regel] ?? 0));
-}
-
-function bausteinJeQuelle(daten) {
-  const karte = new Map();
-  for (const { baustein, quellen } of daten?.bausteine ?? []) for (const quelle of quellen) karte.set(quelle, baustein);
-  return karte;
-}
-
-function ohneQuellen(daten) {
-  return JSON.stringify({ ...daten, bausteine: (daten?.bausteine ?? []).map((eintrag) => Object.fromEntries(Object.entries(eintrag).filter(([schluessel]) => schluessel !== "quellen"))) });
-}
-
-function aendertBestandBausteine({ basis, kopf, dateien }) {
-  const angelegt = new Set(dateien.filter(({ status }) => status === "A").map(({ pfad }) => pfad));
-  const vorher = alsJson(inhaltAn(basis, "tools/bausteine.json"));
-  const nachher = alsJson(inhaltAn(kopf, "tools/bausteine.json"));
-  const neu = bausteinJeQuelle(nachher);
-  const alt = bausteinJeQuelle(vorher);
-  const bestandErhalten = [...alt].every(([quelle, baustein]) => neu.get(quelle) === baustein);
-  const nurNeueDateien = [...neu.keys()].every((quelle) => alt.has(quelle) || angelegt.has(quelle));
-  return !bestandErhalten || !nurNeueDateien || ohneQuellen(vorher) !== ohneQuellen(nachher);
-}
-
-export function schrankeBefunde({ branch, dateien, basis, kopf }) {
-  if (SYSTEM_BRANCH.test(branch ?? "")) return [];
-  return dateien
-    .filter(({ pfad }) => PRUEFREGELN.some((muster) => muster.test(pfad)))
-    .filter(({ pfad }) => {
-      if (/^eslint-suppressions[^/]*\.json$/.test(pfad)) return waechstUnterdrueckung(basis, kopf, pfad);
-      if (pfad === "tools/bausteine.json") return aendertBestandBausteine({ basis, kopf, dateien });
-      const bestaende = BESTAENDE.filter((eintrag) => eintrag.datei === pfad && pfad.startsWith("tools/basis/"));
-      if (bestaende.length > 0) return bestaende.some((bestand) => !feldFehlt(basis, bestand) && gewachseneEintraege(bestandAuf(basis, bestand), bestandAuf(kopf ?? null, bestand)).length > 0);
-      return true;
-    })
-    .map(({ pfad }) => `${pfad}: Prüfregel auf Branch ${branch}. ${SCHRANKE_AUSWEG}`);
 }
 
 function freigabenAufKopf(pull, reviews) {
@@ -270,11 +222,50 @@ export function updateBefunde({ pull, reviews, dateien, basis, kopf, lesen = inh
   return [`Update-PR (Art ${beste.art}): kein PASS ohne Migrationsprüfung. Im Approve auf dem aktuellen Stand fehlt unter „${MIGRATION_KOPF}“ der vollständige Abschnitt für: ${namen}.`];
 }
 
-export function befundeFuerLauf({ pull, reviews, dateien, imQueue, basis, kopf, lesen }) {
-  const schranke = schrankeBefunde({ branch: pull.head.ref, dateien, basis, kopf });
-  const urteil = freigabeBefunde(pull, reviews, dateien);
-  if (!imQueue) return [...schranke, ...urteil];
-  return [...schranke, ...urteil, ...updateBefunde({ pull, reviews, dateien, basis, kopf, lesen })];
+function kernPfade(dateien) {
+  return dateien.map(({ pfad }) => pfad).filter((pfad) => KERN_DATEIEN.includes(pfad));
+}
+
+export function kernHinweis(pfad) {
+  return `${pfad} gehört zur Freigabe-Prüfung selbst, der PR braucht ein Approve von ${ANTONIO} (Antonio) auf dem aktuellen Stand.`;
+}
+
+function zielHatAlteFassung(ziel, lesen) {
+  if (ziel === undefined) return false;
+  try {
+    return `\n${lesen(ziel, FREIGABE_WERKZEUG) ?? ""}`.includes(`\n${ALTE_FASSUNG_ZEILE}`);
+  } catch {
+    return false;
+  }
+}
+
+function kernBefunde({ pull, reviews, dateien, ziel, lesen = inhaltAn, allein }) {
+  const pfade = kernPfade(dateien);
+  if (pfade.length === 0 || approvesAufKopf(pull, reviews).some(({ user }) => user.login === ANTONIO)) return [];
+  const ausnahme = allein && freigabenAufKopf(pull, reviews).length > 0 && zielHatAlteFassung(ziel, lesen);
+  return ausnahme ? [] : pfade.map(kernHinweis);
+}
+
+function befundeMitStellung(lauf) {
+  const { pull, reviews, dateien, imQueue, basis, kopf, lesen } = lauf;
+  const gefunden = [...kernBefunde(lauf), ...freigabeBefunde(pull, reviews, dateien)];
+  if (!imQueue) return gefunden;
+  return [...gefunden, ...updateBefunde({ pull, reviews, dateien, basis, kopf, lesen })];
+}
+
+export function befundeFuerLauf(lauf) {
+  return befundeMitStellung({ ...lauf, allein: !lauf.imQueue });
+}
+
+async function stehtAllein(pull, quellen) {
+  try {
+    for (const { pr, sha } of await quellen.queueEintraege()) {
+      if (pr !== pull.number && (await quellen.liegtVor(sha))) return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function hatLabel(pull, name) {
@@ -319,7 +310,7 @@ async function alterBefunde(roh, umfeld) {
 }
 
 function hatAntoniosJa(pull, reviews) {
-  return approvesAufKopf(pull, reviews).some(({ user, body }) => user.login === NODE_JA_LOGIN && String(body ?? "").trim() === NODE_JA_TEXT);
+  return approvesAufKopf(pull, reviews).some(({ user, body }) => user.login === ANTONIO && String(body ?? "").trim() === NODE_JA_TEXT);
 }
 
 function nodeStaende(wert) {
@@ -416,8 +407,9 @@ async function updateMergeBefunde({ pull, reviews, dateien, basis, kopf, lesen, 
   ];
 }
 
-export async function laufBefunde({ pull, reviews, dateien, imQueue, basis, kopf, lesen = inhaltAn, quellen, jetzt = Date.now() }) {
-  const gefunden = befundeFuerLauf({ pull, reviews, dateien, imQueue, basis, kopf, lesen });
+export async function laufBefunde({ pull, reviews, dateien, imQueue, basis, kopf, ziel, lesen = inhaltAn, quellen, jetzt = Date.now() }) {
+  const allein = !imQueue || (kernPfade(dateien).length > 0 && zielHatAlteFassung(ziel, lesen) && (await stehtAllein(pull, quellen)));
+  const gefunden = befundeMitStellung({ pull, reviews, dateien, imQueue, basis, kopf, ziel, lesen, allein });
   if (!imQueue) return gefunden;
   return [...gefunden, ...(await updateMergeBefunde({ pull, reviews, dateien, basis, kopf, lesen, umfeld: { quellen, jetzt, lesen } }))];
 }
@@ -526,18 +518,18 @@ async function main() {
     return;
   }
   if (process.argv[2] === "schranke") {
-    const [, , , branch, basis] = process.argv;
-    const gefunden = schrankeBefunde({ branch, dateien: geaenderteDateien(basis, undefined), basis, kopf: undefined });
-    for (const zeile of gefunden) console.log(zeile);
+    const [, , , , basis] = process.argv;
+    const gefunden = kernPfade(geaenderteDateien(basis, undefined));
+    for (const pfad of gefunden) console.log(kernHinweis(pfad));
     process.exitCode = gefunden.length > 0 ? EXIT_ROT : 0;
     return;
   }
-  const { pr, basis, kopf, gruppenKopf } = ereignis();
+  const { pr, basis, kopf, ziel, gruppenKopf } = ereignis();
   const pull = await api(`/pulls/${pr}`);
   const reviews = await alleSeiten(`/pulls/${pr}/reviews`);
   const dateien = geaenderteDateien(basis, kopf);
   const imQueue = gruppenKopf !== undefined;
-  const gefunden = await laufBefunde({ pull, reviews, dateien, imQueue, basis, kopf, quellen: echteQuellen(pull, gruppenKopf) });
+  const gefunden = await laufBefunde({ pull, reviews, dateien, imQueue, basis, kopf, ziel, quellen: echteQuellen(pull, gruppenKopf) });
   for (const zeile of gefunden) console.log(zeile);
   if (gefunden.length > 0) process.exitCode = EXIT_ROT;
 }

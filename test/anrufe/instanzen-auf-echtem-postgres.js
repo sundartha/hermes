@@ -6,6 +6,8 @@ import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
 import { makeTelnyxSigner } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
 import { starteDatenbankRelais } from "./datenbank-relais.js";
+import { starteCommitRelais } from "./commit-relais.js";
+import { ablehnungsZeilen } from "./zwei-instanzen-postgres.js";
 import { postgresVorhanden, starteHermesAufEchtemPostgres } from "./hermes-mit-postgres.js";
 
 const NIE_SCHEITERN = 0;
@@ -73,6 +75,72 @@ export async function mitInstanzHinterDatenbankRelais(t, { anrufe = [], env = {}
     await seedeAnrufe(sql, anrufe);
     gestartet.push(await starteHermesAufEchtemPostgres(relais.adresse, umgebung));
     return await lauf({ a: gestartet[0], sql, signer, relais, rolle: db.rolle });
+  } finally {
+    relais.fortsetzen();
+    await Promise.all(gestartet.map((instanz) => instanz.stop()));
+    await relais.schliessen();
+    await modell.close();
+    await verwaltung.end();
+  }
+}
+
+function startUmgebung(signer, modell, zusatz) {
+  return {
+    SKIP_TWILIO_SIGNATURE_CHECK: "false",
+    TELNYX_PUBLIC_KEY: signer.publicKeyBase64,
+    ANTHROPIC_BASE_URL: modell.url,
+    ...zusatz,
+  };
+}
+
+export async function mitDatenbankVorDemStart(t, { anrufe = [], env = {} }, lauf) {
+  if (!postgresVorhanden()) return t.skip("kein Postgres");
+  const db = await echteDatenbankMitRolle(t);
+  const verwaltung = new pg.Client({ connectionString: adminAdresse(db.adresse) });
+  await verwaltung.connect();
+  const signer = makeTelnyxSigner();
+  const modell = await startCountingAnthropicMock({ failFirst: NIE_SCHEITERN });
+  const umgebung = startUmgebung(signer, modell, env);
+  const sql = (text, parameter) => verwaltung.query(text, parameter);
+  const gestartet = [];
+  const starte = async () => {
+    const instanz = await starteHermesAufEchtemPostgres(db.adresse, umgebung);
+    gestartet.push(instanz);
+    return instanz;
+  };
+  try {
+    await (await starteHermesAufEchtemPostgres(db.adresse, umgebung)).stop();
+    await seedeAnrufe(sql, anrufe);
+    return await lauf({ sql, signer, modell, starte });
+  } finally {
+    for (const instanz of gestartet) {
+      for (const zeile of ablehnungsZeilen(instanz.stdout)) t.diagnostic(zeile);
+    }
+    await Promise.all(gestartet.map((instanz) => instanz.stop()));
+    await modell.close();
+    await verwaltung.end();
+  }
+}
+
+export async function mitZweiInstanzenUndCommitRelais(t, { anrufe = [], relaisBei, env = {} }, lauf) {
+  if (!postgresVorhanden()) return t.skip("kein Postgres");
+  const db = await echteDatenbankMitRolle(t);
+  const relais = await starteCommitRelais(db.adresse);
+  const verwaltung = new pg.Client({ connectionString: adminAdresse(db.adresse) });
+  await verwaltung.connect();
+  const signer = makeTelnyxSigner();
+  const modell = await startCountingAnthropicMock({ failFirst: NIE_SCHEITERN });
+  const umgebung = startUmgebung(signer, modell, { WEBHOOK_ZUSTELLUNG_SECRET: ZUSTELLUNG_SCHLUESSEL, ...env });
+  const sql = (text, parameter) => verwaltung.query(text, parameter);
+  const gestartet = [];
+  try {
+    await (await starteHermesAufEchtemPostgres(db.adresse, umgebung)).stop();
+    await seedeAnrufe(sql, anrufe);
+    for (const name of ["a", "b"]) {
+      const adresse = name === relaisBei ? relais.adresse : db.adresse;
+      gestartet.push(await starteHermesAufEchtemPostgres(adresse, umgebung));
+    }
+    return await lauf({ a: gestartet[0], b: gestartet[1], sql, signer, relais, modell });
   } finally {
     relais.fortsetzen();
     await Promise.all(gestartet.map((instanz) => instanz.stop()));

@@ -14,7 +14,8 @@ import { starteSelfServiceApp } from "../gemeinsam/self-service-app.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { EL_INBOUND_ACCESS_BOOT_ENV, OWNER_TEST_FIRST_NAME, OWNER_TEST_LAST_NAME, nowSeconds } from "../helpers.js";
-import { mitDatenbankVorDemStart, mitInstanzHinterRelais, zeilenBis } from "../anrufe/zwei-instanzen-postgres.js";
+import { zeilenBis } from "../anrufe/zwei-instanzen-postgres.js";
+import { mitDatenbankVorDemStart, mitInstanzHinterDatenbankRelais } from "../anrufe/instanzen-auf-echtem-postgres.js";
 import { EINSTELLUNGEN_NACHLADEN_FRIST_MS } from "../../src/begriffe/speicher.ts";
 import { mitHermesAufPostgres, neueAnrufe } from "../anrufe/hermes-mit-postgres.js";
 
@@ -487,7 +488,7 @@ test("Kriterium 6 (place_call): ein Auftrag ohne language ueber B nimmt die Spra
 });
 
 test("Kriterium 9 (Eingang): haengt die Datenbank, antwortet /voice/incoming im normalen Pfad, meldet es im Log und der naechste Eingang heilt", async (t) => {
-  await mitInstanzHinterRelais(t, { env: GEPINNTER_TENANT }, async ({ a, sql, signer }) => {
+  await mitInstanzHinterDatenbankRelais(t, { env: GEPINNTER_TENANT }, async ({ a, sql, signer }) => {
     const erster = await eingangAuf(a, signer, "CAlesen_basis");
     assert.equal(erster.status, HTTP_OK);
     await zeilenBis(

@@ -1,4 +1,3 @@
-obergrenze 3
+obergrenze 2
 test/posteingang/inbox-poll-flush-disk.test.js
 test/posteingang/inbox-store-parity.test.js
-test/posteingang/posteingang-poll-seite.test.js

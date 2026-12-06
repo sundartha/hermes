@@ -11,14 +11,15 @@ import { VORLAGE_REL } from "../../scripts/lib/elevenlabs-besitz.mjs";
 import { initBindungsKoerper } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { EL_OUTBOUND_SCHLUESSEL_BEISPIEL, VERGLEICH_ELEVENLABS_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
-import { initInhaltFuer, vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
+import { initInhaltAufPglite } from "../anrufe/init-inhalt-pglite.js";
+import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 import {
   EL_INBOUND_ACCESS_BOOT_ENV,
   TELNYX_TEST_TENANT_NUMBER,
   postTelnyxIncoming,
   seedWithTelnyxNumber,
-  startServer,
 } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const AGENT_LESEN = pathToFileURL(join(REPO, "scripts", "lib", "elevenlabs-agent-lesen.mjs")).href;
@@ -47,7 +48,7 @@ const LIVE = Object.freeze({
 });
 
 async function mitSeite(seite, lauf) {
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: {
       ELEVENLABS_INBOUND_ENABLED: "true",
       ELEVENLABS_OUTBOUND_ENABLED: "true",
@@ -69,7 +70,7 @@ const eingehenderStart = (seite) =>
     const angenommen = await postTelnyxIncoming(srv, { callSid: "CAbegruessung" });
     assert.equal(angenommen.status, HTTP_OK);
     await angenommen.text();
-    const { streamToken } = srv.readStore().calls.at(-1);
+    const { streamToken } = (await srv.leseSpeicher()).calls.at(-1);
     const koerper = {
       ...initBindungsKoerper({ bindung: streamToken, agentId: seite.ELEVENLABS_AGENT_ID, conversationId: "conv_begruessung" }),
       called_number: TELNYX_TEST_TENANT_NUMBER,
@@ -93,7 +94,7 @@ const ausgehenderStart = (seite, sprache) =>
       body: JSON.stringify({ to: "+4915112340095", objective: "Termin vereinbaren", language: sprache }),
     });
     const { callId } = await gestartet.json();
-    const inhalt = await initInhaltFuer(srv, { callId, agentId: seite.ELEVENLABS_AGENT_ID });
+    const inhalt = await initInhaltAufPglite(srv, { callId, agentId: seite.ELEVENLABS_AGENT_ID });
     const { language, first_message } = inhalt.conversation_config_override.agent;
     return { language, first_message, eroeffnung: inhalt.dynamic_variables.eroeffnung_gesagt };
   });

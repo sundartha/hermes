@@ -1,9 +1,8 @@
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
-import { startServer } from "../helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
+import { starteHermesAufPglite, BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
 import { starteAbbrechendeAttrappe, starteErfolgreicheAttrappe } from "./vorspann-fahrzeug.js";
 
 const TO = "+4915112345678";
@@ -91,12 +90,12 @@ function placeCall(srv, body = {}) {
   });
 }
 
-const outboundCallsTo = (srv) =>
-  srv.readStore().calls.filter((c) => c.direction === "outbound" && c.to === TO);
+const outboundCallsTo = async (srv) =>
+  (await srv.leseSpeicher()).calls.filter((c) => c.direction === "outbound" && c.to === TO);
 
 test("HP1 place_call ohne context + Briefing an: persistiert alle vier Kontextfelder, context_received.summary=true", async () => {
   const anthropicMock = await startBriefingMock();
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: { ...erfolgreich.env, ANTHROPIC_BASE_URL: anthropicMock.url, ...BRIEFING_ON },
   });
   try {
@@ -104,7 +103,7 @@ test("HP1 place_call ohne context + Briefing an: persistiert alle vier Kontextfe
     assert.equal(res.status, 200, "Originate ueber den Voice-Mock erfolgreich");
     const json = await res.json();
     assert.equal(json.context_received.summary, true, "Abnahme (a): gebriefter Kontext kommt an");
-    const calls = outboundCallsTo(srv);
+    const calls = await outboundCallsTo(srv);
     assert.equal(calls.length, 1, "genau ein Call erzeugt");
     assert.deepEqual(calls[0].context, FULL_BRIEFING_INPUT, "voller gebriefter Kontext persistiert");
   } finally {
@@ -115,13 +114,13 @@ test("HP1 place_call ohne context + Briefing an: persistiert alle vier Kontextfe
 
 test("HP2 place_call MIT Owner-context: Mock-Request-Zaehler bleibt 0, persistierter Kontext == Owner-Eingabe (D2)", async () => {
   const anthropicMock = await startBriefingMock();
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: { ...abbrechend.env, ANTHROPIC_BASE_URL: anthropicMock.url, ...BRIEFING_ON },
   });
   try {
     const res = await placeCall(srv, { context: OWNER_CTX });
     assert.equal(res.status, 500, "Owner passiert alle Gates, scheitert erst am Offline-Originate");
-    const calls = outboundCallsTo(srv);
+    const calls = await outboundCallsTo(srv);
     assert.equal(calls.length, 1, "genau ein Call erzeugt");
     assert.deepEqual(calls[0].context, OWNER_CTX, "Owner-Kontext bleibt unangetastet");
     assert.equal(anthropicMock.requestCount(), 0, "Owner-Kontext gewinnt -> kein Briefing-Request (D2)");
@@ -133,13 +132,13 @@ test("HP2 place_call MIT Owner-context: Mock-Request-Zaehler bleibt 0, persistie
 
 test("HP3 Briefing-Mock antwortet 500: Call wird trotzdem angelegt, context===null, mandate===null (Fail-Soft)", async () => {
   const anthropicMock = await startFailingBriefingMock();
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: { ...abbrechend.env, ANTHROPIC_BASE_URL: anthropicMock.url, ...BRIEFING_ON },
   });
   try {
     const res = await placeCall(srv);
     assert.equal(res.status, 500, "Offline-Originate scheitert weiterhin (kein Netz zum echten Provider)");
-    const calls = outboundCallsTo(srv);
+    const calls = await outboundCallsTo(srv);
     assert.equal(calls.length, 1, "Anruf wird trotz gescheitertem Briefing nicht blockiert");
     assert.equal(calls[0].context, null, "kein Kontext bei gescheitertem Briefing");
     assert.equal(calls[0].mandate, null, "kein Mandat bei gescheitertem Briefing");
@@ -151,13 +150,13 @@ test("HP3 Briefing-Mock antwortet 500: Call wird trotzdem angelegt, context===nu
 
 test("HP4 Flag PRECALL_BRIEFING_ENABLED aus: Mock-Zaehler 0, context===null (byte-identisches Bestandsverhalten)", async () => {
   const anthropicMock = await startBriefingMock();
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: { ...abbrechend.env, ANTHROPIC_BASE_URL: anthropicMock.url, ASSISTANT_CONTEXT_ENABLED: "true", ELEVENLABS_OPENING_LINE_LLM_ENABLED: "false" },
   });
   try {
     const res = await placeCall(srv);
     assert.equal(res.status, 500);
-    const calls = outboundCallsTo(srv);
+    const calls = await outboundCallsTo(srv);
     assert.equal(calls.length, 1);
     assert.equal(calls[0].context, null);
     assert.equal(anthropicMock.requestCount(), 0, "Flag aus -> kein Briefing-Request (0 Kosten)");
@@ -169,13 +168,13 @@ test("HP4 Flag PRECALL_BRIEFING_ENABLED aus: Mock-Zaehler 0, context===null (byt
 
 test("HP5 Owner-mandate + Briefing liefert eigenes Mandat: persistiert wird das Owner-Mandat (D2)", async () => {
   const anthropicMock = await startBriefingMock(BRIEFED_MANDATE_INPUT);
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: { ...abbrechend.env, ANTHROPIC_BASE_URL: anthropicMock.url, ...BRIEFING_ON },
   });
   try {
     const res = await placeCall(srv, { mandate: OWNER_MANDATE });
     assert.equal(res.status, 500, "Owner passiert alle Gates, scheitert erst am Offline-Originate");
-    const calls = outboundCallsTo(srv);
+    const calls = await outboundCallsTo(srv);
     assert.equal(calls.length, 1);
     assert.deepEqual(calls[0].mandate, OWNER_MANDATE, "Owner-Mandat gewinnt ueber das gebriefte Mandat");
     assert.deepEqual(
