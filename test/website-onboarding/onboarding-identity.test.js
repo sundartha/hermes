@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import express from "express";
-import { startServer, seedState, postElRueckfall } from "../helpers.js";
+import { seedState, TELNYX_TEST_SIGNATURE_HEADERS } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { makeOnboardRoutes } from "../../src/routes/api-onboard.js";
 import { operatorAuthPassThrough } from "../operator-route-app.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
@@ -52,6 +53,16 @@ async function startOnboardApp({ state = makeDefaultState(), config = onboardCon
     state,
     close: () => new Promise((r) => server.close(r)),
   };
+}
+
+async function postElRueckfallDesLetztenAnrufs(srv) {
+  const { calls } = await srv.leseSpeicher();
+  const callId = calls.at(-1).id;
+  return abrufMitFrist(`${srv.localUrl}/voice/el-rueckfall?callId=${callId}&quelle=dial_ende`, {
+    method: "POST",
+    headers: TELNYX_TEST_SIGNATURE_HEADERS,
+    body: new URLSearchParams({ CallSid: `rueckfall-${callId}` }),
+  });
 }
 
 const postJson = (app, path, body) =>
@@ -183,7 +194,8 @@ test("Identitaets-Kreis: onboard firstName + aktive Nummer -> Inbound nennt Mari
     await onboardApp.close();
   }
 
-  const srv = await startServer({ seed: onboardApp.state });
+  const { tenants, numbers } = onboardApp.state;
+  const srv = await starteHermesAufPglite({ seed: seedState({ tenants, numbers }) });
   try {
     const inbound = await abrufMitFrist(`${srv.localUrl}/voice/incoming`, {
       method: "POST",
@@ -191,7 +203,7 @@ test("Identitaets-Kreis: onboard firstName + aktive Nummer -> Inbound nennt Mari
     });
     assert.equal(inbound.status, 200);
     assert.match(await inbound.text(), /<Dial/);
-    assert.match(await (await postElRueckfall(srv)).text(), /Maria/);
+    assert.match(await (await postElRueckfallDesLetztenAnrufs(srv)).text(), /Maria/);
   } finally {
     await srv.stop();
   }
