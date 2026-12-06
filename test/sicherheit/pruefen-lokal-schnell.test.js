@@ -11,7 +11,9 @@ const WURZEL = resolve(import.meta.dirname, "../..");
 const PRUEFEN = join(WURZEL, "tools/pruefen.mjs");
 const DIREKTE_TESTS = 22;
 const LOKALE_HOECHSTZAHL = 20;
-const SCHNELLE_SCHRITTE = ["lint", "bestaende", "typen", "architektur", "katalog", "testschutz", "tests"];
+const SCHNELLE_SCHRITTE = ["lint", "bestaende", "typen", "architektur", "katalog", "testschutz", "tests", "mutanten"];
+
+const LEERER_STRYKER_BERICHT = `[ "$1" = stryker ] && node -e 'const fs = require("node:fs"); fs.writeFileSync(JSON.parse(fs.readFileSync(process.argv[1], "utf8")).jsonReporter.fileName, JSON.stringify({ files: {} }))' "$3"`;
 
 function gitUmgebung() {
   const umgebung = { ...process.env };
@@ -62,7 +64,8 @@ function probe(arbeit) {
   mkdirSync(kern);
   symlinkSync(process.execPath, join(kern, "node"));
   symlinkSync(execFileSync("which", ["git"], { encoding: "utf8" }).trim(), join(kern, "git"));
-  for (const name of ["npm", "npx", "docker"]) attrappe(join(attrappen, name), protokolle[name]);
+  for (const name of ["npm", "docker"]) attrappe(join(attrappen, name), protokolle[name]);
+  attrappe(join(attrappen, "npx"), protokolle.npx, LEERER_STRYKER_BERICHT);
   mkdirSync(join(ordner, "node_modules/.bin"), { recursive: true });
   attrappe(join(ordner, "node_modules/.bin/depcruise"), protokolle.depcruise, `printf '%s' '${JSON.stringify({ modules: module, summary: { violations: [] } })}'`);
   return { ordner, basis, protokolle, attrappen, kern, direkte };
@@ -87,7 +90,7 @@ function inProbe(pruefung) {
 test("npm run pruefen ohne Schritt fährt nur den schnellen Teilsatz mit Architektur, aber ohne Semgrep", () => {
   inProbe((umgebung) => {
     const ergebnis = pruefen(umgebung, [], true);
-    assert.deepEqual([...ergebnis.text.matchAll(/^# (\S+)$/gm)].map(([, schritt]) => schritt), SCHNELLE_SCHRITTE);
+    assert.deepEqual([...ergebnis.text.matchAll(/^# (\S+)$/gm)].map(([, schritt]) => schritt), SCHNELLE_SCHRITTE, "Erwartet: der Standardlauf endet mit dem Schritt mutanten nach tests");
     assert.equal(ergebnis.gruen, true);
     assert.deepEqual(aufruf(umgebung.protokolle.semgrep), []);
     assert.equal(aufruf(umgebung.protokolle.depcruise).length, 4);
