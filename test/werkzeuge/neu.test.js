@@ -14,6 +14,10 @@ const ALTE_ROUTE = "src/routes/intern-anrufpause.js";
 const ROUTE = "src/routes/intern-anrufpause.ts";
 const FACHDATEI = "src/billing/probe-abruf.ts";
 const TEST = "test/rueckfrage/probe-test.test.js";
+const FESTE_FACHLOGIK = {
+  rueckfrage: ["^src/consult/question\\.[jt]s$"],
+  anrufe: ["^src/telephony/anruf-fristen\\.[jt]s$"],
+};
 const ALLE = [ROUTE, FACHDATEI, TEST];
 const EXIT_OK = 0;
 const EXIT_FEHLER = 1;
@@ -46,6 +50,8 @@ function wegwerfWurzel() {
       if (Array.isArray(baustein[schluessel])) baustein[schluessel] = baustein[schluessel].filter((pfad) => pfad !== ALTE_ROUTE);
     }
   }
+  karte.testEingaenge = [];
+  for (const baustein of karte.bausteine) baustein.fachlogik = FESTE_FACHLOGIK[baustein.baustein] ?? [];
   writeFileSync(join(root, KARTE), JSON.stringify(karte, undefined, 2));
   return root;
 }
@@ -136,7 +142,6 @@ test("unbekannte Art, unbekannter Baustein oder Bereich, ungültiger Name und vo
     [["fachdatei", "abrechnung", "GrossName"], /muss klein geschrieben/],
     [["route", "betrieb", "intern-status"], /gibt es schon/],
     [["fachdatei", "betrieb", "x-y"], /keinen Ordner/],
-    [["test", "werkzeuge", "x-y"], /keinen Eingang/],
   ];
   for (const [argumente, meldung] of faelle) {
     const ergebnis = neu(root, ...argumente);

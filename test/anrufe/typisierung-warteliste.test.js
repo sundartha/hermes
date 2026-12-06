@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { karteAus, zuordnung } from "../../tools/bausteine.mjs";
+import { echteKarte } from "../helpers/bausteinkarte.js";
+
 const WURZEL = fileURLToPath(new URL("../..", import.meta.url));
-const karte = JSON.parse(readFileSync(fileURLToPath(new URL("../../tools/bereiche.json", import.meta.url)), "utf8"));
-const quellen = karte.find((eintrag) => eintrag.bereich === "anrufe").quellen.map((muster) => new RegExp(muster));
+const karte = karteAus(echteKarte());
 
 const GROSS = "über 200 Zeilen: eigenes Häppchen, nicht im Häppchen 2 von #3412";
 const FOLGE = "Umstellung folgt als eigenes TS-Paket, Häppchen 2 von #3412 bleibt unter 200 Zeilen";
@@ -27,7 +28,7 @@ const WARTELISTE = {
 function dateienDesBereichs() {
   return execFileSync("git", ["ls-files", "src"], { cwd: WURZEL, encoding: "utf8" })
     .split("\n")
-    .filter((pfad) => quellen.some((muster) => muster.test(pfad)));
+    .filter((pfad) => zuordnung(karte, pfad).baustein?.baustein === "anrufe");
 }
 
 test("Bereich anrufe: jede JavaScript-Datei steht mit Grund auf der Warteliste", () => {
