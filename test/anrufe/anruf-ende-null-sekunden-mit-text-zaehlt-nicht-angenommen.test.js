@@ -76,8 +76,8 @@ test("Anruf-Ende: 0 s Anbieterdauer mit gesprochenem Text bleibt completed, zaeh
     }),
   });
   try {
-    await waitForStoreStatePg(srv, (s) => s.calls.find((c) => c.id === "text")?.status !== "active");
     const punkte = await warteAufEnde(empfaenger);
+    await waitForStoreStatePg(srv, (s) => s.calls.find((c) => c.id === "text")?.status !== "active");
     assert.deepEqual(punkte, [{ labels: { direction: "outbound", ergebnis: "failed", grund: "no-answer" }, wert: 1 }]);
   } finally {
     await srv.stop();
