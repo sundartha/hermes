@@ -1,4 +1,4 @@
-obergrenze 116
+obergrenze 118
 test/gemeinsam/3303-outbound-ueber-telnyx.test.js
 test/gemeinsam/3322-outbound-el-uebergabe-meldung.test.js
 test/gemeinsam/3329-erholung-outbound-el.test.js
@@ -42,6 +42,7 @@ test/gemeinsam/dial-target-normalization.test.js
 test/gemeinsam/dienst-testen.mjs
 test/gemeinsam/e2e-02-two-tenant-two-language.test.js
 test/gemeinsam/e2e-04-no-geo-tenant-full-chain.test.js
+test/gemeinsam/e2e-06-en-purity-aggregate.test.js
 test/gemeinsam/e4-mandantentrennung-default.test.js
 test/gemeinsam/erase-tenant-cli.test.js
 test/gemeinsam/ersatz-nummer-skript.test.js
@@ -76,6 +77,7 @@ test/gemeinsam/kv-m0-boot-banner-config.test.js
 test/gemeinsam/kv-p6-json-durchstich.test.js
 test/gemeinsam/kyc-gate-outbound.test.js
 test/gemeinsam/language-switch-midcall.test.js
+test/gemeinsam/lebenszeichen-einstellungen.test.js
 test/gemeinsam/lebenszeichen-hilfe.mjs
 test/gemeinsam/lebenszeichen-meldet-nur-gesund.test.js
 test/gemeinsam/lebenszeichen-prueft-event-loop-und-datenbank.test.js
