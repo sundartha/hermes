@@ -1,6 +1,5 @@
-obergrenze 121
+obergrenze 115
 test/anrufe/ie6-s1-katalog-umzug.test.js
-test/anrufe/ie6-s2-realtime-entfernt.test.js
 test/anrufe/iel-b10-geheimnisse.test.js
 test/anrufe/iel-b4a-brueckenzustand.test.js
 test/anrufe/iel-b8-weiche.test.js
@@ -8,14 +7,9 @@ test/anrufe/iel-eingang-sprache-ueber-voice-5789.test.js
 test/anrufe/iel-inbound-bridges.test.js
 test/anrufe/intern-anrufe-laufend.test.js
 test/anrufe/intern-anrufpause.test.js
-test/anrufe/ip2-sprechpfad-klassifikation.test.js
-test/anrufe/ip4-boot-sprechpfad.test.js
 test/anrufe/kanalgrenze-grund.test.js
-test/anrufe/kanalgrenze-messzeile.test.js
-test/anrufe/klingelfrist-auflegen-gleichzeitig.test.js
 test/anrufe/klingelfrist-schreibfehler.test.js
 test/anrufe/klingelfrist-vorspann-4898.test.js
-test/anrufe/ks-p3-brake-wiring.test.js
 test/anrufe/ks-p4-snapshot-gate-axis.test.js
 test/anrufe/ks-p9-platform-axis-observation.test.js
 test/anrufe/lebenslauf-json.test.js

@@ -1,8 +1,8 @@
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
-import { seedCall, seedState, startServer, waitForLog, waitForStoreState } from "../helpers.js";
+import { seedCall, seedState, waitForLog } from "../helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite, waitForStoreStatePg } from "../pg-helpers.js";
 import { starteAblehnendeAttrappe } from "../gemeinsam/vorspann-fahrzeug.js";
 
 const TO = "+4915112345678";
@@ -21,8 +21,8 @@ let serverOhneMessung;
 
 before(async () => {
   const seed = () => seedState({ calls: ANRUF_IDS.map(telnyxAnruf) });
-  server = await startServer({ seed: seed(), env: { METRICS_ENABLED: "true" } });
-  serverOhneMessung = await startServer({ seed: seed() });
+  server = await starteHermesAufPglite({ seed: seed(), env: { METRICS_ENABLED: "true" } });
+  serverOhneMessung = await starteHermesAufPglite({ seed: seed() });
 });
 
 after(async () => {
@@ -36,7 +36,7 @@ async function meldeStatus(srv, id, felder) {
     body: new URLSearchParams({ CallStatus: "failed", ...felder }),
   });
   assert.equal(antwort.status, HTTP_OK);
-  const stand = await waitForStoreState(srv, (st) => (st.notifications ?? []).some((eintrag) => eintrag.callId === id));
+  const stand = await waitForStoreStatePg(srv, (st) => (st.notifications ?? []).some((eintrag) => eintrag.callId === id));
   return stand.calls.find((anruf) => anruf.id === id);
 }
 
@@ -62,7 +62,7 @@ test("Messzeile call_capacity: mit METRICS_ENABLED=false schweigt sie", async ()
 
 test("POST /api/calls mit Anbieterstatus 429: Antwort bleibt 502, Anruf traegt at-capacity:start-429, eine Zeile call_capacity", async () => {
   const mock = await starteAblehnendeAttrappe(HTTP_TOO_MANY_REQUESTS, "kgm", [BOOTSTRAP_TENANT_ID]);
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: {
       ...mock.env,
       METRICS_ENABLED: "true",
@@ -80,7 +80,7 @@ test("POST /api/calls mit Anbieterstatus 429: Antwort bleibt 502, Anruf traegt a
     assert.match(body.error, /Provider hat den Anruf abgelehnt \(HTTP 429\)/);
     assert.match(body.error, /Account-\/Nummern-Konfiguration pruefen/);
 
-    const anrufe = srv.readStore().calls.filter((entry) => entry.direction === "outbound" && entry.to === TO);
+    const anrufe = (await srv.leseSpeicher()).calls.filter((entry) => entry.direction === "outbound" && entry.to === TO);
     assert.equal(anrufe.length, 1);
     assert.equal(anrufe[0].failureReason, "at-capacity:start-429");
 
