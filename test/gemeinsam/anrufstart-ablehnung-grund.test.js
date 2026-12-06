@@ -1,8 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
-import { startServer } from "../helpers.js";
-import { BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
+import { starteHermesAufPglite, BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
 import { makeTelnyxSigner, vorspannUmgebung } from "../anrufe/el-bein-attrappe.js";
 import { vorspannMandantenUmgebung } from "./vorspann-fahrzeug.js";
 import { FAILURE_REASON_TEXTS } from "../../src/i18n/failure-reason-texts.ts";
@@ -59,7 +58,7 @@ function notPlacedPhraseFor(language) {
 
 test("Start-Ablehnung des Anbieters (403): der Anruf traegt den Grund, die Antwort keinen Rohtext, und die Benachrichtigung nennt den Grund", async () => {
   const voiceMock = await startFailingVoiceMock();
-  const srv = await startServer({ env: telnyxEnv(voiceMock), ownerNumber: TELNYX_OWNER });
+  const srv = await starteHermesAufPglite({ env: telnyxEnv(voiceMock), ownerNumber: TELNYX_OWNER });
   try {
     const res = await placeCall(srv);
     const body = await res.json();
@@ -69,7 +68,7 @@ test("Start-Ablehnung des Anbieters (403): der Anruf traegt den Grund, die Antwo
     assert.ok(!body.error.includes("Forbidden"), "kein Telnyx-Rohtext (title) an den Client");
     assert.ok(!body.error.includes("90003"), "kein Telnyx-Rohtext (code) an den Client");
 
-    const outboundCalls = srv.readStore().calls.filter((entry) => entry.direction === "outbound" && entry.to === TO);
+    const outboundCalls = (await srv.leseSpeicher()).calls.filter((entry) => entry.direction === "outbound" && entry.to === TO);
     assert.equal(outboundCalls.length, 1, "der Anruf ist trotz Ablehnung persistiert");
     const callId = outboundCalls[0].id;
 
