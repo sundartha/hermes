@@ -2,7 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
 
-import { startServer, seedState, seedCall, waitForLog } from "../helpers.js";
+import { seedState, seedCall, waitForLog } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import {
   TENANT_TOKEN_VERDICT,
@@ -61,6 +62,11 @@ const activeCall = (overrides) => seedCall({ status: "active", maxDurationS: 300
 
 function p4Seed() {
   return seedState({
+    tenants: [
+      { id: BOOTSTRAP_TENANT_ID, status: "active", ownerName: "Jonas" },
+      { id: FOREIGN_TENANT_ID, status: "active", ownerName: "Fremd" },
+      { id: LOCKED_TENANT_ID, status: "active", ownerName: "Gesperrt" },
+    ],
     calls: [
       activeCall({ id: OWN_CALL_ID, elevenlabsConversationId: OWN_CONVERSATION_ID }),
       activeCall({
@@ -75,6 +81,7 @@ function p4Seed() {
       }),
     ],
     profiles: {
+      [BOOTSTRAP_TENANT_ID]: { allowLookup: true, allowConsult: true, maxCallsPerHour: null },
       [FOREIGN_TENANT_ID]: { allowLookup: true, allowConsult: true, maxCallsPerHour: null },
     },
   });
@@ -105,7 +112,7 @@ async function startExaFake() {
 
 async function withP4Server({ env = {} } = {}, run) {
   const exa = await startExaFake();
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: { ...P4_ENV, EXA_API_BASE: exa.url, ...env },
     seed: p4Seed(),
   });
