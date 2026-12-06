@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, test } from "node:test";
 
-import { OWNER_TEST_FIRST_NAME, nowSeconds, seedCall, seedState, startServer, waitUntil } from "../helpers.js";
+import { OWNER_TEST_FIRST_NAME, nowSeconds, seedCall, seedState } from "../helpers.js";
+import { starteHermesAufPglite, waitForStoreStatePg } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { calleeVon, legeAnruf, makeTelnyxSigner, neueAnrufNummer, setzeVorAuflegenHaken, starteAttrappe, vorspannUmgebung } from "./el-bein-attrappe.js";
 
@@ -21,8 +22,8 @@ function meldeAufgelegt(callId) {
   });
 }
 
-const anrufe = () => umgebung.srv.readStore().calls;
-const anrufIn = (callId) => anrufe().find((eintrag) => eintrag.id === callId);
+const anrufe = async () => (await umgebung.srv.leseSpeicher()).calls;
+const anrufIn = async (callId) => (await anrufe()).find((eintrag) => eintrag.id === callId);
 
 beforeEach(async () => {
   gemeldet = false;
@@ -39,7 +40,7 @@ beforeEach(async () => {
     FRISTEN_TAKT_MS: "200",
   };
   const seed = seedState({ tenants: [{ id: TENANT_ID, status: "active", ownerName: "Jonas Beispiel", firstName: OWNER_TEST_FIRST_NAME }] });
-  umgebung.srv = await startServer({ env, seed });
+  umgebung.srv = await starteHermesAufPglite({ env, seed });
 });
 
 afterEach(async () => {
@@ -50,9 +51,9 @@ afterEach(async () => {
 
 test("6005: trifft das Auflegen des Beins waehrend der Klingelfrist ein, endet der Anruf als no-answer und nicht als zustand_fehlt", async () => {
   const callId = await legeAnruf(umgebung.srv, neueAnrufNummer(10));
-  await waitUntil(() => anrufIn(callId).status !== "active", { timeoutMs: WARTE_FRIST_MS });
+  await waitForStoreStatePg(umgebung.srv, (stand) => stand.calls.find((eintrag) => eintrag.id === callId)?.status !== "active", WARTE_FRIST_MS);
 
-  const call = anrufIn(callId);
+  const call = await anrufIn(callId);
   assert.equal(call.status, "failed");
   assert.equal(call.failureReason, "no-answer");
   assert.equal(gemeldet, true);

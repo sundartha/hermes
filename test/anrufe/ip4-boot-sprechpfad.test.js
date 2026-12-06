@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 
 import { inboundSprechpfadBannerLine } from "../../src/boot.js";
 import { classifySprechpfad, SPRECHPFAD } from "../../src/telephony/sprechpfad.ts";
-import { startServer, seedWithTelnyxNumber, postTelnyxIncoming, postElRueckfall } from "../helpers.js";
+import { seedWithTelnyxNumber, postTelnyxIncoming, postElRueckfall } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 
 const HTTP_OK = 200;
 const RUECKFALL_HINWEIS =
@@ -41,12 +42,12 @@ test("IP4-3: die Zeile folgt der AUFGELOESTEN Konfiguration, NICHT der Rohumgebu
 });
 
 test("IP4-4: die Boot-Zeile stimmt mit dem TeXML ueberein, das derselbe Server rendert", async () => {
-  const srv = await startServer({ seed: seedWithTelnyxNumber({ language: "de" }) });
+  const srv = await starteHermesAufPglite({ seed: seedWithTelnyxNumber() });
   try {
     const res = await postTelnyxIncoming(srv, { callSid: "CAip4boot" });
     assert.equal(res.status, HTTP_OK);
     assert.match(await res.text(), /<Dial/);
-    const texml = await (await postElRueckfall(srv)).text();
+    const texml = await (await postElRueckfall(srv, { callId: (await srv.leseSpeicher()).calls.at(-1).id })).text();
 
     const treffer = srv.stdout.match(new RegExp(SPRECHPFAD_ZEILE, "g"));
     assert.equal(treffer?.length, 1, `genau EINE Sprechpfad-Zeile erwartet:\n${srv.stdout}`);

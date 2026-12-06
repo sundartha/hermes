@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { classifySprechpfad, SPRECHPFAD } from "../../src/telephony/sprechpfad.ts";
 import { renderDirectives } from "../../src/telephony/adapters/telnyx/render.ts";
 import { say, gather, VOICE_PROFILE } from "../../src/telephony/directives.ts";
-import { startServer, seedWithTelnyxNumber, postTelnyxIncoming, postElRueckfall } from "../helpers.js";
+import { seedWithTelnyxNumber, postTelnyxIncoming, postElRueckfall } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 
 const HTTP_OK = 200;
 
@@ -32,12 +33,12 @@ test("Klassifikation Grenzfall: leeres Gather ohne Prompt -> null", () => {
 });
 
 test("Integration: Repo-Defaults rendern azure_say/Katja (IP3/IP4-Regressionsfang)", async () => {
-  const srv = await startServer({ seed: seedWithTelnyxNumber({ language: "de" }) });
+  const srv = await starteHermesAufPglite({ seed: seedWithTelnyxNumber() });
   try {
     const res = await postTelnyxIncoming(srv, { callSid: "CAip2test" });
     assert.equal(res.status, HTTP_OK);
     assert.match(await res.text(), /<Dial/);
-    const xml = await (await postElRueckfall(srv)).text();
+    const xml = await (await postElRueckfall(srv, { callId: (await srv.leseSpeicher()).calls.at(-1).id })).text();
     assert.equal(classifySprechpfad(xml), SPRECHPFAD.AZURE_SAY);
     assert.match(xml, /voice="Azure\.de-DE-KatjaNeural"/);
   } finally {

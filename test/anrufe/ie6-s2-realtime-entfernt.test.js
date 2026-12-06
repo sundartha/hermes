@@ -1,15 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { WEBSOCKET_BEISPIEL_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
-import {
-  startServer,
-  postTelnyxIncoming,
-  seedWithTelnyxNumber,
-  tempDataDir,
-  seedState,
-  seedCall,
-  waitForStoreState,
-} from "../helpers.js";
+import { postTelnyxIncoming, seedWithTelnyxNumber, seedState, seedCall } from "../helpers.js";
+import { starteHermesAufPglite, waitForStoreStatePg } from "../pg-helpers.js";
 import anfrageMitFrist from "../gemeinsam/anfrage-mit-frist.mjs";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
@@ -61,7 +54,7 @@ function requestWebSocketUpgrade(srv, pfad) {
 }
 
 test("IE6-S2-1: Boot mit alten Realtime-Schaltern laeuft sauber (wirkungslos, nicht abgelehnt)", async () => {
-  const srv = await startServer({ env: ALTE_REALTIME_SCHALTER_AN });
+  const srv = await starteHermesAufPglite({ env: ALTE_REALTIME_SCHALTER_AN });
   try {
     const res = await abrufMitFrist(`${srv.localUrl}/healthz`);
     assert.equal(res.status, HTTP_OK);
@@ -76,10 +69,8 @@ test("IE6-S2-1: Boot mit alten Realtime-Schaltern laeuft sauber (wirkungslos, ni
 });
 
 test("IE6-S2-2: Inbound bei gesetzten Alt-Schaltern bleibt byte-identisch zu einem Server ohne sie", async () => {
-  const dataDirAlt = tempDataDir(seedWithTelnyxNumber());
-  const srvAlt = await startServer({ env: ALTE_REALTIME_SCHALTER_AN, dataDir: dataDirAlt });
-  const dataDirClean = tempDataDir(seedWithTelnyxNumber());
-  const srvClean = await startServer({ dataDir: dataDirClean });
+  const srvAlt = await starteHermesAufPglite({ env: ALTE_REALTIME_SCHALTER_AN, seed: seedWithTelnyxNumber() });
+  const srvClean = await starteHermesAufPglite({ seed: seedWithTelnyxNumber() });
   try {
     const resAlt = await postTelnyxIncoming(srvAlt, { callSid: "v3:ie6s2" });
     const resClean = await postTelnyxIncoming(srvClean, { callSid: "v3:ie6s2" });
@@ -91,7 +82,7 @@ test("IE6-S2-2: Inbound bei gesetzten Alt-Schaltern bleibt byte-identisch zu ein
     assert.doesNotMatch(xmlAlt, /stream_token/);
     assert.match(xmlAlt, /<Dial[^>]*><Sip /);
 
-    const callAlt = srvAlt.readStore().calls.find((eintrag) => eintrag.twilioSid === "v3:ie6s2");
+    const callAlt = (await srvAlt.leseSpeicher()).calls.find((eintrag) => eintrag.twilioSid === "v3:ie6s2");
     assert.equal(callAlt.costProfile, "telnyx_inbound_el_convai");
   } finally {
     await srvAlt.stop();
@@ -100,7 +91,7 @@ test("IE6-S2-2: Inbound bei gesetzten Alt-Schaltern bleibt byte-identisch zu ein
 });
 
 test("IE6-S2-4: kein WebSocket-Upgrade auf /media/telnyx", async () => {
-  const srv = await startServer({ env: ALTE_REALTIME_SCHALTER_AN });
+  const srv = await starteHermesAufPglite({ env: ALTE_REALTIME_SCHALTER_AN });
   try {
     const { upgraded, status } = await requestWebSocketUpgrade(srv, "/media/telnyx");
     assert.equal(upgraded, false);
@@ -112,7 +103,7 @@ test("IE6-S2-4: kein WebSocket-Upgrade auf /media/telnyx", async () => {
 
 test("IE6-S2-5: Fristen-Lauf ohne Realtime-Sonderfall", async () => {
   const answeredAt = new Date(Date.now() - REARM_ABGELAUFEN_MS).toISOString();
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: { ...ALTE_REALTIME_SCHALTER_AN, FRISTEN_TAKT_MS: String(FRISTEN_TAKT_MS) },
     seed: seedState({
       calls: [
@@ -128,7 +119,7 @@ test("IE6-S2-5: Fristen-Lauf ohne Realtime-Sonderfall", async () => {
     }),
   });
   try {
-    const stand = await waitForStoreState(
+    const stand = await waitForStoreStatePg(
       srv,
       (state) => state.calls.find((eintrag) => eintrag.id === "call_ie6s2_rearm")?.status === "failed",
     );
