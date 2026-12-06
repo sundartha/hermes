@@ -838,6 +838,13 @@ export default [
     },
   },
   {
+    name: "ci-skripte-runner-umgebung",
+    files: ["scripts/ci/**"],
+    rules: {
+      "no-restricted-properties": "off",
+    },
+  },
+  {
     files: ["test/**"],
     rules: {
       "no-restricted-properties": "off",
