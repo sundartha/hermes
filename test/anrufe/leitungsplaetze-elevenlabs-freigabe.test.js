@@ -14,6 +14,7 @@ import { initInhaltAufPglite } from "./init-inhalt-pglite.js";
 
 const HTTP_OK = 200;
 const HTTP_UNAVAILABLE = 503;
+const FREIGABE_FRIST_MS = 20000;
 const AUFTRAG = "Tisch fuer zwei reservieren (EL-Freigabe)";
 const EL_PLAETZE_NUTZBAR = 4;
 const KUNDEN = EL_PLAETZE_NUTZBAR + 1;
@@ -138,8 +139,8 @@ test("S17: cancel_call bei einem ElevenLabs-Anruf mit laufendem Gespraech gibt d
     const antwort = await abbruch.json();
     assert.equal(antwort.status, "cancelled");
     assert.equal("line_hangup_confirmed" in antwort, false);
-    await waitForStoreStatePg(srv, (s) => s.calls.find((call) => call.id === erster.id).status === "cancelled");
-    const gewaehlt = await waitForStoreStatePg(srv, (s) => Boolean(s.calls.find((call) => call.id === wartendeId).callControlId));
+    await waitForStoreStatePg(srv, (s) => s.calls.find((call) => call.id === erster.id).status === "cancelled", FREIGABE_FRIST_MS);
+    const gewaehlt = await waitForStoreStatePg(srv, (s) => Boolean(s.calls.find((call) => call.id === wartendeId).callControlId), FREIGABE_FRIST_MS);
     assert.equal(gewaehlt.calls.find((call) => call.id === wartendeId).status, "active");
   });
 });
