@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { appendFileSync, realpathSync } from "node:fs";
 import { env } from "node:process";
 import { fileURLToPath } from "node:url";
@@ -89,7 +90,14 @@ export function testschutzBefunde(basis, kopf) {
   return befundeJeDatei(basis, kopf).map(({ text }) => text);
 }
 
-export const TESTSCHUTZ_AUSWEG = "Bestehende Tests dürfen nur ergänzt werden. Ändert der PR sie absichtlich, listet die CI jede Änderung in der Zusammenfassung des Jobs Testschutz; die Freigabe-Prüfung entscheidet, ob sie aus dem Issue folgt.";
+const FREIGABE_TRAILER = "Testerwartung-geaendert";
+
+export const TESTSCHUTZ_AUSWEG = `Bestehende Tests dürfen nur ergänzt werden. Ändert der PR sie absichtlich, trägt ein Commit des PR den Trailer "${FREIGABE_TRAILER}: #<Issue>" (Issue, dessen Satz die Änderung verlangt); die CI listet jede Änderung in der Zusammenfassung des Jobs Testschutz, die Freigabe-Prüfung prüft, dass sie aus dem Issue folgt.`;
+
+function hatTrailer(basis, kopf) {
+  const ausgabe = execFileSync("git", ["log", `--format=%(trailers:key=${FREIGABE_TRAILER},valueonly)`, `${basis}..${kopf ?? "HEAD"}`], { encoding: "utf8" });
+  return ausgabe.split("\n").some((zeile) => zeile.trim() !== "");
+}
 
 const UEBERSICHT_KOPF = "## Geänderte bestehende Tests";
 const ZUSAMMENFASSUNG_GRENZE = 900_000;
@@ -98,6 +106,13 @@ export function uebersicht(basis, kopf) {
   const zeilen = befundeJeDatei(basis, kopf).map(({ text, entfernt }) => [`- ${text}`, ...entfernt.map((zeile) => `  - \`${zeile.trim().replaceAll("`", "'")}\``)].join("\n"));
   if (zeilen.length === 0) return undefined;
   return `${UEBERSICHT_KOPF}\n\nDie CI hat diese Änderungen an bestehenden Tests gefunden; entfernte Zeilen stehen darunter.\n\n${zeilen.join("\n")}`.slice(0, ZUSAMMENFASSUNG_GRENZE);
+}
+
+export function testschutzUrteil(basis, kopf) {
+  const text = uebersicht(basis, kopf);
+  if (text === undefined) return { text: "Testschutz: bestehende Tests nur ergänzt.", rot: false };
+  const rot = !hatTrailer(basis, kopf);
+  return { text: rot ? `${text}\n\n${TESTSCHUTZ_AUSWEG}` : text, rot };
 }
 
 const WACKELIG = "wackelig";
@@ -306,13 +321,10 @@ async function main() {
     return;
   }
   const { basis, kopf } = ereignis();
-  const text = uebersicht(basis, kopf);
-  if (text === undefined) {
-    console.log("Testschutz: bestehende Tests nur ergänzt.");
-    return;
-  }
+  const { text, rot } = testschutzUrteil(basis, kopf);
   console.log(text);
-  if (env.GITHUB_STEP_SUMMARY !== undefined) appendFileSync(env.GITHUB_STEP_SUMMARY, `${text}\n`);
+  if (rot) process.exitCode = EXIT_ROT;
+  if (env.GITHUB_STEP_SUMMARY !== undefined && text.startsWith(UEBERSICHT_KOPF)) appendFileSync(env.GITHUB_STEP_SUMMARY, `${text}\n`);
 }
 
 if (realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) await main();

@@ -25,7 +25,7 @@ function schreibe(ordner, dateien) {
   }
 }
 
-export function testschutzLauf({ basis, kopf }) {
+export function testschutzLauf({ basis, kopf, nachricht = "kopf" }) {
   const ordner = mkdtempSync(join(tmpdir(), "testschutz-lauf-"));
   try {
     git(ordner, "init", "-q");
@@ -35,7 +35,7 @@ export function testschutzLauf({ basis, kopf }) {
     const basisSha = git(ordner, "rev-parse", "HEAD");
     schreibe(ordner, { [TESTDATEI]: kopf });
     git(ordner, "add", "--", ".");
-    git(ordner, "commit", "-q", "-m", "kopf");
+    git(ordner, "commit", "-q", "-m", nachricht);
     const ereignisDatei = join(ordner, ".git", "ereignis.json");
     const zusammenfassung = join(ordner, ".git", "zusammenfassung.md");
     writeFileSync(ereignisDatei, JSON.stringify({ pull_request: { number: 41, base: { sha: basisSha } } }));
