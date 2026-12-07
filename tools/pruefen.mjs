@@ -1,7 +1,7 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { appendFileSync, closeSync, existsSync, linkSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { stripTypeScriptTypes } from "node:module";
+import { createRequire, stripTypeScriptTypes } from "node:module";
 import { dirname, extname, join, posix, relative, resolve } from "node:path";
 import process, { env } from "node:process";
 import { setTimeout as warte } from "node:timers/promises";
@@ -9,7 +9,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { expectedBlocks, FOLDER_INSTRUCTIONS, withBlock } from "./anweisungen-karte.mjs";
 import { bausteinBefunde } from "./bausteine.mjs";
-import { alleKnoten } from "./eslint-rules/knoten.js";
+import { alleKnoten, festerText } from "./eslint-rules/knoten.js";
 import { beendeRestlaeufe, starteLauf } from "./mutation-laeufe.mjs";
 import { pruefeTiefe } from "./schwerlauf/sperre.mjs";
 import { testschutzBefunde, TESTSCHUTZ_AUSWEG } from "./testschutz.mjs";
@@ -20,12 +20,9 @@ const TESTDATEI = /^test\/.*\.test\.[cm]?[jt]s$/;
 const WEB_TESTDATEI = /^apps\/web\/test\/.*\.test\.js$/;
 const WIDGET_LADER = "test/gemeinsam/ausgelieferte-widgets.js";
 const AUSGELIEFERT = /^src\/ui\//;
-const QUOTE_PAAR = 2;
 const WIDGET_RAHMEN = "test/gemeinsam/widget-im-rahmen.js";
 const WIDGET_TRAEGER = [".github/actions/chromium/", ".github/workflows/ci.yml", "tools/pruefen.mjs", "test/testbaenke-run.mjs"];
-const ZEICHENKETTE = /"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|`(?:[^`\\]|\\.)*`/g;
-const EIGENE_BROWSERSUCHE = /\bfunction\s+findChrome\b|\bfindChrome\s*=(?!=)|process\.env\.CHROME_BIN\b/;
-const BROWSER_KLAMMER = /process\.env\[\s*(["'`])\s*\1\s*\]/g;
+const BROWSERSUCHE = /findChrome|CHROME_BIN/;
 const OHNE_LOKALE_SPERRE = 20;
 const LOKALE_SCHRITTE = ["lint", "bestaende", "typen", "architektur", "katalog", "testschutz", "tests", "mutanten"];
 const LOKALE_PROZESSE = "--test-concurrency=2";
@@ -516,15 +513,22 @@ function einbettungen() {
     [...readFileSync(pfad, "utf8").matchAll(EINBETTUNG)].map(([, verweis]) => ({ pfad, ziel: join(dirname(pfad), verweis) })));
 }
 
-function ohneZeichenketten(text) {
-  return text.replaceAll(ZEICHENKETTE, (treffer) => `${treffer[0]}${" ".repeat(treffer.length - QUOTE_PAAR)}${treffer.at(-1)}`);
+function istBrowsersuche(knoten) {
+  if (knoten.type === "FunctionDeclaration" || knoten.type === "VariableDeclarator") return knoten.id?.name === "findChrome";
+  if (knoten.type === "AssignmentExpression") return knoten.left.name === "findChrome";
+  if (knoten.type !== "MemberExpression" || knoten.object.type !== "MemberExpression") return false;
+  const { object, property } = knoten.object;
+  const name = knoten.computed ? festerText(knoten.property) : knoten.property.name;
+  return object.name === "process" && property.name === "env" && name === "CHROME_BIN";
 }
 
 function sucheBrowserSelbst(pfad) {
   const text = readFileSync(pfad, "utf8");
-  const geruest = ohneZeichenketten(text);
-  const klammer = [...geruest.matchAll(BROWSER_KLAMMER)].some(({ index, 0: treffer }) => text.slice(index, index + treffer.length).includes("CHROME_BIN"));
-  return EIGENE_BROWSERSUCHE.test(geruest) || klammer;
+  if (!BROWSERSUCHE.test(text)) return false;
+  const { parse, VisitorKeys } = createRequire(import.meta.url)("espree");
+  const baum = laufzeitBaum(pfad, text, (quelle) => parse(quelle, { ecmaVersion: "latest", sourceType: pfad.endsWith(".cjs") ? "commonjs" : "module" }));
+  if (baum === undefined) throw new Error(`${pfad} ist nicht lesbar; die Auswahl der Widget-Browserdateien kann sie nicht prüfen.`);
+  return alleKnoten({ ast: baum, visitorKeys: VisitorKeys }).some(istBrowsersuche);
 }
 
 function widgetBrowserDateien() {
