@@ -127,6 +127,13 @@ function javascriptBefunde(karte, dateien) {
   return [...neu, ...verwaist];
 }
 
+function altlastBefunde(karte, genutzt) {
+  return [...karte.altlast]
+    .map((eintrag) => ({ eintrag, namen: eintrag.split("\0") }))
+    .filter(({ eintrag, namen }) => !genutzt.has(eintrag) || erlaubt(...namen.map((name) => karte.nachName.get(name))))
+    .map(({ namen: [von, nach] }) => `Altlast ${von} → ${nach} in ${KARTE} wird nicht mehr gebraucht (kein Import oder inzwischen erlaubt): Eintrag streichen (die Liste sinkt nur).`);
+}
+
 export function bausteinPruefung(karte, { dateien, importe }) {
   const zuordnungen = dateien.flatMap((pfad) => zuordnungsBefund(karte, pfad, importe));
   const eingaenge = [];
@@ -139,8 +146,7 @@ export function bausteinPruefung(karte, { dateien, importe }) {
     eingaenge.push(...eingangsBefund(karte, kanteImGraph, beide));
     richtung.push(...richtungsBefund(karte, kanteImGraph, beide));
   }
-  const behoben = [...karte.altlast].filter((eintrag) => !genutzt.has(eintrag)).length;
-  return { zuordnung: zuordnungen, javascript: javascriptBefunde(karte, dateien), eingaenge: [...new Set(eingaenge)], richtung: [...new Set(richtung)], behoben };
+  return { zuordnung: zuordnungen, javascript: javascriptBefunde(karte, dateien), eingaenge: [...new Set(eingaenge)], richtung: [...new Set(richtung)], altlast: altlastBefunde(karte, genutzt) };
 }
 
 export function srcImporte(modules) {
@@ -157,17 +163,17 @@ function quelldateien() {
     .filter((pfad) => QUELLE.test(pfad) && !TEST.test(pfad) && existsSync(pfad));
 }
 
-function zusammenfassung(roh, { dateien, behoben }) {
+function zusammenfassung(roh, dateien) {
   const bestand = `${(roh.javascriptBestand ?? []).length} .js-Dateien im Bestand (javascriptBestand in ${KARTE}, sinkt nur)`;
   const altlast = `${roh.altlast.length} Bausteinpaare mit Importen gegen die Schichtfolge eingefroren`;
-  return `${dateien} Quelldateien in ${roh.bausteine.length} Bausteinen, alle Importe zwischen Bausteinen über Eingänge und in Schichtrichtung; ${altlast} in ${KARTE}, ${behoben} davon ohne Import und können gestrichen werden; ${bestand}`;
+  return `${dateien} Quelldateien in ${roh.bausteine.length} Bausteinen, alle Importe zwischen Bausteinen über Eingänge und in Schichtrichtung; ${altlast} in ${KARTE}; ${bestand}`;
 }
 
 export function bausteinBefunde(modules) {
-  const leer = { zuordnung: [], javascript: [], eingaenge: [], richtung: [], zusammenfassung: undefined };
+  const leer = { zuordnung: [], javascript: [], eingaenge: [], richtung: [], altlast: [], zusammenfassung: undefined };
   if (!existsSync(KARTE)) return leer;
   const roh = JSON.parse(readFileSync(KARTE, "utf8"));
   const dateien = quelldateien();
   const ergebnis = bausteinPruefung(karteAus(roh), { dateien, importe: srcImporte(modules) });
-  return { ...ergebnis, zusammenfassung: zusammenfassung(roh, { dateien: dateien.length, behoben: ergebnis.behoben }) };
+  return { ...ergebnis, zusammenfassung: zusammenfassung(roh, dateien.length) };
 }
