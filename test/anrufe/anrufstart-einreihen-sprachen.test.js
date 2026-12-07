@@ -2,9 +2,10 @@ import { LEITUNGSPLATZ_ENTSCHEIDUNG } from "../../src/store.js";
 import { test, before } from "node:test";
 import assert from "node:assert/strict";
 import express from "express";
-import { schalteNebenkanaeleAb, tempDataDir, seedState, EL_OUTBOUND_CONFIG } from "../helpers.js";
+import { schalteNebenkanaeleAb, seedState, EL_OUTBOUND_CONFIG } from "../helpers.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
-import { makePgTestStore } from "../pg-helpers.js";
+import { makePgTestStore, oeffneFassadeAufPglite } from "../pg-helpers.js";
+import { saeeBestand } from "../gemeinsam/pglite-bestand.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { mitSperreGelesen } from "../gemeinsam/sperre-gelesen-attrappe.js";
 import { vorspannDiAttrappe, vorspannKonfig, vorspannSeedNummer } from "../gemeinsam/vorspann-fahrzeug.js";
@@ -15,9 +16,12 @@ const FROM = "+491700000000";
 
 let makeCallRoutes;
 
+schalteNebenkanaeleAb();
+const { speicher, db } = await oeffneFassadeAufPglite();
+await saeeBestand(db, seedState({}));
+await speicher.zustandNachladen();
+
 before(async () => {
-  schalteNebenkanaeleAb();
-  process.env.DATA_DIR = tempDataDir(seedState({}));
   ({ makeCallRoutes } = await import("../../src/routes/api-calls.ts"));
 });
 

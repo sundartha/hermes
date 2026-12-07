@@ -8,12 +8,53 @@ import {
   schalteNebenkanaeleAb,
   seedCall,
   seedState,
-  tempDataDir,
   voiceAttrappenOhneSignatur,
   waitUntil,
 } from "../helpers.js";
+import { oeffneFassadeAufPglite } from "../pg-helpers.js";
+import { saeeBestand } from "../gemeinsam/pglite-bestand.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { vorspannDiAttrappe, vorspannKonfig, vorspannSeedNummer } from "../gemeinsam/vorspann-fahrzeug.js";
+
+const AKTIV_STATUS = "aktiv_status";
+const AKTIV_STATUS_ABGEHEND = "aktiv_status_abgehend";
+const AKTIV_ABBRUCH = "aktiv_abbruch";
+const TRAEGER_SID = "CA_abbruch";
+const ABRECHNUNG_SCHEITERT = "abrechnung-attrappe-scheitert";
+const HOECHSTDAUER_S = 60;
+const KEINE_RESERVE_CENT = 0;
+const CARRIER_ABLEHNUNG_STATUS = 403;
+const HTTP_OK = 200;
+const HTTP_BAD_GATEWAY = 502;
+const MANDANT = seedCall().tenantId;
+const ABSENDER = "+4930123456";
+let makeCallRoutes;
+let makeVoiceRoutes;
+let webhookEvents;
+let withConfigNamespaces;
+
+schalteNebenkanaeleAb();
+const { speicher: store, db } = await oeffneFassadeAufPglite();
+await saeeBestand(
+  db,
+  seedState({
+    numbers: [vorspannSeedNummer({ tenantId: MANDANT, nummer: ABSENDER })],
+    calls: [
+      seedCall({ id: AKTIV_STATUS, twilioSid: "CA_status", provider: "telnyx" }),
+      seedCall({ id: AKTIV_STATUS_ABGEHEND, twilioSid: "CA_status_abgehend", provider: "telnyx" }),
+      seedCall({ id: AKTIV_ABBRUCH, twilioSid: TRAEGER_SID, provider: "telnyx" }),
+    ],
+  }),
+);
+await store.zustandNachladen();
+for (const callId of [AKTIV_STATUS, AKTIV_STATUS_ABGEHEND, AKTIV_ABBRUCH]) await store.attachActiveCall(callId);
+
+before(async () => {
+  ({ withConfigNamespaces } = await import("../config-namespaces-helper.js"));
+  ({ makeCallRoutes } = await import("../../src/routes/api-calls.ts"));
+  ({ makeVoiceRoutes } = await import("../../src/routes/voice.ts"));
+  ({ webhookEvents } = await import("../../src/telephony/registry.ts"));
+});
 
 test("hangUp wird VOLLSTAENDIG abgewartet, BEVOR bill (Buchung/Summary/SMS) angestossen wird", async () => {
   const order = [];
@@ -165,43 +206,6 @@ test("billThunk liest den Call bei JEDEM Aufruf des Thunks frisch (nicht einmali
     calls["call-1"],
     "der Thunk kapselt store.getCall(callId), nicht einen bereits gelesenen Call-Snapshot",
   );
-});
-
-const AKTIV_STATUS = "aktiv_status";
-const AKTIV_STATUS_ABGEHEND = "aktiv_status_abgehend";
-const AKTIV_ABBRUCH = "aktiv_abbruch";
-const TRAEGER_SID = "CA_abbruch";
-const ABRECHNUNG_SCHEITERT = "abrechnung-attrappe-scheitert";
-const HOECHSTDAUER_S = 60;
-const KEINE_RESERVE_CENT = 0;
-const CARRIER_ABLEHNUNG_STATUS = 403;
-const HTTP_OK = 200;
-const HTTP_BAD_GATEWAY = 502;
-const MANDANT = seedCall().tenantId;
-const ABSENDER = "+4930123456";
-let store;
-let makeCallRoutes;
-let makeVoiceRoutes;
-let webhookEvents;
-let withConfigNamespaces;
-
-before(async () => {
-  schalteNebenkanaeleAb();
-  process.env.DATA_DIR = tempDataDir(
-    seedState({
-      numbers: [vorspannSeedNummer({ tenantId: MANDANT, nummer: ABSENDER })],
-      calls: [
-        seedCall({ id: AKTIV_STATUS, twilioSid: "CA_status", provider: "telnyx" }),
-        seedCall({ id: AKTIV_STATUS_ABGEHEND, twilioSid: "CA_status_abgehend", provider: "telnyx" }),
-        seedCall({ id: AKTIV_ABBRUCH, twilioSid: TRAEGER_SID, provider: "telnyx" }),
-      ],
-    }),
-  );
-  ({ withConfigNamespaces } = await import("../config-namespaces-helper.js"));
-  store = await import("../../src/store.js");
-  ({ makeCallRoutes } = await import("../../src/routes/api-calls.ts"));
-  ({ makeVoiceRoutes } = await import("../../src/routes/voice.ts"));
-  ({ webhookEvents } = await import("../../src/telephony/registry.ts"));
 });
 
 function endpfadBank() {

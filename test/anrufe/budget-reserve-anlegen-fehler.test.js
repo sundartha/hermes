@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import { before, test } from "node:test";
 
 import express from "express";
-import { schalteNebenkanaeleAb, seedState, tempDataDir } from "../helpers.js";
+import { schalteNebenkanaeleAb, seedState } from "../helpers.js";
+import { oeffneFassadeAufPglite } from "../pg-helpers.js";
+import { saeeBestand } from "../gemeinsam/pglite-bestand.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { vorspannDiAttrappe } from "../gemeinsam/vorspann-fahrzeug.js";
@@ -12,12 +14,13 @@ const HTTP_SERVICE_UNAVAILABLE = 503;
 const RESERVE_CENTS = 60;
 
 let makeCallRoutes;
-let speicher;
+
+schalteNebenkanaeleAb();
+const { speicher, db } = await oeffneFassadeAufPglite();
+await saeeBestand(db, seedState({ tenants: [{ id: TENANT, status: "active" }] }));
+await speicher.zustandNachladen();
 
 before(async () => {
-  schalteNebenkanaeleAb();
-  process.env.DATA_DIR = tempDataDir(seedState({}));
-  speicher = await import("../../src/store.js");
   ({ makeCallRoutes } = await import("../../src/routes/api-calls.ts"));
 });
 
