@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import { test } from "node:test";
 
-import { seedCall, seedState, startServer, waitForStoreState } from "../helpers.js";
+import { seedCall, seedState } from "../helpers.js";
+import { starteHermesAufPglite, waitForStoreStatePg } from "../pg-helpers.js";
 import { startEmpfaenger } from "../gemeinsam/otlp-empfaenger.js";
 import { OTLP_MESSWERTE_TOKEN as TOKEN } from "../gemeinsam/erfundene-geheimnisse.js";
 
@@ -53,7 +54,7 @@ test("Anruf-Ende: 0 s Anbieterdauer mit gesprochenem Text bleibt completed, zaeh
   await new Promise((resolve) => anbieter.listen(0, "127.0.0.1", resolve));
   const empfaenger = await startEmpfaenger();
   const vorher = new Date(Date.now() - 5 * MS_JE_S).toISOString();
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: {
       ...EL_ENV,
       ELEVENLABS_API_BASE: `http://127.0.0.1:${anbieter.address().port}`,
@@ -75,8 +76,8 @@ test("Anruf-Ende: 0 s Anbieterdauer mit gesprochenem Text bleibt completed, zaeh
     }),
   });
   try {
-    await waitForStoreState(srv, (s) => s.calls.find((c) => c.id === "text")?.status !== "active");
     const punkte = await warteAufEnde(empfaenger);
+    await waitForStoreStatePg(srv, (s) => s.calls.find((c) => c.id === "text")?.status !== "active");
     assert.deepEqual(punkte, [{ labels: { direction: "outbound", ergebnis: "failed", grund: "no-answer" }, wert: 1 }]);
   } finally {
     await srv.stop();
