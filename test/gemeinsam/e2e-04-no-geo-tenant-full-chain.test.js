@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { startServer, postTelnyxIncoming, seedCall } from "../helpers.js";
+import { postTelnyxIncoming, seedCall } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { makeCallFinish } from "../../src/telephony/call-finish.ts";
 import { makeDefaultState, registerTenant, tenantGeo } from "../../src/store/state-ops.js";
 import { requestNumberForPaidTenant } from "../../src/billing/provision-trigger.ts";
@@ -9,6 +10,11 @@ import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 const HIGH = 100;
 const TENANT_ID = "t_e2e04";
 const AT = "2026-01-01T00:00:00Z";
+
+const ohneFluechtigenSubCentRest = (zustand) => {
+  for (const nutzung of Object.values(zustand.usage)) delete nutzung.costMicroCentsRem;
+  return zustand;
+};
 
 test("Web-Login-Tenant ohne Geo bekommt eine US-DID ohne Nummernsprache (ex E2E-04, Teil 1)", () => {
   const s = makeDefaultState();
@@ -47,7 +53,7 @@ test("Inbound-Greeting auf der resultierenden US-DID ist englisch (ex E2E-04)", 
   r.wert.number.status = "active";
   r.wert.number.e164 = "+12025550188";
 
-  const srv = await startServer({ seed: s });
+  const srv = await starteHermesAufPglite({ seed: ohneFluechtigenSubCentRest(s) });
   try {
     const res = await postTelnyxIncoming(srv, { to: "+12025550188", callSid: "CAe2e04" });
     assert.equal(res.status, 200);
