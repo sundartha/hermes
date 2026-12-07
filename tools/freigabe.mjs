@@ -2,6 +2,7 @@ import { realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 import { REVIEW_FREIGEBER, alleSeiten, api, ereignis, fremdeApi, geaenderteDateien, gepruefteAdvisories, inhaltAn, queueEintraege } from "./github.mjs";
+import { hauptVon, laufzeitHaupt, renderAenderung, workflowLaufzeit } from "./laufzeit-node.mjs";
 import { NODE_JA_TEXT, NODE_LABEL, NOT_AUS_ABFRAGE, PAUSE_LABEL, nodeListeLesen, nodeLtsSeit, prueferEingabeBauen, updateArtBestimmen } from "./mutation-laeufe.mjs";
 
 const BAU_AGENT = "sundartha-agent[bot]";
@@ -124,8 +125,10 @@ function enginesAenderung(vorher, nachher) {
   return { pakete: [], node: nodeAenderung(enginesNode(vorher), enginesNode(nachher)) };
 }
 
-function nvmrcAenderung(vorher, nachher) {
-  return { pakete: [], node: nodeAenderung(String(vorher ?? "").trim(), String(nachher ?? "").trim()) };
+function nvmrcAenderung(vorher, nachher, laufzeit) {
+  const [alt, neu] = [String(vorher ?? "").trim(), String(nachher ?? "").trim()];
+  if (alt === "" && neu !== "" && hauptVon(neu) !== laufzeit) return { pakete: [], node: [{ alt: laufzeit ?? "", neu }] };
+  return { pakete: [], node: nodeAenderung(alt, neu) };
 }
 
 function einmaligSortiert(werte) {
@@ -150,11 +153,15 @@ function workflowAenderungen(vorher, nachher) {
   return { pakete, node: nodeAenderung(workflowNode(vorher), workflowNode(nachher)) };
 }
 
+const WORKFLOW_PFAD = /^\.github\/(?:workflows|actions)\/.+\.ya?ml$/;
+const NVMRC_DATEI = ".nvmrc";
+
 const VERSIONSQUELLEN = [
   [/(?:^|\/)package-lock\.json$/, lockAenderungen],
   [/(?:^|\/)package\.json$/, enginesAenderung],
-  [/(?:^|\/)\.nvmrc$/, nvmrcAenderung],
-  [/^\.github\/(?:workflows|actions)\/.+\.ya?ml$/, workflowAenderungen],
+  [/(?:^|\/)\.(?:nvmrc|node-version)$/, nvmrcAenderung],
+  [/^render\.yaml$/, renderAenderung],
+  [WORKFLOW_PFAD, workflowAenderungen],
 ];
 
 function einmalig(liste) {
@@ -164,12 +171,17 @@ function einmalig(liste) {
 const UNBEKANNT_ART = "unbekannt";
 
 function updateRoh({ branch, titel, dateien, basis, kopf, lesen }) {
+  const laufzeit = laufzeitHaupt(lesen(basis, NVMRC_DATEI));
   const teile = dateien.flatMap(({ pfad }) => {
     const quelle = VERSIONSQUELLEN.find(([muster]) => muster.test(pfad));
-    return quelle ? [quelle[1](lesen(basis, pfad), lesen(kopf, pfad))] : [];
+    if (!quelle) return [];
+    const teil = quelle[1](lesen(basis, pfad), lesen(kopf, pfad), laufzeit);
+    return laufzeit !== undefined && WORKFLOW_PFAD.test(pfad) ? [{ ...teil, node: [] }] : [teil];
   });
+  const pfade = dateien.map(({ pfad }) => pfad).filter((pfad) => WORKFLOW_PFAD.test(pfad));
+  const imLauf = laufzeit === undefined ? [] : workflowLaufzeit({ pfade, basis, kopf, lesen, laufzeit });
   const pakete = einmalig(teile.flatMap(({ pakete }) => pakete)).filter((paket) => updateArtBestimmen({ pakete: [paket] }) !== UNBEKANNT_ART);
-  const node = einmalig(teile.flatMap(({ node }) => node)).filter((aenderung) => updateArtBestimmen({ node: [aenderung] }) !== UNBEKANNT_ART);
+  const node = einmalig([...teile.flatMap(({ node }) => node), ...imLauf]).filter((aenderung) => updateArtBestimmen({ node: [aenderung] }) !== UNBEKANNT_ART);
   return { branch, titel, pakete, node, neue: teile.reduce((summe, { neue = 0 }) => summe + neue, 0) };
 }
 
