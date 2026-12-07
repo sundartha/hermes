@@ -1,2 +1,1 @@
-obergrenze 1
-test/betrieb/staging-live-zustandsabfrage-sprache.test.js
+obergrenze 0
