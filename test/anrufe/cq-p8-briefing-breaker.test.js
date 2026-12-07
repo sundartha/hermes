@@ -1,7 +1,7 @@
-import { test, before, after } from "node:test";
+import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
-import { tempDataDir, seedState, seedCall } from "../helpers.js";
+import { seedState, seedCall } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { MICRO_CENTS_PER_CENT } from "../../src/begriffe/abrechnung.ts";
 
@@ -30,50 +30,52 @@ function anthropicTextMessage(json) {
 let server;
 let store, summarizeCall, fetchPrecallBriefing;
 
-before(async () => {
-  server = http.createServer((req, res) => {
-    req.on("data", () => {});
-    req.on("end", () => {
-      requestCount += 1;
-      if (mode === "fail") {
-        res.statusCode = 500;
-        res.setHeader("content-type", "application/json");
-        res.end(JSON.stringify({ type: "error", error: { type: "api_error", message: "boom" } }));
-        return;
-      }
+server = http.createServer((req, res) => {
+  req.on("data", () => {});
+  req.on("end", () => {
+    requestCount += 1;
+    if (mode === "fail") {
+      res.statusCode = 500;
       res.setHeader("content-type", "application/json");
-      res.end(JSON.stringify(anthropicTextMessage(SUMMARY_DECISION)));
-    });
+      res.end(JSON.stringify({ type: "error", error: { type: "api_error", message: "boom" } }));
+      return;
+    }
+    res.setHeader("content-type", "application/json");
+    res.end(JSON.stringify(anthropicTextMessage(SUMMARY_DECISION)));
   });
-  await new Promise((r) => server.listen(0, "127.0.0.1", r));
-
-  process.env.ANTHROPIC_BASE_URL = `http://127.0.0.1:${server.address().port}`;
-  process.env.ANTHROPIC_API_KEY = "test-p8-breaker-key";
-  process.env.PRECALL_BRIEFING_ENABLED = "true";
-  process.env.ASSISTANT_CONTEXT_ENABLED = "true";
-  process.env.LLM_BREAKER_THRESHOLD = "1";
-  process.env.DATA_DIR = tempDataDir(
-    seedState({
-      tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active", ownerName: OWNER }],
-      calls: [
-        seedCall({
-          id: CALL_ID,
-          tenantId: BOOTSTRAP_TENANT_ID,
-          direction: "outbound",
-          goal: "Termin verschieben",
-          transcript: [
-            { role: "agent", text: "Passt Freitag?" },
-            { role: "caller", text: "Ja, passt." },
-          ],
-        }),
-      ],
-    }),
-  );
-  await import("../../src/config.ts");
-  store = await import("../../src/store.js");
-  ({ summarizeCall } = await import("../../src/claude.js"));
-  ({ fetchPrecallBriefing } = await import("../../src/precall-briefing.js"));
 });
+await new Promise((r) => server.listen(0, "127.0.0.1", r));
+
+process.env.ANTHROPIC_BASE_URL = `http://127.0.0.1:${server.address().port}`;
+process.env.ANTHROPIC_API_KEY = "test-p8-breaker-key";
+process.env.PRECALL_BRIEFING_ENABLED = "true";
+process.env.ASSISTANT_CONTEXT_ENABLED = "true";
+process.env.LLM_BREAKER_THRESHOLD = "1";
+const { oeffneFassadeAufPglite } = await import("../pg-helpers.js");
+const { saeeBestand } = await import("../gemeinsam/pglite-bestand.js");
+const { speicher, db } = await oeffneFassadeAufPglite();
+await saeeBestand(
+  db,
+  seedState({
+    tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active", ownerName: OWNER }],
+    calls: [
+      seedCall({
+        id: CALL_ID,
+        tenantId: BOOTSTRAP_TENANT_ID,
+        direction: "outbound",
+        goal: "Termin verschieben",
+        transcript: [
+          { role: "agent", text: "Passt Freitag?" },
+          { role: "caller", text: "Ja, passt." },
+        ],
+      }),
+    ],
+  }),
+);
+await speicher.zustandNachladen();
+store = speicher;
+({ summarizeCall } = await import("../../src/claude.js"));
+({ fetchPrecallBriefing } = await import("../../src/precall-briefing.js"));
 
 after(async () => {
   await new Promise((r) => server.close(r));
@@ -113,7 +115,7 @@ test("BR1 ein fehlschlagender Briefing-Aufruf oeffnet den Briefing-Breaker: zwei
 
 test("BR2 der Gespraechs-Breaker (claude.js) bleibt UNBERUEHRT: summarizeCall liefert weiterhin ein Ergebnis", async () => {
   mode = "summary";
-  const call = store.getCall(CALL_ID);
+  const call = await store.leseCall(CALL_ID);
   const result = await summarizeCall(call);
   assert.ok(result, "summarizeCall darf NICHT durch den fremden (Briefing-)Breaker blockiert werden");
   assert.equal(call.summary, SUMMARY_DECISION.summary);
