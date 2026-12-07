@@ -134,3 +134,4 @@ export const VERGLEICH_LINKS_STATUS_TOKEN = "vergleich-links-status-".padEnd(40,
 export const VERGLEICH_RECHTS_STATUS_TOKEN = "vergleich-rechts-status-".padEnd(40, "r");
 export const VERGLEICH_ELEVENLABS_SCHLUESSEL = "sk_vergleich_erfunden_0001";
 export const VERGLEICH_WERKZEUG_KOPFWERT = "vergleich-werkzeug-kopf-erfunden-01";
+export const TESTSCHUTZ_GITHUB_TOKEN = "testschutz-github-token-erfunden";
