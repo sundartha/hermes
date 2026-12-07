@@ -168,7 +168,7 @@ export const LOCALES = Object.freeze({
       "Ich kann Sie leider nicht hören. Ich versuche es später noch einmal. Auf Wiederhören.",
     capFarewellSpeech:
       "Ich muss das Gespräch jetzt leider beenden. Vielen Dank für Ihre Zeit. Auf Wiederhören.",
-    budgetExhaustedHangup: "Das Demo-Budget ist aufgebraucht. Auf Wiederhören.",
+    budgetExhaustedHangup: "Dieser Anschluss ist gerade nicht erreichbar. Auf Wiederhören.",
     greetingDefault: DEFAULT_GREETING,
     inboundNotice: INBOUND_NOTICES.de,
     inboundGrussSatz: makeInboundGrussSatz("de"),
@@ -248,7 +248,7 @@ export const LOCALES = Object.freeze({
       "Je ne vous entends malheureusement pas. Je réessaierai plus tard. Au revoir.",
     capFarewellSpeech:
       "Je dois malheureusement terminer l'appel maintenant. Merci pour votre temps. Au revoir.",
-    budgetExhaustedHangup: "Le budget de démonstration est épuisé. Au revoir.",
+    budgetExhaustedHangup: "Ce numéro n'est pas joignable pour le moment. Veuillez rappeler plus tard. Au revoir.",
     greetingDefault:
       "Bonjour, vous êtes en relation avec l'assistant IA de {owner}. {owner} n'est pas disponible pour le moment. Je peux prendre un message pour {owner}. Comment puis-je vous aider ?",
     inboundNotice: INBOUND_NOTICES.fr,
@@ -327,7 +327,7 @@ export const LOCALES = Object.freeze({
     noSpeechRepromptAgain: "I still can't hear you. Are you still there?",
     noSpeechFarewell: "I'm afraid I can't hear you. I'll try again later. Goodbye.",
     capFarewellSpeech: "I have to end the call now. Thank you for your time. Goodbye.",
-    budgetExhaustedHangup: "The demo budget has been used up. Goodbye.",
+    budgetExhaustedHangup: "This line is currently unavailable. Please try again later. Goodbye.",
     greetingDefault:
       "Hi, this is the AI assistant of {owner}. {owner} can't take the call right now. I can take a message for {owner}. How can I help?",
     inboundNotice: INBOUND_NOTICES.en,
