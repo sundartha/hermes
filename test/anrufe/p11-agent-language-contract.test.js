@@ -1,8 +1,6 @@
 import { test, before } from "node:test";
 import assert from "node:assert/strict";
-import { seedState, seedCall } from "../helpers.js";
-import { oeffneFassadeAufPglite } from "../pg-helpers.js";
-import { saeeBestand } from "../gemeinsam/pglite-bestand.js";
+import { tempDataDir, seedState, seedCall } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 
 const OWNER = "Jonas Beispiel";
@@ -10,15 +8,13 @@ const OWNER = "Jonas Beispiel";
 let systemPrompt, toolDefs, agentToolNames;
 let LOCALES, SUPPORTED_LANGUAGES;
 before(async () => {
-  const { speicher, db } = await oeffneFassadeAufPglite();
-  await saeeBestand(
-    db,
+  process.env.DATA_DIR = tempDataDir(
     seedState({
       calls: [],
       tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active", ownerName: OWNER }],
     }),
   );
-  await speicher.zustandNachladen();
+  await import("../../src/config.ts");
   ({ systemPrompt, toolDefs, agentToolNames } = await import("../../src/claude.js"));
   ({ LOCALES, SUPPORTED_LANGUAGES } = await import("../../src/i18n/locales.ts"));
 });
