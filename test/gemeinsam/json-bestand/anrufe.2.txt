@@ -1,4 +1,4 @@
-obergrenze 42
+obergrenze 36
 test/anrufe/ie6-s1-katalog-umzug.test.js
 test/anrufe/iel-b10-geheimnisse.test.js
 test/anrufe/iel-b4a-brueckenzustand.test.js
@@ -13,12 +13,6 @@ test/anrufe/leitungsplaetze-kunde.test.js
 test/anrufe/leitungsplaetze.test.js
 test/anrufe/openai-t2-08-stundenlimit-sperre.test.js
 test/anrufe/outbound-gates-verhalten.test.js
-test/anrufe/p11-agent-language-contract.test.js
-test/anrufe/p1b-no-booking.test.js
-test/anrufe/p8-prompt-timezone.test.js
-test/anrufe/persona-style.test.js
-test/anrufe/personal-assistant-characterization.test.js
-test/anrufe/prompt-en-scaffolding.test.js
 test/anrufe/rueckfrage-tore-sichtbar.test.js
 test/anrufe/schutz-bei-ausgehenden-anrufen.test.js
 test/anrufe/schutz-dauer-und-wache-postgres.test.js
