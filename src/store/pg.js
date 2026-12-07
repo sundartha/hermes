@@ -1405,7 +1405,7 @@ async function hydrateTenantInto(client, state, tenantId) {
     Object.assign(state.settings, { [tenantId]: rowToSettings(rows.settingsRows[0]) });
   }
   if (rows.usageRows.length) {
-    Object.assign(state.usage, { [tenantId]: rowToUsage(rows.usageRows[0]) });
+    Object.assign(state.usage, { [tenantId]: rowToUsage(rows.usageRows[0], tenantId) });
   }
   nutzungGeladen(state, tenantId, state.usage[tenantId] ?? emptyUsage());
   state.actionItems.push(...rows.itemRows.map(rowToActionItem));
@@ -1717,11 +1717,11 @@ function rowToActionItem(r) {
   };
 }
 
-function rowToUsage(r) {
+function rowToUsage(r, tenantId) {
   return {
     inputTokens: Number(r.input_tokens),
     outputTokens: Number(r.output_tokens),
-    costCents: hydratedCostCents(r.cost_eur),
+    costCents: hydratedCostCents(r.cost_eur, tenantId),
     costMicroCentsRem: 0,
     calls: Number(r.calls),
     spendMonthKey: r.spend_month_key ?? null,
