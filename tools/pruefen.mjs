@@ -12,7 +12,7 @@ import { bausteinBefunde } from "./bausteine.mjs";
 import { alleKnoten, festerText } from "./eslint-rules/knoten.js";
 import { beendeRestlaeufe, starteLauf } from "./mutation-laeufe.mjs";
 import { pruefeTiefe } from "./schwerlauf/sperre.mjs";
-import { uebersicht } from "./testschutz.mjs";
+import { testschutzUrteil } from "./testschutz.mjs";
 
 const REMOTES = ["hermes/master", "upstream/master", "origin/master"];
 const CODE = /\.(?:[cm]?js|ts)$/;
@@ -1238,8 +1238,9 @@ const SCHRITTE = {
   katalog: () => lauf("node", ["tools/katalog-pruefen.mjs"]),
   mutanten: (basis, argv) => mutantenVorschau(argv),
   testschutz(basis) {
-    console.log(uebersicht(basis) ?? "Testschutz: bestehende Tests nur ergänzt.");
-    return true;
+    const { text, rot } = testschutzUrteil(basis);
+    console.log(text);
+    return !rot;
   },
 };
 
