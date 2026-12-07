@@ -46,6 +46,8 @@ export interface AnrufKosten {
 
 async function buchen(client: Client, { callId, tenantId, costCents }: AnrufKosten, nowIso: string): Promise<{ zeile: Zeile | undefined; gebucht: boolean }> {
   const bucket = await nutzungZeileSperren(client, tenantId);
+  if (!Number.isFinite(bucket.costCents))
+    console.error(`[anruf-kosten] grund=usage_korrupt tenant=${tenantId} call=${callId} cents=${costCents} nicht in cost_eur gebucht`);
   const zustand = { usage: { [tenantId]: bucket } };
   kostenCentsBuchen(zustand, { tenantId, costCents, nowIso, quelle: "bucheAnrufKosten" });
   const belegt = await client.query(ANRUF_BUCHEN_SQL, [tenantId, callId, costCents, bucket.spendMonthKey, bucket.budgetPeriodKey]);
