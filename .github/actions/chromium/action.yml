@@ -34,3 +34,4 @@ runs:
         rm -rf "$ziel"
         mkdir -p "$ziel"
         unzip -q "$zip" -d "$ziel"
+        echo "CHROME_BIN=$ziel/chrome-headless-shell-linux64/chrome-headless-shell" >> "$GITHUB_ENV"
