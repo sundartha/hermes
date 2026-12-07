@@ -344,6 +344,7 @@ function schrittBlock(zeilen, index) {
 function usesStellen(zeilen, index, { wert, vorgabe }) {
   const [ziel] = wert.split(" ");
   const istAktion = ziel === AKTION_USES;
+  if (ziel.startsWith("./") && !istAktion) return [`${UNBEKANNT_STELLE}:uses:${ziel}`];
   if (!istAktion && !ziel.startsWith(SETUP_NODE)) return [];
   if (schrittBlock(zeilen, index).some(({ text }) => text.includes(NODE_WORT))) return [];
   return [istAktion ? vorgabe : `${UNBEKANNT_STELLE}:setup-node`];
@@ -389,8 +390,12 @@ function signatur(stellen) {
   return stellen.toSorted().join("\n");
 }
 
+function istAktionsDatei(name) {
+  return name.startsWith(".github/actions/");
+}
+
 function tragendeStellen(alt, neu, laufzeit) {
-  const gleicherJob = [...alt].filter(([name, stellen]) => neu.has(name) && hatLaufzeit(stellen, laufzeit) && signatur(stellen) !== signatur(neu.get(name)));
+  const gleicherJob = [...alt].filter(([name, stellen]) => neu.has(name) && (hatLaufzeit(stellen, laufzeit) || istAktionsDatei(name)) && signatur(stellen) !== signatur(neu.get(name)));
   const verloren = [...alt].some(([name, stellen]) => hatLaufzeit(stellen, laufzeit) && !hatLaufzeit(neu.get(name) ?? [], laufzeit));
   const neueJobs = verloren ? [...neu].filter(([name]) => !alt.has(name)) : [];
   return [...gleicherJob.map(([name]) => neu.get(name)), ...neueJobs.map(([, stellen]) => stellen)].flatMap((stellen) => andereHaupt(stellen, laufzeit));
