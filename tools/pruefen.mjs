@@ -472,12 +472,35 @@ function diffZeilen(basis) {
   return ergebnis;
 }
 
+const REASON_FELD = String.raw`(?:reason:|(?:export )?const \w*_REASON =)`;
+const PREISQUELLE_FELD = "preisquelle:";
+const DOKU_FELDER = {
+  "src/route-policy.js": REASON_FELD,
+  "src/billing/cost-ledger-map.ts": PREISQUELLE_FELD,
+  "src/billing/kostenarten.ts": PREISQUELLE_FELD,
+};
+const TEXTSTUECK = String.raw`(?:"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|\x60(?:[^\x60\\$]|\\.|\$(?!\{))*\x60)`;
+
+function istDokuZeile(zeilen, index, feld) {
+  const stueck = new RegExp(String.raw`^\s*(${feld})?\s*${TEXTSTUECK}\s*[+,;]?\s*$`).exec(zeilen[index]);
+  if (!stueck) return false;
+  if (stueck[1]) return true;
+  const davor = zeilen[index - 1] ?? "";
+  if (new RegExp(String.raw`^\s*${feld}\s*$`).test(davor)) return true;
+  return davor.trimEnd().endsWith("+") && istDokuZeile(zeilen, index - 1, feld);
+}
+
+function istDoku(datei, nummer) {
+  const feld = DOKU_FELDER[datei];
+  return feld !== undefined && istDokuZeile(readFileSync(datei, "utf8").split("\n"), nummer - 1, feld);
+}
+
 export function geaenderteBereiche(basis) {
   const { neue, verschwunden } = diffZeilen(basis);
   const bereiche = [];
   for (const { datei, nummer, text, umgezogen } of neue) {
     if (umgezogen && (verschwunden.get(text) ?? 0) > 0) verschwunden.set(text, verschwunden.get(text) - 1);
-    else zeileEintragen(bereiche, datei, nummer);
+    else if (!istDoku(datei, nummer)) zeileEintragen(bereiche, datei, nummer);
   }
   return bereiche;
 }
