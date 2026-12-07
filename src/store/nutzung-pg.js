@@ -139,7 +139,7 @@ function zeitraumZusammen(stand, kosten) {
 }
 
 function ankerPruefen({ db, tenantId }, kosten) {
-  if (kosten.uebernommen && isBookableCents(kosten.costCents) && db.budgetPeriodBaselineCents > kosten.costCents)
+  if (kosten.uebernommen && db.budgetPeriodBaselineCents > kosten.costCents)
     console.error(
       `[pg] grund=usage_anker_ueber_stand tenant=${tenantId} anker=${db.budgetPeriodBaselineCents} stand=${kosten.costCents}`,
     );
@@ -157,9 +157,7 @@ function zusammenfuehren(stand) {
   };
 }
 
-const gleich = (links, rechts) => links === rechts || (Number.isNaN(links) && Number.isNaN(rechts));
-
-const unveraendert = (aktuell, basis) => FELDER.every((feld) => gleich(aktuell[feld], basis[feld]));
+const unveraendert = (aktuell, basis) => FELDER.every((feld) => Object.is(aktuell[feld], basis[feld]));
 
 const bildOderLeer = (state, tenantId) => bildVon(state.usage[tenantId] ?? emptyUsage());
 
