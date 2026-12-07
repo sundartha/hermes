@@ -1,11 +1,8 @@
-obergrenze 58
+obergrenze 50
 test/anrufe/2970-anruf-hier-bewacht-json.test.js
 test/anrufe/4648-flush-loescht-fremde-anrufe-nicht.test.js
 test/anrufe/4755-nicht-erreicht-frist.test.js
 test/anrufe/6161-vorspann-diagnosezeilen.test.js
-test/anrufe/al-p10-precall-research.test.js
-test/anrufe/al-p11-result-card.test.js
-test/anrufe/al-p12-call-memory.test.js
 test/anrufe/anruf-felder-setzt-der-speicher.test.js
 test/anrufe/anruf-lesen-ohne-anbinden.test.js
 test/anrufe/anruf-lesen-sieht-aenderung-anderer-instanz-postgres.test.js
@@ -48,12 +45,7 @@ test/anrufe/call-termination-order.test.js
 test/anrufe/callee-is-owner-opening.test.js
 test/anrufe/callee-is-owner-store.test.js
 test/anrufe/claude-briefing-verhalten.test.js
-test/anrufe/claude-identity.test.js
-test/anrufe/claude-turn-guard.test.js
-test/anrufe/cq-p5-prompt-redesign.test.js
-test/anrufe/cq-p6-mandate.test.js
 test/anrufe/cq-p8-briefing-breaker.test.js
-test/anrufe/cq-p8-briefing.test.js
 test/anrufe/diagnostic-retention-http.test.js
 test/anrufe/diagnostic-retention.test.js
 test/anrufe/disclosure-regression.test.js

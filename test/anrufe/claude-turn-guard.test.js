@@ -1,6 +1,6 @@
 import { test, before } from "node:test";
 import assert from "node:assert/strict";
-import { tempDataDir, seedState } from "../helpers.js";
+import { seedState } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 
 let claudeExports;
@@ -8,13 +8,17 @@ let claudeExports;
 before(async () => {
   process.env.MAX_EMPTY_TURNS = "2";
   process.env.CALLER_SUBSTANCE_MIN_LEN = "2";
-  process.env.DATA_DIR = tempDataDir(
+  const { oeffneFassadeAufPglite } = await import("../pg-helpers.js");
+  const { saeeBestand } = await import("../gemeinsam/pglite-bestand.js");
+  const { speicher, db } = await oeffneFassadeAufPglite();
+  await saeeBestand(
+    db,
     seedState({
       tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active", ownerName: "Jonas Beispiel" }],
       calls: [],
     }),
   );
-  await import("../../src/config.ts");
+  await speicher.zustandNachladen();
   claudeExports = await import("../../src/claude.js");
 });
 
