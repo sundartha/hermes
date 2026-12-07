@@ -1,7 +1,7 @@
-import { test, before, after } from "node:test";
+import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
-import { tempDataDir, seedState, seedCall, makeConfigOverrides } from "../helpers.js";
+import { seedState, seedCall, makeConfigOverrides } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { LOOKUP_MAX_FACTS } from "../../src/research/lookup-guard.ts";
 import { makeJsonMessage, makeWriteSse, MOCK_USAGE } from "../anthropic-sse-fixtures.js";
@@ -50,63 +50,67 @@ const exaBody = (...titles) => ({
   })),
   costDollars: { total: 0.01 },
 });
-before(async () => {
-  anthropic = http.createServer((req, res) => {
-    let raw = "";
-    req.on("data", (d) => (raw += d));
-    req.on("end", () => {
-      const body = JSON.parse(raw);
-      bodies.push(body);
-      const scripted = queue.shift() || textOnly(UNWANTED_EXTRA_ROUNDTRIP_MARKER);
-      if (body.stream === true) return writeSse(res, scripted.content);
-      res.setHeader("content-type", "application/json");
-      res.end(JSON.stringify(scripted));
-    });
+anthropic = http.createServer((req, res) => {
+  let raw = "";
+  req.on("data", (d) => (raw += d));
+  req.on("end", () => {
+    const body = JSON.parse(raw);
+    bodies.push(body);
+    const scripted = queue.shift() || textOnly(UNWANTED_EXTRA_ROUNDTRIP_MARKER);
+    if (body.stream === true) return writeSse(res, scripted.content);
+    res.setHeader("content-type", "application/json");
+    res.end(JSON.stringify(scripted));
   });
-  await new Promise((r) => anthropic.listen(0, "127.0.0.1", r));
-
-  exa = http.createServer((req, res) => {
-    let raw = "";
-    req.on("data", (d) => (raw += d));
-    req.on("end", () => {
-      exaRequests.push({
-        method: req.method,
-        path: req.url,
-        key: req.headers["x-api-key"],
-        body: JSON.parse(raw || "{}"),
-        at: Date.now(),
-      });
-      if (exaHangs) {
-        hungResponses.push(res);
-        return;
-      }
-      res.setHeader("content-type", "application/json");
-      res.end(JSON.stringify(exaResults.shift() || exaBody()));
-    });
-  });
-  await new Promise((r) => exa.listen(0, "127.0.0.1", r));
-
-  process.env.ANTHROPIC_BASE_URL = `http://127.0.0.1:${anthropic.address().port}`;
-  process.env.ANTHROPIC_API_KEY = "test-alp10b-key";
-  process.env.EXA_API_BASE = `http://127.0.0.1:${exa.address().port}`;
-  process.env.EXA_API_KEY = EXA_KEY;
-  process.env.LOOKUP_ENABLED = "true";
-  process.env.ASSISTANT_CONTEXT_ENABLED = "true";
-  process.env.THINKING_SIGNAL_ENABLED = "true";
-  const calls = [];
-  for (let i = 1; i <= 22; i++) calls.push(seedCall({ id: `call_alp10b_${i}` }));
-  calls.push(seedCall({ id: "call_alp10b_inbound", direction: "inbound" }));
-  process.env.DATA_DIR = tempDataDir(
-    seedState({
-      tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active", ownerName: OWNER }],
-      calls,
-    }),
-  );
-  ({ config } = await import("../../src/config.ts"));
-  store = await import("../../src/store.js");
-  inCall = await import("../../src/research/in-call.ts");
-  ({ withConfig } = makeConfigOverrides(config));
 });
+await new Promise((r) => anthropic.listen(0, "127.0.0.1", r));
+
+exa = http.createServer((req, res) => {
+  let raw = "";
+  req.on("data", (d) => (raw += d));
+  req.on("end", () => {
+    exaRequests.push({
+      method: req.method,
+      path: req.url,
+      key: req.headers["x-api-key"],
+      body: JSON.parse(raw || "{}"),
+      at: Date.now(),
+    });
+    if (exaHangs) {
+      hungResponses.push(res);
+      return;
+    }
+    res.setHeader("content-type", "application/json");
+    res.end(JSON.stringify(exaResults.shift() || exaBody()));
+  });
+});
+await new Promise((r) => exa.listen(0, "127.0.0.1", r));
+
+process.env.ANTHROPIC_BASE_URL = `http://127.0.0.1:${anthropic.address().port}`;
+process.env.ANTHROPIC_API_KEY = "test-alp10b-key";
+process.env.EXA_API_BASE = `http://127.0.0.1:${exa.address().port}`;
+process.env.EXA_API_KEY = EXA_KEY;
+process.env.LOOKUP_ENABLED = "true";
+process.env.ASSISTANT_CONTEXT_ENABLED = "true";
+process.env.THINKING_SIGNAL_ENABLED = "true";
+const calls = [];
+for (let i = 1; i <= 22; i++) calls.push(seedCall({ id: `call_alp10b_${i}` }));
+calls.push(seedCall({ id: "call_alp10b_inbound", direction: "inbound" }));
+const { oeffneFassadeAufPglite } = await import("../pg-helpers.js");
+const { saeeBestand } = await import("./pglite-bestand.js");
+const { speicher, db } = await oeffneFassadeAufPglite();
+await saeeBestand(
+  db,
+  seedState({
+    tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active", ownerName: OWNER }],
+    calls,
+  }),
+);
+await speicher.zustandNachladen();
+for (const { id } of calls) await speicher.leseCall(id);
+store = speicher;
+({ config } = await import("../../src/config.ts"));
+inCall = await import("../../src/research/in-call.ts");
+({ withConfig } = makeConfigOverrides(config));
 
 after(async () => {
   for (const res of hungResponses) res.destroy();
