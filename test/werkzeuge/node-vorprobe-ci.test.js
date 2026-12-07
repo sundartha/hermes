@@ -34,7 +34,7 @@ test("Der Node-26-Lauf ist keine Pflicht: nicht in needs von ci, continue-on-err
   assert.match(block, /^ {4}continue-on-error: true$/m);
   assert.match(block, /^ {4}timeout-minutes: 20$/m);
   assert.equal(sammelNeeds().includes("vorprobe-node26"), false);
-  assert.deepEqual(sammelNeeds(), ["pruefungen", "semgrep", "tests", "webtests", "rotprobe", "abdeckung", "mutation", "lastlauf"]);
+  assert.deepEqual(sammelNeeds(), ["pruefungen", "semgrep", "tests", "webtests", "rotprobe", "abdeckung", "mutation", "lastlauf", "widget-browser"]);
 });
 
 test("Die Pflicht-Tests bleiben auf Node 22", () => {
