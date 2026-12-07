@@ -1,4 +1,4 @@
-import { test, before, after } from "node:test";
+import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
 import {
@@ -11,7 +11,7 @@ import {
   stripResultEvidence,
 } from "../../src/call-result.ts";
 import { purgeExpiredResultEvidence, pruneOldData } from "../../src/store/state-ops.js";
-import { tempDataDir, seedState, seedCall } from "../helpers.js";
+import { seedState, seedCall } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 
 const daysAgo = (d) => new Date(Date.now() - d * 24 * 60 * 60 * 1000).toISOString();
@@ -99,34 +99,38 @@ let lastRequest = null;
 let mockDecision = MOCK_DECISION_WITH_CARD;
 let summarizeCall, store, configModule;
 
-before(async () => {
-  server = http.createServer((req, res) => {
-    let body = "";
-    req.on("data", (d) => (body += d));
-    req.on("end", () => {
-      lastRequest = JSON.parse(body);
-      res.setHeader("content-type", "application/json");
-      res.end(JSON.stringify(anthropicMessage(mockDecision)));
-    });
+server = http.createServer((req, res) => {
+  let body = "";
+  req.on("data", (d) => (body += d));
+  req.on("end", () => {
+    lastRequest = JSON.parse(body);
+    res.setHeader("content-type", "application/json");
+    res.end(JSON.stringify(anthropicMessage(mockDecision)));
   });
-  await new Promise((r) => server.listen(0, "127.0.0.1", r));
-
-  process.env.ANTHROPIC_BASE_URL = `http://127.0.0.1:${server.address().port}`;
-  process.env.ANTHROPIC_API_KEY = "test-al-p11-key";
-  process.env.DATA_DIR = tempDataDir(
-    seedState({
-      tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active", ownerName: OWNER }],
-      calls: [
-        seedCall({ id: CALL_ID, direction: "outbound", goal: GOAL, transcript: TRANSCRIPT }),
-        seedCall({ id: "call_json_migration" }),
-        seedCall({ id: INBOUND_ID, direction: "inbound", from: "+491701111111", to: "+491700000000", status: "active", transcript: TRANSCRIPT }),
-      ],
-    }),
-  );
-  configModule = await import("../../src/config.ts");
-  store = await import("../../src/store.js");
-  ({ summarizeCall } = await import("../../src/claude.js"));
 });
+await new Promise((r) => server.listen(0, "127.0.0.1", r));
+
+process.env.ANTHROPIC_BASE_URL = `http://127.0.0.1:${server.address().port}`;
+process.env.ANTHROPIC_API_KEY = "test-al-p11-key";
+const { oeffneFassadeAufPglite } = await import("../pg-helpers.js");
+const { saeeBestand, leseBestand } = await import("../gemeinsam/pglite-bestand.js");
+const { speicher, db: datenbank } = await oeffneFassadeAufPglite();
+await saeeBestand(
+  datenbank,
+  seedState({
+    tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active", ownerName: OWNER }],
+    calls: [
+      seedCall({ id: CALL_ID, direction: "outbound", goal: GOAL, transcript: TRANSCRIPT }),
+      seedCall({ id: "call_json_migration" }),
+      seedCall({ id: INBOUND_ID, direction: "inbound", from: "+491701111111", to: "+491700000000", status: "active", transcript: TRANSCRIPT }),
+    ],
+  }),
+);
+await speicher.zustandNachladen();
+for (const callId of [CALL_ID, "call_json_migration", INBOUND_ID]) await speicher.leseCall(callId);
+configModule = await import("../../src/config.ts");
+store = speicher;
+({ summarizeCall } = await import("../../src/claude.js"));
 
 after(async () => {
   await new Promise((r) => server.close(r));
@@ -219,8 +223,6 @@ test("AL-P11-10a: Bestands-Call (aus seedCall, ohne result-Feld) migriert beim e
 });
 
 test("AL-P11-10b: result ueberlebt save() - auf Platte gelesen (store.json), nicht nur im Speicher", async () => {
-  const fs = await import("fs");
-  const path = await import("path");
   const migrated = store.getCall("call_json_migration");
   migrated.result = {
     outcome: "Termin fest.",
@@ -230,9 +232,10 @@ test("AL-P11-10b: result ueberlebt save() - auf Platte gelesen (store.json), nic
     nextStep: null,
     facts: [],
   };
-  store.save();
+  await store.save();
+  await store.drainFlushes();
 
-  const onDisk = JSON.parse(fs.readFileSync(path.join(process.env.DATA_DIR, "store.json"), "utf8"));
+  const onDisk = await leseBestand(await datenbank.clone());
   const onDiskCall = onDisk.calls.find((c) => c.id === "call_json_migration");
   assert.equal(onDiskCall.result.outcome, "Termin fest.", "result ist auf Platte persistiert");
 });
