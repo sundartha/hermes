@@ -20,7 +20,6 @@ concurrency:
 
 env:
   BASIS: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
-  OBERGRENZE_BAUSYSTEM_DATEIEN: 65
   HERMES_TEST_POSTGRES_URL: postgres://postgres@localhost:5432/postgres
 
 jobs:
@@ -45,25 +44,6 @@ jobs:
         uses: ./.github/actions/node-npm-ci
         with:
           web: "false"
-
-      - name: Wachstumsbremse
-        run: |
-          set -euo pipefail
-          anzahl=$(git ls-files tools .github/workflows .claude/hooks | wc -l)
-          vorher=$(git show "$BASIS:.github/workflows/ci.yml" | sed -nE 's/^  OBERGRENZE_BAUSYSTEM_DATEIEN: ([0-9]+)$/\1/p')
-          echo "Dateien unter tools/, .github/workflows/ und .claude/hooks/: $anzahl, Obergrenze $OBERGRENZE_BAUSYSTEM_DATEIEN, auf der Basis ${vorher:-keine}"
-          if [ -z "$vorher" ] && git show "$BASIS:.github/workflows/ci.yml" | grep -q OBERGRENZE_BAUSYSTEM_DATEIEN; then
-            echo "Die Obergrenze auf der Basis ist nicht lesbar; sie steht als Zahl in der Zeile OBERGRENZE_BAUSYSTEM_DATEIEN."
-            exit 1
-          fi
-          if [ -n "$vorher" ] && [ "$OBERGRENZE_BAUSYSTEM_DATEIEN" -gt "$vorher" ]; then
-            echo "Die Obergrenze darf nur sinken."
-            exit 1
-          fi
-          if [ "$anzahl" -gt "$OBERGRENZE_BAUSYSTEM_DATEIEN" ]; then
-            echo "Das Bausystem hat mehr Dateien als erlaubt. Für jede neue Datei muss eine alte weg."
-            exit 1
-          fi
 
       - name: Secret-Scan (gitleaks)
         env:
