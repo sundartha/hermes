@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { after, test } from "node:test";
 
 import { logBis } from "../gemeinsam/log-bis.mjs";
-import { startServer, seedState, waitUntil } from "../helpers.js";
+import { seedCall, seedState, waitUntil } from "../helpers.js";
+import { starteHermesAufPglite, waitForStoreStatePg } from "../pg-helpers.js";
 import { starteAttrappe } from "./attrappen-server.js";
 import { starteEingangOhneAnnahme } from "../gemeinsam/better-stack-attrappe.mjs";
 import { PLATFORM_ALERT_SMS_TO_BEISPIEL } from "../gemeinsam/erfundene-geheimnisse.js";
@@ -16,6 +17,9 @@ const HTTP_FEHLER = 500;
 const GEHEIMER_PFAD = "geheimer-eingang-q7x9";
 const GRUND = "not-placed:invite-403";
 const ZIEL = "+4915112345678";
+const MARKER_EINFUEGEN_SQL = `INSERT INTO outage_alert
+    (id, code, first_seen_at, last_seen_at, last_attempt_at, reported_at, delivered_channels, closed_at)
+  VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING code`;
 
 const geoeffnet = [];
 after(async () => {
@@ -98,7 +102,7 @@ function erholterStand({ gemeldet, versucht = true }) {
     },
   ];
   stand.calls = [
-    { id: "call_ok", direction: "outbound", to: ZIEL, endedAt: vorhin, answeredAt: vorhin, failureReason: null },
+    seedCall({ id: "call_ok", status: "completed", direction: "outbound", to: ZIEL, startedAt: vorhin, endedAt: vorhin, answeredAt: vorhin, failureReason: null }),
   ];
   return stand;
 }
@@ -116,8 +120,25 @@ function umgebung(adresse, ueberlappung = false) {
   };
 }
 
+async function markerEintragen(srv, { code, firstSeenAt, lastSeenAt, lastAttemptAt, reportedAt, deliveredChannels, closedAt }) {
+  const werte = [`otg_${code}`, code, firstSeenAt, lastSeenAt, lastAttemptAt, reportedAt, deliveredChannels, closedAt];
+  const eingetragen = await srv.sql(MARKER_EINFUEGEN_SQL, werte);
+  assert.deepEqual(eingetragen.rows, [{ code }], `der offene Marker ${code} steht vor dem ersten Takt in der Datenbank`);
+}
+
+async function starteMitMarkern(env, { outageAlerts, ...seed }) {
+  const srv = await starteHermesAufPglite({ env, seed });
+  try {
+    for (const vorfall of outageAlerts) await markerEintragen(srv, vorfall);
+  } catch (fehler) {
+    await srv.stop();
+    throw fehler;
+  }
+  return srv;
+}
+
 async function mitServer({ adresse, gemeldet, versucht }, ablauf) {
-  const srv = await startServer({ env: umgebung(adresse), seed: erholterStand({ gemeldet, versucht }) });
+  const srv = await starteMitMarkern(umgebung(adresse), erholterStand({ gemeldet, versucht }));
   try {
     return await ablauf(srv);
   } catch (fehler) {
@@ -127,8 +148,9 @@ async function mitServer({ adresse, gemeldet, versucht }, ablauf) {
   }
 }
 
-const marker = (srv) => srv.readStore().outageAlerts.find((alert) => alert.code === GRUND);
+const markerIn = (stand, code) => stand.outageAlerts.find((alert) => alert.code === code);
 const warteAuf = (bedingung) => waitUntil(bedingung, { timeoutMs: FRIST.timeout });
+const warteAufStand = (srv, bedingung) => waitForStoreStatePg(srv, bedingung, FRIST.timeout);
 const OHNE_EIGENE_FRIST = new AbortController().signal;
 const zeile = (srv, text) => logBis(srv, `${text}\n`, { signal: OHNE_EIGENE_FRIST });
 const rundenGesendet = new WeakMap();
@@ -147,13 +169,15 @@ async function laufeWeitereRunden(srv) {
 }
 const zuGrund = (eingang) => eingang.meldungen.filter(({ id }) => id === GRUND);
 const zaehleUebersprungene = (srv) => [...srv.stdout.matchAll(/^\[takt-uebersprungen\] \d+$/gm)].length;
-const geschlossen = (srv) => Boolean(marker(srv).closedAt);
+const geschlossenIn = (stand, code = GRUND) => Boolean(markerIn(stand, code).closedAt);
+const geschlossen = async (srv) => geschlossenIn(await srv.leseSpeicher());
+const warteBisGeschlossen = (srv, code = GRUND) => warteAufStand(srv, (stand) => geschlossenIn(stand, code));
 
 test("Erholung nach angenommener Meldung: genau ein resolved mit demselben incident.id, Marker geschlossen", FRIST, async () => {
   const eingang = await starteEingang([]);
   await mitServer({ adresse: eingang.url, gemeldet: true }, async (srv) => {
     await laufeRunde(srv);
-    await warteAuf(() => geschlossen(srv));
+    await warteBisGeschlossen(srv);
     await laufeWeitereRunden(srv);
     assert.equal(eingang.meldungen.length, 1);
     const [meldung] = eingang.meldungen;
@@ -167,7 +191,7 @@ test("Erholung ohne je versuchte Meldung: kein resolved, Marker wird sofort gesc
   const eingang = await starteEingang([]);
   await mitServer({ adresse: eingang.url, gemeldet: false, versucht: false }, async (srv) => {
     await laufeRunde(srv);
-    await warteAuf(() => geschlossen(srv));
+    await warteBisGeschlossen(srv);
     await laufeWeitereRunden(srv);
     assert.deepEqual(eingang.meldungen, []);
   });
@@ -177,7 +201,7 @@ test("Versuch ohne Annahme (alert in die Frist gelaufen): genau ein resolved, Ma
   const eingang = await starteEingang([]);
   await mitServer({ adresse: eingang.url, gemeldet: false }, async (srv) => {
     await laufeRunde(srv);
-    await warteAuf(() => geschlossen(srv));
+    await warteBisGeschlossen(srv);
     await laufeWeitereRunden(srv);
     assert.deepEqual(eingang.meldungen.map(({ id, status }) => [id, status]), [[GRUND, "resolved"]]);
   });
@@ -188,7 +212,7 @@ test("abgelehntes resolved: Marker bleibt offen, der naechste Takt wiederholt, n
   await mitServer({ adresse: eingang.url, gemeldet: true }, async (srv) => {
     await laufeRunde(srv);
     await laufeRunde(srv);
-    await warteAuf(() => geschlossen(srv));
+    await warteBisGeschlossen(srv);
     await laufeWeitereRunden(srv);
     assert.deepEqual(eingang.meldungen.map(({ id, status }) => [id, status]), [
       [GRUND, "resolved"],
@@ -205,7 +229,7 @@ test("ohne Eingang bleibt der Marker offen, Ausgabe nennt weder Adresse noch Pfa
     await warteAuf(() => srv.stdout.includes(`[outage] Better-Stack-Meldung ${GRUND} nicht zugestellt: `));
     assert.ok(!srv.stdout.includes(GEHEIMER_PFAD), srv.stdout);
     assert.ok(!srv.stdout.includes(stillgelegt.host), srv.stdout);
-    assert.equal(geschlossen(srv), false);
+    assert.equal(await geschlossen(srv), false);
   });
 });
 
@@ -215,7 +239,7 @@ test("ohne gesetzte Adresse laeuft der Takt ohne Fehler und der Marker bleibt of
     assert.ok(srv.stdout.includes(`outage_recovered klasse=${GRUND}`), srv.stdout);
     await laufeWeitereRunden(srv);
     assert.ok(!srv.stdout.includes("Ausfall-Melder fehlgeschlagen"), srv.stdout);
-    assert.equal(geschlossen(srv), false);
+    assert.equal(await geschlossen(srv), false);
   });
 });
 
@@ -250,17 +274,16 @@ test("Marker wird waehrend des Takts von anderer Seite geschlossen: der Takt lae
   const eingang = await starteHaltendenEingang();
   const stand = erholterStand({ gemeldet: true });
   stand.outageAlerts.push({ ...stand.outageAlerts[0], code: ZWEITER_GRUND });
-  const srv = await startServer({ env: umgebung(eingang.url, true), seed: stand });
+  const srv = await starteMitMarkern(umgebung(eingang.url, true), stand);
   try {
-    const zweiter = () => srv.readStore().outageAlerts.find((alert) => alert.code === ZWEITER_GRUND);
     await sendeRunde(srv);
     await warteAuf(() => eingang.festgehalten());
     await sendeRunde(srv);
-    await warteAuf(() => Boolean(zweiter().closedAt));
+    await warteBisGeschlossen(srv, ZWEITER_GRUND);
     eingang.freigeben();
     await zeile(srv, "[takt-runde-fertig] 1");
     await zeile(srv, "[takt-runde-fertig] 2");
-    await warteAuf(() => geschlossen(srv));
+    await warteBisGeschlossen(srv);
     await laufeWeitereRunden(srv);
     assert.ok(!srv.stdout.includes("[outage-watch]"), srv.stdout);
     assert.equal(eingang.meldungen.filter(({ id }) => id === ZWEITER_GRUND).length, 1);
@@ -279,7 +302,7 @@ test("langsamer Eingang haelt die Antwort ueber mehrere Takte fest: genau ein re
     assert.deepEqual(zuGrund(eingang), [{ id: GRUND, status: "resolved" }]);
     eingang.freigeben();
     await zeile(srv, "[takt-runde-fertig] 1");
-    await warteAuf(() => geschlossen(srv));
+    await warteBisGeschlossen(srv);
     await laufeWeitereRunden(srv);
     assert.deepEqual(zuGrund(eingang), [{ id: GRUND, status: "resolved" }]);
   });

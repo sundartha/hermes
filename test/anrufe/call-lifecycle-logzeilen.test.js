@@ -1,13 +1,26 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { startServer, seedState, seedCall, waitForLog, waitForStoreState } from "../helpers.js";
+import { seedState, seedCall, waitForLog } from "../helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite, waitForStoreStatePg } from "../pg-helpers.js";
 
 const DOMESTIC_TO = "+4915112345678";
 const TAKT_MS = 15000;
 const FRISTEN_TAKT_MS = 40;
 const MAX_DAUER_S = 180;
 const ZEIT_FRIST_MS = 10000;
+const TERMINALISIERUNG_ABGELEHNT = "Terminalisierung von kaputt abgelehnt";
+const LANG_VERGANGEN = "2020-01-01T00:00:00.000Z";
+const KURZE_HOECHSTDAUER_S = 60;
+const SPERRFUNKTION_SQL = `CREATE FUNCTION terminalisierung_gesperrt() RETURNS trigger AS $$ BEGIN
+  IF OLD.id = 'kaputt' AND NEW.status IS DISTINCT FROM OLD.status THEN RAISE EXCEPTION '${TERMINALISIERUNG_ABGELEHNT}'; END IF;
+  RETURN NEW; END $$ LANGUAGE plpgsql`;
+const SPERRTRIGGER_SQL =
+  "CREATE TRIGGER terminalisierung_gesperrt BEFORE UPDATE ON call FOR EACH ROW EXECUTE FUNCTION terminalisierung_gesperrt()";
+const ABGELAUFENEN_ANRUF_EINFUEGEN_SQL = `INSERT INTO call (id, tenant_id, stream_token, direction, from_e164, to_e164, goal, language,
+    max_duration_s, status, started_at, answered_at, provider)
+  VALUES ('kaputt', $1, '', 'outbound', '+15005550006', $2, 'Testziel', 'de', $3, 'active', $4, $4, 'telnyx')
+  RETURNING id`;
 
 function aktiverAnruf(id, overrides = {}) {
   return seedCall({
@@ -23,7 +36,7 @@ function aktiverAnruf(id, overrides = {}) {
 }
 
 test("Boot ohne Neuaufbau: nur der abgelaufene Anruf wird vom Fristen-Lauf beendet, laufende bleiben und das Betriebslog meldet keinen Neuaufbau", async () => {
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: { BUDGET_WATCHDOG_INTERVAL_MS: String(TAKT_MS), FRISTEN_TAKT_MS: String(FRISTEN_TAKT_MS) },
     seed: seedState({
       calls: [
@@ -34,7 +47,7 @@ test("Boot ohne Neuaufbau: nur der abgelaufene Anruf wird vom Fristen-Lauf beend
     }),
   });
   try {
-    const stand = await waitForStoreState(
+    const stand = await waitForStoreStatePg(
       srv,
       (state) => state.calls.find((anruf) => anruf.id === "abgelaufen")?.status === "failed",
       ZEIT_FRIST_MS,
@@ -50,22 +63,21 @@ test("Boot ohne Neuaufbau: nur der abgelaufene Anruf wird vom Fristen-Lauf beend
 });
 
 test("scheitert die Terminalisierung eines Anrufs, steht die Fehlermeldung im Betriebslog", async () => {
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: { FRISTEN_TAKT_MS: String(FRISTEN_TAKT_MS) },
-    seed: seedState({
-      calls: [
-        aktiverAnruf("kaputt", {
-          answeredAt: "2020-01-01T00:00:00.000Z",
-          elNachlaufStartedAt: "kein-zeitpunkt",
-          startedAt: "2020-01-01T00:00:00.000Z",
-          maxDurationS: 60,
-          endedAt: null,
-        }),
-      ],
-    }),
+    seed: seedState({ calls: [] }),
   });
   try {
-    await waitForLog(srv, /\[max-duration\] Terminalisierung fehlgeschlagen: Invalid time value/, ZEIT_FRIST_MS);
+    await srv.sql(SPERRFUNKTION_SQL);
+    await srv.sql(SPERRTRIGGER_SQL);
+    const eingefuegt = await srv.sql(ABGELAUFENEN_ANRUF_EINFUEGEN_SQL, [
+      BOOTSTRAP_TENANT_ID,
+      DOMESTIC_TO,
+      KURZE_HOECHSTDAUER_S,
+      LANG_VERGANGEN,
+    ]);
+    assert.deepEqual(eingefuegt.rows, [{ id: "kaputt" }], "der abgelaufene aktive Anruf kaputt steht in der Datenbank");
+    await waitForLog(srv, /\[max-duration\] Terminalisierung fehlgeschlagen: Terminalisierung von kaputt abgelehnt/, ZEIT_FRIST_MS);
   } finally {
     await srv.stop();
   }
