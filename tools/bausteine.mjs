@@ -128,10 +128,11 @@ function javascriptBefunde(karte, dateien) {
 }
 
 function altlastBefunde(karte, genutzt) {
-  return [...karte.altlast]
-    .map((eintrag) => ({ eintrag, namen: eintrag.split("\0") }))
-    .filter(({ eintrag, namen }) => !genutzt.has(eintrag) || erlaubt(...namen.map((name) => karte.nachName.get(name))))
-    .map(({ namen: [von, nach] }) => `Altlast ${von} → ${nach} in ${KARTE} wird nicht mehr gebraucht (kein Import oder inzwischen erlaubt): Eintrag streichen (die Liste sinkt nur).`);
+  const erledigt = [...karte.altlast].filter((eintrag) => {
+    const beide = eintrag.split("\0").map((name) => karte.nachName.get(name));
+    return !genutzt.has(eintrag) || erlaubt(...beide);
+  });
+  return erledigt.map((eintrag) => `Altlast ${eintrag.replace("\0", " → ")} in ${KARTE} wird nicht mehr gebraucht (kein Import oder inzwischen erlaubt): Eintrag streichen (die Liste sinkt nur).`);
 }
 
 export function bausteinPruefung(karte, { dateien, importe }) {
