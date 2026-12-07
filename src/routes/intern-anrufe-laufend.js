@@ -13,8 +13,10 @@ export const DEPLOY_TOKEN_MIN_LENGTH = 32;
 const FEHLER_INTERN = "intern";
 const HOECHSTDAUER_MINUTEN = 20;
 const HOECHSTDAUER_S = (HOECHSTDAUER_MINUTEN * MS_PER_MINUTE) / MS_PER_SECOND;
-const STAND_MAX_ALTER_MS = 30 * MS_PER_SECOND;
-const LESE_FRIST_MS = 2 * MS_PER_SECOND;
+const STAND_MAX_ALTER_S = 30;
+const STAND_MAX_ALTER_MS = STAND_MAX_ALTER_S * MS_PER_SECOND;
+const LESE_FRIST_S = 2;
+const LESE_FRIST_MS = LESE_FRIST_S * MS_PER_SECOND;
 
 function laeuft(call, nowMs, store) {
   if (call.status !== ANRUF_AKTIV) return false;
