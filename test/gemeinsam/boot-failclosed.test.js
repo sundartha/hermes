@@ -1,13 +1,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { BASE_ENV, startServer, startServerExpectExit } from "../helpers.js";
+import { BASE_ENV } from "../helpers.js";
+import { starteHermesAufPglite, starteHermesAufPgliteBisAbbruch } from "../pg-helpers.js";
 import { planCapUnderivableFindings } from "../../src/boot-guard.ts";
 import { CATALOG_SLUGS } from "../../src/plans.ts";
 import { planCapCents } from "../../src/billing/plan-caps.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 test("T-P2-06: NaN-Budget (MAX_BUDGET_EUR=acht) -> Boot verweigert (exit 1), nennt Var", async () => {
-  const { code, output } = await startServerExpectExit({ env: { MAX_BUDGET_EUR: "acht" } });
+  const { code, output } = await starteHermesAufPgliteBisAbbruch({ env: { MAX_BUDGET_EUR: "acht" } });
   assert.equal(code, 1, `erwartet exit 1, Output:\n${output}`);
   assert.match(output, /\[boot\] Start abgebrochen/);
   assert.match(output, /MAX_BUDGET_EUR/);
@@ -15,7 +16,7 @@ test("T-P2-06: NaN-Budget (MAX_BUDGET_EUR=acht) -> Boot verweigert (exit 1), nen
 });
 
 test("Boot-Guard: keine aktive Nummer im Store -> Boot verweigert (exit 1), nennt CLI", async () => {
-  const { code, output } = await startServerExpectExit({ ownerNumber: null });
+  const { code, output } = await starteHermesAufPgliteBisAbbruch({ ownerNumber: null });
   assert.equal(code, 1, `erwartet exit 1, Output:\n${output}`);
   assert.match(output, /Keine aktive Nummer im Store/);
   assert.match(output, /bootstrap-tenant/, "verweist actionable aufs Bootstrap-CLI");
@@ -23,7 +24,7 @@ test("Boot-Guard: keine aktive Nummer im Store -> Boot verweigert (exit 1), nenn
 });
 
 test("T-P2-08: vollstaendige Config bootet -> GET /healthz 200 (kein Fehl-Refusal)", async () => {
-  const srv = await startServer({});
+  const srv = await starteHermesAufPglite({});
   try {
     const res = await abrufMitFrist(`${srv.localUrl}/healthz`);
     assert.equal(res.status, 200, "saubere Config muss unveraendert booten");
@@ -33,7 +34,7 @@ test("T-P2-08: vollstaendige Config bootet -> GET /healthz 200 (kein Fehl-Refusa
 });
 
 test("OUT-05 F2: FAKE_ORIGINATE=true ohne SKIP_TWILIO_SIGNATURE_CHECK -> Boot verweigert (exit 1)", async () => {
-  const { code, output } = await startServerExpectExit({
+  const { code, output } = await starteHermesAufPgliteBisAbbruch({
     env: { FAKE_ORIGINATE: "true", SKIP_TWILIO_SIGNATURE_CHECK: "false" },
   });
   assert.equal(code, 1, `erwartet exit 1, Output:\n${output}`);
@@ -42,7 +43,7 @@ test("OUT-05 F2: FAKE_ORIGINATE=true ohne SKIP_TWILIO_SIGNATURE_CHECK -> Boot ve
 });
 
 test("OUT-05-EL: FAKE_ORIGINATE_ELEVENLABS=true ist kein Schalter mehr -> Boot startet ohne Abbruch wegen dieses Schluessels", async () => {
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: { FAKE_ORIGINATE_ELEVENLABS: "true", SKIP_TWILIO_SIGNATURE_CHECK: "false" },
   });
   try {
@@ -56,7 +57,7 @@ test("OUT-05-EL: FAKE_ORIGINATE_ELEVENLABS=true ist kein Schalter mehr -> Boot s
 });
 
 test("Boot: FAKE_ORIGINATE=true ohne SKIP_TWILIO_SIGNATURE_CHECK nennt die Bedingung in der Meldung", async () => {
-  const { code, output } = await startServerExpectExit({
+  const { code, output } = await starteHermesAufPgliteBisAbbruch({
     env: { FAKE_ORIGINATE: "true", SKIP_TWILIO_SIGNATURE_CHECK: "false" },
   });
   assert.equal(code, 1, `erwartet exit 1, Output:\n${output}`);
@@ -64,7 +65,7 @@ test("Boot: FAKE_ORIGINATE=true ohne SKIP_TWILIO_SIGNATURE_CHECK nennt die Bedin
 });
 
 test("KS-P9: DEFAULT_TENANT_BUDGET_CENTS=5000 ueber MAX_BUDGET_EUR=30 bootet gruen", async () => {
-  const srv = await startServer({ env: { DEFAULT_TENANT_BUDGET_CENTS: "5000" } });
+  const srv = await starteHermesAufPglite({ env: { DEFAULT_TENANT_BUDGET_CENTS: "5000" } });
   try {
     const res = await abrufMitFrist(`${srv.localUrl}/healthz`);
     assert.equal(res.status, 200);
@@ -75,7 +76,7 @@ test("KS-P9: DEFAULT_TENANT_BUDGET_CENTS=5000 ueber MAX_BUDGET_EUR=30 bootet gru
 });
 
 test("T-P3-11: BASE_ENV (Default=0) bootet gruen, genau eine A0-Konfig-Warnung (plus die seit P8 unbedingte Deckungs-WARN)", async () => {
-  const srv = await startServer({});
+  const srv = await starteHermesAufPglite({});
   try {
     const res = await abrufMitFrist(`${srv.localUrl}/healthz`);
     assert.equal(res.status, 200);
@@ -96,7 +97,7 @@ test("T-P3-11: BASE_ENV (Default=0) bootet gruen, genau eine A0-Konfig-Warnung (
 });
 
 test("T-P3-12: inkohaerente Werte (500/300) brechen den Start ab und nennen den Zielwert", async () => {
-  const { code, output } = await startServerExpectExit({
+  const { code, output } = await starteHermesAufPgliteBisAbbruch({
     env: { DEFAULT_TENANT_BUDGET_CENTS: "500", VOICE_TARIFF_DEFAULT_CENTS: "300" },
   });
   assert.equal(code, 1, `erwartet exit 1, Output:\n${output}`);
@@ -108,7 +109,7 @@ test("T-P3-12: inkohaerente Werte (500/300) brechen den Start ab und nennen den 
 });
 
 test("T-P3-13: reiner CODE-Fallback (MAX_BUDGET_EUR/DEFAULT_TENANT_BUDGET_CENTS ungesetzt) bootet seit P7 gruen", async () => {
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: { DEFAULT_TENANT_BUDGET_CENTS: undefined, MAX_BUDGET_EUR: undefined },
   });
   try {
@@ -126,7 +127,7 @@ test("T-P3-13: reiner CODE-Fallback (MAX_BUDGET_EUR/DEFAULT_TENANT_BUDGET_CENTS 
 });
 
 test("KS-P9: MAX_BUDGET_EUR=8 unter der Business-Plan-Decke bootet gruen (kein plan_cap_inert mehr)", async () => {
-  const srv = await startServer({ env: { MAX_BUDGET_EUR: "8" } });
+  const srv = await starteHermesAufPglite({ env: { MAX_BUDGET_EUR: "8" } });
   try {
     const res = await abrufMitFrist(`${srv.localUrl}/healthz`);
     assert.equal(res.status, 200);
@@ -144,7 +145,7 @@ test("KS-P9: MAX_BUDGET_EUR=8 unter der Business-Plan-Decke bootet gruen (kein p
 });
 
 test("KS-P3a: Boot mit dem Live-Satz (30 ct/min) bleibt gruen - Plan-Decken tragen die Reserve", async () => {
-  const srv = await startServer({ env: { VOICE_TARIFF_DEFAULT_CENTS: "30" } });
+  const srv = await starteHermesAufPglite({ env: { VOICE_TARIFF_DEFAULT_CENTS: "30" } });
   try {
     const res = await abrufMitFrist(`${srv.localUrl}/healthz`);
     assert.equal(res.status, 200);
@@ -158,14 +159,14 @@ test("KS-P3a: Boot mit dem Live-Satz (30 ct/min) bleibt gruen - Plan-Decken trag
 const UNPRICED_MODEL = "modell-ohne-preis";
 
 test("B4A-BOOT-1: CLAUDE_MODEL ohne Preisstaffel -> Boot bricht ab (exit 1), nennt die ID", async () => {
-  const { code, output } = await startServerExpectExit({ env: { CLAUDE_MODEL: UNPRICED_MODEL } });
+  const { code, output } = await starteHermesAufPgliteBisAbbruch({ env: { CLAUDE_MODEL: UNPRICED_MODEL } });
   assert.equal(code, 1, `erwartet exit 1, Output:\n${output}`);
   assert.match(output, new RegExp(`\\[boot\\] Start abgebrochen: Modell\\(e\\) ohne Preis in modelPricesUsd: ${UNPRICED_MODEL}`));
   assert.doesNotMatch(output, /Gateway laeuft/, "kein offener Port");
 });
 
 test("B4A-BOOT-2: PRECALL_BRIEFING_MODEL ohne Preisstaffel bricht ab - AUCH bei abgeschaltetem Briefing", async () => {
-  const { code, output } = await startServerExpectExit({
+  const { code, output } = await starteHermesAufPgliteBisAbbruch({
     env: { PRECALL_BRIEFING_MODEL: "briefing-ohne-preis", PRECALL_BRIEFING_ENABLED: "false" },
   });
   assert.equal(code, 1, `erwartet exit 1, Output:\n${output}`);
@@ -174,7 +175,7 @@ test("B4A-BOOT-2: PRECALL_BRIEFING_MODEL ohne Preisstaffel bricht ab - AUCH bei 
 });
 
 test("B4A-BOOT-3: eine DATIERTE Snapshot-ID ist ein anderer Schluessel -> Boot bricht ab", async () => {
-  const { code, output } = await startServerExpectExit({
+  const { code, output } = await starteHermesAufPgliteBisAbbruch({
     env: { CLAUDE_MODEL: "claude-haiku-4-5-20251001" },
   });
   assert.equal(code, 1, `erwartet exit 1, Output:\n${output}`);
@@ -182,7 +183,7 @@ test("B4A-BOOT-3: eine DATIERTE Snapshot-ID ist ein anderer Schluessel -> Boot b
 });
 
 test("B4A-BOOT-5: die ausgelieferte Konfiguration startet und nennt im Banner ihre Preisstaffeln", async () => {
-  const srv = await startServer({});
+  const srv = await starteHermesAufPglite({});
   try {
     assert.equal((await abrufMitFrist(`${srv.localUrl}/healthz`)).status, 200);
     assert.match(
@@ -217,7 +218,7 @@ test("[NIE1] fataler Befund der Kostendecken-, Kurs- oder STT-Pruefung: Exit 1 u
     },
   ];
   for (const { env, abbruchzeile } of faelle) {
-    const { code, output } = await startServerExpectExit({ env });
+    const { code, output } = await starteHermesAufPgliteBisAbbruch({ env });
     assert.equal(code, 1, `erwartet exit 1, Output:\n${output}`);
     assert.match(output, abbruchzeile);
     assert.doesNotMatch(output, /Gateway laeuft/);
@@ -225,7 +226,7 @@ test("[NIE1] fataler Befund der Kostendecken-, Kurs- oder STT-Pruefung: Exit 1 u
 });
 
 test("[NIE2] Start ohne fatalen Befund: keine Konfig-Warnung aus Kurs- oder STT-Pruefung", async () => {
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: { PROVIDER_TO_BUCKET_RATE_MICRO: "920000", STT_PROFILE: "accurate" },
   });
   try {
@@ -245,7 +246,7 @@ test("[NIE2] Start ohne fatalen Befund: keine Konfig-Warnung aus Kurs- oder STT-
 });
 
 test("[NIE3] fataler Befund neben nicht fatalem: vor dem Abbruch keine Konfig-Warnung aus derselben Befundliste", async () => {
-  const { code, output } = await startServerExpectExit({
+  const { code, output } = await starteHermesAufPgliteBisAbbruch({
     env: { COST_TRUING_REQUIRED_RECORD_TYPES: `sip-trunking,${UNZUORDENBARER_KOSTEN_TYP}` },
     seed: outboundCallsSeed(CALLS_GESAMT, CALLS_BEWIESEN, "call_nie3_"),
   });
