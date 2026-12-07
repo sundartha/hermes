@@ -1,10 +1,10 @@
-import { test, before, after, mock } from "node:test";
+import { test, after, mock } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { tempDataDir, seedState, seedCall } from "../helpers.js";
+import { seedState, seedCall } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { makeJsonMessage, makeWriteSse, text, toolUse } from "../anthropic-sse-fixtures.js";
 
@@ -28,59 +28,61 @@ const recorded = {};
 
 let store, claude, briefing;
 
-before(async () => {
-  server = http.createServer((req, res) => {
-    let raw = "";
-    req.on("data", (d) => (raw += d));
-    req.on("end", () => {
-      (recorded[scenario] ||= []).push(raw);
-      const blocks = queue.shift() || [text(UNWANTED_EXTRA_ROUNDTRIP_MARKER)];
-      if (JSON.parse(raw).stream === true) return writeSse(res, blocks);
-      res.setHeader("content-type", "application/json");
-      res.end(JSON.stringify(jsonMessage(blocks)));
-    });
+server = http.createServer((req, res) => {
+  let raw = "";
+  req.on("data", (d) => (raw += d));
+  req.on("end", () => {
+    (recorded[scenario] ||= []).push(raw);
+    const blocks = queue.shift() || [text(UNWANTED_EXTRA_ROUNDTRIP_MARKER)];
+    if (JSON.parse(raw).stream === true) return writeSse(res, blocks);
+    res.setHeader("content-type", "application/json");
+    res.end(JSON.stringify(jsonMessage(blocks)));
   });
-  await new Promise((r) => server.listen(0, "127.0.0.1", r));
-  process.env.ANTHROPIC_BASE_URL = `http://127.0.0.1:${server.address().port}`;
-  process.env.ANTHROPIC_API_KEY = "test-b3a-key";
-  process.env.ASSISTANT_CONTEXT_ENABLED = "true";
-  process.env.PRECALL_BRIEFING_ENABLED = "true";
-  process.env.RESEARCH_ENABLED = "true";
-  const seed = (id, overrides = {}) =>
-    seedCall({
-      id,
-      direction: "outbound",
-      language: "de",
-      startedAt: SEEDED_AT,
-      answeredAt: SEEDED_AT,
-      ...overrides,
-    });
-  process.env.DATA_DIR = tempDataDir(
-    seedState({
-      tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active", ownerName: OWNER }],
-      calls: [
-        seed("call_b3a_g1"),
-        seed("call_b3a_g2"),
-        seed("call_b3a_g3"),
-        seed("call_b3a_g4"),
-        seed("call_b3a_g5"),
-        seed("call_b3a_g6", {
-          status: "ended",
-          endedAt: SEEDED_AT,
-          transcript: [
-            { role: "agent", text: "Guten Tag, hier ist Hermes.", at: SEEDED_AT },
-            { role: "caller", text: "Donnerstag um neun passt.", at: SEEDED_AT },
-          ],
-        }),
-      ],
-    }),
-  );
-  mock.timers.enable({ apis: ["Date"], now: FIXED_NOW });
-  await import("../../src/config.ts");
-  store = await import("../../src/store.js");
-  claude = await import("../../src/claude.js");
-  briefing = await import("../../src/precall-briefing.js");
 });
+await new Promise((r) => server.listen(0, "127.0.0.1", r));
+process.env.ANTHROPIC_BASE_URL = `http://127.0.0.1:${server.address().port}`;
+process.env.ANTHROPIC_API_KEY = "test-b3a-key";
+process.env.ASSISTANT_CONTEXT_ENABLED = "true";
+process.env.PRECALL_BRIEFING_ENABLED = "true";
+process.env.RESEARCH_ENABLED = "true";
+const { oeffneFassadeAufPglite } = await import("../pg-helpers.js");
+const { saeeBestand } = await import("../gemeinsam/pglite-bestand.js");
+const seed = (id, overrides = {}) =>
+  seedCall({
+    id,
+    direction: "outbound",
+    language: "de",
+    startedAt: SEEDED_AT,
+    answeredAt: SEEDED_AT,
+    ...overrides,
+  });
+const { speicher, db } = await oeffneFassadeAufPglite();
+await saeeBestand(
+  db,
+  seedState({
+    tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active", ownerName: OWNER }],
+    calls: [
+      seed("call_b3a_g1"),
+      seed("call_b3a_g2"),
+      seed("call_b3a_g3"),
+      seed("call_b3a_g4"),
+      seed("call_b3a_g5"),
+      seed("call_b3a_g6", {
+        status: "completed",
+        endedAt: SEEDED_AT,
+        transcript: [
+          { role: "agent", text: "Guten Tag, hier ist Hermes.", at: SEEDED_AT },
+          { role: "caller", text: "Donnerstag um neun passt.", at: SEEDED_AT },
+        ],
+      }),
+    ],
+  }),
+);
+await speicher.zustandNachladen();
+mock.timers.enable({ apis: ["Date"], now: FIXED_NOW });
+store = speicher;
+claude = await import("../../src/claude.js");
+briefing = await import("../../src/precall-briefing.js");
 
 after(async () => {
   mock.timers.reset();
@@ -102,13 +104,13 @@ async function wire(name, blocksQueue, run) {
 }
 
 test("B3-WIRE-6 (G6): summarizeCall", async () => {
-  await wire("G6", [[text('{"summary":"Termin bestaetigt","actionItems":[]}')]], () =>
-    claude.summarizeCall(store.getCall("call_b3a_g6")),
+  await wire("G6", [[text('{"summary":"Termin bestaetigt","actionItems":[]}')]], async () =>
+    claude.summarizeCall(await store.leseCall("call_b3a_g6")),
   );
 });
 
 test("B3-WIRE-7 (G7): fetchPrecallBriefing ohne Recherche-Anbieter", async () => {
-  store.updateSettings(BOOTSTRAP_TENANT_ID, { allowResearch: false });
+  await store.updateSettings(BOOTSTRAP_TENANT_ID, { allowResearch: false });
   await wire("G7", [[toolUse("hintergrund", { summary: "Terminanfrage" })]], () =>
     briefing.fetchPrecallBriefing({
       objective: "Termin beim Friseur vereinbaren",
@@ -121,7 +123,7 @@ test("B3-WIRE-7 (G7): fetchPrecallBriefing ohne Recherche-Anbieter", async () =>
 });
 
 test("B3-WIRE-8 (G8): fetchPrecallBriefing mit Recherche-Anbieter", async () => {
-  store.updateSettings(BOOTSTRAP_TENANT_ID, { allowResearch: true });
+  await store.updateSettings(BOOTSTRAP_TENANT_ID, { allowResearch: true });
   await wire("G8", [[toolUse("hintergrund", { summary: "Terminanfrage" })]], () =>
     briefing.fetchPrecallBriefing({
       objective: "Termin beim Friseur vereinbaren",

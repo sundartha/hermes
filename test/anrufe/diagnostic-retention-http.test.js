@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
-import { startServer, seedState } from "../helpers.js";
+import { seedState } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 
@@ -28,7 +29,7 @@ const postCall = (url, body) =>
   });
 
 test("P2b-40: to=eigene Nummer + diagnostic=true -> gewaehrt (Response UND Store)", async () => {
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: { ALLOWED_COUNTRY_CODES: "+49", ...vorspannMandantenUmgebung([BOOTSTRAP_TENANT_ID]), DIAGNOSTIC_RETENTION_DAYS: "7" },
     seed,
   });
@@ -37,7 +38,7 @@ test("P2b-40: to=eigene Nummer + diagnostic=true -> gewaehrt (Response UND Store
     assert.equal(res.status, 200);
     const json = await res.json();
     assert.equal(json.diagnostic, true);
-    const call = srv.readStore().calls.find((c) => c.id === json.callId);
+    const call = (await srv.leseSpeicher()).calls.find((c) => c.id === json.callId);
     assert.equal(call.diagnostic, true);
   } finally {
     await srv.stop();
@@ -45,7 +46,7 @@ test("P2b-40: to=eigene Nummer + diagnostic=true -> gewaehrt (Response UND Store
 });
 
 test("P2b-41 (Scope-Beweis): to=fremde Nummer + diagnostic=true -> still verworfen", async () => {
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: { ALLOWED_COUNTRY_CODES: "+49", ...vorspannMandantenUmgebung([BOOTSTRAP_TENANT_ID]), DIAGNOSTIC_RETENTION_DAYS: "7" },
     seed,
   });
@@ -54,7 +55,7 @@ test("P2b-41 (Scope-Beweis): to=fremde Nummer + diagnostic=true -> still verworf
     assert.equal(res.status, 200);
     const json = await res.json();
     assert.equal(json.diagnostic, false);
-    const call = srv.readStore().calls.find((c) => c.id === json.callId);
+    const call = (await srv.leseSpeicher()).calls.find((c) => c.id === json.callId);
     assert.equal(call.diagnostic, false);
   } finally {
     await srv.stop();
@@ -62,7 +63,7 @@ test("P2b-41 (Scope-Beweis): to=fremde Nummer + diagnostic=true -> still verworf
 });
 
 test("P2b-42: to=eigene Nummer OHNE diagnostic-Feld -> gewaehrt (GQ-P11)", async () => {
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: { ALLOWED_COUNTRY_CODES: "+49", ...vorspannMandantenUmgebung([BOOTSTRAP_TENANT_ID]), DIAGNOSTIC_RETENTION_DAYS: "7" },
     seed,
   });
@@ -71,7 +72,7 @@ test("P2b-42: to=eigene Nummer OHNE diagnostic-Feld -> gewaehrt (GQ-P11)", async
     assert.equal(res.status, 200);
     const json = await res.json();
     assert.equal(json.diagnostic, true);
-    const call = srv.readStore().calls.find((c) => c.id === json.callId);
+    const call = (await srv.leseSpeicher()).calls.find((c) => c.id === json.callId);
     assert.equal(call.diagnostic, true);
   } finally {
     await srv.stop();
@@ -79,7 +80,7 @@ test("P2b-42: to=eigene Nummer OHNE diagnostic-Feld -> gewaehrt (GQ-P11)", async
 });
 
 test("GQ-P11-8: to=eigene Nummer + diagnostic=false -> still verworfen (Opt-out wirkt bis in den Store)", async () => {
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: { ALLOWED_COUNTRY_CODES: "+49", ...vorspannMandantenUmgebung([BOOTSTRAP_TENANT_ID]), DIAGNOSTIC_RETENTION_DAYS: "7" },
     seed,
   });
@@ -88,7 +89,7 @@ test("GQ-P11-8: to=eigene Nummer + diagnostic=false -> still verworfen (Opt-out 
     assert.equal(res.status, 200);
     const json = await res.json();
     assert.equal(json.diagnostic, false);
-    const call = srv.readStore().calls.find((c) => c.id === json.callId);
+    const call = (await srv.leseSpeicher()).calls.find((c) => c.id === json.callId);
     assert.equal(call.diagnostic, false);
   } finally {
     await srv.stop();
@@ -96,7 +97,7 @@ test("GQ-P11-8: to=eigene Nummer + diagnostic=false -> still verworfen (Opt-out 
 });
 
 test("P2b-43: DIAGNOSTIC_RETENTION_DAYS=0 -> Feature-Aus wirkt am Producer (kein Grant trotz Scope-Treffer)", async () => {
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: { ALLOWED_COUNTRY_CODES: "+49", ...vorspannMandantenUmgebung([BOOTSTRAP_TENANT_ID]), DIAGNOSTIC_RETENTION_DAYS: "0" },
     seed,
   });

@@ -1,7 +1,7 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import { EL_OUTBOUND_BOOT_ENV, startServer, seedState, seedCall, waitForLog, waitUntil } from "../helpers.js";
-import { BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
+import { EL_OUTBOUND_BOOT_ENV, seedState, seedCall, waitForLog } from "../helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite, waitForStoreStatePg } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { starteAttrappe } from "./attrappen-server.js";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
@@ -63,7 +63,7 @@ const BRIEFING_ENV = {
 };
 
 async function mitServer({ env = {}, settings = {}, calls = [] }, ablauf) {
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: { ANTHROPIC_BASE_URL: attrappe.url, ...env },
     seed: seedState({
       settings,
@@ -85,7 +85,7 @@ const anruf = (srv, koerper) =>
     body: JSON.stringify({ to: ZIEL, objective: "Tisch reservieren", ...koerper }),
   });
 
-const gespeicherterAnruf = (srv) => srv.readStore().calls.at(-1);
+const gespeicherterAnruf = async (srv) => (await srv.leseSpeicher()).calls.at(-1);
 
 test("R7b-1: Anruf-Vorspann - eine Anfrage mit Deckel, erzwungenem Werkzeug und Auftrag; Hintergrund landet am Anruf", async () => {
   neuerLauf([
@@ -118,7 +118,7 @@ test("R7b-1: Anruf-Vorspann - eine Anfrage mit Deckel, erzwungenem Werkzeug und 
     );
     assert.match(a.system, /Der Assistent hat NUR diese Werkzeuge: end_call, take_message\./);
     assert.doesNotMatch(a.system, /im Internet suchen/);
-    const gespeichert = gespeicherterAnruf(srv);
+    const gespeichert = await gespeicherterAnruf(srv);
     assert.equal(gespeichert.context.summary, "Tischreservierung.");
     assert.equal(gespeichert.context.recipient_relationship, "Stammlokal");
     assert.deepEqual(gespeichert.context.key_facts, ["Name Mueller"]);
@@ -145,19 +145,19 @@ test("R7b-3: ein selbst zugesprochenes accept_best wird verworfen; ohne weiteren
   ]);
   await mitServer({ env: BRIEFING_ENV }, async (srv) => {
     await anruf(srv, {});
-    const m = gespeicherterAnruf(srv).mandate;
+    const m = (await gespeicherterAnruf(srv)).mandate;
     assert.equal(m.decide_freely, "bis 50 Euro");
     assert.equal(m.on_out_of_scope, undefined);
   });
   neuerLauf([hintergrund({ summary: "B.", mandate: { on_out_of_scope: "accept_best" } })]);
   await mitServer({ env: BRIEFING_ENV }, async (srv) => {
     await anruf(srv, {});
-    assert.equal(gespeicherterAnruf(srv).mandate ?? null, null);
+    assert.equal((await gespeicherterAnruf(srv)).mandate ?? null, null);
   });
   neuerLauf([hintergrund({ summary: "C.", mandate: { decide_freely: "x", on_out_of_scope: "decline" } })]);
   await mitServer({ env: BRIEFING_ENV }, async (srv) => {
     await anruf(srv, {});
-    assert.equal(gespeicherterAnruf(srv).mandate.on_out_of_scope, "decline");
+    assert.equal((await gespeicherterAnruf(srv)).mandate.on_out_of_scope, "decline");
   });
 });
 
@@ -174,7 +174,7 @@ test("R7b-4: ungueltige oder fehlende Hintergrund-Antwort - der Anruf geht ohne 
       const res = await anruf(srv, {});
       assert.equal(res.status, HTTP_OK);
       assert.equal(anfragen.length, 1);
-      assert.equal(gespeicherterAnruf(srv).context ?? null, null, JSON.stringify(antwort.body));
+      assert.equal((await gespeicherterAnruf(srv)).context ?? null, null, JSON.stringify(antwort.body));
     });
   }
 });
@@ -187,7 +187,7 @@ test("R7b-5: Anbieterausfall - genau ein Versuch, der Anruf geht raus, die Ueber
     assert.equal(anfragen.length, 1);
     await waitForLog(srv, /\[precall-briefing\] uebersprungen: \S/);
     assert.doesNotMatch(srv.stdout, /\[precall-briefing\] uebersprungen: (undefined|Error)/);
-    assert.equal(gespeicherterAnruf(srv).context ?? null, null);
+    assert.equal((await gespeicherterAnruf(srv)).context ?? null, null);
   });
 });
 
@@ -225,12 +225,15 @@ const meldeEnde = (srv) =>
     method: "POST",
     body: new URLSearchParams({ CallStatus: "completed" }),
   });
-const anrufVon = (srv) => srv.readStore().calls.find((c) => c.id === "ende_7b");
-const hinweise = (srv) => srv.readStore().notifications.filter((n) => n.title === "Neue Call Summary");
+const anrufIn = (stand) => stand.calls.find((c) => c.id === "ende_7b");
+const hinweiseIn = (stand) => stand.notifications.filter((n) => n.title === "Neue Call Summary");
+const anrufVon = async (srv) => anrufIn(await srv.leseSpeicher());
+const hinweise = async (srv) => hinweiseIn(await srv.leseSpeicher());
+const speicherBis = (srv, bedingung) => waitForStoreStatePg(srv, bedingung, WARTEZEIT_MS);
 
 async function beendeUndWarte(srv) {
   await meldeEnde(srv);
-  await waitUntil(() => anrufVon(srv).billedAt, { timeoutMs: WARTEZEIT_MS });
+  await speicherBis(srv, (stand) => anrufIn(stand).billedAt);
 }
 
 test("R7b-7: Anrufende - Zusammenfassung wird mit Auftrag und Transkript angefragt und samt Aktionspunkten gespeichert", async () => {
@@ -245,7 +248,7 @@ test("R7b-7: Anrufende - Zusammenfassung wird mit Auftrag und Transkript angefra
   ]);
   await mitServer({ env: { ANTHROPIC_BASE_URL: attrappe.url }, calls: [ENDE_ZUSTAND()] }, async (srv) => {
     await meldeEnde(srv);
-    await waitUntil(() => hinweise(srv).length === 1, { timeoutMs: WARTEZEIT_MS });
+    await speicherBis(srv, (stand) => hinweiseIn(stand).length === 1);
     assert.equal(anfragen.length, 1);
     const [a] = anfragen;
     assert.equal(a.max_tokens, 800);
@@ -254,11 +257,11 @@ test("R7b-7: Anrufende - Zusammenfassung wird mit Auftrag und Transkript angefra
       a.messages[0].content,
       "Richtung: outbound\nAuftrag: Tisch reservieren\nAnrufdatum: 2026-01-01 (Europe/Berlin)\n\nTRANSKRIPT:\nAGENT: Guten Tag\nANRUFER: Ja bitte",
     );
-    const call = anrufVon(srv);
+    const call = await anrufVon(srv);
     assert.equal(call.summary, "Tisch ist reserviert.");
     assert.equal(call.objectiveAchieved, "yes");
-    assert.equal(hinweise(srv)[0].body, `Anruf bei +4915112345678: Tisch ist reserviert.`);
-    const punkte = srv.readStore().actionItems.filter((i) => i.callId === "ende_7b");
+    assert.equal((await hinweise(srv))[0].body, `Anruf bei +4915112345678: Tisch ist reserviert.`);
+    const punkte = (await srv.leseSpeicher()).actionItems.filter((i) => i.callId === "ende_7b");
     assert.deepEqual(punkte.map((i) => i.text), ["Bestaetigung abwarten"]);
   });
 });
@@ -267,11 +270,11 @@ test("R7b-8: ohne Auftrag fehlt die Auftragszeile; ohne Angabe der Modellantwort
   neuerLauf([text(JSON.stringify({ summary: "Gespraech gefuehrt." }))]);
   await mitServer({ env: { ANTHROPIC_BASE_URL: attrappe.url }, calls: [ENDE_ZUSTAND({ goal: "" })] }, async (srv) => {
     await meldeEnde(srv);
-    await waitUntil(() => hinweise(srv).length === 1, { timeoutMs: WARTEZEIT_MS });
+    await speicherBis(srv, (stand) => hinweiseIn(stand).length === 1);
     const [{ content }] = anfragen[0].messages;
     assert.ok(content.startsWith("Richtung: outbound\nAnrufdatum: 2026-01-01 (Europe/Berlin)\n\nTRANSKRIPT:\n"));
-    assert.equal(anrufVon(srv).objectiveAchieved, "unclear");
-    assert.equal(srv.readStore().actionItems.length, 0);
+    assert.equal((await anrufVon(srv)).objectiveAchieved, "unclear");
+    assert.equal((await srv.leseSpeicher()).actionItems.length, 0);
   });
 });
 
@@ -279,9 +282,9 @@ test("R7b-9: keine JSON-Antwort - der Text des Modells wird nicht zur Zusammenfa
   neuerLauf([text("Der Tisch ist reserviert.")]);
   await mitServer({ env: { ANTHROPIC_BASE_URL: attrappe.url }, calls: [ENDE_ZUSTAND()] }, async (srv) => {
     await meldeEnde(srv);
-    await waitUntil(() => anrufVon(srv).objectiveAchieved === "unclear", { timeoutMs: WARTEZEIT_MS });
-    assert.ok(!String(anrufVon(srv).summary ?? "").includes("Der Tisch ist reserviert."));
-    for (const h of hinweise(srv)) assert.ok(!h.body.includes("Der Tisch ist reserviert."));
+    await speicherBis(srv, (stand) => anrufIn(stand).objectiveAchieved === "unclear");
+    assert.ok(!String((await anrufVon(srv)).summary ?? "").includes("Der Tisch ist reserviert."));
+    for (const h of await hinweise(srv)) assert.ok(!h.body.includes("Der Tisch ist reserviert."));
   });
 });
 
@@ -292,14 +295,14 @@ test("R7b-10: Zusammenfassungen ausgeschaltet - keine Anfrage und kein Hinweis; 
     async (srv) => {
       await beendeUndWarte(srv);
       assert.equal(anfragen.length, 0);
-      assert.equal(hinweise(srv).length, 0);
+      assert.equal((await hinweise(srv)).length, 0);
     },
   );
   neuerLauf([ausfall(), text(JSON.stringify({ summary: "Nach Wiederholung." }))]);
   await mitServer({ env: { ANTHROPIC_BASE_URL: attrappe.url, LLM_BACKOFF_MS: "1" }, calls: [ENDE_ZUSTAND()] }, async (srv) => {
     await meldeEnde(srv);
-    await waitUntil(() => hinweise(srv).length === 1, { timeoutMs: WARTEZEIT_MS });
+    await speicherBis(srv, (stand) => hinweiseIn(stand).length === 1);
     assert.equal(anfragen.length, 2);
-    assert.equal(anrufVon(srv).summary, "Nach Wiederholung.");
+    assert.equal((await anrufVon(srv)).summary, "Nach Wiederholung.");
   });
 });

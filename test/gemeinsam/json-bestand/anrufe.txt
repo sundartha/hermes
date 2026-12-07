@@ -1,4 +1,4 @@
-obergrenze 50
+obergrenze 43
 test/anrufe/2970-anruf-hier-bewacht-json.test.js
 test/anrufe/4648-flush-loescht-fremde-anrufe-nicht.test.js
 test/anrufe/4755-nicht-erreicht-frist.test.js
@@ -36,16 +36,9 @@ test/anrufe/ausfall-meldung-als-vorfall.test.js
 test/anrufe/ausgang-nur-eigene-registrierung.test.js
 test/anrufe/ausgang-ohne-nummernsatz.test.js
 test/anrufe/ausgehend-nur-vorspann.test.js
-test/anrufe/b3-wire-golden-master.test.js
 test/anrufe/begruessung-einmal.test.js
 test/anrufe/besitzer-eroeffnung.test.js
 test/anrufe/budget-reserve-anlegen-fehler.test.js
 test/anrufe/call-lifecycle-logzeilen.test.js
 test/anrufe/call-termination-order.test.js
-test/anrufe/callee-is-owner-opening.test.js
 test/anrufe/callee-is-owner-store.test.js
-test/anrufe/claude-briefing-verhalten.test.js
-test/anrufe/cq-p8-briefing-breaker.test.js
-test/anrufe/diagnostic-retention-http.test.js
-test/anrufe/diagnostic-retention.test.js
-test/anrufe/disclosure-regression.test.js

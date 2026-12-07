@@ -4,7 +4,6 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
-  tempDataDir,
   seedState,
   seedCall,
   OWNER_TEST_FIRST_NAME,
@@ -12,6 +11,8 @@ import {
 } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { TRANSLITERATION_STEMS } from "../umlaut-stems-helper.js";
+import { oeffneFassadeAufPglite } from "../pg-helpers.js";
+import { saeeBestand } from "../gemeinsam/pglite-bestand.js";
 
 const OWNER = `${OWNER_TEST_FIRST_NAME} ${OWNER_TEST_LAST_NAME}`;
 const NO_NAME_TENANT_ID = "t_oc_p3_no_name";
@@ -35,7 +36,9 @@ let systemPrompt, disclosureSentence;
 let LOCALES;
 
 before(async () => {
-  process.env.DATA_DIR = tempDataDir(
+  const { speicher, db } = await oeffneFassadeAufPglite();
+  await saeeBestand(
+    db,
     seedState({
       calls: [],
       tenants: [
@@ -44,6 +47,7 @@ before(async () => {
       ],
     }),
   );
+  await speicher.zustandNachladen();
   ({ systemPrompt, disclosureSentence } = await import("../../src/claude.js"));
   ({ LOCALES } = await import("../../src/i18n/locales.ts"));
 });

@@ -1,7 +1,5 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import fs from "fs";
-import path from "path";
 import {
   diagnosticRetentionGranted,
   keepsTranscriptForDiagnosis,
@@ -11,7 +9,9 @@ import {
   pruneOldData,
 } from "../../src/store/state-ops.js";
 import { makeCallFinish } from "../../src/telephony/call-finish.ts";
-import { tempDataDir, seedState, seedCall } from "../helpers.js";
+import { seedState, seedCall } from "../helpers.js";
+import { oeffneFassadeAufPglite } from "../pg-helpers.js";
+import { leseBestand, saeeBestand } from "../gemeinsam/pglite-bestand.js";
 
 const OWN = "+491713920012";
 const FOREIGN = "+491729999001";
@@ -382,7 +382,9 @@ test("P2b-31: retentionDays=0 schaltet die Diagnose-Frist NICHT mit ab", () => {
 });
 
 test("P2b-32: json-Store-Durchstich - pruneOldData(30,7) persistiert den Diagnose-Purge auf Platte", async () => {
-  const dataDir = tempDataDir(
+  const { speicher, db } = await oeffneFassadeAufPglite();
+  await saeeBestand(
+    db,
     seedState({
       calls: [
         seedCall({
@@ -395,12 +397,11 @@ test("P2b-32: json-Store-Durchstich - pruneOldData(30,7) persistiert den Diagnos
       ],
     }),
   );
-  process.env.DATA_DIR = dataDir;
-  const store = await import("../../src/store.js");
-  const removed = store.pruneOldData(30, 7);
+  await speicher.zustandNachladen();
+  const removed = await speicher.pruneOldData(30, 7);
   assert.equal(removed.diagnosticTranscripts, 1);
 
-  const onDisk = JSON.parse(fs.readFileSync(path.join(dataDir, "store.json"), "utf8"));
+  const onDisk = await leseBestand(await db.clone());
   assert.ok(!JSON.stringify(onDisk).includes("geheimer diagnose text"));
   assert.ok(onDisk.calls.some((c) => c.id === "call_diag_old"), "Call-Record bleibt auf Platte");
 });
