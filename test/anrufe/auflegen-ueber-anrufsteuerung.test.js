@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { startServer, seedState, seedCall, waitForStoreState, waitUntil } from "../helpers.js";
+import { seedState, seedCall, waitUntil } from "../helpers.js";
+import { starteHermesAufPglite, waitForStoreStatePg } from "../pg-helpers.js";
 import { starteAufzeichnendeAttrappe } from "../helpers/aufzeichnende-attrappe.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
@@ -32,7 +33,7 @@ async function mitTelnyxAttrappe(anrufe, ablauf) {
     status: HTTP_OK,
     koerper: { data: { result: "ok" } },
   }));
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: {
       TELNYX_API_KEY: "KEYtest-secret",
       TELNYX_CONNECTION_ID: "conn_test",
@@ -73,7 +74,7 @@ test("T6/Wiring: Boot-Re-Arm kappt einen ueberfaelligen Call-Control-Anruf und l
     await waitUntil(() => anfragen.some(({ pfad }) => pfad === hangupPfad("cc_zombie")), {
       timeoutMs: WARTEZEIT_MS,
     });
-    const stand = await waitForStoreState(
+    const stand = await waitForStoreStatePg(
       srv,
       (st) => anrufIm(st, "zombie_cc")?.status === "failed",
     );
@@ -94,6 +95,6 @@ test("T7: cancel_call legt einen Call-Control-Anruf genau einmal ueber die Anruf
     assert.equal(antwort.status, HTTP_OK);
     assert.deepEqual(await antwort.json(), { status: "cancelled" });
     legtNurUeberAnrufsteuerungAuf(anfragen, "cc_live");
-    assert.equal(anrufIm(srv.readStore(), "live_cc").status, "cancelled");
+    assert.equal(anrufIm(await srv.leseSpeicher(), "live_cc").status, "cancelled");
   });
 });
