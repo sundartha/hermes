@@ -58,8 +58,8 @@ function nutzungVerwerfen(state, tenantId) {
 }
 
 export function kostenRohUnbuchbar(roh) {
-  const n = Number(roh);
-  return !Number.isFinite(n) || n < 0;
+  const zahl = Number(roh);
+  return !Number.isFinite(zahl) || zahl < 0;
 }
 
 export function hydratedCostCents(costEur, tenantId) {
@@ -157,7 +157,7 @@ function zusammenfuehren(stand) {
   };
 }
 
-const gleich = (a, b) => a === b || (Number.isNaN(a) && Number.isNaN(b));
+const gleich = (links, rechts) => links === rechts || (Number.isNaN(links) && Number.isNaN(rechts));
 
 const unveraendert = (aktuell, basis) => FELDER.every((feld) => gleich(aktuell[feld], basis[feld]));
 
