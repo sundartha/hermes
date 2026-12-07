@@ -27,6 +27,7 @@ const CHROME_CHECK_MODE = "chrome-pruefen";
 const OWN_OPTIONS = [WITHOUT_TOOL_TESTS_OPTION, WITHOUT_SKIPS_OPTION, CHROME_CHECK_OPTION];
 const CHROME_FIXED_FILE = ".github/actions/chromium/fest.json";
 const CHROME_INSTALL_DIRECTORY = "chrome-for-testing";
+const CHROME_VERSION_TIMEOUT_MS = 30_000;
 const NO_FILES_FOR_PATH = `${WITHOUT_TOOL_TESTS_OPTION}: keine Testdatei unter `;
 const NO_FILES_WITHOUT_TOOL_TESTS = `${WITHOUT_TOOL_TESTS_OPTION}: keine Testdatei außerhalb von ${TOOL_TEST_DIRECTORY} ausgewählt.`;
 const FIRST_FILE_ARGUMENT = 3;
@@ -192,8 +193,10 @@ function realPathOrNull(path) {
 }
 
 function reportedVersion(chromeBin) {
-  const run = spawnSync(chromeBin, ["--version"], { encoding: "utf8" });
-  return run.status === 0 ? run.stdout : "";
+  const run = spawnSync(chromeBin, ["--version"], { encoding: "utf8", timeout: CHROME_VERSION_TIMEOUT_MS, killSignal: "SIGKILL" });
+  if (run.error) return { failure: run.error.code === "ETIMEDOUT" ? `antwortet nicht innerhalb von ${CHROME_VERSION_TIMEOUT_MS} ms` : `startet nicht (${run.error.code})` };
+  if (run.status !== 0) return { failure: `endet mit ${run.status ?? run.signal}` };
+  return { output: run.stdout };
 }
 
 export function chromeProblem(environment = process.env) {
@@ -206,7 +209,9 @@ export function chromeProblem(environment = process.env) {
     return `${CHROME_CHECK_OPTION}: CHROME_BIN (${chromeBin}) zeigt nicht auf das eingerichtete Chrome for Testing unter ${join(environment.RUNNER_TEMP ?? "", CHROME_INSTALL_DIRECTORY)}.`;
   }
   const exact = new RegExp(`(?<![\\d.])${version.replaceAll(".", "\\.")}(?![\\d.])`);
-  if (exact.test(reportedVersion(chromeBin))) return null;
+  const { output, failure } = reportedVersion(chromeBin);
+  if (failure !== undefined) return `${CHROME_CHECK_OPTION}: CHROME_BIN (${chromeBin}) ${failure}.`;
+  if (exact.test(output)) return null;
   return `${CHROME_CHECK_OPTION}: CHROME_BIN meldet nicht genau die feste Version ${version} (${CHROME_FIXED_FILE}).`;
 }
 
