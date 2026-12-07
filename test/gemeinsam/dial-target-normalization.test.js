@@ -1,8 +1,8 @@
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { homeCountryCode, normalizeDialTarget, normNum, E164 } from "../../src/begriffe/rufnummern.ts";
-import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
-import { startServer, seedState, OWNER_TEST_NUMBER, placeCall } from "../helpers.js";
+import { seedState, OWNER_TEST_NUMBER, placeCall } from "../helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
 import { starteAbbrechendeAttrappe } from "./vorspann-fahrzeug.js";
 import { abrufMitFrist } from "./antwortfrist.mjs";
 
@@ -156,7 +156,7 @@ const seedWithPrivateNumber = seedState({
 
 test("POST /api/calls: nationale Schreibweise wird deterministisch normalisiert", async (t) => {
   await t.test("privateNumber (DE) vor US-DID -> '01737...' passiert das Format-Gate (500)", async () => {
-    const srv = await startServer({ env: { ...abbrechend.env, ...HTTP_ENV }, seed: seedWithPrivateNumber });
+    const srv = await starteHermesAufPglite({ env: { ...abbrechend.env, ...HTTP_ENV }, seed: seedWithPrivateNumber });
     try {
       const res = await placeCall(srv, DE_TARGET_NATIONAL);
       assert.equal(res.status, 500, "normalisierte Nummer muss ALLE Gates passieren");
@@ -166,7 +166,7 @@ test("POST /api/calls: nationale Schreibweise wird deterministisch normalisiert"
   });
 
   await t.test("DE-DID als Heimatland-Fallback ohne privateNumber -> 500", async () => {
-    const srv = await startServer({
+    const srv = await starteHermesAufPglite({
       env: { ...abbrechend.env, ...HTTP_ENV },
       ownerNumber: { e164: "+4915799990001", provider: "telnyx" },
     });
@@ -179,7 +179,7 @@ test("POST /api/calls: nationale Schreibweise wird deterministisch normalisiert"
   });
 
   await t.test("US-Heimatland kennt keine fuehrende 0 (NANP-DID, keine privateNumber) -> 400 statt raten", async () => {
-    const srv = await startServer({ env: { ...abbrechend.env, ...HTTP_ENV } });
+    const srv = await starteHermesAufPglite({ env: { ...abbrechend.env, ...HTTP_ENV } });
     try {
       const res = await placeCall(srv, DE_TARGET_NATIONAL);
       assert.equal(res.status, 400, "eine fuehrende 0 ist im NANP-Heimatland keine gueltige Schreibweise");
@@ -190,7 +190,7 @@ test("POST /api/calls: nationale Schreibweise wird deterministisch normalisiert"
   });
 
   await t.test("00-Praefix + Trunk-0-Wiederholungspruefung auf dem Ergebnis", async () => {
-    const srv = await startServer({ env: { ...abbrechend.env, ...HTTP_ENV }, seed: seedWithPrivateNumber });
+    const srv = await starteHermesAufPglite({ env: { ...abbrechend.env, ...HTTP_ENV }, seed: seedWithPrivateNumber });
     try {
       assert.equal((await placeCall(srv, `0049${DE_TARGET_NATIONAL.slice(1)}`)).status, 500);
       const res = await placeCall(srv, `0049${DE_TARGET_NATIONAL}`);
@@ -202,7 +202,7 @@ test("POST /api/calls: nationale Schreibweise wird deterministisch normalisiert"
   });
 
   await t.test("E.164-Eingabe bleibt byte-identisch behandelt (Bestand)", async () => {
-    const srv = await startServer({ env: { ...abbrechend.env, ...HTTP_ENV }, seed: seedWithPrivateNumber });
+    const srv = await starteHermesAufPglite({ env: { ...abbrechend.env, ...HTTP_ENV }, seed: seedWithPrivateNumber });
     try {
       assert.equal((await placeCall(srv, DE_TARGET_E164)).status, 500);
     } finally {
@@ -223,11 +223,11 @@ test("POST /api/calls: nationale Schreibweise wird deterministisch normalisiert"
   });
 
   await t.test("NANP-Tenant: 10-stellige Eingabe wird zu +1 und durchlaeuft ALLE Gates", async () => {
-    const srv = await startServer({ env: { ...abbrechend.env }, seed: seedNanpTenant });
+    const srv = await starteHermesAufPglite({ env: { ...abbrechend.env }, seed: seedNanpTenant });
     try {
       const res = await placeCall(srv, "2125550123");
       assert.equal(res.status, 500, "normalisiertes +1-Ziel muss ALLE Gates passieren");
-      const call = srv.readStore().calls.find((c) => c.direction === "outbound");
+      const call = (await srv.leseSpeicher()).calls.find((c) => c.direction === "outbound");
       assert.equal(call?.to, "+12125550123", "der persistierte Call traegt die normalisierte NANP-Nummer");
     } finally {
       await srv.stop();
@@ -235,7 +235,7 @@ test("POST /api/calls: nationale Schreibweise wird deterministisch normalisiert"
   });
 
   await t.test("NANP-Tenant: 9005550123 wird zu +1900... und dort von der Denylist gestoppt", async () => {
-    const srv = await startServer({ env: { ...abbrechend.env }, seed: seedNanpTenant });
+    const srv = await starteHermesAufPglite({ env: { ...abbrechend.env }, seed: seedNanpTenant });
     try {
       const res = await placeCallEnglisch(srv, "9005550123");
       assert.equal(res.status, 403);
@@ -259,12 +259,12 @@ test("POST /api/calls: nationale Schreibweise wird deterministisch normalisiert"
           },
         ],
       });
-      const srv = await startServer({ env: { ...abbrechend.env }, seed: seedEuTenant });
+      const srv = await starteHermesAufPglite({ env: { ...abbrechend.env }, seed: seedEuTenant });
       try {
         const res = await placeCall(srv, "8912345678");
         assert.equal(res.status, 400, "kein NANP-Fremdanruf-Pfad ohne bestaetigtes Tenant-Herkunftsland");
         assert.match((await res.json()).error, /E\.164/);
-        const call = srv.readStore().calls.find((c) => c.direction === "outbound" && c.to === "+18912345678");
+        const call = (await srv.leseSpeicher()).calls.find((c) => c.direction === "outbound" && c.to === "+18912345678");
         assert.equal(call, undefined, "kein Call-Record mit dem faelschlich materialisierten NANP-Ziel");
       } finally {
         await srv.stop();
@@ -291,7 +291,7 @@ test("US-Tenant mit fremder DE-DID waehlt eine fuehrende 0 NICHT mehr als stille
   });
 
   await t.test("Format-Gate lehnt ab (400), KEIN Call-Record mit dem falschen +49-Ziel", async () => {
-    const srv = await startServer({
+    const srv = await starteHermesAufPglite({
       env: { ...abbrechend.env, ALLOWED_COUNTRY_CODES: "+1,+49" },
       seed,
       ownerNumber: { e164: FOREIGN_DE_DID, provider: "telnyx" },
@@ -300,9 +300,9 @@ test("US-Tenant mit fremder DE-DID waehlt eine fuehrende 0 NICHT mehr als stille
       const res = await placeCall(srv, DE_NATIONAL_TARGET);
       assert.equal(res.status, 400, "SOLL: eine fuehrende 0 im NANP-Heimatland faellt am E.164-Gate");
 
-      const call = srv
-        .readStore()
-        .calls.find((c) => c.direction === "outbound" && c.tenantId === BOOTSTRAP_TENANT_ID && c.to === "+491713920012");
+      const call = (await srv.leseSpeicher()).calls.find(
+        (c) => c.direction === "outbound" && c.tenantId === BOOTSTRAP_TENANT_ID && c.to === "+491713920012",
+      );
       assert.equal(
         call,
         undefined,
@@ -387,7 +387,7 @@ test("Tenant ohne privateNumber + US-DID: ITU-Wahl geht, unplausible NANP-Form n
   };
 
   await t.test("'0049...' (ITU-Wahl) passiert alle Gates trotz NANP-Heimatland (500)", async () => {
-    const srv = await startServer({ env: { ...abbrechend.env, ...HTTP_ENV_ITU } });
+    const srv = await starteHermesAufPglite({ env: { ...abbrechend.env, ...HTTP_ENV_ITU } });
     try {
       const res = await placeCall(srv, `0049${DE_TARGET_NATIONAL.slice(1)}`);
       assert.equal(res.status, 500, "die ITU-Wahl muss trotz NANP-Heimatland alle Gates passieren");
@@ -397,7 +397,7 @@ test("Tenant ohne privateNumber + US-DID: ITU-Wahl geht, unplausible NANP-Form n
   });
 
   await t.test("10-stellige, NANP-unplausible Eingabe bleibt 400 statt geraten (kein Fremdanruf-Pfad)", async () => {
-    const srv = await startServer({ env: { ...abbrechend.env, ...HTTP_ENV_ITU } });
+    const srv = await starteHermesAufPglite({ env: { ...abbrechend.env, ...HTTP_ENV_ITU } });
     try {
       const res = await placeCall(srv, "0301234567");
       assert.equal(res.status, 400, "eine NANP-unplausible 10-stellige Eingabe darf nicht materialisiert werden");
