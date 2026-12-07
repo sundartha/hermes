@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { startServer, seedState, seedCall, waitForStoreState, DOMESTIC_TEST_NUMBER } from "../helpers.js";
-import { BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
+import { seedState, seedCall, DOMESTIC_TEST_NUMBER } from "../helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite, waitForStoreStatePg } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const ANSWERED_AT = "2026-01-01T00:00:00.000Z";
@@ -26,8 +26,8 @@ const postStatus = async (srv, callId, callStatus) => {
 };
 
 const meldungen = (store, callId) => store.notifications.filter((n) => n.callId === callId).length;
-const warteAufMeldung = (srv, callId) => waitForStoreState(srv, (store) => meldungen(store, callId) > 0);
-const anruf = (srv, callId) => srv.readStore().calls.find((call) => call.id === callId);
+const warteAufMeldung = (srv, callId) => waitForStoreStatePg(srv, (store) => meldungen(store, callId) > 0);
+const anruf = async (srv, callId) => (await srv.leseSpeicher()).calls.find((call) => call.id === callId);
 
 function beendeterAnruf(id, over = {}) {
   return seedCall({
@@ -48,15 +48,16 @@ test("Abschluss einmal: zwei gleichzeitige und ein dritter completed-Status meld
   const seed = seedState({
     calls: [beantworteterAnruf("abschluss_fertig"), beendeterAnruf("abschluss_fehl", { status: "active" })],
   });
-  const srv = await startServer({ env: TARIFF_ENV, seed });
+  const srv = await starteHermesAufPglite({ env: TARIFF_ENV, seed });
   try {
     await Promise.all([postStatus(srv, "abschluss_fertig", "completed"), postStatus(srv, "abschluss_fertig", "completed")]);
     await warteAufMeldung(srv, "abschluss_fertig");
     await postStatus(srv, "abschluss_fertig", "completed");
     await postStatus(srv, "abschluss_fehl", "failed");
     await warteAufMeldung(srv, "abschluss_fehl");
+    await srv.abschlussAbwarten();
 
-    const store = srv.readStore();
+    const store = await srv.leseSpeicher();
     assert.equal(meldungen(store, "abschluss_fertig"), 1);
     assert.equal(meldungen(store, "abschluss_fehl"), 1);
     assert.equal(store.usage[BOOTSTRAP_TENANT_ID].costCents, BILLED_MINUTES * DOMESTIC_TARIFF_CENTS);
@@ -73,16 +74,16 @@ test("Posteingang: ein abgeschlossener Eingangsanruf mit Inhalt bekommt den Eint
       beendeterAnruf("posteingang_fehl", { ...eingang, status: "active" }),
     ],
   });
-  const srv = await startServer({ env: TARIFF_ENV, seed });
+  const srv = await starteHermesAufPglite({ env: TARIFF_ENV, seed });
   try {
     await postStatus(srv, "posteingang_fertig", "completed");
     await postStatus(srv, "posteingang_fehl", "failed");
     await warteAufMeldung(srv, "posteingang_fertig");
     await warteAufMeldung(srv, "posteingang_fehl");
-    await waitForStoreState(srv, (store) => store.calls.find((c) => c.id === "posteingang_fertig")?.inboxEntryAt);
+    await waitForStoreStatePg(srv, (store) => store.calls.find((c) => c.id === "posteingang_fertig")?.inboxEntryAt);
 
-    assert.ok(anruf(srv, "posteingang_fertig").inboxEntryAt, "completed mit Inhalt: Eintrag gesetzt");
-    assert.ok(!anruf(srv, "posteingang_fehl").inboxEntryAt, "failed: kein Eintrag");
+    assert.ok((await anruf(srv, "posteingang_fertig")).inboxEntryAt, "completed mit Inhalt: Eintrag gesetzt");
+    assert.ok(!(await anruf(srv, "posteingang_fehl")).inboxEntryAt, "failed: kein Eintrag");
   } finally {
     await srv.stop();
   }
