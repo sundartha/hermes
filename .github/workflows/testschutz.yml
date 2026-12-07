@@ -3,7 +3,7 @@ name: Testschutz
 on:
   pull_request:
     branches: [master]
-    types: [opened, synchronize, reopened, labeled, unlabeled]
+    types: [opened, synchronize, reopened, edited]
   merge_group:
     types: [checks_requested]
 
