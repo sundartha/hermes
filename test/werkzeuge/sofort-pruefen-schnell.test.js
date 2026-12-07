@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, test } from "node:test";
@@ -12,7 +12,8 @@ const FRIST_MS = 60_000;
 const VERSTOSS_EXIT = 2;
 const LEER = "";
 const WEG = /So geht es richtig: \S/;
-const CI_MIT_GRENZE = (grenze) => `env:\n  OBERGRENZE_BAUSYSTEM_DATEIEN: ${grenze}\n`;
+const ECHTE_CI = readFileSync(fileURLToPath(new URL("../../.github/workflows/ci.yml", import.meta.url)), "utf8");
+const DATEIEN_WEIT_UEBER_DER_ALTEN_GRENZE = 100;
 const arbeitsbaeume = [];
 
 after(() => {
@@ -103,23 +104,25 @@ test("ein neuer Eintrag in einem Bestand unter tools/basis wird gemeldet", () =>
   assert.match(lauf.stderr, /^tools\/basis\/zeitglieder-bestand\.json:1 {2}eingefrorene-bestaende/m);
 });
 
+function vieleToolsDateien() {
+  return Object.fromEntries(Array.from({ length: DATEIEN_WEIT_UEBER_DER_ALTEN_GRENZE }, (_, nummer) => [`tools/probe-${nummer}.mjs`, `export const PROBE = ${nummer};\n`]));
+}
+
+function ohneWachstumsbremse(lauf, name) {
+  assert.doesNotMatch(lauf.stderr, /wachstumsbremse/, `${name}: die Wachstumsbremse ist entfallen, der Hook meldet keine Dateizahl mehr`);
+  still(lauf, name);
+}
+
 test("Wachstumsbremse meldet eine Datei zu viel unter tools/ und bleibt sonst still", () => {
-  const dateien = { "tools/a.mjs": "export const A = 1;\n", "tools/b.mjs": "export const B = 1;\n" };
-  const zuViel = arbeitsbaum({ ...dateien, ".github/workflows/ci.yml": CI_MIT_GRENZE(2) }, { zweig: "system/probe" });
-  const lauf = hook(zuViel, "tools/b.mjs");
-  assert.equal(lauf.status, VERSTOSS_EXIT);
-  assert.match(lauf.stderr, /^tools\/b\.mjs:1 {2}wachstumsbremse {2}[^\n]*3[^\n]*2[^\n]*So geht es richtig: \S/m);
-  const genug = arbeitsbaum({ ...dateien, ".github/workflows/ci.yml": CI_MIT_GRENZE(3) }, { zweig: "system/probe" });
-  still(hook(genug, "tools/b.mjs"), "an der Grenze");
+  const ordner = arbeitsbaum({ ...vieleToolsDateien(), ".github/workflows/ci.yml": ECHTE_CI }, { zweig: "system/probe" });
+  ohneWachstumsbremse(hook(ordner, "tools/probe-99.mjs"), "100 Dateien unter tools/ mit der echten ci.yml");
 });
 
 test("Wachstumsbremse zaehlt auch nicht eingecheckte neue Dateien", () => {
-  const ordner = arbeitsbaum({ "tools/a.mjs": "export const A = 1;\n", ".github/workflows/ci.yml": CI_MIT_GRENZE(1) }, { zweig: "system/probe" });
+  const ordner = arbeitsbaum({ ...vieleToolsDateien(), ".github/workflows/ci.yml": ECHTE_CI }, { zweig: "system/probe" });
   mkdirSync(join(ordner, ".claude/hooks"), { recursive: true });
   writeFileSync(join(ordner, ".claude/hooks/neu.mjs"), "export const NEU = 1;\n");
-  const lauf = hook(ordner, ".claude/hooks/neu.mjs");
-  assert.equal(lauf.status, VERSTOSS_EXIT);
-  assert.match(lauf.stderr, /wachstumsbremse/);
+  ohneWachstumsbremse(hook(ordner, ".claude/hooks/neu.mjs"), "neue Datei unter .claude/hooks/ mit der echten ci.yml");
 });
 
 const SCHRANKE = [
