@@ -6,7 +6,8 @@ import { anthropicErrors } from "../../src/llm/adapters/anthropic.ts";
 import { deepseekErrors } from "../../src/llm/adapters/deepseek.ts";
 import { LLM_PROVIDER } from "../../src/llm/provider.ts";
 import { MODEL_PRICE_RATE_FIELDS } from "../../src/begriffe/abrechnung.ts";
-import { makeConfigOverrides, startServer, startServerExpectExit } from "../helpers.js";
+import { makeConfigOverrides } from "../helpers.js";
+import { starteHermesAufPglite, starteHermesAufPgliteBisAbbruch } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const { withConfig, withConfigOverrides } = makeConfigOverrides(config);
@@ -90,7 +91,7 @@ test("B5-P1: das punktweise Maximum ueber ALLE Staffeln ist je Rate identisch zu
 });
 
 test("B5-R4: ein vertipptes LLM_PROVIDER verweigert den Boot mit genanntem Wert - kein stiller Fallback", async () => {
-  const { code, output } = await startServerExpectExit({ env: { LLM_PROVIDER: "deepsek" } });
+  const { code, output } = await starteHermesAufPgliteBisAbbruch({ env: { LLM_PROVIDER: "deepsek" } });
   assert.equal(code, 1);
   assert.match(output, /Boot wird verweigert/);
   assert.match(output, /LLM_PROVIDER="deepsek" ist unbekannt/);
@@ -98,7 +99,7 @@ test("B5-R4: ein vertipptes LLM_PROVIDER verweigert den Boot mit genanntem Wert 
 });
 
 test("B5-R5: Gegenprobe - mit gueltigem LLM_PROVIDER startet derselbe Dienst (sonst belegt R4 nur, dass nie etwas startet)", async () => {
-  const srv = await startServer({ env: { LLM_PROVIDER: "anthropic" } });
+  const srv = await starteHermesAufPglite({ env: { LLM_PROVIDER: "anthropic" } });
   try {
     const res = await abrufMitFrist(`${srv.localUrl}/healthz`);
     assert.equal(res.status, 200);
@@ -108,7 +109,7 @@ test("B5-R5: Gegenprobe - mit gueltigem LLM_PROVIDER startet derselbe Dienst (so
 });
 
 test("B5-R6: LLM_PROVIDER=deepseek ohne DEEPSEEK_API_KEY verweigert den Boot benannt", async () => {
-  const { code, output } = await startServerExpectExit({
+  const { code, output } = await starteHermesAufPgliteBisAbbruch({
     env: { LLM_PROVIDER: "deepseek", DEEPSEEK_API_KEY: "" },
   });
   assert.equal(code, 1);
@@ -116,7 +117,7 @@ test("B5-R6: LLM_PROVIDER=deepseek ohne DEEPSEEK_API_KEY verweigert den Boot ben
 });
 
 test("B5-R7: der Beweis der Phase - Anbieterwechsel ist eine reine Env-Operation, der Dienst startet und hat Preise", async () => {
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: {
       LLM_PROVIDER: "deepseek",
       DEEPSEEK_API_KEY: TEST_DEEPSEEK_KEY,
