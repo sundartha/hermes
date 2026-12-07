@@ -59,9 +59,9 @@ async function brichAb(app, callId) {
 
 async function spieleAbbruchAb(adresse) {
   Object.assign(process.env, pgStartUmgebung(adresse));
-  const speicher = await import("../../src/store.js");
+  const { oeffneSpeicherAufGesetzterUmgebung } = await import("../pg-helpers.js");
+  const speicher = await oeffneSpeicherAufGesetzterUmgebung();
   const { BOOTSTRAP_TENANT_ID: mandant } = await import("../../src/begriffe/mandant.ts");
-  await speicher.oeffneSpeicher();
   const pool = new pg.Pool({ connectionString: adresse });
   const { ANBIETER, leitungsplaetze } = speicher;
   const call = speicher.createCall({ direction: "outbound", from: "+4930555000310", to: "+4915112349944", goal: "Test", tenantId: mandant, provider: "telnyx" });
