@@ -68,6 +68,7 @@ export interface StartAbhaengigkeiten {
   alertChannelFindings: AlertChannelFindings;
   llmProvider: { DEEPSEEK: string };
   begruessungslautPfad: string;
+  umgebung: { PROFILES_JSON?: string | undefined };
 }
 
 const isPositiveIntegerFee = (cents: number): boolean => Number.isInteger(cents) && cents > 0;
@@ -188,7 +189,14 @@ function warnLocalOnlyFootguns(config: StartKonfiguration): void {
     console.error("[Sicherheit] MCP_AUTH=off - /mcp ohne jede Pruefung offen (nur lokale Demos)!");
 }
 
-function warnConfigurationHints(config: StartKonfiguration): void {
+function warnConfigurationHints(
+  config: StartKonfiguration,
+  { umgebung }: StartAbhaengigkeiten,
+): void {
+  if ((umgebung.PROFILES_JSON ?? "").trim())
+    console.error(
+      "[Hinweis] PROFILES_JSON wird nicht mehr gelesen; Rechteprofile liegen nur noch im Speicher.",
+    );
   if (config.billing.paymentEnabled && !config.provisioning.provisioningEnabled)
     console.error(
       "[Konfiguration] PAYMENT_ENABLED ohne PROVISIONING_ENABLED ist wirkungslos (kein echter Kauf -> kein Capture).",
@@ -215,7 +223,7 @@ export function pruefungenStartMit(abhaengigkeiten: StartAbhaengigkeiten): {
       const fatal = fatalConfigFindings(config, isProduction, abhaengigkeiten);
       if (missing.length || fatal.length) reportFatalConfig(missing, fatal);
       if (!isProduction) warnLocalOnlyFootguns(config);
-      warnConfigurationHints(config);
+      warnConfigurationHints(config, abhaengigkeiten);
       if (!isProduction && isInsecureHttpIssuer(config.auth.oauthIssuerUrl))
         console.error(
           "[Sicherheit] OAUTH_ISSUER_URL ist nicht https - nur fuer lokale Tests zulaessig (SSRF/MITM-Risiko)!",
