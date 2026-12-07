@@ -1,7 +1,8 @@
-import { createWriteStream, globSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { createWriteStream, globSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { dirname, join, relative, resolve } from "node:path";
+import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { nimmLaufSperre, nimmSperreAuchFuerKindprozesse, schwerErlaubt, tiefe } from "../tools/schwerlauf/sperre.mjs";
@@ -20,6 +21,12 @@ const TEST_GLOB = `test/${TEST_FILES_IN_DIRECTORY}`;
 const WITHOUT_TOOL_TESTS_OPTION = "--ohne-werkzeugtests";
 export const TOOL_TEST_DIRECTORY = "test/werkzeuge/";
 export const TOOL_TEST_GLOB = `${TOOL_TEST_DIRECTORY}${TEST_FILES_IN_DIRECTORY}`;
+const WITHOUT_SKIPS_OPTION = "--ohne-ueberspringen";
+const CHROME_CHECK_OPTION = "--chrome-pruefen";
+const CHROME_CHECK_MODE = "chrome-pruefen";
+const OWN_OPTIONS = [WITHOUT_TOOL_TESTS_OPTION, WITHOUT_SKIPS_OPTION, CHROME_CHECK_OPTION];
+const CHROME_FIXED_FILE = ".github/actions/chromium/fest.json";
+const CHROME_INSTALL_DIRECTORY = "chrome-for-testing";
 const NO_FILES_FOR_PATH = `${WITHOUT_TOOL_TESTS_OPTION}: keine Testdatei unter `;
 const NO_FILES_WITHOUT_TOOL_TESTS = `${WITHOUT_TOOL_TESTS_OPTION}: keine Testdatei außerhalb von ${TOOL_TEST_DIRECTORY} ausgewählt.`;
 const FIRST_FILE_ARGUMENT = 3;
@@ -141,7 +148,7 @@ function fileArguments(argv) {
 }
 
 function testFilesFrom(argv) {
-  const files = fileArguments(argv).filter((file) => file !== WITHOUT_TOOL_TESTS_OPTION);
+  const files = fileArguments(argv).filter((file) => !OWN_OPTIONS.includes(file));
   return files.length > 0 ? files : [TEST_GLOB];
 }
 
@@ -174,6 +181,33 @@ function withoutToolTests(files) {
 function selectedFiles(argv, requested) {
   const skipsToolTests = fileArguments(argv).includes(WITHOUT_TOOL_TESTS_OPTION);
   return skipsToolTests ? withoutToolTests(requested) : { files: requested };
+}
+
+function realPathOrNull(path) {
+  try {
+    return realpathSync(path);
+  } catch {
+    return null;
+  }
+}
+
+function reportedVersion(chromeBin) {
+  const run = spawnSync(chromeBin, ["--version"], { encoding: "utf8" });
+  return run.status === 0 ? run.stdout : "";
+}
+
+export function chromeProblem(environment = process.env) {
+  const chromeBin = environment.CHROME_BIN;
+  if (!chromeBin) return `${CHROME_CHECK_OPTION}: CHROME_BIN ist leer, das feste Chromium wurde nicht eingerichtet.`;
+  const { version } = JSON.parse(readFileSync(CHROME_FIXED_FILE, "utf8"));
+  const installed = realPathOrNull(join(environment.RUNNER_TEMP ?? "", CHROME_INSTALL_DIRECTORY));
+  const browser = realPathOrNull(chromeBin);
+  if (installed === null || browser === null || !browser.startsWith(`${installed}${sep}`)) {
+    return `${CHROME_CHECK_OPTION}: CHROME_BIN (${chromeBin}) zeigt nicht auf das eingerichtete Chrome for Testing unter ${join(environment.RUNNER_TEMP ?? "", CHROME_INSTALL_DIRECTORY)}.`;
+  }
+  const exact = new RegExp(`(?<![\\d.])${version.replaceAll(".", "\\.")}(?![\\d.])`);
+  if (exact.test(reportedVersion(chromeBin))) return null;
+  return `${CHROME_CHECK_OPTION}: CHROME_BIN meldet nicht genau die feste Version ${version} (${CHROME_FIXED_FILE}).`;
 }
 
 function isPatternOrDirectory(file) {
@@ -416,14 +450,40 @@ function printAbnahmeScore(tapText) {
   console.log(line ?? "# Abnahme-Bahn abgebrochen - keine belastbare Zahl");
 }
 
+function exitOnProblem(problem, endsOk = true) {
+  if (problem !== null) console.error(problem);
+  if (problem !== null || endsOk) process.exit(problem === null ? 0 : 1);
+}
+
+function finish(mode, run, { elapsedMs, withoutSkips }) {
+  printReport(mode, run, elapsedMs);
+  writeFailureMessages(run.tapText);
+  writeResult(mode, run.tapText, 0);
+  if (mode === MODE_ABNAHME) printAbnahmeScore(run.tapText);
+  const skippedRed = withoutSkips && run.skipped.length > 0;
+  if (skippedRed) console.error(`${WITHOUT_SKIPS_OPTION}: ${run.skipped.length} Tests übersprungen, das ist rot.`);
+  process.exit(skippedRed && run.code === 0 ? 1 : run.code);
+}
+
+function takeLocalLock() {
+  if (schwerErlaubt() || tiefe() !== 0) return;
+  const sperre = nimmLaufSperre(PROTOCOL_DIR);
+  if (sperre.genommen) return;
+  console.error(`Ein lokaler Testlauf läuft schon (PID ${sperre.pid}, Sperre ${PROTOCOL_DIR}/lauf.pid): höchstens ein Lauf je Worktree, warte bis er endet.`);
+  process.exit(1);
+}
+
 async function main() {
   const mode = process.argv[2];
+  if (mode === CHROME_CHECK_MODE) exitOnProblem(chromeProblem());
   if (!MODES.includes(mode)) {
     console.error(
       `Nutzung: node test/testbaenke-run.mjs <${MODES.join("|")}> [${WITHOUT_TOOL_TESTS_OPTION}] [<Testdatei> ...] [-- <node --test-Flags>]`,
     );
     process.exit(1);
   }
+  const wanted = (option) => fileArguments(process.argv).includes(option);
+  if (wanted(CHROME_CHECK_OPTION)) exitOnProblem(chromeProblem(), false);
   const requested = testFilesFrom(process.argv);
   const { files, error } = selectedFiles(process.argv, requested);
   if (error !== undefined) {
@@ -433,22 +493,11 @@ async function main() {
   if (requested.some(isPatternOrDirectory) || requested.length > MAX_LIGHT_FILES) {
     nimmSperreAuchFuerKindprozesse(`npm test (${mode}, Muster, Ordner oder mehr als ${MAX_LIGHT_FILES} Dateien)`);
   }
-  if (!schwerErlaubt() && tiefe() === 0) {
-    const sperre = nimmLaufSperre(PROTOCOL_DIR);
-    if (!sperre.genommen) {
-      console.error(`Ein lokaler Testlauf läuft schon (PID ${sperre.pid}, Sperre ${PROTOCOL_DIR}/lauf.pid): höchstens ein Lauf je Worktree, warte bis er endet.`);
-      process.exit(1);
-    }
-  }
+  takeLocalLock();
   const testEnvironment = environmentWithout([SECOND_RUN_VARIABLE, FAILURE_FILE_VARIABLE]);
   const startedAt = Date.now();
   const run = await runNodeTest(mode, { extraArgs: extraArgsFrom(process.argv), files, environment: testEnvironment });
-  const elapsedMs = Date.now() - startedAt;
-  printReport(mode, run, elapsedMs);
-  writeFailureMessages(run.tapText);
-  writeResult(mode, run.tapText, 0);
-  if (mode === MODE_ABNAHME) printAbnahmeScore(run.tapText);
-  process.exit(run.code);
+  finish(mode, run, { elapsedMs: Date.now() - startedAt, withoutSkips: wanted(WITHOUT_SKIPS_OPTION) });
 }
 
 const isMainModule = import.meta.url === pathToFileURL(process.argv[1]).href;

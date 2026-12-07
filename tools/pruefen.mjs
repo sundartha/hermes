@@ -20,6 +20,12 @@ const TESTDATEI = /^test\/.*\.test\.[cm]?[jt]s$/;
 const WEB_TESTDATEI = /^apps\/web\/test\/.*\.test\.js$/;
 const WIDGET_LADER = "test/gemeinsam/ausgelieferte-widgets.js";
 const AUSGELIEFERT = /^src\/ui\//;
+const QUOTE_PAAR = 2;
+const WIDGET_RAHMEN = "test/gemeinsam/widget-im-rahmen.js";
+const WIDGET_TRAEGER = [".github/actions/chromium/", ".github/workflows/ci.yml", "tools/pruefen.mjs", "test/testbaenke-run.mjs"];
+const ZEICHENKETTE = /"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|`(?:[^`\\]|\\.)*`/g;
+const EIGENE_BROWSERSUCHE = /\bfunction\s+findChrome\b|\bfindChrome\s*=(?!=)|process\.env\.CHROME_BIN\b/;
+const BROWSER_KLAMMER = /process\.env\[\s*(["'`])\s*\1\s*\]/g;
 const OHNE_LOKALE_SPERRE = 20;
 const LOKALE_SCHRITTE = ["lint", "bestaende", "typen", "architektur", "katalog", "testschutz", "tests", "mutanten"];
 const LOKALE_PROZESSE = "--test-concurrency=2";
@@ -510,9 +516,54 @@ function einbettungen() {
     [...readFileSync(pfad, "utf8").matchAll(EINBETTUNG)].map(([, verweis]) => ({ pfad, ziel: join(dirname(pfad), verweis) })));
 }
 
+function ohneZeichenketten(text) {
+  return text.replaceAll(ZEICHENKETTE, (treffer) => `${treffer[0]}${" ".repeat(treffer.length - QUOTE_PAAR)}${treffer.at(-1)}`);
+}
+
+function sucheBrowserSelbst(pfad) {
+  const text = readFileSync(pfad, "utf8");
+  const geruest = ohneZeichenketten(text);
+  const klammer = [...geruest.matchAll(BROWSER_KLAMMER)].some(({ index, 0: treffer }) => text.slice(index, index + treffer.length).includes("CHROME_BIN"));
+  return EIGENE_BROWSERSUCHE.test(geruest) || klammer;
+}
+
+function widgetBrowserDateien() {
+  if (!existsSync(WIDGET_RAHMEN)) throw new Error(`${WIDGET_RAHMEN} fehlt: die Widget-Browsertests laufen sonst still ohne festes Chromium.`);
+  const dateien = betroffeneTests([WIDGET_RAHMEN]).alle;
+  if (dateien.length === 0) throw new Error(`Keine Testdatei lädt ${WIDGET_RAHMEN}: die Liste der Widget-Browserdateien ist leer.`);
+  const eigene = git(["ls-files", "--cached", "--others", "--exclude-standard", "test"]).split("\n").filter((pfad) => CODE.test(pfad) && pfad !== WIDGET_RAHMEN && existsSync(pfad) && sucheBrowserSelbst(pfad));
+  if (eigene.length > 0) throw new Error(`Diese Dateien suchen selbst einen Browser statt ${WIDGET_RAHMEN} zu nutzen: ${eigene.join(", ")}`);
+  return dateien;
+}
+
+function widgetBrowser(basis) {
+  const dateien = widgetBrowserDateien();
+  const geaenderte = git(["diff", "--name-only", basis]).split("\n").filter(Boolean);
+  const gleiche = (pfad) => dateien.includes(pfad) || pfad === WIDGET_RAHMEN || WIDGET_TRAEGER.some((traeger) => pfad.startsWith(traeger));
+  const erreicht = betroffeneTests(geaenderte.filter((pfad) => existsSync(pfad))).alle.some((pfad) => dateien.includes(pfad));
+  return { dateien, betroffen: erreicht || geaenderte.some(gleiche) };
+}
+
+function widgetBrowserAusgeben(argv) {
+  try {
+    const { dateien, betroffen } = argv.includes("--alle") ? { dateien: widgetBrowserDateien(), betroffen: true } : widgetBrowser(basisAus(argv));
+    console.log(JSON.stringify({ betroffen, dateien: betroffen ? dateien : [] }, null, JSON_EINZUG));
+    return true;
+  } catch (fehler) {
+    console.error(`widget-browser: ${fehler.message}`);
+    return false;
+  }
+}
+
+function ohneWidgetBrowser(tests, basis) {
+  if (!existsSync(WIDGET_RAHMEN)) return tests;
+  const { dateien, betroffen } = widgetBrowser(basis);
+  return betroffen ? tests : tests.filter((pfad) => !dateien.includes(pfad));
+}
+
 function mutationTests(basis) {
   const geaendert = new Set(git(["diff", "--name-only", "--diff-filter=AMR", basis, "--", "test"]).split("\n"));
-  const tests = git(["ls-files", "test"]).split("\n").filter((pfad) => TESTDATEI.test(pfad)).sort();
+  const tests = ohneWidgetBrowser(git(["ls-files", "test"]).split("\n").filter((pfad) => TESTDATEI.test(pfad)).sort(), basis);
   return { tests, geaendert: tests.filter((pfad) => geaendert.has(pfad)) };
 }
 
@@ -1240,7 +1291,7 @@ async function rotePruefschritte(namen, basis) {
 async function main() {
   pruefeTiefe("tools/pruefen.mjs");
   const [, , gewuenscht] = process.argv;
-  const mutation = { mutant: mutantPruefen, mutation: () => mutationTeil(process.argv), "rotprobe-ausnahmen": rotprobeAusnahmenAusgeben, wiederholung: () => wiederholungPruefen(basisAus(process.argv)), "wiederholung-frist": () => wiederholungFrist(basisAus(process.argv)), "fehlerfall-pflicht": () => fehlerfallPruefen(basisAus(process.argv), env.PR_TEXT) }[gewuenscht];
+  const mutation = { "widget-browser": () => widgetBrowserAusgeben(process.argv), mutant: mutantPruefen, mutation: () => mutationTeil(process.argv), "rotprobe-ausnahmen": rotprobeAusnahmenAusgeben, wiederholung: () => wiederholungPruefen(basisAus(process.argv)), "wiederholung-frist": () => wiederholungFrist(basisAus(process.argv)), "fehlerfall-pflicht": () => fehlerfallPruefen(basisAus(process.argv), env.PR_TEXT) }[gewuenscht];
   if (mutation !== undefined) {
     if (!(await mutation())) process.exitCode = EXIT_ROT;
     return;

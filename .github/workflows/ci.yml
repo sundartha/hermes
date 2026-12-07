@@ -8,14 +8,16 @@ on:
     types: [opened, synchronize, reopened, edited]
   merge_group:
     types: [checks_requested]
+  schedule:
+    - cron: "41 3 * * *"
 
 permissions:
   contents: read
 
-run-name: ${{ github.event.action == 'edited' && 'CI-Text-Lauf' || github.event.pull_request.title || github.event.merge_group.head_commit.message || github.event.head_commit.message }}
+run-name: ${{ github.event_name == 'schedule' && 'CI-Tageslauf' || github.event.action == 'edited' && 'CI-Text-Lauf' || github.event.pull_request.title || github.event.merge_group.head_commit.message || github.event.head_commit.message }}
 
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.sha }}${{ github.event.action == 'edited' && '-text' || '' }}
+  group: ci-${{ github.event.pull_request.number || github.sha }}${{ github.event.action == 'edited' && '-text' || '' }}${{ github.event_name == 'schedule' && '-taeglich' || '' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' && github.event.action != 'edited' }}
 
 env:
@@ -27,6 +29,7 @@ jobs:
     name: Prüfungen
     if: github.event_name != 'push'
       && github.event.action != 'edited'
+      && github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -118,6 +121,7 @@ jobs:
     name: Semgrep
     if: github.event_name != 'push'
       && github.event.action != 'edited'
+      && github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -146,6 +150,7 @@ jobs:
     name: Tests ${{ matrix.teil }}/12
     if: github.event_name != 'push'
       && github.event.action != 'edited'
+      && github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
@@ -172,7 +177,8 @@ jobs:
           TEIL: ${{ matrix.teil }}
         run: |
           set -euo pipefail
-          mapfile -t dateien < <(git ls-files test | grep -E '\.test\.[cm]?[jt]s$' | sort | awk -v teil="$TEIL" 'NR % 12 == teil % 12')
+          browser=$(node tools/pruefen.mjs widget-browser --alle | jq -r '.dateien[]')
+          mapfile -t dateien < <(git ls-files test | grep -E '\.test\.[cm]?[jt]s$' | grep -vxF -f <(printf '%s\n' "$browser") | sort | awk -v teil="$TEIL" 'NR % 12 == teil % 12')
           npm test -- "${dateien[@]}" -- --test-concurrency=4
 
       - name: Server-Log von Postgres bei Rot sichern
@@ -196,6 +202,7 @@ jobs:
     name: Vorprobe Node 26 ${{ matrix.teil }}/6
     if: github.event_name != 'push'
       && github.event.action != 'edited'
+      && github.event_name != 'schedule'
     runs-on: ubuntu-latest
     continue-on-error: true
     timeout-minutes: 20
@@ -224,7 +231,8 @@ jobs:
           TEIL: ${{ matrix.teil }}
         run: |
           set -euo pipefail
-          mapfile -t dateien < <(git ls-files test | grep -E '\.test\.[cm]?[jt]s$' | sort | awk -v teil="$TEIL" 'NR % 6 == teil % 6')
+          browser=$(node tools/pruefen.mjs widget-browser --alle | jq -r '.dateien[]')
+          mapfile -t dateien < <(git ls-files test | grep -E '\.test\.[cm]?[jt]s$' | grep -vxF -f <(printf '%s\n' "$browser") | sort | awk -v teil="$TEIL" 'NR % 6 == teil % 6')
           npm test -- "${dateien[@]}" -- --test-concurrency=4
 
       - name: Protokoll bei Rot hochladen
@@ -240,6 +248,7 @@ jobs:
     name: Web-Tests
     if: github.event_name != 'push'
       && github.event.action != 'edited'
+      && github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -292,6 +301,21 @@ jobs:
 
       - name: Node 22 und npm ci (mit apps/web)
         uses: ./.github/actions/node-npm-ci
+
+      - name: Betrifft die Änderung die Widget-Browsertests?
+        id: widget
+        run: |
+          set -euo pipefail
+          auswahl=$(node tools/pruefen.mjs widget-browser --basis HEAD^1)
+          echo "betroffen=$(jq -r .betroffen <<< "$auswahl")" >> "$GITHUB_OUTPUT"
+
+      - name: Festes Chromium einrichten
+        if: steps.widget.outputs.betroffen == 'true'
+        uses: ./.github/actions/chromium
+
+      - name: Festes Chromium prüfen
+        if: steps.widget.outputs.betroffen == 'true'
+        run: node test/testbaenke-run.mjs chrome-pruefen
 
       - name: Neue Tests scheitern ohne die Änderung unter src/
         id: probe
@@ -380,6 +404,21 @@ jobs:
         with:
           web: "false"
 
+      - name: Betrifft die Änderung die Widget-Browsertests?
+        id: widget
+        run: |
+          set -euo pipefail
+          auswahl=$(node tools/pruefen.mjs widget-browser --basis HEAD^1)
+          echo "betroffen=$(jq -r .betroffen <<< "$auswahl")" >> "$GITHUB_OUTPUT"
+
+      - name: Festes Chromium einrichten
+        if: steps.widget.outputs.betroffen == 'true'
+        uses: ./.github/actions/chromium
+
+      - name: Festes Chromium prüfen
+        if: steps.widget.outputs.betroffen == 'true'
+        run: node test/testbaenke-run.mjs chrome-pruefen
+
       - name: Mutanten zählen, höchstens 2 je Teil, und messen, welche Mutanten ein Zwölftel aller Testdateien ausführt
         id: zaehlen
         env:
@@ -436,6 +475,22 @@ jobs:
         with:
           web: "false"
 
+      - name: Betrifft die Änderung die Widget-Browsertests?
+        id: widget
+        if: steps.src.outputs.geaendert
+        run: |
+          set -euo pipefail
+          auswahl=$(node tools/pruefen.mjs widget-browser --basis HEAD^1)
+          echo "betroffen=$(jq -r .betroffen <<< "$auswahl")" >> "$GITHUB_OUTPUT"
+
+      - name: Festes Chromium einrichten
+        if: steps.src.outputs.geaendert && steps.widget.outputs.betroffen == 'true'
+        uses: ./.github/actions/chromium
+
+      - name: Festes Chromium prüfen
+        if: steps.src.outputs.geaendert && steps.widget.outputs.betroffen == 'true'
+        run: node test/testbaenke-run.mjs chrome-pruefen
+
       - name: Abdeckung laden
         if: steps.src.outputs.geaendert
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
@@ -462,6 +517,7 @@ jobs:
   lastlauf:
     name: Lastlauf
     if: github.event_name != 'pull_request'
+      && github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -525,6 +581,7 @@ jobs:
   codeql:
     name: CodeQL (${{ matrix.language }})
     if: github.event_name != 'merge_group' && github.event.action != 'edited'
+      && github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -552,10 +609,85 @@ jobs:
         with:
           category: /language:${{ matrix.language }}
 
+  widget-browser:
+    name: Widget-Browsertests
+    if: github.event_name != 'push'
+      && github.event.action != 'edited'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Basis ist der Elternteil des Merge-Commits
+        if: github.event_name == 'pull_request'
+        run: echo "BASIS=$(git rev-parse HEAD^1)" >> "$GITHUB_ENV"
+
+      - name: Node 22 und npm ci
+        uses: ./.github/actions/node-npm-ci
+        with:
+          web: "false"
+
+      - name: Betrifft die Änderung die Widget-Browsertests?
+        id: auswahl
+        env:
+          EREIGNIS: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          if [ "$EREIGNIS" = "schedule" ]; then
+            auswahl=$(node tools/pruefen.mjs widget-browser --alle)
+          else
+            auswahl=$(node tools/pruefen.mjs widget-browser --basis "$BASIS")
+          fi
+          echo "betroffen=$(jq -r .betroffen <<< "$auswahl")" >> "$GITHUB_OUTPUT"
+          jq -r '.dateien[]' <<< "$auswahl" > "$RUNNER_TEMP/widget-dateien.txt"
+
+      - name: Postgres starten
+        if: steps.auswahl.outputs.betroffen == 'true'
+        uses: ./.github/actions/postgres
+
+      - name: Festes Chromium einrichten
+        if: steps.auswahl.outputs.betroffen == 'true'
+        uses: ./.github/actions/chromium
+
+      - name: ffmpeg einrichten
+        if: steps.auswahl.outputs.betroffen == 'true'
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends ffmpeg
+          ffmpeg -version | head -n 1
+
+      - name: Widget-Browsertests
+        if: steps.auswahl.outputs.betroffen == 'true'
+        run: |
+          set -euo pipefail
+          mapfile -t dateien < "$RUNNER_TEMP/widget-dateien.txt"
+          if [ "${#dateien[@]}" -eq 0 ]; then
+            echo "Die Liste der Widget-Browserdateien ist leer."
+            exit 1
+          fi
+          npm test -- "${dateien[@]}" --ohne-ueberspringen --chrome-pruefen -- --test-concurrency=4
+
+      - name: Protokoll bei Rot hochladen
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: protokoll-widget-browser
+          path: .pruefung/regression.log
+          if-no-files-found: ignore
+          retention-days: 14
+
   ci:
     name: CI
     if: always() && github.event_name != 'push'
-    needs: [pruefungen, semgrep, tests, webtests, rotprobe, abdeckung, mutation, lastlauf]
+      && github.event_name != 'schedule'
+    needs: [pruefungen, semgrep, tests, webtests, rotprobe, abdeckung, mutation, lastlauf, widget-browser]
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
