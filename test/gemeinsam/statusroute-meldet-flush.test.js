@@ -5,7 +5,6 @@ import os from "node:os";
 import path from "node:path";
 
 import { neuePglite } from "../pglite-helfer.js";
-import { startServer } from "../helpers.js";
 import { poolAufPglite } from "../abrechnung/server-mit-testdatenbank.js";
 import {
   HTTP_OK,
@@ -37,12 +36,13 @@ Object.assign(config.auth, { statusToken: SCHLUESSEL });
 const speicher = await import("../../src/store.js").then(oeffneSpeicherAn);
 const [pool] = pools;
 
-const jsonServer = await startServer({
+const { starteHermesAufPglite } = await import("../pg-helpers.js");
+const pgServer = await starteHermesAufPglite({
   env: { HERMES_STATUS_TOKEN: SCHLUESSEL, RENDER_GIT_COMMIT: COMMIT },
 });
 
 after(async () => {
-  await jsonServer.stop();
+  await pgServer.stop();
   fs.rmSync(DATENORDNER, { recursive: true, force: true });
 });
 
@@ -107,8 +107,8 @@ test("Statusroute: haengender Flush -> 503 mit flush false innerhalb der Frist, 
   pruefeZustand(antwort, HTTP_SERVICE_UNAVAILABLE, { datenbank: true, flush: false });
 });
 
-test("Statusroute: am laufenden Server mit JSON-Speicher 200 mit datenbank true, flush true und commit", async () => {
-  const antwort = await abrufen(jsonServer.localUrl);
+test("Statusroute: am laufenden Server mit Postgres-Speicher 200 mit datenbank true, flush true und commit", async () => {
+  const antwort = await abrufen(pgServer.localUrl);
   pruefeZustand(antwort, HTTP_OK, { datenbank: true, flush: true });
 });
 
@@ -184,8 +184,8 @@ test("[NIE5] haengt die Flush-Abfrage, antwortet die Route in der Frist mit 503 
   assert.equal(koerperVon(antwort).datenbank, true);
 });
 
-test("[NIE6] am laufenden Server mit JSON-Speicher antwortet /intern/status mit Schluessel 200 mit datenbank true, flush true und commit", async () => {
-  const antwort = await abrufen(jsonServer.localUrl);
+test("[NIE6] am laufenden Server mit Postgres-Speicher antwortet /intern/status mit Schluessel 200 mit datenbank true, flush true und commit", async () => {
+  const antwort = await abrufen(pgServer.localUrl);
   assert.equal(antwort.status, HTTP_OK);
   assert.deepEqual(koerperVon(antwort), {
     datenbank: true,
