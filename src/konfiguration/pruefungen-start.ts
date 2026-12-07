@@ -193,7 +193,7 @@ function warnConfigurationHints(
   config: StartKonfiguration,
   { umgebung }: StartAbhaengigkeiten,
 ): void {
-  if ((umgebung.PROFILES_JSON ?? "").trim())
+  if (umgebung.PROFILES_JSON)
     console.error(
       "[Hinweis] PROFILES_JSON wird nicht mehr gelesen; Rechteprofile liegen nur noch im Speicher.",
     );
