@@ -1,4 +1,4 @@
-obergrenze 104
+obergrenze 101
 test/gemeinsam/parallelstart.js
 test/gemeinsam/pg-start-umgebung.js
 test/gemeinsam/platform-spend-warning.test.js
@@ -9,7 +9,6 @@ test/gemeinsam/read-scope-tenant.test.js
 test/gemeinsam/reservation-json-ephemeral.test.js
 test/gemeinsam/resolve-tenant.test.js
 test/gemeinsam/ressourcenmessung-im-export.test.js
-test/gemeinsam/retention.test.js
 test/gemeinsam/speicher-bereiche-einstellungen.test.js
 test/gemeinsam/speicher-bereiche-newsletter.test.js
 test/gemeinsam/speicher-bereiche-rueckfrage.test.js
@@ -21,7 +20,6 @@ test/gemeinsam/speicher-meldet-datenbankverbindung-json.test.js
 test/gemeinsam/speicher-neustart-kind.js
 test/gemeinsam/speichern-messung.test.js
 test/gemeinsam/spike1-consult-echo.test.js
-test/gemeinsam/statusroute-meldet-flush.test.js
 test/gemeinsam/statusroute-meldet-fruehwarnung.test.js
 test/gemeinsam/stopp-gesamtfrist-haengender-flush.test.js
 test/gemeinsam/store-backend-parity.test.js
@@ -42,7 +40,6 @@ test/gemeinsam/vorspann-fristen-zwei-prozesse.test.js
 test/gemeinsam/vorspann-zustand-speicher-ereignisse.test.js
 test/gemeinsam/vorspann-zustand-speicher-marken.test.js
 test/gemeinsam/vorspann-zustand-speicher.test.js
-test/gemeinsam/voucher-fee-b-exempt-flag.test.js
 test/gemeinsam/warte-auf-ereignis.test.js
 test/gemeinsam/widget-abfragetakt.test.js
 test/gemeinsam/widget-anruf-bewegung.test.js
