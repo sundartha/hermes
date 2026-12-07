@@ -4,10 +4,9 @@ import test from "node:test";
 
 import { POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
-import { pgSpeicherKonfiguration, pgStartUmgebung } from "../gemeinsam/pg-start-umgebung.js";
+import { pgSpeicherKonfiguration } from "../gemeinsam/pg-start-umgebung.js";
 import { importNachKonfiguration } from "../gemeinsam/umgebung-import.js";
-import { postgresVorhanden } from "./hermes-mit-postgres.js";
-import { startServer } from "../helpers.js";
+import { postgresVorhanden, starteHermesAufEchtemPostgres } from "./hermes-mit-postgres.js";
 
 const ZEITGRENZE_MS = 240_000;
 const MANDANT = "t_marker_fassade";
@@ -16,7 +15,7 @@ const ZEITPUNKT = "2026-11-17T10:00:00.000Z";
 test("Mit Postgres schreibt die Fassade den Anrufstart-Marker in die Datenbank", { timeout: ZEITGRENZE_MS }, async (t) => {
   if (!postgresVorhanden() || !process.env[POSTGRES_VARIABLE]) return;
   const db = await echteDatenbankMitRolle(t);
-  await (await startServer({ env: pgStartUmgebung(db.adresse) })).stop();
+  await (await starteHermesAufEchtemPostgres(db.adresse)).stop();
   const verwaltung = new pg.Client({ connectionString: db.adresse });
   verwaltung.on("error", () => {});
   await verwaltung.connect();

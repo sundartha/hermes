@@ -3,14 +3,21 @@ import { describe, it } from "node:test";
 
 import { disclosurePrefixFor } from "../../src/i18n/locales.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
-import { TELNYX_TEST_OWNER_NUMBER, TELNYX_TEST_PEER_NUMBER, seedState, startServer } from "../helpers.js";
+import { EL_INBOUND_ACCESS_BOOT_ENV, TELNYX_TEST_OWNER_NUMBER, TELNYX_TEST_PEER_NUMBER, seedState } from "../helpers.js";
+import { starteHermesAufPglite, waitForStoreStatePg } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { initInhaltFuer } from "../gemeinsam/vorspann-fahrzeug.js";
+import { initBindungsKoerper } from "../_iel-inbound-harness.js";
+import { calleeVon } from "./el-bein-attrappe.js";
 
 const HTTP_OK = 200;
 const OBJECTIVE = "Termin vereinbaren (eine Sprache)";
 const FR_ZIEL = "+33612345678";
 const PT_ZIEL = "+351912345678";
+
+const ANNAHME_WARTEZEIT_MS = 60_000;
+const FAHRZEUG_AGENT = "agent_fahrzeug";
+const INIT_PFAD = "/webhooks/elevenlabs/init";
+const INIT_TOKEN_KOPF = "x-hermes-init-token";
 
 const VORSPANN_ENV = Object.freeze({
   ELEVENLABS_OUTBOUND_ENABLED: "true",
@@ -19,13 +26,43 @@ const VORSPANN_ENV = Object.freeze({
   ELEVENLABS_RESULT_POLL_MS: "150",
 });
 
+async function initInhaltAufPglite(srv, callId) {
+  const angenommen = await abrufMitFrist(`${srv.localUrl}/voice/vorspann?callId=${callId}`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ data: { id: `evt-eine-sprache-${callId}`, event_type: "call.answered", payload: { call_control_id: calleeVon(callId) } } }),
+  });
+  assert.equal(angenommen.status, HTTP_OK);
+  const stand = await waitForStoreStatePg(
+    srv,
+    (zustand) => {
+      const anruf = zustand.calls.find((eintrag) => eintrag.id === callId);
+      return anruf?.answeredAt || anruf?.status !== "active";
+    },
+    ANNAHME_WARTEZEIT_MS,
+  );
+  const anruf = stand.calls.find((eintrag) => eintrag.id === callId);
+  assert.ok(anruf?.answeredAt, `Anruf ${callId} ist beendet, bevor er abgehoben wurde (${anruf?.failureReason ?? "ohne Grund"})`);
+  const koerper = { ...initBindungsKoerper({ bindung: anruf.streamToken, agentId: FAHRZEUG_AGENT, conversationId: `conv_${callId}` }), called_number: anruf.from };
+  const antwort = await abrufMitFrist(`${srv.localUrl}${INIT_PFAD}`, {
+    method: "POST",
+    headers: { "content-type": "application/json", [INIT_TOKEN_KOPF]: EL_INBOUND_ACCESS_BOOT_ENV.ELEVENLABS_INIT_WEBHOOK_TOKEN },
+    body: JSON.stringify(koerper),
+  });
+  const text = await antwort.text();
+  assert.equal(antwort.status, HTTP_OK, text);
+  return JSON.parse(text);
+}
+
 async function startInhalt({ to, language, mandantSprache = "de" }) {
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: { ...VORSPANN_ENV },
-    seed: seedState({ settings: { language: mandantSprache }, tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active" }] }),
+    seed: seedState({ tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active" }] }),
     ownerNumber: TELNYX_TEST_OWNER_NUMBER,
   });
   try {
+    const gespeichert = await srv.sql("UPDATE settings SET language = $1 WHERE tenant_id = $2 RETURNING language", [mandantSprache, BOOTSTRAP_TENANT_ID]);
+    assert.deepEqual(gespeichert.rows, [{ language: mandantSprache }], "Mandantensprache steht in den Einstellungen");
     const res = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -33,7 +70,7 @@ async function startInhalt({ to, language, mandantSprache = "de" }) {
     });
     const antwort = await res.text();
     assert.equal(res.status, HTTP_OK, antwort);
-    return await initInhaltFuer(srv, { callId: JSON.parse(antwort).callId });
+    return await initInhaltAufPglite(srv, JSON.parse(antwort).callId);
   } finally {
     await srv.stop();
   }

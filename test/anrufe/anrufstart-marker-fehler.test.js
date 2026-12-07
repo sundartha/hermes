@@ -2,23 +2,32 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import * as auftragsModul from "../../src/elevenlabs/anrufstart-auftrag.ts";
-import { makeAnrufstartMarker } from "../../src/store.js";
+import { seedState } from "../helpers.js";
+import { oeffneFassadeAufPglite } from "../pg-helpers.js";
+import { saeeBestand } from "../gemeinsam/pglite-bestand.js";
 
 const { ANRUFSTART_AUSGANG, ANRUFSTART_GRUND, makeAnrufstartAuftrag } = auftragsModul;
 
 const ANGELEGT_MS = Date.parse("2026-11-18T10:00:00.000Z");
 const CALL_ID = "call_marker_1";
+const MANDANT = "t_marker";
+
+const { speicher, db } = await oeffneFassadeAufPglite();
+
+const call = {
+  id: CALL_ID,
+  tenantId: MANDANT,
+  to: "+4915112340077",
+  status: "active",
+  startedAt: new Date(ANGELEGT_MS).toISOString(),
+};
+
+await saeeBestand(db, seedState({ tenants: [{ id: MANDANT, status: "active" }], calls: [{ ...call, direction: "outbound" }] }));
+await speicher.zustandNachladen();
 
 function aufbau({ markerFehler = null } = {}) {
   const spur = [];
-  const call = {
-    id: CALL_ID,
-    tenantId: "t_marker",
-    to: "+4915112340077",
-    status: "active",
-    startedAt: new Date(ANGELEGT_MS).toISOString(),
-  };
-  const marker = makeAnrufstartMarker();
+  const marker = speicher.anrufstartMarker;
   const auftrag = makeAnrufstartAuftrag({
     store: {
       leseCall: async () => call,
@@ -64,7 +73,31 @@ test("Marker-Fehler: ohne Fehler wird der Marker gesetzt und genau einmal gewaeh
 
 const HTTP_UNAVAILABLE = 503;
 const ANBIETER_VOLL = "anbieter_voll";
-const MANDANT = "t_marker";
+const DIENSTE_OHNE_BELANG = [
+  "callFinish lifecycle provisioning ttsStore directiveSynth voiceRender messaging",
+  "elevenLabsOutbound inboundBridges consultDelivery durableAuditFor",
+].flatMap((zeile) => zeile.split(" "));
+
+const leererDienst = new Proxy(function leererDienst() {}, {
+  get: (_ziel, name) => (name === "then" ? undefined : leererDienst),
+  apply: () => leererDienst,
+});
+
+async function appAufPglite(t, abhaengigkeiten) {
+  const { buildApp } = await import("../../src/app.js");
+  const { app } = await buildApp({
+    ...Object.fromEntries(DIENSTE_OHNE_BELANG.map((name) => [name, leererDienst])),
+    ...abhaengigkeiten,
+  });
+  const server = await new Promise((fertig) => {
+    const lauscht = app.listen(0, "127.0.0.1", () => fertig(lauscht));
+  });
+  t.after(() => {
+    server.closeAllConnections();
+    server.close();
+  });
+  return `http://127.0.0.1:${server.address().port}`;
+}
 const festerKontext = {
   name: "fester-kontext",
   run: (ctx) => {
@@ -84,10 +117,8 @@ const festerKontext = {
 };
 
 test("Anrufstart ohne Orchestrator: bei voller Plattform antwortet POST /api/calls 503 und der Anruf endet ohne Wahl mit not-placed:warteschlange", async (t) => {
-  const { jsonSpeicherImDatenordner } = await import("../gemeinsam/json-speicher-im-datenordner.js");
-  const { appOhneAbhaengigkeiten } = await import("../gemeinsam/app-ohne-abhaengigkeiten.js");
   const { abrufMitFrist } = await import("../gemeinsam/antwortfrist.mjs");
-  const { config, speicher } = await jsonSpeicherImDatenordner("anrufstart-ohne-orchestrator-");
+  const { config } = await import("../../src/config.ts");
   const gewaehlt = [];
   const gruende = [];
   const store = {
@@ -95,7 +126,7 @@ test("Anrufstart ohne Orchestrator: bei voller Plattform antwortet POST /api/cal
     recordFailureReason: (callId, grund) => gruende.push(grund),
     leitungsplaetze: { ...speicher.leitungsplaetze, pruefenAusgehend: async () => ANBIETER_VOLL },
   };
-  const basis = await appOhneAbhaengigkeiten(t, {
+  const basis = await appAufPglite(t, {
     config,
     store,
     audit: () => {},

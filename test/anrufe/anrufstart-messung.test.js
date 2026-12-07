@@ -10,9 +10,8 @@ import {
   seedState,
   seedCall,
   seedWithTelnyxNumber,
-  startServer,
 } from "../helpers.js";
-import { BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 import { startEmpfaenger } from "../gemeinsam/otlp-empfaenger.js";
 import { OTLP_MESSWERTE_TOKEN as TOKEN } from "../gemeinsam/erfundene-geheimnisse.js";
@@ -25,6 +24,7 @@ const ABGELEHNT = "hermes.call.denied";
 const ERLAUBT = "+4930000000002";
 const ANRUFER = "+4930000000003";
 const SPERRLISTE = "+4990000000009";
+const NUMMERNSPRACHE_SQL = "UPDATE number SET language = $1 WHERE e164 = $2 RETURNING id";
 const BASIS_ENV = {
   ALLOWED_COUNTRY_CODES: "+49",
   FAKE_ORIGINATE: "true",
@@ -56,13 +56,16 @@ function warteAufZaehler(empfaenger, name) {
   });
 }
 
-async function mitServer(optionen, lauf) {
+async function mitServer({ nummernsprache, ...optionen }, lauf) {
   const empfaenger = await startEmpfaenger();
-  const srv = await startServer({ ...optionen, env: { ...BASIS_ENV, METRIKEN_OTLP_URL: empfaenger.url, ...optionen.env } });
+  let srv = null;
   try {
+    srv = await starteHermesAufPglite({ ...optionen, env: { ...BASIS_ENV, METRIKEN_OTLP_URL: empfaenger.url, ...optionen.env } });
+    const gesetzt = nummernsprache ? await srv.sql(NUMMERNSPRACHE_SQL, [nummernsprache, TELNYX_TEST_TENANT_NUMBER]) : null;
+    assert.notEqual(gesetzt?.rows.length, 0, "Nummernsprache steht an der Nummer");
     return await lauf({ srv, empfaenger });
   } finally {
-    await srv.stop();
+    await srv?.stop();
     await empfaenger.stop();
   }
 }
@@ -103,7 +106,7 @@ test("Anrufstart-Messung S3/B3: die Sperrliste zaehlt hermes.call.denied mit gru
 });
 
 test("Anrufstart-Messung S4: erreichte Kostendecke bei eingehendem Anruf zaehlt hermes.call.denied mit grund budget_tenant", async () => {
-  await mitServer({ seed: seedWithTelnyxNumber({ language: "de" }), env: { MAX_BUDGET_EUR: "0" } }, async ({ srv, empfaenger }) => {
+  await mitServer({ seed: seedWithTelnyxNumber(), nummernsprache: "de", env: { MAX_BUDGET_EUR: "0" } }, async ({ srv, empfaenger }) => {
     const res = await postTelnyxIncoming(srv, { from: ANRUFER });
     assert.match(await res.text(), /<Hangup\/>/);
     const punkte = await warteAufZaehler(empfaenger, ABGELEHNT);
@@ -159,13 +162,13 @@ test("Anrufstart-Messung S5: werfender Zaehler aendert die Antworten auf Sperrli
 });
 
 test("Anrufstart-Messung S5: werfender Zaehler aendert die Antworten auf eingehende Anrufe nicht", async () => {
-  await mitServer({ seed: seedWithTelnyxNumber({ language: "de" }), env: SONDE_ENV }, async ({ srv }) => {
+  await mitServer({ seed: seedWithTelnyxNumber(), nummernsprache: "de", env: SONDE_ENV }, async ({ srv }) => {
     const res = await postTelnyxIncoming(srv, { from: ANRUFER, to: TELNYX_TEST_TENANT_NUMBER });
     assert.equal(res.status, HTTP_OK);
     assert.match(await res.text(), /<Dial/);
     assert.match(srv.stdout, /\[meter-sonde\] add wirft/);
   });
-  await mitServer({ seed: seedWithTelnyxNumber({ language: "de" }), env: { ...SONDE_ENV, MAX_BUDGET_EUR: "0" } }, async ({ srv }) => {
+  await mitServer({ seed: seedWithTelnyxNumber(), nummernsprache: "de", env: { ...SONDE_ENV, MAX_BUDGET_EUR: "0" } }, async ({ srv }) => {
     const res = await postTelnyxIncoming(srv, { from: ANRUFER });
     assert.match(await res.text(), /<Hangup\/>/);
     assert.match(srv.stdout, /\[meter-sonde\] add wirft/);
