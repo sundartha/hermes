@@ -2,10 +2,11 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { seedState } from "../helpers.js";
-import { starteHermesAufPglite, waitForStoreStatePg } from "../pg-helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { beinLegtAuf, vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 import { initInhaltAufPglite } from "./init-inhalt-pglite.js";
+import { anrufBis, anrufVonKundeBis } from "./anrufzeile-pglite.js";
 import { calleeVon, elVon, makeTelnyxSigner, vorspannUmgebung } from "./el-bein-attrappe.js";
 import { CONVERSATION_DONE_WITH_ANALYSIS, CONVERSATION_IN_PROGRESS } from "../fixtures/elevenlabs-conversations.js";
 import { starteAttrappe } from "./attrappen-server.js";
@@ -98,8 +99,6 @@ function starteElAnbieter() {
   }).then((attrappe) => ({ ...attrappe, melde: (id) => fertig.add(id) }));
 }
 
-const erster = (stand) => stand.calls.find((call) => call.tenantId === kundeVon(0));
-
 test("Ende: ein abgeholtes ElevenLabs-Ergebnis gibt den Platz frei, ein noch laufendes Gespraech nicht", async () => {
   const anbieter = await starteElAnbieter();
   const srv = await starteHermesAufPglite({
@@ -118,17 +117,17 @@ test("Ende: ein abgeholtes ElevenLabs-Ergebnis gibt den Platz frei, ein noch lau
     assert.equal(erstesWarten.body.status, "dialing");
     const gewaehlt = (zustand, callId) => Boolean(zustand.calls.find((call) => call.id === callId).callControlId);
     assert.equal(gewaehlt(await srv.leseSpeicher(), erstesWarten.body.callId), false, "bei belegten Plaetzen wird nicht gewaehlt");
-    const stand = await waitForStoreStatePg(srv, (s) => s.calls.length >= EL_PLAETZE_NUTZBAR);
-    await initInhaltAufPglite(srv, { callId: erster(stand).id, agentId: `agent_${AGENT_KENNUNG}` });
-    const gebunden = await waitForStoreStatePg(srv, (s) => Boolean(erster(s).elevenlabsConversationId));
-    const callId = erster(gebunden).id;
+    const ersterAnruf = await anrufVonKundeBis(srv, kundeVon(0), () => true);
+    await initInhaltAufPglite(srv, { callId: ersterAnruf.id, agentId: `agent_${AGENT_KENNUNG}` });
+    const gebunden = await anrufBis(srv, ersterAnruf.id, (anruf) => Boolean(anruf.elevenlabsConversationId));
+    const callId = gebunden.id;
     await meldeBein(srv, callId, { typ: "call.playback.ended", status: "completed" });
     await meldeBein(srv, callId, { typ: "call.answered", bein: elVon(callId) });
-    await waitForStoreStatePg(srv, (s) => Boolean(erster(s).bridgedAt));
-    anbieter.melde(erster(gebunden).elevenlabsConversationId);
+    await anrufBis(srv, callId, (anruf) => Boolean(anruf.bridgedAt));
+    anbieter.melde(gebunden.elevenlabsConversationId);
     await beinLegtAuf(srv, callId);
-    await waitForStoreStatePg(srv, (s) => erster(s).status === "completed" && Boolean(erster(s).billedAt) && Boolean(erster(s).summary));
-    await waitForStoreStatePg(srv, (s) => gewaehlt(s, erstesWarten.body.callId));
+    await anrufBis(srv, callId, (anruf) => anruf.status === "completed" && Boolean(anruf.billedAt) && Boolean(anruf.summary));
+    await anrufBis(srv, erstesWarten.body.callId, (anruf) => Boolean(anruf.callControlId));
     const zweitesWarten = await rufeAn(srv, EL_PLAETZE_NUTZBAR, zielVon(901));
     assert.equal(zweitesWarten.status, HTTP_OK);
     assert.equal(zweitesWarten.body.status, "dialing");
