@@ -2,18 +2,21 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { localeFor } from "../../src/i18n/locales.ts";
-import { mcpPost, readToolResult, seedCall, seedState, startIdp, startServer, toolCall } from "../helpers.js";
+import { mcpPost, readToolResult, seedCall, seedState, startIdp, toolCall } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 
 const TENANT = "t_zustandssprache";
 const SUB = "sub-zustandssprache";
 const ANRUF_ID = "call_zustandssprache";
 const AGENT_SATZ = "Eins";
 const GEGEN_SATZ = "Zwei";
+const MANDANTENSPRACHE_SQL = `INSERT INTO settings (tenant_id, agent_name, greeting, allow_calendar, allow_booking, allow_summaries, allow_personal_data, allow_bank_data, language)
+  SELECT $1, agent_name, greeting, allow_calendar, allow_booking, allow_summaries, allow_personal_data, allow_bank_data, $2 FROM settings WHERE tenant_id = 'owner'
+  ON CONFLICT (tenant_id) DO UPDATE SET language = EXCLUDED.language`;
 
-function seed(startsprache, mandantensprache) {
+function seed(startsprache) {
   return seedState({
     tenants: [{ id: TENANT, idpSubject: SUB, status: "active", ownerName: "Kunde", kycLevel: "card" }],
-    settings: { [TENANT]: { language: mandantensprache } },
     numbers: [
       {
         id: `num_${TENANT}`,
@@ -22,7 +25,6 @@ function seed(startsprache, mandantensprache) {
         provider: "telnyx",
         status: "active",
         providerNumberId: null,
-        language: mandantensprache,
       },
     ],
     calls: [
@@ -41,11 +43,16 @@ function seed(startsprache, mandantensprache) {
 
 async function zeilenDerSeite(startsprache, mandantensprache) {
   const idp = await startIdp();
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: { MCP_AUTH: "oauth", OAUTH_ISSUER_URL: idp.issuer, MULTI_TENANT: "true" },
-    seed: seed(startsprache, mandantensprache),
+    seed: seed(startsprache),
+  }).catch(async (fehler) => {
+    await idp.close();
+    throw fehler;
   });
   try {
+    await srv.sql("UPDATE number SET language = $1 WHERE id = $2", [mandantensprache, `num_${TENANT}`]);
+    await srv.sql(MANDANTENSPRACHE_SQL, [TENANT, mandantensprache]);
     const body = toolCall("get_call_status", { call_id: ANRUF_ID });
     const antwort = await readToolResult(await mcpPost(`${srv.localUrl}/mcp`, await idp.sign({ sub: SUB }), body));
     assert.notEqual(antwort.isError, true, JSON.stringify(antwort));
