@@ -3,9 +3,8 @@ import { realpathSync } from "node:fs";
 import { env } from "node:process";
 import { fileURLToPath } from "node:url";
 
-import { APPROVERS, FREIGABE_APP, IMPORT_PRAEFIX, QUELLDATEI, alleSeiten, api, apiSenden, entfernteZeilen, ereignis, geaenderteDateien, inhaltAn, jobLog } from "./github.mjs";
+import { IMPORT_PRAEFIX, QUELLDATEI, alleSeiten, api, apiSenden, entfernteZeilen, ereignis, geaenderteDateien, inhaltAn, jobLog } from "./github.mjs";
 
-const LABEL = "verhalten-geaendert";
 const GESCHUETZT = /^test\//;
 const AUSGENOMMEN = new Set(["test/testbaenke-run.mjs"]);
 const GELOESCHT = "D";
@@ -92,15 +91,7 @@ export function testschutzBefunde(basis, kopf) {
     });
 }
 
-export const TESTSCHUTZ_AUSWEG = `Bestehende Tests dürfen nur ergänzt werden. Ändert der PR absichtlich Verhalten, setzt ${APPROVERS.join(" oder ")} das Label ${LABEL} am PR, oder der PR-Text zitiert unter "${ZITAT_ABSCHNITT}" den Satz aus dem verknüpften Issue (Refs/Closes/Teil von #N), der die Änderung verlangt.`;
-
-export function freigabeDurch(letztes, dateien) {
-  if (letztes?.event !== "labeled") return null;
-  const wer = letztes.actor?.login;
-  if (APPROVERS.includes(wer)) return wer;
-  if (wer === FREIGABE_APP && dateien.length > 0 && dateien.every(({ pfad }) => GESCHUETZT.test(pfad))) return wer;
-  return null;
-}
+export const TESTSCHUTZ_AUSWEG = `Bestehende Tests dürfen nur ergänzt werden. Ändert der PR absichtlich Verhalten oder stellt er Tests um, zitiert der PR-Text unter "${ZITAT_ABSCHNITT}" den Satz aus dem verknüpften Issue (Refs/Closes/Teil von #N), der die Änderung verlangt.`;
 
 function normalisiert(text) {
   return text.replace(/\s+/g, " ").trim();
@@ -174,11 +165,6 @@ async function durchZitat({ pr, basis, kopf, dateien }) {
   const autoren = [...new Set([...issues, ...kommentare].map(({ autor }) => autor))];
   const rechte = Object.fromEntries(await Promise.all(autoren.map(async (autor) => [autor, await schreibrecht(autor)])));
   return zitatBelegt({ prText, issues, kommentare, rechte, ersterTestCommit: ersterTestCommit(basis, kopf, dateien) });
-}
-
-async function freigegebenVon(pr, dateien) {
-  const ereignisse = await alleSeiten(`/issues/${pr}/events`);
-  return freigabeDurch(ereignisse.filter(({ label }) => label?.name === LABEL).at(-1), dateien);
 }
 
 const WACKELIG = "wackelig";
@@ -394,11 +380,6 @@ async function main() {
     return;
   }
   for (const befund of befunde) console.log(befund);
-  const wer = await freigegebenVon(pr, dateien);
-  if (wer !== null) {
-    console.log(`Testschutz: Änderung bestehender Tests freigegeben von ${wer} (Label ${LABEL}).`);
-    return;
-  }
   const zitat = await durchZitat({ pr, basis, kopf, dateien });
   if (zitat.belegt) {
     console.log(`Testschutz: Änderung bestehender Tests durch Issue-Zitat belegt (#${zitat.nummer})`);
