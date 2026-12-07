@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
-import { startServer, seedState } from "../helpers.js";
+import { seedState } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 import { ohne } from "../gemeinsam/umgebung.mjs";
@@ -36,12 +37,12 @@ const postCall = (url, body) =>
   });
 
 async function callAndReadFlag({ env, to }) {
-  const srv = await startServer({ env: { ...BASE_CALL_ENV, ...env }, seed });
+  const srv = await starteHermesAufPglite({ env: { ...BASE_CALL_ENV, ...env }, seed });
   try {
     const res = await postCall(srv.localUrl, { to });
     assert.equal(res.status, HTTP_OK);
     const json = await res.json();
-    const call = srv.readStore().calls.find((entry) => entry.id === json.callId);
+    const call = (await srv.leseSpeicher()).calls.find((entry) => entry.id === json.callId);
     return { json, call, srv };
   } finally {
     await srv.stop();
@@ -97,7 +98,7 @@ test("OC-P1-64: Schalter an, Allowlist ohne diesen Tenant, Ziel = eigene Nummer 
 });
 
 test("OC-P1-65: GET /api/state traegt calleeIsOwner:true, die private Nummer NIRGENDS NEU (nur legitim als call.to)", async () => {
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: {
       ...BASE_CALL_ENV,
       OWNER_SELF_CALL_ENABLED: "true",
@@ -131,7 +132,7 @@ test("OC-P1-65: GET /api/state traegt calleeIsOwner:true, die private Nummer NIR
 });
 
 async function diagnosticFor({ env, to }) {
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: { ...BASE_CALL_ENV, DIAGNOSTIC_RETENTION_DAYS: "7", ...env },
     seed,
   });
@@ -139,7 +140,7 @@ async function diagnosticFor({ env, to }) {
     const res = await postCall(srv.localUrl, { to });
     assert.equal(res.status, HTTP_OK);
     const json = await res.json();
-    const call = srv.readStore().calls.find((entry) => entry.id === json.callId);
+    const call = (await srv.leseSpeicher()).calls.find((entry) => entry.id === json.callId);
     return call;
   } finally {
     await srv.stop();

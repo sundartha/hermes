@@ -4,8 +4,10 @@ import fs from "node:fs";
 import http from "node:http";
 
 import { FAKE_FIRST_CHUNK } from "../helpers/fake-tts-stream.mjs";
-import { startServer, seedWithTelnyxNumber, postTelnyxIncoming, postElRueckfall } from "../helpers.js";
+import { seedWithTelnyxNumber, postTelnyxIncoming, TELNYX_TEST_SIGNATURE_HEADERS } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { playTtsEnv } from "../gemeinsam/play-tts-server.mjs";
+import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const HTTP_OK = 200;
 const NEUES_MODELL = "eleven_v4_turbo";
@@ -31,17 +33,27 @@ async function startAufzeichnenderOrigin() {
   };
 }
 
+async function postElRueckfallFuerLetztenAnruf(srv) {
+  const { calls } = await srv.leseSpeicher();
+  const callId = calls.at(-1).id;
+  return abrufMitFrist(`${srv.localUrl}/voice/el-rueckfall?callId=${callId}&quelle=dial_ende`, {
+    method: "POST",
+    headers: TELNYX_TEST_SIGNATURE_HEADERS,
+    body: new URLSearchParams({ CallSid: `rueckfall-${callId}` }),
+  });
+}
+
 async function synthetisiereMit(modellEnv) {
   const origin = await startAufzeichnenderOrigin();
-  const srv = await startServer({
-    seed: seedWithTelnyxNumber({ language: "de" }),
+  const srv = await starteHermesAufPglite({
+    seed: seedWithTelnyxNumber(),
     env: { ...playTtsEnv(origin.url), ELEVENLABS_MODEL: modellEnv },
   });
   try {
     const res = await postTelnyxIncoming(srv, { callSid: "CAmodellvorgabe" });
     assert.equal(res.status, HTTP_OK);
     assert.match(await res.text(), /<Dial/);
-    const rueckfall = await postElRueckfall(srv);
+    const rueckfall = await postElRueckfallFuerLetztenAnruf(srv);
     assert.equal(rueckfall.status, HTTP_OK);
     assert.match(await rueckfall.text(), /<Play>/);
     return origin.aufrufe;
