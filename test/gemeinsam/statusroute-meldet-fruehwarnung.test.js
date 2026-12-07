@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { startServer, seedCall } from "../helpers.js";
+import { seedCall } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "./antwortfrist.mjs";
 import { logBis } from "./log-bis.mjs";
 import { bearer, SCHLUESSEL, STATUS_PATH } from "./statusroute-hilfe.mjs";
@@ -9,6 +10,10 @@ import { bearer, SCHLUESSEL, STATUS_PATH } from "./statusroute-hilfe.mjs";
 const HTTP_OK = 200;
 const MS_PER_MINUTE = 60_000;
 const LAUFZEIT_S = 1800;
+const NACHGETRAGEN_SQL = `INSERT INTO call (id, tenant_id, stream_token, direction, status, from_e164,
+  to_e164, goal, started_at, max_duration_s, provider)
+  VALUES ($1, $2, $3, 'outbound', 'active', '+4930555000401', '+4915112345678', 'Testziel', $4, ${LAUFZEIT_S}, 'telnyx')`;
+const LESEN_ENTZIEHEN_SQL = "REVOKE SELECT ON call FROM hermes_dienst";
 const ENV = { HERMES_STATUS_TOKEN: SCHLUESSEL, SKIP_TWILIO_SIGNATURE_CHECK: "false" };
 
 function aktiverAnruf(id, alterMinuten) {
@@ -37,7 +42,7 @@ async function fremderWebhook(server) {
 }
 
 async function mitServer(optionen, arbeit) {
-  const server = await startServer({ env: ENV, ...optionen });
+  const server = await starteHermesAufPglite({ env: ENV, ...optionen });
   try {
     return await arbeit(server);
   } finally {
@@ -96,4 +101,29 @@ test("Healthz nennt Anrufe ueber der Hoechstdauer und loggt die Fruehwarnung", (
     assert.equal(koerper.anrufeUeberHoechstdauer, 1);
     assert.equal("webhooksAbgewiesen" in koerper, false);
     await logBis(server, "[fruehwarnung] webhooksAbgewiesen=0 anrufeUeberHoechstdauer=1");
+  }));
+
+async function anrufNurInDerDatenbank(server, id, alterMinuten) {
+  const { tenantId, startedAt } = aktiverAnruf(id, alterMinuten);
+  await server.sql(NACHGETRAGEN_SQL, [id, tenantId, `tok_${id}`, startedAt]);
+}
+
+test("Frühwarnung liest die Datenbank höchstens einmal je 30 Sekunden: ein gleich danach eingetragener Anruf zählt noch nicht", () =>
+  mitServer({ seed: { calls: [aktiverAnruf("call_alt", 21)] } }, async (server) => {
+    assert.equal((await status(server)).anrufeUeberHoechstdauer, 1, "Status zählt den Anruf, der nur in der Datenbank steht");
+    await anrufNurInDerDatenbank(server, "call_spaeter", 25);
+    assert.equal((await status(server)).anrufeUeberHoechstdauer, 1, "kein zweites Lesen innerhalb von 30 Sekunden");
+    assert.equal((await healthz(server)).anrufeUeberHoechstdauer, 1, "Healthz teilt den gelesenen Stand");
+  }));
+
+test("Frühwarnung: Lesefehler lässt Healthz grün, zählt den eigenen Spiegel und loggt den Grund", () =>
+  mitServer({ seed: { calls: [aktiverAnruf("call_alt", 21)] } }, async (server) => {
+    await server.sql(LESEN_ENTZIEHEN_SQL);
+    const koerper = await healthz(server);
+    assert.equal(koerper.ok, true);
+    assert.equal("anrufeUeberHoechstdauer" in koerper, false);
+    await assert.doesNotReject(
+      logBis(server, "[fruehwarnung] Anrufe nicht lesbar (Fehler): "),
+      "Log nennt den Lesefehler der Frühwarnung",
+    );
   }));
