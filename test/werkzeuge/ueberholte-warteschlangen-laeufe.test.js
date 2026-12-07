@@ -23,7 +23,7 @@ const API_HOECHSTENS_LAEUFE = 1000;
 const PROZESS_FRIST_MS = 60_000;
 const CHECKOUT_PIN = "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1";
 const SETUP_NODE_PIN = "actions/setup-node@820762786026740c76f36085b0efc47a31fe5020";
-const CI_NEEDS = ["pruefungen", "semgrep", "tests", "webtests", "rotprobe", "abdeckung", "mutation", "lastlauf"];
+const CI_NEEDS = ["pruefungen", "semgrep", "tests", "webtests", "rotprobe", "abdeckung", "mutation", "lastlauf", "widget-browser"];
 const CI_PFAD = ".github/workflows/ci.yml";
 
 const EIGENE_ID = 500;
@@ -549,11 +549,25 @@ test("CI ueberholt: kein npm, nie der Gruppen-Commit, GH_TOKEN nur im env des ru
   }
 });
 
+function mitOptionalemZugriff(ausdruck) {
+  return ausdruck.split(/('[^']*')/).map((teil, index) => (index % 2 ? teil : teil.replace(/\.(?=[A-Za-z_])/g, "?."))).join("");
+}
+
+function concurrencyGruppe(github) {
+  const teile = WORKFLOW.concurrency.group.split(/\$\{\{|\}\}/);
+  return teile
+    .map((teil, index) => (index % 2 ? String(new Function("github", `return ${mitOptionalemZugriff(teil)};`)(github) ?? "") : teil))
+    .join("");
+}
+
 test("CI ueberholt: concurrency für pull_request, Text-Läufe und push bleibt unverändert", () => {
-  assert.equal(
-    WORKFLOW.concurrency.group,
-    "ci-${{ github.event.pull_request.number || github.sha }}${{ github.event.action == 'edited' && '-text' || '' }}",
-  );
+  const PR_NUMMER = 7;
+  const COMMIT = "abc";
+  const pullRequest = (aktion) => ({ event_name: "pull_request", sha: COMMIT, event: { action: aktion, pull_request: { number: PR_NUMMER } } });
+  assert.equal(concurrencyGruppe(pullRequest("synchronize")), `ci-${PR_NUMMER}`, "Gruppe des PR-Laufs");
+  assert.equal(concurrencyGruppe(pullRequest("edited")), `ci-${PR_NUMMER}-text`, "Gruppe des Textlaufs");
+  assert.equal(concurrencyGruppe({ event_name: "push", sha: COMMIT, event: {} }), `ci-${COMMIT}`, "Gruppe des Push-Laufs");
+  assert.equal(concurrencyGruppe({ event_name: "merge_group", sha: COMMIT, event: { action: "checks_requested" } }), `ci-${COMMIT}`, "Gruppe des Merge-Queue-Laufs");
   assert.equal(WORKFLOW.concurrency["cancel-in-progress"], "${{ github.event_name == 'pull_request' && github.event.action != 'edited' }}");
 });
 
