@@ -1,7 +1,6 @@
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  startServer,
   seedState,
   seedCall,
   startIdp,
@@ -19,6 +18,11 @@ import { defaultSettings } from "../../src/store.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { starteAbbrechendeAttrappe, vorspannSeedNummer } from "./vorspann-fahrzeug.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
+
+const startServer = (optionen) => starteHermesAufPglite(optionen);
+const PROFILE_SQL = "SELECT tenant_id, data FROM profile";
+const zeilenMit = (text, wort) => text.split("\n").filter((zeile) => zeile.includes(wort));
 
 const HTTP_OK = 200;
 const abbrechend = await starteAbbrechendeAttrappe("profil", [BOOTSTRAP_TENANT_ID, "t_alice", "t_bob", "t_fresh", "t_persist", "t_prod"]);
@@ -52,7 +56,7 @@ const subTenant = (id, idpSubject, extra = {}) => ({
 const activeNum = (id, e164, tenantId) => vorspannSeedNummer({ tenantId, nummer: e164, id });
 
 test("(b) Identitaet nur vom localhost-Header, extern ignoriert (kein Spoof)", async (ctx) => {
-  const callByTo = (srv, to) => srv.readStore().calls.find((call) => call.to === to);
+  const callByTo = async (srv, to) => (await srv.leseSpeicher()).calls.find((call) => call.to === to);
   const TO_HDR = "+4915777777771",
     TO_BODY = "+4915777777772",
     TO_EXT = "+4915777777773";
@@ -64,7 +68,7 @@ test("(b) Identitaet nur vom localhost-Header, extern ignoriert (kein Spoof)", a
     await ctx.test("localhost: Header setzt die Identitaet -> requestedBy=evil@x", async () => {
       const res = await postCall(srv.localUrl, TO_HDR, "evil@x");
       assert.equal(res.status, HTTP_SERVER_ERROR, "passiert die Gates (bis Originate)");
-      assert.equal(callByTo(srv, TO_HDR).requestedBy, "evil@x", "Identitaet kommt aus dem Header");
+      assert.equal((await callByTo(srv, TO_HDR)).requestedBy, "evil@x", "Identitaet kommt aus dem Header");
     });
 
     await ctx.test(
@@ -82,7 +86,7 @@ test("(b) Identitaet nur vom localhost-Header, extern ignoriert (kein Spoof)", a
         });
         assert.equal(res.status, HTTP_SERVER_ERROR);
         assert.equal(
-          callByTo(srv, TO_BODY).requestedBy,
+          (await callByTo(srv, TO_BODY)).requestedBy,
           "owner",
           "Identitaet darf nie aus dem Body kommen -> fail-closed Owner",
         );
@@ -96,7 +100,7 @@ test("(b) Identitaet nur vom localhost-Header, extern ignoriert (kein Spoof)", a
         const res = await postCall(srv.externalUrl, TO_EXT, "evil@x");
         assert.equal(res.status, HTTP_FORBIDDEN);
         assert.equal(
-          callByTo(srv, TO_EXT),
+          await callByTo(srv, TO_EXT),
           undefined,
           "extern entsteht gar kein Call mehr (tenant_reject vor resolve_identity's Originate)",
         );
@@ -186,28 +190,40 @@ test("(e) updateSettings({profiles}) aendert die Profile nicht", () => {
 });
 
 test("PROFILES_JSON seedet Profile beim Start", async (ctx) => {
+  const geheimerInhalt = "evil-profil-inhalt";
   const srv = await startServer({
     env: { ...abbrechend.env,
       MULTI_TENANT: "true",
-      PROFILES_JSON: JSON.stringify({ t_persist: { unrestricted: true, maxCallsPerHour: null, evil: "x" } }),
+      PROFILES_JSON: JSON.stringify({ t_persist: { unrestricted: true, maxCallsPerHour: null, evil: geheimerInhalt } }),
       ALLOWED_NUMBERS: "",
       ALLOWED_COUNTRY_CODES: "*",
     },
     seed: seedState({
-      tenants: [subTenant("t_persist", "persist-sub")],
-      numbers: [activeNum("num_persist", "+4915110000041", "t_persist")],
+      tenants: [subTenant("t_persist", "persist-sub"), subTenant("t_ohne", "ohne-sub")],
+      numbers: [
+        activeNum("num_persist", "+4915110000041", "t_persist"),
+        activeNum("num_ohne", "+4915110000042", "t_ohne"),
+      ],
     }),
   });
   try {
-    await ctx.test("geseedetes unrestricted-Profil (unter tenantId) hebt die Allowlist auf -> 500", async () => {
-      const res = await postCall(srv.localUrl, "+4915123999999", "persist-sub");
-      assert.equal(res.status, HTTP_SERVER_ERROR);
+    await ctx.test("PROFILES_JSON legt kein Profil an: Anruf ausserhalb der Allowlist wie ohne Profil", async () => {
+      const mitWert = await postCall(srv.localUrl, "+4915123999999", "persist-sub");
+      const ohneProfil = await postCall(srv.localUrl, "+4915123999998", "ohne-sub");
+      assert.equal(mitWert.status, ohneProfil.status, "PROFILES_JSON darf die Allowlist nicht aufheben");
+      assert.deepEqual(await mitWert.json(), await ohneProfil.json());
     });
 
-    await ctx.test("Store traegt das geseedete Profil (sanitisiert)", () => {
-      const profiles = srv.readStore().profiles;
-      assert.equal(profiles.t_persist?.unrestricted, true);
-      assert.equal("evil" in profiles.t_persist, false, "Fremd-Key muss sanitisiert sein");
+    await ctx.test("Store traegt kein Profil aus PROFILES_JSON", async () => {
+      const { rows } = await srv.sql(PROFILE_SQL);
+      assert.deepEqual(rows.filter((zeile) => zeile.tenant_id === "t_persist"), [], "PROFILES_JSON darf kein Profil anlegen");
+    });
+
+    await ctx.test("Start schreibt genau einen Hinweis, dass PROFILES_JSON nicht mehr gelesen wird, ohne den Inhalt", () => {
+      const hinweise = zeilenMit(srv.stdout, "PROFILES_JSON");
+      assert.equal(hinweise.length, 1, `genau eine Hinweiszeile zu PROFILES_JSON erwartet, gefunden:\n${hinweise.join("\n")}`);
+      assert.match(hinweise[0], /nicht mehr gelesen/, "der Hinweis sagt, dass PROFILES_JSON nicht mehr gelesen wird");
+      assert.equal(srv.stdout.includes(geheimerInhalt), false, "der Hinweis gibt den Inhalt von PROFILES_JSON nicht aus");
     });
   } finally {
     await srv.stop();
@@ -217,7 +233,20 @@ test("PROFILES_JSON seedet Profile beim Start", async (ctx) => {
 test("PROFILES_JSON kaputt -> Start crasht nicht, Store bleibt leer", async () => {
   const srv = await startServer({ env: { ...abbrechend.env, PROFILES_JSON: "{kein json" } });
   try {
-    assert.deepEqual(srv.readStore().profiles, {});
+    const { rows } = await srv.sql(PROFILE_SQL);
+    assert.deepEqual(rows, []);
+    const hinweise = zeilenMit(srv.stdout, "PROFILES_JSON");
+    assert.equal(hinweise.length, 1, `genau eine Hinweiszeile zu PROFILES_JSON erwartet, gefunden:\n${hinweise.join("\n")}`);
+    assert.match(hinweise[0], /nicht mehr gelesen/, "auch bei kaputtem JSON sagt der Start, dass PROFILES_JSON nicht mehr gelesen wird");
+  } finally {
+    await srv.stop();
+  }
+});
+
+test("ohne PROFILES_JSON schreibt der Start keinen Hinweis dazu", async () => {
+  const srv = await startServer({ env: { ...abbrechend.env, PROFILES_JSON: "" } });
+  try {
+    assert.deepEqual(zeilenMit(srv.stdout, "PROFILES_JSON"), []);
   } finally {
     await srv.stop();
   }
