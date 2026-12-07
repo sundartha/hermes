@@ -318,7 +318,7 @@ export async function buildApp(deps) {
     telemetrie,
     abschaltweiche,
     createPortalRunner,
-    healthzOptionen,
+    healthzOptionen = {},
   } = deps;
 
   const app = express();
@@ -334,7 +334,7 @@ export async function buildApp(deps) {
   registerPathRedirects({ app });
   app.use(makeInternAnrufeLaufendRoutes({ config, store }));
   app.use(makeInternAnrufpauseRoutes({ config, store }));
-  app.use(makeInternStatusRoutes({ config, store }));
+  app.use(makeInternStatusRoutes({ config, store, fruehwarnung: healthzOptionen.fruehwarnung }));
   app.use(makeInternProbeMcpRoutes({ config, store, bearerAbgewiesen }));
 
   let operatorAuth = null;

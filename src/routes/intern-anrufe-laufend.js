@@ -5,6 +5,7 @@ import { bearerAbgewiesen } from "./bearer-schluessel.js";
 import { MS_PER_MINUTE, MS_PER_SECOND } from "../utils/timer.ts";
 import { antworteFehler, HTTP_SERVER_ERROR } from "../utils/http.ts";
 import { abgewieseneWebhooks } from "../utils/webhook-abweisungen.ts";
+import { makeKeyedSingleFlight } from "../single-flight.ts";
 
 export const ANRUFE_LAUFEND_PATH = "/intern/anrufe-laufend";
 export const DEPLOY_TOKEN_MIN_LENGTH = 32;
@@ -12,6 +13,8 @@ export const DEPLOY_TOKEN_MIN_LENGTH = 32;
 const FEHLER_INTERN = "intern";
 const HOECHSTDAUER_MINUTEN = 20;
 const HOECHSTDAUER_S = (HOECHSTDAUER_MINUTEN * MS_PER_MINUTE) / MS_PER_SECOND;
+const STAND_MAX_ALTER_MS = 30 * MS_PER_SECOND;
+const LESE_FRIST_MS = 2 * MS_PER_SECOND;
 
 function laeuft(call, nowMs, store) {
   if (call.status !== ANRUF_AKTIV) return false;
@@ -29,11 +32,49 @@ function ueberHoechstdauer(call, nowMs, store) {
   return store.classifyCallTime(start, nowMs, HOECHSTDAUER_S).expired;
 }
 
-export function fruehwarnung(store, nowMs) {
-  const { calls } = store.load();
+function zaehleFruehwarnung(calls, nowMs, store) {
   return {
     webhooksAbgewiesen: abgewieseneWebhooks(),
     anrufeUeberHoechstdauer: calls.filter((call) => ueberHoechstdauer(call, nowMs, store)).length,
+  };
+}
+
+export function fruehwarnung(store, nowMs) {
+  return zaehleFruehwarnung(store.load().calls, nowMs, store);
+}
+
+async function warteHoechstens(lesung, fristMs) {
+  let zeitgeber;
+  const ablauf = new Promise((fertig) => {
+    zeitgeber = setTimeout(() => {
+      console.error("[fruehwarnung] Anrufe nicht lesbar (Frist)");
+      fertig();
+    }, fristMs);
+  });
+  try {
+    await Promise.race([lesung, ablauf]);
+  } finally {
+    clearTimeout(zeitgeber);
+  }
+}
+
+export function macheFruehwarnung({ store, jetzt = Date.now, maxAlterMs = STAND_MAX_ALTER_MS, fristMs = LESE_FRIST_MS }) {
+  let anrufe = null;
+  let gelesenUm = Number.NEGATIVE_INFINITY;
+  let letzteLesung;
+  const liesAnrufe = makeKeyedSingleFlight(async () => {
+    gelesenUm = jetzt();
+    try {
+      anrufe = await store.aktiveAnrufeAlle();
+    } catch (fehler) {
+      console.error("[fruehwarnung] Anrufe nicht lesbar (Fehler):", fehler.message);
+    }
+  });
+
+  return async () => {
+    if (jetzt() - gelesenUm >= maxAlterMs) letzteLesung = liesAnrufe();
+    await warteHoechstens(letzteLesung, fristMs);
+    return zaehleFruehwarnung(anrufe ?? store.load().calls, jetzt(), store);
   };
 }
 
