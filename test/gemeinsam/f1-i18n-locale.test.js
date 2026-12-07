@@ -171,7 +171,7 @@ test("Statische Texte: DE-Wortlaut gepinnt (Umlaute seit P1, kein Drift durch da
   );
   assert.equal(
     LOCALES.de.budgetExhaustedHangup,
-    "Das Demo-Budget ist aufgebraucht. Auf Wiederhören.",
+    "Dieser Anschluss ist gerade nicht erreichbar. Auf Wiederhören.",
   );
 });
 
