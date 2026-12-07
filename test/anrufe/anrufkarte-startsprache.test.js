@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { planProfileFor } from "../../src/plans.ts";
-import { mcpPost, readToolResult, seedState, startIdp, startServer, toolCall } from "../helpers.js";
+import { mcpPost, readToolResult, seedState, startIdp, toolCall } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 
 const TENANT = "t_anrufkarte";
@@ -18,10 +19,17 @@ const VORSPANN_ENV = Object.freeze({
   ELEVENLABS_RESULT_POLL_MS: "150",
 });
 
+const MANDANTENSPRACHE = "it";
+
+async function speichereMandantensprache(srv) {
+  const einstellungen = await srv.sql("UPDATE settings SET language = $1 WHERE tenant_id = $2 RETURNING tenant_id", [MANDANTENSPRACHE, TENANT]);
+  const nummern = await srv.sql("UPDATE number SET language = $1 WHERE id = $2 RETURNING id", [MANDANTENSPRACHE, `num_${TENANT}`]);
+  assert.equal(einstellungen.rows.length + nummern.rows.length, 2, "Mandantensprache steht in Einstellungen und Nummer");
+}
+
 function seed() {
-  return seedState({
+  const bestand = seedState({
     tenants: [{ id: TENANT, idpSubject: SUB, status: "active", ownerName: "Kunde", kycLevel: "card" }],
-    settings: { [TENANT]: { language: "it" } },
     profiles: { [TENANT]: planProfileFor("business") },
     numbers: [
       {
@@ -32,32 +40,34 @@ function seed() {
         status: "active",
         providerNumberId: null,
         providerAgentPhoneNumberId: "phnum_h2t1_1",
-        language: "it",
       },
     ],
   });
+  return { ...bestand, settings: { [TENANT]: {} } };
 }
 
 async function anrufkarte(eingabeZusatz) {
   const idp = await startIdp();
-  const srv = await startServer({
-    env: {
-      MCP_AUTH: "oauth",
-      OAUTH_ISSUER_URL: idp.issuer,
-      MULTI_TENANT: "true",
-      MCP_UI_ENABLED: "true",
-      ...VORSPANN_ENV,
-      ...vorspannMandantenUmgebung([TENANT]),
-    },
-    seed: seed(),
-  });
+  let srv = null;
   try {
+    srv = await starteHermesAufPglite({
+      env: {
+        MCP_AUTH: "oauth",
+        OAUTH_ISSUER_URL: idp.issuer,
+        MULTI_TENANT: "true",
+        MCP_UI_ENABLED: "true",
+        ...VORSPANN_ENV,
+        ...vorspannMandantenUmgebung([TENANT]),
+      },
+      seed: seed(),
+    });
+    await speichereMandantensprache(srv);
     const body = toolCall("place_call", { to: PEER, objective: "Termin vereinbaren", ...eingabeZusatz });
     const result = await readToolResult(await mcpPost(`${srv.localUrl}/mcp`, await idp.sign({ sub: SUB }), body));
     assert.notEqual(result.isError, true, JSON.stringify(result));
     return result;
   } finally {
-    await srv.stop();
+    await srv?.stop();
     await idp.close();
   }
 }

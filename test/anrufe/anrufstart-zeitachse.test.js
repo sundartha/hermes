@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import { EventEmitter } from "node:events";
 
-import { EL_INBOUND_ACCESS_BOOT_ENV, OWNER_TEST_FIRST_NAME, makeTelnyxSigner, nowSeconds, seedCall, seedState, startServer, warteAufEreignis } from "../helpers.js";
+import { EL_INBOUND_ACCESS_BOOT_ENV, OWNER_TEST_FIRST_NAME, makeTelnyxSigner, nowSeconds, seedCall, seedState, warteAufEreignis } from "../helpers.js";
+import { starteHermesAufPglite, waitForStoreStatePg } from "../pg-helpers.js";
 import { elInboundInitSpawnEnv } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
@@ -22,8 +23,8 @@ const beinVon = (callId) => `cc_callee_${callId}`;
 const aktionen = (attrappe) => attrappe.anfragen.filter((anfrage) => anfrage.path.includes("/actions/"));
 const logZeilen = () => umgebung.srv.stdout.split("\n");
 const zeile = (callId, messung) => logZeilen().find((text) => text.includes(`[el-vorspann] ${messung} `) && text.endsWith(`call=${callId}`));
-const anrufListe = () => umgebung.srv.readStore().calls;
-const anrufDaten = (callId) => anrufListe().find((eintrag) => eintrag.id === callId);
+const anrufIn = (stand, callId) => stand.calls.find((eintrag) => eintrag.id === callId);
+const anrufDaten = async (callId) => anrufIn(await umgebung.srv.leseSpeicher(), callId);
 
 async function starteAttrappe() {
   const anfragen = [];
@@ -60,7 +61,7 @@ const umgebung = {};
 beforeEach(async () => {
   umgebung.attrappe = await starteAttrappe();
   umgebung.signer = makeTelnyxSigner();
-  umgebung.srv = await startServer({
+  umgebung.srv = await starteHermesAufPglite({
     env: {
       ...elInboundInitSpawnEnv(AGENT_ID),
       ELEVENLABS_OUTBOUND_ENABLED: "true",
@@ -135,14 +136,14 @@ test("5987-A2: meldet Telnyx das Klingeln, steht auftrag_bis_klingeln im Log und
   assert.ok(werte.ms >= zahlen(zeile(callId, "auftrag_bis_wahl")).ms_waehle, text);
   await verarbeitet();
   assert.equal(aktionen(umgebung.attrappe).length, vorher);
-  assert.equal(anrufDaten(callId).status, "active");
+  assert.equal((await anrufDaten(callId)).status, "active");
 });
 
 test("5987-A3: Klingeln des ElevenLabs-Beins zaehlt nicht als Klingeln des Angerufenen", async () => {
   const callId = await neuerAnruf();
   await sendeEreignis({ callId, typ: "call.answered" });
-  await warteAuf(() => anrufDaten(callId)?.elCallControlId);
-  const { elCallControlId: elBein } = anrufDaten(callId);
+  await waitForStoreStatePg(umgebung.srv, (stand) => anrufIn(stand, callId)?.elCallControlId, WARTE_FRIST_MS);
+  const { elCallControlId: elBein } = await anrufDaten(callId);
   await sendeEreignis({ callId, typ: "call.ringing", bein: elBein });
   await verarbeitet();
   assert.equal(zeile(callId, "auftrag_bis_klingeln"), undefined);
