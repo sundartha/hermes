@@ -91,7 +91,7 @@ test("Bei zwei Quellen mit Zitat entscheidet die gültige", () => {
 });
 
 test("Der Hinweis bei Rot nennt auch den Zitat-Weg", () => {
-  assert.match(TESTSCHUTZ_AUSWEG, /verhalten-geaendert/);
+  assert.doesNotMatch(TESTSCHUTZ_AUSWEG, /verhalten-geaendert/, "Der Hinweis nennt nur den Zitat-Weg und nicht mehr das Label");
   assert.match(TESTSCHUTZ_AUSWEG, /Geänderte bestehende Testerwartung/);
 });
 
