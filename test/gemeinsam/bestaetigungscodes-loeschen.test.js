@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { starteHermesAufEchtemPostgres } from "../anrufe/hermes-mit-postgres.js";
 import { abrufMitFrist } from "./antwortfrist.mjs";
 import { echteDatenbank } from "./echtes-postgres.js";
-import { mitGestartetemHermes } from "./pg-start-umgebung.js";
-import { vorgaengerStarten } from "./vorgaenger.js";
+import { vorgaengerStartenAufPostgres } from "./vorgaenger.js";
 import { anfrage } from "./zwei-prozesse.js";
 
 const HTTP_OK = 200;
@@ -16,12 +16,15 @@ const CHECKSUMME_0003 = "16c4d380b705736391b1f359241927b72de3c7e7814c2d1a759193d
 const POLICY_ANZAHL_NACH_0010 = 15;
 const POLICY_ANZAHL_VOR_0010 = 16;
 
-function starten(adresse) {
-  return mitGestartetemHermes(
-    adresse,
-    { HERMES_DEPLOY_TOKEN: "bestaetigung-loeschen-deploy-token-mindestens-32" },
-    async (prozess) => (await abrufMitFrist(`${prozess.localUrl}/healthz`)).status,
-  );
+async function starten(adresse) {
+  const prozess = await starteHermesAufEchtemPostgres(adresse, {
+    HERMES_DEPLOY_TOKEN: "bestaetigung-loeschen-deploy-token-mindestens-32",
+  });
+  try {
+    return (await abrufMitFrist(`${prozess.localUrl}/healthz`)).status;
+  } finally {
+    await prozess.stop();
+  }
 }
 
 async function vorhanden(verbindung, name) {
@@ -52,7 +55,7 @@ async function migrationen(verbindung) {
 }
 
 async function stand0009Herstellen(t, db) {
-  const vorgaenger = await vorgaengerStarten(t, {
+  const vorgaenger = await vorgaengerStartenAufPostgres(t, {
     adresse: db.adresse,
     env: {},
     festgelegt: STAND_0009,
@@ -139,7 +142,7 @@ test(
   async (t) => {
     const bereit = await gestarteteDatenbank(t);
     if (!bereit) return;
-    const vorgaenger = await vorgaengerStarten(t, { adresse: bereit.db.adresse, env: {} });
+    const vorgaenger = await vorgaengerStartenAufPostgres(t, { adresse: bereit.db.adresse, env: {} });
     assert.equal((await anfrage(vorgaenger, "/healthz")).status, HTTP_OK);
   },
 );
