@@ -7,7 +7,7 @@ export function jetztMs(): number {
 }
 
 export function jetztDatum(): Date {
-  return new Date(jetztMs());
+  return angehalten === null ? new Date() : new Date(angehalten);
 }
 
 export function schlafe(ms: number): Promise<void> {
