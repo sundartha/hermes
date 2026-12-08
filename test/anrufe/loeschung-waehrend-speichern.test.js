@@ -22,7 +22,7 @@ const ALLES_GELOESCHT = Object.freeze({ anrufe: 0, zeilen: 0 });
 
 const HALTEFUNKTION_SQL = `CREATE FUNCTION warte_am_haltepunkt() RETURNS trigger LANGUAGE plpgsql AS $$
   BEGIN PERFORM pg_advisory_xact_lock(${HALTEPUNKT}); RETURN NEW; END $$`;
-const VOR_DEM_SCHREIBEN_SQL = `CREATE TRIGGER halt_vor_dem_schreiben BEFORE INSERT ON call
+const VOR_DEM_SCHREIBEN_SQL = `CREATE TRIGGER halt_vor_dem_schreiben BEFORE INSERT OR UPDATE ON call
   FOR EACH ROW EXECUTE FUNCTION warte_am_haltepunkt()`;
 const NACH_DEM_LOESCHEN_SQL = `CREATE TRIGGER halt_nach_dem_loeschen AFTER DELETE ON call
   FOR EACH ROW EXECUTE FUNCTION warte_am_haltepunkt()`;
@@ -76,7 +76,7 @@ function verfolge(arbeit) {
 
 const anzahl = async (sql, abfrage) => (await sql(abfrage)).rows[0].anzahl;
 const bestand = async (sql, callId) => (await sql(BESTAND_SQL, [callId])).rows[0];
-const trageZusammenfassungNach = (speicher, callId, summary) => speicher.recordProviderCallResult(callId, { summary });
+const trageZusammenfassungNach = async (speicher, callId, summary) => speicher.recordProviderCallResult(callId, { summary });
 
 async function haeltAn(sql) {
   await zeilenBis(
@@ -119,12 +119,13 @@ async function mitBeendetemAnruf(t, lauf) {
 
 async function loescheWaehrendDesSchreibens({ schreiber, loescher, callId, sql, gibFrei }) {
   await sql(VOR_DEM_SCHREIBEN_SQL);
-  trageZusammenfassungNach(schreiber, callId, "Nachgetragen");
+  const schreiben = verfolge(trageZusammenfassungNach(schreiber, callId, "Nachgetragen"));
   await haeltAn(sql);
   const loeschung = verfolge(loescher.eraseTenantData(MANDANT.id));
   await fertigOderBlockiert(sql, loeschung);
   await gibFrei();
   const entfernt = await loeschung.ergebnis;
+  await schreiben.ergebnis;
   await schreiber.drainFlushes();
   await loescher.drainFlushes();
   return entfernt;
@@ -138,10 +139,10 @@ test(
       const { schreiber, callId, sql } = lage;
       await loescheWaehrendDesSchreibens(lage);
       assert.deepEqual(await bestand(sql, callId), ALLES_GELOESCHT);
-      trageZusammenfassungNach(schreiber, callId, "Noch spaeter");
+      await trageZusammenfassungNach(schreiber, callId, "Noch spaeter");
       await schreiber.drainFlushes();
       assert.deepEqual(await bestand(sql, callId), ALLES_GELOESCHT);
-      assert.equal(schreiber.getCall(callId), null);
+      assert.equal(await schreiber.leseCallAusDatenbank(callId), null);
     });
   },
 );
@@ -166,15 +167,15 @@ test(
       await sql(NACH_DEM_LOESCHEN_SQL);
       const loeschung = verfolge(loescher.eraseTenantData(MANDANT.id));
       await haeltAn(sql);
-      trageZusammenfassungNach(schreiber, callId, "Nachgetragen");
-      const schreiblauf = verfolge(schreiber.drainFlushes());
+      const schreiblauf = verfolge(trageZusammenfassungNach(schreiber, callId, "Nachgetragen"));
       await fertigOderBlockiert(sql, schreiblauf);
       await gibFrei();
       await loeschung.ergebnis;
       await schreiblauf.ergebnis;
+      await schreiber.drainFlushes();
       await loescher.drainFlushes();
       assert.deepEqual(await bestand(sql, callId), ALLES_GELOESCHT);
-      assert.equal(schreiber.getCall(callId), null);
+      assert.equal(await schreiber.leseCallAusDatenbank(callId), null);
     });
   },
 );
