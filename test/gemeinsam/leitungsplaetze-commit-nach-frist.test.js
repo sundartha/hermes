@@ -3,6 +3,7 @@ import test from "node:test";
 
 import { LEITUNGSPLATZ_DB_FRIST_MS } from "../../src/begriffe/speicher.ts";
 import { makePostgresLeitungsplaetze } from "../../src/store.js";
+import { makePgTestStore } from "../pg-helpers.js";
 
 const CALL_ID = "call_commit_nach_frist";
 const BELEGEN = Object.freeze({ callId: CALL_ID, tenantId: "tenant_cnf", weg: "elevenlabs", maxDauerS: 60, hoechstzahlKunde: 2 });
@@ -10,18 +11,19 @@ const FREIGEBEN = "DELETE FROM leitungsplatz WHERE call_id = $1";
 
 const weiter = () => new Promise((fertig) => setImmediate(fertig));
 
-function runnerMitOffenemCommit({ freigabeFehler = false } = {}) {
+async function runnerMitOffenemCommit({ freigabeFehler = false } = {}) {
+  const { runner: pglite } = await makePgTestStore();
   const aufrufe = [];
   const zustand = { commitFertig: null };
-  const client = {
+  const steuere = (echt) => ({
     query(text, parameter) {
       aufrufe.push({ text, parameter });
       if (text === "COMMIT") return new Promise((fertig) => { zustand.commitFertig = fertig; });
       if (text === FREIGEBEN && freigabeFehler) return Promise.reject(new Error("Freigabe kaputt"));
-      return Promise.resolve({ rows: [] });
+      return echt.query(text, parameter);
     },
-  };
-  return { aufrufe, zustand, runner: { withClient: (arbeit) => arbeit(client) } };
+  });
+  return { aufrufe, zustand, runner: { withClient: (arbeit) => pglite.withClient((echt) => arbeit(steuere(echt))) } };
 }
 
 async function bisCommitOffen(zustand) {
@@ -33,7 +35,7 @@ const freigaben = (aufrufe) => aufrufe.filter((a) => a.text === FREIGEBEN);
 for (const [name, aktion] of [["belegenAusgehend", "belegenAusgehend"], ["belegenEingehend", "belegenEingehend"]]) {
   test(`${name}: COMMIT nach der Frist gibt nur ausgehend den Platz der callId wieder frei`, async (t) => {
     t.mock.timers.enable({ apis: ["setTimeout"] });
-    const { runner, aufrufe, zustand } = runnerMitOffenemCommit();
+    const { runner, aufrufe, zustand } = await runnerMitOffenemCommit();
     const lauf = makePostgresLeitungsplaetze(runner)[aktion](BELEGEN);
     await bisCommitOffen(zustand);
     t.mock.timers.tick(LEITUNGSPLATZ_DB_FRIST_MS);
@@ -48,7 +50,7 @@ for (const [name, aktion] of [["belegenAusgehend", "belegenAusgehend"], ["belege
 }
 
 test("COMMIT rechtzeitig: nichts wird freigegeben, Entscheidung frei", async () => {
-  const { runner, aufrufe, zustand } = runnerMitOffenemCommit();
+  const { runner, aufrufe, zustand } = await runnerMitOffenemCommit();
   const lauf = makePostgresLeitungsplaetze(runner).belegenAusgehend(BELEGEN);
   await bisCommitOffen(zustand);
   zustand.commitFertig({ rows: [] });
@@ -60,7 +62,7 @@ test("COMMIT rechtzeitig: nichts wird freigegeben, Entscheidung frei", async () 
 test("Freigabe nach spaetem COMMIT scheitert: Antwort bleibt anbieter_voll, Fehler ohne Wurf protokolliert", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const protokoll = t.mock.method(console, "error", () => {});
-  const { runner, aufrufe, zustand } = runnerMitOffenemCommit({ freigabeFehler: true });
+  const { runner, aufrufe, zustand } = await runnerMitOffenemCommit({ freigabeFehler: true });
   const lauf = makePostgresLeitungsplaetze(runner).belegenAusgehend(BELEGEN);
   await bisCommitOffen(zustand);
   t.mock.timers.tick(LEITUNGSPLATZ_DB_FRIST_MS);
