@@ -8,14 +8,16 @@ import { registerPublicRoutes } from "../../src/app.js";
 import { ueberwacheClients } from "../../src/utils/pg-pool.ts";
 import { mitRoutenServer } from "../anrufe/routen-server.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { makePgTestStore } from "../pg-helpers.js";
 
 const HTTP_OK = 200;
 const HTTP_FEHLER = 500;
 const CONFIG = { server: { deployedCommit: "b8c0ffee", webDistDir: "kein-web" } };
 
-function mitHealthz({ config = CONFIG, healthzOptionen }, aufruf) {
+async function mitHealthz({ config = CONFIG, healthzOptionen }, aufruf) {
+  const { store } = await makePgTestStore();
   const router = express.Router();
-  registerPublicRoutes({ app: router, config, store: { poolZustand: () => null }, healthzOptionen });
+  registerPublicRoutes({ app: router, config, store, healthzOptionen });
   return mitRoutenServer(router, aufruf);
 }
 
