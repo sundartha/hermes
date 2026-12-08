@@ -16,6 +16,7 @@ import { CENTS_PER_EUR } from "../begriffe/abrechnung.ts";
 import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
 import { findActiveNumber } from "./views.ts";
 import * as ops from "./state-ops.js";
+import { setzeZusammenfassung as zusammenfassungImBestand } from "./anruf-ende.ts";
 import { EIGENE_KENNUNG } from "./instanz-besitz.js";
 import { backfillGreetingNotices } from "./greeting-notice-migration.js";
 
@@ -504,6 +505,10 @@ export function recordCalleeConfirmedTimezone(callId, confirmed) {
   const { call, changed } = ops.recordCalleeConfirmedTimezone(load(), callId, confirmed);
   if (changed) save();
   return call;
+}
+
+export function setzeZusammenfassung(callId, summary) {
+  zusammenfassungImBestand(load(), callId, summary);
 }
 
 export function countCallerTurn(callId) {

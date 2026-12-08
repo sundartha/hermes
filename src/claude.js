@@ -294,6 +294,14 @@ const summaryLlm = createSecondaryLlmClient({
   metrics,
 });
 
+async function ergebnisAbwarten(schreiben) {
+  try {
+    await schreiben();
+  } catch (fehler) {
+    console.error("[claude] Ergebnis schreiben fehlgeschlagen:", fehler.message);
+  }
+}
+
 export async function summarizeCall(call) {
   const ctx = await bereiche.mandant.tenantContext(call.tenantId);
   const s = ctx.settings;
@@ -352,13 +360,13 @@ export async function summarizeCall(call) {
     parsed.summary = "";
   }
 
-  store.setzeZusammenfassung(call.id, parsed.summary || call.summary || null);
+  await ergebnisAbwarten(() => store.setzeZusammenfassung(call.id, parsed.summary || call.summary || null));
   const objectiveAchieved = parsed.objective_achieved ?? "unclear";
   const result = normalizeCallResult(parsed, {
     evidenceAllowed,
     counterparty: gegenseitenUrteil(parsed, call.transcript),
   });
-  store.recordCallAssessment(call.id, { objectiveAchieved, result });
+  await ergebnisAbwarten(() => store.recordCallAssessment(call.id, { objectiveAchieved, result }));
   for (const item of parsed.actionItems || []) await bereiche.posteingang.addActionItem(call.id, item, "todo");
   return { ...parsed, objectiveAchieved, result };
 }
