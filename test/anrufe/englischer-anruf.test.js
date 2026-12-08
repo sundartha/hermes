@@ -1,12 +1,38 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { startServer, seedState, OWNER_TEST_NUMBER, postElRueckfall } from "../helpers.js";
+import { seedState, OWNER_TEST_NUMBER, TELNYX_TEST_SIGNATURE_HEADERS } from "../helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
+
+async function postElRueckfallDerLetztenAnrufs(srv) {
+  const { calls } = await srv.leseSpeicher();
+  const callId = calls.at(-1).id;
+  return abrufMitFrist(`${srv.localUrl}/voice/el-rueckfall?callId=${callId}&quelle=dial_ende`, {
+    method: "POST",
+    headers: TELNYX_TEST_SIGNATURE_HEADERS,
+    body: new URLSearchParams({ CallSid: `rueckfall-${callId}` }),
+  });
+}
 
 const DE_GREETING_MARKER = /Hier ist der KI-Assistent/;
+const GESPEICHERTE_SPRACHE = "en";
+
+const EINSTELLUNG_SPRACHE_SQL = "UPDATE settings SET language = $2 WHERE tenant_id = $1 RETURNING tenant_id";
+
+async function starteMitGespeicherterSprache(optionen) {
+  const gesaet = await starteHermesAufPglite(optionen);
+  try {
+    const { rows } = await gesaet.sql(EINSTELLUNG_SPRACHE_SQL, [BOOTSTRAP_TENANT_ID, GESPEICHERTE_SPRACHE]);
+    assert.equal(rows.length, 1, `Einstellung ${GESPEICHERTE_SPRACHE} ist fuer ${BOOTSTRAP_TENANT_ID} gespeichert`);
+    return gesaet;
+  } catch (fehler) {
+    await gesaet.stop();
+    throw fehler;
+  }
+}
 
 test("Inbound-Greeting fuer einen EN-Tenant ist strukturell englisch (ex PROMPT-03)", async () => {
-  const srv = await startServer({ seed: seedState({ settings: { language: "en" } }) });
+  const srv = await starteMitGespeicherterSprache({ seed: seedState() });
   try {
     const res = await abrufMitFrist(`${srv.localUrl}/voice/incoming`, {
       method: "POST",
@@ -17,7 +43,7 @@ test("Inbound-Greeting fuer einen EN-Tenant ist strukturell englisch (ex PROMPT-
       }),
     });
     assert.match(await res.text(), /<Dial/);
-    const body = await (await postElRueckfall(srv)).text();
+    const body = await (await postElRueckfallDerLetztenAnrufs(srv)).text();
     assert.match(
       body,
       DE_GREETING_MARKER,

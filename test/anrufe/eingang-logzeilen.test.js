@@ -2,17 +2,32 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import { e164Endung } from "../../src/elevenlabs/inbound-path-decision.ts";
-import { BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
-import { EL_INBOUND_ACCESS_BOOT_ENV, TELNYX_TEST_SIGNATURE_HEADERS, TELNYX_TEST_TENANT_NUMBER, postTelnyxIncoming, seedWithTelnyxNumber, startServer, waitForLog } from "../helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
+import { EL_INBOUND_ACCESS_BOOT_ENV, TELNYX_TEST_SIGNATURE_HEADERS, TELNYX_TEST_TENANT_NUMBER, postTelnyxIncoming, seedWithTelnyxNumber, waitForLog } from "../helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const HTTP_OK = 200;
 const HTTP_BAD_REQUEST = 400;
 const KOSTENDECKE_ERREICHT_ENV = Object.freeze({ MAX_BUDGET_EUR: "0" });
 const ZEILEN_TRENNER = "\n";
+const NUMMER_DE = Object.freeze({ nummer: TELNYX_TEST_TENANT_NUMBER, sprache: "de" });
+
+const NUMMERNSPRACHE_SQL = "UPDATE number SET language = $2 WHERE e164 = $1 RETURNING id";
+
+async function starteMitNummernsprache(optionen, { nummer, sprache }) {
+  const gesaet = await starteHermesAufPglite(optionen);
+  try {
+    const { rows } = await gesaet.sql(NUMMERNSPRACHE_SQL, [nummer, sprache]);
+    assert.equal(rows.length, 1, `Nummer ${nummer} traegt die Sprache ${sprache}`);
+    return gesaet;
+  } catch (fehler) {
+    await gesaet.stop();
+    throw fehler;
+  }
+}
 
 async function mitServer(optionen, lauf) {
-  const srv = await startServer(optionen);
+  const srv = await starteMitNummernsprache(optionen, NUMMER_DE);
   try {
     return await lauf(srv);
   } finally {
@@ -24,7 +39,7 @@ const zeilenMit = (srv, marke) => srv.stdout.split(ZEILEN_TRENNER).filter((zeile
 const alsRegex = (text) => new RegExp(text.replaceAll(/[[\]]/g, String.raw`\$&`));
 
 test("Kostendecke erreicht: eine Logzeile mit Grund und Endung der Nummer, nie die volle Nummer", async () => {
-  const optionen = { seed: seedWithTelnyxNumber({ language: "de" }), env: KOSTENDECKE_ERREICHT_ENV };
+  const optionen = { seed: seedWithTelnyxNumber(), env: KOSTENDECKE_ERREICHT_ENV };
   await mitServer(optionen, async (srv) => {
     const res = await postTelnyxIncoming(srv);
     assert.match(res.headers.get("content-type"), /^text\/xml/);
@@ -37,7 +52,7 @@ test("Kostendecke erreicht: eine Logzeile mit Grund und Endung der Nummer, nie d
 });
 
 test("Wiederholte Zustellung desselben Anrufs: Logzeile mit Weg und Art", async () => {
-  await mitServer({ seed: seedWithTelnyxNumber({ language: "de" }) }, async (srv) => {
+  await mitServer({ seed: seedWithTelnyxNumber() }, async (srv) => {
     await postTelnyxIncoming(srv, { callSid: "CAwiederholt" });
     await postTelnyxIncoming(srv, { callSid: "CAwiederholt" });
     await waitForLog(srv, /\[webhook-idempotenz\] wiederholte_zustellung weg=incoming art=antwort_wiederholt/);
@@ -46,23 +61,25 @@ test("Wiederholte Zustellung desselben Anrufs: Logzeile mit Weg und Art", async 
 });
 
 test("Wiederholung nach Neustart: Logzeile mit Art keepalive", async () => {
-  const erster = await startServer({ seed: seedWithTelnyxNumber({ language: "de" }) });
-  let dataDir;
+  const erster = await starteMitNummernsprache({ seed: seedWithTelnyxNumber() }, NUMMER_DE);
+  let srv;
   try {
     await postTelnyxIncoming(erster, { callSid: "CAneustart" });
-    ({ dataDir } = erster);
+    srv = await erster.neustart();
   } finally {
-    await erster.stop();
+    if (!srv) await erster.stop();
   }
-  await mitServer({ dataDir }, async (srv) => {
+  try {
     await postTelnyxIncoming(srv, { callSid: "CAneustart" });
     await waitForLog(srv, /\[webhook-idempotenz\] wiederholte_zustellung weg=incoming art=keepalive/);
     assert.equal(zeilenMit(srv, "art=keepalive").length, 1);
-  });
+  } finally {
+    await srv.stop();
+  }
 });
 
 test("Unlesbarer Body an /voice/incoming: Antwort 400 und Logzeile mit Status und Typ", async () => {
-  await mitServer({ seed: seedWithTelnyxNumber({ language: "de" }) }, async (srv) => {
+  await mitServer({ seed: seedWithTelnyxNumber() }, async (srv) => {
     const res = await abrufMitFrist(`${srv.localUrl}/voice/incoming`, {
       method: "POST",
       headers: { ...TELNYX_TEST_SIGNATURE_HEADERS, "Content-Type": "application/json" },
@@ -75,7 +92,7 @@ test("Unlesbarer Body an /voice/incoming: Antwort 400 und Logzeile mit Status un
 });
 
 test("Body mit kaputter Kompression an /voice/incoming: Antwort 400, Logzeile mit Typ unbekannt", async () => {
-  await mitServer({ seed: seedWithTelnyxNumber({ language: "de" }) }, async (srv) => {
+  await mitServer({ seed: seedWithTelnyxNumber() }, async (srv) => {
     const res = await abrufMitFrist(`${srv.localUrl}/voice/incoming`, {
       method: "POST",
       headers: {
@@ -105,10 +122,10 @@ const postVoice = (srv, pfad, body) =>
   });
 
 test("Wiederholter Rueckfall und wiederholtes SIP-Bein: Logzeile mit dem Weg des Webhooks", async () => {
-  const optionen = { seed: seedWithTelnyxNumber({ language: "de" }), env: EL_ALLOWLIST_ENV };
+  const optionen = { seed: seedWithTelnyxNumber(), env: EL_ALLOWLIST_ENV };
   await mitServer(optionen, async (srv) => {
     await postTelnyxIncoming(srv, { callSid: "CArunde" });
-    const [{ id: callId }] = srv.readStore().calls;
+    const [{ id: callId }] = (await srv.leseSpeicher()).calls;
     const rueckfall = `/voice/el-rueckfall?callId=${callId}&quelle=dial_ende`;
     await postVoice(srv, rueckfall, { Quelle: "rueckfall" });
     await postVoice(srv, rueckfall, { Quelle: "rueckfall" });
@@ -123,7 +140,7 @@ test("Wiederholter Rueckfall und wiederholtes SIP-Bein: Logzeile mit dem Weg des
 });
 
 test("Anfrage an einen Voice-Pfad ohne Route: die Antwortzeile nennt ohne-route, der Server laeuft weiter", async () => {
-  await mitServer({ seed: seedWithTelnyxNumber({ language: "de" }) }, async (srv) => {
+  await mitServer({ seed: seedWithTelnyxNumber() }, async (srv) => {
     const res = await postVoice(srv, "/voice/gibt-es-nicht", { Quelle: "ohne-route" });
     assert.ok(res.status >= HTTP_BAD_REQUEST);
     await waitForLog(srv, /\[voice-antwort\] weg=ohne-route ms=\d+ status=\d+ ende=beendet/);
@@ -133,10 +150,10 @@ test("Anfrage an einen Voice-Pfad ohne Route: die Antwortzeile nennt ohne-route,
 });
 
 test("Jede Antwort der Voice-Webhooks: eine Logzeile mit Dauer, Status und Ende", async () => {
-  const optionen = { seed: seedWithTelnyxNumber({ language: "de" }), env: EL_ALLOWLIST_ENV };
+  const optionen = { seed: seedWithTelnyxNumber(), env: EL_ALLOWLIST_ENV };
   await mitServer(optionen, async (srv) => {
     await postTelnyxIncoming(srv, { callSid: "CAdauer" });
-    const [{ id: callId }] = srv.readStore().calls;
+    const [{ id: callId }] = (await srv.leseSpeicher()).calls;
     await postVoice(srv, `/voice/el-rueckfall?callId=${callId}&quelle=dial_ende`, { Quelle: "dauer" });
     await waitForLog(srv, new RegExp(String.raw`\[voice-antwort\] weg=/voice/incoming ms=\d+ status=${HTTP_OK} ende=beendet`));
     await waitForLog(srv, new RegExp(String.raw`\[voice-antwort\] weg=/voice/el-rueckfall ms=\d+ status=${HTTP_OK} ende=beendet`));

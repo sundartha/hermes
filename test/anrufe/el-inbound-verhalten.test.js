@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import http from "node:http";
 
 import { KOSTENPROFIL } from "../../src/billing/kostenarten.ts";
-import { BASE_ENV, seedCall, seedState, startServer, waitForLog, waitUntil, TELNYX_TEST_SIGNATURE_HEADERS } from "../helpers.js";
+import { BASE_ENV, seedCall, seedState, waitForLog, waitUntil, TELNYX_TEST_SIGNATURE_HEADERS } from "../helpers.js";
+import { starteHermesAufPglite, waitForStoreStatePg } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { INBOUND_FROM, INBOUND_TO, TRAEGER_SID, elInboundInitSpawnEnv, isoVor } from "../_iel-inbound-harness.js";
 
@@ -57,11 +58,29 @@ const ausgehend = (id, extra = {}) =>
     ...extra,
   });
 
-const gebunden = (sekundenHer) => ({ elevenlabsConversationId: "conv_r6", elBoundAt: isoVor(sekundenHer) });
+const gebunden = (sekundenHer) => ({ elevenlabsConversationId: "conv_r6", elBoundAt: () => isoVor(sekundenHer) });
+
+const ZEITSPALTE_NACH_START = Object.freeze({ elBoundAt: "el_bound_at", fristUebergabeAt: "frist_uebergabe_at" });
+
+const zeitfelderNachStart = (call) => Object.entries(call).filter(([, wert]) => typeof wert === "function");
+
+const ohneZeitfelderNachStart = (call) =>
+  Object.fromEntries(Object.entries(call).filter(([, wert]) => typeof wert !== "function"));
+
+async function setzeZeitfelderNachStart(srv, calls) {
+  for (const call of calls) {
+    for (const [feld, zeitpunkt] of zeitfelderNachStart(call)) {
+      const { rows } = await srv.sql(`UPDATE call SET ${ZEITSPALTE_NACH_START[feld]} = $2 WHERE id = $1 RETURNING id`, [call.id, zeitpunkt()]);
+      assert.equal(rows.length, 1, `${call.id}.${feld} steht in der Datenbank`);
+    }
+  }
+}
 
 async function mitServer(calls, lauf, env = {}) {
-  const srv = await startServer({ env: { ...elInboundInitSpawnEnv(AGENT_ID), ...env }, seed: seedState({ settings: { allowSummaries: false }, calls }) });
+  const seed = seedState({ settings: { allowSummaries: false }, calls: calls.map(ohneZeitfelderNachStart) });
+  const srv = await starteHermesAufPglite({ env: { ...elInboundInitSpawnEnv(AGENT_ID), ...env }, seed });
   try {
+    await setzeZeitfelderNachStart(srv, calls);
     return await lauf(srv);
   } finally {
     await srv.stop();
@@ -117,7 +136,7 @@ const rueckfall = async (srv, callId, quelle) => {
 const rueckfallEintraege = (srv) =>
   zeilenMit(srv, `${RUECKFALL_LOG}{`).map((zeile) => JSON.parse(zeile.slice(RUECKFALL_LOG.length)));
 
-const gespeichert = (srv, id) => srv.readStore().calls.find((call) => call.id === id);
+const gespeichert = async (srv, id) => (await srv.leseSpeicher()).calls.find((call) => call.id === id);
 
 test("3395-R6-1: Rueckfall-Log nennt nur bekannte Quellen, sonst unbekannt", async () => {
   await mitServer([eingehend(WARTET_ID)], async (srv) => {
@@ -134,8 +153,8 @@ test("3395-R6-2: eingehender Rueckfall - wartender Anruf bekommt den Fehlersatz 
     const erst = await rueckfall(srv, WARTET_ID, "frist");
     assert.match(erst, /Hier ist der KI-Assistent von Jonas Beispiel\. Es ist ein technischer Fehler aufgetreten/);
     assert.match(erst, /<Hangup\/>/);
-    await waitUntil(() => gespeichert(srv, WARTET_ID)?.elFallbackAt, { timeoutMs: LOG_WARTE_MS });
-    const call = gespeichert(srv, WARTET_ID);
+    await waitForStoreStatePg(srv, (stand) => stand.calls.find((call) => call.id === WARTET_ID)?.elFallbackAt, LOG_WARTE_MS);
+    const call = await gespeichert(srv, WARTET_ID);
     assert.equal(call.failureReason, "el_uebergabe_gescheitert");
     assert.match(call.elFallbackAt, /^\d{4}-\d\d-\d\dT/);
     const zweit = await rueckfall(srv, WARTET_ID, "dial_ende");
@@ -145,7 +164,7 @@ test("3395-R6-2: eingehender Rueckfall - wartender Anruf bekommt den Fehlersatz 
       rueckfallEintraege(srv).map((eintrag) => eintrag.entscheidung),
       ["fehlersatz", "auflegen"],
     );
-    assert.equal(gespeichert(srv, WARTET_ID).elFallbackAt, call.elFallbackAt);
+    assert.equal((await gespeichert(srv, WARTET_ID)).elFallbackAt, call.elFallbackAt);
   });
 });
 
@@ -161,8 +180,8 @@ test("3395-R6-3: eingehend gebunden - ab der Mindestdauer Auflegen, davor Fehler
     assert.ok(eintragSpaet.ms_seit_bindung >= ALT_S * 1000 && eintragSpaet.ms_seit_bindung < ALT_S * 1000 + FRIST_WARTE_MS);
     assert.equal(eintragJung.entscheidung, "fehlersatz");
     assert.ok(eintragJung.ms_seit_bindung >= JUNG_S * 1000 && eintragJung.ms_seit_bindung < BINDUNGS_GRENZE_MS);
-    assert.equal(gespeichert(srv, SPAET_ID).status, "active");
-    assert.equal(gespeichert(srv, SPAET_ID).failureReason ?? null, null);
+    assert.equal((await gespeichert(srv, SPAET_ID)).status, "active");
+    assert.equal((await gespeichert(srv, SPAET_ID)).failureReason ?? null, null);
   });
 });
 
@@ -183,15 +202,15 @@ test("3395-R6-4: ausgehende Bruecke - ungebunden oder jung bindet nicht durch, d
       ["auflegen_gescheitert", "auflegen_gescheitert", "auflegen"],
     );
     for (const id of [AUSGEHEND_WARTET_ID, AUSGEHEND_JUNG_ID]) {
-      assert.equal(gespeichert(srv, id).status, "failed", id);
-      assert.equal(gespeichert(srv, id).failureReason, "el_uebergabe_gescheitert", id);
+      assert.equal((await gespeichert(srv, id)).status, "failed", id);
+      assert.equal((await gespeichert(srv, id)).failureReason, "el_uebergabe_gescheitert", id);
     }
-    assert.equal(gespeichert(srv, AUSGEHEND_ALT_ID).status, "active");
+    assert.equal((await gespeichert(srv, AUSGEHEND_ALT_ID)).status, "active");
   });
 });
 
 test("3395-R6-5: abgelaufene aeussere Frist (Neustart) leitet den Traeger genau einmal auf den Rueckfall mit quelle=frist um", async () => {
-  const calls = [eingehend(WARTET_ID, { startedAt: isoVor(ABGELAUFEN_S), answeredAt: isoVor(ABGELAUFEN_S), fristUebergabeAt: isoVor(ABGELAUFEN_S) })];
+  const calls = [eingehend(WARTET_ID, { startedAt: isoVor(ABGELAUFEN_S), answeredAt: isoVor(ABGELAUFEN_S), fristUebergabeAt: () => isoVor(ABGELAUFEN_S) })];
   await mitTraegerAnbieter(HTTP_OK, async ({ anfragen, env }) => {
     await mitServer(calls, async (srv) => {
       await waitForLog(srv, new RegExp(`\\[el-inbound\\] umgeleitet call=${WARTET_ID}\\n`), FRIST_WARTE_MS);
@@ -207,7 +226,7 @@ test("3395-R6-5: abgelaufene aeussere Frist (Neustart) leitet den Traeger genau 
 });
 
 test("3395-R6-6: scheitert die Umleitung, wird das Traeger-Bein aufgelegt; scheitert auch das, steht beides im Log", async () => {
-  const calls = [eingehend(WARTET_ID, { startedAt: isoVor(ABGELAUFEN_S), answeredAt: isoVor(ABGELAUFEN_S), fristUebergabeAt: isoVor(ABGELAUFEN_S) })];
+  const calls = [eingehend(WARTET_ID, { startedAt: isoVor(ABGELAUFEN_S), answeredAt: isoVor(ABGELAUFEN_S), fristUebergabeAt: () => isoVor(ABGELAUFEN_S) })];
   await mitTraegerAnbieter(HTTP_FEHLER, async ({ anfragen, env }) => {
     await mitServer(calls, async (srv) => {
       await waitForLog(srv, new RegExp(`\\[el-inbound\\] auflegen_fehlgeschlagen call=${WARTET_ID}: `), FRIST_WARTE_MS);
