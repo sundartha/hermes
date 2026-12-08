@@ -37,7 +37,7 @@ interface Bereiche {
   };
   konto: {
     exportTenantData: (tenantId: string) => Promise<AnrufAuszug>;
-    exportTenantDataGelesen: (tenantId: string) => Promise<AnrufAuszug>;
+    exportTenantDataGelesen: (tenantId: string, optionen?: { anrufe?: number }) => Promise<AnrufAuszug>;
   };
 }
 
@@ -113,6 +113,7 @@ async function zeigeZustand({
 }): Promise<void> {
   const ctx = await bereiche.mandant.tenantContext(tenantId);
   const scoped = await bereiche.konto.exportTenantData(tenantId);
+  const gelesen = await bereiche.konto.exportTenantDataGelesen(tenantId, { anrufe: STATE_CALLS });
   const anrufe = await bereiche.zustandAnrufe.anrufeFuerZustand(tenantId, STATE_CALLS);
   const jetzt = new Date();
   const monatsanfang = monthStart(jetzt);
@@ -121,7 +122,7 @@ async function zeigeZustand({
   res.json({
     settings: ctx.settings,
     calls: await markiereWartende(store, anrufe.map(publicCall)),
-    actionItems: scoped.actionItems.slice(0, STATE_ACTION_ITEMS),
+    actionItems: gelesen.actionItems.slice(0, STATE_ACTION_ITEMS),
     calendar: (await kalenderAb(store, tenantId)).slice(0, STATE_CALENDAR),
     usage: usageView({
       usage: store.usageOf(tenantId),

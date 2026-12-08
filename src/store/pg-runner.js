@@ -64,5 +64,6 @@ export async function createPgPoolRunner(connectionString) {
   return {
     runner,
     poolZustand: () => ({ wartend: pool.waitingCount, offen: pool.totalCount }),
+    close: () => pool.end(),
   };
 }
