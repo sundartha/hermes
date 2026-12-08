@@ -23,7 +23,7 @@ const SPERREN_SQL = `SELECT input_tokens, output_tokens, calls, tts_characters, 
   budget_period_key, budget_period_baseline_cents
   FROM usage WHERE tenant_id = $1 FOR UPDATE`;
 const SCHREIBEN_SQL = `UPDATE usage SET input_tokens=$2, output_tokens=$3, calls=$4, tts_characters=$5,
-  cost_eur=CASE WHEN $6::numeric IS NULL OR cost_eur < 0 OR cost_eur = 'NaN' OR cost_eur IN ('Infinity', '-Infinity')
+  cost_eur=CASE WHEN $6::numeric IS NULL OR cost_eur < 0 OR cost_eur::text IN ('NaN', 'Infinity', '-Infinity')
     THEN cost_eur ELSE $6::numeric END, spend_month_key=$7, spend_month_cost_cents=$8, cost_correction_micro_cents_rem=$9,
   budget_period_key=$10, budget_period_baseline_cents=$11 WHERE tenant_id = $1`;
 
@@ -63,10 +63,7 @@ export function kostenRohUnbuchbar(roh) {
 }
 
 export function hydratedCostCents(costEur, tenantId) {
-  if (!kostenRohUnbuchbar(costEur)) {
-    const cents = Math.round(Number(costEur) * CENTS_PER_EUR);
-    if (isBookableCents(cents)) return cents;
-  }
+  if (!kostenRohUnbuchbar(costEur)) return Math.round(Number(costEur) * CENTS_PER_EUR);
   console.error(`[pg] grund=${USAGE_CORRUPT_REASON} tenant=${tenantId} cost_eur=${costEur} -> gesperrt`);
   return NaN;
 }
@@ -157,7 +154,7 @@ function zusammenfuehren(stand) {
   };
 }
 
-const unveraendert = (aktuell, basis) => FELDER.every((feld) => Object.is(aktuell[feld], basis[feld]));
+const unveraendert = (aktuell, basis) => FELDER.every((feld) => aktuell[feld] === basis[feld]);
 
 const bildOderLeer = (state, tenantId) => bildVon(state.usage[tenantId] ?? emptyUsage());
 
@@ -174,11 +171,6 @@ export async function nutzungZeileSperren(client, tenantId) {
   return ausZeile(rows[0], tenantId);
 }
 
-function endlichPflicht(feld, wert) {
-  if (!Number.isFinite(wert)) throw new Error(`${feld} nicht endlich: ${wert}`);
-  return wert;
-}
-
 export function nutzungZeileSchreiben(client, tenantId, neu) {
   return client.query(SCHREIBEN_SQL, [
     tenantId,
@@ -188,10 +180,10 @@ export function nutzungZeileSchreiben(client, tenantId, neu) {
     neu.ttsCharacters,
     isBookableCents(neu.costCents) ? neu.costCents / CENTS_PER_EUR : null,
     neu.spendMonthKey,
-    endlichPflicht("spendMonthCostCents", neu.spendMonthCostCents),
+    neu.spendMonthCostCents,
     neu.costCorrectionMicroCentsRem,
     neu.budgetPeriodKey,
-    endlichPflicht("budgetPeriodBaselineCents", neu.budgetPeriodBaselineCents),
+    neu.budgetPeriodBaselineCents,
   ]);
 }
 
