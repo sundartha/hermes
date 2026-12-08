@@ -5,7 +5,8 @@ import { EL_CALL_BINDING_SIP_HEADER } from "../../src/elevenlabs/inbound-sip-uri
 import { LOCALES } from "../../src/i18n/locales.ts";
 import { ELEVENLABS_INIT_PATH, INIT_TOKEN_HEADER } from "../../src/routes/webhooks-elevenlabs-init.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
-import { EL_INBOUND_ACCESS_BOOT_ENV, TELNYX_TEST_TENANT_NUMBER, postTelnyxIncoming, seedWithTelnyxNumber, startServer } from "../helpers.js";
+import { EL_INBOUND_ACCESS_BOOT_ENV, TELNYX_TEST_TENANT_NUMBER, postTelnyxIncoming, seedWithTelnyxNumber } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const HTTP_OK = 200;
@@ -20,13 +21,23 @@ const ENV = {
   ELEVENLABS_AGENT_ID: AGENT_ID,
 };
 
-function seedMitKontoDe(nummerSprache) {
-  const seed = seedWithTelnyxNumber({ language: nummerSprache });
+const NUMMERNSPRACHE_SQL = "UPDATE number SET language = $2 WHERE e164 = $1 RETURNING id";
+
+function seedMitKontoDe() {
+  const seed = seedWithTelnyxNumber();
   return seed;
 }
 
+async function starteMitNummernsprache(nummerSprache) {
+  const srv = await starteHermesAufPglite({ env: ENV, seed: seedMitKontoDe() });
+  if (nummerSprache === undefined) return srv;
+  const { rows } = await srv.sql(NUMMERNSPRACHE_SQL, [TELNYX_TEST_TENANT_NUMBER, nummerSprache]);
+  if (rows.length !== 1) throw new Error(`Nummer ${TELNYX_TEST_TENANT_NUMBER} traegt die Sprache ${nummerSprache} nicht`);
+  return srv.neustart();
+}
+
 async function agentNachVoiceEingang(nummerSprache) {
-  const srv = await startServer({ env: ENV, seed: seedMitKontoDe(nummerSprache) });
+  const srv = await starteMitNummernsprache(nummerSprache);
   try {
     const res = await postTelnyxIncoming(srv, { callSid: "CA5789" });
     assert.equal(res.status, HTTP_OK);

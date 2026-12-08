@@ -7,7 +7,8 @@ import { EL_CALL_BINDING_SIP_HEADER } from "../../src/elevenlabs/inbound-sip-uri
 import { elInboundInitSpawnEnv, isoVor, spawnSeedWartenderElCall } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { starteSchaltbarenAnbieter, vorspannSeedNummer } from "../gemeinsam/vorspann-fahrzeug.js";
-import { EL_INBOUND_ACCESS_BOOT_ENV, seedCall, seedState, startServer, waitForLog } from "../helpers.js";
+import { EL_INBOUND_ACCESS_BOOT_ENV, seedCall, seedState, waitForLog } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 
 const MODELL_OHNE_TAGS = "eleven_v4_turbo";
 const GRUND = "klammer_im_sprechtext";
@@ -34,7 +35,7 @@ async function amServer({ seed, env = {} }, lauf) {
     antwort.end();
   };
   const anbieter = await starteSchaltbarenAnbieter(protokolliere, KENNUNG, [MANDANT]);
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: { ...anbieter.env, ...elInboundInitSpawnEnv(AGENT_ID), ELEVENLABS_MODEL: MODELL_OHNE_TAGS, ...env },
     seed,
   });
@@ -79,7 +80,7 @@ test("Anruf bei offener Klammer im Namen: 400 klammer_im_sprechtext ohne Wahl, o
     assert.equal(inhalt.reason, GRUND, JSON.stringify(inhalt));
     assert.equal(antwort.status, HTTP_BAD_REQUEST);
     assert.deepEqual(pfade.filter((pfad) => istTts(pfad) || pfad === WAHL_PFAD), []);
-    assert.deepEqual(srv.readStore().calls, []);
+    assert.deepEqual((await srv.leseSpeicher()).calls, []);
   });
 });
 

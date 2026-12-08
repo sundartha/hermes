@@ -19,9 +19,9 @@ import {
   EL_INBOUND_ACCESS_BOOT_ENV,
   seedCall,
   seedState,
-  startServer,
   waitForLog,
 } from "../helpers.js";
+import { starteHermesAufPgliteMitBudgets } from "./hilfe-7257-budget-saat.js";
 
 const HTTP_OK = 200;
 const HTTP_BAD_REQUEST = 400;
@@ -127,7 +127,7 @@ async function mitServer({ env, seed }, lauf) {
     KENNUNG,
     WAHL_MANDANTEN.map(({ id }) => id),
   );
-  const srv = await startServer({ env: { ...anbieter.env, ...env(anbieter.env) }, seed });
+  const srv = await starteHermesAufPgliteMitBudgets({ env: { ...anbieter.env, ...env(anbieter.env) }, seed });
   try {
     await lauf({ srv, anfragen });
   } finally {
@@ -168,7 +168,7 @@ test("ausgehend: Klammer im Namen wird vor Budget-Reservierung und Anbieteraufru
       );
     }
     assert.deepEqual(anfragen.filter(istAnrufAnfrage), []);
-    assert.deepEqual(srv.readStore().calls, []);
+    assert.deepEqual((await srv.leseSpeicher()).calls, []);
 
     const fremdsprache = await legeAnruf(srv, "t_fremdsprache", { language: "ar" });
     assert.equal(fremdsprache.status, HTTP_OK, JSON.stringify(fremdsprache.body));

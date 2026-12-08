@@ -3,9 +3,10 @@ import { describe, it } from "node:test";
 
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { disclosurePrefixFor } from "../../src/i18n/locales.ts";
-import { TELNYX_TEST_OWNER_NUMBER, TELNYX_TEST_PEER_NUMBER, seedState, startServer } from "../helpers.js";
+import { TELNYX_TEST_OWNER_NUMBER, TELNYX_TEST_PEER_NUMBER, seedState } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { initInhaltFuer } from "../gemeinsam/vorspann-fahrzeug.js";
+import { initInhaltAufPglite } from "./init-inhalt-pglite.js";
 
 const HTTP_OK = 200;
 const ES_NUMMER = "+34612345678";
@@ -19,9 +20,9 @@ const VORSPANN_ENV = Object.freeze({
 });
 
 async function eroeffnungFuer({ to, language, env = {} }) {
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: { ...VORSPANN_ENV, ...env },
-    seed: seedState({ settings: { language: "de" }, tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active" }] }),
+    seed: seedState({ tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active" }] }),
     ownerNumber: TELNYX_TEST_OWNER_NUMBER,
   });
   try {
@@ -32,7 +33,7 @@ async function eroeffnungFuer({ to, language, env = {} }) {
     });
     const antwort = await res.text();
     assert.equal(res.status, HTTP_OK, antwort);
-    const inhalt = await initInhaltFuer(srv, { callId: JSON.parse(antwort).callId });
+    const inhalt = await initInhaltAufPglite(srv, { callId: JSON.parse(antwort).callId });
     return inhalt.dynamic_variables.eroeffnung_gesagt;
   } finally {
     await srv.stop();
