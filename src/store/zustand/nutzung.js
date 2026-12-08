@@ -36,10 +36,14 @@ export function globalUsageTotals(state) {
     outputTokens = 0,
     calls = 0,
     microTotal = 0;
-  for (const bucket of Object.values(state.usage)) {
+  for (const [tenantId, bucket] of Object.entries(state.usage)) {
     inputTokens += bucket.inputTokens;
     outputTokens += bucket.outputTokens;
     calls += bucket.calls;
+    if (!isBookableCents(bucket.costCents)) {
+      console.error(`[usage] grund=${USAGE_CORRUPT_REASON} tenant=${tenantId} Kosten nicht in der Plattform-Summe`);
+      continue;
+    }
     microTotal += bucket.costCents * MICRO_CENTS_PER_CENT + (bucket.costMicroCentsRem || 0);
   }
   return {
@@ -311,6 +315,8 @@ function creditHitsBudgetPeriod(bucket, periodKey) {
 function applyCreditCents(state, { tenantId, deltaCents, chargeAnchors, nowIso }) {
   const usage = usageFor(state, tenantId);
   const vorher = usage.costCents;
+  if (!isBookableCents(vorher))
+    return discardCorruptWrite(usage, `applyCreditCents tenant:${tenantId}`, deltaCents);
   usage.costCents = Math.max(0, vorher + deltaCents);
   const wirksam = usage.costCents - vorher;
   if (creditHitsSpendMonth(usage, chargeAnchors.spendMonthKey, nowIso))

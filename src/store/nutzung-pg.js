@@ -23,7 +23,8 @@ const SPERREN_SQL = `SELECT input_tokens, output_tokens, calls, tts_characters, 
   budget_period_key, budget_period_baseline_cents
   FROM usage WHERE tenant_id = $1 FOR UPDATE`;
 const SCHREIBEN_SQL = `UPDATE usage SET input_tokens=$2, output_tokens=$3, calls=$4, tts_characters=$5,
-  cost_eur=$6, spend_month_key=$7, spend_month_cost_cents=$8, cost_correction_micro_cents_rem=$9,
+  cost_eur=CASE WHEN $6::numeric IS NULL OR cost_eur < 0 OR cost_eur::text IN ('NaN', 'Infinity', '-Infinity')
+    THEN cost_eur ELSE $6::numeric END, spend_month_key=$7, spend_month_cost_cents=$8, cost_correction_micro_cents_rem=$9,
   budget_period_key=$10, budget_period_baseline_cents=$11 WHERE tenant_id = $1`;
 
 const FRIST_SQL = `SELECT set_config('statement_timeout', $1, true), set_config('lock_timeout', $1, true)`;
@@ -56,20 +57,24 @@ function nutzungVerwerfen(state, tenantId) {
   standVon(state).vorgemerkt.delete(tenantId);
 }
 
-export function hydratedCostCents(costEur) {
-  const cents = Math.round(Number(costEur) * CENTS_PER_EUR);
-  if (isBookableCents(cents)) return cents;
-  console.error(`[pg] grund=${USAGE_CORRUPT_REASON} cost_eur=${costEur} -> costCents=0`);
-  return 0;
+export function kostenRohUnbuchbar(roh) {
+  const zahl = Number(roh);
+  return !Number.isFinite(zahl) || zahl < 0;
 }
 
-function ausZeile(zeile) {
+export function hydratedCostCents(costEur, tenantId) {
+  if (!kostenRohUnbuchbar(costEur)) return Math.round(Number(costEur) * CENTS_PER_EUR);
+  console.error(`[pg] grund=${USAGE_CORRUPT_REASON} tenant=${tenantId} cost_eur=${costEur} -> gesperrt`);
+  return NaN;
+}
+
+function ausZeile(zeile, tenantId) {
   return {
     inputTokens: Number(zeile.input_tokens),
     outputTokens: Number(zeile.output_tokens),
     calls: Number(zeile.calls),
     ttsCharacters: Number(zeile.tts_characters),
-    costCents: hydratedCostCents(zeile.cost_eur),
+    costCents: hydratedCostCents(zeile.cost_eur, tenantId),
     spendMonthKey: zeile.spend_month_key ?? null,
     spendMonthCostCents: Number(zeile.spend_month_cost_cents),
     costCorrectionMicroCentsRem: Number(zeile.cost_correction_micro_cents_rem),
@@ -82,7 +87,17 @@ export { ausZeile as nutzungAusZeile };
 
 const zuwachs = (feld, { db, aktuell, basis }) => Math.max(0, db[feld] + aktuell[feld] - basis[feld]);
 
-function kostenZusammen({ db, aktuell, basis }) {
+const unbuchbar = (cents) => !isBookableCents(cents);
+
+function kostenZusammen({ db, aktuell, basis, tenantId }) {
+  if (unbuchbar(db.costCents))
+    return { costCents: NaN, costCorrectionMicroCentsRem: db.costCorrectionMicroCentsRem, uebertrag: 0, uebernommen: true };
+  if (unbuchbar(aktuell.costCents) || unbuchbar(basis.costCents)) {
+    console.error(
+      `[pg] grund=${USAGE_CORRUPT_REASON} tenant=${tenantId} Stand der Datenbank uebernommen, Lebenszeit-Kosten der Sperre verworfen (Betrag unbekannt)`,
+    );
+    return { costCents: db.costCents, costCorrectionMicroCentsRem: db.costCorrectionMicroCentsRem, uebertrag: 0, uebernommen: true };
+  }
   const erwartet = db.costCents + aktuell.costCents - basis.costCents;
   const rest =
     db.costCorrectionMicroCentsRem + aktuell.costCorrectionMicroCentsRem - basis.costCorrectionMicroCentsRem;
@@ -105,8 +120,11 @@ function monatZusammen({ db, aktuell, basis }, uebertrag) {
   return { spendMonthKey: schluessel, spendMonthCostCents: Math.max(0, vorhanden + (zaehlt ? eigen + uebertrag : 0)) };
 }
 
-function zeitraumZusammen(stand, costCents) {
+function zeitraumZusammen(stand, kosten) {
   const { db, aktuell, basis } = stand;
+  const costCents = kosten.costCents;
+  if (kosten.uebernommen)
+    return { budgetPeriodKey: db.budgetPeriodKey, budgetPeriodBaselineCents: db.budgetPeriodBaselineCents };
   if (aktuell.budgetPeriodKey === basis.budgetPeriodKey)
     return { budgetPeriodKey: db.budgetPeriodKey, budgetPeriodBaselineCents: zuwachs("budgetPeriodBaselineCents", stand) };
   const schluessel = laterMonotonicKey(db.budgetPeriodKey, aktuell.budgetPeriodKey);
@@ -117,14 +135,22 @@ function zeitraumZusammen(stand, costCents) {
   return { budgetPeriodKey: schluessel, budgetPeriodBaselineCents: anker };
 }
 
+function ankerPruefen({ db, tenantId }, kosten) {
+  if (kosten.uebernommen && db.budgetPeriodBaselineCents > kosten.costCents)
+    console.error(
+      `[pg] grund=usage_anker_ueber_stand tenant=${tenantId} anker=${db.budgetPeriodBaselineCents} stand=${kosten.costCents}`,
+    );
+}
+
 function zusammenfuehren(stand) {
   const kosten = kostenZusammen(stand);
+  ankerPruefen(stand, kosten);
   return {
     ...Object.fromEntries(ZAEHLER.map((feld) => [feld, zuwachs(feld, stand)])),
     costCents: kosten.costCents,
     costCorrectionMicroCentsRem: kosten.costCorrectionMicroCentsRem,
     ...monatZusammen(stand, kosten.uebertrag),
-    ...zeitraumZusammen(stand, kosten.costCents),
+    ...zeitraumZusammen(stand, kosten),
   };
 }
 
@@ -142,7 +168,7 @@ function nutzungOffen(state) {
 export async function nutzungZeileSperren(client, tenantId) {
   await client.query(ANLEGEN_SQL, [tenantId]);
   const { rows } = await client.query(SPERREN_SQL, [tenantId]);
-  return ausZeile(rows[0]);
+  return ausZeile(rows[0], tenantId);
 }
 
 export function nutzungZeileSchreiben(client, tenantId, neu) {
@@ -152,7 +178,7 @@ export function nutzungZeileSchreiben(client, tenantId, neu) {
     neu.outputTokens,
     neu.calls,
     neu.ttsCharacters,
-    neu.costCents / CENTS_PER_EUR,
+    isBookableCents(neu.costCents) ? neu.costCents / CENTS_PER_EUR : null,
     neu.spendMonthKey,
     neu.spendMonthCostCents,
     neu.costCorrectionMicroCentsRem,
@@ -171,7 +197,7 @@ async function nutzungSchreiben(client, state, tenantId) {
     return;
   }
   const { rows } = await client.query(SPERREN_SQL, [tenantId]);
-  const neu = zusammenfuehren({ db: ausZeile(rows[0]), aktuell, basis });
+  const neu = zusammenfuehren({ db: ausZeile(rows[0], tenantId), aktuell, basis, tenantId });
   await nutzungZeileSchreiben(client, tenantId, neu);
   stand.vorgemerkt.set(tenantId, aktuell);
 }
@@ -206,11 +232,11 @@ export async function inMandantTransaktion(client, tenantId, arbeit) {
 }
 
 function dbStandUebernehmen(state, tenantId, { zeile, reserveCents }) {
-  const db = zeile ? ausZeile(zeile) : bildVon(emptyUsage());
+  const db = zeile ? ausZeile(zeile, tenantId) : bildVon(emptyUsage());
   const aktuell = usageFor(state, tenantId);
   const stand = standVon(state);
   const basis = stand.geladen.get(tenantId) ?? bildVon(emptyUsage());
-  Object.assign(aktuell, zusammenfuehren({ db, aktuell: bildVon(aktuell), basis }));
+  Object.assign(aktuell, zusammenfuehren({ db, aktuell: bildVon(aktuell), basis, tenantId }));
   stand.geladen.set(tenantId, db);
   dbReserveSetzen(state, tenantId, reserveCents);
 }
