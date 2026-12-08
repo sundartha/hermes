@@ -2,7 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
 
-import { seedCall, seedState, startServer, waitForStoreState } from "../helpers.js";
+import { seedCall, seedState } from "../helpers.js";
+import { starteHermesAufPglite, waitForStoreStatePg } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const MS_PER_SECOND = 1000;
@@ -59,7 +60,7 @@ function seed({ alterS, costProfile }) {
 
 async function mitAnruf({ alterS, gespraech, costProfile = EL_SIP }, pruefe) {
   const attrappe = await starteAnbieterAttrappe(gespraech);
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: { ELEVENLABS_API_BASE: attrappe.url, ELEVENLABS_API_KEY: "test-key", ELEVENLABS_RESULT_POLL_MS: POLL_MS, FRISTEN_TAKT_MS },
     seed: seed({ alterS, costProfile }),
   });
@@ -72,23 +73,24 @@ async function mitAnruf({ alterS, gespraech, costProfile = EL_SIP }, pruefe) {
 }
 
 const leseAnruf = async (srv) => (await abrufMitFrist(`${srv.localUrl}/api/calls/${CALL_ID}`)).json();
-const imStore = (srv) => srv.readStore().calls.find((eintrag) => eintrag.id === CALL_ID);
+const anrufIn = (stand) => stand.calls.find((eintrag) => eintrag.id === CALL_ID);
+const imStore = async (srv) => anrufIn(await srv.leseSpeicher());
 
 const abfragenAbwarten = (srv, attrappe) =>
-  waitForStoreState(srv, () => attrappe.anfragen.filter((art) => art === "GET").length >= MEHRERE_ABFRAGEN);
+  waitForStoreStatePg(srv, () => attrappe.anfragen.filter((art) => art === "GET").length >= MEHRERE_ABFRAGEN);
 
 async function beobachteWeiterlaufend(srv, attrappe) {
   await abfragenAbwarten(srv, attrappe);
-  const call = imStore(srv);
+  const call = await imStore(srv);
   assert.equal(call.status, "active");
   assert.equal(attrappe.anfragen.includes("DELETE"), false);
 }
 
 test("4755 K1: nach 75 s ohne Annahme ist der Anruf failed/no-answer, ohne Buchungsanker, beim Anbieter beendet", async () => {
   await mitAnruf({ alterS: FRIST_S + 1, gespraech: laufend() }, async (srv, attrappe) => {
-    await waitForStoreState(srv, () => imStore(srv).status !== "active" && attrappe.anfragen.includes("DELETE"));
+    await waitForStoreStatePg(srv, (stand) => anrufIn(stand).status !== "active" && attrappe.anfragen.includes("DELETE"));
 
-    const call = imStore(srv);
+    const call = await imStore(srv);
     assert.equal(call.status, "failed");
     assert.equal(call.failureReason, "no-answer");
     assert.equal(call.answeredAt, null);
@@ -116,31 +118,31 @@ test("4755 K5: eine Anbieter-Dauer belegt die Annahme, die Frist beendet nicht",
 test("4755: Zeilen ohne Text zaehlen nicht als Annahme", async () => {
   const gespraech = laufend({ transcript: [{ role: "agent", message: "" }, null] });
   await mitAnruf({ alterS: FRIST_S * 2, gespraech }, async (srv) => {
-    await waitForStoreState(srv, () => imStore(srv).status !== "active");
+    await waitForStoreStatePg(srv, (stand) => anrufIn(stand).status !== "active");
 
-    assert.equal(imStore(srv).failureReason, "no-answer");
+    assert.equal((await imStore(srv)).failureReason, "no-answer");
   });
 });
 
 test("4755: ein ausgehender Anruf ueber Telnyx wird nach der Frist ohne Annahme beendet", async () => {
   await mitAnruf({ alterS: FRIST_S * 2, gespraech: laufend(), costProfile: TELNYX }, async (srv, attrappe) => {
-    await waitForStoreState(srv, () => imStore(srv).status !== "active" && attrappe.anfragen.includes("DELETE"));
+    await waitForStoreStatePg(srv, (stand) => anrufIn(stand).status !== "active" && attrappe.anfragen.includes("DELETE"));
 
-    assert.equal(imStore(srv).status, "failed");
-    assert.equal(imStore(srv).failureReason, "no-answer");
-    assert.equal(imStore(srv).answeredAt, null);
+    assert.equal((await imStore(srv)).status, "failed");
+    assert.equal((await imStore(srv)).failureReason, "no-answer");
+    assert.equal((await imStore(srv)).answeredAt, null);
   });
 });
 
-const beendet = (srv) => waitForStoreState(srv, () => imStore(srv).status !== "active");
-const beendetMitGrund = (srv) => waitForStoreState(srv, () => imStore(srv).status === "failed" && Boolean(imStore(srv).failureReason));
+const beendet = (srv) => waitForStoreStatePg(srv, (stand) => anrufIn(stand).status !== "active");
+const beendetMitGrund = (srv) => waitForStoreStatePg(srv, (stand) => anrufIn(stand).status === "failed" && Boolean(anrufIn(stand).failureReason));
 
 test("4755 K2: meldet der Anbieter das Gespraech mit Dauer 0 als beendet, ist der Anruf sofort failed/no-answer", async () => {
   const gespraech = laufend({ status: "done" });
   await mitAnruf({ alterS: 5, gespraech }, async (srv) => {
     await beendetMitGrund(srv);
 
-    const call = imStore(srv);
+    const call = await imStore(srv);
     assert.equal(call.status, "failed");
     assert.equal(call.failureReason, "no-answer");
     assert.equal(call.answeredAt, null);
@@ -158,7 +160,7 @@ test("4755 K2: besetzt meldet der Anbieter als Fehler 486, der Anruf ist sofort 
   await mitAnruf({ alterS: 5, gespraech }, async (srv) => {
     await beendetMitGrund(srv);
 
-    const call = imStore(srv);
+    const call = await imStore(srv);
     assert.equal(call.status, "failed");
     assert.equal(call.failureReason, "busy");
   });
@@ -172,7 +174,7 @@ test("4755 K2: besetzt mit Carrier-Code D21 endet ebenfalls mit busy", async () 
   await mitAnruf({ alterS: 5, gespraech }, async (srv) => {
     await beendetMitGrund(srv);
 
-    const call = imStore(srv);
+    const call = await imStore(srv);
     assert.equal(call.status, "failed");
     assert.equal(call.failureReason, "busy");
   });
@@ -187,8 +189,8 @@ test("4755 K2: ein beendetes Gespraech mit gesprochenen Zeilen bleibt completed 
   await mitAnruf({ alterS: 5, gespraech }, async (srv) => {
     await beendet(srv);
 
-    assert.equal(imStore(srv).status, "completed");
-    assert.equal(imStore(srv).failureReason ?? null, null);
+    assert.equal((await imStore(srv)).status, "completed");
+    assert.equal((await imStore(srv)).failureReason ?? null, null);
   });
 });
 
@@ -197,8 +199,8 @@ test("4755 K2: ein beendetes Gespraech mit Anbieter-Dauer bleibt completed ohne 
   await mitAnruf({ alterS: 30, gespraech }, async (srv) => {
     await beendet(srv);
 
-    assert.equal(imStore(srv).status, "completed");
-    assert.equal(imStore(srv).failureReason ?? null, null);
+    assert.equal((await imStore(srv)).status, "completed");
+    assert.equal((await imStore(srv)).failureReason ?? null, null);
   });
 });
 
@@ -207,8 +209,8 @@ test("4755: ein Anbieter-Ergebnis ohne metadata beendet den Anruf ohne Grund als
   await mitAnruf({ alterS: 5, gespraech }, async (srv) => {
     await beendet(srv);
 
-    assert.equal(imStore(srv).status, "completed");
-    assert.equal(imStore(srv).failureReason ?? null, null);
+    assert.equal((await imStore(srv)).status, "completed");
+    assert.equal((await imStore(srv)).failureReason ?? null, null);
   });
 });
 
@@ -217,7 +219,7 @@ test("4755: ein laufendes Gespraech ohne metadata und ohne Transkript ist nach 7
   await mitAnruf({ alterS: FRIST_S + 1, gespraech }, async (srv) => {
     await beendetMitGrund(srv);
 
-    assert.equal(imStore(srv).failureReason, "no-answer");
+    assert.equal((await imStore(srv)).failureReason, "no-answer");
   });
 });
 
@@ -226,6 +228,6 @@ test("4755: eine Anbieter-Dauer, die keine Zahl ist, zaehlt nicht als Annahme", 
   await mitAnruf({ alterS: FRIST_S + 1, gespraech }, async (srv) => {
     await beendetMitGrund(srv);
 
-    assert.equal(imStore(srv).failureReason, "no-answer");
+    assert.equal((await imStore(srv)).failureReason, "no-answer");
   });
 });
