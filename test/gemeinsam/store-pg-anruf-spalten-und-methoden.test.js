@@ -37,12 +37,30 @@ const EINDEUTIGE_ANRUFWERTE = {
   noSpeechStreak: 6201, lookups: 6302, consultPolledAtMs: 1760000000063,
 };
 
+async function ergebnisBestaetigtSchreiben(store, callId) {
+  const werte = EINDEUTIGE_ANRUFWERTE;
+  await store.recordProviderCallResult(callId, { summary: werte.summary, objectiveAchieved: werte.objectiveAchieved });
+  await store.recordCallAssessment(callId, { objectiveAchieved: werte.objectiveAchieved, result: werte.result });
+  await store.recordProviderCollectedFields(callId, {
+    appointmentDate: werte.appointmentDate,
+    appointmentTime: werte.appointmentTime,
+    amount: werte.amount,
+    currency: werte.currency,
+  });
+  await store.recordCalleeConfirmedTimezone(callId, {
+    timezone: werte.calleeConfirmedTimezone,
+    origin: werte.calleeConfirmedTimezoneOrigin,
+    confirmedAt: werte.calleeConfirmedTimezoneAt,
+  });
+}
+
 async function speichernUndNeuLaden() {
   const { store } = await makePgTestStore();
   const angelegt = store.createCall({ direction: "outbound", from: "+49", to: "+49", tenantId: BOOTSTRAP_TENANT_ID });
   const imSpeicher = Object.assign(store.getCall(angelegt.id), EINDEUTIGE_ANRUFWERTE);
   await store.save();
   await store.drainFlushes();
+  await ergebnisBestaetigtSchreiben(store, angelegt.id);
   await store.init();
   const geladen = await store.leseCall(angelegt.id);
   assert.notEqual(geladen, imSpeicher, "init baut ein neues Objekt aus den Zeilen auf");
@@ -190,10 +208,10 @@ test("Anruf-Spalten: eine Altzeile mit from_registration_source bleibt beim erne
   await store.save();
   await store.drainFlushes();
   await db.query("UPDATE call SET from_registration_source = $1 WHERE id = $2", ["altwert-tenant-did", angelegt.id]);
-  store.getCall(angelegt.id).summary = "neu-gespeichert";
   await store.recordActualSender(angelegt.id, { e164: "+4930111222333", source: "neu-quelle" });
   await store.save();
   await store.drainFlushes();
+  await store.recordProviderCallResult(angelegt.id, { summary: "neu-gespeichert", objectiveAchieved: null });
 
   const { rows } = await db.query("SELECT from_registration_source, from_source, summary FROM call WHERE id = $1", [angelegt.id]);
   assert.equal(rows[0].from_registration_source, "altwert-tenant-did");

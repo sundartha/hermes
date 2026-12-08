@@ -180,3 +180,21 @@ test("6759: die Kennung wird unter dem Mandanten des Anrufs und mit Fristen fuer
   const { rows } = await db.query("SELECT anweisung, sperre, mandant FROM kennung_probe");
   assert.deepEqual(rows, [{ anweisung: "5s", sperre: "5s", mandant: KUNDE }]);
 });
+
+test("6759: zeigt der Anrufschluessel auf einen anderen Mandanten, bleibt die Zeile ohne Ergebnis", async () => {
+  const { db, callId } = await mitAnruf();
+  const b = await neueInstanz(db);
+  await db.query("UPDATE anruf_schluessel SET tenant_id = $2 WHERE call_id = $1", [callId, ANDERER]);
+  await b.recordProviderCallResult(callId, { summary: "fremd", objectiveAchieved: true });
+  await setzeKontext(db, KUNDE);
+  const { rows } = await db.query("SELECT summary, objective_achieved FROM call WHERE id = $1", [callId]);
+  assert.deepEqual(rows, [{ summary: null, objective_achieved: null }]);
+});
+
+test("6759: fehlt die Zeile, bleibt die Bewertung aller Anrufe leer", async () => {
+  const { db, a } = await mitAnruf();
+  await a.recordCallAssessment("call_unbekannt", { objectiveAchieved: true, result: { outcome: "termin_vereinbart" } });
+  await setzeKontext(db, KUNDE);
+  const { rows } = await db.query("SELECT objective_achieved, result FROM call");
+  assert.deepEqual(rows, [{ objective_achieved: null, result: null }]);
+});
