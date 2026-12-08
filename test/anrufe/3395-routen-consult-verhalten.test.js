@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { seedState, seedCall, waitForLog } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { uhrAnhalten, uhrVorstellen } from "../helpers/test-uhr.js";
 
 const MAX_OPEN_POLLS_PER_TENANT = 4;
 const HTTP_OK = 200;
@@ -42,12 +43,62 @@ const laufenderAnruf = (id, conversationId) =>
 
 const seed = () => seedState({ calls: [laufenderAnruf(CALL_ID, CONVERSATION_ID)] });
 
+const GEHALTENE_ANFRAGE_MS = 30_000;
+const HOECHSTENS_AUF_GESTELLT_WARTEN_MS = 20_000;
+const GESTELLT_ZEILE = /\[consult-raised\] gestellt call=(\S+) event=\S+ zustellung_ms=(\d+)/g;
+const GEKUERZTE_RUECKFRAGE_FRISTEN = Object.freeze([
+  "EL_CONSULT_DELIVERY_MS",
+  "EL_CONSULT_ACK_MS",
+  "EL_CONSULT_ANSWER_MS",
+]);
+const C4_ENV = Object.freeze(
+  Object.fromEntries(
+    Object.entries(ENV).filter(([name]) => !GEKUERZTE_RUECKFRAGE_FRISTEN.includes(name)),
+  ),
+);
+
 const frage = (srv, body, token = TOOL_TOKEN) =>
   abrufMitFrist(`${srv.localUrl}${CONSULT_PATH}`, {
     method: "POST",
     headers: { "Content-Type": "application/json", [TOOL_TOKEN_HEADER]: token },
     body: JSON.stringify({ conversation_id: CONVERSATION_ID, ...body }),
   });
+
+const gehalteneFrage = (srv, body) =>
+  abrufMitFrist(
+    `${srv.localUrl}${CONSULT_PATH}`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json", [TOOL_TOKEN_HEADER]: TOOL_TOKEN },
+      body: JSON.stringify(body),
+    },
+    { wartezeitMs: GEHALTENE_ANFRAGE_MS },
+  );
+
+const gestelltZeileFuerAnderenAnruf = (vorige) => {
+  const nichtVorige = vorige.map((nr) => `(?!\\${nr} )`).join("");
+  return `\\[consult-raised\\] gestellt call=${nichtVorige}(\\S+) [^\\n]*\\n`;
+};
+
+async function gestelltFuerAlleGehaltenen(srv) {
+  const zeilen = Array.from({ length: MAX_OPEN_POLLS_PER_TENANT }, (_, nr) =>
+    gestelltZeileFuerAnderenAnruf(Array.from({ length: nr }, (__, vorher) => vorher + 1)),
+  );
+  await waitForLog(srv, new RegExp(zeilen.join("[\\s\\S]*")), HOECHSTENS_AUF_GESTELLT_WARTEN_MS);
+  const gestellt = Array.from(srv.stdout.matchAll(GESTELLT_ZEILE), ([, callId, zustellungMs]) => ({
+    callId,
+    zustellungMs: Number(zustellungMs),
+  }));
+  const gehalteneAnrufe = new Set(gestellt.map(({ callId }) => callId));
+  assert.equal(
+    gehalteneAnrufe.size,
+    MAX_OPEN_POLLS_PER_TENANT,
+    "genau die gehaltenen Rueckfragen sind gestellt",
+  );
+  const zustellfristen = new Set(gestellt.map(({ zustellungMs }) => zustellungMs));
+  assert.equal(zustellfristen.size, 1, "alle gehaltenen Rueckfragen haben dieselbe Zustellfrist");
+  return [...zustellfristen][0];
+}
 
 async function mitServer(run) {
   const srv = await starteHermesAufPglite({ env: ENV, seed: seed() });
@@ -122,18 +173,29 @@ test("3395-C4: mehr gleichzeitige Rueckfragen des Mandanten als offene Plaetze -
   const anzahl = MAX_OPEN_POLLS_PER_TENANT + 1;
   const ids = Array.from({ length: anzahl }, (_, nr) => nr);
   const anrufe = ids.map((nr) => laufenderAnruf(`${CALL_ID}_${nr}`, `${CONVERSATION_ID}_${nr}`));
-  const srv = await starteHermesAufPglite({ env: ENV, seed: seedState({ calls: anrufe }) });
+  const srv = await starteHermesAufPglite({ env: C4_ENV, seed: seedState({ calls: anrufe }) });
   try {
-    const antworten = await Promise.all(
-      ids.map((nr) => frage(srv, { question: QUESTION, conversation_id: `${CONVERSATION_ID}_${nr}` })),
+    await uhrAnhalten(srv);
+    const anfragen = ids.map((nr) =>
+      gehalteneFrage(srv, { question: QUESTION, conversation_id: `${CONVERSATION_ID}_${nr}` }),
     );
+    await waitForLog(
+      srv,
+      /\[el-consult\] abgelehnt grund=kein_freier_platz\n/,
+      HOECHSTENS_AUF_GESTELLT_WARTEN_MS,
+    );
+    const zustellfristMs = await gestelltFuerAlleGehaltenen(srv);
+    await uhrVorstellen(srv, zustellfristMs);
+    const antworten = await Promise.all(anfragen);
     const gehalten = antworten.filter((res) => res.status === HTTP_OK);
     const abgewiesen = antworten.filter((res) => res.status === HTTP_NOT_FOUND);
     assert.equal(gehalten.length, MAX_OPEN_POLLS_PER_TENANT);
     assert.equal(abgewiesen.length, 1);
     assert.deepEqual(await abgewiesen[0].json(), { error: "kein_freier_platz" });
     await waitForLog(srv, /\[el-consult\] abgelehnt grund=kein_freier_platz\n/);
-    const angelegt = (await srv.leseSpeicher()).calls.filter((call) => (call.consults ?? []).length > 0);
+    const angelegt = (await srv.leseSpeicher()).calls.filter(
+      (call) => (call.consults ?? []).length > 0,
+    );
     assert.equal(angelegt.length, MAX_OPEN_POLLS_PER_TENANT);
   } finally {
     await srv.stop();
