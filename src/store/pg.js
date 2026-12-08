@@ -30,6 +30,7 @@ import { macheAnrufeSql } from "./anrufe.js";
 import { macheAnrufAnlegen } from "./anruf-anlegen-sql.ts";
 import { macheAnrufAnlegenZuruecknehmen } from "./anruf-anlegen-zuruecknehmen.ts";
 import { macheAnrufZeileAendern } from "./anruf-zeile-aendern-sql.ts";
+import { setzeZusammenfassung as zusammenfassungImBestand } from "./anruf-ende.ts";
 import { macheAnrufExport } from "./anruf-export-sql.js";
 import { macheAktiveAnrufeSql } from "./aktive-anrufe-sql.js";
 import { macheAnrufNummernSql } from "./anruf-nummern-sql.js";
@@ -626,6 +627,30 @@ function anrufStatusMethoden({ requireState, save, gebunden, eigene, attachActiv
   };
 }
 
+const ERGEBNIS_SPALTEN = Object.freeze({
+  anbieterErgebnis: Object.freeze([["summary", "summary"], ["objective_achieved", "objectiveAchieved", (wert) => serializeObjective(wert)]]),
+  bewertung: Object.freeze([["objective_achieved", "objectiveAchieved", (wert) => serializeObjective(wert)], ["result", "result", (wert) => (wert ? JSON.stringify(wert) : null)]]),
+  erfassteFelder: Object.freeze([["appointment_date", "appointmentDate"], ["appointment_time", "appointmentTime"], ["amount", "amount"], ["currency", "currency"]]),
+  zeitzone: Object.freeze([
+    ["callee_confirmed_timezone", "calleeConfirmedTimezone"],
+    ["callee_confirmed_timezone_origin", "calleeConfirmedTimezoneOrigin"],
+    ["callee_confirmed_timezone_at", "calleeConfirmedTimezoneAt"],
+  ]),
+  zusammenfassung: Object.freeze([["summary", "summary"]]),
+});
+
+async function ergebnisAufZeile({ requireState, gebunden, anrufZeileAendern, spalten, op, werte, callId }) {
+  const kopie = ops.getCall(requireState(), callId);
+  const anruf = await anrufZeileAendern({ callId, spalten, anwenden: (bestand, id) => op(bestand, id, ...werte), kopie });
+  if (anruf) return kopie ?? anruf;
+  const calls = requireState().calls;
+  if (kopie && geschriebeneAnrufe.has(kopie) && calls.includes(kopie)) {
+    calls.splice(calls.indexOf(kopie), 1);
+    gebunden.delete(callId);
+  }
+  return null;
+}
+
 async function kennungAufZeile({ requireState, anrufZeileAendern, feld, op, werte, callId }) {
   const { call, verworfen } = op(requireState(), callId, ...werte);
   if (!werte[0] || verworfen) return call;
@@ -633,8 +658,9 @@ async function kennungAufZeile({ requireState, anrufZeileAendern, feld, op, wert
   return call;
 }
 
-function anrufBelegMethoden({ requireState, save, nummernSichern, runner, kostenbelege, leseAnrufUngebunden, anrufZeileAendern }) {
+function anrufBelegMethoden({ requireState, save, gebunden, nummernSichern, runner, kostenbelege, leseAnrufUngebunden, anrufZeileAendern }) {
   const kennung = { requireState, anrufZeileAendern };
+  const ergebnis = { requireState, gebunden, anrufZeileAendern };
   return {
     ...kostenAbschlussMutatoren({ requireState, save }),
     recordFailureReason: (callId, reason) => kennungAufZeile({ ...kennung, feld: "failureReason", op: ops.recordFailureReason, werte: [reason], callId }),
@@ -663,26 +689,11 @@ function anrufBelegMethoden({ requireState, save, nummernSichern, runner, kosten
     callCostEvidence(callId) {
       return ops.callCostEvidence(requireState(), callId);
     },
-    recordProviderCallResult(callId, result) {
-      const { call, changed } = ops.recordProviderCallResult(requireState(), callId, result);
-      if (changed) save();
-      return call;
-    },
-    recordCallAssessment(callId, assessment) {
-      const { call, changed } = ops.recordCallAssessment(requireState(), callId, assessment);
-      if (changed) save();
-      return call;
-    },
-    recordProviderCollectedFields(callId, fields) {
-      const { call, changed } = ops.recordProviderCollectedFields(requireState(), callId, fields);
-      if (changed) save();
-      return call;
-    },
-    recordCalleeConfirmedTimezone(callId, confirmed) {
-      const { call, changed } = ops.recordCalleeConfirmedTimezone(requireState(), callId, confirmed);
-      if (changed) save();
-      return call;
-    },
+    recordProviderCallResult: (callId, result) => ergebnisAufZeile({ ...ergebnis, spalten: ERGEBNIS_SPALTEN.anbieterErgebnis, op: ops.recordProviderCallResult, werte: [result], callId }),
+    recordCallAssessment: (callId, assessment) => ergebnisAufZeile({ ...ergebnis, spalten: ERGEBNIS_SPALTEN.bewertung, op: ops.recordCallAssessment, werte: [assessment], callId }),
+    recordProviderCollectedFields: (callId, fields) => ergebnisAufZeile({ ...ergebnis, spalten: ERGEBNIS_SPALTEN.erfassteFelder, op: ops.recordProviderCollectedFields, werte: [fields], callId }),
+    recordCalleeConfirmedTimezone: (callId, confirmed) => ergebnisAufZeile({ ...ergebnis, spalten: ERGEBNIS_SPALTEN.zeitzone, op: ops.recordCalleeConfirmedTimezone, werte: [confirmed], callId }),
+    setzeZusammenfassung: (callId, summary) => ergebnisAufZeile({ ...ergebnis, spalten: ERGEBNIS_SPALTEN.zusammenfassung, op: zusammenfassungImBestand, werte: [summary], callId }),
   };
 }
 
@@ -1931,8 +1942,6 @@ async function schreibeAnrufZeile(client, tenantId, call) {
          answered_at=EXCLUDED.answered_at,
          ended_at=CASE WHEN call.status = 'active' THEN EXCLUDED.ended_at ELSE call.ended_at END,
          failure_reason=CASE WHEN call.status = 'active' AND EXCLUDED.status <> 'active' THEN COALESCE(call.failure_reason, EXCLUDED.failure_reason) ELSE call.failure_reason END,
-         summary=EXCLUDED.summary,
-         objective_achieved=EXCLUDED.objective_achieved, provider=EXCLUDED.provider,
          billed_at=COALESCE(call.billed_at, EXCLUDED.billed_at),
          assistant_id=EXCLUDED.assistant_id,
          estimated_cost_cents=COALESCE(EXCLUDED.estimated_cost_cents, call.estimated_cost_cents),
@@ -1941,17 +1950,12 @@ async function schreibeAnrufZeile(client, tenantId, call) {
          cost_trued_source=COALESCE(EXCLUDED.cost_trued_source, call.cost_trued_source),
          cost_truing_attempts=EXCLUDED.cost_truing_attempts,
          telnyx_conversation_id=EXCLUDED.telnyx_conversation_id,
-         caller_turns=EXCLUDED.caller_turns, result=EXCLUDED.result,
+         caller_turns=EXCLUDED.caller_turns,
          consults=${CONSULTS_BEIM_SCHREIBEN_SQL}, context=EXCLUDED.context,
          estimated_cost_spend_month_key=EXCLUDED.estimated_cost_spend_month_key,
          estimated_cost_period_key=EXCLUDED.estimated_cost_period_key,
          elevenlabs_conversation_id=COALESCE(call.elevenlabs_conversation_id, EXCLUDED.elevenlabs_conversation_id),
          answered_unclear_reason=EXCLUDED.answered_unclear_reason,
-         appointment_date=EXCLUDED.appointment_date, appointment_time=EXCLUDED.appointment_time,
-         amount=EXCLUDED.amount, currency=EXCLUDED.currency,
-         callee_confirmed_timezone=EXCLUDED.callee_confirmed_timezone,
-         callee_confirmed_timezone_origin=EXCLUDED.callee_confirmed_timezone_origin,
-         callee_confirmed_timezone_at=EXCLUDED.callee_confirmed_timezone_at,
          lookup_log=EXCLUDED.lookup_log,
          inbox_entry_at=COALESCE(call.inbox_entry_at, EXCLUDED.inbox_entry_at), inbox_seen_at=COALESCE(call.inbox_seen_at, EXCLUDED.inbox_seen_at),
          el_detector_counts=EXCLUDED.el_detector_counts,

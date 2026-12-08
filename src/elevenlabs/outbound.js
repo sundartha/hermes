@@ -113,9 +113,9 @@ export function collectedFieldsOf(conversation) {
 
 async function persistCollectedFields({ store, callId, conversation, politik }) {
   const collected = collectedFieldsOf(conversation);
-  store.recordProviderCollectedFields(callId, collected);
+  await store.recordProviderCollectedFields(callId, collected);
   if (collected.confirmedTimezone) {
-    store.recordCalleeConfirmedTimezone(callId, {
+    await store.recordCalleeConfirmedTimezone(callId, {
       timezone: collected.confirmedTimezone,
       origin: CALLEE_TIMEZONE_ORIGIN_ELEVENLABS,
       confirmedAt: new Date().toISOString(),
@@ -398,7 +398,7 @@ function schreibeNeueAnbieterZeilen(store, callId, zeilen) {
 async function sichereErgebnisUndFelder({ store, callId, conversation, politik }) {
   try {
     const ergebnis = { summary: providerSummaryOf(conversation, politik), objectiveAchieved: objectiveAchievedOf() };
-    ergebnisSchreiben(callId, ergebnis, store);
+    await ergebnisSchreiben(callId, ergebnis, store);
     await persistCollectedFields({ store, callId, conversation, politik });
     return null;
   } catch (fehler) {
