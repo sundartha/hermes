@@ -1,7 +1,4 @@
-obergrenze 56
-test/anrufe/telefonie-anrufende-signatur.test.js
-test/anrufe/telefonie-anrufende-verhalten.test.js
-test/anrufe/telefonie-waechter-signiert.test.js
+obergrenze 47
 test/anrufe/telefonie-waechter-verhalten.test.js
 test/anrufe/telnyx-p5-gate-proof.test.js
 test/anrufe/transkript-antwort-frist.test.js
@@ -9,7 +6,6 @@ test/anrufe/tts-verhalten.test.js
 test/anrufe/uhr-telephony.test.js
 test/anrufe/uhr-vorspann.test.js
 test/anrufe/voice-body-fehlerweg.test.js
-test/anrufe/voice-eingaben-geprueft.test.js
 test/anrufe/vorlage-tts-modell.test.js
 test/anrufe/vorspann-anlass-mit-hier-ist.test.js
 test/anrufe/vorspann-anschluss.test.js
@@ -29,8 +25,6 @@ test/anrufe/vorspann-wiedergabefrist-nach-abgespielter-ansage.test.js
 test/anrufe/vorstellung-mit-namen.test.js
 test/anrufe/wahl-antwort-nach-ende-legt-auf.test.js
 test/anrufe/wartende-grenzen.test.js
-test/anrufe/webhook-idempotenz-ablage-grenze.test.js
-test/anrufe/webhook-status-anker.test.js
 test/anrufe/webhook-zustellung-aufbewahrung.test.js
 test/anrufe/webhook-zustellung-eingang.test.js
 test/anrufe/webhook-zustellung-el-bein-ablage-ausfall.test.js
@@ -44,12 +38,9 @@ test/anrufe/webhook-zustellung-status-zweifach.test.js
 test/anrufe/webhook-zustellung-vorspann-zweifach.test.js
 test/anrufe/widget-endzustand-hell-dunkel.test.js
 test/anrufe/widget-nicht-angenommen-beendet.test.js
-test/anrufe/wiederholte-zustellung.test.js
 test/anrufe/ww-f1-booking-mandate-contradiction.test.js
 test/anrufe/ww-p3-consult-prompt-routing.test.js
-test/anrufe/ziel-erreicht-nach-auftrag.test.js
 test/anrufe/ziel-erreicht-nach-max-dauer.test.js
-test/anrufe/zombie-nach-alter.test.js
 test/anrufe/zonen-vermutung-kanadische-vorwahlen.test.js
 test/anrufe/zug-zeitbudget-konfiguration.test.js
 test/anrufe/zug-zeitbudget.test.js
