@@ -1,9 +1,8 @@
-obergrenze 38
+obergrenze 30
 test/anrufe/ie6-s1-katalog-umzug.test.js
 test/anrufe/iel-b10-geheimnisse.test.js
 test/anrufe/iel-b4a-brueckenzustand.test.js
 test/anrufe/iel-b8-weiche.test.js
-test/anrufe/iel-eingang-sprache-ueber-voice-5789.test.js
 test/anrufe/intern-anrufpause.test.js
 test/anrufe/ks-p4-snapshot-gate-axis.test.js
 test/anrufe/ks-p9-platform-axis-observation.test.js
@@ -26,14 +25,7 @@ test/anrufe/sensible-mandate-hinweis.test.js
 test/anrufe/speicher-bereiche-anrufe.test.js
 test/anrufe/speicher-bereiche-gespraech.test.js
 test/anrufe/sprach-webhooks.test.js
-test/anrufe/sprache-durchreichen-anbieter.test.js
-test/anrufe/sprache-frei-mcp.test.js
-test/anrufe/sprache-frei-offenlegung.test.js
-test/anrufe/sprache-frei-waehlbar.test.js
 test/anrufe/sprachrunde-stille-bleibt.test.js
-test/anrufe/sprechtext-anrufstart.test.js
-test/anrufe/sprechtext-einzelne-klammer.test.js
-test/anrufe/startsprache-anrufpfad.test.js
 test/anrufe/startsprache-standard-de.test.js
 test/anrufe/stimmen-anzahl-ausweisen.test.js
 test/anrufe/stimmen-anzahl-ohne-vorspann.test.js
