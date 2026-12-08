@@ -54,6 +54,7 @@ import { zaehleAnrufAbgelehnt, zaehleAnrufGestartet } from "../utils/betriebsmes
 import { ANRUFSTART_SPERR_TORE, makeAnrufstartAuftrag } from "../elevenlabs/anrufstart-auftrag.ts";
 import { anrufpauseGilt } from "../utils/anrufpause.ts";
 import { sleep } from "../utils/uhr-warten.ts";
+import { jetztMs } from "../utils/zeitquelle.ts";
 import { internalOnly } from "../utils/vertrauter-aufruf.ts";
 import { invalidLanguageBody } from "./_call-request.ts";
 import {
@@ -443,7 +444,7 @@ async function answerConsultFinal({ bereiche, audit, req, res, call, eventId, an
   const { outcome, mergedFacts } = await bereiche.rueckfrage.answerConsult(call.id, {
     eventId,
     facts: fakten,
-    nowMs: Date.now(),
+    nowMs: jetztMs(),
     openMs: KONSULT_OFFEN_MS,
   });
   audit(
