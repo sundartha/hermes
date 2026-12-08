@@ -9,7 +9,6 @@ import {
   emptyPlatformTtsUsage,
   emptyCostCrossCheck,
 } from "./leerzustaende.js";
-import { sanitizeProfile } from "../begriffe/profil.ts";
 import { BOOTSTRAP_TENANT_ID } from "../begriffe/mandant.ts";
 import { normNum, E164 } from "../begriffe/rufnummern.ts";
 import { resolveSeedProvider } from "../begriffe/nummern-vergabe.ts";
@@ -133,7 +132,6 @@ function migrateLoadedState() {
 }
 
 function finishLoad() {
-  seedProfilesFromEnv();
   seedOwnerNumberFromEnv();
   seedOwnerIdpSubjectFromEnv();
   seedOwnerKyc();
@@ -215,24 +213,6 @@ function migrateCallFields(calls) {
       call[field] ??= Array.isArray(fallback) ? [...fallback] : fallback;
   }
   return calls;
-}
-
-function seedProfilesFromEnv() {
-  if (!config.tenancy.profilesSeed) return;
-  let parsed;
-  try {
-    parsed = JSON.parse(config.tenancy.profilesSeed);
-  } catch {
-    console.error("[profiles] PROFILES_JSON ist kein gueltiges JSON - ignoriert");
-    return;
-  }
-  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-    console.error("[profiles] PROFILES_JSON muss ein Objekt {tenantId: {...}} sein - ignoriert");
-    return;
-  }
-  const seeded = {};
-  for (const [key, value] of Object.entries(parsed)) seeded[key] = sanitizeProfile(value);
-  state.profiles = { ...seeded, ...state.profiles };
 }
 
 function seedOwnerNumberFromEnv() {
