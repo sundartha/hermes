@@ -120,7 +120,6 @@ const JOB_ZEITGRENZEN = {
   webtests: 10,
   rotprobe: 60,
   ci: 45,
-  "vorprobe-node26": 20,
   ueberholt: 5,
   "widget-browser": 30,
 };
