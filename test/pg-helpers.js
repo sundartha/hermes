@@ -225,6 +225,11 @@ function laufendesKind({ child, port, vorbereitet, ausgabe, ereignisse }) {
     abschlussAbwarten: () => frageKind(child, { art: "abschlussAbwarten" }),
     sql: (text, werte) => frageKind(child, { art: "sql", text, werte }),
     sqlAlsHermes: (mandant, text, werte) => frageKind(child, { art: "sqlAlsHermes", mandant, text, werte }),
+    uhr: Object.freeze({
+      anhalten: () => frageKind(child, { art: "uhrAnhalten" }),
+      vorstellen: (ms) => frageKind(child, { art: "uhrVorstellen", ms }),
+    }),
+    rundeAbwarten: (wert, fristMs) => frageKind(child, { art: "rundeAbwarten", wert, fristMs }),
     stop: () => kindBeenden(child, fahrzeug),
     neustart: () => kindNeuStarten({ child, vorbereitet }),
   };

@@ -7,6 +7,44 @@ import { starteElternwaechter } from "./elternwaechter.mjs";
 import { leseBestand, saeeBestand } from "./pglite-bestand.js";
 
 const ROLLE = "hermes_dienst";
+const NOETIGE_WIEDERHOLUNGEN = 2;
+
+const anfrageBeobachter = new Set();
+
+function anfragenBeobachtet(db) {
+  const query = (text, werte, ...rest) => {
+    for (const beobachter of anfrageBeobachter) beobachter(text, werte);
+    return db.query(text, werte, ...rest);
+  };
+  return new Proxy(db, {
+    get: (ziel, name) => (name === "query" ? query : Reflect.get(ziel, name)),
+  });
+}
+
+function rundeAbwarten({ wert, fristMs }) {
+  const { promise, resolve, reject } = Promise.withResolvers();
+  const gezaehlt = new Map();
+  const frist = AbortSignal.timeout(fristMs);
+  const beenden = () => {
+    anfrageBeobachter.delete(beobachter);
+    frist.removeEventListener("abort", fristAbgelaufen);
+  };
+  function beobachter(text, werte) {
+    if (!Array.isArray(werte) || !werte.includes(wert)) return;
+    const anzahl = (gezaehlt.get(text) ?? 0) + 1;
+    gezaehlt.set(text, anzahl);
+    if (anzahl < NOETIGE_WIEDERHOLUNGEN) return;
+    beenden();
+    resolve();
+  }
+  function fristAbgelaufen() {
+    beenden();
+    reject(new Error(`keine Anfrage mit ${wert} kam binnen ${fristMs} ms zum zweiten Mal`));
+  }
+  anfrageBeobachter.add(beobachter);
+  frist.addEventListener("abort", fristAbgelaufen, { once: true });
+  return promise;
+}
 
 async function rolleEinrichten(db) {
   await db.exec(`CREATE ROLE ${ROLLE} NOLOGIN NOSUPERUSER NOBYPASSRLS;
@@ -63,6 +101,15 @@ const AUFTRAEGE = Object.freeze({
     await drainFlushes();
     return leseBestand(await inEigenerSitzung(pool, () => alsEigentuemer(db, () => db.clone())));
   },
+  async uhrAnhalten() {
+    const { steuereTestUhr } = await import("../../src/utils/zeitquelle.ts");
+    steuereTestUhr({ art: "anhalten" });
+  },
+  async uhrVorstellen(_datenbank, { ms }) {
+    const { steuereTestUhr } = await import("../../src/utils/zeitquelle.ts");
+    steuereTestUhr({ art: "vorstellen", ms });
+  },
+  rundeAbwarten: (_datenbank, auftrag) => rundeAbwarten(auftrag),
 });
 
 function bediene(datenbank) {
@@ -81,7 +128,7 @@ async function starten() {
   const db = await neueHermesDatenbank();
   await saeeBestand(db, bestand);
   await rolleEinrichten(db);
-  poolAufPglite(db);
+  poolAufPglite(anfragenBeobachtet(db));
   const server = await serverImportieren();
   bediene({ db, pool: new pg.Pool() });
   process.send({ art: "bereit", port: server.address().port });
