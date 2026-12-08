@@ -1,5 +1,4 @@
-obergrenze 33
-test/anrufe/eigene-nummer-ohne-plattform-gate.test.js
+obergrenze 32
 test/anrufe/el-bein-kennung-neustart.test.js
 test/anrufe/el-bein-kennung-speichern.test.js
 test/anrufe/el-boot-rearm.test.js
