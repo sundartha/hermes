@@ -1,4 +1,4 @@
-obergrenze 97
+obergrenze 96
 test/gemeinsam/parallelstart.js
 test/gemeinsam/pg-start-umgebung.js
 test/gemeinsam/platform-spend-warning.test.js
