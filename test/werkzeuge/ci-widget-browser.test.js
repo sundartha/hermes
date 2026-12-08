@@ -179,11 +179,18 @@ test("Einmal täglich läuft auf master nur der Widget-Job, in einer eigenen Gru
 });
 
 test("tests und vorprobe-node26 nehmen die Widget-Browserdateien über die Auswahl heraus, behalten ihre Aufteilung und richten kein Chromium ein", () => {
-  for (const [name, aufteilung] of [["tests", "NR % 12 == teil % 12"], ["vorprobe-node26", "NR % 6 == teil % 6"]]) {
-    const lauf = schritte(name).find((schritt) => /\bnpm test\b/.test(schritt.run ?? ""))?.run ?? "";
+  const wochenlauf = readFileSync(resolve(WURZEL, ".github/workflows/node-erkennung.yml"), "utf8");
+  const probe = parse(wochenlauf).jobs?.["vorprobe-node26"];
+  assert.ok(probe, "Job vorprobe-node26 fehlt in node-erkennung.yml");
+  const probeText = wochenlauf.match(/^ {2}vorprobe-node26:\n([\s\S]*?)(?=^ {2}[a-z0-9-]+:\n|(?![\s\S]))/m)?.[1] ?? "";
+  for (const [name, aufteilung, jobSchritte, text] of [
+    ["tests", "NR % 12 == teil % 12", schritte("tests"), jobText("tests")],
+    ["vorprobe-node26", "NR % 6 == teil % 6", probe.steps ?? [], probeText],
+  ]) {
+    const lauf = jobSchritte.find((schritt) => /\bnpm test\b/.test(schritt.run ?? ""))?.run ?? "";
     assert.ok(lauf.includes(aufteilung), `${name} behält die Aufteilung ${aufteilung}`);
     assert.match(lauf, /node tools\/pruefen\.mjs widget-browser\b/, `${name} nimmt die Widget-Browserdateien über die Auswahl heraus`);
-    assert.ok(!jobText(name).includes(CHROMIUM_ACTION), `${name} richtet kein Chromium ein`);
+    assert.ok(!text.includes(CHROMIUM_ACTION), `${name} richtet kein Chromium ein`);
   }
 });
 

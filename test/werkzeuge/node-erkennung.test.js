@@ -226,7 +226,8 @@ test("Auf den echten Dateien des Repos zieht der Lauf alle Stellen auf die höch
   for (const pfad of ["package.json", "render.yaml"]) dateien[pfad] = readFileSync(join(REPO_ROOT, pfad), "utf8");
   const echteYaml = execFileSync("git", ["ls-files", ".github"], { cwd: REPO_ROOT, encoding: "utf8" }).trim().split("\n");
   for (const pfad of echteYaml) dateien[pfad] = readFileSync(join(REPO_ROOT, pfad), "utf8");
-  const ziel = Math.max(...[...dateien[".github/workflows/ci.yml"].matchAll(/node-version:\s*["']?(\d+)/g)].map(([, zahl]) => Number(zahl)));
+  const ciUndWochenlauf = dateien[".github/workflows/ci.yml"] + dateien[".github/workflows/node-erkennung.yml"];
+  const ziel = Math.max(...[...ciUndWochenlauf.matchAll(/node-version:\s*["']?(\d+)/g)].map(([, zahl]) => Number(zahl)));
   dateien[".nvmrc"] = `${ziel - 1}.0\n`;
   dateien["package-lock.json"] = "{}\n";
   const liste = [{ version: `v${ziel}.13.0`, date: "2026-10-28", lts: "Probe" }];
