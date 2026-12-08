@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import { test } from "node:test";
 
-import { OWNER_TEST_FIRST_NAME, seedCall, seedState, startServer, waitUntil } from "../helpers.js";
+import { OWNER_TEST_FIRST_NAME, seedCall, seedState } from "../helpers.js";
+import { starteHermesAufPglite, waitForStoreStatePg } from "../pg-helpers.js";
 import { elInboundInitSpawnEnv } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
@@ -16,6 +17,32 @@ const ZIEL = "+4915112484799";
 const AGENT_ID = "agent_4847_h2";
 const RESERVE_FRIST_MS = 5_000;
 const TARIF_CENTS = "20";
+const RESERVE_VERLAUF_ANLEGEN = [
+  "CREATE TABLE reserve_verlauf (nr SERIAL PRIMARY KEY, call_id TEXT NOT NULL, vorgang TEXT NOT NULL)",
+  `CREATE FUNCTION reserve_verlauf_merken() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER AS $$
+  BEGIN
+    INSERT INTO reserve_verlauf (call_id, vorgang) VALUES (COALESCE(NEW.call_id, OLD.call_id), TG_OP);
+    RETURN NULL;
+  END $$`,
+  "CREATE TRIGGER reserve_verlauf_merken AFTER INSERT OR DELETE ON budget_reservierung FOR EACH ROW EXECUTE FUNCTION reserve_verlauf_merken()",
+];
+const RESERVE_VERLAUF_SQL = "SELECT vorgang FROM reserve_verlauf WHERE call_id = $1 ORDER BY nr";
+const RESERVE_OFFEN_SQL = "SELECT count(*)::int AS offen FROM budget_reservierung WHERE call_id = $1";
+
+async function reserveFreigegeben(srv, callId) {
+  const verlauf = (await srv.sql(RESERVE_VERLAUF_SQL, [callId])).rows.map((zeile) => zeile.vorgang);
+  const [{ offen }] = (await srv.sql(RESERVE_OFFEN_SQL, [callId])).rows;
+  return offen === 0 && verlauf.join(",") === "INSERT,DELETE";
+}
+
+async function warteAufFreigabe(srv, callId) {
+  const frist = AbortSignal.timeout(RESERVE_FRIST_MS);
+  while (!(await reserveFreigegeben(srv, callId))) {
+    if (frist.aborted) return false;
+    await new Promise(setImmediate);
+  }
+  return true;
+}
 
 async function starteAttrappe({ ttsFehler = false } = {}) {
   const anfragen = [];
@@ -60,7 +87,7 @@ const nummer = (registrierung) => ({
 
 async function anrufMitServer({ umgebung = {}, numbers, ttsFehler = false, zusatz = {} }) {
   const attrappe = await starteAttrappe({ ttsFehler });
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: {
       ...elInboundInitSpawnEnv(AGENT_ID),
       TELNYX_CALL_CONTROL_APP_ID: "cc_app_4847_h2",
@@ -82,17 +109,17 @@ async function anrufMitServer({ umgebung = {}, numbers, ttsFehler = false, zusat
     }),
   });
   try {
+    for (const anweisung of RESERVE_VERLAUF_ANLEGEN) await srv.sql(anweisung);
     const antwort = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ to: ZIEL, objective: "Termin am Donnerstag vereinbaren", ...zusatz }),
     });
     const koerper = await antwort.json();
-    if (antwort.status !== HTTP_OK)
-      await waitUntil(() => srv.readStore().calls.some((eintrag) => eintrag.to === ZIEL && eintrag.reserveReleased), {
-        timeoutMs: RESERVE_FRIST_MS,
-      });
-    const anruf = srv.readStore().calls.find((eintrag) => eintrag.to === ZIEL);
+    const zustand = await waitForStoreStatePg(srv, (stand) => stand.calls.some((eintrag) => eintrag.to === ZIEL), RESERVE_FRIST_MS);
+    const gespeichert = zustand.calls.find((eintrag) => eintrag.to === ZIEL);
+    const reserveReleased = antwort.status === HTTP_OK ? await reserveFreigegeben(srv, gespeichert.id) : await warteAufFreigabe(srv, gespeichert.id);
+    const anruf = { ...gespeichert, reserveReleased };
     return { status: antwort.status, koerper, anruf, anfragen: attrappe.anfragen, stdout: srv.stdout };
   } finally {
     await srv.stop();

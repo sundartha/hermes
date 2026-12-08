@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { EL_INBOUND_ACCESS_BOOT_ENV, OWNER_TEST_FIRST_NAME, OWNER_TEST_LAST_NAME, seedState, startServer } from "../helpers.js";
-import { BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
+import { EL_INBOUND_ACCESS_BOOT_ENV, OWNER_TEST_FIRST_NAME, OWNER_TEST_LAST_NAME, seedState } from "../helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { elInboundInitSpawnEnv, initBindungsKoerper, spawnSeedWartenderElCall } from "../_iel-inbound-harness.js";
-import { initInhaltFuer } from "../gemeinsam/vorspann-fahrzeug.js";
+import { initInhaltAufPglite } from "./init-inhalt-pglite.js";
 
 const HTTP_OK = 200;
 const OWNER = `${OWNER_TEST_FIRST_NAME} ${OWNER_TEST_LAST_NAME}`;
@@ -56,10 +56,9 @@ const FAELLE = [
 ];
 
 async function ausgehenderAnruf({ sprache, nummer, auftrag }, allowlist, vorname = OWNER_TEST_FIRST_NAME) {
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: { ...EL_WEG, OWNER_SELF_CALL_TENANT_IDS: allowlist },
     seed: seedState({
-      settings: { language: sprache },
       tenants: [
         { id: BOOTSTRAP_TENANT_ID, status: "active", ownerName: OWNER, firstName: vorname, privateNumber: nummer },
       ],
@@ -74,7 +73,7 @@ async function ausgehenderAnruf({ sprache, nummer, auftrag }, allowlist, vorname
     const antwort = await res.text();
     assert.equal(res.status, HTTP_OK, antwort);
     const { callId } = JSON.parse(antwort);
-    return await initInhaltFuer(srv, { callId });
+    return await initInhaltAufPglite(srv, { callId });
   } finally {
     await srv.stop();
   }
@@ -87,7 +86,7 @@ async function eingehenderAnruf({ sprache, callerIsOwner, vorname = OWNER_TEST_F
   seed.tenants = [
     { id: BOOTSTRAP_TENANT_ID, status: "active", ownerName: OWNER, firstName: vorname },
   ];
-  const srv = await startServer({ env: elInboundInitSpawnEnv(AGENT_ID), seed });
+  const srv = await starteHermesAufPglite({ env: elInboundInitSpawnEnv(AGENT_ID), seed });
   try {
     const res = await abrufMitFrist(`${srv.localUrl}${INIT_PFAD}`, {
       method: "POST",
