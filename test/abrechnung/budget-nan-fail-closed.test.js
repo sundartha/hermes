@@ -177,7 +177,8 @@ async function hydrateWithCorruptCostEur(costEur) {
 test("(d) pg-Hydrierung heilt cost_eur='NaN' fail-closed zu costCents=0, grund=usage_korrupt", async () => {
   const { reopened, out } = await hydrateWithCorruptCostEur("NaN");
 
-  assert.equal(reopened.usageOf(BOOTSTRAP_TENANT_ID).costCents, 0, "korrupter Bestand heilt zu 0");
+  assert.equal(reopened.budgetExceeded(BOOTSTRAP_TENANT_ID, PRICES), true, "korrupter Bestand sperrt den Mandanten");
+  assert.equal(reopened.tenantBudgetSnapshot(BOOTSTRAP_TENANT_ID, PRICES).spentCents, null, "korrupter Bestand ist unlesbar");
   assert.match(out, new RegExp(`grund=${USAGE_CORRUPT_REASON}`));
 });
 
@@ -206,7 +207,8 @@ test("(e) Bruch-, Unendlich- und negative Werte verwirft jede Buchungskante, nic
 test("(f) pg-Hydrierung heilt cost_eur='Infinity' fail-closed zu costCents=0, grund=usage_korrupt", async () => {
   const { reopened, out } = await hydrateWithCorruptCostEur("Infinity");
 
-  assert.equal(reopened.usageOf(BOOTSTRAP_TENANT_ID).costCents, 0, "unendlicher Bestand heilt zu 0");
+  assert.equal(reopened.budgetExceeded(BOOTSTRAP_TENANT_ID, PRICES), true, "unendlicher Bestand sperrt den Mandanten");
+  assert.equal(reopened.tenantBudgetSnapshot(BOOTSTRAP_TENANT_ID, PRICES).spentCents, null, "unendlicher Bestand ist unlesbar");
   assert.match(out, new RegExp(`grund=${USAGE_CORRUPT_REASON}`));
 });
 
