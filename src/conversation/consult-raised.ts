@@ -75,6 +75,7 @@ const EL_CONSULT_STAGES = Object.freeze({
   answerDeadlineMs: config.tenancy.elConsultAnswerMs,
 });
 
+const ABLAUF_SCHREIBEN_FEHLER = "[consult-raised] Ablauf der Rueckfrage schreiben fehlgeschlagen:";
 const ZUSTELLZEIT_FEHLER = "[consult-raised] Zustellzeit lesen fehlgeschlagen:";
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
@@ -169,6 +170,17 @@ export function makeConsultRaised({
     }
   }
 
+  async function ablaufSchreiben(
+    callId: string,
+    eingabe: { consultId: string; reason: string; nowMs: number; stageMs: number },
+  ): Promise<void> {
+    try {
+      await bereiche.rueckfrage.timeOutStagedConsult(callId, eingabe);
+    } catch (fehler) {
+      console.error(ABLAUF_SCHREIBEN_FEHLER, fehlerText(fehler));
+    }
+  }
+
   async function awaitAnswer({ callId, consultId }: { callId: string; consultId: string }): Promise<Konsultergebnis> {
     const startedAtMs = Date.now();
     for (;;) {
@@ -185,7 +197,7 @@ export function makeConsultRaised({
       const ageMs = nowMs - startedAtMs;
       const stage = expiredStage(consult, ageMs, stages);
       if (stage) {
-        await bereiche.rueckfrage.timeOutStagedConsult(callId, {
+        await ablaufSchreiben(callId, {
           consultId,
           reason: stage.reason,
           nowMs,
