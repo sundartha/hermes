@@ -1,3 +1,4 @@
+import { isBookableCents } from "../begriffe/abrechnung.ts";
 import { emptyUsage } from "./leerzustaende.js";
 import { RESERVIERUNG_GRUND } from "./budget-reserve.js";
 import { budgetLesen, inMandantTransaktion, nutzungAusZeile } from "./nutzung-pg.js";
@@ -18,8 +19,10 @@ export function makePostgresBudgetReserve(runner) {
 
   async function verbrauchCents(client, { tenantId, cfg }) {
     const { rows } = await client.query(NUTZUNG_SQL, [tenantId]);
-    const bucket = rows.length ? nutzungAusZeile(rows[0]) : emptyUsage();
-    return gateNutzungCents({ usage: { [tenantId]: bucket } }, { tenantId, cfg, nowIso: new Date().toISOString() });
+    const bucket = rows.length ? nutzungAusZeile(rows[0], tenantId) : emptyUsage();
+    const gate = gateNutzungCents({ usage: { [tenantId]: bucket } }, { tenantId, cfg, nowIso: new Date().toISOString() });
+    if (isBookableCents(gate) && isBookableCents(bucket.costCents)) return gate;
+    return null;
   }
 
   async function reservieren({ callId, tenantId, cents, capCents, ablaufS, cfg }) {
@@ -28,6 +31,7 @@ export function makePostgresBudgetReserve(runner) {
         await client.query(SPERRE_SQL, [SPERRE_NAMENSRAUM, tenantId]);
         await client.query(ABGELAUFENE_LOESCHEN_SQL, [tenantId]);
         const verbraucht = await verbrauchCents(client, { tenantId, cfg });
+        if (verbraucht === null) return { reserviert: false, grund: RESERVIERUNG_GRUND.DB };
         const { rows } = await client.query(OFFEN_SQL, [tenantId]);
         const budget = await budgetLesen(client, tenantId);
         const verbleibend = (budget?.hardCapCents ?? capCents) - verbraucht - rows[0].cents;
