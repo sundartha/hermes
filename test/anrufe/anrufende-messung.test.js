@@ -5,17 +5,35 @@ import { pathToFileURL } from "node:url";
 
 import {
   TELNYX_TEST_SIGNATURE_HEADERS,
+  TELNYX_TEST_TENANT_NUMBER,
   seedCall,
   seedState,
   seedWithTelnyxNumber,
-  startServer,
-  waitForStoreState,
 } from "../helpers.js";
+import { starteHermesAufPglite, waitForStoreStatePg } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { startEmpfaenger } from "../gemeinsam/otlp-empfaenger.js";
 import { OTLP_MESSWERTE_TOKEN as TOKEN } from "../gemeinsam/erfundene-geheimnisse.js";
 
 const WARTE_FRIST_MS = 8000;
+const SPEICHER_WARTEGRENZE_MS = 20000;
+const NUMMERNSPRACHE = "de";
+const NUMMERNSPRACHE_SQL = "UPDATE number SET language = $1 WHERE e164 = $2 RETURNING id";
+const EINE_ZEILE = 1;
+const ANNAHME_VOR_S = 90;
+const ANNAHME_SQL = "UPDATE call SET answered_at = $1 WHERE id = $2 RETURNING id";
+
+async function starteMitNummernsprache(optionen) {
+  const srv = await starteHermesAufPglite(optionen);
+  try {
+    const gesetzt = await srv.sql(NUMMERNSPRACHE_SQL, [NUMMERNSPRACHE, TELNYX_TEST_TENANT_NUMBER]);
+    assert.equal(gesetzt.rows.length, EINE_ZEILE, "Nummernsprache steht an der Nummer");
+  } catch (fehler) {
+    await srv.stop();
+    throw fehler;
+  }
+  return srv;
+}
 const MS_JE_S = 1000;
 const ENDE = "hermes.call.ended";
 const DAUER = "hermes.call.duration";
@@ -64,7 +82,7 @@ const warteAufDauer = (empfaenger) => warteAuf(empfaenger, (e) => histogrammeVon
 
 async function mitServer(optionen, lauf) {
   const empfaenger = await startEmpfaenger();
-  const srv = await startServer({ ...optionen, env: { ...BASIS_ENV, METRIKEN_OTLP_URL: empfaenger.url, ...optionen.env } });
+  const srv = await starteMitNummernsprache({ ...optionen, env: { ...BASIS_ENV, METRIKEN_OTLP_URL: empfaenger.url, ...optionen.env } });
   try {
     return await lauf({ srv, empfaenger });
   } finally {
@@ -88,7 +106,7 @@ function angenommenerAnruf(id, richtung, zusatz = {}) {
   });
 }
 
-const seedMit = (calls) => seedState({ ...seedWithTelnyxNumber({ language: "de" }), calls });
+const seedMit = (calls) => seedState({ ...seedWithTelnyxNumber(), calls });
 
 function meldeFelder(srv, id, felder) {
   return abrufMitFrist(`${srv.localUrl}/voice/status?callId=${id}`, {
@@ -106,6 +124,8 @@ const alleExportTexte = (empfaenger) => JSON.stringify(empfaenger.exporte);
 
 test("Anrufende-Messung S1: ein regulaer beendeter ausgehender Anruf zaehlt ended und misst die Gespraechsdauer in s", async () => {
   await mitServer({ seed: seedMit([angenommenerAnruf("call_aus", "outbound")]) }, async ({ srv, empfaenger }) => {
+    const angenommen = await srv.sql(ANNAHME_SQL, [vorSekunden(ANNAHME_VOR_S), "call_aus"]);
+    assert.equal(angenommen.rows.length, EINE_ZEILE, "Annahmezeit steht am Anruf");
     await meldeStatus(srv, "call_aus", "completed");
     const punkte = await warteAufZaehler(empfaenger, ENDE);
     assert.deepEqual(punkte, [{ labels: { direction: "outbound", ergebnis: "completed", grund: "keiner" }, wert: 1 }]);
@@ -203,8 +223,8 @@ test("Anrufende-Messung S6: werfende Messung aendert Status und Abrechnung des A
   await mitServer({ seed: seedMit([angenommenerAnruf("call_wirft", "outbound")]), env: SONDE_ENV }, async ({ srv }) => {
     const antwort = await meldeStatus(srv, "call_wirft", "completed");
     assert.equal(antwort.status, 200);
-    await waitForStoreState(srv, (store) => store.calls.find((c) => c.id === "call_wirft")?.billedAt);
-    const call = srv.readStore().calls.find((c) => c.id === "call_wirft");
+    await waitForStoreStatePg(srv, (store) => store.calls.find((c) => c.id === "call_wirft")?.billedAt, SPEICHER_WARTEGRENZE_MS);
+    const call = (await srv.leseSpeicher()).calls.find((c) => c.id === "call_wirft");
     assert.equal(call.status, "completed");
     assert.match(srv.stdout, /\[meter-sonde\] messen wirft/);
     assert.match(srv.stdout, /\[betriebsmessung\] anruf_ende fehlgeschlagen/);
@@ -224,11 +244,11 @@ test("Anrufende-Messung S7: ein Anruf mit Dauer genau 0 s misst die Dauer 0", as
 });
 
 test("Anrufende-Messung S8: ohne Messeinrichtung beendet ein Anruf ohne Messfehler im Log", async () => {
-  const srv = await startServer({ seed: seedMit([angenommenerAnruf("call_still", "outbound")]), env: { ...BASIS_ENV, METRIKEN_OTLP_URL: "", METRIKEN_OTLP_TOKEN: "" } });
+  const srv = await starteMitNummernsprache({ seed: seedMit([angenommenerAnruf("call_still", "outbound")]), env: { ...BASIS_ENV, METRIKEN_OTLP_URL: "", METRIKEN_OTLP_TOKEN: "" } });
   try {
     const antwort = await meldeStatus(srv, "call_still", "completed");
     assert.equal(antwort.status, 200);
-    await waitForStoreState(srv, (store) => store.calls.find((c) => c.id === "call_still")?.billedAt);
+    await waitForStoreStatePg(srv, (store) => store.calls.find((c) => c.id === "call_still")?.billedAt, SPEICHER_WARTEGRENZE_MS);
     assert.doesNotMatch(srv.stdout, /\[betriebsmessung\]/);
   } finally {
     await srv.stop();
