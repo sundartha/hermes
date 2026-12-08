@@ -2,7 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { startServer, ROOT } from "../helpers.js";
+import { ROOT } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const CHALLENGE_PATH = "/.well-known/openai-apps-challenge";
@@ -16,7 +17,7 @@ function readRepoFile(relativePath) {
 }
 
 async function mitServer(env, pruefung) {
-  const srv = await startServer({ env });
+  const srv = await starteHermesAufPglite({ env });
   try {
     await pruefung(srv);
   } finally {

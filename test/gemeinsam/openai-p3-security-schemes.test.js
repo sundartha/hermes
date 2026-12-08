@@ -9,7 +9,6 @@ import { applyToolSecuritySchemes } from "../../src/mcp-security-schemes.js";
 import { uiResourceUri } from "../../src/ui/contract.ts";
 import { WIDGET_CALL } from "../../src/ui/widget-catalog.ts";
 import {
-  startServer,
   startIdp,
   seedState,
   mcpPost,
@@ -20,6 +19,7 @@ import {
   TOOLS_WITH_OUTPUT_SCHEMA,
   stdioServerTransport,
 } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 
 const EXPECTED_SECURITY_SCHEMES = [{ type: "oauth2", scopes: ["openid", "email", "offline_access"] }];
 const EXPECTED_NOAUTH_SECURITY_SCHEMES = [{ type: "noauth" }];
@@ -149,7 +149,7 @@ test("P3 (Lerntest): fehlt der Original-Handler, wirft applyToolSecuritySchemes 
 
 test("P3 (Schritt 5): tools/list ueber die echte /mcp-Route traegt securitySchemes an jedem Werkzeug im oauth-Modus, P1/P2-Felder unveraendert", async () => {
   const idp = await startIdp();
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     seed: seedState({}),
     env: {
       MCP_UI_ENABLED: "true",
@@ -180,7 +180,7 @@ test("P3 (Schritt 5): tools/list ueber die echte /mcp-Route traegt securitySchem
 });
 
 test("P3 (Schritt 5b, T2-23-Nachtrag): tools/list im Legacy-Modus (MCP_AUTH=\"\") traegt securitySchemes NICHT - kein OAuth-Flow, keine Falschangabe", async () => {
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     seed: seedState({}),
     env: { MCP_UI_ENABLED: "true", CONSULT_ENABLED: "true", ASSISTANT_CONTEXT_ENABLED: "true" },
   });
@@ -197,7 +197,7 @@ test("P3 (Schritt 5b, T2-23-Nachtrag): tools/list im Legacy-Modus (MCP_AUTH=\"\"
 });
 
 test("P3 (Schritt 5c, T2-23-Nachtrag): tools/list im Token-Modus (MCP_AUTH=token) traegt securitySchemes NICHT - statischer Bearer-Token ist kein OAuth2", async () => {
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     seed: seedState({}),
     env: { MCP_AUTH: "token", MCP_AUTH_TOKEN: "t2-23-geheim" },
   });
@@ -213,7 +213,7 @@ test("P3 (Schritt 5c, T2-23-Nachtrag): tools/list im Token-Modus (MCP_AUTH=token
 });
 
 test("P3 (Schritt 5d, T2-23-Nachtrag): tools/list im off-Modus (MCP_AUTH=off) traegt securitySchemes als noauth auf jedem Werkzeug", async () => {
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     seed: seedState({}),
     env: { MCP_AUTH: "off" },
   });
