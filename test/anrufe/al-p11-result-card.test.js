@@ -222,9 +222,9 @@ test("AL-P11-10a: Bestands-Call (aus seedCall, ohne result-Feld) migriert beim e
   assert.equal(migrated.result, null, "Bestands-Call ohne result-Feld migriert auf null");
 });
 
-test("AL-P11-10b: result ueberlebt save() - auf Platte gelesen (store.json), nicht nur im Speicher", async () => {
+test("AL-P11-10b: das bestaetigt geschriebene result steht danach in der Datenbank, nicht nur im Speicher", async () => {
   const migrated = store.getCall("call_json_migration");
-  migrated.result = {
+  const result = {
     outcome: "Termin fest.",
     commitments: [],
     counterpartyCommitments: [],
@@ -232,7 +232,8 @@ test("AL-P11-10b: result ueberlebt save() - auf Platte gelesen (store.json), nic
     nextStep: null,
     facts: [],
   };
-  await store.save();
+  await store.recordCallAssessment("call_json_migration", { objectiveAchieved: migrated.objectiveAchieved, result });
+  migrated.result = result;
   await store.drainFlushes();
 
   const onDisk = await leseBestand(await datenbank.clone());

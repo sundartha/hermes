@@ -123,7 +123,7 @@ const ERWARTETE_SPEICHER_METHODEN = [
   "seedBootstrapNumber", "setBillingHold", "setCallEndedAt", "setCancellationMailPending",
   "setContractEndCleanupPending", "setKycLevel", "setNewsletterConsent", "setPrivateNumber", "setProfile",
   "setSuspendedAtIfAbsent", "setTenantBudget", "setTenantGeo", "setTenantStripe", "setTenantSubscription",
-  "setzeAnrufpause", "stammdatenSchreiben", "stampBudgetPeriod", "takeInboxEntries", "tenantActiveSubscriber", "tenantBudgetSnapshot",
+  "setzeAnrufpause", "setzeZusammenfassung", "stammdatenSchreiben", "stampBudgetPeriod", "takeInboxEntries", "tenantActiveSubscriber", "tenantBudgetSnapshot",
   "tenantContext", "tenantExists", "tenantGeo", "tenantIdpSubject", "tenantInactive",
   "tenantNewsletterConsent", "tenantNewsletterRecipients", "tenantPrivateNumber", "tenantPrivateNumberLesen", "tenantStripe",
   "tenantSubscription", "tenantSuspendedAt", "tenantTimezone", "tenantsPendingCancellationMail",
@@ -190,7 +190,7 @@ test("Anruf-Spalten: eine Altzeile mit from_registration_source bleibt beim erne
   await store.save();
   await store.drainFlushes();
   await db.query("UPDATE call SET from_registration_source = $1 WHERE id = $2", ["altwert-tenant-did", angelegt.id]);
-  store.getCall(angelegt.id).summary = "neu-gespeichert";
+  await store.setzeZusammenfassung(angelegt.id, "neu-gespeichert");
   await store.recordActualSender(angelegt.id, { e164: "+4930111222333", source: "neu-quelle" });
   await store.save();
   await store.drainFlushes();

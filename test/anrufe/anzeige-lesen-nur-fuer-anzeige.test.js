@@ -147,7 +147,7 @@ async function beendetVonAnderer(status) {
   const call = a.createCall({ direction: "outbound", from: "+4930555000322", to: ZIEL, goal: "Test", tenantId: KUNDE });
   await a.persistCall(call.id);
   const fremd = await b.leseCall(call.id);
-  fremd.summary = "Termin vereinbart";
+  await b.setzeZusammenfassung(call.id, "Termin vereinbart");
   fremd.answeredAt = "2026-11-22T18:51:00.000Z";
   await b.addTranscript(call.id, "agent", "Guten Tag");
   await b.persistCall(call.id);

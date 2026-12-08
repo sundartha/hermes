@@ -83,24 +83,24 @@ after(async () => {
 
 const zusammenfassungVon = (callId) => nachDemAbschluss.calls.find((call) => call.id === callId).summary;
 
-test("anruf-felder: der Speicher setzt eine Zusammenfassung ohne Klammerfilter", () => {
+test("anruf-felder: der Speicher setzt eine Zusammenfassung ohne Klammerfilter", async () => {
   assert.equal(typeof store.setzeZusammenfassung, "function");
   const call = store.getCall(KENNUNGEN.setzen);
-  store.setzeZusammenfassung(KENNUNGEN.setzen, "[leise] Termin steht.");
+  await store.setzeZusammenfassung(KENNUNGEN.setzen, "[leise] Termin steht.");
   assert.equal(store.getCall(KENNUNGEN.setzen), call);
   assert.equal(call.summary, "[leise] Termin steht.");
-  store.setzeZusammenfassung(KENNUNGEN.setzen, null);
+  await store.setzeZusammenfassung(KENNUNGEN.setzen, null);
   assert.equal(call.summary, null);
 });
 
-test("anruf-felder: eine Zusammenfassung zu einer unbekannten Kennung aendert keinen Anruf", () => {
+test("anruf-felder: eine Zusammenfassung zu einer unbekannten Kennung aendert keinen Anruf", async () => {
   const vorher = structuredClone(store.load().calls);
   assert.deepEqual(
     vorher.map((call) => call.id).sort(),
     Object.values(KENNUNGEN).sort(),
     "die vier gesaeten Anrufe stehen vor dem Vergleich im Speicher",
   );
-  store.setzeZusammenfassung("call_felder_unbekannt", "Termin steht.");
+  await store.setzeZusammenfassung("call_felder_unbekannt", "Termin steht.");
   assert.deepEqual(store.load().calls, vorher);
 });
 
@@ -120,14 +120,14 @@ test("anruf-felder: ein Abschluss ohne Status endet als completed mit Zeitpunkt"
   assert.equal(new Date(call.endedAt).toISOString(), call.endedAt);
 });
 
-test("anruf-felder: das Anbieter-Ergebnis speichert die Zusammenfassung ohne Klammern", () => {
-  store.recordProviderCallResult(KENNUNGEN.anbieter, { summary: "[laughs] Termin steht.", objectiveAchieved: true });
+test("anruf-felder: das Anbieter-Ergebnis speichert die Zusammenfassung ohne Klammern", async () => {
+  await store.recordProviderCallResult(KENNUNGEN.anbieter, { summary: "[laughs] Termin steht.", objectiveAchieved: true });
   assert.equal(store.getCall(KENNUNGEN.anbieter).summary, "Termin steht.");
   assert.equal(store.getCall(KENNUNGEN.anbieter).objectiveAchieved, true);
 });
 
-test("anruf-felder: ein Anbieter-Ergebnis ohne Zusammenfassung speichert null", () => {
-  store.recordProviderCallResult(KENNUNGEN.anbieter, { summary: null, objectiveAchieved: false });
+test("anruf-felder: ein Anbieter-Ergebnis ohne Zusammenfassung speichert null", async () => {
+  await store.recordProviderCallResult(KENNUNGEN.anbieter, { summary: null, objectiveAchieved: false });
   assert.equal(store.getCall(KENNUNGEN.anbieter).summary, null);
   assert.equal(store.getCall(KENNUNGEN.anbieter).objectiveAchieved, false);
 });
