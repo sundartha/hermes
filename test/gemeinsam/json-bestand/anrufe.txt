@@ -1,7 +1,6 @@
-obergrenze 14
+obergrenze 13
 test/anrufe/2970-anruf-hier-bewacht-json.test.js
 test/anrufe/4648-flush-loescht-fremde-anrufe-nicht.test.js
-test/anrufe/4755-nicht-erreicht-frist.test.js
 test/anrufe/anruf-lesen-ohne-anbinden.test.js
 test/anrufe/anruf-lesen-sieht-aenderung-anderer-instanz-postgres.test.js
 test/anrufe/anruf-name-am-datensatz.test.js
