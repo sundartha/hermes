@@ -1,12 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { startServer } from "../helpers.js";
 import { makePgStore } from "../pg-helpers.js";
 import { abrufMitFrist } from "./antwortfrist.mjs";
 import { echteDatenbank } from "./echtes-postgres.js";
-import { parallelStarten } from "./parallelstart.js";
-import { pgStartUmgebung } from "./pg-start-umgebung.js";
+import { starteHermesAufEchtemPostgres, starteHermesNebenher } from "../anrufe/hermes-mit-postgres.js";
 
 const ZEITGRENZE_MS = 120_000;
 const HTTP_OK = 200;
@@ -55,12 +53,11 @@ test(
   async (t) => {
     const db = await echteDatenbank(t);
     if (!db) return;
-    const umgebung = pgStartUmgebung(db.adresse, TOKEN);
     const verbindung = await db.verbinden();
 
     const gestartet = await Promise.all([
-      startServer({ env: umgebung }),
-      startServer({ env: umgebung }),
+      starteHermesAufEchtemPostgres(db.adresse, TOKEN),
+      starteHermesAufEchtemPostgres(db.adresse, TOKEN),
     ]);
     t.after(() => Promise.all(gestartet.map((prozess) => prozess.stop())));
 
@@ -85,7 +82,7 @@ test(
     const halter = await db.verbinden();
     await halter.query("SELECT pg_advisory_lock($1, $2)", [SPERRE_KLASSE, SPERRE_OBJEKT]);
 
-    const [instanz] = parallelStarten(t, db.adresse, [pgStartUmgebung(db.adresse, TOKEN)]);
+    const [instanz] = starteHermesNebenher(t, db.adresse, [TOKEN]);
     await bis(() => instanz.ausgabe().includes(WARTEMELDUNG), MELDUNG_FRIST_MS);
     assert.ok(instanz.ausgabe().includes(WARTEMELDUNG), instanz.ausgabe());
     assert.ok(!PORT_ZEILE.test(instanz.ausgabe()), "wartend darf der Start nicht antworten");
@@ -103,14 +100,13 @@ test(
   async (t) => {
     const db = await echteDatenbank(t);
     if (!db) return;
-    const umgebung = pgStartUmgebung(db.adresse, TOKEN);
-    await (await startServer({ env: umgebung })).stop();
+    await (await starteHermesAufEchtemPostgres(db.adresse, TOKEN)).stop();
     const beobachter = await db.verbinden();
     const bremse = await db.verbinden();
     await bremse.query("BEGIN");
     await bremse.query("LOCK TABLE tenant IN ACCESS EXCLUSIVE MODE");
 
-    const [instanz] = parallelStarten(t, db.adresse, [umgebung]);
+    const [instanz] = starteHermesNebenher(t, db.adresse, [TOKEN]);
     await bis(() => sperreGehalten(beobachter), FREIGABE_FRIST_MS);
     assert.equal(await sperreGehalten(beobachter), true);
     assert.ok(!PORT_ZEILE.test(instanz.ausgabe()), "der Lauf ist noch nicht fertig");

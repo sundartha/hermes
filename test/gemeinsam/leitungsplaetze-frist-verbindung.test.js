@@ -4,9 +4,9 @@ import { spawn } from "node:child_process";
 import test from "node:test";
 
 import { LEITUNGSPLATZ_DB_FRIST_MS } from "../../src/begriffe/speicher.ts";
-import { mitGestartetemHermes, pgStartUmgebung } from "./pg-start-umgebung.js";
+import { pgStartUmgebung } from "./pg-start-umgebung.js";
 import { echteDatenbankMitRolle } from "./test-rolle.js";
-import { postgresVorhanden } from "../anrufe/hermes-mit-postgres.js";
+import { postgresVorhanden, starteHermesAufEchtemPostgres } from "../anrufe/hermes-mit-postgres.js";
 
 const ZEITGRENZE_MS = 120_000;
 const PUFFER_MS = 1_500;
@@ -71,7 +71,7 @@ async function starteWeiche(ziel) {
 
 async function frageBeiEingefrorenerDatenbank(t, { aktion, anfrage, abreissen }) {
   const db = await echteDatenbankMitRolle(t);
-  await mitGestartetemHermes(db.adresse, {}, async () => {});
+  await (await starteHermesAufEchtemPostgres(db.adresse)).stop();
   const ziel = new URL(db.adresse);
   const weiche = await starteWeiche(ziel);
   t.after(() => weiche.schliessen());

@@ -1,4 +1,4 @@
-obergrenze 59
+obergrenze 55
 test/gemeinsam/gap-36-healthz-fingerprint.test.js
 test/gemeinsam/gespeicherte-kyc-stufen-einstufung.test.js
 test/gemeinsam/greeting-notice-migration.test.js
@@ -25,8 +25,6 @@ test/gemeinsam/lebenszeichen-meldet-nur-gesund.test.js
 test/gemeinsam/lebenszeichen-prueft-event-loop-und-datenbank.test.js
 test/gemeinsam/leitungsplaetze-commit-nach-frist.test.js
 test/gemeinsam/leitungsplaetze-eingehend-bleibt-gezaehlt.test.js
-test/gemeinsam/leitungsplaetze-frist-verbindung.test.js
-test/gemeinsam/leitungsplaetze-pg-entscheidung.test.js
 test/gemeinsam/mail-boot-probe.test.js
 test/gemeinsam/mcp-kompatibilitaetsvertrag.test.js
 test/gemeinsam/mcp-tools-i18n.test.js
@@ -38,8 +36,6 @@ test/gemeinsam/messwerte-gehen-an-otlp.test.js
 test/gemeinsam/migrationen-abgleich.test.js
 test/gemeinsam/migrationen-bereich-frist.test.js
 test/gemeinsam/migrationen-neustart.test.js
-test/gemeinsam/migrationen-sperre.test.js
-test/gemeinsam/migrationen-start.test.js
 test/gemeinsam/migrationen-uebernahme-scheitert.test.js
 test/gemeinsam/migrationen-uebernahme-trennzeichen.test.js
 test/gemeinsam/openai-e7-challenge.test.js
