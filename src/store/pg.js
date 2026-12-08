@@ -37,7 +37,7 @@ import { macheAnrufNummernSql } from "./anruf-nummern-sql.js";
 import { macheAnrufSucheSql } from "./anruf-suche-sql.js";
 import { macheAnrufePosteingangSql } from "./posteingang-anrufe-sql.js";
 import { macheAktionspunkteSql, offenesPosteingangSchreiben, inDatenbankMerken } from "./posteingang-sql.js";
-import { CONSULTS_BEIM_SCHREIBEN_SQL, macheRueckfrageSql } from "./rueckfrage-sql.js";
+import { macheRueckfrageSql } from "./rueckfrage-sql.js";
 import { macheMandantAnleger } from "./mandant-anlegen-sql.ts";
 import { macheMandantSql, SPALTE_JE_SCHLUESSEL, sperreSchreiben } from "./mandant-sql.js";
 import { macheKalenderSql } from "./kalender-sql.js";
@@ -314,7 +314,7 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
     newId: ops.newId,
     ...anrufStatusMethoden({ ...kontext, anrufAnlegen, anlegenZuruecknehmen: macheAnrufAnlegenZuruecknehmen(runner) }),
     ...anrufBelegMethoden({ ...kontext, anrufZeileAendern }),
-    ...rueckfrageRechercheMethoden(kontext),
+    ...rueckfrageRechercheMethoden({ ...kontext, anrufZeileAendern }),
     ...aktionKalenderMethoden(kontext),
     ...kostenBudgetMethoden(kontext),
     ...mandantBudgetMethoden(kontext),
@@ -697,60 +697,73 @@ function anrufBelegMethoden({ requireState, save, gebunden, nummernSichern, runn
   };
 }
 
-function rueckfrageRechercheMethoden({ requireState, save, anrufe }) {
+const JSON_SPALTE = (wert) => (wert ? JSON.stringify(wert) : null);
+const RUECKFRAGE_SPALTEN = Object.freeze({
+  rueckfragen: Object.freeze([["consults", "consults", JSON_SPALTE]]),
+  antwort: Object.freeze([["consults", "consults", JSON_SPALTE], ["context", "context", JSON_SPALTE]]),
+  fakten: Object.freeze([["context", "context", JSON_SPALTE]]),
+  gespraechszuege: Object.freeze([["caller_turns", "callerTurns"]]),
+});
+
+function rueckfrageAufZeile({ requireState, anrufZeileAendern }, spalten, op) {
+  return async (callId, ...werte) => {
+    let ergebnis = null;
+    await anrufZeileAendern({
+      callId,
+      spalten,
+      kopie: ops.getCall(requireState(), callId),
+      anwenden: (bestand, id) => {
+        const anruf = bestand.calls[0];
+        if (!Array.isArray(anruf.consults)) anruf.consults = [];
+        ergebnis = op(bestand, id, ...werte);
+        return ergebnis.changed === false ? false : ergebnis;
+      },
+    });
+    return ergebnis ?? op({ calls: [] }, callId, ...werte);
+  };
+}
+
+function rueckfrageRechercheMethoden({ requireState, save, anrufe, anrufZeileAendern }) {
+  const aufZeile = (spalten, op) => rueckfrageAufZeile({ requireState, anrufZeileAendern }, spalten, op);
+  const rueckfragen = RUECKFRAGE_SPALTEN.rueckfragen;
+  const emit = aufZeile(rueckfragen, ops.emitConsult);
+  const antwort = aufZeile(RUECKFRAGE_SPALTEN.antwort, ops.answerConsult);
+  const angekommen = aufZeile(rueckfragen, ops.markConsultAnswerDelivered);
+  const askGeliefert = aufZeile(rueckfragen, ops.markConsultAskDelivered);
+  const bestaetigt = aufZeile(rueckfragen, ops.ackConsult);
+  const abgelaufen = aufZeile(rueckfragen, ops.timeOutStagedConsult);
+  const verfallen = aufZeile(rueckfragen, ops.expireOpenConsults);
+  const verwaist = aufZeile(rueckfragen, ops.expireOrphanedConsults);
+  const weiter = aufZeile(rueckfragen, ops.advanceInCallConsult);
+  const zug = aufZeile(RUECKFRAGE_SPALTEN.gespraechszuege, ops.countCallerTurn);
+  const fakten = aufZeile(RUECKFRAGE_SPALTEN.fakten, ops.addLookupFacts);
   return {
-    countCallerTurn(callId) {
-      const { call, changed } = ops.countCallerTurn(requireState(), callId);
-      if (changed) save();
+    async countCallerTurn(callId) {
+      const { call } = await zug(callId);
       return call ? call.callerTurns : 0;
     },
-    emitConsult(callId, questions) {
-      const { call, changed } = ops.emitConsult(requireState(), callId, questions);
-      if (changed) save();
-      return call;
+    async emitConsult(callId, questions) {
+      return (await emit(callId, questions)).call;
     },
-    answerConsult(callId, input) {
-      const result = ops.answerConsult(requireState(), callId, input);
-      if (result.changed) save();
-      return result;
+    answerConsult: antwort,
+    markConsultAnswerDelivered: angekommen,
+    markConsultAskDelivered: askGeliefert,
+    ackConsult: bestaetigt,
+    timeOutStagedConsult: abgelaufen,
+    async expireOpenConsults(callId, eingabe) {
+      if (eingabe) return verwaist(callId, eingabe);
+      return (await verfallen(callId)).call;
     },
-    markConsultAnswerDelivered(callId) {
-      const result = ops.markConsultAnswerDelivered(requireState(), callId);
-      if (result.changed) save();
-      return result;
+    async pendingConsult(callId, afterEventId) {
+      const anruf = await anrufZeileAendern({ callId, spalten: rueckfragen, anwenden: () => false });
+      return anruf ? ops.pendingConsult({ calls: [anruf] }, callId, afterEventId) : null;
     },
-    async markConsultAskDelivered(callId, eventId) {
-      const result = ops.markConsultAskDelivered(requireState(), callId, eventId);
-      if (result.changed) save();
-      return result;
-    },
-    ackConsult(callId, input) {
-      const result = ops.ackConsult(requireState(), callId, input);
-      if (result.changed) save();
-      return result;
-    },
-    timeOutStagedConsult(callId, input) {
-      const result = ops.timeOutStagedConsult(requireState(), callId, input);
-      if (result.changed) save();
-      return result;
-    },
-    expireOpenConsults(callId) {
-      const { call, changed } = ops.expireOpenConsults(requireState(), callId);
-      if (changed) save();
-      return call;
-    },
-    pendingConsult: (callId, afterEventId) =>
-      ops.pendingConsult(requireState(), callId, afterEventId),
-    advanceInCallConsult(callId, input) {
-      const { changed, wait } = ops.advanceInCallConsult(requireState(), callId, input);
-      if (changed) save();
-      return wait;
+    async advanceInCallConsult(callId, input) {
+      return (await weiter(callId, input)).wait;
     },
     noteConsultPoll: (callId) => anrufe.noteConsultPoll(requireState(), callId),
-    addLookupFacts(callId, facts) {
-      const { changed, added } = ops.addLookupFacts(requireState(), callId, facts);
-      if (changed) save();
-      return added;
+    async addLookupFacts(callId, facts) {
+      return (await fakten(callId, facts)).added;
     },
     countCallLookup: (callId) => anrufe.countCallLookup(requireState(), callId),
     recordCallLookup(callId, query) {
@@ -1950,8 +1963,6 @@ async function schreibeAnrufZeile(client, tenantId, call) {
          cost_trued_source=COALESCE(EXCLUDED.cost_trued_source, call.cost_trued_source),
          cost_truing_attempts=EXCLUDED.cost_truing_attempts,
          telnyx_conversation_id=EXCLUDED.telnyx_conversation_id,
-         caller_turns=EXCLUDED.caller_turns,
-         consults=${CONSULTS_BEIM_SCHREIBEN_SQL}, context=EXCLUDED.context,
          estimated_cost_spend_month_key=EXCLUDED.estimated_cost_spend_month_key,
          estimated_cost_period_key=EXCLUDED.estimated_cost_period_key,
          elevenlabs_conversation_id=COALESCE(call.elevenlabs_conversation_id, EXCLUDED.elevenlabs_conversation_id),

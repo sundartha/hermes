@@ -49,7 +49,6 @@ import { BOOTSTRAP_NUMBER_HOLD_PURPOSE } from "./begriffe/bootstrap-halt.ts";
 import { START_ROUTINE } from "./begriffe/speicher.ts";
 import { STRIPE_METER_EVENT_NAME } from "./billing/stripe.ts";
 import {
-  expireOrphanedConsults as expireOrphanedConsultsOp,
   hasPrunedSomething,
   pendingConsult,
   tenantsOf,
@@ -710,12 +709,11 @@ async function expireOrphanedConsults(store) {
   for (const call of fremde) if (await uebernimmAnrufVonAusgefallenem(store, call)) uebernommen.push(call);
   const orphaned = uebernommen.filter((call) => pendingConsult({ calls: [call] }, call.id));
   if (!orphaned.length) return;
-  for (const call of orphaned) await store.leseCall(call.id);
-  const state = store.load();
   let freed = 0;
-  for (const call of orphaned)
-    freed += expireOrphanedConsultsOp(state, call.id, { nowMs, openMs: CONSULT_OPEN_MS }).orphaned;
-  store.save();
+  for (const call of orphaned) {
+    const { orphaned: frei } = await store.expireOpenConsults(call.id, { nowMs, openMs: CONSULT_OPEN_MS });
+    freed += frei;
+  }
   console.log(
     `[boot] verwaiste Rueckfragen geschlossen: ${orphaned.length} Anrufe, ` +
       `${freed} mit freigegebenem Kontingent`,
