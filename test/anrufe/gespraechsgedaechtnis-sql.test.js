@@ -42,8 +42,10 @@ async function legeBeendetenAnrufAn(store, tenantId, { outcome, minute = 0, fact
   const call = store.createCall({ direction, from: ABSENDER, to: ziel, goal: "Test", tenantId });
   call.startedAt = new Date(START_BASIS + minute * MINUTE_MS).toISOString();
   await store.persistCall(call.id);
-  call.result = { outcome, commitments: [], counterpartyCommitments: [], openPoints: [], nextStep: null, facts };
-  await store.save();
+  await store.recordCallAssessment(call.id, {
+    objectiveAchieved: null,
+    result: { outcome, commitments: [], counterpartyCommitments: [], openPoints: [], nextStep: null, facts },
+  });
   return call;
 }
 

@@ -92,7 +92,7 @@ async function beendeterAnruf(store, tenantId, beitraege = zeilen("a")) {
   for (const { role, text } of beitraege) await store.addTranscript(call.id, role, text);
   store.endCallRecord(call.id, "completed");
   const gespeichert = store.getCall(call.id);
-  gespeichert.summary = "Termin vereinbart.";
+  await store.setzeZusammenfassung(call.id, "Termin vereinbart.");
   await store.persistCall(call.id);
   await store.ensureTenant(tenantId);
   await store.save();

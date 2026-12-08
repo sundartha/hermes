@@ -318,8 +318,7 @@ test("mutate-then-save()-Vertrag: getCall-Referenz mutieren + save persistiert",
   await store.save();
   const ref = store.getCall(call.id);
   ref.twilioSid = "CA-test-sid";
-  ref.summary = "Gespraech zusammengefasst";
-  ref.objectiveAchieved = true;
+  await store.recordProviderCallResult(call.id, { summary: "Gespraech zusammengefasst", objectiveAchieved: true });
   await store.recordFailureReason(call.id, "no-answer");
   store.save();
   await store.save();
