@@ -2,7 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
 import { PLATFORM_ALERT_SMS_TO_BEISPIEL } from "./erfundene-geheimnisse.js";
-import { startServer, seedState, PLAN_PRICE_BOOT_ENV, EL_OUTBOUND_BOOT_ENV } from "../helpers.js";
+import { seedCall, seedState, PLAN_PRICE_BOOT_ENV, EL_OUTBOUND_BOOT_ENV } from "../helpers.js";
+import { starteHermesAufPgliteGesaet } from "./hilfe-7235-saat.js";
 
 const SWEEP_TAKT_MS = 61_000;
 const KURZER_TAKT_MS = 50;
@@ -49,7 +50,7 @@ async function mitAttrappe(antworten, ablauf) {
 }
 
 async function mitServer(optionen, ablauf) {
-  const srv = await startServer(optionen);
+  const srv = await starteHermesAufPgliteGesaet(optionen);
   try {
     return await ablauf(srv);
   } finally {
@@ -95,14 +96,16 @@ function standMitErholtemAusfall() {
     { code: AUSFALL_EIMER, firstSeenAt: vorhin, lastSeenAt: vorhin, closedAt: null },
   ];
   stand.calls = [
-    {
+    seedCall({
       id: "call_ok",
       direction: "outbound",
       to: ZIEL,
+      status: "completed",
+      startedAt: vorhin,
       endedAt: vorhin,
       answeredAt: vorhin,
       failureReason: null,
-    },
+    }),
   ];
   return stand;
 }

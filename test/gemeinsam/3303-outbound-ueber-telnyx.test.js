@@ -8,8 +8,8 @@ import {
   TELNYX_TEST_PEER_NUMBER,
   seedCall,
   seedState,
-  startServer,
 } from "../helpers.js";
+import { starteHermesAufPgliteGesaet } from "./hilfe-7235-saat.js";
 import { elInboundInitSpawnEnv } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
@@ -66,7 +66,7 @@ const SCHALTER_AN = { ELEVENLABS_OUTBOUND_UEBER_TELNYX: "true" };
 async function mitServer({ env = {}, seed }, run) {
   const el = await starteAttrappe(elAntwort);
   const telnyx = await starteAttrappe(telnyxAntwort);
-  const srv = await startServer({
+  const srv = await starteHermesAufPgliteGesaet({
     env: { ...elInboundInitSpawnEnv(AGENT_ID), ...ELEVENLABS_UMGEBUNG(el.url), ...TELNYX_UMGEBUNG(telnyx.url), ...env },
     seed,
   });

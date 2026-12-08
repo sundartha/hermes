@@ -2,7 +2,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import { KOSTENPROFIL } from "../../src/billing/kostenarten.ts";
-import { EL_OUTBOUND_BOOT_ENV, seedCall, seedState, startServer, startTelnyxProvisioningMock, waitForStoreState, waitUntil } from "../helpers.js";
+import { EL_OUTBOUND_BOOT_ENV, seedCall, seedState, startTelnyxProvisioningMock, waitUntil } from "../helpers.js";
+import { waitForStoreStatePg } from "../pg-helpers.js";
+import { starteHermesAufPgliteGesaet } from "./hilfe-7235-saat.js";
 import { CONV_ID, isoVor, starteAnbieterAttrappe } from "../_iel-inbound-harness.js";
 import { PLATFORM_ALERT_SMS_TO_BEISPIEL } from "./erfundene-geheimnisse.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
@@ -49,7 +51,7 @@ async function mitServer({ calls, outageAlerts = [], env = {} }, run) {
   const el = await starteAnbieterAttrappe();
   const telnyx = await startTelnyxProvisioningMock();
   const telnyxEnv = { TELNYX_API_BASE: telnyx.url, TELNYX_API_KEY: "KEYtest-3322", TELNYX_ACCOUNT_SID: "acct_3322" };
-  const srv = await startServer({
+  const srv = await starteHermesAufPgliteGesaet({
     env: { ...EL_OUTBOUND_BOOT_ENV, PLATFORM_ALERT_SMS_TO: PLATFORM_ALERT_SMS_TO_BEISPIEL, ELEVENLABS_API_BASE: el.url, ELEVENLABS_API_KEY: "test-key", ELEVENLABS_RESULT_POLL_MS: String(LANGER_TAKT_MS), DIAGNOSTIC_RETENTION_DAYS: "7", ...telnyxEnv, ...env },
     seed: { ...seedState({ settings: { allowSummaries: false }, calls }), outageAlerts },
   });
@@ -64,7 +66,7 @@ async function mitServer({ calls, outageAlerts = [], env = {} }, run) {
 
 const anrufIn = (stand, id) => stand.calls.find((eintrag) => eintrag.id === id);
 const meldungenFuer = (stand, id) => stand.notifications.filter((meldung) => meldung.callId === id);
-const abgerechnet = (srv, id) => waitForStoreState(srv, (stand) => Boolean(anrufIn(stand, id)?.billedAt), FRIST_MS);
+const abgerechnet = (srv, id) => waitForStoreStatePg(srv, (stand) => Boolean(anrufIn(stand, id)?.billedAt), FRIST_MS);
 const post = (srv, pfad, felder = {}) =>
   abrufMitFrist(`${srv.localUrl}${pfad}`, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(felder).toString() });
 const postStatus = (srv, id, status) => post(srv, `/voice/status?callId=${id}`, { CallStatus: status });
@@ -81,15 +83,15 @@ test("3322-AK1: gescheiterte Uebergabe eines abgehobenen ausgehenden EL-Auftrags
   const id = "call_3322_ak1";
   await mitServer({ calls: [abgehoben(id)] }, async ({ srv }) => {
     const stand = await scheiternLassen(srv, id);
-    await waitForStoreState(srv, (s) => meldungenFuer(s, id).length > 0, FRIST_MS);
+    await waitForStoreStatePg(srv, (s) => meldungenFuer(s, id).length > 0, FRIST_MS);
     assert.equal(anrufIn(stand, id).status, "failed");
-    const meldungen = meldungenFuer(srv.readStore(), id);
+    const meldungen = meldungenFuer(await srv.leseSpeicher(), id);
     assert.equal(meldungen.length, EINMAL);
     assert.equal(meldungen[0].title, MELDUNG_TITEL);
 
     await postStatus(srv, id, "completed");
     await waitUntil(() => srv.stdout.split("[voice/status]").length > ZWEIMAL, WARTE);
-    assert.equal(meldungenFuer(srv.readStore(), id).length, EINMAL);
+    assert.equal(meldungenFuer(await srv.leseSpeicher(), id).length, EINMAL);
   });
 });
 
@@ -108,7 +110,7 @@ test("3322-AK3: im selben Fenster enden ueberwiegend gebundene ausgehende EL-Anr
   const gebundene = ["a", "b", "c", "d", "e"].map((suffix) => frueherGebunden(`call_3322_ak3_${suffix}`));
   await mitServer({ calls: [...gebundene, abgehoben(id)], outageAlerts: [offenerMarker()], env: { ...SCHWELLEN_ENV, OUTAGE_ALERT_MIN_FAILURES: "1" } }, async ({ srv }) => {
     await scheiternLassen(srv, id);
-    await waitForStoreState(srv, (s) => meldungenFuer(s, id).length > 0, FRIST_MS);
+    await waitForStoreStatePg(srv, (s) => meldungenFuer(s, id).length > 0, FRIST_MS);
     assert.equal(alarmeAmAudit(srv).length, NIE, srv.stdout);
   });
 });
