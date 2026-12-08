@@ -17,10 +17,8 @@ test("Die Fehlermeldung von SG-12 nennt das Label verhalten-geaendert nicht", ()
   assert.ok(!text.includes(LABEL), "test/sicherheit/werkzeugtexte.test.js verweist auf TESTSCHUTZ_AUSWEG, nicht auf das Label verhalten-geaendert");
 });
 
-test("Der Workflow Testschutz startet bei geändertem PR-Text neu und nicht mehr bei Labels", () => {
+test("Der Workflow Testschutz startet nicht bei Labels und nicht bei geändertem PR-Text", () => {
   const workflow = parse(readFileSync(new URL("../../.github/workflows/testschutz.yml", import.meta.url), "utf8"));
   const typen = workflow.on.pull_request.types;
-  assert.ok(typen.includes("edited"), "pull_request.types enthält edited, damit ein nachgetragenes Zitat den Testschutz neu startet");
-  assert.ok(!typen.includes("labeled"), "pull_request.types enthält labeled nicht mehr, ein Label gibt nichts frei");
-  assert.ok(!typen.includes("unlabeled"), "pull_request.types enthält unlabeled nicht mehr, ein Label gibt nichts frei");
+  for (const art of ["labeled", "unlabeled", "edited"]) assert.ok(!typen.includes(art), `pull_request.types enthält ${art} nicht, weder Label noch PR-Text gibt etwas frei`);
 });

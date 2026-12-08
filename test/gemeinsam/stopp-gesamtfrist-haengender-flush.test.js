@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { once } from "node:events";
 import { test } from "node:test";
 
-import { startServer } from "../helpers.js";
+import { starteHermesAufEchtemPostgres } from "../anrufe/hermes-mit-postgres.js";
 import { abrufMitFrist } from "./antwortfrist.mjs";
 import { echteDatenbank } from "./echtes-postgres.js";
 import { haengendeAnfrage } from "./haengende-anfrage.mjs";
@@ -19,9 +19,10 @@ const FLUSH_ZEILE = "[shutdown] Finaler Store-Flush abgeschlossen";
 async function starteMitGesperrterTabelle(t, gesamtfristMs) {
   const db = await echteDatenbank(t);
   if (!db) return null;
-  const prozess = await startServer({
-    env: gemeinsameUmgebung(db.adresse, { SHUTDOWN_DRAIN_TIMEOUT_MS: String(gesamtfristMs) }),
-  });
+  const prozess = await starteHermesAufEchtemPostgres(
+    db.adresse,
+    gemeinsameUmgebung(db.adresse, { SHUTDOWN_DRAIN_TIMEOUT_MS: String(gesamtfristMs) }),
+  );
   t.after(() => prozess.stop());
   const sperre = await db.verbinden();
   await sperre.query("BEGIN");

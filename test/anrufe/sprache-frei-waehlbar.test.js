@@ -2,9 +2,10 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
-import { TELNYX_TEST_OWNER_NUMBER, TELNYX_TEST_PEER_NUMBER, seedState, startServer } from "../helpers.js";
+import { TELNYX_TEST_OWNER_NUMBER, TELNYX_TEST_PEER_NUMBER, seedState } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { initInhaltFuer } from "../gemeinsam/vorspann-fahrzeug.js";
+import { initInhaltAufPglite } from "./init-inhalt-pglite.js";
 
 const HTTP_OK = 200;
 const HTTP_BAD_REQUEST = 400;
@@ -17,9 +18,9 @@ const VORSPANN_ENV = Object.freeze({
 });
 
 async function mitServer(env, run) {
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: { ...VORSPANN_ENV, ...env },
-    seed: seedState({ settings: { language: "de" }, tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active" }] }),
+    seed: seedState({ tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active" }] }),
     ownerNumber: TELNYX_TEST_OWNER_NUMBER,
   });
   try {
@@ -36,14 +37,14 @@ const placeCall = (srv, language) =>
     body: JSON.stringify({ to: TELNYX_TEST_PEER_NUMBER, objective: `Termin vereinbaren ${language}`, language }),
   });
 
-const outboundCalls = (srv) => srv.readStore().calls.filter((call) => call.direction === "outbound");
+const outboundCalls = async (srv) => (await srv.leseSpeicher()).calls.filter((call) => call.direction === "outbound");
 
 describe("Startsprache frei waehlbar ueber POST /api/calls", () => {
   it("SF-1: language 'es' wird angenommen und der Anruf traegt es", async () => {
     await mitServer({}, async (srv) => {
       const res = await placeCall(srv, "es");
       assert.equal(res.status, HTTP_OK, await res.clone().text());
-      assert.equal(outboundCalls(srv)[0].language, "es");
+      assert.equal((await outboundCalls(srv))[0].language, "es");
     });
   });
 
@@ -51,7 +52,7 @@ describe("Startsprache frei waehlbar ueber POST /api/calls", () => {
     await mitServer({}, async (srv) => {
       const res = await placeCall(srv, eingabe);
       assert.equal(res.status, HTTP_OK, await res.clone().text());
-      assert.equal(outboundCalls(srv)[0].language, code);
+      assert.equal((await outboundCalls(srv))[0].language, code);
     });
   };
 
@@ -68,7 +69,7 @@ describe("Startsprache frei waehlbar ueber POST /api/calls", () => {
         assert.equal(json.code, "invalid_language", code);
         assert.equal(json.supported, undefined);
       }
-      assert.equal(outboundCalls(srv).length, 0);
+      assert.equal((await outboundCalls(srv)).length, 0);
       const wahlen = srv.vorspannAttrappe.pfade.filter((pfad) => pfad === "/v2/calls");
       assert.equal(wahlen.length, 0);
     });
@@ -98,7 +99,7 @@ describe("Startsprache frei waehlbar ueber POST /api/calls", () => {
       const res = await placeCall(srv, "es");
       const antwort = await res.text();
       assert.equal(res.status, HTTP_OK, antwort);
-      const inhalt = await initInhaltFuer(srv, { callId: JSON.parse(antwort).callId });
+      const inhalt = await initInhaltAufPglite(srv, { callId: JSON.parse(antwort).callId });
       assert.equal(inhalt.conversation_config_override.agent.language, "es");
     });
   });
@@ -107,7 +108,7 @@ describe("Startsprache frei waehlbar ueber POST /api/calls", () => {
     await mitServer({ WORLD_DEFAULT_LANGUAGE_ENABLED: "false" }, async (srv) => {
       const res = await placeCall(srv, "de");
       const antwort = await res.text();
-      const inhalt = await initInhaltFuer(srv, { callId: JSON.parse(antwort).callId });
+      const inhalt = await initInhaltAufPglite(srv, { callId: JSON.parse(antwort).callId });
       assert.equal(inhalt.conversation_config_override.agent.language, "de");
     });
   });
