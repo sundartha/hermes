@@ -5,8 +5,8 @@ import { runNummerntausch } from "../../src/worker/nummerntausch.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
-import { makePgTestStore } from "../pg-helpers.js";
-import { seedState, startServer } from "../helpers.js";
+import { makePgTestStore, starteHermesAufPglite } from "../pg-helpers.js";
+import { seedState } from "../helpers.js";
 
 const HTTP_OK = 200;
 const HTTP_FORBIDDEN = 403;
@@ -24,17 +24,48 @@ const mandant = {
   country: "DE",
 };
 
-function startMit(nummern, env = {}) {
+const MELDUNG_EINFUEGEN_SQL = `INSERT INTO outage_alert (id, code, first_seen_at, last_seen_at, closed_at)
+  VALUES ($1, $2, $3, $3, $4) RETURNING code`;
+const OFFENE_MELDUNG_SQL = "SELECT code FROM outage_alert WHERE code = $1 AND closed_at IS NULL";
+
+async function meldungEintragen(srv, { code, closedAt, lastSeenAt }) {
+  const eingetragen = await srv.sql(MELDUNG_EINFUEGEN_SQL, [`otg_${code}`, code, lastSeenAt, closedAt]);
+  assert.deepEqual(eingetragen.rows, [{ code }], `die offene Meldung ${code} steht in der Datenbank`);
+  const neu = await srv.neustart();
+  const offen = await neu.sql(OFFENE_MELDUNG_SQL, [code]);
+  assert.deepEqual(offen.rows, [{ code }], `die offene Meldung ${code} steht nach dem Neustart vor dem ersten Anruf in der Datenbank`);
+  return neu;
+}
+
+const ohneSprache = (eintrag) => Object.fromEntries(Object.entries(eintrag).filter(([feld]) => feld !== "language"));
+
+const NUMMERNSPRACHE_SQL = "UPDATE number SET language = $2 WHERE id = $1 RETURNING id";
+
+async function nummernspracheEintragen(srv, { id, language }) {
+  const { rows } = await srv.sql(NUMMERNSPRACHE_SQL, [id, language]);
+  assert.equal(rows.length, 1, `Nummer ${id} traegt die Sprache ${language}`);
+}
+
+async function startMit(nummern, env = {}) {
   const stand = seedState({
     tenants: [mandant],
     numbers: nummern,
     profiles: { [MANDANT]: { maxCallsPerHour: 100 } },
   });
   stand.outageAlerts = [{ code: "drift:ownership_lost", closedAt: null, lastSeenAt: new Date().toISOString() }];
-  return startServer({
-    seed: stand,
+  const { outageAlerts: meldungen, ...saat } = { ...stand, numbers: stand.numbers.map(ohneSprache) };
+  let srv = await starteHermesAufPglite({
+    seed: saat,
     env: { ...vorspannMandantenUmgebung([MANDANT]), VOICE_TARIFF_DEFAULT_CENTS: "30", VOICE_TARIFF_DOMESTIC_CENTS: "30", ...env },
   });
+  try {
+    for (const eintrag of stand.numbers) await nummernspracheEintragen(srv, eintrag);
+    for (const meldung of meldungen) srv = await meldungEintragen(srv, meldung);
+    return srv;
+  } catch (fehler) {
+    await srv.stop();
+    throw fehler;
+  }
 }
 
 const nummer = (felder) => ({
@@ -63,7 +94,7 @@ test("Absender: bei offener Plattform-Nummern-Meldung geht der Anruf mit der eig
   try {
     const { status } = await anrufen(srv);
     assert.equal(status, HTTP_OK);
-    const [anruf] = srv.readStore().calls;
+    const [anruf] = (await srv.leseSpeicher()).calls;
     assert.equal(anruf.from, EIGENE_NUMMER);
   } finally {
     await srv.stop();
@@ -76,14 +107,14 @@ test("Absender: ohne eigene aktive Nummer bricht der Anruf mit 403 ab, auch wenn
     const { status, body } = await anrufen(srv);
     assert.equal(status, HTTP_FORBIDDEN);
     assert.equal(body.reason, "keine_tenant_nummer");
-    assert.deepEqual(srv.readStore().calls, []);
+    assert.deepEqual((await srv.leseSpeicher()).calls, []);
   } finally {
     await srv.stop();
   }
 });
 
 test("Start: PLATFORM_ANI_E164 wird nicht mehr gelesen, keine Warnung dazu im Log", async () => {
-  const srv = await startServer({ seed: seedState({}), env: { PLATFORM_ANI_E164: "015112345678" } });
+  const srv = await starteHermesAufPglite({ seed: seedState({}), env: { PLATFORM_ANI_E164: "015112345678" } });
   try {
     assert.doesNotMatch(srv.stdout, /PLATFORM_ANI_E164/);
   } finally {

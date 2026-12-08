@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { OWNER_TEST_FIRST_NAME, OWNER_TEST_LAST_NAME, TELNYX_TEST_OWNER_NUMBER, seedState, startServer } from "../helpers.js";
-import { BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
+import { OWNER_TEST_FIRST_NAME, OWNER_TEST_LAST_NAME, TELNYX_TEST_OWNER_NUMBER, seedState } from "../helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { ANTHROPIC_SCHLUESSEL_BEISPIEL } from "../gemeinsam/erfundene-geheimnisse.js";
 import { starteAttrappe } from "./attrappen-server.js";
-import { initInhaltFuer } from "../gemeinsam/vorspann-fahrzeug.js";
+import { initInhaltAufPglite } from "./init-inhalt-pglite.js";
 
 const HTTP_OK = 200;
 const OWNER = `${OWNER_TEST_FIRST_NAME} ${OWNER_TEST_LAST_NAME}`;
@@ -54,15 +54,28 @@ const FAELLE = [
   },
 ];
 
+const EINSTELLUNG_SPRACHE_SQL = "UPDATE settings SET language = $2 WHERE tenant_id = $1 RETURNING tenant_id";
+
+async function starteMitGespeicherterSprache(optionen, sprache) {
+  const gesaet = await starteHermesAufPglite(optionen);
+  try {
+    const { rows } = await gesaet.sql(EINSTELLUNG_SPRACHE_SQL, [BOOTSTRAP_TENANT_ID, sprache]);
+    assert.equal(rows.length, 1, `Einstellung ${sprache} ist fuer ${BOOTSTRAP_TENANT_ID} gespeichert`);
+    return gesaet;
+  } catch (fehler) {
+    await gesaet.stop();
+    throw fehler;
+  }
+}
+
 async function anrufstart({ sprache, ziel, auftrag }, firstName) {
-  const srv = await startServer({
+  const srv = await starteMitGespeicherterSprache({
     env: { ...EL_WEG },
     seed: seedState({
-      settings: { language: sprache },
       tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active", ownerName: OWNER, ...(firstName ? { firstName } : {}) }],
     }),
     ownerNumber: TELNYX_TEST_OWNER_NUMBER,
-  });
+  }, sprache);
   try {
     const res = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
       method: "POST",
@@ -72,7 +85,7 @@ async function anrufstart({ sprache, ziel, auftrag }, firstName) {
     const antwort = await res.text();
     assert.equal(res.status, HTTP_OK, antwort);
     assert.ok(srv.vorspannAttrappe.pfade.includes("/v2/calls"));
-    return await initInhaltFuer(srv, { callId: JSON.parse(antwort).callId });
+    return await initInhaltAufPglite(srv, { callId: JSON.parse(antwort).callId });
   } finally {
     await srv.stop();
   }
@@ -123,7 +136,7 @@ async function starteSprachmodellAttrappe(zeile) {
 
 test("Eroeffnung an Dritte: eine vom Sprachmodell erzeugte Anlasszeile mit zwei Schlusspunkten verliert beide vor dem Gedankenstrich", async () => {
   const modell = await starteSprachmodellAttrappe("Ich rufe an, um einen Termin zu vereinbaren..");
-  const srv = await startServer({
+  const srv = await starteMitGespeicherterSprache({
     env: {
       ...EL_WEG,
       ELEVENLABS_OPENING_LINE_LLM_ENABLED: "true",
@@ -132,11 +145,10 @@ test("Eroeffnung an Dritte: eine vom Sprachmodell erzeugte Anlasszeile mit zwei 
       LLM_BREAKER_THRESHOLD: "100",
     },
     seed: seedState({
-      settings: { language: "de" },
       tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active", ownerName: OWNER, firstName: "" }],
     }),
     ownerNumber: TELNYX_TEST_OWNER_NUMBER,
-  });
+  }, "de");
   try {
     const res = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
       method: "POST",
@@ -145,7 +157,7 @@ test("Eroeffnung an Dritte: eine vom Sprachmodell erzeugte Anlasszeile mit zwei 
     });
     const antwort = await res.text();
     assert.equal(res.status, HTTP_OK, antwort);
-    const { dynamic_variables: variablen } = await initInhaltFuer(srv, { callId: JSON.parse(antwort).callId });
+    const { dynamic_variables: variablen } = await initInhaltAufPglite(srv, { callId: JSON.parse(antwort).callId });
     assert.equal(
       variablen.eroeffnung_gesagt,
       "Hallo, ich rufe an, um einen Termin zu vereinbaren – ich bin Hermes, der KI-Assistent von Jonas Beispiel, und ich fasse das Gespräch für Jonas zusammen.",
