@@ -713,6 +713,49 @@ test("AL-P13-33: json-Backend haelt dieselbe Form auf Platte", async () => {
   assert.deepEqual(persisted.context.key_facts, ["Bello"]);
 });
 
+const RUECKFRAGE_LANGE_OFFEN_MS = 3_600_000;
+
+async function speicherMitAnrufImGespraech() {
+  const store = await import("../../src/store.js");
+  const call = store.createCall({
+    direction: "outbound",
+    from: "+4930555006759",
+    to: "+4915112346759",
+    tenantId: defaults.BOOTSTRAP_TENANT_ID,
+  });
+  await store.markAnswered(call.id);
+  await store.emitConsult(call.id, ["Wie heisst der Hund?"]);
+  return { store, callId: call.id };
+}
+
+function rueckfragenAufPlatte(callId) {
+  const onDisk = JSON.parse(fs.readFileSync(path.join(dataDir, "store.json"), "utf8"));
+  return onDisk.calls.find((c) => c.id === callId).consults;
+}
+
+test("6759 K15: JSON-Speicher: expireOpenConsults mit Eingabe laesst die lebende Rueckfrage verfallen, markiert sie als verwaist und speichert das", async () => {
+  const { store, callId } = await speicherMitAnrufImGespraech();
+
+  const ergebnis = await store.expireOpenConsults(callId, { nowMs: Date.now(), openMs: RUECKFRAGE_LANGE_OFFEN_MS });
+
+  assert.equal(ergebnis?.orphaned, 1, "expireOpenConsults mit Eingabe zaehlt die lebende Rueckfrage als verwaist");
+  assert.equal(ergebnis?.changed, true);
+  const [rueckfrage] = rueckfragenAufPlatte(callId);
+  assert.equal(rueckfrage.status, defaults.CONSULT_STATUS.EXPIRED, "die verfallene Rueckfrage steht in der Speicherdatei");
+  assert.ok(rueckfrage.orphanedAt, "die Marke orphanedAt steht in der Speicherdatei");
+});
+
+test("6759 K15: JSON-Speicher: expireOpenConsults mit Eingabe speichert nicht, wenn keine Rueckfrage mehr offen ist", async () => {
+  const { store, callId } = await speicherMitAnrufImGespraech();
+  await store.expireOpenConsults(callId, { nowMs: Date.now(), openMs: RUECKFRAGE_LANGE_OFFEN_MS });
+  const dateiVorher = fs.statSync(path.join(dataDir, "store.json")).ino;
+
+  const ergebnis = await store.expireOpenConsults(callId, { nowMs: Date.now(), openMs: RUECKFRAGE_LANGE_OFFEN_MS });
+
+  assert.deepEqual([ergebnis?.changed, ergebnis?.orphaned], [false, 0], "ohne offene Rueckfrage aendert expireOpenConsults mit Eingabe nichts und meldet keine verwaiste");
+  assert.equal(fs.statSync(path.join(dataDir, "store.json")).ino, dateiVorher, "ohne Aenderung schreibt der JSON-Speicher die Speicherdatei nicht neu");
+});
+
 test("AL-P13-34: Kanal aus -> Consult-Routen 404, Bestands-Routen unberuehrt", async () => {
   const srv = await startServer({
     seed: seedState({ calls: [seedCall({ id: CALL_ID })] }),
