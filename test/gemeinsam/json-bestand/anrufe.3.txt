@@ -1,6 +1,5 @@
-obergrenze 39
+obergrenze 33
 test/anrufe/eigene-nummer-ohne-plattform-gate.test.js
-test/anrufe/eine-stimme-alle-sprachen.test.js
 test/anrufe/el-bein-kennung-neustart.test.js
 test/anrufe/el-bein-kennung-speichern.test.js
 test/anrufe/el-boot-rearm.test.js
@@ -12,16 +11,11 @@ test/anrufe/el-sip-call-id-join.test.js
 test/anrufe/elevenlabs-anrufstart.test.js
 test/anrufe/elevenlabs-ende-export-ohne-kennungen.test.js
 test/anrufe/elevenlabs-ende-messung.test.js
-test/anrufe/elevenlabs-umgebung.test.js
-test/anrufe/ende-ankuendigung.test.js
 test/anrufe/endemeldung-wiederholung-bucht-nicht-doppelt.test.js
 test/anrufe/ergebnis-bestaetigung-ende.test.js
 test/anrufe/ergebnis-grund-meldung.test.js
 test/anrufe/ergebnis-termin-meldung.test.js
 test/anrufe/eroeffnung-anlasszeile-aussagesatz.test.js
-test/anrufe/eroeffnung-ergebnis-mitteilen.test.js
-test/anrufe/eroeffnung-quelle.test.js
-test/anrufe/eroeffnungsfragen-rueckfrage.test.js
 test/anrufe/fehlergrund-vor-der-buchung.test.js
 test/anrufe/frist-alarm-annahme-abschluss.test.js
 test/anrufe/frist-beim-anrufstart.test.js

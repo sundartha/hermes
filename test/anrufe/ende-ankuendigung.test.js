@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 
-import { OWNER_TEST_FIRST_NAME, OWNER_TEST_LAST_NAME, seedState, startServer } from "../helpers.js";
-import { BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
+import { OWNER_TEST_FIRST_NAME, OWNER_TEST_LAST_NAME, seedState } from "../helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { initInhaltFuer } from "../gemeinsam/vorspann-fahrzeug.js";
+import { initInhaltAufPglite } from "./init-inhalt-pglite.js";
 
 const HTTP_OK = 200;
 const NUMMER = "+491713920012";
@@ -21,16 +21,29 @@ const EL_WEG = Object.freeze({
   OWNER_SELF_CALL_ENABLED: "true",
 });
 
+const EINSTELLUNG_SPRACHE_SQL = "UPDATE settings SET language = $2 WHERE tenant_id = $1 RETURNING tenant_id";
+
+async function starteMitGespeicherterSprache(optionen, sprache) {
+  const gesaet = await starteHermesAufPglite(optionen);
+  try {
+    const { rows } = await gesaet.sql(EINSTELLUNG_SPRACHE_SQL, [BOOTSTRAP_TENANT_ID, sprache]);
+    assert.equal(rows.length, 1, `Einstellung ${sprache} ist fuer ${BOOTSTRAP_TENANT_ID} gespeichert`);
+    return gesaet;
+  } catch (fehler) {
+    await gesaet.stop();
+    throw fehler;
+  }
+}
+
 async function ausgehenderAnruf() {
-  const srv = await startServer({
+  const srv = await starteMitGespeicherterSprache({
     env: { ...EL_WEG, OWNER_SELF_CALL_TENANT_IDS: BOOTSTRAP_TENANT_ID },
     seed: seedState({
-      settings: { language: "de" },
       tenants: [
         { id: BOOTSTRAP_TENANT_ID, status: "active", ownerName: OWNER, firstName: OWNER_TEST_FIRST_NAME, privateNumber: NUMMER },
       ],
     }),
-  });
+  }, "de");
   try {
     const res = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
       method: "POST",
@@ -40,8 +53,8 @@ async function ausgehenderAnruf() {
     const antwort = await res.text();
     assert.equal(res.status, HTTP_OK, antwort);
     const { callId } = JSON.parse(antwort);
-    const daten = await initInhaltFuer(srv, { callId });
-    const anruf = srv.readStore().calls.find((eintrag) => eintrag.id === callId);
+    const daten = await initInhaltAufPglite(srv, { callId });
+    const anruf = (await srv.leseSpeicher()).calls.find((eintrag) => eintrag.id === callId);
     return { daten, grenzeS: anruf.maxDurationS };
   } finally {
     await srv.stop();
