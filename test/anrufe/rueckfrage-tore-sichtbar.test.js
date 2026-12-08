@@ -7,11 +7,11 @@ import {
   readToolResult,
   seedState,
   startIdp,
-  startServer,
   toolCall,
   EL_OUTBOUND_BOOT_ENV,
 } from "../helpers.js";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 
 const KYC_CARD = "card";
 const TENANT = "t_rf_tore";
@@ -53,7 +53,7 @@ function seed({ allowConsult }) {
 
 async function placeCall({ env, allowConsult = true, language = "de" }) {
   const idp = await startIdp();
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: {
       MCP_AUTH: "oauth",
       OAUTH_ISSUER_URL: idp.issuer,
@@ -74,7 +74,7 @@ async function placeCall({ env, allowConsult = true, language = "de" }) {
         toolCall("place_call", { to: TARGET, objective: OBJECTIVE, language }),
       ),
     );
-    return { result, anrufe: srv.readStore().calls.length };
+    return { result, anrufe: (await srv.leseSpeicher()).calls.length };
   } finally {
     await srv.stop();
     await idp.close();
