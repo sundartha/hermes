@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import express from "express";
 
-import { startServer, seedState, seedCall, waitUntil } from "../helpers.js";
+import { seedState, seedCall } from "../helpers.js";
+import { starteHermesAufPglite, waitForStoreStatePg } from "../pg-helpers.js";
 import { makeVoiceRoutes } from "../../src/routes/voice.ts";
 import { webhookEvents } from "../../src/telephony/registry.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
@@ -12,7 +13,7 @@ const HTTP_OK = 200;
 const HTTP_BAD_REQUEST = 400;
 const HTTP_NOT_FOUND = 404;
 const TOKEN_GRENZE = 128;
-const WARTEN = { timeoutMs: 30_000 };
+const WARTE_FRIST_MS = 30_000;
 const JSON_KOPF = { "content-type": "application/json" };
 const FORM_KOPF = { "content-type": "application/x-www-form-urlencoded" };
 const UNGUELTIG = { error: "invalid_body" };
@@ -72,11 +73,11 @@ test("voice-eingaben: ein ungueltiges TTS-Token liefert 404 ohne Zugriff auf den
   });
 });
 
-const anruf = (srv, id) => srv.readStore().calls.find((call) => call.id === id);
+const anruf = (speicher, id) => speicher.calls.find((call) => call.id === id);
 
 async function mitServer(run) {
-  const srv = await startServer({
-    seed: seedState({ calls: ["call_vs_a", "call_vs_b"].map((id) => seedCall({ id, status: "active" })) }),
+  const srv = await starteHermesAufPglite({
+    seed: seedState({ calls: ["call_vs_a", "call_vs_b"].map((id) => seedCall({ id, status: "active", provider: "telnyx" })) }),
   });
   try {
     return await run(srv);
@@ -99,9 +100,9 @@ test("voice-eingaben: ein Status-Koerper mit falschen Typen wird mit 400 invalid
       body: new URLSearchParams({ CallStatus: "failed", HangupCause: "x" }).toString(),
     });
     assert.equal(richtig.status, HTTP_OK);
-    await waitUntil(() => anruf(srv, "call_vs_b").endedAt, WARTEN);
-    assert.equal(anruf(srv, "call_vs_a").status, "active");
-    assert.equal(anruf(srv, "call_vs_a").endedAt, null);
+    const stand = await waitForStoreStatePg(srv, (speicher) => anruf(speicher, "call_vs_b").endedAt, WARTE_FRIST_MS);
+    assert.equal(anruf(stand, "call_vs_a").status, "active");
+    assert.equal(anruf(stand, "call_vs_a").endedAt, null);
   });
 });
 

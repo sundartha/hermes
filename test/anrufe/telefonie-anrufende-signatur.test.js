@@ -1,15 +1,13 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import {
-  startServer,
   seedState,
   seedCall,
-  warteAufEreignis,
   makeTelnyxSigner,
   nowSeconds,
   DOMESTIC_TEST_NUMBER,
 } from "../helpers.js";
-import { BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite, waitForStoreStatePg } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { starteAnbieterServer } from "../gemeinsam/anbieter-attrappe.mjs";
 
@@ -82,12 +80,12 @@ function meldeMit(srv, callId, { status, signatur }) {
   return abrufMitFrist(`${srv.localUrl}/voice/status?callId=${callId}`, { method: "POST", headers, body });
 }
 
-const hinweiseVon = (srv) => srv.readStore().notifications;
-const anrufVon = (srv, id) => srv.readStore().calls.find((c) => c.id === id);
+const hinweiseVon = (stand) => stand.notifications;
+const anrufVon = (stand, id) => stand.calls.find((c) => c.id === id);
 
 async function mitAnruf({ calls, actionItems = [] }, pruefe) {
   const telnyx = await starteSmsEmpfaenger();
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     seed: zustand(calls, actionItems),
     env: {
       SEND_SMS_SUMMARY: "true",
@@ -107,32 +105,34 @@ async function mitAnruf({ calls, actionItems = [] }, pruefe) {
 test("3974-1: signierte Endemeldung eines gefuehrten Anrufs liefert 200, Hinweis, keine SMS und eine Buchung", FRIST, async () => {
   await mitAnruf({ calls: [beendeterAnruf("sig_ok", { summary: "Termin steht." })] }, async (srv, telnyx) => {
     assert.equal((await meldeStatus(srv, "sig_ok", "completed")).status, HTTP_OK);
-    await warteAufEreignis([srv.ereignisse], () => hinweiseVon(srv).length > 0, { timeoutMs: WARTEZEIT_MS });
-    const hinweis = hinweiseVon(srv).find((n) => n.title === "Neue Call Summary");
+    const stand = await waitForStoreStatePg(srv, (s) => hinweiseVon(s).length > 0, WARTEZEIT_MS);
+    const hinweis = hinweiseVon(stand).find((n) => n.title === "Neue Call Summary");
     assert.equal(hinweis.body, `Anruf bei ${ZIEL}: Termin steht.`);
     assert.equal(hinweis.callId, "sig_ok");
-    assert.ok(anrufVon(srv, "sig_ok").billedAt);
+    assert.ok(anrufVon(stand, "sig_ok").billedAt);
     assert.equal((await meldeStatus(srv, "sig_ok", "completed")).status, HTTP_OK);
     assert.equal(telnyx.anfragen.length, 0);
-    assert.equal(hinweiseVon(srv).filter((n) => n.title === "Neue Call Summary").length, 1);
+    assert.equal(hinweiseVon(await srv.leseSpeicher()).filter((n) => n.title === "Neue Call Summary").length, 1);
   });
 });
 
 test("3974-2: Endemeldung ohne Signatur wird mit 403 abgelehnt, ohne Hinweis und ohne SMS", FRIST, async () => {
   await mitAnruf({ calls: [beendeterAnruf("sig_keine", { summary: "Termin steht." })] }, async (srv, telnyx) => {
     assert.equal((await meldeMit(srv, "sig_keine", { status: "completed", signatur: "keine" })).status, HTTP_FORBIDDEN);
-    assert.equal(hinweiseVon(srv).length, 0);
+    const stand = await srv.leseSpeicher();
+    assert.equal(hinweiseVon(stand).length, 0);
     assert.equal(telnyx.anfragen.length, 0);
-    assert.equal(anrufVon(srv, "sig_keine").summarySmsSentAt, undefined);
+    assert.equal(anrufVon(stand, "sig_keine").summarySmsSentAt, undefined);
   });
 });
 
 test("3974-3: Endemeldung mit ungueltiger Signatur wird mit 403 abgelehnt, ohne Hinweis und ohne SMS", FRIST, async () => {
   await mitAnruf({ calls: [beendeterAnruf("sig_falsch", { summary: "Termin steht." })] }, async (srv, telnyx) => {
     assert.equal((await meldeMit(srv, "sig_falsch", { status: "completed", signatur: "falsch" })).status, HTTP_FORBIDDEN);
-    assert.equal(hinweiseVon(srv).length, 0);
+    const stand = await srv.leseSpeicher();
+    assert.equal(hinweiseVon(stand).length, 0);
     assert.equal(telnyx.anfragen.length, 0);
-    assert.equal(anrufVon(srv, "sig_falsch").summarySmsSentAt, undefined);
+    assert.equal(anrufVon(stand, "sig_falsch").summarySmsSentAt, undefined);
   });
 });
 
@@ -140,8 +140,8 @@ test("3974-4: signierte Meldung eines eingehenden Anrufs ohne Gespraech nennt di
   const eingehend = seedCall({ id: "sig_ein", direction: "inbound", from: ZIEL, to: DOMESTIC_TEST_NUMBER.e164 });
   await mitAnruf({ calls: [eingehend] }, async (srv, telnyx) => {
     assert.equal((await meldeStatus(srv, "sig_ein", "no-answer")).status, HTTP_OK);
-    await warteAufEreignis([srv.ereignisse], () => hinweiseVon(srv).length > 0, { timeoutMs: WARTEZEIT_MS });
-    const [hinweis] = hinweiseVon(srv);
+    const stand = await waitForStoreStatePg(srv, (s) => hinweiseVon(s).length > 0, WARTEZEIT_MS);
+    const [hinweis] = hinweiseVon(stand);
     assert.equal(hinweis.title, "Anruf nicht zustande gekommen");
     assert.equal(hinweis.body, `${ZIEL} (Status: failed, Grund: niemand hat abgenommen)`);
     assert.equal(hinweis.callId, "sig_ein");
@@ -155,13 +155,13 @@ test("3974-5: signierte Meldungen ausgehender Anrufe ohne Abheben oder ohne Mits
   await mitAnruf({ calls: [besetzt, ohneText] }, async (srv, telnyx) => {
     assert.equal((await meldeStatus(srv, "sig_busy", "busy")).status, HTTP_OK);
     assert.equal((await meldeStatus(srv, "sig_still", "completed")).status, HTTP_OK);
-    await warteAufEreignis([srv.ereignisse], () => hinweiseVon(srv).length === 2, { timeoutMs: WARTEZEIT_MS });
-    const bodies = hinweiseVon(srv).map((n) => n.body).sort();
+    const stand = await waitForStoreStatePg(srv, (s) => hinweiseVon(s).length === 2, WARTEZEIT_MS);
+    const bodies = hinweiseVon(stand).map((n) => n.body).sort();
     assert.deepEqual(bodies, [
       `${ZIEL} (Status: completed)`,
       `${ZIEL} (Status: failed, Grund: die Leitung war besetzt)`,
     ]);
-    assert.ok(hinweiseVon(srv).every((n) => n.title === "Anruf nicht zustande gekommen"));
+    assert.ok(hinweiseVon(stand).every((n) => n.title === "Anruf nicht zustande gekommen"));
     assert.equal(telnyx.anfragen.length, 0);
   });
 });

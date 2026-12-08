@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { startServer, makeTelnyxSigner, nowSeconds, OWNER_TEST_NUMBER } from "../helpers.js";
+import { makeTelnyxSigner, nowSeconds, OWNER_TEST_NUMBER } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const CACHE_GROESSE = 200;
@@ -27,7 +28,7 @@ function zustellen(srv, signer, callSid) {
 
 async function wiederholungNachDerErsten(weitereZustellungen) {
   const signer = makeTelnyxSigner();
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: {
       SKIP_TWILIO_SIGNATURE_CHECK: "false",
       TELNYX_PUBLIC_KEY: signer.publicKeyBase64,

@@ -1,6 +1,7 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import { startServer, seedState, seedCall, warteAufEreignis, makeTelnyxSigner, nowSeconds, DOMESTIC_TEST_NUMBER } from "../helpers.js";
+import { seedState, seedCall, warteAufEreignis, makeTelnyxSigner, nowSeconds, DOMESTIC_TEST_NUMBER } from "../helpers.js";
+import { starteHermesAufPglite, waitForStoreStatePg } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { starteBetterStackAttrappe } from "../gemeinsam/better-stack-attrappe.mjs";
 
@@ -8,6 +9,7 @@ const HTTP_OK = 200;
 const HTTP_VERBOTEN = 403;
 const TAG_MS = 86_400_000;
 const FRIST = { timeout: 60_000 };
+const WARTE_FRIST_MS = 30_000;
 const ZIEL = "+4915112345678";
 const CODE = "not-placed:invite-403";
 const KOPF = "Hermes Betriebsmeldung\n";
@@ -28,8 +30,8 @@ const stand = () => {
   s.calls = [1, 2, 3].map((nr) => seedCall({ id: `call_sig_${nr}`, ...von }));
   return s;
 };
-const anruf = (srv, id) => srv.readStore().calls.find((call) => call.id === id);
-const marker = (srv) => srv.readStore().outageAlerts.find((alert) => alert.code === CODE);
+const anruf = (speicher, id) => speicher.calls.find((call) => call.id === id);
+const marker = (speicher) => speicher.outageAlerts.find((alert) => alert.code === CODE);
 const alarmTexte = (eingang) => eingang.meldungen.filter(({ id }) => id === CODE).map(({ text }) => text);
 
 function melde({ srv, signer }, id, { signatur, zeit = String(nowSeconds()) } = {}) {
@@ -45,7 +47,7 @@ function melde({ srv, signer }, id, { signatur, zeit = String(nowSeconds()) } = 
 test("Anrufende mit scharfer Signaturpruefung: abgewiesen ohne Wirkung, echt signiert Erstbefund still, genau ein Vorfall, outage_detected", FRIST, async () => {
   const signer = makeTelnyxSigner();
   const eingang = await starteEingang();
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: {
       SKIP_TWILIO_SIGNATURE_CHECK: "false",
       TELNYX_PUBLIC_KEY: signer.publicKeyBase64,
@@ -66,17 +68,18 @@ test("Anrufende mit scharfer Signaturpruefung: abgewiesen ohne Wirkung, echt sig
     assert.equal(falsch.status, HTTP_VERBOTEN);
     const ohne = await melde(sitz, "call_sig_1", { signatur: "keine" });
     assert.equal(ohne.status, HTTP_VERBOTEN);
-    assert.equal(marker(srv), undefined);
-    assert.equal(anruf(srv, "call_sig_1").endedAt, null);
+    const vorher = await srv.leseSpeicher();
+    assert.equal(marker(vorher), undefined);
+    assert.equal(anruf(vorher, "call_sig_1").endedAt, null);
 
     assert.equal((await melde(sitz, "call_sig_1")).status, HTTP_OK);
-    await warteAufEreignis([srv.ereignisse, eingang.ereignisse], () => marker(srv), { timeoutMs: 30_000 });
+    await waitForStoreStatePg(srv, (speicher) => marker(speicher), WARTE_FRIST_MS);
     assert.deepEqual(alarmTexte(eingang), [], "der Erstbefund meldet nichts");
     assert.equal((await melde(sitz, "call_sig_2")).status, HTTP_OK);
     await warteAufEreignis([srv.ereignisse, eingang.ereignisse], () => alarmTexte(eingang).length === 1, { timeoutMs: 30_000 });
     assert.equal((await melde(sitz, "call_sig_3")).status, HTTP_OK);
     await warteAufEreignis([srv.ereignisse, eingang.ereignisse], () => srv.stdout.includes("outage_detected"), { timeoutMs: 30_000 });
-    await warteAufEreignis([srv.ereignisse, eingang.ereignisse], () => anruf(srv, "call_sig_3").endedAt, { timeoutMs: 30_000 });
+    await waitForStoreStatePg(srv, (speicher) => anruf(speicher, "call_sig_3").endedAt, WARTE_FRIST_MS);
     assert.deepEqual(alarmTexte(eingang), [ALARM]);
   } finally {
     await srv.stop();

@@ -1,7 +1,7 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import { startServer, seedState, seedCall, warteAufEreignis, DOMESTIC_TEST_NUMBER } from "../helpers.js";
-import { BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
+import { seedState, seedCall, DOMESTIC_TEST_NUMBER } from "../helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite, waitForStoreStatePg } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { starteAnbieterServer } from "../gemeinsam/anbieter-attrappe.mjs";
 
@@ -63,12 +63,12 @@ const meldeStatus = (srv, callId, status) =>
     body: new URLSearchParams({ CallStatus: status }),
   });
 
-const hinweiseVon = (srv) => srv.readStore().notifications;
-const anrufVon = (srv, id) => srv.readStore().calls.find((c) => c.id === id);
+const hinweiseVon = (stand) => stand.notifications;
+const anrufVon = (stand, id) => stand.calls.find((c) => c.id === id);
 
 async function mitAnruf({ calls, actionItems = [], env = {} }, pruefe) {
   const telnyx = await starteSmsEmpfaenger();
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     seed: zustand(calls, actionItems),
     env: { SEND_SMS_SUMMARY: "true", TELNYX_API_BASE: telnyx.url, TELNYX_API_KEY: "test", ...env },
   });
@@ -82,14 +82,14 @@ async function mitAnruf({ calls, actionItems = [], env = {} }, pruefe) {
 test("3395-R1-1: Ende eines gefuehrten Anrufs meldet Zusammenfassung als Hinweis, keine SMS, bucht einmal", async () => {
   await mitAnruf({ calls: [beendeterAnruf("ende_ok", { summary: "Termin steht." })] }, async (srv, telnyx) => {
     assert.equal((await meldeStatus(srv, "ende_ok", "completed")).status, HTTP_OK);
-    await warteAufEreignis([srv.ereignisse], () => hinweiseVon(srv).length > 0, { timeoutMs: WARTEZEIT_MS });
-    const hinweis = hinweiseVon(srv).find((n) => n.title === "Neue Call Summary");
+    const stand = await waitForStoreStatePg(srv, (s) => hinweiseVon(s).length > 0, WARTEZEIT_MS);
+    const hinweis = hinweiseVon(stand).find((n) => n.title === "Neue Call Summary");
     assert.equal(hinweis.body, `Anruf bei ${ZIEL}: Termin steht.`);
     assert.equal(hinweis.callId, "ende_ok");
-    assert.ok(anrufVon(srv, "ende_ok").billedAt);
+    assert.ok(anrufVon(stand, "ende_ok").billedAt);
     await meldeStatus(srv, "ende_ok", "completed");
     assert.equal(telnyx.anfragen.length, 0);
-    assert.equal(hinweiseVon(srv).filter((n) => n.title === "Neue Call Summary").length, 1);
+    assert.equal(hinweiseVon(await srv.leseSpeicher()).filter((n) => n.title === "Neue Call Summary").length, 1);
   });
 });
 
@@ -102,8 +102,8 @@ test("3395-R1-3: eingehender Anruf ohne Gespraech meldet die Gegenseite, nicht d
   });
   await mitAnruf({ calls: [eingehend] }, async (srv, telnyx) => {
     await meldeStatus(srv, "ende_ein", "no-answer");
-    await warteAufEreignis([srv.ereignisse], () => hinweiseVon(srv).length > 0, { timeoutMs: WARTEZEIT_MS });
-    const [hinweis] = hinweiseVon(srv);
+    const stand = await waitForStoreStatePg(srv, (s) => hinweiseVon(s).length > 0, WARTEZEIT_MS);
+    const [hinweis] = hinweiseVon(stand);
     assert.equal(hinweis.title, "Anruf nicht zustande gekommen");
     assert.equal(hinweis.body, `${ZIEL} (Status: failed, Grund: niemand hat abgenommen)`);
     assert.equal(hinweis.callId, "ende_ein");
@@ -116,13 +116,13 @@ test("3395-R1-4: ausgehender Anruf ohne Abheben meldet das angerufene Ziel; gefu
   await mitAnruf({ calls: [seedCall({ id: "ende_busy", from: DOMESTIC_TEST_NUMBER.e164, to: ZIEL }), ohneText] }, async (srv, telnyx) => {
     await meldeStatus(srv, "ende_busy", "busy");
     await meldeStatus(srv, "ende_still", "completed");
-    await warteAufEreignis([srv.ereignisse], () => hinweiseVon(srv).length === 2, { timeoutMs: WARTEZEIT_MS });
-    const bodies = hinweiseVon(srv).map((n) => n.body).sort();
+    const stand = await waitForStoreStatePg(srv, (s) => hinweiseVon(s).length === 2, WARTEZEIT_MS);
+    const bodies = hinweiseVon(stand).map((n) => n.body).sort();
     assert.deepEqual(bodies, [
       `${ZIEL} (Status: completed)`,
       `${ZIEL} (Status: failed, Grund: die Leitung war besetzt)`,
     ]);
-    assert.ok(hinweiseVon(srv).every((n) => n.title === "Anruf nicht zustande gekommen"));
+    assert.ok(hinweiseVon(stand).every((n) => n.title === "Anruf nicht zustande gekommen"));
     assert.equal(telnyx.anfragen.length, 0);
   });
 });
@@ -135,10 +135,10 @@ test("3395-R1-5: der Fristen-Lauf terminalisiert einen abgelaufenen Anruf mit Ca
     maxDurationS: 60,
   });
   const lebend = seedCall({ id: "boot_lebend", answeredAt: new Date().toISOString(), maxDurationS: 180 });
-  const srv = await startServer({ env: { FRISTEN_TAKT_MS: String(FRISTEN_TAKT_MS) }, seed: zustand([zombie, lebend], []) });
+  const srv = await starteHermesAufPglite({ env: { FRISTEN_TAKT_MS: String(FRISTEN_TAKT_MS) }, seed: zustand([zombie, lebend], []) });
   try {
-    await warteAufEreignis([srv.ereignisse], () => anrufVon(srv, "boot_zombie").status === "failed", { timeoutMs: WARTEZEIT_MS });
-    const [z, l] = ["boot_zombie", "boot_lebend"].map((id) => anrufVon(srv, id));
+    const stand = await waitForStoreStatePg(srv, (s) => anrufVon(s, "boot_zombie").status === "failed", WARTEZEIT_MS);
+    const [z, l] = ["boot_zombie", "boot_lebend"].map((id) => anrufVon(stand, id));
     assert.equal(z.failureReason, "max-duration-cap");
     assert.equal(z.status, "failed");
     assert.equal(l.status, "active");
