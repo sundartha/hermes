@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { appendFileSync, realpathSync } from "node:fs";
+import { appendFileSync, readFileSync, realpathSync } from "node:fs";
 import { env } from "node:process";
 import { fileURLToPath } from "node:url";
 
@@ -90,13 +90,64 @@ export function testschutzBefunde(basis, kopf) {
   return befundeJeDatei(basis, kopf).map(({ text }) => text);
 }
 
-const FREIGABE_TRAILER = "Testerwartung-geaendert";
+export const TEST_APP = "sundartha-agent[bot]";
+const TEST_APP_MAIL = "340129717+sundartha-agent[bot]@users.noreply.github.com";
+const TEST_COMMIT_TITEL = /^Tests für #\d+ Häppchen \d+ \(rot\)$/;
 
-export const TESTSCHUTZ_AUSWEG = `Bestehende Tests dürfen nur ergänzt werden. Ändert der PR sie absichtlich, trägt ein Commit des PR den Trailer "${FREIGABE_TRAILER}: #<Issue>" (Issue, dessen Satz die Änderung verlangt); die CI listet jede Änderung in der Zusammenfassung des Jobs Testschutz, die Freigabe-Prüfung prüft, dass sie aus dem Issue folgt.`;
+export const TESTSCHUTZ_AUSWEG = `Bestehende Tests dürfen nur ergänzt werden. Ändert der PR sie absichtlich, kommt die Änderung aus dem Test-Commit des Testschritts ("Tests für #<Issue> Häppchen <k> (rot)") in einem PR der App ${TEST_APP}, auf dem aktuellen Stand von master; die CI listet jede Änderung in der Zusammenfassung des Jobs Testschutz, die Freigabe-Prüfung prüft, dass sie aus dem Issue folgt.`;
 
-function hatTrailer(basis, kopf) {
-  const ausgabe = execFileSync("git", ["log", `--format=%(trailers:key=${FREIGABE_TRAILER},valueonly)`, `${basis}..${kopf ?? "HEAD"}`], { encoding: "utf8" });
-  return ausgabe.split("\n").some((zeile) => zeile.trim() !== "");
+function gitText(argumente) {
+  return execFileSync("git", argumente, { encoding: "utf8" });
+}
+
+function istVorfahre(elter, basis) {
+  try {
+    execFileSync("git", ["merge-base", "--is-ancestor", elter, basis], { stdio: "ignore" });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function blob(rev, pfad) {
+  try {
+    return gitText(["rev-parse", "--verify", "--quiet", `${rev}:${pfad}`]).trim();
+  } catch {
+    return undefined;
+  }
+}
+
+function findeTestCommit(basis, kopf) {
+  const zeilen = gitText(["log", "--first-parent", "--format=%H%x00%P%x00%an%x00%ae%x00%s", `${basis}..${kopf ?? "HEAD"}`]).split("\n").filter((zeile) => zeile !== "");
+  const kandidaten = zeilen.map((zeile) => {
+    const [commit, eltern, name, mail, titel] = zeile.split("\0");
+    return { commit, elter: eltern.split(" ")[0], name, mail, titel };
+  });
+  const treffer = kandidaten.filter(({ elter, name, mail, titel }) => name === TEST_APP && mail === TEST_APP_MAIL && TEST_COMMIT_TITEL.test(titel) && istVorfahre(elter, basis));
+  return treffer.length === 1 ? { commit: treffer[0].commit, elter: treffer[0].elter } : undefined;
+}
+
+function testCommitDeckt(basis, kopf, befundeneDateien) {
+  const test = findeTestCommit(basis, kopf);
+  if (test === undefined) return { ok: false, abweichend: befundeneDateien.map((pfad) => `${pfad}: kein gültiger Test-Commit des Testschritts`) };
+  const ausgabe = gitText(["diff-tree", "-r", "--no-renames", "--name-status", "--diff-filter=MD", test.elter, test.commit, "--", "test"]);
+  const pfade = ausgabe.split("\n").filter((zeile) => zeile !== "").map((zeile) => zeile.split("\t")[1]);
+  const deckung = new Set(pfade.filter((pfad) => !AUSGENOMMEN.has(pfad)));
+  const stand = kopf ?? "HEAD";
+  const abweichend = befundeneDateien.filter((pfad) => !deckung.has(pfad)).map((pfad) => `${pfad}: nicht vom Test-Commit geändert`);
+  for (const pfad of deckung) {
+    if (blob(basis, pfad) !== blob(test.elter, pfad)) abweichend.push(`${pfad}: master hat die Datei seit dem Test-Commit geändert, Testschritt neu laufen lassen`);
+    else if (blob(stand, pfad) !== blob(test.commit, pfad)) abweichend.push(`${pfad}: weicht vom Stand des Test-Commits ab`);
+  }
+  return { ok: abweichend.length === 0, abweichend };
+}
+
+function urteilText({ basis, kopf }, { ok, abweichend }, appPr) {
+  const rot = !(ok && appPr);
+  const text = uebersicht(basis, kopf);
+  const zeilen = abweichend.map((zeile) => `- ${zeile}`).join("\n");
+  const zusatz = abweichend.length === 0 ? "" : `\n\nAbweichend vom Test-Commit:\n${zeilen}`;
+  return { text: rot ? `${text}${zusatz}\n\n${TESTSCHUTZ_AUSWEG}` : text, rot };
 }
 
 const UEBERSICHT_KOPF = "## Geänderte bestehende Tests";
@@ -108,11 +159,25 @@ export function uebersicht(basis, kopf) {
   return `${UEBERSICHT_KOPF}\n\nDie CI hat diese Änderungen an bestehenden Tests gefunden; entfernte Zeilen stehen darunter.\n\n${zeilen.join("\n")}`.slice(0, ZUSAMMENFASSUNG_GRENZE);
 }
 
-export function testschutzUrteil(basis, kopf) {
-  const text = uebersicht(basis, kopf);
-  if (text === undefined) return { text: "Testschutz: bestehende Tests nur ergänzt.", rot: false };
-  const rot = !hatTrailer(basis, kopf);
-  return { text: rot ? `${text}\n\n${TESTSCHUTZ_AUSWEG}` : text, rot };
+function pruefeDeckung(basis, kopf) {
+  const befunde = befundeJeDatei(basis, kopf);
+  if (befunde.length === 0) return undefined;
+  return testCommitDeckt(basis, kopf, befunde.map(({ pfad }) => pfad));
+}
+
+const NUR_ERGAENZT = { text: "Testschutz: bestehende Tests nur ergänzt.", rot: false };
+
+export async function testschutzUrteil(basis, kopf, prAutor) {
+  const deckung = pruefeDeckung(basis, kopf);
+  if (deckung === undefined) return NUR_ERGAENZT;
+  const appPr = deckung.ok && (await prAutor?.()) === TEST_APP;
+  return urteilText({ basis, kopf }, deckung, appPr);
+}
+
+export function testschutzUrteilLokal(basis, kopf) {
+  const deckung = pruefeDeckung(basis, kopf);
+  if (deckung === undefined) return NUR_ERGAENZT;
+  return urteilText({ basis, kopf }, deckung, deckung.ok);
 }
 
 const WACKELIG = "wackelig";
@@ -320,8 +385,10 @@ async function main() {
     await stabileWacklerSchliessen({ lesen: api, alleSeiten, senden: apiSenden });
     return;
   }
-  const { basis, kopf } = ereignis();
-  const { text, rot } = testschutzUrteil(basis, kopf);
+  const { basis, kopf, pr } = ereignis();
+  const daten = JSON.parse(readFileSync(env.GITHUB_EVENT_PATH, "utf8"));
+  const prAutor = daten.merge_group ? async () => (await api(`/pulls/${pr}`)).user?.login : () => daten.pull_request.user?.login;
+  const { text, rot } = await testschutzUrteil(basis, kopf, prAutor);
   console.log(text);
   if (rot) process.exitCode = EXIT_ROT;
   if (env.GITHUB_STEP_SUMMARY !== undefined && text.startsWith(UEBERSICHT_KOPF)) appendFileSync(env.GITHUB_STEP_SUMMARY, `${text}\n`);
