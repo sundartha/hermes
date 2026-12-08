@@ -88,6 +88,12 @@ function aufraeumen(eintrag) {
   return schliessVorgaenge.get(eintrag);
 }
 
+const IM_TESTLAUF = Boolean(process.env.NODE_TEST_CONTEXT);
+
+function nachDemLauf(aufgabe) {
+  if (IM_TESTLAUF) after(aufgabe);
+}
+
 export function aufraeumenVormerken(storeHolen) {
   const eintrag = {
     pg: null,
@@ -98,7 +104,7 @@ export function aufraeumenVormerken(storeHolen) {
       eintrag.storeHolen = null;
     },
   };
-  after(() => aufraeumen(eintrag));
+  nachDemLauf(() => aufraeumen(eintrag));
   return async (abbild) => {
     const beginn = performance.now();
     try {
@@ -115,7 +121,7 @@ export function neuePglite() {
   return aufraeumenVormerken()(LEERE_VORLAGE);
 }
 
-after(() => Promise.all([...offene].map(aufraeumen)));
+nachDemLauf(() => Promise.all([...offene].map(aufraeumen)));
 
 export function pgliteSocketServer(db, optionen = {}) {
   return new PGLiteSocketServer({ db, port: 0, host: "127.0.0.1", ...optionen });
