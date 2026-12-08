@@ -1,9 +1,8 @@
-obergrenze 98
+obergrenze 97
 test/gemeinsam/parallelstart.js
 test/gemeinsam/pg-start-umgebung.js
 test/gemeinsam/platform-spend-warning.test.js
 test/gemeinsam/process-guards.test.js
-test/gemeinsam/profiles.test.js
 test/gemeinsam/read-scope-tenant.test.js
 test/gemeinsam/reservation-json-ephemeral.test.js
 test/gemeinsam/resolve-tenant.test.js
