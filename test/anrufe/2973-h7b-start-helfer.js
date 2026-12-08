@@ -5,7 +5,8 @@ import { poolAufPglite, serverImportieren } from "../abrechnung/server-mit-testd
 
 export const MANDANT = "t_start_h7b";
 const ANRUFE_LESEN = "SELECT * FROM call WHERE tenant_id = $1";
-const ZAEHLER = { gelesen: 0 };
+const ZAEHLER = { gelesen: 0, rueckfrageImGespraech: false };
+const ANGENOMMEN_VOR_DER_FRAGE_MS = 60_000;
 export const GELESENE_ANFRAGEN = [];
 
 export const BEENDETER_ANRUF = "call_h7b_beendet";
@@ -40,13 +41,17 @@ async function anrufNurInDerDatenbank(db) {
   await db.query(ANRUF_EINFUEGEN, [FREMDER_ANRUF, MANDANT, jetzt, fragen("open"), TOTE_INSTANZ, "active"]);
   await db.query(ANRUF_EINFUEGEN, [BEENDETER_ANRUF, MANDANT, jetzt, fragen("open"), TOTE_INSTANZ, "completed"]);
   await db.query(ANRUF_EINFUEGEN, [BEANTWORTETER_ANRUF, MANDANT, jetzt, fragen("answered"), TOTE_INSTANZ, "active"]);
+  if (!ZAEHLER.rueckfrageImGespraech) return;
+  const angenommen = new Date(Date.parse(OFFENE_FRAGE.askedAt) - ANGENOMMEN_VOR_DER_FRAGE_MS).toISOString();
+  await db.query(`UPDATE call SET answered_at = $2 WHERE id = $1`, [FREMDER_ANRUF, angenommen]);
 }
 
-export async function startMitDatenbank(scheiterndAb, nachNeuemAnruf = -1) {
+export async function startMitDatenbank(scheiterndAb, nachNeuemAnruf = -1, { rueckfrageImGespraech = false, beiMeldung = () => {} } = {}) {
   Object.assign(process.env, BASE_ENV, pgSpeicherUmgebung("postgres://start-h7b-attrappe.invalid/hermes"), {
     SESSION_SECRET: "start-h7b-signierwert",
   });
   ZAEHLER.gelesen = 0;
+  ZAEHLER.rueckfrageImGespraech = rueckfrageImGespraech;
   let store = null;
   const anlegen = aufraeumenVormerken(() => store);
   const db = await anlegen(await vorlage("leer", async () => {}, []));
@@ -73,7 +78,10 @@ export async function startMitDatenbank(scheiterndAb, nachNeuemAnruf = -1) {
   await store.drainFlushes();
   const meldungen = [];
   const log = console.log;
-  console.log = (...teile) => meldungen.push(String(teile[0]));
+  console.log = (...teile) => {
+    meldungen.push(String(teile[0]));
+    beiMeldung(String(teile[0]), db);
+  };
   const ergebnis = await serverImportieren().then(
     (server) => ({ server }),
     (fehler) => ({ fehler }),

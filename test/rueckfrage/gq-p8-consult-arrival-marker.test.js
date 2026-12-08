@@ -1,4 +1,4 @@
-import { test, before, after } from "node:test";
+import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
@@ -21,7 +21,7 @@ let queue = [];
 let bodies = [];
 let db, store, defaults, claude, LOCALES, SUPPORTED_LANGUAGES;
 
-before(async () => {
+async function vorbereiten() {
   server = http.createServer((req, res) => {
     let raw = "";
     req.on("data", (d) => (raw += d));
@@ -44,7 +44,9 @@ before(async () => {
   defaults = await import("../../src/begriffe/rueckfrage.ts");
   claude = await import("../../src/claude.js");
   ({ LOCALES, SUPPORTED_LANGUAGES } = await import("../../src/i18n/locales.ts"));
-});
+}
+
+await vorbereiten();
 
 after(async () => {
   await new Promise((r) => server.close(r));
@@ -69,11 +71,20 @@ function callWithArrivedAnswer(consultOverrides = {}) {
   return call;
 }
 
+const ANNAHME_UND_RUECKFRAGEN_AUF_ZEILE_SQL = `UPDATE call SET answered_at = $2, consults = $3::jsonb WHERE id = $1`;
+
+async function aufZeileGespeichert(call) {
+  await store.persistCall(call.id);
+  await store.drainFlushes();
+  await db.query(ANNAHME_UND_RUECKFRAGEN_AUF_ZEILE_SQL, [call.id, call.answeredAt, JSON.stringify(call.consults)]);
+  return call;
+}
+
 const arrivalMarker = () => LOCALES.de.prompt.turnControl.consultAnswered;
 
-test("GQ-P8-1: eingetroffene Antwort -> advanceInCallConsult meldet ANSWERED (statt NONE)", () => {
-  const call = callWithArrivedAnswer();
-  const wait = store.advanceInCallConsult(call.id, {
+test("GQ-P8-1: eingetroffene Antwort -> advanceInCallConsult meldet ANSWERED (statt NONE)", async () => {
+  const call = await aufZeileGespeichert(callWithArrivedAnswer());
+  const wait = await store.advanceInCallConsult(call.id, {
     nowMs: Date.now(),
     waitMs: 1_000,
     openMs: 300_000,
@@ -82,9 +93,9 @@ test("GQ-P8-1: eingetroffene Antwort -> advanceInCallConsult meldet ANSWERED (st
   assert.equal(store.getCall(call.id).consults[0].deliveredAt, undefined);
 });
 
-test("GQ-P8-2: bereits ausgelieferte Antwort meldet KEIN ANSWERED mehr", () => {
-  const call = callWithArrivedAnswer({ deliveredAt: new Date().toISOString() });
-  const wait = store.advanceInCallConsult(call.id, {
+test("GQ-P8-2: bereits ausgelieferte Antwort meldet KEIN ANSWERED mehr", async () => {
+  const call = await aufZeileGespeichert(callWithArrivedAnswer({ deliveredAt: new Date().toISOString() }));
+  const wait = await store.advanceInCallConsult(call.id, {
     nowMs: Date.now(),
     waitMs: 1_000,
     openMs: 300_000,
@@ -100,7 +111,7 @@ test("GQ-P8-4: der Steuertext verbietet die drei live gemessenen Fehlreaktionen"
   assert.match(marker, /KEINE Nachricht/, "kein take_message darueber");
 });
 
-test("GQ-P8-5: das Signal steht VOR pending/timeout - die Ankunft ist der staerkere Zustand", () => {
+test("GQ-P8-5: das Signal steht VOR pending/timeout - die Ankunft ist der staerkere Zustand", async () => {
   const call = callWithArrivedAnswer();
   call.consults.push({
     id: "c1",
@@ -109,7 +120,8 @@ test("GQ-P8-5: das Signal steht VOR pending/timeout - die Ankunft ist der staerk
     askedAt: new Date().toISOString(),
     held: true,
   });
-  const wait = store.advanceInCallConsult(call.id, {
+  await aufZeileGespeichert(call);
+  const wait = await store.advanceInCallConsult(call.id, {
     nowMs: Date.now(),
     waitMs: 1_000,
     openMs: 300_000,

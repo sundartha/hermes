@@ -67,3 +67,65 @@ for (const [bereich, tabelle] of [
     await assert.rejects(funktionen[name](...args), /kaputt/);
   });
 }
+
+const VERWAIST_EINGABE = { nowMs: Date.parse("2026-12-08T10:00:00.000Z"), openMs: 3_600_000 };
+
+function zustandMitRueckfrage(status) {
+  return {
+    calls: [
+      {
+        id: ANRUF,
+        status: "active",
+        answeredAt: "2026-12-08T09:40:00.000Z",
+        consults: [{ id: "c0", seq: 0, questions: ["Passt Freitag?"], status, askedAt: "2026-12-08T09:50:00.000Z", answeredAt: null, answeredFacts: 0 }],
+      },
+    ],
+  };
+}
+
+function speicherOhneVerfallen(zustand) {
+  const aufrufe = [];
+  const speicher = {
+    load: () => zustand,
+    save: () => aufrufe.push(["save"]),
+    leseCall: async (callId) => aufrufe.push(["leseCall", callId]),
+  };
+  return { speicher, aufrufe };
+}
+
+test("rueckfrageAbschluss: verwaisteSchliessen schliesst ueber expireOpenConsults des Speichers mit Anruf und Eingabe, ohne den Zustand zu laden oder zu speichern", async () => {
+  const aufrufe = [];
+  const speicher = {
+    expireOpenConsults: async (...args) => aufrufe.push(["expireOpenConsults", ...args]),
+    load: () => {
+      aufrufe.push(["load"]);
+      return { calls: [] };
+    },
+    save: () => aufrufe.push(["save"]),
+  };
+
+  await speicherBereiche(speicher).rueckfrageAbschluss.verwaisteSchliessen(ANRUF, VERWAIST_EINGABE);
+
+  assert.deepEqual(aufrufe, [["expireOpenConsults", ANRUF, VERWAIST_EINGABE]], "verwaisteSchliessen geht nur ueber expireOpenConsults des Speichers");
+});
+
+test("rueckfrageAbschluss: ohne expireOpenConsults liest verwaisteSchliessen den Anruf, laesst die offene Rueckfrage verwaist verfallen und speichert genau einmal", async () => {
+  const zustand = zustandMitRueckfrage("open");
+  const { speicher, aufrufe } = speicherOhneVerfallen(zustand);
+
+  await speicherBereiche(speicher).rueckfrageAbschluss.verwaisteSchliessen(ANRUF, VERWAIST_EINGABE);
+
+  assert.deepEqual(aufrufe, [["leseCall", ANRUF], ["save"]]);
+  const [rueckfrage] = zustand.calls[0].consults;
+  assert.equal(rueckfrage.status, "expired");
+  assert.ok(rueckfrage.orphanedAt);
+});
+
+test("rueckfrageAbschluss: ohne expireOpenConsults und ohne offene Rueckfrage speichert verwaisteSchliessen nicht", async () => {
+  const { speicher, aufrufe } = speicherOhneVerfallen(zustandMitRueckfrage("answered"));
+  delete speicher.leseCall;
+
+  await speicherBereiche(speicher).rueckfrageAbschluss.verwaisteSchliessen(ANRUF, VERWAIST_EINGABE);
+
+  assert.deepEqual(aufrufe, [], "ohne Aenderung wird nichts gespeichert");
+});
