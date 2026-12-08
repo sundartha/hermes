@@ -18,7 +18,7 @@ const REMOTES = ["hermes/master", "upstream/master", "origin/master"];
 const CODE = /\.(?:[cm]?js|ts)$/;
 const TESTDATEI = /^test\/.*\.test\.[cm]?[jt]s$/;
 const WEB_TESTDATEI = /^apps\/web\/test\/.*\.test\.js$/;
-const WIDGET_LADER = "test/gemeinsam/ausgelieferte-widgets.js";
+const WIDGET_LADER = ["test/gemeinsam/ausgelieferte-widgets.js", "test/gemeinsam/hilfe-7235-widgets.js"];
 const AUSGELIEFERT = /^src\/ui\//;
 const WIDGET_RAHMEN = "test/gemeinsam/widget-im-rahmen.js";
 const WIDGET_TRAEGER = [".github/actions/chromium/", ".github/workflows/ci.yml", "tools/pruefen.mjs", "test/testbaenke-run.mjs"];
@@ -351,7 +351,7 @@ function testTiefen(dateien, nutzer) {
 }
 
 function mitWidgetLader(nutzer, dateien) {
-  for (const pfad of dateien.filter((datei) => AUSGELIEFERT.test(datei))) nutzer.set(pfad, [...(nutzer.get(pfad) ?? []), WIDGET_LADER]);
+  for (const pfad of dateien.filter((datei) => AUSGELIEFERT.test(datei))) nutzer.set(pfad, [...(nutzer.get(pfad) ?? []), ...WIDGET_LADER]);
   return nutzer;
 }
 
