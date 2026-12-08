@@ -87,7 +87,7 @@ test("LEBENSLAUF-4: endCallRecord schliesst einmal ab und laesst offene Rueckfra
   const db = await pgliteAlsRolleOhneSuperuser();
   const a = await mitKunden(db);
   const call = await legeAn(a);
-  a.getCall(call.id).consults = [{ id: "k1", status: "open" }];
+  await a.emitConsult(call.id, ["Passt Donnerstag?"]);
   const ergebnis = await a.endCallRecord(call.id, "failed");
   assert.equal(ergebnis.status, "failed");
   const erste = await zeile(db, KUNDE, call.id);

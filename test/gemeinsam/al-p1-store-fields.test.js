@@ -38,11 +38,10 @@ const newCall = (over = {}) => ({
 test("AL-P1-1: callerTurns round-trippt ueber Re-Hydrierung (Spalte + flush + rowToCall)", async () => {
   const { store, runner } = await makePgTestStore();
   const created = store.createCall(newCall());
-  store.countCallerTurn(created.id);
-  store.countCallerTurn(created.id);
-  store.countCallerTurn(created.id);
+  await store.countCallerTurn(created.id);
+  await store.countCallerTurn(created.id);
+  await store.countCallerTurn(created.id);
   assert.equal(store.getCall(created.id).callerTurns, 3, "im Spiegel sofort sichtbar");
-  await store.save();
   const reopened = makePgStore(runner);
   await reopened.init();
   assert.equal(
