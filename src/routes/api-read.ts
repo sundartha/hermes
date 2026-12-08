@@ -36,7 +36,7 @@ interface Bereiche {
     anzahlSeit: (tenantId: string, seitIso: string) => Promise<number>;
   };
   konto: {
-    exportTenantData: (tenantId: string, optionen?: { anrufe?: number }) => Promise<AnrufAuszug>;
+    exportTenantData: (tenantId: string, gelesen?: boolean) => Promise<AnrufAuszug>;
     exportTenantDataGelesen: (tenantId: string) => Promise<AnrufAuszug>;
   };
 }
@@ -112,7 +112,7 @@ async function zeigeZustand({
   res: Response;
 }): Promise<void> {
   const ctx = await bereiche.mandant.tenantContext(tenantId);
-  const scoped = await bereiche.konto.exportTenantData(tenantId, { anrufe: STATE_CALLS });
+  const scoped = await bereiche.konto.exportTenantData(tenantId, true);
   const anrufe = await bereiche.zustandAnrufe.anrufeFuerZustand(tenantId, STATE_CALLS);
   const jetzt = new Date();
   const monatsanfang = monthStart(jetzt);

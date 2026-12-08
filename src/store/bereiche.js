@@ -255,10 +255,10 @@ function nummernkaufBereich(speicher) {
 }
 
 function exportTenantDataVon(speicher) {
-  return async (tenantId, optionen) => {
+  return async (tenantId, gelesenLesen) => {
     const auszug = await speicher.exportTenantData(tenantId);
-    if (!optionen || !speicher.exportTenantDataGelesen) return auszug;
-    const gelesen = await speicher.exportTenantDataGelesen(tenantId, optionen);
+    if (!gelesenLesen || !speicher.exportTenantDataGelesen) return auszug;
+    const gelesen = await speicher.exportTenantDataGelesen(tenantId);
     return { ...auszug, actionItems: gelesen.actionItems, notifications: gelesen.notifications };
   };
 }
