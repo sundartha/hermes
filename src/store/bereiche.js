@@ -365,7 +365,12 @@ export function speicherBereiche(speicher) {
     berichtAnrufe: { anrufeFuerBericht: () => anrufeFuerBericht(speicher) },
     mandantProfil: mandantProfilBereich(speicher),
     konto: {
-      exportTenantData: async (tenantId) => speicher.exportTenantData(tenantId),
+      exportTenantData: async (tenantId, optionen) => {
+        const auszug = await speicher.exportTenantData(tenantId);
+        if (!optionen || !speicher.exportTenantDataGelesen) return auszug;
+        const gelesen = await speicher.exportTenantDataGelesen(tenantId, optionen);
+        return { ...auszug, actionItems: gelesen.actionItems, notifications: gelesen.notifications };
+      },
       exportTenantDataGelesen: async (tenantId) => speicher.exportTenantDataGelesen(tenantId),
       tenantPrivateNumber: async (tenantId) => speicher.tenantPrivateNumber(tenantId),
       tenantPrivateNumberLesen: async (tenantId) => speicher.tenantPrivateNumberLesen(tenantId),
