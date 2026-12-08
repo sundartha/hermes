@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { mcpPost, startServer, toolCall } from "../helpers.js";
-import { BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
+import { mcpPost, toolCall } from "../helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 
 const ZIEL = "+4915112345678";
@@ -14,7 +14,7 @@ const ENV = Object.freeze({
 });
 
 async function rufeMitFragen(env) {
-  const srv = await startServer({ env });
+  const srv = await starteHermesAufPglite({ env });
   try {
     const antwort = await mcpPost(
       `${srv.localUrl}/mcp`,
@@ -26,7 +26,7 @@ async function rufeMitFragen(env) {
       }),
     );
     await antwort.text();
-    return srv.readStore().calls.find((call) => call.to === ZIEL);
+    return (await srv.leseSpeicher()).calls.find((call) => call.to === ZIEL);
   } finally {
     await srv.stop();
   }

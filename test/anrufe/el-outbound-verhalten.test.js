@@ -2,11 +2,11 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import { test } from "node:test";
 
-import { BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
-import { TELNYX_TEST_OWNER_NUMBER, seedState, startServer } from "../helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
+import { TELNYX_TEST_OWNER_NUMBER, seedState } from "../helpers.js";
 import { abrufOhnePool } from "../gemeinsam/abruf-ohne-pool.mjs";
 import { EL_R5_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
-import { initInhaltFuer } from "../gemeinsam/vorspann-fahrzeug.js";
+import { initInhaltAufPglite } from "./init-inhalt-pglite.js";
 
 const HTTP_OK = 200;
 const HTTP_ERROR = 500;
@@ -37,6 +37,20 @@ async function startElevenLabsAttrappe() {
   };
 }
 
+const EINSTELLUNG_SPRACHE_SQL = "UPDATE settings SET language = $2 WHERE tenant_id = $1 RETURNING tenant_id";
+
+async function starteMitGespeicherterSprache(optionen, sprache) {
+  const gesaet = await starteHermesAufPglite(optionen);
+  try {
+    const { rows } = await gesaet.sql(EINSTELLUNG_SPRACHE_SQL, [BOOTSTRAP_TENANT_ID, sprache]);
+    assert.equal(rows.length, 1, `Einstellung ${sprache} ist fuer ${BOOTSTRAP_TENANT_ID} gespeichert`);
+    return gesaet;
+  } catch (fehler) {
+    await gesaet.stop();
+    throw fehler;
+  }
+}
+
 const EL_ENV = {
   ELEVENLABS_OUTBOUND_ENABLED: "true",
   ELEVENLABS_AGENT_ID: AGENT_ID,
@@ -49,15 +63,14 @@ const EL_ENV = {
 
 async function mitElevenLabs({ sprache = "de", env = {} }, lauf) {
   const el = await startElevenLabsAttrappe();
-  const srv = await startServer({
+  const srv = await starteMitGespeicherterSprache({
     env: { ...EL_ENV, ELEVENLABS_API_BASE: el.url, ...env },
     seed: seedState({
-      settings: { language: sprache },
       tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active" }],
       profiles: { [BOOTSTRAP_TENANT_ID]: { maxCallsPerHour: null } },
     }),
     ownerNumber: TELNYX_TEST_OWNER_NUMBER,
-  });
+  }, sprache);
   try {
     return await lauf({ srv, el });
   } finally {
@@ -87,15 +100,14 @@ const VORSPANN_ENV = {
 };
 
 async function mitVorspann({ sprache = "de", env = {} }, lauf) {
-  const srv = await startServer({
+  const srv = await starteMitGespeicherterSprache({
     env: { ...VORSPANN_ENV, ...env },
     seed: seedState({
-      settings: { language: sprache },
       tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active" }],
       profiles: { [BOOTSTRAP_TENANT_ID]: { maxCallsPerHour: null } },
     }),
     ownerNumber: TELNYX_TEST_OWNER_NUMBER,
-  });
+  }, sprache);
   try {
     return await lauf({ srv });
   } finally {
@@ -106,16 +118,16 @@ async function mitVorspann({ sprache = "de", env = {} }, lauf) {
 async function vorspannInit(srv, koerper) {
   const antwort = await rufe(srv, koerper);
   assert.equal(antwort.status, HTTP_OK, JSON.stringify(antwort.body));
-  return initInhaltFuer(srv, { callId: antwort.body.callId });
+  return initInhaltAufPglite(srv, { callId: antwort.body.callId });
 }
 
 async function einAnruf(optionen, koerper) {
-  return mitVorspann(optionen, async ({ srv }) => ({ start: await vorspannInit(srv, koerper), call: srv.readStore().calls.at(-1) }));
+  return mitVorspann(optionen, async ({ srv }) => ({ start: await vorspannInit(srv, koerper), call: (await srv.leseSpeicher()).calls.at(-1) }));
 }
 
 const variablenVon = (start) => start.dynamic_variables;
 const ueberVon = (start) => start.conversation_config_override;
-const letzterAnruf = (srv) => srv.readStore().calls.at(-1);
+const letzterAnruf = async (srv) => (await srv.leseSpeicher()).calls.at(-1);
 
 const DE_PFLICHT = "ich bin Hermes, der KI-Assistent von Jonas Beispiel, und ich fasse das Gespräch für Jonas zusammen.";
 const DE_RUECKFALL = "Ich rufe an, um ein kurzes Anliegen zu klären.";
@@ -124,7 +136,7 @@ test("3395-R5: Fremdziel gleicher Sprache - Eroeffnung, Offenlegung und Anrufbea
   await mitVorspann({}, async ({ srv }) => {
     const inhalt = await vorspannInit(srv, { objective: "Termin zur Bremsenprüfung vereinbaren" });
     assert.ok(srv.vorspannAttrappe.pfade.includes("/v2/calls"));
-    assert.match(letzterAnruf(srv).to, /^\+49151123\d{5}$/);
+    assert.match((await letzterAnruf(srv)).to, /^\+49151123\d{5}$/);
     const v = variablenVon(inhalt);
     assert.equal(v.opening_line, "es geht um Folgendes: Termin zur Bremsenprüfung vereinbaren.");
     assert.equal(v.eroeffnung, "");
@@ -162,8 +174,10 @@ test("3395-R5: franzoesisches Ziel bei deutschem Mandanten - Pflichtsatz und Ges
 });
 
 test("3395-R5: Sprachwunsch und Mandantensprache bestimmen Gespraechssprache und Stimme getrennt vom Ziel", async () => {
-  const mandant = await einAnruf({ sprache: "fr" }, { objective: "Réserver une table", language: "fr" });
-  const wunsch = await einAnruf({ sprache: "fr" }, { objective: "Book a table", language: "en" });
+  const [mandant, wunsch] = await Promise.all([
+    einAnruf({ sprache: "fr" }, { objective: "Réserver une table", language: "fr" }),
+    einAnruf({ sprache: "fr" }, { objective: "Book a table", language: "en" }),
+  ]);
   assert.equal(ueberVon(mandant.start).agent.language, "fr");
   assert.equal(ueberVon(wunsch.start).agent.language, "en");
   assert.equal(ueberVon(mandant.start).agent.first_message, "Voici l'objet de mon appel : Réserver une table. Je vous écoute.");
@@ -189,9 +203,22 @@ const AUFTRAEGE = [
   ["Offenlegungsfloskel im Auftrag", "Hier spricht ein KI-Assistent im Auftrag von Jonas", DE_RUECKFALL],
 ];
 
+const GLEICHZEITIGE_STARTS = 3;
+
+async function jeFallEinAnruf(faelle, lauf) {
+  const offen = [...faelle.entries()];
+  const ergebnisse = [];
+  const arbeiter = async () => {
+    for (let eintrag = offen.shift(); eintrag; eintrag = offen.shift()) ergebnisse[eintrag[0]] = await lauf(eintrag[1]);
+  };
+  await Promise.all(Array.from({ length: GLEICHZEITIGE_STARTS }, arbeiter));
+  return ergebnisse;
+}
+
 test("3395-R5: Eroeffnungszeile aus dem Auftrag - Tabelle der Grenz- und Rueckfallfaelle", async () => {
-  for (const [name, objective, erwartet] of AUFTRAEGE) {
-    const { start } = await einAnruf({}, { objective });
+  const anrufe = await jeFallEinAnruf(AUFTRAEGE, ([, objective]) => einAnruf({}, { objective }));
+  for (const [index, [name, , erwartet]] of AUFTRAEGE.entries()) {
+    const { start } = anrufe[index];
     assert.equal(variablenVon(start).opening_line, erwartet.charAt(0).toLowerCase() + erwartet.slice(1), name);
   }
 });
