@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import { EventEmitter } from "node:events";
 
-import { OWNER_TEST_FIRST_NAME, VORSPANN_MESS_UHR_SCHRITT_MS, makeTelnyxSigner, nowSeconds, seedCall, seedState, startServer, vorspannMessUhrUmgebung, warteBisEreignis } from "../helpers.js";
+import { OWNER_TEST_FIRST_NAME, VORSPANN_MESS_UHR_SCHRITT_MS, makeTelnyxSigner, nowSeconds, seedCall, seedState, vorspannMessUhrUmgebung, warteBisEreignis } from "../helpers.js";
+import { starteHermesAufPglite, waitForStoreStatePg } from "../pg-helpers.js";
 import { elInboundInitSpawnEnv } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
@@ -86,7 +87,7 @@ beforeEach(async () => {
     PUBLIC_URL: "https://agent.test",
   };
   const seed = seedState({ tenants: [{ id: TENANT_ID, status: "active", ownerName: "Jonas Beispiel", firstName: OWNER_TEST_FIRST_NAME }] });
-  umgebung.srv = await startServer({ env, seed });
+  umgebung.srv = await starteHermesAufPglite({ env, seed });
 });
 
 afterEach(async () => {
@@ -96,7 +97,8 @@ afterEach(async () => {
 
 let zaehler = 0;
 const server = () => umgebung.srv;
-const anrufIn = (id) => server().readStore().calls.find((eintrag) => eintrag.id === id);
+const anrufAus = (stand, id) => stand.calls.find((eintrag) => eintrag.id === id);
+const anrufIn = async (id) => anrufAus(await server().leseSpeicher(), id);
 const sprachAnfragen = (ab) => anfragenDerAttrappe().slice(ab).filter((anfrage) => anfrage.path.startsWith("/v1/text-to-speech/"));
 const anfragenDerAttrappe = () => umgebung.attrappe.anfragen;
 const log = (zeile) => server().stdout.includes(zeile);
@@ -160,11 +162,11 @@ test("3365-K22: zweites call.answered des EL-Beins -> el_angenommen wird nur ein
 test("3365-K15: abgespielter Vorspann steht als erste Agent-Zeile im Transkript, Logzeile offenlegung_abgespielt", async () => {
   const davor = anfragenDerAttrappe().length;
   const callId = await angenommenerAnruf();
-  assert.equal(anrufIn(callId).transcript.length, 0);
+  assert.equal((await anrufIn(callId)).transcript.length, 0);
   assert.ok(!log(`offenlegung_abgespielt call=${callId}`));
   await wiedergabeEnde(callId);
-  await warteAuf(() => anrufIn(callId).transcript.length === EINMAL);
-  const [zeile] = anrufIn(callId).transcript;
+  await waitForStoreStatePg(server(), (stand) => anrufAus(stand, callId).transcript.length === EINMAL);
+  const [zeile] = (await anrufIn(callId)).transcript;
   assert.equal(zeile.role, "agent");
   const gesprochen = sprachAnfragen(davor);
   assert.equal(gesprochen.length, EINMAL);
@@ -173,14 +175,14 @@ test("3365-K15: abgespielter Vorspann steht als erste Agent-Zeile im Transkript,
   await warteAuf(() => log(`[el-vorspann] offenlegung_abgespielt call=${callId}`));
   await wiedergabeEnde(callId);
   await angenommenerAnruf();
-  assert.equal(anrufIn(callId).transcript.length, EINMAL);
+  assert.equal((await anrufIn(callId)).transcript.length, EINMAL);
 });
 
 test("3365-K15: nicht vollstaendig abgespielter Vorspann steht nicht im Transkript", async () => {
   const callId = await angenommenerAnruf();
   await wiedergabeEnde(callId, "file_not_found");
   await warteAuf(() => aufleger(umgebung.attrappe, callId).join() === "1,1");
-  assert.equal(anrufIn(callId).transcript.length, 0);
+  assert.equal((await anrufIn(callId)).transcript.length, 0);
   assert.ok(!log(`offenlegung_abgespielt call=${callId}`));
 });
 
@@ -190,6 +192,6 @@ test("3365-K15: Wiedergabe-Ende nach dem Abbruch -> weder Transkriptzeile noch L
   await warteAuf(() => aufleger(umgebung.attrappe, callId).join() === "1,1");
   await wiedergabeEnde(callId);
   await angenommenerAnruf();
-  assert.equal(anrufIn(callId).transcript.length, 0);
+  assert.equal((await anrufIn(callId)).transcript.length, 0);
   assert.ok(!log(`offenlegung_abgespielt call=${callId}`));
 });
