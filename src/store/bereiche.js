@@ -281,6 +281,16 @@ async function nachAbgleich(speicher, filter, aufruf) {
   return aufruf();
 }
 
+async function verwaisteSchliessen(speicher, callId, eingabe) {
+  if (speicher.expireOpenConsults) {
+    await speicher.expireOpenConsults(callId, eingabe);
+    return;
+  }
+  if (speicher.leseCall) await speicher.leseCall(callId);
+  const { changed } = expireOrphanedConsults(speicher.load(), callId, eingabe);
+  if (changed) speicher.save();
+}
+
 export function speicherBereiche(speicher) {
   return {
     einstellungen: {
@@ -320,11 +330,7 @@ export function speicherBereiche(speicher) {
     rueckfrageAbschluss: {
       zustellzeitGelesen: async (...args) => speicher.zustellzeitGelesen?.(...args),
       zustellungSchreiben: async (...args) => speicher.zustellungSchreiben?.(...args),
-      verwaisteSchliessen: async (callId, eingabe) => {
-        if (speicher.leseCall) await speicher.leseCall(callId);
-        const { changed } = expireOrphanedConsults(speicher.load(), callId, eingabe);
-        if (changed) speicher.save();
-      },
+      verwaisteSchliessen: (callId, eingabe) => verwaisteSchliessen(speicher, callId, eingabe),
     },
     recherche: {
       addLookupFacts: async (callId, fakten) => speicher.addLookupFacts(callId, fakten),
