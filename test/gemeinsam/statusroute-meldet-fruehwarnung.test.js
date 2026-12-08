@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { startServer, seedCall } from "../helpers.js";
+import { seedCall } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "./antwortfrist.mjs";
 import { logBis } from "./log-bis.mjs";
 import { bearer, SCHLUESSEL, STATUS_PATH } from "./statusroute-hilfe.mjs";
@@ -37,7 +38,7 @@ async function fremderWebhook(server) {
 }
 
 async function mitServer(optionen, arbeit) {
-  const server = await startServer({ env: ENV, ...optionen });
+  const server = await starteHermesAufPglite({ env: ENV, ...optionen });
   try {
     return await arbeit(server);
   } finally {
