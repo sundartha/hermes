@@ -574,7 +574,9 @@ export function setzeAnrufpause(an) {
 }
 
 export function setzeZusammenfassung(callId, summary) {
-  zusammenfassungImBestand(backend.load(), callId, summary);
+  const offen = geoeffnetesBackend();
+  if (offen.setzeZusammenfassung) return offen.setzeZusammenfassung(callId, summary);
+  zusammenfassungImBestand(offen.load(), callId, summary);
 }
 
 export { classifyCallTime, SUBSCRIPTION_PATCH_FIELDS } from "./store/state-ops.js";

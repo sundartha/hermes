@@ -352,13 +352,13 @@ export async function summarizeCall(call) {
     parsed.summary = "";
   }
 
-  store.setzeZusammenfassung(call.id, parsed.summary || call.summary || null);
+  await store.setzeZusammenfassung(call.id, parsed.summary || call.summary || null);
   const objectiveAchieved = parsed.objective_achieved ?? "unclear";
   const result = normalizeCallResult(parsed, {
     evidenceAllowed,
     counterparty: gegenseitenUrteil(parsed, call.transcript),
   });
-  store.recordCallAssessment(call.id, { objectiveAchieved, result });
+  await store.recordCallAssessment(call.id, { objectiveAchieved, result });
   for (const item of parsed.actionItems || []) await bereiche.posteingang.addActionItem(call.id, item, "todo");
   return { ...parsed, objectiveAchieved, result };
 }
