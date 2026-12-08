@@ -1,19 +1,15 @@
 import assert from "node:assert/strict";
-import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
-import test, { before } from "node:test";
+import test from "node:test";
+import { seedState } from "../helpers.js";
+import { oeffneFassadeAufPglite } from "../pg-helpers.js";
+import { saeeBestand } from "./pglite-bestand.js";
 
-let store;
-
-before(async () => {
-  process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "hermes-3737b-"));
-  await import("../../src/config.ts");
-  store = await import("../../src/store.js");
-});
+const { speicher: store, db } = await oeffneFassadeAufPglite();
+await saeeBestand(db, seedState({ tenants: [{ id: "tenant-3737b", status: "active" }] }));
+await store.zustandNachladen();
 
 for (const fehlend of [undefined, null]) {
-  test(`Transkript speichert fehlenden Text (${fehlend}) als leeren Text`, () => {
+  test(`Transkript speichert fehlenden Text (${fehlend}) als leeren Text`, async () => {
     const call = store.createCall({
       direction: "outbound",
       from: "+4930123456",
@@ -21,7 +17,7 @@ for (const fehlend of [undefined, null]) {
       tenantId: "tenant-3737b",
       maxDurationS: 60,
     });
-    store.addTranscript(call.id, "agent", fehlend);
+    await store.addTranscript(call.id, "agent", fehlend);
     const eintrag = store.getCall(call.id).transcript[0];
     assert.equal(eintrag.text, "");
   });

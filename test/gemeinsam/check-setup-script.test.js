@@ -1,34 +1,18 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { spawn } from "child_process";
-import { ROOT, tempDataDir, seedState } from "../helpers.js";
-import { kindUmgebung } from "../gemeinsam/kind-umgebung.mjs";
+import { seedState } from "../helpers.js";
+import { neueHermesDatenbank } from "../pg-helpers.js";
+import { saeeBestand } from "./pglite-bestand.js";
+import { skriptLaufGegenPglite } from "./skript-lauf-pg.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 
-function runCheckSetup(env) {
-  const child = spawn(process.execPath, ["scripts/check-setup.js"], {
-    cwd: ROOT,
-    env: kindUmgebung({ NODE_ENV: "test", ...env }),
-    stdio: ["ignore", "pipe", "pipe"],
-  });
-  let output = "";
-  child.stdout.on("data", (d) => (output += d.toString()));
-  child.stderr.on("data", (d) => (output += d.toString()));
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => {
-      child.kill("SIGKILL");
-      reject(new Error(`check-setup.js ist nicht rechtzeitig beendet. Output bisher:\n${output}`));
-    }, 8000);
-    child.on("exit", (code) => {
-      clearTimeout(timer);
-      resolve({ code, output });
-    });
-  });
+async function runCheckSetup(db) {
+  const { status, ausgabe } = await skriptLaufGegenPglite(db, ["scripts/check-setup.js"]);
+  return { code: status, output: ausgabe };
 }
 
 test("npm run check crasht nicht mehr am toten config.ownerNumber (Proxy-Guard-Regression)", async () => {
-  const dataDir = tempDataDir();
-  const { code, output } = await runCheckSetup({ DATA_DIR: dataDir });
+  const { code, output } = await runCheckSetup(await neueHermesDatenbank());
   assert.doesNotMatch(output, /TypeError: config\.ownerNumber existiert nicht/);
   assert.doesNotMatch(output, /Node\.js v\d/);
   assert.match(output, /Ergebnis:/);
@@ -49,8 +33,9 @@ test("npm run check meldet die aktive Owner-Nummer aus dem Store (C-P5: kein Pro
     ],
     tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active", ownerName: "Test" }],
   });
-  const dataDir = tempDataDir(seed);
-  const { output } = await runCheckSetup({ DATA_DIR: dataDir });
+  const db = await neueHermesDatenbank();
+  await saeeBestand(db, seed);
+  const { output } = await runCheckSetup(db);
   assert.match(output, /Owner-Nummer \(Store\): \+4915199999/);
   assert.doesNotMatch(output, /Keine aktive Owner-Nummer im Store/);
 });

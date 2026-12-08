@@ -1,7 +1,7 @@
-import { test, before, after } from "node:test";
+import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
-import { tempDataDir, seedState, seedCall, makeConfigOverrides } from "../helpers.js";
+import { seedState, seedCall, makeConfigOverrides } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { LOOKUP_MAX_FACTS } from "../../src/research/lookup-guard.ts";
 import { makeJsonMessage, makeWriteSse, MOCK_USAGE } from "../anthropic-sse-fixtures.js";
@@ -50,7 +50,7 @@ const exaBody = (...titles) => ({
   })),
   costDollars: { total: 0.01 },
 });
-before(async () => {
+async function umgebungAufbauen() {
   anthropic = http.createServer((req, res) => {
     let raw = "";
     req.on("data", (d) => (raw += d));
@@ -96,17 +96,24 @@ before(async () => {
   const calls = [];
   for (let i = 1; i <= 22; i++) calls.push(seedCall({ id: `call_alp10b_${i}` }));
   calls.push(seedCall({ id: "call_alp10b_inbound", direction: "inbound" }));
-  process.env.DATA_DIR = tempDataDir(
+  const { oeffneFassadeAufPglite } = await import("../pg-helpers.js");
+  const { saeeBestand } = await import("./pglite-bestand.js");
+  const { speicher, db } = await oeffneFassadeAufPglite();
+  await saeeBestand(
+    db,
     seedState({
       tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active", ownerName: OWNER }],
       calls,
     }),
   );
+  await speicher.zustandNachladen();
+  for (const { id } of calls) await speicher.leseCall(id);
+  store = speicher;
   ({ config } = await import("../../src/config.ts"));
-  store = await import("../../src/store.js");
   inCall = await import("../../src/research/in-call.ts");
   ({ withConfig } = makeConfigOverrides(config));
-});
+}
+await umgebungAufbauen();
 
 after(async () => {
   for (const res of hungResponses) res.destroy();
