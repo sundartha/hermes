@@ -40,7 +40,7 @@ interface ZustellSpeicher {
   pendingConsult(
     callId: string,
     afterEventId: string | null | undefined,
-  ): Rueckfrage | null | undefined;
+  ): Rueckfrage | null | undefined | Promise<Rueckfrage | null | undefined>;
   leseCallUngebunden(callId: string): Promise<AnrufSicht | null | undefined>;
   tenantContext(tenantId: string): { settings: { allowSummaries?: unknown } };
   konsultPlaetze?: KonsultPlaetze;
@@ -102,7 +102,7 @@ const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve,
 const rueckfrageAusSpeicher =
   (store: ZustellSpeicher): RueckfrageLeser =>
   async (callId, _tenantId, afterEventId) => ({
-    consult: store.pendingConsult(callId, afterEventId),
+    consult: await store.pendingConsult(callId, afterEventId),
     status: (await store.leseCallUngebunden(callId))?.status ?? null,
   });
 
