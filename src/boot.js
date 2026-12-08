@@ -34,6 +34,7 @@ import {
   instanzZahlFindings,
 } from "./boot-guard.ts";
 import { sleep } from "./utils/uhr-warten.ts";
+import { jetztMs } from "./utils/zeitquelle.ts";
 import { hasActiveNumber } from "./store/views.ts";
 import { arbeitGehoertLebenderFremder, speicherBereiche } from "./store.js";
 import { sendBootstrapAlertSms, resolveBootstrapAlertSender } from "./telephony/alert-sms.ts";
@@ -698,7 +699,7 @@ async function uebernimmAnrufVonAusgefallenem(store, call) {
 }
 
 async function expireOrphanedConsults(store) {
-  const nowMs = Date.now();
+  const nowMs = jetztMs();
   const lage = await store.besitzLage();
   const fremde = (await store.aktiveAnrufeAlle()).filter(
     (call) =>

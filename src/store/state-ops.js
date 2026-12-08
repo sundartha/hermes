@@ -21,6 +21,7 @@ import { isTelnyxSipCallId } from "../telephony/sip-call-id.ts";
 import { stripResultEvidence, resultCardView } from "../call-result.ts";
 import { MEMORY_MAX_CALLS } from "../call-memory.ts";
 import { MS_PER_DAY, MS_PER_SECOND } from "../utils/timer.ts";
+import { jetztDatum, jetztMs } from "../utils/zeitquelle.ts";
 import { entferneKlammern } from "../i18n/audio-tags.ts";
 import { setzeEnde, setzeZusammenfassung } from "./anruf-ende.ts";
 import {
@@ -314,7 +315,7 @@ export function createCall(
     requestedBy: requestedBy || null,
     tenantId: requireTenantId(tenantId),
     status: ANRUF_AKTIV,
-    startedAt: new Date().toISOString(),
+    startedAt: jetztDatum().toISOString(),
     answeredAt: null,
     answeredUnclearReason: null,
     endedAt: null,
@@ -370,7 +371,7 @@ export function createCall(
 export function addTranscript(s, callId, role, text) {
   const call = getCall(s, callId);
   if (!call) return false;
-  call.transcript.push({ role, text: entferneKlammern(text), at: new Date().toISOString() });
+  call.transcript.push({ role, text: entferneKlammern(text), at: jetztDatum().toISOString() });
   return true;
 }
 
@@ -414,7 +415,7 @@ export function exportTenantData(state, tenantId, calls = tenantCallScope(state,
   const callIds = new Set(calls.map((call) => call.id));
   return {
     tenantId,
-    exportedAt: new Date().toISOString(),
+    exportedAt: jetztDatum().toISOString(),
     privateNumber: findTenant(state, tenantId)?.privateNumber ?? null,
     calls,
     actionItems: state.actionItems.filter((actionItem) => callIds.has(actionItem.callId)),
@@ -422,7 +423,7 @@ export function exportTenantData(state, tenantId, calls = tenantCallScope(state,
   };
 }
 
-function setOnceTimestamp(call, fieldName, atIso = new Date().toISOString()) {
+function setOnceTimestamp(call, fieldName, atIso = jetztDatum().toISOString()) {
   let changed = false;
   if (call && !call[fieldName]) {
     call[fieldName] = atIso;
@@ -455,7 +456,7 @@ export function setCallEndedAt(s, callId, status, endedAtIso) {
 }
 
 export function endCallRecord(state, callId, status = "completed") {
-  return setCallEndedAt(state, callId, status, new Date().toISOString());
+  return setCallEndedAt(state, callId, status, jetztDatum().toISOString());
 }
 
 export function endCallRecordMitGrund(state, callId, { status, grund }) {
@@ -754,7 +755,7 @@ export function emitConsult(state, callId, questions) {
     seq: chain.length,
     questions: asked,
     status: CONSULT_STATUS.OPEN,
-    askedAt: new Date().toISOString(),
+    askedAt: jetztDatum().toISOString(),
     answeredAt: null,
     answeredFacts: 0,
   };
@@ -820,7 +821,7 @@ export function answerConsult(state, callId, { eventId, facts, nowMs, openMs }) 
   const answeredFactsFrom = keyFactsCount(call);
   const mergedFacts = mergeContextFacts(call, facts);
   consult.status = CONSULT_STATUS.ANSWERED;
-  consult.answeredAt = new Date().toISOString();
+  consult.answeredAt = jetztDatum().toISOString();
   consult.answeredFacts = mergedFacts;
   consult.answeredFactsFrom = answeredFactsFrom;
   return { call, changed: true, outcome: CONSULT_ANSWER.ACCEPTED, mergedFacts };
@@ -853,7 +854,7 @@ export function recordCallLookup(state, callId, query) {
   const eintrag = {
     seq: log.length,
     query,
-    askedAt: new Date().toISOString(),
+    askedAt: jetztDatum().toISOString(),
     dauerMs: null,
     ok: null,
     factCount: null,
@@ -892,7 +893,7 @@ export function expireOpenConsults(state, callId) {
 export function expireOrphanedConsults(state, callId, { nowMs, openMs }) {
   const call = getCall(state, callId);
   if (!call) return { call: null, changed: false, orphaned: 0 };
-  const orphanedAt = new Date().toISOString();
+  const orphanedAt = jetztDatum().toISOString();
   let orphaned = 0;
   for (const consult of inCallConsults(call)) {
     if (consult.status !== CONSULT_STATUS.OPEN) continue;
@@ -935,7 +936,7 @@ export function consultAnswerAwaitingDelivery(call) {
 export function markConsultAnswerDelivered(state, callId) {
   const call = getCall(state, callId);
   if (!call) return { call: null, changed: false, marked: 0 };
-  const deliveredAt = new Date().toISOString();
+  const deliveredAt = jetztDatum().toISOString();
   let marked = 0;
   for (const consult of inCallConsults(call))
     if (answerAwaitsDelivery(consult)) {
@@ -952,7 +953,7 @@ export function markConsultAskDelivered(state, callId, eventId) {
     : null;
   if (!consult || consult.status !== CONSULT_STATUS.OPEN || consult.askDeliveredAt)
     return { call: call || null, changed: false };
-  consult.askDeliveredAt = new Date().toISOString();
+  consult.askDeliveredAt = jetztDatum().toISOString();
   return { call, changed: true };
 }
 
@@ -960,7 +961,7 @@ export function ackConsult(state, callId, { eventId }) {
   const { call, consult, outcome } = openConsultFor(state, callId, eventId);
   if (outcome) return { call: call || null, changed: false, outcome };
   if (consult.ackedAt) return { call, changed: false, outcome: CONSULT_ANSWER.ACCEPTED };
-  consult.ackedAt = new Date().toISOString();
+  consult.ackedAt = jetztDatum().toISOString();
   return { call, changed: true, outcome: CONSULT_ANSWER.ACCEPTED };
 }
 
@@ -975,7 +976,7 @@ export function timeOutStagedConsult(state, callId, { consultId, reason, nowMs, 
   return { call, changed: true, wait: CONSULT_WAIT.TIMED_OUT };
 }
 
-export function noteConsultPoll(state, callId, nowMs = Date.now()) {
+export function noteConsultPoll(state, callId, nowMs = jetztMs()) {
   const call = getCall(state, callId);
   if (call) call.consultPolledAtMs = nowMs;
 }
@@ -1085,7 +1086,7 @@ export function addActionItem(s, callId, text, type = "todo") {
     text,
     type,
     done: false,
-    createdAt: new Date().toISOString(),
+    createdAt: jetztDatum().toISOString(),
   };
   s.actionItems.unshift(item);
   const call = getCall(s, callId);
@@ -1194,7 +1195,7 @@ export function addNotification(s, title, body, callId) {
 function pruneExpiredRecords(s, days) {
   const removed = { calls: 0, notifications: 0, actionItems: 0 };
   if (!days || days <= 0) return removed;
-  const cutoff = new Date(Date.now() - days * MS_PER_DAY).toISOString();
+  const cutoff = new Date(jetztMs() - days * MS_PER_DAY).toISOString();
 
   const keepCall = (c) => c.status === ANRUF_AKTIV || !c.endedAt || c.endedAt >= cutoff;
   const keepNotification = (n) => n.at >= cutoff;
@@ -1215,7 +1216,7 @@ function pruneExpiredRecords(s, days) {
 }
 
 export function purgeExpiredDiagnosticTranscripts(state, days) {
-  const cutoff = new Date(Date.now() - Math.max(days, 0) * MS_PER_DAY).toISOString();
+  const cutoff = new Date(jetztMs() - Math.max(days, 0) * MS_PER_DAY).toISOString();
   let purged = 0;
   for (const call of state.calls) {
     if (call.diagnostic !== true || !call.endedAt || call.endedAt >= cutoff) continue;
@@ -1225,7 +1226,7 @@ export function purgeExpiredDiagnosticTranscripts(state, days) {
 }
 
 export function purgeExpiredResultEvidence(state, days) {
-  const cutoff = new Date(Date.now() - Math.max(days, 0) * MS_PER_DAY).toISOString();
+  const cutoff = new Date(jetztMs() - Math.max(days, 0) * MS_PER_DAY).toISOString();
   let purged = 0;
   for (const call of state.calls) {
     if (!call.endedAt || call.endedAt >= cutoff) continue;

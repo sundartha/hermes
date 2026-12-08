@@ -99,6 +99,10 @@ async function starten() {
 
 starteElternwaechter({ sanft: true });
 
+process.once("SIGTERM", () => {
+  import("../../src/utils/zeitquelle.ts").then((modul) => modul.testUhr.freigeben());
+});
+
 starten().catch((fehler) => {
   process.send({ art: "fehler", meldung: fehler.message }, () => process.exit(1));
 });
