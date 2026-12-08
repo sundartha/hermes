@@ -197,6 +197,29 @@ test("AL-P11-8: purgeExpiredResultEvidence entfernt nur evidence, behaelt outcom
   assert.equal(purgedZero, 1, "days=0 = Feature aus -> jedes beendete Zitat faellt sofort");
 });
 
+const AUFBEWAHRUNG_TAGE = 7;
+const BEENDET_VOR_TAGEN_INNERHALB_DER_FRIST = 1;
+
+test("AL-P11-8b: purgeExpiredResultEvidence laesst das Zitat eines Calls stehen, der vor 1 Tag endete, wenn es 7 Tage aufbewahrt wird", () => {
+  const s = {
+    calls: [
+      {
+        id: "c_recent",
+        endedAt: daysAgo(BEENDET_VOR_TAGEN_INNERHALB_DER_FRIST),
+        result: { outcome: "Termin fest.", evidence: ["woertliches Zitat"] },
+      },
+    ],
+  };
+  const purged = purgeExpiredResultEvidence(s, AUFBEWAHRUNG_TAGE);
+  const [kuerzlichBeendet] = s.calls;
+  assert.equal(purged, 0, "ein Zitat innerhalb der Aufbewahrungsfrist zaehlt nicht als entfernt");
+  assert.deepEqual(
+    kuerzlichBeendet.result.evidence,
+    ["woertliches Zitat"],
+    "das Zitat eines vor 1 Tag beendeten Calls bleibt bei 7 Tagen Aufbewahrung stehen",
+  );
+});
+
 test("AL-P11-9: pruneOldData komponiert DREI Durchgaenge (resultEvidence-Zaehler), auch bei retentionDays=0", () => {
   const s = {
     calls: [

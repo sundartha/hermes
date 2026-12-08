@@ -63,6 +63,14 @@ const AUFTRAEGE = Object.freeze({
     await drainFlushes();
     return leseBestand(await inEigenerSitzung(pool, () => alsEigentuemer(db, () => db.clone())));
   },
+  async uhrAnhalten() {
+    const { steuereTestUhr } = await import("../../src/utils/zeitquelle.ts");
+    steuereTestUhr({ art: "anhalten" });
+  },
+  async uhrVorstellen(_datenbank, { ms }) {
+    const { steuereTestUhr } = await import("../../src/utils/zeitquelle.ts");
+    steuereTestUhr({ art: "vorstellen", ms });
+  },
 });
 
 function bediene(datenbank) {
