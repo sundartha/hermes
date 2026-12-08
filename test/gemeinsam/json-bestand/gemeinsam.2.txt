@@ -1,8 +1,7 @@
-obergrenze 101
+obergrenze 98
 test/gemeinsam/parallelstart.js
 test/gemeinsam/pg-start-umgebung.js
 test/gemeinsam/platform-spend-warning.test.js
-test/gemeinsam/pool-schutz-portal.test.js
 test/gemeinsam/process-guards.test.js
 test/gemeinsam/profiles.test.js
 test/gemeinsam/read-scope-tenant.test.js
@@ -21,7 +20,6 @@ test/gemeinsam/speicher-neustart-kind.js
 test/gemeinsam/speichern-messung.test.js
 test/gemeinsam/spike1-consult-echo.test.js
 test/gemeinsam/statusroute-meldet-fruehwarnung.test.js
-test/gemeinsam/stopp-gesamtfrist-haengender-flush.test.js
 test/gemeinsam/store-backend-parity.test.js
 test/gemeinsam/store-integrity.test.js
 test/gemeinsam/store-json-migrate-shapes.test.js
@@ -36,7 +34,6 @@ test/gemeinsam/vorgaenger.js
 test/gemeinsam/vorgaenger.test.js
 test/gemeinsam/vorspann-fahrzeug.js
 test/gemeinsam/vorspann-fristen-spiegel.test.js
-test/gemeinsam/vorspann-fristen-zwei-prozesse.test.js
 test/gemeinsam/vorspann-zustand-speicher-ereignisse.test.js
 test/gemeinsam/vorspann-zustand-speicher-marken.test.js
 test/gemeinsam/vorspann-zustand-speicher.test.js
