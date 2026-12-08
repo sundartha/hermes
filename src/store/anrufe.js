@@ -1,5 +1,6 @@
 import * as ops from "./state-ops.js";
 import { MS_PER_DAY } from "../utils/timer.ts";
+import { jetztMs } from "../utils/zeitquelle.ts";
 
 const KONTEXT_SQL = `SELECT set_config('app.current_tenant', $1, false)`;
 const ZAEHLEN_SQL = `SELECT count(*)::int AS anzahl FROM call
@@ -282,7 +283,7 @@ function macheZaehlerSql({ einreihen, lese }) {
       const eigene = ops.getCall(state, callId);
       if (eigene) eigene.noSpeechStreak = 0;
     },
-    noteConsultPoll: async (state, callId, nowMs = Date.now()) => {
+    noteConsultPoll: async (state, callId, nowMs = jetztMs()) => {
       ops.noteConsultPoll(state, callId, nowMs);
       try {
         const call = await lese(callId);

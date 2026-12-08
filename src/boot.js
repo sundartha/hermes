@@ -74,6 +74,7 @@ import { starteAufbewahrung, starteSweepTakt, starteFristenTakt } from "./zeitst
 import { NACHBUCHEN_LOG } from "./billing/sprachminute-nachbuchen.ts";
 import { loeschtaktBefund } from "./queue/takt-pruefung.ts";
 import { starteLebenszeichen } from "./lebenszeichen.js";
+import { jetztMs } from "./utils/zeitquelle.ts";
 
 export { makeGracefulShutdown, zaehleAbschluesse } from "./abschalten.js";
 export { runSweepTick, starteSweepTakt, starteFristenTakt } from "./zeitsteuerung.js";
@@ -697,7 +698,7 @@ async function uebernimmAnrufVonAusgefallenem(store, call) {
 }
 
 async function expireOrphanedConsults(store) {
-  const nowMs = Date.now();
+  const nowMs = jetztMs();
   const lage = await store.besitzLage();
   const fremde = (await store.aktiveAnrufeAlle()).filter(
     (call) =>

@@ -39,7 +39,6 @@
     "src/billing/webhook.ts",
     "src/consult/delivery.ts",
     "src/consult/in-call.ts",
-    "src/conversation/consult-raised.ts",
     "src/queue/adapters/memory/queue.ts",
     "src/queue/adapters/pgboss/queue.ts",
     "src/routes/api-billing.ts",
