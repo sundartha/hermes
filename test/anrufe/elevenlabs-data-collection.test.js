@@ -320,18 +320,17 @@ test("pg-Backend: die vier Angaben UND die bestaetigte Zeitzone (Wert+Herkunft+Z
     tenantId: BOOTSTRAP_TENANT_ID,
   });
 
-  store.recordProviderCollectedFields(call.id, {
+  await store.recordProviderCollectedFields(call.id, {
     appointmentDate: "March 3",
     appointmentTime: "2:30 PM",
     amount: "60",
     currency: "USD",
   });
-  store.recordCalleeConfirmedTimezone(call.id, {
+  await store.recordCalleeConfirmedTimezone(call.id, {
     timezone: "Eastern time",
     origin: "elevenlabs_data_collection",
     confirmedAt: "2026-08-16T10:00:00.000Z",
   });
-  await store.save();
 
   const reopened = await reopen(db);
   const got = await reopened.leseCall(call.id);
