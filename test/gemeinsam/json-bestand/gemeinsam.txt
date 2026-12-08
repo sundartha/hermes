@@ -1,4 +1,4 @@
-obergrenze 47
+obergrenze 36
 test/gemeinsam/3303-outbound-ueber-telnyx.test.js
 test/gemeinsam/3322-outbound-el-uebergabe-meldung.test.js
 test/gemeinsam/3329-erholung-outbound-el.test.js
@@ -9,26 +9,16 @@ test/gemeinsam/3365-vorspann-fristen.test.js
 test/gemeinsam/3365-vorspann-transkript-messung.test.js
 test/gemeinsam/3365-vorspann-uebergabe.test.js
 test/gemeinsam/3365-vorspann-waehlen.test.js
-test/gemeinsam/3737-tag-set-und-entfernung.test.js
-test/gemeinsam/3737-transkript-ohne-text.test.js
 test/gemeinsam/al-p1-store-fields.test.js
-test/gemeinsam/al-p10b-lookup.test.js
-test/gemeinsam/al-p4-side-effect-tool-loop.test.js
-test/gemeinsam/al-p7b-prompt.test.js
 test/gemeinsam/anfrage-kennung-im-server.test.js
 test/gemeinsam/anruf-sperre-zwei-prozesse.test.js
-test/gemeinsam/anrufstart-queued-karte.test.js
 test/gemeinsam/app-ohne-abhaengigkeiten.js
 test/gemeinsam/assistant-context-persist-pg.test.js
-test/gemeinsam/assistant-context-render.test.js
 test/gemeinsam/ausfall-server-wiring.test.js
 test/gemeinsam/ausgelieferte-ablehnungen.js
 test/gemeinsam/ausgelieferte-widgets.js
 test/gemeinsam/boot-prod-footguns.test.js
 test/gemeinsam/bootstrap-heal-boot.test.js
-test/gemeinsam/c1-auftragstreue.test.js
-test/gemeinsam/check-setup-ohne-texml.test.js
-test/gemeinsam/check-setup-script.test.js
 test/gemeinsam/cq-p6-mandate-persist.test.js
 test/gemeinsam/dienst-testen.mjs
 test/gemeinsam/e2e-02-two-tenant-two-language.test.js
@@ -36,7 +26,6 @@ test/gemeinsam/e2e-06-en-purity-aggregate.test.js
 test/gemeinsam/e4-mandantentrennung-default.test.js
 test/gemeinsam/erase-tenant-cli.test.js
 test/gemeinsam/ersatz-nummer-skript.test.js
-test/gemeinsam/f1-i18n-locale.test.js
 test/gemeinsam/f1-p8-outbound-lang.test.js
 test/gemeinsam/fehlerserie-spiegel.test.js
 test/gemeinsam/fristen-abfrage-spiegel.test.js
