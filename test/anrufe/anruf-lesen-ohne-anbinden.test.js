@@ -4,11 +4,14 @@ import { test } from "node:test";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { nowSeconds } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
-import { mitInstanzenAufPostgres, zeilenBis } from "./zwei-instanzen-postgres.js";
+import { zeilenBis } from "./hermes-mit-postgres.js";
+import { mitInstanzenAufEchtemPostgres } from "./instanzen-auf-echtem-postgres.js";
 
 const HTTP_OK = 200;
 const HTTP_NOT_FOUND = 404;
 const HTTP_SERVER_ERROR = 500;
+const SPEICHER_WARTEGRENZE_MS = 20_000;
+const EINE_ZEILE = 1;
 const FREMDER_MANDANT = "t_lesen_fremd";
 const FERNER_ANRUF = "call_lesen_a";
 const FREMDER_ANRUF = "call_lesen_fremd";
@@ -28,7 +31,9 @@ const SCHLUESSEL_UMBENENNEN_SQL = "ALTER TABLE anruf_schluessel RENAME TO anruf_
 const SCHLUESSEL_ZURUECK_SQL = "ALTER TABLE anruf_schluessel_weg RENAME TO anruf_schluessel";
 
 async function legeAnruf(sql, { id, tenantId, status, goal, startedAt }) {
-  await sql(ANRUF_SQL, [id, tenantId, `tok_${id}`, status, ABSENDER, ZIEL, goal, startedAt, KURZE_HOECHSTDAUER_S]);
+  const werte = [id, tenantId, `tok_${id}`, status, ABSENDER, ZIEL, goal, startedAt, KURZE_HOECHSTDAUER_S];
+  const { rowCount } = await sql(ANRUF_SQL, werte);
+  assert.equal(rowCount, EINE_ZEILE, `Saat des Anrufs ${id} angelegt`);
 }
 
 const lies = (instanz, id) => abrufMitFrist(`${instanz.localUrl}/api/calls/${id}`);
@@ -51,7 +56,7 @@ function signierterStatus(signer, callId) {
 }
 
 test("GET /api/calls/:id auf Instanz B zeigt einen von Instanz A angelegten Anruf samt Transkript", async (t) => {
-  await mitInstanzenAufPostgres(t, {}, async ({ instanzen: [, b], sql }) => {
+  await mitInstanzenAufEchtemPostgres(t, {}, async ({ instanzen: [, b], sql }) => {
     await legeAnruf(sql, {
       id: FERNER_ANRUF,
       tenantId: BOOTSTRAP_TENANT_ID,
@@ -59,7 +64,8 @@ test("GET /api/calls/:id auf Instanz B zeigt einen von Instanz A angelegten Anru
       goal: "Termin beim Zahnarzt",
       startedAt: new Date().toISOString(),
     });
-    await sql(SEGMENT_SQL, [FERNER_ANRUF, BOOTSTRAP_TENANT_ID, "agent", "Guten Tag, hier ist der Assistent"]);
+    const segment = await sql(SEGMENT_SQL, [FERNER_ANRUF, BOOTSTRAP_TENANT_ID, "agent", "Guten Tag, hier ist der Assistent"]);
+    assert.equal(segment.rowCount, EINE_ZEILE, "Saat des Transkripts angelegt");
     const antwort = await lies(b, FERNER_ANRUF);
     assert.equal(antwort.status, HTTP_OK);
     const anruf = await antwort.json();
@@ -70,8 +76,8 @@ test("GET /api/calls/:id auf Instanz B zeigt einen von Instanz A angelegten Anru
 });
 
 test("GET /api/calls/:id auf Instanz B antwortet 404 ohne Inhalt, wenn der Anruf einem anderen Mandanten gehoert", async (t) => {
-  await mitInstanzenAufPostgres(t, {}, async ({ instanzen: [, b], sql }) => {
-    await sql(MANDANT_SQL, [FREMDER_MANDANT]);
+  await mitInstanzenAufEchtemPostgres(t, {}, async ({ instanzen: [, b], sql }) => {
+    assert.equal((await sql(MANDANT_SQL, [FREMDER_MANDANT])).rowCount, EINE_ZEILE, "Saat des fremden Mandanten angelegt");
     await legeAnruf(sql, {
       id: FREMDER_ANRUF,
       tenantId: FREMDER_MANDANT,
@@ -86,7 +92,7 @@ test("GET /api/calls/:id auf Instanz B antwortet 404 ohne Inhalt, wenn der Anruf
 });
 
 test("GET /api/calls/:id meldet einen Lesefehler der Datenbank als Fehler und nicht als nicht gefunden", async (t) => {
-  await mitInstanzenAufPostgres(t, {}, async ({ instanzen: [, b], sql }) => {
+  await mitInstanzenAufEchtemPostgres(t, {}, async ({ instanzen: [, b], sql }) => {
     await legeAnruf(sql, {
       id: FERNER_ANRUF,
       tenantId: BOOTSTRAP_TENANT_ID,
@@ -107,7 +113,7 @@ test("GET /api/calls/:id meldet einen Lesefehler der Datenbank als Fehler und ni
 });
 
 test("Ein Lesen auf Instanz B bindet den Anruf dort nicht: der folgende Statusruf stellt die Hoechstdauer-Frist und beendet ihn", async (t) => {
-  await mitInstanzenAufPostgres(t, {}, async ({ instanzen: [, b], sql, signer }) => {
+  await mitInstanzenAufEchtemPostgres(t, {}, async ({ instanzen: [, b], sql, signer }) => {
     await legeAnruf(sql, {
       id: UEBERFAELLIGER_ANRUF,
       tenantId: BOOTSTRAP_TENANT_ID,
@@ -124,6 +130,7 @@ test("Ein Lesen auf Instanz B bindet den Anruf dort nicht: der folgende Statusru
     const status = await zeilenBis(
       async () => (await sql(STATUS_SQL, [UEBERFAELLIGER_ANRUF])).rows[0].status,
       (wert) => wert !== "active",
+      SPEICHER_WARTEGRENZE_MS,
     );
     assert.equal(status, "failed");
   });

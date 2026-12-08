@@ -2,18 +2,19 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { zeilenBis } from "./hermes-mit-postgres.js";
 import {
-  antwortVon,
   mitDatenbankVorDemStart,
-  mitInstanzHinterRelais,
-  mitInstanzenAufPostgres,
-  signierteZustellung,
-  zeilenBis,
-} from "./zwei-instanzen-postgres.js";
+  mitInstanzHinterDatenbankRelais,
+  mitInstanzenAufEchtemPostgres,
+} from "./instanzen-auf-echtem-postgres.js";
+import { antwortVon, signierteZustellung } from "./zwei-instanzen-postgres.js";
 
 const HTTP_OK = 200;
 const HTTP_FEHLER = 500;
 const HTTP_NICHT_GEFUNDEN = 404;
+const SPEICHER_WARTEGRENZE_MS = 20_000;
+const EINE_ZEILE = 1;
 const ANRUF = "call_h7c2a_kopie";
 const EIGENER_ANRUF = "call_h7c2a_eigen";
 const GRUND = "von Instanz A beendet";
@@ -27,8 +28,8 @@ const ZEILE_SQL = "SELECT status, failure_reason FROM call WHERE id = $1";
 const lies = (instanz, id) => abrufMitFrist(`${instanz.localUrl}/api/calls/${id}`);
 
 test("H7c2a-1: GET /api/calls/:id auf Instanz B zeigt den Stand, den Instanz A nach dem Laden von B geschrieben hat", async (t) => {
-  await mitInstanzenAufPostgres(t, { anrufe: [ANRUF] }, async ({ instanzen: [, b], sql }) => {
-    await sql(BEENDEN_SQL, [ANRUF, GRUND]);
+  await mitInstanzenAufEchtemPostgres(t, { anrufe: [ANRUF] }, async ({ instanzen: [, b], sql }) => {
+    assert.equal((await sql(BEENDEN_SQL, [ANRUF, GRUND])).rowCount, EINE_ZEILE, "Anruf von Instanz A beendet");
     const antwort = await lies(b, ANRUF);
     assert.equal(antwort.status, HTTP_OK);
     const anruf = await antwort.json();
@@ -38,8 +39,8 @@ test("H7c2a-1: GET /api/calls/:id auf Instanz B zeigt den Stand, den Instanz A n
 });
 
 test("H7c2a-2: POST /api/calls/:id/cancel auf Instanz B behandelt einen von A beendeten Anruf als beendet", async (t) => {
-  await mitInstanzenAufPostgres(t, { anrufe: [ANRUF] }, async ({ instanzen: [, b], sql }) => {
-    await sql(BEENDEN_SQL, [ANRUF, GRUND]);
+  await mitInstanzenAufEchtemPostgres(t, { anrufe: [ANRUF] }, async ({ instanzen: [, b], sql }) => {
+    assert.equal((await sql(BEENDEN_SQL, [ANRUF, GRUND])).rowCount, EINE_ZEILE, "Anruf von Instanz A beendet");
     const antwort = await abrufMitFrist(`${b.localUrl}/api/calls/${ANRUF}/cancel`, { method: "POST" });
     assert.equal(antwort.status, HTTP_OK);
     assert.deepEqual(await antwort.json(), { status: "completed" });
@@ -50,7 +51,8 @@ test("H7c2a-2: POST /api/calls/:id/cancel auf Instanz B behandelt einen von A be
 
 test("H7c2a-3: auf einer Instanz liefert GET /api/calls/:id einen eigenen Anruf mit allen Feldern wie bisher", async (t) => {
   await mitDatenbankVorDemStart(t, { anrufe: [EIGENER_ANRUF] }, async ({ sql, signer, starte }) => {
-    await sql(ABLAUF_SQL, [EIGENER_ANRUF, LANG_VERGANGEN, KURZE_HOECHSTDAUER_S]);
+    const ablauf = await sql(ABLAUF_SQL, [EIGENER_ANRUF, LANG_VERGANGEN, KURZE_HOECHSTDAUER_S]);
+    assert.equal(ablauf.rowCount, EINE_ZEILE, "Hoechstdauer des Anrufs abgelaufen gesetzt");
     const b = await starte();
     const zustellung = signierteZustellung(signer, {
       callId: EIGENER_ANRUF,
@@ -61,6 +63,7 @@ test("H7c2a-3: auf einer Instanz liefert GET /api/calls/:id einen eigenen Anruf 
     await zeilenBis(
       async () => (await sql(ZEILE_SQL, [EIGENER_ANRUF])).rows[0].status,
       (wert) => wert !== "active",
+      SPEICHER_WARTEGRENZE_MS,
     );
     const anruf = await (await lies(b, EIGENER_ANRUF)).json();
     assert.equal(anruf.id, EIGENER_ANRUF);
@@ -70,7 +73,7 @@ test("H7c2a-3: auf einer Instanz liefert GET /api/calls/:id einen eigenen Anruf 
 });
 
 test("H7c2a-4: hängt die Datenbank, antwortet GET /api/calls/:id auf Instanz B mit 500 statt 404", async (t) => {
-  await mitInstanzHinterRelais(t, { anrufe: [ANRUF] }, async ({ a: b, relais }) => {
+  await mitInstanzHinterDatenbankRelais(t, { anrufe: [ANRUF] }, async ({ a: b, relais }) => {
     relais.anhalten();
     try {
       const antwort = await lies(b, ANRUF);
@@ -83,8 +86,8 @@ test("H7c2a-4: hängt die Datenbank, antwortet GET /api/calls/:id auf Instanz B 
 });
 
 test("H7c2a-5: ist der Anruf in der Datenbank nicht mehr da, antwortet GET /api/calls/:id auf Instanz B mit 404", async (t) => {
-  await mitInstanzenAufPostgres(t, { anrufe: [ANRUF] }, async ({ instanzen: [, b], sql }) => {
-    await sql(LOESCHEN_SQL, [ANRUF]);
+  await mitInstanzenAufEchtemPostgres(t, { anrufe: [ANRUF] }, async ({ instanzen: [, b], sql }) => {
+    assert.equal((await sql(LOESCHEN_SQL, [ANRUF])).rowCount, EINE_ZEILE, "Anruf stand vor dem Loeschen in der Datenbank");
     const antwort = await lies(b, ANRUF);
     assert.equal(antwort.status, HTTP_NICHT_GEFUNDEN);
   });
