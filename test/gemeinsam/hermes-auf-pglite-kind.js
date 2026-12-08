@@ -43,7 +43,17 @@ function alsDienst(db, { mandant, text, werte }) {
   });
 }
 
+const testUhrLaden = async () => (await import("../../src/utils/zeitquelle.ts")).testUhr;
+
 const AUFTRAEGE = Object.freeze({
+  async uhrAnhalten() {
+    (await testUhrLaden()).anhalten();
+    return true;
+  },
+  async uhrVorstellen(_datenbank, { ms }) {
+    (await testUhrLaden()).vorstellen(ms);
+    return true;
+  },
   sql: ({ db, pool }, { text, werte }) =>
     inEigenerSitzung(pool, () => alsEigentuemer(db, async () => ({ rows: (await db.query(text, werte)).rows }))),
   sqlAlsHermes: ({ db, pool }, auftrag) => inEigenerSitzung(pool, () => alsDienst(db, auftrag)),

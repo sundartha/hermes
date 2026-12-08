@@ -17,6 +17,7 @@ const CONVERSATION_ID = "conv_3395_consult";
 const QUESTION = "Darf ich den Termin am Donnerstag zusagen?";
 const MAX_DURATION_S = 300;
 const ANSWERED_AGO_MS = 5000;
+const ABLEHNUNG_SICHTBAR_MS = 4000;
 
 const ENV = Object.freeze({
   CONSULT_ENABLED: "true",
@@ -124,9 +125,11 @@ test("3395-C4: mehr gleichzeitige Rueckfragen des Mandanten als offene Plaetze -
   const anrufe = ids.map((nr) => laufenderAnruf(`${CALL_ID}_${nr}`, `${CONVERSATION_ID}_${nr}`));
   const srv = await starteHermesAufPglite({ env: ENV, seed: seedState({ calls: anrufe }) });
   try {
-    const antworten = await Promise.all(
-      ids.map((nr) => frage(srv, { question: QUESTION, conversation_id: `${CONVERSATION_ID}_${nr}` })),
-    );
+    await assert.doesNotReject(srv.uhr.anhalten(), "Hermes auf pglite haelt die Test-Uhr an, die Zustellfrist laeuft erst beim Vorstellen ab");
+    const laufend = ids.map((nr) => frage(srv, { question: QUESTION, conversation_id: `${CONVERSATION_ID}_${nr}` }));
+    await waitForLog(srv, /\[el-consult\] abgelehnt grund=kein_freier_platz\n/, ABLEHNUNG_SICHTBAR_MS);
+    await srv.uhr.vorstellen(Number(ENV.EL_CONSULT_DELIVERY_MS));
+    const antworten = await Promise.all(laufend);
     const gehalten = antworten.filter((res) => res.status === HTTP_OK);
     const abgewiesen = antworten.filter((res) => res.status === HTTP_NOT_FOUND);
     assert.equal(gehalten.length, MAX_OPEN_POLLS_PER_TENANT);
