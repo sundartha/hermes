@@ -71,8 +71,8 @@ export function makeHealthzRoutes({
       return;
     }
     zeitplaene()
-      .then((ueberfaellig) => {
-        const warnung = fruehwarnungsFelder(fruehwarnung());
+      .then(async (ueberfaellig) => {
+        const warnung = fruehwarnungsFelder(await fruehwarnung());
         if (ueberfaellig.length > 0) console.error(`[zeitplan] Herzschlag überfällig: ${ueberfaellig.join(", ")}`);
         const felder = ueberfaellig.length > 0 ? { zeitplaeneUeberfaellig: ueberfaellig.length } : {};
         const instanz = config.telemetry?.telemetryInstanceId;
