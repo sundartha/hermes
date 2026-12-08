@@ -1,4 +1,4 @@
-obergrenze 30
+obergrenze 28
 test/anrufe/ie6-s1-katalog-umzug.test.js
 test/anrufe/iel-b10-geheimnisse.test.js
 test/anrufe/iel-b4a-brueckenzustand.test.js
@@ -19,12 +19,10 @@ test/anrufe/schutz-bei-ausgehenden-anrufen.test.js
 test/anrufe/schutz-dauer-und-wache-postgres.test.js
 test/anrufe/schutz-limits-neustart-postgres.test.js
 test/anrufe/schutz-limits-postgres.test.js
-test/anrufe/sec-p1-webhook-idempotenz.test.js
 test/anrufe/sec-p6-gate-fehlerpfad.test.js
 test/anrufe/sensible-mandate-hinweis.test.js
 test/anrufe/speicher-bereiche-anrufe.test.js
 test/anrufe/speicher-bereiche-gespraech.test.js
-test/anrufe/sprach-webhooks.test.js
 test/anrufe/sprachrunde-stille-bleibt.test.js
 test/anrufe/startsprache-standard-de.test.js
 test/anrufe/stimmen-anzahl-ausweisen.test.js
