@@ -2,9 +2,20 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import vm from "node:vm";
 
-import { ausgelieferteWidgets, skriptbloecke } from "../gemeinsam/ausgelieferte-widgets.js";
+import { skriptbloecke } from "../gemeinsam/ausgelieferte-widgets.js";
+import { legacySnapshotPglite } from "../mcp-draht-pfade.js";
 
-const KARTE = (await ausgelieferteWidgets()).call;
+const UI_AN = Object.freeze({ MCP_UI_ENABLED: "true" });
+const WIDGET_AUS_URI = /^ui:\/\/hermes\/([^/]+)\//;
+
+async function ausgelieferteWidgetsAufPglite() {
+  const { inhalte } = await legacySnapshotPglite(UI_AN, { ressourcen: true });
+  return Object.fromEntries(
+    Object.entries(inhalte).map(([uri, html]) => [WIDGET_AUS_URI.exec(uri)[1], html]),
+  );
+}
+
+const KARTE = (await ausgelieferteWidgetsAufPglite()).call;
 const SKRIPTE = skriptbloecke(KARTE);
 const WOERTERBUCH_SKRIPT = SKRIPTE.find((code) => code.includes("HermesI18n = {"));
 const KARTEN_SKRIPT = SKRIPTE.find((code) => code.includes("function init()"));

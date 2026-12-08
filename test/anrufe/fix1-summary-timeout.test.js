@@ -1,8 +1,8 @@
-import { test, before, after } from "node:test";
+import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
 import { readFileSync } from "node:fs";
-import { tempDataDir, seedState, seedCall } from "../helpers.js";
+import { seedState, seedCall } from "../helpers.js";
 import { gebauteKonfiguration } from "../gemeinsam/gebaute-konfiguration.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 
@@ -39,41 +39,45 @@ let server;
 const pending = new Set();
 let summarizeCall, store, LlmUnavailableError;
 
-before(async () => {
-  server = http.createServer((req, res) => {
-    let body = "";
-    req.on("data", (d) => (body += d));
-    req.on("end", () => {
-      body;
-      const delay = mode === "slow" ? MOCK_SLOW_DELAY_MS : MOCK_FAST_DELAY_MS;
-      const timer = setTimeout(() => {
-        pending.delete(timer);
-        if (res.writableEnded || res.destroyed) return;
-        res.setHeader("content-type", "application/json");
-        res.end(JSON.stringify(anthropicMessage()));
-      }, delay);
-      pending.add(timer);
-    });
+server = http.createServer((req, res) => {
+  let body = "";
+  req.on("data", (d) => (body += d));
+  req.on("end", () => {
+    body;
+    const delay = mode === "slow" ? MOCK_SLOW_DELAY_MS : MOCK_FAST_DELAY_MS;
+    const timer = setTimeout(() => {
+      pending.delete(timer);
+      if (res.writableEnded || res.destroyed) return;
+      res.setHeader("content-type", "application/json");
+      res.end(JSON.stringify(anthropicMessage()));
+    }, delay);
+    pending.add(timer);
   });
-  await new Promise((r) => server.listen(0, "127.0.0.1", r));
-
-  process.env.ANTHROPIC_BASE_URL = `http://127.0.0.1:${server.address().port}`;
-  process.env.ANTHROPIC_API_KEY = "test-fix1-key";
-  process.env.LLM_REQUEST_TIMEOUT_MS = String(SPEECH_PATH_TIMEOUT_MS);
-  process.env.CALL_SUMMARY_TIMEOUT_MS = String(SUMMARY_TIMEOUT_MS);
-  process.env.LLM_BACKOFF_MS = "1";
-  process.env.LLM_BREAKER_THRESHOLD = "100";
-  process.env.DATA_DIR = tempDataDir(
-    seedState({
-      tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active", ownerName: OWNER }],
-      calls: [seedCall({ id: CALL_ID, direction: "outbound", goal: GOAL, transcript: TRANSCRIPT })],
-    }),
-  );
-  await import("../../src/config.ts");
-  store = await import("../../src/store.js");
-  ({ summarizeCall } = await import("../../src/claude.js"));
-  ({ LlmUnavailableError } = await import("../../src/llm.js"));
 });
+await new Promise((r) => server.listen(0, "127.0.0.1", r));
+
+process.env.ANTHROPIC_BASE_URL = `http://127.0.0.1:${server.address().port}`;
+process.env.ANTHROPIC_API_KEY = "test-fix1-key";
+process.env.LLM_REQUEST_TIMEOUT_MS = String(SPEECH_PATH_TIMEOUT_MS);
+process.env.CALL_SUMMARY_TIMEOUT_MS = String(SUMMARY_TIMEOUT_MS);
+process.env.LLM_BACKOFF_MS = "1";
+process.env.LLM_BREAKER_THRESHOLD = "100";
+const { oeffneFassadeAufPglite } = await import("../pg-helpers.js");
+const { saeeBestand } = await import("../gemeinsam/pglite-bestand.js");
+const { speicher, db } = await oeffneFassadeAufPglite();
+await saeeBestand(
+  db,
+  seedState({
+    tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active", ownerName: OWNER }],
+    calls: [seedCall({ id: CALL_ID, direction: "outbound", goal: GOAL, transcript: TRANSCRIPT })],
+  }),
+);
+await speicher.zustandNachladen();
+await speicher.attachActiveCall(CALL_ID);
+await import("../../src/config.ts");
+store = await import("../../src/store.js");
+({ summarizeCall } = await import("../../src/claude.js"));
+({ LlmUnavailableError } = await import("../../src/llm.js"));
 
 after(async () => {
   for (const timer of pending) clearTimeout(timer);

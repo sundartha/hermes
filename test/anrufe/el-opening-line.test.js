@@ -1,8 +1,8 @@
-import { test, before, after, beforeEach } from "node:test";
+import { test, after, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
 import crypto from "node:crypto";
-import { tempDataDir, seedState } from "../helpers.js";
+import { seedState } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 
 const OWNER = "Antonio Fotiadis";
@@ -63,45 +63,48 @@ let openingLineHash;
 
 const komponiert = (reason, lang) => composedOpeningLine(reason, localeFor(lang));
 
-before(async () => {
-  server = http.createServer((req, res) => {
-    let body = "";
-    req.on("data", (chunk) => (body += chunk));
-    req.on("end", () => {
-      requestCount += 1;
-      lastRequest = JSON.parse(body);
-      if (mode === "error500") {
-        res.writeHead(HTTP_ERROR, { "content-type": "application/json" });
-        res.end(JSON.stringify({ type: "error", error: { type: "api_error", message: "boom" } }));
-        return;
-      }
-      res.setHeader("content-type", "application/json");
-      res.end(JSON.stringify(anthropicToolMessage(nextReason)));
-    });
+server = http.createServer((req, res) => {
+  let body = "";
+  req.on("data", (chunk) => (body += chunk));
+  req.on("end", () => {
+    requestCount += 1;
+    lastRequest = JSON.parse(body);
+    if (mode === "error500") {
+      res.writeHead(HTTP_ERROR, { "content-type": "application/json" });
+      res.end(JSON.stringify({ type: "error", error: { type: "api_error", message: "boom" } }));
+      return;
+    }
+    res.setHeader("content-type", "application/json");
+    res.end(JSON.stringify(anthropicToolMessage(nextReason)));
   });
-  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-
-  process.env.ANTHROPIC_BASE_URL = `http://127.0.0.1:${server.address().port}`;
-  process.env.ANTHROPIC_API_KEY = "test-opening-key";
-  process.env.PRECALL_BRIEFING_TIMEOUT_MS = String(TIMEOUT_MS);
-  process.env.LLM_BREAKER_THRESHOLD = "100";
-  process.env.DATA_DIR = tempDataDir(
-    seedState({ tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active", ownerName: OWNER }] }),
-  );
-  store = await import("../../src/store.js");
-  ({ config } = await import("../../src/config.ts"));
-  ({ localeFor, SUPPORTED_LANGUAGES, afterGreeting } = await import("../../src/i18n/locales.ts"));
-  ({ usageFor } = await import("../../src/store/state-ops.js"));
-  ({
-    composedOpeningLine,
-    validOpeningLine,
-    verifiedOpeningLine,
-    OPENING_LINE_MAX_CHARS,
-    OPENING_QUESTION_MAX_CHARS,
-  } = await import("../../src/elevenlabs/opening-line.ts"));
-  ({ fetchOpeningLine } = await import("../../src/elevenlabs/opening-line-llm.ts"));
-  ({ openingLineHash } = await import("../../src/store/state-ops.js"));
 });
+await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+
+process.env.ANTHROPIC_BASE_URL = `http://127.0.0.1:${server.address().port}`;
+process.env.ANTHROPIC_API_KEY = "test-opening-key";
+process.env.PRECALL_BRIEFING_TIMEOUT_MS = String(TIMEOUT_MS);
+process.env.LLM_BREAKER_THRESHOLD = "100";
+const { oeffneFassadeAufPglite } = await import("../pg-helpers.js");
+const { saeeBestand } = await import("../gemeinsam/pglite-bestand.js");
+const { speicher, db } = await oeffneFassadeAufPglite();
+await saeeBestand(
+  db,
+  seedState({ tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active", ownerName: OWNER }] }),
+);
+await speicher.zustandNachladen();
+store = await import("../../src/store.js");
+({ config } = await import("../../src/config.ts"));
+({ localeFor, SUPPORTED_LANGUAGES, afterGreeting } = await import("../../src/i18n/locales.ts"));
+({ usageFor } = await import("../../src/store/state-ops.js"));
+({
+  composedOpeningLine,
+  validOpeningLine,
+  verifiedOpeningLine,
+  OPENING_LINE_MAX_CHARS,
+  OPENING_QUESTION_MAX_CHARS,
+} = await import("../../src/elevenlabs/opening-line.ts"));
+({ fetchOpeningLine } = await import("../../src/elevenlabs/opening-line-llm.ts"));
+({ openingLineHash } = await import("../../src/store/state-ops.js"));
 
 after(async () => {
   await new Promise((resolve) => server.close(resolve));
