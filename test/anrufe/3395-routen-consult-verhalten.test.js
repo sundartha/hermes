@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { seedState, seedCall, waitForLog } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { uhrAnhalten, uhrVorstellen } from "../helpers/test-uhr.js";
 
 const MAX_OPEN_POLLS_PER_TENANT = 4;
 const HTTP_OK = 200;
@@ -42,12 +43,33 @@ const laufenderAnruf = (id, conversationId) =>
 
 const seed = () => seedState({ calls: [laufenderAnruf(CALL_ID, CONVERSATION_ID)] });
 
+const GEHALTENE_ANFRAGE_MS = 30_000;
+const HOECHSTENS_AUF_GESTELLT_WARTEN_MS = 20_000;
+const GESTELLT_ZEILE = /\[consult-raised\] gestellt call=\S+ event=\S+ zustellung_ms=(\d+)/g;
+
 const frage = (srv, body, token = TOOL_TOKEN) =>
   abrufMitFrist(`${srv.localUrl}${CONSULT_PATH}`, {
     method: "POST",
     headers: { "Content-Type": "application/json", [TOOL_TOKEN_HEADER]: token },
     body: JSON.stringify({ conversation_id: CONVERSATION_ID, ...body }),
   });
+
+const gehalteneFrage = (srv, body) =>
+  abrufMitFrist(
+    `${srv.localUrl}${CONSULT_PATH}`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json", [TOOL_TOKEN_HEADER]: TOOL_TOKEN },
+      body: JSON.stringify(body),
+    },
+    { wartezeitMs: GEHALTENE_ANFRAGE_MS },
+  );
+
+async function gestelltFuerAlleGehaltenen(srv) {
+  const gestelltZeilen = new RegExp(`(?:${GESTELLT_ZEILE.source}[^\\n]*\\n[\\s\\S]*){${MAX_OPEN_POLLS_PER_TENANT}}`);
+  await waitForLog(srv, gestelltZeilen, HOECHSTENS_AUF_GESTELLT_WARTEN_MS);
+  return Math.max(...Array.from(srv.stdout.matchAll(GESTELLT_ZEILE), ([, zustellungMs]) => Number(zustellungMs)));
+}
 
 async function mitServer(run) {
   const srv = await starteHermesAufPglite({ env: ENV, seed: seed() });
@@ -124,9 +146,14 @@ test("3395-C4: mehr gleichzeitige Rueckfragen des Mandanten als offene Plaetze -
   const anrufe = ids.map((nr) => laufenderAnruf(`${CALL_ID}_${nr}`, `${CONVERSATION_ID}_${nr}`));
   const srv = await starteHermesAufPglite({ env: ENV, seed: seedState({ calls: anrufe }) });
   try {
-    const antworten = await Promise.all(
-      ids.map((nr) => frage(srv, { question: QUESTION, conversation_id: `${CONVERSATION_ID}_${nr}` })),
+    await uhrAnhalten(srv);
+    const anfragen = ids.map((nr) =>
+      gehalteneFrage(srv, { question: QUESTION, conversation_id: `${CONVERSATION_ID}_${nr}` }),
     );
+    await waitForLog(srv, /\[el-consult\] abgelehnt grund=kein_freier_platz\n/, HOECHSTENS_AUF_GESTELLT_WARTEN_MS);
+    const zustellfristMs = await gestelltFuerAlleGehaltenen(srv);
+    await uhrVorstellen(srv, zustellfristMs);
+    const antworten = await Promise.all(anfragen);
     const gehalten = antworten.filter((res) => res.status === HTTP_OK);
     const abgewiesen = antworten.filter((res) => res.status === HTTP_NOT_FOUND);
     assert.equal(gehalten.length, MAX_OPEN_POLLS_PER_TENANT);
