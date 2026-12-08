@@ -1,4 +1,4 @@
-obergrenze 28
+obergrenze 27
 test/anrufe/ie6-s1-katalog-umzug.test.js
 test/anrufe/iel-b10-geheimnisse.test.js
 test/anrufe/iel-b4a-brueckenzustand.test.js
@@ -26,4 +26,3 @@ test/anrufe/speicher-bereiche-gespraech.test.js
 test/anrufe/sprachrunde-stille-bleibt.test.js
 test/anrufe/startsprache-standard-de.test.js
 test/anrufe/stimmen-anzahl-ausweisen.test.js
-test/anrufe/stimmen-anzahl-ohne-vorspann.test.js
