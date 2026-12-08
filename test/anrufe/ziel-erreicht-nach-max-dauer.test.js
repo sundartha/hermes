@@ -2,8 +2,7 @@ import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
 import { KOSTENPROFIL } from "../../src/billing/kostenarten.ts";
-import { seedCall, seedState } from "../helpers.js";
-import { starteHermesAufPglite, waitForStoreStatePg } from "../pg-helpers.js";
+import { seedCall, seedState, startServer, waitForStoreState } from "../helpers.js";
 
 const FRIST_MS = 20000;
 const POLL_TAKT_MS = 600000;
@@ -61,7 +60,7 @@ before(async () => {
     const beendet = Date.now() >= angerufenAbMs + MAX_DAUER_S * MS_PRO_S;
     res.end(JSON.stringify(conversationOf(beendet ? "done" : "processing")));
   });
-  srv = await starteHermesAufPglite({
+  srv = await startServer({
     env: {
       ANTHROPIC_BASE_URL: `http://127.0.0.1:${model.address().port}`,
       ANTHROPIC_API_KEY: "test-3491-key",
@@ -86,7 +85,7 @@ before(async () => {
       ],
     }),
   });
-  stand = await waitForStoreStatePg(srv, (s) => s.calls.every((c) => c.billedAt && c.objectiveAchieved !== OFFEN), FRIST_MS);
+  stand = await waitForStoreState(srv, (s) => s.calls.every((c) => c.billedAt && c.objectiveAchieved !== OFFEN), FRIST_MS);
 });
 
 after(async () => {
