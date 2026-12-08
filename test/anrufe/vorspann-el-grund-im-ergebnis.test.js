@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import { EventEmitter } from "node:events";
 
-import { EL_INBOUND_ACCESS_BOOT_ENV, OWNER_TEST_FIRST_NAME, makeTelnyxSigner, nowSeconds, seedCall, seedState, startServer, warteAufEreignis } from "../helpers.js";
+import { EL_INBOUND_ACCESS_BOOT_ENV, OWNER_TEST_FIRST_NAME, makeTelnyxSigner, nowSeconds, seedCall, seedState, warteAufEreignis } from "../helpers.js";
+import { starteHermesAufPglite, waitForStoreStatePg } from "../pg-helpers.js";
 import { elInboundInitSpawnEnv } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
@@ -86,7 +87,7 @@ beforeEach(async () => {
     PUBLIC_URL: "https://agent.test",
     RENDER_INSTANCE_ID: INSTANZ,
   };
-  umgebung.srv = await startServer({ env, seed: seedState({ tenants: [{ id: TENANT_ID, status: "active", ownerName: "Jonas Beispiel", firstName: OWNER_TEST_FIRST_NAME }] }) });
+  umgebung.srv = await starteHermesAufPglite({ env, seed: seedState({ tenants: [{ id: TENANT_ID, status: "active", ownerName: "Jonas Beispiel", firstName: OWNER_TEST_FIRST_NAME }] }) });
 });
 
 afterEach(async () => {
@@ -95,10 +96,9 @@ afterEach(async () => {
 });
 
 let zaehler = 0;
-const anrufIn = (id) => {
-  const { calls } = umgebung.srv.readStore();
-  return calls.find((eintrag) => eintrag.id === id);
-};
+const anrufAus = ({ calls }, id) => calls.find((eintrag) => eintrag.id === id);
+const anrufIn = async (id) => anrufAus(await umgebung.srv.leseSpeicher(), id);
+const warteAufSpeicher = (bedingung) => waitForStoreStatePg(umgebung.srv, bedingung, WARTE_FRIST_MS);
 
 function sende(callId, typ, { bein = calleeVon(callId), zusatz = {} } = {}) {
   const roh = JSON.stringify({ data: { id: `evt-6122-${(zaehler += EINMAL)}`, event_type: typ, payload: { call_control_id: bein, status: "completed", ...zusatz } } });
@@ -120,14 +120,14 @@ async function angenommenerAnruf() {
   assert.equal((await sende(callId, "call.answered")).status, HTTP_OK);
   await warteAuf(() => aktionen(umgebung.attrappe, calleeVon(callId), "playback_start").length === EINMAL);
   await warteAuf(() => umgebung.attrappe.anfragen.some((anfrage) => anfrage.path === "/v2/calls" && istEl(anfrage) && anfrage.roh.includes(callId)));
-  await warteAuf(() => anrufIn(callId).elCallControlId === elVon(callId));
+  await warteAufSpeicher((stand) => anrufAus(stand, callId).elCallControlId === elVon(callId));
   return callId;
 }
 
 async function elLegtAuf(callId, zusatz) {
   await sende(callId, "call.hangup", { bein: elVon(callId), zusatz });
   await warteAuf(() => aktionen(umgebung.attrappe, calleeVon(callId), "hangup").length === EINMAL);
-  await warteAuf(() => anrufIn(callId).status === "failed");
+  await warteAufSpeicher((stand) => anrufAus(stand, callId).status === "failed");
 }
 
 for (const [name, zusatz, erwartet] of [
@@ -140,6 +140,6 @@ for (const [name, zusatz, erwartet] of [
   test(`6122-B5: Ursache des EL-Beins im failureReason, ${name}`, async () => {
     const callId = await angenommenerAnruf();
     await elLegtAuf(callId, zusatz);
-    assert.equal(anrufIn(callId).failureReason, erwartet);
+    assert.equal((await anrufIn(callId)).failureReason, erwartet);
   });
 }
