@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
-import { seedState, startServer, TELNYX_TEST_OWNER_NUMBER, TELNYX_TEST_PEER_NUMBER } from "../helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
+import { seedState, TELNYX_TEST_OWNER_NUMBER, TELNYX_TEST_PEER_NUMBER } from "../helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { beinLegtAuf, initInhaltFuer, starteSchaltbarenAnbieter } from "../gemeinsam/vorspann-fahrzeug.js";
+import { beinLegtAuf, starteSchaltbarenAnbieter } from "../gemeinsam/vorspann-fahrzeug.js";
+import { initInhaltAufPglite } from "./init-inhalt-pglite.js";
 
 const HTTP_OK = 200;
 const EINMAL = 1;
@@ -38,7 +39,7 @@ function anbieterVerhalten(sprechtexte) {
 async function mitServer(lauf) {
   const sprechtexte = [];
   const attrappe = await starteSchaltbarenAnbieter(anbieterVerhalten(sprechtexte), KENNUNG, [BOOTSTRAP_TENANT_ID]);
-  const srv = await startServer({ env: { ...attrappe.env, ELEVENLABS_RESULT_POLL_MS: "60000" }, seed: seedState({}), ownerNumber: TELNYX_TEST_OWNER_NUMBER });
+  const srv = await starteHermesAufPglite({ env: { ...attrappe.env, ELEVENLABS_RESULT_POLL_MS: "60000" }, seed: seedState({}), ownerNumber: TELNYX_TEST_OWNER_NUMBER });
   try {
     return await lauf(async (objective) => {
       sprechtexte.length = 0;
@@ -50,7 +51,7 @@ async function mitServer(lauf) {
       const text = await antwort.text();
       assert.equal(antwort.status, HTTP_OK, text);
       const callId = JSON.parse(text).callId;
-      const init = await initInhaltFuer(srv, { callId, agentId: `agent_${KENNUNG}` });
+      const init = await initInhaltAufPglite(srv, { callId, agentId: `agent_${KENNUNG}` });
       assert.equal(sprechtexte.length, EINMAL);
       const gesprochen = sprechtexte[0];
       await beinLegtAuf(srv, callId);
