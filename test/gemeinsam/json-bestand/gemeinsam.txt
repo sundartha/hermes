@@ -1,6 +1,4 @@
-obergrenze 33
-test/gemeinsam/3303-outbound-ueber-telnyx.test.js
-test/gemeinsam/3322-outbound-el-uebergabe-meldung.test.js
+obergrenze 31
 test/gemeinsam/3329-erholung-outbound-el.test.js
 test/gemeinsam/3365-vorspann-abheben.test.js
 test/gemeinsam/3365-vorspann-bruecke.test.js
