@@ -17,9 +17,6 @@
   "test/gemeinsam/anruf-unterbrechungen-script.test.js": {
     "harter-abschuss": 1
   },
-  "test/gemeinsam/check-setup-script.test.js": {
-    "harter-abschuss": 1
-  },
   "test/gemeinsam/elternwaechter.mjs": {
     "harter-abschuss": 1
   },
