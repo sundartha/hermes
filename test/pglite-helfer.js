@@ -1,4 +1,3 @@
-import { after } from "node:test";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -68,6 +67,9 @@ async function ausDemCache(name, einrichten, schluesselTeile) {
 
 const LEERE_VORLAGE = await vorlage("leer", async () => {}, []);
 
+const OHNE_TESTRAHMEN = process.channel !== undefined;
+const nachDemLauf = OHNE_TESTRAHMEN ? () => {} : (await import("node:test")).after;
+
 async function flushesAbwartenOhneFehlerFolge(storeHolen) {
   const store = storeHolen?.();
   if (store) await Promise.allSettled([store.drainFlushes()]);
@@ -98,7 +100,7 @@ export function aufraeumenVormerken(storeHolen) {
       eintrag.storeHolen = null;
     },
   };
-  after(() => aufraeumen(eintrag));
+  nachDemLauf(() => aufraeumen(eintrag));
   return async (abbild) => {
     const beginn = performance.now();
     try {
@@ -115,7 +117,7 @@ export function neuePglite() {
   return aufraeumenVormerken()(LEERE_VORLAGE);
 }
 
-after(() => Promise.all([...offene].map(aufraeumen)));
+nachDemLauf(() => Promise.all([...offene].map(aufraeumen)));
 
 export function pgliteSocketServer(db, optionen = {}) {
   return new PGLiteSocketServer({ db, port: 0, host: "127.0.0.1", ...optionen });
