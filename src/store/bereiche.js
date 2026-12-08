@@ -257,7 +257,7 @@ function nummernkaufBereich(speicher) {
 function exportTenantDataVon(speicher) {
   return async (tenantId, gelesenLesen) => {
     const auszug = await speicher.exportTenantData(tenantId);
-    if (!gelesenLesen || !speicher.exportTenantDataGelesen) return auszug;
+    if (!gelesenLesen) return auszug;
     const gelesen = await speicher.exportTenantDataGelesen(tenantId);
     return { ...auszug, actionItems: gelesen.actionItems, notifications: gelesen.notifications };
   };
