@@ -1,6 +1,7 @@
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
-import { startServer, seedState } from "../helpers.js";
+import { seedState } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { starteAbbrechendeAttrappe, vorspannSeedNummer } from "./vorspann-fahrzeug.js";
@@ -57,18 +58,18 @@ function placeCall(srv, identity, body = {}) {
 
 const FLAG_ON = { ...abbrechend.env, MULTI_TENANT: "true", ALLOWED_NUMBERS: TO };
 
-const outboundCallsTo = (srv) =>
-  srv.readStore().calls.filter((c) => c.direction === "outbound" && c.to === TO);
+const outboundCallsTo = async (srv) =>
+  (await srv.leseSpeicher()).calls.filter((c) => c.direction === "outbound" && c.to === TO);
 
 test("Flag an: Outbound attribuiert from + tenantId pro Tenant (A->A-Nummer/A-Budget, B->B-Nummer); B nicht geblockt", async () => {
-  const srv = await startServer({ env: FLAG_ON, seed: seedTenants() });
+  const srv = await starteHermesAufPglite({ env: FLAG_ON, seed: seedTenants() });
   try {
     const resA = await placeCall(srv, SUB_A);
     const resB = await placeCall(srv, SUB_B);
     assert.equal(resA.status, 500, "A passiert Gates+Budget, scheitert erst am Offline-Originate");
     assert.equal(resB.status, 500, "B nicht budget-/nummer-geblockt (fresh) -> erreicht Originate");
 
-    const calls = outboundCallsTo(srv);
+    const calls = await outboundCallsTo(srv);
     const callA = calls.find((c) => c.tenantId === A);
     const callB = calls.find((c) => c.tenantId === B);
     assert.ok(callA, "Call mit tenantId=A erzeugt");
@@ -90,15 +91,15 @@ test("Flag an: Outbound attribuiert from + tenantId pro Tenant (A->A-Nummer/A-Bu
 
 test("Flag an: Tenant ohne eigene AKTIVE Nummer -> 403 Reject, KEIN Call, NIE Owner-Nummer", async () => {
   const seed = seedTenants({ extraNumbers: [activeNumber("num_c", NUM_C, C, "suspended")] });
-  const srv = await startServer({ env: FLAG_ON, seed });
+  const srv = await starteHermesAufPglite({ env: FLAG_ON, seed });
   try {
     const res = await placeCall(srv, SUB_C);
     assert.equal(res.status, 403, "keine aktive eigene Nummer -> Reject (NICHT Owner-Nummer)");
     assert.match((await res.json()).error, /Nummer/i);
 
-    assert.equal(outboundCallsTo(srv).length, 0, "Reject VOR createCall -> kein Call erzeugt");
+    assert.equal((await outboundCallsTo(srv)).length, 0, "Reject VOR createCall -> kein Call erzeugt");
     assert.ok(
-      !srv.readStore().calls.some((c) => c.from === OWNER_NUMBER),
+      !(await srv.leseSpeicher()).calls.some((c) => c.from === OWNER_NUMBER),
       "NIE Owner-Nummer als Fremd-Tenant-Fallback",
     );
   } finally {
@@ -107,11 +108,11 @@ test("Flag an: Tenant ohne eigene AKTIVE Nummer -> 403 Reject, KEIN Call, NIE Ow
 });
 
 test("Flag an: unbekannte Identitaet -> 403 Reject (NIE Owner-Tenant)", async () => {
-  const srv = await startServer({ env: FLAG_ON, seed: seedTenants() });
+  const srv = await starteHermesAufPglite({ env: FLAG_ON, seed: seedTenants() });
   try {
     const res = await placeCall(srv, "sub-voellig-unbekannt");
     assert.equal(res.status, 403, "unbekannter idpSubject -> Reject, kein Owner-Fallback");
-    assert.equal(outboundCallsTo(srv).length, 0, "kein Call erzeugt");
+    assert.equal((await outboundCallsTo(srv)).length, 0, "kein Call erzeugt");
   } finally {
     await srv.stop();
   }
@@ -119,12 +120,12 @@ test("Flag an: unbekannte Identitaet -> 403 Reject (NIE Owner-Tenant)", async ()
 
 test("Flag an: erschoepftes Tenant-Budget blockt den Tenant (402), KEIN Call", async () => {
   const seed = seedTenants({ usage: { [BOOTSTRAP_TENANT_ID]: bucket(0), [A]: bucket(99) } });
-  const srv = await startServer({ env: FLAG_ON, seed });
+  const srv = await starteHermesAufPglite({ env: FLAG_ON, seed });
   try {
     const res = await placeCall(srv, SUB_A);
     assert.equal(res.status, 402, "A-Budget erschoepft -> A geblockt");
     assert.equal(
-      outboundCallsTo(srv).length,
+      (await outboundCallsTo(srv)).length,
       0,
       "kein Call bei Budget-Block (Reject vor createCall)",
     );
@@ -137,11 +138,11 @@ test("KS-P9: die Plattform-Summe sperrt nicht mehr - A telefoniert trotz gerisse
   const seed = seedTenants({
     usage: { [BOOTSTRAP_TENANT_ID]: bucket(0), [A]: bucket(20), [B]: bucket(20) },
   });
-  const srv = await startServer({ env: FLAG_ON, seed });
+  const srv = await starteHermesAufPglite({ env: FLAG_ON, seed });
   try {
     const res = await placeCall(srv, SUB_A);
     assert.equal(res.status, 500, "Gate-Kette durchlaufen, Originate offline erreicht");
-    const calls = outboundCallsTo(srv);
+    const calls = await outboundCallsTo(srv);
     assert.equal(calls.length, 1, "genau EIN Outbound-Call erzeugt");
     assert.equal(calls[0].tenantId, A, "auf A attribuiert");
   } finally {
@@ -150,12 +151,12 @@ test("KS-P9: die Plattform-Summe sperrt nicht mehr - A telefoniert trotz gerisse
 });
 
 test("Ohne MULTI_TENANT gesetzt: Identitaets-Header attribuiert unbedingt auf den echten Tenant, NIE auf den Owner", async () => {
-  const srv = await startServer({ env: { ...abbrechend.env, ALLOWED_NUMBERS: TO }, seed: seedTenants() });
+  const srv = await starteHermesAufPglite({ env: { ...abbrechend.env, ALLOWED_NUMBERS: TO }, seed: seedTenants() });
   try {
     const res = await placeCall(srv, SUB_A);
     assert.equal(res.status, 500, "Tenant-A-Pfad erreicht den Originate (offline 500)");
 
-    const call = outboundCallsTo(srv)[0];
+    const call = (await outboundCallsTo(srv))[0];
     assert.ok(call, "Call erzeugt");
     assert.equal(call.tenantId, A, "die Identitaet loest unbedingt auf den echten Tenant auf");
     assert.notEqual(call.tenantId, BOOTSTRAP_TENANT_ID, "NIE der Owner-Tenant");

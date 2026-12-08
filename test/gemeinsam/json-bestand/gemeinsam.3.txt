@@ -1,25 +1,20 @@
-obergrenze 49
-test/gemeinsam/gap-36-healthz-fingerprint.test.js
+obergrenze 42
 test/gemeinsam/greeting-notice-migration.test.js
 test/gemeinsam/healthz-in-der-app.test.js
 test/gemeinsam/healthz-lokale-schaeden.test.js
 test/gemeinsam/inbound-routing.test.js
 test/gemeinsam/json-speicher-im-datenordner.js
 test/gemeinsam/json-speicher-nutzung.js
-test/gemeinsam/k4-verdrahtung-serverstart.test.js
 test/gemeinsam/kennzahlen-lauf-ohne-postgres.test.js
 test/gemeinsam/kennzahlen-lauf-startet-nicht-mit-dateispeicher.test.js
-test/gemeinsam/kind-umgebung.test.js
 test/gemeinsam/konfiguration-oberflaeche.test.js
 test/gemeinsam/konfiguration-startpruefung.test.js
 test/gemeinsam/konfiguration-umgebungswerte.test.js
-test/gemeinsam/kv-m0-boot-banner-config.test.js
 test/gemeinsam/kv-p6-json-durchstich.test.js
 test/gemeinsam/language-switch-midcall.test.js
 test/gemeinsam/lebenszeichen-hilfe.mjs
 test/gemeinsam/lebenszeichen-meldet-nur-gesund.test.js
 test/gemeinsam/lebenszeichen-prueft-event-loop-und-datenbank.test.js
-test/gemeinsam/mail-boot-probe.test.js
 test/gemeinsam/mcp-kompatibilitaetsvertrag.test.js
 test/gemeinsam/mcp-tools-i18n.test.js
 test/gemeinsam/mcp-tools-language.test.js
@@ -45,6 +40,4 @@ test/gemeinsam/openai-t2-15-restricted-data.test.js
 test/gemeinsam/openai-t2-16-place-call-texte.test.js
 test/gemeinsam/openai-t2-17-instructions-kern.test.js
 test/gemeinsam/outbound-budget-concurrency.test.js
-test/gemeinsam/outbound-reserve-backstop.test.js
-test/gemeinsam/outbound-tenant.test.js
 test/gemeinsam/owner-number-seed.test.js

@@ -1,13 +1,14 @@
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { costConfigBannerLines, UNSET_LABEL } from "../../src/boot.js";
-import { startServer as startServerImpl, PLAN_PRICE_BOOT_ENV } from "../helpers.js";
+import { PLAN_PRICE_BOOT_ENV } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const offeneServer = new Set();
 
-async function startServer(...args) {
-  const server = await startServerImpl(...args);
+async function starteHermes(...args) {
+  const server = await starteHermesAufPglite(...args);
   offeneServer.add(server);
   return server;
 }
@@ -105,7 +106,7 @@ const ALL_SEVEN_SET_ENV = {
 };
 
 async function startAllSevenSetServer() {
-  const srv = await startServer({
+  const srv = await starteHermes({
     env: {
       ...ALL_SEVEN_SET_ENV,
       ANTHROPIC_API_KEY: "sk-ant-kv-m0-secret-darf-nirgends-auftauchen",
@@ -118,7 +119,7 @@ async function startAllSevenSetServer() {
 }
 
 test("KV-M0-4: der echte Boot druckt alle drei Zeilen genau einmal (BASE_ENV-Defaults, Muster AL-P16-8)", async () => {
-  const srv = await startServer({});
+  const srv = await starteHermes({});
   try {
     const res = await abrufMitFrist(`${srv.localUrl}/healthz`);
     assert.equal(res.status, 200);
