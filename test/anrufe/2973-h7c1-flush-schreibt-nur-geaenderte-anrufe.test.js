@@ -73,12 +73,12 @@ test("H7c1-2: ein Anruf, den diese Instanz aendert, wird beim Flush geschrieben"
   assert.equal((await zeileVon(db, callId)).failure_reason, "von A");
 });
 
-test("H7c1-3: eine direkte Aenderung am Spiegel wird beim naechsten Flush geschrieben", async () => {
+test("H7c1-3: eine direkte Aenderung der Zusammenfassung am Spiegel schreibt der Flush nicht auf die Zeile", async () => {
   const { db, a, callId } = await mitGeladenemAnruf();
   (await a.leseCall(callId)).summary = "direkt im Spiegel";
   await a.save();
   await a.drainFlushes();
-  assert.equal((await zeileVon(db, callId)).summary, "direkt im Spiegel");
+  assert.equal((await zeileVon(db, callId)).summary, null, "die Zusammenfassung schreibt nur ihr bestaetigter Schreiber, nie das Speichern einer Kopie");
 });
 
 test("H7c1-4: nach dem Schreiben ist der Anruf nicht mehr geaendert, ein zweiter Flush ueberschreibt eine fremde Aenderung nicht", async () => {
