@@ -12,10 +12,9 @@ import {
   seedCall,
   seedState,
   startIdp,
-  startServer,
   toolCall,
-  waitForStoreState,
 } from "../helpers.js";
+import { starteHermesAufPglite, waitForStoreStatePg } from "../pg-helpers.js";
 import { CONVERSATION_DONE_WITH_ANALYSIS } from "../fixtures/elevenlabs-conversations.js";
 
 const HTTP_OK = 200;
@@ -30,6 +29,7 @@ const DEUTSCHE_STIMME = "cqPdIo76zSHFDcSZpFov";
 const FREMDE_STIMME = "stimme_des_agenten_beim_anbieter";
 const EINS = 1;
 const ZWEI = 2;
+const GESPRAECH_LAEUFT = "in-progress";
 const AGENT_PFAD = `/v1/convai/agents/${EL_OUTBOUND_AGENT_ID_BEISPIEL}`;
 
 const agent = ({ eigene, ueberschreibbar }) => ({
@@ -37,8 +37,8 @@ const agent = ({ eigene, ueberschreibbar }) => ({
   platform_settings: { overrides: { conversation_config_override: { tts: { voice_id: ueberschreibbar } } } },
 });
 
-async function starteAnbieter(agentAntwort) {
-  const anbieter = { agentGets: 0 };
+async function starteAnbieter(agentAntwort, { zurueckhalten = false } = {}) {
+  const anbieter = { agentGets: 0, gespraechFertig: !zurueckhalten };
   const server = http.createServer((req, res) => {
     req.resume();
     if (req.url === AGENT_PFAD) {
@@ -51,7 +51,8 @@ async function starteAnbieter(agentAntwort) {
       return res.end(JSON.stringify(agentAntwort));
     }
     res.writeHead(HTTP_OK, { "content-type": "application/json" });
-    res.end(JSON.stringify(req.method === "DELETE" ? {} : CONVERSATION_DONE_WITH_ANALYSIS));
+    const gespraech = anbieter.gespraechFertig ? CONVERSATION_DONE_WITH_ANALYSIS : { ...CONVERSATION_DONE_WITH_ANALYSIS, status: GESPRAECH_LAEUFT };
+    res.end(JSON.stringify(req.method === "DELETE" ? {} : gespraech));
   });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   anbieter.url = `http://127.0.0.1:${server.address().port}`;
@@ -86,7 +87,7 @@ function anrufDerRichtung(richtung) {
 async function mitAnruf({ richtung, agentAntwort }, lauf) {
   const anbieter = await starteAnbieter(agentAntwort);
   const idp = await startIdp();
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: {
       MCP_AUTH: "oauth",
       OAUTH_ISSUER_URL: idp.issuer,
@@ -105,7 +106,7 @@ async function mitAnruf({ richtung, agentAntwort }, lauf) {
   const werkzeug = async (name) =>
     readToolResult(await mcpPost(`${srv.localUrl}/mcp`, await idp.sign({ sub: SUB }), toolCall(name, { call_id: CALL_ID })));
   try {
-    await waitForStoreState(srv, (stand) => stand.calls.some((call) => call.id === CALL_ID && call.status === "completed"), FRIST_MS);
+    await waitForStoreStatePg(srv, (stand) => stand.calls.some((call) => call.id === CALL_ID && call.status === "completed"), FRIST_MS);
     await lauf({ werkzeug, anbieter });
   } finally {
     await srv.stop();
@@ -181,11 +182,13 @@ for (const [name, antwort] of [
 
 const FRANZOESISCHE_STIMME = "WeAAwKYcS06VmXw086yZ";
 const EIGENE_NUMMER = "+15005550006";
+const NUMMER_ID = "num_stimme";
+const NUMMERNSPRACHE_SQL = "UPDATE number SET language = $1 WHERE id = $2 RETURNING language";
 
 async function mitNummerEigenerSprache({ richtung, sprache, agentAntwort }, lauf) {
-  const anbieter = await starteAnbieter(agentAntwort);
+  const anbieter = await starteAnbieter(agentAntwort, { zurueckhalten: true });
   const idp = await startIdp();
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: {
       MCP_AUTH: "oauth",
       OAUTH_ISSUER_URL: idp.issuer,
@@ -198,12 +201,16 @@ async function mitNummerEigenerSprache({ richtung, sprache, agentAntwort }, lauf
     seed: seedState({
       tenants: [{ id: TENANT, idpSubject: SUB, status: "active", ownerName: "Stimmen Kunde" }],
       profiles: { [TENANT]: planProfileFor("business") },
-      numbers: [{ id: "num_stimme", e164: EIGENE_NUMMER, tenantId: TENANT, provider: "telnyx", status: "active", providerNumberId: null, language: sprache }],
+      numbers: [{ id: NUMMER_ID, e164: EIGENE_NUMMER, tenantId: TENANT, provider: "telnyx", status: "active", providerNumberId: null }],
       calls: [{ ...anrufDerRichtung(richtung), language: undefined }],
     }),
+    ownerNumber: null,
   });
   try {
-    await waitForStoreState(srv, (stand) => stand.calls.some((call) => call.id === CALL_ID && call.status === "completed"), FRIST_MS);
+    const { rows } = await srv.sql(NUMMERNSPRACHE_SQL, [sprache, NUMMER_ID]);
+    if (rows[0]?.language !== sprache) throw new Error(`Sprache ${sprache} nicht an der Nummer gesät`);
+    anbieter.gespraechFertig = true;
+    await waitForStoreStatePg(srv, (stand) => stand.calls.some((call) => call.id === CALL_ID && call.status === "completed"), FRIST_MS);
     const token = await idp.sign({ sub: SUB });
     const frage = async (name) => readToolResult(await mcpPost(`${srv.localUrl}/mcp`, token, toolCall(name, { call_id: CALL_ID })));
     await frage("get_call_status");
