@@ -5,6 +5,7 @@ import { seedState, seedCall, makeConfigOverrides } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { LOOKUP_MAX_FACTS } from "../../src/research/lookup-guard.ts";
 import { makeJsonMessage, makeWriteSse, MOCK_USAGE } from "../anthropic-sse-fixtures.js";
+import { ANTHROPIC_SCHLUESSEL_ALP10B } from "./erfundene-geheimnisse.js";
 
 const OWNER = "Jonas Beispiel";
 const EXA_KEY = "test-alp10c-exa-key";
@@ -86,7 +87,7 @@ exa = http.createServer((req, res) => {
 await new Promise((r) => exa.listen(0, "127.0.0.1", r));
 
 process.env.ANTHROPIC_BASE_URL = `http://127.0.0.1:${anthropic.address().port}`;
-process.env.ANTHROPIC_API_KEY = "test-alp10b-key";
+process.env.ANTHROPIC_API_KEY = ANTHROPIC_SCHLUESSEL_ALP10B;
 process.env.EXA_API_BASE = `http://127.0.0.1:${exa.address().port}`;
 process.env.EXA_API_KEY = EXA_KEY;
 process.env.LOOKUP_ENABLED = "true";

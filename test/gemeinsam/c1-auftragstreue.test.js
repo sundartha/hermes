@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import { seedState, seedCall } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
+import { ANTHROPIC_SCHLUESSEL_C1 } from "./erfundene-geheimnisse.js";
 
 const OWNER = "Jonas Beispiel";
 const CALL_ID = "call_c1";
@@ -46,7 +47,7 @@ server = http.createServer((req, res) => {
 await new Promise((r) => server.listen(0, "127.0.0.1", r));
 
 process.env.ANTHROPIC_BASE_URL = `http://127.0.0.1:${server.address().port}`;
-process.env.ANTHROPIC_API_KEY = "test-c1-key";
+process.env.ANTHROPIC_API_KEY = ANTHROPIC_SCHLUESSEL_C1;
 const { oeffneFassadeAufPglite } = await import("../pg-helpers.js");
 const { saeeBestand } = await import("./pglite-bestand.js");
 const { speicher, db } = await oeffneFassadeAufPglite();
