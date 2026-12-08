@@ -1,4 +1,4 @@
-obergrenze 98
+obergrenze 97
 test/gemeinsam/parallelstart.js
 test/gemeinsam/pg-start-umgebung.js
 test/gemeinsam/platform-spend-warning.test.js
@@ -19,7 +19,6 @@ test/gemeinsam/speicher-meldet-datenbankverbindung-json.test.js
 test/gemeinsam/speicher-neustart-kind.js
 test/gemeinsam/speichern-messung.test.js
 test/gemeinsam/spike1-consult-echo.test.js
-test/gemeinsam/statusroute-meldet-fruehwarnung.test.js
 test/gemeinsam/store-backend-parity.test.js
 test/gemeinsam/store-integrity.test.js
 test/gemeinsam/store-json-migrate-shapes.test.js
