@@ -11,9 +11,9 @@ import {
   nowSeconds,
   seedCall,
   seedState,
-  startServer,
   warteAufEreignis,
 } from "../helpers.js";
+import { starteHermesAufPglite, waitForStoreStatePg } from "../pg-helpers.js";
 import { elInboundInitSpawnEnv } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { serverUhrUmgebung, stelleServerUhrVor } from "../helpers/server-uhr.mjs";
@@ -139,7 +139,7 @@ const mandant = () => seedState({ tenants: [{ id: TENANT_ID, status: "active", o
 beforeEach(async () => {
   umgebung.attrappe = await starteAttrappe();
   umgebung.signer = makeTelnyxSigner();
-  umgebung.srv = await startServer({ env: serverEnv(umgebung.attrappe, umgebung.signer), seed: mandant() });
+  umgebung.srv = await starteHermesAufPglite({ env: serverEnv(umgebung.attrappe, umgebung.signer), seed: mandant() });
 });
 
 afterEach(async () => {
@@ -154,10 +154,8 @@ const anrufStarten = (zusatz = {}) =>
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ to: `${NUMMER_PRAEFIX}${String((zaehler += EINMAL)).padStart(3, "0")}`, objective: OBJECTIVE, ...zusatz }),
   });
-const anrufIn = (id) => {
-  const { calls } = umgebung.srv.readStore();
-  return calls.find((eintrag) => eintrag.id === id);
-};
+const anrufAus = (stand, id) => stand.calls.find((eintrag) => eintrag.id === id);
+const anrufIn = async (id) => anrufAus(await umgebung.srv.leseSpeicher(), id);
 const neuerAnruf = async (zusatz) => (await (await anrufStarten(zusatz)).json()).callId;
 const abbrechen = (callId) => abrufMitFrist(`${umgebung.srv.localUrl}/api/calls/${callId}/cancel`, { method: "POST" });
 
@@ -196,7 +194,7 @@ test("3365-D1: call.answered -> EL-Wahl und playback_start laufen gleichzeitig, 
   const { attrappe } = umgebung;
   await mitSteuerung({ haltenBis: beideAnfragenAbwarten }, async () => {
     const callId = await neuerAnruf();
-    const call = anrufIn(callId);
+    const call = await anrufIn(callId);
     await hebeAb(callId);
     assert.deepEqual(koerper(elWahlen(attrappe, callId)[0]), {
       connection_id: APP_ID,
@@ -221,7 +219,7 @@ test("3365-D1: zweites call.answered -> keine zweite EL-Wahl", async () => {
   assert.equal((await sendeEreignis(callId, "call.answered")).status, HTTP_OK);
   await sendeEreignis(callId, "call.hangup");
   await warteAuf(() => aktionen(umgebung.attrappe, elVon(callId), "hangup").length === EINMAL);
-  await warteAuf(() => anrufIn(callId).status === "completed");
+  await waitForStoreStatePg(umgebung.srv, (stand) => anrufAus(stand, callId).status === "completed", WARTE_FRIST_MS);
   assert.equal(elWahlen(umgebung.attrappe, callId).length, EINMAL);
   assert.equal(aktionen(umgebung.attrappe, calleeVon(callId), "playback_start").length, EINMAL);
 });
@@ -232,7 +230,7 @@ test("3365-D2: Angerufener legt nach dem Abheben auf -> EL-Bein wird aufgelegt, 
   await hebeAb(callId);
   await sendeEreignis(callId, "call.hangup");
   await warteAuf(() => aktionen(attrappe, elVon(callId), "hangup").length === EINMAL);
-  await warteAuf(() => anrufIn(callId).status === "completed");
+  await waitForStoreStatePg(umgebung.srv, (stand) => anrufAus(stand, callId).status === "completed", WARTE_FRIST_MS);
   assert.deepEqual(aufleger(attrappe, callId), [0, 1]);
 });
 
@@ -251,7 +249,7 @@ test("3365-D2: Auflegen waehrend der EL-Wahl -> das danach angelegte EL-Bein wir
   const { attrappe } = umgebung;
   await mitHaengenderElWahl(async (callId, freigeben) => {
     await sendeEreignis(callId, "call.hangup");
-    await warteAuf(() => anrufIn(callId).status === "completed");
+    await waitForStoreStatePg(umgebung.srv, (stand) => anrufAus(stand, callId).status === "completed", WARTE_FRIST_MS);
     assert.equal(aktionen(attrappe, elVon(callId), "hangup").length, 0);
     freigeben();
     await warteAuf(() => aktionen(attrappe, elVon(callId), "hangup").length === EINMAL);
@@ -328,7 +326,7 @@ test("3365-D4: Passwort und Bindungs-Token stehen nur im Dial-Koerper, nie in Pf
   const { attrappe, srv } = umgebung;
   const callId = await neuerAnruf();
   await hebeAb(callId);
-  const geheimnisse = [SIP_ZUGANG.ELEVENLABS_INBOUND_SIP_PASSWORD, anrufIn(callId).streamToken];
+  const geheimnisse = [SIP_ZUGANG.ELEVENLABS_INBOUND_SIP_PASSWORD, (await anrufIn(callId)).streamToken];
   const wahl = koerper(elWahlen(attrappe, callId)[0]);
   for (const geheimnis of geheimnisse) {
     for (const stelle of [wahl.webhook_url, wahl.to, wahl.from, wahl.command_id, ...attrappe.anfragen.map((anfrage) => anfrage.path)])
@@ -341,7 +339,7 @@ test("3365-D4: Passwort und Bindungs-Token stehen nur im Dial-Koerper, nie in Pf
 
 async function mitEigenemServer({ env, seed }, run) {
   const haupt = umgebung.srv;
-  umgebung.srv = await startServer({ env: serverEnv(umgebung.attrappe, umgebung.signer, env), seed });
+  umgebung.srv = await starteHermesAufPglite({ env: serverEnv(umgebung.attrappe, umgebung.signer, env), seed });
   try {
     await run();
   } finally {
@@ -389,11 +387,11 @@ test("3365-K18: die Tenant-Kostendecke reisst nach dem Abheben -> beide Beine au
     const callId = await neuerAnruf();
     await hebeAb(callId);
     assert.deepEqual(aufleger(attrappe, callId), [0, 0]);
-    assert.equal(anrufIn(callId).status, "active");
+    assert.equal((await anrufIn(callId)).status, "active");
     await neuerAnruf();
     await warteAuf(() => aufleger(attrappe, callId).join() === "1,1");
-    await warteAuf(() => anrufIn(callId).status === "completed");
-    assert.equal(anrufIn(callId).failureReason, "budget-exhausted");
+    await waitForStoreStatePg(umgebung.srv, (stand) => anrufAus(stand, callId).status === "completed", WARTE_FRIST_MS);
+    assert.equal((await anrufIn(callId)).failureReason, "budget-exhausted");
   });
 });
 
@@ -405,7 +403,7 @@ test("3365-K8: aktive Nummer ohne gueltige E.164 -> keine EL-Wahl, Angerufener a
   ];
   await mitEigenemServer({ env: {}, seed }, async () => {
     const callId = await neuerAnruf();
-    assert.equal(anrufIn(callId).from, UNGUELTIGE_NUMMER);
+    assert.equal((await anrufIn(callId)).from, UNGUELTIGE_NUMMER);
     await sendeEreignis(callId, "call.answered");
     await warteAuf(() => aktionen(attrappe, calleeVon(callId), "hangup").length === EINMAL);
     await warteAuf(() => umgebung.srv.stdout.includes(`[el-vorspann] el-wahl fehlgeschlagen call=${callId}: elSipZiel: Absender ist keine E.164-Nummer`));

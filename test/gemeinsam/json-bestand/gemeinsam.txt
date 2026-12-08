@@ -1,14 +1,11 @@
-obergrenze 36
+obergrenze 33
 test/gemeinsam/3303-outbound-ueber-telnyx.test.js
 test/gemeinsam/3322-outbound-el-uebergabe-meldung.test.js
 test/gemeinsam/3329-erholung-outbound-el.test.js
 test/gemeinsam/3365-vorspann-abheben.test.js
 test/gemeinsam/3365-vorspann-bruecke.test.js
-test/gemeinsam/3365-vorspann-el-bein.test.js
 test/gemeinsam/3365-vorspann-fristen.test.js
-test/gemeinsam/3365-vorspann-transkript-messung.test.js
 test/gemeinsam/3365-vorspann-uebergabe.test.js
-test/gemeinsam/3365-vorspann-waehlen.test.js
 test/gemeinsam/al-p1-store-fields.test.js
 test/gemeinsam/anfrage-kennung-im-server.test.js
 test/gemeinsam/anruf-sperre-zwei-prozesse.test.js
