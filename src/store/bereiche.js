@@ -366,7 +366,10 @@ export function speicherBereiche(speicher) {
     mandantProfil: mandantProfilBereich(speicher),
     konto: {
       exportTenantData: async (tenantId) => speicher.exportTenantData(tenantId),
-      exportTenantDataGelesen: async (tenantId, optionen) => speicher.exportTenantDataGelesen(tenantId, optionen),
+      exportTenantDataGelesen: async (tenantId, optionen) =>
+        speicher.exportTenantDataGelesen
+          ? speicher.exportTenantDataGelesen(tenantId, optionen)
+          : speicher.exportTenantData(tenantId),
       tenantPrivateNumber: async (tenantId) => speicher.tenantPrivateNumber(tenantId),
       tenantPrivateNumberLesen: async (tenantId) => speicher.tenantPrivateNumberLesen(tenantId),
       setPrivateNumber: async (tenantId, nummer) => speicher.setPrivateNumber(tenantId, nummer),
