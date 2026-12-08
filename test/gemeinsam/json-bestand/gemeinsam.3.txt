@@ -1,11 +1,8 @@
-obergrenze 54
+obergrenze 49
 test/gemeinsam/gap-36-healthz-fingerprint.test.js
-test/gemeinsam/gespeicherte-kyc-stufen-einstufung.test.js
 test/gemeinsam/greeting-notice-migration.test.js
 test/gemeinsam/healthz-in-der-app.test.js
 test/gemeinsam/healthz-lokale-schaeden.test.js
-test/gemeinsam/healthz-ohne-fruehwarnung-still.test.js
-test/gemeinsam/healthz-zeitplaene.test.js
 test/gemeinsam/inbound-routing.test.js
 test/gemeinsam/json-speicher-im-datenordner.js
 test/gemeinsam/json-speicher-nutzung.js
@@ -22,8 +19,6 @@ test/gemeinsam/language-switch-midcall.test.js
 test/gemeinsam/lebenszeichen-hilfe.mjs
 test/gemeinsam/lebenszeichen-meldet-nur-gesund.test.js
 test/gemeinsam/lebenszeichen-prueft-event-loop-und-datenbank.test.js
-test/gemeinsam/leitungsplaetze-commit-nach-frist.test.js
-test/gemeinsam/leitungsplaetze-eingehend-bleibt-gezaehlt.test.js
 test/gemeinsam/mail-boot-probe.test.js
 test/gemeinsam/mcp-kompatibilitaetsvertrag.test.js
 test/gemeinsam/mcp-tools-i18n.test.js

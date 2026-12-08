@@ -3,6 +3,7 @@ import test from "node:test";
 
 import { LEITUNGSPLATZ_DB_FRIST_MS } from "../../src/begriffe/speicher.ts";
 import { makePostgresLeitungsplaetze } from "../../src/store.js";
+import { makePgTestStore } from "../pg-helpers.js";
 
 const CALL_ID = "call_eingehend_bleibt";
 const BELEGEN = Object.freeze({ callId: CALL_ID, tenantId: "tenant_ebg", weg: "elevenlabs", maxDauerS: 60, hoechstzahlKunde: 2 });
@@ -10,22 +11,23 @@ const FREIGEBEN = "DELETE FROM leitungsplatz WHERE call_id = $1";
 
 const weiter = () => new Promise((fertig) => setImmediate(fertig));
 
-function runnerMitOffenemCommit() {
+async function runnerMitOffenemCommit() {
+  const { runner: pglite } = await makePgTestStore();
   const aufrufe = [];
   const zustand = { commitFertig: null };
-  const client = {
+  const steuere = (echt) => ({
     query(text, parameter) {
       aufrufe.push({ text, parameter });
       if (text === "COMMIT") return new Promise((fertig) => { zustand.commitFertig = fertig; });
-      return Promise.resolve({ rows: [] });
+      return echt.query(text, parameter);
     },
-  };
-  return { aufrufe, zustand, runner: { withClient: (arbeit) => arbeit(client) } };
+  });
+  return { aufrufe, zustand, runner: { withClient: (arbeit) => pglite.withClient((echt) => arbeit(steuere(echt))) } };
 }
 
 async function spaeterCommit(t, aktion) {
   t.mock.timers.enable({ apis: ["setTimeout"] });
-  const { runner, aufrufe, zustand } = runnerMitOffenemCommit();
+  const { runner, aufrufe, zustand } = await runnerMitOffenemCommit();
   const lauf = makePostgresLeitungsplaetze(runner)[aktion](BELEGEN);
   while (!zustand.commitFertig) await weiter();
   t.mock.timers.tick(LEITUNGSPLATZ_DB_FRIST_MS);
