@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { startServer, DOMESTIC_TEST_NUMBER } from "../helpers.js";
+import { DOMESTIC_TEST_NUMBER } from "../helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
 import { beinLegtAuf, starteAbbrechendeAttrappe, starteErfolgreicheAttrappe } from "../gemeinsam/vorspann-fahrzeug.js";
 
 const HTTP_BAD_GATEWAY = 502;
@@ -19,7 +19,7 @@ const post = (url, to) =>
 
 test("OUT-05 F2: zwei gleichzeitige place_call gegen engen Cap -> genau 1x200, 1x402(reserve)", async () => {
   const attrappe = await starteErfolgreicheAttrappe("reserve", [BOOTSTRAP_TENANT_ID]);
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     ownerNumber: DOMESTIC_TEST_NUMBER,
     env: {
       MAX_BUDGET_EUR: "10",
@@ -55,7 +55,7 @@ test("OUT-05 F2: zwei gleichzeitige place_call gegen engen Cap -> genau 1x200, 1
 
 test("OUT-05 F2: catch-Pfad gibt die Reserve frei (zweiter Call erreicht wieder den Originate)", async () => {
   const attrappe = await starteAbbrechendeAttrappe("reserve", [BOOTSTRAP_TENANT_ID]);
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: {
       MAX_BUDGET_EUR: "10",
       VOICE_TARIFF_DOMESTIC_CENTS: "20",
@@ -83,7 +83,7 @@ test("OUT-05 F2: catch-Pfad gibt die Reserve frei (zweiter Call erreicht wieder 
 
 test("OUT-05 F2: Erfolgs-Freigabe ueber finishCall gibt die Reserve frei", async () => {
   const attrappe = await starteErfolgreicheAttrappe("reserve", [BOOTSTRAP_TENANT_ID]);
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     ownerNumber: DOMESTIC_TEST_NUMBER,
     env: {
       MAX_BUDGET_EUR: "10",
@@ -123,7 +123,7 @@ const INTL = "+12025550123";
 
 test("Reserve-Gate: internationaler Worst-Case -> 402 vor Dial, Inland passiert", async (kontext) => {
   const attrappe = await starteAbbrechendeAttrappe("reserve", [BOOTSTRAP_TENANT_ID]);
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     ownerNumber: DOMESTIC_TEST_NUMBER,
     env: {
       ...attrappe.env,
