@@ -1,8 +1,8 @@
 import { test, before } from "node:test";
 import assert from "node:assert/strict";
-import fs from "fs";
-import path from "path";
-import { tempDataDir, seedState, seedCall } from "../helpers.js";
+import { seedState, seedCall } from "../helpers.js";
+import { BOOTSTRAP_TENANT_ID, makePgTestStore } from "../pg-helpers.js";
+import { leseBestand, saeeBestand } from "./pglite-bestand.js";
 
 const RETENTION_DAYS = 30;
 const daysAgo = (d) => new Date(Date.now() - d * 24 * 60 * 60 * 1000).toISOString();
@@ -10,11 +10,19 @@ const daysAgo = (d) => new Date(Date.now() - d * 24 * 60 * 60 * 1000).toISOStrin
 const OLD = daysAgo(40);
 const FRESH = daysAgo(1);
 
-let store;
-let dataDir;
+const MELDUNG_SAEEN_SQL =
+  "INSERT INTO notification (id, tenant_id, title, body, call_id, at) VALUES ($1, $2, $3, $4, $5, $6)";
+
+const { store, db } = await makePgTestStore();
+
+async function leseAusDatenbank() {
+  await store.drainFlushes();
+  return leseBestand(await db.clone());
+}
 
 before(async () => {
-  dataDir = tempDataDir(
+  await saeeBestand(
+    db,
     seedState({
       calls: [
         seedCall({
@@ -45,18 +53,20 @@ before(async () => {
           createdAt: OLD,
         },
       ],
-      notifications: [
-        { id: "nt_old", title: "alt", body: "", callId: null, at: OLD },
-        { id: "nt_fresh", title: "frisch", body: "", callId: null, at: FRESH },
-      ],
     }),
   );
-  process.env.DATA_DIR = dataDir;
-  store = await import("../../src/store.js");
+  for (const meldung of [
+    { id: "nt_old", title: "alt", body: "", callId: null, at: OLD },
+    { id: "nt_fresh", title: "frisch", body: "", callId: null, at: FRESH },
+  ]) {
+    const { id, title, body, callId, at } = meldung;
+    await db.query(MELDUNG_SAEEN_SQL, [id, BOOTSTRAP_TENANT_ID, title, body, callId, at]);
+  }
+  await store.init();
 });
 
-test("pruneOldData loescht nur Altes und Beendetes", () => {
-  const removed = store.pruneOldData(RETENTION_DAYS);
+test("pruneOldData loescht nur Altes und Beendetes", async () => {
+  const removed = await store.pruneOldData(RETENTION_DAYS);
   assert.deepEqual(removed, {
     calls: 1,
     notifications: 1,
@@ -65,7 +75,7 @@ test("pruneOldData loescht nur Altes und Beendetes", () => {
     resultEvidence: 0,
   });
 
-  const s = store.load();
+  const s = await leseAusDatenbank();
   const callIds = s.calls.map((c) => c.id);
   assert.ok(!callIds.includes("call_old_done"), "alter beendeter Call ist weg (samt Transkript)");
   assert.ok(callIds.includes("call_fresh_done"), "frischer beendeter Call bleibt");
@@ -81,38 +91,41 @@ test("pruneOldData loescht nur Altes und Beendetes", () => {
   assert.ok(itemIds.includes("ai_old_open"), "offenes Item bleibt trotz Alter");
 });
 
-test("Loeschung ist persistiert (store.json auf Platte)", () => {
-  const onDisk = JSON.parse(fs.readFileSync(path.join(dataDir, "store.json"), "utf8"));
-  assert.ok(!JSON.stringify(onDisk).includes("altes Transkript"));
-  assert.ok(onDisk.calls.some((c) => c.id === "call_old_active"));
+test("Loeschung ist persistiert (in der Datenbank)", async () => {
+  const gespeichert = await leseAusDatenbank();
+  assert.ok(!JSON.stringify(gespeichert).includes("altes Transkript"));
+  assert.ok(gespeichert.calls.some((c) => c.id === "call_old_active"));
 });
 
-test("RETENTION_DAYS=0 schaltet die Retention ab", () => {
-  const countsBefore = store.load().calls.length;
-  assert.deepEqual(store.pruneOldData(0), {
+test("RETENTION_DAYS=0 schaltet die Retention ab", async () => {
+  const countsBefore = (await leseAusDatenbank()).calls.length;
+  assert.deepEqual(await store.pruneOldData(0), {
     calls: 0,
     notifications: 0,
     actionItems: 0,
     diagnosticTranscripts: 0,
     resultEvidence: 0,
   });
-  assert.equal(store.load().calls.length, countsBefore);
+  assert.equal((await leseAusDatenbank()).calls.length, countsBefore);
 });
 
-test("6579: pruneOldData behaelt laufende Anrufe jeden Alters, beendete ohne Endezeit und den genau an der Grenze beendeten", (t) => {
+test("6579: pruneOldData behaelt laufende Anrufe jeden Alters, beendete ohne Endezeit und den genau an der Grenze beendeten", async (t) => {
   const jetzt = Date.parse("2031-03-01T12:00:00.000Z");
   const grenzeMs = jetzt - RETENTION_DAYS * 24 * 60 * 60 * 1000;
   const genau = new Date(grenzeMs).toISOString();
   const davor = new Date(grenzeMs - 1).toISOString();
+  await saeeBestand(db, {
+    calls: [
+      seedCall({ id: "call_grenze_laufend", status: "active", startedAt: davor, endedAt: davor }),
+      seedCall({ id: "call_grenze_ohne_ende", status: "completed", startedAt: davor, endedAt: null }),
+      seedCall({ id: "call_grenze_genau", status: "completed", startedAt: davor, endedAt: genau }),
+      seedCall({ id: "call_grenze_davor", status: "completed", startedAt: davor, endedAt: davor }),
+    ],
+  });
   t.mock.timers.enable({ apis: ["Date"], now: jetzt });
-  store.load().calls.push(
-    seedCall({ id: "call_grenze_laufend", status: "active", startedAt: davor, endedAt: davor }),
-    seedCall({ id: "call_grenze_ohne_ende", status: "completed", startedAt: davor, endedAt: null }),
-    seedCall({ id: "call_grenze_genau", status: "completed", startedAt: davor, endedAt: genau }),
-    seedCall({ id: "call_grenze_davor", status: "completed", startedAt: davor, endedAt: davor }),
-  );
-  store.pruneOldData(RETENTION_DAYS);
-  const { calls } = store.load();
+  await store.pruneOldData(RETENTION_DAYS);
+  t.mock.timers.reset();
+  const { calls } = await leseAusDatenbank();
   const geblieben = calls.map((call) => call.id).filter((id) => id.startsWith("call_grenze_"));
   assert.deepEqual(geblieben, ["call_grenze_laufend", "call_grenze_ohne_ende", "call_grenze_genau"]);
 });
