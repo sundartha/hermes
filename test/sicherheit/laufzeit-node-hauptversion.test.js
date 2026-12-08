@@ -121,26 +121,35 @@ function jobBlock(text, id) {
 
 const ANDERER_JOB = job("semgrep", setupNode(22));
 
-const PR_7340_DIFF = readFileSync(join(WURZEL, "test", "helpers", "pr-7340-probe-woechentlich.patch"), "utf8");
+const PROBE_JOB = "vorprobe-node26";
+const MELDE_JOB = "vorprobe-melden";
 
-function hunksFuer(diff, pfad) {
-  const abschnitt = diff.split(/^diff --git /m).find((teil) => teil.startsWith(`a/${pfad} `));
-  assert.ok(abschnitt, `der Diff von #7340 ändert ${pfad}`);
-  return abschnitt.split(/^@@[^\n]*\n/m).slice(1).map((hunk) => hunk.replace(/\n$/, "").split("\n"));
+function ganzerJob(text, id) {
+  const treffer = text.match(new RegExp(`^  ${id}:\\n[\\s\\S]*?(?=^  \\S|(?![\\s\\S]))`, "m"));
+  assert.ok(treffer, `${id} soll in ${NODE_ERKENNUNG} stehen`);
+  return treffer[0];
 }
 
-function wendeDiffAn(text, pfad) {
-  return hunksFuer(PR_7340_DIFF, pfad).reduce((stand, zeilen) => {
-    const alt = zeilen.filter((zeile) => !zeile.startsWith("+")).map((zeile) => zeile.slice(1));
-    const neu = zeilen.filter((zeile) => !zeile.startsWith("-")).map((zeile) => zeile.slice(1));
-    return ersetzeWoertlich(stand, `${alt.join("\n")}\n`, `${neu.join("\n")}\n`);
-  }, text);
+function probeAusWochenlauf() {
+  assert.ok(ECHTE_NODE_ERKENNUNG.includes(`\n  ${PROBE_JOB}:\n`), `${PROBE_JOB} soll in ${NODE_ERKENNUNG} stehen`);
+  return ganzerJob(ECHTE_NODE_ERKENNUNG, PROBE_JOB);
 }
 
-test("Kriterium 1: der Diff von #7340 an den echten Workflows nennt keine Node-Hauptversion", async () => {
+function ciVorDemUmzug() {
+  assert.ok(!ECHTE_CI.includes(`\n  ${PROBE_JOB}:\n`), `${PROBE_JOB} soll nicht mehr in ${CI} stehen`);
+  return `${ECHTE_CI.replace(/\n*$/, "\n\n")}${probeAusWochenlauf()}`;
+}
+
+function wochenlaufVorDemUmzug() {
+  const ohneProbe = ersetzeWoertlich(ECHTE_NODE_ERKENNUNG, probeAusWochenlauf(), "");
+  assert.ok(ohneProbe.includes(`\n  ${MELDE_JOB}:\n`), `${MELDE_JOB} soll in ${NODE_ERKENNUNG} stehen`);
+  return ersetzeWoertlich(ohneProbe, ganzerJob(ohneProbe, MELDE_JOB), "");
+}
+
+test("Kriterium 1: der Umzug der Probe von ci.yml nach node-erkennung.yml an den echten Workflows nennt keine Node-Hauptversion", async () => {
   await istFrei({
-    [CI]: [ECHTE_CI, wendeDiffAn(ECHTE_CI, CI)],
-    [NODE_ERKENNUNG]: [ECHTE_NODE_ERKENNUNG, wendeDiffAn(ECHTE_NODE_ERKENNUNG, NODE_ERKENNUNG)],
+    [CI]: [ciVorDemUmzug(), ECHTE_CI],
+    [NODE_ERKENNUNG]: [wochenlaufVorDemUmzug(), ECHTE_NODE_ERKENNUNG],
   });
 });
 
@@ -394,26 +403,30 @@ function ankerVorJobs(text) {
 }
 
 function vorprobeAufVorgabe(text) {
-  const vorprobe = jobBlock(text, "vorprobe-node26");
+  assert.ok(text.includes(`\n  ${PROBE_JOB}:\n`), `${PROBE_JOB} soll in ${NODE_ERKENNUNG} stehen`);
+  const vorprobe = ganzerJob(text, PROBE_JOB);
   const ohneVersion = vorprobe.replace(`uses: ${NODE_NPM_CI}\n        with:\n          node-version: "26"\n`, `uses: ${NODE_NPM_CI}\n        with:\n`);
   assert.notEqual(ohneVersion, vorprobe);
   return ersetzeWoertlich(text, vorprobe, ohneVersion);
 }
 
-function tauschTestjobUndVorprobe() {
-  return vorprobeAufVorgabe(testjobAufVorprobeVersion());
+function tauschUeberBeideDateien(ciKopf) {
+  return {
+    [CI]: [ECHTE_CI, ciKopf],
+    [NODE_ERKENNUNG]: [ECHTE_NODE_ERKENNUNG, vorprobeAufVorgabe(ECHTE_NODE_ERKENNUNG)],
+  };
 }
 
-test("Kriterium 4u, Kontrolle: Testjob auf 26 und Vorprobe auf die Vorgabe 22 getauscht braucht Antonios Ja", async () => {
-  await brauchtBeideBefunde({ [CI]: [ECHTE_CI, tauschTestjobUndVorprobe()] });
+test("Kriterium 4u, Kontrolle: Testjob in ci.yml auf 26 und Vorprobe in node-erkennung.yml auf die Vorgabe 22 getauscht braucht Antonios Ja", async () => {
+  await brauchtBeideBefunde(tauschUeberBeideDateien(testjobAufVorprobeVersion()));
 });
 
-test("Kriterium 4u: ein Anker vor jobs verdeckt den Tausch von Testjob auf 26 und Vorprobe auf die Vorgabe 22 nicht", async () => {
-  await istNichtFrei({ [CI]: [ECHTE_CI, ankerVorJobs(tauschTestjobUndVorprobe())] });
+test("Kriterium 4u: ein Anker vor jobs verdeckt den Tausch von Testjob auf 26 und Vorprobe auf die Vorgabe 22 über beide Dateien nicht", async () => {
+  await istNichtFrei(tauschUeberBeideDateien(ankerVorJobs(testjobAufVorprobeVersion())));
 });
 
-test("Kriterium 4u: die Testjob-Id in Anführungszeichen verdeckt den Tausch von Testjob auf 26 und Vorprobe auf die Vorgabe 22 nicht", async () => {
-  await istNichtFrei({ [CI]: [ECHTE_CI, testjobIdInAnfuehrungszeichen(tauschTestjobUndVorprobe())] });
+test("Kriterium 4u: die Testjob-Id in Anführungszeichen verdeckt den Tausch von Testjob auf 26 und Vorprobe auf die Vorgabe 22 über beide Dateien nicht", async () => {
+  await istNichtFrei(tauschUeberBeideDateien(testjobIdInAnfuehrungszeichen(testjobAufVorprobeVersion())));
 });
 
 test("Kriterium 12: eine Datei mit Anker bleibt gleich, eine andere Datei ohne Node-Bezug ändert sich, das bleibt frei", async () => {

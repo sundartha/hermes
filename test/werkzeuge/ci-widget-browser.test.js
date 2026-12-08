@@ -8,6 +8,8 @@ import { parse } from "yaml";
 const WURZEL = resolve(import.meta.dirname, "../..");
 const CI = readFileSync(resolve(WURZEL, ".github/workflows/ci.yml"), "utf8");
 const WORKFLOW = parse(CI);
+const ERKENNUNG_DATEI = "node-erkennung.yml";
+const ERKENNUNG = readFileSync(resolve(WURZEL, ".github/workflows", ERKENNUNG_DATEI), "utf8");
 const WIDGET_JOB = "widget-browser";
 const CHROMIUM_ACTION = "./.github/actions/chromium";
 const ACTION_ORDNER = resolve(WURZEL, ".github/actions/chromium");
@@ -20,15 +22,15 @@ const SHA = "s";
 const PR_NUMMER = 7;
 const TAEGLICH = /^\d{1,2} \d{1,2} \* \* \*$/;
 
-function job(name) {
-  const eintrag = WORKFLOW.jobs[name];
-  assert.ok(eintrag, `Job ${name} fehlt in ci.yml`);
+function job(name, workflow = WORKFLOW, datei = "ci.yml") {
+  const eintrag = workflow.jobs[name];
+  assert.ok(eintrag, `Job ${name} fehlt in ${datei}`);
   return eintrag;
 }
 
-function jobText(name) {
-  const treffer = CI.match(new RegExp(`^  ${name}:\\n([\\s\\S]*?)(?=^  [a-z0-9-]+:\\n|(?![\\s\\S]))`, "m"));
-  assert.ok(treffer, `Job ${name} fehlt in ci.yml`);
+function jobText(name, text = CI, datei = "ci.yml") {
+  const treffer = text.match(new RegExp(`^  ${name}:\\n([\\s\\S]*?)(?=^  [a-z0-9-]+:\\n|(?![\\s\\S]))`, "m"));
+  assert.ok(treffer, `Job ${name} fehlt in ${datei}`);
   return treffer[1];
 }
 
@@ -179,11 +181,15 @@ test("Einmal täglich läuft auf master nur der Widget-Job, in einer eigenen Gru
 });
 
 test("tests und vorprobe-node26 nehmen die Widget-Browserdateien über die Auswahl heraus, behalten ihre Aufteilung und richten kein Chromium ein", () => {
-  for (const [name, aufteilung] of [["tests", "NR % 12 == teil % 12"], ["vorprobe-node26", "NR % 6 == teil % 6"]]) {
-    const lauf = schritte(name).find((schritt) => /\bnpm test\b/.test(schritt.run ?? ""))?.run ?? "";
+  const faelle = [
+    ["tests", "NR % 12 == teil % 12", CI, "ci.yml"],
+    ["vorprobe-node26", "NR % 6 == teil % 6", ERKENNUNG, ERKENNUNG_DATEI],
+  ];
+  for (const [name, aufteilung, text, datei] of faelle) {
+    const lauf = (job(name, parse(text), datei).steps ?? []).find((schritt) => /\bnpm test\b/.test(schritt.run ?? ""))?.run ?? "";
     assert.ok(lauf.includes(aufteilung), `${name} behält die Aufteilung ${aufteilung}`);
     assert.match(lauf, /node tools\/pruefen\.mjs widget-browser\b/, `${name} nimmt die Widget-Browserdateien über die Auswahl heraus`);
-    assert.ok(!jobText(name).includes(CHROMIUM_ACTION), `${name} richtet kein Chromium ein`);
+    assert.ok(!jobText(name, text, datei).includes(CHROMIUM_ACTION), `${name} richtet kein Chromium ein`);
   }
 });
 
