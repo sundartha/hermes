@@ -56,7 +56,7 @@ export function macheAnrufZeileAendern({ einreihen, schluesselZu, anrufAusZeile 
     const [zeile] = (await client.query(SPERREN_SQL, [schluessel.tenantId, schluessel.callId])).rows;
     if (!zeile) return null;
     const anruf = await anrufAusZeile(client, zeile);
-    anwenden({ calls: [anruf] }, anruf.id);
+    if (anwenden({ calls: [anruf] }, anruf.id) === false) return anruf;
     const paare: readonly Spaltenpaar[] = aenderung.spalten ?? SPALTEN[aenderung.feld];
     const werte = paare.map(([, eigenschaft]) => [eigenschaft, anruf[eigenschaft] ?? null] as const);
     const zeilenwerte = paare.map(([, eigenschaft, wandeln]) => (wandeln ? wandeln(anruf[eigenschaft] ?? null) : (anruf[eigenschaft] ?? null)));
