@@ -5,10 +5,10 @@ import test from "node:test";
 import { promisify } from "node:util";
 
 import { POSTGRES_VARIABLE } from "./echtes-postgres.js";
-import { mitGestartetemHermes, pgStartUmgebung } from "./pg-start-umgebung.js";
+import { pgStartUmgebung } from "./pg-start-umgebung.js";
 import { echteDatenbankMitRolle } from "./test-rolle.js";
 import { ANBIETER, LEITUNGSPLATZ_ENTSCHEIDUNG, leitungsplaetze } from "../../src/store.js";
-import { postgresVorhanden } from "../anrufe/hermes-mit-postgres.js";
+import { postgresVorhanden, starteHermesAufEchtemPostgres } from "../anrufe/hermes-mit-postgres.js";
 
 const execFileAsync = promisify(execFile);
 const ZEITGRENZE_MS = 120_000;
@@ -38,7 +38,7 @@ process.exit(0);
 
 async function mitKindProzess(t, lauf) {
   const db = await echteDatenbankMitRolle(t);
-  await mitGestartetemHermes(db.adresse, {}, async () => {});
+  await (await starteHermesAufEchtemPostgres(db.adresse)).stop();
   const verwaltung = new pg.Client({ connectionString: adminAdresse(db.adresse) });
   await verwaltung.connect();
   const frage = async (aktion, anfrage) => {

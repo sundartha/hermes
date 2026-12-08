@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { makePgTestStore } from "../pg-helpers.js";
 import { abrufMitFrist } from "./antwortfrist.mjs";
 import { echteDatenbank } from "./echtes-postgres.js";
-import { mitGestartetemHermes } from "./pg-start-umgebung.js";
+import { starteHermesAufEchtemPostgres } from "../anrufe/hermes-mit-postgres.js";
 
 const HTTP_OK = 200;
 const ZEITGRENZE_MS = 90_000;
@@ -60,12 +60,15 @@ async function kontenZaehlen(verbindung) {
   return rows[0].anzahl;
 }
 
-function startenUndHealthzLesen(adresse) {
-  return mitGestartetemHermes(
-    adresse,
-    { HERMES_DEPLOY_TOKEN: "s1-migrationen-start-deploy-token-mindestens-32" },
-    async (prozess) => (await abrufMitFrist(`${prozess.localUrl}/healthz`)).status,
-  );
+async function startenUndHealthzLesen(adresse) {
+  const prozess = await starteHermesAufEchtemPostgres(adresse, {
+    HERMES_DEPLOY_TOKEN: "s1-migrationen-start-deploy-token-mindestens-32",
+  });
+  try {
+    return (await abrufMitFrist(`${prozess.localUrl}/healthz`)).status;
+  } finally {
+    await prozess.stop();
+  }
 }
 
 function kontoAnlegen(verbindung, email) {
