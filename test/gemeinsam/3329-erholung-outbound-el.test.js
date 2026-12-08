@@ -1,7 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { KOSTENPROFIL } from "../../src/billing/kostenarten.ts";
-import { seedCall, seedState, startServer, waitForStoreState } from "../helpers.js";
+import { seedCall, seedState } from "../helpers.js";
+import { waitForStoreStatePg } from "../pg-helpers.js";
+import { starteHermesAufPgliteGesaet } from "./hilfe-7235-saat.js";
 import { CONV_ID, isoVor } from "../_iel-inbound-harness.js";
 import { PLATFORM_ALERT_SMS_TO_BEISPIEL } from "./erfundene-geheimnisse.js";
 
@@ -99,15 +101,15 @@ test(
   WARTEFRIST,
   async () => {
     const calls = Array.from({ length: ANRUF_ANZAHL }, (_, i) => gebundenerAusgehenderElAnruf(`call_3329_${i}`));
-    const srv = await startServer({
+    const srv = await starteHermesAufPgliteGesaet({
       env: SERVER_ENV,
       seed: { ...seedState({ calls }), outageAlerts: [offenerMarker()] },
     });
     try {
-      await waitForStoreState(srv, (stand) => markerIn(stand)?.closedAt != null, FRIST_MS);
+      await waitForStoreStatePg(srv, (stand) => markerIn(stand)?.closedAt != null, FRIST_MS);
       await warteAufTakte(srv, NACHLAUF_TAKTE);
       assert.equal(zeilenMit(srv.stdout, ENTWARNUNG).length, EINMAL, srv.stdout);
-      assert.notEqual(markerIn(srv.readStore()).closedAt, null);
+      assert.notEqual(markerIn(await srv.leseSpeicher()).closedAt, null);
       assert.equal(zeilenMit(srv.stdout, ALARM_KONSOLE).length, NIE, srv.stdout);
       assert.doesNotMatch(srv.stdout, ALARM_AUDIT);
     } finally {
