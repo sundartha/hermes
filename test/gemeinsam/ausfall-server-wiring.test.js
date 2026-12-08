@@ -2,7 +2,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
 import { PLATFORM_ALERT_SMS_TO_BEISPIEL } from "./erfundene-geheimnisse.js";
-import { startServer, seedState, PLAN_PRICE_BOOT_ENV, EL_OUTBOUND_BOOT_ENV } from "../helpers.js";
+import { seedState, PLAN_PRICE_BOOT_ENV, EL_OUTBOUND_BOOT_ENV } from "../helpers.js";
+import { BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
+import { starteHermesAufPgliteMitAusfallVorab } from "./hilfe-7235-ausfall-vorab.js";
 
 const SWEEP_TAKT_MS = 61_000;
 const KURZER_TAKT_MS = 50;
@@ -49,7 +51,7 @@ async function mitAttrappe(antworten, ablauf) {
 }
 
 async function mitServer(optionen, ablauf) {
-  const srv = await startServer(optionen);
+  const srv = await starteHermesAufPgliteMitAusfallVorab({ seed: seedState(), ...optionen });
   try {
     return await ablauf(srv);
   } finally {
@@ -97,8 +99,11 @@ function standMitErholtemAusfall() {
   stand.calls = [
     {
       id: "call_ok",
+      tenantId: BOOTSTRAP_TENANT_ID,
       direction: "outbound",
+      status: "completed",
       to: ZIEL,
+      startedAt: vorhin,
       endedAt: vorhin,
       answeredAt: vorhin,
       failureReason: null,
