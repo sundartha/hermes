@@ -1,16 +1,12 @@
 import assert from "node:assert/strict";
-import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
-import test, { before } from "node:test";
+import test from "node:test";
+import { seedState } from "../helpers.js";
+import { oeffneFassadeAufPglite } from "../pg-helpers.js";
+import { saeeBestand } from "./pglite-bestand.js";
 
-let store;
-
-before(async () => {
-  process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "hermes-3737-"));
-  await import("../../src/config.ts");
-  store = await import("../../src/store.js");
-});
+const { speicher: store, db } = await oeffneFassadeAufPglite();
+await saeeBestand(db, seedState({ tenants: [{ id: "tenant-3737", status: "active" }] }));
+await store.zustandNachladen();
 
 const neuerAnruf = () =>
   store.createCall({
@@ -52,10 +48,10 @@ test("Transkript: Klammern des Gegenübers werden nicht gespeichert", () => {
   assert.equal(ersterEintrag(call).role, "caller");
 });
 
-test("Zusammenfassung des Anbieters: Tags fallen weg, fehlende Zusammenfassung bleibt null", () => {
+test("Zusammenfassung des Anbieters: Tags fallen weg, fehlende Zusammenfassung bleibt null", async () => {
   const call = neuerAnruf();
-  store.recordProviderCallResult(call.id, { summary: "[warmly] Termin vereinbart.", objectiveAchieved: "unknown" });
+  await store.recordProviderCallResult(call.id, { summary: "[warmly] Termin vereinbart.", objectiveAchieved: "unknown" });
   assert.equal(store.getCall(call.id).summary, "Termin vereinbart.");
-  store.recordProviderCallResult(call.id, { summary: null, objectiveAchieved: "unknown" });
+  await store.recordProviderCallResult(call.id, { summary: null, objectiveAchieved: "unknown" });
   assert.equal(store.getCall(call.id).summary, null);
 });
