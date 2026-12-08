@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { startServer, DOMESTIC_TEST_NUMBER } from "../helpers.js";
+import { DOMESTIC_TEST_NUMBER } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const MAX_DURATION_S = 1;
@@ -9,7 +10,7 @@ const TEST_SAFETY_MARGIN_MS = 200;
 const BACKSTOP_WAIT_MS = MAX_DURATION_S * 1000 + GRACE_MS + TEST_SAFETY_MARGIN_MS;
 
 test("OUT-05 F2: Reserve-Release-Backstop gibt die Reserve OHNE Provider-Callback frei", async () => {
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     ownerNumber: DOMESTIC_TEST_NUMBER,
     env: {
       MAX_BUDGET_EUR: "10",
