@@ -553,7 +553,12 @@ export function timeOutStagedConsult(callId, input) {
   return result;
 }
 
-export function expireOpenConsults(callId) {
+export function expireOpenConsults(callId, eingabe) {
+  if (eingabe) {
+    const ergebnis = ops.expireOrphanedConsults(load(), callId, eingabe);
+    if (ergebnis.changed) save();
+    return ergebnis;
+  }
   const { call, changed } = ops.expireOpenConsults(load(), callId);
   if (changed) save();
   return call;
