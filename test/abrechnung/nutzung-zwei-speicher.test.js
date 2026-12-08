@@ -252,6 +252,6 @@ for (const kaputt of ["NaN", "Infinity"]) {
     nutzung(neu).calls += 1;
     await neu.save();
     const db = await zeile(runner);
-    assert.deepEqual([db.cost_eur, db.calls], [0.05, 1]);
+    assert.deepEqual([db.cost_eur, db.calls], [kaputt, 1], "der kaputte cost_eur bleibt stehen, calls wird gespeichert");
   });
 }
