@@ -14,6 +14,9 @@ export function jetztMs(): number {
 }
 
 export function jetztDatum(): Date {
+  if (stand.eingefroren === null && stand.versatz === 0) {
+    return new Date();
+  }
   return new Date(jetztMs());
 }
 
