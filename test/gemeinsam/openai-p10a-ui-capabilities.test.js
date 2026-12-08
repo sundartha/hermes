@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { mcpServerOptions } from "../../src/mcp-server-info.js";
 import { UI_CAPABILITY_KEY } from "../../src/ui/contract.ts";
-import { startServer, seedState, mcpPost, readToolResult, ROOT, BASE_ENV, MCP_STDIO_ARGS } from "../helpers.js";
+import { seedState, mcpPost, readToolResult, ROOT, BASE_ENV, MCP_STDIO_ARGS } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { kindUmgebung } from "../gemeinsam/kind-umgebung.mjs";
 
 const RAW_STDIO_TIMEOUT_MS = 8000;
@@ -90,7 +91,7 @@ test("P10a (H3, Fall 1): mcpServerOptions traegt keine capabilities, wenn uiEnab
 });
 
 test("P10a (H3, Fall 2 - HTTP): /mcp initialize traegt keine io.modelcontextprotocol/ui-Extension, wenn MCP_UI_ENABLED=false", async () => {
-  const srv = await startServer({ seed: seedState({}) });
+  const srv = await starteHermesAufPglite({ seed: seedState({}) });
   try {
     const res = await mcpPost(`${srv.localUrl}/mcp`, null, initializeBody(1));
     const result = await readToolResult(res);
@@ -105,7 +106,7 @@ test("P10a (H3, Fall 2 - HTTP): /mcp initialize traegt keine io.modelcontextprot
 });
 
 test("P10a (H3, Fall 2 - HTTP, Positivkontrolle): /mcp initialize traegt die Extension bei MCP_UI_ENABLED=true", async () => {
-  const srv = await startServer({ seed: seedState({}), env: { MCP_UI_ENABLED: "true" } });
+  const srv = await starteHermesAufPglite({ seed: seedState({}), env: { MCP_UI_ENABLED: "true" } });
   try {
     const res = await mcpPost(`${srv.localUrl}/mcp`, null, initializeBody(1));
     const result = await readToolResult(res);
@@ -136,7 +137,7 @@ test("P10a (H3, Fall 3 - stdio, Positivkontrolle): der Kindprozess traegt die Ex
 });
 
 test("P10a (H3, Fall 4): CONSULT_ENABLED+ASSISTANT_CONTEXT_ENABLED schalten die UI-Extension NICHT ein", async () => {
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     seed: seedState({}),
     env: { CONSULT_ENABLED: "true", ASSISTANT_CONTEXT_ENABLED: "true" },
   });

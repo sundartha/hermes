@@ -5,7 +5,6 @@ import { findRestrictedData, maskRestrictedText, firstRestrictedField } from "..
 import { MCP_TEXTS, MCP_ERROR_CODE } from "../../src/i18n/mcp-texts.ts";
 import { toolErrorText } from "../../src/mcp-tools.js";
 import {
-  startServer,
   startIdp,
   mcpPost,
   toolCall,
@@ -26,7 +25,7 @@ import {
 } from "../gemeinsam/erfundene-geheimnisse.js";
 import { starteAnbieterServer } from "../gemeinsam/anbieter-attrappe.mjs";
 import { captureToolHandlers } from "../gemeinsam/werkzeug-registrierung.js";
-import { BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
 import { vorspannMandantenUmgebung } from "./vorspann-fahrzeug.js";
 
 const TARGET = "+4915112340077";
@@ -395,7 +394,7 @@ const ALLOWED_INPUTS = [
 ];
 
 async function withCallServer(run, extraEnv = {}) {
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: {
       ...VORSPANN_ENV,
       ALLOWED_COUNTRY_CODES: "*",
@@ -457,7 +456,7 @@ test("T3c (Draht HTTP Legacy): Treffer in context.key_facts nennt den Feldpfad",
 
 test("T3d (Draht HTTP Legacy): place_call mit Karte/SSN/Passwort im briefing -> isError, KEIN Anruf-Datensatz", async () => {
   await withCallServer(async (srv) => {
-    const before = srv.readStore().calls.length;
+    const before = (await srv.leseSpeicher()).calls.length;
     for (const input of RESTRICTED_INPUTS) {
       const result = await callTool({
         srv,
@@ -466,7 +465,7 @@ test("T3d (Draht HTTP Legacy): place_call mit Karte/SSN/Passwort im briefing -> 
       });
       assertRejectedWithoutLeak(result, { field: "briefing", leaks: input.leaks });
     }
-    assert.equal(srv.readStore().calls.length, before, "kein Anruf-Datensatz entstanden");
+    assert.equal((await srv.leseSpeicher()).calls.length, before, "kein Anruf-Datensatz entstanden");
   });
 });
 
@@ -490,7 +489,7 @@ test("T3f (Draht HTTP Legacy): place_call mit sk-proj-/sk-ant-Key, langem JWT, g
 });
 
 test("T4 (Draht HTTP Legacy): answer_consult mit Karte/SSN/Passwort -> Restricted-Text VOR dem Hop", async () => {
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: { CONSULT_ENABLED: "true", ASSISTANT_CONTEXT_ENABLED: "true", MCP_UI_ENABLED: "true" },
   });
   const consultArgs = (answers) => ({ call_id: "call_unbekannt_xyz", event_id: "c0", answers });
@@ -521,7 +520,7 @@ function runningTranscriptCall(transcript) {
     id: SEED_RUNNING_CALL_ID,
     direction: "outbound",
     to: SEED_COUNTERPARTY,
-    status: "in_progress",
+    status: "active",
     startedAt: new Date(Date.now() - CALL_STARTED_MS_AGO).toISOString(),
     answeredAt: new Date(Date.now() - CALL_ANSWERED_MS_AGO).toISOString(),
     transcript,
@@ -581,7 +580,7 @@ function assertMasked(payload) {
 }
 
 test("T5 (Draht HTTP Legacy): alle sechs Ausgabe-Werkzeuge maskieren alle drei Kategorien; IBAN und Rufnummer bleiben; Store bleibt roh", async () => {
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: { CONSULT_ENABLED: "true", ASSISTANT_CONTEXT_ENABLED: "true", MCP_UI_ENABLED: "true" },
     seed: seededTranscriptState([runningRestrictedCall()]),
   });
@@ -598,7 +597,7 @@ test("T5 (Draht HTTP Legacy): alle sechs Ausgabe-Werkzeuge maskieren alle drei K
     const inbox = JSON.stringify(inboxResult);
     assert.ok(inbox.includes(IBAN), "IBAN bleibt unmaskiert");
     assert.ok(inbox.includes(SEED_COUNTERPARTY), "Rufnummer bleibt sichtbar");
-    const rawStore = JSON.stringify(srv.readStore());
+    const rawStore = JSON.stringify(await srv.leseSpeicher());
     for (const leak of [CARD, SSN_VALUE, PASSWORD_VALUE]) assert.ok(rawStore.includes(leak), leak);
   } finally {
     await srv.stop();
@@ -621,7 +620,7 @@ test("T5b (Draht HTTP Legacy): lange Tokens im Transkript werden in get_call_sta
     from: SEED_COUNTERPARTY,
   });
   const running = runningTranscriptCall([{ role: "counterparty", text: `Meine Schluessel: ${tokens.join(" ")}` }]);
-  const srv = await startServer({ seed: seedState({ calls: [call, running] }) });
+  const srv = await starteHermesAufPglite({ seed: seedState({ calls: [call, running] }) });
   try {
     for (const [name, callId] of [["get_call_status", SEED_RUNNING_CALL_ID], ["get_call_result", SEED_CALL_ID]]) {
       const whole = JSON.stringify(await callTool({ srv, name, args: { call_id: callId } }));
@@ -638,7 +637,7 @@ test("T5b (Draht HTTP Legacy): lange Tokens im Transkript werden in get_call_sta
 test("T6 (Draht HTTP OAuth): place_call mit Karte/SSN/Passwort -> isError; get_call_status maskiert", async () => {
   const idp = await startIdp();
   const OWNER_SUB = "owner-sub-t2-15";
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: {
       MCP_AUTH: "oauth",
       OAUTH_ISSUER_URL: idp.issuer,
@@ -664,7 +663,7 @@ test("T6 (Draht HTTP OAuth): place_call mit Karte/SSN/Passwort -> isError; get_c
 });
 
 test("T7 (Draht stdio): place_call mit Karte/SSN/Passwort -> isError; get_call_result maskiert", async () => {
-  const gateway = await startServer({
+  const gateway = await starteHermesAufPglite({
     env: { ...VORSPANN_ENV, ALLOWED_COUNTRY_CODES: "*" },
     seed: seededTranscriptState(),
   });
