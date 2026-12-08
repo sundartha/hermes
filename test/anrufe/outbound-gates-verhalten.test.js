@@ -1,9 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { startServer, seedState, seedCall, mcpPost, toolCall, readToolResult } from "../helpers.js";
-import { BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
+import { seedState, seedCall, mcpPost, toolCall, readToolResult } from "../helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
+import { starteHermesAufPgliteMitBudgets } from "./hilfe-7257-budget-saat.js";
 
 const HTTP_OK = 200;
 const HTTP_BAD_REQUEST = 400;
@@ -65,13 +66,16 @@ const nummer = (name, e164) => ({
   providerAgentPhoneNumberId: `phnum-${name}`,
 });
 
+const ERSTE_EIGENE_ENDZIFFERN = 10;
+const eigeneNummerMitGleicherVorwahl = (e164, platz) => `${e164.slice(0, -2)}${ERSTE_EIGENE_ENDZIFFERN + platz}`;
+
 function aufbau(zeilen, { calls = [], budgets = [], profile = {} } = {}) {
   const tenants = [{ id: BOOTSTRAP_TENANT_ID, status: "active" }];
   const numbers = [];
   const profiles = {};
-  for (const { name, nr = "+4930111222333", ...rest } of zeilen) {
+  for (const [platz, { name, nr = "+4930111222333", ...rest }] of zeilen.entries()) {
     tenants.push(mandant(name, rest.tenant));
-    if (nr) numbers.push(nummer(name, nr));
+    if (nr) numbers.push(nummer(name, eigeneNummerMitGleicherVorwahl(nr, platz)));
     profiles[`t-${name}`] = { maxCallsPerHour: null, ...profile[name] };
   }
   const seed = seedState({ tenants, numbers, profiles, calls });
@@ -80,7 +84,8 @@ function aufbau(zeilen, { calls = [], budgets = [], profile = {} } = {}) {
 
 async function mitServer({ env = {}, seed }, lauf) {
   const mandanten = vorspannMandantenUmgebung(seed.tenants.map((eintrag) => eintrag.id));
-  const srv = await startServer({ env: { ...BASIS_ENV, ...mandanten, ...env }, seed });
+  const starte = seed.tenantBudgets.length > 0 ? starteHermesAufPgliteMitBudgets : starteHermesAufPglite;
+  const srv = await starte({ env: { ...BASIS_ENV, ...mandanten, ...env }, seed });
   try {
     return await lauf(srv);
   } finally {
@@ -100,7 +105,13 @@ async function rufe(srv, name, koerper = {}) {
   return { status: res.status, body: await res.json() };
 }
 
-const anrufeVon = (srv, name) => srv.readStore().calls.filter((call) => call.tenantId === `t-${name}`);
+const anrufeVon = async (srv, name) => (await srv.leseSpeicher()).calls.filter((call) => call.tenantId === `t-${name}`);
+
+const RESERVE_DES_ANRUFS_SQL = "SELECT cents::int AS cents FROM budget_reservierung WHERE call_id = $1";
+async function reserveVon(srv, anruf) {
+  const { rows } = await srv.sql(RESERVE_DES_ANRUFS_SQL, [anruf.id]);
+  return rows[0]?.cents;
+}
 
 function abgelehnt(antwort, [status, grund], text) {
   assert.equal(antwort.status, status, JSON.stringify(antwort.body));
@@ -137,12 +148,12 @@ test("3395-R4: Mandanten-Sperren - KYC, Abo, Zahlungsstopp, Name, Nummer, unbeka
     abgelehnt(await rufe(srv, "unbekannt"), [HTTP_FORBIDDEN, "tenant_unbekannt"], "Kein Tenant fuer diese Identitaet.",
     );
     for (const name of ["otp", "none", "ohnekyc", "gesperrt", "halt", "haltvorbei", "ohnename", "ohnenummer"])
-      assert.deepEqual(anrufeVon(srv, name), [], `${name}: kein Call-Datensatz`);
+      assert.deepEqual(await anrufeVon(srv, name), [], `${name}: kein Call-Datensatz`);
 
     for (const name of ["ok", "haltspaeter"]) {
       const antwort = await rufe(srv, name);
       assert.equal(antwort.status, HTTP_OK, `${name}: ${JSON.stringify(antwort.body)}`);
-      assert.equal(anrufeVon(srv, name).length, 1);
+      assert.equal((await anrufeVon(srv, name)).length, 1);
     }
   });
 });
@@ -151,7 +162,7 @@ test("3395-R4: Stundenlimit - Profil, globales Limit und Fenstergrenze", async (
   const jetzt = Date.now();
   const vor = (ms) => new Date(jetzt - ms).toISOString();
   const alterAnruf = (name, ms) =>
-    seedCall({ id: `alt_${name}`, tenantId: `t-${name}`, status: "ended", to: "+4915199990000", startedAt: vor(ms) });
+    seedCall({ id: `alt_${name}`, tenantId: `t-${name}`, status: "completed", to: "+4915199990000", startedAt: vor(ms) });
   const zeilen = [
     { name: "keinprofil" },
     { name: "eins" },
@@ -181,7 +192,7 @@ test("3395-R4: Stundenlimit - Profil, globales Limit und Fenstergrenze", async (
 test("3395-R4: Wiederhol-Limit je Ziel - Obergrenze und Fenstergrenze", async () => {
   const jetzt = Date.now();
   const frueher = (name, ms) =>
-    seedCall({ id: `alt_${name}`, tenantId: `t-${name}`, status: "ended", to: ZIEL, startedAt: new Date(jetzt - ms).toISOString() });
+    seedCall({ id: `alt_${name}`, tenantId: `t-${name}`, status: "completed", to: ZIEL, startedAt: new Date(jetzt - ms).toISOString() });
   const zeilen = [{ name: "innen" }, { name: "aussen" }, { name: "andere" }];
   const seed = aufbau(zeilen, {
     calls: [frueher("innen", TAG_MS - STUNDE_MS), frueher("aussen", TAG_MS + STUNDE_MS), frueher("andere", MIN_MS)],
@@ -222,7 +233,7 @@ test("3395-R4: Zielnummer - Gesperrte Bereiche vor Format, Laengengrenzen der E.
       const antwort = await rufe(srv, "a", { to: zu });
       assert.equal(antwort.status, HTTP_OK, `${zu}: ${JSON.stringify(antwort.body)}`);
     }
-    assert.equal(anrufeVon(srv, "a").length, 2);
+    assert.equal((await anrufeVon(srv, "a")).length, 2);
   });
 });
 
@@ -238,7 +249,7 @@ test("3395-R4: Herkunft - die Absendernummer muss im Zielland des Mandanten zuge
     assert.equal((await rufe(srv, "heimisch")).status, HTTP_OK);
     abgelehnt(await rufe(srv, "fremd"), [HTTP_FORBIDDEN, "herkunft"], "Outbound blocked: the active number of this tenant is not registered in the destination country.",
     );
-    assert.deepEqual(anrufeVon(srv, "fremd"), []);
+    assert.deepEqual(await anrufeVon(srv, "fremd"), []);
     assert.equal((await rufe(srv, "auslandsziel", { to: AT_ZIEL })).status, HTTP_OK);
     assert.equal((await rufe(srv, "plattform")).status, HTTP_OK);
     assert.equal((await rufe(srv, "ohneland")).status, HTTP_OK);
@@ -263,8 +274,8 @@ test("3395-R4: Tarif, Reserve und Hoechstdauer - Inlandstarif nur bei gleicher V
         assert.equal(antwort.status, HTTP_OK, `${name}: ${JSON.stringify(antwort.body)}`);
       }
       for (const { name, reserve, dauer } of gruppe) {
-        const [anruf] = anrufeVon(srv, name);
-        assert.equal(anruf.reserveCents, reserve, `${name}: Reserve`);
+        const [anruf] = await anrufeVon(srv, name);
+        assert.equal(await reserveVon(srv, anruf), reserve, `${name}: Reserve`);
         assert.equal(anruf.maxDurationS, dauer, `${name}: Hoechstdauer`);
       }
     });
@@ -291,8 +302,8 @@ test("3395-R4: Tenant-Budget - Decke 0, Reserve knapp ueber dem Rest, genau pass
     const danach = await rufe(srv, "genau", { to: "+4915112340001" });
     abgelehnt(danach, [HTTP_PAYMENT_REQUIRED, "reserve_erschoepft"], /^Dein Budget ist erschoepft: es fehlen 0\.60 EUR\. /);
     assert.match(danach.body.error, SPEND_MONAT_ENDE);
-    for (const name of ["null", "knapp"]) assert.deepEqual(anrufeVon(srv, name), []);
-    assert.equal(anrufeVon(srv, "genau").length, 1);
+    for (const name of ["null", "knapp"]) assert.deepEqual(await anrufeVon(srv, name), []);
+    assert.equal((await anrufeVon(srv, "genau")).length, 1);
   });
 });
 
@@ -309,7 +320,7 @@ test("3395-R4: Plan-Minuten - ohne Tarif, ohne Periode oder mit entzogenem Gutha
   await mitServer({ seed: aufbau(zeilen), env: ZAHLUNG_ENV }, async (srv) => {
     for (const name of ["ohneplan", "ohneperiode", "entzogen"]) {
       abgelehnt(await rufe(srv, name), [HTTP_PAYMENT_REQUIRED, "minutes"], sperre);
-      assert.deepEqual(anrufeVon(srv, name), [], name);
+      assert.deepEqual(await anrufeVon(srv, name), [], name);
     }
     assert.equal((await rufe(srv, "gueltig")).status, HTTP_OK);
     const betreiber = await rufe(srv, null);
@@ -334,7 +345,7 @@ test("3395-R4: Texte und Auftrag - Laengengrenzen und Typ werden vor dem Anruf g
       assert.equal(antwort.status, HTTP_BAD_REQUEST, fehler);
       assert.deepEqual(antwort.body, { error: fehler });
     }
-    assert.deepEqual(anrufeVon(srv, "a"), []);
+    assert.deepEqual(await anrufeVon(srv, "a"), []);
     const grenze = { objective: "x".repeat(500), briefing: "y".repeat(2000), constraints: "z".repeat(2000) };
     assert.equal((await rufe(srv, "a", grenze)).status, HTTP_OK);
   });
@@ -345,7 +356,7 @@ const deutschSeed = () =>
 
 test("3395-R4: place_call ueber MCP - Betreiber-Sperre und gesperrte Nummer nennen den Grund, kein Anruf entsteht", async () => {
   const env = { ...BASIS_ENV, MULTI_TENANT: "false", OUTBOUND_FROZEN: "true" };
-  const frozen = await startServer({ env, seed: deutschSeed() });
+  const frozen = await starteHermesAufPglite({ env, seed: deutschSeed() });
   try {
     const ergebnis = await readToolResult(
       await mcpPost(`${frozen.localUrl}/mcp`, null, toolCall("place_call", { to: ZIEL, objective: "Termin" })),
@@ -355,11 +366,11 @@ test("3395-R4: place_call ueber MCP - Betreiber-Sperre und gesperrte Nummer nenn
       ergebnis.content[0].text,
       "Ausgehende Anrufe sind derzeit vom Hermes-Betreiber pausiert. Es wurde kein Anruf gestartet. Bitte spaeter erneut versuchen.",
     );
-    assert.deepEqual(frozen.readStore().calls, []);
+    assert.deepEqual((await frozen.leseSpeicher()).calls, []);
   } finally {
     await frozen.stop();
   }
-  const offen = await startServer({
+  const offen = await starteHermesAufPglite({
     env: { ...BASIS_ENV, ...vorspannMandantenUmgebung([BOOTSTRAP_TENANT_ID]), MULTI_TENANT: "false" },
     seed: deutschSeed(),
   });
@@ -372,7 +383,7 @@ test("3395-R4: place_call ueber MCP - Betreiber-Sperre und gesperrte Nummer nenn
       gesperrt.content[0].text,
       "Diese Nummer kann nicht angerufen werden (Notruf-, Mehrwert- oder Servicenummer). Es wurde kein Anruf gestartet.",
     );
-    assert.deepEqual(offen.readStore().calls, []);
+    assert.deepEqual((await offen.leseSpeicher()).calls, []);
     const gestartet = await mcp(ZIEL);
     assert.notEqual(gestartet.isError, true, JSON.stringify(gestartet));
     assert.match(gestartet.structuredContent.call_id, /^call_/);
