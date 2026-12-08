@@ -23,8 +23,8 @@ export function vermerkeUebergabeGescheitert(
   { callId, grund, nowMs }: Vermerk,
   { store, inboundBridges }: Ablage,
 ): Promise<void> {
-  store.markInboundElFallback(callId, new Date(nowMs).toISOString());
+  const rueckfall = Promise.resolve(store.markInboundElFallback(callId, new Date(nowMs).toISOString()));
   const geschrieben = vermerkeFehlergrund({ store, callId, reason: grund });
   inboundBridges.clearDeadlines(callId);
-  return geschrieben;
+  return Promise.all([rueckfall, geschrieben]).then(() => undefined);
 }

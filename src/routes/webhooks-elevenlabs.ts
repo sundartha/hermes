@@ -88,7 +88,7 @@ interface Speicher {
   getCall(callId: string): Anruf | null | undefined;
   attachActiveCall(callId: string): Promise<Anruf | null | undefined>;
   resolveProfile: (tenantId: string | undefined) => unknown;
-  recordCallLookup(callId: string, query: string): number;
+  recordCallLookup(callId: string, query: string): Promise<number | null> | number | null;
   countCallLookup(callId: string): Promise<number>;
 }
 
@@ -307,7 +307,7 @@ async function executeLookup({
     return lookupAnswer(res, { callId: call.id, status: "declined", answer: control.lookUpDeclinedSpoken });
   }
   const bereiche = speicherBereiche(store);
-  const seq = store.recordCallLookup(call.id, query);
+  const seq = await store.recordCallLookup(call.id, query);
   bookLookupSearchFee({ tenantId: call.tenantId });
   const startedAt = Date.now();
   const result = await provider.searchFacts({ query, timeoutMs: EL_LOOKUP_TIMEOUT_MS });
