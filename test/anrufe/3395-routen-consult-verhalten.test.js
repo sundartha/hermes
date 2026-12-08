@@ -124,9 +124,12 @@ test("3395-C4: mehr gleichzeitige Rueckfragen des Mandanten als offene Plaetze -
   const anrufe = ids.map((nr) => laufenderAnruf(`${CALL_ID}_${nr}`, `${CONVERSATION_ID}_${nr}`));
   const srv = await starteHermesAufPglite({ env: ENV, seed: seedState({ calls: anrufe }) });
   try {
-    const antworten = await Promise.all(
-      ids.map((nr) => frage(srv, { question: QUESTION, conversation_id: `${CONVERSATION_ID}_${nr}` })),
-    );
+    const stelle = (nr) => frage(srv, { question: QUESTION, conversation_id: `${CONVERSATION_ID}_${nr}` });
+    const belegend = ids.slice(0, MAX_OPEN_POLLS_PER_TENANT).map(stelle);
+    for (const nr of ids.slice(0, MAX_OPEN_POLLS_PER_TENANT))
+      await waitForLog(srv, new RegExp(`\\[consult-raised\\] gestellt call=${CALL_ID}_${nr} `));
+    const ueberzaehlig = await stelle(ids[MAX_OPEN_POLLS_PER_TENANT]);
+    const antworten = [...(await Promise.all(belegend)), ueberzaehlig];
     const gehalten = antworten.filter((res) => res.status === HTTP_OK);
     const abgewiesen = antworten.filter((res) => res.status === HTTP_NOT_FOUND);
     assert.equal(gehalten.length, MAX_OPEN_POLLS_PER_TENANT);
