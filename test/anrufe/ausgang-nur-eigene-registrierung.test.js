@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import { test } from "node:test";
 
-import { OWNER_TEST_FIRST_NAME, seedCall, seedState, startServer, waitUntil } from "../helpers.js";
+import { OWNER_TEST_FIRST_NAME, seedCall, seedState } from "../helpers.js";
+import { starteHermesAufPglite, waitForStoreStatePg } from "../pg-helpers.js";
 import { elInboundInitSpawnEnv } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { AUSFALLPROBE_SCHLUESSEL, SIP_PASSWORT_BEISPIEL, TELNYX_GAP10_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
@@ -50,7 +51,7 @@ async function starteAttrappe() {
 
 async function anrufMitNummer(registrierung) {
   const attrappe = await starteAttrappe();
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: {
       ...elInboundInitSpawnEnv(AGENT_ID),
       TELNYX_CALL_CONTROL_APP_ID: "cc_app_4819_h3",
@@ -89,11 +90,11 @@ async function anrufMitNummer(registrierung) {
       body: JSON.stringify({ to: ZIEL, objective: "Termin am Donnerstag vereinbaren" }),
     });
     const koerper = await antwort.json();
-    if (antwort.status !== HTTP_OK)
-      await waitUntil(() => srv.readStore().calls.some((eintrag) => eintrag.to === ZIEL && eintrag.status === "failed"), {
-        timeoutMs: FRIST_MS,
-      });
-    const anruf = srv.readStore().calls.find((eintrag) => eintrag.to === ZIEL);
+    const zustand =
+      antwort.status === HTTP_OK
+        ? await srv.leseSpeicher()
+        : await waitForStoreStatePg(srv, (stand) => stand.calls.some((eintrag) => eintrag.to === ZIEL && eintrag.status === "failed"), FRIST_MS);
+    const anruf = zustand.calls.find((eintrag) => eintrag.to === ZIEL);
     return { status: antwort.status, koerper, anruf, anfragen: attrappe.anfragen, stdout: srv.stdout };
   } finally {
     await srv.stop();

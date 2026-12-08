@@ -12,11 +12,10 @@ import {
   nowSeconds,
   seedCall,
   seedState,
-  startServer,
   startTelnyxProvisioningMock,
-  waitForStoreState,
   waitUntil,
 } from "../helpers.js";
+import { starteHermesAufPglite, waitForStoreStatePg } from "../pg-helpers.js";
 import { CONV_ID, INBOUND_TO, elInboundInitSpawnEnv, isoVor, spawnSeedWartenderElCall, starteAnbieterAttrappe } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
@@ -106,7 +105,7 @@ beforeEach(async () => {
     PUBLIC_URL,
   };
   const seed = seedState({ tenants: [{ id: TENANT_ID, status: "active", ownerName: "Jonas Beispiel", firstName: OWNER_TEST_FIRST_NAME }] });
-  umgebung.srv = await startServer({ env, seed });
+  umgebung.srv = await starteHermesAufPglite({ env, seed });
 });
 
 afterEach(async () => {
@@ -114,8 +113,8 @@ afterEach(async () => {
   await umgebung.attrappe.close();
 });
 
-const anrufIn = (id) => {
-  const { calls } = umgebung.srv.readStore();
+const anrufIn = async (id) => {
+  const { calls } = await umgebung.srv.leseSpeicher();
   return calls.find((eintrag) => eintrag.id === id);
 };
 const eroeffnungLaenge = ({ conversation_config_override: override }) => override.agent.first_message.length;
@@ -157,12 +156,12 @@ test("6161-K1: Init nach dem Vorspann meldet first_message_ergebnis einmal mit O
   const callId = await neuerAnruf();
   assert.equal((await sende(callId, "call.answered")).status, HTTP_OK);
   await waitUntil(() => umgebung.attrappe.anfragen.some((anfrage) => anfrage.path === "/v2/calls" && istEl(anfrage) && anfrage.roh.includes(callId)), WARTE);
-  const antwort = await init(anrufIn(callId), KONVERSATION);
+  const antwort = await init(await anrufIn(callId), KONVERSATION);
   assert.equal(antwort.status, HTTP_OK);
   const laenge = eroeffnungLaenge(await antwort.json());
   assert.ok(laenge > 0, "Init nach dem Vorspann traegt den Anschluss-Satz");
   assert.deepEqual(zeilenMit(umgebung.srv, ZEILEN[1]), [`[el-vorspann] first_message_ergebnis geliefert=ja laenge=${laenge} call=${callId}`]);
-  const wiederholung = await init(anrufIn(callId), KONVERSATION);
+  const wiederholung = await init(await anrufIn(callId), KONVERSATION);
   assert.equal(wiederholung.status, HTTP_OK);
   assert.equal(zeilenMit(umgebung.srv, ZEILEN[1]).length, EINMAL);
 });
@@ -186,7 +185,7 @@ const nachlaufErgebnis = {};
 async function nachlaufMit(gespraechAntwort, id, { nachlaeufe = EINMAL, nachErsterMeldung = async () => {} } = {}) {
   const el = await starteAnbieterAttrappe();
   const telnyx = await startTelnyxProvisioningMock();
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: { ELEVENLABS_API_BASE: el.url, ELEVENLABS_API_KEY: "test-key", ELEVENLABS_RESULT_POLL_MS: "200", FRISTEN_TAKT_MS: "40", DIAGNOSTIC_RETENTION_DAYS: "7", TELNYX_API_BASE: telnyx.url, TELNYX_API_KEY: "KEYtest-6161", TELNYX_ACCOUNT_SID: "acct_6161" },
     seed: seedState({ settings: { allowSummaries: false }, calls: [gebunden(id)] }),
   });
@@ -197,8 +196,8 @@ async function nachlaufMit(gespraechAntwort, id, { nachlaeufe = EINMAL, nachErst
       await abrufMitFrist(`${srv.localUrl}/voice/status?callId=${id}`, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: "CallStatus=completed" });
       if (nr === 0) await nachErsterMeldung(srv);
     }
-    await waitForStoreState(srv, (stand) => Boolean(stand.calls.find((eintrag) => eintrag.id === id)?.billedAt), WARTE.timeoutMs);
-    nachlaufErgebnis.anruf = srv.readStore().calls.find((eintrag) => eintrag.id === id);
+    const abgerechnet = await waitForStoreStatePg(srv, (stand) => Boolean(stand.calls.find((eintrag) => eintrag.id === id)?.billedAt), WARTE.timeoutMs);
+    nachlaufErgebnis.anruf = abgerechnet.calls.find((eintrag) => eintrag.id === id);
     return srv.stdout;
   } finally {
     await srv.stop();
@@ -255,7 +254,7 @@ test("6161-K1b: Init ohne Vorspann meldet first_message_ergebnis mit Laenge der 
   const gleicheSprache = ohneVorspann(1);
   const andereSprache = ohneVorspann(2, { to: "+33612345678", language: "ar" });
   const inbound = spawnSeedWartenderElCall({ callId: "call_6161_inbound", bindungsToken: bindungsToken(0), answeredVorS: 2 });
-  const srv = await startServer({ env: elInboundInitSpawnEnv(AGENT_ID), seed: { ...inbound, calls: [...inbound.calls, gleicheSprache, andereSprache] } });
+  const srv = await starteHermesAufPglite({ env: elInboundInitSpawnEnv(AGENT_ID), seed: { ...inbound, calls: [...inbound.calls, gleicheSprache, andereSprache] } });
   try {
     assert.equal((await initUeber(srv, gleicheSprache, "conv_6161_a")).status, HTTP_OK);
     const mitText = await initUeber(srv, andereSprache, "conv_6161_b");
@@ -312,7 +311,7 @@ test("6161-K2h: Ergebnis ohne Metadaten -> Zeile mit - statt Zahlen, Anruf wird 
 
 test("6976-K1: Test laeuft nach der ersten Meldung erst weiter, wenn der Anruf abgerechnet ist -> Zeile agent_erste_rede ist trotzdem da", async () => {
   const id = "call_6161_k2c";
-  const bisAbgerechnet = (srv) => waitForStoreState(srv, (stand) => Boolean(stand.calls.find((eintrag) => eintrag.id === id)?.billedAt), WARTE.timeoutMs);
+  const bisAbgerechnet = (srv) => waitForStoreStatePg(srv, (stand) => Boolean(stand.calls.find((eintrag) => eintrag.id === id)?.billedAt), WARTE.timeoutMs);
   const ausgabe = await nachlaufMit(gespraech({ zeilen: [AGENT_ZEILE], metadata: { start_time_unix_secs: null } }), id, { nachErsterMeldung: bisAbgerechnet });
   assert.deepEqual(zeilenIn(ausgabe, ZEILEN[0]), [`[el-vorspann] agent_erste_rede ms_seit_start=- ms_seit_abheben=- call=${id}`]);
 });
