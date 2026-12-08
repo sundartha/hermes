@@ -1,7 +1,6 @@
 import { config } from "./config.ts";
 import * as jsonBackend from "./store/json.js";
 import { anrufpauseSetzen as anrufpauseSetzenImJson } from "./store/state-ops.js";
-import { setzeZusammenfassung as zusammenfassungImBestand } from "./store/anruf-ende.ts";
 import { ANRUF_AKTIV } from "./begriffe/anruf-zustand.ts";
 import { macheSpeicherSperre } from "./store/sperre.js";
 import { zustandsFunktionen } from "./store/zustand/anbindung.js";
@@ -574,7 +573,7 @@ export function setzeAnrufpause(an) {
 }
 
 export function setzeZusammenfassung(callId, summary) {
-  zusammenfassungImBestand(backend.load(), callId, summary);
+  return backend.setzeZusammenfassung(callId, summary);
 }
 
 export { classifyCallTime, SUBSCRIPTION_PATCH_FIELDS } from "./store/state-ops.js";
