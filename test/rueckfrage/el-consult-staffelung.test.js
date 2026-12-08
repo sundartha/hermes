@@ -424,3 +424,25 @@ test("P2-16: ohne Rueckfrageliste im Anruf endet der Halt mit consult_verschwund
   assert.equal(result.kind, CONSULT_RESULT.TIMEOUT);
   assert.equal(result.reason, "consult_verschwunden");
 });
+
+test("6759 K6: lehnt die Datenbank das Schreiben des Fristablaufs ab, endet der Halt trotzdem mit not_delivered und das Protokoll nennt den Schritt und den Fehlertext", async (t) => {
+  const FEHLERTEXT_DER_DATENBANK = "rueckfrage gesperrt 6759";
+  const fehlerzeilen = [];
+  t.mock.method(console, "error", (...teile) => fehlerzeilen.push(teile.join(" ")));
+  const { store, aufrufe, cleanup } = storeDouble();
+  store.timeOutStagedConsult = async (callId, input) => {
+    aufrufe.push({ consultId: input.consultId, reason: input.reason, stageMs: input.stageMs });
+    throw new Error(FEHLERTEXT_DER_DATENBANK);
+  };
+  const onConsultRaised = makeConsultRaised({ store, stages: STAGES, tickMs: TICK_MS });
+
+  const result = await onConsultRaised({ callId: CALL_ID, question: QUESTION }).catch((fehler) => ({ fehler: String(fehler) }));
+  cleanup();
+
+  assert.equal(result.kind, CONSULT_RESULT.TIMEOUT, "ein abgelehntes Schreiben des Fristablaufs beendet den Halt trotzdem");
+  assert.equal(result.reason, CONSULT_TIMEOUT_REASON.NOT_DELIVERED);
+  assert.equal(aufrufe.length, 1, "der Fristablauf wird genau einmal geschrieben");
+  const zeile = fehlerzeilen.find((text) => text.includes(FEHLERTEXT_DER_DATENBANK));
+  assert.ok(zeile, `das Protokoll nennt den Fehlertext der Datenbank: ${fehlerzeilen.join(" | ")}`);
+  assert.match(zeile, /Ablauf der Rueckfrage schreiben fehlgeschlagen/, "die Protokollzeile nennt den Schritt");
+});
