@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { AUTH_FAILED_GRUND } from "../util.ts";
 import { bearerAbgewiesen } from "./bearer-schluessel.js";
-import { fruehwarnung } from "./intern-anrufe-laufend.js";
+import { fruehwarnung as spiegelFruehwarnung } from "./intern-anrufe-laufend.js";
 import { makeKeyedSingleFlight } from "../single-flight.ts";
 import { createRateLimiter } from "../middleware.ts";
 import { HTTP_OK, HTTP_SERVICE_UNAVAILABLE } from "../utils/http.ts";
@@ -52,7 +52,12 @@ async function anrufLage(config) {
   return attrappe ? "attrappe" : "echt";
 }
 
-export function makeInternStatusRoutes({ config, store, datenbankFristMs = DATENBANK_FRIST_MS }) {
+export function makeInternStatusRoutes({
+  config,
+  store,
+  datenbankFristMs = DATENBANK_FRIST_MS,
+  fruehwarnung = () => spiegelFruehwarnung(store, Date.now()),
+}) {
   const router = Router();
   const begrenzer = createRateLimiter(ABRUFE_PRO_MINUTE);
   const probeDerDatenbank = makeKeyedSingleFlight(async () => store.pruefeVerbindung());
@@ -64,7 +69,7 @@ export function makeInternStatusRoutes({ config, store, datenbankFristMs = DATEN
     const [datenbank, flush] = await innerhalbDerFrist([probeDerDatenbank(), flushAbfrage], datenbankFristMs);
     const { inboundSignatureVerifier } = await import("../telephony/registry.ts");
     const telnyxSignaturSchluessel = inboundSignatureVerifier().schluesselGueltig(config.telephony?.telnyxPublicKey) ? "ok" : "fehlt";
-    return { datenbank, flush, commit: config.server.deployedCommit, telnyxSignaturSchluessel, ...fruehwarnung(store, Date.now()) };
+    return { datenbank, flush, commit: config.server.deployedCommit, telnyxSignaturSchluessel, ...(await Promise.resolve(fruehwarnung())) };
   }
 
   router.get(STATUS_PATH, begrenzer, (req, res, next) => {

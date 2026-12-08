@@ -138,6 +138,13 @@ export function installGlobalMiddleware({
   return { mcpDrosseln, limitJeInstanz, mcpBodyParsers: [urlencodedParser, jsonParser] };
 }
 
+function registerInternRoutes({ app, config, store, healthzOptionen = {} }) {
+  app.use(makeInternAnrufeLaufendRoutes({ config, store }));
+  app.use(makeInternAnrufpauseRoutes({ config, store }));
+  app.use(makeInternStatusRoutes({ config, store, fruehwarnung: healthzOptionen.fruehwarnung }));
+  app.use(makeInternProbeMcpRoutes({ config, store, bearerAbgewiesen }));
+}
+
 export function registerPublicRoutes({ app, config, store, healthzOptionen = {} }) {
   app.use(makeHealthzRoutes({ config, poolZustand: store.poolZustand, ...healthzOptionen }));
 
@@ -332,10 +339,7 @@ export async function buildApp(deps) {
   });
   registerPublicRoutes({ app, config, store, healthzOptionen });
   registerPathRedirects({ app });
-  app.use(makeInternAnrufeLaufendRoutes({ config, store }));
-  app.use(makeInternAnrufpauseRoutes({ config, store }));
-  app.use(makeInternStatusRoutes({ config, store }));
-  app.use(makeInternProbeMcpRoutes({ config, store, bearerAbgewiesen }));
+  registerInternRoutes({ app, config, store, healthzOptionen });
 
   let operatorAuth = null;
   if (config.auth.sessionSecret && config.store.storeBackend === "pg") {
