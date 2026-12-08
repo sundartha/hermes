@@ -1,7 +1,7 @@
 import "./process-guards.js";
 import { config } from "./config.ts";
 import * as store from "./store.js";
-import { fruehwarnung } from "./routes/intern-anrufe-laufend.js";
+import { macheFruehwarnung } from "./routes/intern-anrufe-laufend.js";
 import { summarizeCall } from "./claude.js";
 import { qualifiesAsInboxEntry } from "./inbox-entry.ts";
 import { makeAblageBisFreigabe } from "./tts/ablage-bis-freigabe.ts";
@@ -309,7 +309,7 @@ const deps = {
   abschaltweiche: makeAbschaltweiche(),
   healthzOptionen: {
     zeitplaene: provisioning.ueberfaelligeZeitplaene,
-    fruehwarnung: () => fruehwarnung(store, Date.now()),
+    fruehwarnung: macheFruehwarnung({ store }),
   },
 };
 const { app, auditStore, zeitplaeneAnmelden } = await buildApp(deps);
