@@ -31,13 +31,13 @@ interface Anruf {
   [eigenschaft: string]: unknown;
 }
 
-interface Aenderung {
+type Ziel = { feld: Feld; spalten?: never } | { spalten: readonly Spaltenpaar[]; feld?: never };
+
+type Aenderung = Ziel & {
   callId: string;
-  feld?: Feld;
-  spalten?: readonly Spaltenpaar[];
   kopie?: Anruf | null | undefined;
   anwenden: (bestand: { calls: Anruf[] }, callId: string) => unknown;
-}
+};
 
 interface Abhaengigkeiten {
   einreihen: <T>(arbeit: (client: Client) => Promise<T>) => Promise<T>;
@@ -48,7 +48,8 @@ interface Abhaengigkeiten {
 export type AnrufZeileAendern = (aenderung: Aenderung) => Promise<Anruf | null>;
 
 export function macheAnrufZeileAendern({ einreihen, schluesselZu, anrufAusZeile }: Abhaengigkeiten): AnrufZeileAendern {
-  async function gesperrtAendern(client: Client, { callId, feld, spalten, anwenden, kopie }: Aenderung): Promise<Anruf | null> {
+  async function gesperrtAendern(client: Client, aenderung: Aenderung): Promise<Anruf | null> {
+    const { callId, anwenden, kopie } = aenderung;
     const schluessel = await schluesselZu(client, callId);
     if (!schluessel) return null;
     await client.query(MANDANT_SQL, [schluessel.tenantId]);
@@ -56,7 +57,7 @@ export function macheAnrufZeileAendern({ einreihen, schluesselZu, anrufAusZeile 
     if (!zeile) return null;
     const anruf = await anrufAusZeile(client, zeile);
     anwenden({ calls: [anruf] }, anruf.id);
-    const paare: readonly Spaltenpaar[] = spalten ?? (feld ? SPALTEN[feld] : []);
+    const paare: readonly Spaltenpaar[] = aenderung.spalten ?? SPALTEN[aenderung.feld];
     const werte = paare.map(([, eigenschaft]) => [eigenschaft, anruf[eigenschaft] ?? null] as const);
     const zeilenwerte = paare.map(([, eigenschaft, wandeln]) => (wandeln ? wandeln(anruf[eigenschaft] ?? null) : (anruf[eigenschaft] ?? null)));
     await client.query(schreibenSql(paare), [schluessel.tenantId, anruf.id, ...zeilenwerte]);
