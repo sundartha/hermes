@@ -1,7 +1,7 @@
-import { test, before, after } from "node:test";
+import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
-import { tempDataDir, seedState, seedCall } from "../helpers.js";
+import { seedState, seedCall } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 
 const OWNER = "Jonas Beispiel";
@@ -32,41 +32,45 @@ let server;
 let lastRequest = null;
 let store, claude, LOCALES, SUPPORTED_LANGUAGES;
 
-before(async () => {
-  server = http.createServer((req, res) => {
-    let body = "";
-    req.on("data", (d) => (body += d));
-    req.on("end", () => {
-      lastRequest = JSON.parse(body);
-      res.setHeader("content-type", "application/json");
-      res.end(JSON.stringify(anthropicMessage()));
-    });
+server = http.createServer((req, res) => {
+  let body = "";
+  req.on("data", (d) => (body += d));
+  req.on("end", () => {
+    lastRequest = JSON.parse(body);
+    res.setHeader("content-type", "application/json");
+    res.end(JSON.stringify(anthropicMessage()));
   });
-  await new Promise((r) => server.listen(0, "127.0.0.1", r));
-
-  process.env.ANTHROPIC_BASE_URL = `http://127.0.0.1:${server.address().port}`;
-  process.env.ANTHROPIC_API_KEY = "test-gqp14-key";
-
-  const calls = [
-    seedCall({ id: "call_gqp14_items", goal: GOAL, transcript: TRANSCRIPT }),
-    seedCall({ id: "call_gqp14_empty", goal: GOAL, transcript: TRANSCRIPT }),
-    seedCall({ id: "call_gqp14_split", goal: GOAL, transcript: TRANSCRIPT }),
-    seedCall({ id: "call_gqp14_de", goal: GOAL, transcript: TRANSCRIPT }),
-    seedCall({ id: "call_gqp14_en", goal: GOAL, transcript: TRANSCRIPT, language: "en" }),
-    seedCall({ id: "call_gqp14_fr", goal: GOAL, transcript: TRANSCRIPT, language: "fr" }),
-    seedCall({ id: "call_gqp14_format", goal: GOAL, transcript: TRANSCRIPT }),
-  ];
-  process.env.DATA_DIR = tempDataDir(
-    seedState({
-      tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active", ownerName: OWNER }],
-      calls,
-    }),
-  );
-  await import("../../src/config.ts");
-  store = await import("../../src/store.js");
-  claude = await import("../../src/claude.js");
-  ({ LOCALES, SUPPORTED_LANGUAGES } = await import("../../src/i18n/locales.ts"));
 });
+await new Promise((r) => server.listen(0, "127.0.0.1", r));
+
+process.env.ANTHROPIC_BASE_URL = `http://127.0.0.1:${server.address().port}`;
+process.env.ANTHROPIC_API_KEY = "test-gqp14-key";
+
+const calls = [
+  seedCall({ id: "call_gqp14_items", goal: GOAL, transcript: TRANSCRIPT }),
+  seedCall({ id: "call_gqp14_empty", goal: GOAL, transcript: TRANSCRIPT }),
+  seedCall({ id: "call_gqp14_split", goal: GOAL, transcript: TRANSCRIPT }),
+  seedCall({ id: "call_gqp14_de", goal: GOAL, transcript: TRANSCRIPT }),
+  seedCall({ id: "call_gqp14_en", goal: GOAL, transcript: TRANSCRIPT, language: "en" }),
+  seedCall({ id: "call_gqp14_fr", goal: GOAL, transcript: TRANSCRIPT, language: "fr" }),
+  seedCall({ id: "call_gqp14_format", goal: GOAL, transcript: TRANSCRIPT }),
+];
+const { oeffneFassadeAufPglite } = await import("../pg-helpers.js");
+const { saeeBestand } = await import("../gemeinsam/pglite-bestand.js");
+const { speicher, db } = await oeffneFassadeAufPglite();
+await saeeBestand(
+  db,
+  seedState({
+    tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active", ownerName: OWNER }],
+    calls,
+  }),
+);
+await speicher.zustandNachladen();
+for (const anruf of calls) await speicher.attachActiveCall(anruf.id);
+await import("../../src/config.ts");
+store = await import("../../src/store.js");
+claude = await import("../../src/claude.js");
+({ LOCALES, SUPPORTED_LANGUAGES } = await import("../../src/i18n/locales.ts"));
 
 after(async () => {
   await new Promise((r) => server.close(r));
@@ -77,8 +81,8 @@ const rec = (lang = "de") => LOCALES[lang].prompt.recorded;
 
 test("GQ-P14-1: zwei notierte Nachrichten stehen wortgetreu im Zusammenfassungs-Prompt", async () => {
   const call = store.getCall("call_gqp14_items");
-  store.addActionItem(call.id, FIRST, "todo");
-  store.addActionItem(call.id, REPHRASED, "todo");
+  await store.addActionItem(call.id, FIRST, "todo");
+  await store.addActionItem(call.id, REPHRASED, "todo");
 
   await claude.summarizeCall(call);
 
@@ -105,7 +109,7 @@ test("GQ-P14-2: nichts notiert -> der Zusammenfassungs-Prompt ist byte-identisch
 for (const lang of ["de", "en", "fr"]) {
   test(`GQ-P14-3 ${lang}: der Block rendert in der Sprache des Calls`, async () => {
     const call = store.getCall(`call_gqp14_${lang}`);
-    store.addActionItem(call.id, FIRST, "todo");
+    await store.addActionItem(call.id, FIRST, "todo");
 
     await claude.summarizeCall(call);
 
@@ -119,7 +123,7 @@ for (const lang of ["de", "en", "fr"]) {
 
 test("GQ-P14-4: der Block haengt an der ZUSAMMENFASSUNG, nicht am Gespraechs-Systemprompt", async () => {
   const call = store.getCall("call_gqp14_split");
-  store.addActionItem(call.id, FIRST, "todo");
+  await store.addActionItem(call.id, FIRST, "todo");
 
   const prompt = claude.systemPrompt(call);
   await claude.summarizeCall(call);
@@ -155,8 +159,8 @@ test("GQ-P14-5: jede Sprache traegt einen eigenen Nachbereitungs-Hinweis", () =>
 
 test("GQ-P14-6: Gespraech und Zusammenfassung zeigen DIESELBE Liste in derselben Form", async () => {
   const call = store.getCall("call_gqp14_format");
-  store.addActionItem(call.id, FIRST, "todo");
-  store.addActionItem(call.id, REPHRASED, "todo");
+  await store.addActionItem(call.id, FIRST, "todo");
+  await store.addActionItem(call.id, REPHRASED, "todo");
 
   const prompt = claude.systemPrompt(call);
   await claude.summarizeCall(call);
@@ -175,7 +179,7 @@ test("GQ-P14-7: die Aktionspunkte der Zusammenfassung werden als todo am Anruf a
     MOCK.actionItems = [];
   }
   assert.deepEqual(
-    store.callActionItems(call.id).map((item) => [item.text, item.type, item.done]),
+    (await store.callActionItems(call.id)).map((item) => [item.text, item.type, item.done]),
     [
       ["Morgen zurueckrufen", "todo", false],
       ["Angebot per Mail senden", "todo", false],
