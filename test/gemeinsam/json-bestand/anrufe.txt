@@ -1,9 +1,8 @@
-obergrenze 24
+obergrenze 22
 test/anrufe/2970-anruf-hier-bewacht-json.test.js
 test/anrufe/4648-flush-loescht-fremde-anrufe-nicht.test.js
 test/anrufe/4755-nicht-erreicht-frist.test.js
 test/anrufe/6161-vorspann-diagnosezeilen.test.js
-test/anrufe/anruf-felder-setzt-der-speicher.test.js
 test/anrufe/anruf-lesen-ohne-anbinden.test.js
 test/anrufe/anruf-lesen-sieht-aenderung-anderer-instanz-postgres.test.js
 test/anrufe/anruf-name-am-datensatz.test.js
@@ -17,7 +16,6 @@ test/anrufe/anrufende-messung-zusammenfassung.test.js
 test/anrufe/anrufende-messung.test.js
 test/anrufe/anrufreserve.test.js
 test/anrufe/anrufstart-marker-fassade-speicher.test.js
-test/anrufe/anrufstart-wartezeit-texte.test.js
 test/anrufe/ausgang-nur-eigene-registrierung.test.js
 test/anrufe/ausgehend-nur-vorspann.test.js
 test/anrufe/begruessung-einmal.test.js
