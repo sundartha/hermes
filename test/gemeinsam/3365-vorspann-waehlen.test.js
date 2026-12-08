@@ -8,9 +8,9 @@ import {
   OWNER_TEST_FIRST_NAME,
   seedCall,
   seedState,
-  startServer,
   warteAufEreignis,
 } from "../helpers.js";
+import { starteHermesAufPglite, waitForStoreStatePg } from "../pg-helpers.js";
 import { elInboundInitSpawnEnv } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { serverUhrUmgebung, stelleServerUhrVor } from "../helpers/server-uhr.mjs";
@@ -126,7 +126,7 @@ const serverEinstellungen = (attrappe, env = {}) => ({
 
 beforeEach(async () => {
   umgebung.attrappe = await starteAttrappe();
-  umgebung.srv = await startServer(serverEinstellungen(umgebung.attrappe));
+  umgebung.srv = await starteHermesAufPglite(serverEinstellungen(umgebung.attrappe));
 });
 
 afterEach(async () => {
@@ -143,10 +143,12 @@ const anrufStarten = (to = naechsteNummer(), extra = {}, srv = umgebung.srv) =>
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ to, objective: OBJECTIVE, ...extra }),
   });
-const anrufZu = (to, srv = umgebung.srv) => srv.readStore().calls.find((eintrag) => eintrag.to === to);
-const anrufIn = (id) => {
+const anrufZuIn = (stand, to) => stand.calls.find((eintrag) => eintrag.to === to);
+const anrufAus = (stand, id) => stand.calls.find((eintrag) => eintrag.id === id);
+const anrufZu = async (to, srv = umgebung.srv) => anrufZuIn(await srv.leseSpeicher(), to);
+const anrufIn = async (id) => {
   const { srv } = umgebung;
-  return srv.readStore().calls.find((eintrag) => eintrag.id === id);
+  return anrufAus(await srv.leseSpeicher(), id);
 };
 const abbrechen = (callId) => abrufMitFrist(`${umgebung.srv.localUrl}/api/calls/${callId}/cancel`, { method: "POST" });
 
@@ -170,7 +172,7 @@ test("3365-B2: Schalter an, Vorspann bereit -> genau ein POST /v2/calls mit alle
   assert.equal(antwort.status, HTTP_OK);
   assert.equal(wahlen(attrappe, callId).length, EINMAL);
   assert.equal(nachPfad(attrappe, TEXML_PFAD).length, texmlVorher);
-  const call = anrufIn(callId);
+  const call = await anrufIn(callId);
   assert.equal(call.callControlId, beinVon(callId));
   assert.equal(call.status, "active");
   assert.ok(!umgebung.srv.stdout.includes(`rueckfall grund=null call=${callId}`), umgebung.srv.stdout);
@@ -188,10 +190,10 @@ test("3365-B2: Max-Dauer-Timer des Anrufs legt das Call-Control-Bein auf und bee
   const { attrappe, srv } = umgebung;
   const to = naechsteNummer();
   const { callId } = await (await anrufStarten(to)).json();
-  assert.equal(koerper(wahlen(attrappe, callId)[0]).time_limit_secs, anrufIn(callId).maxDurationS);
+  assert.equal(koerper(wahlen(attrappe, callId)[0]).time_limit_secs, (await anrufIn(callId)).maxDurationS);
   stelleServerUhrVor(srv);
   await warteAuf(() => aufleger(attrappe, callId).length === EINMAL);
-  await warteAuf(() => anrufIn(callId).status === "completed");
+  await waitForStoreStatePg(srv, (stand) => anrufAus(stand, callId).status === "completed", WARTE_FRIST_MS);
 });
 
 test("3365-B3: Wahl scheitert (HTTP 422) -> kein TeXML-Versuch, Anruf failed, Fehlerdetail des Anbieters nicht im Log", async () => {
@@ -202,7 +204,7 @@ test("3365-B3: Wahl scheitert (HTTP 422) -> kein TeXML-Versuch, Anruf failed, Fe
     assert.equal((await anrufStarten(to)).status, HTTP_BAD_GATEWAY);
   });
   assert.equal(nachPfad(attrappe, TEXML_PFAD).length, texmlVorher);
-  assert.equal(anrufZu(to).status, "failed");
+  assert.equal((await anrufZu(to)).status, "failed");
   assert.ok(!srv.stdout.includes(FEHLER_DETAIL), "Anbieter-Detail im Log");
   assert.ok(!srv.stdout.includes(TELNYX_KEY), "Schluessel im Log");
 });
@@ -215,7 +217,7 @@ test("3365-B3: Wahl bricht ab (Verbindung getrennt) -> kein TeXML-Versuch, Anruf
     assert.equal((await anrufStarten(to)).status, HTTP_SERVER_FEHLER);
   });
   assert.equal(nachPfad(attrappe, TEXML_PFAD).length, texmlVorher);
-  assert.equal(anrufZu(to).status, "failed");
+  assert.equal((await anrufZu(to)).status, "failed");
 });
 
 test("3365-B3: liefert der Anbieter keine Kennung -> Wahl gescheitert, Anruf failed, kein TeXML", async () => {
@@ -225,7 +227,7 @@ test("3365-B3: liefert der Anbieter keine Kennung -> Wahl gescheitert, Anruf fai
   await mitSteuerung({ ohneKennung: true }, async () => {
     assert.equal((await anrufStarten(to)).status, HTTP_SERVER_FEHLER);
   });
-  assert.equal(anrufZu(to).status, "failed");
+  assert.equal((await anrufZu(to)).status, "failed");
   assert.ok(srv.stdout.includes("keine Kennung fuer das neue Bein"), srv.stdout);
   assert.equal(nachPfad(attrappe, TEXML_PFAD).length, texmlVorher);
 });
@@ -240,7 +242,7 @@ test("3365-B4: cancel_call waehrend des TTS-Wartens -> keine Wahl, kein TeXML, 4
   await mitSteuerung({ ttsWartet }, async () => {
     const start = anrufStarten(to);
     await warteAuf(() => ttsAnfragen(attrappe).length > ttsVorher);
-    const call = anrufZu(to);
+    const call = await anrufZu(to);
     assert.equal((await abbrechen(call.id)).status, HTTP_OK);
     freigeben();
     const antwort = await start;
@@ -248,7 +250,7 @@ test("3365-B4: cancel_call waehrend des TTS-Wartens -> keine Wahl, kein TeXML, 4
     assert.deepEqual(await antwort.json(), { error: "Der Anruf wurde vor dem Waehlen abgebrochen. Es wurde nicht gewaehlt.", callId: call.id });
     assert.equal(wahlen(attrappe, call.id).length, 0);
     assert.equal(nachPfad(attrappe, TEXML_PFAD).length, texmlVorher);
-    assert.equal(anrufIn(call.id).status, "cancelled");
+    assert.equal((await anrufIn(call.id)).status, "cancelled");
     assert.ok(srv.stdout.includes(`[el-vorspann] rueckfall grund=abgebrochen_vor_wahl call=${call.id}`), srv.stdout);
   });
 });
@@ -280,7 +282,7 @@ test("3365-B4: Anrufpause waehrend des TTS-Wartens -> keine Wahl, kein TeXML, An
       await setzeAnrufpause(false);
     }
   });
-  const call = anrufZu(to);
+  const call = await anrufZu(to);
   assert.equal(wahlen(attrappe, call.id).length, 0);
   assert.equal(nachPfad(attrappe, TEXML_PFAD).length, texmlVorher);
   assert.equal(call.status, "failed");
@@ -296,8 +298,8 @@ test("3365-B5: Anruf waehrend der Wahl abgebrochen -> das frisch angelegte Bein 
     const to = naechsteNummer();
     await mitSteuerung({ wahlWartet, hangupFehler }, async () => {
       const start = anrufStarten(to);
-      await warteAuf(() => anrufZu(to) && gewaehlteAnfrage(attrappe, to));
-      const call = anrufZu(to);
+      await warteAuf(() => gewaehlteAnfrage(attrappe, to));
+      const call = await anrufZu(to);
       assert.equal((await abbrechen(call.id)).status, HTTP_OK);
       assert.equal(aufleger(attrappe, call.id).length, 0);
       freigeben();
@@ -320,7 +322,7 @@ test("3365-B6: cancel_call legt das Call-Control-Bein auf", async () => {
 test("3365-B7: keine Geheimnisse in Anfragepfaden, Webhook-URLs, Rufnummern und Log", async () => {
   const { attrappe, srv } = umgebung;
   const { callId } = await (await anrufStarten()).json();
-  const call = anrufIn(callId);
+  const call = await anrufIn(callId);
   const geheimnisse = [SIP_PASSWORT, TELNYX_KEY, EL_KEY, DEPLOY_TOKEN, call.streamToken, EL_INBOUND_ACCESS_BOOT_ENV.ELEVENLABS_INIT_WEBHOOK_TOKEN];
   for (const anfrage of attrappe.anfragen)
     for (const geheimnis of geheimnisse) assert.ok(!anfrage.path.includes(geheimnis), `Geheimnis im Pfad ${anfrage.path}`);
