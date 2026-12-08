@@ -196,7 +196,6 @@ tenancy.inCallConsultEnabled
 tenancy.mcpUiEnabled
 tenancy.multiTenant
 tenancy.precallBriefingEnabled
-tenancy.profilesSeed
 tenancy.selfServiceEnabled
 voice.callerSubstanceMinLen
 voice.elevenLabsInbound

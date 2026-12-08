@@ -1,7 +1,6 @@
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  startServer,
   seedState,
   seedCall,
   startIdp,
@@ -19,6 +18,9 @@ import { defaultSettings } from "../../src/store.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { starteAbbrechendeAttrappe, vorspannSeedNummer } from "./vorspann-fahrzeug.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
+
+const hinweiseZu = (text, name) => text.split("\n").filter((zeile) => zeile.includes(name));
 
 const HTTP_OK = 200;
 const abbrechend = await starteAbbrechendeAttrappe("profil", [BOOTSTRAP_TENANT_ID, "t_alice", "t_bob", "t_fresh", "t_persist", "t_prod"]);
@@ -52,11 +54,11 @@ const subTenant = (id, idpSubject, extra = {}) => ({
 const activeNum = (id, e164, tenantId) => vorspannSeedNummer({ tenantId, nummer: e164, id });
 
 test("(b) Identitaet nur vom localhost-Header, extern ignoriert (kein Spoof)", async (ctx) => {
-  const callByTo = (srv, to) => srv.readStore().calls.find((call) => call.to === to);
+  const callByTo = async (srv, to) => (await srv.leseSpeicher()).calls.find((call) => call.to === to);
   const TO_HDR = "+4915777777771",
     TO_BODY = "+4915777777772",
     TO_EXT = "+4915777777773";
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: { ...abbrechend.env, ALLOWED_NUMBERS: "", ALLOWED_COUNTRY_CODES: "+49", OWNER_IDP_SUBJECT: "evil@x" },
     seed: seedState({}),
   });
@@ -64,7 +66,7 @@ test("(b) Identitaet nur vom localhost-Header, extern ignoriert (kein Spoof)", a
     await ctx.test("localhost: Header setzt die Identitaet -> requestedBy=evil@x", async () => {
       const res = await postCall(srv.localUrl, TO_HDR, "evil@x");
       assert.equal(res.status, HTTP_SERVER_ERROR, "passiert die Gates (bis Originate)");
-      assert.equal(callByTo(srv, TO_HDR).requestedBy, "evil@x", "Identitaet kommt aus dem Header");
+      assert.equal((await callByTo(srv, TO_HDR)).requestedBy, "evil@x", "Identitaet kommt aus dem Header");
     });
 
     await ctx.test(
@@ -82,7 +84,7 @@ test("(b) Identitaet nur vom localhost-Header, extern ignoriert (kein Spoof)", a
         });
         assert.equal(res.status, HTTP_SERVER_ERROR);
         assert.equal(
-          callByTo(srv, TO_BODY).requestedBy,
+          (await callByTo(srv, TO_BODY)).requestedBy,
           "owner",
           "Identitaet darf nie aus dem Body kommen -> fail-closed Owner",
         );
@@ -96,7 +98,7 @@ test("(b) Identitaet nur vom localhost-Header, extern ignoriert (kein Spoof)", a
         const res = await postCall(srv.externalUrl, TO_EXT, "evil@x");
         assert.equal(res.status, HTTP_FORBIDDEN);
         assert.equal(
-          callByTo(srv, TO_EXT),
+          await callByTo(srv, TO_EXT),
           undefined,
           "extern entsteht gar kein Call mehr (tenant_reject vor resolve_identity's Originate)",
         );
@@ -108,7 +110,7 @@ test("(b) Identitaet nur vom localhost-Header, extern ignoriert (kein Spoof)", a
 });
 
 test("(c) Profil-Land * widened nicht; unrestricted lockert nur die Allowlist", async (ctx) => {
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: { ...abbrechend.env, MULTI_TENANT: "true", ALLOWED_NUMBERS: "", ALLOWED_COUNTRY_CODES: "+49" },
     seed: seedState({
       tenants: [subTenant("t_alice", "alice@team.test")],
@@ -136,7 +138,7 @@ test("(c) Profil-Land * widened nicht; unrestricted lockert nur die Allowlist", 
 });
 
 test("(d) Config-Limit deckelt ein hoeheres Profil-Limit -> 429", async () => {
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: { ...abbrechend.env, MULTI_TENANT: "true", ALLOWED_NUMBERS: "", ALLOWED_COUNTRY_CODES: "*", MAX_CALLS_PER_HOUR: "1" },
     seed: seedState({
       calls: [seedCall({ id: "g1", tenantId: "t_fresh" })],
@@ -155,7 +157,7 @@ test("(d) Config-Limit deckelt ein hoeheres Profil-Limit -> 429", async () => {
 });
 
 test("pro-Nutzer-Stundenlimit: Profil kann nur senken (min global/profil)", async () => {
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: { ...abbrechend.env, MULTI_TENANT: "true", ALLOWED_NUMBERS: "", ALLOWED_COUNTRY_CODES: "*", MAX_CALLS_PER_HOUR: "100" },
     seed: seedState({
       calls: [seedCall({ id: "u1", requestedBy: "bob@team.test", tenantId: "t_bob" })],
@@ -186,10 +188,11 @@ test("(e) updateSettings({profiles}) aendert die Profile nicht", () => {
 });
 
 test("PROFILES_JSON seedet Profile beim Start", async (ctx) => {
-  const srv = await startServer({
+  const inhaltDesWerts = "inhalt-aus-profiles-json";
+  const srv = await starteHermesAufPglite({
     env: { ...abbrechend.env,
       MULTI_TENANT: "true",
-      PROFILES_JSON: JSON.stringify({ t_persist: { unrestricted: true, maxCallsPerHour: null, evil: "x" } }),
+      PROFILES_JSON: JSON.stringify({ t_persist: { unrestricted: true, maxCallsPerHour: null, evil: inhaltDesWerts } }),
       ALLOWED_NUMBERS: "",
       ALLOWED_COUNTRY_CODES: "*",
     },
@@ -199,15 +202,17 @@ test("PROFILES_JSON seedet Profile beim Start", async (ctx) => {
     }),
   });
   try {
-    await ctx.test("geseedetes unrestricted-Profil (unter tenantId) hebt die Allowlist auf -> 500", async () => {
-      const res = await postCall(srv.localUrl, "+4915123999999", "persist-sub");
-      assert.equal(res.status, HTTP_SERVER_ERROR);
+    await ctx.test("Profilspeicher bleibt leer: PROFILES_JSON legt kein Profil fuer t_persist an", async () => {
+      const { profiles } = await srv.leseSpeicher();
+      assert.equal(profiles.t_persist, undefined, "PROFILES_JSON darf kein Profil fuer t_persist anlegen");
+      assert.deepEqual(profiles, {}, "der Profilspeicher ist leer wie ohne PROFILES_JSON");
     });
 
-    await ctx.test("Store traegt das geseedete Profil (sanitisiert)", () => {
-      const profiles = srv.readStore().profiles;
-      assert.equal(profiles.t_persist?.unrestricted, true);
-      assert.equal("evil" in profiles.t_persist, false, "Fremd-Key muss sanitisiert sein");
+    await ctx.test("Start schreibt genau einen Hinweis, dass PROFILES_JSON nicht mehr gelesen wird, ohne den Wert", () => {
+      const hinweise = hinweiseZu(srv.stdout, "PROFILES_JSON");
+      assert.equal(hinweise.length, 1, `genau eine Hinweiszeile zu PROFILES_JSON erwartet, gefunden:\n${hinweise.join("\n")}`);
+      assert.match(hinweise[0], /nicht mehr gelesen/, "der Hinweis sagt, dass PROFILES_JSON nicht mehr gelesen wird");
+      assert.equal(srv.stdout.includes(inhaltDesWerts), false, "der Hinweis gibt den Wert von PROFILES_JSON nicht aus");
     });
   } finally {
     await srv.stop();
@@ -215,9 +220,22 @@ test("PROFILES_JSON seedet Profile beim Start", async (ctx) => {
 });
 
 test("PROFILES_JSON kaputt -> Start crasht nicht, Store bleibt leer", async () => {
-  const srv = await startServer({ env: { ...abbrechend.env, PROFILES_JSON: "{kein json" } });
+  const srv = await starteHermesAufPglite({ env: { ...abbrechend.env, PROFILES_JSON: "{kein json" } });
   try {
-    assert.deepEqual(srv.readStore().profiles, {});
+    assert.deepEqual((await srv.leseSpeicher()).profiles, {});
+    const hinweise = hinweiseZu(srv.stdout, "PROFILES_JSON");
+    assert.equal(hinweise.length, 1, `genau eine Hinweiszeile zu PROFILES_JSON erwartet, gefunden:\n${hinweise.join("\n")}`);
+    assert.match(hinweise[0], /nicht mehr gelesen/, "auch bei kaputtem JSON sagt der Start, dass PROFILES_JSON nicht mehr gelesen wird");
+    assert.equal(srv.stdout.includes("{kein json"), false, "der Hinweis gibt den Wert von PROFILES_JSON nicht aus");
+  } finally {
+    await srv.stop();
+  }
+});
+
+test("ohne PROFILES_JSON schreibt der Start keinen Hinweis dazu", async () => {
+  const srv = await starteHermesAufPglite({ env: { ...abbrechend.env, PROFILES_JSON: "" } });
+  try {
+    assert.deepEqual(hinweiseZu(srv.stdout, "PROFILES_JSON"), [], "ohne Wert erscheint kein Hinweis zu PROFILES_JSON");
   } finally {
     await srv.stop();
   }
@@ -243,7 +261,7 @@ async function assertNoTenantPlaceCallStubbed(srv, token, { to, ownerMsg }) {
 
 test("e2e /mcp: JWT-Identitaet -> requestedBy im Audit (nicht spoof-/fail-open-bar)", async (ctx) => {
   const idp = await startIdp();
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: { ...abbrechend.env,
       MCP_AUTH: "oauth",
       OAUTH_ISSUER_URL: idp.issuer,
