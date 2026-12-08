@@ -4,7 +4,9 @@ import { after, before, test } from "node:test";
 import { makeJsonMessage, text } from "../anthropic-sse-fixtures.js";
 import { starteAnbieterServer } from "../gemeinsam/anbieter-attrappe.mjs";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { seedCall, seedState, startServer, tempDataDir, waitForStoreState } from "../helpers.js";
+import { seedCall, seedState } from "../helpers.js";
+import { oeffneFassadeAufPglite, starteHermesAufPglite, waitForStoreStatePg } from "../pg-helpers.js";
+import { saeeBestand } from "../gemeinsam/pglite-bestand.js";
 
 const FRIST_MS = 15000;
 const ENDE = "2026-03-03T10:00:00.000Z";
@@ -23,7 +25,6 @@ const MODELL = {
   call_felder_leer: { marke: "Auftrag leer.", antwort: { actionItems: [] } },
 };
 
-let store;
 let modell;
 let srv;
 let nachDemAbschluss;
@@ -48,7 +49,7 @@ const beendet = ([id, { marke }]) =>
 
 async function zusammenfassungenNachDemAbschluss() {
   const calls = Object.entries(MODELL).map(beendet);
-  srv = await startServer({
+  srv = await starteHermesAufPglite({
     env: { ANTHROPIC_BASE_URL: modell.url, ANTHROPIC_API_KEY: "test-anruf-felder-key" },
     seed: seedState({
       tenants: [{ id: TENANT, status: "active", ownerName: "Jonas Beispiel" }],
@@ -62,12 +63,15 @@ async function zusammenfassungenNachDemAbschluss() {
       body: new URLSearchParams({ CallStatus: "completed" }),
     });
   }
-  return waitForStoreState(srv, (s) => calls.every((c) => s.notifications.some((m) => m.callId === c.id)), FRIST_MS);
+  return waitForStoreStatePg(srv, (s) => calls.every((c) => s.notifications.some((m) => m.callId === c.id)), FRIST_MS);
 }
 
+const { speicher: store, db } = await oeffneFassadeAufPglite();
+await saeeBestand(db, seedState({ calls: Object.values(KENNUNGEN).map((id) => seedCall({ id })) }));
+await store.zustandNachladen();
+for (const callId of Object.values(KENNUNGEN)) await store.attachActiveCall(callId);
+
 before(async () => {
-  process.env.DATA_DIR = tempDataDir(seedState({ calls: Object.values(KENNUNGEN).map((id) => seedCall({ id })) }));
-  store = await import("../../src/store.js");
   modell = await starteAnbieterServer((anfrage) => antworteWieModell(anfrage));
   nachDemAbschluss = await zusammenfassungenNachDemAbschluss();
 });
@@ -91,16 +95,21 @@ test("anruf-felder: der Speicher setzt eine Zusammenfassung ohne Klammerfilter",
 
 test("anruf-felder: eine Zusammenfassung zu einer unbekannten Kennung aendert keinen Anruf", () => {
   const vorher = structuredClone(store.load().calls);
+  assert.deepEqual(
+    vorher.map((call) => call.id).sort(),
+    Object.values(KENNUNGEN).sort(),
+    "die vier gesaeten Anrufe stehen vor dem Vergleich im Speicher",
+  );
   store.setzeZusammenfassung("call_felder_unbekannt", "Termin steht.");
   assert.deepEqual(store.load().calls, vorher);
 });
 
 test("anruf-felder: ein Ende setzt Status und Zeitpunkt genau einmal", async () => {
-  await store.setCallEndedAt(KENNUNGEN.ende, "no-answer", ENDE);
-  assert.equal(store.getCall(KENNUNGEN.ende).status, "no-answer");
+  await store.setCallEndedAt(KENNUNGEN.ende, "failed", ENDE);
+  assert.equal(store.getCall(KENNUNGEN.ende).status, "failed");
   assert.equal(store.getCall(KENNUNGEN.ende).endedAt, ENDE);
-  await store.setCallEndedAt(KENNUNGEN.ende, "failed", SPAETERES_ENDE);
-  assert.equal(store.getCall(KENNUNGEN.ende).status, "no-answer");
+  await store.setCallEndedAt(KENNUNGEN.ende, "completed", SPAETERES_ENDE);
+  assert.equal(store.getCall(KENNUNGEN.ende).status, "failed", "das erste Ende gilt genau einmal");
   assert.equal(store.getCall(KENNUNGEN.ende).endedAt, ENDE);
 });
 
