@@ -1,15 +1,9 @@
-obergrenze 47
+obergrenze 39
 test/anrufe/eigene-nummer-ohne-plattform-gate.test.js
 test/anrufe/eine-stimme-alle-sprachen.test.js
-test/anrufe/eingang-ansage-vor-auflegen.test.js
-test/anrufe/eingang-ein-weg-ohne-liste.test.js
-test/anrufe/eingang-logzeilen.test.js
-test/anrufe/eingang-startsprache-de.test.js
-test/anrufe/eingehende-begruessung.test.js
 test/anrufe/el-bein-kennung-neustart.test.js
 test/anrufe/el-bein-kennung-speichern.test.js
 test/anrufe/el-boot-rearm.test.js
-test/anrufe/el-inbound-verhalten.test.js
 test/anrufe/el-lookup-webhook.test.js
 test/anrufe/el-medienweg-wache.test.js
 test/anrufe/el-outbound-verhalten.test.js
@@ -21,7 +15,6 @@ test/anrufe/elevenlabs-ende-messung.test.js
 test/anrufe/elevenlabs-umgebung.test.js
 test/anrufe/ende-ankuendigung.test.js
 test/anrufe/endemeldung-wiederholung-bucht-nicht-doppelt.test.js
-test/anrufe/englischer-anruf.test.js
 test/anrufe/ergebnis-bestaetigung-ende.test.js
 test/anrufe/ergebnis-grund-meldung.test.js
 test/anrufe/ergebnis-termin-meldung.test.js
@@ -42,7 +35,6 @@ test/anrufe/fristen-lesefehler-boot-json.test.js
 test/anrufe/fristen-reserve-boot-json.test.js
 test/anrufe/fristen-reserve-fehler-boot-json.test.js
 test/anrufe/geld-boot-json-aufbau.mjs
-test/anrufe/gesamtweg-telnyx-vorspann.test.js
 test/anrufe/gespraechsverlauf-aufbewahrung.test.js
 test/anrufe/hermes-mit-mail-neustart.js
 test/anrufe/hoechstdauer.test.js
