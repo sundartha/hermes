@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { anrufBeantwortetBis } from "./anruf-beantwortet-pglite.js";
 import { anrufAnBis, mitZweiHermesAufPostgres, neueAnrufe, postgresVorhanden, rufeAnMit } from "./hermes-mit-postgres.js";
 
 const HTTP_OK = 200;
@@ -16,6 +17,7 @@ test("T6 B zuerst: ein auf Instanz B gestarteter Anruf wird auf Instanz A als Du
     const ersterAnruf = await erster.json();
     assert.equal(ersterAnruf.deduplicated, false);
     await anrufAnBis(sql, { ziel: to, genug: (anruf) => Boolean(anruf.konversation) });
+    await anrufBeantwortetBis(sql, to);
     const aufB = await rufeAnMit(b, { to });
     const aufA = await rufeAnMit(a, { to });
     assert.equal(aufB.status, HTTP_OK);
