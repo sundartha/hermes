@@ -108,7 +108,7 @@ test("ZSA-1: nach dem Anrufende stehen Zusammenfassung, Ziel und Ergebnis in der
 
 test("ZSA-2: eine unbekannte Anrufkennung aendert nichts", async () => {
   const { store } = await makePgTestStore();
-  assert.equal(store.recordCallAssessment("call_gibt_es_nicht", { objectiveAchieved: true, result: null }), null);
+  assert.equal(await store.recordCallAssessment("call_gibt_es_nicht", { objectiveAchieved: true, result: null }), null);
 });
 
 test("ZSA-3: nennt das Modell kein Ziel, steht unclear im Speicher", { timeout: TESTFRIST_MS }, async () => {
