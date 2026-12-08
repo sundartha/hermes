@@ -1,7 +1,7 @@
-import { test, before, after } from "node:test";
+import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
-import { tempDataDir, seedState, seedCall } from "../helpers.js";
+import { seedState, seedCall } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 
 const OWNER = "Jonas Beispiel";
@@ -34,7 +34,7 @@ let server;
 let lastRequest = null;
 let systemPrompt, summarizeCall, store, LOCALES;
 
-before(async () => {
+async function umgebungAufbauen() {
   server = http.createServer((req, res) => {
     let body = "";
     req.on("data", (d) => (body += d));
@@ -48,17 +48,23 @@ before(async () => {
 
   process.env.ANTHROPIC_BASE_URL = `http://127.0.0.1:${server.address().port}`;
   process.env.ANTHROPIC_API_KEY = "test-c1-key";
-  process.env.DATA_DIR = tempDataDir(
+  const { oeffneFassadeAufPglite } = await import("../pg-helpers.js");
+  const { saeeBestand } = await import("./pglite-bestand.js");
+  const { speicher, db } = await oeffneFassadeAufPglite();
+  await saeeBestand(
+    db,
     seedState({
       tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active", ownerName: OWNER }],
       calls: [seedCall({ id: CALL_ID, direction: "outbound", goal: GOAL, transcript: TRANSCRIPT })],
     }),
   );
-  await import("../../src/config.ts");
-  store = await import("../../src/store.js");
+  await speicher.zustandNachladen();
+  await speicher.leseCall(CALL_ID);
+  store = speicher;
   ({ systemPrompt, summarizeCall } = await import("../../src/claude.js"));
   ({ LOCALES } = await import("../../src/i18n/locales.ts"));
-});
+}
+await umgebungAufbauen();
 
 after(async () => {
   await new Promise((r) => server.close(r));
