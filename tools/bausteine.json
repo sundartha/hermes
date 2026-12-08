@@ -422,6 +422,7 @@
     { "von": "texte", "nach": "anrufe" }
   ],
   "testEingaenge": [
+    "^src/utils/zeitquelle\\.ts$",
     "^src/routes/api-inbox\\.[jt]s$",
     "^src/billing/webhook\\.[jt]s$",
     "^src/billing/stripe-reconcile\\.[jt]s$",
