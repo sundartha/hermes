@@ -33,6 +33,7 @@ test("Uebernahme: B nimmt einen Anruf ohne Besitzer, laesst den eigenen und den 
       return aktuell.instanz === b.kennung && frageGeschlossen(aktuell);
     }, "B hat den Anruf ohne Besitzer uebernommen und seine Rueckfrage geschlossen");
     assert.equal((await zeile(sql, "call_ohne_besitzer_ohne_frage")).instanz, b.kennung);
+    await bisErfuellt(async () => /\[boot\] verwaiste Rueckfragen geschlossen: 1 Anrufe/.test(b.instanz.stdout), "B meldet die geschlossene verwaiste Rueckfrage im Log");
     assert.match(b.instanz.stdout, /\[boot\] verwaiste Rueckfragen geschlossen: 1 Anrufe/);
     const eigener = await zeile(sql, "call_eigener");
     assert.equal(frageGeschlossen(eigener), false, "die eigene Rueckfrage bleibt offen");
