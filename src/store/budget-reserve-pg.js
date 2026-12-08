@@ -1,4 +1,4 @@
-import { isBookableCents, USAGE_CORRUPT_REASON } from "../begriffe/abrechnung.ts";
+import { isBookableCents } from "../begriffe/abrechnung.ts";
 import { emptyUsage } from "./leerzustaende.js";
 import { RESERVIERUNG_GRUND } from "./budget-reserve.js";
 import { budgetLesen, inMandantTransaktion, nutzungAusZeile } from "./nutzung-pg.js";
@@ -22,7 +22,6 @@ export function makePostgresBudgetReserve(runner) {
     const bucket = rows.length ? nutzungAusZeile(rows[0], tenantId) : emptyUsage();
     const gate = gateNutzungCents({ usage: { [tenantId]: bucket } }, { tenantId, cfg, nowIso: new Date().toISOString() });
     if (isBookableCents(gate) && isBookableCents(bucket.costCents)) return gate;
-    console.error(`[budget-reservierung] grund=${USAGE_CORRUPT_REASON} tenant=${tenantId} Verbrauch unlesbar, abgelehnt`);
     return null;
   }
 
