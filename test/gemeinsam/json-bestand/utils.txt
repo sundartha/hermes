@@ -1,3 +1,2 @@
-obergrenze 2
+obergrenze 1
 test/utils/anbieter-aufrufe-anrufsteuerung.test.js
-test/utils/pool-healthz-vorlauf.test.js

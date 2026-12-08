@@ -9,8 +9,6 @@ import {
   seedCall,
   seedState,
   startIdp,
-  startServer,
-  startServerExpectExit,
   toolCall,
   waitForLog,
   OWNER_TEST_NUMBER,
@@ -22,6 +20,8 @@ import {
 } from "../gemeinsam/erfundene-geheimnisse.js";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 import { planProfileFor } from "../../src/plans.ts";
+import { starteHermesAufPglite, starteHermesAufPgliteBisAbbruch } from "../pg-helpers.js";
+import { starteHermesAufPgliteMitBudgets } from "../anrufe/hilfe-7257-budget-saat.js";
 
 const ENDE = "2026-11-23T10:00:00.000Z";
 const PFAD = "/intern/probe/mcp";
@@ -68,9 +68,13 @@ function seed() {
   return state;
 }
 
+const anrufZahl = async (srv) => (await srv.leseSpeicher()).calls.length;
+const anrufe = async (srv) => (await srv.leseSpeicher()).calls;
+
 async function mitServer(env, lauf, zustand = seed()) {
   const idp = await startIdp();
-  const srv = await startServer({
+  const starten = zustand.tenantBudgets ? starteHermesAufPgliteMitBudgets : starteHermesAufPglite;
+  const srv = await starten({
     env: {
       MCP_AUTH: "oauth",
       OAUTH_ISSUER_URL: idp.issuer,
@@ -174,11 +178,11 @@ test("Probe-Zugang: initialize kennt weder die Rückfrage-Schleife noch die Ober
 
 test("Probe-Zugang: ein anderes Werkzeug ist unbekannt und ändert nichts", async () => {
   await mitServer({}, async ({ srv, werkzeug }) => {
-    const vorher = srv.readStore().calls.length;
+    const vorher = await anrufZahl(srv);
     const antwort = await werkzeug(FREMDES_WERKZEUG, {});
     assert.equal(antwort.isError, true);
     assert.match(antwort.content[0].text, /not found|unknown|unbekannt/i);
-    assert.equal(srv.readStore().calls.length, vorher);
+    assert.equal(await anrufZahl(srv), vorher);
   });
 });
 
@@ -201,17 +205,17 @@ test("Probe-Zugang: place_call läuft für den Betreiber-Mandanten und bleibt be
   await mitServer({}, async ({ srv, werkzeug }) => {
     const ergebnis = await werkzeug("place_call", { to: ZIEL, objective: "Probe" });
     assert.notEqual(ergebnis.isError, true, JSON.stringify(ergebnis));
-    const angelegt = srv.readStore().calls.find((anruf) => anruf.id === ergebnis.structuredContent.call_id);
+    const angelegt = (await anrufe(srv)).find((anruf) => anruf.id === ergebnis.structuredContent.call_id);
     assert.equal(angelegt.tenantId, "owner");
     assert.equal(angelegt.requestedBy, "probe");
     assert.doesNotMatch(ergebnis.content[0].text, /consult|await_call_event/i);
   });
   await mitServer({ OUTBOUND_FROZEN: "true" }, async ({ srv, werkzeug }) => {
-    const vorher = srv.readStore().calls.length;
+    const vorher = await anrufZahl(srv);
     const ergebnis = await werkzeug("place_call", { to: ZIEL_ZWEI, objective: "Probe" });
     assert.equal(ergebnis.isError, true);
     await waitForLog(srv, /place_call_denied .*grund=frozen/);
-    assert.equal(srv.readStore().calls.length, vorher);
+    assert.equal(await anrufZahl(srv), vorher);
   });
 });
 
@@ -220,11 +224,11 @@ test("Probe-Zugang: die Kostendecke des Betreiber-Mandanten sperrt place_call", 
   await mitServer(
     {},
     async ({ srv, werkzeug }) => {
-      const vorher = srv.readStore().calls.length;
+      const vorher = await anrufZahl(srv);
       const ergebnis = await werkzeug("place_call", { to: ZIEL_DREI, objective: "Probe" });
       assert.equal(ergebnis.isError, true);
       await waitForLog(srv, /place_call_denied .*tenant=owner/);
-      assert.equal(srv.readStore().calls.length, vorher);
+      assert.equal(await anrufZahl(srv), vorher);
     },
     zustand,
   );
@@ -250,16 +254,16 @@ test("Probe-Zugang: nach 30 Aufrufen je Minute und Adresse antwortet die Route m
 
 test("SG-39 Der Probe-Zugang erreicht ohne gesetzten Wert nichts und mit Wert nur sechs Werkzeuge des Betreiber-Mandanten", async () => {
   await mitServer({ HERMES_PROBE_TOKEN: "" }, async ({ srv, probe }) => {
-    const vorher = srv.readStore().calls.length;
+    const vorher = await anrufZahl(srv);
     const res = await probe(TOKEN, toolCall("place_call", { to: ZIEL_VIER, objective: "Probe" }));
     assert.equal(res.status, HTTP_UNAUTH);
-    assert.equal(srv.readStore().calls.length, vorher);
+    assert.equal(await anrufZahl(srv), vorher);
   });
 });
 
 test("Start bricht ab, wenn HERMES_PROBE_TOKEN gleich HERMES_DEPLOY_TOKEN oder HERMES_STATUS_TOKEN ist", async () => {
   for (const schluessel of ["HERMES_DEPLOY_TOKEN", "HERMES_STATUS_TOKEN"]) {
-    const ergebnis = await startServerExpectExit({
+    const ergebnis = await starteHermesAufPgliteBisAbbruch({
       env: { HERMES_PROBE_TOKEN: TOKEN, [schluessel]: TOKEN },
     });
     assert.notEqual(ergebnis.code, 0, schluessel);
