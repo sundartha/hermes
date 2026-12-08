@@ -1030,8 +1030,8 @@ export function makeCallRoutes({
     });
     const { eventId } = event;
     if (event.event === CONSULT_EVENT.CONSULT && eventId) {
-      await bereiche.rueckfrage.markConsultAskDelivered(call.id, eventId);
       await bereiche.rueckfrageAbschluss.zustellungSchreiben(call.id, call.tenantId, eventId);
+      await bereiche.rueckfrage.markConsultAskDelivered(call.id, eventId);
     }
     return res.json(event);
   }

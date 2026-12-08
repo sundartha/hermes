@@ -39,8 +39,13 @@ const AUFBEWAHREN_MELDUNGEN_SQL = `DELETE FROM notification WHERE tenant_id = $1
 const GRENZE = (tage) => new Date(Date.now() - Math.max(tage, 0) * MS_PER_DAY).toISOString();
 
 const ENDE_FELDER = ["status", "endedAt", "consults"];
-const ENDE_SQL = `UPDATE call SET status = $3, ended_at = $4, consults = $5, failure_reason = COALESCE(failure_reason, $6) WHERE tenant_id = $1 AND id = $2 AND status = 'active' RETURNING id`;
-const ENDE_WERTE = (call) => [call.status, call.endedAt, call.consults ? JSON.stringify(call.consults) : null, call.failureReason ?? null];
+const ENDE_SQL = `UPDATE call SET status = $3, ended_at = $4, failure_reason = COALESCE(failure_reason, $5),
+  consults = CASE WHEN jsonb_typeof(consults) = 'array' THEN COALESCE((SELECT jsonb_agg(
+      CASE WHEN eintrag.value->>'status' = 'open' THEN eintrag.value || jsonb_build_object('status', 'expired') ELSE eintrag.value END
+      ORDER BY eintrag.ordinality)
+    FROM jsonb_array_elements(consults) WITH ORDINALITY AS eintrag(value, ordinality)), consults) ELSE consults END
+  WHERE tenant_id = $1 AND id = $2 AND status = 'active' RETURNING id`;
+const ENDE_WERTE = (call) => [call.status, call.endedAt, call.failureReason ?? null];
 
 const ZAEHLER = {
   noSpeech: {
