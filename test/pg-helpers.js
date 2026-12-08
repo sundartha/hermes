@@ -229,6 +229,10 @@ function laufendesKind({ child, port, vorbereitet, ausgabe, ereignisse }) {
       anhalten: () => frageKind(child, { art: "uhrAnhalten" }),
       vorstellen: (ms) => frageKind(child, { art: "uhrVorstellen", ms }),
     }),
+    anfragen: Object.freeze({
+      zaehlen: (muster, wert) => frageKind(child, { art: "anfragenZaehlen", kennung: randomUUID(), muster: muster.source, wert }),
+      gezaehlt: (kennung) => frageKind(child, { art: "anfragenGezaehlt", kennung }),
+    }),
     stop: () => kindBeenden(child, fahrzeug),
     neustart: () => kindNeuStarten({ child, vorbereitet }),
   };
