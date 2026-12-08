@@ -1,4 +1,4 @@
-obergrenze 31
+obergrenze 30
 test/gemeinsam/3329-erholung-outbound-el.test.js
 test/gemeinsam/3365-vorspann-abheben.test.js
 test/gemeinsam/3365-vorspann-bruecke.test.js
@@ -9,7 +9,6 @@ test/gemeinsam/anfrage-kennung-im-server.test.js
 test/gemeinsam/anruf-sperre-zwei-prozesse.test.js
 test/gemeinsam/app-ohne-abhaengigkeiten.js
 test/gemeinsam/assistant-context-persist-pg.test.js
-test/gemeinsam/ausfall-server-wiring.test.js
 test/gemeinsam/ausgelieferte-ablehnungen.js
 test/gemeinsam/ausgelieferte-widgets.js
 test/gemeinsam/boot-prod-footguns.test.js
