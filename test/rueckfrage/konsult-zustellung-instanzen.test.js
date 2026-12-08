@@ -289,19 +289,21 @@ test(
   },
 );
 
-const FLUSH_SCHLUESSEL = 604402;
-const FLUSH_TOR_SQL = `CREATE FUNCTION flush_tor() RETURNS trigger LANGUAGE plpgsql AS $$
+const SCHREIBER_SCHLUESSEL = 604402;
+const SCHREIBER_TOR_SQL = `CREATE FUNCTION schreiber_tor() RETURNS trigger LANGUAGE plpgsql AS $$
   BEGIN
-    IF current_query() ~ '^\\s*INSERT INTO call\\s' THEN
-      PERFORM pg_advisory_lock(${FLUSH_SCHLUESSEL}); PERFORM pg_advisory_unlock(${FLUSH_SCHLUESSEL});
+    IF current_query() ~ 'consults\\s*=\\s*\\$' THEN
+      PERFORM pg_advisory_lock(${SCHREIBER_SCHLUESSEL}); PERFORM pg_advisory_unlock(${SCHREIBER_SCHLUESSEL});
     END IF;
     RETURN NULL;
   END $$;
-  CREATE TRIGGER flush_tor BEFORE INSERT ON call FOR EACH STATEMENT EXECUTE FUNCTION flush_tor()`;
-const FLUSH_ZU_SQL = `SELECT pg_advisory_lock(${FLUSH_SCHLUESSEL})`;
-const FLUSH_AUF_SQL = `SELECT pg_advisory_unlock(${FLUSH_SCHLUESSEL})`;
-const WARTENDER_FLUSH_SQL = `SELECT count(*)::int AS anzahl FROM pg_stat_activity
-  WHERE wait_event_type = 'Lock' AND query ~ '^\\s*INSERT INTO call\\s'`;
+  CREATE TRIGGER schreiber_tor BEFORE UPDATE ON call FOR EACH STATEMENT EXECUTE FUNCTION schreiber_tor()`;
+const SCHREIBER_ZU_SQL = `SELECT pg_advisory_lock(${SCHREIBER_SCHLUESSEL})`;
+const SCHREIBER_AUF_SQL = `SELECT pg_advisory_unlock(${SCHREIBER_SCHLUESSEL})`;
+const ANGEHALTENER_SCHREIBER_SQL = `SELECT count(*)::int AS anzahl FROM pg_stat_activity
+  WHERE wait_event_type = 'Lock' AND wait_event = 'advisory' AND query ~ 'consults\\s*=\\s*\\$'`;
+const WARTEND_AUF_DIE_ZEILE_SQL = `SELECT count(*)::int AS anzahl FROM pg_stat_activity
+  WHERE wait_event_type = 'Lock' AND wait_event <> 'advisory'`;
 const OFFENE_TRANSAKTIONEN_SQL = `SELECT count(*)::int AS anzahl FROM pg_stat_activity
   WHERE datname = current_database() AND pid <> pg_backend_pid() AND xact_start IS NOT NULL`;
 const ERSTE_ZUSTELLZEIT = "2020-01-01T00:00:00.000Z";
@@ -315,22 +317,24 @@ function fluss(a, sql, anrufId) {
       body: JSON.stringify({ event_id: eventId, status, answers }),
     }, { wartezeitMs: ABRUF_FRIST_MS });
   const toranlage = async () => {
-    await sql(FLUSH_TOR_SQL);
-    await sql(FLUSH_ZU_SQL);
+    await sql(SCHREIBER_TOR_SQL);
+    await sql(SCHREIBER_ZU_SQL);
   };
-  const wartenderFlush = () =>
+  const anzahlBis = (abfrage) =>
     zeilenBis(
-      async () => (await sql(WARTENDER_FLUSH_SQL)).rows[0].anzahl,
+      async () => (await sql(abfrage)).rows[0].anzahl,
       (anzahl) => anzahl > 0,
     );
+  const angehaltenerSchreiber = () => anzahlBis(ANGEHALTENER_SCHREIBER_SQL).then(() => true, () => false);
+  const wartendAufDieZeile = () => anzahlBis(WARTEND_AUF_DIE_ZEILE_SQL);
   const freigeben = async () => {
-    await sql(FLUSH_AUF_SQL);
+    await sql(SCHREIBER_AUF_SQL);
     await zeilenBis(
       async () => (await sql(OFFENE_TRANSAKTIONEN_SQL)).rows[0].anzahl,
       (anzahl) => anzahl === 0,
     );
   };
-  return { bestaetige, toranlage, wartenderFlush, freigeben };
+  return { bestaetige, toranlage, angehaltenerSchreiber, wartendAufDieZeile, freigeben };
 }
 
 test(
@@ -343,16 +347,17 @@ test(
       const frage = frageAuf(a);
       const gestelltFrage = await gestellt();
       await werkzeug.toranlage();
-      const flush = werkzeug.bestaetige(gestelltFrage.id, "working");
-      await werkzeug.wartenderFlush();
-      assert.equal((await hole(b)).event, "consult");
+      const schreiben = werkzeug.bestaetige(gestelltFrage.id, "working");
+      assert.ok(await werkzeug.angehaltenerSchreiber(), "die Bestaetigung von A schreibt die Rueckfrage direkt auf die Zeile und wartet dort am Tor");
+      const abruf = hole(b);
+      await werkzeug.wartendAufDieZeile();
+      await werkzeug.freigeben();
+      assert.equal((await schreiben).status, 200);
+      assert.equal((await abruf).event, "consult");
       const [vonB] = (await sql(FRAGEN_SQL, ["call_kz_flush_1"])).rows[0].consults;
       assert.match(vonB.askDeliveredAt, /^\d{4}-\d{2}-\d{2}T/);
-      await werkzeug.freigeben();
-      await flush;
-      const [danach] = (await sql(FRAGEN_SQL, ["call_kz_flush_1"])).rows[0].consults;
-      assert.equal(danach.askDeliveredAt, vonB.askDeliveredAt);
       const offen = await nachZustellfrist();
+      assert.equal(offen.askDeliveredAt, vonB.askDeliveredAt);
       assert.equal(offen.status, "open");
       assert.equal(offen.timeoutReason, undefined);
       assert.equal((await antworteAuf(a, gestelltFrage.id)).status, 200);
@@ -378,12 +383,8 @@ test(
         async () => (await sql(OFFENE_TRANSAKTIONEN_SQL)).rows[0].anzahl,
         (anzahl) => anzahl === 0,
       );
-      await werkzeug.toranlage();
-      const flush = werkzeug.bestaetige(gestelltFrage.id, "working");
-      await werkzeug.wartenderFlush();
       await sql(ZUSTELLZEIT_SETZEN_SQL, ["call_kz_flush_2", ERSTE_ZUSTELLZEIT]);
-      await werkzeug.freigeben();
-      await flush;
+      assert.equal((await werkzeug.bestaetige(gestelltFrage.id, "working")).status, 200);
       const [danach] = (await sql(FRAGEN_SQL, ["call_kz_flush_2"])).rows[0].consults;
       assert.equal(danach.askDeliveredAt, ERSTE_ZUSTELLZEIT);
       assert.equal((await antworteAuf(a, gestelltFrage.id)).status, 200);
@@ -423,15 +424,11 @@ test(
       const werkzeug = fluss(a, sql, "call_kz_flush_4");
       const frage = frageAuf(a);
       const gestelltFrage = await gestellt();
-      await werkzeug.toranlage();
-      const antwort = werkzeug.bestaetige(gestelltFrage.id, "final", ["Ja"]);
-      await werkzeug.wartenderFlush();
       assert.equal((await hole(b)).event, "consult");
       const [vonB] = (await sql(FRAGEN_SQL, ["call_kz_flush_4"])).rows[0].consults;
-      await werkzeug.freigeben();
-      assert.equal((await antwort).status, 200);
+      assert.equal((await werkzeug.bestaetige(gestelltFrage.id, "final", ["Ja"])).status, 200);
       const [danach] = (await sql(FRAGEN_SQL, ["call_kz_flush_4"])).rows[0].consults;
-      assert.equal(danach.status, "answered");
+      assert.equal(danach.status, "answered", "die Antwort von A steht nach der Bestaetigung auf der Zeile");
       assert.equal(danach.askDeliveredAt, vonB.askDeliveredAt);
       assert.match(JSON.stringify(await frage), /Ja/);
     });

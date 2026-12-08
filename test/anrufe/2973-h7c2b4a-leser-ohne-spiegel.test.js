@@ -51,15 +51,14 @@ async function anrufMitOffenerFrage(store, tenantId) {
   await store.persistCall(call.id);
   const angelegt = store.getCall(call.id);
   angelegt.answeredAt = new Date(Date.now() - VOR_MS).toISOString();
-  store.emitConsult(call.id, ["Passt Donnerstag?"]);
-  store.save();
-  await store.drainFlushes();
+  await store.emitConsult(call.id, ["Passt Donnerstag?"]);
   return call.id;
 }
 
 async function frageStatus(db, tenantId, callId) {
   await kontext(db, tenantId);
   const { rows } = await db.query(`SELECT consults FROM call WHERE id = $1`, [callId]);
+  assert.ok(Array.isArray(rows[0]?.consults), "die Rueckfrage steht nach dem abgewarteten Schreiben auf der Zeile");
   const [frage] = rows[0].consults;
   return frage.status;
 }
@@ -72,7 +71,6 @@ test("H7c2b4a-1: verwaisteSchliessen schliesst die offene Rueckfrage eines Anruf
   const eigener = await anrufMitOffenerFrage(a, KUNDE);
   const fremder = await anrufMitOffenerFrage(a, FREMD);
   await abschluss(b, eigener);
-  await b.drainFlushes();
   assert.equal(await frageStatus(db, KUNDE, eigener), "expired");
   assert.equal(await frageStatus(db, FREMD, fremder), "open");
 });
