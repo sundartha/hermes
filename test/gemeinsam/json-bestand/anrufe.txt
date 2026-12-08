@@ -1,10 +1,7 @@
-obergrenze 9
+obergrenze 6
 test/anrufe/2970-anruf-hier-bewacht-json.test.js
 test/anrufe/anruf-name-am-datensatz.test.js
 test/anrufe/anrufe-mandanten-postgres.test.js
 test/anrufe/anrufe-ohne-datenbank-postgres.test.js
-test/anrufe/anrufende-messung-werfende-sonde.test.js
-test/anrufe/anrufende-messung-zusammenfassung.test.js
-test/anrufe/anrufende-messung.test.js
 test/anrufe/anrufstart-marker-fassade-speicher.test.js
 test/anrufe/callee-is-owner-store.test.js

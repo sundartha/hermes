@@ -3,12 +3,29 @@ import { test } from "node:test";
 import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
 
-import { TELNYX_TEST_SIGNATURE_HEADERS, seedCall, seedState, seedWithTelnyxNumber, startServer, waitForStoreState } from "../helpers.js";
+import { TELNYX_TEST_SIGNATURE_HEADERS, TELNYX_TEST_TENANT_NUMBER, seedCall, seedState, seedWithTelnyxNumber } from "../helpers.js";
+import { starteHermesAufPglite, waitForStoreStatePg } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { startEmpfaenger } from "../gemeinsam/otlp-empfaenger.js";
 import { OTLP_MESSWERTE_TOKEN as TOKEN } from "../gemeinsam/erfundene-geheimnisse.js";
 
 const MS_JE_S = 1000;
+const SPEICHER_WARTEGRENZE_MS = 20000;
+const NUMMERNSPRACHE = "de";
+const NUMMERNSPRACHE_SQL = "UPDATE number SET language = $1 WHERE e164 = $2 RETURNING id";
+const EINE_ZEILE = 1;
+
+async function starteMitNummernsprache(optionen) {
+  const srv = await starteHermesAufPglite(optionen);
+  try {
+    const gesetzt = await srv.sql(NUMMERNSPRACHE_SQL, [NUMMERNSPRACHE, TELNYX_TEST_TENANT_NUMBER]);
+    assert.equal(gesetzt.rows.length, EINE_ZEILE, "Nummernsprache steht an der Nummer");
+  } catch (fehler) {
+    await srv.stop();
+    throw fehler;
+  }
+  return srv;
+}
 const ID = "call_zusammenfassung";
 const ZUSAMMENFASSUNG = "Termin am Donnerstag um zehn Uhr vereinbart.";
 const BASIS_ENV = {
@@ -56,18 +73,19 @@ const anrufMitTranskript = () =>
 
 async function beendeAnruf(env) {
   const empfaenger = await startEmpfaenger();
-  const srv = await startServer({
-    seed: seedState({ ...seedWithTelnyxNumber({ language: "de" }), calls: [anrufMitTranskript()] }),
+  const srv = await starteMitNummernsprache({
+    seed: seedState({ ...seedWithTelnyxNumber(), calls: [anrufMitTranskript()] }),
     env: { ...BASIS_ENV, METRIKEN_OTLP_URL: empfaenger.url, ...env },
   });
   try {
     const antwort = await abrufMitFrist(`${srv.localUrl}/voice/status?callId=${ID}`, {
       method: "POST",
       headers: TELNYX_TEST_SIGNATURE_HEADERS,
+  TELNYX_TEST_TENANT_NUMBER,
       body: new URLSearchParams({ CallSid: `CA${ID}`, CallStatus: "completed" }),
     });
-    await waitForStoreState(srv, (store) => store.notifications.some((n) => n.callId === ID));
-    const stand = srv.readStore();
+    await waitForStoreStatePg(srv, (store) => store.notifications.some((n) => n.callId === ID), SPEICHER_WARTEGRENZE_MS);
+    const stand = await srv.leseSpeicher();
     return { antwort: antwort.status, call: stand.calls.find((c) => c.id === ID), meldungen: stand.notifications.filter((n) => n.callId === ID), log: srv.stdout };
   } finally {
     await srv.stop();

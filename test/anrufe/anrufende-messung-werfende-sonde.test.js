@@ -5,13 +5,13 @@ import { pathToFileURL } from "node:url";
 
 import {
   TELNYX_TEST_SIGNATURE_HEADERS,
+  TELNYX_TEST_TENANT_NUMBER,
   seedCall,
   seedState,
   seedWithTelnyxNumber,
-  startServer,
   waitForLog,
-  waitForStoreState,
 } from "../helpers.js";
+import { starteHermesAufPglite, waitForStoreStatePg } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { OTLP_MESSWERTE_TOKEN } from "../gemeinsam/erfundene-geheimnisse.js";
 
@@ -32,6 +32,22 @@ const SONDE = [
 
 const ANRUF = "call_wirft";
 const LOG_FRIST_MS = 8000;
+const SPEICHER_WARTEGRENZE_MS = 20000;
+const NUMMERNSPRACHE = "de";
+const NUMMERNSPRACHE_SQL = "UPDATE number SET language = $1 WHERE e164 = $2 RETURNING id";
+const EINE_ZEILE = 1;
+
+async function starteMitNummernsprache(optionen) {
+  const srv = await starteHermesAufPglite(optionen);
+  try {
+    const gesetzt = await srv.sql(NUMMERNSPRACHE_SQL, [NUMMERNSPRACHE, TELNYX_TEST_TENANT_NUMBER]);
+    assert.equal(gesetzt.rows.length, EINE_ZEILE, "Nummernsprache steht an der Nummer");
+  } catch (fehler) {
+    await srv.stop();
+    throw fehler;
+  }
+  return srv;
+}
 
 test("Anrufende-Messung S6b: werfende Messung aendert Status und Abrechnung nicht, Sonden-Zeile wird abgewartet", async () => {
   const anruf = seedCall({
@@ -43,8 +59,8 @@ test("Anrufende-Messung S6b: werfende Messung aendert Status und Abrechnung nich
     answeredAt: "2026-01-01T00:00:00.000Z",
     maxDurationS: 600,
   });
-  const srv = await startServer({
-    seed: seedState({ ...seedWithTelnyxNumber({ language: "de" }), calls: [anruf] }),
+  const srv = await starteMitNummernsprache({
+    seed: seedState({ ...seedWithTelnyxNumber(), calls: [anruf] }),
     env: {
       ALLOWED_COUNTRY_CODES: "+49",
       FAKE_ORIGINATE: "true",
@@ -63,10 +79,10 @@ test("Anrufende-Messung S6b: werfende Messung aendert Status und Abrechnung nich
       body: new URLSearchParams({ CallSid: `CA${ANRUF}`, CallStatus: "completed" }),
     });
     assert.equal(antwort.status, 200);
-    await waitForStoreState(srv, (store) => store.calls.find((c) => c.id === ANRUF)?.billedAt);
+    await waitForStoreStatePg(srv, (store) => store.calls.find((c) => c.id === ANRUF)?.billedAt, SPEICHER_WARTEGRENZE_MS);
     await waitForLog(srv, /\[meter-sonde\] messen wirft/, LOG_FRIST_MS);
     await waitForLog(srv, /\[betriebsmessung\] anruf_ende fehlgeschlagen/, LOG_FRIST_MS);
-    const call = srv.readStore().calls.find((c) => c.id === ANRUF);
+    const call = (await srv.leseSpeicher()).calls.find((c) => c.id === ANRUF);
     assert.equal(call.status, "completed");
     assert.ok(call.billedAt);
   } finally {
