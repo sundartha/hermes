@@ -1,6 +1,8 @@
 import { test, before } from "node:test";
 import assert from "node:assert/strict";
-import { tempDataDir, seedState } from "../helpers.js";
+import { seedState } from "../helpers.js";
+import { oeffneFassadeAufPglite } from "../pg-helpers.js";
+import { saeeBestand } from "./pglite-bestand.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 
 const OWNER = "Jonas Beispiel";
@@ -8,13 +10,15 @@ const HALLUCINATED_TOOL = "look_up_not_yet_built";
 
 let isSideEffectOnlyTool, toolDefs;
 before(async () => {
-  process.env.DATA_DIR = tempDataDir(
+  const { speicher, db } = await oeffneFassadeAufPglite();
+  await saeeBestand(
+    db,
     seedState({
       tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active", ownerName: OWNER }],
       calls: [],
     }),
   );
-  await import("../../src/config.ts");
+  await speicher.zustandNachladen();
   ({ isSideEffectOnlyTool, toolDefs } = await import("../../src/claude.js"));
 });
 
