@@ -1,4 +1,4 @@
-obergrenze 55
+obergrenze 54
 test/gemeinsam/gap-36-healthz-fingerprint.test.js
 test/gemeinsam/gespeicherte-kyc-stufen-einstufung.test.js
 test/gemeinsam/greeting-notice-migration.test.js
@@ -19,7 +19,6 @@ test/gemeinsam/konfiguration-umgebungswerte.test.js
 test/gemeinsam/kv-m0-boot-banner-config.test.js
 test/gemeinsam/kv-p6-json-durchstich.test.js
 test/gemeinsam/language-switch-midcall.test.js
-test/gemeinsam/lebenszeichen-einstellungen.test.js
 test/gemeinsam/lebenszeichen-hilfe.mjs
 test/gemeinsam/lebenszeichen-meldet-nur-gesund.test.js
 test/gemeinsam/lebenszeichen-prueft-event-loop-und-datenbank.test.js
