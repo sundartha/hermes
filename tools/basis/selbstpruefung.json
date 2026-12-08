@@ -37,7 +37,6 @@
     "src/billing/price-drift-watch.ts",
     "src/billing/provision-retry-sweep.ts",
     "src/billing/webhook.ts",
-    "src/consult/delivery.ts",
     "src/consult/in-call.ts",
     "src/queue/adapters/memory/queue.ts",
     "src/queue/adapters/pgboss/queue.ts",
