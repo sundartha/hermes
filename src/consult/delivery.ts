@@ -1,4 +1,5 @@
 import { makeKonsultPlaetze } from "../utils/konsult-plaetze.ts";
+import { jetztMs, schlafe } from "../utils/zeitquelle.ts";
 import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
 
 interface KonsultPlaetze {
@@ -97,7 +98,6 @@ const NO_SLOT = Object.freeze({ granted: false, value: null });
 const NO_EVENT = Object.freeze({ event: CONSULT_EVENT.NONE, eventId: null, questions: [] });
 const DONE_EVENT = Object.freeze({ event: CONSULT_EVENT.DONE, eventId: null, questions: [] });
 
-const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 const rueckfrageAusSpeicher =
   (store: ZustellSpeicher): RueckfrageLeser =>
@@ -152,8 +152,8 @@ export function makeConsultDelivery({
     return async (callId: string, event: { event: string }) => {
       if (event.event !== CONSULT_EVENT.DONE || draining) return false;
       if (!(await awaitsSummary(callId))) return false;
-      until ??= Date.now() + summaryWaitMs;
-      return Date.now() < until;
+      until ??= jetztMs() + summaryWaitMs;
+      return jetztMs() < until;
     };
   }
 
@@ -165,15 +165,15 @@ export function makeConsultDelivery({
   }: WarteAnfrage): Promise<KonsultEreignis> {
     const platzId = await claimSlot(callId, tenantId, holdMs);
     if (platzId === null) return NO_EVENT;
-    const deadline = Date.now() + holdMs;
+    const deadline = jetztMs() + holdMs;
     const summaryPending = summaryWait();
     try {
       for (;;) {
         const event = await currentEvent(callId, tenantId, afterEventId);
         if (event.event !== CONSULT_EVENT.NONE && !(await summaryPending(callId, event)))
           return event;
-        if (draining || signal?.aborted || Date.now() >= deadline) return NO_EVENT;
-        await sleep(tickMs);
+        if (draining || signal?.aborted || jetztMs() >= deadline) return NO_EVENT;
+        await schlafe(tickMs);
       }
     } finally {
       await konsultPlaetze.freigeben(platzId);

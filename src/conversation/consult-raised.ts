@@ -1,4 +1,5 @@
 import { config } from "../config.ts";
+import { jetztMs, schlafe } from "../utils/zeitquelle.ts";
 import { CONSULT_POLL_TICK_MS } from "../consult/delivery.ts";
 import { sanitizeConsultQuestion } from "../consult/question.ts";
 import { CONSULT_STATUS, CONSULT_TIMEOUT_REASON } from "../begriffe/rueckfrage.ts";
@@ -77,7 +78,6 @@ const EL_CONSULT_STAGES = Object.freeze({
 
 const ZUSTELLZEIT_FEHLER = "[consult-raised] Zustellzeit lesen fehlgeschlagen:";
 
-const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 const rejected = (reason: string): Konsultergebnis => ({ kind: CONSULT_RESULT.REJECTED, facts: [], reason });
 const timedOut = (reason: string, abortTrace: AbbruchSpur | null = null): Konsultergebnis => ({
@@ -170,7 +170,7 @@ export function makeConsultRaised({
   }
 
   async function awaitAnswer({ callId, consultId }: { callId: string; consultId: string }): Promise<Konsultergebnis> {
-    const startedAtMs = Date.now();
+    const startedAtMs = jetztMs();
     for (;;) {
       const call = await bereiche.gespraech.getCall(callId);
       if (call?.status !== ANRUF_AKTIV) return timedOut("anruf_beendet");
@@ -181,7 +181,7 @@ export function makeConsultRaised({
       if (consult.status !== CONSULT_STATUS.OPEN) return timedOut(consult.status);
       const gelesen = await zustellzeitLesen(call, consult);
       if (gelesen) consult.askDeliveredAt = gelesen;
-      const nowMs = Date.now();
+      const nowMs = jetztMs();
       const ageMs = nowMs - startedAtMs;
       const stage = expiredStage(consult, ageMs, stages);
       if (stage) {
@@ -200,7 +200,7 @@ export function makeConsultRaised({
         });
         return timedOut("drain");
       }
-      await sleep(tickMs);
+      await schlafe(tickMs);
     }
   }
 

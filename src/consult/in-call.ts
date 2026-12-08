@@ -1,4 +1,5 @@
 import { config } from "../config.ts";
+import { jetztMs } from "../utils/zeitquelle.ts";
 import * as store from "../store.js";
 import { speicherBereiche } from "../store.js";
 import { textePaketFuer } from "../i18n/texte-paket.ts";
@@ -79,7 +80,7 @@ function callAnswered(call: ConsultAnruf): boolean {
   return !Number.isNaN(Date.parse(call.answeredAt ?? ""));
 }
 
-export function consultClientIsPolling(call: ConsultAnruf, nowMs = Date.now()): boolean {
+export function consultClientIsPolling(call: ConsultAnruf, nowMs = jetztMs()): boolean {
   return nowMs - (call.consultPolledAtMs ?? 0) <= CONSULT_POLL_FRESH_MS;
 }
 
@@ -87,7 +88,7 @@ export function consultAnswerAwaitingDelivery(call: ConsultAnruf): boolean {
   return Boolean(consultAnswerAwaitingDeliveryOp(call));
 }
 
-export function consultAvailableFor(call: ConsultAnruf, nowMs = Date.now()): boolean {
+export function consultAvailableFor(call: ConsultAnruf, nowMs = jetztMs()): boolean {
   return (
     config.tenancy.inCallConsultEnabled &&
     consultAllowedFor(speicher.resolveProfile(call.tenantId)) &&
@@ -99,7 +100,7 @@ export function consultAvailableFor(call: ConsultAnruf, nowMs = Date.now()): boo
   );
 }
 
-export function consultFitsBillingMinute(call: ConsultAnruf, nowMs = Date.now()): boolean {
+export function consultFitsBillingMinute(call: ConsultAnruf, nowMs = jetztMs()): boolean {
   const anchorMs = callStartAnchorMs(call);
   if (!Number.isFinite(anchorMs) || nowMs < anchorMs) return false;
   return ((nowMs - anchorMs) % MS_PER_MINUTE) + CONSULT_WAIT_MS <= MS_PER_MINUTE;
@@ -127,7 +128,7 @@ export async function decideConsultRequest(call: ConsultAnruf, toolUses: Werkzeu
 export async function advanceConsultWait(call: ConsultAnruf): Promise<unknown> {
   if (!config.tenancy.inCallConsultEnabled) return CONSULT_WAIT.NONE;
   return bereiche.rueckfrage.advanceInCallConsult(call.id, {
-    nowMs: Date.now(),
+    nowMs: jetztMs(),
     waitMs: CONSULT_WAIT_MS,
     openMs: CONSULT_OPEN_MS,
   });
@@ -137,7 +138,7 @@ export function acceptConsultAnswer(call: ConsultAnruf, { eventId, facts }: Cons
   return speicher.answerConsult(call.id, {
     eventId,
     facts,
-    nowMs: Date.now(),
+    nowMs: jetztMs(),
     openMs: CONSULT_OPEN_MS,
   });
 }
