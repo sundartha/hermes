@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import { z } from "zod";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import {
-  startServer,
   startIdp,
   seedState,
   seedCall,
@@ -12,6 +11,7 @@ import {
   readToolResult,
   stdioServerTransport,
 } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 
 const CONSULT_ON = { CONSULT_ENABLED: "true", ASSISTANT_CONTEXT_ENABLED: "true" };
 const TOOLS_LIST_BODY = { jsonrpc: "2.0", id: 1, method: "tools/list" };
@@ -130,7 +130,7 @@ function httpPathContext(url, token) {
 }
 
 async function runLegacy(env, fn) {
-  const srv = await startServer({ seed: seedState({}), env });
+  const srv = await starteHermesAufPglite({ seed: seedState({}), env });
   try {
     const url = `${srv.localUrl}/mcp`;
     await fn(await httpToolsList(url, null), httpPathContext(url, null));
@@ -152,7 +152,7 @@ async function runStdio(env, fn) {
 
 async function runOAuth(fn, env = {}) {
   const idp = await startIdp();
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     seed: seedState({}),
     env: {
       MCP_AUTH: "oauth",
@@ -174,7 +174,7 @@ async function runOAuth(fn, env = {}) {
 
 async function runOAuthNoTenant(fn, env = {}) {
   const idp = await startIdp();
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     seed: seedState({}),
     env: {
       MCP_AUTH: "oauth",
@@ -435,7 +435,7 @@ async function assertCallResultWireBehaviour() {
       }),
     ],
   });
-  const srv = await startServer({ seed });
+  const srv = await starteHermesAufPglite({ seed });
   try {
     const tools = await httpToolsList(`${srv.localUrl}/mcp`, null);
     const tool = findTool(tools, "get_call_result");
@@ -474,7 +474,7 @@ async function assertCallResultWireBehaviour() {
 
 test("T11-r: jede _meta.ui.resourceUri aus tools/list steht in resources/list und liefert per resources/read Inhalt", async (subtests) => {
   await subtests.test("HTTP Legacy", async () => {
-    const srv = await startServer({ seed: seedState({}), env: { MCP_UI_ENABLED: "true" } });
+    const srv = await starteHermesAufPglite({ seed: seedState({}), env: { MCP_UI_ENABLED: "true" } });
     try {
       const tools = await httpToolsList(`${srv.localUrl}/mcp`, null);
       const resources = await httpResourcesList(`${srv.localUrl}/mcp`, null);

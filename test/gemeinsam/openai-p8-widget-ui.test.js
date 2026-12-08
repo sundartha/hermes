@@ -5,7 +5,6 @@ import http from "node:http";
 import { z } from "zod";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import {
-  startServer,
   seedState,
   mcpPost,
   toolCall,
@@ -13,6 +12,7 @@ import {
   startIdp,
   stdioServerTransport,
 } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { uiResourceUri } from "../../src/ui/contract.ts";
 import { WIDGET_CALL } from "../../src/ui/widget-catalog.ts";
 import { WIDGET_LOCALE_META_KEY } from "../../src/ui/widget-i18n.js";
@@ -116,7 +116,7 @@ function sha256Of(value) {
 }
 
 test("P8-A (HTTP): Skybridge-Capability (initialize UND direkt im tools/list-Request) aendert nichts - ein Renderer", async () => {
-  const srv = await startServer({ seed: seedState({}), env: { MCP_UI_ENABLED: "true" } });
+  const srv = await starteHermesAufPglite({ seed: seedState({}), env: { MCP_UI_ENABLED: "true" } });
   try {
     const initRes = await mcpPost(`${srv.localUrl}/mcp`, null, initializeBody(SKYBRIDGE_CAPABILITIES));
     assert.equal(initRes.status, HTTP_OK, "initialize mit Skybridge-Capability wird angenommen");
@@ -182,7 +182,7 @@ test("P8-B (stdio): Skybridge-Client-Capability aendert tools/list ueber den ech
 });
 
 test("P8-C (HTTP, T2-01, T-30/T-31 gebaut): jede Widget-Resource traegt _meta/mimeType/text/uri, _meta = Sollwert", async () => {
-  const srv = await startServer({ seed: seedState({}), env: { MCP_UI_ENABLED: "true" } });
+  const srv = await starteHermesAufPglite({ seed: seedState({}), env: { MCP_UI_ENABLED: "true" } });
   try {
     const tools = await httpToolsList(`${srv.localUrl}/mcp`);
     const widgetTools = tools.filter((tool) => tool._meta?.ui?.resourceUri);
@@ -227,7 +227,7 @@ test("P8-D (stdio, DP-1, T2-01, T-30/T-31 gebaut): derselbe Beleg ueber den echt
 });
 
 test("P8-E (HTTP, T-23): jedes Widget-Werkzeug traegt _meta.ui.resourceUri (Standard-Key), keinen openai/outputTemplate-Alias, genau eine passende Resource", async () => {
-  const srv = await startServer({ seed: seedState({}), env: { MCP_UI_ENABLED: "true" } });
+  const srv = await starteHermesAufPglite({ seed: seedState({}), env: { MCP_UI_ENABLED: "true" } });
   try {
     const tools = await httpToolsList(`${srv.localUrl}/mcp`);
     const resources = await httpResourcesList(`${srv.localUrl}/mcp`);
@@ -254,7 +254,7 @@ test("P8-E (HTTP, T-23): jedes Widget-Werkzeug traegt _meta.ui.resourceUri (Stan
 });
 
 test("P8-F (HTTP): Tool-Deskriptor-_meta und resources/list-Eintraege tragen unveraendert genau die Bestandsfelder", async () => {
-  const srv = await startServer({ seed: seedState({}), env: { MCP_UI_ENABLED: "true" } });
+  const srv = await starteHermesAufPglite({ seed: seedState({}), env: { MCP_UI_ENABLED: "true" } });
   try {
     const tools = await httpToolsList(`${srv.localUrl}/mcp`);
     const widgetTools = tools.filter((tool) => tool._meta?.ui);
@@ -287,7 +287,7 @@ test("P8-F (HTTP): Tool-Deskriptor-_meta und resources/list-Eintraege tragen unv
 });
 
 test("P8-I (HTTP): tools/list + resources/list + alle resources/read byte-identisch zum gepinnten T2-01-Sollwert", async () => {
-  const srv = await startServer({ seed: seedState({}), env: { MCP_UI_ENABLED: "true" } });
+  const srv = await starteHermesAufPglite({ seed: seedState({}), env: { MCP_UI_ENABLED: "true" } });
   try {
     const tools = await httpToolsList(`${srv.localUrl}/mcp`);
     const resources = await httpResourcesList(`${srv.localUrl}/mcp`);
@@ -350,12 +350,13 @@ function widgetLocaleTenantSeed() {
       providerNumberId: null,
     });
   }
+  for (const nutzung of Object.values(state.usage)) delete nutzung.costMicroCentsRem;
   return state;
 }
 
 test("P8-K (HTTP, T2-02/S6): get_agent_number traegt _meta['hermes/locale'] in der Tenant-Sprache, list_action_items nicht", async () => {
   const idp = await startIdp();
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: { MCP_AUTH: "oauth", OAUTH_ISSUER_URL: idp.issuer, MULTI_TENANT: "true", MCP_UI_ENABLED: "true" },
     seed: widgetLocaleTenantSeed(),
   });
@@ -402,7 +403,7 @@ async function startFixedGatewayMock(body) {
 
 test("P8-L (HTTP, T2-02/S6): ein isError-Ergebnis traegt kein Sprachfeld", async () => {
   const mock = await startFixedGatewayMock({});
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     seed: seedState({}),
     env: { GATEWAY_URL: mock.url, MCP_UI_ENABLED: "true" },
   });

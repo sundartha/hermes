@@ -1,4 +1,4 @@
-obergrenze 42
+obergrenze 30
 test/gemeinsam/greeting-notice-migration.test.js
 test/gemeinsam/healthz-in-der-app.test.js
 test/gemeinsam/healthz-lokale-schaeden.test.js
@@ -16,8 +16,6 @@ test/gemeinsam/lebenszeichen-hilfe.mjs
 test/gemeinsam/lebenszeichen-meldet-nur-gesund.test.js
 test/gemeinsam/lebenszeichen-prueft-event-loop-und-datenbank.test.js
 test/gemeinsam/mcp-kompatibilitaetsvertrag.test.js
-test/gemeinsam/mcp-tools-i18n.test.js
-test/gemeinsam/mcp-tools-language.test.js
 test/gemeinsam/mcp-ui-hud-card-css-sync.test.js
 test/gemeinsam/mcp-ui-wing-canvas-mount-idle.test.js
 test/gemeinsam/mcp-ui-wing-canvas-sync.test.js
@@ -27,16 +25,6 @@ test/gemeinsam/migrationen-bereich-frist.test.js
 test/gemeinsam/migrationen-neustart.test.js
 test/gemeinsam/migrationen-uebernahme-scheitert.test.js
 test/gemeinsam/migrationen-uebernahme-trennzeichen.test.js
-test/gemeinsam/openai-e7-challenge.test.js
-test/gemeinsam/openai-p10a-ui-capabilities.test.js
-test/gemeinsam/openai-p2-tool-metadaten.test.js
-test/gemeinsam/openai-p3-security-schemes.test.js
-test/gemeinsam/openai-p4-ergebnisstruktur-instructions.test.js
-test/gemeinsam/openai-p8-widget-ui.test.js
-test/gemeinsam/openai-s3-place-call-idempotenz.test.js
-test/gemeinsam/openai-t2-01-widget-resource-meta.test.js
-test/gemeinsam/openai-t2-11-werkzeugtexte.test.js
-test/gemeinsam/openai-t2-15-restricted-data.test.js
 test/gemeinsam/openai-t2-16-place-call-texte.test.js
 test/gemeinsam/openai-t2-17-instructions-kern.test.js
 test/gemeinsam/outbound-budget-concurrency.test.js

@@ -12,7 +12,6 @@ import { NOT_PLACED } from "../../src/telephony/failure-reason.ts";
 import { MCP_TEXTS } from "../../src/i18n/mcp-texts.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import {
-  startServer,
   seedState,
   seedCall,
   mcpPost,
@@ -21,6 +20,7 @@ import {
   TOOLS_WITH_OUTPUT_SCHEMA,
   stdioServerTransport,
 } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 
 const INITIALIZE_BODY = {
   jsonrpc: "2.0",
@@ -42,7 +42,7 @@ test('P4 (T-19/T-20): get_call_result bei laufendem Anruf liefert isError + den 
     calls: [seedCall({ id: "call_active1" })],
     tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active" }],
   });
-  const srv = await startServer({ seed });
+  const srv = await starteHermesAufPglite({ seed });
   try {
     const res = await mcpPost(
       `${srv.localUrl}/mcp`,
@@ -195,7 +195,7 @@ test("P4 (T-21 Konstanten): MCP_CONSULT_INSTRUCTIONS traegt den Geld-Satz in den
 });
 
 test("P4 (T-21): initialize ohne Consult-Freigabe traegt den Basis-Block, nicht undefined und nicht den Consult-Text", async () => {
-  const srv = await startServer({ seed: seedState({}) });
+  const srv = await starteHermesAufPglite({ seed: seedState({}) });
   try {
     const res = await mcpPost(`${srv.localUrl}/mcp`, null, INITIALIZE_BODY);
     const result = await readToolResult(res);
@@ -290,7 +290,7 @@ test("P4 (Review-Runde 2, Befund 1): get_call_result liefert result_summary fuer
     ],
     tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active" }],
   });
-  const srv = await startServer({ seed });
+  const srv = await starteHermesAufPglite({ seed });
   try {
     const res = await mcpPost(
       `${srv.localUrl}/mcp`,

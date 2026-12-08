@@ -9,7 +9,8 @@ import { config } from "../../src/config.ts";
 import { localeFor, SUPPORTED_LANGUAGES } from "../../src/i18n/locales.ts";
 import { MCP_TEXTS, MCP_ERROR_CODE } from "../../src/i18n/mcp-texts.ts";
 import { setWorldDefaultLanguageEnabled } from "../../src/konfiguration/standardsprache.ts";
-import { makeConfigOverrides, startServer, seedState, seedCall, mcpPost, toolCall, readToolResult } from "../helpers.js";
+import { makeConfigOverrides, seedState, seedCall, mcpPost, toolCall, readToolResult } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const { withConfig } = makeConfigOverrides(config);
@@ -266,7 +267,7 @@ test("/mcp loest die Sprache aus dem Startsprache-Feld des Anrufs auf (Wiring, S
   const seed = seedState({
     calls: [seedCall({ language: "en", transcript: [{ role: "agent", text: "Hello" }, { role: "callee", text: "Hi" }] })],
   });
-  const srv = await startServer({ seed });
+  const srv = await starteHermesAufPglite({ seed });
   try {
     const res = await mcpPost(`${srv.localUrl}/mcp`, null, toolCall("get_call_status", { call_id: "call_test1" }));
     assert.equal(res.status, HTTP_OK);
