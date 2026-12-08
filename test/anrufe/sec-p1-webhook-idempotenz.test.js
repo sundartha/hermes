@@ -1,13 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  startServer,
   seedState,
   seedCall,
   makeTelnyxSigner,
   nowSeconds,
   OWNER_TEST_NUMBER,
 } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { incomingAnchors } from "../../src/telephony/webhook-idempotenz.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
@@ -36,7 +36,7 @@ function deliver(srv, url, envelope) {
 
 test("SEC-P1-1: /voice/incoming zweimal zugestellt -> EIN Anruf-Datensatz, beide 200", async () => {
   const signer = makeTelnyxSigner();
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: { SKIP_TWILIO_SIGNATURE_CHECK: "false", TELNYX_PUBLIC_KEY: signer.publicKeyBase64 },
   });
   try {
@@ -53,7 +53,7 @@ test("SEC-P1-1: /voice/incoming zweimal zugestellt -> EIN Anruf-Datensatz, beide
     assert.equal(first.status, HTTP_OK);
     assert.equal(second.status, HTTP_OK, "ein Anbieter-Retry ist legitim - kein 4xx");
     assert.equal(secondBody, firstBody, "die Wiederholung bekommt DIESELBE Antwort");
-    assert.equal(srv.readStore().calls.length, 1, "kein zweiter Anruf-Datensatz (REPLAY-01)");
+    assert.equal((await srv.leseSpeicher()).calls.length, 1, "kein zweiter Anruf-Datensatz (REPLAY-01)");
   } finally {
     await srv.stop();
   }
@@ -61,7 +61,7 @@ test("SEC-P1-1: /voice/incoming zweimal zugestellt -> EIN Anruf-Datensatz, beide
 
 test("SEC-P1-9: /voice/incoming nach Neustart - der Anruf-Datensatz IST der Anker", async () => {
   const signer = makeTelnyxSigner();
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: { SKIP_TWILIO_SIGNATURE_CHECK: "false", TELNYX_PUBLIC_KEY: signer.publicKeyBase64 },
     seed: seedState({
       calls: [
@@ -84,7 +84,7 @@ test("SEC-P1-9: /voice/incoming nach Neustart - der Anruf-Datensatz IST der Anke
     const xml = await res.text();
     assert.equal(res.status, HTTP_OK);
     assert.doesNotMatch(xml, /<Gather/, "keepAliveXml startet keine Gather-Runde mehr");
-    assert.equal(srv.readStore().calls.length, 1, "kein zweiter Anruf-Datensatz entsteht");
+    assert.equal((await srv.leseSpeicher()).calls.length, 1, "kein zweiter Anruf-Datensatz entsteht");
   } finally {
     await srv.stop();
   }
