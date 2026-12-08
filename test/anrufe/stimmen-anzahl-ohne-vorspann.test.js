@@ -12,10 +12,9 @@ import {
   seedCall,
   seedState,
   startIdp,
-  startServer,
   toolCall,
-  waitForStoreState,
 } from "../helpers.js";
+import { starteHermesAufPglite, waitForStoreStatePg } from "../pg-helpers.js";
 import { CONVERSATION_DONE_WITH_ANALYSIS } from "../fixtures/elevenlabs-conversations.js";
 
 const HTTP_OK = 200;
@@ -85,7 +84,7 @@ function anrufDerRichtung(richtung, vorspannGespielt) {
 async function mitAnruf({ richtung, agentAntwort, vorspannGespielt = false }, lauf) {
   const anbieter = await starteAnbieter(agentAntwort);
   const idp = await startIdp();
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: {
       MCP_AUTH: "oauth",
       OAUTH_ISSUER_URL: idp.issuer,
@@ -104,7 +103,7 @@ async function mitAnruf({ richtung, agentAntwort, vorspannGespielt = false }, la
   const werkzeug = async (name) =>
     readToolResult(await mcpPost(`${srv.localUrl}/mcp`, await idp.sign({ sub: SUB }), toolCall(name, { call_id: CALL_ID })));
   try {
-    await waitForStoreState(srv, (stand) => stand.calls.some((call) => call.id === CALL_ID && call.status === "completed"), FRIST_MS);
+    await waitForStoreStatePg(srv, (stand) => stand.calls.some((call) => call.id === CALL_ID && call.status === "completed"), FRIST_MS);
     await lauf({ werkzeug, anbieter });
   } finally {
     await srv.stop();
