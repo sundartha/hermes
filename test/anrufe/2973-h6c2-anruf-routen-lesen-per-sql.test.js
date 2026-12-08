@@ -37,7 +37,7 @@ async function zweiInstanzen() {
   const a = await neueInstanz(db);
   const b = await neueInstanz(db);
   const call = a.createCall({ direction: "outbound", from: ABSENDER, to: ZIEL, goal: "Test", tenantId: KUNDE, provider: "telnyx" });
-  a.emitConsult(call.id, ["Passt Donnerstag?"]);
+  await a.emitConsult(call.id, ["Passt Donnerstag?"]);
   await a.persistCall(call.id);
   const { consults } = a.getCall(call.id);
   const eventId = consults[0].id;

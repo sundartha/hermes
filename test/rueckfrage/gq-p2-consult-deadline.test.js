@@ -1,4 +1,4 @@
-import { test, before, after } from "node:test";
+import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
@@ -22,7 +22,7 @@ let queue = [];
 let bodies = [];
 let db, store, defaults, claude, inCall, delivery, config, LOCALES, SUPPORTED_LANGUAGES;
 
-before(async () => {
+async function vorbereiten() {
   server = http.createServer((req, res) => {
     let raw = "";
     req.on("data", (d) => (raw += d));
@@ -47,7 +47,9 @@ before(async () => {
   inCall = await import("../../src/consult/in-call.ts");
   delivery = await import("../../src/consult/delivery.ts");
   ({ LOCALES, SUPPORTED_LANGUAGES } = await import("../../src/i18n/locales.ts"));
-});
+}
+
+await vorbereiten();
 
 after(async () => {
   await new Promise((r) => server.close(r));
@@ -63,18 +65,28 @@ function inCallReadyCall() {
   return call;
 }
 
+const ANNAHME_UND_FRAGE_AUF_ZEILE_SQL = `UPDATE call SET answered_at = $2,
+  consults = jsonb_set(consults, '{0,askedAt}', to_jsonb($3::text)) WHERE id = $1`;
+
+async function rueckfrageGestellt(call, askedAt) {
+  await store.emitConsult(call.id, [QUESTION]);
+  await store.drainFlushes();
+  const stored = store.getCall(call.id);
+  if (askedAt) stored.consults[0].askedAt = askedAt;
+  await db.query(ANNAHME_UND_FRAGE_AUF_ZEILE_SQL, [call.id, stored.answeredAt ?? null, stored.consults[0].askedAt]);
+  return stored;
+}
+
 function endCall(call) {
-  call.status = "ended";
+  call.status = "completed";
   return call;
 }
 
-test("GQ-P2-1: eine Antwort nach ~10 s wird angenommen und landet im HINTERGRUND", () => {
+test("GQ-P2-1: eine Antwort nach ~10 s wird angenommen und landet im HINTERGRUND", async () => {
   const call = inCallReadyCall();
-  store.emitConsult(call.id, [QUESTION]);
-  const stored = store.getCall(call.id);
-  stored.consults[0].askedAt = new Date(Date.now() - 10_000).toISOString();
+  const stored = await rueckfrageGestellt(call, new Date(Date.now() - 10_000).toISOString());
   const eventId = stored.consults[0].id;
-  const { outcome, mergedFacts } = inCall.acceptConsultAnswer(stored, {
+  const { outcome, mergedFacts } = await inCall.acceptConsultAnswer(stored, {
     eventId,
     facts: ["Freitag passt auch"],
   });
@@ -83,12 +95,10 @@ test("GQ-P2-1: eine Antwort nach ~10 s wird angenommen und landet im HINTERGRUND
   assert.match(claude.systemPrompt(store.getCall(call.id)), /Freitag passt auch/);
 
   const call2 = inCallReadyCall();
-  store.emitConsult(call2.id, [QUESTION]);
-  const stored2 = store.getCall(call2.id);
-  stored2.consults[0].askedAt = new Date(Date.now() - inCall.CONSULT_OPEN_MS - 1).toISOString();
+  const stored2 = await rueckfrageGestellt(call2, new Date(Date.now() - inCall.CONSULT_OPEN_MS - 1).toISOString());
   const eventId2 = stored2.consults[0].id;
   const before = JSON.stringify(stored2.context?.key_facts || []);
-  const rejected = inCall.acceptConsultAnswer(stored2, { eventId: eventId2, facts: ["Zu spaet"] });
+  const rejected = await inCall.acceptConsultAnswer(stored2, { eventId: eventId2, facts: ["Zu spaet"] });
   assert.equal(rejected.outcome, defaults.CONSULT_ANSWER.DEADLINE_PASSED);
   assert.equal(rejected.mergedFacts, 0);
   assert.equal(JSON.stringify(store.getCall(call2.id).context?.key_facts || []), before);
@@ -96,21 +106,18 @@ test("GQ-P2-1: eine Antwort nach ~10 s wird angenommen und landet im HINTERGRUND
   endCall(store.getCall(call2.id));
 });
 
-test("GQ-P2-2: nach Ablauf der Offen-Frist bleibt die Antwort draussen (fail-closed)", () => {
+test("GQ-P2-2: nach Ablauf der Offen-Frist bleibt die Antwort draussen (fail-closed)", async () => {
   const call = inCallReadyCall();
-  store.emitConsult(call.id, [QUESTION]);
-  const stored = store.getCall(call.id);
-  stored.consults[0].askedAt = new Date(Date.now() - inCall.CONSULT_OPEN_MS - 1).toISOString();
-  const res = inCall.acceptConsultAnswer(stored, {
+  const stored = await rueckfrageGestellt(call, new Date(Date.now() - inCall.CONSULT_OPEN_MS - 1).toISOString());
+  const res = await inCall.acceptConsultAnswer(stored, {
     eventId: stored.consults[0].id,
     facts: ["X"],
   });
   assert.equal(res.outcome, defaults.CONSULT_ANSWER.DEADLINE_PASSED);
 
   const call2 = inCallReadyCall();
-  store.emitConsult(call2.id, [QUESTION]);
-  const stored2 = store.getCall(call2.id);
-  const res2 = store.answerConsult(stored2.id, {
+  const stored2 = await rueckfrageGestellt(call2);
+  const res2 = await store.answerConsult(stored2.id, {
     eventId: stored2.consults[0].id,
     facts: ["Y"],
     nowMs: Date.now(),
@@ -120,11 +127,9 @@ test("GQ-P2-2: nach Ablauf der Offen-Frist bleibt die Antwort draussen (fail-clo
 
   const call3 = nextCall();
   const askedBeforePickup = new Date(Date.now() - 3_600_000).toISOString();
-  store.emitConsult(call3.id, [QUESTION]);
-  const stored3 = store.getCall(call3.id);
-  stored3.consults[0].askedAt = askedBeforePickup;
-  stored3.answeredAt = new Date().toISOString();
-  const res3 = store.answerConsult(stored3.id, {
+  call3.answeredAt = new Date().toISOString();
+  const stored3 = await rueckfrageGestellt(call3, askedBeforePickup);
+  const res3 = await store.answerConsult(stored3.id, {
     eventId: stored3.consults[0].id,
     facts: ["Ring-Time-Antwort"],
     nowMs: Date.now(),
@@ -200,7 +205,7 @@ test("GQ-P2-7: ohne den Schalter fuer Rueckfragen im Gespraech gibt es weder Ang
     assert.equal(inCall.consultAvailableFor(call), false);
     config.tenancy.inCallConsultEnabled = true;
     assert.equal(inCall.consultAvailableFor(call), true);
-    store.emitConsult(call.id, [QUESTION]);
+    await rueckfrageGestellt(call);
     assert.notEqual(await inCall.advanceConsultWait(call), defaults.CONSULT_WAIT.NONE);
     config.tenancy.inCallConsultEnabled = false;
     assert.equal(await inCall.advanceConsultWait(call), defaults.CONSULT_WAIT.NONE);
