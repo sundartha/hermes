@@ -71,6 +71,7 @@ const FREMDE_ISSUES = [
   ["PR-Jobtitel Abdeckung 3/12", { title: "Wackelig: Abdeckung 3/12" }],
   ["PR-Jobtitel Mutation 2/14", { title: "Wackelig: Mutation 2/14" }],
   ["PR-Jobtitel Rotprobe", { title: "Wackelig: Rotprobe" }],
+  ["PR-Jobtitel Wiederholung 3/10", { title: "Wackelig: Wiederholung 3/10" }],
 ];
 
 for (const [name, felder] of FREMDE_ISSUES) {
