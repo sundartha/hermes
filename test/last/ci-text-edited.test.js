@@ -8,7 +8,8 @@ import { parse } from "yaml";
 
 const CI = readFileSync(new URL("../../.github/workflows/ci.yml", import.meta.url), "utf8");
 const PRUEFUNGEN = ["pruefungen", "semgrep", "tests", "webtests", "codeql", "lastlauf"];
-const TEXTLESER = ["rotprobe", "mutanten", "mutation"];
+const TEXTLESER = ["testschutz", "mutanten", "mutation"];
+const NUR_PR = ["wiederholung", ...TEXTLESER];
 
 const WORKFLOW = parse(CI);
 
@@ -41,22 +42,22 @@ function laeuft(job, ereignis) {
   return Boolean(new Function("github", "needs", ...Object.keys(statusfunktionen), `return ${mitStatus};`)(github, needs, ...Object.values(statusfunktionen)));
 }
 
-test("ci-text-edited: Textänderung am PR startet genau Rotprobe, Mutanten zählen und Mutation, die schweren Prüfungen nicht", () => {
+test("ci-text-edited: Textänderung am PR startet genau Testschutz, Mutanten zählen und Mutation, die schweren Prüfungen und die Wiederholung nicht", () => {
   const edited = (job) => laeuft(job, { name: "pull_request", aktion: "edited", aenderungen: { body: { from: "alt" } } });
-  for (const job of TEXTLESER) assert.equal(edited(job), true, job);
-  for (const job of PRUEFUNGEN) assert.equal(edited(job), false, job);
+  for (const job of TEXTLESER) assert.equal(edited(job), true, `${job} startet bei geändertem PR-Text`);
+  for (const job of [...PRUEFUNGEN, "wiederholung"]) assert.equal(edited(job), false, `${job} startet bei geändertem PR-Text nicht`);
   assert.equal(edited("ci"), true);
 });
 
 test("ci-text-edited: Titeländerung ohne Textänderung startet keine Arbeit", () => {
-  for (const job of [...TEXTLESER, ...PRUEFUNGEN]) {
-    assert.equal(laeuft(job, { name: "pull_request", aktion: "edited", aenderungen: { title: { from: "alt" } } }), false, job);
+  for (const job of [...NUR_PR, ...PRUEFUNGEN]) {
+    assert.equal(laeuft(job, { name: "pull_request", aktion: "edited", aenderungen: { title: { from: "alt" } } }), false, `${job} startet bei einer Titeländerung nicht`);
   }
 });
 
 test("ci-text-edited: opened, synchronize, reopened und Merge-Queue starten wie zuvor", () => {
   for (const aktion of ["opened", "synchronize", "reopened"]) {
-    for (const job of [...TEXTLESER, "pruefungen", "semgrep", "tests", "webtests", "codeql"]) {
+    for (const job of [...NUR_PR, "pruefungen", "semgrep", "tests", "webtests", "codeql"]) {
       assert.equal(laeuft(job, { name: "pull_request", aktion }), true, `${job} ${aktion}`);
     }
     assert.equal(laeuft("lastlauf", { name: "pull_request", aktion }), false, aktion);
@@ -64,7 +65,11 @@ test("ci-text-edited: opened, synchronize, reopened und Merge-Queue starten wie 
   for (const job of ["pruefungen", "semgrep", "tests", "webtests", "lastlauf"]) {
     assert.equal(laeuft(job, { name: "merge_group", aktion: "checks_requested" }), true, job);
   }
-  for (const job of TEXTLESER) assert.equal(laeuft(job, { name: "merge_group", aktion: "checks_requested" }), false, job);
+  for (const job of NUR_PR) assert.equal(laeuft(job, { name: "merge_group", aktion: "checks_requested" }), false, `${job} läuft nicht in der Merge-Schlange`);
+  for (const job of NUR_PR) {
+    assert.equal(laeuft(job, { name: "push", aktion: undefined }), false, `${job} läuft nicht beim Push auf master`);
+    assert.equal(laeuft(job, { name: "schedule", aktion: undefined }), false, `${job} läuft nicht im Tageslauf`);
+  }
   assert.equal(laeuft("codeql", { name: "merge_group", aktion: "checks_requested" }), false);
 });
 
@@ -113,13 +118,26 @@ function ghMitLaeufen(laeufe) {
 const lauf = (titel, zeit, [status, ergebnis]) => ({ display_title: titel, status, conclusion: ergebnis, created_at: zeit });
 
 test("ci-text-edited: Sammel-Job im Textlauf lässt übersprungene schwere Jobs zu, sonst nicht", () => {
-  const needs = JSON.stringify({ pruefungen: { result: "skipped" }, tests: { result: "skipped" }, rotprobe: { result: "success" } });
+  const needs = JSON.stringify({ pruefungen: { result: "skipped" }, tests: { result: "skipped" }, wiederholung: { result: "skipped" }, testschutz: { result: "success" } });
   assert.equal(fuehreAus("Alle Pflicht-Jobs erfolgreich", { NEEDS: needs, TEXT_LAUF: "true" }).status, 0);
   const r = fuehreAus("Alle Pflicht-Jobs erfolgreich", { NEEDS: needs, TEXT_LAUF: "false" });
   assert.equal(r.status, 1);
   assert.match(r.stdout, /pruefungen: skipped/);
-  const rot = JSON.stringify({ rotprobe: { result: "failure" } });
-  assert.equal(fuehreAus("Alle Pflicht-Jobs erfolgreich", { NEEDS: rot, TEXT_LAUF: "true" }).status, 1);
+  for (const job of ["wiederholung", "testschutz"]) {
+    for (const textLauf of ["true", "false"]) {
+      const rot = JSON.stringify({ [job]: { result: "failure" } });
+      assert.equal(fuehreAus("Alle Pflicht-Jobs erfolgreich", { NEEDS: rot, TEXT_LAUF: textLauf }).status, 1, `Ein roter Job ${job} macht CI rot`);
+    }
+  }
+});
+
+test("ci-text-edited: Außerhalb des Textlaufs dürfen genau Wiederholung, Testschutz, Mutanten zählen, Mutation und Lastlauf übersprungen sein", () => {
+  const darfFehlen = ["wiederholung", "testschutz", "mutanten", "mutation", "lastlauf"];
+  const uebersprungen = (jobs) => JSON.stringify(Object.fromEntries(jobs.map((job) => [job, { result: "skipped" }])));
+  assert.equal(fuehreAus("Alle Pflicht-Jobs erfolgreich", { NEEDS: uebersprungen(darfFehlen), TEXT_LAUF: "false" }).status, 0, "In der Merge-Schlange sind Wiederholung und Testschutz übersprungen, CI ist trotzdem grün");
+  for (const job of ["pruefungen", "semgrep", "tests", "webtests", "widget-browser", "rotprobe"]) {
+    assert.equal(fuehreAus("Alle Pflicht-Jobs erfolgreich", { NEEDS: uebersprungen([job]), TEXT_LAUF: "false" }).status, 1, `Ein übersprungener Job ${job} ist außerhalb des Textlaufs rot`);
+  }
 });
 
 test("ci-text-edited: Textlauf wartet auf den letzten Hauptlauf des Kopf-Commits und ist nur grün, wenn der grün abgeschlossen ist", () => {

@@ -33,7 +33,7 @@ test("Der Node-26-Lauf ist keine Pflicht: nicht in needs von ci, continue-on-err
   assert.equal(jobBlock("vorprobe-node26"), null, "ci.yml soll keinen Job vorprobe-node26 mehr enthalten, kein PR startet die Probe");
   assert.doesNotMatch(CI, /node-version:\s*["']?26/, "ci.yml soll keine node-version 26 mehr nennen");
   assert.equal(sammelNeeds().includes("vorprobe-node26"), false);
-  assert.deepEqual(sammelNeeds(), ["pruefungen", "semgrep", "tests", "webtests", "rotprobe", "mutanten", "mutation", "lastlauf", "widget-browser"]);
+  assert.deepEqual(sammelNeeds(), ["pruefungen", "semgrep", "tests", "webtests", "wiederholung", "testschutz", "mutanten", "mutation", "lastlauf", "widget-browser"]);
 });
 
 test("Die Pflicht-Tests bleiben auf Node 22", () => {

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { parse } from "yaml";
 
@@ -17,8 +17,10 @@ test("Die Fehlermeldung von SG-12 nennt das Label verhalten-geaendert nicht", ()
   assert.ok(!text.includes(LABEL), "test/sicherheit/werkzeugtexte.test.js verweist auf TESTSCHUTZ_AUSWEG, nicht auf das Label verhalten-geaendert");
 });
 
-test("Der Workflow Testschutz startet nicht bei Labels und nicht bei geändertem PR-Text", () => {
-  const workflow = parse(readFileSync(new URL("../../.github/workflows/testschutz.yml", import.meta.url), "utf8"));
+test("Der Testschutz startet nicht bei Labels: die CI hat keinen Auslöser labeled oder unlabeled, und es gibt keinen eigenen Workflow testschutz.yml", () => {
+  const workflow = parse(readFileSync(new URL("../../.github/workflows/ci.yml", import.meta.url), "utf8"));
   const typen = workflow.on.pull_request.types;
-  for (const art of ["labeled", "unlabeled", "edited"]) assert.ok(!typen.includes(art), `pull_request.types enthält ${art} nicht, weder Label noch PR-Text gibt etwas frei`);
+  for (const art of ["labeled", "unlabeled"]) assert.ok(!typen.includes(art), `pull_request.types von ci.yml enthält ${art} nicht, kein Label gibt etwas frei`);
+  assert.ok(workflow.jobs.testschutz, "Der Testschutz ist ein Job in ci.yml");
+  assert.equal(existsSync(new URL("../../.github/workflows/testschutz.yml", import.meta.url)), false, "testschutz.yml gibt es nicht mehr, sonst liefe der Testschutz im PR doppelt");
 });

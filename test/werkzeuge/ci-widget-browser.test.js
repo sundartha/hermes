@@ -197,10 +197,12 @@ test("tests bekommt seine Dateien aus der Liste von verteilung, in der die Widge
   assert.ok(!jobText("tests").includes(CHROMIUM_ACTION), "tests richtet kein Chromium ein");
 });
 
-test("rotprobe und mutation richten das feste Chromium nur bedingt ein", () => {
-  for (const name of ["rotprobe", "mutation"]) {
+test("wiederholung und mutation richten das feste Chromium nur bedingt ein", () => {
+  for (const name of ["wiederholung", "mutation"]) {
     const einrichtung = schritte(name).find((schritt) => schritt.uses === CHROMIUM_ACTION);
     assert.ok(einrichtung, `${name} kann vor Widget-Browserdateien das feste Chromium einrichten`);
     assert.ok(einrichtung.if !== undefined, `${name} richtet das Chromium nur bei einem widget-relevanten PR ein`);
+    assert.match(String(einrichtung.if), /steps\.widget\.outputs\.betroffen == 'true'/, `${name} richtet das Chromium nur ein, wenn widget-browser die Änderung als betroffen meldet`);
   }
+  assert.match(jobText("wiederholung"), /node tools\/pruefen\.mjs widget-browser\b/, "Die Wiederholung fragt widget-browser, ob die Änderung betroffen ist");
 });
