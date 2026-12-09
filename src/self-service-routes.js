@@ -61,6 +61,7 @@ import {
   HTTP_SERVER_ERROR,
   HTTP_SERVICE_UNAVAILABLE,
 } from "./utils/http.ts";
+import { fehlerText } from "./utils/fehler-text.ts";
 import { jetztDatum, jetztMs } from "./utils/zeitquelle.ts";
 
 const NEXT_SETUP_CHECKOUT = "setup-checkout";
@@ -636,7 +637,7 @@ export function makeSelfServiceRoutes({
               tenantId: tenant,
             });
           } catch (e) {
-            console.error(`[cancellation-mail] Ausloesen fehlgeschlagen tenant=${tenant}: ${e.message}`);
+            console.error(`[cancellation-mail] Ausloesen fehlgeschlagen tenant=${tenant}: ${fehlerText(e)}`);
           }
         }
         audit(
