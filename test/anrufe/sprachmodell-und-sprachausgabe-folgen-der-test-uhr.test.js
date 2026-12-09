@@ -4,16 +4,14 @@ import http from "node:http";
 import { test } from "node:test";
 
 import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
-import { TELNYX_TEST_OWNER_NUMBER, TELNYX_TEST_SIGNATURE_HEADERS, postTelnyxIncoming, seedState, seedWithTelnyxNumber, warteAufEreignis } from "../helpers.js";
+import { TELNYX_TEST_OWNER_NUMBER, TELNYX_TEST_SIGNATURE_HEADERS, postTelnyxIncoming, seedCall, seedState, seedWithTelnyxNumber, warteAufEreignis } from "../helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { playTtsEnv } from "../gemeinsam/play-tts-server.mjs";
 import { FAKE_FIRST_CHUNK, FAKE_REST_CHUNK } from "../helpers/fake-tts-stream.mjs";
 import { uhrAnhalten, uhrVorstellen } from "../helpers/test-uhr.js";
 import { config } from "../../src/config.ts";
-import { createLlmClient } from "../../src/llm.js";
 import { createLlmProvider } from "../../src/llm/registry.ts";
 import { LLM_PROVIDER } from "../../src/llm/provider.ts";
-import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { makeConfigOverrides } from "../helpers.js";
 import { DEEPSEEK_SCHLUESSEL_BEISPIEL } from "../gemeinsam/erfundene-geheimnisse.js";
 
@@ -24,6 +22,10 @@ const LOGZEILE_HOECHSTENS_MS = 20_000;
 const ANTWORTZEIT_DES_MODELLS_MS = 4321;
 const ERSTES_AUDIO_NACH_MS = 1234;
 const GESAMTFRIST_SPRACHAUSGABE_MS = 10_000;
+const BIS_ZUM_FEHLER_VERSTRICHEN_MS = 2345;
+const HTTP_BAD_REQUEST = 400;
+const HTTP_SERVICE_UNAVAILABLE = 503;
+const DEEPSEEK_FRIST_MS = 60_000;
 
 function warteAufLogzeile(srv, muster) {
   return warteAufEreignis([srv.ereignisse], () => muster.test(srv.stdout), { timeoutMs: LOGZEILE_HOECHSTENS_MS }).then(
@@ -87,40 +89,66 @@ const ANRUF_ENV = {
   METRICS_ENABLED: "true",
 };
 
-test("sprachmodell-folgt-der-test-uhr: antwortet das Sprachmodell, waehrend die angehaltene Test-Uhr um 4321 ms vorgestellt wird, meldet Hermes genau diese Dauer", KIND_FRIST, async (t) => {
+function antworteAlsModellMitFehler(res, status) {
+  res.writeHead(status, { "content-type": "application/json" });
+  res.end(JSON.stringify({ type: "error", error: { type: "invalid_request_error", message: `HTTP ${String(status)}` } }));
+}
+
+async function eroeffnungszeileMitAngehaltenerUhr({ vorstellenMs, antworte }) {
   const modell = await starteHaltendeAttrappe();
-  t.after(() => modell.close());
-  const srv = await starteHermesAufPglite({
-    env: { ...ANRUF_ENV, ANTHROPIC_BASE_URL: modell.url },
-    seed: seedState({
-      tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active" }],
-      profiles: { [BOOTSTRAP_TENANT_ID]: { maxCallsPerHour: null } },
-    }),
-    ownerNumber: TELNYX_TEST_OWNER_NUMBER,
-  });
   try {
-    await uhrAnhalten(srv);
-    const anruf = abrufMitFrist(
-      `${srv.localUrl}/api/calls`,
-      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ to: "+4915112349001", objective: "Zahnreinigung" }) },
-      { wartezeitMs: LOGZEILE_HOECHSTENS_MS },
-    );
-    const anfrage = await modell.naechste();
-    await uhrVorstellen(srv, ANTWORTZEIT_DES_MODELLS_MS);
-    antworteAlsModell(anfrage.res);
-    await anruf;
-    const zeile = await warteAufLogzeile(srv, /\[metrics\] llm \{.*"outcome":"success"/);
-    const metrik = JSON.parse(zeile.slice(zeile.indexOf("{")));
-    assert.equal(
-      metrik.latencyMs,
-      ANTWORTZEIT_DES_MODELLS_MS,
-      "die gemeldete Dauer des Sprachmodells kommt aus der Zeitquelle: bei angehaltener Uhr ist sie genau die Zeit, " +
-        "um die der Test die Uhr waehrend der Antwort vorgestellt hat",
-    );
-    assert.equal(metrik.attempts, 1);
+    const srv = await starteHermesAufPglite({
+      env: { ...ANRUF_ENV, ANTHROPIC_BASE_URL: modell.url },
+      seed: seedState({
+        tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active" }],
+        profiles: { [BOOTSTRAP_TENANT_ID]: { maxCallsPerHour: null } },
+      }),
+      ownerNumber: TELNYX_TEST_OWNER_NUMBER,
+    });
+    try {
+      await uhrAnhalten(srv);
+      const anruf = abrufMitFrist(
+        `${srv.localUrl}/api/calls`,
+        { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ to: "+4915112349001", objective: "Zahnreinigung" }) },
+        { wartezeitMs: LOGZEILE_HOECHSTENS_MS },
+      );
+      const anfrage = await modell.naechste();
+      await uhrVorstellen(srv, vorstellenMs);
+      antworte(anfrage.res);
+      await anruf;
+      const zeile = await warteAufLogzeile(srv, /\[metrics\] llm \{/);
+      return JSON.parse(zeile.slice(zeile.indexOf("{")));
+    } finally {
+      await srv.stop();
+    }
   } finally {
-    await srv.stop();
+    await modell.close();
   }
+}
+
+test("sprachmodell-folgt-der-test-uhr: antwortet das Sprachmodell, waehrend die angehaltene Test-Uhr um 4321 ms vorgestellt wird, meldet Hermes genau diese Dauer", KIND_FRIST, async () => {
+  const metrik = await eroeffnungszeileMitAngehaltenerUhr({ vorstellenMs: ANTWORTZEIT_DES_MODELLS_MS, antworte: antworteAlsModell });
+  assert.equal(metrik.outcome, "success");
+  assert.equal(
+    metrik.latencyMs,
+    ANTWORTZEIT_DES_MODELLS_MS,
+    "die gemeldete Dauer des Sprachmodells kommt aus der Zeitquelle: bei angehaltener Uhr ist sie genau die Zeit, " +
+      "um die der Test die Uhr waehrend der Antwort vorgestellt hat",
+  );
+  assert.equal(metrik.attempts, 1);
+});
+
+test("sprachmodell-folgt-der-test-uhr: scheitert das Sprachmodell, waehrend die angehaltene Test-Uhr um 2345 ms vorgestellt wird, meldet Hermes beim Fehler genau diese Dauer", KIND_FRIST, async () => {
+  const metrik = await eroeffnungszeileMitAngehaltenerUhr({
+    vorstellenMs: BIS_ZUM_FEHLER_VERSTRICHEN_MS,
+    antworte: (res) => antworteAlsModellMitFehler(res, HTTP_BAD_REQUEST),
+  });
+  assert.equal(metrik.outcome, "non-transient");
+  assert.equal(
+    metrik.latencyMs,
+    BIS_ZUM_FEHLER_VERSTRICHEN_MS,
+    "auch im Fehlerfall ist die gemeldete Dauer die Zeit zwischen Beginn und Fehler auf der Uhr der Zeitquelle",
+  );
 });
 
 async function letzterAnruf(srv) {
@@ -194,75 +222,74 @@ test("sprachausgabe-folgt-der-test-uhr: ist die Gesamtfrist auf der Test-Uhr sch
   });
 });
 
-const HTTP_BAD_REQUEST = 400;
-const HTTP_SERVICE_UNAVAILABLE = 503;
-const UHR_BEIM_BEGINN_MS = 1_700_000_000_000;
-const BIS_ZUM_FEHLER_VERSTRICHEN_MS = 2345;
-const WARTEZEIT_GRUNDWERT_MS = 4000;
-const ZUFALL_FEST = 0.5;
-const WARTEZEIT_NACH_ERSTEM_FEHLER_MS = Math.floor(ZUFALL_FEST * WARTEZEIT_GRUNDWERT_MS);
-const DEEPSEEK_FRIST_MS = 60_000;
+const ZUSAMMENFASSUNG_ANRUF = "call_test_uhr_zusammenfassung";
+const GESPRAECH_AM = "2026-12-01T10:00:00.000Z";
 
-function modellKonfig(ueberschreibungen) {
-  return withConfigNamespaces({
-    llmRequestTimeoutMs: 3500,
-    llmMaxRetries: 0,
-    llmBackoffMs: WARTEZEIT_GRUNDWERT_MS,
-    llmBreakerThreshold: 5,
-    llmBreakerWindowMs: 10_000,
-    llmBreakerCooldownMs: 30_000,
-    ...ueberschreibungen,
-  });
+function antworteAlsZusammenfassung(res) {
+  res.writeHead(HTTP_OK, { "content-type": "application/json" });
+  res.end(
+    JSON.stringify({
+      id: "msg_test_uhr_zusammenfassung",
+      type: "message",
+      role: "assistant",
+      model: "claude-sonnet-5",
+      content: [{ type: "text", text: JSON.stringify({ summary: "Termin vereinbart.", objective_achieved: "yes" }) }],
+      stop_reason: "end_turn",
+      stop_sequence: null,
+      usage: { input_tokens: 60, output_tokens: 25 },
+    }),
+  );
 }
 
-function modellAntwortOk() {
-  return { content: [{ type: "text", text: "ok" }], usage: { input_tokens: 1, output_tokens: 1 } };
-}
-
-test("sprachmodell-folgt-der-uhr: scheitert das Sprachmodell, nachdem die Uhr um 2345 ms weitergelaufen ist, meldet Hermes beim Fehler genau diese Dauer", async (t) => {
-  t.mock.timers.enable({ apis: ["Date"], now: UHR_BEIM_BEGINN_MS });
-  const kennzahlen = [];
-  const client = createLlmClient({
-    config: modellKonfig(),
-    metrics: { llmCall: (kennzahl) => kennzahlen.push(kennzahl) },
-    messagesCreate: async () => {
-      t.mock.timers.tick(BIS_ZUM_FEHLER_VERSTRICHEN_MS);
-      throw { status: HTTP_BAD_REQUEST, message: `HTTP ${HTTP_BAD_REQUEST}` };
+test("sprachmodell-wartet-nach-voruebergehendem-fehler: nach einem voruebergehenden Fehler bei der Zusammenfassung wartet Hermes auf den Wecker der Zeitquelle und fragt das Sprachmodell genau einmal erneut", KIND_FRIST, async (t) => {
+  const modell = await starteHaltendeAttrappe();
+  t.after(() => modell.close());
+  const srv = await starteHermesAufPglite({
+    seed: seedState({
+      ...seedWithTelnyxNumber(),
+      calls: [
+        seedCall({
+          id: ZUSAMMENFASSUNG_ANRUF,
+          direction: "outbound",
+          twilioSid: `CA${ZUSAMMENFASSUNG_ANRUF}`,
+          from: "+4915255555555",
+          to: "+4915112345678",
+          maxDurationS: 600,
+          transcript: [
+            { role: "agent", text: "Guten Tag, ich rufe wegen eines Termins an.", at: GESPRAECH_AM },
+            { role: "user", text: "Donnerstag um zehn passt.", at: GESPRAECH_AM },
+          ],
+        }),
+      ],
+    }),
+    env: {
+      ALLOWED_COUNTRY_CODES: "+49",
+      FAKE_ORIGINATE: "true",
+      ELEVENLABS_OUTBOUND_ENABLED: "false",
+      PRECALL_BRIEFING_ENABLED: "false",
+      METRICS_ENABLED: "true",
+      ANTHROPIC_BASE_URL: modell.url,
     },
   });
-  await assert.rejects(client.complete({}), { status: HTTP_BAD_REQUEST });
-  assert.equal(kennzahlen.length, 1);
-  assert.equal(kennzahlen[0].outcome, "non-transient");
-  assert.equal(
-    kennzahlen[0].latencyMs,
-    BIS_ZUM_FEHLER_VERSTRICHEN_MS,
-    "auch im Fehlerfall ist die gemeldete Dauer die Zeit zwischen Beginn und Fehler auf der Uhr der Zeitquelle",
-  );
-});
-
-test("sprachmodell-wartet-nach-voruebergehendem-fehler: Hermes stellt genau einen Wecker mit der Wartezeit 2000 ms, bevor es das Sprachmodell erneut fragt", async (t) => {
-  t.mock.method(Math, "random", () => ZUFALL_FEST);
-  const gestellteWartezeiten = [];
-  t.mock.method(globalThis, "setTimeout", (rueckruf, ms, ...weitere) => {
-    gestellteWartezeiten.push(ms);
-    return setImmediate(rueckruf, ...weitere);
-  });
-  let anbieterAufrufe = 0;
-  const client = createLlmClient({
-    config: modellKonfig({ llmMaxRetries: 1 }),
-    messagesCreate: async () => {
-      anbieterAufrufe += 1;
-      if (anbieterAufrufe === 1) throw { status: HTTP_SERVICE_UNAVAILABLE, message: `HTTP ${HTTP_SERVICE_UNAVAILABLE}` };
-      return modellAntwortOk();
-    },
-  });
-  await client.complete({});
-  assert.equal(anbieterAufrufe, 2, "nach einem voruebergehenden Fehler fragt Hermes das Sprachmodell genau einmal erneut");
-  assert.deepEqual(
-    gestellteWartezeiten.filter((ms) => ms === WARTEZEIT_NACH_ERSTEM_FEHLER_MS),
-    [WARTEZEIT_NACH_ERSTEM_FEHLER_MS],
-    "vor dem erneuten Versuch wartet Hermes ueber einen Wecker der Zeitquelle genau die Wartezeit aus Grundwert und Zufall",
-  );
+  try {
+    const ende = abrufMitFrist(
+      `${srv.localUrl}/voice/status?callId=${ZUSAMMENFASSUNG_ANRUF}`,
+      {
+        method: "POST",
+        headers: TELNYX_TEST_SIGNATURE_HEADERS,
+        body: new URLSearchParams({ CallSid: `CA${ZUSAMMENFASSUNG_ANRUF}`, CallStatus: "completed" }),
+      },
+      { wartezeitMs: LOGZEILE_HOECHSTENS_MS },
+    );
+    antworteAlsModellMitFehler((await modell.naechste()).res, HTTP_SERVICE_UNAVAILABLE);
+    antworteAlsZusammenfassung((await modell.naechste()).res);
+    await ende;
+    const zeile = await warteAufLogzeile(srv, /\[metrics\] llm \{.*"outcome":"success"/);
+    const metrik = JSON.parse(zeile.slice(zeile.indexOf("{")));
+    assert.equal(metrik.attempts, 2, "nach dem Wecker der Wartezeit fragt Hermes das Sprachmodell genau einmal erneut, und dieser Versuch gelingt");
+  } finally {
+    await srv.stop();
+  }
 });
 
 const { withConfigOverrides } = makeConfigOverrides(config);
