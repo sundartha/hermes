@@ -1,4 +1,4 @@
-obergrenze 80
+obergrenze 64
 test/gemeinsam/parallelstart.js
 test/gemeinsam/pg-start-umgebung.js
 test/gemeinsam/platform-spend-warning.test.js
@@ -42,25 +42,9 @@ test/gemeinsam/widget-anruffolge-ladezeit.test.js
 test/gemeinsam/widget-anruffolge-layout-shift-fenster.test.js
 test/gemeinsam/widget-anruffolge-layout-shift.test.js
 test/gemeinsam/widget-anruffolge-messen.test.js
-test/gemeinsam/widget-anruffolge-ueberlauf.test.js
-test/gemeinsam/widget-anruffolge-video.test.js
 test/gemeinsam/widget-chatverlauf-im-rahmen.test.js
-test/gemeinsam/widget-ergebnis-im-rahmen.test.js
-test/gemeinsam/widget-ergebnis-wird-ausgewertet.test.js
 test/gemeinsam/widget-erste-zeichnung.test.js
-test/gemeinsam/widget-farben-themen.test.js
-test/gemeinsam/widget-farben-v64.test.js
-test/gemeinsam/widget-fluegel-60-bilder.test.js
-test/gemeinsam/widget-fluegel-karte-pille-gleich.test.js
-test/gemeinsam/widget-fluegel-karte-status.test.js
-test/gemeinsam/widget-fluegel-ohne-neustart.test.js
-test/gemeinsam/widget-fluegel-stein-dunkel.test.js
-test/gemeinsam/widget-fluegel-takt.test.js
-test/gemeinsam/widget-fluegel-zeichnung-genau.test.js
-test/gemeinsam/widget-fluegel-zeichnung-schlag.test.js
-test/gemeinsam/widget-fluegel-zeichnung-schnell.test.js
 test/gemeinsam/widget-gewicht.test.js
-test/gemeinsam/widget-hoehe-belege.test.js
 test/gemeinsam/widget-hoehe-live-vergleich.test.js
 test/gemeinsam/widget-in-einer-sprache.test.js
 test/gemeinsam/widget-kompakt.test.js
