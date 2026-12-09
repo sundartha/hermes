@@ -39,5 +39,5 @@ test("Der Node-26-Lauf ist keine Pflicht: nicht in needs von ci, continue-on-err
 test("Die Pflicht-Tests bleiben auf Node 22", () => {
   const block = jobBlock("tests");
   assert.doesNotMatch(block, /node-version/);
-  assert.doesNotMatch(block, /continue-on-error/);
+  assert.doesNotMatch(block, /^ {4}continue-on-error:/m, "Der Job tests soll auf Job-Ebene kein continue-on-error haben, er bleibt Pflicht");
 });
