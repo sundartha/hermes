@@ -162,7 +162,8 @@ test("CI wartet auf den Widget-Job und lässt ihn nur im Textlauf als übersprun
   assert.equal(laeuft(WIDGET_JOB, EREIGNISSE.mergeGroup), true, "Widget-Job läuft in der Merge-Queue");
   assert.equal(laeuft(WIDGET_JOB, EREIGNISSE.pullRequest("edited", { body: { from: "alt" } })), false, "Widget-Job startet bei einer Textänderung nicht");
   assert.equal(laeuft(WIDGET_JOB, EREIGNISSE.pullRequest("edited", { title: { from: "alt" } })), false, "Widget-Job startet bei einer Titeländerung nicht");
-  assert.equal(laeuft(WIDGET_JOB, EREIGNISSE.push), false, "Ein Push auf master startet weiter nur den Lastlauf");
+  assert.equal(laeuft(WIDGET_JOB, EREIGNISSE.push), false, "Ein Push auf master startet keine Widget-Browsertests");
+  assert.equal(laeuft("lastlauf", EREIGNISSE.push), false, "Ein Push auf master startet auch keinen Lastlauf mehr, derselbe Commit lief schon in der Merge-Queue");
 });
 
 test("Einmal täglich läuft auf master nur der Widget-Job, in einer eigenen Gruppe neben dem Push-Lauf desselben Commits", () => {
