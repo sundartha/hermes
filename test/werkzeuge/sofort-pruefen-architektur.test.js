@@ -133,11 +133,10 @@ test("eine neue Datei ohne Baustein wird aus der Bausteinkarte gemeldet", () => 
   assert.match(lauf.stderr, /^src\/lose\.js:1 {2}bausteinkarte {2}[^\n]*src\/lose\.js gehört zu keinem Baustein[^\n]*So geht es richtig: \S/m);
 });
 
-test("wer tools/bausteine.json bearbeitet, erfaehrt, dass die Ordner-Hinweise nicht mehr passen", () => {
+test("wer tools/bausteine.json in einem Baum ohne CLAUDE.md unter src bearbeitet, bekommt keine Meldung, die CLAUDE.md nennt", () => {
   const ordner = kleinerBaum({ ...I18N, "src/anrufe/a.js": SAUBER }, KARTE_KLEIN);
   const lauf = hook(ordner, KARTE);
-  assert.equal(lauf.status, VERSTOSS_EXIT);
-  assert.match(lauf.stderr, /^tools\/bausteine\.json:1 {2}bausteinkarte {2}src\/i18n\/CLAUDE\.md passt nicht mehr zu tools\/bausteine\.json: npm run hinweise ausführen\. So geht es richtig: \S/m);
+  assert.doesNotMatch(lauf.stdout + lauf.stderr, /CLAUDE\.md/, "ohne Ordner-Hinweise darf der Hook keine CLAUDE.md verlangen");
 });
 
 test("Architektur und Katalog bleiben ausserhalb ihrer Bereiche still", () => {
