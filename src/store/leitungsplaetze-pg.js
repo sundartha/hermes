@@ -10,6 +10,7 @@ import {
   entscheideAus,
   entscheideWartendeAus,
 } from "./leitungsplaetze.js";
+import { loescheWecker, stelleWecker } from "../utils/zeitquelle.ts";
 
 const FRIST_SQL = `SELECT set_config('statement_timeout', $1, true), set_config('lock_timeout', $1, true)`;
 const SPERRE_SQL = `SELECT pg_advisory_xact_lock(2665, 1)`;
@@ -49,14 +50,14 @@ function macheInTransaktion(runner) {
     let timer;
     const abbruch = { abgelaufen: false };
     const frist = new Promise((aufgeloest, abgelehnt) => {
-      timer = setTimeout(() => {
+      timer = stelleWecker(() => {
         abbruch.abgelaufen = true;
         abgelehnt(new Error(`Frist von ${LEITUNGSPLATZ_DB_FRIST_MS} ms ueberschritten`));
       }, LEITUNGSPLATZ_DB_FRIST_MS);
     });
     const lauf = transaktion(arbeit, abbruch, callId);
     lauf.catch(() => {});
-    return Promise.race([lauf, frist]).finally(() => clearTimeout(timer));
+    return Promise.race([lauf, frist]).finally(() => loescheWecker(timer));
   };
   return inTransaktion;
 }

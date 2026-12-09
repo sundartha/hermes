@@ -1,5 +1,6 @@
 import { ANRUFSTART_WARTEFRIST_MAX_MS } from "../begriffe/anrufe.ts";
 import { MS_PER_SECOND } from "../utils/timer.ts";
+import { jetztMs as zeitquelleMs } from "../utils/zeitquelle.ts";
 
 export const ANBIETER = Object.freeze({ TELNYX: "telnyx", ELEVENLABS: "elevenlabs" });
 
@@ -63,7 +64,7 @@ export const belegungAus = (zeilen) =>
     kapazitaet: KAPAZITAET[anbieter],
   }));
 
-export function makeLeitungsplaetze({ jetztMs = Date.now } = {}) {
+export function makeLeitungsplaetze({ jetztMs = zeitquelleMs } = {}) {
   const zeilen = new Map();
 
   const aktuelleZeilen = () => {

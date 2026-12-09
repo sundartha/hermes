@@ -1,4 +1,5 @@
 import { createHmac, hkdfSync } from "node:crypto";
+import { loescheWecker, stelleWecker } from "../utils/zeitquelle.ts";
 
 const HKDF_INFO_LOGIN_BREMSE = Buffer.from("hermes-login-bremse-v1", "utf8");
 const HKDF_KEY_LENGTH = 32;
@@ -62,11 +63,11 @@ export function makeLoginBremse(runner, sessionSecret) {
           return reject(new Error("login-bremse: Warteschlange voll"));
         }
         const eintrag = { anfrage, resolve, reject };
-        const frist = setTimeout(() => {
+        const frist = stelleWecker(() => {
           warteschlange.delete(eintrag);
           reject(new Error("login-bremse: Zaehlen ueberschreitet die Frist"));
         }, ZAEHL_FRIST_MS);
-        const aufraeumen = () => clearTimeout(frist);
+        const aufraeumen = () => loescheWecker(frist);
         eintrag.resolve = (wert) => (aufraeumen(), resolve(wert));
         eintrag.reject = (fehler) => (aufraeumen(), reject(fehler));
         if (laufend < MAX_GLEICHZEITIG) starte(eintrag);

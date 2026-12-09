@@ -3,6 +3,7 @@ import { emptyUsage } from "./leerzustaende.js";
 import { RESERVIERUNG_GRUND } from "./budget-reserve.js";
 import { budgetLesen, inMandantTransaktion, nutzungAusZeile } from "./nutzung-pg.js";
 import { gateNutzungCents } from "./zustand/budget.js";
+import { jetztDatum } from "../utils/zeitquelle.ts";
 
 const SPERRE_NAMENSRAUM = 2666;
 const SPERRE_SQL = `SELECT pg_advisory_xact_lock($1, hashtext($2))`;
@@ -20,7 +21,7 @@ export function makePostgresBudgetReserve(runner) {
   async function verbrauchCents(client, { tenantId, cfg }) {
     const { rows } = await client.query(NUTZUNG_SQL, [tenantId]);
     const bucket = rows.length ? nutzungAusZeile(rows[0], tenantId) : emptyUsage();
-    const gate = gateNutzungCents({ usage: { [tenantId]: bucket } }, { tenantId, cfg, nowIso: new Date().toISOString() });
+    const gate = gateNutzungCents({ usage: { [tenantId]: bucket } }, { tenantId, cfg, nowIso: jetztDatum().toISOString() });
     if (isBookableCents(gate) && isBookableCents(bucket.costCents)) return gate;
     return null;
   }
