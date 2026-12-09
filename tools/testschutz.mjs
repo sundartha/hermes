@@ -201,13 +201,14 @@ const SAMMEL_JOB = "CI";
 const ROT = "failure";
 const ROTPROBE_JOB = "Rotprobe";
 const MUTATION_PRAEFIX = "Mutation ";
+const WIEDERHOLUNG_PRAEFIX = "Wiederholung ";
 const MUTATION_TEILE = 2;
 const LAUF_ZAEHLER = /^Neulauf-Wackler Nr\. \d+: /;
 const ERSTES_VORKOMMEN_ZAEHLT_MIT = 2;
 const STABIL_SCHWELLE = 229;
 const BOT_AUTOR = "github-actions[bot]";
 const TITEL_PRAEFIX = "Wackelig: ";
-const PR_JOBTITEL = /^Wackelig: (?:Abdeckung \d+\/\d+|Mutation \d+\/\d+|Rotprobe)$/;
+const PR_JOBTITEL = /^Wackelig: (?:Abdeckung \d+\/\d+|Mutation \d+\/\d+|Wiederholung \d+\/\d+|Rotprobe)$/;
 const LAEUFE_PRO_SEITE = 100;
 const ZEITSTEMPEL = /^\S+Z /;
 const DATEI_ZEILE = /^# Subtest: (.+\.test\.[cm]?[jt]s)$/;
@@ -262,7 +263,8 @@ function istZahl(teil) {
 
 function istPrTextJob(name) {
   if (name === ROTPROBE_JOB) return true;
-  const teile = name.startsWith(MUTATION_PRAEFIX) ? name.slice(MUTATION_PRAEFIX.length).split("/") : [];
+  const praefix = [MUTATION_PRAEFIX, WIEDERHOLUNG_PRAEFIX].find((kandidat) => name.startsWith(kandidat));
+  const teile = praefix ? name.slice(praefix.length).split("/") : [];
   return teile.length === MUTATION_TEILE && teile.every(istZahl);
 }
 

@@ -26,7 +26,6 @@ const BROWSERSUCHE = /findChrome|CHROME_BIN/;
 const OHNE_LOKALE_SPERRE = 20;
 const LOKALE_SCHRITTE = ["lint", "bestaende", "typen", "architektur", "katalog", "testschutz", "tests", "mutanten"];
 const LOKALE_PROZESSE = "--test-concurrency=2";
-const WIEDERHOLUNGEN = 10;
 const WIEDERHOLUNG_PROZESSE = "--test-concurrency=4";
 const WIEDERHOLUNG_SEKUNDEN_JE_DATEI = 10;
 const SEKUNDEN_JE_MINUTE = 60;
@@ -1204,20 +1203,18 @@ function wiederholungPruefen(basis) {
     return true;
   }
   const aufrufe = wiederholungsAufrufe(dateien);
-  for (let nr = 1; nr <= WIEDERHOLUNGEN; nr += 1) {
-    console.log(`Wiederholung ${nr}/${WIEDERHOLUNGEN}: ${dateien.length} Testdateien`);
-    if (!aufrufe.every((aufruf) => lauf("npm", ["test", "--", ...aufruf.dateien, "--", WIEDERHOLUNG_PROZESSE], { env: aufruf.umgebung }))) {
-      console.log(`Wiederholung ${nr}/${WIEDERHOLUNGEN} rot: Ein Test, der mit demselben Code mal rot und mal grün ist, wackelt. Behebe die Ursache, nicht die Frist.`);
-      return false;
-    }
+  console.log(`Wiederholung: ${dateien.length} Testdateien`);
+  if (!aufrufe.every((aufruf) => lauf("npm", ["test", "--", ...aufruf.dateien, "--", WIEDERHOLUNG_PROZESSE], { env: aufruf.umgebung }))) {
+    console.log("Wiederholung rot: Ein Test, der mit demselben Code mal rot und mal grün ist, wackelt. Behebe die Ursache, nicht die Frist.");
+    return false;
   }
-  console.log(`Wiederholung: ${dateien.length} Testdateien ${WIEDERHOLUNGEN} mal hintereinander grün.`);
+  console.log(`Wiederholung: ${dateien.length} Testdateien grün.`);
   return true;
 }
 
 export function wiederholungFrist(basis) {
   const dateien = wiederholungsTests(geaendert(basis));
-  const sekunden = dateien.length * WIEDERHOLUNG_SEKUNDEN_JE_DATEI * WIEDERHOLUNGEN;
+  const sekunden = dateien.length * WIEDERHOLUNG_SEKUNDEN_JE_DATEI;
   const minuten = Math.max(WIEDERHOLUNG_MINDESTFRIST_MINUTEN, Math.ceil(sekunden / SEKUNDEN_JE_MINUTE) + WIEDERHOLUNG_PUFFER_MINUTEN);
   console.log(String(minuten));
   return true;

@@ -306,13 +306,17 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-  rotprobe:
-    name: Rotprobe
-    if: github.event_name == 'pull_request' && (github.event.action != 'edited' || github.event.changes.body != null)
+  wiederholung:
+    name: Wiederholung ${{ matrix.lauf }}/${{ strategy.job-total }}
+    if: github.event_name == 'pull_request' && github.event.action != 'edited'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
       contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        lauf: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -324,14 +328,21 @@ jobs:
         if: github.event_name == 'pull_request'
         run: echo "BASIS=$(git rev-parse HEAD^1)" >> "$GITHUB_ENV"
 
+      - name: Neue oder geänderte Testdateien?
+        id: tests
+        run: git diff --name-only --diff-filter=ACMR "$BASIS" -- test apps/web/test | grep -qE '\.test\.[cm]?[jt]s$' && echo "geaendert=ja" >> "$GITHUB_OUTPUT" || true
+
       - name: Postgres starten
+        if: steps.tests.outputs.geaendert
         uses: ./.github/actions/postgres
 
       - name: Node 22 und npm ci (mit apps/web)
+        if: steps.tests.outputs.geaendert
         uses: ./.github/actions/node-npm-ci
 
       - name: Betrifft die Änderung die Widget-Browsertests?
         id: widget
+        if: steps.tests.outputs.geaendert
         run: |
           set -euo pipefail
           auswahl=$(node tools/pruefen.mjs widget-browser --basis HEAD^1)
@@ -347,13 +358,38 @@ jobs:
 
       - name: Frist für Testwiederholung berechnen
         id: wiederholung_frist
-        if: github.event.action != 'edited'
+        if: steps.tests.outputs.geaendert
         run: echo "minuten=$(node tools/pruefen.mjs wiederholung-frist --basis "$BASIS")" >> "$GITHUB_OUTPUT"
 
       - name: Neue und geänderte Tests wiederholen
-        if: github.event.action != 'edited'
+        if: steps.tests.outputs.geaendert
         timeout-minutes: ${{ fromJSON(steps.wiederholung_frist.outputs.minuten) }}
         run: node tools/pruefen.mjs wiederholung --basis "$BASIS"
+
+  testschutz:
+    name: Testschutz
+    if: github.event_name == 'pull_request' && (github.event.action != 'edited' || github.event.changes.body != null)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Node 22
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version: 22
+
+      - name: Bestehende Tests nur ergänzt
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node tools/testschutz.mjs
 
   mutanten:
     name: Mutanten zählen
@@ -669,7 +705,7 @@ jobs:
     name: CI
     if: always() && github.event_name != 'push'
       && github.event_name != 'schedule'
-    needs: [pruefungen, semgrep, tests, webtests, rotprobe, mutanten, mutation, lastlauf, widget-browser]
+    needs: [pruefungen, semgrep, tests, webtests, wiederholung, testschutz, mutanten, mutation, lastlauf, widget-browser]
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
@@ -683,7 +719,7 @@ jobs:
           TEXT_LAUF: ${{ github.event.action == 'edited' }}
         run: |
           set -euo pipefail
-          rot=$(jq -r --arg text "$TEXT_LAUF" 'to_entries[] | select(.value.result != "success" and ($text != "true" or .value.result != "skipped") and ((.key != "rotprobe" and .key != "mutation" and .key != "mutanten" and .key != "lastlauf") or .value.result != "skipped")) | "\(.key): \(.value.result)"' <<< "$NEEDS")
+          rot=$(jq -r --arg text "$TEXT_LAUF" 'to_entries[] | select(.value.result != "success" and ($text != "true" or .value.result != "skipped") and ((.key != "wiederholung" and .key != "testschutz" and .key != "mutation" and .key != "mutanten" and .key != "lastlauf") or .value.result != "skipped")) | "\(.key): \(.value.result)"' <<< "$NEEDS")
           if [ -n "$rot" ]; then
             echo "Nicht erfolgreich: $rot"
             exit 1
