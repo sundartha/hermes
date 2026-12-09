@@ -270,7 +270,7 @@ async function closeCoverageBefunde(bereiche: Bereiche, audit: Auditschreiber, n
   audit(COST_TRUING_RECOVERED_EVENT, null, zeile);
 }
 
-function abschlussNachMessung({ call, measured, records = [], sweepTraegerErledigt, sammler, store, config }: {
+async function abschlussNachMessung({ call, measured, records = [], sweepTraegerErledigt, sammler, store, config }: {
   call: KostenAnruf;
   measured: Messung | null;
   records?: Detailsatz[] | undefined;
@@ -279,7 +279,7 @@ function abschlussNachMessung({ call, measured, records = [], sweepTraegerErledi
   store: Speicher;
   config: Konfiguration;
 }) {
-  if (measured) schreibeSweepKostenbeleg({ store, call, measured, records });
+  if (measured) await schreibeSweepKostenbeleg({ store, call, measured, records });
   return abschlussFuerAnruf({
     call, belege: store.callCostEvidence(call.id), nowMs: sammler.nowMs,
     deadlineMs: faelligkeitsfensterMs(config.billing), sweepTraegerErledigt,
@@ -687,7 +687,7 @@ export function makeCostTruing({ store, config, voiceControl, audit, messaging, 
     const measured = classifyRecords(records, pflichttypenVon(call, config.billing));
     const attempt = nextAttemptOf(call);
     const sweepTraegerErledigt = measured !== null || attempt >= config.billing.costTruingMaxAttempts;
-    const abschluss = abschlussNachMessung({
+    const abschluss = await abschlussNachMessung({
       call,
       measured,
       records,

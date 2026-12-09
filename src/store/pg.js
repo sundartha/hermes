@@ -681,8 +681,8 @@ function anrufBelegMethoden({ requireState, save, gebunden, nummernSichern, runn
         return { evidence, schreiben: changed ? kostenbelege.schreiben({ ...evidence }) : null };
       };
       if (ops.getCall(state, eingabe.callId)) {
-        const { evidence } = buchen(state);
-        return evidence;
+        const { evidence, schreiben } = buchen(state);
+        return schreiben ? schreiben.then(() => evidence) : evidence;
       }
       return leseAnrufUngebunden(eingabe.callId).then(async (call) => {
         const { evidence, schreiben } = buchen({ calls: call ? [call] : [], callCostEvidence: state.callCostEvidence });
