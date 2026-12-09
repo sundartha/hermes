@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import vm from "node:vm";
-import { ausgelieferteWidgets, skriptbloecke } from "./ausgelieferte-widgets.js";
+import { ausgelieferteWidgets, skriptbloecke } from "./hilfe-7235-widgets.js";
 
 const UI_READY_EVENT = "hermes:ui-ready";
 const UI_READY_FLAG = "__hermesUiReady";

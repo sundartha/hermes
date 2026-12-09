@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ausgelieferteWidgets } from "./ausgelieferte-widgets.js";
+import { ausgelieferteWidgets } from "./hilfe-7235-widgets.js";
 
 const WIDGETS = await ausgelieferteWidgets();
 const WIDGET_IDS = ["agent-status", "my-number", "calls", "call"];
