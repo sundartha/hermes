@@ -11,6 +11,7 @@ const MAX_DAUER_S = 2;
 const OFFEN = "unclear";
 const ANRUF_ID = "call_3491_max";
 const ANRUF_AKTIV = "active";
+const GESPRAECH_PFAD = "/conversations/conv_max";
 const TENANT = "t_3491_max";
 const PROVIDER_SUMMARY = "The assistant asked about prices and ended the call.";
 const MODEL_SUMMARY = "Preis fuer 5 l Olivenoel erfragt: 64,50 Euro.";
@@ -63,7 +64,7 @@ before(async () => {
     });
   });
   elevenLabs = await listen(async (req, res) => {
-    const aktiv = await anrufNochAktiv();
+    const aktiv = req.url.endsWith(GESPRAECH_PFAD) ? await anrufNochAktiv() : true;
     res.setHeader("content-type", "application/json");
     res.end(JSON.stringify(conversationOf(aktiv ? "processing" : "done")));
   });
