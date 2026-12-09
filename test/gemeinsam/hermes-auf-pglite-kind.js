@@ -43,6 +43,30 @@ function alsDienst(db, { mandant, text, werte }) {
   });
 }
 
+const beobachter = new Map();
+
+function zaehlen(text, werte) {
+  for (const eintrag of beobachter.values())
+    if (eintrag.muster.test(String(text)) && (werte ?? []).includes(eintrag.wert)) eintrag.anzahl += 1;
+}
+
+function anfragenBeobachten() {
+  const Unbeobachtet = pg.Pool;
+  pg.Pool = class BeobachteterPool extends Unbeobachtet {
+    async connect() {
+      const verbindung = await super.connect();
+      return {
+        ...verbindung,
+        query: (text, werte) => {
+          zaehlen(text, werte);
+          return verbindung.query(text, werte);
+        },
+      };
+    }
+  };
+  return Unbeobachtet;
+}
+
 const AUFTRAEGE = Object.freeze({
   sql: ({ db, pool }, { text, werte }) =>
     inEigenerSitzung(pool, () => alsEigentuemer(db, async () => ({ rows: (await db.query(text, werte)).rows }))),
@@ -71,6 +95,13 @@ const AUFTRAEGE = Object.freeze({
     const { steuereTestUhr } = await import("../../src/utils/zeitquelle.ts");
     steuereTestUhr({ art: "vorstellen", ms });
   },
+  async anfragenZaehlen(_datenbank, { kennung, muster, wert }) {
+    beobachter.set(kennung, { muster: new RegExp(muster), wert, anzahl: 0 });
+    return kennung;
+  },
+  async anfragenGezaehlt(_datenbank, { kennung }) {
+    return beobachter.get(kennung).anzahl;
+  },
 });
 
 function bediene(datenbank) {
@@ -90,8 +121,9 @@ async function starten() {
   await saeeBestand(db, bestand);
   await rolleEinrichten(db);
   poolAufPglite(db);
+  const Unbeobachtet = anfragenBeobachten();
   const server = await serverImportieren();
-  bediene({ db, pool: new pg.Pool() });
+  bediene({ db, pool: new Unbeobachtet() });
   process.send({ art: "bereit", port: server.address().port });
 }
 
