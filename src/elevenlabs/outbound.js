@@ -13,7 +13,6 @@ import { besitzerAnlassEroeffnung } from "./besitzer-anlass.ts";
 import { anschlussSatz } from "./vorspann-anschluss.ts";
 import { tenantToolToken } from "./tenant-tool-token.ts";
 import { MS_PER_SECOND } from "../utils/timer.ts";
-import { sleep } from "../utils/uhr-warten.ts";
 import { anfrage as anfrageNachAussen } from "../utils/anfrage.ts";
 import { REQUEST_TIMEOUT_MS, assertEroeffnungGeprueft, endConversation, fetchConversation, listConversations } from "./convai.ts";
 import { makeAnrufstartAuftrag } from "./anrufstart-auftrag.ts";
@@ -32,6 +31,7 @@ import { agentTtsModell } from "../conversation/agent-stimme.ts";
 import { KlammerImSprechtext, sprechtext } from "./sprechtext.ts";
 import { meldeVorspannEroeffnung } from "./vorspann-erzeugen.ts";
 import { ermittleStimmenAnzahl } from "./wirksame-stimme.ts";
+import { jetztDatum, jetztMs, schlafe } from "../utils/zeitquelle.ts";
 
 const PROVIDER_DONE = "done";
 const PROVIDER_FAILED = "failed";
@@ -118,7 +118,7 @@ async function persistCollectedFields({ store, callId, conversation, politik }) 
     await store.recordCalleeConfirmedTimezone(callId, {
       timezone: collected.confirmedTimezone,
       origin: CALLEE_TIMEZONE_ORIGIN_ELEVENLABS,
-      confirmedAt: new Date().toISOString(),
+      confirmedAt: jetztDatum().toISOString(),
     });
   }
   const nextStep = politik.naechsteSchritteAlsAufgabe ? nextStepActionItemOf(conversation, collected) : null;
@@ -438,7 +438,7 @@ async function persistProviderResult({ store, callId, conversation, belegNachrei
     conversation,
     belegNachreifbar,
     erwarteTelnyxSip: fuehrtTelnyxSip,
-    jetzt: () => new Date(),
+    jetzt: () => jetztDatum(),
   });
   if (speicherFehler ?? kennungFehler) throw (speicherFehler ?? kennungFehler).fehler;
 }
@@ -669,7 +669,7 @@ function meldeErgebnisabrufFehler(callId) {
 
 async function startInboundNachlauf({ store, laufendeInboundPolls, pollConversationResult, callId }) {
   const beanspruchen = store.beanspruecheInboundElNachlauf ?? store.markInboundElNachlaufStarted;
-  const { call, changed } = await beanspruchen(callId, new Date().toISOString());
+  const { call, changed } = await beanspruchen(callId, jetztDatum().toISOString());
   if (!changed) return;
   console.log(`[el-inbound] nachlauf gestartet (call=${callId})`);
   if (laufendeInboundPolls.has(callId)) return;
@@ -688,7 +688,7 @@ async function awaitAndPersistInboundElResult({ store, fetchConversationSoft, st
       await persistProviderResult({ store, callId, conversation: fertig, belegNachreifbar: true, politik, stimmenAnzahlFuer });
       return;
     }
-    if (versuch < EL_TERMINATION_RESULT_ATTEMPTS) await sleep(pollMs);
+    if (versuch < EL_TERMINATION_RESULT_ATTEMPTS) await schlafe(pollMs);
   }
   console.warn(`[el-inbound] Ergebnis beim Beenden nicht abrufbar (call=${callId})`);
 }
@@ -764,7 +764,7 @@ function makeInhaltsAnfrage({ store, config, consultAllowedForCall, lookupAvaila
     const time = callTimeContext({
       tenantTimezone: store.tenantTimezone(call.tenantId),
       callee: call.to,
-      jetzt: () => new Date(),
+      jetzt: () => jetztDatum(),
     });
     const locale = callLocaleOf({ call, ownerName });
     const consultAllowed = consultAllowedForCall(call, store.resolveProfile(call.tenantId));
@@ -822,7 +822,7 @@ function macheAnrufstartAuftragMit(verbindung, { store, config, settings, schrei
     },
     haltAnrufStartFest,
     beendeStartUnklar: (callId) =>
-      finishWithoutProviderResult({ store, ...beende, callId, nowMs: Date.now(), failureReason: START_UNKLAR_REASON }),
+      finishWithoutProviderResult({ store, ...beende, callId, nowMs: jetztMs(), failureReason: START_UNKLAR_REASON }),
     mandantenToken: (tenantId) => tenantToolToken({ secret: config.voice.elevenLabsToolToken, tenantId }),
     wartefristMs: settings().anrufstartWartefristMs,
   });
@@ -867,7 +867,7 @@ export function makeElevenLabsOutbound({
   }
 
   async function schreibeAbfrageFrist(call, abstandMs) {
-    const faelligAt = new Date(Date.now() + abstandMs).toISOString();
+    const faelligAt = new Date(jetztMs() + abstandMs).toISOString();
     try {
       await store.setzeAbfrageFrist({ callId: call.id, tenantId: call.tenantId, faelligAt });
     } catch (fehler) {
@@ -887,7 +887,7 @@ export function makeElevenLabsOutbound({
     const call = wirksamerAnruf(await store.leseCall(callId));
     if (!call) return;
     const politik = nachlaufPolitikFuer(call);
-    const nowMs = Date.now();
+    const nowMs = jetztMs();
     const finishDeps = { store, terminateAndBillCall, billThunk, finishCall, stimmenAnzahlFuer, endActiveCall, endCarrierCall, callId, nowMs };
     if (pollFristAbgelaufen(call, nowMs, politik)) return finishExpiredPoll(finishDeps);
     await schreibeAbfrageFrist(call, REQUEST_TIMEOUT_MS + ABFRAGE_UEBERNAHME_MS);
