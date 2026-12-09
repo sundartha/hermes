@@ -6,7 +6,12 @@ import { isoVor } from "../_iel-inbound-harness.js";
 import { makeJsonMessage, text } from "../anthropic-sse-fixtures.js";
 import { starteAnbieterServer } from "../gemeinsam/anbieter-attrappe.mjs";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { seedCall, seedState, startServer, waitForStoreState } from "../helpers.js";
+import { seedCall, seedState } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
+import { bisEreignis } from "./hermes-mit-postgres.js";
+
+const bisSpeicherStand = (srv, genug, fristMs) =>
+  bisEreignis(() => srv.leseSpeicher(), genug, { signal: AbortSignal.timeout(fristMs) });
 
 const FRIST_MS = 15000;
 const ANRUF_VOR_S = 5;
@@ -138,7 +143,7 @@ before(async () => {
     endedAt: null,
   };
   const calls = [...Object.entries(FAELLE).map(([name, fall]) => anrufZu(name, fall)), abbruch];
-  srv = await startServer({
+  srv = await starteHermesAufPglite({
     env: {
       ANTHROPIC_BASE_URL: modell.url,
       ANTHROPIC_API_KEY: "test-4059-key",
@@ -157,7 +162,7 @@ before(async () => {
     });
     assert.equal(antwort.status, HTTP_OK);
   }
-  stand = await waitForStoreState(srv, (s) => calls.every((c) => s.notifications.some((m) => m.callId === c.id)), FRIST_MS);
+  stand = await bisSpeicherStand(srv, (s) => calls.every((c) => s.notifications.some((m) => m.callId === c.id)), FRIST_MS);
 });
 
 after(async () => {

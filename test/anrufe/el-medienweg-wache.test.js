@@ -5,7 +5,12 @@ import http from "node:http";
 import { medienwegAus, medienwegZeilen } from "../../src/elevenlabs/medienweg.ts";
 import { CONVERSATION_DONE_WITH_ANALYSIS, JOIN_SCHLUESSEL_ANRUF_2 } from "../fixtures/elevenlabs-conversations.js";
 import { gebauteKonfiguration } from "../gemeinsam/gebaute-konfiguration.js";
-import { seedCall, seedState, startServer, waitForStoreState } from "../helpers.js";
+import { seedCall, seedState } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
+import { bisEreignis } from "./hermes-mit-postgres.js";
+
+const bisSpeicherStand = (srv, genug, fristMs) =>
+  bisEreignis(() => srv.leseSpeicher(), genug, { signal: AbortSignal.timeout(fristMs) });
 
 const SCL_SID = JOIN_SCHLUESSEL_ANRUF_2.phoneCall.call_sid;
 const OTB_SID = JOIN_SCHLUESSEL_ANRUF_2.phoneCall.call_id;
@@ -13,6 +18,7 @@ const CONVERSATION_ID = CONVERSATION_DONE_WITH_ANALYSIS.conversation_id;
 const CALL_ID = "call_medienweg";
 const FELD = "voice.elevenLabsOutbound.erwarteterMedienweg";
 const ENV_NAME = "ELEVENLABS_ERWARTETER_MEDIENWEG";
+const ABSCHLUSS_WARTEZEIT_MS = 15_000;
 
 const gespraechMit = (phoneCall) => ({ ...CONVERSATION_DONE_WITH_ANALYSIS, metadata: { phone_call: phoneCall } });
 const mitSid = (callSid) => gespraechMit({ call_id: OTB_SID, call_sid: callSid });
@@ -60,9 +66,9 @@ async function ausgabeNachErgebnisabruf(gespraech) {
   const mock = await startResultMock(gespraech);
   const jetzt = new Date().toISOString();
   const aktiverAnruf = seedCall({ id: CALL_ID, provider: "telnyx", status: "active", answeredAt: jetzt, startedAt: jetzt, fristAbfrageAt: jetzt, maxDurationS: 3600, elevenlabsConversationId: CONVERSATION_ID });
-  const srv = await startServer({ env: { ELEVENLABS_API_BASE: mock.url, ELEVENLABS_API_KEY: "test-key", FRISTEN_TAKT_MS: "40" }, seed: seedState({ calls: [aktiverAnruf] }) });
+  const srv = await starteHermesAufPglite({ env: { ELEVENLABS_API_BASE: mock.url, ELEVENLABS_API_KEY: "test-key", FRISTEN_TAKT_MS: "40" }, seed: seedState({ calls: [aktiverAnruf] }) });
   try {
-    await waitForStoreState(srv, (state) => state.calls.find((eintrag) => eintrag.id === CALL_ID)?.status !== "active");
+    await bisSpeicherStand(srv, (state) => state.calls.find((eintrag) => eintrag.id === CALL_ID)?.status !== "active", ABSCHLUSS_WARTEZEIT_MS);
     return srv.stdout;
   } finally {
     await srv.stop();
