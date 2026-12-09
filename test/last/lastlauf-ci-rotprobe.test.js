@@ -139,7 +139,8 @@ const JOB_ZEITGRENZEN = {
   pruefungen: 15,
   semgrep: 10,
   webtests: 10,
-  rotprobe: 60,
+  wiederholung: 60,
+  testschutz: null,
   ci: 45,
   ueberholt: 5,
   "widget-browser": 30,
@@ -150,6 +151,6 @@ test("CI: jeder Job hat auf Job-Ebene genau seine Zeitgrenze, kein Job liegt aus
   assert.deepEqual([...jobs].sort(), Object.keys(JOB_ZEITGRENZEN).sort());
   for (const [name, minuten] of Object.entries(JOB_ZEITGRENZEN)) {
     const grenzen = [...jobText(name).matchAll(/^ {4}timeout-minutes: (\d+)$/gm)].map((t) => Number(t[1]));
-    assert.deepEqual(grenzen, [minuten], `Job ${name}`);
+    assert.deepEqual(grenzen, minuten === null ? [] : [minuten], `Job ${name}`);
   }
 });
