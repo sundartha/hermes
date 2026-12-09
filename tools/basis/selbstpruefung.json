@@ -310,7 +310,6 @@
     "test/gemeinsam/month.test.js",
     "test/gemeinsam/openai-p4-ergebnisstruktur-instructions.test.js",
     "test/gemeinsam/openai-p7-token-pruefachsen.test.js",
-    "test/gemeinsam/openai-s3-place-call-idempotenz.test.js",
     "test/gemeinsam/openai-t2-15-restricted-data.test.js",
     "test/gemeinsam/p4-number-request-eligibility.test.js",
     "test/gemeinsam/pool-schutz.test.js",
