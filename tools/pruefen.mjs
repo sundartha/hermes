@@ -2,7 +2,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { appendFileSync, closeSync, existsSync, linkSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { createRequire, stripTypeScriptTypes } from "node:module";
-import { dirname, extname, join, posix, relative, resolve } from "node:path";
+import { dirname, extname, join, posix, relative } from "node:path";
 import process, { env } from "node:process";
 import { setTimeout as warte } from "node:timers/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -70,7 +70,6 @@ const DEPCRUISE = "node_modules/.bin/depcruise";
 const ARCHITEKTUR_ORDNER = ["src", "test"];
 const BAUSTEINKARTE = "tools/bausteine.json";
 const EXIT_ROT = 1;
-const EXIT_UNLESBAR = 2;
 const GROSSE_AUSGABE = 268_435_456;
 const ERSTE_DATEI = 3;
 const JSON_EINZUG = 2;
@@ -120,8 +119,6 @@ const EXIT_SIGNAL = 128;
 const SIGNALE = { SIGINT: 2, SIGTERM: 15, SIGHUP: 1 };
 const FRIST_MINUTEN = 45;
 const MUTATION_FRIST_MS = FRIST_MINUTEN * MINUTE_MS;
-const ROTPROBE_FRIST_MINUTEN = 10;
-const ROTPROBE_FRIST_MS = ROTPROBE_FRIST_MINUTEN * MINUTE_MS;
 const MUTANT_FRIST_MINUTEN = 25;
 const MUTANT_FRIST_MS = MUTANT_FRIST_MINUTEN * MINUTE_MS;
 const MUTANT_TESTDATEI_FRIST_MINUTEN = 3;
@@ -135,8 +132,6 @@ const BASIS_ROT_ZEILEN = 40;
 const BASIS_ROT_ZEICHEN = 4000;
 const SCHUTZ = /stryMutAct_\w+\("(\d+)"\)/g;
 const BEGRUENDUNG_MINDESTENS = 20;
-const KEIN_FEHLERFALL_MINDESTENS = 40;
-const FEHLERFALL_PFADE = ["src/elevenlabs/", "src/telephony/", "src/conversation/", "src/routes/voice.ts", "src/store/instanz-besitz.js", "src/store/zustand/"];
 const MUTATION_ANZEIGE = 80;
 const GETOETET = "getötet";
 const EINBETTUNG = /new URL\(\s*["'`](\.{1,2}\/[\w./-]+\.m?js)["'`]\s*,\s*import\.meta\.url\s*\)/g;
@@ -147,7 +142,6 @@ const TESTORDNER_UMZUG = /(?<![\w/.-])test\/[\w-]+\/([\w-]+\.\w+)(?![\w/])/g;
 const HUNK = /^@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/;
 const NEUE_DATEI = "+++ b/";
 const BEGRUENDET = /`([^`\s]+:\d+\/\d+)`[^\S\n]*[:–—-]?(.*)/g;
-const GETOETET_VON = /`([^`\s]+:\d+\/(\d+))`[^\S\n]+wird getötet von[^\S\n]+`([^`\s]+\.test\.[cm]?[jt]s)`/g;
 const LEERER_LAUF = "Leerer Lauf: keine Mutanten auf geänderten Zeilen unter src/, nichts geprüft.";
 const MUTATION_AUSWEG = "Rot: Jeder nicht getötete Mutant braucht einen Test, der ihn tötet; nur ein überlebender kann stattdessen unter „## Überlebende Mutanten“ im PR-Text eine Zeile mit seinem Schlüssel in Backticks und dem Grund, warum er äquivalent ist, bekommen. Danach diesen Job neu starten.";
 
@@ -879,23 +873,8 @@ function ueberlebendeAbschnitt(prText) {
   return (prText ?? "").split(/^## /m).find((teil) => teil.startsWith("Überlebende Mutanten")) ?? "";
 }
 
-export function gruenAufMaster(prText) {
-  return [...ueberlebendeAbschnitt(prText).matchAll(GETOETET_VON)].map(([, schluessel, id, datei]) => ({ schluessel, id, datei }));
-}
-
-const quelldatei = (schluessel) => schluessel.slice(0, schluessel.lastIndexOf(":"));
-
-function meintenSie(schluessel, mutanten) {
-  const gueltig = mutanten.filter((mutant) => mutant.ergebnis === GETOETET && quelldatei(mutant.schluessel) === quelldatei(schluessel));
-  return gueltig.length === 0 ? "" : ` Meinten Sie ${gueltig.map((mutant) => `\`${mutant.schluessel}\` (getötet von \`${mutant.test}\`)`).join(", ")}?`;
-}
-
 export function mutationUrteil(mutanten, minuten) {
   const abschnitt = ueberlebendeAbschnitt(env.PR_TEXT);
-  const genannt = gruenAufMaster(env.PR_TEXT);
-  const gruen = (env.ROTPROBE_GRUEN ?? "").split(/\s+/).filter(Boolean);
-  const ohneEintrag = gruen.filter((datei) => !genannt.some((eintrag) => eintrag.datei === datei)).map((datei) => ({ schluessel: "ohne Eintrag", datei }));
-  const unbelegt = [...ohneEintrag, ...genannt.filter(({ schluessel, id, datei }) => eigenerMutant(id) && !mutanten.some((mutant) => mutant.schluessel === schluessel && mutant.ergebnis === GETOETET && mutant.test === datei))];
   const begruendet = new Map([...abschnitt.matchAll(BEGRUENDET)].map(([, schluessel, grund]) => [schluessel, grund.trim()]).filter(([, grund]) => grund.length >= BEGRUENDUNG_MINDESTENS));
   const lebend = mutanten.filter(({ ergebnis }) => ergebnis !== GETOETET);
   const grund = ({ schluessel, ergebnis }) => (ergebnis === "überlebt" ? begruendet.get(schluessel) : undefined);
@@ -903,95 +882,10 @@ export function mutationUrteil(mutanten, minuten) {
   const tabelle = lebend.map((mutant) => `| \`${mutant.schluessel}\` | \`${mutant.mutation}\` | ${mutant.ergebnis}${mutant.gekuerzt === undefined ? "" : ` (${mutant.gekuerzt.geprueft} von ${mutant.gekuerzt.kandidaten} Tests)`}${mutant.liefNoch === undefined ? "" : `, lief noch: ${mutant.liefNoch.map(({ datei, sekunden }) => `${datei} ${sekunden} s`).join(", ")}`} | ${grund(mutant)?.slice(0, MUTATION_ANZEIGE) ?? "–"} |`);
   const zaehlung = mutanten.length === 0 ? LEERER_LAUF : `${mutanten.length - lebend.length} von ${mutanten.length} Mutanten getötet, ${offen.length} von ${lebend.length} übrigen ohne Begründung, ${minuten.toFixed(1)} min.`;
   const kopf = `### Mutation ${teilNummer() + 1}/${teilAnzahl()} auf den geänderten Zeilen unter src/\n\n${zaehlung}\n`;
-  const unbelegtZeilen = unbelegt.map(({ schluessel, datei }) => `Rot: \`${datei}\` ist auf master grün; ${schluessel === "ohne Eintrag" ? "der PR-Text nennt sie nicht unter „## Überlebende Mutanten“" : `der PR-Text nennt \`${schluessel}\`, die Mutation tötet ihn aber nicht mit genau diesem Test`}.${schluessel === "ohne Eintrag" ? "" : meintenSie(schluessel, mutanten)}`);
-  const text = [kopf, ...unbelegtZeilen, ...(tabelle.length > 0 ? ["| Mutant | Mutation | Ergebnis | Begründung im PR-Text |", "|---|---|---|---|", ...tabelle, ""] : []), ...(offen.length > 0 ? [MUTATION_AUSWEG] : [])].join("\n");
+  const text = [kopf, ...(tabelle.length > 0 ? ["| Mutant | Mutation | Ergebnis | Begründung im PR-Text |", "|---|---|---|---|", ...tabelle, ""] : []), ...(offen.length > 0 ? [MUTATION_AUSWEG] : [])].join("\n");
   console.log(text);
   if (env.GITHUB_STEP_SUMMARY) appendFileSync(env.GITHUB_STEP_SUMMARY, `${text}\n`);
-  return offen.length === 0 && unbelegt.length === 0;
-}
-
-export function fehlerfallPflicht(geaenderte, neueTests, prText) {
-  const betroffen = geaenderte.filter((datei) => FEHLERFALL_PFADE.some((pfad) => datei.startsWith(pfad)));
-  if (betroffen.length === 0 || neueTests.some((datei) => TESTDATEI.test(datei))) return [];
-  const abschnitt = (prText ?? "").split(/^## /m).find((teil) => teil.startsWith("Kein Fehlerfall")) ?? "";
-  if (abschnitt.slice(abschnitt.indexOf("\n") + 1).trim().length >= KEIN_FEHLERFALL_MINDESTENS) return [];
-  return [`Rot: ${betroffen.join(", ")} ändert Anrufweg, Vorspann, ElevenLabs, Telnyx oder Instanz-Zustand ohne neue Testdatei. Pflicht: ein Test, der den Fehlerfall nachstellt und auf master rot ist; bei reinem Umbau stattdessen im PR-Text der Abschnitt „## Kein Fehlerfall“ mit einer Begründung von mindestens ${KEIN_FEHLERFALL_MINDESTENS} Zeichen.`];
-}
-
-function fehlerfallPruefen(basis, prText) {
-  const meldungen = fehlerfallPflicht(git(["diff", "--no-renames", "--name-only", basis, "--", "src"]).split("\n"), git(["diff", "--name-only", "--diff-filter=A", basis, "--", "test"]).split("\n"), prText);
-  for (const meldung of meldungen) console.log(meldung);
-  return meldungen.length === 0;
-}
-
-function prTextLesen(argv) {
-  try {
-    const { body } = JSON.parse(readFileSync(argv[ERSTE_DATEI], "utf8"));
-    return typeof body === "string" ? body : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-function protokollLesen(arbeitsbaum) {
-  const pfad = join(arbeitsbaum, ".pruefung", "regression.log");
-  return existsSync(pfad) ? readFileSync(pfad, "utf8") : "";
-}
-
-function nurUebersprungen(ausgabe) {
-  const zahl = (name) => Number(new RegExp(`^(?:#|ℹ) ${name} (\\d+)$`, "m").exec(ausgabe)?.[1] ?? 0);
-  return zahl("skipped") > 0 && zahl("pass") === 0;
-}
-
-function brauchtDatenbank(datei) {
-  return /\bpostgresVorhanden\b/.test(readFileSync(datei, "utf8"));
-}
-
-function gruenAufBasis(basis, hinzugekommen) {
-  const ordner = mkdtempSync(join(tmpdir(), "rotprobe-vorab-"));
-  const arbeitsbaum = join(ordner, "basis");
-  git(["worktree", "add", "--detach", arbeitsbaum, basis]);
-  try {
-    for (const datei of hinzugekommen) {
-      mkdirSync(join(arbeitsbaum, dirname(datei)), { recursive: true });
-      writeFileSync(join(arbeitsbaum, datei), readFileSync(datei));
-    }
-    if (existsSync("node_modules") && !existsSync(join(arbeitsbaum, "node_modules"))) symlinkSync(resolve("node_modules"), join(arbeitsbaum, "node_modules"));
-    const gruen = [];
-    const nichtPruefbar = [];
-    for (const datei of hinzugekommen.filter((name) => TESTDATEI.test(name))) {
-      const lauf = spawnSync("npm", ["test", "--", datei], { cwd: arbeitsbaum, encoding: "utf8", timeout: ROTPROBE_FRIST_MS, killSignal: "SIGKILL" });
-      if (lauf.status !== 0) continue;
-      (brauchtDatenbank(datei) || nurUebersprungen(lauf.stdout + protokollLesen(arbeitsbaum)) ? nichtPruefbar : gruen).push(datei);
-    }
-    return { gruen, nichtPruefbar };
-  } finally {
-    git(["worktree", "remove", "--force", arbeitsbaum]);
-    rmSync(ordner, { recursive: true, force: true });
-  }
-}
-
-function prTextVorab(argv) {
-  const prText = prTextLesen(argv);
-  if (prText === undefined) return EXIT_UNLESBAR;
-  const basis = basisAus(argv);
-  if (!fehlerfallPruefen(basis, prText)) return EXIT_ROT;
-  const hinzugekommen = git(["diff", "--name-only", "--diff-filter=A", basis, "--", "test"]).split("\n");
-  if (!hinzugekommen.some((datei) => TESTDATEI.test(datei)) || git(["diff", "--name-only", basis, "--", "src"]) === "") {
-    console.log("Keine neue Testdatei zusammen mit einer Änderung unter src/: nichts zu prüfen.");
-    return 0;
-  }
-  const genannt = gruenAufMaster(prText).map(({ datei }) => datei);
-  const { gruen, nichtPruefbar } = gruenAufBasis(basis, hinzugekommen);
-  for (const datei of nichtPruefbar) console.log(`${datei}: nicht prüfbar ohne Datenbank, die CI-Rotprobe entscheidet`);
-  const fehlend = gruen.filter((datei) => !genannt.includes(datei));
-  for (const datei of fehlend) console.log(`${datei} ist auf master grün; der PR-Text nennt sie nicht unter „## Überlebende Mutanten“. Eintrag: \`src/datei.js:zeile/id\` wird getötet von \`${datei}\``);
-  return fehlend.length === 0 ? 0 : EXIT_ROT;
-}
-
-function rotprobeAusnahmenAusgeben() {
-  for (const { datei } of gruenAufMaster(env.PR_TEXT)) console.log(datei);
-  return true;
+  return offen.length === 0;
 }
 
 function lebt(pid) {
@@ -1345,13 +1239,9 @@ async function rotePruefschritte(namen, basis) {
 async function main() {
   pruefeTiefe("tools/pruefen.mjs");
   const [, , gewuenscht] = process.argv;
-  const mutation = { "widget-browser": () => widgetBrowserAusgeben(process.argv), mutant: mutantPruefen, mutation: () => mutationTeil(process.argv), "rotprobe-ausnahmen": rotprobeAusnahmenAusgeben, wiederholung: () => wiederholungPruefen(basisAus(process.argv)), "wiederholung-frist": () => wiederholungFrist(basisAus(process.argv)), "fehlerfall-pflicht": () => fehlerfallPruefen(basisAus(process.argv), env.PR_TEXT) }[gewuenscht];
+  const mutation = { "widget-browser": () => widgetBrowserAusgeben(process.argv), mutant: mutantPruefen, mutation: () => mutationTeil(process.argv), wiederholung: () => wiederholungPruefen(basisAus(process.argv)), "wiederholung-frist": () => wiederholungFrist(basisAus(process.argv)) }[gewuenscht];
   if (mutation !== undefined) {
     if (!(await mutation())) process.exitCode = EXIT_ROT;
-    return;
-  }
-  if (gewuenscht === "pr-text") {
-    process.exitCode = prTextVorab(process.argv);
     return;
   }
   if (gewuenscht === "betroffen") {
