@@ -285,7 +285,8 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
   const nummernSql = macheNummernSql({ ...optionen, zeileZuNummer: rowToNumber, kennung });
   const anrufZeileAendern = macheAnrufZeileAendern({ einreihen, schluesselZu, anrufAusZeile });
   const { nummernSichern, nummernWiederholen } = macheNummernSichern({ ...optionen, anleger, nummernSchreiber, auftraegeSchreiber });
-  const anrufAnlegen = macheAnrufAnlegen({ einreihen, schreiben: anrufZeileAnlegen });
+  const anlegenGescheitert = new Set();
+  const anrufAnlegen = anlegenMitMerkmal({ einreihen, anlegenGescheitert });
 
   async function drainFlushes() {
     let ref = flushChain;
@@ -300,7 +301,7 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
   const suche = macheAnrufSuche({ runner, requireState, gebunden, eigene });
 
   const kontext = { requireState, save, runner, gebunden, eigene, anleger, kostenvergleich: macheKostenvergleichSql({ einreihen }), ttsZaehler: macheTtsZaehlerSql({ einreihen, runner }), plattformNutzung: machePlattformNutzungSql({ einreihen, runner }), kalender: macheKalenderSql({ einreihen }), tenantBudget: macheTenantBudgetSql({ einreihen }), kostenbelege: macheKostenbelegeSql({ einreihen }), nutzungsereignisse: macheNutzungsereignisSql({ einreihen }), ...suche, einstellungen, profil, mandant, einreihen, anrufe: macheAnrufeSql({ runner, einreihen, lese: suche.leseAnrufUngebunden, anhaengen: suche.leseAnrufMitClient }), anrufExport: macheAnrufExport({ runner, zeilenZuAnrufen }), aktiveAnrufe: macheAktiveAnrufeSql({ runner, zeilenZuAnrufen, eigene }), anrufNummern: macheAnrufNummernSql({ runner }), anrufSuche: macheAnrufSucheSql({ runner, zeilenZuAnrufen, geschrieben: () => flushChain }), posteingangAnrufe: macheAnrufePosteingangSql({ runner, zeilenZuAnrufen }), posteingang: macheAktionspunkteSql({ runner, einreihen, schluesselZu }) };
-  kontext.nummernSichern = nummernSichern;
+  Object.assign(kontext, { nummernSichern, anlegenGescheitert });
 
   return {
     init,
@@ -658,7 +659,7 @@ async function kennungAufZeile({ requireState, anrufZeileAendern, feld, op, wert
   return call;
 }
 
-function anrufBelegMethoden({ requireState, save, gebunden, nummernSichern, runner, kostenbelege, leseAnrufUngebunden, anrufZeileAendern }) {
+function anrufBelegMethoden({ requireState, save, gebunden, nummernSichern, runner, anlegenGescheitert, kostenbelege, leseAnrufUngebunden, anrufZeileAendern }) {
   const kennung = { requireState, anrufZeileAendern };
   const ergebnis = { requireState, gebunden, anrufZeileAendern };
   return {
@@ -670,7 +671,7 @@ function anrufBelegMethoden({ requireState, save, gebunden, nummernSichern, runn
     recordCallControlId: (callId, callControlId) => kennungAufZeile({ ...kennung, feld: "callControlId", op: ops.recordCallControlId, werte: [callControlId], callId }),
     recordElCallControlId: (callId, callControlId) => kennungAufZeile({ ...kennung, feld: "elCallControlId", op: ops.recordElCallControlId, werte: [callControlId], callId }),
     recordActualSender: (callId, herkunft) => kennungAufZeile({ ...kennung, feld: "actualSender", op: ops.recordActualSender, werte: [herkunft], callId }),
-    ...brueckenZustandMutatoren({ requireState, save, runner }),
+    ...brueckenZustandMutatoren({ requireState, save, runner, anlegenGescheitert, anrufZeileAendern }),
     ...inboundTrunkBelegMutatoren({ requireState, save, nummernSichern }),
     recordCallCostEvidence(eingabe) {
       const { evidence, changed } = ops.recordCallCostEvidence(requireState(), eingabe);
@@ -703,6 +704,9 @@ const RUECKFRAGE_SPALTEN = Object.freeze({
   antwort: Object.freeze([["consults", "consults", JSON_SPALTE], ["context", "context", JSON_SPALTE]]),
   fakten: Object.freeze([["context", "context", JSON_SPALTE]]),
   gespraechszuege: Object.freeze([["caller_turns", "callerTurns"]]),
+  suchprotokoll: Object.freeze([["lookup_log", "lookupLog", JSON_SPALTE]]),
+  uebergabeRueckfall: Object.freeze([["el_fallback_at", "elFallbackAt"]]),
+  nachlaufBeginn: Object.freeze([["el_nachlauf_started_at", "elNachlaufStartedAt"]]),
 });
 
 function rueckfrageAufZeile({ requireState, anrufZeileAendern }, spalten, op) {
@@ -721,7 +725,7 @@ function rueckfrageAufZeile({ requireState, anrufZeileAendern }, spalten, op) {
   };
 }
 
-function rueckfrageRechercheMethoden({ requireState, save, anrufe, anrufZeileAendern }) {
+function rueckfrageRechercheMethoden({ requireState, anrufe, anrufZeileAendern }) {
   const aufZeile = (spalten, op) => rueckfrageAufZeile({ requireState, anrufZeileAendern }, spalten, op);
   const rueckfragen = RUECKFRAGE_SPALTEN.rueckfragen;
   const emit = aufZeile(rueckfragen, ops.emitConsult);
@@ -735,6 +739,8 @@ function rueckfrageRechercheMethoden({ requireState, save, anrufe, anrufZeileAen
   const weiter = aufZeile(rueckfragen, ops.advanceInCallConsult);
   const zug = aufZeile(RUECKFRAGE_SPALTEN.gespraechszuege, ops.countCallerTurn);
   const fakten = aufZeile(RUECKFRAGE_SPALTEN.fakten, ops.addLookupFacts);
+  const suche = aufZeile(RUECKFRAGE_SPALTEN.suchprotokoll, ops.recordCallLookup);
+  const sucheAbschliessen = aufZeile(RUECKFRAGE_SPALTEN.suchprotokoll, ops.finishCallLookup);
   return {
     async countCallerTurn(callId) {
       const { call } = await zug(callId);
@@ -764,15 +770,11 @@ function rueckfrageRechercheMethoden({ requireState, save, anrufe, anrufZeileAen
       return (await fakten(callId, facts)).added;
     },
     countCallLookup: (callId) => anrufe.countCallLookup(requireState(), callId),
-    recordCallLookup(callId, query) {
-      const { changed, seq } = ops.recordCallLookup(requireState(), callId, query);
-      if (changed) save();
-      return seq;
+    async recordCallLookup(callId, query) {
+      return (await suche(callId, query)).seq;
     },
-    finishCallLookup(callId, seq, outcome) {
-      const { changed } = ops.finishCallLookup(requireState(), callId, { seq, ...outcome });
-      if (changed) save();
-      return changed;
+    async finishCallLookup(callId, seq, outcome) {
+      return (await sucheAbschliessen(callId, { seq, ...outcome })).changed;
     },
     countNoSpeechTurn: (callId) => anrufe.countNoSpeechTurn(requireState(), callId),
     clearNoSpeechStreak: (callId) => anrufe.clearNoSpeechStreak(requireState(), callId),
@@ -1528,16 +1530,11 @@ function inboundTrunkBelegFelder(zeile) {
   if (belegtAt === null) return {};
   return { elInboundTrunkBelegtAt: belegtAt, elInboundTrunkZugangFp: zeile.el_inbound_trunk_zugang_fp ?? null };
 }
-function mitSpeichernBeiAenderung(save) {
-  return (ergebnis) => {
-    if (ergebnis.changed) save();
-    return ergebnis;
-  };
-}
 const KONVERSATION_SPEICHERN_SQL = `WITH vorher AS (SELECT elevenlabs_conversation_id AS id, el_bound_at AS bound_at FROM call WHERE tenant_id = $1 AND id = $2),
   neu AS (UPDATE call SET elevenlabs_conversation_id = $3, el_bound_at = COALESCE(el_bound_at, $4) WHERE tenant_id = $1 AND id = $2 AND status = 'active' AND (elevenlabs_conversation_id IS NULL OR elevenlabs_conversation_id = $3) RETURNING 1)
   SELECT (SELECT count(*) FROM neu)::int AS geschrieben, vorher.id, vorher.bound_at FROM vorher`;
 const NICHT_GESCHRIEBEN = "nicht-geschrieben";
+const ZEILE_FEHLT = "zeile-fehlt";
 async function konversationsIdSchreiben(runner, call) {
   return runner.withClient(async (client) => {
     await setTenant(client, call.tenantId);
@@ -1545,14 +1542,15 @@ async function konversationsIdSchreiben(runner, call) {
       const { rows } = await client.query(KONVERSATION_SPEICHERN_SQL, [call.tenantId, call.id, call.elevenlabsConversationId, call.elBoundAt]);
       const gehalten = rows[0];
       if (gehalten?.geschrieben === 1) return true;
-      if (!gehalten || !gehalten.id || gehalten.id === call.elevenlabsConversationId) return NICHT_GESCHRIEBEN;
+      if (!gehalten) return ZEILE_FEHLT;
+      if (!gehalten.id || gehalten.id === call.elevenlabsConversationId) return NICHT_GESCHRIEBEN;
       return { conversationId: gehalten.id, boundAt: gehalten.bound_at };
     } finally {
       await setTenant(client, BOOTSTRAP_TENANT_ID);
     }
   });
 }
-function bindungErstNachBestaetigung({ call, alt, runner, save }) {
+function bindungErstNachBestaetigung({ call, alt, runner, save, anlegenGescheitert }) {
   const neu = { elevenlabsConversationId: call.elevenlabsConversationId, elBoundAt: call.elBoundAt };
   Object.assign(call, alt);
   const uebernehmen = () => Object.assign(call, neu);
@@ -1562,38 +1560,45 @@ function bindungErstNachBestaetigung({ call, alt, runner, save }) {
         uebernehmen();
         return true;
       }
-      if (gehalten === NICHT_GESCHRIEBEN) {
-        uebernehmen();
+      if (gehalten === ZEILE_FEHLT || gehalten === NICHT_GESCHRIEBEN) {
+        if (gehalten === ZEILE_FEHLT && !anlegenGescheitert.has(call.id)) uebernehmen();
         save();
         return true;
       }
       ops.uebernehmeGehalteneBindung(call, gehalten);
-      save();
       return false;
     },
     (fehler) => {
-      uebernehmen();
-      save();
       throw fehler;
     },
   );
 }
-function brueckenZustandMutatoren({ requireState, save, runner }) {
-  const speichereBeiAenderung = mitSpeichernBeiAenderung(save);
+function brueckenZustandMutatoren({ requireState, save, runner, anlegenGescheitert, anrufZeileAendern }) {
+  const markiere = (spalten, op) => async (callId, nowIso) => {
+    let ergebnis = null;
+    await anrufZeileAendern({
+      callId,
+      spalten,
+      kopie: ops.getCall(requireState(), callId),
+      anwenden: (bestand, id) => {
+        ergebnis = op(bestand, id, nowIso);
+        return ergebnis;
+      },
+    });
+    return ergebnis ?? op({ calls: [] }, callId, nowIso);
+  };
+  const rueckfall = markiere(RUECKFRAGE_SPALTEN.uebergabeRueckfall, ops.markInboundElFallback);
+  const nachlauf = markiere(RUECKFRAGE_SPALTEN.nachlaufBeginn, ops.markInboundElNachlaufStarted);
   return {
     bindInboundElConversation(callId, bindung) {
       const vorhanden = ops.getCall(requireState(), callId);
       const alt = { elevenlabsConversationId: vorhanden?.elevenlabsConversationId, elBoundAt: vorhanden?.elBoundAt };
       const ergebnis = ops.bindInboundElConversation(requireState(), callId, bindung);
       if (!ergebnis.changed) return ergebnis;
-      return { ...ergebnis, dauerhaft: bindungErstNachBestaetigung({ call: ergebnis.call, alt, runner, save }) };
+      return { ...ergebnis, dauerhaft: bindungErstNachBestaetigung({ call: ergebnis.call, alt, runner, save, anlegenGescheitert }) };
     },
-    markInboundElFallback(callId, nowIso) {
-      return speichereBeiAenderung(ops.markInboundElFallback(requireState(), callId, nowIso));
-    },
-    markInboundElNachlaufStarted(callId, nowIso) {
-      return speichereBeiAenderung(ops.markInboundElNachlaufStarted(requireState(), callId, nowIso));
-    },
+    markInboundElFallback: rueckfall,
+    markInboundElNachlaufStarted: nachlauf,
   };
 }
 function mitSichernBeiAenderung(save, nummernSichern) {
@@ -1922,6 +1927,16 @@ async function anrufeSchreiben(client, { state, tenantId, offen, gebunden }) {
   return geschrieben;
 }
 
+function anlegenMitMerkmal({ einreihen, anlegenGescheitert }) {
+  return macheAnrufAnlegen({
+    einreihen,
+    schreiben: (client, call) => anrufZeileAnlegen(client, call).catch((fehler) => {
+      anlegenGescheitert.add(call.id);
+      throw fehler;
+    }),
+  });
+}
+
 function anrufZeileAnlegen(client, call) {
   return inMandantTransaktion(client, call.tenantId, () => schreibeAnrufZeile(client, call.tenantId, call));
 }
@@ -1965,12 +1980,10 @@ async function schreibeAnrufZeile(client, tenantId, call) {
          estimated_cost_period_key=EXCLUDED.estimated_cost_period_key,
          elevenlabs_conversation_id=COALESCE(call.elevenlabs_conversation_id, EXCLUDED.elevenlabs_conversation_id),
          answered_unclear_reason=EXCLUDED.answered_unclear_reason,
-         lookup_log=EXCLUDED.lookup_log,
          inbox_entry_at=COALESCE(call.inbox_entry_at, EXCLUDED.inbox_entry_at), inbox_seen_at=COALESCE(call.inbox_seen_at, EXCLUDED.inbox_seen_at),
          el_detector_counts=EXCLUDED.el_detector_counts,
          webhook_anchors=EXCLUDED.webhook_anchors,
-         el_bound_at=COALESCE(call.el_bound_at, EXCLUDED.el_bound_at), el_fallback_at=EXCLUDED.el_fallback_at,
-         el_nachlauf_started_at=COALESCE(call.el_nachlauf_started_at, EXCLUDED.el_nachlauf_started_at),
+         el_bound_at=COALESCE(call.el_bound_at, EXCLUDED.el_bound_at),
          bridged_at=EXCLUDED.bridged_at`,
       callRowValues(call, tenantId),
     );
