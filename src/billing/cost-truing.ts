@@ -298,7 +298,7 @@ function meldeAbschluss(
   sammler.abschluesse.push(abschluss.endzustand);
 }
 
-function schliesseFaelligeOffene(candidates: KostenAnruf[], sammler: Sammler, { store, config }: { store: Speicher; config: Konfiguration }): void {
+async function schliesseFaelligeOffene(candidates: KostenAnruf[], sammler: Sammler, { store, config }: { store: Speicher; config: Konfiguration }): Promise<void> {
   for (const call of candidates) {
     if (call.costTruedAt !== null) continue;
     const belege = store.callCostEvidence(call.id);
@@ -312,7 +312,7 @@ function schliesseFaelligeOffene(candidates: KostenAnruf[], sammler: Sammler, { 
     if (!abschluss.geschlossen) continue;
     const projektion = settlementProjektion({ call, belege });
     setteleAnruf({ call, projektion, store, config });
-    store.schliesseKostenAbgleich(call.id, {
+    await store.schliesseKostenAbgleich(call.id, {
       closedAt: new Date(sammler.nowMs).toISOString(),
       source: herkunftOhneMessung(projektion),
       actualCostMicroCents: projektion.summeMikroCents,
@@ -781,7 +781,7 @@ export function makeCostTruing({ store, config, voiceControl, audit, messaging, 
     const tally = { measured: 0, incomplete: 0, noEstimate: 0, unavailable: 0, skippedCalls, failed: 0 };
     const sammler = { ttsWarnungen: [], abschluesse: [], nowMs };
     for (const call of messbar) tally[await trueOneCall(call, pools.get(call.provider), sammler)]++;
-    schliesseFaelligeOffene(candidates, sammler, { store, config });
+    await schliesseFaelligeOffene(candidates, sammler, { store, config });
     const zustand = await bereiche.kostenabgleich.abgleichZustand();
     const coverage = coverageBreakdown(zustand, nowMs);
     const coveragePercent = percentFromBreakdown(coverage);
