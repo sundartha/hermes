@@ -1,4 +1,4 @@
-obergrenze 48
+obergrenze 46
 test/gemeinsam/parallelstart.js
 test/gemeinsam/pg-start-umgebung.js
 test/gemeinsam/platform-spend-warning.test.js
@@ -38,10 +38,8 @@ test/gemeinsam/vorspann-zustand-speicher.test.js
 test/gemeinsam/warte-auf-ereignis.test.js
 test/gemeinsam/widget-anruffolge-fenster.test.js
 test/gemeinsam/widget-anruffolge-ladezeit.test.js
-test/gemeinsam/widget-anruffolge-messen.test.js
 test/gemeinsam/widget-erste-zeichnung.test.js
 test/gemeinsam/widget-hoehe-live-vergleich.test.js
-test/gemeinsam/widget-ladezeit.test.js
 test/gemeinsam/widget-naechste-schritte.test.js
 test/gemeinsam/widget-ring-rund.test.js
 test/gemeinsam/widgets-ohne-fremdflaeche-im-rahmen.test.js

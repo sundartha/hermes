@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ausgelieferteWidgets } from "./ausgelieferte-widgets.js";
+import { ausgelieferteWidgets } from "./hilfe-7235-widgets.js";
 import { findChrome } from "./widget-im-rahmen.js";
 import { DROSSELUNG_LATENZ_MS, messeWidget } from "./widget-ladezeit-messen.mjs";
 import { assertMindestdauer } from "./zeitaussage.mjs";
