@@ -2,9 +2,10 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { afterEach, beforeEach, test } from "node:test";
 
-import { BASE_ENV, OWNER_TEST_FIRST_NAME, ROOT, makeTelnyxSigner, seedCall, seedState, startServer, waitUntil } from "../helpers.js";
+import { BASE_ENV, OWNER_TEST_FIRST_NAME, ROOT, makeTelnyxSigner, seedCall, seedState } from "../helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { kindUmgebung } from "../gemeinsam/kind-umgebung.mjs";
+import { starteHermesAufPglite, waitForStoreStatePg } from "../pg-helpers.js";
 import { calleeVon, hebeAb, legeAnruf, neueAnrufNummer, starteAttrappe, vorspannUmgebung } from "./el-bein-attrappe.js";
 import { ereignis as meldeEreignis, starteAnbieter } from "./vorspann-zwei-instanzen-hilfen.js";
 import { mitZweiHermesAufPostgres, postgresVorhanden, zeilenBis } from "./hermes-mit-postgres.js";
@@ -37,7 +38,7 @@ beforeEach(async () => {
     NODE_OPTIONS: `--import=data:text/javascript,${encodeURIComponent(ZEITGEBER)}`,
   };
   const seed = seedState({ tenants: [{ id: TENANT_ID, status: "active", ownerName: "Jonas Beispiel", firstName: OWNER_TEST_FIRST_NAME }] });
-  umgebung.srv = await startServer({ env, seed });
+  umgebung.srv = await starteHermesAufPglite({ env, seed });
 });
 
 afterEach(async () => {
@@ -45,10 +46,7 @@ afterEach(async () => {
   await umgebung.attrappe.close();
 });
 
-const anrufIn = (callId) => {
-  const { calls } = umgebung.srv.readStore();
-  return calls.find((eintrag) => eintrag.id === callId);
-};
+const anrufIn = (stand, callId) => stand.calls.find((eintrag) => eintrag.id === callId);
 const istCalleeAuflegen = (callId) => (pfad) => pfad.includes(calleeVon(callId)) && pfad.endsWith("/actions/hangup");
 const calleeAufgelegt = (callId) => {
   const { pfade } = umgebung.attrappe;
@@ -57,9 +55,9 @@ const calleeAufgelegt = (callId) => {
 
 test("5928-4c K7: wird das Bein nicht abgehoben, legt der Fristen-Takt es nach der Klingelfrist einmal auf und der Anruf endet no-answer, ohne Timer im Prozess", async () => {
   const callId = await legeAnruf(umgebung.srv, neueAnrufNummer(20));
-  await waitUntil(() => anrufIn(callId).status !== "active", { timeoutMs: WARTE_FRIST_MS });
+  const stand = await waitForStoreStatePg(umgebung.srv, (zustand) => anrufIn(zustand, callId).status !== "active", WARTE_FRIST_MS);
 
-  const call = anrufIn(callId);
+  const call = anrufIn(stand, callId);
   assert.equal(call.status, "failed");
   assert.equal(call.failureReason, "no-answer");
   assert.equal(call.answeredAt ?? null, null);
@@ -72,11 +70,11 @@ test("5928-4c K7: ein abgehobener Anruf bleibt nach der Klingelfrist aktiv und s
   const abgehoben = await legeAnruf(umgebung.srv, neueAnrufNummer(21));
   assert.equal((await hebeAb(umgebung.srv, umgebung.signer, abgehoben)).status, HTTP_OK);
   const spaeter = await legeAnruf(umgebung.srv, neueAnrufNummer(22));
-  await waitUntil(() => anrufIn(spaeter).status !== "active", { timeoutMs: WARTE_FRIST_MS });
+  const stand = await waitForStoreStatePg(umgebung.srv, (zustand) => anrufIn(zustand, spaeter).status !== "active", WARTE_FRIST_MS);
 
-  assert.equal(anrufIn(spaeter).failureReason, "no-answer");
-  assert.equal(anrufIn(abgehoben).status, "active");
-  assert.ok(anrufIn(abgehoben).answeredAt);
+  assert.equal(anrufIn(stand, spaeter).failureReason, "no-answer");
+  assert.equal(anrufIn(stand, abgehoben).status, "active");
+  assert.ok(anrufIn(stand, abgehoben).answeredAt);
   assert.equal(calleeAufgelegt(abgehoben), 0);
 });
 
