@@ -1,4 +1,4 @@
-obergrenze 30
+obergrenze 29
 test/anrufe/telefonie-waechter-verhalten.test.js
 test/anrufe/transkript-antwort-frist.test.js
 test/anrufe/tts-verhalten.test.js
@@ -24,7 +24,6 @@ test/anrufe/webhook-zustellung-vorspann-zweifach.test.js
 test/anrufe/widget-endzustand-hell-dunkel.test.js
 test/anrufe/widget-nicht-angenommen-beendet.test.js
 test/anrufe/ww-f1-booking-mandate-contradiction.test.js
-test/anrufe/ziel-erreicht-nach-max-dauer.test.js
 test/anrufe/zonen-vermutung-kanadische-vorwahlen.test.js
 test/anrufe/zug-zeitbudget-konfiguration.test.js
 test/anrufe/zwei-instanzen-postgres.js
