@@ -1,2 +1,0 @@
-obergrenze 1
-test/utils/anbieter-aufrufe-anrufsteuerung.test.js

@@ -1,4 +1,0 @@
-obergrenze 3
-test/helpers.js
-test/mcp-draht-pfade.js
-test/prod-env.js

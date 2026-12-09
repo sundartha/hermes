@@ -1,4 +1,0 @@
-obergrenze 3
-test/werkzeuge/anruf-felder-nur-in-der-speicherdatei.test.js
-test/werkzeuge/anrufende-schreiber-nur-ueber-den-eingang.test.js
-test/werkzeuge/tests-ohne-internet.test.js
