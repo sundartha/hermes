@@ -16,7 +16,6 @@
     "launch-pruefliste": "node scripts/launch-pruefliste.mjs",
     "betrieb-pruefen": "node scripts/betrieb-pruefen.mjs --panels",
     "staging-live-vergleich": "node scripts/staging-live-vergleich.mjs",
-    "hinweise": "node tools/hinweise-erzeugen.mjs",
     "neu": "node tools/neu.mjs",
     "grant-admin": "node scripts/grant-admin.js",
     "seed-owner-number": "node scripts/seed-owner-number.js",
