@@ -100,13 +100,13 @@ test("json-nutzer-nur-neue-rot: ein neuer Test, der den Speicher dynamisch impor
 });
 
 test("json-nutzer-nur-neue-rot: fällt ein Nutzer weg und kommt ein anderer dazu, ist bestaende rot und nennt den neuen", (t) => {
-  const ergebnis = pruefeNachStand(t, { [ALT]: NUTZER_QUELLE }, { geloescht: [ALT], dateien: { [NEU]: NUTZER_QUELLE } });
+  const ergebnis = pruefeNachStand(t, { [ALT]: NUTZER_QUELLE }, { geloescht: [ALT], dateien: { [NEU]: SPEICHER_QUELLE } });
   assertRotMitNeuem(ergebnis, NEU);
 });
 
 test("json-nutzer-nur-neue-rot: ein umbenannter Nutzer verdeckt keinen gleichzeitig neuen Nutzer", (t) => {
   const verschoben = "test/anrufe/x.test.js";
-  const ergebnis = pruefeNachStand(t, { "test/x.test.js": NUTZER_QUELLE }, { verschoben: [["test/x.test.js", verschoben]], dateien: { [NEU]: NUTZER_QUELLE } });
+  const ergebnis = pruefeNachStand(t, { "test/x.test.js": NUTZER_QUELLE }, { verschoben: [["test/x.test.js", verschoben]], dateien: { [NEU]: SPEICHER_QUELLE } });
   assertRotMitNeuem(ergebnis, NEU, [verschoben]);
 });
 
@@ -127,6 +127,11 @@ test("json-nutzer-nur-neue-rot: ein auf Postgres umgestellter Test bleibt grün,
 
 test("json-nutzer-nur-neue-rot: ein committet verschobener Nutzer von test/x.test.js nach test/anrufe/x.test.js bleibt grün", (t) => {
   const ergebnis = pruefeNachStand(t, { "test/x.test.js": NUTZER_QUELLE }, { verschoben: [["test/x.test.js", "test/anrufe/x.test.js"]] });
+  assertGruen(ergebnis);
+});
+
+test("json-nutzer-nur-neue-rot: ein committet umbenannter Nutzer von test/anrufe/alt.test.js nach test/anrufe/umbenannt.test.js bleibt grün", (t) => {
+  const ergebnis = pruefeNachStand(t, { [ALT]: NUTZER_QUELLE }, { verschoben: [[ALT, "test/anrufe/umbenannt.test.js"]] });
   assertGruen(ergebnis);
 });
 
