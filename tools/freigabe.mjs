@@ -798,7 +798,7 @@ async function enthaeltFassungen(paket, pfade, stand) {
 
 async function ersterPush(zweig, paket, pfade) {
   const eintraege = (await alleSeiten(`/activity?ref=${encodeURIComponent(zweig)}`)).filter(({ after, timestamp }) => after && timestamp);
-  eintraege.sort((a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp));
+  eintraege.sort((fruehere, spaetere) => Date.parse(fruehere.timestamp) - Date.parse(spaetere.timestamp));
   for (const { after, timestamp } of eintraege) {
     if (await enthaeltFassungen(paket, pfade, after)) return timestamp;
   }
