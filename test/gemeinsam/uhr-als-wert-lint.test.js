@@ -51,13 +51,16 @@ test("uhr-als-wert: ausserhalb der Anrufordner gilt die Regel nicht", async () =
   assert.deepEqual(await uhrBefunde("src/utils/probe-uhr.js", VERSTOESSE[0][1]), []);
 });
 
-test("uhr-als-wert: die Bestandsdatei ist ausgenommen, process.env bleibt dort gesperrt", async () => {
+test("uhr-als-wert: die umgestellte Datei der Ziel-Sperre ist nicht mehr ausgenommen, process.env bleibt dort gesperrt", async () => {
   const [ergebnis] = await eslint.lintText("export const a = () => Date.now() + process.env.X;\n", {
     filePath: resolve(WURZEL, "src/telephony/outbound-gates.ts"),
   });
   const ids = ergebnis.messages.map((meldung) => `${meldung.ruleId}:${/Uhr als Wert/.test(meldung.message)}`);
   assert.ok(ids.includes("no-restricted-properties:false"));
-  assert.ok(!ids.includes("no-restricted-properties:true"));
+  assert.ok(
+    ids.includes("no-restricted-properties:true"),
+    "src/telephony/outbound-gates.ts holt die Uhrzeit aus der Zeitquelle und steht nicht mehr im Bestand: Date.now() wird dort gemeldet",
+  );
 });
 
 test("uhr-als-wert: process.env bleibt auch in neuen Anrufdateien gesperrt", async () => {
