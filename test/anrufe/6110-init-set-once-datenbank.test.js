@@ -118,7 +118,7 @@ test("Ein Flush der abgelehnten Instanz vor dem bedingten UPDATE schreibt die fr
   );
 });
 
-test("Scheitert das Speichern der Bindung, bleibt sie im Spiegel und wird geflusht", async () => {
+test("Scheitert das Speichern der Bindung, bekommt der Aufrufer den Fehler und kein spaeteres Speichern schreibt die Bindung nach", async () => {
   const { runner, callId } = await zweiInstanzen();
   let ausfallen = false;
   const bruechig = {
@@ -134,9 +134,12 @@ test("Scheitert das Speichern der Bindung, bleibt sie im Spiegel und wird geflus
   ausfallen = true;
   const bindung = b.bindInboundElConversation(callId, { conversationId: ZWEITE, nowIso: JETZT_ISO });
   await assert.rejects(bindung.dauerhaft, /Verbindung weg/);
-  assert.equal(b.getCall(callId).elevenlabsConversationId, ZWEITE);
   await b.drainFlushes();
-  assert.equal((await zeileLesen(runner, callId)).elevenlabs_conversation_id, ZWEITE);
+  assert.equal(
+    (await zeileLesen(runner, callId)).elevenlabs_conversation_id,
+    null,
+    "eine gescheiterte Bindung darf nicht ueber das naechste Speichern in die Zeile kommen",
+  );
 });
 
 function gegenInit(url, konversation) {
@@ -209,7 +212,7 @@ test("Der Init antwortet 404, wenn die Zeile nicht in der Datenbank steht", asyn
   });
 });
 
-test("Fehlt die Zeile beim Binden, kommt die Bindung mit dem naechsten Flush in die Datenbank", async () => {
+test("Fehlt die Zeile beim Binden, schreibt kein spaeteres Speichern die Bindung nach", async () => {
   const { runner } = await makePgTestStore();
   let abgelehnt = true;
   const a = makePgStore({
@@ -231,10 +234,14 @@ test("Fehlt die Zeile beim Binden, kommt die Bindung mit dem naechsten Flush in 
   assert.equal(await a.bindInboundElConversation(call.id, { conversationId: ZWEITE, nowIso: JETZT_ISO }).dauerhaft, true);
   abgelehnt = false;
   await a.drainFlushes();
-  assert.equal((await zeileLesen(runner, call.id)).elevenlabs_conversation_id, ZWEITE);
+  assert.equal(
+    (await zeileLesen(runner, call.id))?.elevenlabs_conversation_id ?? null,
+    null,
+    "eine Bindung ohne Zeile darf nicht ueber das naechste Speichern in die Datenbank kommen",
+  );
 });
 
-test("Ist der Anruf beendet, kommt die Bindung mit dem naechsten Flush in die Datenbank", async () => {
+test("Ist der Anruf beendet, schreibt kein spaeteres Speichern die Bindung nach", async () => {
   const { a, runner, callId } = await zweiInstanzen();
   await runner.withClient(async (client) => {
     await client.query(`SELECT set_config('app.current_tenant', $1, false)`, [BOOTSTRAP_TENANT_ID]);
@@ -242,7 +249,11 @@ test("Ist der Anruf beendet, kommt die Bindung mit dem naechsten Flush in die Da
   });
   assert.equal(await a.bindInboundElConversation(callId, { conversationId: ERSTE, nowIso: JETZT_ISO }).dauerhaft, true);
   await a.drainFlushes();
-  assert.equal((await zeileLesen(runner, callId)).elevenlabs_conversation_id, ERSTE);
+  assert.equal(
+    (await zeileLesen(runner, callId)).elevenlabs_conversation_id,
+    null,
+    "die Bindung eines beendeten Anrufs darf nicht ueber das naechste Speichern in die Zeile kommen",
+  );
 });
 
 test("Hat das bedingte UPDATE die Bindung geschrieben, folgt kein weiterer Flush", async () => {

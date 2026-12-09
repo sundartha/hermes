@@ -425,3 +425,17 @@ test("6759 K19: die Rueckfrage- und Recherche-Schreiber liefern ohne Kennung des
   assert.equal(await wartenImGespraech(a, ohneKennung), CONSULT_WAIT.NONE, "ohne Kennung wartet keine Rueckfrage");
   assert.equal(await a.expireOpenConsults(ohneKennung), null, "ohne Kennung laesst expireOpenConsults nichts verfallen");
 });
+
+test("6759 K19: das Suchprotokoll der Recherche liefert ohne Kennung des Anrufs dasselbe Ergebnis wie fuer einen unbekannten, wirft nicht und schreibt nichts", async () => {
+  const { db, a } = await mitAnruf();
+  const ohneKennung = undefined;
+  const unbekannt = "call_gibt_es_nicht_6759";
+  const ersteLaufnummer = 0;
+  const ausgang = { ok: true, factCount: 1, dauerMs: 40 };
+  await db.exec(JEDES_SCHREIBEN_GESPERRT_SQL);
+
+  assert.equal(await a.recordCallLookup(ohneKennung, "Futter fuer Bello"), null, "ohne Kennung wird keine Suche vermerkt und nichts wirft");
+  assert.equal(await a.finishCallLookup(ohneKennung, ersteLaufnummer, ausgang), false, "ohne Kennung wird keine Suche abgeschlossen und nichts wirft");
+  assert.equal(await a.recordCallLookup(unbekannt, "Futter fuer Bello"), null, "fuer einen unbekannten Anruf wird keine Suche vermerkt");
+  assert.equal(await a.finishCallLookup(unbekannt, ersteLaufnummer, ausgang), false, "fuer einen unbekannten Anruf wird keine Suche abgeschlossen");
+});
