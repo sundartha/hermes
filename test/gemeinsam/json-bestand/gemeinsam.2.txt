@@ -1,5 +1,4 @@
-obergrenze 40
-test/gemeinsam/parallelstart.js
+obergrenze 38
 test/gemeinsam/pg-start-umgebung.js
 test/gemeinsam/platform-spend-warning.test.js
 test/gemeinsam/process-guards.test.js
@@ -36,6 +35,5 @@ test/gemeinsam/vorspann-zustand-speicher-ereignisse.test.js
 test/gemeinsam/vorspann-zustand-speicher-marken.test.js
 test/gemeinsam/vorspann-zustand-speicher.test.js
 test/gemeinsam/warte-auf-ereignis.test.js
-test/gemeinsam/widget-erste-zeichnung.test.js
 test/gemeinsam/zwei-prozesse.js
 test/gemeinsam/zwei-prozesse.test.js
