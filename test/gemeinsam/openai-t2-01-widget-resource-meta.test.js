@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import { z } from "zod";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import {
-  startServer,
   startIdp,
   mcpPost,
   readToolResult,
@@ -12,6 +11,7 @@ import {
   quelltexteUnter,
   stdioServerTransport,
 } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { makeDefaultState, registerTenant, setTenantGeo } from "../../src/store/state-ops.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { widgetHtml } from "../../src/ui/widget-catalog.ts";
@@ -127,6 +127,7 @@ function twoTenantSeed() {
       providerNumberId: null,
     });
   }
+  for (const nutzung of Object.values(state.usage)) delete nutzung.costMicroCentsRem;
   return state;
 }
 
@@ -148,7 +149,7 @@ function assertAllFiveResourcesCarryExpectedMeta(resources, reads) {
 test("T1 (HTTP OAuth): alle 5 Widget-Resources tragen den Sollwert, identisch ueber zwei Tenants verschiedener Sprache", async (ctx) => {
   if (!EXTERNAL_IP) return ctx.skip("keine externe Interface-IP");
   const idp = await startIdp();
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     seed: twoTenantSeed(),
     env: { MCP_AUTH: "oauth", OAUTH_ISSUER_URL: idp.issuer, MULTI_TENANT: "true", MCP_UI_ENABLED: "true", PUBLIC_URL: PROBE_ORIGIN },
   });
@@ -190,7 +191,7 @@ test("T1 (HTTP OAuth): alle 5 Widget-Resources tragen den Sollwert, identisch ue
 
 test("T2a (HTTP Token, Loopback mit korrektem Bearer): derselbe Beleg wie T1, auf dem Token-Pfad statt OAuth", async () => {
   const TEST_TOKEN = "t2-01-probe-token";
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: { MCP_AUTH: "token", MCP_AUTH_TOKEN: TEST_TOKEN, MCP_UI_ENABLED: "true", PUBLIC_URL: PROBE_ORIGIN },
   });
   try {
@@ -206,7 +207,7 @@ test("T2a (HTTP Token, Loopback mit korrektem Bearer): derselbe Beleg wie T1, au
 test("T2b (HTTP Token, Interface-IP, Negativ-Beleg): korrekter Bearer OHNE Loopback bleibt 403 - kein Tenant, keine Widgets erreichbar", async (ctx) => {
   if (!EXTERNAL_IP) return ctx.skip("keine externe Interface-IP");
   const TEST_TOKEN = "t2-01-probe-token";
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: { MCP_AUTH: "token", MCP_AUTH_TOKEN: TEST_TOKEN, MCP_UI_ENABLED: "true", PUBLIC_URL: PROBE_ORIGIN },
   });
   try {
@@ -218,7 +219,7 @@ test("T2b (HTTP Token, Interface-IP, Negativ-Beleg): korrekter Bearer OHNE Loopb
 });
 
 test("T2c (Legacy-Loopback, Bestand): kein Token noetig ueber localhost - deckt die umgebauten P8-C/P8-I ab", async () => {
-  const srv = await startServer({ env: { MCP_UI_ENABLED: "true", PUBLIC_URL: PROBE_ORIGIN } });
+  const srv = await starteHermesAufPglite({ env: { MCP_UI_ENABLED: "true", PUBLIC_URL: PROBE_ORIGIN } });
   try {
     const resources = await httpResourcesList(srv.localUrl, null);
     const reads = {};
@@ -271,7 +272,7 @@ test("T5 (Waechter ui.domain): weder tools/list noch resources/read tragen irgen
   const synthetic = { outer: [{ _meta: { ui: { domain: "x" } } }] };
   assert.equal(findUiDomainHits(synthetic, null, "$").length, 1, "Positiv-Kontrolle des Walkers");
 
-  const srv = await startServer({ env: { MCP_UI_ENABLED: "true", PUBLIC_URL: PROBE_ORIGIN } });
+  const srv = await starteHermesAufPglite({ env: { MCP_UI_ENABLED: "true", PUBLIC_URL: PROBE_ORIGIN } });
   try {
     const { tools } = await httpToolsList(srv.localUrl, null);
     const resources = await httpResourcesList(srv.localUrl, null);
@@ -314,7 +315,7 @@ function canonicalJson(value) {
 }
 
 test("T6 (Byte-Gleichheit): Skybridge-Capabilities IM tools/list- bzw. resources/read-Request selbst aendern nichts", async () => {
-  const srv = await startServer({ env: { MCP_UI_ENABLED: "true", PUBLIC_URL: PROBE_ORIGIN } });
+  const srv = await starteHermesAufPglite({ env: { MCP_UI_ENABLED: "true", PUBLIC_URL: PROBE_ORIGIN } });
   try {
     const plain = await httpToolsList(srv.localUrl, null);
     const withCaps = await httpToolsList(srv.localUrl, null, { capabilities: SKYBRIDGE_CAPS_IN_REQUEST });
@@ -377,7 +378,7 @@ test("T8 (Widget-Scan, T-30-Exaktheit): kein Widget laedt von aussen - weder ueb
   assert.ok(findForbiddenLoads('<img src="https://x.test/a.png">').length >= 1, "https-Treffer");
   assert.ok(findForbiddenLoads('fetch("/x")').length >= 1, "fetch-Treffer");
 
-  const srv = await startServer({ env: { MCP_UI_ENABLED: "true", PUBLIC_URL: PROBE_ORIGIN } });
+  const srv = await starteHermesAufPglite({ env: { MCP_UI_ENABLED: "true", PUBLIC_URL: PROBE_ORIGIN } });
   try {
     const resources = await httpResourcesList(srv.localUrl, null);
     assert.equal(resources.length, WIDGET_COUNT);
@@ -404,7 +405,7 @@ const OTHER_CLIENT_IP = "160.79.104.10";
 
 test("T9 (ChatGPT-Egress-IP via X-Forwarded-For): _meta.ui.domain gesetzt, gleich PUBLIC_URL-Origin, Alias bleibt", async () => {
   const idp = await startIdp();
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     seed: twoTenantSeed(),
     env: {
       MCP_AUTH: "oauth",
@@ -441,7 +442,7 @@ test("T9 (ChatGPT-Egress-IP via X-Forwarded-For): _meta.ui.domain gesetzt, gleic
 
 test("T10 (andere IP, Beispiel Claude 160.79.104.10): kein ui.domain, Alias bleibt", async () => {
   const idp = await startIdp();
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     seed: twoTenantSeed(),
     env: {
       MCP_AUTH: "oauth",
