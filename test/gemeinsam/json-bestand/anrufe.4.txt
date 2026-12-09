@@ -1,6 +1,5 @@
-obergrenze 39
+obergrenze 36
 test/anrufe/telefonie-waechter-verhalten.test.js
-test/anrufe/telnyx-p5-gate-proof.test.js
 test/anrufe/transkript-antwort-frist.test.js
 test/anrufe/tts-verhalten.test.js
 test/anrufe/uhr-telephony.test.js
@@ -13,9 +12,7 @@ test/anrufe/vorspann-el-fehler-grenzfaelle.test.js
 test/anrufe/vorspann-fahrzeug.test.js
 test/anrufe/vorspann-frist-ohne-timer.test.js
 test/anrufe/vorspann-klingelfrist-takt.test.js
-test/anrufe/vorspann-wiedergabefrist-nach-abgespielter-ansage.test.js
 test/anrufe/vorstellung-mit-namen.test.js
-test/anrufe/wahl-antwort-nach-ende-legt-auf.test.js
 test/anrufe/wartende-grenzen.test.js
 test/anrufe/webhook-zustellung-aufbewahrung.test.js
 test/anrufe/webhook-zustellung-eingang.test.js

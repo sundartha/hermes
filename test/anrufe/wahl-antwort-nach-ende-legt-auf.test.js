@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { TELNYX_TEST_OWNER_NUMBER, seedState, startServer, waitUntil } from "../helpers.js";
+import { TELNYX_TEST_OWNER_NUMBER, seedState, waitUntil } from "../helpers.js";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { serverUhrUmgebung, stelleServerUhrVor } from "../helpers/server-uhr.mjs";
-import { BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite, waitForStoreStatePg } from "../pg-helpers.js";
 import { starteAttrappe } from "./attrappen-server.js";
 import { calleeVon, elVon, hebeAb, makeTelnyxSigner, neueAnrufNummer, vorspannUmgebung } from "./el-bein-attrappe.js";
 
@@ -67,7 +67,7 @@ async function anbieterMitHebel() {
 async function mitHaengenderWahl({ env, seed }, lauf) {
   const anbieter = await anbieterMitHebel();
   const signer = makeTelnyxSigner();
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: {
       ...vorspannUmgebung({ attrappe: anbieter.attrappe, signer, publicUrl: "https://agent.test", kennung: "6222" }),
       ...vorspannMandantenUmgebung([BOOTSTRAP_TENANT_ID]),
@@ -85,7 +85,7 @@ async function mitHaengenderWahl({ env, seed }, lauf) {
       { wartezeitMs: 2 * FRIST_MS },
     );
     await waitUntil(() => anbieter.calleeGewaehlt(), { timeoutMs: FRIST_MS });
-    const { calls } = srv.readStore();
+    const { calls } = await srv.leseSpeicher();
     const callId = calls.find((call) => call.to === ziel).id;
     assert.equal((await hebeAb(srv, signer, callId)).status, HTTP_OK);
     await waitUntil(() => anbieter.elGewaehlt(), { timeoutMs: FRIST_MS });
@@ -99,18 +99,20 @@ async function mitHaengenderWahl({ env, seed }, lauf) {
   }
 }
 
-const anrufIn = (srv, callId) => srv.readStore().calls.find((call) => call.id === callId);
+const anrufIn = (stand, callId) => stand.calls.find((call) => call.id === callId);
+const aktuellerAnruf = async (srv, callId) => anrufIn(await srv.leseSpeicher(), callId);
 
 async function beendetVorAntwortDerWahl({ srv, anbieter, callId }, grund) {
-  await waitUntil(() => anrufIn(srv, callId)?.status === "completed", { timeoutMs: FRIST_MS });
-  assert.equal(anrufIn(srv, callId).failureReason, grund);
+  const stand = await waitForStoreStatePg(srv, (aktuell) => anrufIn(aktuell, callId)?.status === "completed", FRIST_MS);
+  assert.equal(anrufIn(stand, callId).failureReason, grund);
   await waitUntil(() => anbieter.aufgelegt(elVon(callId)) === 1, { timeoutMs: FRIST_MS });
   assert.equal(anbieter.aufgelegt(calleeVon(callId)), 0);
   anbieter.freigeben();
   await waitUntil(() => anbieter.aufgelegt(calleeVon(callId)) === 1, { timeoutMs: FRIST_MS });
   assert.equal(anbieter.aufgelegt(elVon(callId)), 1);
-  assert.equal(anrufIn(srv, callId).status, "completed");
-  assert.equal(anrufIn(srv, callId).failureReason, grund);
+  const anruf = await aktuellerAnruf(srv, callId);
+  assert.equal(anruf.status, "completed");
+  assert.equal(anruf.failureReason, grund);
 }
 
 test("6222 AK2: endet die Max-Dauer den Anruf, waehrend die Antwort der Anbieter-Wahl aussteht, ist das EL-Bein sofort und das Callee-Bein nach der Antwort aufgelegt", async () => {

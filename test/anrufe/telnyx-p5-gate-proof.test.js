@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { startServer, seedState, seedCall, PLAN_PRICE_BOOT_ENV } from "../helpers.js";
+import { seedState, seedCall, PLAN_PRICE_BOOT_ENV } from "../helpers.js";
+import { starteHermesAufPglite, starteHermesAufPgliteMitNutzungsereignissen } from "../pg-helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
 import { findPlan } from "../../src/plans.ts";
@@ -52,8 +53,8 @@ const voiceMinuteEvent = (tenantId, quantity) => ({
 });
 
 const REQUEST_OBJECTIVE = "Termin vereinbaren (P5-Gate-Beweis)";
-async function placeCallFlagOn({ env = {}, seed, ownerNumber, identity, to = TO, status, grund }) {
-  const srv = await startServer({ env: { ...GATE_PROOF_ENV, ...env }, seed, ownerNumber });
+async function placeCallFlagOn({ env = {}, seed, ownerNumber, identity, to = TO, status, grund, starter = starteHermesAufPglite }) {
+  const srv = await starter({ env: { ...GATE_PROOF_ENV, ...env }, seed, ownerNumber });
   try {
     const res = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
       method: "POST",
@@ -61,7 +62,7 @@ async function placeCallFlagOn({ env = {}, seed, ownerNumber, identity, to = TO,
       body: JSON.stringify({ to, objective: REQUEST_OBJECTIVE, language: "en" }),
     });
     assert.equal(res.status, status, `erwartete Deny-Antwort fuer Gate "${grund}"`);
-    const created = srv.readStore().calls.filter((c) => c.goal === REQUEST_OBJECTIVE);
+    const created = (await srv.leseSpeicher()).calls.filter((c) => c.goal === REQUEST_OBJECTIVE);
     assert.equal(created.length, 0, `Gate "${grund}": Origination nicht erreicht -> kein Call-Record`);
     return res;
   } finally {
@@ -221,6 +222,7 @@ test("Gate 12 Minuten: erschoepftes Plan-Kontingent blockt (402)", async () => {
     identity: SUB_A,
     status: 402,
     grund: "minutes",
+    starter: starteHermesAufPgliteMitNutzungsereignissen,
   });
   assert.match((await res.json()).error, /Plan-Minuten/);
 });
