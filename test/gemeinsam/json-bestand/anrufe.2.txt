@@ -1,8 +1,7 @@
-obergrenze 20
+obergrenze 19
 test/anrufe/ie6-s1-katalog-umzug.test.js
 test/anrufe/iel-b10-geheimnisse.test.js
 test/anrufe/iel-b4a-brueckenzustand.test.js
-test/anrufe/iel-b8-weiche.test.js
 test/anrufe/intern-anrufpause.test.js
 test/anrufe/ks-p4-snapshot-gate-axis.test.js
 test/anrufe/ks-p9-platform-axis-observation.test.js
