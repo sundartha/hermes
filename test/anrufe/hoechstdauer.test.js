@@ -1,8 +1,7 @@
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
-import { startServer as startServerImpl, waitForStoreState } from "../helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite, waitForStoreStatePg } from "../pg-helpers.js";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 import { serverUhrUmgebung, stelleServerUhrVor } from "../helpers/server-uhr.mjs";
 
@@ -10,8 +9,8 @@ const HTTP_OK = 200;
 
 const gestartet = [];
 
-async function startServer(options) {
-  const srv = await startServerImpl(options);
+async function starteHermes(options) {
+  const srv = await starteHermesAufPglite(options);
   gestartet.push(srv);
   return srv;
 }
@@ -24,7 +23,7 @@ const POLL_TIMEOUT_MS = 4000;
 const DOMESTIC_TO = "+4915112345678";
 
 async function placeCappedCall() {
-  const srv = await startServer({
+  const srv = await starteHermes({
     env: { ...vorspannMandantenUmgebung([BOOTSTRAP_TENANT_ID]), ...serverUhrUmgebung(), FRISTEN_TAKT_MS: "40" },
   });
   const res = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
@@ -38,7 +37,7 @@ async function placeCappedCall() {
   assert.equal(res.status, HTTP_OK);
   const body = await res.json();
   stelleServerUhrVor(srv);
-  const stand = await waitForStoreState(
+  const stand = await waitForStoreStatePg(
     srv,
     (st) => st.calls.find((anruf) => anruf.id === body.callId)?.billedAt,
     POLL_TIMEOUT_MS,

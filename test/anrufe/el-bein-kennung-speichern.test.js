@@ -1,9 +1,8 @@
 import { afterEach, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
-import fs from "node:fs";
-import path from "node:path";
 
-import { OWNER_TEST_FIRST_NAME, seedCall, seedState, startServer, waitUntil as wartebis } from "../helpers.js";
+import { OWNER_TEST_FIRST_NAME, seedCall, seedState, waitUntil as wartebis } from "../helpers.js";
+import { starteHermesAufPglite, waitForStoreStatePg } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { calleeVon, elVon, hebeAb, legeAnruf, makeTelnyxSigner, neueAnrufNummer, starteAttrappe, vorspannUmgebung } from "./el-bein-attrappe.js";
 
@@ -12,7 +11,13 @@ const HTTP_OK = 200;
 const WARTE_FRIST_MS = 5_000;
 const EINMAL = 1;
 const PUBLIC_URL = "https://agent.test";
-const STORE_DATEI = "store.json";
+const SPEICHERFEHLER = "el-bein speichern scheitert in der datenbank";
+const SPEICHERN_SCHEITERT_SQL = [
+  `CREATE OR REPLACE FUNCTION el_bein_speichern_scheitert() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION '${SPEICHERFEHLER}'; END $$`,
+  `CREATE TRIGGER el_bein_speichern_scheitert BEFORE UPDATE OF el_call_control_id ON call FOR EACH ROW
+    WHEN (NEW.el_call_control_id IS DISTINCT FROM OLD.el_call_control_id) EXECUTE FUNCTION el_bein_speichern_scheitert()`,
+];
+const SPEICHERN_WIEDER_SQL = ["DROP TRIGGER IF EXISTS el_bein_speichern_scheitert ON call", "DROP FUNCTION IF EXISTS el_bein_speichern_scheitert()"];
 
 const waitUntil = (bedingung) => wartebis(bedingung, { timeoutMs: WARTE_FRIST_MS });
 
@@ -22,7 +27,7 @@ beforeEach(async () => {
   umgebung.attrappe = await starteAttrappe(() => umgebung.vorElAntwort());
   umgebung.signer = makeTelnyxSigner();
   umgebung.env = vorspannUmgebung({ attrappe: umgebung.attrappe, signer: umgebung.signer, publicUrl: PUBLIC_URL, kennung: "3553json" });
-  umgebung.srv = await startServer({
+  umgebung.srv = await starteHermesAufPglite({
     env: umgebung.env,
     seed: seedState({ tenants: [{ id: TENANT_ID, status: "active", ownerName: "Jonas Beispiel", firstName: OWNER_TEST_FIRST_NAME }] }),
   });
@@ -33,29 +38,28 @@ afterEach(async () => {
   await umgebung.attrappe.close();
 });
 
-const anrufIn = (id) => {
-  const { calls } = umgebung.srv.readStore();
-  return calls.find((eintrag) => eintrag.id === id);
-};
+const anrufImStand = (stand, id) => stand.calls.find((eintrag) => eintrag.id === id);
+const anrufIn = async (id) => anrufImStand(await umgebung.srv.leseSpeicher(), id);
+const elBeinGespeichert = (callId) =>
+  waitForStoreStatePg(umgebung.srv, (stand) => anrufImStand(stand, callId).elCallControlId === elVon(callId), WARTE_FRIST_MS);
+
+async function fuehreAus(srv, befehle) {
+  for (const befehl of befehle) await srv.sql(befehl);
+}
 
 const neuerAnruf = () => legeAnruf(umgebung.srv, neueAnrufNummer((umgebung.zaehler += EINMAL)));
 const hebeAbIn = (callId) => hebeAb(umgebung.srv, umgebung.signer, callId);
 
 test("3553-K1: die Kennung des EL-Beins steht nach der Wahl in der Ablage", async () => {
   const callId = await neuerAnruf();
-  assert.equal(anrufIn(callId).elCallControlId ?? null, null);
+  assert.equal((await anrufIn(callId)).elCallControlId ?? null, null);
   assert.equal((await hebeAbIn(callId)).status, HTTP_OK);
-  await waitUntil(() => anrufIn(callId).elCallControlId === elVon(callId));
+  await elBeinGespeichert(callId);
 });
 
 test("3553-K1: scheitert das Speichern, laeuft der Anruf weiter und der Fehler steht nur im Log", async () => {
   const { srv } = umgebung;
-  const datei = path.join(srv.dataDir, STORE_DATEI);
-  const sicherung = `${datei}.sicherung`;
-  umgebung.vorElAntwort = async () => {
-    fs.renameSync(datei, sicherung);
-    fs.mkdirSync(datei);
-  };
+  umgebung.vorElAntwort = () => fuehreAus(srv, SPEICHERN_SCHEITERT_SQL);
   const callId = await neuerAnruf();
   assert.ok(callId);
   try {
@@ -63,9 +67,9 @@ test("3553-K1: scheitert das Speichern, laeuft der Anruf weiter und der Fehler s
     await waitUntil(() => srv.stdout.includes(`[el-vorspann] el-wahl fehlgeschlagen call=${callId}:`));
   } finally {
     umgebung.vorElAntwort = async () => {};
-    fs.rmSync(datei, { recursive: true, force: true });
-    fs.renameSync(sicherung, datei);
+    await fuehreAus(srv, SPEICHERN_WIEDER_SQL);
   }
+  assert.ok(srv.stdout.includes(`el-wahl fehlgeschlagen call=${callId}: ${SPEICHERFEHLER}`), `der Speicherfehler aus der Datenbank steht im Log:\n${srv.stdout}`);
   assert.ok(!srv.stdout.includes(`el-bein-speichern fehlgeschlagen call=${callId}`), srv.stdout);
   assert.ok(!srv.stdout.includes(`abheben fehlgeschlagen call=${callId}`), srv.stdout);
 });
@@ -73,10 +77,9 @@ test("3553-K1: scheitert das Speichern, laeuft der Anruf weiter und der Fehler s
 test("3553-K2: nach einem Neustart kennt Hermes das EL-Bein und legt beim Abbrechen beide Beine auf", async () => {
   const callId = await neuerAnruf();
   assert.equal((await hebeAbIn(callId)).status, HTTP_OK);
-  await waitUntil(() => anrufIn(callId).elCallControlId === elVon(callId));
-  await umgebung.srv.stop();
-  umgebung.srv = await startServer({ env: umgebung.env, dataDir: umgebung.srv.dataDir });
-  assert.equal(anrufIn(callId).elCallControlId, elVon(callId));
+  await elBeinGespeichert(callId);
+  umgebung.srv = await umgebung.srv.neustart();
+  assert.equal((await anrufIn(callId)).elCallControlId, elVon(callId));
   const { pfade } = umgebung.attrappe;
   const vorher = pfade.length;
   const beendet = await abrufMitFrist(`${umgebung.srv.localUrl}/api/calls/${callId}/cancel`, { method: "POST" });
