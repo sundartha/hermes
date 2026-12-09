@@ -2,7 +2,8 @@ import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
 import { KOSTENPROFIL } from "../../src/billing/kostenarten.ts";
-import { seedCall, seedState, startServer, waitForLog, waitForStoreState } from "../helpers.js";
+import { seedCall, seedState, waitForLog } from "../helpers.js";
+import { starteHermesAufPglite, waitForStoreStatePg } from "../pg-helpers.js";
 
 const HTTP_BAD_REQUEST = 400;
 const JSON_HEADER = { "content-type": "application/json" };
@@ -149,7 +150,7 @@ before(async () => {
       fristAbfrageAt: new Date().toISOString(),
     }),
   );
-  srv = await startServer({
+  srv = await starteHermesAufPglite({
     env: {
       ANTHROPIC_BASE_URL: `http://127.0.0.1:${model.address().port}`,
       ANTHROPIC_API_KEY: "test-3491-key",
@@ -167,7 +168,7 @@ before(async () => {
       calls,
     }),
   });
-  stand = await waitForStoreState(
+  stand = await waitForStoreStatePg(
     srv,
     (s) =>
       s.calls.every(
