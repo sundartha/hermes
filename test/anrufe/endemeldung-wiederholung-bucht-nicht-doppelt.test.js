@@ -1,16 +1,18 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  startServer,
   seedState,
   seedCall,
-  waitUntil,
   makeTelnyxSigner,
   nowSeconds,
   DOMESTIC_TEST_NUMBER,
 } from "../helpers.js";
-import { BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
+import { bisEreignis } from "./hermes-mit-postgres.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+
+const bisSpeicherStand = (srv, genug, fristMs) =>
+  bisEreignis(() => srv.leseSpeicher(), genug, { signal: AbortSignal.timeout(fristMs) });
 
 const HTTP_OK = 200;
 const FRIST = { timeout: 60_000 };
@@ -38,16 +40,16 @@ function meldeCompleted(srv, callId) {
   });
 }
 
-const anrufVon = (srv, id) => srv.readStore().calls.find((c) => c.id === id);
+const anrufVon = (stand, id) => stand.calls.find((c) => c.id === id);
 
-const nutzungVon = (srv) => srv.readStore().usage[BOOTSTRAP_TENANT_ID];
+const nutzungVon = (stand) => stand.usage[BOOTSTRAP_TENANT_ID];
 
-const buchungsstand = (srv) => {
-  const call = anrufVon(srv, GEBUCHT);
+const buchungsstand = (stand) => {
+  const call = anrufVon(stand, GEBUCHT);
   return {
     billedAt: call.billedAt,
     estimatedCostCents: call.estimatedCostCents,
-    tenantCostCents: nutzungVon(srv).costCents,
+    tenantCostCents: nutzungVon(stand).costCents,
   };
 };
 
@@ -87,27 +89,27 @@ test(
       ],
       calls: [beendeterAnruf(GEBUCHT, BEENDET_UM), beendeterAnruf(MARKE, KURZ_BEENDET_UM)],
     });
-    const srv = await startServer({ seed, env: umgebung });
+    const srv = await starteHermesAufPglite({ seed, env: umgebung });
     let davor;
+    let neu;
     try {
       assert.equal((await meldeCompleted(srv, GEBUCHT)).status, HTTP_OK);
-      await waitUntil(() => buchungsstand(srv).billedAt, { timeoutMs: WARTEZEIT_MS });
-      davor = buchungsstand(srv);
+      davor = buchungsstand(await bisSpeicherStand(srv, (stand) => buchungsstand(stand).billedAt, WARTEZEIT_MS));
       assert.equal(davor.estimatedCostCents, 100);
       assert.equal(davor.tenantCostCents, 100);
+      neu = await srv.neustart();
     } finally {
-      await srv.stop();
+      if (!neu) await srv.stop();
     }
-    const neu = await startServer({ seed: null, dataDir: srv.dataDir, env: umgebung });
     try {
       assert.equal((await meldeCompleted(neu, GEBUCHT)).status, HTTP_OK);
       assert.equal((await meldeCompleted(neu, MARKE)).status, HTTP_OK);
-      await waitUntil(() => anrufVon(neu, MARKE).billedAt, { timeoutMs: WARTEZEIT_MS });
+      const nachher = await bisSpeicherStand(neu, (stand) => anrufVon(stand, MARKE).billedAt, WARTEZEIT_MS);
       assert.deepEqual(
         {
-          ...buchungsstand(neu),
+          ...buchungsstand(nachher),
           tenantCostCents:
-            buchungsstand(neu).tenantCostCents - anrufVon(neu, MARKE).estimatedCostCents,
+            buchungsstand(nachher).tenantCostCents - anrufVon(nachher, MARKE).estimatedCostCents,
         },
         davor,
       );

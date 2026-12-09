@@ -1,18 +1,8 @@
-obergrenze 29
+obergrenze 19
 test/anrufe/el-bein-kennung-neustart.test.js
 test/anrufe/el-bein-kennung-speichern.test.js
-test/anrufe/el-boot-rearm.test.js
 test/anrufe/el-lookup-webhook.test.js
-test/anrufe/el-medienweg-wache.test.js
-test/anrufe/el-outbound-zusammenfassung-erhalt.test.js
 test/anrufe/el-sip-call-id-join.test.js
-test/anrufe/elevenlabs-ende-export-ohne-kennungen.test.js
-test/anrufe/elevenlabs-ende-messung.test.js
-test/anrufe/endemeldung-wiederholung-bucht-nicht-doppelt.test.js
-test/anrufe/ergebnis-bestaetigung-ende.test.js
-test/anrufe/ergebnis-grund-meldung.test.js
-test/anrufe/ergebnis-termin-meldung.test.js
-test/anrufe/fehlergrund-vor-der-buchung.test.js
 test/anrufe/frist-alarm-annahme-abschluss.test.js
 test/anrufe/frist-beim-anrufstart.test.js
 test/anrufe/frist-ende-bewertung.test.js
