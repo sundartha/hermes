@@ -4,8 +4,8 @@ import crypto from "node:crypto";
 import vm from "node:vm";
 
 import { widgetPins } from "../../src/ui/registry.ts";
-import { legacySnapshot } from "../mcp-draht-pfade.js";
-import { ausgelieferteWidgets, skriptbloecke } from "./ausgelieferte-widgets.js";
+import { legacySnapshotPglite } from "../mcp-draht-pfade.js";
+import { ausgelieferteWidgets, skriptbloecke } from "./hilfe-7235-widgets.js";
 
 const WIDGETS = await ausgelieferteWidgets();
 const NUMMER = WIDGETS["my-number"];
@@ -256,7 +256,7 @@ test("widget-nummer-entwurf #4144: my-number hat die nächste freie Version mit 
   for (const [id, anzahl] of Object.entries(VERSIONEN_DER_ANDEREN_WIDGETS)) {
     assert.equal(Object.keys(pins[id]).length, anzahl, id + " behält seine Versionen");
   }
-  const { inhalte } = await legacySnapshot({ MCP_UI_ENABLED: "true" }, { ressourcen: true });
+  const { inhalte } = await legacySnapshotPglite({ MCP_UI_ENABLED: "true" }, { ressourcen: true });
   const uris = Object.keys(inhalte).filter((uri) => uri.startsWith("ui://hermes/my-number/"));
   assert.deepEqual(uris, ["ui://hermes/my-number/v" + NEUE_VERSION_NUMMER + ".html"], "die Ressourcen-URI nennt die neue Version");
 });
