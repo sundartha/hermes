@@ -1,12 +1,17 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { seedCall, seedState, startServer, waitForStoreState } from "../helpers.js";
+import { seedCall, seedState } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
+import { bisEreignis } from "./hermes-mit-postgres.js";
 import { starteAufzeichnendeAttrappe } from "../helpers/aufzeichnende-attrappe.js";
 import {
   CONVERSATION_FAILED_UNVERIFIED_ORIGINATION,
   ERROR_ENVELOPES,
 } from "../fixtures/elevenlabs-conversations.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+
+const bisSpeicherStand = (srv, genug, fristMs) =>
+  bisEreignis(() => srv.leseSpeicher(), genug, { signal: AbortSignal.timeout(fristMs) });
 
 const HTTP_OK = 200;
 const WARTEZEIT_MS = 8000;
@@ -19,7 +24,7 @@ const benachrichtigungIm = (stand, id) =>
   (stand.notifications ?? []).find((eintrag) => eintrag.callId === id);
 
 async function beendeterAnrufMitBenachrichtigung(srv, id) {
-  const stand = await waitForStoreState(srv, (st) => benachrichtigungIm(st, id), WARTEZEIT_MS);
+  const stand = await bisSpeicherStand(srv, (st) => benachrichtigungIm(st, id), WARTEZEIT_MS);
   return { anruf: anrufIm(stand, id), benachrichtigung: benachrichtigungIm(stand, id) };
 }
 
@@ -45,7 +50,7 @@ const aktiverElAnruf = (id) => {
 
 async function mitElevenLabsAttrappe(antwort, id, ablauf) {
   const attrappe = await starteAufzeichnendeAttrappe(antwort);
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: {
       ELEVENLABS_API_BASE: attrappe.url,
       ELEVENLABS_API_KEY: "test-key",
@@ -63,7 +68,7 @@ async function mitElevenLabsAttrappe(antwort, id, ablauf) {
 }
 
 test("/voice/status mit failed: der Grund steht am Anruf, bevor Ende und Buchung die Benachrichtigung bauen", async () => {
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     seed: seedState({ calls: [seedCall({ id: "status_failed", provider: "telnyx" })] }),
   });
   try {
