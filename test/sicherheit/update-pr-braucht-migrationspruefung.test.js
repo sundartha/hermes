@@ -248,8 +248,11 @@ test("verschachtelte Stände desselben Pakets werden einmal genannt", () => {
   assert.equal(befunde[0].match(/typescript/g).length, 1);
 });
 
-test("am offenen PR verlangt die Freigabe die Migrationsprüfung noch nicht, nur das Urteil", () => {
-  assert.deepEqual(lauf(MAJOR, [approve("PASS")], { imQueue: false }), []);
+test("am offenen PR verlangt die Freigabe die Migrationsprüfung wie in der Merge-Queue", () => {
+  const imQueue = lauf(MAJOR, [approve("PASS")]);
+  assert.equal(imQueue.length, 1);
+  assert.match(imQueue[0], /Migrationsprüfung/);
+  assert.deepEqual(lauf(MAJOR, [approve("PASS")], { imQueue: false }), imQueue, "erwartet: im PR-Lauf derselbe Befund ohne Migrationsprüfung wie im Queue-Lauf");
 });
 
 function probeRepo(ordner, stand) {
