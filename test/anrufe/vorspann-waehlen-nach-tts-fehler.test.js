@@ -2,7 +2,8 @@ import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
 
-import { OWNER_TEST_FIRST_NAME, seedCall, seedState, startServer, waitUntil } from "../helpers.js";
+import { OWNER_TEST_FIRST_NAME, seedCall, seedState, waitUntil } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { elInboundInitSpawnEnv } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
@@ -50,7 +51,7 @@ async function starteAttrappe() {
 
 before(async () => {
   umgebung.attrappe = await starteAttrappe();
-  umgebung.srv = await startServer({
+  umgebung.srv = await starteHermesAufPglite({
     env: {
       ...elInboundInitSpawnEnv(AGENT_ID),
       ELEVENLABS_OUTBOUND_ENABLED: "true",
@@ -83,9 +84,9 @@ const anrufStarten = (to) =>
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ to, objective: "Termin am Donnerstag vereinbaren" }),
   });
-const anrufZu = (to) => {
+const anrufZu = async (to) => {
   const { srv } = umgebung;
-  return srv.readStore().calls.find((eintrag) => eintrag.to === to);
+  return (await srv.leseSpeicher()).calls.find((eintrag) => eintrag.to === to);
 };
 const anfragenListe = () => {
   const { attrappe } = umgebung;
@@ -101,7 +102,7 @@ async function startenUndWarten(to, waehrend) {
   const start = anrufStarten(to);
   await waitUntil(() => ttsAnzahl() > ttsVorher, { timeoutMs: WARTE_FRIST_MS });
   try {
-    await waehrend(anrufZu(to));
+    await waehrend(await anrufZu(to));
   } finally {
     freigeben();
     delete umgebung.attrappe.steuerung.ttsWartet;
@@ -128,7 +129,7 @@ test("3365-B4: cancel_call waehrend des TTS-Wartens, danach TTS-Fehler -> 409, k
   assert.equal(antwort.status, HTTP_CONFLICT);
   assert.equal(anzahl(TEXML_PFAD), texmlVorher);
   assert.equal(anzahl(WAHL_PFAD), wahlVorher);
-  assert.equal(anrufZu(NUMMERN[0]).status, "cancelled");
+  assert.equal((await anrufZu(NUMMERN[0])).status, "cancelled");
 });
 
 test("3365-B4: Anrufpause waehrend des TTS-Wartens, danach TTS-Fehler -> keine Wahl, kein TeXML, Anruf failed", async () => {
@@ -138,5 +139,5 @@ test("3365-B4: Anrufpause waehrend des TTS-Wartens, danach TTS-Fehler -> keine W
   assert.notEqual(antwort.status, HTTP_OK);
   assert.equal(anzahl(TEXML_PFAD), texmlVorher);
   assert.equal(anzahl(WAHL_PFAD), wahlVorher);
-  assert.equal(anrufZu(NUMMERN[1]).status, "failed");
+  assert.equal((await anrufZu(NUMMERN[1])).status, "failed");
 });
