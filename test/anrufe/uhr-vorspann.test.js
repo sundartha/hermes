@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, test } from "node:test";
 
 import konfiguration from "../../eslint.config.js";
-import { OWNER_TEST_FIRST_NAME, nowSeconds, seedCall, seedState, startServer, waitUntil } from "../helpers.js";
+import { OWNER_TEST_FIRST_NAME, nowSeconds, seedCall, seedState, waitUntil } from "../helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { starteHermesAufPglite, waitForStoreStatePg } from "../pg-helpers.js";
 import { calleeVon, elVon, hebeAb, legeAnruf, makeTelnyxSigner, neueAnrufNummer, starteAttrappe, vorspannUmgebung } from "./el-bein-attrappe.js";
 
 const TENANT_ID = seedCall().tenantId;
@@ -50,7 +51,7 @@ beforeEach(async () => {
       }),
     ],
   });
-  umgebung.srv = await startServer({ env, seed });
+  umgebung.srv = await starteHermesAufPglite({ env, seed });
 });
 
 afterEach(async () => {
@@ -87,16 +88,16 @@ test("uhr-vorspann: die Messwerte des Vorspanns rechnen mit der Uhr des Aufrufer
   await gemessen(callId, "bridge", "ms_seit_vorspann_ende");
   assert.equal(messwert(callId, "bridge", "ms_seit_vorspann_ende"), 2 * UHR_SCHRITT_MS);
   const { srv } = umgebung;
-  const anrufIn = () => srv.readStore().calls.find((eintrag) => eintrag.id === callId);
-  await waitUntil(() => anrufIn().bridgedAt, { timeoutMs: WARTE_FRIST_MS });
-  assert.equal(anrufIn().bridgedAt, new Date(UHR_START_MS + 7 * UHR_SCHRITT_MS).toISOString());
+  const anrufIn = (stand) => stand.calls.find((eintrag) => eintrag.id === callId);
+  const stand = await waitForStoreStatePg(srv, (zustand) => anrufIn(zustand).bridgedAt, WARTE_FRIST_MS);
+  assert.equal(anrufIn(stand).bridgedAt, new Date(UHR_START_MS + 7 * UHR_SCHRITT_MS).toISOString());
 });
 
 test("uhr-vorspann: nach der Brücke ohne Prozesszustand legt das EL-Bein auf, der Anruf endet ohne EL-Vermerk", async () => {
   const { srv } = umgebung;
   await sende(BRUECKE_NACHLAUF_ID, "call.hangup", { call_control_id: elVon(BRUECKE_NACHLAUF_ID) });
-  const anrufIn = () => srv.readStore().calls.find((eintrag) => eintrag.id === BRUECKE_NACHLAUF_ID);
-  await waitUntil(() => anrufIn().status === "completed", { timeoutMs: WARTE_FRIST_MS });
-  assert.ok(!anrufIn().failureReason);
-  assert.ok(!anrufIn().elFallbackAt);
+  const anrufIn = (stand) => stand.calls.find((eintrag) => eintrag.id === BRUECKE_NACHLAUF_ID);
+  const stand = await waitForStoreStatePg(srv, (zustand) => anrufIn(zustand).status === "completed", WARTE_FRIST_MS);
+  assert.ok(!anrufIn(stand).failureReason);
+  assert.ok(!anrufIn(stand).elFallbackAt);
 });
