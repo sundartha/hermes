@@ -49,6 +49,7 @@
     "src/routes/voice.ts",
     "src/routes/webhooks-elevenlabs-init.ts",
     "src/routes/webhooks-elevenlabs.ts",
+    "src/store/json.js",
     "src/store/state-ops.js",
     "src/store/tts-ablage.js",
     "src/worker/provisioning-orchestrator.ts"
