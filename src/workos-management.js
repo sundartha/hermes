@@ -1,5 +1,6 @@
 import { anfrage } from "./utils/anfrage.ts";
 import { HTTP_NOT_FOUND } from "./utils/http.ts";
+import { fristSignal } from "./utils/zeitquelle.ts";
 const NUTZER_LOESCHEN_FRIST_MS = 15_000;
 const NUTZER_PRUEFEN_FRIST_MS = 10_000;
 
@@ -11,7 +12,7 @@ export function makeWorkosManagement(config, { _fetch = anfrage } = {}) {
       const response = await _fetch(`${usersEndpoint}/${encodeURIComponent(subject)}`, {
         method: "DELETE",
         headers: { Authorization: `Bearer ${config.auth.workosManagementApiKey}` },
-        signal: AbortSignal.timeout(NUTZER_LOESCHEN_FRIST_MS),
+        signal: fristSignal(NUTZER_LOESCHEN_FRIST_MS),
         fristMs: NUTZER_LOESCHEN_FRIST_MS,
       });
       if (response.status === HTTP_NOT_FOUND) return { deleted: true, alreadyGone: true };
@@ -22,7 +23,7 @@ export function makeWorkosManagement(config, { _fetch = anfrage } = {}) {
     async userExists(subject) {
       const response = await _fetch(`${usersEndpoint}/${encodeURIComponent(subject)}`, {
         headers: { Authorization: `Bearer ${config.auth.workosManagementApiKey}` },
-        signal: AbortSignal.timeout(NUTZER_PRUEFEN_FRIST_MS),
+        signal: fristSignal(NUTZER_PRUEFEN_FRIST_MS),
         fristMs: NUTZER_PRUEFEN_FRIST_MS,
       });
       if (response.status === HTTP_NOT_FOUND) return false;

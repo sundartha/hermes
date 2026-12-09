@@ -64,6 +64,7 @@ import { zaehleAbschluesse } from "./abschalten.js";
 import { anfrage } from "./utils/anfrage.ts";
 import { setzeKennungInLogzeilen } from "./utils/anfrage-kennung.ts";
 import { starteTelemetrie } from "./utils/telemetrie.ts";
+import { jetztDatum, jetztMs } from "./utils/zeitquelle.ts";
 
 await store.oeffneSpeicher();
 
@@ -113,7 +114,7 @@ const inboundTrunkSweep = makeTrunkSweep({
   elRead,
   reparatur: elevenlabsNummern().inboundTrunkSchreiberWennErlaubt(config),
   mitStartSperre: store.mitStartSperre,
-  jetzt: () => new Date(),
+  jetzt: () => jetztDatum(),
 });
 
 const paidWithoutNumberWatch = makePaidWithoutNumberWatch({ store, config, audit: durableAudit });
@@ -149,7 +150,7 @@ const callFinish = {
   ),
 };
 
-const nachbuchlauf = makeNachbuchlauf({ store, abrechnen: callFinish.settleBilling, now: Date.now });
+const nachbuchlauf = makeNachbuchlauf({ store, abrechnen: callFinish.settleBilling, now: jetztMs });
 
 const endCarrierCall = (callId, gelesen) => {
   const call = store.getCall(callId) ?? gelesen;
@@ -185,7 +186,7 @@ const lifecycle = makeCallLifecycle({
 
 const inboundBridges = makeInboundBridges({
   store,
-  now: Date.now,
+  now: jetztMs,
   umleiten: ({ call, rueckfallUrl }) =>
     umleitenOderAuflegen({ voiceControl, endCarrierCall, call, url: `${config.server.publicUrl}${rueckfallUrl}` }),
 });
@@ -233,7 +234,7 @@ const TTS_QUOTA_SMS_PREFIX = "[Hermes] ElevenLabs-Kontingent-Warnschwelle erreic
 function onTtsQuotaWarning(warning) {
   const detail = `zeichen=${warning.characters}/${warning.quota} zyklus=${warning.cycleKey}`;
   audit(TTS_QUOTA_WARN_EVENT, null, detail);
-  sendBootstrapAlertSms({ messaging, config, store, prefix: TTS_QUOTA_SMS_PREFIX, detail, logTag: TTS_QUOTA_WARN_EVENT, jetzt: () => new Date() });
+  sendBootstrapAlertSms({ messaging, config, store, prefix: TTS_QUOTA_SMS_PREFIX, detail, logTag: TTS_QUOTA_WARN_EVENT, jetzt: () => jetztDatum() });
 }
 
 const directiveSynth = makeDirectiveSynth({ config, ttsStore, store, onQuotaWarning: onTtsQuotaWarning });
@@ -252,7 +253,7 @@ const vorspannAblauf = makeVorspannAblauf({
   billThunk,
   finishCall: callFinish.finishCall,
   ausgehendGesperrt: () => ausgehendGesperrt(config, store),
-  now: Date.now,
+  now: jetztMs,
 });
 
 const consultDelivery = makeConsultDelivery({ store, webhookHoldMs: config.tenancy.elConsultAnswerMs });

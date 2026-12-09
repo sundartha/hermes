@@ -7,6 +7,7 @@ import {
   macheStauPruefung,
   starteLoopWache,
 } from "./lokale-gesundheit.ts";
+import { monotonMs } from "./zeitquelle.ts";
 
 const HEALTHZ_PATH = "/healthz";
 
@@ -18,7 +19,7 @@ const HEALTHZ_SCHWELLEN = Object.freeze({
   poolStauMs: 300_000,
 });
 
-const MONOTONE_UHR = () => performance.now();
+const MONOTONE_UHR = () => monotonMs();
 
 function macheFruehwarnungsFelder() {
   let zuletztGeloggt = null;

@@ -30,6 +30,7 @@ import { ABSCHLUSS_GRUND, abschlussFuerAnruf, faelligkeitsfensterMs, LEERE_LISTE
 import { settlementProjektion } from "./kosten-projektion.ts";
 import { reifeElBelege } from "./el-reifung.ts";
 import type { AbschlussAnruf, AbschlussBeleg } from "./kosten-abschluss.ts";
+import { jetztMs } from "../utils/zeitquelle.ts";
 
 interface KostenAnruf extends AbschlussAnruf {
   id: string;
@@ -444,7 +445,7 @@ function poolSinceFor(candidates: KostenAnruf[]): string | undefined {
   return oldestMs === null ? undefined : new Date(oldestMs - POOL_SINCE_MARGIN_MS).toISOString();
 }
 
-export function costTruingCoveragePercent(state: Zustand | null | undefined, nowMs = Date.now()): number {
+export function costTruingCoveragePercent(state: Zustand | null | undefined, nowMs = jetztMs()): number {
   return percentFromBreakdown(coverageBreakdown(state, nowMs));
 }
 
@@ -452,7 +453,7 @@ export function ohneBeweiskraft(source: string | null): string | null {
   return istBeweisendeHerkunft(source) ? COST_TRUING_SOURCE.INCOMPLETE : source;
 }
 
-export function makeCostTruing({ store, config, voiceControl, audit, messaging, mailer, elKostenRead = null, eigenCentJeAnruf = null, now = Date.now }: {
+export function makeCostTruing({ store, config, voiceControl, audit, messaging, mailer, elKostenRead = null, eigenCentJeAnruf = null, now = jetztMs }: {
   store: Speicher;
   config: Konfiguration;
   voiceControl: (provider: string) => Kostensteuerung;

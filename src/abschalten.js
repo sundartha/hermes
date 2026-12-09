@@ -1,3 +1,4 @@
+import { loescheWecker, stelleWecker } from "./utils/zeitquelle.ts";
 const TEILFRIST_ANTEIL = 0.8;
 
 function zaehleOffeneAnfragen(httpServer) {
@@ -18,7 +19,7 @@ function zaehleOffeneAnfragen(httpServer) {
     warteBis: (teilfristMs) => {
       if (offen === 0) return Promise.resolve(false);
       return new Promise((resolve) => {
-        setTimeout(() => resolve(true), teilfristMs).unref();
+        stelleWecker(() => resolve(true), teilfristMs).unref();
         wennLeer = () => resolve(false);
       });
     },
@@ -44,7 +45,7 @@ export function zaehleAbschluesse() {
     warteBis: (teilfristMs) => {
       if (offen === 0) return Promise.resolve(false);
       return new Promise((resolve) => {
-        setTimeout(() => resolve(true), teilfristMs).unref();
+        stelleWecker(() => resolve(true), teilfristMs).unref();
         wennLeer = () => resolve(false);
       });
     },
@@ -56,7 +57,7 @@ const FRIST_ABGELAUFEN = Symbol("frist-abgelaufen");
 async function stoppeQueueInnerhalbFrist({ stopQueue, teilfristMs, log, logError }) {
   let uhr;
   const frist = new Promise((resolve) => {
-    uhr = setTimeout(() => resolve(FRIST_ABGELAUFEN), teilfristMs);
+    uhr = stelleWecker(() => resolve(FRIST_ABGELAUFEN), teilfristMs);
     uhr.unref();
   });
   try {
@@ -67,7 +68,7 @@ async function stoppeQueueInnerhalbFrist({ stopQueue, teilfristMs, log, logError
   } catch (err) {
     logError(`[shutdown] Warteschlange-Stopp fehlgeschlagen: ${err.message}`);
   } finally {
-    clearTimeout(uhr);
+    loescheWecker(uhr);
   }
 }
 
@@ -106,7 +107,7 @@ export function makeGracefulShutdown({
     if (shuttingDown) return;
     shuttingDown = true;
     log(`[shutdown] Signal ${signal} - draine in-flight Requests, dann finaler Store-Flush`);
-    setTimeout(() => {
+    stelleWecker(() => {
       log("[shutdown] Gesamtfrist abgelaufen - Exit 1");
       exit(1);
     }, config.server.shutdownDrainTimeoutMs).unref();

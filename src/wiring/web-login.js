@@ -36,6 +36,7 @@ import { mailerKonstruierbar } from "../boot-guard.ts";
 import { runCancellationMailSweep } from "../billing/cancellation-mail.ts";
 import { scheduleSessionRetention } from "./session-aufbewahrung.ts";
 import { zeitplanImProzess } from "../utils/zeitplan-im-prozess.ts";
+import { jetztMs } from "../utils/zeitquelle.ts";
 
 const limitJeInstanz = () =>
   anteiligesLimit(globaleConfig.safety.rateLimitPerMin, globaleConfig.safety.serverInstanzen);
@@ -53,7 +54,7 @@ async function scheduleSweep(zeitplan, { name, logTag, intervalMs, ersterLaufAbw
 
 function scheduleReleaseReconcile(zeitplan, deps) {
   return scheduleSweep(zeitplan, { name: "did-release", logTag: "[did-release]", intervalMs: RELEASE_RECONCILE_INTERVAL_MS, ersterLaufAbwarten: true }, () =>
-    runReleaseReconcile({ ...deps, nowMs: Date.now() }),
+    runReleaseReconcile({ ...deps, nowMs: jetztMs() }),
   );
 }
 
@@ -71,7 +72,7 @@ const STRIPE_RECONCILE_INTERVAL_MS = 6 * MS_PER_HOUR;
 
 function scheduleStripeReconcile(zeitplan, deps) {
   return scheduleSweep(zeitplan, { name: "stripe-reconcile", logTag: "[stripe-reconcile]", intervalMs: STRIPE_RECONCILE_INTERVAL_MS }, () =>
-    runStripeSubscriptionReconcile({ ...deps, nowMs: Date.now() }),
+    runStripeSubscriptionReconcile({ ...deps, nowMs: jetztMs() }),
   );
 }
 

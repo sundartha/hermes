@@ -21,23 +21,9 @@
   ],
   "uhrBestand": [],
   "uhrQuellenBestand": [
-    "src/billing/card-setup.ts",
-    "src/billing/cost-cross-check.ts",
-    "src/billing/cost-truing.ts",
-    "src/billing/paid-without-number-watch.ts",
-    "src/billing/price-drift-watch.ts",
-    "src/billing/provision-retry-sweep.ts",
-    "src/billing/webhook.ts",
     "src/consult/in-call.ts",
-    "src/queue/adapters/memory/queue.ts",
-    "src/queue/adapters/pgboss/queue.ts",
-    "src/routes/api-billing.ts",
-    "src/routes/api-read.ts",
-    "src/routes/intern-status.js",
-    "src/routes/stripe-webhook.ts",
     "src/store/state-ops.js",
-    "src/store/tts-ablage.js",
-    "src/worker/provisioning-orchestrator.ts"
+    "src/store/tts-ablage.js"
   ],
   "uhrTestsBestand": [
     "test/_iel-inbound-harness.js",

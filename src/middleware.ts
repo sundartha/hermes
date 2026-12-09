@@ -9,6 +9,7 @@ import {
   HTTP_SERVICE_UNAVAILABLE,
   HTTP_TOO_MANY_REQUESTS,
 } from "./utils/http.ts";
+import { jetztMs, stelleTakt } from "./utils/zeitquelle.ts";
 
 const LOGIN_BREMSE_RETRY_AFTER_S = 5;
 
@@ -206,8 +207,8 @@ export function makeFixedWindowCounter({
 }): FensterZaehler {
   const windows = new Map<string | undefined, Fenster>();
 
-  setInterval(() => {
-    const now = Date.now();
+  stelleTakt(() => {
+    const now = jetztMs();
     for (const [key, w] of windows) if (now - w.startedAt >= windowMs) windows.delete(key);
   }, sweepMs).unref();
 
@@ -218,7 +219,7 @@ export function makeFixedWindowCounter({
   };
 
   function hit(key: string | undefined): Treffer {
-    const now = Date.now();
+    const now = jetztMs();
     let w = laufendesFenster(key, now);
     if (!w) {
       w = { count: 0, startedAt: now };
@@ -229,7 +230,7 @@ export function makeFixedWindowCounter({
   }
 
   hit.peek = function peek(key: string | undefined): Treffer {
-    const now = Date.now();
+    const now = jetztMs();
     const fenster = laufendesFenster(key, now);
     if (!fenster) return { allowed: true, retryAfterS: 0 };
     return { allowed: fenster.count < limit, retryAfterS: retryAfterS(fenster, now) };
@@ -294,7 +295,7 @@ export function createGeteilterRateLimiter({
 }): (req: Request, res: Response, next: NextFunction) => Promise<void> {
   const fensterS = RATE_WINDOW_MS / MS_PER_SECOND;
   return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
-    const nowMs = Date.now();
+    const nowMs = jetztMs();
     let treffer: Awaited<ReturnType<typeof zaehlen>>;
     try {
       treffer = await zaehlen({ ip: keyByIp(req), nowMs, windowMs: RATE_WINDOW_MS });

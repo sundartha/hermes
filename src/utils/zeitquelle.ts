@@ -37,3 +37,11 @@ export function steuereTestUhr(auftrag: TestUhrAuftrag): void {
 export function fristSignal(ms: number): AbortSignal {
   return AbortSignal.timeout(ms);
 }
+
+export function monotonMs(): number {
+  return performance.now();
+}
+
+export function monotonNs(): bigint {
+  return process.hrtime.bigint();
+}

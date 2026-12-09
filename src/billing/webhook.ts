@@ -10,6 +10,7 @@ import { isKnownPlanSlug } from "../plans.ts";
 import { moneyActionFor, graceDueAtIso, MONEY_ACTION, MONEY_EVENT } from "./money-events.ts";
 import { attemptContractEndCleanup } from "./contract-end-cleanup.ts";
 import { clearSubscriptionReference } from "./subscribe.ts";
+import { jetztDatum } from "../utils/zeitquelle.ts";
 
 type ActivationArgs = Parameters<typeof activatePaidTenant>[0];
 type CleanupArgs = Parameters<typeof attemptContractEndCleanup>[0];
@@ -627,7 +628,7 @@ async function applyMoneyAction(store: Store, tenant: string, moneyAction: strin
     case MONEY_ACTION.GRACE_THEN_HOLD:
       await store.setBillingHold(tenant, {
         reason: "payment_action",
-        dueAtIso: graceDueAtIso(new Date().toISOString()),
+        dueAtIso: graceDueAtIso(jetztDatum().toISOString()),
       });
       return;
     default:
