@@ -88,8 +88,8 @@ const LOOKUP_QUERY_FIXTURE = "opening hours Grove Street Auto Repair Portland";
 async function pgOpeningLookupRoundtrip() {
   const { store, runner } = await makePgTestStore();
   const created = store.createCall(newCall({ openingLine: OPENING_LINE_FIXTURE }));
-  const seq = store.recordCallLookup(created.id, LOOKUP_QUERY_FIXTURE);
-  store.finishCallLookup(created.id, seq, { ok: true, factCount: FIXTURE_FAKTEN, dauerMs: 812 });
+  const seq = await store.recordCallLookup(created.id, LOOKUP_QUERY_FIXTURE);
+  await store.finishCallLookup(created.id, seq, { ok: true, factCount: FIXTURE_FAKTEN, dauerMs: 812 });
   await store.save();
   const reopened = makePgStore(runner);
   await reopened.init();
