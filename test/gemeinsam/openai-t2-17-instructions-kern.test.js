@@ -1,11 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  MCP_WIRE_PATHS,
+  MCP_WIRE_PATHS_PGLITE,
   CONSULT_ON,
   OAUTH_SUBJECT,
-  legacySnapshot,
-  oauthSnapshot,
+  legacySnapshotPglite,
+  oauthSnapshotPglite,
   stdioSnapshot,
 } from "../mcp-draht-pfade.js";
 import { CALL_PURPOSE_EXCLUSIONS, CALL_PURPOSE_RULE } from "../../src/mcp-server-info.js";
@@ -19,23 +19,24 @@ const ASCII_UPPER_BOUND = 127;
 const isAsciiOnly = (text) => [...text].every((char) => char.codePointAt(0) <= ASCII_UPPER_BOUND);
 
 const UI_ENABLED_PATHS = Object.freeze([
-  { label: "HTTP Legacy, ohne Consult, UI an", snapshot: () => legacySnapshot(UI_ON) },
+  { label: "HTTP Legacy, ohne Consult, UI an", snapshot: () => legacySnapshotPglite(UI_ON) },
   {
     label: "HTTP Legacy, mit Consult, UI an",
-    snapshot: () => legacySnapshot({ ...CONSULT_ON, ...UI_ON }),
+    snapshot: () => legacySnapshotPglite({ ...CONSULT_ON, ...UI_ON }),
   },
   {
     label: "HTTP OAuth, ohne Consult, UI an",
-    snapshot: () => oauthSnapshot({ subject: OAUTH_SUBJECT, env: UI_ON }),
+    snapshot: () => oauthSnapshotPglite({ subject: OAUTH_SUBJECT, env: UI_ON }),
   },
   {
     label: "HTTP OAuth, mit Consult, UI an",
-    snapshot: () => oauthSnapshot({ subject: OAUTH_SUBJECT, env: { ...CONSULT_ON, ...UI_ON } }),
+    snapshot: () =>
+      oauthSnapshotPglite({ subject: OAUTH_SUBJECT, env: { ...CONSULT_ON, ...UI_ON } }),
   },
   { label: "stdio, UI an", snapshot: () => stdioSnapshot(UI_ON) },
 ]);
 
-const ALL_PATHS = [...MCP_WIRE_PATHS, ...UI_ENABLED_PATHS];
+const ALL_PATHS = [...MCP_WIRE_PATHS_PGLITE, ...UI_ENABLED_PATHS];
 
 const isConsultLabel = (label) => label.includes("mit Consult") && !label.startsWith("stdio");
 
@@ -99,7 +100,7 @@ for (const path of ALL_PATHS) {
   }
 }
 
-for (const path of MCP_WIRE_PATHS) {
+for (const path of MCP_WIRE_PATHS_PGLITE) {
   const consult = isConsultLabel(path.label);
   test(`T2-17 Positiv-Kontrolle (${path.label}): ohne Kern-Vorspann liefert derselbe Pruefer Befunde`, async () => {
     const { instructions } = await snapshotOf(path);
