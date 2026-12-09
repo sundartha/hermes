@@ -5,7 +5,8 @@ import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { nowSeconds } from "../helpers.js";
 import { makePgStore, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
-import { mitInstanzHinterRelais, zeilenBis } from "./zwei-instanzen-postgres.js";
+import { mitInstanzHinterDatenbankRelais } from "./instanzen-auf-echtem-postgres.js";
+import { zeilenBis } from "./zwei-instanzen-postgres.js";
 
 const GEPINNTER_TENANT = { ELEVENLABS_INBOUND_SCOPE: "allowlist", ELEVENLABS_INBOUND_TENANT_IDS: BOOTSTRAP_TENANT_ID };
 
@@ -231,7 +232,7 @@ function signierterEingang(signer, callSid, felder = {}) {
 }
 
 test("LEBENSLAUF-14: Schreibfehler beim Abheben im Eingang: /voice/incoming antwortet trotzdem mit Weiterleitung und meldet den Fehler", async (t) => {
-  await mitInstanzHinterRelais(t, { env: GEPINNTER_TENANT }, async ({ a, sql, signer }) => {
+  await mitInstanzHinterDatenbankRelais(t, { env: GEPINNTER_TENANT }, async ({ a, sql, signer }) => {
     for (const befehl of ABHEBEN_SPERRE_SQL) await sql(befehl);
 
     const res = await abrufMitFrist(`${a.localUrl}/voice/incoming`, signierterEingang(signer, "CAlebenslauf_abheben"));
@@ -247,7 +248,7 @@ test("LEBENSLAUF-14: Schreibfehler beim Abheben im Eingang: /voice/incoming antw
 });
 
 test("LEBENSLAUF-15: Schreibfehler beim Abheben im Eingang: der Anruf gilt weiter als abgehoben und wird bei Ende abgerechnet", async (t) => {
-  await mitInstanzHinterRelais(t, { env: GEPINNTER_TENANT }, async ({ a, sql, signer }) => {
+  await mitInstanzHinterDatenbankRelais(t, { env: GEPINNTER_TENANT }, async ({ a, sql, signer }) => {
     for (const befehl of ABHEBEN_SPERRE_SQL) await sql(befehl);
     const sid = "CAlebenslauf_abgerechnet";
     await abrufMitFrist(`${a.localUrl}/voice/incoming`, signierterEingang(signer, sid));
