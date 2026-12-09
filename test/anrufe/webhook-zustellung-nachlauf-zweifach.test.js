@@ -5,14 +5,13 @@ import pg from "pg";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
 import { logBis } from "../gemeinsam/log-bis.mjs";
-import { pgStartUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
-import { makeTelnyxSigner, nowSeconds, startServer } from "../helpers.js";
+import { makeTelnyxSigner, nowSeconds } from "../helpers.js";
 import { starteAnrufstartAttrappe } from "./elevenlabs-anrufstart-attrappe.js";
 import { anweisungenBisZurueck, warteAufAnspruchsabschnitt } from "./anspruchsverbindung-abschnitt.js";
 import { starteAnweisungsMitschnitt } from "./anweisungs-mitschnitt.js";
 import { starteDatenbankRelais } from "./datenbank-relais.js";
-import { postgresVorhanden } from "./hermes-mit-postgres.js";
+import { postgresVorhanden, starteHermesAufEchtemPostgres } from "./hermes-mit-postgres.js";
 import { WEBHOOK_ZUSTELLUNG_SECRET, zeilenBis } from "./zwei-instanzen-postgres.js";
 import { BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
 
@@ -113,16 +112,17 @@ async function mitGebundenemAnruf(t, { ueberRelais = false }, lauf) {
   const sql = (text, parameter) => verwaltung.query(text, parameter);
   const signer = makeTelnyxSigner();
   const anbieter = await starteAnrufstartAttrappe();
-  const umgebung = pgStartUmgebung(relais ? relais.adresse : db.adresse, {
+  const adresse = relais ? relais.adresse : db.adresse;
+  const umgebung = {
     ...EL_UMGEBUNG,
     ELEVENLABS_API_BASE: anbieter.url,
     SKIP_TWILIO_SIGNATURE_CHECK: "false",
     TELNYX_PUBLIC_KEY: signer.publicKeyBase64,
     WEBHOOK_ZUSTELLUNG_SECRET,
-  });
+  };
   const gestartet = [];
   const starte = async () => {
-    const instanz = await startServer({ env: umgebung });
+    const instanz = await starteHermesAufEchtemPostgres(adresse, umgebung);
     gestartet.push(instanz);
     return instanz;
   };
@@ -274,14 +274,14 @@ test("Der gewonnene Anspruch wird auf derselben Verbindung sofort abgeschlossen,
   await mitGebundenemAnruf(t, { ueberRelais: true }, async ({ sql, signer, relais }) => {
     const mitschnitt = await starteAnweisungsMitschnitt(relais.adresse);
     const anbieter = await starteAnrufstartAttrappe();
-    const umgebung = pgStartUmgebung(mitschnitt.adresse, {
+    const umgebung = {
       ...EL_UMGEBUNG,
       ELEVENLABS_API_BASE: anbieter.url,
       SKIP_TWILIO_SIGNATURE_CHECK: "false",
       TELNYX_PUBLIC_KEY: signer.publicKeyBase64,
       WEBHOOK_ZUSTELLUNG_SECRET,
-    });
-    const [a, b] = [await startServer({ env: umgebung }), await startServer({ env: umgebung })];
+    };
+    const [a, b] = [await starteHermesAufEchtemPostgres(mitschnitt.adresse, umgebung), await starteHermesAufEchtemPostgres(mitschnitt.adresse, umgebung)];
     try {
       await senden(a, signierterEndstatus(signer, "a"));
       await senden(b, signierterEndstatus(signer, "b"));
@@ -305,14 +305,14 @@ test("Bekommt das Beanspruchen die Verbindung erst nach Ablauf der Frist, setzt 
   await mitGebundenemAnruf(t, { ueberRelais: true }, async ({ sql, signer, relais }) => {
     const mitschnitt = await starteAnweisungsMitschnitt(relais.adresse);
     const anbieter = await starteAnrufstartAttrappe();
-    const umgebung = pgStartUmgebung(mitschnitt.adresse, {
+    const umgebung = {
       ...EL_UMGEBUNG,
       ELEVENLABS_API_BASE: anbieter.url,
       SKIP_TWILIO_SIGNATURE_CHECK: "false",
       TELNYX_PUBLIC_KEY: signer.publicKeyBase64,
       WEBHOOK_ZUSTELLUNG_SECRET,
-    });
-    const a = await startServer({ env: umgebung });
+    };
+    const a = await starteHermesAufEchtemPostgres(mitschnitt.adresse, umgebung);
     try {
       await waermeAnruf(signer, a);
       relais.anhalten();
@@ -347,14 +347,14 @@ test("Nach Ablauf der Frist sendet die Anspruchsverbindung nach dem Fortsetzen n
   await mitGebundenemAnruf(t, { ueberRelais: true }, async ({ sql, signer, relais }) => {
     const mitschnitt = await starteAnweisungsMitschnitt(relais.adresse);
     const anbieter = await starteAnrufstartAttrappe();
-    const umgebung = pgStartUmgebung(mitschnitt.adresse, {
+    const umgebung = {
       ...EL_UMGEBUNG,
       ELEVENLABS_API_BASE: anbieter.url,
       SKIP_TWILIO_SIGNATURE_CHECK: "false",
       TELNYX_PUBLIC_KEY: signer.publicKeyBase64,
       WEBHOOK_ZUSTELLUNG_SECRET,
-    });
-    const a = await startServer({ env: umgebung });
+    };
+    const a = await starteHermesAufEchtemPostgres(mitschnitt.adresse, umgebung);
     try {
       await poolVorwaermen(sql, signer, a);
       await waermeAnruf(signer, a);
@@ -384,14 +384,14 @@ test("Nach Ablauf der Frist kommt auf der wartenden Anspruchsverbindung nach dem
   await mitGebundenemAnruf(t, { ueberRelais: true }, async ({ sql, signer, relais }) => {
     const mitschnitt = await starteAnweisungsMitschnitt(relais.adresse);
     const anbieter = await starteAnrufstartAttrappe();
-    const umgebung = pgStartUmgebung(mitschnitt.adresse, {
+    const umgebung = {
       ...EL_UMGEBUNG,
       ELEVENLABS_API_BASE: anbieter.url,
       SKIP_TWILIO_SIGNATURE_CHECK: "false",
       TELNYX_PUBLIC_KEY: signer.publicKeyBase64,
       WEBHOOK_ZUSTELLUNG_SECRET,
-    });
-    const a = await startServer({ env: umgebung });
+    };
+    const a = await starteHermesAufEchtemPostgres(mitschnitt.adresse, umgebung);
     try {
       await poolVorwaermen(sql, signer, a);
       await waermeAnruf(signer, a);
