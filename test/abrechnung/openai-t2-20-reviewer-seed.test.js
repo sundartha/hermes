@@ -111,6 +111,10 @@ function assertAbbildGefuellt(stand) {
     stand.usage?.some((zeile) => zeile.tenant_id === REVIEWER_TENANT),
     "Abbild enthaelt den Zaehler des gesaeten Mandanten",
   );
+  assert.ok(
+    stand.profile?.some((zeile) => zeile.tenant_id === REVIEWER_TENANT),
+    "Abbild enthaelt das Profil des gesaeten Mandanten",
+  );
 }
 
 async function mitReviewerDatenbank(t, lauf) {
@@ -136,8 +140,9 @@ function runSeed(adresse, args) {
     env: kindUmgebung({ ...BASE_ENV, ...pgSpeicherUmgebung(adresse), DATA_DIR: datenOrdner }),
     encoding: "utf8",
   });
+  const datenOrdnerLeer = fs.readdirSync(datenOrdner).length === 0;
   fs.rmSync(datenOrdner, { recursive: true, force: true });
-  return { code: res.status, stdout: res.stdout, stderr: res.stderr };
+  return { code: res.status, stdout: res.stdout, stderr: res.stderr, datenOrdnerLeer };
 }
 
 function assertPoolGeschlossen(run) {
@@ -262,6 +267,7 @@ test("Reviewer-Seed: pg mit --dienst-gestoppt laedt die Store-Fassade nie (keine
     assert.equal(run.code, EXIT_ABORT);
     assert.match(run.stderr, /\[seed-reviewer-demo\] Abbruch: /);
     assert.ok(!run.stderr.includes("[store] FATAL"), "kein Boot-Pfad der Fassade");
+    assert.ok(run.datenOrdnerLeer, "im Datenverzeichnis entsteht keine Speicherdatei");
     await assertUntouched(sql, run, before);
   }));
 
@@ -273,8 +279,9 @@ test("Reviewer-Seed: Diff-Pruefer meldet eine Aenderung an einem geschuetzten Sc
       REVIEWER_TENANT,
     ]);
     await sql(
-      "INSERT INTO action_item (id, tenant_id, text, type, done, created_at) VALUES ($1, $2, $3, $4, $5, $6)",
-      ["egal", REVIEWER_TENANT, "egal", "todo", false, new Date().toISOString()],
+      `INSERT INTO call (id, tenant_id, stream_token, direction, status, from_e164, to_e164, goal, started_at)
+        VALUES ($1, $2, $1 || '_token', 'inbound', 'completed', $3, $3, 'egal', $4)`,
+      ["egal", REVIEWER_TENANT, REVIEWER_DID, new Date().toISOString()],
     );
     assert.deepEqual(changedProtectedKeys(before, await abbild(sql)), ["profile"]);
   }));

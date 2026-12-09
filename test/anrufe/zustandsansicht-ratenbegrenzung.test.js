@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import express from "express";
 
-import { makeReadRoutes } from "../../src/routes/api-read.ts";
+import { STATE_CALLS, makeReadRoutes } from "../../src/routes/api-read.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { seedState } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
@@ -15,7 +15,6 @@ const HTTP_SERVER_FEHLER = 500;
 const GRENZE = 3;
 const KALENDER_ANZEIGE = 10;
 const STUNDE_MS = 3600000;
-const STATE_CALLS = 30;
 
 const auszug = () => ({
   calls: [{ id: "call_1", tenantId: BOOTSTRAP_TENANT_ID, transcript: [] }],
