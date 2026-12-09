@@ -2,6 +2,7 @@ import { TOOL_RESULTS_ROLE } from "../messages.ts";
 import { LLM_TOOL_CHOICE } from "../tool-choice.ts";
 import { makeTransientClassifier } from "../transient-errors.ts";
 import { anfrage } from "../../utils/anfrage.ts";
+import { fristSignal } from "../../utils/zeitquelle.ts";
 
 const DEEPSEEK_API_BASE = "https://api.deepseek.com";
 const CHAT_COMPLETIONS_PATH = "/chat/completions";
@@ -474,7 +475,7 @@ function armedSignal(callerSignal: AbortSignal | undefined, timeoutMs: number | 
   const signals: AbortSignal[] = [];
   if (callerSignal) signals.push(callerSignal);
   const timeout = finiteNumber(timeoutMs);
-  if (timeout !== undefined && timeout > 0) signals.push(AbortSignal.timeout(timeout));
+  if (timeout !== undefined && timeout > 0) signals.push(fristSignal(timeout));
   if (signals.length === 0) return undefined;
   return signals.length === 1 ? signals[0] : AbortSignal.any(signals);
 }

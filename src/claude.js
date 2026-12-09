@@ -13,6 +13,7 @@ import { BESTAETIGUNGS_KLAUSEL, gegenseitenUrteil } from "./telephony/ergebnis-z
 import { budgetedMemoryLines } from "./call-memory.ts";
 import { GET_CONSULT_TOOL_NAME, consultAvailableFor } from "./consult/in-call.ts";
 import { LOOK_UP_TOOL_NAME, lookupAvailableFor } from "./research/in-call.ts";
+import { jetztDatum } from "./utils/zeitquelle.ts";
 
 const bereiche = speicherBereiche(store);
 
@@ -29,7 +30,7 @@ function promptInputs(call, memory) {
     lookupAvailable: lookupAvailableFor(call),
     consultAvailable: consultAvailableFor(call),
     mandateScopeGiven: Boolean(call.mandate && call.mandate.decide_freely),
-    now: new Date().toLocaleString(loc.dateLocale, {
+    now: jetztDatum().toLocaleString(loc.dateLocale, {
       timeZone,
       weekday: "long",
       day: "2-digit",
