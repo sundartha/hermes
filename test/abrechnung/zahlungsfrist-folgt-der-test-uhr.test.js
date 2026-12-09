@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { DOMESTIC_TEST_NUMBER, PLAN_PRICE_BOOT_ENV, seedCall, seedState } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite, waitForStoreStatePg } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { STRIPE_ROUTEN_GEHEIMNIS, WEB_SITZUNGS_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
+import { STRIPE_LESEN_SCHLUESSEL, STRIPE_ROUTEN_GEHEIMNIS, WEB_SITZUNGS_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
 import { uhrAnhalten, uhrVorstellen } from "../helpers/test-uhr.js";
 
 const HTTP_OK = 200;
@@ -25,7 +25,7 @@ const ZAHLUNG_ENV = {
   SESSION_SECRET: WEB_SITZUNGS_GEHEIMNIS,
   WORKOS_API_BASE: "https://workos.zahlungsfrist.invalid",
   PAYMENT_ENABLED: "true",
-  STRIPE_SECRET_KEY: "sk_test_zahlungsfrist",
+  STRIPE_SECRET_KEY: STRIPE_LESEN_SCHLUESSEL,
   STRIPE_WEBHOOK_SECRET: STRIPE_ROUTEN_GEHEIMNIS,
   STRIPE_API_BASE: "http://127.0.0.1:9",
   NUMBER_SETUP_FEE_CENTS: "500",
