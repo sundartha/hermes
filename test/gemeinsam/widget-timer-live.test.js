@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import vm from "node:vm";
-import { ausgelieferteWidgets, skriptbloecke } from "./ausgelieferte-widgets.js";
+import { ausgelieferteWidgets, skriptbloecke } from "./hilfe-7235-widgets.js";
 
 const FRAME_MS = 16;
 const SERVER_START_MS = Date.parse("2026-11-08T10:00:00.000Z");
