@@ -2,13 +2,17 @@ import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
 import { KOSTENPROFIL } from "../../src/billing/kostenarten.ts";
-import { seedCall, seedState, startServer, waitForStoreState } from "../helpers.js";
+import { seedCall, seedState } from "../helpers.js";
+import { starteHermesAufPglite, waitForStoreStatePg } from "../pg-helpers.js";
 
 const FRIST_MS = 20000;
 const POLL_TAKT_MS = 600000;
 const MAX_DAUER_S = 2;
-const MS_PRO_S = 1000;
 const OFFEN = "unclear";
+const ANRUF_ID = "call_3491_max";
+const ANRUF_AKTIV = "active";
+const GESPRAECH_PFAD = "/conversations/conv_max";
+const ANRUF_STATUS_SQL = "SELECT status FROM call WHERE id = $1";
 const TENANT = "t_3491_max";
 const PROVIDER_SUMMARY = "The assistant asked about prices and ended the call.";
 const MODEL_SUMMARY = "Preis fuer 5 l Olivenoel erfragt: 64,50 Euro.";
@@ -44,7 +48,12 @@ let model;
 let elevenLabs;
 let srv;
 let stand;
-const angerufenAbMs = Date.now();
+
+async function anrufNochAktiv() {
+  if (!srv) return true;
+  const { rows } = await srv.sql(ANRUF_STATUS_SQL, [ANRUF_ID]);
+  return rows.some((zeile) => zeile.status === ANRUF_AKTIV);
+}
 
 before(async () => {
   model = await listen((req, res) => {
@@ -55,12 +64,12 @@ before(async () => {
       res.end(JSON.stringify(modelReply(JSON.stringify(antwort))));
     });
   });
-  elevenLabs = await listen((req, res) => {
+  elevenLabs = await listen(async (req, res) => {
+    const aktiv = req.method === "GET" && req.url.endsWith(GESPRAECH_PFAD) ? await anrufNochAktiv() : true;
     res.setHeader("content-type", "application/json");
-    const beendet = Date.now() >= angerufenAbMs + MAX_DAUER_S * MS_PRO_S;
-    res.end(JSON.stringify(conversationOf(beendet ? "done" : "processing")));
+    res.end(JSON.stringify(conversationOf(aktiv ? "processing" : "done")));
   });
-  srv = await startServer({
+  srv = await starteHermesAufPglite({
     env: {
       ANTHROPIC_BASE_URL: `http://127.0.0.1:${model.address().port}`,
       ANTHROPIC_API_KEY: "test-3491-key",
@@ -73,7 +82,7 @@ before(async () => {
       tenants: [{ id: TENANT, status: "active", ownerName: "Jonas Beispiel" }],
       calls: [
         seedCall({
-          id: "call_3491_max",
+          id: ANRUF_ID,
           tenantId: TENANT,
           costProfile: KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI,
           goal: "Preis fuer 5 l Olivenoel erfragen",
@@ -85,7 +94,7 @@ before(async () => {
       ],
     }),
   });
-  stand = await waitForStoreState(srv, (s) => s.calls.every((c) => c.billedAt && c.objectiveAchieved !== OFFEN), FRIST_MS);
+  stand = await waitForStoreStatePg(srv, (s) => s.calls.every((c) => c.billedAt && c.objectiveAchieved !== OFFEN), FRIST_MS);
 });
 
 after(async () => {
@@ -95,7 +104,7 @@ after(async () => {
 });
 
 test("Max-Dauer beendet den Anruf: Ziel wird gegen den Auftrag bewertet statt unclear zu bleiben", () => {
-  const call = stand.calls.find((c) => c.id === "call_3491_max");
+  const call = stand.calls.find((c) => c.id === ANRUF_ID);
   assert.equal(call.status, "completed");
   assert.equal(call.objectiveAchieved, true);
   assert.equal(call.summary, MODEL_SUMMARY);
