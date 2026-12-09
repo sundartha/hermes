@@ -6,7 +6,7 @@ import { oeffneZwangsGesettelteElAnrufe } from "../src/billing/nachlauf-phasensc
 
 const apply = process.argv.includes("--apply");
 await store.oeffneSpeicher();
-const report = oeffneZwangsGesettelteElAnrufe({
+const report = await oeffneZwangsGesettelteElAnrufe({
   store, apply, nowMs: Date.now(),
   deadlineMs: faelligkeitsfensterMs(config.billing),
   providerToBucketRateMicro: config.billing.providerToBucketRateMicro,

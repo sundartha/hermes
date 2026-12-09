@@ -54,11 +54,11 @@ export function istImPhasenschnittGelatcht({ call, belege }: {
   return { treffer: true };
 }
 
-function laufUeberAnrufe({ store, apply, trifftZu }: {
+async function laufUeberAnrufe({ store, apply, trifftZu }: {
   store: NachlaufSpeicher;
   apply: boolean;
   trifftZu: (call: NachlaufAnruf, belege: AbschlussBeleg[]) => Pruefung;
-}): NachlaufBericht {
+}): Promise<NachlaufBericht> {
   const state = store.load();
   const report: NachlaufBericht = { apply, scanned: 0, treffer: [], skipped: [] };
   for (const call of state.calls) {
@@ -70,15 +70,15 @@ function laufUeberAnrufe({ store, apply, trifftZu }: {
       continue;
     }
     report.treffer.push({ id: call.id });
-    if (apply) store.oeffneKostenAbgleichErneut(call.id);
+    if (apply) await store.oeffneKostenAbgleichErneut(call.id);
   }
   return report;
 }
 
-export function oeffneGelatchteElAnrufe({ store, apply = false }: {
+export async function oeffneGelatchteElAnrufe({ store, apply = false }: {
   store: NachlaufSpeicher;
   apply?: boolean;
-}): NachlaufBericht {
+}): Promise<NachlaufBericht> {
   return laufUeberAnrufe({ store, apply, trifftZu: (call, belege) => istImPhasenschnittGelatcht({ call, belege }) });
 }
 
@@ -134,13 +134,13 @@ export function istZwangsGesetteltImKv2_8Fenster({ call, belege, nowMs, deadline
   return { treffer: true };
 }
 
-export function oeffneZwangsGesettelteElAnrufe({ store, apply = false, nowMs, deadlineMs, providerToBucketRateMicro }: {
+export async function oeffneZwangsGesettelteElAnrufe({ store, apply = false, nowMs, deadlineMs, providerToBucketRateMicro }: {
   store: NachlaufSpeicher;
   apply?: boolean;
   nowMs: number;
   deadlineMs: number;
   providerToBucketRateMicro: number;
-}): NachlaufBericht {
+}): Promise<NachlaufBericht> {
   return laufUeberAnrufe({
     store, apply,
     trifftZu: (call, belege) => istZwangsGesetteltImKv2_8Fenster({ call, belege, nowMs, deadlineMs, providerToBucketRateMicro }),

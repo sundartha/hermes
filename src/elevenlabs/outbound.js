@@ -432,7 +432,7 @@ async function persistProviderResult({ store, callId, conversation, belegNachrei
   if (call) meldeAgentErsteRede({ call, conversation });
   const fuehrtTelnyxSip = anrufFuehrtTelnyxSip(call);
   const kennungFehler = await sichereAnbieterKennungen({ store, callId, conversation, fuehrtTelnyxSip });
-  recordElevenLabsKostenBelege({
+  await recordElevenLabsKostenBelege({
     store,
     callId,
     conversation,

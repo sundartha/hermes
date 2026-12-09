@@ -118,7 +118,7 @@ function reifeFuer(traeger: Traeger, measured: Messung): string {
   return belegVollstaendig(measured) ? REIFE.BELEGT : REIFE.VORLAEUFIG;
 }
 
-export function schreibeSweepKostenbeleg({ store, call, measured, records }: Belegauftrag): void {
+export async function schreibeSweepKostenbeleg({ store, call, measured, records }: Belegauftrag): Promise<void> {
   try {
     const traeger = sweepTraegerFuerProfil(kostenprofilVon(call));
     if (!traeger) {
@@ -130,7 +130,7 @@ export function schreibeSweepKostenbeleg({ store, call, measured, records }: Bel
       console.warn(`[sweep-kostenbeleg] kein Beleg (call=${call.id}, traeger=${traeger}): grund=${eingabe.ablehnung}`);
       return;
     }
-    store.recordCallCostEvidence({
+    const geschrieben = store.recordCallCostEvidence({
       callId: call.id,
       traeger,
       reife: reifeFuer(traeger, measured),
@@ -140,6 +140,7 @@ export function schreibeSweepKostenbeleg({ store, call, measured, records }: Bel
       belegRef: istBelegRef(eingabe.anker) ? eingabe.anker : null,
       detail: { billed_sec: eingabe.billedSec },
     });
+    await geschrieben;
   } catch (fehler) {
     const art = fehler instanceof Error ? fehler.name : typeof fehler;
     console.error(`[sweep-kostenbeleg] Belegschreibung fehlgeschlagen (call=${call.id}): art=${art}`);
