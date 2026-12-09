@@ -2,13 +2,12 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import pg from "pg";
 
-import { startServer, waitUntil as wartebis } from "../helpers.js";
+import { waitUntil as wartebis } from "../helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
-import { pgStartUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 import { POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
 import { BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
-import { zeilenBis } from "./hermes-mit-postgres.js";
+import { starteHermesAufEchtemPostgres, zeilenBis } from "./hermes-mit-postgres.js";
 import { calleeVon, elVon, hebeAb, legeAnruf, makeTelnyxSigner, neueAnrufNummer, starteAttrappe, vorspannUmgebung } from "./el-bein-attrappe.js";
 
 const HTTP_OK = 200;
@@ -46,10 +45,10 @@ async function mitHermesAufPostgres(t, lauf) {
   };
   const attrappe = await starteAttrappe(nachAbgehobenGespeichert);
   const signer = makeTelnyxSigner();
-  const env = pgStartUmgebung(db.adresse, vorspannUmgebung({ attrappe, signer, publicUrl: PUBLIC_URL, kennung: KENNUNG }));
+  const zusatz = vorspannUmgebung({ attrappe, signer, publicUrl: PUBLIC_URL, kennung: KENNUNG });
   const gestartet = [];
   const starte = async () => {
-    const instanz = await startServer({ env });
+    const instanz = await starteHermesAufEchtemPostgres(db.adresse, zusatz);
     gestartet.push(instanz);
     return instanz;
   };
