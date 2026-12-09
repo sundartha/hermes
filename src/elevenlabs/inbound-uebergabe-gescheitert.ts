@@ -24,7 +24,7 @@ async function vermerkeRueckfall(store: Ablage["store"], callId: string, nowMs: 
     await store.markInboundElFallback(callId, new Date(nowMs).toISOString());
   } catch (fehler) {
     const meldung: unknown = Reflect.get(Object(fehler), "message");
-    console.error(`[el-rueckfall] vermerk: el_fallback call=${callId}:`, meldung);
+    console.error(`[el-vorspann] vermerk fehlgeschlagen call=${callId}: ${String(meldung)}`);
   }
 }
 
