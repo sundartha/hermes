@@ -156,7 +156,7 @@ async function mitAusfallDerDatenbank(runner, arbeit) {
 test("Faellt die Datenbank beim Schreiben aus, steht der Fehler im Log und die Instanz behaelt den Wert", async () => {
   const { b, runner, callId, zeilen } = await zweiInstanzen();
   await mitAusfallDerDatenbank(runner, async (meldungen) => {
-    const beleg = b.recordCallCostEvidence({ callId, ...belegt(SIP, 8) });
+    const beleg = await b.recordCallCostEvidence({ callId, ...belegt(SIP, 8) });
     await b.drainFlushes();
     const [erste] = meldungen.mock.calls;
     assert.deepEqual(erste.arguments, ["[pg] kostenbelege fehlgeschlagen:", "db weg"]);
