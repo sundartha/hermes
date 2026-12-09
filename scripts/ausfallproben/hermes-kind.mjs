@@ -4,6 +4,7 @@ import fs from "node:fs";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
+import pg from "pg";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { AUSFALLPROBE_SCHLUESSEL, PLATFORM_ALERT_SMS_TO_BEISPIEL } from "../../test/gemeinsam/erfundene-geheimnisse.js";
 import { ANFRAGE_FRIST_MS, BEREIT_FRIST_MS, STOPP_FRIST_MS } from "./schwellen.mjs";
@@ -17,14 +18,11 @@ const HTTP_OK = 200;
 const WIEDERHOLUNG = 2;
 const REGISTRIERUNG = "phnum_ausfallprobe";
 
-function speicher(datenbankUrl) {
-  if (!datenbankUrl) return { STORE_BACKEND: "json" };
-  return { STORE_BACKEND: "pg", DATABASE_URL: datenbankUrl };
-}
-
 export function kindUmgebung({ weicheUrl, datenVerzeichnis, port, datenbankUrl, kennung }) {
+  if (!datenbankUrl) throw new Error("Hermes-Kind braucht eine Datenbankadresse (DATABASE_URL)");
   return {
-    ...speicher(datenbankUrl),
+    STORE_BACKEND: "pg",
+    DATABASE_URL: datenbankUrl,
     ...(kennung ? { RENDER_INSTANCE_ID: kennung } : {}),
     NODE_ENV: "production",
     HOME: datenVerzeichnis,
@@ -69,11 +67,14 @@ export function legeCodeKopieAn(datenVerzeichnis) {
   return kopie;
 }
 
-export function saeNummer(datenVerzeichnis) {
-  const datei = path.join(datenVerzeichnis, "store.json");
-  const zustand = JSON.parse(fs.readFileSync(datei, "utf8"));
-  for (const nummer of zustand.numbers) nummer.providerAgentPhoneNumberId = REGISTRIERUNG;
-  fs.writeFileSync(datei, JSON.stringify(zustand));
+export async function saeNummer(datenbankUrl) {
+  const client = new pg.Client({ connectionString: datenbankUrl });
+  await client.connect();
+  try {
+    await client.query('UPDATE "number" SET provider_agent_phone_number_id = $1', [REGISTRIERUNG]);
+  } finally {
+    await client.end();
+  }
 }
 
 function freierPort() {
