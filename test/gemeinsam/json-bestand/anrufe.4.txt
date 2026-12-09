@@ -1,4 +1,4 @@
-obergrenze 34
+obergrenze 33
 test/anrufe/telefonie-waechter-verhalten.test.js
 test/anrufe/transkript-antwort-frist.test.js
 test/anrufe/tts-verhalten.test.js
@@ -9,7 +9,6 @@ test/anrufe/vorspann-anlass-mit-hier-ist.test.js
 test/anrufe/vorspann-bruecke-spalten-migration.test.js
 test/anrufe/vorspann-el-fehler-grenzfaelle.test.js
 test/anrufe/vorspann-fahrzeug.test.js
-test/anrufe/vorspann-klingelfrist-takt.test.js
 test/anrufe/vorstellung-mit-namen.test.js
 test/anrufe/wartende-grenzen.test.js
 test/anrufe/webhook-zustellung-aufbewahrung.test.js
