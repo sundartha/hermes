@@ -1,4 +1,4 @@
-obergrenze 30
+obergrenze 29
 test/anrufe/el-bein-kennung-neustart.test.js
 test/anrufe/el-bein-kennung-speichern.test.js
 test/anrufe/el-boot-rearm.test.js
@@ -6,7 +6,6 @@ test/anrufe/el-lookup-webhook.test.js
 test/anrufe/el-medienweg-wache.test.js
 test/anrufe/el-outbound-zusammenfassung-erhalt.test.js
 test/anrufe/el-sip-call-id-join.test.js
-test/anrufe/elevenlabs-anrufstart.test.js
 test/anrufe/elevenlabs-ende-export-ohne-kennungen.test.js
 test/anrufe/elevenlabs-ende-messung.test.js
 test/anrufe/endemeldung-wiederholung-bucht-nicht-doppelt.test.js
