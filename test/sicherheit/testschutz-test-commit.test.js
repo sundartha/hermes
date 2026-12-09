@@ -120,7 +120,6 @@ for (const [fall, inhalt, commit] of [
   ["Zeile geändert", "erwartung bau\nzweite\n", {}],
   ["Zeile entfernt", "erwartung neu\n", {}],
   ["Commit mit App-Autor", "erwartung bau\nzweite\n", { autor: APP_AUTOR }],
-  ["Commit mit App-Autor und Titel des Test-Commits", "erwartung bau\nzweite\n", { autor: APP_AUTOR, titel: TEST_COMMIT_TITEL }],
 ]) {
   test(`App-PR: späterer Commit weicht vom Stand des Test-Commits ab (${fall}) → Exit-Code 1 und nennt die Datei`, () => {
     mitStand((stand) => {
@@ -314,5 +313,174 @@ test("App-PR: master ändert nur eine Datei außerhalb von test/, der PR mergt m
     const basis = masterAendertTestCommitDatei(stand, { masterAendertA: false });
     const lauf = stand.testschutz({ basis, kopf: kopfVon(stand), login: APP_LOGIN });
     assert.equal(lauf.status, 0, `Der Test-Commit bleibt gültig, solange master keine seiner Dateien geändert hat:\n${lauf.ausgabe}`);
+  });
+});
+
+const NEU_DATEI = "test/anrufe/neu.test.js";
+const A_ZWEITER_TEST_COMMIT = "erwartung zweiter test-commit\nzweite\n";
+const C_MASTER = "c erste\nc master\n";
+const ZWEITER_TEST_COMMIT = { titel: TEST_COMMIT_TITEL, autor: APP_AUTOR };
+
+function zweiTestCommits(stand, zweiterCommit = ZWEITER_TEST_COMMIT) {
+  const basis = grundstandMitC(stand);
+  stand.commit({ [A]: A_TEST_COMMIT }, { titel: TEST_COMMIT_TITEL, autor: APP_AUTOR });
+  stand.commit({ [QUELLE]: "x2\n" });
+  stand.commit({ [A]: A_ZWEITER_TEST_COMMIT, [B]: null }, zweiterCommit);
+  return basis;
+}
+
+function grundstandMitC(stand) {
+  return stand.commit({ [A]: A_BASIS, [B]: B_BASIS, [C]: C_ALT, [QUELLE]: "x1\n" }, { titel: "basis" });
+}
+
+function neueDateiImZweitenTestCommit(stand, inhaltZweiterTestCommit) {
+  const basis = grundstandMitC(stand);
+  stand.commit({ [A]: A_TEST_COMMIT, [NEU_DATEI]: "neu erste\nneu zweite\n" }, { titel: TEST_COMMIT_TITEL, autor: APP_AUTOR });
+  stand.commit({ [QUELLE]: "x2\n" });
+  stand.commit({ [A]: A_ZWEITER_TEST_COMMIT, [NEU_DATEI]: inhaltZweiterTestCommit }, ZWEITER_TEST_COMMIT);
+  return basis;
+}
+
+function masterAendertCVorDemZweitenTestCommit(stand, { mergeVorZweitemTestCommit }) {
+  const masterAlt = grundstandMitC(stand);
+  const masterNeu = stand.commit({ [C]: C_MASTER }, { titel: "master neu" });
+  stand.wechsle(masterAlt, "pr");
+  stand.commit({ [A]: A_TEST_COMMIT }, { titel: TEST_COMMIT_TITEL, autor: APP_AUTOR });
+  stand.commit({ [QUELLE]: "x2\n" });
+  if (mergeVorZweitemTestCommit) {
+    stand.mergen(masterNeu);
+    stand.commit({ [C]: "c erste\nc master zweiter test-commit\n" }, ZWEITER_TEST_COMMIT);
+    return masterNeu;
+  }
+  stand.commit({ [C]: "c erste\nc zweiter test-commit\n" }, ZWEITER_TEST_COMMIT);
+  stand.mergen(masterNeu, { unsereFassung: true });
+  return masterNeu;
+}
+
+test("App-PR: zweiter Test-Commit nach einem Bau-Commit ändert die Testdatei weiter und löscht eine andere → Exit-Code 0, Übersicht nennt beide Dateien", () => {
+  mitStand((stand) => {
+    const basis = zweiTestCommits(stand);
+    const lauf = stand.testschutz({ basis, kopf: kopfVon(stand), login: APP_LOGIN });
+    assert.equal(lauf.status, 0, `Mehrere Test-Commits der App in einem PR geben die Änderung frei, wenn der Kopf den Stand des letzten berührenden Test-Commits hat:\n${lauf.ausgabe}`);
+    assert.ok(lauf.zusammenfassung.includes(A), lauf.zusammenfassung);
+    assert.ok(lauf.zusammenfassung.includes(B), lauf.zusammenfassung);
+  });
+});
+
+test("App-PR: späterer Commit mit App-Autor und Titel des Test-Commits ändert die Testdatei weiter → ist ein zweiter Test-Commit, Exit-Code 0", () => {
+  mitStand((stand) => {
+    const basis = grundstand(stand);
+    stand.commit({ [A]: "erwartung bau\nzweite\n" }, ZWEITER_TEST_COMMIT);
+    const lauf = stand.testschutz({ basis, kopf: kopfVon(stand), login: APP_LOGIN });
+    assert.equal(lauf.status, 0, `Ein späterer Commit der App mit dem Titel des Test-Commits ist ein weiterer Test-Commit:\n${lauf.ausgabe}`);
+  });
+});
+
+test("App-PR: nur der zweite Test-Commit ändert eine bestehende Testdatei → gedeckt, Exit-Code 0", () => {
+  mitStand((stand) => {
+    const basis = grundstandMitC(stand);
+    stand.commit({ [A]: A_TEST_COMMIT }, { titel: TEST_COMMIT_TITEL, autor: APP_AUTOR });
+    stand.commit({ [QUELLE]: "x2\n" });
+    stand.commit({ [C]: "c erste\nc zweiter test-commit\n" }, ZWEITER_TEST_COMMIT);
+    const lauf = stand.testschutz({ basis, kopf: kopfVon(stand), login: APP_LOGIN });
+    assert.equal(lauf.status, 0, `Die Deckung ist die Vereinigung aller Test-Commits:\n${lauf.ausgabe}`);
+  });
+});
+
+for (const [fall, inhalt] of [
+  ["ändert", "neu erste\nneu zweiter test-commit\n"],
+  ["löscht", null],
+]) {
+  test(`App-PR: erster Test-Commit legt eine Testdatei an, zweiter Test-Commit ${fall} sie → Exit-Code 0, keine Meldung über master`, () => {
+    mitStand((stand) => {
+      const basis = neueDateiImZweitenTestCommit(stand, inhalt);
+      const lauf = stand.testschutz({ basis, kopf: kopfVon(stand), login: APP_LOGIN });
+      assert.equal(lauf.status, 0, `Eine vom ersten Test-Commit angelegte Datei darf ein späterer Test-Commit ändern oder löschen:\n${lauf.ausgabe}`);
+      assert.ok(!lauf.ausgabe.includes("master hat die Datei"), lauf.ausgabe);
+    });
+  });
+}
+
+test("App-PR: zweiter Commit mit Test-Titel, aber fremdem Autor ändert die Testdatei → Exit-Code 1 und nennt die Datei", () => {
+  mitStand((stand) => {
+    const basis = zweiTestCommits(stand, { titel: TEST_COMMIT_TITEL, autor: FREMDER_AUTOR });
+    const lauf = stand.testschutz({ basis, kopf: kopfVon(stand), login: APP_LOGIN });
+    assert.equal(lauf.status, 1, `Nur Commits der Test-App sind Test-Commits:\n${lauf.ausgabe}`);
+    assert.ok(lauf.ausgabe.includes(A), lauf.ausgabe);
+  });
+});
+
+test("App-PR: Bau-Commit nach dem zweiten Test-Commit ändert die Testdatei → Exit-Code 1 und nennt die Datei", () => {
+  mitStand((stand) => {
+    const basis = zweiTestCommits(stand);
+    stand.commit({ [A]: "erwartung bau\nzweite\n" });
+    const lauf = stand.testschutz({ basis, kopf: kopfVon(stand), login: APP_LOGIN });
+    assert.equal(lauf.status, 1, `Der Kopf muss den Stand des letzten berührenden Test-Commits haben:\n${lauf.ausgabe}`);
+    assert.ok(lauf.ausgabe.includes(A), lauf.ausgabe);
+  });
+});
+
+test("App-PR: zweiter Test-Commit ändert eine Testdatei auf dem alten Stand, der Merge von master löst sie auf den Test-Commit auf → Exit-Code 1 und nennt die Datei", () => {
+  mitStand((stand) => {
+    const basis = masterAendertCVorDemZweitenTestCommit(stand, { mergeVorZweitemTestCommit: false });
+    const lauf = stand.testschutz({ basis, kopf: kopfVon(stand), login: APP_LOGIN });
+    assert.equal(lauf.status, 1, `Eine Änderung von master an der Datei wird nicht still überschrieben:\n${lauf.ausgabe}`);
+    assert.ok(lauf.ausgabe.includes(C), lauf.ausgabe);
+  });
+});
+
+test("App-PR: PR mergt master, danach ändert der zweite Test-Commit die von master geänderte Testdatei auf dem neuen Stand → Exit-Code 0", () => {
+  mitStand((stand) => {
+    const basis = masterAendertCVorDemZweitenTestCommit(stand, { mergeVorZweitemTestCommit: true });
+    const lauf = stand.testschutz({ basis, kopf: kopfVon(stand), login: APP_LOGIN });
+    assert.equal(lauf.status, 0, `Bezugsstand ist der Stand vor dem ersten berührenden Test-Commit, und der hat master schon:\n${lauf.ausgabe}`);
+  });
+});
+
+test("App-PR: erster Test-Commit ändert die Datei, master ändert sie danach, zweiter Test-Commit ändert sie auf dem gemergten Stand → Exit-Code 1 wie heute", () => {
+  mitStand((stand) => {
+    const masterAlt = stand.commit({ [A]: A_BASIS, [QUELLE]: "x1\n" }, { titel: "master alt" });
+    const masterNeu = stand.commit({ [A]: "erwartung alt\nzweite master\n" }, { titel: "master neu" });
+    stand.wechsle(masterAlt, "pr");
+    stand.commit({ [A]: A_TEST_COMMIT }, { titel: TEST_COMMIT_TITEL, autor: APP_AUTOR });
+    stand.mergen(masterNeu, { unsereFassung: true });
+    stand.commit({ [A]: "erwartung neu\nzweite master\n" }, ZWEITER_TEST_COMMIT);
+    const lauf = stand.testschutz({ basis: masterNeu, kopf: kopfVon(stand), login: APP_LOGIN });
+    assert.equal(lauf.status, 1, lauf.ausgabe);
+    assert.ok(lauf.ausgabe.includes(A), lauf.ausgabe);
+  });
+});
+
+test("App-PR: beide Commits mit Titel und Autor des Test-Commits sitzen nach einem Bau-Commit → Exit-Code 1", () => {
+  mitStand((stand) => {
+    const basis = grundstandMitC(stand);
+    stand.commit({ [QUELLE]: "x2\n" });
+    stand.commit({ [A]: A_TEST_COMMIT }, { titel: TEST_COMMIT_TITEL, autor: APP_AUTOR });
+    stand.commit({ [A]: A_ZWEITER_TEST_COMMIT, [B]: null }, ZWEITER_TEST_COMMIT);
+    const lauf = stand.testschutz({ basis, kopf: kopfVon(stand), login: APP_LOGIN });
+    assert.equal(lauf.status, 1, `Der erste Test-Commit muss auf einem Vorfahren von master sitzen:\n${lauf.ausgabe}`);
+  });
+});
+
+test("App-PR: zwei Test-Commits, aber PR-Autor ist ein Mensch → Exit-Code 1", () => {
+  mitStand((stand) => {
+    const basis = zweiTestCommits(stand);
+    const lauf = stand.testschutz({ basis, kopf: kopfVon(stand), login: "Antonio20045" });
+    assert.equal(lauf.status, 1, lauf.ausgabe);
+  });
+});
+
+test("Lokaler Schritt: Stand mit zwei gültigen Test-Commits → Exit-Code 0", () => {
+  mitStand((stand) => {
+    const lauf = stand.pruefenLokal(zweiTestCommits(stand));
+    assert.equal(lauf.status, 0, `Lokal geben zwei Test-Commits die Änderung frei:\n${lauf.ausgabe}`);
+  });
+});
+
+test("testschutzUrteil: zwei Test-Commits und PR-Autor der App → nicht rot", async () => {
+  await mitStandAsync(async (stand) => {
+    const basis = zweiTestCommits(stand);
+    const ergebnis = await urteilIn(stand, { basis, prAutor: () => APP_LOGIN });
+    assert.equal(ergebnis.rot, false, `testschutzUrteil wertet alle Test-Commits der App:\n${ergebnis.text}`);
   });
 });
