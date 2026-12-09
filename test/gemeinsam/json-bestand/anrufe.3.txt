@@ -1,7 +1,6 @@
-obergrenze 19
+obergrenze 18
 test/anrufe/el-bein-kennung-neustart.test.js
 test/anrufe/el-bein-kennung-speichern.test.js
-test/anrufe/el-lookup-webhook.test.js
 test/anrufe/el-sip-call-id-join.test.js
 test/anrufe/frist-alarm-annahme-abschluss.test.js
 test/anrufe/frist-beim-anrufstart.test.js
