@@ -1,4 +1,4 @@
-obergrenze 31
+obergrenze 25
 test/gemeinsam/greeting-notice-migration.test.js
 test/gemeinsam/healthz-in-der-app.test.js
 test/gemeinsam/healthz-lokale-schaeden.test.js
@@ -15,10 +15,6 @@ test/gemeinsam/language-switch-midcall.test.js
 test/gemeinsam/lebenszeichen-hilfe.mjs
 test/gemeinsam/lebenszeichen-meldet-nur-gesund.test.js
 test/gemeinsam/lebenszeichen-prueft-event-loop-und-datenbank.test.js
-test/gemeinsam/mcp-kompatibilitaetsvertrag.test.js
-test/gemeinsam/mcp-ui-hud-card-css-sync.test.js
-test/gemeinsam/mcp-ui-wing-canvas-mount-idle.test.js
-test/gemeinsam/mcp-ui-wing-canvas-sync.test.js
 test/gemeinsam/messwerte-gehen-an-otlp.test.js
 test/gemeinsam/migrationen-abgleich.test.js
 test/gemeinsam/migrationen-bereich-frist.test.js
@@ -26,7 +22,5 @@ test/gemeinsam/migrationen-neustart.test.js
 test/gemeinsam/migrationen-uebernahme-scheitert.test.js
 test/gemeinsam/migrationen-uebernahme-trennzeichen.test.js
 test/gemeinsam/openai-t2-11-werkzeugtexte.test.js
-test/gemeinsam/openai-t2-16-place-call-texte.test.js
-test/gemeinsam/openai-t2-17-instructions-kern.test.js
 test/gemeinsam/outbound-budget-concurrency.test.js
 test/gemeinsam/owner-number-seed.test.js
