@@ -1,0 +1,188 @@
+import assert from "node:assert/strict";
+import { EventEmitter, once } from "node:events";
+import http from "node:http";
+import { test } from "node:test";
+
+import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
+import { TELNYX_TEST_OWNER_NUMBER, TELNYX_TEST_SIGNATURE_HEADERS, postTelnyxIncoming, seedState, seedWithTelnyxNumber, warteAufEreignis } from "../helpers.js";
+import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { playTtsEnv } from "../gemeinsam/play-tts-server.mjs";
+import { FAKE_FIRST_CHUNK, FAKE_REST_CHUNK } from "../helpers/fake-tts-stream.mjs";
+import { uhrAnhalten, uhrVorstellen } from "../helpers/test-uhr.js";
+
+const HTTP_OK = 200;
+const KIND_FRIST = { timeout: 120_000 };
+const LOGZEILE_HOECHSTENS_MS = 20_000;
+
+const ANTWORTZEIT_DES_MODELLS_MS = 4321;
+const ERSTES_AUDIO_NACH_MS = 1234;
+const GESAMTFRIST_SPRACHAUSGABE_MS = 10_000;
+
+function warteAufLogzeile(srv, muster) {
+  return warteAufEreignis([srv.ereignisse], () => muster.test(srv.stdout), { timeoutMs: LOGZEILE_HOECHSTENS_MS }).then(
+    () => srv.stdout.split("\n").find((zeile) => muster.test(zeile)),
+  );
+}
+
+function starteHaltendeAttrappe() {
+  const angekommen = new EventEmitter();
+  const anfragen = [];
+  const server = http.createServer((req, res) => {
+    const teile = [];
+    req.on("data", (teil) => teile.push(teil));
+    req.on("end", () => {
+      const anfrage = { url: req.url, body: Buffer.concat(teile).toString("utf8"), res };
+      anfragen.push(anfrage);
+      angekommen.emit("anfrage", anfrage);
+    });
+  });
+  return new Promise((bereit) =>
+    server.listen(0, "127.0.0.1", () =>
+      bereit({
+        url: `http://127.0.0.1:${server.address().port}`,
+        naechste: () =>
+          anfragen.length > 0
+            ? Promise.resolve(anfragen.shift())
+            : once(angekommen, "anfrage", { signal: AbortSignal.timeout(LOGZEILE_HOECHSTENS_MS) }).then(([anfrage]) => {
+                anfragen.splice(anfragen.indexOf(anfrage), 1);
+                return anfrage;
+              }),
+        close: async () => {
+          server.closeAllConnections();
+          await new Promise((fertig) => server.close(fertig));
+        },
+      }),
+    ),
+  );
+}
+
+function antworteAlsModell(res) {
+  res.writeHead(HTTP_OK, { "content-type": "application/json" });
+  res.end(
+    JSON.stringify({
+      id: "msg_test_uhr",
+      type: "message",
+      role: "assistant",
+      model: "claude-sonnet-5",
+      content: [{ type: "tool_use", id: "tu_test_uhr", name: "eroeffnungszeile", input: { reason: "Ich rufe an, um einen Termin zu vereinbaren." } }],
+      stop_reason: "tool_use",
+      stop_sequence: null,
+      usage: { input_tokens: 60, output_tokens: 25 },
+    }),
+  );
+}
+
+const ANRUF_ENV = {
+  ELEVENLABS_OUTBOUND_ENABLED: "true",
+  ELEVENLABS_OUTBOUND_UEBER_TELNYX: "true",
+  ELEVENLABS_OUTBOUND_VORSPANN: "true",
+  ELEVENLABS_OPENING_LINE_LLM_ENABLED: "true",
+  METRICS_ENABLED: "true",
+};
+
+test("sprachmodell-folgt-der-test-uhr: antwortet das Sprachmodell, waehrend die angehaltene Test-Uhr um 4321 ms vorgestellt wird, meldet Hermes genau diese Dauer", KIND_FRIST, async (t) => {
+  const modell = await starteHaltendeAttrappe();
+  t.after(() => modell.close());
+  const srv = await starteHermesAufPglite({
+    env: { ...ANRUF_ENV, ANTHROPIC_BASE_URL: modell.url },
+    seed: seedState({
+      tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active" }],
+      profiles: { [BOOTSTRAP_TENANT_ID]: { maxCallsPerHour: null } },
+    }),
+    ownerNumber: TELNYX_TEST_OWNER_NUMBER,
+  });
+  try {
+    await uhrAnhalten(srv);
+    const anruf = abrufMitFrist(
+      `${srv.localUrl}/api/calls`,
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ to: "+4915112349001", objective: "Zahnreinigung" }) },
+      { wartezeitMs: LOGZEILE_HOECHSTENS_MS },
+    );
+    const anfrage = await modell.naechste();
+    await uhrVorstellen(srv, ANTWORTZEIT_DES_MODELLS_MS);
+    antworteAlsModell(anfrage.res);
+    await anruf;
+    const zeile = await warteAufLogzeile(srv, /\[metrics\] llm \{.*"outcome":"success"/);
+    const metrik = JSON.parse(zeile.slice(zeile.indexOf("{")));
+    assert.equal(
+      metrik.latencyMs,
+      ANTWORTZEIT_DES_MODELLS_MS,
+      "die gemeldete Dauer des Sprachmodells kommt aus der Zeitquelle: bei angehaltener Uhr ist sie genau die Zeit, " +
+        "um die der Test die Uhr waehrend der Antwort vorgestellt hat",
+    );
+    assert.equal(metrik.attempts, 1);
+  } finally {
+    await srv.stop();
+  }
+});
+
+async function letzterAnruf(srv) {
+  const { calls } = await srv.leseSpeicher();
+  return calls.at(-1).id;
+}
+
+async function rueckfall(srv) {
+  const res = await postTelnyxIncoming(srv, { callSid: "CAtestuhrtts" });
+  assert.equal(res.status, HTTP_OK);
+  await res.text();
+  const callId = await letzterAnruf(srv);
+  return abrufMitFrist(
+    `${srv.localUrl}/voice/el-rueckfall?callId=${callId}&quelle=dial_ende`,
+    { method: "POST", headers: TELNYX_TEST_SIGNATURE_HEADERS, body: new URLSearchParams({ CallSid: `rueckfall-${callId}` }) },
+    { wartezeitMs: LOGZEILE_HOECHSTENS_MS },
+  );
+}
+
+async function mitSprachausgabe(env, lauf) {
+  const anbieter = await starteHaltendeAttrappe();
+  try {
+    const srv = await starteHermesAufPglite({ seed: seedWithTelnyxNumber(), env: { ...playTtsEnv(anbieter.url), ...env } });
+    try {
+      await lauf(srv, anbieter);
+    } finally {
+      await srv.stop();
+    }
+  } finally {
+    await anbieter.close();
+  }
+}
+
+async function erstesAudioNach(srv, anbieter, { vorstellenMs, mitRest }) {
+  await uhrAnhalten(srv);
+  const antwort = rueckfall(srv);
+  const anfrage = await anbieter.naechste();
+  await uhrVorstellen(srv, vorstellenMs);
+  anfrage.res.writeHead(HTTP_OK, { "content-type": "audio/mpeg" });
+  anfrage.res.write(Buffer.from(FAKE_FIRST_CHUNK));
+  if (mitRest) anfrage.res.end(Buffer.from(FAKE_REST_CHUNK));
+  const texml = await (await antwort).text();
+  return { texml, zeile: await warteAufLogzeile(srv, SYNTHESEZEILE) };
+}
+
+const SYNTHESEZEILE = /\[play-tts\] Synthese (vollstaendig|abgebrochen) \(/;
+const MIT_GESAMTFRIST = { ELEVENLABS_SYNTH_TOTAL_TIMEOUT_MS: String(GESAMTFRIST_SPRACHAUSGABE_MS) };
+
+test("sprachausgabe-folgt-der-test-uhr: kommt das erste Audio 1234 ms spaet auf der Test-Uhr, meldet Hermes 1234 ms und laesst den Rest innerhalb der verbleibenden Frist fertig laufen", KIND_FRIST, async () => {
+  await mitSprachausgabe(MIT_GESAMTFRIST, async (srv, anbieter) => {
+    const { texml, zeile } = await erstesAudioNach(srv, anbieter, { vorstellenMs: ERSTES_AUDIO_NACH_MS, mitRest: true });
+    assert.match(
+      zeile,
+      new RegExp(`Synthese vollstaendig \\(erstes Audio ${ERSTES_AUDIO_NACH_MS} ms, Gesamt ${ERSTES_AUDIO_NACH_MS} ms\\)`),
+      "erstes Audio und Gesamtdauer kommen aus der Zeitquelle, und die verbleibende Frist laesst den Rest fertig laufen",
+    );
+    assert.match(texml, /<Play>/, "der vollstaendige Satz wird als Audio abgespielt");
+  });
+});
+
+test("sprachausgabe-folgt-der-test-uhr: ist die Gesamtfrist auf der Test-Uhr schon beim ersten Audio verbraucht, bricht Hermes den Rest sofort ab, statt die Frist neu beginnen zu lassen", KIND_FRIST, async () => {
+  await mitSprachausgabe(MIT_GESAMTFRIST, async (srv, anbieter) => {
+    const { texml, zeile } = await erstesAudioNach(srv, anbieter, { vorstellenMs: GESAMTFRIST_SPRACHAUSGABE_MS, mitRest: false });
+    assert.match(
+      zeile,
+      new RegExp(`Synthese abgebrochen \\(erstes Audio ${GESAMTFRIST_SPRACHAUSGABE_MS} ms, Gesamt ${GESAMTFRIST_SPRACHAUSGABE_MS} ms\\)`),
+      "die Gesamtfrist fuer den Rest wird um die auf der Test-Uhr verstrichene Zeit kuerzer: " +
+        `nach ${GESAMTFRIST_SPRACHAUSGABE_MS} ms auf der Test-Uhr bleibt nichts uebrig, und Hermes bricht den Rest ab`,
+    );
+    assert.doesNotMatch(texml, /<Play>/, "ein abgebrochener Satz vor dem Auflegen wird nicht abgespielt");
+  });
+});
