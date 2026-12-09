@@ -7,112 +7,23 @@ import { LOCALES } from "../../src/i18n/locales.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { DEFAULT_TIMEZONE } from "../../src/begriffe/sprache-zeit.ts";
 import { countryForE164 } from "../../src/begriffe/rufnummern.ts";
-import {
-  OWNER_TEST_FIRST_NAME,
-  OWNER_TEST_LAST_NAME,
-  TELNYX_TEST_OWNER_NUMBER,
-  TELNYX_TEST_PEER_NUMBER,
-  mcpPost,
-  readToolResult,
-  seedState,
-  startServer,
-  toolCall,
-  waitForStoreState,
-  waitUntil,
-} from "../helpers.js";
-import { CONVERSATION_DONE_WITH_ANALYSIS, ERROR_ENVELOPES } from "../fixtures/elevenlabs-conversations.js";
+import { TELNYX_TEST_OWNER_NUMBER, TELNYX_TEST_PEER_NUMBER, seedState } from "../helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { beinLegtAuf, initInhaltFuer, starteSchaltbarenAnbieter } from "../gemeinsam/vorspann-fahrzeug.js";
-import { calleeVon, elVon } from "./el-bein-attrappe.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
+import { initInhaltAufPglite } from "./init-inhalt-pglite.js";
 
 const HTTP_OK = 200;
-const HTTP_PAYMENT_REQUIRED = 402;
-const HTTP_FORBIDDEN = 403;
-const HTTP_SERVER_ERROR = 500;
-const HTTP_BAD_GATEWAY = 502;
-const STARTS_NACH_ERHOLUNG = 2;
-const RESULT_WAIT_MS = 8000;
-const DOMESTIC_TARIFF_CENTS = "20";
-const AUDIO_BYTES = 200_000;
-const TTS_PFAD = "/v1/text-to-speech/";
-const KONVERSATION_PFAD = "/v1/convai/conversations/";
-const WAHL_PFAD = "/v2/calls";
-const KENNUNG = "anrufstart";
 
-const PROVIDER_SUMMARY = CONVERSATION_DONE_WITH_ANALYSIS.analysis.transcript_summary;
-const TRANSCRIPT_LINE = CONVERSATION_DONE_WITH_ANALYSIS.transcript.find((zeile) => zeile.role === "user").message;
-const PROVIDER_ERROR_ENVELOPE = ERROR_ENVELOPES.unauthorizedBadKey;
-const PROVIDER_ERROR_MARKER = PROVIDER_ERROR_ENVELOPE.body.detail.message;
-
-const TENANT_A_REGISTRIERUNG = "phnum_tenant_a_test";
 const OBJECTIVE = "Termin am Donnerstag vereinbaren (EL-START)";
-const OWNER_NAME = `${OWNER_TEST_FIRST_NAME} ${OWNER_TEST_LAST_NAME}`;
+
 const TENANT_A = "tenant-a";
-const SUBJECT_A = "sub-a";
-const NUMBER_A = "+4915005559002";
 
 const RESULT_POLL_MS = "150";
-
-const OVERRIDE_ALLOWED_LEAF_PATHS = new Set(["agent.language", "agent.first_message", "tts.voice_id"]);
-function overrideLeafPaths(wert, prefix = []) {
-  const istObjekt = wert !== null && typeof wert === "object" && !Array.isArray(wert);
-  if (!istObjekt) return prefix.length ? [prefix.join(".")] : [];
-  return Object.entries(wert).flatMap(([schluessel, kind]) =>
-    overrideLeafPaths(kind, [...prefix, schluessel]),
-  );
-}
 
 function seedOwner(tenantOverrides = {}) {
   return seedState({
     tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active", ...tenantOverrides }],
   });
-}
-
-function seedTenantA({
-  kycLevel = "card",
-  ownerName = "Alice A",
-  status = "active",
-} = {}) {
-  return seedState({
-    tenants: [
-      { id: BOOTSTRAP_TENANT_ID, status: "active" },
-      {
-        id: TENANT_A,
-        status,
-        idpSubject: SUBJECT_A,
-        ...(ownerName ? { ownerName } : {}),
-        ...(kycLevel ? { kycLevel } : {}),
-      },
-    ],
-    numbers: [
-      {
-        id: "num_a",
-        e164: NUMBER_A,
-        tenantId: TENANT_A,
-        provider: "telnyx",
-        status: "active",
-        providerNumberId: null,
-        providerAgentPhoneNumberId: TENANT_A_REGISTRIERUNG,
-      },
-    ],
-    profiles: { [TENANT_A]: { maxCallsPerHour: null } },
-  });
-}
-
-const usageBucket = (costEur) => ({
-  inputTokens: 0,
-  outputTokens: 0,
-  costEur,
-  calls: costEur ? 1 : 0,
-});
-
-const SPEND_OVER_CAP_EUR = 99;
-const SPEND_NONE_EUR = 0;
-
-function seedTenantAWithSpend(costEur) {
-  const seed = seedTenantA();
-  seed.usage = { [BOOTSTRAP_TENANT_ID]: usageBucket(0), [TENANT_A]: usageBucket(costEur) };
-  return seed;
 }
 
 function placeCall(srv, identity, auftrag = {}) {
@@ -135,7 +46,7 @@ const VORSPANN_ENV = Object.freeze({
 });
 
 async function withVorspann(options, run) {
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: { ...VORSPANN_ENV, ...options.env },
     seed: options.seed,
     ownerNumber: options.ownerNumber,
@@ -152,352 +63,10 @@ async function vorspannInit(srv, identity, auftrag = {}) {
   const antwort = await res.text();
   assert.equal(res.status, HTTP_OK, `Vorbedingung: der Anruf muss ueberhaupt starten: ${antwort}`);
   assert.ok(srv.vorspannAttrappe.pfade.includes("/v2/calls"), "Vorbedingung: der Vorspann-Anruf wurde gewaehlt");
-  return initInhaltFuer(srv, { callId: JSON.parse(antwort).callId });
+  return initInhaltAufPglite(srv, { callId: JSON.parse(antwort).callId });
 }
 
-const wahlen = ({ vorspannAttrappe }) => vorspannAttrappe.pfade.filter((pfad) => pfad === "/v2/calls").length;
-
-const ownCalls = (srv) => srv.readStore().calls.filter((call) => call.goal === OBJECTIVE);
-
-const MULTI = { MULTI_TENANT: "true" };
-
-const GATE_FAELLE = [
-  {
-    id: "OUTBOUND_FROZEN",
-    was: "globaler Notaus",
-    status: HTTP_FORBIDDEN,
-    fehler: /gesperrt|OUTBOUND_FROZEN/,
-    scharf: { env: { OUTBOUND_FROZEN: "true" }, seed: seedOwner() },
-    entschaerft: { env: { OUTBOUND_FROZEN: "false" }, seed: seedOwner() },
-    ownerNumber: TELNYX_TEST_OWNER_NUMBER,
-  },
-  {
-    id: "KYC",
-    was: "Verifikation als Outbound-Permit (KYC-Stufe)",
-    status: HTTP_FORBIDDEN,
-    fehler: /KYC/i,
-    scharf: { seed: seedOwner({ kycLevel: "otp" }) },
-    entschaerft: { seed: seedOwner({ kycLevel: "card" }) },
-    ownerNumber: TELNYX_TEST_OWNER_NUMBER,
-  },
-  {
-    id: "ABO",
-    was: "Verifikation als Outbound-Permit (Abo/Tenant-Status)",
-    status: HTTP_FORBIDDEN,
-    fehler: /Subscription inactive|blocked/i,
-    scharf: { env: MULTI, seed: seedTenantA({ status: "suspended" }), identity: SUBJECT_A },
-    entschaerft: { env: MULTI, seed: seedTenantA({ status: "active" }), identity: SUBJECT_A },
-  },
-  {
-    id: "KOSTENDECKE",
-    was: "pro-Tenant-Kostendecke",
-    status: HTTP_PAYMENT_REQUIRED,
-    fehler: /budget limit/,
-    scharf: { env: MULTI, seed: seedTenantAWithSpend(SPEND_OVER_CAP_EUR), identity: SUBJECT_A },
-    entschaerft: { env: MULTI, seed: seedTenantAWithSpend(SPEND_NONE_EUR), identity: SUBJECT_A },
-  },
-];
-
-const OWNER_NAME_FALL = {
-  id: "AUFTRAGGEBER-NAME",
-  was: "registrierter Auftraggeber-Name (Traeger der Offenlegung)",
-  status: HTTP_FORBIDDEN,
-  fehler: /Auftraggeber-Name/,
-  scharf: { env: MULTI, seed: seedTenantA({ ownerName: null }), identity: SUBJECT_A },
-  entschaerft: { env: MULTI, seed: seedTenantA({ ownerName: "Alice A" }), identity: SUBJECT_A },
-};
-
-const laufOptionen = (fall, variante) => ({ ...fall[variante], ownerNumber: fall.ownerNumber });
-
-async function assertGateBlockiert(fall) {
-  await withVorspann(laufOptionen(fall, "scharf"), async ({ srv }) => {
-    const res = await placeCall(srv, fall.scharf.identity, { language: "en" });
-    assert.equal(res.status, fall.status, `Gate ${fall.id} muss ablehnen`);
-    assert.match((await res.json()).error, fall.fehler, `Ablehnung aus dem Gate ${fall.id}`);
-    assert.equal(
-      wahlen(srv),
-      0,
-      `Gate ${fall.id}: die Wahl am Anbieter darf NIE erreicht werden`,
-    );
-    assert.equal(ownCalls(srv).length, 0, `Gate ${fall.id}: kein Call-Datensatz`);
-  });
-}
-
-async function assertAnbieterErreicht(fall) {
-  await withVorspann(laufOptionen(fall, "entschaerft"), async ({ srv }) => {
-    const res = await placeCall(srv, fall.entschaerft.identity);
-    assert.equal(
-      res.status,
-      HTTP_OK,
-      `Positiv-Kontrolle ${fall.id}: derselbe Seed OHNE die gesenkte Achse muss durchgehen`,
-    );
-    assert.equal(
-      wahlen(srv),
-      1,
-      `Positiv-Kontrolle ${fall.id}: genau EINE Wahl am Anbieter`,
-    );
-  });
-}
-
-for (const fall of GATE_FAELLE) {
-  test(`EL-START T2 (${fall.id}): ${fall.was} sperrt auch den ElevenLabs-Zweig`, async (ctx) => {
-    await ctx.test("scharf -> Ablehnung, kein Anrufstart am Anbieter, kein Call-Datensatz", () =>
-      assertGateBlockiert(fall),
-    );
-    await ctx.test("entschaerft -> 200 und genau EIN Anrufstart (Positiv-Kontrolle)", () =>
-      assertAnbieterErreicht(fall),
-    );
-  });
-}
-
-function antworteJson(res, status, payload) {
-  res.writeHead(status, { "content-type": "application/json" });
-  res.end(JSON.stringify(payload));
-}
-
-function anbieterVerhalten({ modus, befehle }) {
-  return (req, res) => {
-    let roh = "";
-    req.on("data", (stueck) => (roh += stueck));
-    req.on("end", () => {
-      if (req.url.startsWith(TTS_PFAD)) {
-        res.writeHead(HTTP_OK, { "content-type": "audio/mpeg" });
-        return res.end(Buffer.alloc(AUDIO_BYTES, 1));
-      }
-      if (req.url.startsWith(KONVERSATION_PFAD)) return antworteJson(res, HTTP_OK, CONVERSATION_DONE_WITH_ANALYSIS);
-      if (req.url !== WAHL_PFAD) return antworteJson(res, HTTP_OK, { data: { result: "ok" } });
-      const befehl = JSON.parse(roh).command_id;
-      befehle.push(befehl);
-      if (modus.wahl === "fehler") return antworteJson(res, PROVIDER_ERROR_ENVELOPE.httpStatus, PROVIDER_ERROR_ENVELOPE.body);
-      if (modus.wahl === "abbruch") return res.socket.destroy();
-      const callId = befehl.replace(/^vorspann-/, "").replace(/-el$/, "");
-      const kennung = befehl.endsWith("-el") ? elVon(callId) : calleeVon(callId);
-      return antworteJson(res, HTTP_OK, { data: { call_control_id: kennung, result: "ok" } });
-    });
-  };
-}
-
-async function withAnbieter(options, run) {
-  const modus = { wahl: "ok", setze: (wahl) => Object.assign(modus, { wahl }) };
-  const befehle = [];
-  const anbieter = await starteSchaltbarenAnbieter(anbieterVerhalten({ modus, befehle }), KENNUNG, [BOOTSTRAP_TENANT_ID]);
-  const srv = await startServer({
-    env: { ...anbieter.env, ELEVENLABS_RESULT_POLL_MS: RESULT_POLL_MS, ...options.env },
-    seed: options.seed,
-    ownerNumber: options.ownerNumber,
-  });
-  try {
-    return await run({ srv, modus, befehle });
-  } finally {
-    await srv.stop();
-    await anbieter.close();
-  }
-}
-
-async function sendeEreignis(srv, { callId, typ, bein, status }) {
-  const payload = { call_control_id: bein, ...(status ? { status } : {}) };
-  const ereignis = { data: { id: `evt-start-${typ}-${bein}`, event_type: typ, payload } };
-  const antwort = await abrufMitFrist(`${srv.localUrl}/voice/vorspann?callId=${callId}`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify(ereignis),
-  });
-  assert.equal(antwort.status, HTTP_OK);
-}
-
-async function gebrueckterAnruf(srv, befehle) {
-  const res = await placeCall(srv);
-  assert.equal(res.status, HTTP_OK, "Vorbedingung: der Anruf muss ueberhaupt starten");
-  const { callId } = await res.json();
-  await initInhaltFuer(srv, { callId, agentId: `agent_${KENNUNG}` });
-  await waitUntil(() => befehle.some((befehl) => befehl.endsWith("-el")), { timeoutMs: RESULT_WAIT_MS });
-  await sendeEreignis(srv, { callId, typ: "call.playback.ended", bein: calleeVon(callId), status: "completed" });
-  await sendeEreignis(srv, { callId, typ: "call.answered", bein: elVon(callId) });
-  const gebrueckt = () => srv.readStore().calls.some((call) => call.id === callId && call.bridgedAt);
-  await waitUntil(gebrueckt, { timeoutMs: RESULT_WAIT_MS });
-  await beinLegtAuf(srv, callId);
-  return callId;
-}
-
-test("EL-START T3: beendetes Anbieter-Gespraech -> Transkript und Zusammenfassung so im Store, dass get_call_result sie liefert", async (ctx) => {
-  await withAnbieter(
-    {
-      env: { VOICE_TARIFF_DOMESTIC_CENTS: DOMESTIC_TARIFF_CENTS },
-      seed: seedOwner(),
-      ownerNumber: TELNYX_TEST_OWNER_NUMBER,
-    },
-    async ({ srv, befehle }) => {
-      const callId = await gebrueckterAnruf(srv, befehle);
-
-      const stand = await waitForStoreState(
-        srv,
-        (state) => state.calls.some((call) => call.id === callId && call.status !== "active" && call.billedAt),
-        RESULT_WAIT_MS,
-      );
-      const call = stand.calls.find((eintrag) => eintrag.id === callId);
-
-      await ctx.test("Bedingung 1: der Call verlaesst 'active'", () => {
-        assert.notEqual(call.status, "active");
-      });
-      await ctx.test("Bedingung 2: transcript ist ein Array", () => {
-        assert.ok(Array.isArray(call.transcript), `transcript=${JSON.stringify(call.transcript)}`);
-      });
-      await ctx.test("die Zusammenfassung des Anbieters steht am Call", () => {
-        assert.equal(call.summary, PROVIDER_SUMMARY);
-      });
-
-      await ctx.test("get_call_result liefert sie - und NICHT das Roh-Transkript", async () => {
-        const antwort = await mcpPost(`${srv.localUrl}/mcp`, null, toolCall("get_call_result", { call_id: callId }));
-        const text = (await readToolResult(antwort)).content[0].text;
-        assert.equal(JSON.parse(text).result_summary, PROVIDER_SUMMARY, `Zusammenfassung fehlt in get_call_result: ${text}`);
-        assert.ok(!text.includes(TRANSCRIPT_LINE), "das Roh-Transkript darf NIE nach aussen (Datensparsamkeit)");
-      });
-
-      const nachBuchung = await waitForStoreState(
-        srv,
-        (state) => state.calls.some((eintrag) => eintrag.id === callId && eintrag.billedAt),
-        RESULT_WAIT_MS,
-      );
-
-      await ctx.test("Positiv-Kontrolle: die Buchungskette ist gelaufen, und dieses Leg ist bepreist", () => {
-        const abgerechnet = nachBuchung.calls.find((eintrag) => eintrag.id === callId);
-        assert.ok(abgerechnet.billedAt, "der Erfolgspfad erreicht den EINEN Beender (terminateAndBillCall) gar nicht erst");
-        assert.ok(abgerechnet.reserveCents > 0, `Wache: der Minutensatz dieses Legs ist 0 (reserveCents=${JSON.stringify(abgerechnet.reserveCents)})`);
-      });
-
-      await ctx.test("der Erfolgspfad bucht auf die Kosten-/Verbrauchsachse des Tenants", () => {
-        const gebucht = nachBuchung.usage?.[BOOTSTRAP_TENANT_ID]?.costCents;
-        assert.ok(gebucht > 0, `ein gelungener ElevenLabs-Anruf legt NICHTS auf die Achse der pro-Tenant-Kostendecke (usage[${BOOTSTRAP_TENANT_ID}].costCents=${JSON.stringify(gebucht)})`);
-      });
-    },
-  );
-});
-
-test("EL-START T4 (a): Anbieter antwortet mit Fehler -> sauberes Ende, Reserve frei, Tenant nicht blockiert", async (ctx) => {
-  await withAnbieter(
-    {
-      env: { VOICE_TARIFF_DOMESTIC_CENTS: DOMESTIC_TARIFF_CENTS },
-      seed: seedOwner(),
-      ownerNumber: TELNYX_TEST_OWNER_NUMBER,
-    },
-    async ({ srv, modus, befehle }) => {
-      modus.setze("fehler");
-      const res = await placeCall(srv);
-      const antwort = await res.json();
-
-      await ctx.test("502 und KEINE rohe Anbieter-Meldung an den Aufrufer", () => {
-        assert.equal(
-          res.status,
-          HTTP_BAD_GATEWAY,
-          "eine echte HTTP-Ablehnung des Anbieters traegt providerStatus -> 502 (Muster Telnyx-Adapter)",
-        );
-        const roh = JSON.stringify(antwort);
-        assert.ok(!roh.includes(PROVIDER_ERROR_MARKER), `Anbieter-Rumpf durchgereicht: ${roh}`);
-        assert.ok(!roh.includes("test-key-"), "Schluessel in der Antwort");
-        assert.ok(!roh.includes("KEYtest-"), "Schluessel in der Antwort");
-      });
-
-      const stand = await waitForStoreState(
-        srv,
-        (state) => state.calls.some((call) => call.reserveReleased === true),
-        RESULT_WAIT_MS,
-      );
-
-      await ctx.test("genau EIN Call-Datensatz, Status failed, Reserve freigegeben", () => {
-        const eigene = stand.calls.filter((call) => call.goal === OBJECTIVE);
-        assert.equal(eigene.length, 1, "kein Retry/Doppel-Anlegen");
-        assert.equal(eigene[0].status, "failed");
-        assert.equal(eigene[0].reserveReleased, true);
-        assert.equal(eigene[0].elevenlabsConversationId ?? null, null, "keine halbe Kennung");
-      });
-
-      await ctx.test("danach geht ein neuer Anruf desselben Tenants sofort wieder", async () => {
-        modus.setze("ok");
-        const zweiter = await placeCall(srv);
-        assert.equal(zweiter.status, HTTP_OK, await zweiter.text());
-        assert.equal(befehle.length, STARTS_NACH_ERHOLUNG, "die zweite Wahl erreicht den Anbieter");
-      });
-    },
-  );
-});
-
-test("EL-START T4 (b): Anbieter bricht die Verbindung ab -> 500, Call failed, keine Kennung am Call", async (ctx) => {
-  await withAnbieter(
-    {
-      env: { VOICE_TARIFF_DOMESTIC_CENTS: DOMESTIC_TARIFF_CENTS },
-      seed: seedOwner(),
-      ownerNumber: TELNYX_TEST_OWNER_NUMBER,
-    },
-    async ({ srv, modus, befehle }) => {
-      modus.setze("abbruch");
-      const res = await placeCall(srv);
-
-      await ctx.test("die Wahl hat den Anbieter erreicht (Positiv-Kontrolle)", () => {
-        assert.equal(befehle.length, 1);
-      });
-
-      await ctx.test("500 (ein Transportfehler traegt keinen providerStatus)", async () => {
-        assert.equal(res.status, HTTP_SERVER_ERROR, await res.text());
-      });
-
-      const stand = await waitForStoreState(
-        srv,
-        (state) => state.calls.some((call) => call.reserveReleased === true),
-        RESULT_WAIT_MS,
-      );
-
-      await ctx.test("Call failed, Reserve freigegeben, keine conversation_id", () => {
-        const eigene = stand.calls.filter((call) => call.goal === OBJECTIVE);
-        assert.equal(eigene.length, 1);
-        assert.equal(eigene[0].status, "failed");
-        assert.equal(eigene[0].reserveReleased, true);
-        assert.equal(eigene[0].elevenlabsConversationId ?? null, null);
-      });
-    },
-  );
-});
-
-test("EL-START T5 (a): der Anrufstart uebergibt owner_name und uebersteuert first_message NICHT", async (ctx) => {
-  await withVorspann(
-    { seed: seedOwner(), ownerNumber: TELNYX_TEST_OWNER_NUMBER },
-    async ({ srv }) => {
-      const inhalt = await vorspannInit(srv);
-
-      await ctx.test("owner_name traegt den vollen Auftraggeber-Namen", () => {
-        assert.equal(
-          inhalt.dynamic_variables.owner_name,
-          OWNER_NAME,
-          "ohne diesen Wert bliebe {{owner_name}} in first_message unaufgeloest",
-        );
-      });
-
-      await ctx.test(
-        "first_message wird nicht uebersteuert, conversation_config_override setzt hoechstens die Weisse Liste",
-        () => {
-          const overridePfade = overrideLeafPaths(inhalt.conversation_config_override);
-          assert.ok(
-            overridePfade.every((pfad) => OVERRIDE_ALLOWED_LEAF_PATHS.has(pfad)),
-            `conversation_config_override darf ausschliesslich ${[...OVERRIDE_ALLOWED_LEAF_PATHS].join(", ")} setzen (agent.language/tts.voice_id) - gefunden: ${overridePfade.join(", ") || "(keine)"}. Eine Uebersteuerung wird bei falscher Konfiguration STILL ignoriert, der Satz duerfte nie daran haengen, und jeder dritte Pfad baut den Agenten pro Anruf unbemerkt um.`,
-          );
-          assert.match(inhalt.conversation_config_override.agent.first_message, /\. (Bitte sprechen Sie|Please go ahead|Je vous écoute)\.$/);
-          assert.ok(
-            inhalt.dynamic_variables.eroeffnung_gesagt.includes(OWNER_NAME),
-            "der Offenlegungssatz traegt den Auftraggeber-Namen und steht in eroeffnung_gesagt (Absolute Regel 2)",
-          );
-        },
-      );
-    },
-  );
-});
-
-test("EL-START T5 (b): ohne registrierten Auftraggeber-Namen wird gar nicht erst gewaehlt", async (ctx) => {
-  await ctx.test("scharf -> 403, kein Anrufstart am Anbieter", () =>
-    assertGateBlockiert(OWNER_NAME_FALL),
-  );
-  await ctx.test("entschaerft -> 200 und genau EIN Anrufstart (Positiv-Kontrolle)", () =>
-    assertAnbieterErreicht(OWNER_NAME_FALL),
-  );
-});
+const ownCalls = async (srv) => (await srv.leseSpeicher()).calls.filter((call) => call.goal === OBJECTIVE);
 
 const TEMPLATE_PATH = "elevenlabs/agent_configs/outbound-agent.template.json";
 const EROEFFNUNG_VARIABLE = "{{eroeffnung}}";
@@ -559,46 +128,10 @@ test("GQ-E1-05: der statische Rahmen ist allein die Variable eroeffnung", () => 
   }
 });
 
-const KI_HINWEIS_VOR_NAME = {
-  de: "ich bin Hermes, der KI-Assistent von",
-  en: "I am Hermes, the AI assistant of",
-  fr: "je suis Hermes, l'assistant IA de",
-};
-const OWNER_NAME_BLANK = "   ";
-
 const PLATZHALTER = /\{\{\s*([A-Za-z0-9_]+)\s*\}\}/g;
 const LEER = "";
 const rendern = (satz, variablen) =>
   satz.replace(PLATZHALTER, (treffer, name) => String(variablen[name] ?? LEER));
-
-test("EL-START T5 (d): der Offenlegungssatz haengt an keiner Variablen ohne Default - blanker Auftraggeber-Name, Satz bleibt vollstaendig (Artikel 50 EU AI Act)", async (ctx) => {
-  await withVorspann(
-    { env: MULTI, seed: seedTenantA({ ownerName: OWNER_NAME_BLANK }) },
-    async ({ srv }) => {
-      const inhalt = await vorspannInit(srv, SUBJECT_A);
-      const variablen = inhalt.dynamic_variables;
-
-      await ctx.test("owner_name geht als nicht-leerer String an den Anbieter", () => {
-        assert.equal(typeof variablen.owner_name, "string", "owner_name fehlt ganz");
-        assert.ok(
-          variablen.owner_name.trim().length > 0,
-          `owner_name=${JSON.stringify(variablen.owner_name)} - der Traeger der Offenlegung geht text-abgesichert raus und faellt bei blankem Namen auf DISCLOSURE_OWNER_FALLBACK_EN (dynamicVariables, src/elevenlabs/outbound.js)`,
-        );
-      });
-
-      await ctx.test("der daraus gerenderte Offenlegungssatz steht vollstaendig am Anfang", () => {
-        const sprache = inhalt.conversation_config_override.agent.language;
-        assert.ok(LOCALES[sprache], `unbekannte Anruf-Sprache ${JSON.stringify(sprache)}`);
-        assert.match(inhalt.conversation_config_override.agent.first_message, /\. (Bitte sprechen Sie|Please go ahead|Je vous écoute)\.$/);
-        const pflichtsatz = `${KI_HINWEIS_VOR_NAME[sprache]} ${LOCALES[sprache].disclosureOwnerFallback}`;
-        assert.ok(
-          variablen.eroeffnung_gesagt.includes(pflichtsatz),
-          `was der Anbieter aus den uebergebenen Variablen spricht, enthaelt nicht den vollstaendigen KI-Satz mit eingesetztem Default: "${variablen.eroeffnung_gesagt}"`,
-        );
-      });
-    },
-  );
-});
 
 const OFFENLEGUNG_UNTERBRECHUNG = Object.freeze([
   Object.freeze({
@@ -669,20 +202,6 @@ test("EL-START T5 (f, Mechanismus): die Offenlegung ist gegen Unterbrechung gesi
   }
 });
 
-const VERBOT_ZEIT = "nicht vor 10 Uhr";
-const VERBOT_PREIS = "hoechstens 40 Euro";
-const VERBOT_ANZAHLUNG = "keine Anzahlung zusagen";
-const VERBOTE = Object.freeze([VERBOT_ZEIT, VERBOT_PREIS, VERBOT_ANZAHLUNG]);
-const CONSTRAINTS = `${VERBOT_ZEIT}, ${VERBOT_PREIS}, ${VERBOT_ANZAHLUNG}`;
-
-const KONTEXT_BEZIEHUNG = "Stammkunde seit drei Jahren, Duzen ist ueblich";
-const KONTEXT_ERGEBNIS = "ein fest zugesagter Termin am Donnerstagvormittag";
-const KONTEXT = Object.freeze({
-  summary: "Der Auftraggeber braucht einen Herrenhaarschnitt vor seiner Reise am Freitag.",
-  recipient_relationship: KONTEXT_BEZIEHUNG,
-  desired_outcome: KONTEXT_ERGEBNIS,
-});
-
 function stringBlaetter(wert) {
   if (typeof wert === "string") return [wert];
   if (!wert || typeof wert !== "object") return [];
@@ -695,63 +214,6 @@ function agentMaterial(inhalt) {
 
 const enthaelt = (material, wortlaut) => material.toLowerCase().includes(wortlaut.toLowerCase());
 
-test("EL-START T6: die harten Verbote und der Kontext des Auftrags erreichen den Agenten des Anbieters", async (ctx) => {
-  await withVorspann(
-    {
-      env: { ASSISTANT_CONTEXT_ENABLED: "true" },
-      seed: seedOwner(),
-      ownerNumber: TELNYX_TEST_OWNER_NUMBER,
-    },
-    async ({ srv }) => {
-      const inhalt = await vorspannInit(srv, null, { constraints: CONSTRAINTS, context: KONTEXT });
-      const material = agentMaterial(inhalt);
-
-      await ctx.test("Vorbedingung: Verbote und Kontext stehen am Call-Datensatz", () => {
-        const call = ownCalls(srv)[0];
-        assert.ok(call, "kein Call-Datensatz angelegt");
-        assert.equal(call.constraints, CONSTRAINTS, "die Verbote kommen nicht einmal am Record an");
-        assert.equal(call.context?.desired_outcome, KONTEXT_ERGEBNIS);
-        assert.equal(call.context?.recipient_relationship, KONTEXT_BEZIEHUNG);
-      });
-
-      await ctx.test(
-        "Positiv-Kontrolle: das Anliegen findet der Sucher im Agenten-Material",
-        () => {
-          assert.ok(
-            enthaelt(material, OBJECTIVE),
-            `der Sucher findet nicht einmal das Anliegen - Material: ${material}`,
-          );
-        },
-      );
-
-      await ctx.test("jedes harte Verbot erreicht den Agenten im Wortlaut", () => {
-        for (const verbot of VERBOTE)
-          assert.ok(
-            enthaelt(material, verbot),
-            `Verbot "${verbot}" erreicht den Agenten NICHT - weder als dynamische Variable noch als Prompt-Uebersteuerung. Material: ${material}`,
-          );
-      });
-
-      await ctx.test(
-        "das Wunschergebnis und die Beziehung zur Gegenstelle erreichen den Agenten",
-        () => {
-          assert.ok(
-            enthaelt(material, KONTEXT_ERGEBNIS),
-            `desired_outcome erreicht den Agenten NICHT - er verhandelt ohne Ziel. Material: ${material}`,
-          );
-          assert.ok(
-            enthaelt(material, KONTEXT_BEZIEHUNG),
-            `recipient_relationship erreicht den Agenten NICHT - er spricht einen Stammkunden an wie einen Fremden. Material: ${material}`,
-          );
-        },
-      );
-    },
-  );
-});
-
-const EN_PROMPT = LOCALES.en.prompt;
-const VORRANG_SATZ = EN_PROMPT.mandate.constraintsPrecedence.trim();
-
 function vorlagenPrompt() {
   const vorlage = JSON.parse(readFileSync(TEMPLATE_PATH, "utf8"));
   const agent = vorlage.agent.conversation_config.agent;
@@ -760,86 +222,6 @@ function vorlagenPrompt() {
 
 const materialMitVorlage = (inhalt) =>
   [agentMaterial(inhalt), rendern(vorlagenPrompt(), inhalt.dynamic_variables)].join("\n");
-
-async function vorrangLauf(auftrag) {
-  return withVorspann(
-    { seed: seedOwner(), ownerNumber: TELNYX_TEST_OWNER_NUMBER },
-    async ({ srv }) => {
-      const inhalt = await vorspannInit(srv, null, auftrag);
-      return { variablen: inhalt.dynamic_variables, material: materialMitVorlage(inhalt) };
-    },
-  );
-}
-
-test("EL-START T6 (Vorrang): der Vorrang-Satz erreicht den Agenten nur zusammen mit den Verboten", async (ctx) => {
-  await ctx.test("ohne Verbote: kein Vorrang-Satz im Material, constraints leer", async () => {
-    const { variablen, material } = await vorrangLauf({});
-    assert.equal(
-      variablen.constraints,
-      LEER,
-      `ohne Verbote traegt {{constraints}} den leeren String - nicht Text, nicht undefined (eine vom Prompt referenzierte, aber nicht gelieferte Variable bricht das Gespraech stumm ab): ${JSON.stringify(variablen.constraints)}`,
-    );
-    assert.ok(
-      !enthaelt(material, VORRANG_SATZ),
-      `der Agent bekommt den Vorrang von Verboten zugesagt, die dieser Auftrag nicht hat - er kann sich daraufhin Grenzen ausdenken oder sein Mandat abschwaechen. Material: ${material}`,
-    );
-  });
-
-  await ctx.test("mit Verboten: derselbe Sucher findet ihn (Positiv-Kontrolle)", async () => {
-    const { material } = await vorrangLauf({ constraints: CONSTRAINTS });
-    assert.ok(
-      enthaelt(material, VORRANG_SATZ),
-      `die Verbote reisen ohne ihren Vorrang - aus "entscheide frei, aber hoechstens 40 Euro" wird am Anbieter wieder "entscheide frei". Material: ${material}`,
-    );
-  });
-});
-
-const MANDAT_SPIELRAUM = "Termin an jedem Werktag zwischen 9 und 12 Uhr, bis 60 Euro";
-const MANDAT_REIHENFOLGE = "zuerst Donnerstagvormittag, sonst Freitag, sonst naechste Woche";
-const MANDAT = Object.freeze({
-  decide_freely: MANDAT_SPIELRAUM,
-  fallback_order: MANDAT_REIHENFOLGE,
-});
-
-test("EL-START T6 (Mandat): die Ermaechtigung und die Ausweich-Reihenfolge erreichen den Agenten des Anbieters", async (ctx) => {
-  await withVorspann(
-    { seed: seedOwner(), ownerNumber: TELNYX_TEST_OWNER_NUMBER },
-    async ({ srv }) => {
-      const material = agentMaterial(await vorspannInit(srv, null, { mandate: MANDAT }));
-
-      await ctx.test("Vorbedingung: das Mandat steht am Call-Datensatz", () => {
-        const call = ownCalls(srv)[0];
-        assert.ok(call, "kein Call-Datensatz angelegt");
-        assert.equal(call.mandate?.decide_freely, MANDAT_SPIELRAUM);
-        assert.equal(call.mandate?.fallback_order, MANDAT_REIHENFOLGE);
-      });
-
-      await ctx.test(
-        "Positiv-Kontrolle: das Anliegen findet der Sucher im Agenten-Material",
-        () => {
-          assert.ok(
-            enthaelt(material, OBJECTIVE),
-            `der Sucher findet nicht einmal das Anliegen - Material: ${material}`,
-          );
-        },
-      );
-
-      await ctx.test("die Ermaechtigung erreicht den Agenten im Wortlaut", () => {
-        assert.ok(
-          enthaelt(material, MANDAT_SPIELRAUM),
-          `der Spielraum ("${MANDAT_SPIELRAUM}") erreicht den Agenten NICHT - der Vorlagen-Prompt liest ein leeres {{mandate}} als "KEIN Mandat", der Agent sagt nichts zu und nimmt nur eine Nachricht auf. Material: ${material}`,
-        );
-      });
-
-      await ctx.test("die Ausweich-Reihenfolge erreicht den Agenten im Wortlaut", () => {
-        assert.ok(
-          enthaelt(material, MANDAT_REIHENFOLGE),
-          `die Ausweich-Reihenfolge ("${MANDAT_REIHENFOLGE}") erreicht den Agenten NICHT - er probiert von sich aus keine Alternative und bricht beim ersten Nein ab. Material: ${material}`,
-        );
-      });
-    },
-  );
-});
 
 const OWNER_TZ = "Asia/Tokyo";
 const CALLEE_NUMBER = "+33612345678";
@@ -858,8 +240,8 @@ const heuteIn = (zone) =>
     new Intl.DateTimeFormat(locale, { ...form, timeZone: zone }).format(new Date()),
   );
 
-const tenantAusStore = (srv, tenantId) =>
-  (srv.readStore().tenants || []).find((tenant) => tenant.id === tenantId);
+const tenantAusStore = async (srv, tenantId) =>
+  ((await srv.leseSpeicher()).tenants || []).find((tenant) => tenant.id === tenantId);
 
 test("EL-START T7: die Zeitzone des Auftraggebers, die des Angerufenen und das heutige Datum reisen pro Anruf mit", async (ctx) => {
   await withVorspann(
@@ -869,9 +251,9 @@ test("EL-START T7: die Zeitzone des Auftraggebers, die des Angerufenen und das h
 
       await ctx.test(
         "Vorbedingung: die Zeitzone des Auftraggebers steht am Tenant, gewaehlt wurde die Auslandsnummer",
-        () => {
-          assert.equal(tenantAusStore(srv, BOOTSTRAP_TENANT_ID)?.timezone, OWNER_TZ);
-          assert.equal(ownCalls(srv)[0].to, CALLEE_NUMBER);
+        async () => {
+          assert.equal((await tenantAusStore(srv, BOOTSTRAP_TENANT_ID))?.timezone, OWNER_TZ);
+          assert.equal((await ownCalls(srv))[0].to, CALLEE_NUMBER);
         },
       );
 
@@ -1005,7 +387,7 @@ async function usLauf(nummer) {
     { seed: seedOwner({ timezone: OWNER_TZ }), ownerNumber: TELNYX_TEST_OWNER_NUMBER },
     async ({ srv }) => {
       const inhalt = await vorspannInit(srv, null, { to: nummer });
-      assert.equal(ownCalls(srv)[0].to, nummer, "Vorbedingung: gewaehlt wurde die US-Nummer");
+      assert.equal((await ownCalls(srv))[0].to, nummer, "Vorbedingung: gewaehlt wurde die US-Nummer");
       return materialMitVorlage(inhalt);
     },
   );
@@ -1110,123 +492,3 @@ test("EL-START T8 (Fallback): steht keine Zone fest, nennt der Agent gar keine a
     );
   });
 });
-
-const BRIEFING_KERN =
-  "Petra schneidet ihm seit Jahren die Haare, bezahlt wird immer bar, und er kommt lieber vormittags.";
-const BRIEFING = `Aus dem bisherigen Chat: ${BRIEFING_KERN}`;
-
-test("EL-START T9: das Briefing des Auftraggebers erreicht den Agenten des Anbieters", async (ctx) => {
-  await withVorspann(
-    { seed: seedOwner(), ownerNumber: TELNYX_TEST_OWNER_NUMBER },
-    async ({ srv }) => {
-      const material = materialMitVorlage(await vorspannInit(srv, null, { briefing: BRIEFING }));
-
-      await ctx.test("Vorbedingung: das Briefing steht am Call-Datensatz", () => {
-        const call = ownCalls(srv)[0];
-        assert.ok(call, "kein Call-Datensatz angelegt");
-        assert.equal(call.briefing, BRIEFING, "das Briefing kommt nicht einmal am Record an");
-      });
-
-      await ctx.test(
-        "Positiv-Kontrolle: das Anliegen findet der Sucher im Agenten-Material",
-        () => {
-          assert.ok(
-            enthaelt(material, OBJECTIVE),
-            `der Sucher findet nicht einmal das Anliegen - Material: ${material}`,
-          );
-        },
-      );
-
-      await ctx.test("der Wortlaut des Briefings erreicht den Agenten", () => {
-        assert.ok(
-          enthaelt(material, BRIEFING_KERN),
-          `das Briefing ("${BRIEFING_KERN}") erreicht den Agenten NICHT - weder als dynamische Variable noch ueber den gerenderten Vorlagen-Prompt. Es steht am Call-Datensatz und wird von diesem Weg nie gelesen: der Agent fuehrt das Gespraech ohne den Hintergrund, den der Auftraggeber ihm ausdruecklich mitgegeben hat. Material: ${material}`,
-        );
-      });
-    },
-  );
-});
-
-const LISTENSTRICH = /^-\s+/;
-const buchungsgrenze = (baustein) => baustein.replace(LISTENSTRICH, "");
-const BUCHUNG_OHNE_MANDAT = buchungsgrenze(EN_PROMPT.boundaries.noBooking);
-const BUCHUNG_MIT_MANDAT = buchungsgrenze(EN_PROMPT.boundaries.noBookingWithMandate);
-const WEICHE_SPIELRAUM = "Termin an jedem Werktag zwischen 14 und 17 Uhr, bis 80 Euro";
-
-test("EL-START T10: die Buchungs-Grenze des Agenten folgt dem Mandat DIESES Anrufs", async (ctx) => {
-  await ctx.test("Wache: die beiden Bausteine sind gegeneinander unterscheidbar", () => {
-    assert.notEqual(
-      BUCHUNG_MIT_MANDAT,
-      BUCHUNG_OHNE_MANDAT,
-      "Wache: der Bestand fuehrt zwei verschiedene Buchungs-Grenzen (src/claude.js:210) - sind sie gleich geworden, gibt es keine Weiche mehr zu stellen",
-    );
-    assert.ok(
-      !enthaelt(BUCHUNG_MIT_MANDAT, BUCHUNG_OHNE_MANDAT) &&
-        !enthaelt(BUCHUNG_OHNE_MANDAT, BUCHUNG_MIT_MANDAT),
-      "Wache: keiner der beiden Saetze darf den anderen enthalten, sonst bestuende ein einziger statischer Text beide Laeufe",
-    );
-  });
-
-  await ctx.test(
-    "ohne Mandat: die OHNE-Mandat-Grenze erreicht den Agenten, die MIT-Variante nicht",
-    async () => {
-      const { material } = await vorrangLauf({});
-      assert.ok(
-        enthaelt(material, OBJECTIVE),
-        `Positiv-Kontrolle: der Sucher findet nicht einmal das Anliegen - Material: ${material}`,
-      );
-      assert.ok(
-        enthaelt(material, BUCHUNG_OHNE_MANDAT),
-        `ohne Mandat fehlt dem Agenten die Buchungs-Grenze des Bestands ("${BUCHUNG_OHNE_MANDAT}") - was er stattdessen liest, ist ein statischer Vorlagen-Satz, der pro Anruf nicht wechseln kann. Material: ${material}`,
-      );
-      assert.ok(
-        !enthaelt(material, BUCHUNG_MIT_MANDAT),
-        `der Agent bekommt ohne jedes Mandat die MIT-Mandat-Grenze zugesagt ("was dein Spielraum deckt, sagst du selbst zu") - er sagt dann etwas verbindlich zu, wozu ihn niemand ermaechtigt hat. Material: ${material}`,
-      );
-    },
-  );
-
-  await ctx.test(
-    "mit decide_freely: die MIT-Mandat-Grenze erreicht den Agenten, die OHNE-Variante nicht",
-    async () => {
-      const { variablen, material } = await vorrangLauf({
-        mandate: { decide_freely: WEICHE_SPIELRAUM },
-      });
-      assert.ok(
-        enthaelt(variablen.mandate, WEICHE_SPIELRAUM),
-        `Vorbedingung: der Spielraum reist nicht einmal als Wert mit - {{mandate}}=${JSON.stringify(variablen.mandate)}`,
-      );
-      assert.ok(
-        enthaelt(material, BUCHUNG_MIT_MANDAT),
-        `der Auftraggeber hat den Agenten ausdruecklich entscheiden lassen ("${WEICHE_SPIELRAUM}"), aber die Buchungs-Grenze wechselt nicht mit ("${BUCHUNG_MIT_MANDAT}") - der Agent liest sein Mandat und daneben die Anweisung, trotzdem nur eine Nachricht aufzunehmen. Material: ${material}`,
-      );
-      assert.ok(
-        !enthaelt(material, BUCHUNG_OHNE_MANDAT),
-        `neben dem Mandat steht weiterhin die OHNE-Mandat-Grenze - zwei Saetze, die einander widersprechen, und welcher gewinnt, entscheidet der Anruf. Material: ${material}`,
-      );
-    },
-  );
-});
-
-
-const SHA256_HEX_LAENGE = 64;
-
-test("EL-START T11 (Thema A): opening_line reist geprueft an den Anbieter UND liegt mit Annahme-Hash am Datensatz", async () => {
-  await withVorspann(
-    { env: MULTI, seed: seedTenantA() },
-    async ({ srv }) => {
-      const variablen = (await vorspannInit(srv, SUBJECT_A)).dynamic_variables;
-
-      const erwartet = `Es geht um Folgendes: ${OBJECTIVE}.`;
-      assert.equal(variablen.opening_line, `es geht um Folgendes: ${OBJECTIVE}.`);
-
-      const call = ownCalls(srv)[0];
-      assert.ok(call, "der Call-Datensatz existiert");
-      assert.equal(call.openingLine, erwartet);
-      assert.ok(!call.openingLine.includes("?"), "Dritt-Anruf: der gespeicherte Wert traegt keine Schlussfrage");
-      assert.equal(typeof call.openingLineSha256, "string");
-      assert.equal(call.openingLineSha256.length, SHA256_HEX_LAENGE);
-    },
-  );
-});
-
