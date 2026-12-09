@@ -228,6 +228,23 @@ jobs:
           mapfile -t dateien <<< "$liste"
           npm test -- "${dateien[@]}" -- --test-concurrency=4
 
+      - name: Server-Log von Postgres bei Rot sichern
+        if: failure()
+        run: |
+          mkdir -p .pruefung
+          docker logs postgres > .pruefung/postgres.log 2>&1
+
+      - name: Protokoll bei Rot hochladen
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: protokoll-tests-${{ matrix.teil }}
+          path: |
+            .pruefung/regression.log
+            .pruefung/postgres.log
+          if-no-files-found: ignore
+          retention-days: 14
+
       - name: Dauern hochladen
         id: hochladen
         if: always()
@@ -246,23 +263,6 @@ jobs:
           path: dauer-${{ matrix.teil }}.json
           retention-days: 14
           overwrite: true
-
-      - name: Server-Log von Postgres bei Rot sichern
-        if: failure()
-        run: |
-          mkdir -p .pruefung
-          docker logs postgres > .pruefung/postgres.log 2>&1
-
-      - name: Protokoll bei Rot hochladen
-        if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: protokoll-tests-${{ matrix.teil }}
-          path: |
-            .pruefung/regression.log
-            .pruefung/postgres.log
-          if-no-files-found: ignore
-          retention-days: 14
 
   webtests:
     name: Web-Tests
