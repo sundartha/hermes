@@ -21,7 +21,7 @@ import {
   CONVERSATION_FAILED_INVALID_DESTINATION,
 } from "../fixtures/elevenlabs-conversations.js";
 import { mitRegistrierterDid } from "../helpers/elevenlabs-anrufstart-attrappe.mjs";
-import { BOOTSTRAP_TENANT_ID as BOOTSTRAP, makePgTestStore } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID as BOOTSTRAP, legeMandantAn, makePgStore, makePgTestStore } from "../pg-helpers.js";
 
 const B2_ANRUF_1_MIKRO_CENTS = 10_420_301;
 const ZWEI_ZEILEN = 2;
@@ -514,4 +514,60 @@ test("kv2-4 2a: ohne Gespraech wird nichts geschrieben, ohne gueltige Kennung is
     belegNachreifbar: true, erwarteTelnyxSip: false, jetzt: () => new Date(0),
   });
   assert.equal(elZeile(mitId.state, mitId.callId).belegRef, "conv_abc123");
+});
+
+test("6759 K9 (9b): der EL-Nachlauf ist erst fertig, wenn beide Belege geschrieben sind", async () => {
+  const { state, callId } = seedCall();
+  const naechsterDurchlauf = () => new Promise((weiter) => setImmediate(weiter));
+  const store = {
+    recordCallCostEvidence: async (eingabe) => {
+      await naechsterDurchlauf();
+      return recordCallCostEvidence(state, eingabe).evidence;
+    },
+  };
+
+  await recordElevenLabsKostenBelege({
+    store,
+    callId,
+    conversation: CONVERSATION_DONE_MIT_KOSTEN,
+    belegNachreifbar: true,
+    erwarteTelnyxSip: true,
+    jetzt: () => new Date(),
+  });
+
+  assert.equal(sipZeile(state, callId)?.reife, REIFE.ERWARTET, "wenn der Nachlauf fertig ist, steht die erwartete SIP-Zeile");
+  assert.equal(elZeile(state, callId)?.betragMikroCents, B2_ANRUF_1_MIKRO_CENTS, "wenn der Nachlauf fertig ist, steht der EL-Beleg");
+});
+
+test("6759 K9 (9b): der EL-Nachlauf einer Instanz, die den Anruf einer anderen nur gelesen hat, hinterlaesst beide Belege in call_cost_evidence", async () => {
+  const mandant = "t_6759_el_nachlauf";
+  const { store: a, runner, db } = await makePgTestStore();
+  await legeMandantAn(a, mandant);
+  await a.ensureTenant(mandant);
+  const call = a.createCall({ direction: "outbound", from: "+4930555016759", to: "+4915112356762", goal: "Termin", tenantId: mandant, provider: "telnyx" });
+  await a.persistCall(call.id);
+  await a.drainFlushes();
+  const b = makePgStore(runner);
+  await b.init();
+  await b.leseCall(call.id);
+
+  await recordElevenLabsKostenBelege({
+    store: b,
+    callId: call.id,
+    conversation: CONVERSATION_DONE_MIT_KOSTEN,
+    belegNachreifbar: true,
+    erwarteTelnyxSip: true,
+    jetzt: () => new Date(),
+  });
+
+  await db.query("SELECT set_config('app.current_tenant', $1, false)", [mandant]);
+  const { rows } = await db.query("SELECT traeger, reife FROM call_cost_evidence WHERE call_id = $1 ORDER BY traeger", [call.id]);
+  assert.deepEqual(
+    rows,
+    [
+      { traeger: KOSTENART.ELEVENLABS_CONVAI, reife: REIFE.VORLAEUFIG },
+      { traeger: KOSTENART.TELNYX_SIP, reife: REIFE.ERWARTET },
+    ],
+    "wenn der Nachlauf fertig ist, stehen EL-Beleg und erwartete SIP-Zeile in call_cost_evidence",
+  );
 });

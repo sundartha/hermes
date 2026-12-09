@@ -44,7 +44,7 @@ function zeileVon(umgebung, traeger = TELNYX) {
   return store.callCostEvidence(umgebung.callId).find((zeile) => zeile.traeger === traeger);
 }
 
-test("h6b belegRef: Muster und Laenge", () => {
+test("h6b belegRef: Muster und Laenge", async () => {
   const tabelle = [
     ["abc_1:=-", true],
     ["A", true],
@@ -59,7 +59,7 @@ test("h6b belegRef: Muster und Laenge", () => {
   for (const [wert, gueltig] of tabelle) {
     const umgebung = neu();
     if (gueltig) {
-      buche(umgebung, { belegRef: wert });
+      await buche(umgebung, { belegRef: wert });
       assert.equal(zeileVon(umgebung).belegRef, wert);
     } else {
       assert.throws(
@@ -71,11 +71,15 @@ test("h6b belegRef: Muster und Laenge", () => {
   }
 });
 
-test("h6b Traeger und Reife: nur bekannte werden gebucht", () => {
+test("h6b Traeger und Reife: nur bekannte werden gebucht", async () => {
   const umgebung = neu();
   for (const reife of Object.values(REIFE)) {
     const traeger = reife === REIFE.STRUKTURELL_UNBESCHAFFBAR ? ANDERER_TRAEGER : TELNYX;
-    assert.doesNotThrow(() => buche(umgebung, { traeger, reife }), reife);
+    let gebucht;
+    assert.doesNotThrow(() => {
+      gebucht = buche(umgebung, { traeger, reife });
+    }, reife);
+    await gebucht;
   }
   for (const traeger of ["toString", "unbekannt"])
     assert.throws(
@@ -88,7 +92,7 @@ test("h6b Traeger und Reife: nur bekannte werden gebucht", () => {
   });
 });
 
-test("h6b Reife-Wechsel: Fortschritt ja, Rueckschritt nein, Terminal bleibt", () => {
+test("h6b Reife-Wechsel: Fortschritt ja, Rueckschritt nein, Terminal bleibt", async () => {
   const { ERWARTET, VORLAEUFIG, BELEGT, STRUKTURELL_UNBESCHAFFBAR: ENDE } = REIFE;
   const tabelle = [
     [ERWARTET, ERWARTET, true],
@@ -108,9 +112,9 @@ test("h6b Reife-Wechsel: Fortschritt ja, Rueckschritt nein, Terminal bleibt", ()
   ];
   for (const [von, nach, erlaubt] of tabelle) {
     const umgebung = neu();
-    buche(umgebung, { reife: von });
+    await buche(umgebung, { reife: von });
     if (erlaubt) {
-      const evidence = buche(umgebung, { reife: nach });
+      const evidence = await buche(umgebung, { reife: nach });
       assert.equal(evidence.reife, nach, `${von} -> ${nach}`);
     } else {
       assert.throws(
@@ -122,18 +126,18 @@ test("h6b Reife-Wechsel: Fortschritt ja, Rueckschritt nein, Terminal bleibt", ()
   }
 });
 
-test("h6b Terminal: gleiche Reife aendert nichts, andere Reifen schreiben fort", () => {
+test("h6b Terminal: gleiche Reife aendert nichts, andere Reifen schreiben fort", async () => {
   const umgebung = neu();
-  buche(umgebung, { reife: REIFE.STRUKTURELL_UNBESCHAFFBAR, versuche: 1 });
-  const wieder = buche(umgebung, { reife: REIFE.STRUKTURELL_UNBESCHAFFBAR, versuche: 5 });
+  await buche(umgebung, { reife: REIFE.STRUKTURELL_UNBESCHAFFBAR, versuche: 1 });
+  const wieder = await buche(umgebung, { reife: REIFE.STRUKTURELL_UNBESCHAFFBAR, versuche: 5 });
   assert.equal(wieder.versuche, 1);
   const andere = neu();
-  buche(andere, { reife: REIFE.VORLAEUFIG });
-  const zweite = buche(andere, { reife: REIFE.VORLAEUFIG, versuche: 2 });
+  await buche(andere, { reife: REIFE.VORLAEUFIG });
+  const zweite = await buche(andere, { reife: REIFE.VORLAEUFIG, versuche: 2 });
   assert.equal(zweite.versuche, 2);
 });
 
-test("h6b Detail: nur erlaubte Preis- und Mengenfelder bleiben", () => {
+test("h6b Detail: nur erlaubte Preis- und Mengenfelder bleiben", async () => {
   const tabelle = [
     [{ llm_price: 1.5 }, { llm_price: 1.5 }],
     [{ platform_price: 2 }, { platform_price: 2 }],
@@ -165,7 +169,7 @@ test("h6b Detail: nur erlaubte Preis- und Mengenfelder bleiben", () => {
   ];
   for (const [roh, erwartet] of tabelle) {
     const umgebung = neu();
-    buche(umgebung, { detail: roh });
+    await buche(umgebung, { detail: roh });
     const detail = zeileVon(umgebung).detail;
     assert.deepEqual(detail, erwartet, JSON.stringify(roh));
     if (erwartet !== null) assert.equal(Object.isFrozen(detail), true);
@@ -176,7 +180,7 @@ function eingabe(extra = {}) {
   return { reife: REIFE.BELEGT, ...extra };
 }
 
-test("h6b Eingabe: gueltige Eingaben werden gebucht", () => {
+test("h6b Eingabe: gueltige Eingaben werden gebucht", async () => {
   const gueltig = [
     eingabe(),
     eingabe({ betragMikroCents: 0, waehrung: "EUR" }),
@@ -189,7 +193,13 @@ test("h6b Eingabe: gueltige Eingaben werden gebucht", () => {
     eingabe({ nachreifbar: false }),
     eingabe({ nachreifbar: true }),
   ];
-  for (const e of gueltig) assert.doesNotThrow(() => buche(neu(), e), JSON.stringify(e));
+  for (const e of gueltig) {
+    let gebucht;
+    assert.doesNotThrow(() => {
+      gebucht = buche(neu(), e);
+    }, JSON.stringify(e));
+    await gebucht;
+  }
 });
 
 test("h6b Eingabe: Fehlertexte je Verstoss", () => {
@@ -226,9 +236,9 @@ test("h6b Eingabe: Fehlertexte je Verstoss", () => {
   for (const [e, text] of tabelle) assert.throws(() => buche(neu(), e), { message: text }, text);
 });
 
-test("h6b Zeile: Grundwerte und Wertfelder der Eingabe", () => {
+test("h6b Zeile: Grundwerte und Wertfelder der Eingabe", async () => {
   const leer = neu();
-  const evidence = buche(leer, {});
+  const evidence = await buche(leer, {});
   assert.match(evidence.id, /^cce_/);
   assert.deepEqual(
     { ...evidence, id: "x" },
@@ -250,7 +260,7 @@ test("h6b Zeile: Grundwerte und Wertfelder der Eingabe", () => {
     },
   );
   const voll = neu();
-  const gesetzt = buche(voll, {
+  const gesetzt = await buche(voll, {
     betragMikroCents: 7,
     waehrung: "EUR",
     quelle: "api",
@@ -282,10 +292,10 @@ test("h6b Zeile: Grundwerte und Wertfelder der Eingabe", () => {
   );
 });
 
-test("h6b Fortschreibung: nur gesetzte Felder, nachreifbar false bleibt false", () => {
+test("h6b Fortschreibung: nur gesetzte Felder, nachreifbar false bleibt false", async () => {
   const umgebung = neu();
-  buche(umgebung, { reife: REIFE.VORLAEUFIG, versuche: 4, belegRef: "r9", nachreifbar: false });
-  buche(umgebung, { reife: REIFE.BELEGT, nachreifbar: true });
+  await buche(umgebung, { reife: REIFE.VORLAEUFIG, versuche: 4, belegRef: "r9", nachreifbar: false });
+  await buche(umgebung, { reife: REIFE.BELEGT, nachreifbar: true });
   const nachher = zeileVon(umgebung);
   assert.equal(nachher.nachreifbar, false);
   assert.equal(nachher.versuche, 4);
@@ -293,20 +303,20 @@ test("h6b Fortschreibung: nur gesetzte Felder, nachreifbar false bleibt false", 
   assert.equal(nachher.reife, REIFE.BELEGT);
 
   const offen = neu();
-  buche(offen, { reife: REIFE.VORLAEUFIG, nachreifbar: true });
-  buche(offen, { reife: REIFE.BELEGT, nachreifbar: false, detail: { tier: "a", rest: 1 } });
+  await buche(offen, { reife: REIFE.VORLAEUFIG, nachreifbar: true });
+  await buche(offen, { reife: REIFE.BELEGT, nachreifbar: false, detail: { tier: "a", rest: 1 } });
   assert.equal(zeileVon(offen).nachreifbar, false);
   assert.deepEqual(zeileVon(offen).detail, { tier: "a" });
-  buche(offen, { reife: REIFE.BELEGT, versuche: 2 });
+  await buche(offen, { reife: REIFE.BELEGT, versuche: 2 });
   assert.equal(zeileVon(offen).nachreifbar, false);
   assert.deepEqual(zeileVon(offen).detail, { tier: "a" });
   assert.equal(zeileVon(offen).versuche, 2);
 
   const frei = neu();
-  buche(frei, { reife: REIFE.VORLAEUFIG });
-  buche(frei, { reife: REIFE.BELEGT });
+  await buche(frei, { reife: REIFE.VORLAEUFIG });
+  await buche(frei, { reife: REIFE.BELEGT });
   assert.equal(zeileVon(frei).nachreifbar, true);
-  buche(frei, { reife: REIFE.BELEGT, detail: undefined, versuche: 1 });
+  await buche(frei, { reife: REIFE.BELEGT, detail: undefined, versuche: 1 });
   assert.equal(zeileVon(frei).detail, null);
 });
 

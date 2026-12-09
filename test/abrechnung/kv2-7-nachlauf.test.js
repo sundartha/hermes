@@ -183,3 +183,36 @@ test("6759 K9: der Nachlauf mit apply am pg-Speicher wartet das Wiederoeffnen ab
   const { rows } = await db.query("SELECT cost_trued_at FROM call WHERE id = $1", [call.id]);
   assert.deepEqual(rows, [{ cost_trued_at: null }], "wenn der Nachlauf fertig ist, steht der wiedergeoeffnete Abgleich leer in der Datenbank");
 });
+
+test("6759 K9 (10): der Nachlauf mit apply ist erst fertig, wenn das Wiederoeffnen des Kostenabgleichs geschrieben ist", async () => {
+  const state = makeDefaultState();
+  const call = seedCall(state, { costProfile: KOSTENPROFIL.EL_CONVAI_SIP, costTruedAtIso: JETZT_ISO() });
+  seedSipBeleg(state, call.id);
+  let schreibenFreigeben;
+  const schreibenOffen = new Promise((weiter) => {
+    schreibenFreigeben = weiter;
+  });
+  const wiederoeffnet = [];
+  const store = {
+    ...makeStore(state),
+    oeffneKostenAbgleichErneut: async (callId) => {
+      await schreibenOffen;
+      wiederoeffnet.push(callId);
+      return oeffneKostenAbgleichErneut(state, callId);
+    },
+  };
+  let fertig = false;
+
+  const lauf = oeffneGelatchteElAnrufe({ store, apply: true }).then((bericht) => {
+    fertig = true;
+    return bericht;
+  });
+  await new Promise((weiter) => setImmediate(weiter));
+
+  assert.equal(fertig, false, "solange das Wiederoeffnen nicht geschrieben ist, ist der Nachlauf nicht fertig");
+  schreibenFreigeben();
+  const bericht = await lauf;
+  assert.deepEqual(bericht.treffer, [{ id: call.id }]);
+  assert.deepEqual(wiederoeffnet, [call.id], "wenn der Nachlauf fertig ist, ist der Treffer wiedergeoeffnet");
+  assert.equal(call.costTruedAt, null);
+});
