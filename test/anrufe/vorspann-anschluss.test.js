@@ -11,9 +11,9 @@ import {
   nowSeconds,
   seedCall,
   seedState,
-  startServer,
   waitUntil as wartebis,
 } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { elInboundInitSpawnEnv } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { ANTHROPIC_SCHLUESSEL_BEISPIEL } from "../gemeinsam/erfundene-geheimnisse.js";
@@ -102,7 +102,7 @@ async function startePruefServer(zusatzEnv = {}) {
   const seed = seedState({
     tenants: [{ id: TENANT_ID, status: "active", ownerName: "Jonas Beispiel", firstName: OWNER_TEST_FIRST_NAME, privateNumber: EIGENE_NUMMER }],
   });
-  umgebung.srv = await startServer({ env, seed });
+  umgebung.srv = await starteHermesAufPglite({ env, seed });
 }
 
 beforeEach(async () => {
@@ -116,10 +116,7 @@ afterEach(async () => {
   await umgebung.attrappe.close();
 });
 
-const anrufIn = (id) => {
-  const { calls } = umgebung.srv.readStore();
-  return calls.find((eintrag) => eintrag.id === id);
-};
+const anrufIn = (stand, id) => stand.calls.find((eintrag) => eintrag.id === id);
 
 function sende(callId, typ, extra = {}) {
   const payload = { call_control_id: calleeVon(callId), ...extra };
@@ -174,7 +171,7 @@ const AUFFORDERUNG = { en: "Please go ahead.", de: "Bitte sprechen Sie.", fr: "J
 async function anschlussFuer(extra) {
   const callId = await angenommenerAnruf(extra);
   const { text: gesprochen } = koerper(sprachAnfragen().at(-1));
-  const antwort = await init(anrufIn(callId));
+  const antwort = await init(anrufIn(await umgebung.srv.leseSpeicher(), callId));
   return { gesprochen, antwort, agent: antwort.conversation_config_override.agent };
 }
 
