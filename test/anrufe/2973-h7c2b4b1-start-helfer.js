@@ -57,6 +57,12 @@ async function andereInstanzLegtBelegtenAnrufAn(db) {
   angelegt.costTruedAt = angelegt.endedAt;
   fremd.save();
   await fremd.drainFlushes();
+  await db.query(`SELECT set_config('app.current_tenant', $1, false)`, [MANDANT]);
+  await db.query("UPDATE call SET cost_trued_at = $2, cost_trued_source = $3 WHERE id = $1", [
+    call.id,
+    angelegt.costTruedAt,
+    angelegt.costTruedSource,
+  ]);
 }
 
 async function eigeneInstanzOeffnen() {
