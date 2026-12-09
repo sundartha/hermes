@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, test } from "node:test";
 
-import { OWNER_TEST_FIRST_NAME, nowSeconds, seedCall, seedState, startServer, waitUntil } from "../helpers.js";
+import { OWNER_TEST_FIRST_NAME, nowSeconds, seedCall, seedState, waitUntil } from "../helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { calleeVon, elVon, hebeAb, legeAnruf, makeTelnyxSigner, neueAnrufNummer, starteAttrappe, vorspannUmgebung } from "./el-bein-attrappe.js";
 
 const TENANT_ID = seedCall().tenantId;
@@ -31,7 +32,7 @@ beforeEach(async () => {
     NODE_OPTIONS: `--import=data:text/javascript,${encodeURIComponent(ZEITGEBER)}`,
   };
   const seed = seedState({ tenants: [{ id: TENANT_ID, status: "active", ownerName: "Jonas Beispiel", firstName: OWNER_TEST_FIRST_NAME }] });
-  umgebung.srv = await startServer({ env, seed });
+  umgebung.srv = await starteHermesAufPglite({ env, seed });
 });
 
 afterEach(async () => {
@@ -41,8 +42,10 @@ afterEach(async () => {
 
 const ausgabe = () => umgebung.srv.stdout;
 const pfade = () => umgebung.attrappe.pfade;
-const anrufe = () => umgebung.srv.readStore().calls;
-const anrufIn = (callId) => anrufe().find((eintrag) => eintrag.id === callId);
+const anrufIn = async (callId) => {
+  const { calls } = await umgebung.srv.leseSpeicher();
+  return calls.find((eintrag) => eintrag.id === callId);
+};
 const aufgelegt = (bein) => pfade().filter((pfad) => pfad.includes(bein) && pfad.endsWith("/actions/hangup")).length;
 const beideAufgelegt = (callId) => aufgelegt(calleeVon(callId)) === 1 && aufgelegt(elVon(callId)) === 1;
 
@@ -65,7 +68,7 @@ test("5928-4b K7: ohne Wiedergabe-Ende legt der Fristen-Takt beide Beine auf und
   await hebeAb(umgebung.srv, umgebung.signer, spaeter);
   await waitUntil(() => beideAufgelegt(spaeter), { timeoutMs: WARTE_FRIST_MS });
 
-  assert.equal(anrufIn(callId).failureReason, "vorspann_nicht_abgespielt");
+  assert.equal((await anrufIn(callId)).failureReason, "vorspann_nicht_abgespielt");
   assert.equal(ausgabe().includes("vorspann-frist-timer"), false);
   assert.equal(ausgabe().split(`rueckfall grund=vorspann_nicht_abgespielt call=${callId}`).length - 1, 1);
   assert.equal(ausgabe().includes(`rueckfall grund=el_frist call=${callId}`), false);
@@ -78,7 +81,7 @@ test("5928-4b K7: ohne EL-Annahme legt der Fristen-Takt beide Beine auf und verm
   await sende(callId, "call.playback.ended", calleeVon(callId));
   await waitUntil(() => beideAufgelegt(callId), { timeoutMs: WARTE_FRIST_MS });
 
-  assert.equal(anrufIn(callId).failureReason, "el_frist");
+  assert.equal((await anrufIn(callId)).failureReason, "el_frist");
   assert.equal(ausgabe().includes("vorspann-frist-timer"), false);
   assert.equal(ausgabe().split(`rueckfall grund=el_frist call=${callId}`).length - 1, 1);
 });
@@ -99,8 +102,8 @@ test("5928-4b K7: war der Anruf vor Ablauf der Frist schon beendet, legt die Fri
   await waitUntil(() => beideAufgelegt(spaeter), { timeoutMs: WARTE_FRIST_MS });
 
   assert.deepEqual([aufgelegt(calleeVon(beendet)), aufgelegt(elVon(beendet))], vorher);
-  assert.equal(anrufIn(beendet).status, "cancelled");
-  assert.equal(anrufIn(beendet).failureReason ?? null, null);
+  assert.equal((await anrufIn(beendet)).status, "cancelled");
+  assert.equal((await anrufIn(beendet)).failureReason ?? null, null);
 });
 
 const bruecken = (callId) => pfade().filter((pfad) => pfad.includes(calleeVon(callId)) && pfad.endsWith("/actions/bridge")).length;
@@ -119,6 +122,6 @@ test("5928-4b K7: ist die Bruecke vor Ablauf der Fristen geschlagen, legen die F
 
   assert.equal(aufgelegt(calleeVon(verbunden)), 0);
   assert.equal(aufgelegt(elVon(verbunden)), 0);
-  assert.equal(anrufIn(verbunden).status, "active");
-  assert.equal(anrufIn(verbunden).failureReason ?? null, null);
+  assert.equal((await anrufIn(verbunden)).status, "active");
+  assert.equal((await anrufIn(verbunden)).failureReason ?? null, null);
 });
