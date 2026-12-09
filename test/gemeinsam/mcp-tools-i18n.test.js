@@ -2,7 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
 import { registerTools } from "../../src/mcp-tools.js";
-import { startServer, startIdp, mcpPost, toolCall, readToolResult } from "../helpers.js";
+import { startIdp, mcpPost, toolCall, readToolResult } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { makeDefaultState, registerTenant, setTenantGeo } from "../../src/store/state-ops.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 
@@ -134,12 +135,13 @@ function twoLanguageTenantSeed() {
       providerNumberId: null,
     });
   }
+  for (const nutzung of Object.values(state.usage)) delete nutzung.costMicroCentsRem;
   return state;
 }
 
 test("MCP-16 (Mechanismus, gruen) - parallele /mcp-Requests zweier Tenants leaken keine Sprache", async () => {
   const idp = await startIdp();
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: { MCP_AUTH: "oauth", OAUTH_ISSUER_URL: idp.issuer, MULTI_TENANT: "true" },
     seed: twoLanguageTenantSeed(),
   });
