@@ -1202,25 +1202,22 @@ function basisTestdateien(basis) {
   return dateien;
 }
 
-const dateiStamm = (pfad) => posix.basename(pfad).split(".")[0];
-
-function ohneUmzugDerNutzer(neu, wegGefallen) {
-  const frei = [...wegGefallen];
-  return neu.filter((pfad) => {
-    const stelle = frei.findIndex((alt) => dateiStamm(alt) === dateiStamm(pfad));
-    if (stelle === -1) return true;
-    frei.splice(stelle, 1);
-    return false;
-  });
+function umbenennungenGegen(basis) {
+  const felder = gitStatus(["diff", "-M", "-z", "--name-status", "--diff-filter=R", basis, "--", "test"]).toString("utf8").split("\0").filter(Boolean);
+  const alteNamen = new Map();
+  for (let stelle = 0; stelle + 2 < felder.length && felder[stelle].startsWith("R"); stelle += 3) alteNamen.set(felder[stelle + 2], felder[stelle + 1]);
+  return alteNamen;
 }
 
 export async function neueJsonNutzer(basis) {
   let kopfHatTest;
   let dateienBasis;
+  let umbenannt;
   try {
     gitStatus(["rev-parse", "--verify", "--quiet", `${basis}^{commit}`]);
     kopfHatTest = existsSync(join(process.cwd(), "test"));
     dateienBasis = basisTestdateien(basis);
+    umbenannt = kopfHatTest ? umbenennungenGegen(basis) : new Map();
   } catch (fehler) {
     return [`JSON-Speicher: Basis ${basis} nicht lesbar${fehler.message === "" ? "" : ` (${fehler.message})`}`];
   }
@@ -1228,8 +1225,8 @@ export async function neueJsonNutzer(basis) {
   const { jsonNutzer, testBestand } = await import(new URL("../test/gemeinsam/json-speicher-nutzung.js", import.meta.url));
   const alteNutzer = dateienBasis.size === 0 ? [] : jsonNutzer(dateienBasis);
   const dateienKopf = testBestand(process.cwd());
-  const neu = jsonNutzer(dateienKopf).filter((pfad) => !alteNutzer.includes(pfad));
-  return ohneUmzugDerNutzer(neu, alteNutzer.filter((pfad) => !dateienKopf.has(pfad)))
+  return jsonNutzer(dateienKopf)
+    .filter((pfad) => !alteNutzer.includes(pfad) && !alteNutzer.includes(umbenannt.get(pfad)))
     .map((pfad) => `${pfad} nutzt den JSON-Speicher und ist auf der Basis kein Nutzer; ${JSON_AUSWEG}`);
 }
 
