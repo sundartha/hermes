@@ -32,11 +32,10 @@ interface Bereiche {
     tenantContext: (tenantId: string) => Promise<{ settings: unknown; ownerName: unknown }>;
   };
   zustandAnrufe: {
-    anrufeFuerZustand: (tenantId: string, limit: number) => Promise<AnrufSicht[]>;
+    auszugFuerZustand: (tenantId: string, limit: number) => Promise<AnrufAuszug>;
     anzahlSeit: (tenantId: string, seitIso: string) => Promise<number>;
   };
   konto: {
-    exportTenantData: (tenantId: string) => Promise<AnrufAuszug>;
     exportTenantDataGelesen: (tenantId: string) => Promise<AnrufAuszug>;
   };
 }
@@ -112,23 +111,22 @@ async function zeigeZustand({
   res: Response;
 }): Promise<void> {
   const ctx = await bereiche.mandant.tenantContext(tenantId);
-  const scoped = await bereiche.konto.exportTenantData(tenantId);
-  const anrufe = await bereiche.zustandAnrufe.anrufeFuerZustand(tenantId, STATE_CALLS);
+  const auszug = await bereiche.zustandAnrufe.auszugFuerZustand(tenantId, STATE_CALLS);
   const jetzt = new Date();
   const monatsanfang = monthStart(jetzt);
   const callsThisMonth = await bereiche.zustandAnrufe.anzahlSeit(tenantId, monatsanfang.toISOString());
   const s = store.load();
   res.json({
     settings: ctx.settings,
-    calls: await markiereWartende(store, anrufe.map(publicCall)),
-    actionItems: scoped.actionItems.slice(0, STATE_ACTION_ITEMS),
+    calls: await markiereWartende(store, auszug.calls.map(publicCall)),
+    actionItems: auszug.actionItems.slice(0, STATE_ACTION_ITEMS),
     calendar: (await kalenderAb(store, tenantId)).slice(0, STATE_CALENDAR),
     usage: usageView({
       usage: store.usageOf(tenantId),
       quota: tenantQuotaView(store, tenantId),
       callsThisMonth,
     }),
-    notifications: scoped.notifications.slice(0, STATE_NOTIFICATIONS),
+    notifications: auszug.notifications.slice(0, STATE_NOTIFICATIONS),
     agent: {
       number: aktiveNummerVon(s, tenantId),
       numberStatus: numberStatusFor(s, tenantId),

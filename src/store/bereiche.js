@@ -254,12 +254,12 @@ function nummernkaufBereich(speicher) {
   };
 }
 
-function anrufeFuerZustandVon(speicher) {
+function auszugFuerZustandVon(speicher) {
   return async (tenantId, limit) => {
     const auszug = speicher.exportTenantDataGelesen
       ? await speicher.exportTenantDataGelesen(tenantId, { anrufe: limit })
       : await speicher.exportTenantData(tenantId);
-    return auszug.calls.slice(0, limit);
+    return { ...auszug, calls: auszug.calls.slice(0, limit) };
   };
 }
 
@@ -361,11 +361,10 @@ export function speicherBereiche(speicher) {
     mandant: {
       tenantContext: async (tenantId) => speicher.tenantContext(tenantId),
     },
-    zustandAnrufe: { anrufeFuerZustand: anrufeFuerZustandVon(speicher), anzahlSeit: anzahlAnrufeSeitVon(speicher) },
+    zustandAnrufe: { auszugFuerZustand: auszugFuerZustandVon(speicher), anzahlSeit: anzahlAnrufeSeitVon(speicher) },
     berichtAnrufe: { anrufeFuerBericht: () => anrufeFuerBericht(speicher) },
     mandantProfil: mandantProfilBereich(speicher),
     konto: {
-      exportTenantData: async (tenantId) => speicher.exportTenantData(tenantId),
       exportTenantDataGelesen: async (tenantId) => speicher.exportTenantDataGelesen(tenantId),
       tenantPrivateNumber: async (tenantId) => speicher.tenantPrivateNumber(tenantId),
       tenantPrivateNumberLesen: async (tenantId) => speicher.tenantPrivateNumberLesen(tenantId),
