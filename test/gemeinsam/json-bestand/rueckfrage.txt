@@ -1,4 +1,3 @@
-obergrenze 3
+obergrenze 2
 test/rueckfrage/al-p13-consult-channel.test.js
-test/rueckfrage/el-consult-neustart.test.js
 test/rueckfrage/elevenlabs-consult-webhook-blockers.test.js
