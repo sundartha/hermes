@@ -15,6 +15,7 @@ const HTTP_SERVER_FEHLER = 500;
 const GRENZE = 3;
 const KALENDER_ANZEIGE = 10;
 const STUNDE_MS = 3600000;
+const STATE_CALLS = 30;
 
 const auszug = () => ({
   calls: [{ id: "call_1", tenantId: BOOTSTRAP_TENANT_ID, transcript: [] }],
@@ -127,7 +128,7 @@ for (const spaet of [false, true]) {
 
 for (const [pfad, name] of [
   ["/api/state", "tenantContext"],
-  ["/api/state", "exportTenantData"],
+  ["/api/state", "exportTenantDataGelesen"],
   ["/api/tenant-data/export", "exportTenantDataGelesen"],
 ]) {
   test(`${pfad}: ein Wurf von ${name} landet im Fehlerhandler der Anwendung`, async () => {
@@ -152,6 +153,42 @@ for (const [pfad, name] of [
     });
   });
 }
+
+test("GET /api/state: Anrufe und Action Items aus genau einer gedeckelten Lesung, nie aus dem Zwischenstand", async () => {
+  const store = speicher({ spaet: true });
+  const lesungen = [];
+  store.exportTenantDataGelesen = (...args) => {
+    lesungen.push(args);
+    return Promise.resolve({
+      calls: [{ id: "call_db", tenantId: BOOTSTRAP_TENANT_ID, transcript: [] }],
+      actionItems: [{ id: "a_db", callId: "call_db" }],
+      notifications: [{ id: "n_db", callId: "call_db" }],
+    });
+  };
+  let zwischenstand = 0;
+  store.exportTenantData = () => {
+    zwischenstand += 1;
+    return auszug();
+  };
+  await mitApp(store, async ({ base }) => {
+    const antwort = await abrufMitFrist(`${base}/api/state`);
+    assert.equal(antwort.status, HTTP_OK);
+    const body = await antwort.json();
+    assert.deepEqual(body.calls.map((anruf) => anruf.id), ["call_db"]);
+    assert.deepEqual(
+      body.actionItems,
+      [{ id: "a_db", callId: "call_db" }],
+      "Action Items kommen aus derselben Datenbanklesung wie die Anrufe",
+    );
+    assert.deepEqual(body.notifications, [{ id: "n_db", callId: "call_db" }]);
+  });
+  assert.deepEqual(
+    lesungen,
+    [[BOOTSTRAP_TENANT_ID, { anrufe: STATE_CALLS }]],
+    "je Aufruf genau eine Lesung, gedeckelt auf STATE_CALLS Anrufe",
+  );
+  assert.equal(zwischenstand, 0, "der Zwischenstand im Speicher wird fuer den Zustand nicht gelesen");
+});
 
 test("GET /api/state: der Kalender zeigt hoechstens die ersten zehn kommenden Termine", async () => {
   const store = speicher({ spaet: false });

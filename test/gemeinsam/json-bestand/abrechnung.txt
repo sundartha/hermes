@@ -1,2 +1,1 @@
-obergrenze 1
-test/abrechnung/openai-t2-20-reviewer-seed.test.js
+obergrenze 0
