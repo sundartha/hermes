@@ -621,10 +621,11 @@ export function makeSelfServiceRoutes({
             action: "self_service_cancel_scheduled",
             detail: `current_period_end=${result.wert.currentPeriodEnd ?? "unknown"}`,
           });
+          const eingegangenAm = jetztDatum().toISOString();
           try {
             store.setCancellationMailPending(tenant, {
               pending: true,
-              receivedAt: jetztDatum().toISOString(),
+              receivedAt: eingegangenAm,
             });
             await attemptCancellationMailConfirm({
               store,
