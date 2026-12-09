@@ -3,7 +3,8 @@ import { createRequire } from "node:module";
 import { test } from "node:test";
 import { pathToFileURL } from "node:url";
 
-import { OWNER_TEST_FIRST_NAME, nowSeconds, seedCall, seedState, startServer, waitForLog, waitUntil } from "../helpers.js";
+import { OWNER_TEST_FIRST_NAME, nowSeconds, seedCall, seedState, waitForLog, waitUntil } from "../helpers.js";
+import { starteHermesAufPglite, waitForStoreStatePg } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { serverUhrUmgebung, stelleServerUhrVor } from "../helpers/server-uhr.mjs";
 import { OTLP_MESSWERTE_TOKEN } from "../gemeinsam/erfundene-geheimnisse.js";
@@ -62,7 +63,7 @@ async function mitDienst({ fristMs, vorElAntwort, umgebung = {} }, lauf) {
   const seed = seedState({ tenants: [{ id: TENANT_ID, status: "active", ownerName: "Jonas Beispiel", firstName: OWNER_TEST_FIRST_NAME }] });
   let srv;
   try {
-    srv = await startServer({ env, seed });
+    srv = await starteHermesAufPglite({ env, seed });
     await lauf({ srv, attrappe, empfaenger, signer });
   } finally {
     await srv?.stop();
@@ -74,12 +75,15 @@ async function mitDienst({ fristMs, vorElAntwort, umgebung = {} }, lauf) {
 let anrufNr = 0;
 let ereignisNr = 0;
 
-function anrufIn(dienst, callId) {
-  const { calls } = dienst.srv.readStore();
-  return calls.find((eintrag) => eintrag.id === callId);
+const anrufAus = ({ calls }, callId) => calls.find((eintrag) => eintrag.id === callId);
+
+async function anrufIn(dienst, callId) {
+  return anrufAus(await dienst.srv.leseSpeicher(), callId);
 }
 
 const wartet = (bedingung) => waitUntil(bedingung, { timeoutMs: WARTE_FRIST_MS });
+const wartetAufAnruf = (dienst, callId, bedingung) =>
+  waitForStoreStatePg(dienst.srv, (stand) => bedingung(anrufAus(stand, callId)), WARTE_FRIST_MS);
 
 async function ruf(dienst, zusatz = {}) {
   const antwort = await abrufMitFrist(`${dienst.srv.localUrl}/api/calls`, {
@@ -89,7 +93,7 @@ async function ruf(dienst, zusatz = {}) {
   });
   const { callId } = await antwort.json();
   assert.ok(callId);
-  await wartet(() => anrufIn(dienst, callId)?.status === "active");
+  await wartetAufAnruf(dienst, callId, (anruf) => anruf?.status === "active");
   return callId;
 }
 
@@ -107,18 +111,18 @@ async function sende(dienst, callId, { typ, bein = calleeVon(callId) }) {
 
 async function hebeAb(dienst, callId) {
   await sende(dienst, callId, { typ: "call.answered" });
-  await wartet(() => anrufIn(dienst, callId).elCallControlId === elVon(callId));
+  await wartetAufAnruf(dienst, callId, (anruf) => anruf.elCallControlId === elVon(callId));
 }
 
 async function verbinde(dienst, callId) {
   await sende(dienst, callId, { typ: "call.answered", bein: elVon(callId) });
   await sende(dienst, callId, { typ: "call.playback.ended" });
-  await wartet(() => anrufIn(dienst, callId).bridgedAt);
+  await wartetAufAnruf(dienst, callId, (anruf) => anruf.bridgedAt);
 }
 
 async function legeAuf(dienst, callId, bein = calleeVon(callId)) {
   await sende(dienst, callId, { typ: "call.hangup", bein });
-  await wartet(() => anrufIn(dienst, callId).status !== "active");
+  await wartetAufAnruf(dienst, callId, (anruf) => anruf.status !== "active");
 }
 
 async function erwarteVersaeumt(dienst, beendete, erwartet) {
@@ -143,7 +147,7 @@ test("frist-alarm-annahme-abschluss: nur der Anruf ohne el_angenommen bis zur Fr
     const ausgeblieben = await ruf(dienst);
     await hebeAb(dienst, ausgeblieben);
     await sende(dienst, ausgeblieben, { typ: "call.playback.ended" });
-    await wartet(() => anrufIn(dienst, ausgeblieben).failureReason === "el_frist");
+    await wartetAufAnruf(dienst, ausgeblieben, (anruf) => anruf.failureReason === "el_frist");
     await legeAuf(dienst, puenktlich);
     await legeAuf(dienst, ausgeblieben);
     await erwarteVersaeumt(dienst, 2, { el_angenommen: 1, abschluss: 0 });
@@ -169,7 +173,7 @@ test("frist-alarm-annahme-abschluss: scheitert die Wahl des EL-Beins, zaehlt das
     const callId = await ruf(dienst);
     await sende(dienst, callId, { typ: "call.answered" });
     await sende(dienst, callId, { typ: "call.playback.ended" });
-    await wartet(() => anrufIn(dienst, callId).elFallbackAt);
+    await wartetAufAnruf(dienst, callId, (anruf) => anruf.elFallbackAt);
     await legeAuf(dienst, callId);
     await erwarteVersaeumt(dienst, 1, { el_angenommen: 1, abschluss: 0 });
   });
@@ -187,15 +191,15 @@ test("frist-alarm-annahme-abschluss: nur der angenommene Anruf ohne Abschluss bi
     await verbinde(dienst, ohneAbschluss);
     stelleServerUhrVor(dienst.srv);
     await erwarteVersaeumt(dienst, ALLE_DREI, { el_angenommen: 0, abschluss: 1 });
-    assert.equal(anrufIn(dienst, nieAngenommen).failureReason, "max-duration-cap");
-    assert.equal(anrufIn(dienst, ohneAbschluss).failureReason, "max-duration-cap");
+    assert.equal((await anrufIn(dienst, nieAngenommen)).failureReason, "max-duration-cap");
+    assert.equal((await anrufIn(dienst, ohneAbschluss)).failureReason, "max-duration-cap");
   });
 });
 
 test("frist-alarm-annahme-abschluss: ohne Messwerte endet ein Anruf ohne Annahme ohne Messfehler", async () => {
   await mitDienst({ fristMs: LANGE_FRIST_MS, umgebung: { METRIKEN_OTLP_URL: "" } }, async (dienst) => {
     const callId = await rufOhneAnnahme(dienst);
-    assert.equal(anrufIn(dienst, callId).status, "failed");
+    assert.equal((await anrufIn(dienst, callId)).status, "failed");
     assert.ok(!dienst.srv.stdout.includes("[betriebsmessung]"), dienst.srv.stdout);
   });
 });
