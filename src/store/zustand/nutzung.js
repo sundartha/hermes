@@ -22,6 +22,7 @@ import {
   isTerminalMaturity,
 } from "../cost-evidence.ts";
 import { newId, getCall } from "./grundlagen.js";
+import { jetztDatum } from "../../utils/zeitquelle.ts";
 
 export function usageFor(state, tenantId) {
   return (state.usage[tenantId] ||= emptyUsage());
@@ -70,7 +71,7 @@ export function baueUsageEvent(
     quantity,
     costCents,
     costMicroCents = null,
-    occurredAt = new Date().toISOString(),
+    occurredAt = jetztDatum().toISOString(),
   },
 ) {
   if (!Object.values(USAGE_EVENT_KIND).includes(kind))

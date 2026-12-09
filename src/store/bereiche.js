@@ -17,6 +17,7 @@ import {
   openOutageAlert,
   paidWithoutNumberCandidates,
 } from "./zustand/nummern.ts";
+import { loescheWecker, stelleWecker } from "../utils/zeitquelle.ts";
 
 const TRANSKRIPT_FRIST_MS = 500;
 
@@ -30,7 +31,7 @@ async function transkriptMitFrist(callId, ergebnis) {
     }
   });
   const ablauf = new Promise((aufgeloest) => {
-    zeitgeber = setTimeout(() => {
+    zeitgeber = stelleWecker(() => {
       abgelaufen = true;
       console.warn("[transkript] schreiben ueber die Frist, Antwort geht ohne Bestaetigung weiter");
       aufgeloest(undefined);
@@ -39,7 +40,7 @@ async function transkriptMitFrist(callId, ergebnis) {
   try {
     return await Promise.race([schreiben, ablauf]);
   } finally {
-    clearTimeout(zeitgeber);
+    loescheWecker(zeitgeber);
   }
 }
 

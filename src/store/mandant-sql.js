@@ -6,6 +6,7 @@ import {
   tenantActiveSubscriber,
   tenantInactive,
 } from "./zustand/mandant.ts";
+import { jetztDatum } from "../utils/zeitquelle.ts";
 
 export const SPALTE_JE_SCHLUESSEL = Object.freeze({
   idpSubject: "idp_subject",
@@ -55,7 +56,7 @@ export function sperreAusZustand(zustand, tenantId) {
   return {
     kycReached: (minLevel) => kycReached(zustand, tenantId, minLevel),
     inactive: () => tenantInactive(zustand, tenantId),
-    billingHold: () => billingHoldActive(zustand, tenantId, new Date().toISOString()),
+    billingHold: () => billingHoldActive(zustand, tenantId, jetztDatum().toISOString()),
     activeSubscriber: (minLevel) => tenantActiveSubscriber(zustand, tenantId, minLevel),
   };
 }

@@ -26,6 +26,7 @@ import { makeAnrufstartMarker, makePostgresAnrufstartMarker } from "./store/anru
 import { makePostgresLeitungsplaetze } from "./store/leitungsplaetze-pg.js";
 import { fristenEintraege, macheVorspannFristenSql, macheSpeicherVorspannFristen } from "./store/vorspann-fristen-sql.js";
 import { makePostgresVorspannZustand, makeSpeicherVorspannZustand } from "./store/vorspann-zustand.js";
+import { jetztMs } from "./utils/zeitquelle.ts";
 
 async function createPgBackend() {
   const { createPgPoolRunner } = await import("./store/pg-runner.js");
@@ -228,8 +229,8 @@ function jsonBackendAufbauen() {
     stripeEreignisRegister: null,
     ttsAblage: null,
     ...fristenEintraege({
-      vorspann: { ...speicherVorspannFristen, faellige: (anfrage) => speicherVorspannFristen.faellige({ jetztMs: Date.now(), ...anfrage }) },
-      uebrige: async (anfrage) => faelligeAusSpiegel(jsonBackend.load(), { jetztMs: Date.now(), ...anfrage }),
+      vorspann: { ...speicherVorspannFristen, faellige: (anfrage) => speicherVorspannFristen.faellige({ jetztMs: jetztMs(), ...anfrage }) },
+      uebrige: async (anfrage) => faelligeAusSpiegel(jsonBackend.load(), { jetztMs: jetztMs(), ...anfrage }),
     }),
     setzeHoechstdauerFrist: async (anfrage) => {
       setzeHoechstdauerImSpiegel(jsonBackend.load(), anfrage);

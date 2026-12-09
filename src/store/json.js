@@ -19,6 +19,7 @@ import * as ops from "./state-ops.js";
 import { setzeZusammenfassung as zusammenfassungImBestand } from "./anruf-ende.ts";
 import { EIGENE_KENNUNG } from "./instanz-besitz.js";
 import { backfillGreetingNotices } from "./greeting-notice-migration.js";
+import { jetztDatum } from "../utils/zeitquelle.ts";
 
 function storeFile() {
   return path.join(config.server.dataDir, "store.json");
@@ -83,7 +84,7 @@ export function load() {
 
 function recoverFromCorruptFile() {
   const file = storeFile();
-  const corruptPath = `${file}.corrupt-${new Date().toISOString().replace(/[:.]/g, "-")}`;
+  const corruptPath = `${file}.corrupt-${jetztDatum().toISOString().replace(/[:.]/g, "-")}`;
   let failureCode = null;
   try {
     fs.renameSync(file, corruptPath);
@@ -663,7 +664,7 @@ export function tenantContext(tenantId) {
 }
 
 export function trackUsage(tenantId, tokens, cfg) {
-  const usage = ops.trackUsage(load(), tenantId, tokens, cfg, new Date().toISOString());
+  const usage = ops.trackUsage(load(), tenantId, tokens, cfg, jetztDatum().toISOString());
   save();
   return usage;
 }
@@ -673,11 +674,11 @@ export function usageOf(tenantId) {
 }
 
 export function budgetExceeded(tenantId, cfg) {
-  return ops.budgetExceeded(load(), tenantId, cfg, new Date().toISOString());
+  return ops.budgetExceeded(load(), tenantId, cfg, jetztDatum().toISOString());
 }
 
 export function liveBudgetExceeded(tenantId, liveCents, cfg) {
-  return ops.liveBudgetExceeded(load(), tenantId, liveCents, cfg, new Date().toISOString());
+  return ops.liveBudgetExceeded(load(), tenantId, liveCents, cfg, jetztDatum().toISOString());
 }
 
 export function activeCallsFor(tenantId) {
@@ -705,33 +706,33 @@ export async function numberHasActiveCall(e164) {
 }
 
 export function reserveExceedsBudget(tenantId, reserveCents, cfg) {
-  return ops.reserveExceedsBudget(load(), tenantId, reserveCents, cfg, new Date().toISOString());
+  return ops.reserveExceedsBudget(load(), tenantId, reserveCents, cfg, jetztDatum().toISOString());
 }
 
 export function tenantBudgetSnapshot(tenantId, cfg) {
-  return ops.tenantBudgetSnapshot(load(), tenantId, cfg, new Date().toISOString());
+  return ops.tenantBudgetSnapshot(load(), tenantId, cfg, jetztDatum().toISOString());
 }
 
 export function addVoiceUsageCostCents(tenantId, costCents) {
-  const usage = ops.addVoiceUsageCostCents(load(), tenantId, costCents, new Date().toISOString());
+  const usage = ops.addVoiceUsageCostCents(load(), tenantId, costCents, jetztDatum().toISOString());
   save();
   return usage;
 }
 
 export function addResearchFeeCostCents(tenantId, costCents) {
-  const usage = ops.addResearchFeeCostCents(load(), tenantId, costCents, new Date().toISOString());
+  const usage = ops.addResearchFeeCostCents(load(), tenantId, costCents, jetztDatum().toISOString());
   save();
   return usage;
 }
 
 export function applyCostCorrectionCents(tenantId, input) {
-  const result = ops.applyCostCorrectionCents(load(), tenantId, input, new Date().toISOString());
+  const result = ops.applyCostCorrectionCents(load(), tenantId, input, jetztDatum().toISOString());
   if (result.booked) save();
   return result;
 }
 
 export function tryReserveOutboundBudget(tenantId, reserveCents, cfg) {
-  return ops.tryReserveOutboundBudget(load(), tenantId, reserveCents, cfg, new Date().toISOString());
+  return ops.tryReserveOutboundBudget(load(), tenantId, reserveCents, cfg, jetztDatum().toISOString());
 }
 
 export function releaseOutboundReserve(call) {
@@ -843,7 +844,7 @@ export function tenantInactive(tenantId) {
 }
 
 export function setSuspendedAtIfAbsent(tenantId) {
-  const { changed } = ops.setSuspendedAtIfAbsent(load(), tenantId, new Date().toISOString());
+  const { changed } = ops.setSuspendedAtIfAbsent(load(), tenantId, jetztDatum().toISOString());
   if (changed) save();
 }
 
@@ -906,7 +907,7 @@ export function clearBillingHold(tenantId) {
 }
 
 export function billingHoldActive(tenantId) {
-  return ops.billingHoldActive(load(), tenantId, new Date().toISOString());
+  return ops.billingHoldActive(load(), tenantId, jetztDatum().toISOString());
 }
 
 export function setContractEndCleanupPending(tenantId, patch) {

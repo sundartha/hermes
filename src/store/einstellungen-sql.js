@@ -1,6 +1,7 @@
 import { defaultSettings } from "./leerzustaende.js";
 import { settingsFor } from "./zustand/einstellungen.ts";
 import { EINSTELLUNGEN_NACHLADEN_FRIST_MS } from "../begriffe/speicher.ts";
+import { loescheWecker, stelleWecker } from "../utils/zeitquelle.ts";
 
 const SPALTE_JE_SCHLUESSEL = Object.freeze({
   agentName: "agent_name",
@@ -87,12 +88,12 @@ export function einstellungenLesen(client, tenantId) {
 export function innerhalbFrist(versprechen, fristMs, beiAblauf) {
   let uhr;
   const abgelaufen = new Promise((resolve) => {
-    uhr = setTimeout(() => {
+    uhr = stelleWecker(() => {
       beiAblauf();
       resolve(false);
     }, fristMs);
   });
-  return Promise.race([versprechen, abgelaufen]).finally(() => clearTimeout(uhr));
+  return Promise.race([versprechen, abgelaufen]).finally(() => loescheWecker(uhr));
 }
 
 function bestaetigen({ stand, bestaetigt }, tenantId, row) {
