@@ -1,4 +1,4 @@
-obergrenze 31
+obergrenze 30
 test/anrufe/el-bein-kennung-neustart.test.js
 test/anrufe/el-bein-kennung-speichern.test.js
 test/anrufe/el-boot-rearm.test.js
@@ -13,7 +13,6 @@ test/anrufe/endemeldung-wiederholung-bucht-nicht-doppelt.test.js
 test/anrufe/ergebnis-bestaetigung-ende.test.js
 test/anrufe/ergebnis-grund-meldung.test.js
 test/anrufe/ergebnis-termin-meldung.test.js
-test/anrufe/eroeffnung-anlasszeile-aussagesatz.test.js
 test/anrufe/fehlergrund-vor-der-buchung.test.js
 test/anrufe/frist-alarm-annahme-abschluss.test.js
 test/anrufe/frist-beim-anrufstart.test.js

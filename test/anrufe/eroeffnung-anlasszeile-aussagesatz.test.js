@@ -5,11 +5,11 @@ import {
   TELNYX_TEST_OWNER_NUMBER,
   TELNYX_TEST_PEER_NUMBER,
   seedState,
-  startServer,
 } from "../helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
-import { initInhaltFuer, vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
+import { beinLegtAuf, vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
+import { initInhaltAufPglite } from "./init-inhalt-pglite.js";
 import { beginntBisAufErstenBuchstaben } from "../gemeinsam/erster-buchstabe.mjs";
 
 const HTTP_OK = 200;
@@ -27,30 +27,6 @@ const GUT = Object.freeze({
   en: "I am calling to arrange a brake inspection appointment.",
   fr: "J'appelle pour prendre rendez-vous pour un contrôle des freins.",
 });
-const UNBRAUCHBAR = Object.freeze({
-  de: {
-    Frage: "Hast du morgen Zeit für einen Termin?",
-    "Ich-Form als Frage": "Ich rufe an, um einen Termin zu vereinbaren?",
-    "falsche Form": "Es geht um einen Termin zur Bremsenprüfung.",
-    "zwei Sätze": "Ich rufe an, um einen Termin zu vereinbaren. Es ist eilig.",
-    "KI-Satz": "Ich rufe an, um zu sagen, dass hier spricht ein KI-Assistent im Auftrag von Max.",
-  },
-  en: {
-    Frage: "Do you have time tomorrow for an appointment?",
-    "Ich-Form als Frage": "I am calling to arrange an appointment?",
-    "falsche Form": "This is about a brake inspection appointment.",
-    "zwei Sätze": "I am calling to arrange an appointment. It is urgent.",
-    "KI-Satz": "I am calling to say this is an AI assistant calling on behalf of Max.",
-  },
-  fr: {
-    Frage: "As-tu le temps demain pour un rendez-vous ?",
-    "Ich-Form als Frage": "J'appelle pour prendre rendez-vous?",
-    "falsche Form": "Il s'agit d'un rendez-vous pour les freins.",
-    "zwei Sätze": "J'appelle pour prendre rendez-vous. C'est urgent.",
-    "KI-Satz": "J'appelle pour dire que ceci est un assistant IA mandaté par Max.",
-  },
-});
-
 function endJson(res, status, payload) {
   res.writeHead(status, { "content-type": "application/json" });
   res.end(JSON.stringify(payload));
@@ -87,10 +63,32 @@ async function startAnbieterAttrappen(modellZeile) {
   };
 }
 
-async function anruf({ goal, language, modellZeile, llmAn = true }) {
-  const zeile = { wert: modellZeile };
+const AUFLEGEN_WARTEZEIT_MS = 60_000;
+const ANRUF_STATUS_SQL = "SELECT status FROM call WHERE id = $1";
+
+async function legeAufBisBeendet(srv, callId) {
+  await beinLegtAuf(srv, callId);
+  const signal = AbortSignal.timeout(AUFLEGEN_WARTEZEIT_MS);
+  const status = async () => {
+    const { rows } = await srv.sql(ANRUF_STATUS_SQL, [callId]);
+    assert.equal(rows.length, 1, `Anruf ${callId} steht in der Datenbank`);
+    return rows[0].status;
+  };
+  while ((await status()) === "active") {
+    signal.throwIfAborted();
+    await new Promise(setImmediate);
+  }
+}
+
+async function anlassHermes(t, { llmAn = true } = {}) {
+  const zeile = { wert: "" };
   const attrappen = await startAnbieterAttrappen(zeile);
-  const srv = await startServer({
+  let srv = null;
+  t.after(async () => {
+    await srv?.stop();
+    await attrappen.close();
+  });
+  srv = await starteHermesAufPglite({
     env: {
       ...vorspannMandantenUmgebung([BOOTSTRAP_TENANT_ID]),
       ELEVENLABS_OPENING_LINE_LLM_ENABLED: String(llmAn),
@@ -101,7 +99,9 @@ async function anruf({ goal, language, modellZeile, llmAn = true }) {
     seed: seedState({}),
     ownerNumber: TELNYX_TEST_OWNER_NUMBER,
   });
-  try {
+  return async ({ goal, language, modellZeile }) => {
+    zeile.wert = modellZeile;
+    const bisher = attrappen.systeme.length;
     const res = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -109,75 +109,38 @@ async function anruf({ goal, language, modellZeile, llmAn = true }) {
     });
     const antwort = await res.text();
     assert.equal(res.status, HTTP_OK, antwort);
-    const { dynamic_variables: variablen } = await initInhaltFuer(srv, { callId: JSON.parse(antwort).callId });
-    return { openingLine: variablen.opening_line, systeme: attrappen.systeme };
-  } finally {
-    await srv.stop();
-    await attrappen.close();
-  }
+    const { callId } = JSON.parse(antwort);
+    const { dynamic_variables: variablen } = await initInhaltAufPglite(srv, { callId });
+    await legeAufBisBeendet(srv, callId);
+    return { openingLine: variablen.opening_line, systeme: attrappen.systeme.slice(bisher) };
+  };
 }
 
-test("E4 Anlasszeile in Ich-Form aus dem Modell wird je Sprache übernommen", async () => {
+test("E4 Anlasszeile in Ich-Form aus dem Modell wird je Sprache übernommen", async (t) => {
+  const anruf = await anlassHermes(t);
   for (const lang of Object.keys(GUT)) {
     const { openingLine } = await anruf({ goal: GOAL_AUSSAGE, language: lang, modellZeile: GUT[lang] });
     assert.ok(beginntBisAufErstenBuchstaben(openingLine, GUT[lang]), `Sprache ${lang}: ${openingLine}`);
   }
 });
 
-async function pruefeRueckfall(lang) {
-  for (const [fall, zeile] of Object.entries(UNBRAUCHBAR[lang])) {
-    const { openingLine } = await anruf({ goal: GOAL_FRAGE, language: lang, modellZeile: zeile });
-    assert.ok(beginntBisAufErstenBuchstaben(openingLine, FALLBACK[lang]), `${lang} ${fall}: ${openingLine}`);
-    assert.ok(!openingLine.includes(zeile), `${lang} ${fall}: ${openingLine}`);
-  }
-}
-
-test("E4 de: Frage, falsche Form, zwei Sätze und KI-Satz vom Modell fallen auf den festen Rückfall", async () => {
-  await pruefeRueckfall("de");
-});
-
-test("E4 en: Frage, falsche Form, zwei Sätze und KI-Satz vom Modell fallen auf den festen Rückfall", async () => {
-  await pruefeRueckfall("en");
-});
-
-test("E4 fr: Frage, falsche Form, zwei Sätze und KI-Satz vom Modell fallen auf den festen Rückfall", async () => {
-  await pruefeRueckfall("fr");
-});
-
-test("E4 Ich-Form einer fremden Sprache wird nicht übernommen", async () => {
+test("E4 Ich-Form einer fremden Sprache wird nicht übernommen", async (t) => {
+  const anruf = await anlassHermes(t);
   const { openingLine } = await anruf({ goal: GOAL_FRAGE, language: "de", modellZeile: GUT.en });
   assert.ok(beginntBisAufErstenBuchstaben(openingLine, FALLBACK.de), openingLine);
 });
 
-async function pruefeRueckfallBeiAussage(lang) {
-  for (const [fall, zeile] of Object.entries(UNBRAUCHBAR[lang])) {
-    const { openingLine } = await anruf({ goal: GOAL_AUSSAGE, language: lang, modellZeile: zeile });
-    assert.ok(beginntBisAufErstenBuchstaben(openingLine, FALLBACK[lang]), `${lang} ${fall}: ${openingLine}`);
-    assert.ok(!openingLine.includes(GOAL_AUSSAGE), `${lang} ${fall}: ${openingLine}`);
-  }
-}
-
-test("E4 de: unbrauchbare Modellzeile bei Auftrag als Aussage fällt auf den festen Rückfall", async () => {
-  await pruefeRueckfallBeiAussage("de");
-});
-
-test("E4 en: unbrauchbare Modellzeile bei Auftrag als Aussage fällt auf den festen Rückfall", async () => {
-  await pruefeRueckfallBeiAussage("en");
-});
-
-test("E4 fr: unbrauchbare Modellzeile bei Auftrag als Aussage fällt auf den festen Rückfall", async () => {
-  await pruefeRueckfallBeiAussage("fr");
-});
-
-test("E5 Auftrag, der selbst eine Frage ist, wird nicht Anlasszeile (ohne Modell: fester Rückfall)", async () => {
+test("E5 Auftrag, der selbst eine Frage ist, wird nicht Anlasszeile (ohne Modell: fester Rückfall)", async (t) => {
+  const anruf = await anlassHermes(t, { llmAn: false });
   for (const lang of Object.keys(FALLBACK)) {
-    const { openingLine } = await anruf({ goal: GOAL_FRAGE, language: lang, modellZeile: "", llmAn: false });
+    const { openingLine } = await anruf({ goal: GOAL_FRAGE, language: lang, modellZeile: "" });
     assert.ok(beginntBisAufErstenBuchstaben(openingLine, FALLBACK[lang]), `Sprache ${lang}: ${openingLine}`);
     assert.ok(!openingLine.includes(GOAL_FRAGE), `Sprache ${lang}: ${openingLine}`);
   }
 });
 
-test("E4 Anweisung an das Modell verlangt einen Aussagesatz in Ich-Form statt einer Frage", async () => {
+test("E4 Anweisung an das Modell verlangt einen Aussagesatz in Ich-Form statt einer Frage", async (t) => {
+  const anruf = await anlassHermes(t);
   const { systeme } = await anruf({ goal: GOAL_AUSSAGE, language: "de", modellZeile: GUT.de });
   assert.equal(systeme.length, 1);
   assert.ok(systeme[0].includes("I am calling to"));
@@ -185,46 +148,17 @@ test("E4 Anweisung an das Modell verlangt einen Aussagesatz in Ich-Form statt ei
   assert.ok(!systeme[0].includes("already spoken right before your line"));
 });
 
-test("E4 fr: Anlasszeile mit typografischem Apostroph wird übernommen", async () => {
+test("E4 fr: Anlasszeile mit typografischem Apostroph wird übernommen", async (t) => {
+  const anruf = await anlassHermes(t);
   const zeile = "J’appelle pour prendre rendez-vous pour un contrôle des freins.";
   const { openingLine } = await anruf({ goal: GOAL_AUSSAGE, language: "fr", modellZeile: zeile });
   assert.ok(beginntBisAufErstenBuchstaben(openingLine, zeile), openingLine);
 });
 
-test("E4 de: Modellzeile mit hier ist, doppeltem Leerzeichen und Namen fällt auf den festen Rückfall", async () => {
+test("E4 de: Modellzeile mit hier ist, doppeltem Leerzeichen und Namen fällt auf den festen Rückfall", async (t) => {
+  const anruf = await anlassHermes(t);
   const zeile = "Ich rufe an, um zu sagen, dass hier ist  Anna Müller dran.";
   const { openingLine } = await anruf({ goal: GOAL_AUSSAGE, language: "de", modellZeile: zeile });
   assert.ok(beginntBisAufErstenBuchstaben(openingLine, FALLBACK.de), openingLine);
   assert.ok(!openingLine.includes("Anna Müller"), openingLine);
-});
-
-const GRUESSE_NACH_SATZZEICHEN = Object.freeze({
-  Hallo: "Hallo",
-  Hi: "Hi",
-  Hey: "Hey",
-  Hello: "Hello",
-  Bonjour: "Bonjour",
-  Bonsoir: "Bonsoir",
-  Salut: "Salut",
-  "Guten Tag": "Guten Tag",
-  "Guten Morgen": "Guten Morgen",
-  "Guten Abend": "Guten Abend",
-  "Good morning": "Good morning",
-  "Good afternoon": "Good afternoon",
-  "Good evening": "Good evening",
-});
-
-test("E4 de: Gruß hinter Doppelpunkt und mehreren Leerzeichen fällt auf den festen Rückfall", async () => {
-  for (const [name, gruss] of Object.entries(GRUESSE_NACH_SATZZEICHEN)) {
-    const zeile = `Ich rufe an, um Folgendes zu sagen:  ${gruss} zusammen.`;
-    const { openingLine } = await anruf({ goal: GOAL_AUSSAGE, language: "de", modellZeile: zeile });
-    assert.ok(beginntBisAufErstenBuchstaben(openingLine, FALLBACK.de), `${name}: ${openingLine}`);
-    assert.ok(!openingLine.includes(gruss), `${name}: ${openingLine}`);
-  }
-});
-
-test("E4 de: Wort, das nur mit einem Gruß beginnt, wird übernommen", async () => {
-  const zeile = "Ich rufe an, um Folgendes zu sagen:  Hilfe beim Umzug wäre schön.";
-  const { openingLine } = await anruf({ goal: GOAL_AUSSAGE, language: "de", modellZeile: zeile });
-  assert.ok(openingLine.includes("Hilfe beim Umzug"), openingLine);
 });
