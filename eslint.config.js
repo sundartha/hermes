@@ -548,6 +548,7 @@ const schreibFunktion = {
   selector: "Identifier[name=/^(writeFile|appendFile|createWriteStream)(Sync)?$/]",
   message: NUR_LESEN_MELDUNG,
 };
+const CENT_SCHREIBSTELLEN = [`src/store/json.${ENDUNGEN}`, `src/store/pg.${ENDUNGEN}`];
 const CENT_REGELN = [
   {
     selector:
@@ -588,7 +589,7 @@ const dateiBloecke = [
   {
     name: "cent-schreibstellen",
     files: [`src/store/**/*.${ENDUNGEN}`],
-    ignores: [`src/store/json.${ENDUNGEN}`, `src/store/pg.${ENDUNGEN}`],
+    ignores: CENT_SCHREIBSTELLEN,
     rules: {
       "no-restricted-syntax": ["error", demeterRegel, ...CENT_REGELN],
     },
@@ -995,7 +996,7 @@ export default [
   {
     name: "uhr-als-wert-quellen-store",
     files: [`src/store/**/*.${ENDUNGEN}`],
-    ignores: UHR_QUELLEN_BESTAND,
+    ignores: [...UHR_QUELLEN_BESTAND, ...CENT_SCHREIBSTELLEN],
     rules: { "no-restricted-syntax": ["error", demeterRegel, ...CENT_REGELN, UHR_DATUM_REGEL] },
   },
   {
