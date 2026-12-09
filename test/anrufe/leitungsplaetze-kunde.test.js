@@ -2,11 +2,13 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import test from "node:test";
 
-import { anthropicAttrappe, seedState, startServer, waitForStoreState, withFetch, EL_OUTBOUND_BOOT_ENV } from "../helpers.js";
+import { anthropicAttrappe, seedState, withFetch, EL_OUTBOUND_BOOT_ENV } from "../helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite, waitForStoreStatePg } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { captureToolHandlers } from "../gemeinsam/werkzeug-registrierung.js";
 import { makeLeitungsplaetze } from "../../src/store.js";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
+import { starteHermesAufPgliteMitBudgets } from "./hilfe-7257-budget-saat.js";
 
 const HTTP_OK = 200;
 const HTTP_TOO_MANY = 429;
@@ -25,7 +27,7 @@ const kundeVon = (index) => `t_lk_${index}`;
 const absenderVon = (index) => `+1202555${String(2000 + index).padStart(4, "0")}`;
 const zielVon = (nummer) => `+1202555${String(5000 + nummer).padStart(4, "0")}`;
 
-function seedKunden(anzahl, { sprache = "en", mitBudget = false } = {}) {
+function seedKunden(anzahl, { mitBudget = false } = {}) {
   const indizes = Array.from({ length: anzahl }, (_, index) => index);
   const stand = seedState({
     tenants: indizes.map((index) => ({
@@ -43,20 +45,36 @@ function seedKunden(anzahl, { sprache = "en", mitBudget = false } = {}) {
       status: "active",
       providerNumberId: null,
       providerAgentPhoneNumberId: `phnum_lk_${index}`,
-      language: sprache,
     })),
     profiles: Object.fromEntries(indizes.map((index) => [kundeVon(index), { maxCallsPerHour: 100 }])),
   });
   if (!mitBudget) return stand;
   return {
     ...stand,
-    usage: { ...stand.usage, ...Object.fromEntries(indizes.map((index) => [kundeVon(index), { costCents: 0 }])) },
+    usage: { [BOOTSTRAP_TENANT_ID]: stand.usage, ...Object.fromEntries(indizes.map((index) => [kundeVon(index), { costCents: 0 }])) },
     tenantBudgets: indizes.map((index) => ({
       tenantId: kundeVon(index),
       budgetCents: BUDGET_FUER_DREI_ANRUFE_CENTS,
       hardCapCents: BUDGET_FUER_DREI_ANRUFE_CENTS,
     })),
   };
+}
+
+const NUMMERNSPRACHE_SQL = "UPDATE number SET language = $1 WHERE id = $2 RETURNING id";
+
+async function starteKunden({ env, anzahl, mitBudget = false, sprache = "en" }) {
+  const starte = mitBudget ? starteHermesAufPgliteMitBudgets : starteHermesAufPglite;
+  const srv = await starte({ env, seed: seedKunden(anzahl, { mitBudget }) });
+  try {
+    for (let index = 0; index < anzahl; index += 1) {
+      const { rows } = await srv.sql(NUMMERNSPRACHE_SQL, [sprache, `num_lk_${index}`]);
+      if (rows.length !== 1) throw new Error(`Sprache der Nummer num_lk_${index} nicht gesät`);
+    }
+  } catch (fehler) {
+    await srv.stop();
+    throw fehler;
+  }
+  return srv.neustart();
 }
 
 async function rufeAnMit(srv, index, zusatz) {
@@ -73,9 +91,10 @@ const rufeAn = (srv, index, ziel) => rufeAnMit(srv, index, { to: ziel });
 const alleKunden = (anzahl) => vorspannMandantenUmgebung(Array.from({ length: anzahl }, (_, index) => kundeVon(index)));
 
 async function mitKunden(lauf, optionen = {}) {
-  const srv = await startServer({
+  const srv = await starteKunden({
     env: { ...alleKunden(2), ...(optionen.mitBudget ? TARIF_ENV : {}) },
-    seed: seedKunden(2, optionen),
+    anzahl: 2,
+    ...optionen,
   });
   try {
     return await lauf(srv);
@@ -85,9 +104,9 @@ async function mitKunden(lauf, optionen = {}) {
 }
 
 async function mitElWeg(anzahlKunden, lauf, zusatzEnv = {}) {
-  const srv = await startServer({
+  const srv = await starteKunden({
     env: { ...EL_WEG, ...alleKunden(anzahlKunden), ...zusatzEnv },
-    seed: seedKunden(anzahlKunden),
+    anzahl: anzahlKunden,
   });
   const anbieter = { starts: () => srv.vorspannAttrappe.pfade.filter((pfad) => pfad === WAHL_PFAD) };
   try {
@@ -132,7 +151,7 @@ const HTTP_TEXT = {
 
 for (const [sprache, erwartet] of Object.entries(HTTP_TEXT))
   test(`S8: die HTTP-Ablehnung gleichzeitig_limit kommt in der Sprache des Kunden (${sprache})`, async () => {
-    const srv = await startServer({ env: alleKunden(1), seed: seedKunden(1, { sprache }) });
+    const srv = await starteKunden({ env: alleKunden(1), anzahl: 1, sprache });
     try {
       await startePlaetze(srv, 0, 2);
       const abgelehnt = await rufeAnMit(srv, 0, { to: zielVon(3), language: sprache });
@@ -167,7 +186,7 @@ test("S9: die Ablehnung gleichzeitig_limit hinterlaesst keinen Anrufdatensatz un
         assert.equal(abgelehnt.status, HTTP_TOO_MANY);
         assert.equal(abgelehnt.body.reason, "gleichzeitig_limit", "die Reserve ist zurueck: kein Budget-Grund beim zweiten Versuch");
       }
-      const stand = await waitForStoreState(srv, (s) => s.calls.length >= 2);
+      const stand = await waitForStoreStatePg(srv, (s) => s.calls.length >= 2);
       assert.equal(stand.calls.length, 2);
     },
     { mitBudget: true },
@@ -233,7 +252,7 @@ test("Rennen: nehmen zwei Starts den letzten Kundenplatz gleichzeitig, bekommt g
         const abgelehnt = antworten.find((antwort) => antwort.status === HTTP_TOO_MANY);
         assert.equal(abgelehnt.body.reason, "gleichzeitig_limit");
         assert.equal(anbieter.starts().length, 2);
-        assert.equal(srv.readStore().calls.length, 2);
+        assert.equal((await srv.leseSpeicher()).calls.length, 2);
       },
       { ANTHROPIC_BASE_URL: modell.url },
     );
