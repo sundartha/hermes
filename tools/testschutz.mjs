@@ -123,21 +123,37 @@ function findeTestCommit(basis, kopf) {
     const [commit, eltern, name, mail, titel] = zeile.split("\0");
     return { commit, elter: eltern.split(" ")[0], name, mail, titel };
   });
-  const treffer = kandidaten.filter(({ elter, name, mail, titel }) => name === TEST_APP && mail === TEST_APP_MAIL && TEST_COMMIT_TITEL.test(titel) && istVorfahre(elter, basis));
-  return treffer.length === 1 ? { commit: treffer[0].commit, elter: treffer[0].elter } : undefined;
+  const treffer = kandidaten.filter(({ name, mail, titel }) => name === TEST_APP && mail === TEST_APP_MAIL && TEST_COMMIT_TITEL.test(titel)).reverse();
+  if (treffer.length === 0 || !istVorfahre(treffer[0].elter, basis)) return undefined;
+  return treffer.map(({ commit, elter }) => ({ commit, elter }));
+}
+
+function sammlePfade(tests) {
+  const deckung = new Set();
+  const erster = new Map();
+  const letzter = new Map();
+  for (const test of tests) {
+    const ausgabe = gitText(["diff-tree", "-r", "--no-renames", "--name-status", test.elter, test.commit, "--", "test"]);
+    for (const zeile of ausgabe.split("\n").filter((eintrag) => eintrag !== "")) {
+      const [status, pfad] = zeile.split("\t");
+      if (AUSGENOMMEN.has(pfad)) continue;
+      if (status === "M" || status === "D") deckung.add(pfad);
+      if (!erster.has(pfad)) erster.set(pfad, test.elter);
+      letzter.set(pfad, test.commit);
+    }
+  }
+  return { deckung, erster, letzter };
 }
 
 function testCommitDeckt(basis, kopf, befundeneDateien) {
-  const test = findeTestCommit(basis, kopf);
-  if (test === undefined) return { ok: false, abweichend: befundeneDateien.map((pfad) => `${pfad}: kein gültiger Test-Commit des Testschritts`) };
-  const ausgabe = gitText(["diff-tree", "-r", "--no-renames", "--name-status", "--diff-filter=MD", test.elter, test.commit, "--", "test"]);
-  const pfade = ausgabe.split("\n").filter((zeile) => zeile !== "").map((zeile) => zeile.split("\t")[1]);
-  const deckung = new Set(pfade.filter((pfad) => !AUSGENOMMEN.has(pfad)));
+  const tests = findeTestCommit(basis, kopf);
+  if (tests === undefined) return { ok: false, abweichend: befundeneDateien.map((pfad) => `${pfad}: kein gültiger Test-Commit des Testschritts`) };
+  const { deckung, erster, letzter } = sammlePfade(tests);
   const stand = kopf ?? "HEAD";
   const abweichend = befundeneDateien.filter((pfad) => !deckung.has(pfad)).map((pfad) => `${pfad}: nicht vom Test-Commit geändert`);
   for (const pfad of deckung) {
-    if (blob(basis, pfad) !== blob(test.elter, pfad)) abweichend.push(`${pfad}: master hat die Datei seit dem Test-Commit geändert, Testschritt neu laufen lassen`);
-    else if (blob(stand, pfad) !== blob(test.commit, pfad)) abweichend.push(`${pfad}: weicht vom Stand des Test-Commits ab`);
+    if (blob(basis, pfad) !== blob(erster.get(pfad), pfad)) abweichend.push(`${pfad}: master hat die Datei seit dem Test-Commit geändert, Testschritt neu laufen lassen`);
+    else if (blob(stand, pfad) !== blob(letzter.get(pfad), pfad)) abweichend.push(`${pfad}: weicht vom Stand des Test-Commits ab`);
   }
   return { ok: abweichend.length === 0, abweichend };
 }
