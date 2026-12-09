@@ -7,6 +7,7 @@ const UMGEBUNG = kindUmgebung({
   weicheUrl: "http://127.0.0.1:1",
   datenVerzeichnis: "/tmp/ausfallprobe-daten",
   port: 4000,
+  datenbankUrl: "postgres://ausfallprobe@127.0.0.1:5432/ausfallprobe_platzhalter",
 });
 
 test("Ausfallprobe-Kind: Anbieter-Schluessel kommen aus der Sammlung erfundener Geheimnisse", () => {

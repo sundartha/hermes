@@ -9,11 +9,13 @@ import {
   stoppeKind,
   warteBereit,
 } from "../../scripts/ausfallproben/hermes-kind.mjs";
+import { POSTGRES_VARIABLE, echteDatenbank } from "../gemeinsam/echtes-postgres.js";
 import { BEREIT_FRIST_MS } from "../../scripts/ausfallproben/schwellen.mjs";
 
 const LOOPBACK = "127.0.0.1";
 const EIGENE_KENNUNG = "eigenes-kind";
 const FREMDE_KENNUNG = "fremdes-kind";
+const OHNE_POSTGRES = `kein Postgres, uebersprungen (${POSTGRES_VARIABLE} fehlt)`;
 
 async function mitHealthz(koerper, lauf) {
   const zaehler = { anfragen: 0 };
@@ -80,12 +82,20 @@ test("kind-bereit: ein 200 mit der eigenen Kennung macht das Kind nach genau ein
   });
 });
 
-test("kind-bereit: zwei gestartete Kinder tragen verschiedene frische Kennungen und setzen sie als RENDER_INSTANCE_ID", async () => {
+test("kind-bereit: zwei gestartete Kinder tragen verschiedene frische Kennungen und setzen sie als RENDER_INSTANCE_ID", async (t) => {
+  if (!process.env[POSTGRES_VARIABLE]) return t.skip(OHNE_POSTGRES);
+  const datenbanken = [await echteDatenbank(t), await echteDatenbank(t)];
   const verzeichnisse = [legeDatenVerzeichnisAn(), legeDatenVerzeichnisAn()];
   const kinder = [];
   try {
-    for (const datenVerzeichnis of verzeichnisse)
-      kinder.push(await starteKind({ weicheUrl: "http://127.0.0.1:1", datenVerzeichnis }));
+    for (const [nummer, datenVerzeichnis] of verzeichnisse.entries())
+      kinder.push(
+        await starteKind({
+          weicheUrl: "http://127.0.0.1:1",
+          datenVerzeichnis,
+          datenbankUrl: datenbanken[nummer].adresse,
+        }),
+      );
     const [erstes, zweites] = kinder;
     for (const kind of kinder) {
       assert.equal(typeof kind.kennung, "string", "jedes Kind traegt eine eigene Kennung");
