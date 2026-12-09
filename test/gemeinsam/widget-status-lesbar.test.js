@@ -4,7 +4,7 @@ import { test } from "node:test";
 import vm from "node:vm";
 
 import { registerTools } from "../../src/mcp-tools.js";
-import { ausgelieferteWidgets, skriptbloecke } from "./ausgelieferte-widgets.js";
+import { ausgelieferteWidgets, skriptbloecke } from "./hilfe-7235-widgets.js";
 
 const STATUS = (await ausgelieferteWidgets())["agent-status"];
 const WOERTERBUCH = JSON.parse(

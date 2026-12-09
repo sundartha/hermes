@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import vm from "node:vm";
 import crypto from "node:crypto";
-import { ausgelieferteWidgets, skriptbloecke } from "./ausgelieferte-widgets.js";
+import { ausgelieferteWidgets, skriptbloecke } from "./hilfe-7235-widgets.js";
 
 const WING_BASE64_MAX = 20000;
 const GRENZE_ROH = { call: 102400, "my-number": 71680, calls: 71680, "agent-status": 71680 };
