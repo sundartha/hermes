@@ -50,7 +50,7 @@ function beobachteZweiEbenen(tempOrdner) {
   const waechter = [];
   const beobachte = (ordner, praefix, tiefer) => {
     const waechterDesOrdners = fs.watch(ordner, (_art, name) => {
-      if (!name) return;
+      if (!name || String(name) === path.basename(ordner)) return;
       const eintrag = path.join(praefix, String(name));
       angelegt.push(eintrag);
       const unterordner = path.join(ordner, String(name));
