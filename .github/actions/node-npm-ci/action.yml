@@ -17,11 +17,48 @@ runs:
       with:
         node-version: ${{ inputs.node-version }}
 
+    - name: Eingerichtete Laufzeit lesen
+      id: laufzeit
+      shell: bash
+      run: echo "version=$(node --version)" >> "$GITHUB_OUTPUT"
+
+    - name: node_modules aus dem Zwischenspeicher
+      id: modules
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: node_modules
+        key: node-modules-${{ runner.os }}-${{ runner.arch }}-${{ steps.laufzeit.outputs.version }}-${{ hashFiles('package-lock.json') }}
+
     - name: npm ci
+      if: steps.modules.outputs.cache-hit != 'true'
       shell: bash
       run: npm ci --ignore-scripts
 
-    - name: npm ci für apps/web
+    - name: node_modules speichern
+      if: steps.modules.outputs.cache-hit != 'true'
+      continue-on-error: true
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: node_modules
+        key: ${{ steps.modules.outputs.cache-primary-key }}
+
+    - name: apps/web/node_modules aus dem Zwischenspeicher
+      id: web-modules
       if: inputs.web == 'true'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: apps/web/node_modules
+        key: web-modules-${{ runner.os }}-${{ runner.arch }}-${{ steps.laufzeit.outputs.version }}-${{ hashFiles('apps/web/package-lock.json') }}
+
+    - name: npm ci für apps/web
+      if: inputs.web == 'true' && steps.web-modules.outputs.cache-hit != 'true'
       shell: bash
       run: npm ci --ignore-scripts --prefix apps/web
+
+    - name: apps/web/node_modules speichern
+      if: inputs.web == 'true' && steps.web-modules.outputs.cache-hit != 'true'
+      continue-on-error: true
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: apps/web/node_modules
+        key: ${{ steps.web-modules.outputs.cache-primary-key }}
