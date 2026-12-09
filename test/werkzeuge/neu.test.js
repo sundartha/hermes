@@ -160,7 +160,6 @@ test("unbekannte Art, unbekannter Baustein oder Bereich, ungültiger Name und vo
 
 test("ohne tools/hinweise-erzeugen.mjs legt neu die Route an, meldet angelegt, endet mit Exit 0 und schreibt keine CLAUDE.md", () => {
   const root = wegwerfWurzel();
-  rmSync(join(root, "tools/hinweise-erzeugen.mjs"));
   const vorher = ordnerHinweise(root);
   const ergebnis = neu(root, "route", "betrieb", "intern-anrufpause");
   assert.equal(ergebnis.status, EXIT_OK, `neu braucht keine Hinweis-Erzeugung mehr: ${ergebnis.stderr}`);

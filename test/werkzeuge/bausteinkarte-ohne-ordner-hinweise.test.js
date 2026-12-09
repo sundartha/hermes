@@ -51,7 +51,7 @@ const KARTE_PROBE = {
     { baustein: "start", zweck: "Start.", quellen: ["src/start.js"], eingaenge: ["src/start.js"], nutzt: [] },
   ],
   altlast: [],
-  javascriptBestand: ["src/i18n/index.js", "src/routes/a.js", "src/start.js", "src/util.js", "src/lose.js"],
+  javascriptBestand: ["src/i18n/index.js", "src/routes/a.js", "src/start.js", "src/util.js"],
 };
 const QUELLEN = {
   "src/i18n/index.js": "export const TEXT = 1;\n",
@@ -88,7 +88,8 @@ test("ohne jede CLAUDE.md unter src nennt die Architekturprüfung keine CLAUDE.m
 });
 
 test("ohne CLAUDE.md unter src wird eine Datei ohne Baustein weiter als gehört zu keinem Baustein gemeldet", () => {
-  const lauf = architektur(baumOhneOrdnerHinweise({ "src/lose.js": "export const LOSE = 1;\n" }));
+  const karteMitLoserDatei = { ...KARTE_PROBE, javascriptBestand: [...KARTE_PROBE.javascriptBestand, "src/lose.js"] };
+  const lauf = architektur(baumOhneOrdnerHinweise({ [KARTE]: JSON.stringify(karteMitLoserDatei), "src/lose.js": "export const LOSE = 1;\n" }));
   assert.equal(lauf.status, 1, lauf.stdout + lauf.stderr);
   assert.match(lauf.stdout, /src\/lose\.js gehört zu keinem Baustein in tools\/bausteine\.json/);
   assert.doesNotMatch(lauf.stdout + lauf.stderr, /CLAUDE\.md/, "neben dem Zuordnungsbefund darf keine CLAUDE.md verlangt werden");
