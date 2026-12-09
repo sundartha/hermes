@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import vm from "node:vm";
 
-import { ausgelieferteWidgets, skriptbloecke } from "./ausgelieferte-widgets.js";
+import { ausgelieferteWidgets, skriptbloecke } from "./hilfe-7235-widgets.js";
 import { findChrome } from "./widget-im-rahmen.js";
 import { mitAnruffolge } from "./widget-anruffolge-attrappe.mjs";
 
