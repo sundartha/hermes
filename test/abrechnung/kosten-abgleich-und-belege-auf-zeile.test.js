@@ -3,13 +3,20 @@ import { test } from "node:test";
 
 import { COST_TRUING_SOURCE, REIFE } from "../../src/begriffe/abrechnung.ts";
 import { KOSTENART } from "../../src/billing/kostenarten.ts";
-import { speicherBereiche } from "../../src/store.js";
+import { makePostgresBudgetReserve, speicherBereiche } from "../../src/store.js";
 import { legeMandantAn, makePgStore, makePgTestStore } from "../pg-helpers.js";
 
 const MANDANT = "t_6759_kosten_kunde";
 const BETRAG_MIKRO_CENT = 4321;
 const IST_KOSTEN_MIKRO_CENT = 98765;
 const ABGLEICH_GESCHLOSSEN = "2026-12-09T08:00:00.000Z";
+const SPAETER_GESCHLOSSEN = "2026-12-09T09:00:00.000Z";
+const NEUE_IST_KOSTEN_MIKRO_CENT = 12345;
+const DECKE_CENT = 10000;
+const RESERVE_CENT = 30;
+const ANDERE_RESERVE_CENT = 45;
+const RESERVE_ABLAUF_S = 600;
+const RESERVE_ZEILEN_SQL = "SELECT call_id, cents::int AS cents FROM budget_reservierung WHERE tenant_id = $1 ORDER BY cents";
 const MANDANT_SETZEN_SQL = "SELECT set_config('app.current_tenant', $1, false)";
 const BELEGE_SQL = `SELECT tenant_id, call_id, traeger, reife, betrag_mikro_cents::int AS betrag
   FROM call_cost_evidence WHERE call_id = $1 ORDER BY traeger`;
@@ -28,7 +35,41 @@ async function mitAnruf() {
     await instanz.init();
     return instanz;
   };
-  return { a, db, callId: call.id, neueInstanz };
+  const mitProtokoll = async (protokoll) => {
+    const protokollierend = {
+      withClient: (arbeit) =>
+        runner.withClient((client) =>
+          arbeit({
+            ...client,
+            query: (text, werte) => {
+              protokoll.push(text);
+              return client.query(text, werte);
+            },
+          }),
+        ),
+    };
+    const instanz = makePgStore(protokollierend);
+    await instanz.init();
+    return instanz;
+  };
+  return { a, db, runner, callId: call.id, neueInstanz, mitProtokoll };
+}
+
+const beleg = (callId) => ({
+  callId,
+  traeger: KOSTENART.TELNYX_SIP,
+  reife: REIFE.BELEGT,
+  betragMikroCents: BETRAG_MIKRO_CENT,
+  waehrung: "EUR",
+  quelle: "test",
+});
+
+const anrufUpdates = (protokoll) => protokoll.filter((text) => /^\s*UPDATE\s+call\b/i.test(text));
+
+async function reserviere(runner, callId, cents) {
+  const reserve = await makePostgresBudgetReserve(runner);
+  const angelegt = await reserve.reservieren({ callId, tenantId: MANDANT, cents, capCents: DECKE_CENT, ablaufS: RESERVE_ABLAUF_S, cfg: {} });
+  assert.deepEqual(angelegt, { reserviert: true });
 }
 
 async function abfrage(db, sql, callId) {
@@ -125,5 +166,108 @@ test("6759 K1: B hat den Anruf vorher gelesen, A vermerkt einen Abgleich-Versuch
     await abfrage(db, ABGLEICH_SQL, callId),
     [{ cost_trued_at: null, cost_trued_source: COST_TRUING_SOURCE.INCOMPLETE, versuche: 1, ist_kosten: IST_KOSTEN_MIKRO_CENT }],
     "das Speichern der alten Kopie von B ueberschreibt den Abgleich-Versuch von A nicht",
+  );
+});
+
+test("6759 K9: schliesseKostenAbgleich auf einer Instanz ohne Kopie schreibt alle vier Abgleich-Spalten einzeln auf die Zeile", async () => {
+  const { a, db, callId, neueInstanz } = await mitAnruf();
+  await a.recordCallCostTruingResult(callId, { source: COST_TRUING_SOURCE.INCOMPLETE, actualCostMicroCents: IST_KOSTEN_MIKRO_CENT, closedAt: null });
+  await a.drainFlushes();
+  const b = await neueInstanz();
+
+  await b.schliesseKostenAbgleich(callId, {
+    closedAt: ABGLEICH_GESCHLOSSEN,
+    source: COST_TRUING_SOURCE.DETAIL_RECORDS,
+    actualCostMicroCents: NEUE_IST_KOSTEN_MIKRO_CENT,
+  });
+
+  const [zeile] = await abfrage(db, ABGLEICH_SQL, callId);
+  assert.strictEqual(zeile.cost_trued_at, ABGLEICH_GESCHLOSSEN, "cost_trued_at traegt den Abschlusszeitpunkt");
+  assert.strictEqual(zeile.cost_trued_source, COST_TRUING_SOURCE.DETAIL_RECORDS, "cost_trued_source traegt die Herkunft des Abschlusses");
+  assert.strictEqual(zeile.ist_kosten, NEUE_IST_KOSTEN_MIKRO_CENT, "actual_cost_micro_cents traegt die gemessenen Ist-Kosten des Abschlusses");
+  assert.strictEqual(zeile.versuche, 1, "cost_truing_attempts behaelt den einen vermerkten Versuch");
+});
+
+test("6759 K9: schliesseKostenAbgleich auf einem schon geschlossenen Abgleich setzt kein UPDATE call ab und laesst die Zeile unveraendert", async () => {
+  const { a, db, callId, mitProtokoll } = await mitAnruf();
+  await a.schliesseKostenAbgleich(callId, { closedAt: ABGLEICH_GESCHLOSSEN, source: COST_TRUING_SOURCE.DETAIL_RECORDS, actualCostMicroCents: IST_KOSTEN_MIKRO_CENT });
+  await a.drainFlushes();
+  const protokoll = [];
+  const b = await mitProtokoll(protokoll);
+
+  await b.schliesseKostenAbgleich(callId, { closedAt: SPAETER_GESCHLOSSEN, source: COST_TRUING_SOURCE.INCOMPLETE, actualCostMicroCents: NEUE_IST_KOSTEN_MIKRO_CENT });
+  await b.drainFlushes();
+
+  assert.deepEqual(anrufUpdates(protokoll), [], "ein schon geschlossener Abgleich wird nicht erneut auf die Zeile geschrieben");
+  assert.deepEqual(
+    await abfrage(db, ABGLEICH_SQL, callId),
+    [{ cost_trued_at: ABGLEICH_GESCHLOSSEN, cost_trued_source: COST_TRUING_SOURCE.DETAIL_RECORDS, versuche: 0, ist_kosten: IST_KOSTEN_MIKRO_CENT }],
+    "der erste Abschluss bleibt auf der Zeile stehen",
+  );
+});
+
+test("6759 K9: oeffneKostenAbgleichErneut auf einem offenen Abgleich setzt kein UPDATE call ab", async () => {
+  const { callId, mitProtokoll } = await mitAnruf();
+  const protokoll = [];
+  const b = await mitProtokoll(protokoll);
+
+  await b.oeffneKostenAbgleichErneut(callId);
+  await b.drainFlushes();
+
+  assert.deepEqual(anrufUpdates(protokoll), [], "ein offener Abgleich wird nicht erneut auf die Zeile geschrieben");
+});
+
+test("6759 K9: die Instanz, in deren Kopie der Anruf steht, bucht einen Kostenbeleg, und er steht in call_cost_evidence, sobald das Buchen fertig ist", async () => {
+  const { a, db, callId } = await mitAnruf();
+
+  await speicherBereiche(a).kostenbelege.recordCallCostEvidence(beleg(callId));
+
+  assert.deepEqual(
+    await abfrage(db, BELEGE_SQL, callId),
+    [{ tenant_id: MANDANT, call_id: callId, traeger: KOSTENART.TELNYX_SIP, reife: REIFE.BELEGT, betrag: BETRAG_MIKRO_CENT }],
+    "das Buchen des Belegs zu einem Anruf in der Kopie wartet, bis die Belegzeile in call_cost_evidence steht",
+  );
+});
+
+test("6759 K9: eine Instanz ohne Kopie bucht einen Kostenbeleg, und er steht in call_cost_evidence, sobald das Buchen fertig ist", async () => {
+  const { db, callId, neueInstanz } = await mitAnruf();
+  const b = await neueInstanz();
+
+  await speicherBereiche(b).kostenbelege.recordCallCostEvidence(beleg(callId));
+
+  assert.equal((await abfrage(db, BELEGE_SQL, callId)).length, 1, "das Buchen wartet, bis die Belegzeile in call_cost_evidence steht");
+});
+
+test("6759 K6: ein Kostenbeleg zu einem Anruf ohne Zeile lehnt beim Aufrufer ab und schreibt keine Belegzeile", async () => {
+  const { db, neueInstanz } = await mitAnruf();
+  const b = await neueInstanz();
+  const unbekannt = "call_6759_ohne_zeile";
+
+  const fehler = await fehlerVon(() => speicherBereiche(b).kostenbelege.recordCallCostEvidence(beleg(unbekannt)));
+  await b.drainFlushes();
+
+  assert.ok(fehler instanceof Error, "das Buchen zu einem Anruf ohne Zeile lehnt beim Aufrufer ab");
+  assert.deepEqual(await abfrage(db, BELEGE_SQL, unbekannt), [], "zu einem Anruf ohne Zeile entsteht keine Belegzeile");
+});
+
+test("6759 K8: eine Instanz gibt die Reserve eines aus der Datenbank gelesenen Anrufs frei, eine zweite Freigabe gibt nichts frei, die Reserve eines anderen Anrufs bleibt", async () => {
+  const { a, db, runner, callId, neueInstanz } = await mitAnruf();
+  const anderer = a.createCall({ direction: "outbound", from: "+4930555016759", to: "+4915112356760", goal: "Termin", tenantId: MANDANT, provider: "telnyx" });
+  await a.persistCall(anderer.id);
+  await a.drainFlushes();
+  await reserviere(runner, callId, RESERVE_CENT);
+  await reserviere(runner, anderer.id, ANDERE_RESERVE_CENT);
+  const b = await neueInstanz();
+  const gelesen = await b.leseCall(callId);
+
+  const erste = await b.releaseOutboundReserve(gelesen);
+  const zweite = await b.releaseOutboundReserve(gelesen);
+
+  assert.equal(erste, true, "die Reserve des gelesenen Anrufs wird freigegeben");
+  assert.equal(zweite, false, "die zweite Freigabe desselben Anrufs gibt nichts mehr frei");
+  assert.deepEqual(
+    await abfrage(db, RESERVE_ZEILEN_SQL, MANDANT),
+    [{ call_id: anderer.id, cents: ANDERE_RESERVE_CENT }],
+    "budget_reservierung fuehrt keine Zeile mehr zum beendeten Anruf, die Reserve des anderen Anrufs bleibt",
   );
 });
