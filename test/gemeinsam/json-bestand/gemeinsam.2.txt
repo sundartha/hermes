@@ -1,4 +1,4 @@
-obergrenze 96
+obergrenze 80
 test/gemeinsam/parallelstart.js
 test/gemeinsam/pg-start-umgebung.js
 test/gemeinsam/platform-spend-warning.test.js
@@ -36,32 +36,16 @@ test/gemeinsam/vorspann-zustand-speicher-ereignisse.test.js
 test/gemeinsam/vorspann-zustand-speicher-marken.test.js
 test/gemeinsam/vorspann-zustand-speicher.test.js
 test/gemeinsam/warte-auf-ereignis.test.js
-test/gemeinsam/widget-abfragetakt.test.js
-test/gemeinsam/widget-anruf-bewegung.test.js
-test/gemeinsam/widget-anruf-entwurf.test.js
-test/gemeinsam/widget-anruf-name-gegenstelle.test.js
-test/gemeinsam/widget-anruf-nummer-auftrag.test.js
-test/gemeinsam/widget-anruf-zustaende.test.js
-test/gemeinsam/widget-anruffolge-attrappe.test.js
 test/gemeinsam/widget-anruffolge-fenster.test.js
-test/gemeinsam/widget-anruffolge-fenstergrenze.test.js
 test/gemeinsam/widget-anruffolge-kommandozeile.test.js
 test/gemeinsam/widget-anruffolge-ladezeit.test.js
-test/gemeinsam/widget-anruffolge-last.test.js
 test/gemeinsam/widget-anruffolge-layout-shift-fenster.test.js
 test/gemeinsam/widget-anruffolge-layout-shift.test.js
 test/gemeinsam/widget-anruffolge-messen.test.js
 test/gemeinsam/widget-anruffolge-ueberlauf.test.js
 test/gemeinsam/widget-anruffolge-video.test.js
-test/gemeinsam/widget-anrufkarte-hoehe.test.js
-test/gemeinsam/widget-anrufliste-entwurf.test.js
-test/gemeinsam/widget-anrufliste-hoehe.test.js
-test/gemeinsam/widget-anrufliste-zahlwort.test.js
 test/gemeinsam/widget-chatverlauf-im-rahmen.test.js
-test/gemeinsam/widget-chatverlauf.test.js
-test/gemeinsam/widget-ergebnis-failed-und-satz.test.js
 test/gemeinsam/widget-ergebnis-im-rahmen.test.js
-test/gemeinsam/widget-ergebnis-nachladen.test.js
 test/gemeinsam/widget-ergebnis-wird-ausgewertet.test.js
 test/gemeinsam/widget-erste-zeichnung.test.js
 test/gemeinsam/widget-farben-themen.test.js

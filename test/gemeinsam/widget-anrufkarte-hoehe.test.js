@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { ausgelieferteWidgets } from "./ausgelieferte-widgets.js";
+import { ausgelieferteWidgets } from "./hilfe-7235-widgets.js";
 
 const KARTE = (await ausgelieferteWidgets()).call;
 const STILBLOECKE = [...KARTE.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)];
