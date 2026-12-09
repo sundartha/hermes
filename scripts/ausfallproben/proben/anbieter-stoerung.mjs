@@ -1,3 +1,4 @@
+import { legeDatenbankAn, lokaleDatenbank } from "../datenbank.mjs";
 import {
   legeDatenVerzeichnisAn,
   messeHealthz,
@@ -52,22 +53,28 @@ export function urteile(messungen, SCHWELLE, beleg = {}) {
   };
 }
 
-async function startePhaseEins({ weiche, datenVerzeichnis }) {
-  const kind = await starteKind({ weicheUrl: weiche.url, datenVerzeichnis });
+async function startePhaseEins({ weiche, datenVerzeichnis, datenbankUrl }) {
+  const kind = await starteKind({ weicheUrl: weiche.url, datenVerzeichnis, datenbankUrl });
   const bereit = await warteBereit(kind);
   await stoppeKind(kind);
   return bereit;
 }
 
 export async function anbieterStoerung(kontext, SCHWELLE) {
+  if (!kontext.postgresUrl) return rot(SCHWELLE, "HERMES_TEST_POSTGRES_URL fehlt");
+  const url = lokaleDatenbank(kontext.postgresUrl);
+  if (!url) return rot(SCHWELLE, "Postgres ist nicht lokal (nur 127.0.0.1 oder localhost)");
+  const datenbank = await legeDatenbankAn(url);
+  kontext.aufraeumer.push(() => datenbank.loesche());
+  const datenbankUrl = datenbank.adresseUeber(datenbank.port);
   const weiche = await starteAnbieterWeiche({ verzugMs: SCHWELLE.antwortVerzugMs });
   kontext.aufraeumer.push(() => weiche.beende());
   const datenVerzeichnis = legeDatenVerzeichnisAn();
   kontext.aufraeumer.push(() => raeumeDatenVerzeichnisAuf(datenVerzeichnis));
-  if (!(await startePhaseEins({ weiche, datenVerzeichnis })))
+  if (!(await startePhaseEins({ weiche, datenVerzeichnis, datenbankUrl })))
     return rot(SCHWELLE, "Hermes wurde nicht bereit");
-  if (!kontext.ohneSaat) saeNummer(datenVerzeichnis);
-  const kind = await starteKind({ weicheUrl: weiche.url, datenVerzeichnis });
+  if (!kontext.ohneSaat) await saeNummer(datenbankUrl);
+  const kind = await starteKind({ weicheUrl: weiche.url, datenVerzeichnis, datenbankUrl });
   kontext.aufraeumer.push(() => stoppeKind(kind));
   if (!(await warteBereit(kind))) return rot(SCHWELLE, "Hermes wurde nicht bereit");
   const messweiche = await starteMessweiche({
