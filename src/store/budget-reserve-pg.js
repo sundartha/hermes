@@ -12,7 +12,15 @@ const NUTZUNG_SQL = `SELECT * FROM usage WHERE tenant_id = $1`;
 const OFFEN_SQL = `SELECT coalesce(sum(cents), 0)::float8 AS cents FROM budget_reservierung WHERE tenant_id = $1`;
 const ANLEGEN_SQL = `INSERT INTO budget_reservierung (call_id, tenant_id, cents, ablauf_um)
   VALUES ($1, $2, $3, now() + make_interval(secs => $4))`;
+const FREIGEBEN_BETRAG_SQL = `DELETE FROM budget_reservierung WHERE call_id = $1 AND tenant_id = $2 RETURNING cents::float8 AS cents`;
 const FREIGEBEN_SQL = `DELETE FROM budget_reservierung WHERE call_id = $1 AND tenant_id = $2`;
+
+export async function reserveZeileFreigeben(runner, { callId, tenantId }) {
+  const { rows } = await runner.withClient((client) =>
+    inMandantTransaktion(client, tenantId, (verbunden) => verbunden.query(FREIGEBEN_BETRAG_SQL, [callId, tenantId])),
+  );
+  return rows.reduce((summe, zeile) => summe + zeile.cents, 0);
+}
 
 export function makePostgresBudgetReserve(runner) {
   const inTransaktion = (tenantId, arbeit) =>

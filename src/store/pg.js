@@ -15,7 +15,6 @@ import {
   nutzungAuffrischen,
   nutzungGeladen,
   offeneNutzungSchreiben,
-  anrufReserveSpiegelFreigeben,
   reserveSpiegelFreigeben,
   reserveSpiegelOffen,
   reserveSpiegelVersuchen,
@@ -53,6 +52,7 @@ import { macheNummernSql } from "./nummern-sql.js";
 import { macheNummernSichern } from "./nummern-sichern-sql.ts";
 import { macheOffeneSprachminutenSql } from "./offene-sprachminuten-sql.ts";
 import { macheAuftraegeSchreiber } from "./auftraege-schreiber-sql.ts";
+import { reserveZeileFreigeben } from "./budget-reserve-pg.js";
 import { macheNummernSchreiber } from "./nummern-schreiber-sql.ts";
 import {
   einstellungenSchreiben,
@@ -664,7 +664,7 @@ function anrufBelegMethoden({ requireState, save, gebunden, nummernSichern, runn
   const kennung = { requireState, anrufZeileAendern };
   const ergebnis = { requireState, gebunden, anrufZeileAendern };
   return {
-    ...kostenAbschlussMutatoren({ requireState, save }),
+    ...kostenAbschlussMutatoren(ergebnis),
     recordFailureReason: (callId, reason) => kennungAufZeile({ ...kennung, feld: "failureReason", op: ops.recordFailureReason, werte: [reason], callId }),
     recordElevenlabsConversationId: (callId, conversationId) => kennungAufZeile({ ...kennung, feld: "elevenlabsConversationId", op: ops.recordElevenlabsConversationId, werte: [conversationId], callId }),
     recordSipCallId: (callId, sipCallId) => kennungAufZeile({ ...kennung, feld: "sipCallId", op: ops.recordSipCallId, werte: [sipCallId], callId }),
@@ -675,16 +675,27 @@ function anrufBelegMethoden({ requireState, save, gebunden, nummernSichern, runn
     ...brueckenZustandMutatoren({ requireState, save, runner, anlegenGescheitert, anrufZeileAendern }),
     ...inboundTrunkBelegMutatoren({ requireState, save, nummernSichern }),
     recordCallCostEvidence(eingabe) {
-      const { evidence, changed } = ops.recordCallCostEvidence(requireState(), eingabe);
-      if (changed) void kostenbelege.schreiben({ ...evidence });
-      return evidence;
+      const state = requireState();
+      const buchen = (bestand) => {
+        const { evidence, changed } = ops.recordCallCostEvidence(bestand, eingabe);
+        return { evidence, schreiben: changed ? kostenbelege.schreiben({ ...evidence }) : null };
+      };
+      if (ops.getCall(state, eingabe.callId)) {
+        const { evidence } = buchen(state);
+        return evidence;
+      }
+      return leseAnrufUngebunden(eingabe.callId).then(async (call) => {
+        const { evidence, schreiben } = buchen({ calls: call ? [call] : [], callCostEvidence: state.callCostEvidence });
+        await schreiben;
+        return evidence;
+      });
     },
     async callCostEvidenceNachladen(callId) {
       const state = requireState();
-      const call = ops.getCall(state, callId) ?? (await leseAnrufUngebunden(callId).catch((err) => {
+      const call = await leseAnrufUngebunden(callId).catch((err) => {
         console.error("[pg] kostenbelege fehlgeschlagen:", err.message);
         return null;
-      }));
+      });
       const gelesen = call && (await kostenbelege.nachladen(call.tenantId, callId));
       if (gelesen) belegeUebernehmen(state.callCostEvidence, gelesen);
     },
@@ -808,7 +819,7 @@ function aktionKalenderMethoden({ requireState, save, posteingang, kalender }) {
   };
 }
 
-function kostenBudgetMethoden({ requireState, save, kostenvergleich, ttsZaehler, aktiveAnrufe, anrufNummern, anrufSuche }) {
+function kostenBudgetMethoden({ requireState, save, runner, kostenvergleich, ttsZaehler, aktiveAnrufe, anrufNummern, anrufSuche }) {
   return {
     numberHasActiveCall: (e164) => anrufNummern.aktivBelegt(e164),
     trackUsage(tenantId, tokens, cfg) {
@@ -849,7 +860,12 @@ function kostenBudgetMethoden({ requireState, save, kostenvergleich, ttsZaehler,
 
     tryReserveOutboundBudget: (tenantId, reserveCents, cfg) =>
       reserveSpiegelVersuchen(requireState(), { tenantId, reserveCents, cfg, nowIso: jetztDatum().toISOString() }),
-    releaseOutboundReserve: (call) => ops.releaseOutboundReserve(requireState(), call, anrufReserveSpiegelFreigeben),
+    async releaseOutboundReserve(call) {
+      if (!call?.id || !call.tenantId) return false;
+      const cents = await reserveZeileFreigeben(runner, { callId: call.id, tenantId: call.tenantId });
+      ops.releaseOutboundReserve(requireState(), call, () => true);
+      return cents > 0 && reserveSpiegelFreigeben(requireState(), call.tenantId, cents);
+    },
     releaseOutboundReserveCents: (tenantId, cents) => reserveSpiegelFreigeben(requireState(), tenantId, cents),
     reservationOf: (tenantId) => reserveSpiegelOffen(requireState(), tenantId),
     claimPlatformSpendWarning: (cfg, nowIso) =>
@@ -1489,18 +1505,20 @@ function elDetektorWerte(call) {
   return [call.elDetectorCounts ? JSON.stringify(call.elDetectorCounts) : null];
 }
 
-function kostenAbschlussMutatoren({ requireState, save }) {
+const ABGLEICH_SPALTEN = Object.freeze([
+  ["cost_trued_at", "costTruedAt"],
+  ["cost_trued_source", "costTruedSource"],
+  ["actual_cost_micro_cents", "actualCostMicroCents"],
+  ["cost_truing_attempts", "costTruingAttempts"],
+]);
+
+const wennGeaendert = (op) => (bestand, callId, ...werte) => op(bestand, callId, ...werte).changed;
+
+function kostenAbschlussMutatoren(ergebnis) {
+  const abgleich = (op, werte, callId) => ergebnisAufZeile({ ...ergebnis, spalten: ABGLEICH_SPALTEN, op: wennGeaendert(op), werte, callId });
   return {
-    schliesseKostenAbgleich(callId, eingabe) {
-      const { call, changed } = ops.schliesseKostenAbgleich(requireState(), callId, eingabe);
-      if (changed) save();
-      return call;
-    },
-    oeffneKostenAbgleichErneut(callId) {
-      const { call, changed } = ops.oeffneKostenAbgleichErneut(requireState(), callId);
-      if (changed) save();
-      return call;
-    },
+    schliesseKostenAbgleich: (callId, eingabe) => abgleich(ops.schliesseKostenAbgleich, [eingabe], callId),
+    oeffneKostenAbgleichErneut: (callId) => abgleich(ops.oeffneKostenAbgleichErneut, [], callId),
   };
 }
 
@@ -1971,10 +1989,6 @@ async function schreibeAnrufZeile(client, tenantId, call) {
          billed_at=COALESCE(call.billed_at, EXCLUDED.billed_at),
          assistant_id=EXCLUDED.assistant_id,
          estimated_cost_cents=COALESCE(EXCLUDED.estimated_cost_cents, call.estimated_cost_cents),
-         actual_cost_micro_cents=COALESCE(EXCLUDED.actual_cost_micro_cents, call.actual_cost_micro_cents),
-         cost_trued_at=COALESCE(EXCLUDED.cost_trued_at, call.cost_trued_at),
-         cost_trued_source=COALESCE(EXCLUDED.cost_trued_source, call.cost_trued_source),
-         cost_truing_attempts=EXCLUDED.cost_truing_attempts,
          telnyx_conversation_id=EXCLUDED.telnyx_conversation_id,
          estimated_cost_spend_month_key=EXCLUDED.estimated_cost_spend_month_key,
          estimated_cost_period_key=EXCLUDED.estimated_cost_period_key,
