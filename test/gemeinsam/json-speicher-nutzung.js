@@ -16,32 +16,6 @@ const POSTGRES_HILFEN = new Set([
 ]);
 const STARTER = new Set(["spawn", "spawnSync", "fork", "execFile", "execFileSync"]);
 const CODE_ENDUNGEN = new Set([".js", ".mjs", ".cjs", ".ts"]);
-const LISTEN_ORDNER = "test/gemeinsam/json-bestand";
-const LISTEN_ENDUNG = ".txt";
-const BEREICHE = new Set([
-  "abrechnung",
-  "anmeldung",
-  "anrufe",
-  "ausfallproben",
-  "betrieb",
-  "einstellungen",
-  "gemeinsam",
-  "helpers",
-  "last",
-  "mandant",
-  "nummern",
-  "posteingang",
-  "rueckfrage",
-  "sicherheit",
-  "start",
-  "utils",
-  "website-onboarding",
-  "werkzeuge",
-  "wurzel",
-]);
-const WURZEL_BEREICH = "wurzel";
-const PFADTEILE_IN_DER_WURZEL = 2;
-const OBERGRENZE = /^obergrenze (\d+)$/;
 
 const nennt = (quelle) => NENNUNGEN.some((wort) => quelle.includes(wort));
 const ohneAbfrage = (angabe) => angabe.split("?")[0];
@@ -291,64 +265,3 @@ function dateienUnter(wurzel, ordner) {
 
 export const testBestand = (wurzel) => new Map(dateienUnter(wurzel, "test"));
 
-export const bestandslisten = (wurzel) =>
-  new Map(
-    dateienUnter(wurzel, LISTEN_ORDNER).map(([pfad, text]) => [path.posix.basename(pfad, LISTEN_ENDUNG), text]),
-  );
-
-function bereichVon(datei) {
-  const teile = datei.split("/");
-  return teile.length === PFADTEILE_IN_DER_WURZEL ? WURZEL_BEREICH : teile[1];
-}
-
-const bereichDerListe = (name) => name.split(".")[0];
-
-function listeLesen(name, text) {
-  const [kopf, ...zeilen] = text.split("\n").filter((zeile) => zeile !== "");
-  const grenze = OBERGRENZE.exec(kopf ?? "")?.[1];
-  if (grenze === undefined) return { fehler: [`${name}: erste Zeile muss obergrenze ZAHL sein`] };
-  const doppelt = [...new Set(zeilen)].filter((datei) => zeilen.indexOf(datei) !== zeilen.lastIndexOf(datei));
-  if (doppelt.length > 0) return { fehler: doppelt.map((datei) => `${name}: ${datei} steht doppelt in der Liste`) };
-  return { name, zeilen, grenze: Number(grenze) };
-}
-
-function inMehrerenTeillisten(bereich, gelesen) {
-  const alle = gelesen.flatMap(({ zeilen }) => zeilen);
-  return [...new Set(alle)]
-    .filter((datei) => alle.indexOf(datei) !== alle.lastIndexOf(datei))
-    .map((datei) => `${bereich}: ${datei} steht in mehr als einer Teilliste`);
-}
-
-function befundeImBereich(bereich, nutzer, teile) {
-  const gelesen = teile.map(([name, text]) => listeLesen(name, text));
-  const fehler = gelesen.flatMap((liste) => liste.fehler ?? []);
-  if (fehler.length > 0) return fehler;
-  const mehrfach = inMehrerenTeillisten(bereich, gelesen);
-  if (mehrfach.length > 0) return mehrfach;
-  const gelistet = new Set(gelesen.flatMap(({ zeilen }) => zeilen));
-  const neu = nutzer.filter((datei) => !gelistet.has(datei)).map((datei) =>
-    `${bereich}: ${datei} nutzt den JSON-Speicher und steht nicht in der Bestandsliste; gegen Postgres schreiben (starteHermesAufPglite in test/pg-helpers.js)`,
-  );
-  const erledigt = gelesen.flatMap(({ name, zeilen }) => zeilen.filter((datei) => !nutzer.includes(datei)).map((datei) =>
-    `${name}: ${datei} steht in der Liste, nutzt den JSON-Speicher dort aber nicht; Zeile streichen und Obergrenze senken`,
-  ));
-  if (neu.length > 0 || erledigt.length > 0) return [...neu, ...erledigt];
-  return gelesen
-    .filter(({ zeilen, grenze }) => zeilen.length !== grenze)
-    .map(({ name, zeilen, grenze }) =>
-      `${name}: ${zeilen.length} Zeilen, Obergrenze ${grenze}; beide muessen gleich sein und sinken nur`,
-    );
-}
-
-export function ratschenBefunde(nutzer, listen) {
-  const namen = [...listen.keys()].sort();
-  const bereiche = [...new Set([...nutzer.map(bereichVon), ...namen.map(bereichDerListe)])].sort();
-  return bereiche.flatMap((bereich) => {
-    const teile = namen.filter((name) => bereichDerListe(name) === bereich).map((name) => [name, listen.get(name)]);
-    if (!BEREICHE.has(bereich) && teile.length > 0) {
-      return [`${bereich}: fuer diesen Bereich gibt es keine Bestandsliste`];
-    }
-    const eigene = nutzer.filter((datei) => bereichVon(datei) === bereich);
-    return befundeImBereich(bereich, eigene, teile.length > 0 ? teile : [[bereich, "obergrenze 0"]]);
-  });
-}

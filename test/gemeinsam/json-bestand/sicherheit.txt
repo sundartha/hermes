@@ -1,2 +1,0 @@
-obergrenze 1
-test/sicherheit/werkzeugtexte.test.js

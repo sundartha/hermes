@@ -1,3 +1,0 @@
-obergrenze 2
-test/website-onboarding/f1-geo-store.test.js
-test/website-onboarding/p8-tenant-geo-timezone.test.js

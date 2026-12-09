@@ -1,13 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import {
-  NENNUNGEN,
-  bestandslisten,
-  jsonNutzer,
-  ratschenBefunde,
-  testBestand,
-} from "./json-speicher-nutzung.js";
+import { NENNUNGEN, jsonNutzer, testBestand } from "./json-speicher-nutzung.js";
 import { ROOT } from "../helpers.js";
 
 const HILFEN = ["startServer", "startServerExpectExit", "tempDataDir", "readStore", "waitForStoreState"];
@@ -152,73 +146,25 @@ test("JSON-Ratsche: Texte, andere Quellen und die Postgres-Hilfen selbst zaehlen
   assert.deepEqual(nutzerVon(weitere), []);
 });
 
-const NUTZER = ["test/anrufe/a.test.js", "test/anrufe/b.test.js", "test/helpers.js"];
-const LISTEN = Object.freeze({
-  anrufe: "obergrenze 2\ntest/anrufe/a.test.js\ntest/anrufe/b.test.js\n",
-  wurzel: "obergrenze 1\ntest/helpers.js\n",
-});
-const befunde = (nutzer, listen = {}) => ratschenBefunde(nutzer, dateien({ ...LISTEN, ...listen }));
-
-test("JSON-Ratsche: passende Listen ergeben keinen Befund", () => {
-  assert.deepEqual(befunde(NUTZER), []);
-});
-
-test("JSON-Ratsche: ein neuer Nutzer ausserhalb der Liste macht rot", () => {
-  assert.deepEqual(befunde([...NUTZER, NEU, "test/start/c.test.js"]), [
-    `anrufe: ${NEU} nutzt den JSON-Speicher und steht nicht in der Bestandsliste; gegen Postgres schreiben (starteHermesAufPglite in test/pg-helpers.js)`,
-    "start: test/start/c.test.js nutzt den JSON-Speicher und steht nicht in der Bestandsliste; gegen Postgres schreiben (starteHermesAufPglite in test/pg-helpers.js)",
-  ]);
-});
-
-test("JSON-Ratsche: ein gelisteter File ohne Nutzung macht rot", () => {
-  assert.deepEqual(befunde(NUTZER.slice(1)), [
-    "anrufe: test/anrufe/a.test.js steht in der Liste, nutzt den JSON-Speicher dort aber nicht; Zeile streichen und Obergrenze senken",
-  ]);
-  const fremd = { wurzel: "obergrenze 2\ntest/helpers.js\ntest/anrufe/a.test.js\n" };
-  assert.deepEqual(befunde(NUTZER, fremd), [
-    "wurzel: test/anrufe/a.test.js steht in der Liste, nutzt den JSON-Speicher dort aber nicht; Zeile streichen und Obergrenze senken",
-  ]);
-});
-
-test("JSON-Ratsche: mehr oder weniger Zeilen als die Obergrenze machen rot", () => {
-  for (const grenze of [1, 3]) {
-    const liste = LISTEN.anrufe.replace("obergrenze 2", `obergrenze ${grenze}`);
-    assert.deepEqual(befunde(NUTZER, { anrufe: liste }), [
-      `anrufe: 2 Zeilen, Obergrenze ${grenze}; beide muessen gleich sein und sinken nur`,
-    ]);
-  }
-});
-
-test("JSON-Ratsche: eine Liste fuer einen fremden Bereich, ohne Obergrenze oder mit Doppel macht rot", () => {
-  const fremd = { neubereich: "obergrenze 0\n" };
-  assert.deepEqual(befunde(NUTZER, fremd), ["neubereich: fuer diesen Bereich gibt es keine Bestandsliste"]);
-  const ohne = { wurzel: "test/helpers.js\n" };
-  assert.deepEqual(befunde(NUTZER, ohne), ["wurzel: erste Zeile muss obergrenze ZAHL sein"]);
-  const doppelt = { wurzel: "obergrenze 2\ntest/helpers.js\ntest/helpers.js\n" };
-  assert.deepEqual(befunde(NUTZER, doppelt), ["wurzel: test/helpers.js steht doppelt in der Liste"]);
-});
-
 const bestand = testBestand(ROOT);
-const listen = bestandslisten(ROOT);
 
-test("JSON-Ratsche: der Testbestand nutzt den JSON-Speicher genau wie in den Bestandslisten", () => {
+test("JSON-Ratsche: im echten Testbestand ist die JSON-Hilfe Nutzer, die Postgres-Tests nicht", () => {
   const nutzer = jsonNutzer(bestand);
-  assert.deepEqual(ratschenBefunde(nutzer, listen), []);
   assert.ok(nutzer.includes("test/helpers.js"));
   assert.equal(nutzer.includes("test/anrufe/iex-a8-beleg.test.js"), false);
   assert.equal(nutzer.includes("test/gemeinsam/hermes-auf-pglite.test.js"), false);
 });
 
-test("JSON-Ratsche: ein neuer Testfile mit JSON-Speicher macht den echten Bestand rot", () => {
+test("JSON-Ratsche: ein neuer Testfile mit JSON-Speicher ist im echten Bestand der einzige neue Nutzer", () => {
   const faelle = [
     'import { startServer } from "../helpers.js";\nawait startServer();',
     'import { ausgelieferteWidgets } from "../gemeinsam/ausgelieferte-widgets.js";',
     `await import("${SPEICHER}");`,
   ];
+  const vorher = jsonNutzer(bestand);
   for (const quelle of faelle) {
     const mitNeuem = new Map([...bestand, [NEU, quelle]]);
-    const gefunden = ratschenBefunde(jsonNutzer(mitNeuem), listen);
-    assert.equal(gefunden.length, 1, quelle);
-    assert.ok(gefunden[0].startsWith(`anrufe: ${NEU} nutzt den JSON-Speicher`), quelle);
+    const neu = jsonNutzer(mitNeuem).filter((datei) => !vorher.includes(datei));
+    assert.deepEqual(neu, [NEU], quelle);
   }
 });

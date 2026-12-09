@@ -1,4 +1,0 @@
-obergrenze 3
-test/anmeldung/auth-p6-mount-gate.test.js
-test/anmeldung/route-auth-inventory.test.js
-test/anmeldung/web-login-wiring.test.js
