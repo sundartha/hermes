@@ -130,6 +130,7 @@ for (const [name, rotprobe, grund] of ROTPROBEN) {
 }
 
 const JOB_ZEITGRENZEN = {
+  verteilung: 5,
   tests: 20,
   abdeckung: 20,
   mutation: 60,

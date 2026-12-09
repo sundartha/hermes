@@ -181,17 +181,20 @@ test("Einmal täglich läuft auf master nur der Widget-Job, in einer eigenen Gru
   assert.equal(gruppe(EREIGNISSE.pullRequest("edited")), `ci-${PR_NUMMER}-text`, "Die Gruppe des Textlaufs bleibt unverändert");
 });
 
-test("tests und vorprobe-node26 nehmen die Widget-Browserdateien über die Auswahl heraus, behalten ihre Aufteilung und richten kein Chromium ein", () => {
-  const faelle = [
-    ["tests", "NR % 12 == teil % 12", CI, "ci.yml"],
-    ["vorprobe-node26", "NR % 6 == teil % 6", ERKENNUNG, ERKENNUNG_DATEI],
-  ];
-  for (const [name, aufteilung, text, datei] of faelle) {
-    const lauf = (job(name, parse(text), datei).steps ?? []).find((schritt) => /\bnpm test\b/.test(schritt.run ?? ""))?.run ?? "";
-    assert.ok(lauf.includes(aufteilung), `${name} behält die Aufteilung ${aufteilung}`);
-    assert.match(lauf, /node tools\/pruefen\.mjs widget-browser\b/, `${name} nimmt die Widget-Browserdateien über die Auswahl heraus`);
-    assert.ok(!jobText(name, text, datei).includes(CHROMIUM_ACTION), `${name} richtet kein Chromium ein`);
-  }
+test("vorprobe-node26 nimmt die Widget-Browserdateien über die Auswahl heraus, behält ihre Aufteilung und richtet kein Chromium ein", () => {
+  const lauf = (job("vorprobe-node26", parse(ERKENNUNG), ERKENNUNG_DATEI).steps ?? []).find((schritt) => /\bnpm test\b/.test(schritt.run ?? ""))?.run ?? "";
+  assert.ok(lauf.includes("NR % 6 == teil % 6"), "vorprobe-node26 behält die Aufteilung NR % 6 == teil % 6");
+  assert.match(lauf, /node tools\/pruefen\.mjs widget-browser\b/, "vorprobe-node26 nimmt die Widget-Browserdateien über die Auswahl heraus");
+  assert.ok(!jobText("vorprobe-node26", ERKENNUNG, ERKENNUNG_DATEI).includes(CHROMIUM_ACTION), "vorprobe-node26 richtet kein Chromium ein");
+});
+
+test("tests bekommt seine Dateien aus der Liste von verteilung, in der die Widget-Browserdateien fehlen, und richtet kein Chromium ein", () => {
+  const lauf = schritte("tests").find((schritt) => /\bnpm test\b/.test(schritt.run ?? ""))?.run ?? "";
+  assert.ok([job("tests").needs].flat().includes("verteilung"), "tests nimmt die Teile von verteilung");
+  assert.match(jobText("verteilung"), /node tools\/testverteilung\.mjs\b/, "verteilung bildet die Liste mit tools/testverteilung.mjs, ohne die Widget-Browserdateien");
+  assert.doesNotMatch(lauf, /NR % 12/, "tests kennt die Aufteilung NR % 12 nicht mehr");
+  assert.doesNotMatch(lauf, /widget-browser/, "tests wählt die Dateien nicht mehr selbst aus, die Widget-Browserdateien fehlen schon in der Liste");
+  assert.ok(!jobText("tests").includes(CHROMIUM_ACTION), "tests richtet kein Chromium ein");
 });
 
 test("rotprobe, abdeckung und mutation richten das feste Chromium nur bedingt ein", () => {
