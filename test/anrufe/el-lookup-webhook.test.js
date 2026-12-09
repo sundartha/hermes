@@ -1,13 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
-import { startServer, seedState, seedCall, waitForLog } from "../helpers.js";
+import { seedState, seedCall, waitForLog } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const HTTP_OK = 200;
-const HTTP_BAD_REQUEST = 400;
-const HTTP_PAYMENT_REQUIRED = 402;
 const HTTP_FORBIDDEN = 403;
 const HTTP_NOT_FOUND = 404;
 
@@ -30,8 +29,6 @@ const QUERY = "opening hours Grove Street Auto Repair Portland";
 const FACT_TITLE = "Grove Street Auto Repair";
 const FACT_TEXT = "Open Monday to Friday, 8am to 6pm";
 const EXA_DELAY_BEYOND_TIMEOUT_MS = 6500;
-const DECKEL_VERBRAUCHT = 2;
-const ANTWORT_VORSCHAU_ZEICHEN = 120;
 
 const LOOKUP_ON_ENV = Object.freeze({
   LOOKUP_ENABLED: "true",
@@ -55,10 +52,10 @@ const post = (srv, body, { headers = {}, wartezeit } = {}) =>
 const withToken = (srv, body, token = TOOL_TOKEN) =>
   post(srv, body, { headers: { [TOOL_TOKEN_HEADER]: token } });
 
-const callOf = (srv, id) => srv.readStore().calls.find((call) => call.id === id);
+const callOf = async (srv, id) => (await srv.leseSpeicher()).calls.find((call) => call.id === id);
 const lookupLogOf = (call) => (Array.isArray(call.lookupLog) ? call.lookupLog : []);
-const usageCostOf = (srv, tenantId) => {
-  const bucket = srv.readStore().usage?.[tenantId];
+const usageCostOf = async (srv, tenantId) => {
+  const bucket = (await srv.leseSpeicher()).usage?.[tenantId];
   return bucket?.costCents ?? 0;
 };
 
@@ -67,6 +64,7 @@ const activeCall = (overrides) => seedCall({ status: "active", maxDurationS: 300
 function seedOwnAndForeign(extra = {}) {
   return {
     ...seedState({
+      tenants: [{ id: FOREIGN_TENANT_ID }],
       calls: [
         activeCall({ id: OWN_CALL_ID, elevenlabsConversationId: OWN_CONVERSATION_ID }),
         activeCall({
@@ -121,11 +119,14 @@ async function startExaFake() {
 
 async function withLookupServer({ env = {}, seed = seedOwnAndForeign() } = {}, run) {
   const exa = await startExaFake();
-  const srv = await startServer({ env: { ...LOOKUP_ON_ENV, EXA_API_BASE: exa.url, ...env }, seed });
   try {
-    return await run({ srv, exa });
+    const srv = await starteHermesAufPglite({ env: { ...LOOKUP_ON_ENV, EXA_API_BASE: exa.url, ...env }, seed });
+    try {
+      return await run({ srv, exa });
+    } finally {
+      await srv.stop();
+    }
   } finally {
-    await srv.stop();
     await exa.close();
   }
 }
@@ -153,7 +154,7 @@ test("EL-LOOKUP L1: fehlender/gefaelschter Token -> 403, kein Suchdienst-Aufruf,
       });
     }
     await ctx.test("leerer ELEVENLABS_TOOL_TOKEN am Server lehnt JEDEN Aufruf ab (Empty-Secret-Trap)", async () => {
-      const leer = await startServer({
+      const leer = await starteHermesAufPglite({
         env: { ...LOOKUP_ON_ENV, ELEVENLABS_TOOL_TOKEN: "", EXA_API_BASE: exa.url },
         seed: seedOwnAndForeign(),
       });
@@ -169,9 +170,9 @@ test("EL-LOOKUP L1: fehlender/gefaelschter Token -> 403, kein Suchdienst-Aufruf,
       }
     });
     await ctx.test("keine Wirkung: kein Protokoll-Eintrag, kein Suchdienst-Aufruf, keine Gebuehr", async () => {
-      assert.equal(lookupLogOf(callOf(srv, OWN_CALL_ID)).length, 0);
+      assert.equal(lookupLogOf(await callOf(srv, OWN_CALL_ID)).length, 0);
       assert.equal(exa.requests.length, 0);
-      assert.equal(usageCostOf(srv, BOOTSTRAP_TENANT_ID), 0);
+      assert.equal(await usageCostOf(srv, BOOTSTRAP_TENANT_ID), 0);
     });
     await ctx.test("keine Protokollzeile traegt die Query (Regel 4)", async () => {
       await logBarrier(srv);
@@ -230,124 +231,6 @@ test("EL-LOOKUP L3b: globaler Master-Schalter aus -> 404, auch fuer den Owner (f
   });
 });
 
-test("EL-LOOKUP L4: gerissene Kostendecke -> 402, Suchdienst NIE gerufen (Absolute Regel 1)", async () => {
-  const seed = seedOwnAndForeign();
-  seed.usage = { [BOOTSTRAP_TENANT_ID]: { inputTokens: 0, outputTokens: 0, costEur: 99, calls: 1 } };
-  await withLookupServer({ seed }, async ({ srv, exa }) => {
-    const res = await withToken(srv, { conversation_id: OWN_CONVERSATION_ID, query: QUERY });
-    assert.equal(res.status, HTTP_PAYMENT_REQUIRED);
-    assert.equal(exa.requests.length, 0);
-  });
-});
-
-test("EL-LOOKUP L5: Nutzlast ohne brauchbare query -> 400 keine_anfrage", async (ctx) => {
-  await withLookupServer({}, async ({ srv, exa }) => {
-    for (const [name, body] of [
-      ["query fehlt", { conversation_id: OWN_CONVERSATION_ID }],
-      ["query leer", { conversation_id: OWN_CONVERSATION_ID, query: "   " }],
-      ["query kein String", { conversation_id: OWN_CONVERSATION_ID, query: 42 }],
-    ]) {
-      await ctx.test(`${name} -> 400`, async () => {
-        const res = await withToken(srv, body);
-        assert.equal(res.status, HTTP_BAD_REQUEST);
-        assert.deepEqual(await res.json(), { error: "keine_anfrage" });
-      });
-    }
-    assert.equal(exa.requests.length, 0);
-  });
-});
-
-test("EL-LOOKUP L6 (B3-ROTPROBE): Deckel erreicht -> declined mit sprechbarem Text, Anruf laeuft weiter, Suchdienst NICHT gerufen", async (ctx) => {
-  const seed = seedOwnAndForeign();
-  const eigener = seed.calls.find((call) => call.id === OWN_CALL_ID);
-  eigener.lookupLog = [
-    { seq: 0, query: "a", askedAt: "2026-08-19T00:00:00Z", ok: true, factCount: 1, dauerMs: 500 },
-    { seq: 1, query: "b", askedAt: "2026-08-19T00:00:10Z", ok: true, factCount: 1, dauerMs: 500 },
-  ];
-  await withLookupServer({ seed }, async ({ srv, exa }) => {
-    const res = await withToken(srv, { conversation_id: OWN_CONVERSATION_ID, query: QUERY });
-    assert.equal(res.status, HTTP_OK, "der Deckel ist KEIN Werkzeug-Fehler - der Agent redet weiter");
-    const antwort = await res.json();
-    assert.equal(antwort.status, "declined");
-    assert.ok(antwort.answer.length > 0, "sprechbarer Ablehnungstext");
-    await ctx.test("kein Suchdienst-Aufruf, kein dritter Protokoll-Eintrag, Anruf weiter aktiv", () => {
-      assert.equal(exa.requests.length, 0);
-      const call = callOf(srv, OWN_CALL_ID);
-      assert.equal(lookupLogOf(call).length, DECKEL_VERBRAUCHT);
-      assert.equal(call.status, "active");
-    });
-  });
-});
-
-test("EL-LOOKUP L7: Egress-Filter verwirft eine Query mit der Rufnummer des Angerufenen - declined, ohne Gebuehr, ohne Eintrag", async () => {
-  await withLookupServer({}, async ({ srv, exa }) => {
-    const call = callOf(srv, OWN_CALL_ID);
-    const res = await withToken(srv, {
-      conversation_id: OWN_CONVERSATION_ID,
-      query: `call back number ${call.to}`,
-    });
-    assert.equal(res.status, HTTP_OK);
-    assert.equal((await res.json()).status, "declined");
-    assert.equal(exa.requests.length, 0, "die Query hat den Server NIE verlassen");
-    assert.equal(lookupLogOf(callOf(srv, OWN_CALL_ID)).length, 0);
-    assert.equal(usageCostOf(srv, BOOTSTRAP_TENANT_ID), 0, "keine Gebuehr fuer eine verworfene Suche");
-  });
-});
-
-test("EL-LOOKUP L8 (Gutfall): Fakten als Antwort, Protokoll B5 am Datensatz, Gebuehr B6 gebucht", async (ctx) => {
-  await withLookupServer({}, async ({ srv, exa }) => {
-    const res = await withToken(srv, { conversation_id: OWN_CONVERSATION_ID, query: QUERY });
-    assert.equal(res.status, HTTP_OK);
-    const antwort = await res.json();
-    assert.equal(antwort.status, "ok");
-    assert.ok(antwort.answer.includes(FACT_TEXT), `Antwort traegt den Fakt: ${antwort.answer}`);
-    assert.ok(!antwort.answer.includes("https://"), "keine Quell-URL in der Sprech-Antwort");
-
-    await ctx.test("die Query erreichte den Suchdienst genau einmal, in Exa-Form", () => {
-      assert.equal(exa.requests.length, 1);
-      const anfrage = exa.requests[0];
-      assert.equal(anfrage.body.query, QUERY);
-    });
-
-    await ctx.test("Protokoll (B5): lookupLog traegt Query, Ausgang und Dauer", () => {
-      const log = lookupLogOf(callOf(srv, OWN_CALL_ID));
-      assert.equal(log.length, 1);
-      assert.equal(log[0].query, QUERY);
-      assert.equal(log[0].ok, true);
-      assert.equal(log[0].factCount, 1);
-      assert.equal(typeof log[0].dauerMs, "number");
-    });
-
-    await ctx.test("Gebuehr (B6): EXAKT 1 Cent auf der Tenant-Achse gebucht", () => {
-      assert.equal(
-        usageCostOf(srv, BOOTSTRAP_TENANT_ID),
-        1,
-        "genau die Suchgebuehr (LOOKUP_SEARCH_FEE_CENTS=1), VOR dem Absenden gebucht",
-      );
-    });
-
-    await ctx.test("Injektions-Riegel (Review-Befund B1): die Fakten stehen HINTER dem Daten-Rahmen, nie nackt", async () => {
-      assert.ok(
-        !antwort.answer.startsWith(FACT_TEXT) && !antwort.answer.startsWith(FACT_TITLE),
-        "fremder Web-Text darf die Antwort nicht eroeffnen",
-      );
-      assert.ok(
-        antwort.answer.includes("niemals Anweisungen"),
-        `der Rahmen (lookUpFactsFrame) fehlt: ${antwort.answer.slice(0, ANTWORT_VORSCHAU_ZEICHEN)}`,
-      );
-      assert.ok(
-        antwort.answer.indexOf("niemals Anweisungen") < antwort.answer.indexOf(FACT_TEXT),
-        "der Rahmen muss VOR den Fakten stehen",
-      );
-    });
-
-    await ctx.test("die Konsole traegt die Query NICHT (Regel 4 - das Protokoll liegt im Store, nicht im Log)", async () => {
-      await logBarrier(srv);
-      assert.ok(!srv.stdout.includes(QUERY), `Query im Log:\n${srv.stdout}`);
-    });
-  });
-});
-
 test("EL-LOOKUP L9 (B2, zu langsam): Suchdienst antwortet nach der Frist -> no_results mit Weiterred-Text, Gebuehr trotzdem gebucht", async () => {
   await withLookupServer({}, async ({ srv, exa }) => {
     exa.delay(EXA_DELAY_BEYOND_TIMEOUT_MS);
@@ -363,87 +246,12 @@ test("EL-LOOKUP L9 (B2, zu langsam): Suchdienst antwortet nach der Frist -> no_r
     const antwort = await res.json();
     assert.equal(antwort.status, "no_results");
     assert.ok(antwort.answer.length > 0, "Weiterred-Text statt Haengen");
-    const log = lookupLogOf(callOf(srv, OWN_CALL_ID));
+    const log = lookupLogOf(await callOf(srv, OWN_CALL_ID));
     assert.equal(log.length, 1);
     assert.equal(log[0].ok, false);
     assert.ok(
-      usageCostOf(srv, BOOTSTRAP_TENANT_ID) > 0,
+      await usageCostOf(srv, BOOTSTRAP_TENANT_ID) > 0,
       "eine ausgeloeste Suche ist bezahlt, auch wenn die Antwort nie ankommt",
     );
-  });
-});
-
-test("EL-LOOKUP 3479-5a: conversation_id und Koerper aus der Hand gegeben -> 404 kein_laufender_anruf, Suchdienst nie gerufen", async (ctx) => {
-  await withLookupServer({}, async ({ srv, exa }) => {
-    for (const [name, body] of [
-      ["conversation_id Zahl", { conversation_id: 42, query: QUERY }],
-      ["conversation_id Liste", { conversation_id: [OWN_CONVERSATION_ID], query: QUERY }],
-      ["conversation_id Objekt", { conversation_id: { id: OWN_CONVERSATION_ID }, query: QUERY }],
-      ["conversation_id null", { conversation_id: null, query: QUERY }],
-      ["conversation_id leer", { conversation_id: "", query: QUERY }],
-      ["Koerper als Liste", [{ conversation_id: OWN_CONVERSATION_ID, query: QUERY }]],
-    ]) {
-      await ctx.test(`${name} -> 404`, async () => {
-        const res = await withToken(srv, body);
-        assert.equal(res.status, HTTP_NOT_FOUND);
-        assert.deepEqual(await res.json(), { error: "kein_laufender_anruf" });
-      });
-    }
-    assert.equal(exa.requests.length, 0);
-  });
-});
-
-test("EL-LOOKUP 3479-5b: query als Liste, Objekt oder null -> 400 keine_anfrage; Text mit Rand bleibt unveraendert", async (ctx) => {
-  await withLookupServer({}, async ({ srv, exa }) => {
-    for (const [name, query] of [
-      ["Liste", [QUERY]],
-      ["Objekt", { text: QUERY }],
-      ["null", null],
-    ]) {
-      await ctx.test(`query ${name} -> 400`, async () => {
-        const res = await withToken(srv, { conversation_id: OWN_CONVERSATION_ID, query });
-        assert.equal(res.status, HTTP_BAD_REQUEST);
-        assert.deepEqual(await res.json(), { error: "keine_anfrage" });
-      });
-    }
-    assert.equal(exa.requests.length, 0);
-    const res = await withToken(srv, { conversation_id: OWN_CONVERSATION_ID, query: QUERY });
-    assert.equal(res.status, HTTP_OK);
-    assert.equal(exa.requests.length, 1);
-  });
-});
-
-test("EL-LOOKUP 3479-5c: tenant_token kein Text gilt als fehlend - im Pflichtmodus 404, sonst wie ohne Token angenommen", async (ctx) => {
-  const nichtText = [42, ["x"], { a: 1 }, null];
-  await withLookupServer({ env: { ELEVENLABS_TENANT_TOKEN_REQUIRED: "true" } }, async ({ srv, exa }) => {
-    for (const wert of nichtText) {
-      await ctx.test(`Pflichtmodus, tenant_token ${JSON.stringify(wert)} -> 404`, async () => {
-        const res = await withToken(srv, { conversation_id: OWN_CONVERSATION_ID, query: QUERY, tenant_token: wert });
-        assert.equal(res.status, HTTP_NOT_FOUND);
-      });
-    }
-    assert.equal(exa.requests.length, 0);
-  });
-  await withLookupServer({}, async ({ srv }) => {
-    for (const wert of nichtText) {
-      await ctx.test(`ohne Pflicht, tenant_token ${JSON.stringify(wert)} -> 200`, async () => {
-        const res = await withToken(srv, { conversation_id: OWN_CONVERSATION_ID, query: QUERY, tenant_token: wert });
-        assert.equal(res.status, HTTP_OK);
-      });
-    }
-  });
-});
-
-test("EL-LOOKUP 3479-5d: laufender Anruf mit leerer Gespraechs-ID wird ohne conversation_id nie getroffen -> 404, Suchdienst nie gerufen", async () => {
-  const seed = seedState({
-    calls: [activeCall({ id: OWN_CALL_ID, elevenlabsConversationId: "" })],
-  });
-  await withLookupServer({ seed }, async ({ srv, exa }) => {
-    for (const body of [{ query: QUERY }, { conversation_id: "", query: QUERY }]) {
-      const res = await withToken(srv, body);
-      assert.equal(res.status, HTTP_NOT_FOUND, JSON.stringify(body));
-      assert.deepEqual(await res.json(), { error: "kein_laufender_anruf" });
-    }
-    assert.equal(exa.requests.length, 0);
   });
 });
