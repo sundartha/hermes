@@ -5,7 +5,12 @@ import { test, before, after } from "node:test";
 import { KOSTENPROFIL } from "../../src/billing/kostenarten.ts";
 import { ergebnisZustand } from "../../src/telephony/ergebnis-zustand.ts";
 import { isoVor } from "../_iel-inbound-harness.js";
-import { seedCall, seedState, startServer, waitForStoreState } from "../helpers.js";
+import { seedCall, seedState } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
+import { bisEreignis } from "./hermes-mit-postgres.js";
+
+const bisSpeicherStand = (srv, genug, fristMs) =>
+  bisEreignis(() => srv.leseSpeicher(), genug, { signal: AbortSignal.timeout(fristMs) });
 
 const FRIST_MS = 15000;
 const POLL_TAKT_MS = 100;
@@ -93,7 +98,7 @@ before(async () => {
       fristAbfrageAt: isoVor(ANRUF_VOR_S),
     }),
   );
-  srv = await startServer({
+  srv = await starteHermesAufPglite({
     env: {
       ANTHROPIC_BASE_URL: `http://127.0.0.1:${model.address().port}`,
       ANTHROPIC_API_KEY: "test-4059-key",
@@ -108,7 +113,7 @@ before(async () => {
       calls,
     }),
   });
-  stand = await waitForStoreState(
+  stand = await bisSpeicherStand(
     srv,
     (s) => s.calls.every((c) => c.billedAt && s.notifications.some((m) => m.callId === c.id)),
     FRIST_MS,
