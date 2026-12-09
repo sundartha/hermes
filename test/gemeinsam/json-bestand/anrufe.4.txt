@@ -1,4 +1,4 @@
-obergrenze 44
+obergrenze 39
 test/anrufe/telefonie-waechter-verhalten.test.js
 test/anrufe/telnyx-p5-gate-proof.test.js
 test/anrufe/transkript-antwort-frist.test.js
@@ -10,14 +10,9 @@ test/anrufe/vorlage-tts-modell.test.js
 test/anrufe/vorspann-anlass-mit-hier-ist.test.js
 test/anrufe/vorspann-bruecke-spalten-migration.test.js
 test/anrufe/vorspann-el-fehler-grenzfaelle.test.js
-test/anrufe/vorspann-el-grund-im-ergebnis.test.js
-test/anrufe/vorspann-el-nicht-angenommen.test.js
 test/anrufe/vorspann-fahrzeug.test.js
 test/anrufe/vorspann-frist-ohne-timer.test.js
 test/anrufe/vorspann-klingelfrist-takt.test.js
-test/anrufe/vorspann-nicht-abgespielt-ursache.test.js
-test/anrufe/vorspann-rueckfall-vermerkt.test.js
-test/anrufe/vorspann-waehlen-nach-tts-fehler.test.js
 test/anrufe/vorspann-wiedergabefrist-nach-abgespielter-ansage.test.js
 test/anrufe/vorstellung-mit-namen.test.js
 test/anrufe/wahl-antwort-nach-ende-legt-auf.test.js

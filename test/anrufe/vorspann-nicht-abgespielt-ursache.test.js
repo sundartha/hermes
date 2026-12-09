@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import { EventEmitter } from "node:events";
 
-import { OWNER_TEST_FIRST_NAME, makeTelnyxSigner, nowSeconds, seedCall, seedState, startServer, warteAufEreignis } from "../helpers.js";
+import { OWNER_TEST_FIRST_NAME, makeTelnyxSigner, nowSeconds, seedCall, seedState, warteAufEreignis } from "../helpers.js";
+import { starteHermesAufPglite, waitForStoreStatePg } from "../pg-helpers.js";
 import { elInboundInitSpawnEnv } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
@@ -95,7 +96,7 @@ beforeEach(async () => {
     FRISTEN_TAKT_MS: "200",
   };
   const seed = seedState({ tenants: [{ id: TENANT_ID, status: "active", ownerName: "Jonas Beispiel", firstName: OWNER_TEST_FIRST_NAME }] });
-  umgebung.srv = await startServer({ env, seed });
+  umgebung.srv = await starteHermesAufPglite({ env, seed });
 });
 
 afterEach(async () => {
@@ -104,10 +105,8 @@ afterEach(async () => {
 });
 
 let zaehler = 0;
-const anrufIn = (id) => {
-  const { calls } = umgebung.srv.readStore();
-  return calls.find((eintrag) => eintrag.id === id);
-};
+const anrufIn = (stand, id) => stand.calls.find((eintrag) => eintrag.id === id);
+const aktuellerAnruf = async (id) => anrufIn(await umgebung.srv.leseSpeicher(), id);
 const zeile = (callId, ursache) => `[el-vorspann] rueckfall grund=${GRUND} call=${callId} ursache=${ursache}`;
 
 function sende(callId, typ, { status, bein = calleeVon(callId) } = {}) {
@@ -148,8 +147,8 @@ test("5902-K1: abgelehnter playback_start -> ursache=start_abgelehnt, beide Bein
 test("5902-K2: kein playback.ended binnen der Frist -> ursache=kein_ende_ereignis, beide Beine aufgelegt", async () => {
   const callId = await abgehobenerAnruf();
   await pruefeRueckfall(callId, "kein_ende_ereignis");
-  await warteAuf(() => anrufIn(callId).failureReason === GRUND);
-  assert.equal(anrufIn(callId).failureReason, GRUND);
+  await waitForStoreStatePg(umgebung.srv, (stand) => anrufIn(stand, callId).failureReason === GRUND, WARTE_FRIST_MS);
+  assert.equal((await aktuellerAnruf(callId)).failureReason, GRUND);
 });
 
 for (const [name, status, ursache] of [
