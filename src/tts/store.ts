@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import { loescheWecker, stelleWecker } from "../utils/zeitquelle.ts";
 
 const TOKEN_BYTES = 32;
 
@@ -56,13 +57,13 @@ export function createTtsStore({ ttlMs, ablage = null, bisFreigabeAblage = null 
   function put(audio: TtsAudio, { bisFreigabe = false, ttlMs: eigeneTtlMs = ttlMs }: TtsPutOptionen = {}): string | Promise<string> {
     const token = crypto.randomBytes(TOKEN_BYTES).toString("base64url");
     if (ablage && !bisFreigabe) return ablage.ablegen(token, audio).then(() => token);
-    const timer = setTimeout(() => entries.delete(token), eigeneTtlMs);
+    const timer = stelleWecker(() => entries.delete(token), eigeneTtlMs);
     if (typeof timer.unref === "function") timer.unref();
     entries.set(token, { audio, timer, bisFreigabe });
     if (!bisFreigabeAblage || !bisFreigabe) return token;
     return bisFreigabeAblage.ablegen(token, audio, { ttlMs: eigeneTtlMs }).then(
       () => {
-        clearTimeout(timer);
+        loescheWecker(timer);
         entries.delete(token);
         return token;
       },
@@ -78,7 +79,7 @@ export function createTtsStore({ ttlMs, ablage = null, bisFreigabeAblage = null 
     const eintrag = entries.get(token);
     if (!eintrag) return;
     entries.delete(token);
-    clearTimeout(eintrag.timer);
+    loescheWecker(eintrag.timer);
   }
 
   async function takeOnce(token: string): Promise<TtsAbruf | null> {

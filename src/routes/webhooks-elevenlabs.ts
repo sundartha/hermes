@@ -26,6 +26,7 @@ import {
 } from "../utils/http.ts";
 import { pruefeKoerper } from "../utils/eingabe-pruefen.ts";
 import type { TranscriptLine } from "../utils/text.ts";
+import { jetztMs } from "../utils/zeitquelle.ts";
 
 export const ELEVENLABS_CONSULT_PATH = "/webhooks/elevenlabs/consult";
 export const ELEVENLABS_LOOKUP_PATH = "/webhooks/elevenlabs/lookup";
@@ -309,10 +310,10 @@ async function executeLookup({
   const bereiche = speicherBereiche(store);
   const seq = store.recordCallLookup(call.id, query);
   bookLookupSearchFee({ tenantId: call.tenantId });
-  const startedAt = Date.now();
+  const startedAt = jetztMs();
   const result = await provider.searchFacts({ query, timeoutMs: EL_LOOKUP_TIMEOUT_MS });
   const facts = result.ok ? lookupFactsFrom(result.facts) : [];
-  const dauerMs = Date.now() - startedAt;
+  const dauerMs = jetztMs() - startedAt;
   await bereiche.recherche.finishCallLookup(call.id, seq, {
     ok: result.ok === true,
     factCount: facts.length,

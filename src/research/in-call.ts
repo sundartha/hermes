@@ -8,6 +8,7 @@ import { callLookups } from "../store/state-ops.js";
 import { LOOKUP_MAX_PER_CALL, inCallSearchProvider } from "./registry.ts";
 import type { TranscriptLine } from "../utils/text.ts";
 import { lookupFactsFrom, sanitizeLookupQuery } from "./lookup-guard.ts";
+import { jetztMs } from "../utils/zeitquelle.ts";
 
 interface LookupAnruf {
   id: string;
@@ -86,13 +87,13 @@ export async function performLookupRequest({ call, toolUses, loopContinues }: { 
   }
   await speicher.countCallLookup(call.id);
   bookLookupSearchFee({ tenantId: call.tenantId });
-  const startedAt = Date.now();
+  const startedAt = jetztMs();
   const res = await provider.searchFacts({ query, timeoutMs: LOOKUP_TIMEOUT_MS });
   const facts = res.ok ? lookupFactsFrom(res.facts) : [];
   logLookupDone({
     callId: call.id,
     ok: res.ok,
-    dauerMs: Date.now() - startedAt,
+    dauerMs: jetztMs() - startedAt,
     fakten: facts.length,
   });
   if (!facts.length) return { toolResult: tc.lookUpUnavailable };

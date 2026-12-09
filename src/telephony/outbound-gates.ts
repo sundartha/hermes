@@ -29,6 +29,7 @@ import { fuehreToreAus } from "./gates-bestanden.ts";
 import { MS_PER_HOUR, MS_PER_SECOND } from "../utils/timer.ts";
 import { fehlerText } from "../utils/fehler-text.ts";
 import type { GatesBestanden, OffeneAblehnung, Tor } from "./gates-bestanden.ts";
+import { jetztDatum, jetztMs } from "../utils/zeitquelle.ts";
 
 type Konfiguration = typeof defaultConfig;
 
@@ -168,7 +169,7 @@ const liesSperre = async (store: Speicher, tenantId: string) => {
 };
 
 const matchesPrefix = (to: string, codes: readonly string[]) => codes.includes("*") || codes.some((c) => to.startsWith(c));
-const hourWindowStart = () => new Date(Date.now() - MS_PER_HOUR).toISOString();
+const hourWindowStart = () => new Date(jetztMs() - MS_PER_HOUR).toISOString();
 
 export const isTrunkZeroFormatError = (to: string): boolean => !isDenied(to) && hasTrunkZeroAfterCountryCode(to);
 
@@ -322,7 +323,7 @@ export function makeOutboundGates({
   }
 
   const perTargetWindowStart = () =>
-    new Date(Date.now() - config.safety.perTargetWindowMs).toISOString();
+    new Date(jetztMs() - config.safety.perTargetWindowMs).toISOString();
   async function tenantHourReached(profile: Profil, tenantId: string) {
     const limit =
       profile.maxCallsPerHour == null
@@ -473,7 +474,7 @@ export function makeOutboundGates({
     const texts = gateTexteVon(ctx.language);
     if (remainingCents === null) return reserveUnreadableDenial(ctx);
     const missingEur = eurText(ctx.reserveCents - remainingCents);
-    const monthEnd = spendMonthEndDate(Date.now());
+    const monthEnd = spendMonthEndDate(jetztMs());
     if (remainingCents > 0)
       return {
         grund: "reserve_ueber_rest",
@@ -487,7 +488,7 @@ export function makeOutboundGates({
 
   function claimSpendWarning() {
     try {
-      return store.claimPlatformSpendWarning(config.billing, new Date().toISOString());
+      return store.claimPlatformSpendWarning(config.billing, jetztDatum().toISOString());
     } catch (e) {
       logWarningFailure(e);
       return null;

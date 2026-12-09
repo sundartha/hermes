@@ -1,5 +1,6 @@
 import { HTTP_PAYMENT_REQUIRED } from "./utils/http.ts";
 import { activeLlmErrors, createLlmProvider } from "./llm/registry.ts";
+import { fristSignal, jetztMs, stelleWecker } from "./utils/zeitquelle.ts";
 
 const BACKOFF_FACTOR = 2;
 
@@ -95,7 +96,7 @@ export async function withRetry(fn, { max, baseMs, jitter, retryable, sleep, ran
 }
 
 const noopMetrics = { llmCall() {} };
-const defaultSleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const defaultSleep = (ms) => new Promise((resolve) => stelleWecker(resolve, ms));
 
 function metricsExtra(callId, usage) {
   const extra = {};
@@ -126,7 +127,7 @@ export function createLlmClient({
       windowMs: config.llm.llmBreakerWindowMs,
       cooldownMs: config.llm.llmBreakerCooldownMs,
     },
-    Date.now,
+    jetztMs,
   );
   async function runResilient({ callId, attempt, retryable }) {
     if (breaker.isOpen()) {
@@ -138,7 +139,7 @@ export function createLlmClient({
       });
       throw new LlmUnavailableError(LLM_UNAVAILABLE_REASON.CIRCUIT_OPEN);
     }
-    const startedAt = Date.now();
+    const startedAt = jetztMs();
     let attempts = 0;
     try {
       const turn = await withRetry(
@@ -159,7 +160,7 @@ export function createLlmClient({
       metrics.llmCall({
         outcome: "success",
         attempts,
-        latencyMs: Date.now() - startedAt,
+        latencyMs: jetztMs() - startedAt,
         breakerState: breaker.state(),
         ...metricsExtra(callId, turn.usage),
       });
@@ -169,7 +170,7 @@ export function createLlmClient({
       metrics.llmCall({
         outcome: exhausted ? "retries-exhausted" : "non-transient",
         attempts,
-        latencyMs: Date.now() - startedAt,
+        latencyMs: jetztMs() - startedAt,
         breakerState: breaker.state(),
         ...metricsExtra(callId),
       });
@@ -196,7 +197,7 @@ export function createLlmClient({
       toolUseStarted: () => sink.toolUseStarted(),
     };
     const attempt = async () => {
-      const deadline = AbortSignal.timeout(streamBudgetMs);
+      const deadline = fristSignal(streamBudgetMs);
       try {
         return await provider.completeStream({ ...params, signal: deadline }, guardedSink);
       } catch (err) {
