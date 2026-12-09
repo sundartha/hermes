@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { seedState, seedCall, waitForLog } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { uhrAnhalten, uhrVorstellen } from "../helpers/test-uhr.js";
 
 const WERKZEUG_GEHEIMNIS = "staende-am-server-geheimnis";
 const ANRUF = "call_staende_am_server";
@@ -10,6 +11,8 @@ const GESPRAECH = "conv_staende_am_server";
 const ERFOLG = 200;
 const KONFLIKT = 409;
 const MS_JE_MINUTE = 60000;
+const HOECHSTENS_AUF_GESTELLT_WARTEN_MS = 20_000;
+const GEHALTENE_ANFRAGE_MS = 60_000;
 
 const RUECKFRAGE_ENV = Object.freeze({
   ELEVENLABS_TOOL_TOKEN: WERKZEUG_GEHEIMNIS,
@@ -18,12 +21,9 @@ const RUECKFRAGE_ENV = Object.freeze({
   ASSISTANT_CONTEXT_ENABLED: "true",
 });
 
-const KURZE_STAFFEL = Object.freeze({
-  ...RUECKFRAGE_ENV,
-  EL_CONSULT_DELIVERY_MS: "1500",
-  EL_CONSULT_ACK_MS: "600",
-  EL_CONSULT_ANSWER_MS: "3000",
-});
+const GESTELLT_ZEILE = new RegExp(
+  `\\[consult-raised\\] gestellt call=${ANRUF} event=\\S+ zustellung_ms=\\d+ quittung_ms=(\\d+) antwort_ms=(\\d+)`,
+);
 
 const offeneRueckfrage = (askedAt) => ({
   id: "c0",
@@ -57,10 +57,14 @@ const jsonPost = (url, body, headers = {}) =>
   });
 
 const rueckfrageStellen = (srv) =>
-  jsonPost(
+  abrufMitFrist(
     `${srv.localUrl}/webhooks/elevenlabs/consult`,
-    { conversation_id: GESPRAECH, question: "Passt Donnerstag?" },
-    { "x-hermes-tool-token": WERKZEUG_GEHEIMNIS },
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-hermes-tool-token": WERKZEUG_GEHEIMNIS },
+      body: JSON.stringify({ conversation_id: GESPRAECH, question: "Passt Donnerstag?" }),
+    },
+    { wartezeitMs: GEHALTENE_ANFRAGE_MS },
   );
 
 const rueckfrageAbholen = (srv) => abrufMitFrist(`${srv.localUrl}/api/calls/${ANRUF}/consult`);
@@ -72,12 +76,24 @@ const gespeicherterAnruf = async (srv) => (await srv.leseSpeicher()).calls.find(
 
 const gespeicherteRueckfrage = async (srv) => (await gespeicherterAnruf(srv)).consults[0];
 
-async function mitAbgeholterRueckfrage(ablauf, { env = KURZE_STAFFEL, seed = anrufMit({}) } = {}) {
+async function gestellteFristen(srv) {
+  await waitForLog(srv, GESTELLT_ZEILE, HOECHSTENS_AUF_GESTELLT_WARTEN_MS);
+  const [, quittungMs, antwortMs] = srv.stdout.match(GESTELLT_ZEILE);
+  return {
+    quittungMs: Number(quittungMs),
+    antwortMs: Number(antwortMs),
+  };
+}
+
+async function mitAbgeholterRueckfrage(ablauf, { env = RUECKFRAGE_ENV, seed = anrufMit({}) } = {}) {
   const srv = await starteHermesAufPglite({ env, seed });
   try {
+    await uhrAnhalten(srv);
     const gestellt = rueckfrageStellen(srv);
+    gestellt.catch(() => {});
     assert.equal((await rueckfrageAbholen(srv)).status, ERFOLG);
-    return await ablauf({ srv, gestellt });
+    const fristen = await gestellteFristen(srv);
+    return await ablauf({ srv, gestellt, fristen });
   } finally {
     await srv.stop();
   }
@@ -94,26 +110,28 @@ test("eine beantwortete Rueckfrage steht als answered im Speicher und der Audit 
   }));
 
 test("eine quittierte Rueckfrage meldet im Audit accepted", () =>
-  mitAbgeholterRueckfrage(async ({ srv, gestellt }) => {
+  mitAbgeholterRueckfrage(async ({ srv, gestellt, fristen }) => {
     const antwort = await antwortSenden(srv, { status: "working" });
 
     assert.equal(antwort.status, ERFOLG);
+    await uhrVorstellen(srv, fristen.antwortMs);
     await gestellt;
     await waitForLog(srv, new RegExp(`\\[audit\\] consult_acked .*call=${ANRUF} .*ergebnis=accepted`));
   }));
 
 test("eine Antwort nach Ablauf der Frist wird mit deadline_passed abgewiesen und nicht gespeichert", () =>
   mitAbgeholterRueckfrage(
-    async ({ srv, gestellt }) => {
+    async ({ srv, gestellt, fristen }) => {
       const antwort = await antwortSenden(srv, { answers: ["zu spaet"] });
 
       assert.equal(antwort.status, KONFLIKT);
       assert.deepEqual(await antwort.json(), { error: "deadline_passed" });
+      await uhrVorstellen(srv, fristen.antwortMs);
       await gestellt;
       assert.notEqual((await gespeicherteRueckfrage(srv)).status, "answered");
     },
     {
-      env: { ...KURZE_STAFFEL, CONSULT_OPEN_MS: "0" },
+      env: { ...RUECKFRAGE_ENV, CONSULT_OPEN_MS: "0" },
       seed: anrufMit({ answeredAt: new Date(Date.now() - MS_JE_MINUTE).toISOString() }),
     },
   ));
@@ -132,7 +150,8 @@ test("beim Start werden offene Rueckfragen verwaister Anrufe als expired gespeic
 });
 
 test("eine zugestellte aber nie quittierte Rueckfrage endet mit not_acked und steht als timed_out im Speicher", () =>
-  mitAbgeholterRueckfrage(async ({ srv, gestellt }) => {
+  mitAbgeholterRueckfrage(async ({ srv, gestellt, fristen }) => {
+    await uhrVorstellen(srv, fristen.quittungMs);
     const antwort = await gestellt;
 
     assert.equal((await antwort.json()).reason, "not_acked");
@@ -141,9 +160,10 @@ test("eine zugestellte aber nie quittierte Rueckfrage endet mit not_acked und st
   }));
 
 test("eine quittierte aber nie beantwortete Rueckfrage endet mit timeout und steht als timed_out im Speicher", () =>
-  mitAbgeholterRueckfrage(async ({ srv, gestellt }) => {
+  mitAbgeholterRueckfrage(async ({ srv, gestellt, fristen }) => {
     assert.equal((await antwortSenden(srv, { status: "working" })).status, ERFOLG);
 
+    await uhrVorstellen(srv, fristen.antwortMs);
     const antwort = await gestellt;
 
     assert.equal((await antwort.json()).reason, "timeout");
