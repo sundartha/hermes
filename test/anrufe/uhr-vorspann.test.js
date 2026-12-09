@@ -15,7 +15,7 @@ const VORSPANN_UHR = [
   "const echt = Date.now;",
   `let zeit = ${UHR_START_MS};`,
   "Date.now = () => {",
-  "  const aufrufer = new Error().stack.split('\\n')[2] ?? '';",
+  "  const aufrufer = new Error().stack.split('\\n').slice(2).find((zeile) => !zeile.includes('zeitquelle.ts')) ?? '';",
   "  if (!/vorspann-(ablauf\\.ts|bruecke\\.ts|ohne-zustand\\.ts)/.test(aufrufer)) return echt();",
   `  const jetzt = zeit; zeit += ${UHR_SCHRITT_MS}; return jetzt;`,
   "};",
