@@ -1177,16 +1177,73 @@ function gitleaksPruefen(basis) {
   return gitleaksScan(basis);
 }
 
+const JSON_AUSWEG = "gegen Postgres schreiben (starteHermesAufPglite in test/pg-helpers.js)";
+
+function gitStatus(args, optionen = {}) {
+  const lauf = spawnSync("git", args, { maxBuffer: GROSSE_AUSGABE, ...optionen });
+  if (lauf.error !== undefined || lauf.status !== 0) throw new Error(`${lauf.error?.message ?? ""}${lauf.stderr ?? ""}`.trim());
+  return lauf.stdout;
+}
+
+function basisTestdateien(basis) {
+  const pfade = gitStatus(["ls-tree", "-r", "-z", "--full-tree", "--name-only", basis, "--", "test"]).toString("utf8").split("\0").filter(Boolean);
+  const dateien = new Map();
+  if (pfade.length === 0) return dateien;
+  const ausgabe = gitStatus(["cat-file", "--batch"], { input: `${pfade.map((pfad) => `${basis}:${pfad}`).join("\n")}\n` });
+  let stelle = 0;
+  for (const pfad of pfade) {
+    const kopfEnde = ausgabe.indexOf("\n", stelle);
+    const [, art, groesse] = ausgabe.subarray(stelle, kopfEnde).toString("utf8").split(" ");
+    if (art !== "blob") throw new Error(`${basis}:${pfad} nicht lesbar`);
+    const anfang = kopfEnde + 1;
+    dateien.set(pfad, ausgabe.subarray(anfang, anfang + Number(groesse)).toString("utf8"));
+    stelle = anfang + Number(groesse) + 1;
+  }
+  return dateien;
+}
+
+const dateiStamm = (pfad) => posix.basename(pfad).split(".")[0];
+
+function ohneUmzugDerNutzer(neu, wegGefallen) {
+  const frei = [...wegGefallen];
+  return neu.filter((pfad) => {
+    const stelle = frei.findIndex((alt) => dateiStamm(alt) === dateiStamm(pfad));
+    if (stelle === -1) return true;
+    frei.splice(stelle, 1);
+    return false;
+  });
+}
+
+export async function neueJsonNutzer(basis) {
+  let kopfHatTest;
+  let dateienBasis;
+  try {
+    gitStatus(["rev-parse", "--verify", "--quiet", `${basis}^{commit}`]);
+    kopfHatTest = existsSync(join(process.cwd(), "test"));
+    dateienBasis = basisTestdateien(basis);
+  } catch (fehler) {
+    return [`JSON-Speicher: Basis ${basis} nicht lesbar${fehler.message === "" ? "" : ` (${fehler.message})`}`];
+  }
+  if (!kopfHatTest) return [];
+  const { jsonNutzer, testBestand } = await import(new URL("../test/gemeinsam/json-speicher-nutzung.js", import.meta.url));
+  const alteNutzer = dateienBasis.size === 0 ? [] : jsonNutzer(dateienBasis);
+  const dateienKopf = testBestand(process.cwd());
+  const neu = jsonNutzer(dateienKopf).filter((pfad) => !alteNutzer.includes(pfad));
+  return ohneUmzugDerNutzer(neu, alteNutzer.filter((pfad) => !dateienKopf.has(pfad)))
+    .map((pfad) => `${pfad} nutzt den JSON-Speicher und ist auf der Basis kein Nutzer; ${JSON_AUSWEG}`);
+}
+
 const SCHRITTE = {
   lint(basis) {
     const dateien = geaendert(basis).filter((pfad) => CODE.test(pfad));
     return dateien.length === 0 || lauf("npx", ["eslint", ...dateien]);
   },
-  bestaende(basis) {
+  async bestaende(basis) {
     const gewachsen = BESTAENDE.filter((bestand) => !bestand.nurSchranke && !feldFehlt(basis, bestand)).flatMap((bestand) => {
       const neu = gewachseneEintraege(bestandAuf(basis, bestand), bestandAuf(null, bestand));
       return neu.map((eintrag) => `${bestand.datei}: neu oder öfter eingefroren: ${eintrag}`);
     });
+    gewachsen.push(...await neueJsonNutzer(basis));
     for (const zeile of gewachsen) console.log(zeile);
     if (gewachsen.length > 0) console.log("Eingefrorene Bestände dürfen nur schrumpfen: Behebe den Befund, statt ihn einzufrieren.");
     else console.log(`Eingefrorene Bestände: kein Eintrag neu oder gewachsen (${BESTAENDE.length} Dateien).`);
