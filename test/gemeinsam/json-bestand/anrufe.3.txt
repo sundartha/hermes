@@ -1,6 +1,5 @@
-obergrenze 12
+obergrenze 11
 test/anrufe/el-sip-call-id-join.test.js
-test/anrufe/frist-alarm-annahme-abschluss.test.js
 test/anrufe/fristen-abfrage-boot-json.test.js
 test/anrufe/fristen-boot-json.test.js
 test/anrufe/fristen-geld-aus-boot-json.test.js
