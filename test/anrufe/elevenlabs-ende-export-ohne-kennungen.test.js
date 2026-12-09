@@ -3,11 +3,13 @@ import assert from "node:assert/strict";
 import http from "node:http";
 
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
-import { seedCall, seedState, startServer, waitForStoreState } from "../helpers.js";
+import { seedCall, seedState } from "../helpers.js";
+import { starteHermesAufPglite, waitForStoreStatePg } from "../pg-helpers.js";
 import { startEmpfaenger } from "../gemeinsam/otlp-empfaenger.js";
 import { OTLP_MESSWERTE_TOKEN } from "../gemeinsam/erfundene-geheimnisse.js";
 
 const FRIST_MS = 8000;
+const ABSCHLUSS_WARTEZEIT_MS = 15_000;
 const MS_JE_S = 1000;
 const HTTP_OK = 200;
 const LAUFZEIT_S = 50;
@@ -61,7 +63,7 @@ test("EL-Ende S14b: Export mit Annahmezeit enthaelt weder Anruf-ID, Mandanten-ID
   });
   await new Promise((resolve) => anbieter.listen(0, "127.0.0.1", resolve));
   const empfaenger = await startEmpfaenger();
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: {
       ELEVENLABS_OUTBOUND_ENABLED: "true",
       ELEVENLABS_API_KEY: "el-ende-schluessel",
@@ -74,9 +76,10 @@ test("EL-Ende S14b: Export mit Annahmezeit enthaelt weder Anruf-ID, Mandanten-ID
     seed: seedState({ calls: [anruf] }),
   });
   try {
-    await waitForStoreState(
+    await waitForStoreStatePg(
       srv,
       (s) => s.calls.find((c) => c.id === ANRUF_ID)?.status !== "active",
+      ABSCHLUSS_WARTEZEIT_MS,
     );
     const annahme = await warteAufAnnahme(empfaenger);
     assert.equal(annahme.length, 1);

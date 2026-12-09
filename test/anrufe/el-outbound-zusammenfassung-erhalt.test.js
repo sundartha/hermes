@@ -2,8 +2,8 @@ import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
 import { KOSTENPROFIL } from "../../src/billing/kostenarten.ts";
-import { startServer, seedState, seedCall, waitUntil, DOMESTIC_TEST_NUMBER } from "../helpers.js";
-import { BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
+import { seedState, seedCall, DOMESTIC_TEST_NUMBER } from "../helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite, waitForStoreStatePg } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const HTTP_OK = 200;
@@ -64,7 +64,7 @@ async function beendeElOutbound(modell) {
       }),
     ],
   });
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: { ANTHROPIC_BASE_URL: `http://127.0.0.1:${stub.address().port}` },
     seed,
   });
@@ -74,9 +74,9 @@ async function beendeElOutbound(modell) {
       body: new URLSearchParams({ CallStatus: "completed" }),
     });
     assert.equal(res.status, HTTP_OK);
-    const anruf = () => srv.readStore().calls.find((c) => c.id === "el_zus");
-    await waitUntil(() => anruf().objectiveAchieved === "unclear", { timeoutMs: WARTEZEIT_MS });
-    return anruf().summary;
+    const anruf = (stand) => stand.calls.find((c) => c.id === "el_zus");
+    const stand = await waitForStoreStatePg(srv, (s) => anruf(s).objectiveAchieved === "unclear", WARTEZEIT_MS);
+    return anruf(stand).summary;
   } finally {
     await srv.stop();
   }

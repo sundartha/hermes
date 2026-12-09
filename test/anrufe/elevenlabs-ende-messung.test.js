@@ -3,12 +3,14 @@ import assert from "node:assert/strict";
 import http from "node:http";
 
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
-import { seedCall, seedState, startServer, waitForStoreState } from "../helpers.js";
+import { seedCall, seedState } from "../helpers.js";
+import { starteHermesAufPglite, waitForStoreStatePg } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { startEmpfaenger } from "../gemeinsam/otlp-empfaenger.js";
 import { OTLP_MESSWERTE_TOKEN as TOKEN } from "../gemeinsam/erfundene-geheimnisse.js";
 
 const WARTE_FRIST_MS = 8000;
+const ABSCHLUSS_WARTEZEIT_MS = 15_000;
 const MS_JE_S = 1000;
 const HTTP_OK = 200;
 const ENDE = "hermes.call.ended";
@@ -80,7 +82,7 @@ async function starteAnbieter(gespraeche) {
 async function mitAnbieter({ gespraeche, anrufe }, lauf) {
   const anbieter = await starteAnbieter(gespraeche);
   const empfaenger = await startEmpfaenger();
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: { ...EL_ENV, ELEVENLABS_API_BASE: anbieter.url, METRIKEN_OTLP_URL: empfaenger.url, FRISTEN_TAKT_MS: "40" },
     seed: seedState({ calls: anrufe }),
   });
@@ -109,7 +111,7 @@ const elAnruf = (id, laufzeitS, zusatz = {}) =>
 
 const gespraech = (id, status, metadata) => ({ conversation_id: `conv_${id}`, status, transcript: [], analysis: null, metadata });
 
-const beendet = (srv, id) => waitForStoreState(srv, (s) => s.calls.find((c) => c.id === id)?.status !== "active");
+const beendet = (srv, id) => waitForStoreStatePg(srv, (s) => s.calls.find((c) => c.id === id)?.status !== "active", ABSCHLUSS_WARTEZEIT_MS);
 
 test("EL-Ende S7: ein vom Anbieter als beendet gemeldeter Anruf mit 0 s Dauer zaehlt als failed no-answer, nie als completed", async () => {
   const gespraeche = { conv_nie: gespraech("nie", "done", { call_duration_secs: 0, error: null }) };
@@ -154,7 +156,7 @@ test("EL-Ende S14: Anruf vor 50 s angelegt, Anbieterdauer 42 s: genau eine Annah
   const gespraeche = { conv_ein: gespraech("ein", "done", { call_duration_secs: 42, error: null }) };
   await mitAnbieter({ gespraeche, anrufe: [elAnruf("ein", 50)] }, async ({ srv, empfaenger }) => {
     await beendet(srv, "ein");
-    const gespeichert = srv.readStore().calls.find((c) => c.id === "ein");
+    const gespeichert = (await srv.leseSpeicher()).calls.find((c) => c.id === "ein");
     const erwartet = (Date.parse(gespeichert.endedAt) - 42 * MS_JE_S - Date.parse(gespeichert.startedAt)) / MS_JE_S;
     const [annahme] = await warteAuf(empfaenger, (e) => histogrammeVon(e, ANNAHME));
     assert.equal(annahme.anzahl, 1);

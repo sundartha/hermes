@@ -4,7 +4,8 @@ import { after, before, test } from "node:test";
 import { makeJsonMessage, text } from "../anthropic-sse-fixtures.js";
 import { starteAnbieterServer } from "../gemeinsam/anbieter-attrappe.mjs";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { mcpPost, readToolResult, seedCall, seedState, startServer, toolCall, waitForStoreState } from "../helpers.js";
+import { mcpPost, readToolResult, seedCall, seedState, toolCall } from "../helpers.js";
+import { starteHermesAufPglite, waitForStoreStatePg } from "../pg-helpers.js";
 
 const FRIST_MS = 15000;
 const TENANT = seedCall().tenantId;
@@ -103,7 +104,7 @@ const abgeschlossen = ([name, fall]) =>
 before(async () => {
   modell = await starteAnbieterServer((anfrage) => antworteWieModell(anfrage));
   const calls = Object.entries(FAELLE).map(abgeschlossen);
-  srv = await startServer({
+  srv = await starteHermesAufPglite({
     env: { ANTHROPIC_BASE_URL: modell.url, ANTHROPIC_API_KEY: "test-4059-key" },
     seed: seedState({
       tenants: [{ id: TENANT, status: "active", ownerName: "Jonas Beispiel" }],
@@ -117,7 +118,7 @@ before(async () => {
       body: new URLSearchParams({ CallStatus: "completed" }),
     });
   }
-  stand = await waitForStoreState(srv, (s) => calls.every((c) => s.notifications.some((m) => m.callId === c.id)), FRIST_MS);
+  stand = await waitForStoreStatePg(srv, (s) => calls.every((c) => s.notifications.some((m) => m.callId === c.id)), FRIST_MS);
 });
 
 after(async () => {
