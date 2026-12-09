@@ -421,3 +421,14 @@ test("6759 K9 (9c): Schliessen und Wiederoeffnen des Kostenabgleichs sind erst f
   await wiederoeffnen.ende;
   assert.equal((await abfrage(db, ABGLEICH_SQL, callId))[0].cost_trued_at, null, "sobald das Wiederoeffnen fertig ist, ist der Abgleich auf der Zeile leer");
 });
+
+test("6759 K6: ein Kostenbeleg ohne Anrufkennung lehnt auf einer Instanz ohne Kopie wie zu einem unbekannten Anruf ab und hinterlaesst keinen Beleg", async () => {
+  const { neueInstanz } = await mitAnruf();
+  const b = await neueInstanz();
+
+  const fehler = await fehlerVon(() => speicherBereiche(b).kostenbelege.recordCallCostEvidence(beleg(undefined)));
+  await b.drainFlushes();
+
+  assert.match(String(fehler?.message), /nicht gefunden/, "das Buchen ohne Anrufkennung lehnt ab, weil es keinen Anruf dazu gibt");
+  assert.deepEqual(b.callCostEvidence(undefined), [], "ohne Anrufkennung entsteht auch in der Kopie kein Beleg");
+});
