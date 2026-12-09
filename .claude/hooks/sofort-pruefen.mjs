@@ -94,7 +94,7 @@ async function architekturVerstoesse(ziel) {
   if (!existsSync(join(ziel.wurzel, ARCHITEKTUR_REGELN))) return [];
   const { architekturBefunde, basisAus } = await import("../../tools/pruefen.mjs");
   const { neu, karte } = architekturBefunde(basisAus([]), ziel.pfad === BAUSTEINKARTE ? BAUSTEINKARTE : ziel.pfad);
-  const kartenweg = `${WEG} dem Hinweis folgen; Bausteine, Eingänge und Schichten stehen in ${BAUSTEINKARTE}, die Ordner-Hinweise erzeugt npm run hinweise.`;
+  const kartenweg = `${WEG} dem Hinweis folgen; Bausteine, Eingänge und Schichten stehen in ${BAUSTEINKARTE}.`;
   return [
     ...neu.map((verstoss) => `${ziel.pfad}:${ERSTE_ZEILE}  architektur  Neuer Verstoß ${verstoss}. ${WEG} die Regel in .dependency-cruiser.cjs lesen und den Import entfernen oder über den Eingang des Zielbausteins aus ${BAUSTEINKARTE} führen; bestehende Verstöße nicht als Vorbild nehmen.`),
     ...karte.map((befund) => `${ziel.pfad}:${ERSTE_ZEILE}  bausteinkarte  ${befund} ${kartenweg}`),

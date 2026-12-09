@@ -1,5 +1,4 @@
 import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
-import { spawnSync } from "node:child_process";
 import { dirname, join, posix } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -7,7 +6,6 @@ import { fachlogikVon, javascriptPfad, karteAus, testZugaenge, zuordnung } from 
 import { QUERSCHNITT_ORDNER } from "./eslint-rules/tests.js";
 
 const KARTE = "tools/bausteine.json";
-const HINWEISE = "tools/hinweise-erzeugen.mjs";
 const NAME = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
 const EXIT_FEHLER = 1;
 const EINRUECKUNG = 2;
@@ -200,11 +198,7 @@ export function neu(argv) {
   if ([plan.datei, javascriptPfad(plan.datei)].some((pfad) => existsSync(join(wurzel, pfad)))) throw new Abbruch(`${plan.datei} gibt es schon.`);
   mkdirSync(join(wurzel, dirname(plan.datei)), { recursive: true });
   writeFileSync(join(wurzel, plan.datei), plan.inhalt);
-  if (plan.karte) {
-    inKarte(wurzel, plan);
-    const hinweise = spawnSync(process.execPath, [join(wurzel, HINWEISE)], { cwd: wurzel, stdio: "inherit" });
-    if (hinweise.status !== 0) throw new Abbruch(`Hinweise konnten nicht erzeugt werden (${HINWEISE}); ${plan.datei} liegt vor, die Hinweise passen nicht zur Karte.`);
-  }
+  if (plan.karte) inKarte(wurzel, plan);
   return plan.datei;
 }
 

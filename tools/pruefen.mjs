@@ -7,7 +7,6 @@ import process, { env } from "node:process";
 import { setTimeout as warte } from "node:timers/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { expectedBlocks, FOLDER_INSTRUCTIONS, withBlock } from "./anweisungen-karte.mjs";
 import { bausteinBefunde } from "./bausteine.mjs";
 import { alleKnoten, festerText } from "./eslint-rules/knoten.js";
 import { beendeRestlaeufe, starteLauf } from "./mutation-laeufe.mjs";
@@ -285,14 +284,7 @@ export function verstoesseAus(graph) {
 
 function bausteinkarteBefunde(graph = abhaengigkeiten(process.cwd())) {
   const { zuordnung, javascript, eingaenge, richtung, altlast, zusammenfassung } = bausteinBefunde(graph.modules);
-  const veraltet = [...expectedBlocks(process.cwd())]
-    .filter(([ordner, block]) => {
-      const pfad = join(ordner, FOLDER_INSTRUCTIONS);
-      const text = existsSync(pfad) ? readFileSync(pfad, "utf8") : "";
-      return withBlock(text, block) !== text;
-    })
-    .map(([ordner]) => `${ordner}${FOLDER_INSTRUCTIONS} passt nicht mehr zu tools/bausteine.json: npm run hinweise ausführen.`);
-  return { befunde: [...zuordnung, ...javascript, ...eingaenge, ...richtung, ...altlast, ...veraltet], zusammenfassung };
+  return { befunde: [...zuordnung, ...javascript, ...eingaenge, ...richtung, ...altlast], zusammenfassung };
 }
 
 function betrifftDatei(befund, datei) {
