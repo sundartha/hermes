@@ -7,6 +7,7 @@ import { countryForE164 } from "../begriffe/rufnummern.ts";
 import { DEFAULT_GREETING } from "../i18n/locales.ts";
 import { periodStartFromEnd } from "../billing/period.ts";
 import { MS_PER_SECOND } from "../utils/timer.ts";
+import { jetztDatum } from "../utils/zeitquelle.ts";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const AUSGANG_NAME = "0001_ausgang.sql";
@@ -437,7 +438,7 @@ const DEMO_EVENTS = [
 ];
 
 function nextWeekday(daysAhead, hour) {
-  const day = new Date();
+  const day = jetztDatum();
   day.setDate(day.getDate() + daysAhead);
   const wholeHours = Math.floor(hour);
   const minutes = (hour % 1) * MINUTES_PER_HOUR;

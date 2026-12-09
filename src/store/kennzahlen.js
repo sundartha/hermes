@@ -5,6 +5,7 @@ import { START_ROUTINE, START_SPERRE_NAMENSRAUM } from "../begriffe/speicher.ts"
 import { KENNZAHLEN_LESER_ROLLE } from "../db/migrate.js";
 import { makeKeyedSingleFlight } from "../single-flight.ts";
 import { MS_PER_MINUTE, MS_PER_SECOND } from "../utils/timer.ts";
+import { loescheWecker, stelleTakt, stelleWecker } from "../utils/zeitquelle.ts";
 
 const TAKT_MS = MS_PER_MINUTE;
 const FRIST_SEKUNDEN = 5;
@@ -46,9 +47,9 @@ function meldeFehler(fehler) {
 function mitFrist(arbeit) {
   let uhr;
   const abgelaufen = new Promise((_erfuellen, ablehnen) => {
-    uhr = setTimeout(() => ablehnen(Object.assign(new Error(FRIST_CODE), { code: FRIST_CODE })), FRIST_MS);
+    uhr = stelleWecker(() => ablehnen(Object.assign(new Error(FRIST_CODE), { code: FRIST_CODE })), FRIST_MS);
   });
-  return Promise.race([arbeit, abgelaufen]).finally(() => clearTimeout(uhr));
+  return Promise.race([arbeit, abgelaufen]).finally(() => loescheWecker(uhr));
 }
 
 async function verbindungOeffnen() {
@@ -113,7 +114,7 @@ async function durchlauf(rolleVorhanden) {
 
 export function starteLauf(rolleVorhanden) {
   if (!zeitgeber) {
-    zeitgeber = setInterval(() => void durchlauf(rolleVorhanden), TAKT_MS);
+    zeitgeber = stelleTakt(() => void durchlauf(rolleVorhanden), TAKT_MS);
     zeitgeber.unref();
   }
   return durchlauf(rolleVorhanden);

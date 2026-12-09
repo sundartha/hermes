@@ -1,6 +1,7 @@
 import { createCipheriv, createDecipheriv, createHmac, hkdfSync, randomBytes } from "node:crypto";
 import { config } from "../config.ts";
 import { MS_PER_SECOND } from "../utils/timer.ts";
+import { loescheWecker, stelleWecker } from "../utils/zeitquelle.ts";
 
 export const WEBHOOK_ZUSTELLUNG_SECRET_MIN_LENGTH = 32;
 const GUELTIGKEIT_S = 300;
@@ -68,7 +69,7 @@ const abschlussNachAnnahme = (ergebnis) => (ergebnis.eigen ? "COMMIT" : "ROLLBAC
 export async function mitZeitgrenze(runner, transaktion, beiSpaeterBestaetigung = () => {}) {
   const frist = { abgelaufen: false };
   const ablauf = Promise.withResolvers();
-  const zeitgeber = setTimeout(() => {
+  const zeitgeber = stelleWecker(() => {
     frist.abgelaufen = true;
     ablauf.reject(fristFehler());
   }, zugriffFristMs());
@@ -85,7 +86,7 @@ export async function mitZeitgrenze(runner, transaktion, beiSpaeterBestaetigung 
     if (FRIST_SQLSTATES.has(err?.code)) err.frist = true;
     throw err;
   } finally {
-    clearTimeout(zeitgeber);
+    loescheWecker(zeitgeber);
   }
 }
 

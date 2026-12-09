@@ -60,6 +60,7 @@ import {
   macheEinstellungenSchreiber,
   rowToSettings,
 } from "./einstellungen-sql.js";
+import { jetztDatum } from "../utils/zeitquelle.ts";
 
 export { BOOTSTRAP_TENANT_ID };
 export { macheSpeicherSperre } from "./sperre.js";
@@ -247,7 +248,7 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
     const tarifDecke = (tenantId) => tarifDeckeSchreiben({ state, tenantBudget }, tenantId);
     const ereignisPflicht = (eingabe) => nutzungsereignisse.schreibenPflicht(ops.recordUsageEvent(state, eingabe));
     const ereignisEinmal = (eingabe) => ereignisEinmalSchreiben({ state, nutzungsereignisse }, eingabe);
-    const anrufKosten = macheAnrufKostenBuchen({ einreihen, state, auffrischen: nutzung, jetzt: () => new Date().toISOString() });
+    const anrufKosten = macheAnrufKostenBuchen({ einreihen, state, auffrischen: nutzung, jetzt: () => jetztDatum().toISOString() });
     anbinden(state, { einstellungen, profil, anrufpause: macheAnrufpauseSql(optionen), mandant, nutzung, tarifDecke, ereignisPflicht, ereignisEinmal, anrufKosten, meterVormerkung: macheMeterVormerkungSql({ einreihen }) });
     return state;
   }
@@ -618,7 +619,7 @@ function anrufStatusMethoden({ requireState, save, gebunden, eigene, attachActiv
           .filter((punkt) => punkt.callId === callId && !punkt.done)
           .reverse()
           .map((punkt) => punkt.text);
-      const result = await posteingangAnrufe.abrufen(tenantId, { ...options, offeneTexte, uhr: () => new Date() });
+      const result = await posteingangAnrufe.abrufen(tenantId, { ...options, offeneTexte, uhr: () => jetztDatum() });
       if (result.marked) save();
       return result;
     },
@@ -809,14 +810,14 @@ function kostenBudgetMethoden({ requireState, save, kostenvergleich, ttsZaehler,
   return {
     numberHasActiveCall: (e164) => anrufNummern.aktivBelegt(e164),
     trackUsage(tenantId, tokens, cfg) {
-      const usage = ops.trackUsage(requireState(), tenantId, tokens, cfg, new Date().toISOString());
+      const usage = ops.trackUsage(requireState(), tenantId, tokens, cfg, jetztDatum().toISOString());
       save();
       return usage;
     },
     budgetExceeded: (tenantId, cfg) =>
-      ops.budgetExceeded(requireState(), tenantId, cfg, new Date().toISOString()),
+      ops.budgetExceeded(requireState(), tenantId, cfg, jetztDatum().toISOString()),
     liveBudgetExceeded: (tenantId, liveCents, cfg) =>
-      ops.liveBudgetExceeded(requireState(), tenantId, liveCents, cfg, new Date().toISOString()),
+      ops.liveBudgetExceeded(requireState(), tenantId, liveCents, cfg, jetztDatum().toISOString()),
     activeCallsFor: (tenantId) => aktiveAnrufe.zaehlung(requireState(), tenantId),
     activeCallsForSql: (tenantId) => aktiveAnrufe.fuer(requireState(), tenantId),
     aktiveAnrufeAlle: () => aktiveAnrufe.alle(),
@@ -824,28 +825,28 @@ function kostenBudgetMethoden({ requireState, save, kostenvergleich, ttsZaehler,
       anrufSuche.anderesMitKonversation(callId, konversationId),
     anrufeDesMandanten: (tenantId, seit) => anrufSuche.anrufeDesMandanten(tenantId, seit),
     reserveExceedsBudget: (tenantId, reserveCents, cfg) =>
-      ops.reserveExceedsBudget(requireState(), tenantId, reserveCents, cfg, new Date().toISOString()),
+      ops.reserveExceedsBudget(requireState(), tenantId, reserveCents, cfg, jetztDatum().toISOString()),
     tenantBudgetSnapshot: (tenantId, cfg) =>
-      ops.tenantBudgetSnapshot(requireState(), tenantId, cfg, new Date().toISOString()),
+      ops.tenantBudgetSnapshot(requireState(), tenantId, cfg, jetztDatum().toISOString()),
     addVoiceUsageCostCents(tenantId, costCents) {
-      const usage = ops.addVoiceUsageCostCents(requireState(), tenantId, costCents, new Date().toISOString());
+      const usage = ops.addVoiceUsageCostCents(requireState(), tenantId, costCents, jetztDatum().toISOString());
       save();
       return usage;
     },
     addResearchFeeCostCents(tenantId, costCents) {
-      const usage = ops.addResearchFeeCostCents(requireState(), tenantId, costCents, new Date().toISOString());
+      const usage = ops.addResearchFeeCostCents(requireState(), tenantId, costCents, jetztDatum().toISOString());
       save();
       return usage;
     },
     applyCostCorrectionCents(tenantId, input) {
-      const result = ops.applyCostCorrectionCents(requireState(), tenantId, input, new Date().toISOString());
+      const result = ops.applyCostCorrectionCents(requireState(), tenantId, input, jetztDatum().toISOString());
       if (result.booked) save();
       return result;
     },
     usageOf: (tenantId) => ops.usageOf(requireState(), tenantId),
 
     tryReserveOutboundBudget: (tenantId, reserveCents, cfg) =>
-      reserveSpiegelVersuchen(requireState(), { tenantId, reserveCents, cfg, nowIso: new Date().toISOString() }),
+      reserveSpiegelVersuchen(requireState(), { tenantId, reserveCents, cfg, nowIso: jetztDatum().toISOString() }),
     releaseOutboundReserve: (call) => ops.releaseOutboundReserve(requireState(), call, anrufReserveSpiegelFreigeben),
     releaseOutboundReserveCents: (tenantId, cents) => reserveSpiegelFreigeben(requireState(), tenantId, cents),
     reservationOf: (tenantId) => reserveSpiegelOffen(requireState(), tenantId),
@@ -930,7 +931,7 @@ function mandantBudgetMethoden({ requireState, save, mandant, tenantBudget, nutz
     tenantInactive: (tenantId) => ops.tenantInactive(requireState(), tenantId),
 
     setSuspendedAtIfAbsent(tenantId) {
-      const { changed } = ops.setSuspendedAtIfAbsent(requireState(), tenantId, new Date().toISOString());
+      const { changed } = ops.setSuspendedAtIfAbsent(requireState(), tenantId, jetztDatum().toISOString());
       return suspendierungSchreiben(mandant, tenantId, changed);
     },
     clearSuspendedAt(tenantId) {
@@ -999,7 +1000,7 @@ function aboAbrechnungMethoden({ requireState, save, mandant, tenantBudget }) {
       return mandant.schreibenPflicht(tenantId, ["billingHold", "billingHoldDueAt"]);
     },
     billingHoldActive: (tenantId) =>
-      ops.billingHoldActive(requireState(), tenantId, new Date().toISOString()),
+      ops.billingHoldActive(requireState(), tenantId, jetztDatum().toISOString()),
 
     setContractEndCleanupPending(tenantId, patch) {
       const tenant = ops.setContractEndCleanupPending(requireState(), tenantId, patch);
