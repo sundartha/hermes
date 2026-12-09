@@ -1,7 +1,6 @@
 import { Router } from "express";
 import type { NextFunction, Request, Response } from "express";
 import { z } from "zod";
-import zeitgeber from "node:timers/promises";
 import { STARTSPRACHE } from "../konfiguration/standardsprache.ts";
 import { normNum } from "../begriffe/rufnummern.ts";
 import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
@@ -42,13 +41,13 @@ import { VORSPANN_PFAD } from "../elevenlabs/vorspann-ablauf.ts";
 import { INBOUND_EL_GRUND, vermerkeUebergabeGescheitert } from "../elevenlabs/inbound-uebergabe-gescheitert.ts";
 import { callerIsOwnerGranted } from "../callee-is-owner.ts";
 import { HTTP_FORBIDDEN, HTTP_NOT_FOUND, HTTP_OK, HTTP_SERVICE_UNAVAILABLE } from "../utils/http.ts";
-import { sleep } from "../utils/uhr-warten.ts";
 import { ergebnisOderNull } from "../telephony/ergebnis-oder-null.ts";
 import { NUTZUNG_AUFFRISCHEN_FRIST_MS } from "../begriffe/speicher.ts";
 import { pruefeAbfrage, pruefeKoerper } from "../utils/eingabe-pruefen.ts";
 import { zaehleAbgewiesenenWebhook } from "../utils/webhook-abweisungen.ts";
 import { fehlerText } from "../utils/fehler-text.ts";
 import { ANBIETER, speicherBereiche } from "../store.js";
+import { jetztMs, schlafe } from "../utils/zeitquelle.ts";
 
 type Gesetzt<T> = { [Schluessel in keyof T]-?: NonNullable<T[Schluessel]> };
 type InboundKonfiguration = Parameters<typeof inboundPfadEntscheidung>[0]["config"]["voice"]["elevenLabsInbound"];
@@ -270,7 +269,7 @@ async function wiederanbindenMitWiederholung(callId: string, lifecycle: Lebenszy
     console.error(
       `${STATUS_LOG_PREFIX} Wiederanbindung fehlgeschlagen (callId=${callId}, versuch=${String(versuch)}/${String(STATUS_WIEDERANBINDUNG_VERSUCHE)})`,
     );
-    await sleep(STATUS_WIEDERANBINDUNG_ABSTAND_MS);
+    await schlafe(STATUS_WIEDERANBINDUNG_ABSTAND_MS);
     if (versuch < STATUS_WIEDERANBINDUNG_VERSUCHE) reattached = await lifecycle.reattachActiveCall(callId);
   }
   console.error(`${STATUS_LOG_PREFIX} Statusereignis verworfen (callId=${callId})`);
@@ -422,7 +421,7 @@ async function sprecheFehlersatz({ res, call, nowMs }: Antwortfall, deps: VoiceD
 async function sendAbweisung({ res, call }: { res: Antwort; call: Anruf }, deps: VoiceDeps): Promise<void> {
   logInboundPath({ callId: call.id, path: INBOUND_PATH.ABGEWIESEN });
   const grund = INBOUND_EL_GRUND.EL_OHNE_REGISTRIERUNG;
-  const geschrieben = vermerkeUebergabeGescheitert({ callId: call.id, grund, nowMs: Date.now() }, deps);
+  const geschrieben = vermerkeUebergabeGescheitert({ callId: call.id, grund, nowMs: jetztMs() }, deps);
   console.log(`${INBOUND_LOG_PREFIX} ${INBOUND_PATH.ABGEWIESEN} grund=${grund} call=${call.id}`);
   await deps.sendVoiceXml(res, call, elFehlersatzDirektiven(await fehlersatzFuer({ call }, deps)));
   await geschrieben;
@@ -487,7 +486,7 @@ async function antworteAufElRueckfall(req: Aufruf, res: Antwort, deps: VoiceDeps
   let call: AnrufOderLeer = null;
   try {
     call = await aktiverCallFuer(queryText(req.query.callId), deps);
-    const nowMs = Date.now();
+    const nowMs = jetztMs();
     const weg = rueckfallWegFuer(call);
     const entscheidung = weg.entscheide({ call, nowMs });
     console.log(
@@ -509,7 +508,7 @@ async function antworteAufElRueckfall(req: Aufruf, res: Antwort, deps: VoiceDeps
   } catch (err) {
     console.error(EL_RUECKFALL_LOG_PREFIX, fehlerText(err));
     const weg = rueckfallWegFuer(call);
-    const vermerkt = vermerkeNachFehlerBestEffort({ call, nowMs: Date.now(), weg }, deps);
+    const vermerkt = vermerkeNachFehlerBestEffort({ call, nowMs: jetztMs(), weg }, deps);
     weg.antworteNachFehler({ res, call }, deps);
     await vermerkt;
   }
@@ -578,7 +577,7 @@ const AUFLEGEN_WIEDERHOLUNG_ABSTAND_MS = 1000;
 
 async function wiederholeAufgelegt(vorspannAblauf: VoiceDeps["vorspannAblauf"], args: Parameters<VoiceDeps["vorspannAblauf"]["behandle"]>[0]): Promise<void> {
   for (let versuch = 0; versuch < AUFLEGEN_WIEDERHOLUNGEN; versuch += 1) {
-    await sleep(AUFLEGEN_WIEDERHOLUNG_ABSTAND_MS);
+    await schlafe(AUFLEGEN_WIEDERHOLUNG_ABSTAND_MS);
     try {
       await vorspannAblauf.behandle(args);
       return;
@@ -713,8 +712,8 @@ export function makeVoiceRoutes({
     store,
     keepAliveXml: (call) => repeatDeliveryXml(call, voiceDeps),
     elPasswort: () => elZugangVon(config).password,
-    jetzt: () => Date.now(),
-    pause: (ms) => zeitgeber.setTimeout(ms),
+    jetzt: () => jetztMs(),
+    pause: (ms) => schlafe(ms),
   });
 
   const liefereTts = async (req: Request<{ token: string }>, res: Antwort): Promise<void> => {

@@ -53,8 +53,7 @@ import { metrics } from "../metrics.ts";
 import { zaehleAnrufAbgelehnt, zaehleAnrufGestartet } from "../utils/betriebsmessung.ts";
 import { ANRUFSTART_SPERR_TORE, makeAnrufstartAuftrag } from "../elevenlabs/anrufstart-auftrag.ts";
 import { anrufpauseGilt } from "../utils/anrufpause.ts";
-import { sleep } from "../utils/uhr-warten.ts";
-import { jetztMs } from "../utils/zeitquelle.ts";
+import { jetztMs, schlafe } from "../utils/zeitquelle.ts";
 import { internalOnly } from "../utils/vertrauter-aufruf.ts";
 import { invalidLanguageBody } from "./_call-request.ts";
 import {
@@ -397,7 +396,7 @@ const ANRUFSTART_UNVERDRAHTET: Required<Omit<Anrufstart, "abschaltend">> = Objec
   einreihen: anrufstartNichtVerdrahtet,
   macheAuftrag: null,
   verdrahtung: null,
-  uhr: Object.freeze({ jetztMs: Date.now, warte: sleep }),
+  uhr: Object.freeze({ jetztMs, warte: schlafe }),
 });
 
 function callQuotaDenialNotWired(): never {
@@ -526,7 +525,7 @@ const platzAnfrage = ({ tenantId }: { tenantId?: string | undefined }) => ({
 async function vorabAblehnung({ store, leitungsplaetze, ctx }: { store: Speicher; leitungsplaetze: Leitungsplaetze; ctx: Kontext }): Promise<Anspruch | Wartet | null> {
   const laeuftSchon = findDuplicateOutboundCall(await store.activeCallsForSql(ctx.tenantId), {
     to: ctx.to,
-    nowMs: Date.now(),
+    nowMs: jetztMs(),
   });
   if (laeuftSchon) return null;
   const entscheidung = await leitungsplaetze.pruefenAusgehend(platzAnfrage(ctx));
@@ -969,7 +968,7 @@ export function makeCallRoutes({
       const stoppeSperre = vorlauf.starte("ms_sperre");
       const claim = await jeSchluessel(String(ctx.tenantId), () =>
         mitAnrufSperre(ctx.tenantId, () =>
-          claimCallRecord({ store, leitungsplaetze, ctx, felder, nowMs: Date.now(), callQuotaDenial, wartet, vorlauf, stoppeSperre }),
+          claimCallRecord({ store, leitungsplaetze, ctx, felder, nowMs: jetztMs(), callQuotaDenial, wartet, vorlauf, stoppeSperre }),
         ),
       );
       if (!claim.created) return await antwortOhneAnruf({ claim, ctx, req, res, store, budgetReservierung, audit, config });
@@ -1085,7 +1084,7 @@ export function makeCallRoutes({
       call,
       {
         ende: elevenlabsOutbound().endeSchreiberFuer({
-          store, callId: call.id, status: "cancelled", politik: nachlaufPolitikFuer(call), nowMs: Date.now(),
+          store, callId: call.id, status: "cancelled", politik: nachlaufPolitikFuer(call), nowMs: jetztMs(),
         }),
         auflegen: hangUpForCall({ call, hangUp: providerHangUp ?? elHangUp, awaitAndPersistInboundElResult }),
         beiAuflegefehler: (e) => {

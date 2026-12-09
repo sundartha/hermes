@@ -20,6 +20,7 @@ import {
 import { TOOL_ANNOTATIONS } from "./metadaten.ts";
 import { MS_PER_SECOND } from "../utils/timer.ts";
 import { mapStatus, callOutcomeView, pickTranscript, maskedNextSteps, maskedTranscript, stimmenMeta } from "./anruf-ergebnis.ts";
+import { jetztDatum } from "../utils/zeitquelle.ts";
 
 const LAST_TRANSCRIPT_LINES = 6;
 
@@ -58,7 +59,7 @@ function validTimestamp(value: unknown): string | null {
 
 export function callTimestamps(callRecord: { startedAt?: unknown; answeredAt?: unknown }): { server_time: string; started_at: string | null; answered_at: string | null } {
   return {
-    server_time: new Date().toISOString(),
+    server_time: jetztDatum().toISOString(),
     started_at: validTimestamp(callRecord.startedAt),
     answered_at: validTimestamp(callRecord.answeredAt),
   };
@@ -67,7 +68,7 @@ export function callTimestamps(callRecord: { startedAt?: unknown; answeredAt?: u
 function durationS(callRecord: Pick<Anruf, "answeredAt" | "endedAt">): number {
   const answeredAt = validTimestamp(callRecord.answeredAt);
   if (!answeredAt) return 0;
-  const end = callRecord.endedAt ? validTimestamp(callRecord.endedAt) : new Date().toISOString();
+  const end = callRecord.endedAt ? validTimestamp(callRecord.endedAt) : jetztDatum().toISOString();
   if (!end) return 0;
   return Math.max(0, Math.round((Date.parse(end) - Date.parse(answeredAt)) / MS_PER_SECOND));
 }

@@ -19,16 +19,7 @@
     "test/gemeinsam/rls-with-check.test.js|1c645a1d6ccba33a",
     "test/anrufe/telnyx-cost-records.test.js|f8c310048bb95897"
   ],
-  "uhrBestand": [
-    "src/elevenlabs/outbound.js",
-    "src/telephony/adapters/telnyx/numbers.js",
-    "src/telephony/adapters/telnyx/rate-limit.ts",
-    "src/telephony/adapters/telnyx/signature.ts",
-    "src/telephony/call-lifecycle.ts",
-    "src/telephony/outage-report.ts",
-    "src/telephony/outbound-gates.ts",
-    "src/telephony/reattach.ts"
-  ],
+  "uhrBestand": [],
   "uhrQuellenBestand": [
     "src/billing/card-setup.ts",
     "src/billing/cost-cross-check.ts",
@@ -41,14 +32,9 @@
     "src/queue/adapters/memory/queue.ts",
     "src/queue/adapters/pgboss/queue.ts",
     "src/routes/api-billing.ts",
-    "src/routes/api-calls.ts",
     "src/routes/api-read.ts",
-    "src/routes/intern-anrufe-laufend.js",
     "src/routes/intern-status.js",
     "src/routes/stripe-webhook.ts",
-    "src/routes/voice.ts",
-    "src/routes/webhooks-elevenlabs-init.ts",
-    "src/routes/webhooks-elevenlabs.ts",
     "src/store/state-ops.js",
     "src/store/tts-ablage.js",
     "src/worker/provisioning-orchestrator.ts"

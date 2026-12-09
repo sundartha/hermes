@@ -1,8 +1,9 @@
 import { MS_PER_MINUTE } from "../../../utils/timer.ts";
+import { jetztMs, stelleWecker } from "../../../utils/zeitquelle.ts";
 
 const MINUTE_WINDOW_MS = MS_PER_MINUTE;
 
-const timerSleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+const timerSleep = (ms: number): Promise<void> => new Promise((resolve) => stelleWecker(resolve, ms));
 
 interface ThrottleOptions {   budget: number; now?: () => number;
   sleep?: (ms: number) => Promise<unknown>;
@@ -13,7 +14,7 @@ interface MinuteWindowThrottle {
   waitForWindowReset: (hintMs?: number | null) => Promise<void>;
 }
 
-export function createMinuteWindowThrottle({ budget, now = Date.now, sleep = timerSleep }: ThrottleOptions): MinuteWindowThrottle {
+export function createMinuteWindowThrottle({ budget, now = jetztMs, sleep = timerSleep }: ThrottleOptions): MinuteWindowThrottle {
   if (!Number.isInteger(budget) || budget < 1)
     throw new Error("createMinuteWindowThrottle: budget muss eine positive Ganzzahl sein");
 

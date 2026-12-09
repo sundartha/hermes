@@ -6,6 +6,7 @@ import { MS_PER_MINUTE, MS_PER_SECOND } from "../utils/timer.ts";
 import { antworteFehler, HTTP_SERVER_ERROR } from "../utils/http.ts";
 import { abgewieseneWebhooks } from "../utils/webhook-abweisungen.ts";
 import { makeKeyedSingleFlight } from "../single-flight.ts";
+import { jetztMs, loescheWecker, stelleWecker } from "../utils/zeitquelle.ts";
 
 export const ANRUFE_LAUFEND_PATH = "/intern/anrufe-laufend";
 export const DEPLOY_TOKEN_MIN_LENGTH = 32;
@@ -48,7 +49,7 @@ export function fruehwarnung(store, nowMs) {
 async function warteHoechstens(lesung, fristMs) {
   let zeitgeber;
   const ablauf = new Promise((fertig) => {
-    zeitgeber = setTimeout(() => {
+    zeitgeber = stelleWecker(() => {
       console.error("[fruehwarnung] Anrufe nicht lesbar (Frist)");
       fertig();
     }, fristMs);
@@ -56,7 +57,7 @@ async function warteHoechstens(lesung, fristMs) {
   try {
     return await Promise.race([lesung, ablauf]);
   } finally {
-    clearTimeout(zeitgeber);
+    loescheWecker(zeitgeber);
   }
 }
 
@@ -81,7 +82,7 @@ function zaehleStand({ store, stand, nowMs, frisch }) {
   return Math.max(ausStand, zaehle(store.load().calls, nowMs, store));
 }
 
-export function macheFruehwarnung({ store, jetzt = Date.now, maxAlterMs = STAND_MAX_ALTER_MS, fristMs = LESE_FRIST_MS }) {
+export function macheFruehwarnung({ store, jetzt = jetztMs, maxAlterMs = STAND_MAX_ALTER_MS, fristMs = LESE_FRIST_MS }) {
   const { stand, lies: liesAnrufe } = makeLeser(store);
   let gelesenUm = Number.NEGATIVE_INFINITY;
   let laufend = null;
@@ -121,7 +122,7 @@ export function makeInternAnrufeLaufendRoutes({ config, store }) {
 
   router.get(ANRUFE_LAUFEND_PATH, (req, res) => {
     if (deployTokenAbgewiesen(config, req, res)) return;
-    laufendeAnrufe(store, Date.now()).then(
+    laufendeAnrufe(store, jetztMs()).then(
       (laufend) => res.json({ laufend }),
       (fehler) => {
         console.error(`[anrufe-laufend] nicht lesbar: ${fehler.message}`);

@@ -9,6 +9,7 @@ import { AUSFALL_KLASSE, INBOUND_EL_OUTAGE_CODE, OUTBOUND_EL_OUTAGE_CODE } from 
 import { BRIDGE_STATE, bridgeStateOf, istOutboundElProfil } from "../elevenlabs/inbound-bridge-state.ts";
 import { sendeVorfall } from "./alert-sms.ts";
 import { NUMBER_HOLD_REASON } from "../begriffe/nummern-vergabe.ts";
+import { jetztMs } from "../utils/zeitquelle.ts";
 
 type Speicher = unknown;
 type Audit = (event: string, actor: null, detail: string) => unknown;
@@ -311,7 +312,7 @@ export async function reportSystematicOutage({ store, config, call, audit, messa
     const treffer = ausfallTrefferAmAnrufEnde(call);
     if (!treffer) return;
     const { klasse, bucket } = treffer;
-    const nowMs = Date.parse(call.endedAt) || Date.now();
+    const nowMs = Date.parse(call.endedAt) || jetztMs();
     const schwellen = klasse.schwellen(config);
     const { urteil, zahlen } = await claimVerdict({ store, bucket, schwellen, zaehlweise: klasse.zaehlweise, nowMs });
     await applyOutageVerdict({ urteil, bucket, zahlen, schwellen, nowMs, store, config, audit, messaging, mailer });
@@ -328,7 +329,7 @@ function offeneAusfallMarker(outageAlerts: Marker[]): { marker: Marker; klasse: 
   });
 }
 
-export async function runOutageRecoverySweep({ store, config, audit, nowMs = Date.now() }: Sweep): Promise<void> {
+export async function runOutageRecoverySweep({ store, config, audit, nowMs = jetztMs() }: Sweep): Promise<void> {
   const bereiche = await bereicheVon(store);
   const state = await bereiche.ausfall.offeneAusfallZustand();
   for (const { marker, klasse } of offeneAusfallMarker(state.outageAlerts)) {
@@ -360,7 +361,7 @@ function selfTestFaellig(marker: Marker | null | undefined, nowMs: number, inter
   return nowMs - Date.parse(marker.lastAttemptAt) >= intervalMs;
 }
 
-export async function runAlertChannelSelfTest({ store, config, audit, nowMs = Date.now() }: Sweep): Promise<void> {
+export async function runAlertChannelSelfTest({ store, config, audit, nowMs = jetztMs() }: Sweep): Promise<void> {
   try {
     const intervalMs = config.billing.outageAlertSelfTestIntervalMs;
     const bereiche = await bereicheVon(store);
@@ -438,7 +439,7 @@ async function claimeUndMelde({ store, config, audit, messaging, mailer, bucket,
   });
 }
 
-export async function runPlatformHoldEscalationSweep({ store, config, audit, messaging, mailer, nowMs = Date.now() }: Sweep): Promise<void> {
+export async function runPlatformHoldEscalationSweep({ store, config, audit, messaging, mailer, nowMs = jetztMs() }: Sweep): Promise<void> {
   try {
     const maxAgeMs = config.billing.platformHoldEscalationMaxAgeMs;
     if (maxAgeMs <= 0) return;
