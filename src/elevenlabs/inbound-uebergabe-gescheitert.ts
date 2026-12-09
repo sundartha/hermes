@@ -19,13 +19,15 @@ interface Ablage {
   inboundBridges: { clearDeadlines: (callId: string) => unknown };
 }
 
-async function vermerkeRueckfall(store: Ablage["store"], callId: string, nowMs: number): Promise<void> {
-  try {
-    await store.markInboundElFallback(callId, new Date(nowMs).toISOString());
-  } catch (fehler) {
-    const meldung: unknown = Reflect.get(Object(fehler), "message");
-    console.error(`[el-vorspann] vermerk fehlgeschlagen call=${callId}: ${String(meldung)}`);
-  }
+function vermerkeRueckfall(store: Ablage["store"], callId: string, nowMs: number): Promise<void> {
+  const ergebnis = store.markInboundElFallback(callId, new Date(nowMs).toISOString());
+  return Promise.resolve(ergebnis).then(
+    () => undefined,
+    (fehler: unknown) => {
+      const meldung: unknown = Reflect.get(Object(fehler), "message");
+      console.error(`[el-vorspann] vermerk fehlgeschlagen call=${callId}: ${String(meldung)}`);
+    },
+  );
 }
 
 export function vermerkeUebergabeGescheitert(
