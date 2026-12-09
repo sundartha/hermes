@@ -275,3 +275,36 @@ test("h5a Keine buchbare Schaetzung (null, negativ, gebrochen) -> KEINE_SCHAETZU
     assert.deepEqual(ergebnis, { treffer: false, grund: NACHLAUF_KV2_9_SKIP.KEINE_SCHAETZUNG }, `schaetzung=${schaetzung}`);
   }
 });
+
+test("6759 K9 (10): der Zwangssettlement-Nachlauf mit apply ist erst fertig, wenn das Wiederoeffnen des Kostenabgleichs geschrieben ist", async () => {
+  const state = makeDefaultState();
+  const nowMs = Date.now();
+  const call = seedZwangsGesettelt(state, { nowMs, elBetragMikroCents: UNTER_SCHAETZUNG_MIKRO });
+  let schreibenFreigeben;
+  const schreibenOffen = new Promise((weiter) => {
+    schreibenFreigeben = weiter;
+  });
+  const wiederoeffnet = [];
+  const store = {
+    ...makeStore(state),
+    oeffneKostenAbgleichErneut: async (callId) => {
+      await schreibenOffen;
+      wiederoeffnet.push(callId);
+      return oeffneKostenAbgleichErneut(state, callId);
+    },
+  };
+  let fertig = false;
+
+  const lauf = oeffneZwangsGesettelteElAnrufe({ store, apply: true, nowMs, deadlineMs: DEADLINE_MS(), providerToBucketRateMicro: 1_000_000 }).then((bericht) => {
+    fertig = true;
+    return bericht;
+  });
+  await new Promise((weiter) => setImmediate(weiter));
+
+  assert.equal(fertig, false, "solange das Wiederoeffnen nicht geschrieben ist, ist der Nachlauf nicht fertig");
+  schreibenFreigeben();
+  const bericht = await lauf;
+  assert.deepEqual(bericht.treffer, [{ id: call.id }]);
+  assert.deepEqual(wiederoeffnet, [call.id], "wenn der Nachlauf fertig ist, ist der Treffer wiedergeoeffnet");
+  assert.equal(call.costTruedAt, null);
+});

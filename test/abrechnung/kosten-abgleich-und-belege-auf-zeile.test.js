@@ -52,8 +52,52 @@ async function mitAnruf() {
     await instanz.init();
     return instanz;
   };
-  return { a, db, runner, callId: call.id, neueInstanz, mitProtokoll };
+  const mitTor = async (muster) => {
+    let oeffnen;
+    let erreicht;
+    const offen = new Promise((weiter) => {
+      oeffnen = weiter;
+    });
+    const angekommen = new Promise((melden) => {
+      erreicht = melden;
+    });
+    const torLaeufer = {
+      withClient: (arbeit) =>
+        runner.withClient((client) =>
+          arbeit({
+            ...client,
+            query: async (text, werte) => {
+              if (muster.test(text)) {
+                erreicht();
+                await offen;
+              }
+              return client.query(text, werte);
+            },
+          }),
+        ),
+    };
+    const instanz = makePgStore(torLaeufer);
+    await instanz.init();
+    return { instanz, angekommen, oeffnen };
+  };
+  return { a, db, runner, callId: call.id, neueInstanz, mitProtokoll, mitTor };
 }
+
+const BELEG_SCHREIBEN = /INSERT\s+INTO\s+call_cost_evidence/i;
+const ANRUF_AENDERN = /^\s*UPDATE\s+call\b/i;
+const RESERVE_ZUGRIFF = /budget_reservierung/i;
+
+function beobachte(versprechen) {
+  const stand = { fertig: false, wert: undefined };
+  stand.ende = Promise.resolve(versprechen).then((wert) => {
+    stand.fertig = true;
+    stand.wert = wert;
+    return wert;
+  });
+  return stand;
+}
+
+const nachDenWartendenSchritten = () => new Promise((weiter) => setImmediate(weiter));
 
 const beleg = (callId) => ({
   callId,
@@ -270,4 +314,110 @@ test("6759 K8: eine Instanz gibt die Reserve eines aus der Datenbank gelesenen A
     [{ call_id: anderer.id, cents: ANDERE_RESERVE_CENT }],
     "budget_reservierung fuehrt keine Zeile mehr zum beendeten Anruf, die Reserve des anderen Anrufs bleibt",
   );
+});
+
+test("6759 K8: releaseOutboundReserve ohne Anruf, ohne Kennung oder ohne Mandant gibt nichts frei, wirft nicht und fragt budget_reservierung nicht ab", async () => {
+  const { a, db, runner, callId, mitProtokoll } = await mitAnruf();
+  await reserviere(runner, callId, RESERVE_CENT);
+  const protokoll = [];
+  const b = await mitProtokoll(protokoll);
+  const gelesen = await a.leseCall(callId);
+
+  const ohneAnruf = await fehlerVon(async () => assert.equal(await b.releaseOutboundReserve(undefined), false, "ohne Anruf wird nichts freigegeben"));
+  const ohneKennung = await fehlerVon(async () =>
+    assert.equal(await b.releaseOutboundReserve({ tenantId: MANDANT, reserveCents: RESERVE_CENT }), false, "ohne Anrufkennung wird nichts freigegeben"),
+  );
+  const ohneMandant = await fehlerVon(async () =>
+    assert.equal(await b.releaseOutboundReserve({ id: gelesen.id, reserveCents: RESERVE_CENT }), false, "ohne Mandant wird nichts freigegeben"),
+  );
+
+  assert.equal(ohneAnruf, null, "die Freigabe ohne Anruf wirft nicht");
+  assert.equal(ohneKennung, null, "die Freigabe ohne Anrufkennung wirft nicht");
+  assert.equal(ohneMandant, null, "die Freigabe ohne Mandant wirft nicht");
+  assert.deepEqual(protokoll.filter((text) => RESERVE_ZUGRIFF.test(text)), [], "ohne Kennung oder Mandant geht keine Abfrage an budget_reservierung");
+  assert.deepEqual(await abfrage(db, RESERVE_ZEILEN_SQL, MANDANT), [{ call_id: callId, cents: RESERVE_CENT }], "die Reserve des Anrufs bleibt stehen");
+});
+
+test("6759 K8: nach der Freigabe traegt der uebergebene Anruf die Marke reserveReleased", async () => {
+  const { db, runner, callId, neueInstanz } = await mitAnruf();
+  await reserviere(runner, callId, RESERVE_CENT);
+  const b = await neueInstanz();
+  const gelesen = await b.leseCall(callId);
+
+  assert.equal(await b.releaseOutboundReserve(gelesen), true);
+
+  assert.equal(gelesen.reserveReleased, true, "der freigegebene Anruf ist als freigegeben markiert, wie im JSON-Speicher");
+  assert.deepEqual(await abfrage(db, RESERVE_ZEILEN_SQL, MANDANT), [], "die Reservierungszeile ist weg");
+});
+
+test("6759 K9 (9a): die Instanz mit dem Anruf in der Kopie bucht den Beleg sofort in die Kopie, das Buchen ist aber erst fertig, wenn die Belegzeile geschrieben ist", async () => {
+  const { db, callId, mitTor } = await mitAnruf();
+  const { instanz: kopie, angekommen, oeffnen } = await mitTor(BELEG_SCHREIBEN);
+  await kopie.attachActiveCall(callId);
+
+  const buchen = beobachte(kopie.recordCallCostEvidence(beleg(callId)));
+  const sofort = kopie.callCostEvidence(callId).map((zeile) => [zeile.traeger, zeile.reife, zeile.betragMikroCents]);
+  await angekommen;
+  await nachDenWartendenSchritten();
+
+  assert.deepEqual(sofort, [[KOSTENART.TELNYX_SIP, REIFE.BELEGT, BETRAG_MIKRO_CENT]], "der Beleg steht ohne Warten in der Kopie");
+  assert.equal(buchen.fertig, false, "solange die Belegzeile nicht geschrieben ist, ist das Buchen nicht fertig");
+
+  oeffnen();
+  const gebucht = await buchen.ende;
+  assert.deepEqual(
+    [gebucht.callId, gebucht.traeger, gebucht.reife, gebucht.betragMikroCents, gebucht.tenantId],
+    [callId, KOSTENART.TELNYX_SIP, REIFE.BELEGT, BETRAG_MIKRO_CENT, MANDANT],
+    "das Buchen liefert den gebuchten Beleg",
+  );
+  assert.equal((await abfrage(db, BELEGE_SQL, callId)).length, 1, "danach steht die Belegzeile in call_cost_evidence");
+});
+
+test("6759 K9 (9b): eine Instanz ohne Kopie ist mit dem Buchen erst fertig, wenn die Belegzeile geschrieben ist, und liefert den gebuchten Beleg", async () => {
+  const { db, callId, mitTor } = await mitAnruf();
+  const { instanz: b, angekommen, oeffnen } = await mitTor(BELEG_SCHREIBEN);
+
+  const buchen = beobachte(b.recordCallCostEvidence(beleg(callId)));
+  await angekommen;
+  await nachDenWartendenSchritten();
+
+  assert.equal(buchen.fertig, false, "solange die Belegzeile nicht geschrieben ist, ist das Buchen nicht fertig");
+  assert.deepEqual(await abfrage(db, BELEGE_SQL, callId), [], "vor dem Schreiben steht noch keine Belegzeile");
+
+  oeffnen();
+  const gebucht = await buchen.ende;
+  assert.deepEqual(
+    [gebucht.callId, gebucht.traeger, gebucht.reife, gebucht.betragMikroCents, gebucht.tenantId],
+    [callId, KOSTENART.TELNYX_SIP, REIFE.BELEGT, BETRAG_MIKRO_CENT, MANDANT],
+    "das Buchen liefert den gebuchten Beleg mit dem Mandanten der Anrufzeile",
+  );
+  assert.deepEqual(
+    await abfrage(db, BELEGE_SQL, callId),
+    [{ tenant_id: MANDANT, call_id: callId, traeger: KOSTENART.TELNYX_SIP, reife: REIFE.BELEGT, betrag: BETRAG_MIKRO_CENT }],
+    "sobald das Buchen fertig ist, steht die Belegzeile in call_cost_evidence",
+  );
+});
+
+test("6759 K9 (9c): Schliessen und Wiederoeffnen des Kostenabgleichs sind erst fertig, wenn die Zeile geschrieben ist", async () => {
+  const { db, callId, mitTor } = await mitAnruf();
+  const schliessenTor = await mitTor(ANRUF_AENDERN);
+
+  const schliessen = beobachte(
+    schliessenTor.instanz.schliesseKostenAbgleich(callId, { closedAt: ABGLEICH_GESCHLOSSEN, source: COST_TRUING_SOURCE.DETAIL_RECORDS, actualCostMicroCents: IST_KOSTEN_MIKRO_CENT }),
+  );
+  await schliessenTor.angekommen;
+  await nachDenWartendenSchritten();
+  assert.equal(schliessen.fertig, false, "solange die Zeile nicht geschrieben ist, ist das Schliessen nicht fertig");
+  schliessenTor.oeffnen();
+  await schliessen.ende;
+  assert.equal((await abfrage(db, ABGLEICH_SQL, callId))[0].cost_trued_at, ABGLEICH_GESCHLOSSEN, "sobald das Schliessen fertig ist, steht der Abschluss auf der Zeile");
+
+  const oeffnenTor = await mitTor(ANRUF_AENDERN);
+  const wiederoeffnen = beobachte(oeffnenTor.instanz.oeffneKostenAbgleichErneut(callId));
+  await oeffnenTor.angekommen;
+  await nachDenWartendenSchritten();
+  assert.equal(wiederoeffnen.fertig, false, "solange die Zeile nicht geschrieben ist, ist das Wiederoeffnen nicht fertig");
+  oeffnenTor.oeffnen();
+  await wiederoeffnen.ende;
+  assert.equal((await abfrage(db, ABGLEICH_SQL, callId))[0].cost_trued_at, null, "sobald das Wiederoeffnen fertig ist, ist der Abgleich auf der Zeile leer");
 });
