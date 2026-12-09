@@ -137,3 +137,21 @@ test("B8 ueber die Route: ohne Telnyx-Schluessel geht beim Sweep keine Anfrage r
     config.telephony.telnyxApiKey = schluessel;
   }
 });
+
+test("Sweep ueber die Route: ohne Detailsatz zum Anruf versucht der Lauf keinen Sweep-Beleg, protokolliert keine Belegzeile und bucht keinen Beleg", async () => {
+  const hermes = laufendesHermes();
+  const { sessionCookie: sitzung } = await hermes.anmelden();
+  const call = await anrufAnlegen(hermes);
+  belege.aktuell = {};
+  const warnungen = mock.method(console, "warn", () => {});
+  const fehler = mock.method(console, "error", () => {});
+  try {
+    await sweepLaufen(hermes, sitzung);
+    const zeilen = [...warnungen.mock.calls, ...fehler.mock.calls].map((aufruf) => String(aufruf.arguments[0]));
+    assert.deepEqual(zeilen.filter((zeile) => zeile.startsWith("[sweep-kostenbeleg]")), [], "ohne Messung gibt es keinen Belegversuch und keine Belegzeile im Protokoll");
+  } finally {
+    warnungen.mock.restore();
+    fehler.mock.restore();
+  }
+  assert.deepEqual(store.callCostEvidence(call.id), [], "ohne Messung entsteht kein Sweep-Beleg zum Anruf");
+});
