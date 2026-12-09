@@ -72,7 +72,7 @@ function seedZwangsGesettelt(state, { nowMs, elBetragMikroCents, elReife = REIFE
   return call;
 }
 
-test("(g) Treffer: el_convai_sip, zwangs-gesettelt, EINE vorlaeufige EL-Zeile, Belegsumme < Schaetzung -> wird wieder geoeffnet", () => {
+test("(g) Treffer: el_convai_sip, zwangs-gesettelt, EINE vorlaeufige EL-Zeile, Belegsumme < Schaetzung -> wird wieder geoeffnet", async () => {
   const state = makeDefaultState();
   const nowMs = Date.now();
   const call = seedZwangsGesettelt(state, { nowMs, elBetragMikroCents: UNTER_SCHAETZUNG_MIKRO });
@@ -83,27 +83,27 @@ test("(g) Treffer: el_convai_sip, zwangs-gesettelt, EINE vorlaeufige EL-Zeile, B
   assert.equal(treffer, true);
   assert.equal(grund, undefined);
 
-  const dryRun = oeffneZwangsGesettelteElAnrufe({ store, apply: false, ...args });
+  const dryRun = await oeffneZwangsGesettelteElAnrufe({ store, apply: false, ...args });
   assert.equal(dryRun.treffer.length, 1);
   assert.equal(dryRun.treffer[0].id, call.id);
   assert.notEqual(call.costTruedAt, null, "Dry-Run mutiert nichts");
 
-  const applyRun = oeffneZwangsGesettelteElAnrufe({ store, apply: true, ...args });
+  const applyRun = await oeffneZwangsGesettelteElAnrufe({ store, apply: true, ...args });
   assert.equal(applyRun.treffer.length, 1);
   assert.equal(call.costTruedAt, null, "nach dem Nachlauf ist der Anruf wieder offen");
 });
 
-test("(g) zweiter Lauf auf demselben Datensatz ist ein No-Op (bereits geoeffnet -> NICHT_GESCHLOSSEN)", () => {
+test("(g) zweiter Lauf auf demselben Datensatz ist ein No-Op (bereits geoeffnet -> NICHT_GESCHLOSSEN)", async () => {
   const state = makeDefaultState();
   const nowMs = Date.now();
   const call = seedZwangsGesettelt(state, { nowMs, elBetragMikroCents: UNTER_SCHAETZUNG_MIKRO });
   const store = makeStore(state);
   const args = { nowMs, deadlineMs: DEADLINE_MS(), providerToBucketRateMicro: 1_000_000 };
 
-  oeffneZwangsGesettelteElAnrufe({ store, apply: true, ...args });
+  await oeffneZwangsGesettelteElAnrufe({ store, apply: true, ...args });
   assert.equal(call.costTruedAt, null);
 
-  const zweiterLauf = oeffneZwangsGesettelteElAnrufe({ store, apply: true, ...args });
+  const zweiterLauf = await oeffneZwangsGesettelteElAnrufe({ store, apply: true, ...args });
   assert.equal(zweiterLauf.treffer.length, 0);
   assert.equal(
     zweiterLauf.skipped.find((eintrag) => eintrag.id === call.id)?.reason,
@@ -117,7 +117,7 @@ test("(g) nach dem Oeffnen ist der Anruf im naechsten Sweep wieder Kandidat", as
   seedZwangsGesettelt(state, { nowMs, elBetragMikroCents: UNTER_SCHAETZUNG_MIKRO });
   const store = makeStore(state);
   const args = { nowMs, deadlineMs: DEADLINE_MS(), providerToBucketRateMicro: 1_000_000 };
-  oeffneZwangsGesettelteElAnrufe({ store, apply: true, ...args });
+  await oeffneZwangsGesettelteElAnrufe({ store, apply: true, ...args });
 
   const sweepStore = makeStubStore(state, { nowMs });
   const { runCostTruingSweep } = makeCostTruing({
@@ -128,7 +128,7 @@ test("(g) nach dem Oeffnen ist der Anruf im naechsten Sweep wieder Kandidat", as
   assert.match(line, /kandidaten=1\b/, `der wieder geoeffnete Anruf muss Kandidat sein: ${line}`);
 });
 
-test("(g) Gegenprobe 1: Endzustand beleg_strukturell_unbeschaffbar (nachreifbar:false) -> NICHT angefasst", () => {
+test("(g) Gegenprobe 1: Endzustand beleg_strukturell_unbeschaffbar (nachreifbar:false) -> NICHT angefasst", async () => {
   const state = makeDefaultState();
   const nowMs = Date.now();
   const call = createCall(state, { direction: "outbound", from: "+49", to: "+49", tenantId: BOOTSTRAP_TENANT_ID, provider: "telnyx" });
@@ -153,11 +153,11 @@ test("(g) Gegenprobe 1: Endzustand beleg_strukturell_unbeschaffbar (nachreifbar:
   assert.equal(treffer, false);
   assert.equal(grund, NACHLAUF_KV2_9_SKIP.ANDERER_ENDZUSTAND);
   const gesetztCostTruedAt = call.costTruedAt;
-  oeffneZwangsGesettelteElAnrufe({ store, apply: true, ...args });
+  await oeffneZwangsGesettelteElAnrufe({ store, apply: true, ...args });
   assert.equal(call.costTruedAt, gesetztCostTruedAt, "unveraendert");
 });
 
-test("(g) Gegenprobe 2: EL-Zeile bereits belegt -> NICHT angefasst", () => {
+test("(g) Gegenprobe 2: EL-Zeile bereits belegt -> NICHT angefasst", async () => {
   const state = makeDefaultState();
   const nowMs = Date.now();
   const call = seedZwangsGesettelt(state, { nowMs, elBetragMikroCents: UNTER_SCHAETZUNG_MIKRO, elReife: REIFE.BELEGT });
@@ -167,7 +167,7 @@ test("(g) Gegenprobe 2: EL-Zeile bereits belegt -> NICHT angefasst", () => {
   const { treffer, grund } = istZwangsGesetteltImKv2_8Fenster({ call, belege: store.callCostEvidence(call.id), ...args });
   assert.equal(treffer, false);
   assert.equal(grund, NACHLAUF_KV2_9_SKIP.KEINE_VORLAEUFIGE_EL_ZEILE, "die EL-Zeile ist 'belegt', nicht 'vorlaeufig' - Bedingung 4 verlangt genau eine vorlaeufige Zeile");
-  const report = oeffneZwangsGesettelteElAnrufe({ store, apply: true, ...args });
+  const report = await oeffneZwangsGesettelteElAnrufe({ store, apply: true, ...args });
   assert.equal(report.treffer.length, 0);
 });
 
@@ -190,11 +190,11 @@ test("(g) Gegenprobe 3: gar keine elevenlabs_convai-Zeile (die Altzeile) -> NICH
   const kv27 = istImPhasenschnittGelatcht({ call, belege: store.callCostEvidence(call.id) });
   assert.equal(kv27.treffer, true, "derselbe Datensatz ist ein Treffer des KV2-7-Nachlaufs - die Mengen sind disjunkt");
 
-  const report = oeffneZwangsGesettelteElAnrufe({ store, apply: true, ...args });
+  const report = await oeffneZwangsGesettelteElAnrufe({ store, apply: true, ...args });
   assert.equal(report.treffer.length, 0);
 });
 
-test("(g) Gegenprobe 4: Belegsumme UEBER der Schaetzung -> NICHT angefasst (Riegel gegen doppelte Buchung)", () => {
+test("(g) Gegenprobe 4: Belegsumme UEBER der Schaetzung -> NICHT angefasst (Riegel gegen doppelte Buchung)", async () => {
   const state = makeDefaultState();
   const nowMs = Date.now();
   const call = seedZwangsGesettelt(state, { nowMs, elBetragMikroCents: UEBER_SCHAETZUNG_MIKRO });
@@ -204,7 +204,7 @@ test("(g) Gegenprobe 4: Belegsumme UEBER der Schaetzung -> NICHT angefasst (Rieg
   const { treffer, grund } = istZwangsGesetteltImKv2_8Fenster({ call, belege: store.callCostEvidence(call.id), ...args });
   assert.equal(treffer, false);
   assert.equal(grund, NACHLAUF_KV2_9_SKIP.BELEGSUMME_NICHT_UNTER_SCHAETZUNG);
-  const report = oeffneZwangsGesettelteElAnrufe({ store, apply: true, ...args });
+  const report = await oeffneZwangsGesettelteElAnrufe({ store, apply: true, ...args });
   assert.equal(report.treffer.length, 0);
 });
 
@@ -244,11 +244,11 @@ test("rein: costTruedAt noch null (nie geschlossen) -> NICHT_GESCHLOSSEN", () =>
   assert.equal(grund, NACHLAUF_KV2_9_SKIP.NICHT_GESCHLOSSEN);
 });
 
-test("h5a Zwangs-Nachlauf ohne apply ist ein Trockenlauf: nichts wird geoeffnet, der Bericht ist exakt", () => {
+test("h5a Zwangs-Nachlauf ohne apply ist ein Trockenlauf: nichts wird geoeffnet, der Bericht ist exakt", async () => {
   const state = makeDefaultState();
   const nowMs = Date.now();
   const call = seedZwangsGesettelt(state, { nowMs, elBetragMikroCents: UNTER_SCHAETZUNG_MIKRO });
-  const bericht = oeffneZwangsGesettelteElAnrufe({ store: makeStore(state), nowMs, deadlineMs: DEADLINE_MS(), providerToBucketRateMicro: 1_000_000 });
+  const bericht = await oeffneZwangsGesettelteElAnrufe({ store: makeStore(state), nowMs, deadlineMs: DEADLINE_MS(), providerToBucketRateMicro: 1_000_000 });
   assert.deepEqual(bericht, { apply: false, scanned: 1, treffer: [{ id: call.id }], skipped: [] });
   assert.notEqual(call.costTruedAt, null);
 });
