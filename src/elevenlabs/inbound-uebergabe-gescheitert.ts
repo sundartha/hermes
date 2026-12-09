@@ -19,11 +19,20 @@ interface Ablage {
   inboundBridges: { clearDeadlines: (callId: string) => unknown };
 }
 
+async function vermerkeRueckfall(store: Ablage["store"], callId: string, nowMs: number): Promise<void> {
+  try {
+    await store.markInboundElFallback(callId, new Date(nowMs).toISOString());
+  } catch (fehler) {
+    const meldung: unknown = Reflect.get(Object(fehler), "message");
+    console.error(`[el-rueckfall] vermerk: el_fallback call=${callId}:`, meldung);
+  }
+}
+
 export function vermerkeUebergabeGescheitert(
   { callId, grund, nowMs }: Vermerk,
   { store, inboundBridges }: Ablage,
 ): Promise<void> {
-  const rueckfall = Promise.resolve(store.markInboundElFallback(callId, new Date(nowMs).toISOString()));
+  const rueckfall = vermerkeRueckfall(store, callId, nowMs);
   const geschrieben = vermerkeFehlergrund({ store, callId, reason: grund });
   inboundBridges.clearDeadlines(callId);
   return Promise.all([rueckfall, geschrieben]).then(() => undefined);
