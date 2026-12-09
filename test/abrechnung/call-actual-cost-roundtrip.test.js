@@ -24,6 +24,8 @@ async function makePgTestStore() {
   return { store, runner, db };
 }
 
+const ABGLEICH_VERSUCHE = 3;
+
 const newCall = (over = {}) => ({
   direction: "outbound",
   from: "+49",
@@ -108,18 +110,16 @@ test("C1 (pg): costTruedSource + costTruingAttempts gesetzt NACH Create ueberleb
   const created = store.createCall(newCall());
   await store.save();
 
-  const mirrored = store.getCall(created.id);
-  mirrored.costTruedSource = "incomplete";
-  mirrored.costTruingAttempts = 3;
-  assert.equal(store.getCall(created.id).costTruedSource, "incomplete", "Zwischenbeleg vor Flush 2");
-  assert.equal(store.getCall(created.id).costTruingAttempts, 3, "Zwischenbeleg vor Flush 2");
+  for (let versuch = 0; versuch < ABGLEICH_VERSUCHE; versuch += 1) {
+    await store.recordCallCostTruingResult(created.id, { source: "incomplete", actualCostMicroCents: null, closedAt: null });
+  }
 
   await store.save();
   const reopened = makePgStore(runner);
   await reopened.init();
   const hydrated = await reopened.leseCall(created.id);
   assert.equal(hydrated.costTruedSource, "incomplete", "Mutation nach Create muss den 2. Flush ueberleben");
-  assert.equal(hydrated.costTruingAttempts, 3, "Mutation nach Create muss den 2. Flush ueberleben");
+  assert.equal(hydrated.costTruingAttempts, ABGLEICH_VERSUCHE, "Mutation nach Create muss den 2. Flush ueberleben");
 });
 
 test("D1 (pg): migrate() zweimal auf derselben DB -> kein Throw, geschriebene Zeile bleibt unveraendert", async () => {
