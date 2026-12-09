@@ -1202,10 +1202,15 @@ function basisTestdateien(basis) {
   return dateien;
 }
 
+const UMBENENNUNG_FELDER = 3;
+const UMBENENNUNG_FELDER_LETZTES = 2;
+
 function umbenennungenGegen(basis) {
   const felder = gitStatus(["diff", "-M", "-z", "--name-status", "--diff-filter=R", basis, "--", "test"]).toString("utf8").split("\0").filter(Boolean);
   const alteNamen = new Map();
-  for (let stelle = 0; stelle + 2 < felder.length && felder[stelle].startsWith("R"); stelle += 3) alteNamen.set(felder[stelle + 2], felder[stelle + 1]);
+  for (let stelle = 0; stelle + UMBENENNUNG_FELDER_LETZTES < felder.length && felder[stelle].startsWith("R"); stelle += UMBENENNUNG_FELDER) {
+    alteNamen.set(felder[stelle + UMBENENNUNG_FELDER_LETZTES], felder[stelle + 1]);
+  }
   return alteNamen;
 }
 
