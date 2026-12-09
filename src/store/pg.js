@@ -1534,7 +1534,6 @@ const KONVERSATION_SPEICHERN_SQL = `WITH vorher AS (SELECT elevenlabs_conversati
   neu AS (UPDATE call SET elevenlabs_conversation_id = $3, el_bound_at = COALESCE(el_bound_at, $4) WHERE tenant_id = $1 AND id = $2 AND status = 'active' AND (elevenlabs_conversation_id IS NULL OR elevenlabs_conversation_id = $3) RETURNING 1)
   SELECT (SELECT count(*) FROM neu)::int AS geschrieben, vorher.id, vorher.bound_at FROM vorher`;
 const NICHT_GESCHRIEBEN = "nicht-geschrieben";
-const ZEILE_FEHLT = "zeile-fehlt";
 async function konversationsIdSchreiben(runner, call) {
   return runner.withClient(async (client) => {
     await setTenant(client, call.tenantId);
@@ -1542,7 +1541,7 @@ async function konversationsIdSchreiben(runner, call) {
       const { rows } = await client.query(KONVERSATION_SPEICHERN_SQL, [call.tenantId, call.id, call.elevenlabsConversationId, call.elBoundAt]);
       const gehalten = rows[0];
       if (gehalten?.geschrieben === 1) return true;
-      if (!gehalten) return ZEILE_FEHLT;
+      if (!gehalten) return null;
       if (!gehalten.id || gehalten.id === call.elevenlabsConversationId) return NICHT_GESCHRIEBEN;
       return { conversationId: gehalten.id, boundAt: gehalten.bound_at };
     } finally {
@@ -1560,8 +1559,8 @@ function bindungErstNachBestaetigung({ call, alt, runner, save, anlegenGescheite
         uebernehmen();
         return true;
       }
-      if (gehalten === ZEILE_FEHLT || gehalten === NICHT_GESCHRIEBEN) {
-        if (gehalten === ZEILE_FEHLT && !anlegenGescheitert.has(call.id)) uebernehmen();
+      if (gehalten === null || gehalten === NICHT_GESCHRIEBEN) {
+        if (gehalten === null && !anlegenGescheitert.has(call.id)) uebernehmen();
         save();
         return true;
       }
