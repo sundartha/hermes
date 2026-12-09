@@ -14,6 +14,22 @@ export function schlafe(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+export function stelleWecker(rueckruf: () => void, ms: number): NodeJS.Timeout {
+  return setTimeout(rueckruf, ms);
+}
+
+export function loescheWecker(wecker: NodeJS.Timeout | undefined): void {
+  clearTimeout(wecker);
+}
+
+export function stelleTakt(rueckruf: () => void, ms: number): NodeJS.Timeout {
+  return setInterval(rueckruf, ms);
+}
+
+export function loescheTakt(takt: NodeJS.Timeout | undefined): void {
+  clearInterval(takt);
+}
+
 export function steuereTestUhr(auftrag: TestUhrAuftrag): void {
   angehalten = auftrag.art === "anhalten" ? jetztMs() : jetztMs() + auftrag.ms;
 }

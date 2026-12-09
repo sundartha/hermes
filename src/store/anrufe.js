@@ -37,7 +37,7 @@ const AUFBEWAHREN_BELEGE_SQL = ANZAHL(
 );
 const AUFBEWAHREN_AKTIONSPUNKTE_SQL = `DELETE FROM action_item WHERE tenant_id = $1 AND done = true AND created_at < $2 COLLATE "C"`;
 const AUFBEWAHREN_MELDUNGEN_SQL = `DELETE FROM notification WHERE tenant_id = $1 AND at < $2 COLLATE "C"`;
-const GRENZE = (tage) => new Date(Date.now() - Math.max(tage, 0) * MS_PER_DAY).toISOString();
+const GRENZE = (tage) => new Date(jetztMs() - Math.max(tage, 0) * MS_PER_DAY).toISOString();
 
 const ENDE_FELDER = ["status", "endedAt", "consults"];
 const ENDE_SQL = `UPDATE call SET status = $3, ended_at = $4, failure_reason = COALESCE(failure_reason, $5),

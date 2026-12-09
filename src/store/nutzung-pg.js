@@ -3,6 +3,7 @@ import { BUDGET_RESERVIERUNG_DB_FRIST_MS, NUTZUNG_AUFFRISCHEN_FRIST_MS } from ".
 import { emptyUsage } from "./leerzustaende.js";
 import { dbReserveSetzen, reserveUeberschreitetBudget, setTenantBudget } from "./zustand/budget.js";
 import { CORRECTION_DIVISOR, laterMonotonicKey, usageFor } from "./zustand/nutzung.js";
+import { loescheWecker, stelleWecker } from "../utils/zeitquelle.ts";
 
 const DIVISOR = BigInt(CORRECTION_DIVISOR);
 const NULL = BigInt(0);
@@ -260,12 +261,12 @@ async function nutzungLesen(client, state, { tenantId, tenantBudget }) {
 function binnenFrist(arbeit) {
   let uhr;
   const abgelaufen = new Promise((fertig) => {
-    uhr = setTimeout(() => {
+    uhr = stelleWecker(() => {
       console.error("[nutzung] Auffrischung nicht binnen der Frist, Pruefung mit dem Stand des Prozesses");
       fertig(false);
     }, NUTZUNG_AUFFRISCHEN_FRIST_MS);
   });
-  return Promise.race([arbeit, abgelaufen]).finally(() => clearTimeout(uhr));
+  return Promise.race([arbeit, abgelaufen]).finally(() => loescheWecker(uhr));
 }
 
 export function nutzungAuffrischen({ einreihen, state, ...ziel }) {
