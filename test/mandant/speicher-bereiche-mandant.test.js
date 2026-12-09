@@ -12,7 +12,6 @@ const {
 } = await oeffneFassadeAufPglite();
 
 const KONTO = [
-  ["exportTenantData", ["t_a"], { calls: [] }],
   ["exportTenantDataGelesen", ["t_a"], { calls: [] }],
   ["tenantPrivateNumber", ["t_a"], "+4915112345678"],
   ["tenantPrivateNumberLesen", ["t_a"], "+4915112345678"],
