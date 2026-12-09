@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { fehler, ok, type Ergebnis } from "../utils/ergebnis.ts";
+import { jetztMs, loescheWecker, stelleWecker } from "../utils/zeitquelle.ts";
 
 const TTS_PATH = "/v1/text-to-speech/";
 const TTS_STREAM_SUFFIX = "/stream";
@@ -63,13 +64,13 @@ function makeDeadline(controller: AbortController): Frist {
   let timer: NodeJS.Timeout | undefined;
   return {
     arm(ms: number): void {
-      clearTimeout(timer);
-      timer = setTimeout(() => {
+      loescheWecker(timer);
+      timer = stelleWecker(() => {
         controller.abort();
       }, ms);
     },
     clear(): void {
-      clearTimeout(timer);
+      loescheWecker(timer);
     },
   };
 }
@@ -115,7 +116,7 @@ async function drainRest({
   } finally {
     deadline.clear();
   }
-  return { bytes: Buffer.concat(chunks), totalMs: Date.now() - startedAt, complete };
+  return { bytes: Buffer.concat(chunks), totalMs: jetztMs() - startedAt, complete };
 }
 
 async function openAudioStream(text: string, opts: SynthOptionen, signal: AbortSignal): Promise<StreamGeoeffnet> {
@@ -134,7 +135,7 @@ async function openAudioStream(text: string, opts: SynthOptionen, signal: AbortS
 }
 
 export async function synthesizeSpeechStream(text: string, opts: SynthOptionen): Promise<SynthErgebnis> {
-  const startedAt = Date.now();
+  const startedAt = jetztMs();
   const controller = new AbortController();
   const deadline = makeDeadline(controller);
   deadline.arm(opts.firstChunkTimeoutMs);
@@ -148,10 +149,10 @@ export async function synthesizeSpeechStream(text: string, opts: SynthOptionen):
     const first = await reader.read();
     deadline.clear();
     if (first.done || !first.value?.length) return fehler("empty_stream");
-    deadline.arm(Math.max(0, opts.totalTimeoutMs - (Date.now() - startedAt)));
+    deadline.arm(Math.max(0, opts.totalTimeoutMs - (jetztMs() - startedAt)));
     return ok({
       contentType,
-      firstChunkMs: Date.now() - startedAt,
+      firstChunkMs: jetztMs() - startedAt,
       audio: drainRest({ reader, firstChunk: first.value, startedAt, deadline }),
     });
   } catch (err) {

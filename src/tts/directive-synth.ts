@@ -16,6 +16,7 @@ import { sprechtext, KlammerImSprechtext, KLAMMER_IM_SPRECHTEXT } from "../eleve
 import { entferneKlammern } from "../i18n/audio-tags.ts";
 import { EINE_STIMME_ID } from "../elevenlabs/stimme-festlegen.ts";
 import { PROVIDER_WEBHOOK_HARDCUT_MS, TURN_NETWORK_RESERVE_MS } from "../turn-budget.ts";
+import { jetztDatum, jetztMs } from "../utils/zeitquelle.ts";
 
 type NichtSprechend = (HangupDirective | RedirectDirective | DialSipDirective) & {
   text?: undefined;
@@ -110,7 +111,7 @@ export function makeDirectiveSynth({ config, ttsStore, store, onQuotaWarning }: 
     console.warn(`[play-tts] Kontingent erschoepft (${String(characters)}/${String(quota)}, Zyklus ${cycleKey}) -> Azure-Fallback`);
   }
 
-  async function synthesizeDirectiveAudio(call: { provider: string }, directives: Direktive[], eingangMs = Date.now()) {
+  async function synthesizeDirectiveAudio(call: { provider: string }, directives: Direktive[], eingangMs = jetztMs()) {
     const cfg = config.voice.elevenLabsPlayTts;
     if (!cfg.enabled || !providerSupports(call.provider, CAPABILITY.PLAY_AUDIO_TTS)) return directives;
     const beendetAnruf = directives.some((direktive: Direktive) => direktive.kind === DIRECTIVE.HANGUP);
@@ -139,7 +140,7 @@ export function makeDirectiveSynth({ config, ttsStore, store, onQuotaWarning }: 
 
   async function synthToServeUrl(text: string, cfg: Stimmkonfiguration, ablage: Ablage) {
     sprechtext(text, cfg.model);
-    const nowIso = new Date().toISOString();
+    const nowIso = jetztDatum().toISOString();
     const usage = await store.platformTtsUsageView?.(nowIso);
     if (usage && ttsQuotaExhausted(usage)) {
       warnQuotaDegradation(usage);
@@ -162,7 +163,7 @@ export function makeDirectiveSynth({ config, ttsStore, store, onQuotaWarning }: 
   }
 
   async function synthesizeVorspann(text: string, voiceId: string) {
-    const nowIso = new Date().toISOString();
+    const nowIso = jetztDatum().toISOString();
     const usage = await store.platformTtsUsageView?.(nowIso);
     if (!usage || ttsQuotaExhausted(usage)) return { quotaErschoepft: true };
     const stimme = {
@@ -185,7 +186,7 @@ export function makeDirectiveSynth({ config, ttsStore, store, onQuotaWarning }: 
 
   async function ablegenVollstaendig(result: Synthese, abgabeMs: number) {
     const audio = loggedAudio(result);
-    const fertig = await ergebnisOderNull(audio, abgabeMs - Date.now());
+    const fertig = await ergebnisOderNull(audio, abgabeMs - jetztMs());
     if (!fertig?.complete) {
       console.warn("[play-tts] Satz vor dem Auflegen unvollstaendig oder zu spaet -> Azure-Fallback");
       return null;
@@ -195,7 +196,7 @@ export function makeDirectiveSynth({ config, ttsStore, store, onQuotaWarning }: 
 
   async function legeAb(result: Synthese, audio: Promise<Hoerprobe>, abgabeMs: number) {
     const ablegen = Promise.resolve(ttsStore.put({ contentType: result.contentType, bytes: audio.then((fertig: Hoerprobe) => fertig.bytes) }));
-    const token = await ergebnisOderNull(ablegen, abgabeMs - Date.now());
+    const token = await ergebnisOderNull(ablegen, abgabeMs - jetztMs());
     if (token === null) {
       console.warn("[play-tts] Ablage zu spaet -> Azure-Fallback");
       return null;

@@ -33,3 +33,7 @@ export function loescheTakt(takt: NodeJS.Timeout | undefined): void {
 export function steuereTestUhr(auftrag: TestUhrAuftrag): void {
   angehalten = auftrag.art === "anhalten" ? jetztMs() : jetztMs() + auftrag.ms;
 }
+
+export function fristSignal(ms: number): AbortSignal {
+  return AbortSignal.timeout(ms);
+}
