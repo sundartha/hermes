@@ -146,8 +146,50 @@ jobs:
       - name: Semgrep auf den geänderten Dateien
         run: node tools/pruefen.mjs semgrep --basis "$BASIS"
 
+  verteilung:
+    name: Verteilung
+    if: github.event_name != 'push'
+      && github.event.action != 'edited'
+      && github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      teile: ${{ steps.verteilen.outputs.teile }}
+      anzahl: ${{ steps.verteilen.outputs.anzahl }}
+      verteilung: ${{ steps.verteilen.outputs.verteilung }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Node 22 und npm ci
+        uses: ./.github/actions/node-npm-ci
+        with:
+          web: "false"
+
+      - name: Dauern aus dem letzten erfolgreichen Lauf der Merge-Schlange holen
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/dauern"
+          lauf=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?event=merge_group&status=success&per_page=1" --jq '.workflow_runs[0].id // empty') || lauf=""
+          if [ -z "$lauf" ] || ! gh run download "$lauf" -R "$GITHUB_REPOSITORY" -p 'testlauf-*' -D "$RUNNER_TEMP/dauern"; then
+            echo "::warning::Keine Dauern aus der Merge-Schlange abrufbar, jede Testdatei zählt gleich."
+          fi
+
+      - name: Testdateien nach Dauer auf Teile verteilen
+        id: verteilen
+        run: node tools/testverteilung.mjs verteilen --dauern "$RUNNER_TEMP/dauern" --ausgabe "$GITHUB_OUTPUT"
+
   tests:
-    name: Tests ${{ matrix.teil }}/12
+    name: Tests ${{ matrix.teil }}/${{ needs.verteilung.outputs.anzahl }}
+    needs: verteilung
     if: github.event_name != 'push'
       && github.event.action != 'edited'
       && github.event_name != 'schedule'
@@ -156,7 +198,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        teil: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+        teil: ${{ fromJSON(needs.verteilung.outputs.teile) }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -174,12 +216,36 @@ jobs:
 
       - name: Tests
         env:
-          TEIL: ${{ matrix.teil }}
+          DATEIEN: ${{ toJSON(fromJSON(needs.verteilung.outputs.verteilung)[strategy.job-index]) }}
+          TESTDAUER_DATEI: dauer-${{ matrix.teil }}.json
         run: |
           set -euo pipefail
-          browser=$(node tools/pruefen.mjs widget-browser --alle | jq -r '.dateien[]')
-          mapfile -t dateien < <(git ls-files test | grep -E '\.test\.[cm]?[jt]s$' | grep -vxF -f <(printf '%s\n' "$browser") | sort | awk -v teil="$TEIL" 'NR % 12 == teil % 12')
+          liste=$(jq -r '.[]' <<< "$DATEIEN")
+          if [ -z "$liste" ]; then
+            echo "Die Liste der Testdateien dieses Teils ist leer."
+            exit 1
+          fi
+          mapfile -t dateien <<< "$liste"
           npm test -- "${dateien[@]}" -- --test-concurrency=4
+
+      - name: Dauern hochladen
+        id: hochladen
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: testlauf-${{ matrix.teil }}
+          path: dauer-${{ matrix.teil }}.json
+          retention-days: 14
+
+      - name: Dauern hochladen, zweiter Versuch
+        if: always() && steps.hochladen.outcome == 'failure'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: testlauf-${{ matrix.teil }}
+          path: dauer-${{ matrix.teil }}.json
+          retention-days: 14
+          overwrite: true
 
       - name: Server-Log von Postgres bei Rot sichern
         if: failure()

@@ -1,0 +1,93 @@
+import { execFileSync } from "node:child_process";
+import { appendFileSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { basename, join } from "node:path";
+import process from "node:process";
+import { fileURLToPath } from "node:url";
+import { parseArgs } from "node:util";
+
+import { TESTDATEI } from "./pruefen.mjs";
+
+export const TEILE = 40;
+const KLEINSTE_DAUER = 1;
+const HAELFTE = 2;
+const DAUER_DATEI = /^dauer(?:-\d+)?\.json$/;
+const PRUEFEN = fileURLToPath(new URL("./pruefen.mjs", import.meta.url));
+const AUSGABE_PUFFER = 67108864;
+
+function median(werte) {
+  const sortiert = [...werte].sort((links, rechts) => links - rechts);
+  const mitte = (sortiert.length - 1) / HAELFTE;
+  return (sortiert[Math.floor(mitte)] + sortiert[Math.ceil(mitte)]) / HAELFTE;
+}
+
+export function verteile(dateien, dauern, teile = TEILE) {
+  const gemessen = dateien.filter((datei) => Number.isFinite(dauern[datei])).map((datei) => dauern[datei]);
+  const ersatz = gemessen.length === 0 ? KLEINSTE_DAUER : median(gemessen);
+  const dauer = (datei) => Math.max(KLEINSTE_DAUER, Number.isFinite(dauern[datei]) ? dauern[datei] : ersatz);
+  const faecher = Array.from({ length: Math.min(teile, dateien.length) }, () => ({ summe: 0, dateien: [] }));
+  for (const datei of [...dateien].sort((links, rechts) => dauer(rechts) - dauer(links) || links.localeCompare(rechts))) {
+    const kleinstes = faecher.reduce((bisher, fach) => (fach.summe < bisher.summe ? fach : bisher));
+    kleinstes.dateien.push(datei);
+    kleinstes.summe += dauer(datei);
+  }
+  return faecher.map((fach) => fach.dateien);
+}
+
+function dauerDateien(pfad) {
+  if (!statSync(pfad).isDirectory()) return [pfad];
+  return readdirSync(pfad, { recursive: true }).filter((name) => DAUER_DATEI.test(basename(name))).map((name) => join(pfad, name));
+}
+
+function warne(meldung) {
+  console.error(`::warning::Testverteilung: ${meldung}`);
+}
+
+function gelesen(lies, ersatz) {
+  try {
+    return lies();
+  } catch (fehler) {
+    warne(`Dauern nicht lesbar (${fehler.message})`);
+    return ersatz;
+  }
+}
+
+export function dauernAus(pfad) {
+  const dateien = gelesen(() => dauerDateien(pfad), []);
+  const dauern = Object.assign({}, ...dateien.map((datei) => gelesen(() => JSON.parse(readFileSync(datei, "utf8")), {})));
+  if (Object.keys(dauern).length === 0) warne("keine Dauern vorhanden, jede Datei zählt gleich");
+  return dauern;
+}
+
+function ausgabeVon(befehl, argumente) {
+  return execFileSync(befehl, argumente, { encoding: "utf8", maxBuffer: AUSGABE_PUFFER });
+}
+
+export function testListe() {
+  const browser = new Set(JSON.parse(ausgabeVon(process.execPath, [PRUEFEN, "widget-browser", "--alle"])).dateien);
+  return ausgabeVon("git", ["ls-files", "test"]).split("\n").filter((pfad) => TESTDATEI.test(pfad) && !browser.has(pfad));
+}
+
+function alsAusgaben(verteilung) {
+  const nummern = [...verteilung.keys()].map((index) => index + 1);
+  return `teile=${JSON.stringify(nummern)}\nanzahl=${nummern.length}\nverteilung=${JSON.stringify(verteilung)}\n`;
+}
+
+function verteilen(argumente) {
+  const { values, positionals } = parseArgs({ args: argumente, allowPositionals: true, options: { ausgabe: { type: "string" }, dauern: { type: "string" }, teile: { type: "string" } } });
+  const dateien = positionals.length > 0 ? positionals : testListe();
+  const verteilung = verteile(dateien, values.dauern === undefined ? {} : dauernAus(values.dauern), Number(values.teile ?? TEILE));
+  if (values.ausgabe === undefined) console.log(JSON.stringify(verteilung));
+  else appendFileSync(values.ausgabe, alsAusgaben(verteilung));
+}
+
+function main() {
+  const [, , befehl, ...argumente] = process.argv;
+  if (befehl === "liste") console.log(testListe().join("\n"));
+  else if (befehl === "verteilen") verteilen(argumente);
+  else {
+    console.error("Nutzung: node tools/testverteilung.mjs <liste | verteilen [--dauern <Datei oder Ordner>] [--teile <Anzahl>] [--ausgabe <Datei für GITHUB_OUTPUT>] [<Testdatei> ...]>");
+    process.exitCode = 1;
+  }
+}
+
+if (realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) main();

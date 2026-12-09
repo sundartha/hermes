@@ -36,6 +36,7 @@ const MIGRATED_LIST = new URL("./abnahme-ausgewandert.json", import.meta.url);
 const PROTOCOL_DIR = ".pruefung";
 const SECOND_RUN_VARIABLE = "TESTS_ZWEITER_LAUF";
 export const FAILURE_FILE_VARIABLE = "TESTFEHLER_DATEI";
+const DURATION_FILE_VARIABLE = "TESTDAUER_DATEI";
 const FAILURE_FIELDS = ["error", "expected", "actual"];
 const OPTION_PREFIX = "-";
 const MAX_LIGHT_FILES = 20;
@@ -69,6 +70,7 @@ const MAX_DETAIL_LENGTH = 200;
 const MS_PER_SECOND = 1000;
 const SKIPPED_REASON_SEPARATOR = "; ";
 const REPORTER_MODULE = fileURLToPath(new URL("./gemeinsam/uebersprungen-bericht.mjs", import.meta.url));
+const DURATION_REPORTER_MODULE = fileURLToPath(new URL("./gemeinsam/dauer-bericht.mjs", import.meta.url));
 const COUNT_FORMAT = new Intl.NumberFormat("de-DE");
 
 const REASON_LINE = /\|\s*ROT WEIL:([^|]*)\|\s*FIX:([\s\S]*)$/;
@@ -219,6 +221,10 @@ function isPatternOrDirectory(file) {
   return PATTERN_CHARACTERS.test(file) || statSync(file, { throwIfNoEntry: false })?.isDirectory() === true;
 }
 
+function durationReporterArguments(target) {
+  return target ? [`--test-reporter=${DURATION_REPORTER_MODULE}`, `--test-reporter-destination=${target}`] : [];
+}
+
 function nodeTestArguments(mode, { extraArgs, files, skippedPath }) {
   const { options, paths } = optionsAndPaths(files);
   const reporters = [
@@ -226,6 +232,7 @@ function nodeTestArguments(mode, { extraArgs, files, skippedPath }) {
     "--test-reporter-destination=stdout",
     `--test-reporter=${REPORTER_MODULE}`,
     `--test-reporter-destination=${skippedPath}`,
+    ...durationReporterArguments(process.env[DURATION_FILE_VARIABLE]),
   ];
   return ["--test", ...reporters, ...patternFlagsFor(mode), ...extraArgs, ...options, ...paths];
 }
@@ -499,7 +506,7 @@ async function main() {
     nimmSperreAuchFuerKindprozesse(`npm test (${mode}, Muster, Ordner oder mehr als ${MAX_LIGHT_FILES} Dateien)`);
   }
   takeLocalLock();
-  const testEnvironment = environmentWithout([SECOND_RUN_VARIABLE, FAILURE_FILE_VARIABLE]);
+  const testEnvironment = environmentWithout([SECOND_RUN_VARIABLE, FAILURE_FILE_VARIABLE, DURATION_FILE_VARIABLE]);
   const startedAt = Date.now();
   const run = await runNodeTest(mode, { extraArgs: extraArgsFrom(process.argv), files, environment: testEnvironment });
   finish(mode, run, { elapsedMs: Date.now() - startedAt, withoutSkips: wanted(WITHOUT_SKIPS_OPTION) });

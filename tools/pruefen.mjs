@@ -15,7 +15,7 @@ import { testschutzUrteilLokal } from "./testschutz.mjs";
 
 const REMOTES = ["hermes/master", "upstream/master", "origin/master"];
 const CODE = /\.(?:[cm]?js|ts)$/;
-const TESTDATEI = /^test\/.*\.test\.[cm]?[jt]s$/;
+export const TESTDATEI = /^test\/.*\.test\.[cm]?[jt]s$/;
 const WEB_TESTDATEI = /^apps\/web\/test\/.*\.test\.js$/;
 const WIDGET_LADER = ["test/gemeinsam/ausgelieferte-widgets.js", "test/gemeinsam/hilfe-7235-widgets.js"];
 const AUSGELIEFERT = /^src\/ui\//;
