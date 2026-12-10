@@ -92,6 +92,7 @@ if (gesaeteNummern.length !== 1) {
 }
 
 const EREIGNIS_REGISTER = "stripe_ereignis_register";
+const REGISTER_AKTION_ZAHLUNGSEREIGNIS = "money_event";
 
 async function datenbankInhalt() {
   const { rows: tabellen } = await db.query(
@@ -130,11 +131,18 @@ function assertEreignisRegisterNurFreigegebeneSperre(vorher, nachher, meldung) {
   }
 }
 
-function assertAnkerEingetragen(vorher, nachher, { schluessel, ereignisId, meldung }) {
+function assertAnkerEingetragen(vorher, nachher, { schluessel, ereignisIdVorher, ereignisId, aktion, meldung }) {
   const istAnker = ({ felder }) => felder.schluessel === schluessel;
+  const ankerVorher = vorher.filter(istAnker);
+  assert.equal(ankerVorher.length, 1, `${meldung}: vorher genau eine Zeile für ${schluessel} im Ereignis-Register`);
+  assert.equal(ankerVorher[0].felder.ereignis_id, ereignisIdVorher, `${meldung}: Ereignis-Register trägt vorher ${ereignisIdVorher} als Anker`);
+  assert.equal(nachher.length, vorher.length, `${meldung}: gleiche Zahl der Zeilen im Ereignis-Register`);
   const anker = nachher.filter(istAnker);
   assert.equal(anker.length, 1, `${meldung}: genau eine Zeile für ${schluessel} im Ereignis-Register`);
   assert.equal(anker[0].felder.ereignis_id, ereignisId, `${meldung}: Ereignis-Register trägt ${ereignisId} als Anker`);
+  assert.equal(anker[0].felder.aktion, aktion, `${meldung}: Ereignis-Register trägt die Aktion ${aktion}`);
+  assert.equal(anker[0].felder.erstellt_s, null, `${meldung}: Ereignis ohne created hat kein erstellt_s`);
+  assert.notEqual(anker[0].felder.angewendet_um, null, `${meldung}: Ereignis-Register trägt den Zeitpunkt der Anwendung`);
   assert.equal(anker[0].felder.sperre_inhaber, null, `${meldung}: Sperre im Ereignis-Register freigegeben`);
   assert.equal(anker[0].felder.sperre_bis, null, `${meldung}: Sperre im Ereignis-Register freigegeben`);
   const ohneAnker = (zeilen) => zeilenTexte(zeilen.filter((zeile) => !istAnker(zeile)));
@@ -313,7 +321,9 @@ test("[NIE3] stripe_money_event-Zeile und aufgeloeste Zahlungsereignisse bleiben
   ]);
   assertSpeicherUnveraendert(rueckbuchung, "Rueckbuchung schreibt nichts", {
     schluessel: BEKANNTER_KUNDE,
+    ereignisIdVorher: "evt_nie3_erstattung",
     ereignisId: "evt_nie3_dispute",
+    aktion: REGISTER_AKTION_ZAHLUNGSEREIGNIS,
   });
   assert.equal(rueckbuchung.smsCalls.length, 0, "keine SMS mehr");
   assert.equal(betterStack.meldungen.length, 1, "aufgeloeste Rueckbuchung alarmiert weiter");
