@@ -62,7 +62,7 @@ interface AnbieterGespraech {
 
 const angenommen = (dauer: unknown): boolean => typeof dauer === "number" && Number.isFinite(dauer) && dauer > 0;
 
-const nennt = (grund: unknown): boolean => typeof grund === "string" && GUARDRAIL_MARK.test(grund);
+const nennt = (grund: unknown): boolean => GUARDRAIL_MARK.test(String(grund));
 
 export function anbieterAbbruchGrund(conversation: AnbieterGespraech | null | undefined): string | null {
   const dauer = conversation?.metadata?.call_duration_secs;
