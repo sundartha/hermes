@@ -161,8 +161,15 @@ async function aufbewahrenJeMandant(client, { retentionDays, diagnosticRetention
   return summe;
 }
 
-export function macheAnrufeSql({ runner, einreihen, lese, anhaengen }) {
+const ZEILE_VORHANDEN_SQL = `SELECT 1 FROM call WHERE tenant_id = $1 AND id = $2`;
+
+export function macheAnrufeSql({ runner, einreihen, lese, anhaengen, zeileFehlt }) {
   const nachlesen = (callId) => einreihen((client) => anhaengen(callId, client));
+  const zeileVorhanden = (tenantId, callId) =>
+    einreihen(async (client) => {
+      await client.query(KONTEXT_SQL, [tenantId]);
+      return (await client.query(ZEILE_VORHANDEN_SQL, [tenantId, callId])).rows.length > 0;
+    });
   const schreibe = (tabelle, art) => async (state, callId, ...args) => {
     const { felder, sql, werte, aendern } = tabelle[art];
     if (!ops.getCall(state, callId)) await nachlesen(callId);
@@ -175,6 +182,7 @@ export function macheAnrufeSql({ runner, einreihen, lese, anhaengen }) {
         await client.query(KONTEXT_SQL, [call.tenantId]);
         return client.query(sql, [call.tenantId, callId, ...werte(call)]);
       });
+      if (rows.length === 0 && !(await zeileVorhanden(call.tenantId, callId))) zeileFehlt(callId);
       return { call, geschrieben: rows.length > 0 };
     } catch (err) {
       Object.assign(call, alt);
