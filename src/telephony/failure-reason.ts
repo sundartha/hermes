@@ -43,6 +43,29 @@ export const UNREACHABLE = "unreachable";
 export const RESULT_UNKNOWN = "result-unknown";
 export const AT_CAPACITY = "at-capacity";
 
+export const CONTENT_GUARDRAIL = "content-guardrail";
+export const PROVIDER_ERROR = "provider-error";
+export const ANBIETER_ABBRUCH_GRUENDE: readonly string[] = Object.freeze([CONTENT_GUARDRAIL, PROVIDER_ERROR]);
+
+const GUARDRAIL_MARK = /guardrail/i;
+const PROVIDER_FAILED_STATUS = "failed";
+
+interface AnbieterGespraech {
+  status?: unknown;
+  metadata?: { call_duration_secs?: unknown; termination_reason?: unknown } | null;
+}
+
+const angenommen = (dauer: unknown): boolean => typeof dauer === "number" && Number.isFinite(dauer) && dauer > 0;
+
+const nennt = (grund: unknown): boolean => typeof grund === "string" && GUARDRAIL_MARK.test(grund);
+
+export function anbieterAbbruchGrund(conversation: AnbieterGespraech | null | undefined): string | null {
+  const metadata = conversation?.metadata;
+  if (!angenommen(metadata?.call_duration_secs)) return null;
+  if (nennt(metadata?.termination_reason)) return CONTENT_GUARDRAIL;
+  return conversation?.status === PROVIDER_FAILED_STATUS ? PROVIDER_ERROR : null;
+}
+
 export const FAILURE_REASON_BASE_TOKENS = Object.freeze([
   ...SELF_DESCRIBING_FAILURES,
   GENERIC_FAILURE_STATUS,
