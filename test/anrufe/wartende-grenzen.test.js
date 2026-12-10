@@ -1,9 +1,9 @@
 import { test, before } from "node:test";
 import assert from "node:assert/strict";
 import express from "express";
-import { schalteNebenkanaeleAb, tempDataDir, seedState, EL_OUTBOUND_CONFIG } from "../helpers.js";
+import { schalteNebenkanaeleAb, EL_OUTBOUND_CONFIG } from "../helpers.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
-import { makePgTestStore } from "../pg-helpers.js";
+import { makePgTestStore, oeffneFassadeAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { mitSperreGelesen } from "../gemeinsam/sperre-gelesen-attrappe.js";
 import { vorspannDiAttrappe, vorspannKonfig, vorspannSeedNummer } from "../gemeinsam/vorspann-fahrzeug.js";
@@ -22,7 +22,7 @@ let makeCallRoutes;
 
 before(async () => {
   schalteNebenkanaeleAb();
-  process.env.DATA_DIR = tempDataDir(seedState({}));
+  await oeffneFassadeAufPglite();
   ({ makeCallRoutes } = await import("../../src/routes/api-calls.ts"));
 });
 

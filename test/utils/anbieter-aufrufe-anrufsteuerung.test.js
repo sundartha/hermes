@@ -49,24 +49,27 @@ process.env.TELNYX_ACCOUNT_SID = "acct_test";
 process.env.PROVIDER_CURRENCY = "USD";
 
 const helfer = await import("../helpers.js");
-const { seedCall, seedState, tempDataDir, schalteNebenkanaeleAb, waitUntil } = helfer;
+const { seedCall, seedState, schalteNebenkanaeleAb, waitUntil } = helfer;
 const MANDANT = seedCall().tenantId;
 schalteNebenkanaeleAb();
-process.env.DATA_DIR = tempDataDir(
+const { makePgTestStore, oeffneFassadeAufPglite } = await import("../pg-helpers.js");
+const { saeeBestand } = await import("../gemeinsam/pglite-bestand.js");
+const { speicher: store, db } = await oeffneFassadeAufPglite();
+await saeeBestand(
+  db,
   seedState({
     calls: ["b13", "b14"].map((kennung) =>
       seedCall({ id: `anruf_${kennung}`, twilioSid: `CA_${kennung}`, provider: "telnyx", maxDurationS: HOECHSTDAUER_S }),
     ),
   }),
 );
+await store.zustandNachladen();
 const { withConfigNamespaces } = await import("../config-namespaces-helper.js");
-const { makePgTestStore } = await import("../pg-helpers.js");
 const { starteTelemetrie } = await import("../../src/utils/telemetrie.ts");
 const { makeOnboardRoutes } = await import("../../src/routes/api-onboard.js");
 const { appOhneAbhaengigkeiten } = await import("../gemeinsam/app-ohne-abhaengigkeiten.js");
 const { handleProvisionJob } = await import("../../src/worker/provisioning.ts");
 const { voiceControl, numberProvisioning } = await import("../../src/telephony/registry.ts");
-const store = await import("../../src/store.js");
 const { config: hermesConfig } = await import("../../src/config.ts");
 const telephonie = hermesConfig.telephony;
 const ANRUF_FUER = (nummer) => `anruf_${nummer}`;
