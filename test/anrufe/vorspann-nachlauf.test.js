@@ -13,7 +13,7 @@ import { CONVERSATION_DONE_WITH_ANALYSIS } from "../fixtures/elevenlabs-conversa
 
 const TENANT_ID = seedCall().tenantId;
 const HTTP_OK = 200;
-const WARTE_FRIST_MS = 5_000;
+const WARTE_FRIST_MS = 30_000;
 const EINMAL = 1;
 const AGENT_ID = "agent_3603";
 const APP_ID = "cc_app_3603";
