@@ -596,7 +596,7 @@ async function paketAlterBefund(paket, { quellen, jetzt }) {
   const tage = wartetageVon(paket);
   const zeiten = [];
   for (const stand of String(paket.neu).split(" ")) zeiten.push({ zeit: Date.parse(await quellen.veroeffentlicht(paket.oekosystem, paket.name, stand)), was: "Veröffentlichung" });
-  if (paket.oekosystem === "actions") zeiten.push({ zeit: Date.parse(await quellen.kopfGepusht()), was: "Push auf den Kopf" });
+  if (paket.oekosystem === "actions" && zeiten.some(({ zeit }) => Number.isNaN(zeit))) zeiten.splice(0, zeiten.length, { zeit: Date.parse(await quellen.kopfGepusht()), was: "Push auf den Kopf" });
   if (tage === undefined || zeiten.some(({ zeit }) => Number.isNaN(zeit))) return [`Update-PR: Alter von ${paket.name} ${paket.neu} nicht bestimmbar.`];
   const juengste = zeiten.reduce((spaeter, eintrag) => (eintrag.zeit > spaeter.zeit ? eintrag : spaeter));
   if (jetzt - juengste.zeit >= tage * TAG_MS || (await quellen.ersterFix(paket))) return [];
@@ -739,7 +739,8 @@ async function actionZeit(name, stand) {
   const repo = `${encodeURIComponent(besitzer)}/${encodeURIComponent(eigenerName)}`;
   const release = await actionRelease(repo, stand);
   const commit = (await fremdeApi(repo, `/commits/${encodeURIComponent(stand)}`)).commit?.committer?.date;
-  return Date.parse(release) < Date.parse(commit) ? commit : (release ?? commit);
+  if (release == null) return undefined;
+  return Date.parse(release) < Date.parse(commit) ? commit : release;
 }
 
 const SPANNEN_GRENZE = /^(<=|>=|<|>|=)?\s*(\d+(?:\.\d+)*)/;

@@ -40,8 +40,8 @@ test("ein Release, das jünger ist als der Commit, behält sein Datum", async ()
   assert.equal(await zeit(SHA, [{ tag_name: "v1.0.0", published_at: GESTERN }], ALT), GESTERN);
 });
 
-test("ohne Release zu einem Tag des Commits bleibt das Commit-Datum", async () => {
-  assert.equal(await zeit(SHA, [{ tag_name: "v9", published_at: ALT }], GESTERN), GESTERN);
+test("ohne Release zu einem Tag des Commits gibt es kein Veröffentlichungsdatum", async () => {
+  assert.equal(await zeit(SHA, [{ tag_name: "v9", published_at: ALT }], GESTERN), undefined);
 });
 
 test("ein Tag-Stand mit altem Release auf neuem Commit zählt ab dem Commit-Datum", async () => {

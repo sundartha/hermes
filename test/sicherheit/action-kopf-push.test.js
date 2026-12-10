@@ -74,23 +74,27 @@ async function kopfGepusht(eintraege, status = 200) {
   }
 }
 
-test("ein altes Action-Release mit vor drei Tagen gepushtem PR-Kopf wartet noch", async () => {
-  const befunde = await lauf(AKTION, { kopfGepusht: async () => vorTagen(3) });
+test("ein altes Action-Release mit vor drei Tagen gepushtem PR-Kopf wartet nicht", async () => {
+  assert.deepEqual(await lauf(AKTION, { kopfGepusht: async () => vorTagen(3) }), []);
+});
+
+test("Action-Pin ohne Release wartet, solange der PR-Kopf jünger als 14 Tage ist", async () => {
+  const befunde = await lauf(AKTION, { veroeffentlicht: async () => undefined, kopfGepusht: async () => vorTagen(3) });
   assert.deepEqual(befunde, [`Update-PR: actions/checkout ${"2".repeat(40)} ist jünger als 14 Tage (jüngstes Datum: Push auf den Kopf vom 2026-11-06).`]);
 });
 
 test("ohne Push-Zeitpunkt des PR-Kopfs ist das Alter der Action nicht bestimmbar", async () => {
-  const befunde = await lauf(AKTION, { kopfGepusht: async () => undefined });
+  const befunde = await lauf(AKTION, { veroeffentlicht: async () => undefined, kopfGepusht: async () => undefined });
   assert.deepEqual(befunde, [`Update-PR: Alter von actions/checkout ${"2".repeat(40)} nicht bestimmbar.`]);
 });
 
 test("ein Fehler bei der Push-Abfrage wirft und merged nicht", async () => {
-  await assert.rejects(lauf(AKTION, { kopfGepusht: async () => { throw new Error("GitHub: HTTP 500"); } }), /HTTP 500/);
+  await assert.rejects(lauf(AKTION, { veroeffentlicht: async () => undefined, kopfGepusht: async () => { throw new Error("GitHub: HTTP 500"); } }), /HTTP 500/);
 });
 
 test("ein älterer Push-Zeitpunkt bei altem Stand ergibt keinen Befund", async () => {
-  assert.deepEqual(await lauf(AKTION, { kopfGepusht: async () => vorTagen(15) }), []);
-  assert.match((await lauf(AKTION, { kopfGepusht: async () => vorTagen(13) }))[0], /14 Tage/);
+  assert.deepEqual(await lauf(AKTION, { veroeffentlicht: async () => undefined, kopfGepusht: async () => vorTagen(15) }), []);
+  assert.match((await lauf(AKTION, { veroeffentlicht: async () => undefined, kopfGepusht: async () => vorTagen(13) }))[0], /14 Tage/);
 });
 
 test("ein junger Stand der Action wartet trotz altem Push-Zeitpunkt", async () => {
