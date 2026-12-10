@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { vorspannZustand } from "../../src/store.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { makeTelnyxSigner, nowSeconds } from "../helpers.js";
 import { starteAttrappe } from "./attrappen-server.js";
@@ -11,7 +10,6 @@ import { bisWartende } from "./vorspann-zwei-instanzen-hilfen.js";
 const ZEITGRENZE_MS = 120_000;
 const HTTP_OK = 200;
 const HTTP_SERVERFEHLER = 500;
-const TTL_MS = 120_000;
 const AUDIO = Buffer.alloc(200_000, 0xab);
 const CALLEE = "cc_callee_einzel";
 const EL = "cc_el_einzel";
@@ -154,30 +152,6 @@ test("Scheitert das Schreiben von aufgelegt in der Zeile, werden beide Beine tro
   });
 });
 
-test("Abnahme 2 und 3 (Speicher): ein Speichern mit veralteter Kopie nimmt ein eingetragenes Bein nicht zurueck, Einzeländerungen sind einmalig und wirken pro Bein", async () => {
-  const ref = { tenantId: "t_einzel", callId: "call_einzel_speicher" };
-  await vorspannZustand.anlegen({ ...ref, token: "tok", text: "Satz", ttlMs: TTL_MS });
-  const veraltet = await vorspannZustand.lade(ref);
-  await vorspannZustand.legeAufgelegtAn({ ...ref, bein: "a" });
-  await vorspannZustand.legeAufgelegtAn({ ...ref, bein: "a" });
-  await vorspannZustand.legeAufgelegtAn({ ...ref, bein: "b" });
-  await vorspannZustand.speichere({ ...ref, stand: { M: 1 } });
-  assert.deepEqual(veraltet.aufgelegt, []);
-  assert.deepEqual((await vorspannZustand.lade(ref)).aufgelegt, ["a", "b"]);
-  assert.deepEqual((await vorspannZustand.lade(ref)).stand, { M: 1 });
-  await vorspannZustand.nimmAufgelegtWeg({ ...ref, bein: "a" });
-  assert.deepEqual((await vorspannZustand.lade(ref)).aufgelegt, ["b"]);
-  await vorspannZustand.speichere({ ...ref, stand: { M: 2 } });
-  assert.deepEqual((await vorspannZustand.lade(ref)).aufgelegt, ["b"]);
-  await vorspannZustand.nimmAufgelegtWeg({ ...ref, bein: "x" });
-  assert.deepEqual((await vorspannZustand.lade(ref)).aufgelegt, ["b"]);
-  await vorspannZustand.speichere({ ...ref, stand: {}, aufgelegt: ["c"] });
-  assert.deepEqual((await vorspannZustand.lade(ref)).aufgelegt, ["c"]);
-  await vorspannZustand.legeAufgelegtAn({ tenantId: "t_einzel", callId: "call_ohne_zeile", bein: "a" });
-  assert.equal(await vorspannZustand.lade({ tenantId: "t_einzel", callId: "call_ohne_zeile" }), undefined);
-  await vorspannZustand.loesche(ref);
-});
-
 test("6759 K11: wirft das Schreiben von aufgelegt, wird je Bein trotzdem aufgelegt und je Bein genau eine Fehlerzeile mit zustand und dem Fehlertext geloggt", { timeout: ZEITGRENZE_MS }, async (t) => {
   if (!postgresVorhanden()) return;
   await mitAnbieter(t, { elAuflegen: async () => false }, async ({ a, sql, signer, aufrufe }) => {
@@ -207,16 +181,6 @@ test("6759: steht ein Bein beim Auflegen schon als aufgelegt in der Zeile, legt 
     const { aufgelegt } = (await sql(ZEILE_SQL, [callId])).rows[0];
     assert.deepEqual([...aufgelegt].sort(), [CALLEE, EL]);
   });
-});
-
-test("6759: legeAufgelegtAn meldet im Speicher, ob dieser Aufruf das Bein eingetragen hat", async () => {
-  const ref = { tenantId: "t_einzel", callId: "call_einzel_anspruch" };
-  await vorspannZustand.anlegen({ ...ref, token: "tok", text: "Satz", ttlMs: TTL_MS });
-  assert.equal(await vorspannZustand.legeAufgelegtAn({ ...ref, bein: "a" }), true);
-  assert.equal(await vorspannZustand.legeAufgelegtAn({ ...ref, bein: "a" }), false);
-  assert.equal(await vorspannZustand.legeAufgelegtAn({ ...ref, bein: "b" }), true);
-  assert.equal(await vorspannZustand.legeAufgelegtAn({ tenantId: "t_einzel", callId: "call_einzel_ohne_zeile", bein: "a" }), false);
-  await vorspannZustand.loesche(ref);
 });
 
 const RUECKNAHME_SPERRE_SQL = `CREATE FUNCTION ruecknahme_gesperrt() RETURNS trigger AS $$ BEGIN

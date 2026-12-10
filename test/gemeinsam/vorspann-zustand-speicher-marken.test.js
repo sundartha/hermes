@@ -1,11 +1,16 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { vorspannZustand } from "../../src/store.js";
+import { oeffneFassadeAufPglite } from "../pg-helpers.js";
+
+const { speicher, db } = await oeffneFassadeAufPglite();
+const { vorspannZustand } = speicher;
 
 const TTL_MS = 120_000;
 const ANRUF = { tenantId: "t_marken", callId: "call_marken" };
 const ANDERER = { tenantId: "t_marken", callId: "call_ohne_zeile" };
+
+await db.query(`INSERT INTO tenant (id, status) VALUES ($1, 'active')`, [ANRUF.tenantId]);
 
 const frisch = () => vorspannZustand.anlegen({ ...ANRUF, token: "tok", text: "Satz", ttlMs: TTL_MS });
 
@@ -22,7 +27,7 @@ test("Speicher-Zustand: eine Marke lässt sich nur einmal beanspruchen und liefe
 test("Speicher-Zustand: das Entnehmen liefert die Zeile genau einmal und löscht sie", async () => {
   await frisch();
   await vorspannZustand.setzeCallee({ ...ANRUF, calleeId: "cc_eins" });
-  assert.deepEqual(await vorspannZustand.entnimm(ANRUF), { calleeId: "cc_eins", token: "tok", text: "Satz", stand: {}, aufgelegt: [], abgehoben: false });
+  assert.deepEqual(await vorspannZustand.entnimm(ANRUF), { calleeId: "cc_eins", token: "tok", text: "Satz", stand: {}, aufgelegt: [], abgehoben: false, elBeinId: undefined });
   assert.equal(await vorspannZustand.entnimm(ANRUF), undefined);
   assert.equal(await vorspannZustand.lade(ANRUF), undefined);
   assert.equal(await vorspannZustand.entnimm(ANDERER), undefined);
