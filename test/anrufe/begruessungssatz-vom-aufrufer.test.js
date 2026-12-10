@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import { after, before, test } from "node:test";
 
-import { OWNER_TEST_FIRST_NAME, OWNER_TEST_LAST_NAME, mcpPost, readRpcMessage, seedState, toolCall } from "../helpers.js";
+import { OWNER_TEST_FIRST_NAME, OWNER_TEST_LAST_NAME, mcpPost, readRpcMessage, seedState, toolCall, waitForLog } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { initInhaltAufPglite } from "./init-inhalt-pglite.js";
@@ -204,4 +204,33 @@ test("Begrüßungssatz außerhalb der Formgrenze: HTTP 400 mit Hinweis auf openi
       "kein abgelehnter Aufruf legt einen Anruf an",
     );
   });
+});
+
+test("Begrüßungssatz außerhalb der Formgrenze wird vor den Sicherheits-Gates abgelehnt: kein Gate protokolliert eine Ablehnung", async () => {
+  const fremdeNummer = "+4915112345678";
+  const gateAblehnungen = (stdout) => stdout.match(/\[audit\] place_call_denied .*grund=frozen/g)?.length ?? 0;
+  const srv = await starteHermesAufPglite({ env: { OUTBOUND_FROZEN: "true" } });
+  try {
+    const post = (koerper) =>
+      abrufMitFrist(`${srv.localUrl}/api/calls`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(koerper),
+      });
+    const ungueltig = await post({ to: fremdeNummer, objective: AUFTRAG, opening_sentence: "Hast du morgen um acht Zeit?" });
+    assert.equal(ungueltig.status, HTTP_BAD_REQUEST, "der ungültige Satz wird vor der Ausgangssperre abgelehnt");
+    assert.match(await ungueltig.text(), /opening_sentence/);
+    const gesperrt = await post({ to: fremdeNummer, objective: AUFTRAG, opening_sentence: SATZ });
+    assert.notEqual(gesperrt.status, HTTP_OK, "ein gültiger Satz läuft in die Ausgangssperre");
+    await waitForLog(srv, /\[audit\] place_call_denied .*grund=frozen/);
+    assert.equal(
+      gateAblehnungen(srv.stdout),
+      1,
+      "nur der gültige Aufruf erreicht die Gates; der abgelehnte Satz löst keine Gate-Prüfung aus",
+    );
+    const { calls } = await srv.leseSpeicher();
+    assert.equal(calls.filter((anruf) => anruf.direction === "outbound").length, 0, "kein Anruf entsteht");
+  } finally {
+    await srv.stop();
+  }
 });
