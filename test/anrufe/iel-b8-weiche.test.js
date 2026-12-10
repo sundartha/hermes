@@ -1,7 +1,5 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import fs from "node:fs";
-import path from "node:path";
 import express from "express";
 
 import { starteAnbieterServer } from ".././gemeinsam/anbieter-attrappe.mjs";
@@ -47,14 +45,13 @@ import {
   quelltexteUnter,
   seedCall,
   seedWithTelnyxNumber,
-  startServer,
   storeOpsFacade,
   waitForLog,
-  waitForStoreState,
   waitUntil,
 } from ".././helpers.js";
 import { CONV_ID, INBOUND_FROM, INBOUND_TO, isoVor, seedInboundElCall, seedWartenderElCall, starteAnbieterAttrappe } from ".././_iel-inbound-harness.js";
 import { abrufMitFrist } from ".././gemeinsam/antwortfrist.mjs";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 
 const HTTP_OK = 200;
 const HTTP_FORBIDDEN = 403;
@@ -252,13 +249,75 @@ test("IEL-B8-11: /voice/el-bein - nur answered/in-progress eines aktiven WARTEND
   for (const zeile of beinZeilen) for (const nummer of [INBOUND_FROM, INBOUND_TO]) assert.ok(!zeile.includes(nummer), zeile);
 });
 
-const callsOf = (srv) => srv.readStore().calls;
-const einzigerCall = (srv) => callsOf(srv)[0];
+const ANRUFZEILEN_SQL = `SELECT c.id, c.stream_token, c.max_duration_s, c.cost_profile, c.el_fallback_at, c.failure_reason,
+    c.billed_at, c.summary, c.inbox_entry_at, c.elevenlabs_conversation_id,
+    (SELECT count(*)::int FROM transcript_segment t WHERE t.call_id = c.id) AS transkript_zeilen
+  FROM call c ORDER BY c.seq`;
+const NUMMERNSPRACHE_SQL = "UPDATE number SET language = $2 WHERE e164 = $1 RETURNING id";
+const KOSTENDECKE_SQL = `INSERT INTO tenant_budget (tenant_id, budget_cents, hard_cap_cents) VALUES ($1, $2, $3)
+  ON CONFLICT (tenant_id) DO UPDATE SET budget_cents = EXCLUDED.budget_cents, hard_cap_cents = EXCLUDED.hard_cap_cents
+  RETURNING tenant_id`;
+
+const anrufAusZeile = (zeile) => ({
+  id: zeile.id,
+  streamToken: zeile.stream_token,
+  maxDurationS: zeile.max_duration_s,
+  costProfile: zeile.cost_profile,
+  elFallbackAt: zeile.el_fallback_at,
+  failureReason: zeile.failure_reason,
+  billedAt: zeile.billed_at,
+  summary: zeile.summary,
+  inboxEntryAt: zeile.inbox_entry_at,
+  elevenlabsConversationId: zeile.elevenlabs_conversation_id,
+  transkriptZeilen: zeile.transkript_zeilen,
+});
+
+async function anrufZeilen(srv) {
+  const { rows } = await srv.sql(ANRUFZEILEN_SQL);
+  return rows.map(anrufAusZeile);
+}
+
+async function anrufeSobald(srv, bedingung, signal = AbortSignal.timeout(SPAWN_FRIST_MS)) {
+  for (;;) {
+    const anrufe = await anrufZeilen(srv);
+    if (bedingung(anrufe)) return anrufe;
+    signal.throwIfAborted();
+    await new Promise(setImmediate);
+  }
+}
+
+const callsOf = async (srv) => (await srv.leseSpeicher()).calls;
+const einzigerCall = async (srv) => (await anrufeSobald(srv, (anrufe) => anrufe.length === EINMAL))[0];
 const zeilenMit = (srv, marke) => srv.stdout.split(marke).length - EINMAL;
 const bindungsTokenAus = (texml) => texml.match(new RegExp(`${EL_CALL_BINDING_SIP_HEADER}=([0-9a-f]{32})`))[1];
 
-async function mitServer({ env = {}, seed, dataDir }, run) {
-  const srv = await startServer({ env, seed, dataDir });
+async function deutscheNummerNachsaeen(srv) {
+  const { rows } = await srv.sql(NUMMERNSPRACHE_SQL, [TELNYX_TEST_TENANT_NUMBER, "de"]);
+  if (rows.length !== EINMAL) throw new Error(`Testaufbau: Nummer ${TELNYX_TEST_TENANT_NUMBER} fehlt, Sprache de nicht gesetzt`);
+}
+
+async function kostendeckenNachsaeen(srv, tenantBudgets) {
+  for (const { tenantId, budgetCents, hardCapCents } of tenantBudgets) {
+    const { rows } = await srv.sql(KOSTENDECKE_SQL, [tenantId, budgetCents, hardCapCents]);
+    if (rows.length !== EINMAL) throw new Error(`Testaufbau: Kostendecke fuer ${tenantId} nicht gesetzt`);
+  }
+}
+
+async function starteMitDeutscherNummer({ env, seed }) {
+  const { tenantBudgets = [], ...bestand } = seed;
+  const srv = await starteHermesAufPglite({ env, seed: bestand });
+  try {
+    await deutscheNummerNachsaeen(srv);
+    await kostendeckenNachsaeen(srv, tenantBudgets);
+    return await srv.neustart();
+  } catch (fehler) {
+    await srv.stop();
+    throw fehler;
+  }
+}
+
+async function mitServer({ env = {}, seed }, run) {
+  const srv = seed === undefined ? await starteHermesAufPglite({ env }) : await starteMitDeutscherNummer({ env, seed });
   try {
     return await run(srv);
   } finally {
@@ -298,9 +357,9 @@ async function postRueckfall(srv, { callId, quelle }) {
 }
 
 test("IEL-B8-12: Schalter an + gepinnt - Dial/Sip als erstes Verb, Redirect dial_ende; Sonde, Profil, kein Transkript, kein Passwort im Log", async () => {
-  await mitServer({ env: EL_AN_ENV, seed: seedWithTelnyxNumber({ language: "de" }) }, async (srv) => {
+  await mitServer({ env: EL_AN_ENV, seed: seedWithTelnyxNumber() }, async (srv) => {
     const roh = await incomingText(srv);
-    const call = einzigerCall(srv);
+    const call = await einzigerCall(srv);
     const texml = normalizeIncomingTexml(roh).replace(/X-Hermes-Call-Binding=[0-9a-f]{32}/, "X-Hermes-Call-Binding=<token>");
     const erwartet =
       `${XML_PRAEFIX}${dialOeffnung({ callerId: TELNYX_TEST_TENANT_NUMBER, timeLimitS: call.maxDurationS, audioUrl: BEGRUESSUNGSLAUT_URL })}` +
@@ -317,7 +376,7 @@ test("IEL-B8-12: Schalter an + gepinnt - Dial/Sip als erstes Verb, Redirect dial
     assert.equal(zeilenMit(srv, '"path":"budget"'), 0);
     assert.ok(!srv.stdout.includes(SIP_PASSWORD), "das SIP-Passwort steht nie im Log");
     assert.equal(call.costProfile, EL_INBOUND);
-    assert.equal(call.transcript.length, 0);
+    assert.equal(call.transkriptZeilen, 0);
     assert.equal(call.elFallbackAt, null);
   });
 });
@@ -327,9 +386,12 @@ const BUDGET_CENTS = 100;
 function erschoepfterSeed() {
   const state = ops.makeDefaultState();
   state.tenants[0].ownerName = OWNER_NAME;
-  state.numbers.push({ id: "num_telnyx", e164: TELNYX_TEST_TENANT_NUMBER, tenantId: BOOTSTRAP_TENANT_ID, provider: "telnyx", status: "active", providerNumberId: null, language: "de" });
+  state.numbers.push({ id: "num_telnyx", e164: TELNYX_TEST_TENANT_NUMBER, tenantId: BOOTSTRAP_TENANT_ID, provider: "telnyx", status: "active", providerNumberId: null });
   ops.setTenantBudget(state, BOOTSTRAP_TENANT_ID, { budgetCents: BUDGET_CENTS, hardCapCents: BUDGET_CENTS });
   ops.addVoiceUsageCostCents(state, BOOTSTRAP_TENANT_ID, BUDGET_CENTS, new Date().toISOString());
+  const { costMicroCentsRem, ...verbrauchInCent } = state.usage[BOOTSTRAP_TENANT_ID];
+  if (costMicroCentsRem !== 0) throw new Error("Testaufbau: der Mikrocent-Rest muss 0 sein, er hat in Postgres keine Spalte");
+  state.usage[BOOTSTRAP_TENANT_ID] = verbrauchInCent;
   return state;
 }
 
@@ -341,7 +403,7 @@ test("IEL-B8-14: die Sicherungen vor der Weiche greifen auch mit Schalter an - K
       assert.ok(texml.includes("<Hangup/>"));
       assert.ok(!texml.includes("<Dial"));
       assert.equal(zeilenMit(srv, '"path":"elevenlabs"'), 0);
-      assert.equal(callsOf(srv).length, 0);
+      assert.equal((await callsOf(srv)).length, 0);
     });
     await ctx.test("IEL-B8-14b: To unbekannt -> nicht erreichbar, kein Dial", async () => {
       const texml = await incomingText(srv, { callSid: "CAielb8unbekannt", to: "+4915299999999" });
@@ -402,7 +464,7 @@ function matrixSeed() {
   const jung = { elevenlabsConversationId: CONV_ID, elBoundAt: new Date(Date.now() + JUNG_VORSPRUNG_MS).toISOString() };
   const ids = MATRIX_IDS;
   return {
-    ...seedWithTelnyxNumber({ language: "de" }),
+    ...seedWithTelnyxNumber(),
     calls: [
       matrixCall(ids.wartetDialEnde),
       matrixCall(ids.wartetFrist),
@@ -417,7 +479,7 @@ function matrixSeed() {
   };
 }
 
-const storeCall = (srv, id) => callsOf(srv).find((call) => call.id === id);
+const storeCall = async (srv, id) => (await anrufZeilen(srv)).find((call) => call.id === id);
 
 const EL_RUECKFALL_LOG_JSON = "[el-rueckfall] {";
 const rueckfallLogEintrag = (zeile) => JSON.parse(zeile.slice(EL_RUECKFALL_LOG_JSON.length - EINMAL));
@@ -438,13 +500,13 @@ async function rueckfallMitLog(srv, { callId, quelle, entscheidung, logCallId = 
 const fehlersatzTexml = () => renderDirectives([say(LOCALES.de.inboundFehlersatz(OWNER_NAME), LOCALES.de.voiceProfile), hangup()]);
 
 async function pruefeFehlersatz(srv, { callId, quelle }) {
-  const zeilenVorher = storeCall(srv, callId).transcript.length;
+  const zeilenVorher = (await storeCall(srv, callId)).transkriptZeilen;
   const ergebnis = await rueckfallMitLog(srv, { callId, quelle, entscheidung: RUECKFALL_ENTSCHEIDUNG.FEHLERSATZ });
   assert.equal(ergebnis.text, fehlersatzTexml());
-  await waitUntil(() => Boolean(storeCall(srv, callId).elFallbackAt), SPAWN_WARTE);
-  const call = storeCall(srv, callId);
+  const anrufe = await anrufeSobald(srv, (zeilen) => Boolean(zeilen.find((zeile) => zeile.id === callId)?.elFallbackAt));
+  const call = anrufe.find((zeile) => zeile.id === callId);
   assert.equal(call.failureReason, INBOUND_EL_GRUND.EL_UEBERGABE_GESCHEITERT);
-  assert.equal(call.transcript.length, zeilenVorher);
+  assert.equal(call.transkriptZeilen, zeilenVorher);
   return ergebnis;
 }
 
@@ -481,13 +543,13 @@ test("IEL-B8-16: /voice/el-rueckfall - Entscheidungsmatrix am echten Server (Feh
       await ctx.test("IEL-B8-16f: GEBUNDEN alt + dial_ende -> genau Hangup, kein Marker", async () => {
         const { text } = await rueckfallMitLog(srv, { callId: ids.altDialEnde, quelle: EL_RUECKFALL_QUELLE.DIAL_ENDE, entscheidung: RUECKFALL_ENTSCHEIDUNG.AUFLEGEN });
         assert.equal(text, HANGUP_XML);
-        assert.equal(storeCall(srv, ids.altDialEnde).elFallbackAt, null);
+        assert.equal((await callsOf(srv)).find((call) => call.id === ids.altDialEnde).elFallbackAt, null);
       });
       await ctx.test("IEL-B8-16g: laufender Rueckfall erneut mit frist -> genau Hangup, keine Transkriptzeile", async () => {
-        const zeilenVorher = storeCall(srv, ids.wartetDialEnde).transcript.length;
+        const zeilenVorher = (await storeCall(srv, ids.wartetDialEnde)).transkriptZeilen;
         const { text } = await rueckfallMitLog(srv, { callId: ids.wartetDialEnde, quelle: EL_RUECKFALL_QUELLE.FRIST, entscheidung: RUECKFALL_ENTSCHEIDUNG.AUFLEGEN });
         assert.equal(text, HANGUP_XML);
-        assert.equal(storeCall(srv, ids.wartetDialEnde).transcript.length, zeilenVorher);
+        assert.equal((await callsOf(srv)).find((call) => call.id === ids.wartetDialEnde).transcript.length, zeilenVorher);
       });
       await ctx.test("IEL-B8-16h: identische Wiederholung von (a) -> byte-identische Antwort", async () => {
         assert.equal(await postRueckfall(srv, { callId: ids.wartetDialEnde, quelle: EL_RUECKFALL_QUELLE.DIAL_ENDE }), erste.text);
@@ -502,27 +564,32 @@ test("IEL-B8-16: /voice/el-rueckfall - Entscheidungsmatrix am echten Server (Feh
   }
 });
 
-async function mitNeustart({ env, env2 = env, vorbereiten, bearbeiten = () => {} }, run) {
-  const srv1 = await startServer({ env, seed: seedWithTelnyxNumber({ language: "de" }) });
-  let dataDir;
+async function anrufSpaltenSetzen(srv, spalten) {
+  const { id } = await einzigerCall(srv);
+  const namen = Object.keys(spalten);
+  const zuweisungen = namen.map((name, index) => `${name} = $${index + 2}`).join(", ");
+  const { rows } = await srv.sql(`UPDATE call SET ${zuweisungen} WHERE id = $1 RETURNING id`, [id, ...Object.values(spalten)]);
+  if (rows.length !== EINMAL) throw new Error(`Testaufbau: Anruf ${id} nicht bearbeitet`);
+}
+
+async function mitNeustart({ env, vorbereiten, bearbeiten = async () => {} }, run) {
+  let srv = await starteHermesAufPglite({ env, seed: seedWithTelnyxNumber() });
   try {
-    await vorbereiten(srv1);
-    dataDir = srv1.dataDir;
+    await deutscheNummerNachsaeen(srv);
+    await vorbereiten(srv);
+    srv = await srv.neustart();
+    await bearbeiten(srv);
+    return await run(srv);
   } finally {
-    await srv1.stop();
+    await srv.stop();
   }
-  const storePfad = path.join(dataDir, "store.json");
-  const stand = JSON.parse(fs.readFileSync(storePfad, "utf8"));
-  bearbeiten(stand.calls[0]);
-  fs.writeFileSync(storePfad, JSON.stringify(stand));
-  return mitServer({ env: env2, dataDir }, run);
 }
 
 test("IEL-B8-17: IE4 - Wiederholung von /voice/incoming nach Neustart bekommt fuer das uebergebene Bein ein leeres Dokument", async () => {
   await mitNeustart({ env: EL_AN_ENV, vorbereiten: (srv) => incomingText(srv) }, async (srv) => {
     const texml = await incomingText(srv);
     assert.equal(texml, LEERES_DOKUMENT_XML);
-    assert.equal(callsOf(srv).length, EINMAL);
+    assert.equal((await callsOf(srv)).length, EINMAL);
     assert.equal(zeilenMit(srv, "[inbound-path]"), 0);
   });
 });
@@ -540,12 +607,13 @@ test("IEL-B8-18: E19 - die Erstantwort synthetisiert nichts; der Fehlersatz spri
   const attrappe = await starteAnbieterAttrappe();
   const env = { ...EL_AN_ENV, ELEVENLABS_PLAY_TTS_ENABLED: "true", ELEVENLABS_API_KEY: "test", ELEVENLABS_API_BASE: attrappe.url, ELEVENLABS_AGENT_ID: AGENT_ID };
   try {
-    await mitServer({ env, seed: seedWithTelnyxNumber({ language: "de" }) }, async (srv) => {
+    await mitServer({ env, seed: seedWithTelnyxNumber() }, async (srv) => {
       const antwort = await bindeUeberInit(srv);
       assert.deepEqual(attrappe.ttsStimmen, []);
 
       await incomingText(srv, { callSid: ZWEITER_CALL_SID });
-      const wartend = callsOf(srv).find((call) => call.elevenlabsConversationId === null);
+      const gebundenUndWartend = (anrufe) => anrufe.length === ZWEIMAL && anrufe.some((call) => call.elevenlabsConversationId !== null);
+      const wartend = (await anrufeSobald(srv, gebundenUndWartend)).find((call) => call.elevenlabsConversationId === null);
       await postRueckfall(srv, { callId: wartend.id, quelle: EL_RUECKFALL_QUELLE.DIAL_ENDE });
       assert.equal(attrappe.ttsStimmen.length, EINMAL);
       assert.equal(attrappe.ttsStimmen[0], antwort.conversation_config_override.tts.voice_id);
@@ -584,14 +652,15 @@ const HINWEIS_TEILSTRING = "Sie sprechen mit einer KI";
 
 test("IEL-B8-19: Ende-zu-Ende - Uebergabe, Bindung, Carrier-Ende, Nachlauf, Zusammenfassung ueber die Anbieter-Zeilen, ohne serverseitige Hinweis-Zeile", async () => {
   await mitAttrappen({ modellText: MODELL_ZUSAMMENFASSUNG, conversation: CONVERSATION_DONE_WITH_ANALYSIS }, async ({ env, modell }) => {
-    await mitServer({ env, seed: seedWithTelnyxNumber({ language: "de" }) }, async (srv) => {
+    await mitServer({ env, seed: seedWithTelnyxNumber() }, async (srv) => {
       await bindeUeberInit(srv);
       await waitForLog(srv, /\[el-init\] gebunden/);
       assert.equal(zeilenMit(srv, "[el-init] gebunden"), EINMAL);
-      const { id } = einzigerCall(srv);
+      const { id } = await einzigerCall(srv);
       await postStatus(srv, id);
       const fertig = ([eintrag]) => Boolean(eintrag.billedAt && eintrag.summary && eintrag.inboxEntryAt);
-      const [call] = (await waitForStoreState(srv, (zustand) => fertig(zustand.calls), SPAWN_FRIST_MS)).calls;
+      await anrufeSobald(srv, fertig);
+      const [call] = await callsOf(srv);
 
       const anbieterZeilen = CONVERSATION_DONE_WITH_ANALYSIS.transcript;
       const zusammenfassungsAnfrage = modell.bodies.find((body) => body.includes(anbieterZeilen[0].message));
@@ -604,47 +673,48 @@ test("IEL-B8-19: Ende-zu-Ende - Uebergabe, Bindung, Carrier-Ende, Nachlauf, Zusa
 
       await postStatus(srv, id);
       await waitUntil(() => zeilenMit(srv, "[voice/status]") >= ZWEIMAL, SPAWN_WARTE);
-      assert.equal(einzigerCall(srv).billedAt, call.billedAt);
+      assert.equal((await callsOf(srv))[0].billedAt, call.billedAt);
     });
   });
 });
 
 test("IEL-B8-20: Neustart waehrend GEBUNDEN - ein laenger laufendes Gespraech wird auf dial_ende aufgelegt, kein Rueckfall", async () => {
   await mitAttrappen({ modellText: MODELL_ZUSAMMENFASSUNG }, async ({ env }) => {
-    const bearbeiten = (call) => Object.assign(call, { elBoundAt: isoVor(ALT_GEBUNDEN_S) });
+    const bearbeiten = (srv) => anrufSpaltenSetzen(srv, { el_bound_at: isoVor(ALT_GEBUNDEN_S) });
     await mitNeustart({ env, vorbereiten: bindeUeberInit, bearbeiten }, async (srv) => {
-      const { id } = einzigerCall(srv);
+      const { id } = await einzigerCall(srv);
       const text = await postRueckfall(srv, { callId: id, quelle: EL_RUECKFALL_QUELLE.DIAL_ENDE });
       assert.equal(text, HANGUP_XML);
-      assert.equal(einzigerCall(srv).elFallbackAt, null);
+      assert.equal((await callsOf(srv))[0].elFallbackAt, null);
     });
   });
 });
 
 async function bindeUndFalleZurueck(srv) {
   await bindeUeberInit(srv);
-  const { id } = einzigerCall(srv);
+  const { id } = await einzigerCall(srv);
   await postRueckfall(srv, { callId: id, quelle: EL_RUECKFALL_QUELLE.DIAL_ENDE });
-  await waitForStoreState(srv, (zustand) => Boolean(zustand.calls[0].elFallbackAt), SPAWN_FRIST_MS);
+  await anrufeSobald(srv, ([call]) => Boolean(call.elFallbackAt));
 }
 
 test("IEL-B8-21: Neustart waehrend RUECKFALL - erneute Rueckfall-Zustellung legt auf, kein Ergebnisabruf, Abschluss genau einmal ohne Zusammenfassung und ohne Notification", async () => {
   await mitAttrappen({ modellText: MODELL_ZUSAMMENFASSUNG }, async ({ env, attrappe, modell }) => {
     await mitNeustart({ env, vorbereiten: bindeUndFalleZurueck }, async (srv) => {
-      const { id } = einzigerCall(srv);
+      const { id } = await einzigerCall(srv);
       await new Promise((resolve) => setTimeout(resolve, RUHE_NACH_BOOT_MS));
       assert.equal(attrappe.gets().length, 0, "der Boot re-armiert fuer einen Rueckfall keinen Ergebnisabruf");
 
       assert.equal(await postRueckfall(srv, { callId: id, quelle: EL_RUECKFALL_QUELLE.FRIST }), HANGUP_XML);
 
       await postStatus(srv, id);
-      const { calls } = await waitForStoreState(srv, (zustand) => Boolean(zustand.calls[0].billedAt), SPAWN_FRIST_MS);
+      await anrufeSobald(srv, ([call]) => Boolean(call.billedAt));
+      const { calls, notifications } = await srv.leseSpeicher();
       assert.equal(attrappe.gets().length, 0);
       assert.equal(modell.bodies.length, 0, "keine Zusammenfassung fuer eine gescheiterte Uebergabe");
-      assert.equal(srv.readStore().notifications.length, 0, "keine Notification fuer eine gescheiterte Uebergabe");
+      assert.equal(notifications.length, 0, "keine Notification fuer eine gescheiterte Uebergabe");
       await postStatus(srv, id);
       await waitUntil(() => zeilenMit(srv, "[voice/status]") >= ZWEIMAL, SPAWN_WARTE);
-      assert.equal(einzigerCall(srv).billedAt, calls[0].billedAt);
+      assert.equal((await callsOf(srv))[0].billedAt, calls[0].billedAt);
     });
   });
 });
@@ -663,10 +733,10 @@ test("IEL-B8-22: Neustart waehrend WARTET, abgelaufene Frist - Umleitung scheite
   const telnyx = await starteTelnyxAttrappe();
   const env2 = { ...EL_AN_ENV, TELNYX_API_BASE: telnyx.url, TELNYX_API_KEY: "test", TELNYX_ACCOUNT_SID: "acc_b8", FRISTEN_TAKT_MS: "40" };
   const abgehobenAt = new Date(Date.now() - FRIST_UEBERSCHRITTEN_MS).toISOString();
-  const bearbeiten = (call) => Object.assign(call, { answeredAt: abgehobenAt, fristUebergabeAt: abgehobenAt });
+  const bearbeiten = (srv) => anrufSpaltenSetzen(srv, { answered_at: abgehobenAt, frist_uebergabe_at: abgehobenAt, instanz: null });
   try {
-    await mitNeustart({ env: EL_AN_ENV, env2, vorbereiten: (srv) => incomingText(srv), bearbeiten }, async (srv) => {
-      const { id } = einzigerCall(srv);
+    await mitNeustart({ env: env2, vorbereiten: (srv) => incomingText(srv), bearbeiten }, async (srv) => {
+      const { id } = await einzigerCall(srv);
       const callAnfragen = () => telnyx.anfragen.filter((anfrage) => anfrage.pfad === `/v2/texml/Accounts/acc_b8/Calls/${CALL_SID}`);
       await waitUntil(() => callAnfragen().length >= ZWEIMAL, SPAWN_WARTE);
       const [umleitung, auflegen] = callAnfragen();
@@ -687,7 +757,7 @@ test("IEX-A9-13: registrierte_dids, Tenant-Decke erschoepft - die Kostendecke gr
     const texml = await incomingText(srv);
     assert.ok(texml.includes(LOCALES.de.budgetExhaustedHangup), texml);
     assert.ok(!texml.includes(LOCALES.de.inboundFehlersatz(OWNER_NAME)));
-    assert.equal(callsOf(srv).length, 0);
+    assert.equal((await callsOf(srv)).length, 0);
     assert.equal(zeilenMit(srv, ABGEWIESEN_SONDE), 0);
   });
 });
