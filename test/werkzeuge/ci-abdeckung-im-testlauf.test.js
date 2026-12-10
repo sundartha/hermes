@@ -146,7 +146,7 @@ test("mutation braucht tests und mutanten, nicht mehr abdeckung, und nimmt die T
 });
 
 test("mutation läuft, wenn mutanten erfolgreich ist und tests fertig ist, grün oder rot; im Textlauf ohne tests", () => {
-  const fall = (tests, mutanten) => ({ verteilung: ergebnis("success"), tests: ergebnis(tests), mutanten: ergebnis(mutanten), rotprobe: ergebnis("success") });
+  const fall = (tests, mutanten) => ({ verteilung: ergebnis("success"), tests: ergebnis(tests), mutanten: ergebnis(mutanten), wiederholung: ergebnis("success"), testschutz: ergebnis("success") });
   const nurNeeds = (alle) => Object.fromEntries([job("mutation").needs].flat().map((name) => [name, alle[name] ?? ergebnis("success")]));
   const FAELLE = [
     ["synchronize, alles grün", pr("synchronize"), fall("success", "success"), true],
@@ -212,14 +212,14 @@ function pflichtJobsSchritt(needs, textlauf) {
   return { status: lauf.status, ausgabe: lauf.stdout + lauf.stderr };
 }
 
-test("ci braucht mutanten statt abdeckung; mutanten darf wie rotprobe und mutation ausgelassen sein, ein ausgelassener Job tests macht ci rot", () => {
+test("ci braucht mutanten statt abdeckung; mutanten darf wie wiederholung, testschutz und mutation ausgelassen sein, ein ausgelassener Job tests macht ci rot", () => {
   const needs = [job("ci").needs].flat();
   assert.ok(needs.includes("mutanten"), "ci braucht mutanten");
   assert.ok(!needs.includes("abdeckung"), "ci braucht abdeckung nicht mehr");
   const alle = Object.fromEntries(needs.map((name) => [name, ergebnis("success")]));
-  const ohneMutation = { ...alle, mutanten: ergebnis("skipped"), mutation: ergebnis("skipped"), rotprobe: ergebnis("skipped"), lastlauf: ergebnis("skipped") };
+  const ohneMutation = { ...alle, mutanten: ergebnis("skipped"), mutation: ergebnis("skipped"), wiederholung: ergebnis("skipped"), testschutz: ergebnis("skipped"), lastlauf: ergebnis("skipped") };
   const ausgelassen = pflichtJobsSchritt(ohneMutation, false);
-  assert.equal(ausgelassen.status, 0, `Ausgelassene mutanten, mutation, rotprobe und lastlauf machen ci nicht rot: ${ausgelassen.ausgabe}`);
+  assert.equal(ausgelassen.status, 0, `Ausgelassene mutanten, mutation, wiederholung, testschutz und lastlauf machen ci nicht rot: ${ausgelassen.ausgabe}`);
   const rot = pflichtJobsSchritt({ ...alle, mutanten: ergebnis("failure") }, false);
   assert.equal(rot.status, 1, "Ein roter Job mutanten macht ci rot");
   assert.match(rot.ausgabe, /mutanten: failure/, "ci nennt den roten Job mutanten");
