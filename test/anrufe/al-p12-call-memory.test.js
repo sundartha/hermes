@@ -33,6 +33,15 @@ function stateWithSettings(settingsPatch = {}) {
   return s;
 }
 
+const OWNER = "Jonas Beispiel";
+const NOW_TOKEN = "<NOW>";
+const freezeNow = (prompt) => prompt.replace(/Heute ist [^\n]+\./, `Heute ist ${NOW_TOKEN}.`);
+
+const { speicher: fassade, db } = await oeffneFassadeAufPglite();
+await saeeBestand(db, seedState({ tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active", ownerName: OWNER }] }));
+await fassade.zustandNachladen();
+const { systemPrompt } = await import("../../src/claude.js");
+
 test("AL-P12-1 defaultSettings().allowCallMemory === false", () => {
   assert.equal(defaultSettings().allowCallMemory, false);
 });
@@ -176,25 +185,16 @@ test("AL-P12-12 Budget: MEMORY_MAX_CHARS === 600, Summe <= 600, langes outcome v
   for (const l of lines) assert.ok(l.includes("Fakt"), "das lange outcome verdraengt den Fakt nicht");
 });
 
-const OWNER = "Jonas Beispiel";
-const NOW_TOKEN = "<NOW>";
-const freezeNow = (prompt) => prompt.replace(/Heute ist [^\n]+\./, `Heute ist ${NOW_TOKEN}.`);
-
-const { speicher: store, db } = await oeffneFassadeAufPglite();
-await saeeBestand(db, seedState({ tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active", ownerName: OWNER }] }));
-await store.zustandNachladen();
-const { systemPrompt } = await import("../../src/claude.js");
-
-const gedaechtnisAnDasZiel = () => store.counterpartyMemoryGelesen(BOOTSTRAP_TENANT_ID, TARGET);
+const gedaechtnisAnDasZiel = () => fassade.counterpartyMemoryGelesen(BOOTSTRAP_TENANT_ID, TARGET);
 
 async function seedPriorCall(outcome, facts) {
-  const call = store.createCall({
+  const call = fassade.createCall({
     direction: "outbound",
     from: "+4915100000099",
     to: TARGET,
     tenantId: BOOTSTRAP_TENANT_ID,
   });
-  const ref = store.getCall(call.id);
+  const ref = fassade.getCall(call.id);
   ref.result = {
     outcome,
     commitments: [],
@@ -204,13 +204,13 @@ async function seedPriorCall(outcome, facts) {
     facts,
   };
   ref.status = "completed";
-  await store.save();
-  await store.drainFlushes();
+  await fassade.save();
+  await fassade.drainFlushes();
   return ref;
 }
 
 test("AL-P12-13 Byte-Identitaet: Setting AUS -> Prompt identisch zur Baseline ohne Vor-Anrufe", async () => {
-  store.updateSettings(BOOTSTRAP_TENANT_ID, { allowCallMemory: false });
+  fassade.updateSettings(BOOTSTRAP_TENANT_ID, { allowCallMemory: false });
   const callFields = { tenantId: BOOTSTRAP_TENANT_ID, direction: "outbound", to: TARGET, language: "de" };
   const baseline = freezeNow(systemPrompt(seedCall(callFields), await gedaechtnisAnDasZiel()));
 
@@ -222,7 +222,7 @@ test("AL-P12-13 Byte-Identitaet: Setting AUS -> Prompt identisch zur Baseline oh
 });
 
 test("AL-P12-14 Setting AN: Block mit heading/Fakt/guardrail zwischen AUFTRAG und SO SPRICHST DU", async () => {
-  store.updateSettings(BOOTSTRAP_TENANT_ID, { allowCallMemory: true });
+  fassade.updateSettings(BOOTSTRAP_TENANT_ID, { allowCallMemory: true });
   const call = seedCall({ tenantId: BOOTSTRAP_TENANT_ID, direction: "outbound", to: TARGET, language: "de" });
   const prompt = systemPrompt(call, await gedaechtnisAnDasZiel());
   const HEADING = "WAS BISHER GESCHAH (aus deinen früheren Anrufen bei dieser Nummer):";
@@ -239,7 +239,7 @@ test("AL-P12-14 Setting AN: Block mit heading/Fakt/guardrail zwischen AUFTRAG un
 });
 
 test("AL-P12-15 Inbound: kein Block, auch bei Setting AN", async () => {
-  store.updateSettings(BOOTSTRAP_TENANT_ID, { allowCallMemory: true });
+  fassade.updateSettings(BOOTSTRAP_TENANT_ID, { allowCallMemory: true });
   const call = seedCall({
     tenantId: BOOTSTRAP_TENANT_ID,
     direction: "inbound",
