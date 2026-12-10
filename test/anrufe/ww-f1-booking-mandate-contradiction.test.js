@@ -1,6 +1,6 @@
 import { test, before } from "node:test";
 import assert from "node:assert/strict";
-import { tempDataDir, seedState, seedCall } from ".././helpers.js";
+import { seedState, seedCall } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { MANDATE_OUT_OF_SCOPE, MANDATE_OUT_OF_SCOPE_DEFAULT, MANDATE_OUT_OF_SCOPE_VALUES } from "../../src/begriffe/anrufe.ts";
 
@@ -48,15 +48,19 @@ const LANGUAGES = Object.keys(LANGS);
 let systemPrompt;
 
 before(async () => {
-  process.env.DATA_DIR = tempDataDir(
+  process.env.IN_CALL_CONSULT_ENABLED = "true";
+  process.env.CONSULT_ENABLED = "true";
+  const { oeffneFassadeAufPglite } = await import("../pg-helpers.js");
+  const { saeeBestand } = await import("../gemeinsam/pglite-bestand.js");
+  const { speicher, db } = await oeffneFassadeAufPglite();
+  await saeeBestand(
+    db,
     seedState({
       calls: [],
       tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active", ownerName: OWNER }],
     }),
   );
-  process.env.IN_CALL_CONSULT_ENABLED = "true";
-  process.env.CONSULT_ENABLED = "true";
-  await import("../../src/config.ts");
+  await speicher.zustandNachladen();
   ({ systemPrompt } = await import("../../src/claude.js"));
 });
 
