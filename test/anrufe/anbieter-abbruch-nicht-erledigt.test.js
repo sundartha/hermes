@@ -299,3 +299,12 @@ test("7656 K7: eingehend, Schutzregel -> unveraendert completed, kein Fehlergrun
   assert.equal(call.transcript.length, GESPRAECH.length);
   assert.equal(call.summary, MODELL_URTEIL.summary);
 });
+
+const RESULT_REASON_WERTE = "result_reason (menu-only, mailbox, no-answer, declined, content-guardrail, provider-error or null)";
+
+test("7656 K9: die Beschreibung von get_call_result nennt content-guardrail und provider-error als Werte von result_reason", async () => {
+  const antwort = await mcpPost(`${srv.localUrl}/mcp`, null, { jsonrpc: "2.0", id: 1, method: "tools/list" });
+  const { tools } = await readToolResult(antwort);
+  const beschreibung = tools.find((werkzeug) => werkzeug.name === "get_call_result")?.description ?? "";
+  assert.ok(beschreibung.includes(RESULT_REASON_WERTE), `die Werteliste von result_reason nennt die neuen Gruende, war: ${beschreibung}`);
+});
