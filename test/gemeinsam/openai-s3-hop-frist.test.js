@@ -69,7 +69,7 @@ test("4: ein TypeError bleibt bei seiner eigenen Meldung (Gegenprobe zu isAbortE
   };
   try {
     const handlers = captureTools({ identity: null, scopedTenant: "tenant_hopfrist2", language: "de" });
-    const result = await handlers.get("place_call")({ to: "+491511234", objective: "Test" });
+    const result = await handlers.get("place_call")({ to: "+491511234", objective: "Test", language: "de" });
     assert.equal(result.isError, true);
     assert.notEqual(result.content[0].text, MCP_TEXTS.de.errors.call_start_unconfirmed);
   } finally {
