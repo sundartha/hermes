@@ -28,7 +28,7 @@ const { store, aufgelegt, zeile } = await fristBootPgStarten({
 
 test("Kriterium 7: bei nicht lesbarer Frist endet nur der abgelaufene Anruf, ein noch laufender aktiver bleibt aktiv", async () => {
   const jetzt = Date.now();
-  const neu = (sid, vorMs) => {
+  const neu = async (sid, vorMs) => {
     const call = store.createCall({
       direction: "inbound",
       from: "+4915799990062",
@@ -38,13 +38,12 @@ test("Kriterium 7: bei nicht lesbarer Frist endet nur der abgelaufene Anruf, ein
       twilioSid: sid,
       maxDurationS: MAX_DAUER_S,
     });
-    call.status = "active";
-    call.answeredAt = new Date(jetzt - vorMs).toISOString();
+    await store.persistCall(call.id);
+    await store.trueUpAnsweredAt(call.id, new Date(jetzt - vorMs).toISOString());
     return call;
   };
-  const abgelaufen = neu(CARRIER_ID, 2 * MINUTE_MS);
-  const laeuft = neu("CA_laeuft_noch", 1000);
-  store.save();
+  const abgelaufen = await neu(CARRIER_ID, 2 * MINUTE_MS);
+  const laeuft = await neu("CA_laeuft_noch", 1000);
   const beendetUndAbgerechnet = () => {
     const call = store.getCall(abgelaufen.id);
     return call?.status === "completed" && Boolean(call.billedAt);

@@ -255,3 +255,134 @@ test("Wache-Register (2): ein eigener Anruf, der nach dem Eintragen abgehoben wi
   await store.drainFlushes();
   assert.deepEqual(await zeile(db, call.id), { status: "completed", failure_reason: CAP_FAILURE_REASON });
 });
+
+const ZWEITER_MANDANT = "t_wache_loeschen";
+const EL_EINGANG_PROFIL = "telnyx_inbound_el_convai";
+const GEBUNDEN_AM = "2026-12-10T12:00:00.000Z";
+const BRUECKE_AM = "2026-12-10T12:00:01.000Z";
+const NACHLAUF_AM = "2026-12-10T12:00:02.000Z";
+const RUECKFALL_AM = "2026-12-10T12:00:03.000Z";
+const BEENDET_AM = "2026-12-10T12:00:04.000Z";
+
+async function fremderLaufenderAnruf(db, { id, carrierId }) {
+  await db.transaction(async (tx) => {
+    await tx.query("SELECT set_config('app.current_tenant', $1, true)", [MANDANT]);
+    await tx.query(
+      `INSERT INTO call (id, tenant_id, stream_token, twilio_sid, direction, status, started_at, answered_at,
+         provider, max_duration_s, frist_hoechstdauer_at)
+       VALUES ($1, $2, $3, $4, 'inbound', 'active', ${ISO_JETZT_SQL}, ${ISO_JETZT_SQL}, 'telnyx', $5, now() + interval '1 hour')`,
+      [id, MANDANT, `tok_${id}`, carrierId, HOECHSTDAUER_S],
+    );
+  });
+}
+
+async function zeileLoeschenAufAndererInstanz(db, id) {
+  await db.transaction(async (tx) => {
+    await tx.query("SELECT set_config('app.current_tenant', $1, true)", [MANDANT]);
+    await tx.query("DELETE FROM call WHERE id = $1", [id]);
+  });
+}
+
+async function bestaetigterEigenerAnruf() {
+  const call = eigenerAnruf();
+  await store.persistCall(call.id);
+  return call;
+}
+
+const bewachteKennungen = () => store.bewachteAnrufe().map((eintrag) => eintrag.id);
+
+test("Wache-Register (5): findet ein Schreiber die Zeile eines hier bestätigt angelegten Anrufs nicht mehr, ist er nicht mehr bewacht; ein anderer bewachter Anruf bleibt", async () => {
+  const verschwunden = await bestaetigterEigenerAnruf();
+  const bleibt = await bestaetigterEigenerAnruf();
+  assert.equal(store.anrufHierBewacht(verschwunden.id), true);
+  await zeileLoeschenAufAndererInstanz(db, verschwunden.id);
+  assert.equal(await store.setzeZusammenfassung(verschwunden.id, "Zusammenfassung ohne Zeile"), null);
+  assert.equal(store.anrufHierBewacht(verschwunden.id), false, "ein bestätigt angelegter Anruf ohne Zeile verlässt das Register");
+  assert.equal(bewachteKennungen().includes(verschwunden.id), false);
+  assert.equal(store.anrufHierBewacht(bleibt.id), true, "ein anderer eigener Anruf bleibt bewacht");
+  assert.equal(bewachteKennungen().includes(bleibt.id), true);
+  await store.endCallRecord(bleibt.id);
+});
+
+test("Wache-Register (6): ein über attachActiveCall angehängter Anruf gilt als bestätigt und verlässt das Register, wenn ein Kennungs-Schreiber seine Zeile nicht findet", async () => {
+  const id = "call_wache_angehaengt";
+  await fremderLaufenderAnruf(db, { id, carrierId: "CA_wache_angehaengt" });
+  assert.equal((await store.attachActiveCall(id))?.id, id);
+  assert.equal(store.anrufHierBewacht(id), true);
+  await zeileLoeschenAufAndererInstanz(db, id);
+  await store.recordCallControlId(id, "v3:cc_wache_angehaengt");
+  assert.equal(store.anrufHierBewacht(id), false, "ein angehängter Anruf ohne Zeile ist nicht mehr bewacht");
+  assert.equal(bewachteKennungen().includes(id), false);
+});
+
+test("Wache-Register (7): ein bestätigter Schreiber an einem nur gelesenen fremden Anruf gelingt und trägt ihn nicht ins Register ein", async () => {
+  const id = "call_wache_fremd_geschrieben";
+  await fremderLaufenderAnruf(db, { id, carrierId: "CA_wache_fremd_geschrieben" });
+  assert.equal((await store.leseCall(id))?.id, id);
+  await store.markAnswered(id);
+  assert.equal(store.anrufHierBewacht(id), false);
+  assert.equal(bewachteKennungen().includes(id), false);
+});
+
+test("Wache-Register (8): das Register führt Kostenprofil, Bindung, Brücke, Nachlauf und Rückfall nach bestätigtem Schreiben nach und hält nur Felder der Feldliste", async () => {
+  const call = await bestaetigterEigenerAnruf();
+  const konversation = "conv_wache_nachgefuehrt";
+  await store.recordCostProfile(call.id, EL_EINGANG_PROFIL);
+  const bindung = store.bindInboundElConversation(call.id, { conversationId: konversation, nowIso: GEBUNDEN_AM });
+  assert.equal(bindung.changed, true);
+  await bindung.dauerhaft;
+  const eintragNachBindung = () => store.bewachteAnrufe().find((eintrag) => eintrag.id === call.id);
+  assert.equal(eintragNachBindung().elevenlabsConversationId, konversation, "die bestätigte Bindung steht im Register");
+  await store.recordBridgedAt(call.id, BRUECKE_AM);
+  await store.markInboundElNachlaufStarted(call.id, NACHLAUF_AM);
+  await store.markInboundElFallback(call.id, RUECKFALL_AM);
+  const eintrag = eintragNachBindung();
+  assert.equal(eintrag.costProfile, EL_EINGANG_PROFIL);
+  assert.equal(eintrag.bridgedAt, BRUECKE_AM);
+  assert.equal(eintrag.elNachlaufStartedAt, NACHLAUF_AM);
+  assert.equal(eintrag.elFallbackAt, RUECKFALL_AM);
+  assert.equal(eintrag.tenantId, MANDANT);
+  assert.equal(eintrag.to, ZIEL);
+  assert.equal(eintrag.maxDurationS, HOECHSTDAUER_S);
+  assert.equal(Object.hasOwn(eintrag, "goal"), false, "das Register hält kein Feld außerhalb der Feldliste");
+  await store.endCallRecord(call.id);
+});
+
+test("Wache-Register (9): beendet diese Instanz einen Anruf über endCallRecord, beendeAnrufEinmal oder setCallEndedAt, ist er nicht mehr bewacht und die Zeile beendet", async () => {
+  const ohneStatus = await bestaetigterEigenerAnruf();
+  const einmal = await bestaetigterEigenerAnruf();
+  const mitEnde = await bestaetigterEigenerAnruf();
+  await store.endCallRecord(ohneStatus.id);
+  assert.equal(await store.beendeAnrufEinmal(einmal.id, "failed", "busy"), true);
+  await store.setCallEndedAt(mitEnde.id, "completed", BEENDET_AM);
+  for (const call of [ohneStatus, einmal, mitEnde]) assert.equal(store.anrufHierBewacht(call.id), false);
+  assert.deepEqual(await zeile(db, ohneStatus.id), { status: "completed", failure_reason: null }, "endCallRecord ohne Status beendet mit completed");
+  assert.deepEqual(await zeile(db, einmal.id), { status: "failed", failure_reason: "busy" });
+  assert.equal((await zeile(db, mitEnde.id)).status, "completed");
+});
+
+test("Wache-Register (10): löscht eraseTenantData einen Mandanten, verlässt dessen eigener Anruf das Register; ein Anruf eines anderen Mandanten bleibt bewacht und gebunden", async () => {
+  store.load().tenants.push({ id: ZWEITER_MANDANT, status: "active", kycLevel: "card", ownerName: "Wache Löschen" });
+  store.save();
+  await store.drainFlushes();
+  const geloescht = store.createCall({ direction: "outbound", from: MANDANTEN_NUMMER, to: ZIEL, goal: "Test", tenantId: ZWEITER_MANDANT, provider: "telnyx", maxDurationS: HOECHSTDAUER_S });
+  await store.persistCall(geloescht.id);
+  const bleibt = await bestaetigterEigenerAnruf();
+  assert.equal(store.anrufHierBewacht(geloescht.id), true);
+  await store.eraseTenantData(ZWEITER_MANDANT);
+  assert.equal(store.anrufHierBewacht(geloescht.id), false, "der Anruf des gelöschten Mandanten ist nicht mehr bewacht");
+  assert.equal(bewachteKennungen().includes(geloescht.id), false);
+  assert.equal(store.anrufHierBewacht(bleibt.id), true, "der Anruf eines anderen Mandanten bleibt bewacht");
+  assert.equal(store.getCall(bleibt.id)?.id, bleibt.id, "der Anruf eines anderen Mandanten bleibt hier gebunden");
+  await store.endCallRecord(bleibt.id);
+});
+
+test("Wache-Register (11): findet ein Schreiber die Zeile eines eigenen Anrufs mit noch unbestätigtem Anlegen nicht, bleibt er bewacht", async () => {
+  const call = eigenerAnruf();
+  await store.drainFlushes();
+  await zeileLoeschenAufAndererInstanz(db, call.id);
+  assert.equal(await store.setzeZusammenfassung(call.id, "Zusammenfassung vor der Bestätigung"), null);
+  assert.equal(store.anrufHierBewacht(call.id), true, "eine fehlende Zeile bei unbestätigtem Anlegen trägt den eigenen Anruf nicht aus");
+  assert.equal(bewachteKennungen().includes(call.id), true);
+  await store.persistCall(call.id);
+});
