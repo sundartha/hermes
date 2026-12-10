@@ -112,5 +112,5 @@ test("A4 der CI-Schritt ruft den Schritt von pruefen.mjs auf und gitleaks nicht 
 test("A5 der Standardlauf enthält gitleaks nicht", () => {
   const quelle = readFileSync(PRUEFEN, "utf8");
   const zeile = quelle.match(/^const LOKALE_SCHRITTE = (\[.*\]);$/m)[1];
-  assert.deepEqual(JSON.parse(zeile), ["lint", "bestaende", "typen", "architektur", "katalog", "testschutz", "tests", "mutanten"], "Erwartet: der Standardlauf endet mit mutanten und enthält gitleaks nicht");
+  assert.deepEqual(JSON.parse(zeile), ["lint", "bestaende", "typen", "architektur", "katalog", "testschutz", "tests"], "Erwartet: der Standardlauf endet mit tests und enthält gitleaks nicht");
 });
