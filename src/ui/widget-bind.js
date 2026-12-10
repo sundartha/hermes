@@ -134,7 +134,7 @@ export function applyHostTheme(doc, hostContext) {
     if (HOST_THEMES.indexOf(theme) < 0) return;
     const element = doc && doc.documentElement;
     if (element && element.style) element.style.colorScheme = theme;
-  } catch (e) {
+  } catch {
   }
 }
 
