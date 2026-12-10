@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
-import { seedState, startServer, TELNYX_TEST_OWNER_NUMBER, TELNYX_TEST_PEER_NUMBER } from "../helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
+import { seedState, TELNYX_TEST_OWNER_NUMBER, TELNYX_TEST_PEER_NUMBER } from "../helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { beinLegtAuf, initInhaltFuer, starteSchaltbarenAnbieter } from "../gemeinsam/vorspann-fahrzeug.js";
 
@@ -34,26 +34,30 @@ function anbieterVerhalten(sprechtexte) {
 async function mitServer(lauf) {
   const sprechtexte = [];
   const attrappe = await starteSchaltbarenAnbieter(anbieterVerhalten(sprechtexte), KENNUNG, [BOOTSTRAP_TENANT_ID]);
-  const srv = await startServer({ env: { ...attrappe.env, ELEVENLABS_RESULT_POLL_MS: "60000" }, seed: seedState({}), ownerNumber: TELNYX_TEST_OWNER_NUMBER });
-  try {
-    return await lauf(async (objective, language) => {
-      sprechtexte.length = 0;
-      const antwort = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ to: TELNYX_TEST_PEER_NUMBER, objective, language }),
-      });
-      const text = await antwort.text();
-      assert.equal(antwort.status, HTTP_OK, text);
-      const callId = JSON.parse(text).callId;
-      const init = await initInhaltFuer(srv, { callId, agentId: `agent_${KENNUNG}` });
-      assert.equal(sprechtexte.length, EINMAL);
-      const gesprochen = sprechtexte[0];
-      await beinLegtAuf(srv, callId);
-      return { gesprochen, init };
+  const ruf = (srv) => async (objective, language) => {
+    sprechtexte.length = 0;
+    const antwort = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ to: TELNYX_TEST_PEER_NUMBER, objective, language }),
     });
+    const text = await antwort.text();
+    assert.equal(antwort.status, HTTP_OK, text);
+    const callId = JSON.parse(text).callId;
+    const init = await initInhaltFuer(srv, { callId, agentId: `agent_${KENNUNG}` });
+    assert.equal(sprechtexte.length, EINMAL);
+    const gesprochen = sprechtexte[0];
+    await beinLegtAuf(srv, callId);
+    return { gesprochen, init };
+  };
+  try {
+    const srv = await starteHermesAufPglite({ env: { ...attrappe.env, ELEVENLABS_RESULT_POLL_MS: "60000" }, seed: seedState({}), ownerNumber: TELNYX_TEST_OWNER_NUMBER });
+    try {
+      return await lauf(ruf(srv));
+    } finally {
+      await srv.stop();
+    }
   } finally {
-    await srv.stop();
     await attrappe.close();
   }
 }

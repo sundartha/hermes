@@ -62,12 +62,25 @@ let ereignisZaehler = 0;
 
 const ANNAHME_WARTEZEIT_MS = 60_000;
 
+const ANRUFZEILE_SQL = "SELECT status, answered_at, failure_reason, stream_token, from_e164 FROM call WHERE id = $1";
+
+async function angenommeneAnrufzeile(srv, callId, signal) {
+  for (;;) {
+    const {
+      rows: [zeile],
+    } = await srv.sql(ANRUFZEILE_SQL, [callId]);
+    if (zeile?.answered_at) return zeile;
+    if (zeile) assert.equal(zeile.status, "active", `Anruf ${callId} ist beendet, bevor er abgehoben wurde (${zeile.failure_reason ?? "ohne Grund"})`);
+    signal.throwIfAborted();
+    await new Promise(setImmediate);
+  }
+}
+
 export async function initInhaltFuer(srv, { callId, agentId = `agent_${KENNUNG}`, signal = AbortSignal.timeout(ANNAHME_WARTEZEIT_MS) }) {
   const { EL_INBOUND_ACCESS_BOOT_ENV } = await import("../helpers.js");
   const { calleeVon } = await import("../anrufe/el-bein-attrappe.js");
   const { initBindungsKoerper } = await import("../_iel-inbound-harness.js");
   const { abrufMitFrist } = await import("./antwortfrist.mjs");
-  const anruf = () => srv.readStore().calls.find((eintrag) => eintrag.id === callId);
   const ereignis = { data: { id: `evt-fahrzeug-${(ereignisZaehler += 1)}`, event_type: "call.answered", payload: { call_control_id: calleeVon(callId) } } };
   const angenommen = await abrufMitFrist(`${srv.localUrl}/voice/vorspann?callId=${callId}`, {
     method: "POST",
@@ -75,12 +88,7 @@ export async function initInhaltFuer(srv, { callId, agentId = `agent_${KENNUNG}`
     body: JSON.stringify(ereignis),
   });
   assert.equal(angenommen.status, HTTP_OK);
-  while (!anruf()?.answeredAt) {
-    assert.equal(anruf()?.status, "active", `Anruf ${callId} ist beendet, bevor er abgehoben wurde (${anruf()?.failureReason ?? "ohne Grund"})`);
-    signal.throwIfAborted();
-    await new Promise(setImmediate);
-  }
-  const { streamToken, from } = anruf();
+  const { stream_token: streamToken, from_e164: from } = await angenommeneAnrufzeile(srv, callId, signal);
   const koerper = { ...initBindungsKoerper({ bindung: streamToken, agentId, conversationId: `conv_${callId}` }), called_number: from };
   const antwort = await abrufMitFrist(`${srv.localUrl}${INIT_PFAD}`, {
     method: "POST",

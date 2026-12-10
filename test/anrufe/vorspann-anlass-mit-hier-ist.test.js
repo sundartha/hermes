@@ -1,9 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { TELNYX_TEST_OWNER_NUMBER, TELNYX_TEST_PEER_NUMBER, seedState, startServer } from "../helpers.js";
+import { TELNYX_TEST_OWNER_NUMBER, TELNYX_TEST_PEER_NUMBER, seedState } from "../helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
-import { initInhaltFuer, vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
+import { beinLegtAuf, initInhaltFuer, vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 
 const HTTP_OK = 200;
 const FALLBACK_DE = "Ich rufe an, um ein kurzes Anliegen zu klären.";
@@ -29,8 +29,8 @@ const VERWORFEN = Object.freeze({
   "Gruß nach Doppelpunkt": "Ich möchte sagen: Hallo Anna",
 });
 
-async function zeileFuer(goal) {
-  const srv = await startServer({
+async function mitServer(lauf) {
+  const srv = await starteHermesAufPglite({
     env: {
       ...vorspannMandantenUmgebung([BOOTSTRAP_TENANT_ID]),
       ELEVENLABS_OPENING_LINE_LLM_ENABLED: "false",
@@ -39,31 +39,41 @@ async function zeileFuer(goal) {
     ownerNumber: TELNYX_TEST_OWNER_NUMBER,
   });
   try {
-    const res = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ to: TELNYX_TEST_PEER_NUMBER, objective: goal, language: "de" }),
-    });
-    const antwort = await res.text();
-    assert.equal(res.status, HTTP_OK, antwort);
-    const { dynamic_variables: variablen } = await initInhaltFuer(srv, { callId: JSON.parse(antwort).callId });
-    return variablen.opening_line;
+    return await lauf((goal) => zeileFuer(srv, goal));
   } finally {
     await srv.stop();
   }
 }
 
+async function zeileFuer(srv, goal) {
+  const res = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ to: TELNYX_TEST_PEER_NUMBER, objective: goal, language: "de" }),
+  });
+  const antwort = await res.text();
+  assert.equal(res.status, HTTP_OK, antwort);
+  const { callId } = JSON.parse(antwort);
+  const { dynamic_variables: variablen } = await initInhaltFuer(srv, { callId });
+  await beinLegtAuf(srv, callId);
+  return variablen.opening_line;
+}
+
 test("Vorspann übernimmt das Anliegen, wenn Gruß oder hier ist nicht Vorstellung sind", async () => {
-  for (const [name, goal] of Object.entries(UEBERNOMMEN)) {
-    const zeile = await zeileFuer(goal);
-    assert.ok(zeile.toLowerCase().includes(`${goal.toLowerCase()}.`), `${name}: ${zeile}`);
-    assert.ok(!zeile.includes(FALLBACK_DE), `${name}: ${zeile}`);
-  }
+  await mitServer(async (eroeffnungFuer) => {
+    for (const [name, goal] of Object.entries(UEBERNOMMEN)) {
+      const zeile = await eroeffnungFuer(goal);
+      assert.ok(zeile.toLowerCase().includes(`${goal.toLowerCase()}.`), `${name}: ${zeile}`);
+      assert.ok(!zeile.includes(FALLBACK_DE), `${name}: ${zeile}`);
+    }
+  });
 });
 
 test("Vorspann verwirft eigenen Gruß und eigene Vorstellung im Anliegen weiter", async () => {
-  for (const [name, goal] of Object.entries(VERWORFEN)) {
-    const zeile = await zeileFuer(goal);
-    assert.ok(!zeile.includes(goal), `${name}: ${zeile}`);
-  }
+  await mitServer(async (eroeffnungFuer) => {
+    for (const [name, goal] of Object.entries(VERWORFEN)) {
+      const zeile = await eroeffnungFuer(goal);
+      assert.ok(!zeile.includes(goal), `${name}: ${zeile}`);
+    }
+  });
 });
