@@ -40,7 +40,7 @@ test("Server-Uhr der Attrappe zählt mit der Option erst ab dem Abheben", () => 
   assert.deepEqual(status("fehler_de", 40, "von-null"), ["failed", 0, "no_answer"]);
 });
 
-test("Szenarien nennen Sprache, Breite und Rückfallsprache der Karte", () => {
+test("Szenarien nennen Sprache, Breite und Kartensprache, die immer der Anrufsprache folgt", () => {
   const tabelle = Object.entries(SZENARIEN).map(([name, s]) => [name, s.locale, s.inhaltssprache, s.erwartet, s.breite]);
   assert.deepEqual(tabelle, [
     ["voll_de", "de", "de", "de", 420],
@@ -49,11 +49,11 @@ test("Szenarien nennen Sprache, Breite und Rückfallsprache der Karte", () => {
     ["fehler_de", "de", "de", "de", 420],
     ["lang_de_320", "de", "de", "de", 320],
     ["lang_fr_420", "fr", "fr", "fr", 420],
-    ["ohne_woerterbuch_es", "es", "es", "en", 420],
-    ["mismatch_de_en", "de", "en", "en", 420],
+    ["ohne_woerterbuch_es", "es", "es", "es", 420],
+    ["mismatch_de_en", "de", "en", "de", 420],
   ]);
-  assert.match(sprachHinweis(SZENARIEN.ohne_woerterbuch_es).hinweis, /es ohne Wörterbuch.*auf en zurück/);
-  assert.match(sprachHinweis(SZENARIEN.mismatch_de_en).hinweis, /en passt nicht zur Locale de.*auf en zurück/);
+  assert.match(sprachHinweis(SZENARIEN.ohne_woerterbuch_es).hinweis, /^Karte in es$/);
+  assert.match(sprachHinweis(SZENARIEN.mismatch_de_en).hinweis, /Inhalt en ändert die Anrufsprache de nicht: Karte in de/);
   assert.match(sprachHinweis(SZENARIEN.voll_de).hinweis, /^Karte in de$/);
 });
 

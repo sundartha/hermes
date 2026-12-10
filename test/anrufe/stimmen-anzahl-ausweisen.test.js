@@ -144,7 +144,7 @@ test("scheitert die Agentenabfrage, endet der Anruf trotzdem und stimmen_anzahl 
     const status = await werkzeug("get_call_status");
     const ergebnis = await werkzeug("get_call_result");
     assert.equal(status.structuredContent.status, "completed");
-    assert.equal("_meta" in status, false);
+    assert.equal(META_SCHLUESSEL in (status._meta ?? {}), false);
     assert.equal(META_SCHLUESSEL in ergebnis._meta, false);
   });
 });
@@ -173,7 +173,7 @@ for (const [name, antwort] of [
       await mitAnruf({ richtung: "outbound", agentAntwort }, async ({ werkzeug }) => {
         const status = await werkzeug("get_call_status");
         const ergebnis = await werkzeug("get_call_result");
-        assert.equal("_meta" in status, false);
+        assert.equal(META_SCHLUESSEL in (status._meta ?? {}), false);
         assert.equal(META_SCHLUESSEL in ergebnis._meta, false);
       });
     }

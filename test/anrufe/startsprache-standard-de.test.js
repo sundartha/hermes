@@ -81,10 +81,11 @@ test("5986-H3: Anruf mit language en startet auf en", async () => {
   });
 });
 
-test("5986-H3: place_call beschreibt language mit Standard de und Sprachwechsel im Gespraech", async () => {
+test("5986-H3: place_call beschreibt language als Pflicht ohne Standard de, mit Sprachwechsel im Gespraech", async () => {
   const { tools } = await stdioSnapshot({});
-  const { properties } = tools.find((werkzeug) => werkzeug.name === "place_call").inputSchema;
+  const { properties, required } = tools.find((werkzeug) => werkzeug.name === "place_call").inputSchema;
   const beschreibung = properties.language.description;
-  assert.match(beschreibung, /default de;/);
+  assert.ok(required.includes("language"), `language muss Pflicht sein: ${JSON.stringify(required)}`);
+  assert.doesNotMatch(beschreibung, /default de/);
   assert.match(beschreibung, /may switch during the call/);
 });

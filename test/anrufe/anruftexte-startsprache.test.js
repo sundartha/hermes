@@ -14,6 +14,7 @@ const vorherigeStandardsprache = DEFAULT_LANGUAGE;
 before(() => setWorldDefaultLanguageEnabled(true));
 after(() => setWorldDefaultLanguageEnabled(vorherigeStandardsprache === "en"));
 
+const WIDGET_SPRACHE_META = "hermes/locale";
 const INHALTSSPRACHE_META = "hermes/content_locale";
 
 function captureTools(ctx) {
@@ -54,16 +55,18 @@ async function ergebnisVon(anruf) {
   });
 }
 
-test("get_call_result: ein Anruf mit language=fr bekommt die französische Platzhalter-Zusammenfassung und Inhaltssprache fr", async () => {
+test("get_call_result: ein Anruf mit language=fr bekommt die französische Platzhalter-Zusammenfassung und Widget-Sprache fr", async () => {
   const antwort = await ergebnisVon(abgeschlossen({ language: "fr" }));
   assert.equal(antwort.structuredContent.result_summary, localeFor("fr").mcp.awaitSummary);
-  assert.equal(antwort._meta[INHALTSSPRACHE_META], "fr");
+  assert.equal(antwort._meta[WIDGET_SPRACHE_META], "fr");
+  assert.equal(INHALTSSPRACHE_META in antwort._meta, false, "hermes/content_locale entfaellt");
 });
 
-test("get_call_result: ein Anruf ohne language bekommt die deutsche Platzhalter-Zusammenfassung und Inhaltssprache de", async () => {
+test("get_call_result: ein Anruf ohne language bekommt die deutsche Platzhalter-Zusammenfassung und Widget-Sprache de", async () => {
   const antwort = await ergebnisVon(abgeschlossen({}));
   assert.equal(antwort.structuredContent.result_summary, localeFor("de").mcp.awaitSummary);
-  assert.equal(antwort._meta[INHALTSSPRACHE_META], "de");
+  assert.equal(antwort._meta[WIDGET_SPRACHE_META], "de");
+  assert.equal(INHALTSSPRACHE_META in antwort._meta, false, "hermes/content_locale entfaellt");
 });
 
 test("get_call_result: fehlgeschlagener Anruf mit language=fr trägt den französischen Fehlertext, ohne language den deutschen", async () => {
@@ -94,12 +97,12 @@ test("get_call_status: Sprecherrollen der letzten Zeilen folgen der Startsprache
   assert.deepEqual(de.structuredContent.last_transcript_lines, [`${localeFor("de").mcp.roleCounterparty}: Hallo`]);
 });
 
-test("/mcp list_calls: Leerliste und Inhaltssprache ohne Anruf sind deutsch, auch bei Weltstandard en", async () => {
+test("/mcp list_calls: Leerliste und Widget-Sprache ohne Anruf sind deutsch, auch bei Weltstandard en", async () => {
   const srv = await starteHermesAufPglite({ env: { MCP_AUTH: "token", MCP_AUTH_TOKEN: "t-startsprache-probe", MCP_UI_ENABLED: "true" } });
   try {
     const antwort = await readToolResult(await mcpPost(`${srv.localUrl}/mcp`, "t-startsprache-probe", toolCall("list_calls")));
     assert.equal(antwort.content[0].text, localeFor("de").mcp.emptyCalls);
-    assert.equal(antwort._meta[INHALTSSPRACHE_META], "de");
+    assert.equal(antwort._meta[WIDGET_SPRACHE_META], "de");
   } finally {
     await srv.stop();
   }

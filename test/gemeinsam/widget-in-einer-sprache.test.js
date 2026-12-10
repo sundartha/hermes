@@ -93,89 +93,85 @@ function startI18n(labelKeys = ["Duration", "Call ended"]) {
 const tenant = (lang) => ({ [WIDGET_LOCALE_META_KEY]: lang });
 const content = (lang) => ({ [WIDGET_CONTENT_LOCALE_META_KEY]: lang });
 
-test("WSP-1 (Sprachwahl, Tabelle) - Mandantensprache und Inhaltssprache entscheiden die Widget-Sprache, nie ein Gemisch", () => {
+const DE = WIDGET_DICT.de;
+const FR = WIDGET_DICT.fr;
+
+test("WSP-1 (Sprachwahl, Tabelle) - nur die Anrufsprache aus hermes/locale entscheidet die Widget-Sprache, eine Inhaltssprache aendert nichts", () => {
   const faelle = [
-    { name: "de ohne Inhaltsangabe", meta: [tenant("de")], erwartet: "de" },
-    { name: "de, Inhalt de", meta: [{ ...tenant("de"), ...content("de") }], erwartet: "de" },
-    { name: "fr, Inhalt fr", meta: [{ ...tenant("fr"), ...content("fr") }], erwartet: "fr" },
-    { name: "de, Inhalt unbekannt", meta: [{ ...tenant("de"), ...content(null) }], erwartet: "en" },
-    { name: "de, Inhalt fr", meta: [{ ...tenant("de"), ...content("fr") }], erwartet: "en" },
-    { name: "de, Inhalt en", meta: [{ ...tenant("de"), ...content("en") }], erwartet: "en" },
-    { name: "de, Inhalt de-DE (Regionstag)", meta: [{ ...tenant("de"), ...content("de-DE") }], erwartet: "de" },
-    { name: "Fremdinhalt bleibt haengen, auch wenn spaeter passender Inhalt folgt", meta: [{ ...tenant("de"), ...content(null) }, content("de")], erwartet: "en" },
-    { name: "erst passender, dann unbekannter Inhalt", meta: [{ ...tenant("de"), ...content("de") }, content(null)], erwartet: "en" },
-    { name: "Sprache ohne Woerterbuch (pt)", meta: [{ ...tenant("pt"), ...content("pt") }], erwartet: "en" },
-    { name: "en, Inhalt en", meta: [{ ...tenant("en"), ...content("en") }], erwartet: "en" },
-    { name: "Mandantensprache kein String", meta: [{ [WIDGET_LOCALE_META_KEY]: { x: 1 } }], erwartet: "en" },
+    { name: "de", meta: [tenant("de")], lang: "de", texte: [DE.Duration, DE["Call ended"]] },
+    { name: "fr", meta: [tenant("fr")], lang: "fr", texte: [FR.Duration, FR["Call ended"]] },
+    { name: "de, Inhalt unbekannt", meta: [{ ...tenant("de"), ...content(null) }], lang: "de", texte: [DE.Duration, DE["Call ended"]] },
+    { name: "de, Inhalt fr", meta: [{ ...tenant("de"), ...content("fr") }], lang: "de", texte: [DE.Duration, DE["Call ended"]] },
+    { name: "fr, Inhalt en", meta: [{ ...tenant("fr"), ...content("en") }], lang: "fr", texte: [FR.Duration, FR["Call ended"]] },
+    { name: "de, danach unbekannter Inhalt", meta: [tenant("de"), content(null)], lang: "de", texte: [DE.Duration, DE["Call ended"]] },
+    { name: "voller Sprachcode de-DE", meta: [tenant("de-DE")], lang: "de-DE", texte: [DE.Duration, DE["Call ended"]] },
+    { name: "voller Sprachcode fr-CA", meta: [tenant("fr-CA")], lang: "fr-CA", texte: [FR.Duration, FR["Call ended"]] },
+    { name: "en", meta: [tenant("en")], lang: "en", texte: ["Duration", "Call ended"] },
+    { name: "Sprache kein String", meta: [{ [WIDGET_LOCALE_META_KEY]: { x: 1 } }], lang: "en", texte: ["Duration", "Call ended"] },
   ];
   for (const fall of faelle) {
     const widget = startI18n();
     for (const meta of fall.meta) widget.toolResult(meta);
-    assert.equal(widget.locale(), fall.erwartet, fall.name);
-    assert.equal(widget.documentElement.lang, fall.erwartet, `${fall.name}: lang`);
+    assert.deepEqual(widget.texts(), fall.texte, `${fall.name}: Beschriftungen in der Anrufsprache`);
+    assert.equal(widget.documentElement.lang, fall.lang, `${fall.name}: lang ist der volle Sprachcode des Anrufs`);
   }
 });
 
-test("WSP-2 (Host-Rueckfall, Tabelle) - hostContext.locale gilt nur ohne Mandantensprache, nie umgekehrt", () => {
+test("WSP-2 (Host ohne Wirkung, Tabelle) - hostContext.locale aendert die Widget-Sprache nie, weder beim Start noch bei einer Aenderung", () => {
   const faelle = [
-    { name: "nur Host de-DE", schritte: (w) => w.hostInit({ locale: "de-DE" }), erwartet: "de" },
-    { name: "Host fr_CA", schritte: (w) => w.hostInit({ locale: "fr_CA" }), erwartet: "fr" },
-    { name: "Host pt-BR ohne Woerterbuch", schritte: (w) => w.hostInit({ locale: "pt-BR" }), erwartet: "en" },
-    { name: "Host ohne locale", schritte: (w) => w.hostInit({ theme: "dark" }), erwartet: "en" },
-    { name: "Host ohne hostContext", schritte: (w) => w.hostInit(undefined), erwartet: "en" },
+    { name: "nur Host de-DE", schritte: (w) => w.hostInit({ locale: "de-DE" }), texte: ["Duration", "Call ended"] },
+    { name: "nur Host-Aenderung fr", schritte: (w) => w.hostChanged({ locale: "fr" }), texte: ["Duration", "Call ended"] },
     {
-      name: "Mandant fr schlaegt Host de (Host zuerst)",
+      name: "Anruf fr, Host de-DE beim Start",
       schritte: (w) => {
-        w.hostInit({ locale: "de" });
+        w.hostInit({ locale: "de-DE" });
         w.toolResult(tenant("fr"));
       },
-      erwartet: "fr",
+      texte: [FR.Duration, FR["Call ended"]],
     },
     {
-      name: "Mandant fr schlaegt Host de (Mandant zuerst)",
+      name: "Anruf fr, Host meldet danach de-DE",
       schritte: (w) => {
         w.toolResult(tenant("fr"));
-        w.hostInit({ locale: "de" });
+        w.hostInit({ locale: "de-DE" });
       },
-      erwartet: "fr",
-    },
-    { name: "Host-Aenderung de", schritte: (w) => w.hostChanged({ locale: "de" }), erwartet: "de" },
-    {
-      name: "Host de, Server-Inhalt en (stdio)",
-      schritte: (w) => {
-        w.hostInit({ locale: "de" });
-        w.toolResult(content("en"));
-      },
-      erwartet: "en",
+      texte: [FR.Duration, FR["Call ended"]],
     },
     {
-      name: "Host de, Server-Inhalt de",
+      name: "Anruf fr, Host wechselt waehrend der Anzeige auf en-US",
       schritte: (w) => {
-        w.hostInit({ locale: "de" });
-        w.toolResult(content("de"));
+        w.hostInit({ locale: "de-DE" });
+        w.toolResult(tenant("fr"));
+        w.hostChanged({ locale: "en-US" });
       },
-      erwartet: "de",
+      texte: [FR.Duration, FR["Call ended"]],
+    },
+    {
+      name: "Anruf de, Host fr",
+      schritte: (w) => {
+        w.toolResult(tenant("de"));
+        w.hostChanged({ locale: "fr" });
+      },
+      texte: [DE.Duration, DE["Call ended"]],
     },
   ];
   for (const fall of faelle) {
     const widget = startI18n();
     fall.schritte(widget);
-    assert.equal(widget.locale(), fall.erwartet, fall.name);
+    assert.deepEqual(widget.texts(), fall.texte, fall.name);
   }
 });
 
-test("WSP-3 (Umschalten) - schon geschriebene Texte folgen einer spaeteren Sprachaenderung, kein Gemisch auf dem Schirm", () => {
+test("WSP-3 (Umschalten) - schon geschriebene Texte folgen einer spaeteren Anrufsprache, ein unbekannter Inhalt schaltet nicht auf Englisch", () => {
   const widget = startI18n(["Duration", "Call ended"]);
   widget.toolResult(tenant("de"));
-  assert.deepEqual(widget.texts(), [WIDGET_DICT.de.Duration, WIDGET_DICT.de["Call ended"]]);
+  assert.deepEqual(widget.texts(), [DE.Duration, DE["Call ended"]]);
 
   widget.toolResult(content(null));
-  assert.deepEqual(widget.texts(), ["Duration", "Call ended"], "unbekannter Inhalt -> alle Beschriftungen englisch");
+  assert.deepEqual(widget.texts(), [DE.Duration, DE["Call ended"]], "unbekannter Inhalt -> Beschriftungen bleiben in der Anrufsprache");
 
-  const spaeter = startI18n(["Duration"]);
-  spaeter.toolResult(content("fr"));
-  spaeter.hostInit({ locale: "fr" });
-  assert.deepEqual(spaeter.texts(), [WIDGET_DICT.fr.Duration], "Host-Sprache kommt nach dem Inhalt an");
+  widget.toolResult(tenant("fr"));
+  assert.deepEqual(widget.texts(), [FR.Duration, FR["Call ended"]], "eine neue Anrufsprache schreibt alle Beschriftungen um, kein Gemisch");
 });
 
 function schluesselAusMarkup(html) {
@@ -253,6 +249,7 @@ function anrufListeImBrowser() {
   vm.runInContext(skriptMit(widgetHtml(WIDGET_CALLS), "function renderRows"), sandbox);
   return {
     emit: (params) => listeners.forEach((handler) => handler({ data: { method: METHOD_TOOL_RESULT, params } })),
+    nachricht: (data) => listeners.forEach((handler) => handler({ data })),
     zeilen: () => container.children.map((zeile) => zellenwerte(zeile, (zelle) => zelle.textContent)),
   };
 }
@@ -296,14 +293,26 @@ test("WSP-7 (Anrufliste) - Richtung und Status erscheinen als Beschriftung der W
   }
 });
 
-test("WSP-8 (Anrufliste) - schon gezeichnete Zeilen folgen einem Sprachwechsel, auch dem auf Englisch durch Fremdinhalt", () => {
+test("WSP-8 (Anrufliste) - schon gezeichnete Zeilen folgen einer neuen Anrufsprache, ein unbekannter Inhalt laesst sie in der Anrufsprache", () => {
   const liste = anrufListeImBrowser();
   liste.emit({ _meta: tenant("de"), structuredContent: { calls: EINTRAEGE } });
   assert.equal(liste.zeilen()[0].status, "Abgeschlossen");
   liste.emit({ _meta: content(null) });
+  assert.deepEqual(liste.zeilen().map((zeile) => zeile.status), LISTE_ERWARTET.de.status, "unbekannter Inhalt -> weiter deutsch");
+  liste.emit({ _meta: tenant("fr") });
   const zeilen = liste.zeilen();
-  assert.deepEqual(zeilen.map((zeile) => zeile.direction), LISTE_ERWARTET.en.richtung);
-  assert.deepEqual(zeilen.map((zeile) => zeile.status), LISTE_ERWARTET.en.status);
+  assert.deepEqual(zeilen.map((zeile) => zeile.direction), LISTE_ERWARTET.fr.richtung);
+  assert.deepEqual(zeilen.map((zeile) => zeile.status), LISTE_ERWARTET.fr.status);
+});
+
+test("WSP-19 (Anrufliste) - die Liste eines fr-Anrufs bleibt franzoesisch, auch wenn der Host de-DE meldet oder auf en-US wechselt", () => {
+  const liste = anrufListeImBrowser();
+  liste.nachricht({ jsonrpc: "2.0", id: UI_INITIALIZE_ID, result: { hostContext: { locale: "de-DE" } } });
+  liste.emit({ _meta: tenant("fr"), structuredContent: { calls: EINTRAEGE } });
+  liste.nachricht({ jsonrpc: "2.0", method: METHOD_HOST_CONTEXT_CHANGED, params: { locale: "en-US" } });
+  const zeilen = liste.zeilen();
+  assert.deepEqual(zeilen.map((zeile) => zeile.direction), LISTE_ERWARTET.fr.richtung, "Richtung franzoesisch");
+  assert.deepEqual(zeilen.map((zeile) => zeile.status), LISTE_ERWARTET.fr.status, "Status franzoesisch");
 });
 
 function schlichtesElement() {
@@ -385,29 +394,34 @@ function anzeige(widget) {
   };
 }
 
-test("WSP-9 (Call-Widget) - Status, HUD-Phase und Ziel-erreicht stehen komplett in der Nutzersprache; fremder Ergebnis-Text stellt ALLES auf Englisch", () => {
+test("WSP-9 (Call-Widget) - Status, HUD-Phase und Ziel-erreicht stehen komplett in der Anrufsprache; ein unbekannter Ergebnis-Text schaltet nicht auf Englisch", () => {
   const widget = callWidgetImBrowser();
-  widget.emit({ method: METHOD_TOOL_RESULT, params: { _meta: { ...tenant("de"), ...content("de") }, structuredContent: PUSH_STATUS } });
+  widget.emit({ method: METHOD_TOOL_RESULT, params: { _meta: tenant("de"), structuredContent: PUSH_STATUS } });
   widget.emit({ method: METHOD_TOOL_RESULT, params: { structuredContent: PUSH_ERGEBNIS } });
   assert.deepEqual(anzeige(widget), { pille: "Abgeschlossen", phase: "Der Anruf ist erledigt.", ziel: "" }, "alles Deutsch");
 
   widget.emit({ method: METHOD_TOOL_RESULT, params: { _meta: content(null), structuredContent: PUSH_ERGEBNIS } });
-  assert.deepEqual(anzeige(widget), { pille: "Completed", phase: "The call is done.", ziel: "" }, "unbekannter Inhalt -> alles Englisch, auch das schon Geschriebene");
+  assert.deepEqual(anzeige(widget), { pille: "Abgeschlossen", phase: "Der Anruf ist erledigt.", ziel: "" }, "unbekannter Inhalt -> weiter alles Deutsch");
 });
 
-test("WSP-10 (Call-Widget) - die Antwort auf den eigenen get_call_result-Aufruf traegt die Inhaltssprache und kippt bei Fremdinhalt das ganze Widget", () => {
-  for (const [inhalt, erwartet] of [
-    [content("fr"), { pille: "Completed", phase: "The call is done.", ziel: "" }],
-    [content(null), { pille: "Completed", phase: "The call is done.", ziel: "" }],
-    [content("de"), { pille: "Abgeschlossen", phase: "Der Anruf ist erledigt.", ziel: "" }],
-  ]) {
+test("WSP-10 (Call-Widget) - die Antwort auf den eigenen get_call_result-Aufruf laesst die Karte in der Anrufsprache, auch bei Zusammenfassung ohne Ergebnis", () => {
+  for (const meta of [content("fr"), content(null), { ...tenant("de"), ...content(null) }, {}]) {
     const widget = callWidgetImBrowser();
     widget.emit({ method: METHOD_TOOL_RESULT, params: { _meta: tenant("de"), structuredContent: PUSH_STATUS } });
     const anfrage = widget.gesendet.find((nachricht) => nachricht.params?.name === "get_call_result");
     assert.ok(anfrage, "completed loest get_call_result aus");
-    widget.emit({ jsonrpc: "2.0", id: anfrage.id, result: { _meta: inhalt, structuredContent: PUSH_ERGEBNIS } });
-    assert.deepEqual(anzeige(widget), erwartet, JSON.stringify(inhalt));
+    widget.emit({ jsonrpc: "2.0", id: anfrage.id, result: { _meta: meta, structuredContent: { ...PUSH_ERGEBNIS, objective_achieved: null } } });
+    assert.deepEqual(anzeige(widget), { pille: "Abgeschlossen", phase: "Der Anruf ist erledigt.", ziel: "" }, JSON.stringify(meta));
   }
+});
+
+test("WSP-20 (Call-Widget) - die Karte eines fr-Anrufs bleibt franzoesisch, auch wenn der Host de-DE meldet oder auf en-US wechselt", () => {
+  const widget = callWidgetImBrowser();
+  widget.emit({ jsonrpc: "2.0", id: UI_INITIALIZE_ID, result: { hostContext: { locale: "de-DE" } } });
+  widget.emit({ method: METHOD_TOOL_RESULT, params: { _meta: tenant("fr"), structuredContent: PUSH_STATUS } });
+  widget.emit({ jsonrpc: "2.0", method: METHOD_HOST_CONTEXT_CHANGED, params: { locale: "en-US" } });
+  assert.equal(anzeige(widget).pille, FR.Completed, "Status-Pille franzoesisch");
+  assert.equal(anzeige(widget).phase, FR["The call is done."], "HUD-Phase franzoesisch");
 });
 
 test("WSP-18 (Call-Widget) - ein Anzeigefeld, das erst mit Beschriftung und dann ohne geschrieben wird, behaelt beim Sprachwechsel die neue Anzeige", () => {
@@ -438,11 +452,11 @@ const KENNUNG_OHNE_SPRACHE = Object.freeze({
   "data-number-display": "Rufnummer, sprachunabhaengig",
 });
 const IN_NUTZERSPRACHE = Object.freeze({
-  result_summary: "Ergebnis-Text, Sprache ueber hermes/content_locale geprueft",
-  next_step: "Ergebnis-Karte, Sprache ueber hermes/content_locale geprueft",
+  result_summary: "Ergebnis-Text in der Anrufsprache",
+  next_step: "Ergebnis-Karte in der Anrufsprache",
   "data-failure-display": "Beschriftung mit Schluessel",
   "data-state-display": "Beschriftung mit Schluessel",
-  "data-assignment-display": "Auftragssatz, Sprache ueber hermes/content_locale geprueft",
+  "data-assignment-display": "Auftragssatz in der Anrufsprache",
   "data-hud-phase": "Beschriftung mit Schluessel",
 });
 
