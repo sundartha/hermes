@@ -240,6 +240,7 @@ test("Fehlt die Anrufzeile in der Datenbank, loest der Aktionspunkt kein Speiche
   const { store, db, call, sperre } = await storeMitNochNieGeschriebenemAnruf();
   await store.addActionItem(call.id, "Zeile fehlt", "todo");
   sperre.aktiv = false;
-  await assert.rejects(() => store.drainFlushes(), /Anruf abgelehnt/);
+  await assert.rejects(() => store.persistCall(call.id), /Anruf abgelehnt/, "das abgelehnte Anlegen meldet persistCall");
+  await store.drainFlushes();
   assert.equal((await db.query(`SELECT id FROM call WHERE id = $1`, [call.id])).rows.length, 0);
 });
