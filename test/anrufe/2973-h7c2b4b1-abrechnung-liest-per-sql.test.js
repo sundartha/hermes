@@ -37,6 +37,13 @@ async function anrufEinerAnderenInstanz(db) {
   angelegt.endedAt = new Date(Date.now() - ALT_MIN * MS_JE_MIN).toISOString();
   fremd.save();
   await fremd.drainFlushes();
+  await kontext(db, tenantId);
+  await db.query("UPDATE call SET status = $2, answered_at = $3, ended_at = $4 WHERE id = $1", [
+    call.id,
+    angelegt.status,
+    angelegt.answeredAt,
+    angelegt.endedAt,
+  ]);
   return call.id;
 }
 

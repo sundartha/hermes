@@ -113,21 +113,20 @@ test("Nachlauf-Ende: ein angenommener Anruf endet completed ohne Grund", async (
 const ENDE_KUNDE = "t_ende_grund_nur_ende";
 const ENDE_ZIEL = "+4915112346792";
 const ENDE_ZEIT = "2030-01-02T03:04:05.000Z";
-const FLUSH_ZEILE = /^(\s*)(status|ended_at|failure_reason)=CASE[^\n]*,$/gm;
 const FLUSH_ANWEISUNG = /INSERT INTO call\b[\s\S]*ON CONFLICT \(id\) DO UPDATE SET/;
 
-const ohneFlushEnde = (text, gestrichen) => {
-  if (!FLUSH_ANWEISUNG.test(text)) return text;
-  return text.replace(FLUSH_ZEILE, (_zeile, einzug, feld) => {
-    gestrichen.push(feld);
-    return `${einzug}${feld}=call.${feld},`;
-  });
-};
-
-const flushLosRunnerFuer = (db, gestrichen) => ({
+const protokollierenderRunnerFuer = (db, anweisungen) => ({
   withClient: (fn) =>
-    fn({ query: (text, params) => db.query(ohneFlushEnde(text, gestrichen), params), exec: (sql) => db.exec(sql) }),
+    fn({
+      query: (text, params) => {
+        anweisungen.push(text);
+        return db.query(text, params);
+      },
+      exec: (sql) => db.exec(sql),
+    }),
 });
+
+const speichernMitUeberschreiben = (anweisungen) => anweisungen.filter((text) => FLUSH_ANWEISUNG.test(text));
 
 const setzeKontext = (db, tenantId) => db.query(`SELECT set_config('app.current_tenant', $1, false)`, [tenantId]);
 
@@ -136,17 +135,17 @@ async function grundAlleinAbgelehnt(store, db, callId) {
   await assert.rejects(store.recordFailureReason(callId, "busy"));
 }
 
-async function neueInstanz(db, gestrichen = []) {
-  const store = makePgStore(flushLosRunnerFuer(db, gestrichen));
+async function neueInstanz(db, anweisungen = []) {
+  const store = makePgStore(protokollierenderRunnerFuer(db, anweisungen));
   await store.init();
   return store;
 }
 
-async function mitKunden(db, gestrichen) {
+async function mitKunden(db, anweisungen) {
   await neueInstanz(db);
   await setzeKontext(db, ENDE_KUNDE);
   await db.query(`INSERT INTO tenant (id, status, idp_subject) VALUES ($1, 'active', $1)`, [ENDE_KUNDE]);
-  return neueInstanz(db, gestrichen);
+  return neueInstanz(db, anweisungen);
 }
 
 async function legeAn(store) {
@@ -163,22 +162,34 @@ async function zeileDirekt(db, callId) {
 
 test("Ende-Grund allein: ohne den Flush schreibt endCallRecord Status und Grund in einem Statement", async () => {
   const db = await pgliteAlsRolleOhneSuperuser();
-  const gestrichen = [];
-  const store = await mitKunden(db, gestrichen);
+  const anweisungen = [];
+  const store = await mitKunden(db, anweisungen);
   const call = await legeAn(store);
   await grundAlleinAbgelehnt(store, db, call.id);
   await store.endCallRecord(call.id, "failed");
-  assert.deepEqual([...new Set(gestrichen)].toSorted(), ["ended_at", "failure_reason", "status"]);
+  await store.save();
+  await store.drainFlushes();
+  assert.deepEqual(
+    speichernMitUeberschreiben(anweisungen),
+    [],
+    "kein Statement des Speicherns ueberschreibt die Anrufzeile mit ON CONFLICT (id) DO UPDATE SET",
+  );
   assert.deepEqual(await zeileDirekt(db, call.id), { status: "failed", failure_reason: "busy" });
 });
 
 test("Ende-Grund allein: ohne den Flush schreibt setCallEndedAt Status und Grund in einem Statement", async () => {
   const db = await pgliteAlsRolleOhneSuperuser();
-  const gestrichen = [];
-  const store = await mitKunden(db, gestrichen);
+  const anweisungen = [];
+  const store = await mitKunden(db, anweisungen);
   const call = await legeAn(store);
   await grundAlleinAbgelehnt(store, db, call.id);
   await store.setCallEndedAt(call.id, "failed", ENDE_ZEIT);
-  assert.deepEqual([...new Set(gestrichen)].toSorted(), ["ended_at", "failure_reason", "status"]);
+  await store.save();
+  await store.drainFlushes();
+  assert.deepEqual(
+    speichernMitUeberschreiben(anweisungen),
+    [],
+    "kein Statement des Speicherns ueberschreibt die Anrufzeile mit ON CONFLICT (id) DO UPDATE SET",
+  );
   assert.deepEqual(await zeileDirekt(db, call.id), { status: "failed", failure_reason: "busy" });
 });

@@ -299,10 +299,11 @@ test("pruneOldData() ohne Argument nutzt config.privacy.retentionDays (Produktio
   config.privacy.retentionDays = 30;
   const old = new Date(Date.now() - 40 * 24 * 3600 * 1000).toISOString();
   const doneOld = store.createCall({ direction: "outbound", from: "+49", to: "+49", tenantId: BOOTSTRAP_TENANT_ID });
-  store.endCallRecord(doneOld.id, "completed");
-  store.getCall(doneOld.id).endedAt = old;
+  await store.persistCall(doneOld.id);
+  await store.setCallEndedAt(doneOld.id, "completed", old);
   const freshDone = store.createCall({ direction: "outbound", from: "+49", to: "+49", tenantId: BOOTSTRAP_TENANT_ID });
-  store.endCallRecord(freshDone.id, "completed");
+  await store.persistCall(freshDone.id);
+  await store.endCallRecord(freshDone.id, "completed");
   await store.save();
 
   const removed = await store.pruneOldData();
@@ -316,7 +317,9 @@ test("mutate-then-save()-Vertrag: getCall-Referenz mutieren + save persistiert",
   const { store, db } = await makePgTestStore();
   const call = store.createCall({ direction: "outbound", from: "+49", to: "+49", tenantId: BOOTSTRAP_TENANT_ID });
   await store.save();
+  await store.persistCall(call.id);
   const ref = store.getCall(call.id);
+  await db.query("UPDATE call SET twilio_sid = $2 WHERE id = $1", [call.id, "CA-test-sid"]);
   ref.twilioSid = "CA-test-sid";
   await store.recordProviderCallResult(call.id, { summary: "Gespraech zusammengefasst", objectiveAchieved: true });
   await store.recordFailureReason(call.id, "no-answer");

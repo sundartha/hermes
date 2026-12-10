@@ -67,6 +67,11 @@ test("INBOX-P1-S3 pg: inboxSeenAt ueberlebt den Reopen EIGENSTAENDIG (R-10)", as
   const { store, runner } = await makePgTestStore();
   const created = store.createCall(newCall());
   await store.save();
+  await store.persistCall(created.id);
+  await runner.withClient(async (client) => {
+    await client.query("SELECT set_config('app.current_tenant', $1, false)", [created.tenantId]);
+    await client.query("UPDATE call SET inbox_seen_at = $2 WHERE id = $1", [created.id, SEEN_AT]);
+  });
   store.getCall(created.id).inboxSeenAt = SEEN_AT;
   await store.save();
   const reopened = makePgStore(runner);

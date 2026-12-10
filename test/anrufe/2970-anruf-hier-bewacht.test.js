@@ -105,12 +105,13 @@ test("BEWACHT-8: eraseTenantData loest die Bewachung der geloeschten Anrufe, auc
 });
 
 test("BEWACHT-9: pruneOldData loest die Bewachung eines abgelaufenen Anrufs, den nur der Spiegel noch als gebunden kennt", async () => {
-  const a = await mitKunde(await pgliteAlsRolleOhneSuperuser());
+  const db = await pgliteAlsRolleOhneSuperuser();
+  const a = await mitKunde(db);
   const call = await legeAn(a);
   const eigener = await legeAn(a);
+  await db.query(`SELECT set_config('app.current_tenant', $1, false)`, [KUNDE]);
+  await db.query(`UPDATE call SET status = 'completed', ended_at = $1 WHERE id = $2`, [ALT, call.id]);
   Object.assign(a.getCall(call.id), { status: "completed", endedAt: ALT });
-  await a.save();
-  await a.drainFlushes();
   const entfernt = await a.pruneOldData(30, 7, 7);
   assert.equal(entfernt.calls, 1);
   assert.equal(a.anrufHierBewacht(call.id), false);

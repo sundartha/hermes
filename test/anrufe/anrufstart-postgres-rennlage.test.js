@@ -171,7 +171,7 @@ async function zeileLesen(runner, callId) {
 }
 
 test("POST /api/calls: Ein Flush nach dem Start loescht die vom Init gebundene Konversation in der Zeile call nicht", async (t) => {
-  const { store: instanzA, runner } = await makePgTestStore();
+  const { store: instanzA, runner, db } = await makePgTestStore();
   const gehalten = haltbarMachen(t, runner);
   const instanzB = makePgStore(runner);
   await instanzB.init();
@@ -186,6 +186,8 @@ test("POST /api/calls: Ein Flush nach dem Start loescht die vom Init gebundene K
     await gehalten.begonnen;
     const [{ id: callId }] = instanzA.load().calls;
     assert.ok(instanzB.getCall(callId) ?? (await instanzB.attachActiveCall(callId)));
+    await db.query("SELECT set_config('app.current_tenant', $1, false)", [instanzB.getCall(callId).tenantId]);
+    await db.query("UPDATE call SET answered_at = $2 WHERE id = $1", [callId, ANGENOMMEN_ISO]);
     instanzB.getCall(callId).answeredAt = ANGENOMMEN_ISO;
     await instanzB.persistCall(callId);
     await instanzB.save();

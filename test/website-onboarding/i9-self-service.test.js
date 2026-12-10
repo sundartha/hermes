@@ -66,14 +66,15 @@ async function setup({ bankData, paymentEnabled = true } = {}) {
     bankData,
   });
 
-  const s = store.load();
-  const ownerCall = ops.createCall(s, {
+  await store.save();
+  await store.drainFlushes();
+  const ownerCall = store.createCall({
     direction: "inbound",
     from: "+49",
     to: "+49",
     tenantId: BOOTSTRAP_TENANT_ID,
   });
-  const bCall = ops.createCall(s, {
+  const bCall = store.createCall({
     direction: "inbound",
     from: "+49",
     to: "+49",
@@ -81,7 +82,6 @@ async function setup({ bankData, paymentEnabled = true } = {}) {
   });
   await store.persistCall(ownerCall.id);
   await store.persistCall(bCall.id);
-  await store.save();
   await store.addCalendarEvent({
     tenantId: TENANT_B,
     title: "B-Termin",

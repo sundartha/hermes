@@ -65,7 +65,7 @@ test("H7c1-1: ein Anruf, den nur eine andere Instanz aendert, wird vom Flush die
   assert.deepEqual(await transkriptVon(db, callId), ["Guten Tag", "Hallo von B"]);
 });
 
-test("H7c1-2: ein Anruf, den diese Instanz aendert, wird beim Flush geschrieben", async () => {
+test("H7c1-2: ein Anruf, den diese Instanz ueber den bestaetigten Schreiber aendert, steht danach auf der Zeile", async () => {
   const { db, a, callId } = await mitGeladenemAnruf();
   await a.leseCall(callId);
   a.recordFailureReason(callId, "von A");
@@ -92,7 +92,7 @@ test("H7c1-4: nach dem Schreiben ist der Anruf nicht mehr geaendert, ein zweiter
   assert.equal((await zeileVon(db, callId)).failure_reason, "danach von B");
 });
 
-test("H7c1-5: eine neue Transkriptzeile im Spiegel wird beim Flush geschrieben", async () => {
+test("H7c1-5: eine neue Transkriptzeile nur im Spiegel schreibt das Speichern nicht", async () => {
   const { db, a, callId } = await mitGeladenemAnruf();
   (await a.leseCall(callId)).transcript.push({ role: "callee", text: "direkt", at: new Date().toISOString() });
   await a.save();
@@ -125,7 +125,7 @@ test("H7c1-7: eine noch unbestaetigte Transkriptzeile macht den Anruf fuer den F
   assert.deepEqual(await transkriptVon(db, callId), ["Guten Tag", "gerade eben"]);
 });
 
-test("H7c1-8: ein auf dieser Instanz gebundener Anruf wird beim Flush geschrieben, auch wenn er sich hier nicht geändert hat", async () => {
+test("H7c1-8: ein auf dieser Instanz gebundener Anruf, den sie nicht geaendert hat, ueberschreibt beim Speichern keine fremde Aenderung", async () => {
   const { db, a, callId } = await mitGeladenemAnruf();
   assert.equal((await a.attachActiveCall(callId)).id, callId);
   await a.drainFlushes();
