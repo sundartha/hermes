@@ -216,3 +216,128 @@ test("Speichern H5-8: die Kennung auf einen bestaetigt angelegten Anruf mit fehl
   assert.equal(a.getCall(zweite), null, "die Kennung auf einen bestaetigt angelegten Anruf mit fehlender Zeile verwirft die Kopie");
   assert.equal(a.anrufHierBewacht(zweite), false);
 });
+
+const NUTZUNG_SCHREIBEN = /\busage\b/;
+const POSTEINGANG_SCHREIBEN = /\bnotification\b/;
+const KONVERSATION_SETZEN_SQL = "UPDATE call SET elevenlabs_conversation_id = $2 WHERE id = $1";
+const KONVERSATION_VON_A = "konversation-h5-anruf-a";
+const FREMDE_KONVERSATION = "konversation-h5-niemand";
+
+function stoerbarerLaeufer(runner, protokoll, stoerung) {
+  return {
+    withClient: (arbeit) =>
+      runner.withClient((client) =>
+        arbeit({
+          ...client,
+          query: (text, werte) => {
+            protokoll.push(text);
+            const treffer = stoerung.schreiber.find(({ muster }) => muster.test(text));
+            if (treffer) return Promise.reject(treffer.fehler);
+            return client.query(text, werte);
+          },
+        }),
+      ),
+  };
+}
+
+async function mitStoerbaremAnruf() {
+  const { store, db, runner } = await makePgTestStore();
+  await legeMandantAn(store, MANDANT);
+  const protokoll = [];
+  const stoerung = { schreiber: [] };
+  const a = await instanzAuf(stoerbarerLaeufer(runner, protokoll, stoerung));
+  await a.ensureTenant(MANDANT);
+  const callId = await legeAnrufAn(a);
+  const vorher = await zeileLesen(db, callId);
+  protokoll.length = 0;
+  return { a, db, protokoll, stoerung, callId, vorher };
+}
+
+function scheiterndesFlushen(fehler) {
+  return async () => {
+    throw fehler;
+  };
+}
+
+async function pruefeAnrufUnberuehrt({ db, protokoll, callId, vorher }) {
+  assert.deepEqual(await zeileLesen(db, callId), vorher, "die Anrufzeile bleibt beim gestoerten Speichern unveraendert");
+  assert.deepEqual(
+    protokoll.filter((text) => ANRUF_ZEILE_SCHREIBEN.test(text) || ANRUF_UEBERSCHREIBEN.test(text)),
+    [],
+    "das gestoerte Speichern setzt kein Statement ab, das eine Anrufzeile schreibt oder ueberschreibt",
+  );
+}
+
+async function pruefeErholung(a, stoerung) {
+  stoerung.schreiber.splice(0);
+  await a.save();
+  await assert.doesNotReject(a.drainFlushes(), "nach dem Ende der Stoerung gelingt das Speichern wieder");
+}
+
+test("Speichern H5-9a: scheitert nur das Flush-Schreiben, wirft save() nicht, drainFlushes() lehnt mit genau diesem Fehler ab, bis ein spaeteres Speichern gelingt", async () => {
+  const fall = await mitStoerbaremAnruf();
+  const { a } = fall;
+  const flushFehler = new Error("flush abgelehnt h5-9a");
+
+  await assert.doesNotReject(async () => a.save(scheiterndesFlushen(flushFehler)));
+
+  await assert.rejects(a.drainFlushes(), (fehler) => fehler === flushFehler, "scheitert nur der Flush, meldet drainFlushes() genau dessen Fehler");
+  await assert.rejects(a.drainFlushes(), (fehler) => fehler === flushFehler, "solange kein Speichern gelang, meldet auch ein zweiter Abruf den Fehler des Flushs");
+  await pruefeAnrufUnberuehrt(fall);
+  await pruefeErholung(a, fall.stoerung);
+});
+
+test("Speichern H5-9b: scheitert nur das Schreiben der Nutzung, lehnt drainFlushes() mit genau diesem Fehler ab", async () => {
+  const fall = await mitStoerbaremAnruf();
+  const { a, stoerung } = fall;
+  const nutzungFehler = new Error("nutzung abgelehnt h5-9b");
+  stoerung.schreiber = [{ muster: NUTZUNG_SCHREIBEN, fehler: nutzungFehler }];
+
+  await a.save();
+
+  await assert.rejects(a.drainFlushes(), (fehler) => fehler === nutzungFehler, "scheitert nur die Nutzung, meldet drainFlushes() genau deren Fehler");
+  await pruefeAnrufUnberuehrt(fall);
+  await pruefeErholung(a, stoerung);
+});
+
+test("Speichern H5-9c: scheitert nur das Schreiben des Posteingangs, lehnt drainFlushes() mit genau diesem Fehler ab", async () => {
+  const fall = await mitStoerbaremAnruf();
+  const { a, stoerung } = fall;
+  const posteingangFehler = new Error("posteingang abgelehnt h5-9c");
+  stoerung.schreiber = [{ muster: POSTEINGANG_SCHREIBEN, fehler: posteingangFehler }];
+
+  a.addNotification("Hinweis h5-9c", "Benachrichtigung ohne Anruf");
+  await a.save();
+
+  await assert.rejects(a.drainFlushes(), (fehler) => fehler === posteingangFehler, "scheitert nur der Posteingang, meldet drainFlushes() genau dessen Fehler");
+  await pruefeAnrufUnberuehrt(fall);
+  await pruefeErholung(a, stoerung);
+});
+
+test("Speichern H5-9d: scheitern Flush und Nutzung, lehnt drainFlushes() mit dem Fehler des Flushs ab, nicht mit dem der Nutzung", async () => {
+  const fall = await mitStoerbaremAnruf();
+  const { a, stoerung } = fall;
+  const flushFehler = new Error("flush abgelehnt h5-9d");
+  const nutzungFehler = new Error("nutzung abgelehnt h5-9d");
+  stoerung.schreiber = [{ muster: NUTZUNG_SCHREIBEN, fehler: nutzungFehler }];
+
+  await a.save(scheiterndesFlushen(flushFehler));
+
+  await assert.rejects(a.drainFlushes(), (fehler) => fehler === flushFehler, "scheitern mehrere Schreiber, geht der Fehler des Flushs vor");
+  await pruefeAnrufUnberuehrt(fall);
+  await pruefeErholung(a, stoerung);
+});
+
+test("Speichern H5-10: die Suche ueber die Datenbank findet den angelegten Anruf des Mandanten und seine Konversation", async () => {
+  const { a, db, callId } = await mitEigenemAnruf();
+  await db.query(MANDANT_SETZEN_SQL, [MANDANT]);
+  await db.query(KONVERSATION_SETZEN_SQL, [callId, KONVERSATION_VON_A]);
+
+  const anrufe = await a.anrufeDesMandanten(MANDANT);
+
+  assert.deepEqual(anrufe.map((anruf) => anruf.id), [callId], "anrufeDesMandanten liefert genau den angelegten Anruf aus der Datenbank");
+  const zweite = await legeAnrufAn(a);
+  assert.equal(await a.anderesAnrufMitKonversation(zweite, KONVERSATION_VON_A), true, "die Konversation des ersten Anrufs ist fuer einen anderen Anruf belegt");
+  assert.equal(await a.anderesAnrufMitKonversation(zweite, FREMDE_KONVERSATION), false, "eine Konversation, die kein Anruf traegt, ist frei");
+  assert.equal(await a.anderesAnrufMitKonversation(callId, KONVERSATION_VON_A), false, "die eigene Konversation zaehlt fuer denselben Anruf nicht als belegt");
+});
