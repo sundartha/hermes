@@ -49,6 +49,7 @@ const WIEDERHOLUNG_BIS_MS = ABSTAND_MS + WIEDERHOLUNG_PUFFER_MS;
 const SPRACHE = "de";
 const RICHTUNG = "eingehend";
 const ZIEL_OBJECTIVE = `Staging-Anrufprobe: Verbindung und Begrüßung prüfen, das Gespräch mindestens ${MINDESTDAUER_S} Sekunden führen.`;
+const ZIEL_BEGRUESSUNGSSATZ = "Ich rufe an, um die Verbindung und die Begrüßung zu prüfen.";
 const TAG_LAENGE = 10;
 export const LISTE_OBERGRENZE = 30;
 const ERGEBNIS_FRIST_MS = DAUER_GRENZE_S * MS_JE_SEKUNDE;
@@ -355,6 +356,7 @@ export function anruferBauen({ basis, token, ziel, sprache, auftraggeber, vornam
       const platziert = await ruf("place_call", {
         to: normalisiert(nummer),
         objective: ZIEL_OBJECTIVE,
+        opening_sentence: ZIEL_BEGRUESSUNGSSATZ,
         language: SPRACHE,
       });
       let beobachtet;

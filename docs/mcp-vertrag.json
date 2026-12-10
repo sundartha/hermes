@@ -1675,6 +1675,11 @@
           "objective": {
             "type": "string"
           },
+          "opening_sentence": {
+            "type": "string",
+            "maxLength": 200,
+            "pattern": "^[^?[\\]{}]*$"
+          },
           "recipient_name": {
             "type": "string",
             "maxLength": 80
@@ -2210,6 +2215,12 @@
       "art": "bruch",
       "begruendung": "Widget-URI my-number v38: Karte gliedert Nummern mit dreistelliger Laendervorwahl richtig (#4144). Noch nichts veroeffentlicht.",
       "stand_sha256": "07b721eedd4d9bd20c149b9fbe7339ffe9d92b0bd6e5e8463eb11a8ae70097e9"
+    },
+    {
+      "datum": "2026-12-10",
+      "art": "additiv",
+      "begruendung": "#7685 Häppchen 1: place_call nimmt das optionale Eingabefeld opening_sentence (Begrüßungssatz des Aufrufers, höchstens 200 Zeichen, kein Fragezeichen, keine Klammern). Noch nichts veröffentlicht.",
+      "stand_sha256": "c97afef5768b440074d636211469ba350c03e11e48d72d3e098876bceb5cc4c2"
     }
   ]
 }
