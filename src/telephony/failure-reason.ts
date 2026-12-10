@@ -47,6 +47,11 @@ export const CONTENT_GUARDRAIL = "content-guardrail";
 export const PROVIDER_ERROR = "provider-error";
 export const ANBIETER_ABBRUCH_GRUENDE: readonly string[] = Object.freeze([CONTENT_GUARDRAIL, PROVIDER_ERROR]);
 
+export const anbieterAbbruchAus = (reason: string | null | undefined): string | undefined => {
+  const basis = failureReasonBase(reason);
+  return ANBIETER_ABBRUCH_GRUENDE.find((grund) => grund === basis);
+};
+
 const GUARDRAIL_MARK = /guardrail/i;
 const PROVIDER_FAILED_STATUS = "failed";
 
@@ -60,9 +65,10 @@ const angenommen = (dauer: unknown): boolean => typeof dauer === "number" && Num
 const nennt = (grund: unknown): boolean => typeof grund === "string" && GUARDRAIL_MARK.test(grund);
 
 export function anbieterAbbruchGrund(conversation: AnbieterGespraech | null | undefined): string | null {
-  const metadata = conversation?.metadata;
-  if (!angenommen(metadata?.call_duration_secs)) return null;
-  if (nennt(metadata?.termination_reason)) return CONTENT_GUARDRAIL;
+  const dauer = conversation?.metadata?.call_duration_secs;
+  const endgrund = conversation?.metadata?.termination_reason;
+  if (!angenommen(dauer)) return null;
+  if (nennt(endgrund)) return CONTENT_GUARDRAIL;
   return conversation?.status === PROVIDER_FAILED_STATUS ? PROVIDER_ERROR : null;
 }
 

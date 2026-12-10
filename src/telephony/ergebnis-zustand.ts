@@ -1,5 +1,5 @@
 import { gueltigerZeitpunkt, type GegenseitenUrteil, type TerminBeleg } from "../call-result.ts";
-import { ANBIETER_ABBRUCH_GRUENDE, CONTENT_GUARDRAIL, PROVIDER_ERROR, failureReasonBase } from "./failure-reason.ts";
+import { CONTENT_GUARDRAIL, PROVIDER_ERROR, anbieterAbbruchAus, failureReasonBase } from "./failure-reason.ts";
 
 export const RESULT_STATE = Object.freeze({
   DONE_CONFIRMED: "done_confirmed",
@@ -53,8 +53,8 @@ function urteilZustand(call: AnrufSicht): ErgebnisZustand {
 }
 
 export function ergebnisZustand(call: AnrufSicht): ErgebnisZustand {
-  const abbruch = failureReasonBase(call.failureReason);
-  if (abbruch && ANBIETER_ABBRUCH_GRUENDE.includes(abbruch)) return nichtErledigt(abbruch);
+  const abbruch = anbieterAbbruchAus(call.failureReason);
+  if (abbruch) return nichtErledigt(abbruch);
   if (failureReasonBase(call.failureReason) === RESULT_REASON.NO_ANSWER || call.answeredAt == null) {
     return nichtErledigt(RESULT_REASON.NO_ANSWER);
   }
