@@ -27,7 +27,7 @@ const RESOURCE_URI_CALL = uiResourceUri(WIDGET_CALL);
 
 const NO_POLLING_CADENCE = /alle ~?\d+\s*Sekunden/;
 
-const PLACE_CALL_ARGS = { to: "+4917212345678", objective: "Testanruf" };
+const PLACE_CALL_ARGS = { to: "+4917212345678", objective: "Testanruf", language: "de" };
 const PLACE_CALL_MOCK = {
   preview: { status: "awaiting_confirmation", to: PLACE_CALL_ARGS.to, objective: PLACE_CALL_ARGS.objective },
   confirmed: true,

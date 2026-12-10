@@ -245,7 +245,7 @@ async function assertNoTenantPlaceCallStubbed(srv, token, { to, ownerMsg }) {
   const res = await mcpPost(
     `${srv.localUrl}/mcp`,
     token,
-    toolCall("place_call", { to, objective: "Termin" }),
+    toolCall("place_call", { to, objective: "Termin", language: "de" }),
   );
   assert.equal(res.status, HTTP_OK);
   assertReauthChallenge(await readToolResult(res));
@@ -285,7 +285,7 @@ test("e2e /mcp: JWT-Identitaet -> requestedBy im Audit (nicht spoof-/fail-open-b
   try {
     await ctx.test("place_call ueber MCP (JWT email+sub) -> Audit requestedBy=<email>", async () => {
       const token = await idp.sign({ sub: "alice-sub", email: "alice@team.test" });
-      const placeCallArgs = { to: TENANT_CALL_TO, objective: "Termin" };
+      const placeCallArgs = { to: TENANT_CALL_TO, objective: "Termin", language: "de" };
       const res = await mcpPost(`${srv.localUrl}/mcp`, token, toolCall("place_call", placeCallArgs));
       assert.notEqual(res.status, HTTP_UNAUTHORIZED);
       await waitForLog(
@@ -329,7 +329,7 @@ test("e2e /mcp: JWT-Identitaet -> requestedBy im Audit (nicht spoof-/fail-open-b
       "Profil per Tenant (Token-sub -> idpSubject) hebt die Allowlist auf -> place_call",
       async () => {
         const token = await idp.sign({ sub: "user_01PROD" });
-        const placeCallArgs = { to: "+4915123123126", objective: "Termin" };
+        const placeCallArgs = { to: "+4915123123126", objective: "Termin", language: "de" };
         const res = await mcpPost(`${srv.localUrl}/mcp`, token, toolCall("place_call", placeCallArgs));
         assert.notEqual(res.status, HTTP_UNAUTHORIZED);
         await waitForLog(

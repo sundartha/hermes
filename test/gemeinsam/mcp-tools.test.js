@@ -260,7 +260,7 @@ test("T-C3-02: completed-Call misst answeredAt..endedAt", async () => {
 const INCOMPLETE_ANSWER_DE =
   "Der Telefon-Agent hat eine unvollstaendige Antwort geliefert. Bitte spaeter erneut versuchen.";
 const CALL_ID = "call_1";
-const PLACE_ARGS = { to: "+4917212345678", objective: "Ich moechte einen Termin vereinbaren." };
+const PLACE_ARGS = { to: "+4917212345678", objective: "Ich moechte einen Termin vereinbaren.", language: "de" };
 const FINISHED_CALL = {
   status: "completed",
   startedAt: "2026-06-26T10:00:00.000Z",

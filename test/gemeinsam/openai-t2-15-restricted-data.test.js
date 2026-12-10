@@ -429,7 +429,7 @@ function assertCallStarted(result) {
 test("T3a (Draht HTTP Legacy): place_call mit Karte/SSN/Passwort -> isError, kein Treffer im Text", async () => {
   await withCallServer(async (srv) => {
     for (const input of RESTRICTED_INPUTS) {
-      const result = await callTool({ srv, name: "place_call", args: { to: TARGET, objective: input.objective } });
+      const result = await callTool({ srv, name: "place_call", args: { to: TARGET, objective: input.objective, language: "de" } });
       assertRejectedWithoutLeak(result, { field: "objective", leaks: input.leaks });
     }
   });
@@ -438,7 +438,7 @@ test("T3a (Draht HTTP Legacy): place_call mit Karte/SSN/Passwort -> isError, kei
 test("T3b (Draht HTTP Legacy): Fehlalarm-Gegenproben (Zahnarzt, Rückrufnummer ü/ue, IBAN, Datum) -> Anruf startet", async () => {
   await withCallServer(async (srv) => {
     for (const objective of ALLOWED_INPUTS) {
-      assertCallStarted(await callTool({ srv, name: "place_call", args: { to: TARGET, objective } }));
+      assertCallStarted(await callTool({ srv, name: "place_call", args: { to: TARGET, objective, language: "de" } }));
     }
   });
 });
@@ -448,7 +448,7 @@ test("T3c (Draht HTTP Legacy): Treffer in context.key_facts nennt den Feldpfad",
     const result = await callTool({
       srv,
       name: "place_call",
-      args: { to: TARGET, objective: "Termin vereinbaren", context: { key_facts: ["Kundin seit 2020", `SSN ${SSN_VALUE}`] } },
+      args: { to: TARGET, objective: "Termin vereinbaren", language: "de", context: { key_facts: ["Kundin seit 2020", `SSN ${SSN_VALUE}`] } },
     });
     assertRejectedWithoutLeak(result, { field: "context.key_facts", leaks: [SSN_VALUE] });
   });
@@ -461,7 +461,7 @@ test("T3d (Draht HTTP Legacy): place_call mit Karte/SSN/Passwort im briefing -> 
       const result = await callTool({
         srv,
         name: "place_call",
-        args: { to: TARGET, objective: "Termin vereinbaren", briefing: input.objective },
+        args: { to: TARGET, objective: "Termin vereinbaren", language: "de", briefing: input.objective },
       });
       assertRejectedWithoutLeak(result, { field: "briefing", leaks: input.leaks });
     }
@@ -471,7 +471,7 @@ test("T3d (Draht HTTP Legacy): place_call mit Karte/SSN/Passwort im briefing -> 
 
 test("T3e (Draht HTTP Legacy): to selbst Luhn-gueltig mit '+' wird NIE abgelehnt", async () => {
   await withCallServer(async (srv) => {
-    assertCallStarted(await callTool({ srv, name: "place_call", args: { to: "+4791111111111", objective: "Termin" } }));
+    assertCallStarted(await callTool({ srv, name: "place_call", args: { to: "+4791111111111", objective: "Termin", language: "de" } }));
   });
 });
 
@@ -482,7 +482,7 @@ function tokenLeaks(token) {
 test("T3f (Draht HTTP Legacy): place_call mit sk-proj-/sk-ant-Key, langem JWT, github_pat_ -> isError, kein Token-Rest", async () => {
   await withCallServer(async (srv) => {
     for (const token of Object.values(longTokenFixtures())) {
-      const result = await callTool({ srv, name: "place_call", args: { to: TARGET, objective: "Termin", briefing: `Key ${token}` } });
+      const result = await callTool({ srv, name: "place_call", args: { to: TARGET, objective: "Termin", language: "de", briefing: `Key ${token}` } });
       assertRejectedWithoutLeak(result, { field: "briefing", leaks: tokenLeaks(token) });
     }
   });
@@ -652,7 +652,7 @@ test("T6 (Draht HTTP OAuth): place_call mit Karte/SSN/Passwort -> isError; get_c
   try {
     const token = await idp.sign({ sub: OWNER_SUB, email: "owner@team.test" });
     for (const input of RESTRICTED_INPUTS) {
-      const result = await callTool({ srv, token, name: "place_call", args: { to: TARGET, objective: input.objective } });
+      const result = await callTool({ srv, token, name: "place_call", args: { to: TARGET, objective: input.objective, language: "de" } });
       assertRejectedWithoutLeak(result, { field: "objective", leaks: input.leaks });
     }
     assertMasked(await callTool({ srv, token, name: "get_call_status", args: { call_id: SEED_RUNNING_CALL_ID } }));
@@ -672,7 +672,7 @@ test("T7 (Draht stdio): place_call mit Karte/SSN/Passwort -> isError; get_call_r
   try {
     await client.connect(transport);
     for (const input of RESTRICTED_INPUTS) {
-      const result = await client.callTool({ name: "place_call", arguments: { to: TARGET, objective: input.objective } });
+      const result = await client.callTool({ name: "place_call", arguments: { to: TARGET, objective: input.objective, language: "de" } });
       assertRejectedWithoutLeak(result, { field: "objective", leaks: input.leaks });
     }
     assertMasked(await client.callTool({ name: "get_call_result", arguments: { call_id: SEED_CALL_ID } }));
@@ -732,9 +732,9 @@ test("[NIE1] place_call: jede Sperrkategorie in objective, briefing und context 
   await withRecordingGateway(async ({ handlers, requests }) => {
     for (const { code, value } of RESTRICTED_BY_CATEGORY) {
       const placements = [
-        { field: "objective", args: { to: TARGET, objective: value } },
-        { field: "briefing", args: { to: TARGET, objective: "Termin", briefing: value } },
-        { field: "context.key_facts", args: { to: TARGET, objective: "Termin", context: { key_facts: ["ok", value] } } },
+        { field: "objective", args: { to: TARGET, objective: value, language: "de" } },
+        { field: "briefing", args: { to: TARGET, objective: "Termin", language: "de", briefing: value } },
+        { field: "context.key_facts", args: { to: TARGET, objective: "Termin", language: "de", context: { key_facts: ["ok", value] } } },
       ];
       for (const { field, args } of placements) {
         const result = await handlers.get("place_call")(args);
@@ -746,7 +746,7 @@ test("[NIE1] place_call: jede Sperrkategorie in objective, briefing und context 
 
 test("[NIE1] to und language werden nicht durchsucht und erreichen den Anrufstart", async () => {
   const exemptCases = [
-    { tool: "place_call", key: "to", path: CALLS_PATH, args: { to: CARD_COMPACT, objective: "Termin" } },
+    { tool: "place_call", key: "to", path: CALLS_PATH, args: { to: CARD_COMPACT, objective: "Termin", language: "de" } },
     { tool: "place_call", key: "language", path: CALLS_PATH, args: { to: TARGET, objective: "Termin", language: `password: ${PASSWORD_VALUE}` } },
   ];
   for (const { tool, key, path, args } of exemptCases) {
