@@ -1,6 +1,7 @@
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
-import { startServer, seedState } from "../helpers.js";
+import { seedState } from "../helpers.js";
+import { starteHermesAufPgliteMitSprachen } from "../helpers/sprachen-nachsaeen.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { setWorldDefaultLanguageEnabled } from "../../src/konfiguration/standardsprache.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
@@ -19,13 +20,15 @@ function ownerSeed({ numberLanguage, settingsLanguage } = {}) {
   const number = {
     ...vorspannSeedNummer({ tenantId: BOOTSTRAP_TENANT_ID, nummer: OWNER_FR_NUMBER, id: "num_owner" }),
     country: "FR",
-    ...(numberLanguage ? { language: numberLanguage } : {}),
   };
-  return seedState({
-    settings: settingsLanguage ? { language: settingsLanguage } : {},
-    tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active" }],
-    numbers: [number],
-  });
+  return {
+    seed: seedState({
+      tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active" }],
+      numbers: [number],
+    }),
+    nummernSprachen: numberLanguage ? { [OWNER_FR_NUMBER]: numberLanguage } : {},
+    einstellungsSprachen: settingsLanguage ? { [BOOTSTRAP_TENANT_ID]: settingsLanguage } : {},
+  };
 }
 
 function placeCall(srv) {
@@ -38,8 +41,10 @@ function placeCall(srv) {
 
 const ENV = { ALLOWED_NUMBERS: TO };
 const ENV_VORSPANN = { ...abbrechend.env, ALLOWED_NUMBERS: TO };
-const outboundCall = (srv) =>
-  srv.readStore().calls.find((call) => call.direction === "outbound" && call.to === TO);
+const ANRUFE_SQL = "SELECT id FROM call";
+const anrufAnzahl = async (srv) => (await srv.sql(ANRUFE_SQL)).rows.length;
+const outboundCallIn = ({ calls }) => calls.find((call) => call.direction === "outbound" && call.to === TO);
+const outboundCall = async (srv) => outboundCallIn(await srv.leseSpeicher());
 
 function placeCallWithLanguageWish(srv, language) {
   return abrufMitFrist(`${srv.localUrl}/api/calls`, {
@@ -50,20 +55,20 @@ function placeCallWithLanguageWish(srv, language) {
 }
 
 test("LANG-15 (Mechanismus, gruen) - ein Sprachwunsch wird NIE still ignoriert: ohne EL-Weg 400 statt Wirkungslosigkeit", async () => {
-  const srv = await startServer({ env: ENV, seed: ownerSeed({ numberLanguage: "fr" }) });
+  const srv = await starteHermesAufPgliteMitSprachen({ env: ENV, ...ownerSeed({ numberLanguage: "fr" }) });
   try {
-    const vorAnzahl = srv.readStore().calls.length;
+    const vorAnzahl = await anrufAnzahl(srv);
     const res = await placeCallWithLanguageWish(srv, "en");
     assert.equal(res.status, HTTP_BAD_REQUEST);
     assert.equal((await res.json()).code, "language_unavailable");
-    assert.equal(srv.readStore().calls.length, vorAnzahl, "kein Anruf, kein Datensatz (E-3)");
+    assert.equal(await anrufAnzahl(srv), vorAnzahl, "kein Anruf, kein Datensatz (E-3)");
   } finally {
     await srv.stop();
   }
 });
 
 test("LANG-26 (Mechanismus, gruen) - Inbound und Outbound leiten dieselbe Sprache aus derselben Nummer ab", async () => {
-  const srv = await startServer({ env: ENV_VORSPANN, seed: ownerSeed({ numberLanguage: "fr" }) });
+  const srv = await starteHermesAufPgliteMitSprachen({ env: ENV_VORSPANN, ...ownerSeed({ numberLanguage: "fr" }) });
   try {
     const inboundRes = await abrufMitFrist(`${srv.localUrl}/voice/incoming`, {
       method: "POST",
@@ -75,34 +80,35 @@ test("LANG-26 (Mechanismus, gruen) - Inbound und Outbound leiten dieselbe Sprach
     });
     assert.equal(inboundRes.status, HTTP_OK);
     assert.equal((await placeCall(srv)).status, HTTP_SERVER_ERROR);
-    const inboundCall = srv.readStore().calls.find((call) => call.direction === "inbound");
+    const stand = await srv.leseSpeicher();
+    const inboundCall = stand.calls.find((call) => call.direction === "inbound");
     assert.equal(inboundCall.language, "fr");
-    assert.equal(outboundCall(srv).language, "fr");
-    assert.equal(inboundCall.language, outboundCall(srv).language, "beide Richtungen stimmen ueberein");
+    assert.equal(outboundCallIn(stand).language, "fr");
+    assert.equal(inboundCall.language, outboundCallIn(stand).language, "beide Richtungen stimmen ueberein");
   } finally {
     await srv.stop();
   }
 });
 
 test("Outbound-Sprache = language der eigenen aktiven Nummer (FR-Nummer -> call.language=fr)", async () => {
-  const srv = await startServer({ env: ENV_VORSPANN, seed: ownerSeed({ numberLanguage: "fr" }) });
+  const srv = await starteHermesAufPgliteMitSprachen({ env: ENV_VORSPANN, ...ownerSeed({ numberLanguage: "fr" }) });
   try {
     assert.equal((await placeCall(srv)).status, HTTP_SERVER_ERROR, "Gates passiert -> Offline-Originate (500)");
-    assert.equal(outboundCall(srv).language, "de", "ohne language startet der Anruf auf de, die Nummer-Sprache (FR) zaehlt nicht");
+    assert.equal((await outboundCall(srv)).language, "de", "ohne language startet der Anruf auf de, die Nummer-Sprache (FR) zaehlt nicht");
   } finally {
     await srv.stop();
   }
 });
 
 test("Alte Sprachwerte an Einstellung und Nummer zaehlen nicht (FR-Nummer + en -> call.language=de)", async () => {
-  const srv = await startServer({
+  const srv = await starteHermesAufPgliteMitSprachen({
     env: ENV_VORSPANN,
-    seed: ownerSeed({ numberLanguage: "fr", settingsLanguage: "en" }),
+    ...ownerSeed({ numberLanguage: "fr", settingsLanguage: "en" }),
   });
   try {
     assert.equal((await placeCall(srv)).status, HTTP_SERVER_ERROR);
     assert.equal(
-      outboundCall(srv).language,
+      (await outboundCall(srv)).language,
       "de",
       "ohne language startet der Anruf auf de, weder Owner-Einstellung (en) noch FR-Nummer zaehlen",
     );
@@ -112,11 +118,11 @@ test("Alte Sprachwerte an Einstellung und Nummer zaehlen nicht (FR-Nummer + en -
 });
 
 test("Letzte Praezedenz-Stufe: Nummer ohne language -> call.language = Weltdefault", async () => {
-  const srv = await startServer({ env: ENV_VORSPANN, seed: ownerSeed() });
+  const srv = await starteHermesAufPgliteMitSprachen({ env: ENV_VORSPANN, ...ownerSeed() });
   try {
     assert.equal((await placeCall(srv)).status, HTTP_SERVER_ERROR);
     assert.equal(
-      outboundCall(srv).language,
+      (await outboundCall(srv)).language,
       "de",
       "ohne language startet der Anruf auf de, auch ohne Nummer-Sprache",
     );

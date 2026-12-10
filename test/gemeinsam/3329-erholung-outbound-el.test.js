@@ -1,9 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { KOSTENPROFIL } from "../../src/billing/kostenarten.ts";
-import { seedCall, seedState, startServer, waitForStoreState } from "../helpers.js";
+import { seedCall, seedState } from "../helpers.js";
 import { CONV_ID, isoVor } from "../_iel-inbound-harness.js";
 import { PLATFORM_ALERT_SMS_TO_BEISPIEL } from "./erfundene-geheimnisse.js";
+import { starteHermesAufPgliteMitAusfallVorab } from "./hilfe-7235-ausfall-vorab.js";
 
 const AUSFALL_CODE = "outbound-el:uebergabe";
 const SWEEP_TAKT_MS = 61_000;
@@ -69,7 +70,20 @@ function offenerMarker() {
   };
 }
 
-const markerIn = (stand) => stand.outageAlerts.find((eintrag) => eintrag.code === AUSFALL_CODE);
+const MARKER_SQL = "SELECT code, closed_at AS \"closedAt\" FROM outage_alert WHERE code = $1";
+
+async function markerIn(srv) {
+  const { rows } = await srv.sql(MARKER_SQL, [AUSFALL_CODE]);
+  return rows[0];
+}
+
+async function warteBisMarkerGeschlossen(srv) {
+  const frist = AbortSignal.timeout(FRIST_MS);
+  while ((await markerIn(srv))?.closedAt == null) {
+    if (frist.aborted) throw new Error(`Ausfallmarker ${AUSFALL_CODE} nicht geschlossen:\n${srv.stdout}`);
+    await new Promise(setImmediate);
+  }
+}
 function warteAufTakte(srv, anzahl) {
   const gezaehlt = () => zeilenMit(srv.stdout, TAKT_ZEILE).length;
   const ziel = gezaehlt() + anzahl;
@@ -99,15 +113,15 @@ test(
   WARTEFRIST,
   async () => {
     const calls = Array.from({ length: ANRUF_ANZAHL }, (_, i) => gebundenerAusgehenderElAnruf(`call_3329_${i}`));
-    const srv = await startServer({
+    const srv = await starteHermesAufPgliteMitAusfallVorab({
       env: SERVER_ENV,
       seed: { ...seedState({ calls }), outageAlerts: [offenerMarker()] },
     });
     try {
-      await waitForStoreState(srv, (stand) => markerIn(stand)?.closedAt != null, FRIST_MS);
+      await warteBisMarkerGeschlossen(srv);
       await warteAufTakte(srv, NACHLAUF_TAKTE);
       assert.equal(zeilenMit(srv.stdout, ENTWARNUNG).length, EINMAL, srv.stdout);
-      assert.notEqual(markerIn(srv.readStore()).closedAt, null);
+      assert.notEqual((await markerIn(srv)).closedAt, null);
       assert.equal(zeilenMit(srv.stdout, ALARM_KONSOLE).length, NIE, srv.stdout);
       assert.doesNotMatch(srv.stdout, ALARM_AUDIT);
     } finally {
