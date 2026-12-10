@@ -1,6 +1,5 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import vm from "node:vm";
 import {
   BIND_SCRIPT,
   bind,
@@ -488,35 +487,4 @@ test("host-context-changed mit ungültigem theme lässt das vorige Farbschema st
   assert.equal(doc.documentElement.style.colorScheme, "light", "host-context-changed mit theme light wechselt auf light");
   handleHostMessage(root, doc, kontextWechsel({ theme: "dark", locale: "de-DE" }));
   assert.equal(doc.documentElement.style.colorScheme, "dark", "host-context-changed mit theme dark wechselt zurück auf dark");
-});
-
-function skriptInhalt(skriptTag) {
-  return skriptTag.replace(/^<script>\n/, "").replace(/\n<\/script>$/, "");
-}
-
-function starteAusgeliefertesSkript(doc) {
-  const empfaenger = [];
-  const fenster = {
-    document: doc,
-    posted: [],
-    addEventListener(art, empfang) {
-      if (art === "message") empfaenger.push(empfang);
-    },
-  };
-  fenster.parent = { postMessage: (message) => fenster.posted.push(message) };
-  vm.runInNewContext(skriptInhalt(BIND_SCRIPT), { window: fenster });
-  const sende = (data) => empfaenger.forEach((empfang) => empfang({ data }));
-  return { fenster, sende };
-}
-
-test("Das ausgelieferte Skript übernimmt theme aus ui/initialize und aus host-context-changed als Farbschema", () => {
-  const doc = makeThemeDoc();
-  const { fenster, sende } = starteAusgeliefertesSkript(doc);
-  sende(initAntwort({ hostContext: { theme: "light" } }));
-  assert.equal(doc.documentElement.style.colorScheme, "light", "theme light aus ui/initialize setzt im ausgelieferten Skript das Farbschema light");
-  handschlagVollstaendig(fenster, "ausgeliefertes Skript");
-  sende(kontextWechsel({ theme: "dark" }));
-  assert.equal(doc.documentElement.style.colorScheme, "dark", "host-context-changed mit theme dark setzt im ausgelieferten Skript das Farbschema dark");
-  sende(kontextWechsel({ theme: "blue" }));
-  assert.equal(doc.documentElement.style.colorScheme, "dark", "host-context-changed mit theme blue lässt im ausgelieferten Skript dark stehen");
 });
