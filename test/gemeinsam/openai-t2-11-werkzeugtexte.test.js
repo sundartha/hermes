@@ -186,7 +186,7 @@ async function startOAuthServer(env) {
 }
 
 async function runOAuthAls(subject, fn, env) {
-  const { srv, idp } = await gemeinsamerStart(`oauth ${JSON.stringify(env)}`, () => startOAuthServer(env));
+  const { srv, idp } = await gemeinsamerStart(`oauth ${subject} ${JSON.stringify(env)}`, () => startOAuthServer(env));
   const token = await idp.sign({ sub: subject });
   const url = `${srv.localUrl}/mcp`;
   await fn(await httpToolsList(url, token), httpPathContext(url, token));
