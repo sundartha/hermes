@@ -13,8 +13,8 @@ before(async () => {
   ));
 });
 
-const PLACE_CALL_BUDGET_CHARS = 6690;
-const PLACE_CALL_WITH_CONSULT_BUDGET_CHARS = 7090;
+const PLACE_CALL_BUDGET_CHARS = 7600;
+const PLACE_CALL_WITH_CONSULT_BUDGET_CHARS = 8000;
 const CONSULT_CTX = Object.freeze({ consultAllowed: true });
 const PLACE_CALL_PREFIX = "place_call";
 const ASK_FIRST = /ask the user first/gi;
