@@ -416,3 +416,13 @@ test("Wache-Register (14): lädt der Speicher seinen Zustand neu (init), ist kei
   assert.equal(store.anrufHierBewacht(call.id), false, "init leert das Wache-Register");
   assert.equal(bewachteKennungen().includes(call.id), false);
 });
+
+test("Wache-Register (15): ein Registereintrag mit beendetem Status zählt nicht zu den bewachten Anrufen; ein laufender eigener Anruf schon", async () => {
+  const beendet = await bestaetigterEigenerAnruf();
+  const laufend = await bestaetigterEigenerAnruf();
+  store.load().calls.find((anruf) => anruf.id === beendet.id).status = "completed";
+  await store.markAnswered(beendet.id);
+  assert.equal(bewachteKennungen().includes(beendet.id), false, "ein Eintrag mit beendetem Status gehört nicht zu bewachteAnrufe()");
+  assert.equal(bewachteKennungen().includes(laufend.id), true, "ein laufender eigener Anruf gehört zu bewachteAnrufe()");
+  await store.endCallRecord(laufend.id);
+});
