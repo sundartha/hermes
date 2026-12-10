@@ -132,7 +132,7 @@ describe("Anruf ohne Bestätigung: Start und Abo", { concurrency: GLEICHZEITIGE_
 
   test("K3 Sperrdaten in den Anruf-Argumenten stoppen place_call ohne Anruf", async () => {
     await mitServer({}, async ({ werkzeug, anzahl }) => {
-      const request = { to: OTHER_NUMBER, objective: OBJECTIVE, briefing: `Karte ${CARD_NUMBER}` };
+      const request = { to: OTHER_NUMBER, objective: OBJECTIVE, language: "de", briefing: `Karte ${CARD_NUMBER}` };
       const vorher = await anzahl();
 
       const placed = await werkzeug(SUB_PAID, "place_call", request);
