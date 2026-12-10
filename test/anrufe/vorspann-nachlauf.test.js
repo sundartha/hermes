@@ -14,6 +14,7 @@ import { CONVERSATION_DONE_WITH_ANALYSIS } from "../fixtures/elevenlabs-conversa
 const TENANT_ID = seedCall().tenantId;
 const HTTP_OK = 200;
 const WARTE_FRIST_MS = 30_000;
+const NACHLAUF_OHNE_ERGEBNIS_FRIST_MS = 30_000;
 const EINMAL = 1;
 const AGENT_ID = "agent_3603";
 const APP_ID = "cc_app_3603";
@@ -199,9 +200,10 @@ test("3603-K4: Ergebnis beim Anbieter nicht abrufbar -> trotzdem abgerechnet, Lo
   try {
     const callId = await gebrueckterAnruf();
     await sende(callId, "call.hangup");
-    await waitForStoreStatePg(umgebung.srv, (stand) => anrufIn(stand, callId).billedAt, WARTE_FRIST_MS);
+    const logzeile = `[el-inbound] Ergebnis beim Beenden nicht abrufbar (call=${callId})`;
+    await warteAufEreignis([umgebung.srv.ereignisse], () => umgebung.srv.stdout.includes(logzeile), { timeoutMs: NACHLAUF_OHNE_ERGEBNIS_FRIST_MS });
+    await waitForStoreStatePg(umgebung.srv, (stand) => anrufIn(stand, callId).billedAt, NACHLAUF_OHNE_ERGEBNIS_FRIST_MS);
     assert.equal((await aktuellerAnruf(callId)).status, "completed");
-    await warteAuf(() => umgebung.srv.stdout.includes(`[el-inbound] Ergebnis beim Beenden nicht abrufbar (call=${callId})`));
   } finally {
     umgebung.attrappe.steuerung.ergebnis = "fertig";
   }
