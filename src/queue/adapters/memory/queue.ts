@@ -2,6 +2,7 @@ import { PROVISIONING_JOB_STATUS } from "../../../begriffe/nummern.ts";
 import { requireIdempotencyKey } from "../../idempotency-key.ts";
 import { herzschlagUeberfaellig } from "../../zeitplan-frist.ts";
 import { normalisiereLauf, type Lauf, type LaufMitMeldung } from "../../../utils/zeitplan-im-prozess.ts";
+import { jetztMs, stelleTakt } from "../../../utils/zeitquelle.ts";
 
 interface Job {
   id: string;
@@ -44,7 +45,7 @@ export function makeMemoryQueue(): MemoryQueue {
     const existing = byKey.get(idempotencyKey);
     if (existing) return existing;
     const random = Math.random().toString(JOB_ID_RADIX).slice(JOB_ID_RANDOM_START, JOB_ID_RANDOM_END);
-    const id = "job_" + Date.now().toString(JOB_ID_RADIX) + random;
+    const id = "job_" + jetztMs().toString(JOB_ID_RADIX) + random;
     jobs.push({ id, kind, payload, idempotencyKey, status: PROVISIONING_JOB_STATUS.QUEUED });
     byKey.set(idempotencyKey, id);
     return id;
@@ -71,12 +72,12 @@ export function makeMemoryQueue(): MemoryQueue {
 
   function plane(name: string, intervallMs: number, laufOderMeldung: Lauf | LaufMitMeldung): Promise<void> {
     const { lauf, beiFehler } = normalisiereLauf(laufOderMeldung);
-    const eintrag: Zeitplan = { intervallMs, seitMs: Date.now(), zuletztMs: null };
+    const eintrag: Zeitplan = { intervallMs, seitMs: jetztMs(), zuletztMs: null };
     geplant.set(name, eintrag);
-    setInterval(() => {
+    stelleTakt(() => {
       Promise.resolve(lauf()).then(
         () => {
-          eintrag.zuletztMs = Date.now();
+          eintrag.zuletztMs = jetztMs();
         },
         (fehler: unknown) => {
           beiFehler(fehler);
@@ -87,9 +88,9 @@ export function makeMemoryQueue(): MemoryQueue {
   }
 
   function ueberfaellige(): Promise<string[]> {
-    const jetztMs = Date.now();
+    const jetzt = jetztMs();
     return Promise.resolve(
-      [...geplant].filter(([, eintrag]) => herzschlagUeberfaellig({ ...eintrag, jetztMs })).map(([name]) => name),
+      [...geplant].filter(([, eintrag]) => herzschlagUeberfaellig({ ...eintrag, jetztMs: jetzt })).map(([name]) => name),
     );
   }
 
