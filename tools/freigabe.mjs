@@ -394,16 +394,24 @@ function istAktionsDatei(name) {
   return name.startsWith(".github/actions/");
 }
 
-function wegStellen(alt, neu) {
-  const stellen = [...alt].filter(([name]) => !neu.has(name)).flatMap(([, liste]) => liste);
-  return new Set(stellen.filter((stelle) => !beginntMit(stelle, ZIFFERN)));
+function istVersionsZahl(stelle) {
+  return beginntMit(stelle, ZIFFERN);
+}
+
+function unlesbarSignatur(stellen) {
+  return signatur([...new Set(stellen.filter((stelle) => !istVersionsZahl(stelle)))]);
+}
+
+function neueJobStellen(alt, neu) {
+  const weg = new Set([...alt].filter(([name]) => !neu.has(name)).map(([, stellen]) => unlesbarSignatur(stellen)));
+  const dazu = [...neu].filter(([name]) => !alt.has(name)).map(([, stellen]) => stellen);
+  return dazu.map((stellen) => (weg.has(unlesbarSignatur(stellen)) ? stellen.filter(istVersionsZahl) : stellen));
 }
 
 function tragendeStellen(alt, neu, laufzeit) {
   const gleicherJob = [...alt].filter(([name, stellen]) => neu.has(name) && (hatLaufzeit(stellen, laufzeit) || istAktionsDatei(name)) && signatur(stellen) !== signatur(neu.get(name)));
   const verloren = [...alt].some(([name, stellen]) => hatLaufzeit(stellen, laufzeit) && !hatLaufzeit(neu.get(name) ?? [], laufzeit));
-  const weg = wegStellen(alt, neu);
-  const neueJobs = verloren ? [...neu].filter(([name]) => !alt.has(name)).map(([, stellen]) => stellen.filter((stelle) => !weg.has(stelle))) : [];
+  const neueJobs = verloren ? neueJobStellen(alt, neu) : [];
   return [...gleicherJob.map(([name]) => neu.get(name)), ...neueJobs].flatMap((stellen) => andereHaupt(stellen, laufzeit));
 }
 
