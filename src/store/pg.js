@@ -632,7 +632,7 @@ const ERGEBNIS_SPALTEN = Object.freeze({
 function kopieVerwerfen({ requireState, gebunden, anlegenGescheitert }, callId) {
   const calls = requireState().calls;
   const kopie = ops.getCall(requireState(), callId);
-  if (!kopie || anlegenGescheitert.has(callId) || !calls.includes(kopie)) return;
+  if (!kopie || anlegenGescheitert.has(callId)) return;
   calls.splice(calls.indexOf(kopie), 1);
   gebunden.delete(callId);
 }
