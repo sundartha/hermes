@@ -118,6 +118,7 @@ const serverEinstellungen = (attrappe, env = {}) => ({
     PUBLIC_URL,
     HERMES_DEPLOY_TOKEN: DEPLOY_TOKEN,
     FRISTEN_TAKT_MS: "40",
+    ELEVENLABS_SYNTH_TIMEOUT_MS: "10000",
     ...serverUhrUmgebung(),
     ...env,
   },
