@@ -28,12 +28,42 @@ const HTTP_OK = 200;
 const COMMITS_MIT_ELTERNTEIL = 3;
 const COMMITS_FREMDES_REPO = 1;
 const ZEITGRENZE_MS = 180_000;
+const MESSUMGEBUNG = ["NODE_V8_COVERAGE", "TESTABDECKUNG_DATEI", "TESTABDECKUNG_ARBEIT", "TESTABDECKUNG_TESTDATEI"];
+const MESS_VORLADER = /(^|\s)--import=\S*tools\/abdeckung-vorladen\.mjs(?=\s|$)/g;
+
+function ohneMessvorlader(optionen = "") {
+  const rest = optionen.replace(MESS_VORLADER, " ");
+  return rest.trim();
+}
+
+function ohneMessumgebung(umgebung) {
+  const rest = { ...umgebung, ...Object.fromEntries(MESSUMGEBUNG.map((name) => [name, undefined])) };
+  const optionen = ohneMessvorlader(umgebung.NODE_OPTIONS);
+  if (optionen) rest.NODE_OPTIONS = optionen;
+  else delete rest.NODE_OPTIONS;
+  return rest;
+}
+
+async function ohneMessung(aktion) {
+  const gemerkt = Object.fromEntries([...MESSUMGEBUNG, "NODE_OPTIONS"].map((name) => [name, process.env[name]]));
+  for (const name of Object.keys(gemerkt)) delete process.env[name];
+  const optionen = ohneMessvorlader(gemerkt.NODE_OPTIONS);
+  if (optionen) process.env.NODE_OPTIONS = optionen;
+  try {
+    return await aktion();
+  } finally {
+    for (const [name, wert] of Object.entries(gemerkt)) {
+      if (wert === undefined) delete process.env[name];
+      else process.env[name] = wert;
+    }
+  }
+}
 
 function git(...argumente) {
   return execFileSync("git", argumente, {
     cwd: ROOT,
     encoding: "utf8",
-    env: withoutGitVariables(process.env),
+    env: withoutGitVariables(ohneMessumgebung(process.env)),
   });
 }
 
@@ -60,7 +90,7 @@ test(
     if (!db) return;
     neu = await startServer({ env: gemeinsameUmgebung(db.adresse, {}) });
     const schemaVorher = await schemaAbbild(db);
-    const vorgaenger = await vorgaengerStarten(t, { adresse: db.adresse, env: {} });
+    const vorgaenger = await ohneMessung(() => vorgaengerStarten(t, { adresse: db.adresse, env: {} }));
     for (const prozess of [neu, vorgaenger]) {
       const antwort = await anfrage(prozess, "/healthz");
       assert.equal(antwort.status, HTTP_OK);
@@ -80,7 +110,7 @@ test(
   async (t) => {
     const arbeitsbaeumeVorher = git("worktree", "list", "--porcelain");
     const stand = git("status", "--porcelain");
-    const prozesse = await neuUndVorgaenger(t);
+    const prozesse = await ohneMessung(() => neuUndVorgaenger(t));
     if (!prozesse) return;
     await prozesse.vorgaenger.stop();
     assert.equal(git("worktree", "list", "--porcelain"), arbeitsbaeumeVorher);
@@ -92,7 +122,7 @@ test(
   "[NIE2] Der Vorgänger ist ein anderer Commit als HEAD und liegt außerhalb des Repos",
   { timeout: ZEITGRENZE_MS },
   async (t) => {
-    const prozesse = await neuUndVorgaenger(t);
+    const prozesse = await ohneMessung(() => neuUndVorgaenger(t));
     if (!prozesse) return;
     const { vorgaenger } = prozesse;
     assert.equal(liegtImRepo(vorgaenger.wurzel), false);
@@ -106,7 +136,7 @@ test(
   "[NIE3] Die Umgebung des Vorgängers enthält nur Bekanntes, nichts vom Mutanten- und Abdeckungslauf, und hat ein eigenes DATA_DIR",
   { timeout: ZEITGRENZE_MS },
   async (t) => {
-    const prozesse = await neuUndVorgaenger(t);
+    const prozesse = await ohneMessung(() => neuUndVorgaenger(t));
     if (!prozesse) return;
     const { db, neu, vorgaenger } = prozesse;
     const erlaubt = new Set([
@@ -127,7 +157,7 @@ test(
   "[NIE4] Beide Prozesse führen dieselbe Test-Datenbank hermes_test_<hex>",
   { timeout: ZEITGRENZE_MS },
   async (t) => {
-    const prozesse = await neuUndVorgaenger(t);
+    const prozesse = await ohneMessung(() => neuUndVorgaenger(t));
     if (!prozesse) return;
     const { db, vorgaenger } = prozesse;
     assert.match(new URL(db.adresse).pathname, /^\/hermes_test_[0-9a-f]+$/);
@@ -145,7 +175,7 @@ const VOM_START_GELESENE_SPALTE = {
 
 async function vorgaengerStartetOhneSchemaAenderung(t, db) {
   const schemaVorher = await schemaAbbild(db);
-  const vorgaenger = await vorgaengerStarten(t, { adresse: db.adresse, env: {} });
+  const vorgaenger = await ohneMessung(() => vorgaengerStarten(t, { adresse: db.adresse, env: {} }));
   assert.deepEqual(await schemaAbbild(db), schemaVorher);
   return vorgaenger;
 }
@@ -208,7 +238,7 @@ function gitIn(verzeichnis, ...argumente) {
   return execFileSync("git", [...kennung, "-c", "commit.gpgsign=false", ...argumente], {
     cwd: verzeichnis,
     encoding: "utf8",
-    env: withoutGitVariables(process.env),
+    env: withoutGitVariables(ohneMessumgebung(process.env)),
   }).trim();
 }
 
@@ -245,7 +275,7 @@ test(
     const neuer = await neuStarten(t);
     if (!neuer) return;
     const { db, neu } = neuer;
-    const vorgaenger = await vorgaengerStarten(t, { adresse: db.adresse });
+    const vorgaenger = await ohneMessung(() => vorgaengerStarten(t, { adresse: db.adresse }));
     assert.equal(fs.existsSync(vorgaenger.wurzel), true);
     await neu.stop();
     await vorgaenger.entfernen();
@@ -261,7 +291,7 @@ test(
   { timeout: ZEITGRENZE_MS },
   async (t) => {
     const vorher = wurzelnMitPraefix();
-    const fehler = await vorgaengerStarten(t, { adresse: "", env: UNERREICHBARE_DATENBANK }).then(
+    const fehler = await ohneMessung(() => vorgaengerStarten(t, { adresse: "", env: UNERREICHBARE_DATENBANK })).then(
       () => null,
       (grund) => grund,
     );
@@ -283,10 +313,10 @@ test(
     t.after(hooksAusfuehren);
     const db = await echteDatenbank(t);
     if (!db) return;
-    const vorgaenger = await vorgaengerStarten(
+    const vorgaenger = await ohneMessung(() => vorgaengerStarten(
       { after: (hook) => hooks.push(hook) },
       { adresse: db.adresse },
-    );
+    ));
     assert.equal(fs.existsSync(vorgaenger.wurzel), true);
     await hooksAusfuehren();
     assert.equal(istBeendet(vorgaenger.child), true);
@@ -299,7 +329,7 @@ test(
   { timeout: ZEITGRENZE_MS },
   async (t) => {
     await assert.rejects(
-      vorgaengerStarten(t, { adresse: "", festgelegt: NICHT_VORHANDENER_HASH }),
+      ohneMessung(() => vorgaengerStarten(t, { adresse: "", festgelegt: NICHT_VORHANDENER_HASH })),
       new RegExp(VORGAENGER_VARIABLE),
     );
   },
@@ -355,12 +385,12 @@ test("[NIE3] Bei abweichendem package-lock.json wird im Wegwerfverzeichnis insta
 
 function npmUmgebung(t) {
   const cache = wegwerfVerzeichnis(t, "hermes-probe-npm-cache-");
-  return {
+  return ohneMessumgebung({
     ...process.env,
     npm_config_cache: cache,
     npm_config_registry: "http://127.0.0.1:1/",
     npm_config_fetch_retries: "0",
-  };
+  });
 }
 
 const PROBE_PAKET = "nicht-da";
@@ -475,7 +505,7 @@ test(
   async (t) => {
     const db = await echteDatenbank(t);
     if (!db) return;
-    const vorgaenger = await vorgaengerStarten(t, { adresse: db.adresse });
+    const vorgaenger = await ohneMessung(() => vorgaengerStarten(t, { adresse: db.adresse }));
     const beendet = new Promise((fertig) => vorgaenger.child.once("exit", fertig));
     vorgaenger.child.stdin.end();
     await beendet;
@@ -492,7 +522,7 @@ test(
     const neuer = await neuStarten(t);
     if (!neuer) return;
     const { db, neu } = neuer;
-    const vorgaenger = await vorgaengerStarten(t, { adresse: db.adresse });
+    const vorgaenger = await ohneMessung(() => vorgaengerStarten(t, { adresse: db.adresse }));
     await neu.stop();
     await vorgaenger.entfernen();
     assert.equal(git("worktree", "list", "--porcelain"), arbeitsbaeumeVorher);
@@ -506,7 +536,7 @@ test(
   async (t) => {
     const db = await echteDatenbank(t);
     if (!db) return;
-    const vorgaenger = await vorgaengerStarten(t, { adresse: db.adresse });
+    const vorgaenger = await ohneMessung(() => vorgaengerStarten(t, { adresse: db.adresse }));
     assert.equal((await (await anfrage(vorgaenger, "/healthz")).json()).ok, true);
     await vorgaenger.entfernen();
     assert.equal(istBeendet(vorgaenger.child), true);

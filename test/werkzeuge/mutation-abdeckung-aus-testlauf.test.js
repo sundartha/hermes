@@ -19,7 +19,8 @@ const ZEILE_PLUS_IN_EINS = 2;
 const ZEILE_MINUS_IN_ZWEI = 5;
 const ZEILE_MAL_IN_DREI = 2;
 const ZEILEN_DAVOR_NACH_VERSCHIEBUNG = 1;
-const FREMDE_UMGEBUNG = ["__STRYKER_ACTIVE_MUTANT__", "MUTATION_PLAN", "MUTANTEN_ZAEHLEN", "MUTATION_ABDECKUNG", STELLEN_VARIABLE, ABDECKUNG_VARIABLE, "TESTDAUER_DATEI", "TEIL", "TEILE", "NODE_V8_COVERAGE", "NODE_TEST_CONTEXT", "GITHUB_OUTPUT", "GITHUB_STEP_SUMMARY", "PR_TEXT", "BASIS", "TESTFEHLER_DATEI", "TESTS_ZWEITER_LAUF"];
+const FREMDE_UMGEBUNG = ["__STRYKER_ACTIVE_MUTANT__", "MUTATION_PLAN", "MUTANTEN_ZAEHLEN", "MUTATION_ABDECKUNG", STELLEN_VARIABLE, ABDECKUNG_VARIABLE, "TESTDAUER_DATEI", "TEIL", "TEILE", "NODE_V8_COVERAGE", "NODE_TEST_CONTEXT", "GITHUB_OUTPUT", "GITHUB_STEP_SUMMARY", "PR_TEXT", "BASIS", "TESTFEHLER_DATEI", "TESTS_ZWEITER_LAUF", "TESTABDECKUNG_ARBEIT", "TESTABDECKUNG_TESTDATEI"];
+const MESS_VORLADER = /(^|\s)--import=\S*tools\/abdeckung-vorladen\.mjs(?=\s|$)/g;
 
 const QUELLE = ["export function eins(wert) {", "  return wert + 1;", "}", "export function zwei(wert) {", "  return wert - 1;", "}", ""].join("\n");
 const ANDERE = ["export function drei(wert) {", "  return wert * 3;", "}", ""].join("\n");
@@ -100,9 +101,15 @@ function neuerOrdner() {
   return pfad;
 }
 
+function ohneMessvorlader(optionen) {
+  const rest = optionen.replace(MESS_VORLADER, " ");
+  return rest.trim();
+}
+
 function saubereUmgebung(zusatz = {}) {
-  const umgebung = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith("GIT_") && !FREMDE_UMGEBUNG.includes(name)));
-  return { ...umgebung, ...zusatz };
+  const umgebung = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith("GIT_") && !FREMDE_UMGEBUNG.includes(name) && name !== "NODE_OPTIONS"));
+  const optionen = ohneMessvorlader(process.env.NODE_OPTIONS ?? "");
+  return { ...umgebung, ...(optionen ? { NODE_OPTIONS: optionen } : {}), ...zusatz };
 }
 
 function imRepo(repo, ...argumente) {
