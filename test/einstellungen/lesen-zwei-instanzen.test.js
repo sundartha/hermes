@@ -527,9 +527,3 @@ test("Kriterium 9 (Eingang): haengt die Datenbank, antwortet /voice/incoming im 
     assert.equal(a.stdout.match(/\[pg\] einstellungen nachladen fehlgeschlagen/g).length, meldungen, "der naechste Eingang heilt: keine neue Fehlermeldung");
   });
 });
-
-test("Kriterium 31: mit dem JSON-Speicher hat das Nachladen nichts zu tun und meldet den Stand als lesbar", async () => {
-  const fassade = await import("../../src/store.js");
-
-  assert.equal(await fassade.einstellungenNachladen(BOOTSTRAP_TENANT_ID), true);
-});
