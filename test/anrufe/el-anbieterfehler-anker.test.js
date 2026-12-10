@@ -67,7 +67,7 @@ test("gemessener 403-Fall (Dauer 0): KEIN Buchungsanker, 0 gebuchte Minuten - id
   assert.equal(call.failureReason, "not-placed:invite-403-D51");
 });
 
-test("Anbieterfehler bei 42 Sekunden gelaufener Dauer: der Anker BLEIBT, die Minuten bleiben, es gibt KEINEN Fehlergrund", async () => {
+test("Anbieterfehler bei 42 Sekunden gelaufener Dauer: der Anker BLEIBT, die Minuten bleiben, der Fehlergrund ist provider-error", async () => {
   const fixtureMit42s = {
     ...CONVERSATION_FAILED_UNVERIFIED_ORIGINATION,
     metadata: {
@@ -81,7 +81,7 @@ test("Anbieterfehler bei 42 Sekunden gelaufener Dauer: der Anker BLEIBT, die Min
   const erwarteteAnkerMs = Date.parse(call.endedAt) - KONSTRUIERTE_DAUER_S * MS_PER_SECOND;
   assert.equal(Date.parse(call.answeredAt), erwarteteAnkerMs, "der Anker muss aus endedAt minus der Anbieter-Dauer gebildet sein");
   assert.equal(voiceMinutesOf(call), ERWARTETE_MINUTEN_BEI_42S, "42 Sekunden werden aufgerundet auf 1 Minute gebucht - unveraendert");
-  assert.equal(call.failureReason, null, "eine bezahlte, zustande gekommene Konversation traegt keinen Nie-zustande-gekommen-Grund");
+  assert.equal(call.failureReason, "provider-error", "ein nach der Annahme vom Anbieter mit failed beendeter ausgehender Anruf traegt den Fehlergrund provider-error");
   assert.equal(call.answeredUnclearReason, null, "kein unklarer Grund, wenn die Dauer brauchbar war");
 });
 
