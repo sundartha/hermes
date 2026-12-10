@@ -386,3 +386,33 @@ test("Wache-Register (11): findet ein Schreiber die Zeile eines eigenen Anrufs m
   assert.equal(bewachteKennungen().includes(call.id), true);
   await store.persistCall(call.id);
 });
+
+const SUCHE_KONVERSATION = "conv_wache_suche";
+
+test("Wache-Register (12): die Anrufsuche des Speichers liefert einen hier bestätigt angelegten Anruf des Mandanten und erkennt seine gebundene Konversation", async () => {
+  const call = await bestaetigterEigenerAnruf();
+  await store.recordElevenlabsConversationId(call.id, SUCHE_KONVERSATION);
+  const anrufe = await store.anrufeDesMandanten(MANDANT);
+  assert.equal(anrufe.some((anruf) => anruf.id === call.id), true, "anrufeDesMandanten liefert den bestätigt angelegten Anruf aus der Datenbank");
+  assert.equal(await store.anderesAnrufMitKonversation("call_wache_suche_anderer", SUCHE_KONVERSATION), true, "die an den Anruf gebundene Konversation gilt für einen anderen Anruf als belegt");
+  await store.endCallRecord(call.id);
+});
+
+test("Wache-Register (13): der Posteingang des Speichers liefert einen hier bestätigt angelegten Anruf mit Eintrag und markiert ihn als gesehen", async () => {
+  const call = await bestaetigterEigenerAnruf();
+  await store.markInboxEntry(call.id, true);
+  const erster = await store.takeInboxEntries(MANDANT, { limit: 10, includeSeen: false });
+  assert.equal(erster.entries.some((eintrag) => eintrag.call_id === call.id), true, "der Posteingang liefert den Anruf mit Eintrag");
+  assert.equal(erster.marked >= 1, true);
+  const zweiter = await store.takeInboxEntries(MANDANT, { limit: 10, includeSeen: false });
+  assert.equal(zweiter.entries.some((eintrag) => eintrag.call_id === call.id), false, "ein gesehener Eintrag kommt nicht noch einmal");
+  await store.endCallRecord(call.id);
+});
+
+test("Wache-Register (14): lädt der Speicher seinen Zustand neu (init), ist kein zuvor bewachter eigener Anruf mehr bewacht", async () => {
+  const call = await bestaetigterEigenerAnruf();
+  assert.equal(store.anrufHierBewacht(call.id), true);
+  await store.zustandNachladen();
+  assert.equal(store.anrufHierBewacht(call.id), false, "init leert das Wache-Register");
+  assert.equal(bewachteKennungen().includes(call.id), false);
+});
