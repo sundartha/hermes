@@ -53,7 +53,7 @@ async function mitServer(lauf) {
   });
   const platziere = async (to, zusatz) => {
     const antwort = await readToolResult(
-      await mcpPost(`${srv.localUrl}/mcp`, await idp.sign({ sub: SUB }), toolCall("place_call", { to, objective: AUFTRAG, ...zusatz })),
+      await mcpPost(`${srv.localUrl}/mcp`, await idp.sign({ sub: SUB }), toolCall("place_call", { to, objective: AUFTRAG, language: "de", ...zusatz })),
     );
     assert.notEqual(antwort.isError, true, JSON.stringify(antwort));
     assert.ok(antwort.structuredContent, JSON.stringify(antwort));

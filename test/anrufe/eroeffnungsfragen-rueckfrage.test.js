@@ -23,6 +23,7 @@ async function rufeMitFragen(env) {
         to: ZIEL,
         objective: "Haarschnitt fuer Samstag buchen",
         context: { open_questions: OFFENE_FRAGEN },
+        language: "de",
       }),
     );
     await antwort.text();
