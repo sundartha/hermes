@@ -174,8 +174,8 @@ async function gespeicherterAnruf() {
 }
 
 test("H7C3-BEENDET-NEU: ein Anruf, der schon vor seinem ersten Speichern beendet ist, wird in die Datenbank geschrieben", async () => {
-  const { store, anruf, zeilen } = await neuerAnruf();
-  anruf.status = "completed";
+  const { store, id, zeilen } = await neuerAnruf();
+  await store.endCallRecord(id, "completed");
   await store.save();
   assert.deepEqual(await zeilen(), [{ status: "completed", summary: null }]);
 });
@@ -196,12 +196,12 @@ test("H7C3-LAUFEND: fehlt die Zeile eines laufenden, schon geschriebenen Anrufs 
   assert.deepEqual(await zeilen(), []);
 });
 
-test("H7C3-VERWORFEN: fehlt die Zeile eines beendeten Anrufs, verwirft der Speicherlauf ihn samt Aktionspunkt und speichert die uebrigen Anrufe", async () => {
+test("H7C3-VERWORFEN: fehlt die Zeile eines beendeten Anrufs, legt kein Speicherlauf ihn samt Aktionspunkt wieder an, die Instanz haelt ihn nicht mehr, und die uebrigen Anrufe bleiben gespeichert", async () => {
   const { store, db, anruf, id } = await gespeicherterAnruf();
   const anderer = store.createCall({ direction: "outbound", from: MANDANT_B.e164, to: ZIEL_B, tenantId: BOOTSTRAP_TENANT_ID });
   await store.save();
   await db.query(`DELETE FROM call WHERE id = $1`, [id]);
-  anruf.status = "completed";
+  await store.endCallRecord(id, "completed");
   store.load().actionItems.push({ id: "ai_verworfen", callId: id, text: "Rueckruf", type: "todo", done: false, createdAt: anruf.startedAt });
   await store.setzeZusammenfassung(anderer.id, "Bleibt");
   await store.save();

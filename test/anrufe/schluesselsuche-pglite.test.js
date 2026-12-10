@@ -48,6 +48,11 @@ async function legeAn(store, tenantId, extra = {}) {
   return call;
 }
 
+async function setzeAnbieterKennungAufZeile(db, { id, tenantId }, sid) {
+  await setzeKontext(db, tenantId);
+  await db.query(`UPDATE call SET twilio_sid = $2 WHERE id = $1`, [id, sid]);
+}
+
 async function schluesselZeilen(db, tenantId) {
   await setzeKontext(db, tenantId);
   const { rows } = await db.query(`SELECT art, wert_hash, call_id, tenant_id FROM anruf_schluessel ORDER BY art`);
@@ -141,13 +146,11 @@ test("SCHLUESSEL-7: eine spaeter gesetzte Anbieter-Kennung wird gefunden, die al
   const call = await legeAn(anlegen, KUNDE);
   assert.equal(await vorher.attachActiveCall(SID, NACH_SID), null);
   assert.equal((await schluesselZeilen(db, KUNDE)).length, 1);
+  await setzeAnbieterKennungAufZeile(db, call, SID);
   call.twilioSid = SID;
-  anlegen.save();
-  await anlegen.drainFlushes();
   assert.equal((await danach.attachActiveCall(SID, NACH_SID)).id, call.id);
+  await setzeAnbieterKennungAufZeile(db, call, NEUE_SID);
   call.twilioSid = NEUE_SID;
-  anlegen.save();
-  await anlegen.drainFlushes();
   assert.equal(await spaeter.attachActiveCall(SID, NACH_SID), null);
   assert.equal((await jetzt.attachActiveCall(NEUE_SID, NACH_SID)).id, call.id);
   assert.equal((await schluesselZeilen(db, KUNDE)).length, 2);

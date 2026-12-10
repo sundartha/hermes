@@ -80,16 +80,18 @@ const getState = (s, cookie = s.cookieB) =>
   request("GET", `${s.base}/api/self-service/state`, { cookie });
 
 async function seedFinishedCall(store, { tenantId, summary, objectiveAchieved, notificationTitle }) {
-  const call = ops.createCall(store.load(), {
+  await store.save();
+  await store.drainFlushes();
+  const call = store.createCall({
     direction: "outbound",
     from: "+491701234000",
     to: "+491701234999",
     tenantId,
   });
-  call.summary = summary;
-  call.objectiveAchieved = objectiveAchieved;
-  call.status = "completed";
-  await store.save();
+  await store.persistCall(call.id);
+  await store.setzeZusammenfassung(call.id, summary);
+  await store.recordCallAssessment(call.id, { objectiveAchieved });
+  await store.endCallRecord(call.id, "completed");
   await store.addNotification(notificationTitle, `${summary}`, call.id);
   return call;
 }
