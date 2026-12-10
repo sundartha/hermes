@@ -124,3 +124,14 @@ test("Mindestdauer Anrufer: das Ziel verlangt 20 s Gespräch statt Auflegen", as
   assert.doesNotMatch(platziert.objective, /auflegen/);
   assert.match(platziert.objective, /mindestens 20 Sekunden/);
 });
+
+const BEGRUESSUNGSSATZ_HOECHSTLAENGE = 200;
+
+test("Mindestdauer Anrufer: place_call schickt einen gültigen Begrüßungssatz mit", async () => {
+  const { gesendet } = await messen([]);
+  const platziert = gesendet.find((eintrag) => eintrag.name === "place_call").argumente;
+  assert.equal(typeof platziert.opening_sentence, "string", "place_call trägt opening_sentence");
+  assert.ok(platziert.opening_sentence.length > 0, "der Begrüßungssatz ist nicht leer");
+  assert.ok(platziert.opening_sentence.length <= BEGRUESSUNGSSATZ_HOECHSTLAENGE, "der Begrüßungssatz hat höchstens 200 Zeichen");
+  assert.doesNotMatch(platziert.opening_sentence, /[?[\]{}]/, "der Begrüßungssatz hat kein Fragezeichen und keine Klammern");
+});
