@@ -1,9 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { newId } from "../../src/store.js";
-import { oeffneFassadeAufPglite } from "../pg-helpers.js";
-
-await oeffneFassadeAufPglite();
 
 const FESTER_ZUFALL = 0.123456789;
 const UHR_MS = 1_900_000_000_000;
