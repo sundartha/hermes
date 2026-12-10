@@ -118,7 +118,7 @@ test("get_call_status: Text im Antwortinhalt bleibt unveraendert", async () => {
 test("place_call: erster Push traegt server_time, started_at und answered_at null; Text bleibt", async () => {
   const startedAt = iso(-TEN_S_MS);
   await mitGateway({ ok: true, callId: "call_9", startedAt, deduplicated: false }, async (tools) => {
-    const result = await tools.get("place_call").handler({ to: TARGET, objective: "Termin" });
+    const result = await tools.get("place_call").handler({ to: TARGET, objective: "Termin", language: "de" });
     const data = result.structuredContent;
     assert.match(data.server_time, ISO_UTC_MS);
     assert.equal(data.started_at, startedAt);

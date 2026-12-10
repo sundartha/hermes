@@ -67,7 +67,7 @@ async function mitServer(lauf) {
 
 test("anruf-nummer-auftrag K1: place_call, get_call_status und get_call_result nennen Nummer und Auftrag des Anrufs", async () => {
   await mitServer(async ({ werkzeug }) => {
-    const gestartet = await werkzeug(SUB, "place_call", { to: ZIEL_EINGABE, objective: AUFTRAG });
+    const gestartet = await werkzeug(SUB, "place_call", { to: ZIEL_EINGABE, objective: AUFTRAG, language: "de" });
     assert.notEqual(gestartet.isError, true, JSON.stringify(gestartet));
     assert.equal(gestartet.structuredContent.to, ZIEL_NORMALISIERT);
     assert.equal(gestartet.structuredContent.objective, AUFTRAG);
@@ -88,7 +88,7 @@ test("anruf-nummer-auftrag K1: place_call, get_call_status und get_call_result n
 
 test("anruf-nummer-auftrag K1: ein fremder Mandant bekommt weder Nummer noch Auftrag eines fremden Anrufs", async () => {
   await mitServer(async ({ werkzeug }) => {
-    const gestartet = await werkzeug(SUB, "place_call", { to: ZIEL_EINGABE, objective: AUFTRAG });
+    const gestartet = await werkzeug(SUB, "place_call", { to: ZIEL_EINGABE, objective: AUFTRAG, language: "de" });
     const callId = gestartet.structuredContent.call_id;
     const fremd = await werkzeug(SUB_FREMD, "get_call_status", { call_id: callId });
     assert.equal(fremd.isError, true);
@@ -120,7 +120,7 @@ test("anruf-nummer-auftrag K1: ein Anruf ohne Nummer und Auftrag liefert null st
   assert.equal(status.structuredContent.to, null);
   assert.equal(status.structuredContent.objective, null);
   const gestartet = await mitGateway({ callId: "call_2", startedAt: "2026-11-18T08:00:00.000Z" }, (tools) =>
-    tools.get("place_call")({ to: ZIEL_EINGABE, objective: AUFTRAG }),
+    tools.get("place_call")({ to: ZIEL_EINGABE, objective: AUFTRAG, language: "de" }),
   );
   assert.equal(gestartet.structuredContent.to, null);
   assert.equal(gestartet.structuredContent.objective, null);
@@ -138,8 +138,8 @@ test("anruf-nummer-auftrag K1: eingeschränkte Daten im Auftrag werden beim Lese
 
 test("anruf-nummer-auftrag K1: ein erneuter place_call an dieselbe Nummer liefert dieselben Felder als deduplizierter Anruf", async () => {
   await mitServer(async ({ werkzeug }) => {
-    await werkzeug(SUB, "place_call", { to: ZIEL_EINGABE, objective: AUFTRAG });
-    const zweiter = await werkzeug(SUB, "place_call", { to: ZIEL_EINGABE, objective: AUFTRAG });
+    await werkzeug(SUB, "place_call", { to: ZIEL_EINGABE, objective: AUFTRAG, language: "de" });
+    const zweiter = await werkzeug(SUB, "place_call", { to: ZIEL_EINGABE, objective: AUFTRAG, language: "de" });
     assert.equal(zweiter.structuredContent.deduplicated, true);
     assert.equal(zweiter.structuredContent.to, ZIEL_NORMALISIERT);
     assert.equal(zweiter.structuredContent.objective, AUFTRAG);

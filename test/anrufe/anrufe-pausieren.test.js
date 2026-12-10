@@ -76,7 +76,7 @@ async function pauseSetzen(srv, an) {
 }
 
 async function placeCallUeberMcp(srv) {
-  const res = await mcpPost(`${srv.localUrl}/mcp`, null, toolCall("place_call", AUFTRAG));
+  const res = await mcpPost(`${srv.localUrl}/mcp`, null, toolCall("place_call", { ...AUFTRAG, language: "de" }));
   return readToolResult(res);
 }
 

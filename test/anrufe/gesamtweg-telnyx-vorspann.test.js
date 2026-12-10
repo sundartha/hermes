@@ -122,7 +122,7 @@ const gewaehlt = (telnyx, nachsilbe) => telnyx.waehlbefehle.filter((befehl) => b
 
 async function platziere({ srv, idp }) {
   const antwort = await readToolResult(
-    await mcpPost(`${srv.localUrl}/mcp`, await idp.sign({ sub: SUB }), toolCall("place_call", { to: ZIEL, objective: AUFTRAG, })),
+    await mcpPost(`${srv.localUrl}/mcp`, await idp.sign({ sub: SUB }), toolCall("place_call", { to: ZIEL, objective: AUFTRAG, language: "de" })),
   );
   assert.notEqual(antwort.isError, true, JSON.stringify(antwort));
   return antwort.structuredContent.call_id;

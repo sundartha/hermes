@@ -359,7 +359,7 @@ test("3395-R4: place_call ueber MCP - Betreiber-Sperre und gesperrte Nummer nenn
   const frozen = await starteHermesAufPglite({ env, seed: deutschSeed() });
   try {
     const ergebnis = await readToolResult(
-      await mcpPost(`${frozen.localUrl}/mcp`, null, toolCall("place_call", { to: ZIEL, objective: "Termin" })),
+      await mcpPost(`${frozen.localUrl}/mcp`, null, toolCall("place_call", { to: ZIEL, objective: "Termin", language: "de" })),
     );
     assert.equal(ergebnis.isError, true);
     assert.equal(
@@ -376,7 +376,7 @@ test("3395-R4: place_call ueber MCP - Betreiber-Sperre und gesperrte Nummer nenn
   });
   try {
     const mcp = async (to) =>
-      readToolResult(await mcpPost(`${offen.localUrl}/mcp`, null, toolCall("place_call", { to, objective: "Termin" })));
+      readToolResult(await mcpPost(`${offen.localUrl}/mcp`, null, toolCall("place_call", { to, objective: "Termin", language: "de" })));
     const gesperrt = await mcp("+4990012345678");
     assert.equal(gesperrt.isError, true);
     assert.equal(
