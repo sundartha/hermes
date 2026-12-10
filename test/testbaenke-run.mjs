@@ -44,7 +44,6 @@ const COVERAGE_PRELOAD = new URL("../tools/abdeckung-vorladen.mjs", import.meta.
 const RESULT_REPORTER_MODULE = fileURLToPath(new URL("./gemeinsam/ergebnis-bericht.mjs", import.meta.url));
 const FAILURE_FIELDS = ["error", "expected", "actual"];
 const OPTION_PREFIX = "-";
-const MAX_LIGHT_FILES = 20;
 const TIMEOUT_FAILURE_TYPE = "testTimeoutFailure";
 const TIMEOUT_PREFIX = "Zeitgrenze überschritten (Datei hängt oder ist zu langsam): ";
 
@@ -538,8 +537,8 @@ async function main() {
     console.error(error);
     process.exit(1);
   }
-  if (requested.some(isPatternOrDirectory) || requested.length > MAX_LIGHT_FILES) {
-    nimmSperreAuchFuerKindprozesse(`npm test (${mode}, Muster, Ordner oder mehr als ${MAX_LIGHT_FILES} Dateien)`);
+  if (requested.some(isPatternOrDirectory)) {
+    nimmSperreAuchFuerKindprozesse(`npm test (${mode}, Muster, Ordner oder ganze Suite)`);
   }
   takeLocalLock();
   const coverage = prepareCoverage();
