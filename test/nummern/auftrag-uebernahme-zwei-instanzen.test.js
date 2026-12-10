@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import * as dienstSpeicher from "../../src/store.js";
-import { legeMandantAn, makePgStore, makePgTestStore } from "../pg-helpers.js";
+import { legeMandantAn, makePgStore, makePgTestStore, oeffneFassadeAufPglite } from "../pg-helpers.js";
 
 const MANDANT = "tenant_auftrag";
 const NUMMER = "num_auftrag";
@@ -79,7 +79,8 @@ test("Auftrags-Uebernahme: nur die nach der Uebernahme selbst geaenderte Spalte 
 });
 
 test("Auftrags-Uebernahme: der Speicher des laufenden Dienstes reicht auftragAlsGelesen weiter", async () => {
-  await dienstSpeicher.oeffneSpeicher();
+  await oeffneFassadeAufPglite();
   assert.equal(typeof dienstSpeicher.auftragAlsGelesen, "function");
-  assert.equal(dienstSpeicher.auftragAlsGelesen({ id: "job_x" }), undefined);
+  const auftrag = { id: "job_x" };
+  assert.equal(dienstSpeicher.auftragAlsGelesen(auftrag), auftrag);
 });
