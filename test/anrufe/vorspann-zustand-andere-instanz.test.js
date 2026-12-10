@@ -166,7 +166,7 @@ test("Bricht B den Vorspann ab, steht der Abbruch samt aufgelegtem Bein in der Z
     const callId = await brichAufBAb(srv, { art: "call.playback.ended" });
     const [zeile] = await zeilenBis(
       async () => (await srv.sql(ZEILE_ABBRUCH_SQL, [callId])).rows,
-      (zeilen) => zeilen[0]?.aufgelegt.length >= 1,
+      (zeilen) => zeilen[0]?.aufgelegt.includes(CALLEE_BEIN),
     );
     assert.deepEqual(Object.keys(zeile.stand).sort(), ["ABGEBROCHEN", "ABGEHOBEN"]);
     assert.ok(zeile.aufgelegt.includes(CALLEE_BEIN));
