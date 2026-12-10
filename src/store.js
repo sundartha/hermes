@@ -384,6 +384,7 @@ export const {
   persistCall,
   getCall,
   anrufHierBewacht,
+  bewachteAnrufe,
   leseCall,
   leseCallUngebunden,
   leseCallAusDatenbank,

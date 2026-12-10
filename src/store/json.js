@@ -282,6 +282,10 @@ export function anrufHierBewacht(id) {
   return ops.getCall(load(), id)?.status === ANRUF_AKTIV;
 }
 
+export function bewachteAnrufe() {
+  return load().calls.filter((call) => call.status === ANRUF_AKTIV);
+}
+
 export async function leseCall(id) {
   return getCall(id);
 }

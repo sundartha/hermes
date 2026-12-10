@@ -53,6 +53,7 @@ import { macheNummernSichern } from "./nummern-sichern-sql.ts";
 import { macheOffeneSprachminutenSql } from "./offene-sprachminuten-sql.ts";
 import { macheAuftraegeSchreiber } from "./auftraege-schreiber-sql.ts";
 import { reserveZeileFreigeben } from "./budget-reserve-pg.js";
+import { macheWacheRegister } from "./wache-register.ts";
 import { macheNummernSchreiber } from "./nummern-schreiber-sql.ts";
 import {
   einstellungenSchreiben,
@@ -211,7 +212,7 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
   let state = null;
   let flushChain = Promise.resolve();
   let lastFlushError = null;
-  const gebunden = new Set();
+  const wache = macheWacheRegister();
   const eigene = new Set();
   const anleger = macheMandantAnleger({
     ...SPALTE_JE_SCHLUESSEL,
@@ -226,7 +227,7 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
   }
 
   async function init() {
-    gebunden.clear();
+    wache.leeren();
     eigene.clear();
     state = await runner.withClient((client) =>
       mitStartFrist(client, () => aufbauen(client, prepareSchema, (kennungen) => anleger.zuruecksetzen(kennungen))),
@@ -288,9 +289,9 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
     if (lastFlushError) throw lastFlushError;
   }
 
-  const suche = macheAnrufSuche({ runner, requireState, gebunden, eigene });
+  const suche = macheAnrufSuche({ runner, requireState, wache, eigene });
 
-  const kontext = { requireState, save, runner, gebunden, eigene, anleger, kostenvergleich: macheKostenvergleichSql({ einreihen }), ttsZaehler: macheTtsZaehlerSql({ einreihen, runner }), plattformNutzung: machePlattformNutzungSql({ einreihen, runner }), kalender: macheKalenderSql({ einreihen }), tenantBudget: macheTenantBudgetSql({ einreihen }), kostenbelege: macheKostenbelegeSql({ einreihen }), nutzungsereignisse: macheNutzungsereignisSql({ einreihen }), ...suche, einstellungen, profil, mandant, einreihen, anrufe: macheAnrufeSql({ runner, einreihen, lese: suche.leseAnrufUngebunden, anhaengen: suche.leseAnrufMitClient, zeileFehlt: (callId) => kopieVerwerfen({ requireState, gebunden, anlegenGescheitert }, callId) }), anrufExport: macheAnrufExport({ runner, zeilenZuAnrufen }), aktiveAnrufe: macheAktiveAnrufeSql({ runner, zeilenZuAnrufen, eigene }), anrufNummern: macheAnrufNummernSql({ runner }), anrufSuche: macheAnrufSucheSql({ runner, zeilenZuAnrufen, geschrieben: () => flushChain }), posteingangAnrufe: macheAnrufePosteingangSql({ runner, zeilenZuAnrufen }), posteingang: macheAktionspunkteSql({ runner, einreihen, schluesselZu }) };
+  const kontext = { requireState, save, runner, wache, eigene, anleger, kostenvergleich: macheKostenvergleichSql({ einreihen }), ttsZaehler: macheTtsZaehlerSql({ einreihen, runner }), plattformNutzung: machePlattformNutzungSql({ einreihen, runner }), kalender: macheKalenderSql({ einreihen }), tenantBudget: macheTenantBudgetSql({ einreihen }), kostenbelege: macheKostenbelegeSql({ einreihen }), nutzungsereignisse: macheNutzungsereignisSql({ einreihen }), ...suche, einstellungen, profil, mandant, einreihen, anrufe: macheAnrufeSql({ runner, einreihen, lese: suche.leseAnrufUngebunden, anhaengen: suche.leseAnrufMitClient, zeileFehlt: (callId) => kopieVerwerfen({ requireState, wache, anlegenGescheitert }, callId) }), anrufExport: macheAnrufExport({ runner, zeilenZuAnrufen }), aktiveAnrufe: macheAktiveAnrufeSql({ runner, zeilenZuAnrufen, eigene }), anrufNummern: macheAnrufNummernSql({ runner }), anrufSuche: macheAnrufSucheSql({ runner, zeilenZuAnrufen, geschrieben: () => flushChain }), posteingangAnrufe: macheAnrufePosteingangSql({ runner, zeilenZuAnrufen }), posteingang: macheAktionspunkteSql({ runner, einreihen, schluesselZu }) };
   Object.assign(kontext, { nummernSichern, anlegenGescheitert });
 
   return {
@@ -342,10 +343,10 @@ async function anrufAnhaengen({ client, state, eigene }, row) {
 }
 
 
-function macheAnrufSuche({ runner, requireState, gebunden, eigene }) {
+function macheAnrufSuche({ runner, requireState, wache, eigene }) {
   async function uebernehmen(client, state, row) {
     const call = await anrufAnhaengen({ client, state, eigene }, row);
-    gebunden.add(call.id);
+    wache.eintragen(call, true);
     return call;
   }
 
@@ -371,7 +372,7 @@ function macheAnrufSuche({ runner, requireState, gebunden, eigene }) {
     if (!raced || !eigene.has(row.id)) return;
     const call = await anrufAusZeile(client, row);
     state.calls.splice(state.calls.indexOf(raced), 1, call);
-    gebunden.delete(row.id);
+    wache.austragen(row.id);
   }
 
   async function attachActiveCallImMandanten(callId, mandant) {
@@ -478,15 +479,15 @@ function anzeigeStand(bekannt, gelesen) {
   return { ...mitNachlauf, status, answeredAt, endedAt, summary, failureReason, transcript };
 }
 
-async function loesen(gebunden, callId, schreiben) {
+async function loesen(wache, callId, schreiben) {
   const ergebnis = await schreiben;
-  gebunden.delete(callId);
+  wache.austragen(callId);
   return ergebnis;
 }
 
-function entbindeEntfernte(mengen, state) {
-  for (const menge of mengen)
-    for (const callId of menge) if (!ops.getCall(state, callId)) menge.delete(callId);
+function entbindeEntfernte(wache, eigene, state) {
+  for (const callId of wache.kennungen()) if (!ops.getCall(state, callId)) wache.austragen(callId);
+  for (const callId of eigene) if (!ops.getCall(state, callId)) eigene.delete(callId);
 }
 
 async function ensureTenantLaden({ requireState, runner, anleger }, tenantId) {
@@ -551,11 +552,11 @@ function plattformBindungMethoden({ requireState, plattformNutzung }) {
   };
 }
 
-function anrufStatusMethoden({ requireState, save, gebunden, eigene, attachActiveCallRow, attachActiveCallImMandanten, attachActiveCallByKey, leseAnruf, leseAnrufUngebunden, leseAnrufAusDatenbank, leseAnrufFuerAnzeige, anrufAnlegen, anlegenZuruecknehmen, anrufe, posteingang, posteingangAnrufe }) {
+function anrufStatusMethoden({ requireState, save, wache, eigene, attachActiveCallRow, attachActiveCallImMandanten, attachActiveCallByKey, leseAnruf, leseAnrufUngebunden, leseAnrufAusDatenbank, leseAnrufFuerAnzeige, anrufAnlegen, anlegenZuruecknehmen, anrufe, posteingang, posteingangAnrufe }) {
   return {
     createCall(input) {
       const call = ops.createCall(requireState(), { ...input, instanz: EIGENE_KENNUNG });
-      gebunden.add(call.id);
+      wache.eintragen(call, false);
       eigene.add(call.id);
       save();
       anrufAnlegen.beginne(call);
@@ -566,9 +567,10 @@ function anrufStatusMethoden({ requireState, save, gebunden, eigene, attachActiv
       const call = ops.getCall(state, callId);
       try {
         await anrufAnlegen.bestaetige(callId);
+        wache.bestaetigen(callId);
       } catch (err) {
         state.calls.splice(state.calls.indexOf(call), 1);
-        gebunden.delete(callId);
+        wache.austragen(callId);
         eigene.delete(callId);
         await anlegenZuruecknehmen(call);
         throw err;
@@ -578,7 +580,8 @@ function anrufStatusMethoden({ requireState, save, gebunden, eigene, attachActiv
       const treffer = ops.getCall(requireState(), id);
       return treffer && eigene.has(treffer.id) ? treffer : null;
     },
-    anrufHierBewacht: (id) => gebunden.has(id),
+    anrufHierBewacht: (id) => wache.hat(id),
+    bewachteAnrufe: () => wache.bewachte(),
     leseCall: leseAnruf,
     leseCallAusDatenbank: leseAnrufAusDatenbank,
     leseCallUngebunden: (id, { fuerAnzeige = false } = {}) => (fuerAnzeige ? leseAnrufFuerAnzeige(id) : leseAnrufUngebunden(id)),
@@ -588,16 +591,16 @@ function anrufStatusMethoden({ requireState, save, gebunden, eigene, attachActiv
     },
     addTranscript: (callId, role, text) => anrufe.transkriptAnhaengen(requireState(), callId, { role, text }),
     purgeTranscript: (callId) => anrufe.transkriptLoeschen(requireState(), callId),
-    markAnswered: (callId) => anrufe.markAnswered(requireState(), callId),
-    trueUpAnsweredAt: (callId, answeredAtIso) => anrufe.trueUpAnsweredAt(requireState(), callId, answeredAtIso),
+    markAnswered: nachgefuehrt({ requireState, wache }, (callId) => anrufe.markAnswered(requireState(), callId)),
+    trueUpAnsweredAt: nachgefuehrt({ requireState, wache }, (callId, answeredAtIso) => anrufe.trueUpAnsweredAt(requireState(), callId, answeredAtIso)),
     recordAnsweredUnclearReason: (callId, reason) => anrufe.recordAnsweredUnclearReason(requireState(), callId, reason),
     recordElDetectorCounts: (callId, zaehlung) => anrufe.recordElDetectorCounts(requireState(), callId, zaehlung),
-    recordBridgedAt: (callId, bridgedAtIso) => anrufe.recordBridgedAt(requireState(), callId, bridgedAtIso),
-    endCallRecord: (callId, status = "completed") => loesen(gebunden, callId, anrufe.endCallRecord(requireState(), callId, status)),
+    recordBridgedAt: nachgefuehrt({ requireState, wache }, (callId, bridgedAtIso) => anrufe.recordBridgedAt(requireState(), callId, bridgedAtIso)),
+    endCallRecord: (callId, status = "completed") => loesen(wache, callId, anrufe.endCallRecord(requireState(), callId, status)),
     beendeAnrufEinmal: (callId, status, grund) =>
-      loesen(gebunden, callId, anrufe.beendeAnrufEinmal(requireState(), callId, { status, grund })),
+      loesen(wache, callId, anrufe.beendeAnrufEinmal(requireState(), callId, { status, grund })),
     setCallEndedAt: (callId, status, endedAtIso) =>
-      loesen(gebunden, callId, anrufe.setCallEndedAt(requireState(), callId, status, endedAtIso)),
+      loesen(wache, callId, anrufe.setCallEndedAt(requireState(), callId, status, endedAtIso)),
     markBilled: (callId) => anrufe.markBilled(requireState(), callId),
     recordWebhookAnchors: (callId, anchors) => anrufe.recordWebhookAnchors(requireState(), callId, anchors),
     markInboxEntry: (callId, qualifies) => anrufe.markInboxEntry(requireState(), callId, qualifies),
@@ -629,33 +632,42 @@ const ERGEBNIS_SPALTEN = Object.freeze({
   zusammenfassung: Object.freeze([["summary", "summary"]]),
 });
 
-function kopieVerwerfen({ requireState, gebunden, anlegenGescheitert }, callId) {
+function kopieVerwerfen({ requireState, wache, anlegenGescheitert }, callId) {
   const calls = requireState().calls;
   const kopie = ops.getCall(requireState(), callId);
   if (!kopie || anlegenGescheitert.has(callId)) return;
   calls.splice(calls.indexOf(kopie), 1);
-  gebunden.delete(callId);
+  wache.austragenWennBestaetigt(callId);
 }
 
-async function ergebnisAufZeile({ requireState, gebunden, anlegenGescheitert, anrufZeileAendern, spalten, op, werte, callId }) {
+async function ergebnisAufZeile({ requireState, wache, anlegenGescheitert, anrufZeileAendern, spalten, op, werte, callId }) {
   const kopie = ops.getCall(requireState(), callId);
   const anruf = await anrufZeileAendern({ callId, spalten, anwenden: (bestand, id) => op(bestand, id, ...werte), kopie });
   if (anruf) return kopie ?? anruf;
-  kopieVerwerfen({ requireState, gebunden, anlegenGescheitert }, callId);
+  kopieVerwerfen({ requireState, wache, anlegenGescheitert }, callId);
   return null;
 }
 
-async function kennungAufZeile({ requireState, gebunden, anlegenGescheitert, anrufZeileAendern, feld, op, werte, callId }) {
+function nachgefuehrt({ requireState, wache }, schreiber) {
+  return async (callId, ...rest) => {
+    const ergebnis = await schreiber(callId, ...rest);
+    wache.nachfuehren(ops.getCall(requireState(), callId));
+    return ergebnis;
+  };
+}
+
+async function kennungAufZeile({ requireState, wache, anlegenGescheitert, anrufZeileAendern, feld, op, werte, callId }) {
   const { call, verworfen } = op(requireState(), callId, ...werte);
   if (!werte[0] || verworfen) return call;
   const geschrieben = await anrufZeileAendern({ callId, feld, anwenden: (bestand, id) => op(bestand, id, ...werte), kopie: call });
-  if (!geschrieben) kopieVerwerfen({ requireState, gebunden, anlegenGescheitert }, callId);
+  if (geschrieben) wache.nachfuehren(call);
+  else kopieVerwerfen({ requireState, wache, anlegenGescheitert }, callId);
   return call;
 }
 
-function anrufBelegMethoden({ requireState, save, gebunden, nummernSichern, runner, anlegenGescheitert, kostenbelege, leseAnrufUngebunden, anrufZeileAendern }) {
-  const kennung = { requireState, gebunden, anlegenGescheitert, anrufZeileAendern };
-  const ergebnis = { requireState, gebunden, anlegenGescheitert, anrufZeileAendern };
+function anrufBelegMethoden({ requireState, save, wache, nummernSichern, runner, anlegenGescheitert, kostenbelege, leseAnrufUngebunden, anrufZeileAendern }) {
+  const kennung = { requireState, wache, anlegenGescheitert, anrufZeileAendern };
+  const ergebnis = { requireState, wache, anlegenGescheitert, anrufZeileAendern };
   return {
     ...kostenAbschlussMutatoren(ergebnis),
     recordFailureReason: (callId, reason) => kennungAufZeile({ ...kennung, feld: "failureReason", op: ops.recordFailureReason, werte: [reason], callId }),
@@ -665,7 +677,7 @@ function anrufBelegMethoden({ requireState, save, gebunden, nummernSichern, runn
     recordCallControlId: (callId, callControlId) => kennungAufZeile({ ...kennung, feld: "callControlId", op: ops.recordCallControlId, werte: [callControlId], callId }),
     recordElCallControlId: (callId, callControlId) => kennungAufZeile({ ...kennung, feld: "elCallControlId", op: ops.recordElCallControlId, werte: [callControlId], callId }),
     recordActualSender: (callId, herkunft) => kennungAufZeile({ ...kennung, feld: "actualSender", op: ops.recordActualSender, werte: [herkunft], callId }),
-    ...brueckenZustandMutatoren({ requireState, save, runner, anlegenGescheitert, anrufZeileAendern }),
+    ...brueckenZustandMutatoren({ requireState, wache, save, runner, anlegenGescheitert, anrufZeileAendern }),
     ...inboundTrunkBelegMutatoren({ requireState, save, nummernSichern }),
     recordCallCostEvidence(eingabe) {
       const state = requireState();
@@ -1146,7 +1158,7 @@ function mandantEinstellungenMethoden({ requireState, save, nummernSichern, post
   };
 }
 
-function verwaltungMethoden({ requireState, save, gebunden, eigene, runner, einstellungen, profil, anrufe, anrufExport, posteingang, mandant, anleger }) {
+function verwaltungMethoden({ requireState, save, wache, eigene, runner, einstellungen, profil, anrufe, anrufExport, posteingang, mandant, anleger }) {
   return {
     offeneSprachminuten: macheOffeneSprachminutenSql({ runner, zeileZuAnruf: (zeile) => rowToCall(zeile, new Map(), new Map()) }),
     async pruneOldData(
@@ -1162,7 +1174,7 @@ function verwaltungMethoden({ requireState, save, gebunden, eigene, runner, eins
       const state = requireState();
       const ausDatenbank = await anrufe.aufbewahren(fristen);
       const removed = { ...ops.pruneOldData(state, fristen), ...ausDatenbank };
-      entbindeEntfernte([gebunden, eigene], state);
+      entbindeEntfernte(wache, eigene, state);
       if (ops.hasPrunedSomething(removed)) save();
       return removed;
     },
@@ -1171,7 +1183,7 @@ function verwaltungMethoden({ requireState, save, gebunden, eigene, runner, eins
       const state = requireState();
       const geloescht = await anrufe.mandantLoeschen(tenantId);
       const removed = { ...ops.eraseTenantData(state, tenantId), ...geloescht };
-      entbindeEntfernte([gebunden, eigene], state);
+      entbindeEntfernte(wache, eigene, state);
       if (removed.calls || removed.actionItems || removed.notifications || removed.privateNumber) save();
       mandant.schreiben(tenantId, ["privateNumber"]);
       return removed;
@@ -1584,7 +1596,7 @@ function bindungErstNachBestaetigung({ call, alt, runner, save, anlegenGescheite
     },
   );
 }
-function brueckenZustandMutatoren({ requireState, save, runner, anlegenGescheitert, anrufZeileAendern }) {
+function brueckenZustandMutatoren({ requireState, wache, save, runner, anlegenGescheitert, anrufZeileAendern }) {
   const markiere = (spalten, op) => async (callId, nowIso) => {
     let ergebnis = null;
     await anrufZeileAendern({
@@ -1598,15 +1610,16 @@ function brueckenZustandMutatoren({ requireState, save, runner, anlegenGescheite
     });
     return ergebnis ?? op({ calls: [] }, callId, nowIso);
   };
-  const rueckfall = markiere(RUECKFRAGE_SPALTEN.uebergabeRueckfall, ops.markInboundElFallback);
-  const nachlauf = markiere(RUECKFRAGE_SPALTEN.nachlaufBeginn, ops.markInboundElNachlaufStarted);
+  const rueckfall = nachgefuehrt({ requireState, wache }, markiere(RUECKFRAGE_SPALTEN.uebergabeRueckfall, ops.markInboundElFallback));
+  const nachlauf = nachgefuehrt({ requireState, wache }, markiere(RUECKFRAGE_SPALTEN.nachlaufBeginn, ops.markInboundElNachlaufStarted));
   return {
     bindInboundElConversation(callId, bindung) {
       const vorhanden = ops.getCall(requireState(), callId);
       const alt = { elevenlabsConversationId: vorhanden?.elevenlabsConversationId, elBoundAt: vorhanden?.elBoundAt };
       const ergebnis = ops.bindInboundElConversation(requireState(), callId, bindung);
       if (!ergebnis.changed) return ergebnis;
-      return { ...ergebnis, dauerhaft: bindungErstNachBestaetigung({ call: ergebnis.call, alt, runner, save, anlegenGescheitert }) };
+      const dauerhaft = bindungErstNachBestaetigung({ call: ergebnis.call, alt, runner, save, anlegenGescheitert });
+      return { ...ergebnis, dauerhaft: dauerhaft.then((wert) => (wache.nachfuehren(ergebnis.call), wert)) };
     },
     markInboundElFallback: rueckfall,
     markInboundElNachlaufStarted: nachlauf,
