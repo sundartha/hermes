@@ -50,9 +50,9 @@ test("Kein Schritt der CI startet neue Tests in einem Arbeitsbaum des Basis-Comm
   }
 });
 
-test("Die Mutation wartet nur auf die Abdeckung und bekommt keine Liste auf master grüner Tests", () => {
+test("Die Mutation wartet nur auf die Tests mit Messung und das Zählen der Mutanten und bekommt keine Liste auf master grüner Tests", () => {
   const job = CI.jobs.mutation;
-  assert.deepEqual([job.needs].flat(), ["abdeckung"], "Die Mutation wartet nur auf die Abdeckung, nicht auf Rotprobe oder Wiederholung");
+  assert.deepEqual([job.needs].flat().sort(), ["mutanten", "tests"], "Die Mutation wartet nur auf tests und mutanten, nicht auf Rotprobe oder Wiederholung");
   for (const schritt of job.steps) {
     assert.equal(Object.hasOwn(schritt.env ?? {}, "ROTPROBE_GRUEN"), false, `Schritt „${schritt.name}“ der Mutation setzt ROTPROBE_GRUEN`);
   }

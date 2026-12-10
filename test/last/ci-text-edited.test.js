@@ -8,7 +8,7 @@ import { parse } from "yaml";
 
 const CI = readFileSync(new URL("../../.github/workflows/ci.yml", import.meta.url), "utf8");
 const PRUEFUNGEN = ["pruefungen", "semgrep", "tests", "webtests", "codeql", "lastlauf"];
-const TEXTLESER = ["rotprobe", "abdeckung", "mutation"];
+const TEXTLESER = ["rotprobe", "mutanten", "mutation"];
 
 const WORKFLOW = parse(CI);
 
@@ -24,7 +24,7 @@ function laeuft(job, ereignis) {
   return Boolean(new Function("github", "always", `return ${bedingung};`)(github, () => true));
 }
 
-test("ci-text-edited: Textänderung am PR startet genau Rotprobe, Abdeckung und Mutation, die schweren Prüfungen nicht", () => {
+test("ci-text-edited: Textänderung am PR startet genau Rotprobe, Mutanten zählen und Mutation, die schweren Prüfungen nicht", () => {
   const edited = (job) => laeuft(job, { name: "pull_request", aktion: "edited", aenderungen: { body: { from: "alt" } } });
   for (const job of TEXTLESER) assert.equal(edited(job), true, job);
   for (const job of PRUEFUNGEN) assert.equal(edited(job), false, job);
