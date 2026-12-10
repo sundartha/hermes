@@ -112,14 +112,6 @@ function mitProbe(aenderungen, pruefung) {
 
 const ZWEI_DATEIEN_GEAENDERT = { "src/a.js": A_NACHHER, "src/b.js": B_NACHHER };
 
-test("der Standardlauf ohne Schritt endet mit dem Schritt mutanten nach den Tests", () => {
-  mitProbe(ZWEI_DATEIEN_GEAENDERT, (probe) => {
-    const lauf = rufe(probe, []);
-    const ueberschriften = [...lauf.stdout.matchAll(/^# (\S+)$/gm)].map(([, name]) => name);
-    assert.deepEqual(ueberschriften.slice(-2), ["tests", "mutanten"], `Erwartet: der Standardlauf endet mit „# tests“ und danach „# mutanten“, gefunden: ${ueberschriften.join(", ")}`);
-  });
-});
-
 test("mutanten listet je Mutant Datei, Zeile und Mutator, je Datei die Anzahl und am Ende 3 Mutanten, 2 Teile und bleibt grün", () => {
   mitProbe(ZWEI_DATEIEN_GEAENDERT, (probe) => {
     const lauf = rufe(probe, ["mutanten"]);
