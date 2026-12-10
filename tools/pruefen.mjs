@@ -7,6 +7,7 @@ import process, { env } from "node:process";
 import { setTimeout as warte } from "node:timers/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
+import { ausgefuehrteStellen } from "./abdeckung-zuordnung.mjs";
 import { bausteinBefunde } from "./bausteine.mjs";
 import { alleKnoten, festerText } from "./eslint-rules/knoten.js";
 import { beendeRestlaeufe, starteLauf } from "./mutation-laeufe.mjs";
@@ -603,6 +604,8 @@ async function testdateiGruen(datei, { mitMutant, fristMs, mitAusgabe } = {}, la
   const ergebnis = await mitAusgabeDatei(mitAusgabe, (stdio) => starteLauf(["test/testbaenke-run.mjs", "regression", datei], { env: umgebung, stdio, fristMs }, laeufe)).finally(() => aktiv.delete(eintrag));
   return { ...ergebnis, zeitueberschritten: !ergebnis.gruen && fristMs !== undefined && Date.now() - eintrag.start >= fristMs };
 }
+
+export { ausgefuehrteStellen };
 
 export function schutzOrte(dateien) {
   const orte = dateien.flatMap((datei) => [...readFileSync(datei, "utf8").matchAll(SCHUTZ)].map(({ 1: id, index }) => [id, { datei: realpathSync(datei), offset: index }]));
