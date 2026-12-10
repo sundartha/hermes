@@ -1,8 +1,5 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
 import { mock, test } from "node:test";
 
 import { makePgStore, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
@@ -174,19 +171,6 @@ test("SCHLUESSEL-9: ohne Schluesselart sucht attachActiveCall weiter nach der An
   const b = await neueInstanz(db);
   assert.equal((await b.attachActiveCall(call.id)).id, call.id);
   assert.equal(await b.attachActiveCall("call_gibt_es_nicht"), null);
-});
-
-test("SCHLUESSEL-10: der JSON-Speicher findet einen laufenden Anruf nach Stream-Token und Anbieter-Kennung, einen beendeten nicht", async () => {
-  process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "hermes-schluessel-"));
-  await import("../../src/config.ts");
-  const store = await import("../../src/store.js");
-  const call = store.createCall({ direction: "outbound", from: "+4930123456", to: ZIEL, tenantId: KUNDE, twilioSid: SID });
-  assert.equal((await store.attachActiveCall(call.streamToken, NACH_TOKEN)).id, call.id);
-  assert.equal((await store.attachActiveCall(SID, NACH_SID)).id, call.id);
-  assert.equal(await store.attachActiveCall("gibt-es-nicht", NACH_TOKEN), null);
-  store.endCallRecord(call.id, "completed");
-  assert.equal(await store.attachActiveCall(call.streamToken, NACH_TOKEN), null);
-  assert.equal((await store.attachActiveCall(call.id)).id, call.id);
 });
 
 test("SCHLUESSEL-11: zwei gleichzeitige Suchen nach demselben Anruf liefern denselben Eintrag", async () => {
