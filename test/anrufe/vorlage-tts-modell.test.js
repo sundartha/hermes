@@ -8,7 +8,7 @@ import { checkElevenlabsTests } from "../../scripts/check-elevenlabs-tests.js";
 import { say } from "../../src/telephony/directives.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { TTS_AUSTAUSCH_VARIABLE, mitAusgetauschtemTts } from "../gemeinsam/vorlage-tts-austausch.mjs";
-import { ROOT, startServer, startServerExpectExit } from "../helpers.js";
+import { ROOT } from "../helpers.js";
 import {
   joined,
   makeRoot,
@@ -17,9 +17,9 @@ import {
   writeRegisteredDefinition,
 } from "../helpers/elevenlabs-gate-fixture.mjs";
 import { runPlayTtsProbe } from "../helpers/play-tts-stimm-probe.mjs";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 
 const HTTP_OK = 200;
-const BOOT_FRIST_MS = 30_000;
 const TMP_PREFIX = "elevenlabs-tts-modell-";
 const PROJEKT = "elevenlabs";
 const VORLAGE = `${PROJEKT}/agent_configs/outbound-agent.template.json`;
@@ -42,7 +42,13 @@ const umgebungMitTts = (tts) => ({
 });
 
 async function bootBricht(tts, erwartet) {
-  const { output } = await startServerExpectExit({ env: umgebungMitTts(tts), timeoutMs: BOOT_FRIST_MS });
+  const output = await starteHermesAufPglite({ env: umgebungMitTts(tts) }).then(
+    async (server) => {
+      await server.stop();
+      return `Dienst laeuft auf http://localhost:${server.port}`;
+    },
+    (fehler) => fehler.message,
+  );
   assert.match(output, erwartet);
   assert.doesNotMatch(output, DIENST_LAEUFT);
 }
@@ -78,7 +84,7 @@ test("Start: ein unbekanntes TTS-Modell in der Vorlage beendet den Dienst", asyn
 });
 
 test("Start: ein Modell mit Tags und Tag-Liste laeuft", async () => {
-  const server = await startServer({ env: umgebungMitTts({ model_id: MIT_TAGS, suggested_audio_tags: TAG_LISTE }) });
+  const server = await starteHermesAufPglite({ env: umgebungMitTts({ model_id: MIT_TAGS, suggested_audio_tags: TAG_LISTE }) });
   try {
     const antwort = await abrufMitFrist(`${server.localUrl}/healthz`);
     assert.equal(antwort.status, HTTP_OK);
