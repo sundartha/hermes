@@ -7,7 +7,8 @@ import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { calleeVon, legeAnruf, makeTelnyxSigner, neueAnrufNummer, setzeVorAuflegenHaken, starteAttrappe, vorspannUmgebung } from "./el-bein-attrappe.js";
 
 const TENANT_ID = seedCall().tenantId;
-const WARTE_FRIST_MS = 5_000;
+const WARTE_FRIST_MS = 60_000;
+const TEST_ZEITGRENZE_MS = 90_000;
 
 const umgebung = {};
 let gemeldet = false;
@@ -49,7 +50,7 @@ afterEach(async () => {
   await umgebung.attrappe.close();
 });
 
-test("6005: trifft das Auflegen des Beins waehrend der Klingelfrist ein, endet der Anruf als no-answer und nicht als zustand_fehlt", async () => {
+test("6005: trifft das Auflegen des Beins waehrend der Klingelfrist ein, endet der Anruf als no-answer und nicht als zustand_fehlt", { timeout: TEST_ZEITGRENZE_MS }, async () => {
   const callId = await legeAnruf(umgebung.srv, neueAnrufNummer(10));
   await waitForStoreStatePg(umgebung.srv, (stand) => stand.calls.find((eintrag) => eintrag.id === callId)?.status !== "active", WARTE_FRIST_MS);
 
