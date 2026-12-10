@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { CONSULT_ON, legacySnapshot, stdioSnapshot } from "../mcp-draht-pfade.js";
+import { CONSULT_ON, legacySnapshotPglite, stdioSnapshot } from "../mcp-draht-pfade.js";
 
 const HINWEIS =
   "For contracts, loans, insurance, tenancy, employment or legal matters, let decide_freely cover appointment times only and do not set 'accept_best', so the agent agrees to no terms there.";
@@ -10,7 +10,7 @@ const EINMAL = 1;
 
 const PROFILE = [
   ["stdio ohne Consult", () => stdioSnapshot({})],
-  ["HTTP-MCP mit Consult", () => legacySnapshot(CONSULT_ON)],
+  ["HTTP-MCP mit Consult", () => legacySnapshotPglite(CONSULT_ON)],
 ];
 
 function trefferIn(text) {
