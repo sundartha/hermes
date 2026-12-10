@@ -23,8 +23,7 @@ const AUSGELIEFERT = /^src\/ui\//;
 const WIDGET_RAHMEN = "test/gemeinsam/widget-im-rahmen.js";
 const WIDGET_TRAEGER = [".github/actions/chromium/", ".github/workflows/ci.yml", "tools/pruefen.mjs", "test/testbaenke-run.mjs"];
 const BROWSERSUCHE = /findChrome|CHROME_BIN/;
-const OHNE_LOKALE_SPERRE = 20;
-const LOKALE_SCHRITTE = ["lint", "bestaende", "typen", "architektur", "katalog", "testschutz", "tests", "mutanten"];
+const LOKALE_SCHRITTE = ["lint", "bestaende", "typen", "architektur", "katalog", "testschutz", "tests"];
 const LOKALE_PROZESSE = "--test-concurrency=2";
 const WIEDERHOLUNG_PROZESSE = "--test-concurrency=4";
 const WIEDERHOLUNG_SEKUNDEN_JE_DATEI = 10;
@@ -1168,10 +1167,9 @@ const SCHRITTE = {
   },
   gitleaks: gitleaksPruefen,
   tests(basis) {
-    const { direkt, alle } = betroffeneTests(geaendert(basis));
-    const auswahl = direkt.slice(0, OHNE_LOKALE_SPERRE);
-    console.log(`${alle.length - auswahl.length} weitere betroffene Tests laufen nur in der CI.`);
-    return auswahl.length === 0 || lauf("npm", ["test", "--", ...auswahl, "--", LOKALE_PROZESSE]);
+    const aufrufe = wiederholungsAufrufe(wiederholungsTests(geaendert(basis)));
+    if (aufrufe.length === 0) console.log("Tests: keine geänderte Testdatei; alle Tests prüft die CI.");
+    return aufrufe.every((aufruf) => lauf("npm", ["test", "--", ...aufruf.dateien, "--", LOKALE_PROZESSE], { env: aufruf.umgebung }));
   },
   migrationen: migrationenPruefen,
   umbenennung: umbenennungPruefen,
