@@ -17,11 +17,28 @@ function jobText(name) {
   return WORKFLOW.jobs[name].if;
 }
 
+const STATUSFUNKTION = /\b(?:always|success|failure|cancelled)\(\)/;
+
+function vorgaenger(job, ereignis) {
+  const { needs } = WORKFLOW.jobs[job];
+  const namen = [needs ?? []].flat();
+  return Object.fromEntries(namen.map((name) => [name, { result: laeuft(name, ereignis) ? "success" : "skipped" }]));
+}
+
 function laeuft(job, ereignis) {
   const bedingung = jobText(job);
-  if (bedingung === undefined) return true;
+  const needs = vorgaenger(job, ereignis);
+  const ergebnisse = Object.values(needs).map(({ result }) => result);
+  const statusfunktionen = {
+    always: () => true,
+    success: () => ergebnisse.every((ergebnis) => ergebnis === "success"),
+    failure: () => ergebnisse.includes("failure"),
+    cancelled: () => false,
+  };
+  const ausdruck = bedingung === undefined ? "true" : bedingung;
+  const mitStatus = STATUSFUNKTION.test(String(bedingung ?? "")) ? ausdruck : `success() && (${ausdruck})`;
   const github = { event_name: ereignis.name, event: { action: ereignis.aktion, changes: ereignis.aenderungen } };
-  return Boolean(new Function("github", "always", `return ${bedingung};`)(github, () => true));
+  return Boolean(new Function("github", "needs", ...Object.keys(statusfunktionen), `return ${mitStatus};`)(github, needs, ...Object.values(statusfunktionen)));
 }
 
 test("ci-text-edited: Textänderung am PR startet genau Rotprobe, Mutanten zählen und Mutation, die schweren Prüfungen nicht", () => {
