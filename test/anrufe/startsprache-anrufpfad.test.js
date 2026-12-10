@@ -86,17 +86,20 @@ async function anrufStarten({ srv, toMcp }, { sprache, ziel = PEER } = {}) {
   return initInhaltAufPglite(srv, { callId: result.structuredContent.call_id });
 }
 
-test("SA-1: place_call ohne language startet auf Deutsch, egal was fuer Mandant und Nummer gespeichert ist", async () => {
+test("SA-1: place_call ohne language wird abgelehnt, mit de startet er auf Deutsch, egal was fuer Mandant und Nummer gespeichert ist", async () => {
   await mitServer(async ({ srv, toMcp }) => {
-    const inhalt = await anrufStarten({ srv, toMcp });
+    const abgelehnt = await toMcp(toolCall("place_call", { to: PEER, objective: "Termin vereinbaren" }));
+    assert.equal(abgelehnt.isError, true, `place_call ohne language muss abgelehnt werden: ${JSON.stringify(abgelehnt)}`);
+    assert.equal((await srv.leseSpeicher()).calls.length, 0, "ohne language wird kein Anruf angelegt");
+    const inhalt = await anrufStarten({ srv, toMcp }, { sprache: "de" });
     assert.equal(inhalt.conversation_config_override.agent.language, "de");
     assert.match(inhalt.dynamic_variables.eroeffnung_gesagt, /KI-Assistent/);
   });
 });
 
-test("SA-3: ohne language und ohne Landessprache des Ziels sprechen Anbietersprache und Offenlegung Deutsch", async () => {
+test("SA-3: mit language de und ohne Landessprache des Ziels sprechen Anbietersprache und Offenlegung Deutsch", async () => {
   await mitServer(async ({ srv, toMcp }) => {
-    const inhalt = await anrufStarten({ srv, toMcp }, { ziel: ZIEL_OHNE_LANDESSPRACHE });
+    const inhalt = await anrufStarten({ srv, toMcp }, { sprache: "de", ziel: ZIEL_OHNE_LANDESSPRACHE });
     assert.equal(inhalt.conversation_config_override.agent.language, "de");
     assert.match(inhalt.dynamic_variables.eroeffnung_gesagt, /KI-Assistent/);
   });

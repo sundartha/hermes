@@ -82,7 +82,7 @@ export const SZENARIEN = Object.freeze({
       next_step: "Attendre l'anticonstitutionnellement-longue confirmation",
     }),
   }),
-  ohne_woerterbuch_es: fall(["es", "es", "en"], {
+  ohne_woerterbuch_es: fall(["es", "es", "es"], {
     zeilen: NORMALE_ZEILEN.es,
     ergebnis: ergebnis("completed", {
       objective_achieved: true,
@@ -91,7 +91,7 @@ export const SZENARIEN = Object.freeze({
       next_step: "Esperar la confirmación por correo",
     }),
   }),
-  mismatch_de_en: fall(["de", "en", "en"], {
+  mismatch_de_en: fall(["de", "en", "de"], {
     zeilen: NORMALE_ZEILEN.en,
     ergebnis: ergebnis("completed", {
       objective_achieved: true,
@@ -121,9 +121,8 @@ export function statusZu(szenario, simMs, uhrNachAbgehoben) {
 
 export function sprachHinweis(szenario) {
   const { locale, inhaltssprache, erwartet } = szenario;
-  const fallback = erwartet !== locale || erwartet !== inhaltssprache;
-  const grund = locale === inhaltssprache ? `Locale ${locale} ohne Wörterbuch` : `Inhalt ${inhaltssprache} passt nicht zur Locale ${locale}`;
-  return { host: locale, inhalt: inhaltssprache, erwartet, hinweis: fallback ? `${grund}: Karte fällt auf ${erwartet} zurück` : `Karte in ${erwartet}` };
+  const hinweis = inhaltssprache === locale ? `Karte in ${erwartet}` : `Inhalt ${inhaltssprache} ändert die Anrufsprache ${locale} nicht: Karte in ${erwartet}`;
+  return { host: locale, inhalt: inhaltssprache, erwartet, hinweis };
 }
 
 const HOST_SCRIPT = `

@@ -411,7 +411,7 @@ for (const [name, abweichung, erwartet] of ABWEICHUNGEN) {
 }
 
 
-test("Kriterium 5: nur get_call_result trägt im _meta höchstens die Felder transcript und hermes/content_locale, der Gesprächsinhalt steht nur dort; kein anderes Werkzeug trägt ihn irgendwo im Ergebnis", async () => {
+test("Kriterium 5: nur get_call_result trägt im _meta höchstens die Felder transcript und hermes/locale, der Gesprächsinhalt steht nur dort; kein anderes Werkzeug trägt ihn irgendwo im Ergebnis", async () => {
   const gateway = http.createServer((req, res) => {
     res.setHeader("content-type", "application/json");
     const body = req.url.endsWith("/cancel")
@@ -438,7 +438,7 @@ test("Kriterium 5: nur get_call_result trägt im _meta höchstens die Felder tra
       }
       assert.doesNotMatch(JSON.stringify({ content: antwort.content, structuredContent: antwort.structuredContent }), new RegExp(MARKER));
       const meta = antwort._meta ?? {};
-      assert.deepEqual(Object.keys(meta).filter((schluessel) => !["transcript", "hermes/content_locale"].includes(schluessel)), []);
+      assert.deepEqual(Object.keys(meta).filter((schluessel) => !["transcript", "hermes/locale"].includes(schluessel)), []);
       assert.ok(Array.isArray(meta.transcript));
     }
   } finally {

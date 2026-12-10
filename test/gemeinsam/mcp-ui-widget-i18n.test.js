@@ -277,11 +277,12 @@ test("UI-04 (Mechanismus, gruen) - das I18N-Script startet englisch und schaltet
   }
 });
 
-test("UI-04b (Mechanismus, gruen) - unbekannte/fehlende Sprache in der Nachricht faellt auf en, aendert eine gesetzte Locale nicht zurueck (T2-02)", () => {
+test("UI-04b (Mechanismus, gruen) - eine Sprache ohne Woerterbuch setzt lang auf ihren Code und beschriftet englisch, ein Nicht-String aendert eine gesetzte Locale nicht zurueck (T2-02)", () => {
   const { documentElement, listeners, sandbox } = runI18nScriptInSandbox();
 
   sendLocaleMessage(listeners, "xx");
-  assert.equal(documentElement.lang, DEFAULT_LOCALE, "unbekannter String -> en");
+  assert.equal(documentElement.lang, "xx", "lang traegt den vollen Sprachcode des Anrufs");
+  assert.equal(sandbox.window.HermesI18n.t("Duration"), "Duration", "ohne Woerterbuch -> englische Beschriftung");
 
   sendLocaleMessage(listeners, "de");
   assert.equal(sandbox.window.HermesI18n.locale, "de");
