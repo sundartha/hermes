@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import http from "node:http";
 
 import { echtWarten } from "../echt-warten.js";
-import { startServer } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "./antwortfrist.mjs";
 
 const TELEFONNUMMER = "4915112345678";
@@ -57,13 +57,16 @@ function warteAufExport(empfaenger, pruefung) {
   });
 }
 
+const ANTWORTDAUER_METRIK = "hermes.http.server.duration";
 const punkteVon = (export_) =>
-  export_.resourceMetrics.flatMap((r) => r.scopeMetrics.flatMap((s) => s.metrics.flatMap((m) => m.histogram?.dataPoints ?? [])));
+  export_.resourceMetrics.flatMap((r) =>
+    r.scopeMetrics.flatMap((s) => s.metrics.filter((m) => m.name === ANTWORTDAUER_METRIK).flatMap((m) => m.histogram?.dataPoints ?? [])),
+  );
 const attribute = (punkt) => Object.fromEntries(punkt.attributes.map((a) => [a.key, a.value.stringValue]));
 
 async function mitMessung(umgebung, lauf) {
   const empfaenger = await startEmpfaenger();
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: {
       METRIKEN_OTLP_URL: empfaenger.url,
       METRIKEN_OTLP_BENUTZER: BENUTZER,
@@ -156,7 +159,7 @@ test("Messwerte: Serienzahl bei festem Testverkehr liegt unter dem Budget", asyn
 
 test("Messwerte: ohne Token oder ohne TLS-Adresse sendet der Server nichts", async () => {
   const empfaenger = await startEmpfaenger();
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: { METRIKEN_OTLP_URL: empfaenger.url, METRIKEN_OTLP_TOKEN: "", METRIKEN_INTERVALL_MS: EXPORT_INTERVALL_MS },
   });
   try {
@@ -376,7 +379,7 @@ test("Messwerte: Loopback-Anfang mit anderem Host hinter der Benutzerangabe star
 test("Messwerte: eine unlesbare https-Adresse laesst den Server starten und /healthz antwortet", async () => {
   let srv;
   try {
-    srv = await startServer({
+    srv = await starteHermesAufPglite({
       env: {
         METRIKEN_OTLP_URL: "https://bei spiel.invalid/otlp",
         METRIKEN_OTLP_BENUTZER: BENUTZER,
