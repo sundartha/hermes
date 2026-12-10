@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, test } from "node:test";
 import vm from "node:vm";
 
-import { OWNER_TEST_FIRST_NAME, mcpPost, readToolResult, seedCall, seedState, startServer, toolCall, waitUntil } from "../helpers.js";
+import { OWNER_TEST_FIRST_NAME, mcpPost, readToolResult, seedCall, seedState, toolCall } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { ausgelieferteWidgets, skriptbloecke } from "../gemeinsam/ausgelieferte-widgets.js";
 import { legeAnruf, makeTelnyxSigner, neueAnrufNummer, starteAttrappe, vorspannUmgebung } from "./el-bein-attrappe.js";
 
@@ -14,7 +15,17 @@ const SKRIPT_I18N = skriptbloecke(ANRUF).find((code) => code.includes("HermesI18
 const SKRIPT_CALL = skriptbloecke(ANRUF).filter((code) => code.includes("TOOL_GET_STATUS")).at(-1);
 
 const umgebung = {};
-const gespeicherteAnrufe = () => umgebung.srv.readStore().calls;
+const ANRUFSTATUS_SQL = "SELECT status FROM call WHERE id = $1";
+
+async function warteAufAnrufstatus(callId, status) {
+  const frist = AbortSignal.timeout(WARTE_FRIST_MS);
+  let { rows } = await umgebung.srv.sql(ANRUFSTATUS_SQL, [callId]);
+  while (rows[0]?.status !== status) {
+    if (frist.aborted) throw new Error(`Anruf ${callId} erreicht den Status ${status} nicht, steht auf ${rows[0]?.status}`);
+    await new Promise(setImmediate);
+    ({ rows } = await umgebung.srv.sql(ANRUFSTATUS_SQL, [callId]));
+  }
+}
 
 beforeEach(async () => {
   umgebung.attrappe = await starteAttrappe();
@@ -25,7 +36,7 @@ beforeEach(async () => {
     FRISTEN_TAKT_MS: "200",
   };
   const seed = seedState({ tenants: [{ id: TENANT_ID, status: "active", ownerName: "Jonas Beispiel", firstName: OWNER_TEST_FIRST_NAME }] });
-  umgebung.srv = await startServer({ env, seed });
+  umgebung.srv = await starteHermesAufPglite({ env, seed });
 });
 
 afterEach(async () => {
@@ -40,7 +51,7 @@ async function statusAusMcp(callId) {
 
 async function statusNachKlingelfrist() {
   const callId = await legeAnruf(umgebung.srv, neueAnrufNummer(0));
-  await waitUntil(() => gespeicherteAnrufe().find((eintrag) => eintrag.id === callId).status === "failed", { timeoutMs: WARTE_FRIST_MS });
+  await warteAufAnrufstatus(callId, "failed");
   return statusAusMcp(callId);
 }
 

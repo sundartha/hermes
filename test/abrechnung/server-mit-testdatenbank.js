@@ -147,11 +147,25 @@ async function unbelegtenAnrufAnlegen(store) {
   await store.drainFlushes();
 }
 
+const BYTEA_TYP = 17;
+
+function byteaAlsBuffer(ergebnis) {
+  const byteaSpalten = (ergebnis.fields ?? []).flatMap((feld, stelle) => (feld.dataTypeID === BYTEA_TYP ? [{ name: feld.name, stelle }] : []));
+  for (const zeile of byteaSpalten.length > 0 ? ergebnis.rows : []) {
+    for (const { name, stelle } of byteaSpalten) {
+      const schluessel = Array.isArray(zeile) ? stelle : name;
+      const wert = zeile[schluessel];
+      if (wert instanceof Uint8Array && !Buffer.isBuffer(wert)) zeile[schluessel] = Buffer.from(wert.buffer, wert.byteOffset, wert.byteLength);
+    }
+  }
+  return ergebnis;
+}
+
 function abfrageAn(db) {
   return async (text, params) => {
-    if (params !== undefined) return db.query(text, params);
+    if (params !== undefined) return byteaAlsBuffer(await db.query(text, params));
     const ergebnisse = await db.exec(text);
-    return ergebnisse.at(-1) ?? { rows: [] };
+    return byteaAlsBuffer(ergebnisse.at(-1) ?? { rows: [] });
   };
 }
 
