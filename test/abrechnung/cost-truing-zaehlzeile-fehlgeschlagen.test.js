@@ -6,7 +6,7 @@ const HTTP_OK = 200;
 const ALARM_POSTFACH = "postfach@kv2.invalid";
 
 const laufendesHermes = await starteHermesMitPglite({ alarmPostfach: ALARM_POSTFACH, eingang: true });
-const { makeDueOutboundCall } = await import("../cost-truing-harness.js");
+const { legeFaelligenAusgehendenAnrufAn } = await import("../cost-truing-harness.js");
 const store = await import("../../src/store.js");
 
 function zaehlzeile(zeilen) {
@@ -33,19 +33,13 @@ test("(4781) Zaehlzeile nennt fehlgeschlagen=1 bei Schreibfehler und fehlgeschla
   const hermes = laufendesHermes();
   const { sessionCookie: sitzung } = await hermes.anmelden();
   await hermes.db.query("UPDATE tenant SET status = 'active' WHERE id IN (SELECT tenant_id FROM account WHERE sub = $1)", ["kv2-betreiber"]);
-  const state = store.load();
   const nowMs = Date.now();
-  const erster = makeDueOutboundCall(state, { nowMs, estimatedCostCents: 20 });
-  store.save();
-  await store.drainFlushes();
+  const erster = await legeFaelligenAusgehendenAnrufAn(store, hermes.db, { nowMs, estimatedCostCents: 20 });
 
   const ohne = await sweepMitLog(hermes, sitzung);
   assert.ok(ohne?.includes(" fehlgeschlagen=0 "), String(ohne));
 
-  const state2 = store.load();
-  const zweiter = makeDueOutboundCall(state2, { nowMs, estimatedCostCents: 20 });
-  store.save();
-  await store.drainFlushes();
+  const zweiter = await legeFaelligenAusgehendenAnrufAn(store, hermes.db, { nowMs, estimatedCostCents: 20 });
   await hermes.db.query("CREATE FUNCTION schreibfehler_4781() RETURNS trigger AS $$ BEGIN RAISE EXCEPTION 'db weg 4781'; END $$ LANGUAGE plpgsql");
   await hermes.db.query(`CREATE TRIGGER schreibfehler_4781 BEFORE UPDATE ON call FOR EACH ROW WHEN (OLD.id = '${zweiter.id}') EXECUTE FUNCTION schreibfehler_4781()`);
   const warnOrig = console.warn;

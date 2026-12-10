@@ -12,7 +12,7 @@ const ZEICHEN = [238, 17];
 const LEG_ID = "0bad0bad-0bad-11f1-0bad-0bad0bad0bad1";
 
 const laufendesHermes = await starteHermesMitPglite({ alarmPostfach: "postfach@kv2.invalid", anrufstartAbgelehnt: true });
-const { makeDueOutboundCall, isoMinutesAgo } = await import("../cost-truing-harness.js");
+const { legeFaelligenAusgehendenAnrufAn, isoMinutesAgo } = await import("../cost-truing-harness.js");
 const store = await import("../../src/store.js");
 
 function belegseite(recordType, um) {
@@ -50,12 +50,10 @@ test("(3374) Scheitert das Buchen der TTS-Zeichen, bleiben die Anrufe abgegliche
   const { sessionCookie: sitzung } = await hermes.anmelden();
   await hermes.db.query("UPDATE tenant SET status = 'active' WHERE id IN (SELECT tenant_id FROM account WHERE sub = $1)", ["kv2-betreiber"]);
 
-  const state = store.load();
   const uhr = await hermes.db.query("SELECT floor(extract(epoch FROM now()) * 1000) AS ms");
   const nowMs = Number(uhr.rows[0].ms);
-  const anrufe = KAUFENDE_ANKER.map((anker) => makeDueOutboundCall(state, { nowMs, estimatedCostCents: 20, legRef: { callControlId: anker } }));
-  store.save();
-  await store.drainFlushes();
+  const anrufe = [];
+  for (const anker of KAUFENDE_ANKER) anrufe.push(await legeFaelligenAusgehendenAnrufAn(store, hermes.db, { nowMs, estimatedCostCents: 20, legRef: { callControlId: anker } }));
   await hermes.db.query("CREATE FUNCTION tts_schreibfehler_3374() RETURNS trigger AS $$ BEGIN RAISE EXCEPTION 'db weg 3374'; END $$ LANGUAGE plpgsql");
   await hermes.db.query("CREATE TRIGGER tts_schreibfehler_3374 BEFORE INSERT OR UPDATE ON platform_tts_usage FOR EACH ROW EXECUTE FUNCTION tts_schreibfehler_3374()");
   telnyxBelegeAnbieten(isoMinutesAgo(nowMs, ENDED_MINUTES_AGO));
