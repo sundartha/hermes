@@ -214,10 +214,17 @@ jobs:
         with:
           web: "false"
 
+      - name: Code unter src/ geändert?
+        id: src
+        if: github.event_name == 'pull_request'
+        run: git diff --quiet HEAD^1 -- src || echo "geaendert=ja" >> "$GITHUB_OUTPUT"
+
       - name: Tests
         env:
           DATEIEN: ${{ toJSON(fromJSON(needs.verteilung.outputs.verteilung)[strategy.job-index]) }}
           TESTDAUER_DATEI: dauer-${{ matrix.teil }}.json
+          TESTABDECKUNG_DATEI: ${{ steps.src.outputs.geaendert && format('abdeckung-{0}.json', matrix.teil) || '' }}
+          BASIS: ${{ steps.src.outputs.geaendert && 'HEAD^1' || '' }}
         run: |
           set -euo pipefail
           liste=$(jq -r '.[]' <<< "$DATEIEN")
@@ -252,7 +259,9 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: testlauf-${{ matrix.teil }}
-          path: dauer-${{ matrix.teil }}.json
+          path: |
+            dauer-${{ matrix.teil }}.json
+            abdeckung-${{ matrix.teil }}.json
           retention-days: 14
 
       - name: Dauern hochladen, zweiter Versuch
@@ -260,7 +269,9 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: testlauf-${{ matrix.teil }}
-          path: dauer-${{ matrix.teil }}.json
+          path: |
+            dauer-${{ matrix.teil }}.json
+            abdeckung-${{ matrix.teil }}.json
           retention-days: 14
           overwrite: true
 
@@ -344,19 +355,15 @@ jobs:
         timeout-minutes: ${{ fromJSON(steps.wiederholung_frist.outputs.minuten) }}
         run: node tools/pruefen.mjs wiederholung --basis "$BASIS"
 
-  abdeckung:
-    name: Abdeckung ${{ matrix.teil }}/${{ strategy.job-total }}
+  mutanten:
+    name: Mutanten zählen
     if: github.event_name == 'pull_request' && (github.event.action != 'edited' || github.event.changes.body != null)
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 15
     permissions:
       contents: read
     outputs:
       teile: ${{ steps.zaehlen.outputs.teile }}
-    strategy:
-      fail-fast: false
-      matrix:
-        teil: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -364,64 +371,50 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Postgres starten
-        uses: ./.github/actions/postgres
-
       - name: Node 22 und npm ci
         uses: ./.github/actions/node-npm-ci
         with:
           web: "false"
 
-      - name: Betrifft die Änderung die Widget-Browsertests?
-        id: widget
-        run: |
-          set -euo pipefail
-          auswahl=$(node tools/pruefen.mjs widget-browser --basis HEAD^1)
-          echo "betroffen=$(jq -r .betroffen <<< "$auswahl")" >> "$GITHUB_OUTPUT"
-
-      - name: Festes Chromium einrichten
-        if: steps.widget.outputs.betroffen == 'true'
-        uses: ./.github/actions/chromium
-
-      - name: Festes Chromium prüfen
-        if: steps.widget.outputs.betroffen == 'true'
-        run: node test/testbaenke-run.mjs chrome-pruefen
-
-      - name: Mutanten zählen, höchstens 2 je Teil, und messen, welche Mutanten ein Zwölftel aller Testdateien ausführt
+      - name: Mutanten zählen, höchstens 2 je Teil, und ihre Stellen schreiben
         id: zaehlen
         env:
-          TEIL: ${{ strategy.job-index }}
-          TEILE: ${{ strategy.job-total }}
-          MUTATION_ABDECKUNG: abdeckung
+          MUTANTEN_STELLEN: stellen/mutanten.json
         run: node tools/pruefen.mjs mutation --zaehlen --basis HEAD^1
 
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      - name: Stellen hochladen
         id: hochladen
         continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: abdeckung-${{ matrix.teil }}
-          path: abdeckung
+          name: mutanten-stellen
+          path: stellen/mutanten.json
+          retention-days: 14
 
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      - name: Stellen hochladen, zweiter Versuch
         if: steps.hochladen.outcome == 'failure'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: abdeckung-${{ matrix.teil }}
-          path: abdeckung
+          name: mutanten-stellen
+          path: stellen/mutanten.json
+          retention-days: 14
           overwrite: true
 
   mutation:
     name: Mutation ${{ matrix.teil }}/${{ strategy.job-total }}
-    needs: [abdeckung]
+    needs: [tests, mutanten]
     if: github.event_name == 'pull_request' && (github.event.action != 'edited' || github.event.changes.body != null)
+      && needs.mutanten.result == 'success' && needs.tests.result != 'cancelled' && !cancelled()
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
       contents: read
       pull-requests: read
+      actions: read
     strategy:
       fail-fast: false
       matrix:
-        teil: ${{ fromJSON(needs.abdeckung.outputs.teile) }}
+        teil: ${{ fromJSON(needs.mutanten.outputs.teile) }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -459,13 +452,35 @@ jobs:
         if: steps.src.outputs.geaendert && steps.widget.outputs.betroffen == 'true'
         run: node test/testbaenke-run.mjs chrome-pruefen
 
-      - name: Abdeckung laden
+      - name: Abdeckung und Dauern der Tests laden
+        if: steps.src.outputs.geaendert && github.event.action != 'edited'
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          pattern: testlauf-*
+          merge-multiple: true
+          path: abdeckung
+
+      - name: Abdeckung und Dauern aus dem Hauptlauf desselben Kopf-Commits holen
+        if: steps.src.outputs.geaendert && github.event.action == 'edited'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KOPF: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          lauf=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$KOPF&event=pull_request&per_page=100" --jq '[.workflow_runs[] | select(.display_title != "CI-Text-Lauf")] | sort_by(.created_at) | last | .id // empty') || lauf=""
+          if [ -n "$lauf" ] && gh run download "$lauf" -R "$GITHUB_REPOSITORY" --pattern 'testlauf-*' --dir abdeckung; then
+            find abdeckung -mindepth 2 -type f -exec mv -t abdeckung {} +
+          else
+            echo "::warning::Keine Artefakte testlauf-* des Hauptlaufs gefunden, jede Testdatei ist Kandidat (ungefiltert)"
+          fi
+
+      - name: Stellen der Mutanten laden
         if: steps.src.outputs.geaendert
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
         with:
-          pattern: abdeckung-*
-          merge-multiple: true
-          path: abdeckung
+          name: mutanten-stellen
+          path: stellen
 
       - name: Jeder Mutant dieses Teils gegen alle Tests, die seine Datei erreichen; nicht getötete brauchen eine Begründung im PR-Text
         if: steps.src.outputs.geaendert
@@ -475,6 +490,7 @@ jobs:
           TEIL: ${{ strategy.job-index }}
           TEILE: ${{ strategy.job-total }}
           MUTATION_ABDECKUNG: abdeckung
+          MUTANTEN_STELLEN: stellen/mutanten.json
         run: |
           set -euo pipefail
           PR_TEXT=$(gh pr view "$PR" -R "$GITHUB_REPOSITORY" --json body -q .body)
@@ -653,7 +669,7 @@ jobs:
     name: CI
     if: always() && github.event_name != 'push'
       && github.event_name != 'schedule'
-    needs: [pruefungen, semgrep, tests, webtests, rotprobe, abdeckung, mutation, lastlauf, widget-browser]
+    needs: [pruefungen, semgrep, tests, webtests, rotprobe, mutanten, mutation, lastlauf, widget-browser]
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
@@ -667,7 +683,7 @@ jobs:
           TEXT_LAUF: ${{ github.event.action == 'edited' }}
         run: |
           set -euo pipefail
-          rot=$(jq -r --arg text "$TEXT_LAUF" 'to_entries[] | select(.value.result != "success" and ($text != "true" or .value.result != "skipped") and ((.key != "rotprobe" and .key != "mutation" and .key != "abdeckung" and .key != "lastlauf") or .value.result != "skipped")) | "\(.key): \(.value.result)"' <<< "$NEEDS")
+          rot=$(jq -r --arg text "$TEXT_LAUF" 'to_entries[] | select(.value.result != "success" and ($text != "true" or .value.result != "skipped") and ((.key != "rotprobe" and .key != "mutation" and .key != "mutanten" and .key != "lastlauf") or .value.result != "skipped")) | "\(.key): \(.value.result)"' <<< "$NEEDS")
           if [ -n "$rot" ]; then
             echo "Nicht erfolgreich: $rot"
             exit 1

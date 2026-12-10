@@ -2,12 +2,12 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { appendFileSync, closeSync, existsSync, linkSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { createRequire, stripTypeScriptTypes } from "node:module";
-import { dirname, extname, join, posix, relative } from "node:path";
+import { dirname, extname, join, posix, relative, resolve } from "node:path";
 import process, { env } from "node:process";
 import { setTimeout as warte } from "node:timers/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { ausgefuehrteStellen } from "./abdeckung-zuordnung.mjs";
+import { abdeckungZuordnen, ausgefuehrteStellen } from "./abdeckung-zuordnung.mjs";
 import { bausteinBefunde } from "./bausteine.mjs";
 import { alleKnoten, festerText } from "./eslint-rules/knoten.js";
 import { beendeRestlaeufe, starteLauf } from "./mutation-laeufe.mjs";
@@ -109,7 +109,8 @@ const MUTANT_ZEITANTEIL = 0.5;
 const TEILE_HOECHSTENS = 20;
 const ZAEHLEN = "MUTANTEN_ZAEHLEN";
 const ABDECKUNG = "MUTATION_ABDECKUNG";
-const WERKZEUG_STEUERUNG = [MUTANT, MUTATION_PLAN, ZAEHLEN, ABDECKUNG, "TEIL", "TEILE"];
+const STELLEN = "MUTANTEN_STELLEN";
+const WERKZEUG_STEUERUNG = [MUTANT, MUTATION_PLAN, ZAEHLEN, ABDECKUNG, STELLEN, "TEIL", "TEILE"];
 const SEKUNDE_MS = 1000;
 const MINUTE_MS = 60_000;
 const SPERRDATEI = "/tmp/hermes-pruefen.lock";
@@ -127,6 +128,8 @@ const MUTANT_TESTDATEI_FRIST_MS = MUTANT_TESTDATEI_FRIST_MINUTEN * MINUTE_MS;
 const LANGSAME_TESTDATEI_SEKUNDEN = 60;
 const LANGSAME_TESTDATEI_MS = LANGSAME_TESTDATEI_SEKUNDEN * SEKUNDE_MS;
 const ABDECKUNG_TEIL = /^\d+\.json$/;
+const ABDECKUNG_LAUF = /^abdeckung-\d+\.json$/;
+const UMBRUCH = /\r\n|[\n\r\u2028\u2029]/g;
 const DAUER_TEIL = /^dauer-\d+\.json$/;
 const KONTROLLLAEUFE = 2;
 const BASIS_ROT_ZEILEN = 40;
@@ -666,7 +669,24 @@ async function abdeckungMessen(plan) {
 }
 
 const abdeckungDateien = (muster) => (existsSync(env[ABDECKUNG] ?? "") ? readdirSync(env[ABDECKUNG]).filter((name) => muster.test(name)).map((name) => JSON.parse(readFileSync(join(env[ABDECKUNG], name), "utf8"))) : []);
-const abdeckungLaden = () => Object.assign({}, ...abdeckungDateien(ABDECKUNG_TEIL));
+
+function stellenLaden() {
+  const pfad = env[STELLEN];
+  if (pfad === undefined || !existsSync(pfad)) return {};
+  const stellen = JSON.parse(readFileSync(pfad, "utf8"));
+  return Object.fromEntries(Object.entries(stellen).filter(([, { datei }]) => existsSync(datei)).map(([kennung, { datei, offset }]) => [kennung, { quelle: datei, datei: realpathSync(resolve(datei)), offset }]));
+}
+
+function abdeckungLaden(eingebettete) {
+  const alt = Object.assign({}, ...abdeckungDateien(ABDECKUNG_TEIL));
+  const dateien = abdeckungDateien(ABDECKUNG_LAUF);
+  const stellen = stellenLaden();
+  if (dateien.length === 0 || Object.keys(stellen).length === 0) return { abdeckung: alt, bekannt: {} };
+  const blobs = Object.fromEntries([...new Set(Object.values(stellen).map(({ quelle }) => quelle))].map((quelle) => [quelle, git(["hash-object", quelle])]));
+  const eingebettet = Object.entries(stellen).filter(([, { quelle }]) => quelle in eingebettete).map(([kennung]) => kennung);
+  const zugeordnet = abdeckungZuordnen({ dateien, stellen, blobs, eingebettet, melden: (zeile) => console.log(zeile) });
+  return { abdeckung: { ...alt, ...zugeordnet }, bekannt: Object.fromEntries(Object.keys(stellen).map((kennung) => [kennung, true])) };
+}
 const dauerLaden = () => Object.assign({}, ...abdeckungDateien(DAUER_TEIL));
 
 function mutantenZeile({ datei, offset }) {
@@ -696,11 +716,14 @@ async function kontrolleOhneMutant(datei, lauf, beendet) {
   return kontrolllauf;
 }
 
+const stelleUnbekannt = (bekannt) => bekannt !== undefined && Object.keys(bekannt).length > 0 && !(env[MUTANT] in bekannt);
+
 async function mutantGegenTests(plan) {
   const start = Date.now();
   const basisRot = new Set(existsSync(plan.basisRot) ? JSON.parse(readFileSync(plan.basisRot, "utf8")) : []);
   const ort = schutzOrte(plan.dateien)[env[MUTANT]];
-  const kandidat = (datei) => !basisRot.has(datei) && (plan.abdeckung[datei] ?? [env[MUTANT]]).includes(env[MUTANT]);
+  const unbekannt = stelleUnbekannt(plan.bekannt);
+  const kandidat = (datei) => !basisRot.has(datei) && (unbekannt || (plan.abdeckung[datei] ?? [env[MUTANT]]).includes(env[MUTANT]));
   const { auswahl: offen, gekuerzt } = mutantKandidaten({ ...plan, tests: plan.tests.filter(kandidat), zeitMs: MUTANT_FRIST_MS * MUTATION_PARALLEL * MUTANT_ZEITANTEIL }, ort === undefined ? "" : mutantenZeile(ort), MUTANT_TESTS_HOECHSTENS);
   const ausgeschlossen = [];
   const basisRotAusgabe = {};
@@ -797,8 +820,27 @@ function zaehlungAusgeben(bericht) {
   return teile;
 }
 
+function offsetIn(text, { line, column }) {
+  const anfaenge = [0, ...[...text.matchAll(UMBRUCH)].map(({ index, 0: umbruch }) => index + umbruch.length)];
+  return anfaenge[line - 1] + column - 1;
+}
+
+function stellenAusBericht(bericht) {
+  const dateien = bericht === null ? [] : Object.entries(JSON.parse(readFileSync(bericht, "utf8")).files);
+  const stellen = {};
+  for (const [datei, { mutants, source }] of dateien) {
+    const text = source ?? readFileSync(datei, "utf8");
+    for (const { id, location } of mutants) stellen[id] = { datei: relative(process.cwd(), resolve(datei)), offset: offsetIn(text, location.start) };
+  }
+  return stellen;
+}
+
 function teileSchreiben(bericht) {
   const teile = zaehlungAusgeben(bericht);
+  if (env[STELLEN]) {
+    mkdirSync(dirname(env[STELLEN]), { recursive: true });
+    writeFileSync(env[STELLEN], JSON.stringify(stellenAusBericht(bericht)));
+  }
   if (env.GITHUB_OUTPUT) appendFileSync(env.GITHUB_OUTPUT, `teile=${JSON.stringify(Array.from({ length: teile }, (leer, index) => index + 1))}\n`);
   return true;
 }
@@ -830,7 +872,9 @@ function mutationVorbereiten(basis, bereiche) {
   const ordner = mkdtempSync(join(tmpdir(), "mutation-"));
   const [planDatei, bericht, konfiguration, protokoll, meldungen] = ["plan.json", "bericht.json", "stryker.json", "protokoll.jsonl", "meldungen.txt"].map((name) => join(ordner, name));
   const dateien = [...new Set(bereiche.map(({ datei }) => datei))];
-  const plan = { frist: Date.now() + MUTATION_FRIST_MS, testdateiFrist: MUTANT_TESTDATEI_FRIST_MS, ...mutationTests(basis), protokoll, meldungen, basisRot: join(ordner, "basis-rot.json"), dateien, abdeckung: abdeckungLaden(), dauer: dauerLaden(), eingebettete: Object.fromEntries(einbettungen().map(({ ziel }) => [ziel, true])) };
+  const eingebettete = Object.fromEntries(einbettungen().map(({ ziel }) => [ziel, true]));
+  const { abdeckung, bekannt } = abdeckungLaden(eingebettete);
+  const plan = { frist: Date.now() + MUTATION_FRIST_MS, testdateiFrist: MUTANT_TESTDATEI_FRIST_MS, ...mutationTests(basis), protokoll, meldungen, basisRot: join(ordner, "basis-rot.json"), dateien, abdeckung, bekannt, dauer: dauerLaden(), eingebettete };
   writeFileSync(planDatei, JSON.stringify(plan));
   const mutate = bereiche.map(({ datei, von, bis }) => `${datei}:${von}-${bis}`);
   writeFileSync(konfiguration, JSON.stringify(strykerKonfiguration(mutate, bericht)));
