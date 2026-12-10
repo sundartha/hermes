@@ -27,7 +27,7 @@ Der Agent des Kunden ruft über MCP (`POST /mcp`) `place_call` auf. Danach fragt
   ],
   "schritte": [
     {
-      "befehl": ["bestaetigen", { "to": "+4915112345678", "objective": "Termin für Donnerstag vereinbaren" }],
+      "befehl": ["bestaetigen", { "to": "+4915112345678", "objective": "Termin für Donnerstag vereinbaren", "opening_sentence": "Ich rufe an, um einen Termin für Donnerstag zu vereinbaren." }],
       "merke": "anruf",
       "erwarte": [
         { "pfad": "call_id", "typ": "string" },
@@ -61,7 +61,7 @@ Der Agent des Kunden ruft über MCP (`POST /mcp`) `place_call` auf. Danach fragt
       "erwarte": [{ "pfad": "ergebnis.result_summary", "gleich": "Termin am Donnerstag um 15 Uhr vereinbart." }]
     },
     {
-      "befehl": ["bestaetigen", { "to": "+4915112345679", "objective": "Lieferstand der Bestellung erfragen" }],
+      "befehl": ["bestaetigen", { "to": "+4915112345679", "objective": "Lieferstand der Bestellung erfragen", "opening_sentence": "Ich rufe an, um den Lieferstand der Bestellung zu erfragen." }],
       "merke": "abbruch",
       "erwarte": [{ "pfad": "status", "gleich": "active" }]
     },

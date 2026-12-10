@@ -28,6 +28,7 @@ interface PlaceCallArgumente {
   to?: string;
   language?: string;
   recipient_name?: string;
+  opening_sentence?: string;
 }
 
 interface Platziert {
