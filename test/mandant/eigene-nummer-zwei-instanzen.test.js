@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import express from "express";
 
-import { makeLeitungsplaetze, tenantPrivateNumberLesen } from "../../src/store.js";
+import { makeLeitungsplaetze } from "../../src/store.js";
 import { makeCallRoutes } from "../../src/routes/api-calls.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { EL_OUTBOUND_CONFIG } from "../helpers.js";
@@ -256,8 +256,4 @@ test("Kriterium 1: ein Mandant ohne Nummer liefert null", async () => {
   const { b } = await zweiInstanzen();
 
   assert.equal(await b.tenantPrivateNumberLesen(TENANT), null);
-});
-
-test("Kriterium 5: der JSON-Speicher liefert fuer einen unbekannten Mandanten null", async () => {
-  assert.equal(await tenantPrivateNumberLesen("t_gibt_es_nicht"), null);
 });

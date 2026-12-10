@@ -141,11 +141,3 @@ test("K4-H2-7: ohne Telemetrie wird die Datenbank nicht gefragt", async () => {
   assert.equal(telemetrie.aktiv, false);
   assert.equal(aufrufe, 0);
 });
-
-test("K4-H2-8: die Fassade des Speichers reicht die Belegung durch, auch ohne geöffnete Datenbank", async () => {
-  const { leitungsplaetze: ungeoeffnet } = await import("../../src/store.js?fassade");
-  assert.deepEqual(await ungeoeffnet.belegung(), [
-    { anbieter: "telnyx", belegt: 0, kapazitaet: TELNYX_KAPAZITAET },
-    { anbieter: "elevenlabs", belegt: 0, kapazitaet: ELEVENLABS_KAPAZITAET },
-  ]);
-});

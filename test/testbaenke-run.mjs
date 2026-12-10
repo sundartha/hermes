@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
+import { abdeckungVerdichten, ARBEITSORDNER_VARIABLE, gemeinsamerOrdner } from "../tools/abdeckung-zuordnung.mjs";
 import { nimmLaufSperre, nimmSperreAuchFuerKindprozesse, schwerErlaubt, tiefe } from "../tools/schwerlauf/sperre.mjs";
 import { gruppenlauf } from "./gemeinsam/testgruppe.mjs";
 import { extraArgsFrom, parseNodeSummary } from "./i18n-catalog-run.mjs";
@@ -37,6 +38,10 @@ const PROTOCOL_DIR = ".pruefung";
 const SECOND_RUN_VARIABLE = "TESTS_ZWEITER_LAUF";
 export const FAILURE_FILE_VARIABLE = "TESTFEHLER_DATEI";
 const DURATION_FILE_VARIABLE = "TESTDAUER_DATEI";
+const COVERAGE_FILE_VARIABLE = "TESTABDECKUNG_DATEI";
+const BASE_VARIABLE = "BASIS";
+const COVERAGE_PRELOAD = new URL("../tools/abdeckung-vorladen.mjs", import.meta.url);
+const RESULT_REPORTER_MODULE = fileURLToPath(new URL("./gemeinsam/ergebnis-bericht.mjs", import.meta.url));
 const FAILURE_FIELDS = ["error", "expected", "actual"];
 const OPTION_PREFIX = "-";
 const MAX_LIGHT_FILES = 20;
@@ -225,7 +230,11 @@ function durationReporterArguments(target) {
   return target ? [`--test-reporter=${DURATION_REPORTER_MODULE}`, `--test-reporter-destination=${target}`] : [];
 }
 
-function nodeTestArguments(mode, { extraArgs, files, skippedPath }) {
+function resultReporterArguments(target) {
+  return target ? [`--test-reporter=${RESULT_REPORTER_MODULE}`, `--test-reporter-destination=${target}`] : [];
+}
+
+function nodeTestArguments(mode, { extraArgs, files, skippedPath, resultPath }) {
   const { options, paths } = optionsAndPaths(files);
   const reporters = [
     "--test-reporter=tap",
@@ -233,6 +242,7 @@ function nodeTestArguments(mode, { extraArgs, files, skippedPath }) {
     `--test-reporter=${REPORTER_MODULE}`,
     `--test-reporter-destination=${skippedPath}`,
     ...durationReporterArguments(process.env[DURATION_FILE_VARIABLE]),
+    ...resultReporterArguments(resultPath),
   ];
   return ["--test", ...reporters, ...patternFlagsFor(mode), ...extraArgs, ...options, ...paths];
 }
@@ -263,6 +273,7 @@ function runNodeTest(
     files,
     protocolName = mode,
     environment,
+    resultPath,
   },
 ) {
   mkdirSync(PROTOCOL_DIR, { recursive: true });
@@ -271,7 +282,7 @@ function runNodeTest(
   const protocol = createWriteStream(protocolPath);
   return new Promise((resolve) => {
     const { kind: child, ende: finished } = gruppenlauf(
-      nodeTestArguments(mode, { extraArgs, files, skippedPath }),
+      nodeTestArguments(mode, { extraArgs, files, skippedPath, resultPath }),
       { stdio: ["inherit", "pipe", "pipe"], env: environment },
     );
     let buffered = "";
@@ -457,6 +468,31 @@ function environmentWithout(names, environment = process.env) {
   return Object.fromEntries(Object.entries(environment).filter(([name]) => !names.includes(name)));
 }
 
+function prepareCoverage() {
+  const target = process.env[COVERAGE_FILE_VARIABLE];
+  if (!target) return null;
+  const work = mkdtempSync(join(tmpdir(), "abdeckung-"));
+  const options = `${process.env.NODE_OPTIONS ?? ""} --import=${COVERAGE_PRELOAD.href}`.trim();
+  const environment = { NODE_OPTIONS: options, [ARBEITSORDNER_VARIABLE]: work, NODE_V8_COVERAGE: gemeinsamerOrdner(work) };
+  return { target, work, resultPath: join(work, "ergebnis.json"), environment };
+}
+
+function condenseCoverage({ target, work, resultPath }) {
+  try {
+    const results = JSON.parse(readFileSync(resultPath, "utf8"));
+    abdeckungVerdichten({ arbeit: work, ergebnisse: results, basis: process.env[BASE_VARIABLE], ziel: target });
+  } catch (error) {
+    console.error(`Abdeckung nicht geschrieben: ${error.message}`);
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+}
+
+function testEnvironmentFor(coverage) {
+  const hidden = [SECOND_RUN_VARIABLE, FAILURE_FILE_VARIABLE, DURATION_FILE_VARIABLE, COVERAGE_FILE_VARIABLE, ...(coverage ? [BASE_VARIABLE] : [])];
+  return { ...environmentWithout(hidden), ...coverage?.environment };
+}
+
 function printAbnahmeScore(tapText) {
   const line = abnahmeScoreLine(tapText, migratedCriteriaCount());
   console.log(line ?? "# Abnahme-Bahn abgebrochen - keine belastbare Zahl");
@@ -506,9 +542,11 @@ async function main() {
     nimmSperreAuchFuerKindprozesse(`npm test (${mode}, Muster, Ordner oder mehr als ${MAX_LIGHT_FILES} Dateien)`);
   }
   takeLocalLock();
-  const testEnvironment = environmentWithout([SECOND_RUN_VARIABLE, FAILURE_FILE_VARIABLE, DURATION_FILE_VARIABLE]);
+  const coverage = prepareCoverage();
+  const testEnvironment = testEnvironmentFor(coverage);
   const startedAt = Date.now();
-  const run = await runNodeTest(mode, { extraArgs: extraArgsFrom(process.argv), files, environment: testEnvironment });
+  const run = await runNodeTest(mode, { extraArgs: extraArgsFrom(process.argv), files, environment: testEnvironment, resultPath: coverage?.resultPath });
+  if (coverage) condenseCoverage(coverage);
   finish(mode, run, { elapsedMs: Date.now() - startedAt, withoutSkips: wanted(WITHOUT_SKIPS_OPTION) });
 }
 

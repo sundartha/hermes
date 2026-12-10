@@ -728,6 +728,7 @@ export const CONFIG_REQUIRED_OK = Object.freeze({
   publicUrl: "https://example.test",
   mcpAuth: "",
   storeBackend: "json",
+  databaseUrl: "postgres://x",
   paymentEnabled: false,
 });
 

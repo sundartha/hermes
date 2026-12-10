@@ -8,7 +8,7 @@ import { parse } from "yaml";
 
 const CI = readFileSync(new URL("../../.github/workflows/ci.yml", import.meta.url), "utf8");
 const PRUEFUNGEN = ["pruefungen", "semgrep", "tests", "webtests", "codeql", "lastlauf"];
-const TEXTLESER = ["rotprobe", "abdeckung", "mutation"];
+const TEXTLESER = ["rotprobe", "mutanten", "mutation"];
 
 const WORKFLOW = parse(CI);
 
@@ -17,14 +17,31 @@ function jobText(name) {
   return WORKFLOW.jobs[name].if;
 }
 
-function laeuft(job, ereignis) {
-  const bedingung = jobText(job);
-  if (bedingung === undefined) return true;
-  const github = { event_name: ereignis.name, event: { action: ereignis.aktion, changes: ereignis.aenderungen } };
-  return Boolean(new Function("github", "always", `return ${bedingung};`)(github, () => true));
+const STATUSFUNKTION = /\b(?:always|success|failure|cancelled)\(\)/;
+
+function vorgaenger(job, ereignis) {
+  const { needs } = WORKFLOW.jobs[job];
+  const namen = [needs ?? []].flat();
+  return Object.fromEntries(namen.map((name) => [name, { result: laeuft(name, ereignis) ? "success" : "skipped" }]));
 }
 
-test("ci-text-edited: Textänderung am PR startet genau Rotprobe, Abdeckung und Mutation, die schweren Prüfungen nicht", () => {
+function laeuft(job, ereignis) {
+  const bedingung = jobText(job);
+  const needs = vorgaenger(job, ereignis);
+  const ergebnisse = Object.values(needs).map(({ result }) => result);
+  const statusfunktionen = {
+    always: () => true,
+    success: () => ergebnisse.every((ergebnis) => ergebnis === "success"),
+    failure: () => ergebnisse.includes("failure"),
+    cancelled: () => false,
+  };
+  const ausdruck = bedingung === undefined ? "true" : bedingung;
+  const mitStatus = STATUSFUNKTION.test(String(bedingung ?? "")) ? ausdruck : `success() && (${ausdruck})`;
+  const github = { event_name: ereignis.name, event: { action: ereignis.aktion, changes: ereignis.aenderungen } };
+  return Boolean(new Function("github", "needs", ...Object.keys(statusfunktionen), `return ${mitStatus};`)(github, needs, ...Object.values(statusfunktionen)));
+}
+
+test("ci-text-edited: Textänderung am PR startet genau Rotprobe, Mutanten zählen und Mutation, die schweren Prüfungen nicht", () => {
   const edited = (job) => laeuft(job, { name: "pull_request", aktion: "edited", aenderungen: { body: { from: "alt" } } });
   for (const job of TEXTLESER) assert.equal(edited(job), true, job);
   for (const job of PRUEFUNGEN) assert.equal(edited(job), false, job);
