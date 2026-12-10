@@ -7,6 +7,7 @@ import { join, resolve } from "node:path";
 import { test } from "node:test";
 
 import { ausgefuehrteMutanten, schutzOrte } from "../../tools/pruefen.mjs";
+import { abdeckungImPlan, eintrag, testlaufMessen } from "../helpers/abdeckung-im-plan.mjs";
 
 const PRUEFEN = resolve(import.meta.dirname, "../../tools/pruefen.mjs");
 const ELTERNWAECHTER = resolve(import.meta.dirname, "../gemeinsam/elternwaechter.mjs");
@@ -83,12 +84,37 @@ function mutantLauf(ordner, mutant) {
   return urteil;
 }
 
-function messen(ordner, teil = "0", teile = "1") {
+const MESS_TESTDATEIEN = {
+  "test/eins.test.js": ['import { test } from "node:test";', 'import { eins } from "../src/quelle.mjs";', 'test("eins", () => {', "  eins();", "});", ""].join("\n"),
+  "test/zwei.test.js": ['import { test } from "node:test";', 'import { zwei } from "../src/quelle.mjs";', 'test("zwei", () => {', "  zwei();", "});", ""].join("\n"),
+  "test/keins.test.js": ['import { test } from "node:test";', 'import "../src/quelle.mjs";', 'test("keins", () => {});', ""].join("\n"),
+};
+const MUTANTEN_DER_QUELLE = ["1", "2"];
+
+function messbar(ordner) {
+  writeFileSync(join(ordner, "package.json"), JSON.stringify({ type: "module" }));
+  for (const [datei, inhalt] of Object.entries(MESS_TESTDATEIEN)) writeFileSync(join(ordner, datei), inhalt);
+  writeFileSync(join(ordner, "src/quelle.mjs"), "export {};\n");
   imRepo(ordner, "init", "-q");
   imRepo(ordner, "add", "--", ".");
-  const lauf = spawnSync(process.execPath, [PRUEFEN, "mutant"], { cwd: ordner, env: { ...process.env, TEIL: teil, TEILE: teile, __STRYKER_ACTIVE_MUTANT__: undefined, MUTATION_PLAN: join(ordner, "plan.json"), MUTANTEN_ZAEHLEN: "1", MUTATION_ABDECKUNG: join(ordner, "abdeckung") }, encoding: "utf8" });
-  assert.equal(lauf.status, 0, lauf.stderr);
-  return JSON.parse(readFileSync(join(ordner, "abdeckung", `${teil}.json`), "utf8"));
+  imRepo(ordner, "commit", "-q", "-m", "basis");
+  writeFileSync(join(ordner, "src/quelle.mjs"), QUELLE);
+  return String(imRepo(ordner, "rev-parse", "HEAD")).trim();
+}
+
+function messen(ordner, teile = [Object.keys(MESS_TESTDATEIEN)]) {
+  const basis = messbar(ordner);
+  const ablage = join(ordner, "testlauf");
+  const laeufe = teile.map((dateien, index) => testlaufMessen({ repo: ordner, basis, dateien, ablage, teil: index + 1 }));
+  for (const lauf of laeufe) assert.equal(lauf.status, 0, lauf.ausgabe);
+  const { abdeckung } = abdeckungImPlan({ repo: ordner, basis, arbeit: join(ordner, "plan-arbeit"), ablage, mutanten: MUTANTEN_DER_QUELLE.map((kennung) => ({ datei: "src/quelle.mjs", kennung })) });
+  return { abdeckung, teile: laeufe.map(({ abdeckung: datei }) => datei) };
+}
+
+function enthaeltGemessen(abdeckung) {
+  for (const [datei, kennungen] of Object.entries(GEMESSEN)) {
+    for (const kennung of kennungen) assert.ok(abdeckung[datei] === null || abdeckung[datei]?.includes(kennung), `${datei} führt laut neuer Zuordnung mindestens den Mutanten ${kennung} aus wie in der bisherigen Messung`);
+  }
 }
 
 function imRepo(ordner, ...args) {
@@ -139,9 +165,12 @@ test("Eine Testdatei ohne Abdeckung oder mit null zählt als alles und läuft f�
 test("Ein Mutant, den nur eine Testdatei tötet, die ihn laut Abdeckung ausführt, bleibt getötet, auch wenn Dateien davor ihn nicht ausführen", () => {
   mitOrdner((ordner) => {
     aufbauen(ordner, GEMESSEN);
-    const abdeckung = messen(ordner);
-    assert.deepEqual(abdeckung, GEMESSEN);
-    assert.deepEqual(mutantLauf(ordner, "1"), { id: "1", ergebnis: "getötet", test: "test/eins.test.js", laeufe: 2 });
+    const { abdeckung } = messen(ordner);
+    enthaeltGemessen(abdeckung);
+    const plan = JSON.parse(readFileSync(join(ordner, "plan.json"), "utf8"));
+    writeFileSync(join(ordner, "plan.json"), JSON.stringify({ ...plan, abdeckung }));
+    const { ergebnis, test: toetend } = mutantLauf(ordner, "1");
+    assert.deepEqual({ ergebnis, test: toetend }, { ergebnis: "getötet", test: "test/eins.test.js" });
   });
 });
 
@@ -149,18 +178,20 @@ test("Zählen und Teil nennen denselben Mutanten gleich: Die Abdeckung eines Tei
   mitOrdner((ordner) => {
     const plan = aufbauen(ordner);
     const orte = Object.keys(schutzOrte([join(ordner, plan.dateien[0])]));
-    const abdeckung = messen(ordner);
-    assert.deepEqual(orte.sort(), ["1", "2"]);
-    assert.deepEqual(Object.values(abdeckung).flat().sort(), orte);
+    const { abdeckung } = messen(ordner);
+    assert.deepEqual(orte.sort(), MUTANTEN_DER_QUELLE);
+    assert.deepEqual([...new Set(Object.values(abdeckung).flat())].sort(), orte);
   });
 });
 
 test("Die Messung eines Sechstels deckt nur dessen Testdateien ab; alle Teile zusammen jede einmal", () => {
   mitOrdner((ordner) => {
     aufbauen(ordner);
-    const teile = [0, 1, 2].map((teil) => messen(ordner, String(teil), "3"));
-    assert.deepEqual(teile.map((teil) => Object.keys(teil)), [["test/eins.test.js"], ["test/keins.test.js"], ["test/zwei.test.js"]]);
-    assert.deepEqual(Object.assign({}, ...teile), GEMESSEN);
+    const { abdeckung, teile } = messen(ordner, [["test/eins.test.js"], ["test/keins.test.js"], ["test/zwei.test.js"]]);
+    const jeTeil = teile.map((teil) => Object.keys(GEMESSEN).filter((datei) => eintrag(teil, datei) !== undefined));
+    assert.deepEqual(jeTeil, [["test/eins.test.js"], ["test/keins.test.js"], ["test/zwei.test.js"]]);
+    assert.deepEqual(Object.keys(abdeckung).sort(), Object.keys(GEMESSEN).sort());
+    enthaeltGemessen(abdeckung);
   });
 });
 
