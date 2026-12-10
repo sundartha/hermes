@@ -11,8 +11,10 @@ const BRIEFING_STEPS = 1;
 const LONG_BRIEFING_MS = 60000;
 const HOP_PUFFER_MS = 5000;
 const DEFAULT_HOP_MS = 60000;
+const LONG_OPENING_MS = 60000;
+const HOP_BEI_LANGER_EROEFFNUNG_MS = 78000;
 
-function hopFristMitBriefing(briefingMs) {
+function hopFristMitUmgebung(umgebung) {
   const code = [
     'import { PLACE_CALL_HOP_TIMEOUT_MS } from "./src/mcp-tools.js";',
     'import { DEDUP_WINDOW_MS } from "./src/telephony/call-dedup.ts";',
@@ -21,7 +23,7 @@ function hopFristMitBriefing(briefingMs) {
   const lauf = spawnSync(process.execPath, ["--input-type=module", "-e", code], {
     cwd: process.cwd(),
     encoding: "utf8",
-    env: { ...process.env, PRECALL_BRIEFING_TIMEOUT_MS: String(briefingMs) },
+    env: { ...process.env, ...umgebung },
   });
   assert.equal(lauf.status, 0, lauf.stderr);
   const zeilen = lauf.stdout.trim().split("\n");
@@ -39,8 +41,13 @@ test("Mit Standardwerten bleibt die Hop-Frist 60 Sekunden", () => {
 
 test("Ein langes Briefing hebt die Hop-Frist an, das Dedup-Fenster bleibt darueber", () => {
   const summe = BRIEFING_STEPS * LONG_BRIEFING_MS + VORSPANN_TTS_FRIST_MS + ANRUF_STEUERN_FRIST_MS;
-  const { hop, dedup } = hopFristMitBriefing(LONG_BRIEFING_MS);
+  const { hop, dedup } = hopFristMitUmgebung({ PRECALL_BRIEFING_TIMEOUT_MS: String(LONG_BRIEFING_MS) });
   assert.equal(hop, summe + HOP_PUFFER_MS);
   assert.ok(dedup >= hop);
   assert.equal(dedup, DEDUP_WINDOW_MS);
+});
+
+test("Ein langes Eroeffnungslimit hebt die Hop-Frist an, weil beide Laeufe gleichzeitig laufen (#7653)", () => {
+  const { hop } = hopFristMitUmgebung({ OPENING_LINE_TIMEOUT_MS: String(LONG_OPENING_MS) });
+  assert.equal(hop, HOP_BEI_LANGER_EROEFFNUNG_MS, "die Hop-Frist rechnet mit der laengeren der beiden Fristen");
 });

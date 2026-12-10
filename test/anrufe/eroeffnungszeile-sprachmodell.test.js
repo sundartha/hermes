@@ -110,7 +110,7 @@ function starteAnthropic(zeile) {
   );
 }
 
-test("3395-R5: erzeugte Eroeffnungszeile - gueltige Ich-Form gewinnt, unpassende faellt auf den Rueckfall, LLM-Fehler auf den Auftrag, Schalter aus fragt nicht", async () => {
+test("3395-R5: erzeugte Eroeffnungszeile - gueltige Ich-Form gewinnt, unpassende und LLM-Fehler fallen auf den Auftrag, Schalter aus fragt nicht", async () => {
   let zeile = "Ich rufe an, um einen Termin zur Bremsenprüfung zu vereinbaren.";
   const llm = await starteAnthropic(() => zeile);
   const env = { ELEVENLABS_OPENING_LINE_LLM_ENABLED: "true", ANTHROPIC_BASE_URL: llm.url };
@@ -123,9 +123,9 @@ test("3395-R5: erzeugte Eroeffnungszeile - gueltige Ich-Form gewinnt, unpassende
     assert.ok(!JSON.stringify(erste.system).includes("Zahnreinigung"));
     assert.ok(JSON.stringify(erste.messages).includes("AUFTRAG: Zahnreinigung"));
     zeile = "Wir rufen an, um einen Termin zu vereinbaren.";
-    assert.equal(await zeileVon({ env }), "ich rufe an, um ein kurzes Anliegen zu klären.");
+    assert.equal(await zeileVon({ env }), "es geht um Folgendes: Zahnreinigung.", "unpassende Modellzeile nimmt den Auftrag");
     zeile = "Ich rufe an, um einen Termin zu vereinbaren. Danke!";
-    assert.equal(await zeileVon({ env }), "ich rufe an, um ein kurzes Anliegen zu klären.");
+    assert.equal(await zeileVon({ env }), "es geht um Folgendes: Zahnreinigung.", "zwei Saetze nehmen den Auftrag");
     zeile = null;
     assert.equal(await zeileVon({ env }), "es geht um Folgendes: Zahnreinigung.");
     assert.equal(llm.anfragen.length, 4);

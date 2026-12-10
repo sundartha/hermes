@@ -16,6 +16,7 @@ process.env.DEEPSEEK_API_KEY = "test-7028-key";
 process.env.PRECALL_BRIEFING_ENABLED = "true";
 process.env.ASSISTANT_CONTEXT_ENABLED = "true";
 process.env.PRECALL_BRIEFING_TIMEOUT_MS = String(FRIST_MS);
+process.env.OPENING_LINE_TIMEOUT_MS = String(FRIST_MS);
 
 const offeneLeitung = http.createServer();
 await new Promise((resolve) => offeneLeitung.listen(0, "127.0.0.1", resolve));

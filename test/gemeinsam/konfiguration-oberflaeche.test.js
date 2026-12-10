@@ -103,6 +103,7 @@ llm.llmProvider
 llm.llmProviderFallback
 llm.llmRequestTimeoutMs
 llm.modelPricesUsd
+llm.openingLineTimeoutMs
 llm.summaryTimeoutMs
 llm.usdToEur
 mail.brevoApiKey

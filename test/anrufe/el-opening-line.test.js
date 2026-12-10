@@ -8,7 +8,6 @@ import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 const OWNER = "Antonio Fotiadis";
 const TIMEOUT_MS = 2000;
 const HTTP_ERROR = 500;
-const WORT_WIEDERHOLUNGEN = 40;
 const UEBERLANGE_ZEICHEN = 200;
 const MOCK_OUTPUT_TOKENS = 25;
 const ABBRUCH_SCHAETZUNG_TOKENS = 100;
@@ -174,11 +173,11 @@ test("fetchOpeningLine: Injektions-Grenze - Auftrag NUR in der user-Message, nie
   assert.ok(userText.includes("Blumen bestellen"), "Auftrag steht in der user-Message");
 });
 
-test("fetchOpeningLine: unbrauchbare Erzeugung -> fester Rueckfall, nie der Auftrag", async () => {
+test("fetchOpeningLine: unbrauchbare Erzeugung -> Auftrag als Vorlage, nicht der feste Satz", async () => {
   nextReason = "Ich rufe an [thoughtful] wegen der Bremsenprüfung.";
   const { line, source } = await fetchOpeningLine(args());
-  assert.equal(source, "fest");
-  assert.equal(line, localeFor("de").openingReasonFallback);
+  assert.equal(source, "auftrag", "faellt die erzeugte Zeile durch, kommt zuerst der Auftrag");
+  assert.equal(line, "Es geht um Folgendes: Termin zur Bremsenprüfung vereinbaren.");
 });
 
 test("fetchOpeningLine: LLM-Fehler -> Stufe 2; ASCII-Auftrag bleibt ASCII (ehrlich, nie umgeschrieben)", async () => {
@@ -190,8 +189,8 @@ test("fetchOpeningLine: LLM-Fehler -> Stufe 2; ASCII-Auftrag bleibt ASCII (ehrli
 
 test("fetchOpeningLine: Erzeugung UND Auftrag unbrauchbar -> feste Kurzzeile (Stufe 3)", async () => {
   mode = "error500";
-  const langerAuftrag = "sehr ".repeat(WORT_WIEDERHOLUNGEN) + "langer Auftrag";
-  const { line, source } = await fetchOpeningLine(args({ objective: langerAuftrag }));
+  const auftragMitKlammern = "Termin [dringend] zur Bremsenprüfung vereinbaren";
+  const { line, source } = await fetchOpeningLine(args({ objective: auftragMitKlammern }));
   assert.equal(source, "fest");
   assert.equal(line, localeFor("de").openingReasonFallback);
   assert.ok(validOpeningLine(line), "die feste Zeile besteht ihre eigene Pruefung");
@@ -397,10 +396,10 @@ test("GQ-E1-09: Frage-Auftrag wird nicht Anlasszeile, es gilt die feste Kurzzeil
 
 test("GQ-E1-10: Stufe 3 ist die feste Kurzzeile", async () => {
   mode = "error500";
-  const langerAuftrag = "sehr ".repeat(WORT_WIEDERHOLUNGEN) + "langer Auftrag";
+  const auftragMitKlammern = "Termin [dringend] zur Bremsenprüfung vereinbaren";
   for (const lang of SUPPORTED_LANGUAGES) {
     const locale = localeFor(lang);
-    const { line, source } = await fetchOpeningLine(args({ objective: langerAuftrag, locale }));
+    const { line, source } = await fetchOpeningLine(args({ objective: auftragMitKlammern, locale }));
     assert.equal(source, "fest", `Sprache ${lang}: die Treppe muss auf Stufe 3 fallen`);
     assert.equal(
       line,
@@ -652,7 +651,10 @@ test("Anfrage der Erzeugung: Laengengrenze im System-Block, Auftrag als eigene N
 test("Protokoll der Erzeugung: brauchbare und unbrauchbare Zeile mit Laenge und Tokens (#6174)", async () => {
   assert.deepEqual(await mitProtokoll(() => fetchOpeningLine(args())), [erzeugtZeile(true, GENERATED_DE)]);
   nextReason = "Ich rufe an [leise] wegen der Reifen.";
-  assert.deepEqual(await mitProtokoll(() => fetchOpeningLine(args())), [erzeugtZeile(false, nextReason)]);
+  assert.deepEqual(await mitProtokoll(() => fetchOpeningLine(args())), [
+    erzeugtZeile(false, nextReason),
+    "[opening-line] rueckfall quelle=auftrag modell=ungueltig",
+  ]);
 });
 
 test("Protokoll beim Anbieterfehler: geschaetzte Buchung mit Grund und Tokens, dann der Fehlertext (#6174)", async () => {
@@ -664,5 +666,37 @@ test("Protokoll beim Anbieterfehler: geschaetzte Buchung mit Grund und Tokens, d
     "[opening-line] geschaetzte Kosten gebucht (grund=retries-exhausted, " +
       `in~${Math.ceil(promptZeichen / SCHAETZ_ZEICHEN_JE_TOKEN)}, out~${ABBRUCH_SCHAETZUNG_TOKENS})`,
     "[opening-line] uebersprungen: LLM nicht verfuegbar: retries-exhausted",
+    "[opening-line] rueckfall quelle=auftrag modell=fehler",
   ]);
+});
+
+test("Protokoll beim festen Satz: Grund des Modells und des Auftrags, ohne Auftragstext (#7653)", async () => {
+  mode = "error500";
+  const frage = "Hat die Werkstatt am Dienstag noch einen Termin frei?";
+  const zeilen = await mitProtokoll(() => fetchOpeningLine(args({ objective: frage })));
+  assert.equal(
+    zeilen.at(-1),
+    "[opening-line] rueckfall quelle=fest modell=fehler auftrag=unbrauchbar",
+    "Modellfehler und Frage im Auftrag ergeben den festen Satz mit beiden Gruenden",
+  );
+  assert.ok(zeilen.every((zeile) => !zeile.includes("Werkstatt")), "der Auftragstext steht nicht im Protokoll");
+});
+
+test("Protokoll bei abgeschaltetem Modell: leerer und unbrauchbarer Auftrag (#7653)", async () => {
+  config.voice.elevenLabsOutbound.openingLineLlm = false;
+  try {
+    const leer = await mitProtokoll(() => fetchOpeningLine(args({ objective: "   " })));
+    assert.deepEqual(leer, ["[opening-line] rueckfall quelle=fest modell=aus auftrag=leer"]);
+    const nurSatzzeichen = await mitProtokoll(() => fetchOpeningLine(args({ objective: "..." })));
+    assert.deepEqual(nurSatzzeichen, ["[opening-line] rueckfall quelle=fest modell=aus auftrag=unbrauchbar"]);
+    const mitAuftrag = await mitProtokoll(() => fetchOpeningLine(args({ objective: ZEILEN_AUFTRAG })));
+    assert.deepEqual(mitAuftrag, ["[opening-line] rueckfall quelle=auftrag modell=aus"]);
+  } finally {
+    config.voice.elevenLabsOutbound.openingLineLlm = true;
+  }
+});
+
+test("Protokoll der gueltigen Erzeugung: keine Rueckfallzeile (#7653)", async () => {
+  const zeilen = await mitProtokoll(() => fetchOpeningLine(args()));
+  assert.ok(zeilen.every((zeile) => !zeile.includes("rueckfall")), zeilen.join("\n"));
 });
