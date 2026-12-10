@@ -94,3 +94,44 @@ test("kostendecke-frist-prueft-mit-dem-spiegel: haengt das Lesen der laufenden A
   assert.deepEqual(await antwort.json(), { error: "budget_tenant" });
   assert.ok(meldungen.includes(FRIST_MELDUNG), `erwartet die Meldung „${FRIST_MELDUNG}“`);
 });
+
+test("kostendecke-frist-prueft-mit-dem-spiegel: antwortet die Datenbank sofort, loescht Hermes den Wecker von 500 ms (NUTZUNG_AUFFRISCHEN_FRIST_MS in src/begriffe/speicher.ts) wieder, statt ihn stehen zu lassen", async (t) => {
+  const gestellt = t.mock.method(globalThis, "setTimeout");
+  const geloescht = t.mock.method(globalThis, "clearTimeout");
+  const store = {
+    ...speicherMitHaengenderDatenbank(() => {}),
+    activeCallsForSql: async () => [],
+  };
+  const app = express();
+  app.use(express.json());
+  app.use(
+    makeElevenLabsWebhookRoutes({
+      store,
+      config,
+      consultSlots: { withOpenSlot: async (_id, _mandant, run) => ({ granted: true, value: await run() }) },
+      onConsultRaised: async () => ({ kind: "rejected", reason: "frage_abgelehnt", facts: [] }),
+      auditFor: () => () => {},
+    }),
+  );
+  const server = http.createServer(app);
+  await new Promise((fertig) => server.listen(0, "127.0.0.1", fertig));
+  t.after(() => new Promise((fertig) => server.close(fertig)));
+
+  const antwort = await abrufMitFrist(`http://127.0.0.1:${String(server.address().port)}/webhooks/elevenlabs/consult`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "x-hermes-tool-token": TOOL_TOKEN },
+    body: JSON.stringify({ conversation_id: CONVERSATION_ID, question: "Passt Donnerstag?" }),
+  });
+  await antwort.arrayBuffer();
+
+  const alleGestellten = gestellt.mock.calls;
+  const fristWecker = alleGestellten
+    .filter((aufruf) => aufruf.arguments[1] === NUTZUNG_AUFFRISCHEN_FRIST_MS)
+    .map((aufruf) => aufruf.result);
+  assert.equal(fristWecker.length, 1, "erwartet genau einen Wecker mit der Frist fuer das Lesen der laufenden Anrufe");
+  const geloeschteWecker = geloescht.mock.calls.map((aufruf) => aufruf.arguments[0]);
+  assert.ok(
+    geloeschteWecker.includes(fristWecker[0]),
+    "nach dem rechtzeitigen Lesen der laufenden Anrufe loescht Hermes den Wecker der Frist wieder",
+  );
+});
