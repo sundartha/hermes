@@ -123,7 +123,7 @@ test("SG-03 Token ohne verlangte Scopes wird an /mcp abgelehnt", async () => {
 
 test("SG-10 place_call ohne Anmeldung oder mit Sperrdaten im Anruf-Argument löst keinen Anruf aus", async () => {
   const tokenA = await hermes.idp.sign({ sub: SUB_A });
-  const request = { to: TARGET, objective: OBJECTIVE };
+  const request = { to: TARGET, objective: OBJECTIVE, language: "de" };
   const callsBefore = (await storedCalls()).length;
 
   const anonymous = await toMcp(null, toolCall("place_call", request));

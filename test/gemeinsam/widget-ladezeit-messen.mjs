@@ -68,14 +68,14 @@ function watch() {
 function push() {
   before = frame.contentDocument.body.innerText;
   result.pushed_at = performance.now();
-  send({ method: "ui/notifications/tool-result", params: { structuredContent: pushPayload(frame.contentDocument) } });
+  send({ method: "ui/notifications/tool-result", params: { structuredContent: pushPayload(frame.contentDocument), _meta: { "hermes/locale": "en" } } });
 }
 window.addEventListener("message", (event) => {
   const m = event.data;
   if (!m || typeof m !== "object") return;
   if (m.method === "ui/initialize") send({ id: m.id, result: { protocolVersion: "2026-01-26", hostInfo: { name: "attrappe", version: "0" }, hostCapabilities: {}, hostContext: {} } });
   if (m.method === "ui/notifications/initialized") push();
-  if (m.method === "tools/call") send({ id: m.id, result: { structuredContent: { status: "in_progress", call_id: "attrappe-1" }, content: [], _meta: { locale: "en" } } });
+  if (m.method === "tools/call") send({ id: m.id, result: { structuredContent: { status: "in_progress", call_id: "attrappe-1" }, content: [], _meta: { "hermes/locale": "en" } } });
 });
 t0 = performance.now();
 frame.src = "/widget";
