@@ -15,9 +15,9 @@ export const HUD_CARD_CSS = `
     --color-accent-light-glow:rgba(var(--color-accent-light-rgb),.5);
     --wing-glow-filter:drop-shadow(0 0 16px var(--color-accent-light-glow)) drop-shadow(0 2px 8px rgba(21,19,15,.6));
   }
-  body{margin:0;width:fit-content;font-family:var(--font-sans);color:var(--color-white);background:transparent}
+  body{margin:0;font-family:var(--font-sans);color:var(--color-white);background:transparent}
   .card{
-    position:relative;box-sizing:border-box;width:min(530px,100vw);padding:22px 24px 18px;
+    position:relative;box-sizing:border-box;width:100%;padding:22px 24px 18px;
     border-radius:var(--radius-card);overflow:hidden;
     background:
       radial-gradient(120% 90% at 50% -10%, rgba(var(--color-accent-light-rgb),.08) 0%, rgba(var(--color-accent-light-rgb),0) 55%),
@@ -68,7 +68,7 @@ export const HUD_CARD_CSS = `
   @media (prefers-color-scheme:light){
     .w{--bg:#e8e0d4;--fg:#1e1b17;--fg2:#4a433b;--line2:#8c8273;--accent:#76592f;--hair:rgba(30,27,23,.12);--glass:rgba(255,255,255,.44);--glass2:rgba(255,255,255,.5);--rim:rgba(255,255,255,.95);--rim2:rgba(255,255,255,.35);--shade:rgba(74,60,40,.22);--ga:rgba(200,166,115,.6);--gb:rgba(196,140,128,.4);--gc:rgba(255,255,255,.9);--wingf:brightness(.25)}
   }
-  .w{position:relative;isolation:isolate;overflow:hidden;width:min(530px,100vw);box-sizing:border-box;padding:24px 24px 12px;border-radius:36px;display:flex;flex-direction:column;background:var(--bg);color:var(--fg);font-family:var(--font-sans)}
+  .w{position:relative;isolation:isolate;overflow:hidden;width:100%;box-sizing:border-box;padding:24px 24px 12px;border-radius:36px;display:flex;flex-direction:column;background:var(--bg);color:var(--fg);font-family:var(--font-sans)}
   .w>*{position:relative;z-index:1}
   .w h1{margin:0;font-family:var(--font-serif);font-weight:400;font-size:44px;line-height:46px;letter-spacing:-0.01em;text-wrap:balance;overflow-wrap:anywhere}
   .w h1 em{white-space:nowrap}

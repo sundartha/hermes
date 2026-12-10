@@ -10,6 +10,7 @@ const UI_PROTOCOL_VERSION = "2026-01-26";
 const METHOD_INITIALIZE = "ui/initialize";
 const METHOD_INITIALIZED = "ui/notifications/initialized";
 export const METHOD_TOOL_RESULT = "ui/notifications/tool-result";
+const HOST_THEMES = ["light", "dark"];
 const METHOD_SIZE_CHANGED = "ui/notifications/size-changed";
 export const METHOD_HOST_CONTEXT_CHANGED = "ui/notifications/host-context-changed";
 export const INIT_ID = 1;
@@ -126,12 +127,28 @@ export function signalUiReady(root) {
   root.dispatchEvent(new root.CustomEvent(UI_READY_EVENT));
 }
 
+export function applyHostTheme(doc, hostContext) {
+  try {
+    if (!isObject(hostContext)) return;
+    const theme = hostContext.theme;
+    if (HOST_THEMES.indexOf(theme) < 0) return;
+    const element = doc && doc.documentElement;
+    if (element && element.style) element.style.colorScheme = theme;
+  } catch (e) {
+  }
+}
+
 export function handleHostMessage(root, doc, message) {
   if (!isObject(message)) return false;
   if (message.id === INIT_ID && isObject(message.result)) {
+    applyHostTheme(doc, message.result.hostContext);
     postToHost(root, { jsonrpc: "2.0", method: METHOD_INITIALIZED, params: {} });
     reportSize(root);
     signalUiReady(root);
+    return false;
+  }
+  if (message.method === METHOD_HOST_CONTEXT_CHANGED) {
+    applyHostTheme(doc, message.params);
     return false;
   }
   if (message.method === METHOD_TOOL_RESULT && isObject(message.params)) {
@@ -186,6 +203,8 @@ function buildBindScript() {
     `var METHOD_INITIALIZED = ${JSON.stringify(METHOD_INITIALIZED)};`,
     `var METHOD_TOOL_RESULT = ${JSON.stringify(METHOD_TOOL_RESULT)};`,
     `var METHOD_SIZE_CHANGED = ${JSON.stringify(METHOD_SIZE_CHANGED)};`,
+    `var METHOD_HOST_CONTEXT_CHANGED = ${JSON.stringify(METHOD_HOST_CONTEXT_CHANGED)};`,
+    `var HOST_THEMES = ${JSON.stringify(HOST_THEMES)};`,
     `var INIT_ID = ${JSON.stringify(INIT_ID)};`,
     `var UI_READY_FLAG = ${JSON.stringify(UI_READY_FLAG)};`,
     `var UI_READY_EVENT = ${JSON.stringify(UI_READY_EVENT)};`,
@@ -201,6 +220,7 @@ function buildBindScript() {
     postToHost.toString(),
     reportSize.toString(),
     signalUiReady.toString(),
+    applyHostTheme.toString(),
     handleHostMessage.toString(),
     run.toString(),
     "run(window);",
