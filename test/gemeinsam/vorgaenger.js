@@ -142,6 +142,16 @@ async function kindBeenden(child) {
 
 export const WURZEL_PRAEFIX = `hermes-vorgaenger-${process.pid}-`;
 
+function knappeUmgebung({ adresse, env, dataDir }) {
+  return {
+    PATH: process.env.PATH,
+    ...BASE_ENV,
+    ...gemeinsameUmgebung(adresse, env),
+    DATA_DIR: dataDir,
+    NODE_V8_COVERAGE: undefined,
+  };
+}
+
 export async function vorgaengerStarten(t, { adresse, env = {}, festgelegt }) {
   const commit = vorgaengerCommit(festgelegt === undefined ? {} : { festgelegt });
   const wurzel = fs.mkdtempSync(path.join(os.tmpdir(), WURZEL_PRAEFIX));
@@ -155,12 +165,7 @@ export async function vorgaengerStarten(t, { adresse, env = {}, festgelegt }) {
     entpacken(commit, wurzel);
     await abhaengigkeitenBereitstellen(wurzel);
     const dataDir = tempDataDir();
-    const umgebung = {
-      PATH: process.env.PATH,
-      ...BASE_ENV,
-      ...gemeinsameUmgebung(adresse, env),
-      DATA_DIR: dataDir,
-    };
+    const umgebung = knappeUmgebung({ adresse, env, dataDir });
     child = spawn(process.execPath, ["--import", VORSPANN, SERVER_DATEI], {
       cwd: wurzel,
       env: umgebung,
@@ -236,12 +241,7 @@ export async function vorgaengerStartenAufPostgres(t, { adresse, env = {}, festg
     await abhaengigkeitenBereitstellen(wurzel);
     const dataDir = path.join(wurzel, "daten");
     fs.mkdirSync(dataDir);
-    const umgebung = {
-      PATH: process.env.PATH,
-      ...BASE_ENV,
-      ...gemeinsameUmgebung(adresse, env),
-      DATA_DIR: dataDir,
-    };
+    const umgebung = knappeUmgebung({ adresse, env, dataDir });
     child = spawn(process.execPath, ["--import", VORSPANN, SERVER_DATEI], {
       cwd: wurzel,
       env: umgebung,
