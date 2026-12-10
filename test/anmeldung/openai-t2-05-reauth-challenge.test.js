@@ -225,7 +225,7 @@ test("T05-1 (unbekannter sub, localhost): initialize/tools/list unveraendert, pl
     const callRes = await mcpPost(
       `${srv.localUrl}/mcp`,
       ghostToken,
-      toolCall("place_call", { to: "+4915112345678", objective: "Testtermin" }),
+      toolCall("place_call", { to: "+4915112345678", objective: "Testtermin", language: "de" }),
     );
     assert.equal(callRes.status, HTTP_OK);
     const result = await readToolResult(callRes);
@@ -243,7 +243,7 @@ test("T05-2 (verifiziertes Token OHNE sub): place_call und get_agent_number -> C
   await withOauthFixture(async ({ idp, spy, srv }) => {
     const noSubToken = await idp.sign({ email: "ghost@team.test" }, { noSubject: true });
     for (const [name, args] of [
-      ["place_call", { to: "+4915112345678", objective: "Testtermin" }],
+      ["place_call", { to: "+4915112345678", objective: "Testtermin", language: "de" }],
       ["get_agent_number", {}],
     ]) {
       const result = await callAsUrl(srv, noSubToken, { name, args });

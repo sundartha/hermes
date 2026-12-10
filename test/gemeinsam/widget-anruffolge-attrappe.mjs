@@ -134,7 +134,7 @@ const serverStart = performance.now();
 const statusZu = ${statusZu.toString()};
 let pushed = false;
 let beendet = false;
-const meta = { "hermes/content_locale": KONFIG.szenario.inhaltssprache };
+const meta = { "hermes/locale": KONFIG.szenario.locale, "hermes/content_locale": KONFIG.szenario.inhaltssprache };
 function jetzt() { return Math.round((performance.now() - serverStart) * 10) / 10; }
 function simMs() { return (performance.now() - serverStart) / KONFIG.tempo; }
 function inhaltVon(message) {

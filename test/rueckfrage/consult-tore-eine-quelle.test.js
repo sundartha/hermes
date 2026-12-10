@@ -128,7 +128,7 @@ async function placeCall(f) {
       await mcpPost(
         `${srv.localUrl}/mcp`,
         token,
-        toolCall("place_call", { to: TARGET, objective: "Termin" }),
+        toolCall("place_call", { to: TARGET, objective: "Termin", language: "de" }),
       ),
     );
     const [inhalt] = message.result.content;

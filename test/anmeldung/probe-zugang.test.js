@@ -203,7 +203,7 @@ test("Probe-Zugang: Anrufe eines zweiten Mandanten sind weder abrufbar noch abbr
 
 test("Probe-Zugang: place_call läuft für den Betreiber-Mandanten und bleibt bei OUTBOUND_FROZEN gesperrt", async () => {
   await mitServer({}, async ({ srv, werkzeug }) => {
-    const ergebnis = await werkzeug("place_call", { to: ZIEL, objective: "Probe" });
+    const ergebnis = await werkzeug("place_call", { to: ZIEL, objective: "Probe", language: "de" });
     assert.notEqual(ergebnis.isError, true, JSON.stringify(ergebnis));
     const angelegt = (await anrufe(srv)).find((anruf) => anruf.id === ergebnis.structuredContent.call_id);
     assert.equal(angelegt.tenantId, "owner");
@@ -212,7 +212,7 @@ test("Probe-Zugang: place_call läuft für den Betreiber-Mandanten und bleibt be
   });
   await mitServer({ OUTBOUND_FROZEN: "true" }, async ({ srv, werkzeug }) => {
     const vorher = await anrufZahl(srv);
-    const ergebnis = await werkzeug("place_call", { to: ZIEL_ZWEI, objective: "Probe" });
+    const ergebnis = await werkzeug("place_call", { to: ZIEL_ZWEI, objective: "Probe", language: "de" });
     assert.equal(ergebnis.isError, true);
     await waitForLog(srv, /place_call_denied .*grund=frozen/);
     assert.equal(await anrufZahl(srv), vorher);
@@ -225,7 +225,7 @@ test("Probe-Zugang: die Kostendecke des Betreiber-Mandanten sperrt place_call", 
     {},
     async ({ srv, werkzeug }) => {
       const vorher = await anrufZahl(srv);
-      const ergebnis = await werkzeug("place_call", { to: ZIEL_DREI, objective: "Probe" });
+      const ergebnis = await werkzeug("place_call", { to: ZIEL_DREI, objective: "Probe", language: "de" });
       assert.equal(ergebnis.isError, true);
       await waitForLog(srv, /place_call_denied .*tenant=owner/);
       assert.equal(await anrufZahl(srv), vorher);
@@ -255,7 +255,7 @@ test("Probe-Zugang: nach 30 Aufrufen je Minute und Adresse antwortet die Route m
 test("SG-39 Der Probe-Zugang erreicht ohne gesetzten Wert nichts und mit Wert nur sechs Werkzeuge des Betreiber-Mandanten", async () => {
   await mitServer({ HERMES_PROBE_TOKEN: "" }, async ({ srv, probe }) => {
     const vorher = await anrufZahl(srv);
-    const res = await probe(TOKEN, toolCall("place_call", { to: ZIEL_VIER, objective: "Probe" }));
+    const res = await probe(TOKEN, toolCall("place_call", { to: ZIEL_VIER, objective: "Probe", language: "de" }));
     assert.equal(res.status, HTTP_UNAUTH);
     assert.equal(await anrufZahl(srv), vorher);
   });
