@@ -45,6 +45,17 @@ async function schemaAbbild(db) {
   return rows;
 }
 
+function abdeckungImTestprozess(t) {
+  const vorher = process.env.NODE_V8_COVERAGE;
+  const ordner = fs.mkdtempSync(path.join(os.tmpdir(), "vorgaenger-abdeckung-"));
+  process.env.NODE_V8_COVERAGE = ordner;
+  t.after(() => {
+    if (vorher === undefined) delete process.env.NODE_V8_COVERAGE;
+    else process.env.NODE_V8_COVERAGE = vorher;
+    fs.rmSync(ordner, { recursive: true, force: true });
+  });
+}
+
 function liegtImRepo(verzeichnis) {
   const relativ = path.relative(ROOT, verzeichnis);
   return !relativ.startsWith("..") && !path.isAbsolute(relativ);
@@ -106,6 +117,7 @@ test(
   "[NIE3] Die Umgebung des Vorgängers enthält nur Bekanntes, nichts vom Mutanten- und Abdeckungslauf, und hat ein eigenes DATA_DIR",
   { timeout: ZEITGRENZE_MS },
   async (t) => {
+    abdeckungImTestprozess(t);
     const prozesse = await neuUndVorgaenger(t);
     if (!prozesse) return;
     const { db, neu, vorgaenger } = prozesse;
@@ -115,7 +127,13 @@ test(
       ...Object.keys(BASE_ENV),
       ...Object.keys(gemeinsameUmgebung(db.adresse, {})),
     ]);
-    for (const schluessel of Object.keys(vorgaenger.umgebung)) {
+    const uebergeben = Object.entries(vorgaenger.umgebung).filter(([, wert]) => wert !== undefined);
+    assert.equal(
+      vorgaenger.umgebung.NODE_V8_COVERAGE,
+      undefined,
+      "Der Vorgänger bekommt kein NODE_V8_COVERAGE, auch wenn der Testprozess unter Messung läuft",
+    );
+    for (const [schluessel] of uebergeben) {
       assert.equal(erlaubt.has(schluessel), true, schluessel);
     }
     assert.notEqual(vorgaenger.umgebung.DATA_DIR, neu.dataDir);
