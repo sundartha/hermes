@@ -5,16 +5,22 @@ const GRUND_SAETZE: Readonly<Record<Sprache, ReadonlyMap<string, string>>> = Obj
     ["menu-only", "Nicht erledigt: Erreicht wurde nur eine Menü-Ansage, keine Person."],
     ["mailbox", "Nicht erledigt: Erreicht wurde nur eine Mailbox, keine Person."],
     ["declined", "Nicht erledigt: Die Gegenseite hat abgelehnt."],
+    ["content-guardrail", "Nicht erledigt: Der Anruf wurde von der Inhaltsprüfung des Sprachdienstes beendet."],
+    ["provider-error", "Nicht erledigt: Der Sprachdienst hat den Anruf wegen eines Fehlers beendet."],
   ]),
   fr: new Map([
     ["menu-only", "Non effectué : seul un menu vocal a été atteint, aucune personne."],
     ["mailbox", "Non effectué : seule une messagerie vocale a été atteinte, aucune personne."],
     ["declined", "Non effectué : votre interlocuteur a refusé."],
+    ["content-guardrail", "Non effectué : l'appel a été interrompu par le contrôle de contenu du service vocal."],
+    ["provider-error", "Non effectué : le service vocal a interrompu l'appel à cause d'une erreur."],
   ]),
   en: new Map([
     ["menu-only", "Not done: only an automated menu was reached, no person."],
     ["mailbox", "Not done: only a voicemail box was reached, no person."],
     ["declined", "Not done: the other side declined."],
+    ["content-guardrail", "Not done: the call was ended by the voice service's content check."],
+    ["provider-error", "Not done: the voice service ended the call because of an error."],
   ]),
 });
 

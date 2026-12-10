@@ -7,7 +7,7 @@ import { cappedEndedAtMs, carrierEndMsOf, classifyCallTime, FROM_SOURCE } from "
 import { MAX_CALL_DURATION_CAP_S } from "../begriffe/anrufe.ts";
 import { BRIDGE_STATE, bridgeStateOf, istOutboundElProfil } from "./inbound-bridge-state.ts";
 import { BEENDE_VERSUCH, ENDE_ANKER, FRIST_ANKER, nachlaufPolitikFuer, pollDarfWirken } from "./nachlauf-politik.ts";
-import { BUSY_INVITE_REASON, POLL_TIMEOUT_REASON, START_UNKLAR_REASON, pollProviderErrorReason, providerErrorReason, reasonWithoutCarrier } from "../telephony/failure-reason.ts";
+import { BUSY_INVITE_REASON, anbieterAbbruchGrund, POLL_TIMEOUT_REASON, START_UNKLAR_REASON, pollProviderErrorReason, providerErrorReason, reasonWithoutCarrier } from "../telephony/failure-reason.ts";
 import { composedOpeningLine, ownerOpeningLine, verifiedOpeningLine } from "./opening-line.ts";
 import { besitzerAnlassEroeffnung } from "./besitzer-anlass.ts";
 import { anschlussSatz } from "./vorspann-anschluss.ts";
@@ -640,8 +640,16 @@ async function finishFromConversation(deps) {
   }
 }
 
+function endeEntscheidung(call, vorlaeufig, conversation) {
+  const endeGrund = endeGrundFuer(vorlaeufig, conversation);
+  const abbruch = call?.direction === "outbound" && !endeGrund ? anbieterAbbruchGrund(conversation) : null;
+  const grund = endeGrund ?? abbruch;
+  return { grund, status: grund ? CALL_FAILED : endStatusOf(conversation) };
+}
+
 async function finishFromConversationOnce({ store, terminateAndBillCall, billThunk, finishCall, stimmenAnzahlFuer, callId, nowMs, conversation }) {
-  const politik = nachlaufPolitikFuer(await store.leseCall(callId));
+  const call = await store.leseCall(callId);
+  const politik = nachlaufPolitikFuer(call);
   try {
     await persistProviderResult({ store, callId, conversation, belegNachreifbar: true, politik, stimmenAnzahlFuer });
   } catch (fehler) {
@@ -649,11 +657,11 @@ async function finishFromConversationOnce({ store, terminateAndBillCall, billThu
     console.error(ERGEBNIS_SICHERN_FEHLER, `(call=${callId})`, String(fehler));
   }
   const vorlaeufig = ankerFuerPolitik(politik, answeredAnchorOutcome(new Date(nowMs).toISOString(), conversation));
-  const status = endeGrundFuer(vorlaeufig, conversation) ? CALL_FAILED : endStatusOf(conversation);
+  const { grund, status } = endeEntscheidung(call, vorlaeufig, conversation);
   const endCall = endeSchreiberFuer({ store, callId, status, politik, nowMs });
   const ankerVorEnde = !vorlaeufig.answeredAtIso;
   if (ankerVorEnde) await applyAnsweredAnchor(store, callId, vorlaeufig);
-  await vermerkeFehlergrund({ store, callId, reason: endeGrundFuer(vorlaeufig, conversation) });
+  await vermerkeFehlergrund({ store, callId, reason: grund });
   const ended = await endCall();
   const anchor = ankerFuerPolitik(politik, answeredAnchorOutcome(ended?.endedAt, conversation));
   if (anchor.answeredAtIso || !ankerVorEnde) await applyAnsweredAnchor(store, callId, anchor);
