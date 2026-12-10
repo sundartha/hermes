@@ -127,7 +127,6 @@ const MUTANT_TESTDATEI_FRIST_MINUTEN = 3;
 const MUTANT_TESTDATEI_FRIST_MS = MUTANT_TESTDATEI_FRIST_MINUTEN * MINUTE_MS;
 const LANGSAME_TESTDATEI_SEKUNDEN = 60;
 const LANGSAME_TESTDATEI_MS = LANGSAME_TESTDATEI_SEKUNDEN * SEKUNDE_MS;
-const ABDECKUNG_TEIL = /^\d+\.json$/;
 const ABDECKUNG_LAUF = /^abdeckung-\d+\.json$/;
 const UMBRUCH = /\r\n|[\n\r\u2028\u2029]/g;
 const DAUER_TEIL = /^dauer-\d+\.json$/;
@@ -622,52 +621,6 @@ export function ausgefuehrteMutanten(prozesse, orte) {
     .map(([id]) => id);
 }
 
-function prozessAbdeckung(ordner, datei, meldungen) {
-  const gelesen = readdirSync(ordner).map((name) => readFileSync(join(ordner, name), "utf8"));
-  try {
-    return gelesen.map((inhalt) => JSON.parse(inhalt).result);
-  } catch (fehler) {
-    if (!(fehler instanceof SyntaxError)) throw fehler;
-    appendFileSync(meldungen, `${datei}: Abdeckung unlesbar (${fehler.message}), ungefiltert\n`);
-    return null;
-  }
-}
-
-async function abdeckungMessen(plan) {
-  const orte = schutzOrte(plan.dateien);
-  const eingebettet = Object.keys(orte).filter((id) => relative(process.cwd(), orte[id].datei) in plan.eingebettete);
-  const offen = plan.tests.filter((datei, index) => index % teilAnzahl() === teilNummer());
-  const abdeckung = {};
-  const dauer = {};
-  const lauf = { laeufe: new Set(), gestartet: [], aktiv: new Set() };
-  const stand = { frist: false };
-  const fristErreicht = () => {
-    stand.frist = true;
-    for (const { datei, start } of lauf.aktiv) console.error(`${datei} ${Math.round((Date.now() - start) / SEKUNDE_MS)} s`);
-    beendeRestlaeufe(lauf.laeufe);
-  };
-  const messen = async () => {
-    for (let datei = offen.shift(); datei !== undefined && !stand.frist; datei = offen.shift()) {
-      const ordner = join(mkdtempSync(join(tmpdir(), "abdeckung-")), "v8");
-      const start = Date.now();
-      const { gruen, zeitueberschritten } = await testdateiGruen(datei, { mitMutant: false, fristMs: plan.testdateiFrist ?? MUTANT_TESTDATEI_FRIST_MS }, { ...lauf, abdeckung: ordner });
-      dauer[datei] = Date.now() - start;
-      if (zeitueberschritten) console.error(`${datei} ${Math.round((Date.now() - start) / SEKUNDE_MS)} s`);
-      const prozesse = gruen && existsSync(ordner) ? prozessAbdeckung(ordner, datei, plan.meldungen) : null;
-      abdeckung[datei] = prozesse && [...new Set([...ausgefuehrteMutanten(prozesse, orte), ...eingebettet])];
-      rmSync(dirname(ordner), { recursive: true, force: true });
-    }
-  };
-  const fristUhr = setTimeout(fristErreicht, Math.max(0, (plan.frist ?? Date.now() + MUTATION_FRIST_MS) - Date.now()));
-  await Promise.all(Array.from({ length: MUTATION_PARALLEL }, messen));
-  clearTimeout(fristUhr);
-  if (stand.frist) return false;
-  mkdirSync(env[ABDECKUNG], { recursive: true });
-  writeFileSync(join(env[ABDECKUNG], `${teilNummer()}.json`), JSON.stringify(abdeckung));
-  writeFileSync(join(env[ABDECKUNG], `dauer-${teilNummer()}.json`), JSON.stringify(dauer));
-  return true;
-}
-
 const abdeckungDateien = (muster) => (existsSync(env[ABDECKUNG] ?? "") ? readdirSync(env[ABDECKUNG]).filter((name) => muster.test(name)).map((name) => JSON.parse(readFileSync(join(env[ABDECKUNG], name), "utf8"))) : []);
 
 function stellenLaden() {
@@ -678,14 +631,13 @@ function stellenLaden() {
 }
 
 function abdeckungLaden(eingebettete) {
-  const alt = Object.assign({}, ...abdeckungDateien(ABDECKUNG_TEIL));
   const dateien = abdeckungDateien(ABDECKUNG_LAUF);
   const stellen = stellenLaden();
-  if (dateien.length === 0 || Object.keys(stellen).length === 0) return { abdeckung: alt, bekannt: {} };
+  if (dateien.length === 0 || Object.keys(stellen).length === 0) return { abdeckung: {}, bekannt: {} };
   const blobs = Object.fromEntries([...new Set(Object.values(stellen).map(({ quelle }) => quelle))].map((quelle) => [quelle, git(["hash-object", quelle])]));
   const eingebettet = Object.entries(stellen).filter(([, { quelle }]) => quelle in eingebettete).map(([kennung]) => kennung);
   const zugeordnet = abdeckungZuordnen({ dateien, stellen, blobs, eingebettet, melden: (zeile) => console.log(zeile) });
-  return { abdeckung: { ...alt, ...zugeordnet }, bekannt: Object.fromEntries(Object.keys(stellen).map((kennung) => [kennung, true])) };
+  return { abdeckung: zugeordnet, bekannt: Object.fromEntries(Object.keys(stellen).map((kennung) => [kennung, true])) };
 }
 const dauerLaden = () => Object.assign({}, ...abdeckungDateien(DAUER_TEIL));
 
@@ -781,10 +733,7 @@ const teilAnzahl = () => Number(env.TEILE ?? 1);
 const eigenerMutant = (id) => Number(id) % teilAnzahl() === teilNummer();
 
 async function mutantPruefen() {
-  if (env[MUTANT] === undefined) {
-    if (env[ZAEHLEN] !== undefined && env[ABDECKUNG] !== undefined) return abdeckungMessen(JSON.parse(readFileSync(env[MUTATION_PLAN], "utf8")));
-    return true;
-  }
+  if (env[MUTANT] === undefined) return true;
   if (env[ZAEHLEN] !== undefined) return true;
   if (!eigenerMutant(env[MUTANT])) return false;
   const plan = JSON.parse(readFileSync(env[MUTATION_PLAN], "utf8"));
