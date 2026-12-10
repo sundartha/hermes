@@ -23,7 +23,7 @@ const API_HOECHSTENS_LAEUFE = 1000;
 const PROZESS_FRIST_MS = 60_000;
 const CHECKOUT_PIN = "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1";
 const SETUP_NODE_PIN = "actions/setup-node@820762786026740c76f36085b0efc47a31fe5020";
-const CI_NEEDS = ["pruefungen", "semgrep", "tests", "webtests", "rotprobe", "abdeckung", "mutation", "lastlauf", "widget-browser"];
+const CI_NEEDS = ["pruefungen", "semgrep", "tests", "webtests", "rotprobe", "mutanten", "mutation", "lastlauf", "widget-browser"];
 const CI_PFAD = ".github/workflows/ci.yml";
 
 const EIGENE_ID = 500;
