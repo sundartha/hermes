@@ -7,7 +7,6 @@ const OHNE_ANHANG = /[?#].*$/;
 const PROZESS_IM_NAMEN = /^coverage-(\d+)-/;
 const GROSSE_AUSGABE = 67_108_864;
 
-export const TESTDATEI_MERKER = "TESTABDECKUNG_TESTDATEI";
 export const ARBEITSORDNER_VARIABLE = "TESTABDECKUNG_ARBEIT";
 export const testordner = (arbeit, datei) => join(arbeit, "test", encodeURIComponent(datei));
 export const prozessordner = (arbeit) => join(arbeit, "prozess");

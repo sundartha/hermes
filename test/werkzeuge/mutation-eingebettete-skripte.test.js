@@ -6,6 +6,8 @@ import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 import { pathToFileURL } from "node:url";
 
+import { abdeckungImPlan, testlaufMessen } from "../helpers/abdeckung-im-plan.mjs";
+
 const PRUEFEN = resolve(import.meta.dirname, "../../tools/pruefen.mjs");
 const AUSFUEHRBAR = 0o755;
 const KATALOG = [
@@ -212,33 +214,21 @@ function setzeSkript(probe, inhalt) {
 
 const MUTANT_IM_SKRIPT = "4";
 
-const STRYKER_ATTRAPPE = [
-  'import { spawnSync } from "node:child_process";',
-  'import { readFileSync, writeFileSync } from "node:fs";',
-  "const konfiguration = JSON.parse(readFileSync(process.argv[4], 'utf8'));",
-  "const dateien = [...new Set(konfiguration.mutate.map((eintrag) => eintrag.replace(/:\\d+-\\d+$/, '')))];",
-  "const vorher = new Map(dateien.map((datei) => [datei, readFileSync(datei, 'utf8')]));",
-  "for (const [datei, text] of vorher) writeFileSync(datei, text.replace(/new URL\\(\"(\\.\\/[\\w.-]+)\"/g, 'new URL(stryMutAct_9fa48(\"1\") ? \"\" : (stryCov_9fa48(\"1\"), \"$1\")'));",
-  "const [befehl, ...argumente] = konfiguration.commandRunner.command.split(' ');",
-  `const lauf = spawnSync(befehl, argumente.map((teil) => (teil === "tools/pruefen.mjs" ? ${JSON.stringify(PRUEFEN)} : teil)), { stdio: "inherit" });`,
-  "for (const [datei, text] of vorher) writeFileSync(datei, text);",
-  "writeFileSync(konfiguration.jsonReporter.fileName, JSON.stringify({ files: Object.fromEntries(dateien.map((datei) => [datei, { mutants: [] }])) }));",
-  "process.exitCode = lauf.status;",
-  "",
-].join("\n");
+const SCHUTZAUFRUF = /stryMutAct_9fa48\("(\d+)"\)/;
 
-function messeAbdeckung({ ordner, basis, attrappen }, skript) {
+function messeAbdeckung({ ordner, basis }, skript) {
   const arbeit = dirname(ordner);
-  const text = readFileSync(join(ordner, `src/ui/${skript}.js`), "utf8");
-  if (!text.includes("stryMutAct_9fa48")) legeAn(ordner, `src/ui/${skript}.js`, `${text}void stryMutAct_9fa48("${MUTANT_IM_SKRIPT}");\n`);
-  legeAn(ordner, "test/testbaenke-run.mjs", "");
-  writeFileSync(join(arbeit, "stryker.mjs"), STRYKER_ATTRAPPE);
-  programm(join(attrappen, "npx"), [`node "${join(arbeit, "stryker.mjs")}" "$@"`]);
-  const umgebung = umgebungOhneGit({ PATH: `${attrappen}:${process.env.PATH}`, TEIL: "0", TEILE: "1", MUTATION_ABDECKUNG: join(arbeit, "abdeckung") });
-  delete umgebung.__STRYKER_ACTIVE_MUTANT__;
-  const lauf = spawnSync("node", [PRUEFEN, "mutation", "--zaehlen", "--basis", basis], { cwd: ordner, env: umgebung, encoding: "utf8" });
-  assert.equal(lauf.status, 0, lauf.stdout + lauf.stderr);
-  return JSON.parse(readFileSync(join(arbeit, "abdeckung/0.json"), "utf8"));
+  const pfad = `src/ui/${skript}.js`;
+  const text = readFileSync(join(ordner, pfad), "utf8");
+  if (!text.includes("stryMutAct_9fa48")) legeAn(ordner, pfad, `${text}void stryMutAct_9fa48("${MUTANT_IM_SKRIPT}");\n`);
+  legeAn(ordner, "package.json", JSON.stringify({ type: "module" }));
+  legeAn(ordner, "test/helfer.js", "");
+  const kennung = SCHUTZAUFRUF.exec(readFileSync(join(ordner, pfad), "utf8"))[1];
+  const ablage = join(arbeit, "testlauf");
+  const tests = imRepo(ordner, "ls-files", "--", "test").split("\n").filter((datei) => /\.test\.m?js$/.test(datei));
+  const lauf = testlaufMessen({ repo: ordner, basis, dateien: tests, ablage });
+  assert.equal(lauf.status, 0, lauf.ausgabe);
+  return abdeckungImPlan({ repo: ordner, basis, arbeit: join(arbeit, "plan"), ablage, mutanten: [{ datei: pfad, kennung }] }).abdeckung;
 }
 
 function mutantLauf(probe, testInhalt, abdeckung = {}) {

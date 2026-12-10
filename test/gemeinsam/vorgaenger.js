@@ -160,6 +160,7 @@ export async function vorgaengerStarten(t, { adresse, env = {}, festgelegt }) {
       ...BASE_ENV,
       ...gemeinsameUmgebung(adresse, env),
       DATA_DIR: dataDir,
+      NODE_V8_COVERAGE: undefined,
     };
     child = spawn(process.execPath, ["--import", VORSPANN, SERVER_DATEI], {
       cwd: wurzel,
@@ -241,6 +242,7 @@ export async function vorgaengerStartenAufPostgres(t, { adresse, env = {}, festg
       ...BASE_ENV,
       ...gemeinsameUmgebung(adresse, env),
       DATA_DIR: dataDir,
+      NODE_V8_COVERAGE: undefined,
     };
     child = spawn(process.execPath, ["--import", VORSPANN, SERVER_DATEI], {
       cwd: wurzel,
