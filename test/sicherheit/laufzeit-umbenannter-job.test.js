@@ -12,6 +12,7 @@ const NODE_NPM_CI = "./.github/actions/node-npm-ci";
 const POSTGRES = "./.github/actions/postgres";
 const CHROMIUM = "./.github/actions/chromium";
 const NEUER_BAUSTEIN = "./.github/actions/neuer-baustein";
+const BAUSTEIN_AUS_GELOESCHTEM_JOB = "./.github/actions/node26";
 const AKTION_PFAD = ".github/actions/node-npm-ci/action.yml";
 const CI = ".github/workflows/ci.yml";
 const TESTSCHUTZ = ".github/workflows/testschutz.yml";
@@ -125,6 +126,13 @@ test("Kriterium 3: ein Job mit Node 22 wird umbenannt und auf node-version 24 ge
 test("Kriterium 4: ein Job mit Node 22 wird umbenannt und bekommt einen im alten Job nicht vorhandenen lokalen Baustein, das ist nicht frei", async () => {
   const neu = [...rotprobeSchritte(), lokal(NEUER_BAUSTEIN)];
   await istNichtFrei({ [CI]: [workflow(ANDERER_JOB, job("rotprobe", ...rotprobeSchritte())), workflow(ANDERER_JOB, job("wiederholung", ...neu))] });
+});
+
+test("Kriterium 4: ein umbenannter Job mit Node 22 bekommt einen lokalen Baustein, den nur ein anderer, gelöschter Job hatte, das ist nicht frei", async () => {
+  await istNichtFrei({
+    [NODE_ERKENNUNG]: [workflow(job("vorprobe-node26", lokal(BAUSTEIN_AUS_GELOESCHTEM_JOB), testlauf())), undefined],
+    [CI]: [workflow(ANDERER_JOB, job("rotprobe", ...rotprobeSchritte())), workflow(ANDERER_JOB, job("wiederholung", ...rotprobeSchritte(), lokal(BAUSTEIN_AUS_GELOESCHTEM_JOB)))],
+  });
 });
 
 test("Kriterium 5 Fall A: der Job mit Node 26 fällt weg und ein umbenannter Job mit Node 22 bekommt node-version 26, das braucht Label und Antonios Ja", async () => {
