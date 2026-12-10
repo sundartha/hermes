@@ -6,7 +6,7 @@ import { textePaketFuer } from "../i18n/texte-paket.ts";
 import { ergebnisZustand, terminLage } from "./ergebnis-zustand.ts";
 import { reportSystematicOutage } from "./outage-report.ts";
 import { ergebnisSchreiben } from "./anruf-abschluss.ts";
-import { ANBIETER_ABBRUCH_GRUENDE, AT_CAPACITY, FAILURE_REASON_BASE_TOKENS, RESULT_UNKNOWN, failureReasonBase } from "./failure-reason.ts";
+import { AT_CAPACITY, FAILURE_REASON_BASE_TOKENS, RESULT_UNKNOWN, anbieterAbbruchAus, failureReasonBase } from "./failure-reason.ts";
 import { BRIDGE_STATE, bridgeStateOf, istOutboundElProfil, uebergabeGescheitert } from "../elevenlabs/inbound-bridge-state.ts";
 import { elevenlabsOutbound } from "../elevenlabs/registry.ts";
 import { messeAnrufEnde } from "../utils/betriebsmessung.ts";
@@ -272,9 +272,7 @@ async function notifySafely(store: Speicher, eintrag: { title: string; body: str
 }
 
 async function abbruchErgebnisSichern({ store, call, grundSatz }: { store: Speicher; call: Anruf; grundSatz: string | null }): Promise<void> {
-  if (call.direction !== "outbound" || !grundSatz) return;
-  const grund = ergebnisZustand(call).result_reason;
-  if (!grund || !ANBIETER_ABBRUCH_GRUENDE.includes(grund)) return;
+  if (!anbieterAbbruchAus(call.failureReason)) return;
   await ergebnisSchreiben(call.id, { summary: mitGrundSatz(call.summary ?? null, grundSatz), objectiveAchieved: false }, store);
 }
 
