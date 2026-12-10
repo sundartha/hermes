@@ -158,7 +158,7 @@ test("JSON-Ratsche: im echten Testbestand ist die JSON-Hilfe Nutzer, die Postgre
 test("JSON-Ratsche: ein neuer Testfile mit JSON-Speicher ist im echten Bestand der einzige neue Nutzer", () => {
   const faelle = [
     'import { startServer } from "../helpers.js";\nawait startServer();',
-    'import { ausgelieferteWidgets } from "../gemeinsam/ausgelieferte-widgets.js";',
+    'import { gateRejectionTexts } from "../gemeinsam/ausgelieferte-ablehnungen.js";',
     `await import("${SPEICHER}");`,
   ];
   const vorher = jsonNutzer(bestand);
