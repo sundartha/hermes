@@ -13,7 +13,8 @@ function capsMarkersOf(text) {
 const EXPECTED_MARKERS = {
   place_call: ["NOT", "NOT", "ALWAYS"],
   "place_call.to": ["EXACTLY", "NEVER"],
-  "place_call.objective": ["ONE", "VERBATIM", "BEFORE", "NO", "ALWAYS", "FIRST", "NOT"],
+  "place_call.objective": ["ONE", "NO", "ALWAYS", "FIRST", "NOT"],
+  "place_call.opening_sentence": ["ONE", "VERBATIM", "NO", "NO", "NO", "NO", "NO", "NO", "ONLY"],
   "place_call.recipient_name": [],
   "place_call.briefing": ["SUMMARISE", "NO", "KNOW"],
   "place_call.constraints": [],
@@ -72,7 +73,7 @@ test("O14: die Negativ-Beispiele der Qualitaets-Kette stehen woertlich in der EN
   const descriptions = captureToolDescriptions();
   const objective = descriptions.get("place_call.objective");
   assert.match(objective, /NO bare-infinitive stub like 'Book an appointment'/);
-  assert.match(objective, /read out VERBATIM/);
+  assert.match(objective, /not spoken as the greeting/);
   assert.match(objective, /ask the user FIRST/);
   const decideFreely = descriptions.get("place_call.mandate.decide_freely");
   assert.match(decideFreely, /Hard prohibitions do NOT belong here/);

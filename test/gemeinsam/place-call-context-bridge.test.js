@@ -22,6 +22,7 @@ function captureSchemas() {
 const PLACE_CALL_SHAPE = {
   to: { optional: false },
   objective: { optional: false },
+  opening_sentence: { optional: true },
   recipient_name: { optional: true },
   briefing: { optional: true },
   constraints: { optional: true },
@@ -62,13 +63,13 @@ test("P1-02 (nach P10/LANG-15): place_call-Schema bleibt strukturell unveraender
   }
 });
 
-test("I9-01: place_call-objective-Beschreibung verlangt Ich-Satz + konkretes Thema + warnt vor woertlichem Vorsprechen", () => {
+test("I9-01: place_call-objective-Beschreibung verlangt Ich-Satz + konkretes Thema + ist nicht die gesprochene Begruessung", () => {
   const schema = captureSchemas().get("place_call");
   const objective = schema.objective.description || "";
-  assert.match(objective, /read out VERBATIM/i, "nennt das woertliche Vorsprechen");
+  assert.match(objective, /not spoken as the greeting/i, "grenzt den Auftrag von der gesprochenen Begruessung ab");
   assert.match(objective, /first-person/i, "verlangt einen sprechbaren Ich-Satz");
   assert.match(objective, /no bare-infinitive stub/i, "untersagt Infinitiv-Stummel");
-  assert.match(objective, /disclosure/i, "verortet es nach der Offenlegung");
+  assert.match(objective, /that is opening_sentence/i, "verweist fuer die Begruessung auf opening_sentence");
   assert.match(objective, /concrete topic/i, "verlangt konkretes Thema/Anlass");
   assert.match(objective, /ask the user FIRST/i, "verlangt Rueckfrage statt vagem Auftrag");
   assert.match(objective, /topic itself/i, "die Vorab-Rueckfrage gilt nur noch dem Thema selbst");
