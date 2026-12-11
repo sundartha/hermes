@@ -43,6 +43,11 @@ export function meldeVorspannEroeffnung({ callId, text }: { callId: string; text
   console.log(mitInstanz(`${LOG_TAG} eroeffnung laenge=${String(text.length)} anfang=${anfang} call=${callId}`));
 }
 
+export function meldeBegruessung({ callId, weg, rahmen, sprache, satz }: { callId: string; weg: string; rahmen: string; sprache: string; satz: string }): void {
+  const text = JSON.stringify(satz.replace(ZIFFER, "#"));
+  console.log(`[begruessung] call=${callId} weg=${weg} rahmen=${rahmen} sprache=${sprache} zeichen=${String(satz.length)} text=${text}`);
+}
+
 export function meldeVorspannMessung({ callId, messung, bezug, ms }: { callId: string; messung: string; bezug: string; ms: number }): void {
   console.log(`${LOG_TAG} ${messung} ${bezug}=${String(ms)} call=${callId}`);
 }
