@@ -188,7 +188,7 @@ const KIND_FRIST_MS = 30_000;
 const GETEILTER_POOL_VARIABLE = "HERMES_PGLITE_POOL_GETEILT";
 const STARTZEILE = /Hermes Gateway laeuft auf http:\/\/localhost:\d+/;
 
-async function kindVorbereiten({ env = {}, seed, ownerNumber, poolGeteilt = false }) {
+async function kindVorbereiten({ env = {}, seed, ownerNumber, poolGeteilt = false, vorStart = [] }) {
   const helfer = await import("./helpers.js");
   const { pgStartUmgebung } = await import("./gemeinsam/pg-start-umgebung.js");
   const { kindUmgebung } = await import("./gemeinsam/kind-umgebung.mjs");
@@ -202,6 +202,7 @@ async function kindVorbereiten({ env = {}, seed, ownerNumber, poolGeteilt = fals
     fahrzeug,
     dataDir,
     bestand: helfer.ensureOwnerNumber(seed ?? helfer.seedState(), ownerNumber),
+    vorStart,
     externeAdresse: helfer.externalIp(),
     optionen: {
       cwd: helfer.ROOT,
@@ -216,13 +217,13 @@ async function naechsteMeldung(child, signal) {
   return Promise.race([once(child, "message", { signal }).then(([meldung]) => meldung), ende]);
 }
 
-async function kindHochfahren(child, bestand) {
+async function kindHochfahren(child, bestand, vorStart = []) {
   const abbruch = new AbortController();
   const signal = AbortSignal.any([abbruch.signal, AbortSignal.timeout(KIND_FRIST_MS)]);
   try {
     let meldung = await naechsteMeldung(child, signal);
     if (meldung.art === "wartet") {
-      child.send({ bestand });
+      child.send({ bestand, vorStart });
       meldung = await naechsteMeldung(child, signal);
     }
     if (meldung.art !== "bereit") throw new Error(meldung.meldung);
@@ -335,7 +336,7 @@ export async function starteHermesAufPglite(optionen = {}) {
   laufendeAusgaben.add(ausgabe);
   child.once("exit", () => laufendeAusgaben.delete(ausgabe));
   try {
-    const port = await kindHochfahren(child, vorbereitet.bestand);
+    const port = await kindHochfahren(child, vorbereitet.bestand, vorbereitet.vorStart);
     await startzeileAbwarten(ausgabe, ereignisse);
     return laufendesKind({ child, port, vorbereitet, ausgabe, ereignisse });
   } catch (fehler) {
@@ -366,7 +367,7 @@ export async function starteHermesAufPgliteBisAbbruch(optionen = {}) {
   const child = spawn(process.execPath, [KIND_SKRIPT], vorbereitet.optionen);
   const { ausgabe } = ausgabeSammeln(child);
   const geschlossen = once(child, "close");
-  const gestartet = await kindHochfahren(child, vorbereitet.bestand).then(
+  const gestartet = await kindHochfahren(child, vorbereitet.bestand, vorbereitet.vorStart).then(
     () => true,
     () => false,
   );

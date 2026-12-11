@@ -124,9 +124,10 @@ function bediene(datenbank) {
 async function starten() {
   const bestellt = once(process, "message");
   process.send({ art: "wartet" });
-  const [{ bestand }] = await bestellt;
+  const [{ bestand, vorStart = [] }] = await bestellt;
   const db = await neueHermesDatenbank();
   await saeeBestand(db, bestand);
+  for (const { text, werte } of vorStart) await db.query(text, werte);
   await rolleEinrichten(db);
   poolAufPglite(db, { exklusiv: !POOL_GETEILT });
   const Unbeobachtet = anfragenBeobachten();
