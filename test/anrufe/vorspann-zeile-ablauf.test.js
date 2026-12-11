@@ -6,6 +6,7 @@ import { vorspannZeileTtlMs } from "../../src/elevenlabs/vorspann-pruefung.ts";
 import { makeTelnyxSigner } from "../helpers.js";
 import { mitZweiHermesAufPostgres, postgresVorhanden, zeilenBis } from "./hermes-mit-postgres.js";
 import { HTTP_OK, ZIEL, ereignis, starteAnbieter } from "./vorspann-zwei-instanzen-hilfen.js";
+import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
 const ZEITGRENZE_MS = 120_000;
 const KLINGEL_S = 75;
@@ -35,7 +36,7 @@ async function waehle({ a, sql }) {
   const start = await abrufMitFrist(`${a.localUrl}/api/calls`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ to: ZIEL, objective: "Termin am Donnerstag vereinbaren" }),
+    body: JSON.stringify({ to: ZIEL, objective: "Termin am Donnerstag vereinbaren", opening_sentence: satzAusAuftrag("Termin am Donnerstag vereinbaren") }),
   });
   assert.equal(start.status, HTTP_OK);
   const { rows } = await sql(ID_SQL, [ZIEL]);

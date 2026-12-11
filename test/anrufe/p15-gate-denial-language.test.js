@@ -7,6 +7,7 @@ import { spendMonthEndDate } from "../../src/begriffe/abrechnung.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { mitSperreGelesen } from "../gemeinsam/sperre-gelesen-attrappe.js";
 import { vorspannDiAttrappe } from "../gemeinsam/vorspann-fahrzeug.js";
+import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
 const VALID_TO = "+491711234567";
 const DENIED_TO = "+870123456789";
@@ -284,7 +285,7 @@ test("P15b/C1: die Anruf-Route lehnt eine Nummer mit Fernvorwahl-Null vor allen 
     arm: {},
   });
   const antwort = await mitRoutenServer(router, async (basis) => {
-    const gesendet = await postJson(`${basis}/api/calls`, { to: "+4901737123456", objective: "Termin vereinbaren" });
+    const gesendet = await postJson(`${basis}/api/calls`, { to: "+4901737123456", objective: "Termin vereinbaren", opening_sentence: satzAusAuftrag("Termin vereinbaren") });
     return { status: gesendet.status, inhalt: await gesendet.json() };
   });
   assert.equal(antwort.status, HTTP_BAD_REQUEST);

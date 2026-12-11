@@ -7,6 +7,7 @@ import { starteHermesAufPglite, waitForStoreStatePg } from "../pg-helpers.js";
 import { elInboundInitSpawnEnv } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { AUSFALLPROBE_SCHLUESSEL, SIP_PASSWORT_BEISPIEL, TELNYX_GAP10_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
+import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
 const TENANT_ID = seedCall().tenantId;
 const HTTP_OK = 200;
@@ -87,7 +88,7 @@ async function anrufMitNummer(registrierung) {
     const antwort = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ to: ZIEL, objective: "Termin am Donnerstag vereinbaren" }),
+      body: JSON.stringify({ to: ZIEL, objective: "Termin am Donnerstag vereinbaren", opening_sentence: satzAusAuftrag("Termin am Donnerstag vereinbaren") }),
     });
     const koerper = await antwort.json();
     const zustand =

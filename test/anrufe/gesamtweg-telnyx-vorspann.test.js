@@ -22,6 +22,7 @@ import { CONV_ID } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 import { calleeVon, elVon, starteAttrappe, vorspannUmgebung } from "./el-bein-attrappe.js";
+import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
 const TENANT = "t_gw_6182";
 const SUB = "sub-gw-6182";
@@ -122,7 +123,7 @@ const gewaehlt = (telnyx, nachsilbe) => telnyx.waehlbefehle.filter((befehl) => b
 
 async function platziere({ srv, idp }) {
   const antwort = await readToolResult(
-    await mcpPost(`${srv.localUrl}/mcp`, await idp.sign({ sub: SUB }), toolCall("place_call", { to: ZIEL, objective: AUFTRAG, language: "de" })),
+    await mcpPost(`${srv.localUrl}/mcp`, await idp.sign({ sub: SUB }), toolCall("place_call", { to: ZIEL, objective: AUFTRAG, opening_sentence: satzAusAuftrag(AUFTRAG), language: "de" })),
   );
   assert.notEqual(antwort.isError, true, JSON.stringify(antwort));
   return antwort.structuredContent.call_id;

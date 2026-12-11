@@ -5,6 +5,7 @@ import { TELNYX_TEST_OWNER_NUMBER, seedState } from "../helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
 import { beinLegtAuf, initInhaltFuer, vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
+import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
 const HTTP_OK = 200;
 const AUFTRAGGEBER_ZONE = "Europe/Berlin";
@@ -55,7 +56,7 @@ async function zoneBeimAnrufstart({ srv, anbieter }, nummer) {
   const res = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ to: nummer, objective: `Termin vereinbaren (P011 ${nummer})` }),
+    body: JSON.stringify({ to: nummer, objective: `Termin vereinbaren (P011 ${nummer})`, opening_sentence: satzAusAuftrag(`Termin vereinbaren (P011 ${nummer})`) }),
   });
   const antwort = await res.text();
   assert.equal(

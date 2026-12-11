@@ -10,6 +10,7 @@ import { EL_OUTBOUND_CONFIG } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID, makePgStore, makePgTestStore } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { vorspannDiAttrappe, vorspannKonfig, vorspannSeedNummer } from "../gemeinsam/vorspann-fahrzeug.js";
+import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
 const TENANT = BOOTSTRAP_TENANT_ID;
 const VON = "+491700006303";
@@ -180,7 +181,7 @@ async function zweiInstanzen(t) {
     const antwort = await abrufMitFrist(`${wartend.url}/api/calls`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ to: ZIEL, objective: "Termin vereinbaren" }),
+      body: JSON.stringify({ to: ZIEL, objective: "Termin vereinbaren", opening_sentence: satzAusAuftrag("Termin vereinbaren") }),
     });
     return { status: antwort.status, body: await antwort.json() };
   };
