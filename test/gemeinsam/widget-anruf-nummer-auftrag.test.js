@@ -2,10 +2,11 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import vm from "node:vm";
 
-import { WIDGET_SCHLUESSEL } from "../../src/ui/widget-i18n.js";
+import { schluesselbestandAus } from "../helpers/widget-schluesselbestand.js";
 import { ausgelieferteWidgets, skriptbloecke } from "./hilfe-7235-widgets.js";
 
 const ANRUF = (await ausgelieferteWidgets()).call;
+const WIDGET_SCHLUESSEL = schluesselbestandAus(ANRUF);
 const ERGEBNIS = "ui/notifications/tool-result";
 const NUMMER = "+492115550142";
 const ANZEIGE = "+492115550142";

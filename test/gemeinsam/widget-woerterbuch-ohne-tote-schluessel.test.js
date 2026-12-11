@@ -1,9 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { WIDGET_SCHLUESSEL } from "../../src/ui/widget-i18n.js";
+import { schluesselbestandAus } from "../helpers/widget-schluesselbestand.js";
 import { ausgelieferteWidgets } from "./hilfe-7235-widgets.js";
 
 const WIDGETS = await ausgelieferteWidgets();
+const WIDGET_SCHLUESSEL = schluesselbestandAus(WIDGETS.call);
 const TOTE_SCHLUESSEL = ["Goal", "Outcome", "Goal reached", "Goal not reached"];
 const UEBERSETZUNGEN_VON_RESULT_BEING_EVALUATED = ["Wird ausgewertet", "Évaluation en cours"];
 

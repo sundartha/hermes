@@ -3,10 +3,11 @@ import { test } from "node:test";
 import vm from "node:vm";
 
 import { widgetPins } from "../../src/ui/registry.ts";
-import { WIDGET_SCHLUESSEL } from "../../src/ui/widget-i18n.js";
+import { schluesselbestandAus } from "../helpers/widget-schluesselbestand.js";
 import { ausgelieferteWidgets, skriptbloecke } from "./hilfe-7235-widgets.js";
 
 const ANRUF = (await ausgelieferteWidgets()).call;
+const WIDGET_SCHLUESSEL = schluesselbestandAus(ANRUF);
 const NEUE_VERSION = 58;
 const ERGEBNIS = "ui/notifications/tool-result";
 

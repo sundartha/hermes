@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import vm from "node:vm";
 
-import { WIDGET_SCHLUESSEL } from "../../src/ui/widget-i18n.js";
+import { schluesselbestandAus } from "../helpers/widget-schluesselbestand.js";
 import { skriptbloecke } from "../gemeinsam/ausgelieferte-widgets.js";
 import { anrufMeta } from "../helpers/widget-beschriftungen-de-fr.js";
 import { legacySnapshotPglite } from "../mcp-draht-pfade.js";
@@ -18,6 +18,7 @@ async function ausgelieferteWidgetsAufPglite() {
 }
 
 const KARTE = (await ausgelieferteWidgetsAufPglite()).call;
+const WIDGET_SCHLUESSEL = schluesselbestandAus(KARTE);
 const SKRIPTE = skriptbloecke(KARTE);
 const WOERTERBUCH_SKRIPT = SKRIPTE.find((code) => code.includes("HermesI18n = {"));
 const KARTEN_SKRIPT = SKRIPTE.find((code) => code.includes("function init()"));

@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import vm from "node:vm";
 import { parsers } from "prettier/plugins/html";
-import { WIDGET_SCHLUESSEL } from "../../src/ui/widget-i18n.js";
+import { schluesselbestandAus } from "../helpers/widget-schluesselbestand.js";
 import { BESCHRIFTUNGEN, anrufMeta } from "../helpers/widget-beschriftungen-de-fr.js";
 import { ausgelieferteWidgets, skriptbloecke } from "./hilfe-7235-widgets.js";
 
@@ -14,6 +14,7 @@ const WIDGET_MY_NUMBER = "my-number";
 const WIDGET_CALLS = "calls";
 const WIDGET_CALL = "call";
 const WIDGETS = await ausgelieferteWidgets();
+const WIDGET_SCHLUESSEL = schluesselbestandAus(WIDGETS.call);
 const widgetHtml = (id) => WIDGETS[id];
 const NICHT_SICHTBAR = new Set(["script", "style", "svg", "head"]);
 const ANZEIGE_ATTRIBUT = /^data-(?:[a-z_]+-display|status-label|hud-phase)$/;

@@ -4,11 +4,12 @@ import crypto from "node:crypto";
 import vm from "node:vm";
 
 import { widgetPins } from "../../src/ui/registry.ts";
-import { WIDGET_SCHLUESSEL } from "../../src/ui/widget-i18n.js";
+import { schluesselbestandAus } from "../helpers/widget-schluesselbestand.js";
 import { legacySnapshotPglite } from "../mcp-draht-pfade.js";
 import { ausgelieferteWidgets, skriptbloecke } from "./hilfe-7235-widgets.js";
 
 const WIDGETS = await ausgelieferteWidgets();
+const WIDGET_SCHLUESSEL = schluesselbestandAus(WIDGETS["my-number"]);
 const NUMMER = WIDGETS["my-number"];
 const SATZ = "At this number, Hermes takes calls for you and places calls on your behalf.";
 const KURVE = "cubic-bezier(.22,1,.36,1)";

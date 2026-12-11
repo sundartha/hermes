@@ -3,10 +3,11 @@ import { test } from "node:test";
 import vm from "node:vm";
 import { parsers } from "prettier/plugins/html";
 
-import { WIDGET_SCHLUESSEL } from "../../src/ui/widget-i18n.js";
+import { schluesselbestandAus } from "../helpers/widget-schluesselbestand.js";
 import { ausgelieferteWidgets, skriptbloecke } from "./hilfe-7235-widgets.js";
 
 const WIDGETS = await ausgelieferteWidgets();
+const WIDGET_SCHLUESSEL = schluesselbestandAus(WIDGETS.call);
 const ERGEBNIS = "ui/notifications/tool-result";
 const HOST_KONTEXT_GEAENDERT = "ui/notifications/host-context-changed";
 const UI_INITIALIZE_ID = 1;
