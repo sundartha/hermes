@@ -159,7 +159,7 @@ test("ein vor SIGTERM begonnener place_call wird nach dem Signal zu Ende gefuehr
     await idp.close();
     await erfolgreich.close();
   });
-  const rumpf = JSON.stringify(toolCall("place_call", { to: ZIEL_NUMMER, objective: "Termin vereinbaren", language: "de" }));
+  const rumpf = JSON.stringify(toolCall("place_call", { to: ZIEL_NUMMER, objective: "Termin vereinbaren", opening_sentence: "Es geht um Folgendes: Termin vereinbaren.", language: "de" }));
   const aufruf = sendeAufrufMitSpaeteremRumpf(srv, await idp.sign({ sub: SUBJEKT }), rumpf);
   await abrufMitFrist(`${srv.localUrl}/healthz`);
   const ende = warteAufEnde(srv);

@@ -19,6 +19,7 @@ import {
 } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
 const CALL_ID = "call_p5b";
 const HTTP_OK = 200;
@@ -231,6 +232,7 @@ async function placeCallText({ consultAllowed, language }) {
     const result = await handlers.get("place_call")({
       to: "+4915112345678",
       objective: "Test",
+      opening_sentence: satzAusAuftrag("Test", language),
       language,
     });
     return result.content[0].text;

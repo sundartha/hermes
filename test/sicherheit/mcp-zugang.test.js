@@ -14,6 +14,7 @@ import {
   EL_OUTBOUND_BOOT_ENV,
 } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
+import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
 const HTTP_OK = 200;
 const HTTP_UNAUTHORIZED = 401;
@@ -123,7 +124,7 @@ test("SG-03 Token ohne verlangte Scopes wird an /mcp abgelehnt", async () => {
 
 test("SG-10 place_call ohne Anmeldung oder mit Sperrdaten im Anruf-Argument löst keinen Anruf aus", async () => {
   const tokenA = await hermes.idp.sign({ sub: SUB_A });
-  const request = { to: TARGET, objective: OBJECTIVE, language: "de" };
+  const request = { to: TARGET, objective: OBJECTIVE, opening_sentence: satzAusAuftrag(OBJECTIVE), language: "de" };
   const callsBefore = (await storedCalls()).length;
 
   const anonymous = await toMcp(null, toolCall("place_call", request));

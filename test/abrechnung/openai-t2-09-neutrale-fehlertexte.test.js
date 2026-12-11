@@ -12,6 +12,7 @@ import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
 import { findPlan } from "../../src/plans.ts";
 import { starteHermesAufPglite, starteHermesAufPgliteMitNutzungsereignissen } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
 const HTTP_OK = 200;
 const HTTP_BAD_REQUEST = 400;
@@ -71,6 +72,7 @@ test("T3 (Draht HTTP /mcp, Legacy/Bootstrap): OUTBOUND_FROZEN liefert den neutra
     const placeCallArgs = {
       to: "+4915112345678",
       objective: "Termin vereinbaren",
+      opening_sentence: "Here's what I'm calling about: Termin vereinbaren.",
       language: "en",
     };
     const res = await mcpPost(`${srv.localUrl}/mcp`, null, toolCall("place_call", placeCallArgs));
@@ -84,7 +86,7 @@ test("T3 (Draht HTTP /mcp, Legacy/Bootstrap): OUTBOUND_FROZEN liefert den neutra
     const apiRes = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ to: "+4915112345678", objective: "Termin vereinbaren" }),
+      body: JSON.stringify({ to: "+4915112345678", objective: "Termin vereinbaren", opening_sentence: "Es geht um Folgendes: Termin vereinbaren." }),
     });
     assert.equal(apiRes.status, HTTP_FROZEN);
     const apiBody = await apiRes.json();
@@ -167,7 +169,7 @@ test("T4 (Draht HTTP /mcp, OAuth, echtes Minuten-Gate): erschoepfte Plan-Minuten
   try {
     const before = (await srv.leseSpeicher()).calls.length;
     const token = await idp.sign({ sub: T4_SUB });
-    const placeCallArgs = { to: T4_TARGET, objective: "Termin vereinbaren", language: "en" };
+    const placeCallArgs = { to: T4_TARGET, objective: "Termin vereinbaren", opening_sentence: "Here's what I'm calling about: Termin vereinbaren.", language: "en" };
     const res = await mcpPost(`${srv.localUrl}/mcp`, token, toolCall("place_call", placeCallArgs));
     const result = await readToolResult(res);
     assert.equal(result.isError, true, "erschoepfte Minuten -> Fehlerergebnis");
@@ -181,7 +183,7 @@ test("T4 (Draht HTTP /mcp, OAuth, echtes Minuten-Gate): erschoepfte Plan-Minuten
     const apiRes = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
       method: "POST",
       headers: { "content-type": "application/json", "X-Internal-Identity": T4_SUB },
-      body: JSON.stringify({ to: T4_TARGET, objective: "Termin vereinbaren" }),
+      body: JSON.stringify({ to: T4_TARGET, objective: "Termin vereinbaren", opening_sentence: "Es geht um Folgendes: Termin vereinbaren." }),
     });
     assert.equal(apiRes.status, HTTP_PAYMENT_REQUIRED);
     const apiBody = await apiRes.json();
@@ -281,7 +283,7 @@ test("T5 (Draht stdio, echter Kindprozess): Gate-Grund, unbekannter Grund, Netzf
       const place = () =>
         client.callTool({
           name: "place_call",
-          arguments: { to: "+4915112345678", objective: "Termin vereinbaren", language: "en" },
+          arguments: { to: "+4915112345678", objective: "Termin vereinbaren", opening_sentence: "Here's what I'm calling about: Termin vereinbaren.", language: "en" },
         });
 
       const minutesResult = await place();
@@ -328,7 +330,7 @@ test("T5 (Draht stdio, (d) Gateway unerreichbar): kein 'fetch failed' im Client-
   await withStdioClient("http://127.0.0.1:1", async (client) => {
     const result = await client.callTool({
       name: "place_call",
-      arguments: { to: "+4915112345678", objective: "Termin vereinbaren", language: "en" },
+      arguments: { to: "+4915112345678", objective: "Termin vereinbaren", opening_sentence: "Here's what I'm calling about: Termin vereinbaren.", language: "en" },
     });
     assert.equal(result.isError, true);
     assert.equal(result.content[0].text, MCP_TEXTS.en.errors[MCP_ERROR_CODE.UPSTREAM_UNREACHABLE]);
@@ -407,6 +409,7 @@ test("T7 (Draht, lokaler Harness): place_call-5xx ohne reason -> CALL_START_REJE
           const result = await handlers.get("place_call")({
             to: "+4915112345678",
             objective: "Termin vereinbaren",
+            opening_sentence: satzAusAuftrag("Termin vereinbaren", lang),
             language: lang,
           });
           assert.equal(result.isError, true, `status=${status}`);
@@ -428,6 +431,7 @@ test("T7 (Draht, lokaler Harness): place_call-5xx ohne reason -> CALL_START_REJE
         const result = await handlers.get("place_call")({
           to: "+4915112345678",
           objective: "Termin vereinbaren",
+          opening_sentence: satzAusAuftrag("Termin vereinbaren", lang),
           language: lang,
         });
         assert.equal(result.isError, true);

@@ -65,7 +65,7 @@ function customerCalls(target) {
   return abrufMitFrist(`${hermes.srv.localUrl}/api/calls`, {
     method: "POST",
     headers: { "Content-Type": "application/json", "X-Internal-Identity": CUSTOMER_SUBJECT },
-    body: JSON.stringify({ to: target, objective: "Rueckruf vereinbaren" }),
+    body: JSON.stringify({ to: target, objective: "Rueckruf vereinbaren", opening_sentence: "Es geht um Folgendes: Rueckruf vereinbaren." }),
   });
 }
 
