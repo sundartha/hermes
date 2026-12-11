@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { config } from "../../src/config.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import {
   DEPLOY_TOKEN,
@@ -119,5 +120,53 @@ test("Kriterium 11: ein abgelehnter place_call und der Abruf eines fremden oder 
 
     pruefeBeschriftungen(await werkzeug("get_call_status", { call_id: eigen.id }), modell, "get_call_status des eigenen Anrufs in el");
     assert.equal(modell.anfragen(), 1, "der eigene Anruf in el fragt das Uebersetzungsmodell genau einmal");
+  });
+});
+
+const UNGUELTIGE_FORMEN = [
+  { art: ANTWORT.NUR_LEERZEICHEN, sprache: "sv", wie: "ein Wert besteht nur aus Leerzeichen" },
+  { art: ANTWORT.ZU_LANG, sprache: "da", wie: "ein Wert ist laenger als die Hoechstlaenge" },
+  { art: ANTWORT.KEIN_STRING, sprache: "fi", wie: "ein Wert ist kein Text" },
+  { art: ANTWORT.KEIN_OBJEKT, sprache: "pl", wie: "die Antwort ist kein Objekt" },
+  { art: ANTWORT.LANGER_PLATZHALTER_FEHLT, sprache: "cs", wie: "der Platzhalter {name} fehlt" },
+  { art: ANTWORT.LANGER_PLATZHALTER_UMBENANNT, sprache: "tr", wie: "der Platzhalter {name} ist umbenannt" },
+  { art: ANTWORT.PLATZHALTER_DAZU, sprache: "hu", wie: "ein Platzhalter ist dazugekommen" },
+];
+
+test("Kriterium 10: jede unbrauchbare Form der Antwort wird verworfen, nichts gespeichert, und im Sperrfenster wird nicht erneut gefragt", async () => {
+  const anrufe = UNGUELTIGE_FORMEN.map(({ sprache }) => beendeterAnruf({ id: `call_ungueltig_${sprache}`, language: sprache }));
+  await mitBeschriftungsServer(anrufe, async ({ modell, werkzeug }) => {
+    for (const [stelle, { art, wie }] of UNGUELTIGE_FORMEN.entries()) {
+      modell.antworteMit(art);
+      const vorher = modell.anfragen();
+      const status = await werkzeug("get_call_status", { call_id: anrufe[stelle].id });
+      assert.notEqual(status.isError, true, `${wie}: ${JSON.stringify(status)}`);
+      assert.ok(ohneBeschriftungen(status), `${wie}: die Antwort wird verworfen, kein hermes/labels`);
+      assert.equal(modell.anfragen(), vorher + 1, `${wie}: das Uebersetzungsmodell wird genau einmal gefragt`);
+      modell.antworteMit(ANTWORT.GUELTIG);
+      assert.ok(ohneBeschriftungen(await werkzeug("get_call_status", { call_id: anrufe[stelle].id })), `${wie}: nichts gespeichert`);
+      assert.equal(modell.anfragen(), vorher + 1, `${wie}: im Sperrfenster keine weitere Anfrage`);
+    }
+  });
+});
+
+test("Kriterium 10: das Sperrfenster gilt bis zu seinem letzten Augenblick, mit seinem Ablauf fragt der naechste Abruf genau einmal", async () => {
+  const anruf = beendeterAnruf({ id: "call_sperrfenster_ro", language: "ro" });
+  const sperrfensterMs = config.llm.texteSperrfensterMs;
+  await mitBeschriftungsServer([anruf], async ({ lage, modell, werkzeug }) => {
+    const status = () => werkzeug("get_call_status", { call_id: anruf.id });
+    await lage.srv.uhr.anhalten();
+    modell.antworteMit(ANTWORT.FEHLER);
+    assert.ok(ohneBeschriftungen(await status()), "nach dem Fehler kein hermes/labels");
+    assert.equal(modell.anfragen(), 1, "das Uebersetzungsmodell wird einmal gefragt");
+
+    modell.antworteMit(ANTWORT.GUELTIG);
+    await lage.srv.uhr.vorstellen(sperrfensterMs - 1);
+    assert.ok(ohneBeschriftungen(await status()), "eine Millisekunde vor Ablauf des Sperrfensters kein hermes/labels");
+    assert.equal(modell.anfragen(), 1, "eine Millisekunde vor Ablauf des Sperrfensters keine weitere Anfrage");
+
+    await lage.srv.uhr.vorstellen(1);
+    pruefeBeschriftungen(await status(), modell, "Abruf mit Ablauf des Sperrfensters");
+    assert.equal(modell.anfragen(), 2, "mit Ablauf des Sperrfensters wird genau einmal gefragt");
   });
 });

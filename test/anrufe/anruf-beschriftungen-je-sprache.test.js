@@ -8,7 +8,9 @@ import {
   beendeterAnruf,
   mitBeschriftungsServer,
   pruefeBeschriftungen,
+  ohneBeschriftungen,
 } from "../helpers/beschriftungen-server.js";
+import { ANTWORT, TEXT_IN_HOECHSTLAENGE, ersterOhnePlatzhalter } from "../helpers/uebersetzungsmodell-attrappe.js";
 
 const TESTSPRACHEN = ["es", "pt", "el", "ja", "de", "fr"];
 const FRIST_BIS_ZWEI_WAHLEN_MS = 20000;
@@ -69,5 +71,45 @@ test("Kriterium 8: zwei gleichzeitige Anrufe in es fragen das Uebersetzungsmodel
     const neuerAnruf = await anrufen(werkzeug, "es");
     assert.deepEqual(neuerAnruf._meta?.[BESCHRIFTUNGEN], vorher, "ein spaeterer Anruf in es zeigt wortgleich dieselben Texte");
     assert.equal(modell.anfragen(), 1, "nach dem Neustart wird fuer es nicht erneut uebersetzt");
+  });
+});
+
+const nenntSprachcode = (anweisung, code) => new RegExp(`(^|[^a-z-])${code}([^a-z-]|$)`).test(anweisung);
+
+test("Kriterium 7: die Hauptsprache des Anrufs bestimmt die Texte: en braucht keine Anfrage, es-MX teilt die Texte von es, el bekommt eine eigene Anfrage, die den Code el nennt", async () => {
+  const anrufe = {
+    en: beendeterAnruf({ id: "call_hauptsprache_en", language: "en" }),
+    es: beendeterAnruf({ id: "call_hauptsprache_es", language: "es" }),
+    esMx: beendeterAnruf({ id: "call_hauptsprache_es_mx", language: "es-MX" }),
+    el: beendeterAnruf({ id: "call_hauptsprache_el", language: "el" }),
+  };
+  await mitBeschriftungsServer(Object.values(anrufe), async ({ modell, werkzeug }) => {
+    const status = (anruf) => werkzeug("get_call_status", { call_id: anruf.id });
+    const englisch = await status(anrufe.en);
+    assert.notEqual(englisch.isError, true, JSON.stringify(englisch));
+    assert.ok(ohneBeschriftungen(englisch), "ein Anruf in en zeigt die englischen Schluessel selbst, ohne hermes/labels");
+    assert.equal(modell.anfragen(), 0, "fuer en wird das Uebersetzungsmodell nicht gefragt");
+
+    const spanisch = pruefeBeschriftungen(await status(anrufe.es), modell, "get_call_status es");
+    assert.equal(modell.anfragen(), 1, "fuer es wird das Uebersetzungsmodell einmal gefragt");
+    assert.ok(nenntSprachcode(modell.systemanweisung(1), "es"), `die Anfrage nennt den Sprachcode es: ${modell.systemanweisung(1)}`);
+    const mexikanisch = pruefeBeschriftungen(await status(anrufe.esMx), modell, "get_call_status es-MX");
+    assert.deepEqual(mexikanisch, spanisch, "es-MX zeigt die gespeicherten Texte der Hauptsprache es");
+    assert.equal(modell.anfragen(), 1, "fuer es-MX wird nicht erneut uebersetzt");
+
+    const griechisch = pruefeBeschriftungen(await status(anrufe.el), modell, "get_call_status el");
+    assert.equal(modell.anfragen(), 2, "fuer el wird das Uebersetzungsmodell eigens gefragt");
+    assert.ok(nenntSprachcode(modell.systemanweisung(2), "el"), `die Anfrage nennt den Sprachcode el: ${modell.systemanweisung(2)}`);
+    assert.notDeepEqual(griechisch, spanisch, "el zeigt eigene Texte, nicht die von es");
+  });
+});
+
+test("Kriterium 7: ein Text in genau der Hoechstlaenge ist gueltig und wird angezeigt", async () => {
+  const anruf = beendeterAnruf({ id: "call_hoechstlaenge_nl", language: "nl" });
+  await mitBeschriftungsServer([anruf], async ({ modell, werkzeug }) => {
+    modell.antworteMit(ANTWORT.GENAU_HOECHSTLAENGE);
+    const beschriftungen = pruefeBeschriftungen(await werkzeug("get_call_status", { call_id: anruf.id }), modell, "get_call_status nl");
+    const schluessel = ersterOhnePlatzhalter(modell.schluessel());
+    assert.equal(beschriftungen[schluessel], TEXT_IN_HOECHSTLAENGE, `"${schluessel}" zeigt den Text in Hoechstlaenge`);
   });
 });
