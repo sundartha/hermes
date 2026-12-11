@@ -147,7 +147,7 @@ test("3395-R5: Fremdziel gleicher Sprache - Eroeffnung, Offenlegung und Anrufbea
       v.voicemail_line,
       "Guten Tag, hier spricht ein KI-Assistent im Auftrag von Jonas Beispiel. Das Gespräch wird für meinen Auftraggeber zusammengefasst. " +
         "Ich hinterlasse diese Nachricht, weil niemand abgehoben hat. Es geht um Folgendes: Termin zur Bremsenprüfung vereinbaren. " +
-        "Wie sieht es damit aus? Ich versuche es später noch einmal. Auf Wiederhören.",
+        "Ich versuche es später noch einmal. Auf Wiederhören.",
     );
     assert.equal(v.callee_relation, "");
     assert.deepEqual(ueberVon(inhalt).agent, { language: "de", first_message: "Es geht um Folgendes: Termin zur Bremsenprüfung vereinbaren. Bitte sprechen Sie." });
@@ -167,7 +167,7 @@ test("3395-R5: franzoesisches Ziel bei deutschem Mandanten - Pflichtsatz und Ges
     assert.match(variablenVon(inhalt).callee_timezone, /Europe\/Paris/);
     assert.equal(
       variablenVon(inhalt).voicemail_line,
-      "Guten Tag, hier spricht ein KI-Assistent im Auftrag von Jonas Beispiel. Das Gespräch wird für meinen Auftraggeber zusammengefasst. Ich hinterlasse diese Nachricht, weil niemand abgehoben hat. Ich rufe an, um ein kurzes Anliegen zu klären. Wie sieht es damit aus? Ich versuche es später noch einmal. Auf Wiederhören.",
+      "Guten Tag, hier spricht ein KI-Assistent im Auftrag von Jonas Beispiel. Das Gespräch wird für meinen Auftraggeber zusammengefasst. Ich hinterlasse diese Nachricht, weil niemand abgehoben hat. Ich rufe an, um ein kurzes Anliegen zu klären. Ich versuche es später noch einmal. Auf Wiederhören.",
     );
   });
 });

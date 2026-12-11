@@ -17,6 +17,7 @@ import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { starteSchaltbarenAnbieter, vorspannSeedNummer } from "../gemeinsam/vorspann-fahrzeug.js";
 import {
   EL_INBOUND_ACCESS_BOOT_ENV,
+  begruessungszeile,
   seedCall,
   seedState,
   waitForLog,
@@ -193,6 +194,7 @@ const ausgehenderAnruf = (nummer, tenantId, extra = {}) =>
     answeredAt: isoVor(ANNAHME_VOR_S),
     costProfile: KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI,
     streamToken: token(nummer),
+    ...begruessungszeile(satzAusAuftrag(seedCall().goal)),
     ...extra,
   });
 
