@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { begruessungszeile } from "../helpers.js";
 
 export const PIN_TENANT = "tenant-pin";
 export const PIN_FROM = "+15550000001";
@@ -40,6 +41,12 @@ export function pinCall() {
       fallback_order: "sonst Nachricht hinterlassen",
     },
   };
+}
+
+export const PIN_BEGRUESSUNGSZEILE = "Es geht um Folgendes: Termin vereinbaren.";
+
+export function pinCallMitZeile() {
+  return { ...pinCall(), ...begruessungszeile(PIN_BEGRUESSUNGSZEILE) };
 }
 
 export function pinStore({

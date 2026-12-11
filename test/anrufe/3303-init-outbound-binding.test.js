@@ -6,7 +6,7 @@ import { KOSTENPROFIL } from "../../src/billing/kostenarten.ts";
 import { disclosurePrefixFor } from "../../src/i18n/locales.ts";
 import { EL_CALL_BINDING_SIP_HEADER } from "../../src/elevenlabs/inbound-sip-uri.ts";
 import { ELEVENLABS_INIT_PATH, INIT_ANTWORT, INIT_TOKEN_HEADER } from "../../src/routes/webhooks-elevenlabs-init.ts";
-import { EL_INBOUND_ACCESS_BOOT_ENV, OWNER_TEST_FIRST_NAME, OWNER_TEST_LAST_NAME, seedCall } from "../helpers.js";
+import { EL_INBOUND_ACCESS_BOOT_ENV, OWNER_TEST_FIRST_NAME, OWNER_TEST_LAST_NAME, begruessungszeile, seedCall } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { INBOUND_FROM, INBOUND_TO, elInboundInitSpawnEnv, spawnSeedWartenderElCall } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
@@ -21,6 +21,8 @@ const OWNER_NAME = `${OWNER_TEST_FIRST_NAME} ${OWNER_TEST_LAST_NAME}`;
 const ABSENDER = "+15005550006";
 const ANGERUFENER = "+491737250000";
 const OBJECTIVE = "Termin vereinbaren";
+const BEGRUESSUNGSZEILE_DE = begruessungszeile(`Es geht um Folgendes: ${OBJECTIVE}.`);
+const BEGRUESSUNGSZEILE_EN = begruessungszeile(`Here's what I'm calling about: ${OBJECTIVE}.`);
 const PLATZHALTER_ZEILE = "Ich rufe an wegen {{x}}.";
 const PLATZHALTER_HASH = createHash("sha256").update(PLATZHALTER_ZEILE, "utf8").digest("hex");
 const QUESTION = "Darf ich den Termin am Donnerstag zusagen?";
@@ -41,6 +43,7 @@ const ausgehenderAnruf = (nummer, extra = {}) =>
     answeredAt: new Date().toISOString(),
     costProfile: KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI,
     streamToken: bindungsToken(nummer),
+    ...BEGRUESSUNGSZEILE_DE,
     ...extra,
   });
 
@@ -71,14 +74,14 @@ const eroeffnungVon = ({ json }) => json.conversation_config_override.agent.firs
 
 const CALLS = {
   gleicheSprache: ausgehenderAnruf(1),
-  andereSprache: ausgehenderAnruf(2, { to: FR_ZIEL, language: "ar" }),
+  andereSprache: ausgehenderAnruf(2, { to: FR_ZIEL, language: "ar", ...BEGRUESSUNGSZEILE_EN }),
   eigenerAnruf: ausgehenderAnruf(3, { calleeIsOwner: true }),
   verletzend: ausgehenderAnruf(4, { to: FR_ZIEL, language: "ar", openingLine: PLATZHALTER_ZEILE, openingLineSha256: PLATZHALTER_HASH }),
   ohneNummer: ausgehenderAnruf(5),
   zielnummer: ausgehenderAnruf(6),
   fremdeNummer: ausgehenderAnruf(7),
   formatiert: ausgehenderAnruf(8),
-  konformerZwilling: ausgehenderAnruf(9, { to: FR_ZIEL, language: "ar" }),
+  konformerZwilling: ausgehenderAnruf(9, { to: FR_ZIEL, language: "ar", ...BEGRUESSUNGSZEILE_EN }),
   consult: ausgehenderAnruf(10),
 };
 
