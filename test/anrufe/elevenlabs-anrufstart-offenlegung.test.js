@@ -150,9 +150,9 @@ test("EL-START T5 (a): der Anrufstart uebergibt owner_name und uebersteuert firs
 });
 
 const KI_HINWEIS_VOR_NAME = {
-  de: "ich bin Hermes, der KI-Assistent von",
-  en: "I am Hermes, the AI assistant of",
-  fr: "je suis Hermes, l'assistant IA de",
+  de: "ich bin der KI-Assistent von",
+  en: "I am the AI assistant of",
+  fr: "je suis l'assistant IA de",
 };
 const OWNER_NAME_BLANK = "   ";
 

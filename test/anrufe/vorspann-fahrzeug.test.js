@@ -19,7 +19,7 @@ const SCHALTER_AN = {
   ELEVENLABS_OUTBOUND_UEBER_TELNYX: "true",
   ELEVENLABS_OUTBOUND_VORSPANN: "true",
 };
-const OFFENLEGUNG = "Hello, here's what I'm calling about: Termin vereinbaren – I am Hermes, the AI assistant of Jonas Beispiel, and I will summarise this conversation for Jonas.";
+const OFFENLEGUNG = "Hello, this is Hermes. Here's what I'm calling about: Termin vereinbaren – I am the AI assistant of Jonas Beispiel, and I will summarise this conversation for Jonas.";
 const WEG_SPUR = "/v2/calls";
 const SPRACHSYNTHESE_SPUR = "/v1/text-to-speech/";
 

@@ -243,7 +243,7 @@ describe("P4a-C: der Waechter erlaubt agent.first_message NUR bei nachgewiesener
 
 
 const KI_ERSTSATZ =
-  "Hallo, es geht um einen Termin – ich bin Hermes, der KI-Assistent von Jonas Beispiel, und ich fasse das Gespräch für Jonas zusammen.";
+  "Hallo, hier ist Hermes. Es geht um einen Termin – ich bin der KI-Assistent von Jonas Beispiel, und ich fasse das Gespräch für Jonas zusammen.";
 const GATE_MELDUNG = /dynamic_variables\.eroeffnung oder opening_line fehlt oder traegt nicht den KI-Satz vor der ersten Frage/;
 
 function gateStart(inhalt, extra = {}) {
@@ -271,7 +271,7 @@ describe("Eroeffnung-Gate: Abbruchmeldung und Randfaelle", () => {
 });
 
 const GATE_MELDUNG_C3 = /Anrufstart abgebrochen \(call=c3\): dynamic_variables\.eroeffnung oder opening_line fehlt/;
-const KI_ERSTSATZ_C3 = "Hallo, es geht um einen Termin – ich bin Hermes, der KI-Assistent von Jonas Beispiel, und ich fasse das Gespräch für Jonas zusammen.";
+const KI_ERSTSATZ_C3 = "Hallo, hier ist Hermes. Es geht um einen Termin – ich bin der KI-Assistent von Jonas Beispiel, und ich fasse das Gespräch für Jonas zusammen.";
 
 function gateStartOhneDaten(body, extra = {}) {
   return { lauf: pruefeStart({ body, callId: "c3", disclosureLanguage: "de", ...extra }) };
@@ -307,7 +307,7 @@ describe("Eroeffnung-Gate: Grenzen des Koerpers", () => {
 describe("Eroeffnung-Gate: KI-Hinweis in der Eroeffnung", () => {
   const faelle = [
     ["ohne KI-Hinweis", "Hallo, es geht um einen Termin."],
-    ["KI-Hinweis erst nach einer Frage", "Hallo, passt es gerade? Ich rufe an, ich bin Hermes, der KI-Assistent von Jonas Beispiel, und ich fasse das Gespräch für Jonas zusammen."],
+    ["KI-Hinweis erst nach einer Frage", "Hallo, passt es gerade? Ich rufe an, ich bin der KI-Assistent von Jonas Beispiel, und ich fasse das Gespräch für Jonas zusammen."],
   ];
   for (const [name, eroeffnung] of faelle) {
     it(`bricht ab: ${name}, auch mit gesetztem opening_line, ohne Netzaufruf`, async () => {
