@@ -64,10 +64,10 @@ const angenommen = (dauer: unknown): boolean => Number.isFinite(dauer) && Number
 
 const nennt = (grund: unknown): boolean => GUARDRAIL_MARK.test(String(grund));
 
-export function anbieterAbbruchGrund(conversation: AnbieterGespraech | null | undefined): string | null {
-  const dauer = conversation?.metadata?.call_duration_secs;
-  const endgrund = conversation?.metadata?.termination_reason;
-  const status = conversation?.status;
+export function anbieterAbbruchGrund(conversation: AnbieterGespraech): string | null {
+  const dauer = conversation.metadata?.call_duration_secs;
+  const endgrund = conversation.metadata?.termination_reason;
+  const status = conversation.status;
   if (!angenommen(dauer)) return null;
   if (nennt(endgrund)) return CONTENT_GUARDRAIL;
   return status === PROVIDER_FAILED_STATUS ? PROVIDER_ERROR : null;
