@@ -238,10 +238,10 @@ export function placeCallRequestSchema(begriffe: Begriffe): z.ZodRawShape {
     context: contextField(),
     language: z
       .string()
-      .optional()
+      .min(1)
       .describe(
-        "The language the agent SPEAKS in this call - any language code, e.g. es or pt-br. " +
-          "Start language, default de; set it first if the person called speaks another. " +
+        "REQUIRED. The language the user writes in this conversation with you - any language code, e.g. es or pt-br. " +
+          "There is no default. It is the start language of the call and the language of the call card and its texts. " +
           "The agent may switch during the call, to any language. A malformed code is REJECTED with an " +
           "error. The chosen language also sets the language of the mandatory AI disclosure; " +
           "if it has no disclosure text of its own, the disclosure is spoken in English.",

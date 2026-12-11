@@ -1,4 +1,4 @@
-import { METHOD_TOOL_RESULT, METHOD_HOST_CONTEXT_CHANGED, INIT_ID, isObject } from "./widget-bind.js";
+import { METHOD_TOOL_RESULT, isObject } from "./widget-bind.js";
 
 export const DEFAULT_LOCALE = "en";
 
@@ -184,7 +184,6 @@ export const WIDGET_DICT = {
 };
 
 export const WIDGET_LOCALE_META_KEY = "hermes/locale";
-export const WIDGET_CONTENT_LOCALE_META_KEY = "hermes/content_locale";
 export const STIMMEN_ANZAHL_META_KEY = "hermes/stimmen_anzahl";
 
 export function primaryLanguage(tag) {
@@ -198,12 +197,6 @@ export function resolveLocale(candidates, dict) {
     if (lang && Object.prototype.hasOwnProperty.call(dict, lang)) return lang;
   }
   return DEFAULT_LOCALE;
-}
-
-function chooseLocale(userTag, contentTags, dict) {
-  const user = primaryLanguage(userTag);
-  const fits = contentTags.every((tag) => primaryLanguage(tag) === user);
-  return fits ? resolveLocale([userTag], dict) : DEFAULT_LOCALE;
 }
 
 export function translate(dict, locale, key) {
@@ -229,43 +222,25 @@ function buildI18nScript() {
     `var DEFAULT_LOCALE = ${JSON.stringify(DEFAULT_LOCALE)};`,
     `var WIDGET_DICT = ${JSON.stringify(WIDGET_DICT)};`,
     `var METHOD_TOOL_RESULT = ${JSON.stringify(METHOD_TOOL_RESULT)};`,
-    `var METHOD_HOST_CONTEXT_CHANGED = ${JSON.stringify(METHOD_HOST_CONTEXT_CHANGED)};`,
-    `var INIT_ID = ${JSON.stringify(INIT_ID)};`,
     `var WIDGET_LOCALE_META_KEY = ${JSON.stringify(WIDGET_LOCALE_META_KEY)};`,
-    `var WIDGET_CONTENT_LOCALE_META_KEY = ${JSON.stringify(WIDGET_CONTENT_LOCALE_META_KEY)};`,
     isObject.toString(),
     primaryLanguage.toString(),
     resolveLocale.toString(),
-    chooseLocale.toString(),
     translate.toString(),
     localizeStaticLabels.toString(),
     `var locale = ${JSON.stringify(DEFAULT_LOCALE)};`,
-    "var tenantTag = null;",
-    "var hostTag = null;",
-    "var contentTags = [];",
+    "var callTag = locale;",
     "function t(key) { return translate(WIDGET_DICT, locale, key); }",
     "function localizeDocument() {",
-    "  document.documentElement.lang = locale;",
+    "  document.documentElement.lang = callTag;",
     "  localizeStaticLabels(document, t);",
     "}",
-    "function applyLocale() {",
-    "  locale = chooseLocale(tenantTag !== null ? tenantTag : hostTag, contentTags, WIDGET_DICT);",
+    "function observe(meta) {",
+    "  if (!isObject(meta) || typeof meta[WIDGET_LOCALE_META_KEY] !== \"string\") return;",
+    "  callTag = meta[WIDGET_LOCALE_META_KEY];",
+    "  locale = resolveLocale([callTag], WIDGET_DICT);",
     "  window.HermesI18n.locale = locale;",
     "  localizeDocument();",
-    "}",
-    "function observe(meta) {",
-    "  if (!isObject(meta)) return;",
-    "  if (typeof meta[WIDGET_LOCALE_META_KEY] === \"string\") tenantTag = meta[WIDGET_LOCALE_META_KEY];",
-    "  if (WIDGET_CONTENT_LOCALE_META_KEY in meta) {",
-    "    var tag = meta[WIDGET_CONTENT_LOCALE_META_KEY];",
-    "    contentTags.push(typeof tag === \"string\" ? tag : null);",
-    "  }",
-    "  applyLocale();",
-    "}",
-    "function observeHost(hostContext) {",
-    "  if (!isObject(hostContext) || typeof hostContext.locale !== \"string\") return;",
-    "  hostTag = hostContext.locale;",
-    "  applyLocale();",
     "}",
     "window.HermesI18n = { locale: locale, t: t, observe: observe };",
     'if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", localizeDocument);',
@@ -273,13 +248,7 @@ function buildI18nScript() {
     "window.addEventListener(\"message\", function (event) {",
     "  var message = event && event.data;",
     "  if (!isObject(message)) return;",
-    "  if (message.method === METHOD_TOOL_RESULT) {",
-    "    if (isObject(message.params)) observe(message.params._meta);",
-    "  } else if (message.method === METHOD_HOST_CONTEXT_CHANGED) {",
-    "    observeHost(message.params);",
-    "  } else if (message.id === INIT_ID && isObject(message.result)) {",
-    "    observeHost(message.result.hostContext);",
-    "  }",
+    "  if (message.method === METHOD_TOOL_RESULT && isObject(message.params)) observe(message.params._meta);",
     "});",
   ].join("\n");
   return `<script>\n(function () {\n${body}\n})();\n</script>`;

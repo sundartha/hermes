@@ -9,7 +9,7 @@ Bilder: `vorschau-gegen-umsetzung-nacht.jpg` und `vorschau-gegen-umsetzung-stein
 | Name und Auftrag im Anruf-Widget | Die Werkzeuge liefern beides nicht; die Überschrift fällt auf die Fassung ohne Gegenüber zurück („Hermes ruft an.“), die Auftragszeile bleibt beim Wählen leer. Kein neues Feld (Plan #4138). |
 | Rufnummer im Fuß des Anruf-Widgets | Kommt nicht im Ergebnis an; der Fuß zeigt nur den Knopf. |
 | Überschrift der Liste, Anzahl | Aus der Länge von `calls`; die Uhrzeit zeigt den vom Server gelieferten Text `startedAt`. |
-| Sprachen | de, en, fr über `WIDGET_DICT`. |
+| Sprachen | Beschriftungen aus `WIDGET_DICT`; welche Sprache gilt, steht je Werkzeugergebnis im `_meta` (`WIDGET_LOCALE_META_KEY` in `src/ui/widget-i18n.js`). |
 | Lange Inhalte, leere Zustände | Durch die Tests der Häppchen 2 bis 5 geprüft; im Bild nicht einzeln gezeigt. |
 | Schriften | Das Widget lädt keine Schriften selbst; im Beleg hat der Host sie von Google Fonts nachgeladen. |
 | Schmale Breite unter 400 px, Glas außerhalb von Chrome | nicht geprüft (Nicht-Ziel). |
