@@ -25,7 +25,7 @@ test("OUT-05 F2: Reserve-Release-Backstop gibt die Reserve OHNE Provider-Callbac
       abrufMitFrist(`${srv.localUrl}/api/calls`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ to, objective: "Test" }),
+        body: JSON.stringify({ to, objective: "Test", opening_sentence: "Es geht um Folgendes: Test." }),
       });
     assert.equal((await post("+4915112340001")).status, 200);
     assert.equal((await post("+4915112340002")).status, 402);

@@ -69,7 +69,7 @@ async function anrufStarten(seed) {
     const res = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-Internal-Identity": LOGIN },
-      body: JSON.stringify({ to: ZIEL, objective: "Termin vereinbaren" }),
+      body: JSON.stringify({ to: ZIEL, objective: "Termin vereinbaren", opening_sentence: "Es geht um Folgendes: Termin vereinbaren." }),
     });
     return { status: res.status, body: await res.text() };
   } finally {

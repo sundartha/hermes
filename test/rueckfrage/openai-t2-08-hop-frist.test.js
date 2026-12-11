@@ -90,7 +90,7 @@ test("Gegenprobe: await_call_event protokolliert weiter CONSULT_POLL_ABORT_MS (e
 test("Gegenprobe: place_call protokolliert weiter PLACE_CALL_HOP_TIMEOUT_MS (eigene Frist, unveraendert)", async () => {
   await withHangAbortSpy(async (requestedMsLog) => {
     const handlers = captureToolHandlers({ identity: null, scopedTenant: "tenant_hop_gegen2", language: "de" });
-    const result = await handlers.get("place_call")({ to: "+491511234", objective: "Test", language: "de" });
+    const result = await handlers.get("place_call")({ to: "+491511234", objective: "Test", opening_sentence: "Es geht um Folgendes: Test.", language: "de" });
     assert.equal(result.isError, true, "place_call muss bei Zeitablauf weiterhin isError sein (CALL_START_UNCONFIRMED)");
     assert.equal(result.content[0].text, MCP_TEXTS.de.errors[MCP_ERROR_CODE.CALL_START_UNCONFIRMED]);
     assert.deepEqual(
@@ -119,7 +119,7 @@ const HTTP_NOT_FOUND = 404;
 const HTTP_UNAVAILABLE = 503;
 const HTTP_LAST_SERVER_ERROR = 599;
 const HTTP_BEYOND_SERVER_ERRORS = 600;
-const PLACE_CALL_ARGS = { to: "+491511234", objective: "Test", language: "de" };
+const PLACE_CALL_ARGS = { to: "+491511234", objective: "Test", opening_sentence: "Es geht um Folgendes: Test.", language: "de" };
 const HANG = null;
 
 function sendReply(res, reply) {

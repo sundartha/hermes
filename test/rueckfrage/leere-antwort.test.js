@@ -133,7 +133,7 @@ async function placeCallMitBriefing(context) {
     const antwort = await abrufMitFrist(`${anrufServer.localUrl}/api/calls`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ to: ZIEL, objective: "Termin vereinbaren", ...(context ? { context } : {}) }),
+      body: JSON.stringify({ to: ZIEL, objective: "Termin vereinbaren", opening_sentence: "Es geht um Folgendes: Termin vereinbaren.", ...(context ? { context } : {}) }),
     });
     return { status: antwort.status, body: await antwort.json(), briefings: anthropicAttrappe.anfragen() - briefingVorher };
   } finally {

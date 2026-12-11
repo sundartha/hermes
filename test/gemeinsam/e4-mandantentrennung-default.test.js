@@ -246,7 +246,7 @@ async function placeCallAndRead({ env = {}, identity = null, to }) {
         "Content-Type": "application/json",
         ...(identity ? { "X-Internal-Identity": identity } : {}),
       },
-      body: JSON.stringify({ to, objective: "Test" }),
+      body: JSON.stringify({ to, objective: "Test", opening_sentence: "Es geht um Folgendes: Test." }),
     });
     assert.equal(res.status, HTTP_OK);
     const { callId } = await res.json();

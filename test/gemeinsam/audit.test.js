@@ -28,6 +28,7 @@ test("Audit-Zeilen fuer Call-Aktionen und Settings", async (t) => {
       const res = await postJson(`${srv.localUrl}/api/calls`, {
         to: "+4915112345678",
         objective: "Termin",
+        opening_sentence: "Es geht um Folgendes: Termin.",
       });
       assert.equal(res.status, 500);
       await waitForLog(srv, new RegExp(`\\[audit\\] place_call ip=\\S+ to=${sternImMuster(maskNumber("+4915112345678"))}`));
@@ -42,6 +43,7 @@ test("Audit-Zeilen fuer Call-Aktionen und Settings", async (t) => {
       const res = await postJson(`${srv.localUrl}/api/calls`, {
         to: "+4990012345678",
         objective: "Termin",
+        opening_sentence: "Es geht um Folgendes: Termin.",
       });
       assert.equal(res.status, 403);
       await waitForLog(

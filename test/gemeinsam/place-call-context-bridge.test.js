@@ -110,6 +110,7 @@ test("P6-01: place_call-mandate ist optional + Beschreibungen halten E1-/Vorrang
 const PLACE_CALL_INPUT = Object.freeze({
   to: "+4915112345678",
   objective: "I would like to book a men's haircut for Max on Saturday morning.",
+  opening_sentence: "I would like to book a men's haircut for Max on Saturday morning.",
   language: "de",
 });
 const OFFENE_FRAGEN = Object.freeze(["Welche Uhrzeit passt genau?", "Darf es auch Freitag sein?"]);

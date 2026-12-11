@@ -36,7 +36,7 @@ const rufeAnUnterSperre = (srv, auftrag) =>
     {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ objective: `Auftrag ${auftrag.to}`, ...auftrag }),
+      body: JSON.stringify({ objective: `Auftrag ${auftrag.to}`, opening_sentence: `Es geht um Folgendes: Auftrag ${auftrag.to}.`, ...auftrag }),
     },
     { wartezeitMs: SPERRZEIT_MS },
   );
