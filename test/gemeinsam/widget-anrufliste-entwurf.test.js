@@ -218,7 +218,12 @@ test("widget-anrufliste K7: Überschrift und Fallbacks stehen in en, de und fr, 
   const en = seite("en");
   en.meldung([]);
   assert.deepEqual([en.vor.text, en.zahl.text, en.nach.text], ["Hermes has handled", "no calls", "yet."]);
-  for (const text of ["Unbekannte Nummer", "Numéro inconnu"]) assert.ok(LISTE.includes(text), text);
+  for (const [sprache, erwartet] of [["de", "Unbekannte Nummer"], ["fr", "Numéro inconnu"]]) {
+    const mitBeschriftung = seite(sprache);
+    const ohneName = zeile({ richtung: "inbound", status: FERTIG, name: "" });
+    mitBeschriftung.zeilenNeu([ohneName]);
+    assert.equal(ohneName.querySelector('[data-field="counterparty"]').text, erwartet, "Gegenstelle ohne Namen heißt in " + sprache + " " + erwartet);
+  }
   const wechsel = seite("en");
   wechsel.meldung([{}, {}]);
   wechsel.spracheNeu();
