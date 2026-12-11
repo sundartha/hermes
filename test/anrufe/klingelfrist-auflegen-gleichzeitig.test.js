@@ -2,13 +2,15 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, test } from "node:test";
 
 import { OWNER_TEST_FIRST_NAME, nowSeconds, seedCall, seedState } from "../helpers.js";
-import { starteHermesAufPglite, waitForStoreStatePg } from "../pg-helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { uhrAnhalten, uhrVorstellen } from "../helpers/test-uhr.js";
 import { calleeVon, legeAnruf, makeTelnyxSigner, neueAnrufNummer, setzeVorAuflegenHaken, starteAttrappe, vorspannUmgebung } from "./el-bein-attrappe.js";
 
 const TENANT_ID = seedCall().tenantId;
-const WARTE_FRIST_MS = 60_000;
-const TEST_ZEITGRENZE_MS = 90_000;
+const ZEITGRENZE_MS = 120_000;
+const GRENZE = { timeout: ZEITGRENZE_MS };
+const KLINGELFRIST_MS = 2_000;
 
 const umgebung = {};
 let gemeldet = false;
@@ -42,17 +44,26 @@ beforeEach(async () => {
   };
   const seed = seedState({ tenants: [{ id: TENANT_ID, status: "active", ownerName: "Jonas Beispiel", firstName: OWNER_TEST_FIRST_NAME }] });
   umgebung.srv = await starteHermesAufPglite({ env, seed });
-});
+}, GRENZE);
 
 afterEach(async () => {
   setzeVorAuflegenHaken(async () => {});
   await umgebung.srv.stop();
   await umgebung.attrappe.close();
-});
+}, GRENZE);
 
-test("6005: trifft das Auflegen des Beins waehrend der Klingelfrist ein, endet der Anruf als no-answer und nicht als zustand_fehlt", { timeout: TEST_ZEITGRENZE_MS }, async () => {
+test("6005: trifft das Auflegen des Beins waehrend der Klingelfrist ein, endet der Anruf als no-answer und nicht als zustand_fehlt", GRENZE, async (t) => {
   const callId = await legeAnruf(umgebung.srv, neueAnrufNummer(10));
-  await waitForStoreStatePg(umgebung.srv, (stand) => stand.calls.find((eintrag) => eintrag.id === callId)?.status !== "active", WARTE_FRIST_MS);
+  await umgebung.srv.warteBis(t, async () => {
+    const { rows } = await umgebung.srv.sql("SELECT call_id FROM vorspann_zustand WHERE call_id = $1 AND frist_klingel_at IS NOT NULL", [callId]);
+    return rows.length === 1;
+  });
+  await uhrAnhalten(umgebung.srv);
+  await uhrVorstellen(umgebung.srv, KLINGELFRIST_MS);
+  await umgebung.srv.warteBis(t, async () => {
+    const status = (await anrufIn(callId))?.status;
+    return status !== undefined && status !== "active";
+  });
 
   const call = await anrufIn(callId);
   assert.equal(call.status, "failed");
