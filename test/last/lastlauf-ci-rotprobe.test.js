@@ -134,6 +134,7 @@ const JOB_ZEITGRENZEN = {
   tests: 20,
   mutanten: 15,
   mutation: 60,
+  "mutation-nach-merge": 5,
   lastlauf: 30,
   codeql: 20,
   pruefungen: 15,
