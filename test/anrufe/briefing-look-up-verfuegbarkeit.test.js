@@ -4,7 +4,7 @@ import { EL_OUTBOUND_BOOT_ENV, seedState } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { starteAttrappe } from "./attrappen-server.js";
-import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
+import { vorspannMandantenUmgebung, vorspannSeedNummer } from "../gemeinsam/vorspann-fahrzeug.js";
 import { EXA_SCHLUESSEL_BEISPIEL } from "../gemeinsam/erfundene-geheimnisse.js";
 
 const HTTP_OK = 200;
@@ -12,6 +12,10 @@ const ZIEL = "+4915112345678";
 const KANN_NICHT_NACHSCHLAGEN = /Er kann nichts\s+nachschlagen/;
 const WERKZEUGZEILE = /Der Assistent hat NUR diese Werkzeuge: ([^.]*)\./;
 const WERKZEUGE_HEUTE = "Der Assistent hat NUR diese Werkzeuge: end_call, take_message.";
+const KANN_FAKTEN_NACHSCHLAGEN = /Er kann im Gespräch\s+öffentlich prüfbare Fakten nachschlagen, aber nichts über Personen\./;
+const MANDANT_OHNE_LOOKUP = "mandant-ohne-lookup";
+const ANRUFE_JE_STUNDE = 5;
+const ABSENDER_OHNE_LOOKUP = "+4930901820";
 
 let anfragen = [];
 
@@ -50,21 +54,26 @@ const BRIEFING_ENV = {
 
 const LOOKUP_VERFUEGBAR = { LOOKUP_ENABLED: "true", EXA_API_KEY: EXA_SCHLUESSEL_BEISPIEL };
 
-async function systemtextDesBriefings(env) {
+async function systemtextDesBriefings(env, { kopfzeilen = {} } = {}) {
   anfragen = [];
   const srv = await starteHermesAufPglite({
     env: { ANTHROPIC_BASE_URL: attrappe.url, ...BRIEFING_ENV, ...env },
     seed: seedState({
-      tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active", ownerName: "Jonas Beispiel" }],
+      tenants: [
+        { id: BOOTSTRAP_TENANT_ID, status: "active", ownerName: "Jonas Beispiel" },
+        { id: MANDANT_OHNE_LOOKUP, status: "active", ownerName: "Kunde ohne Nachschlagen", kycLevel: "id_verified" },
+      ],
+      numbers: [vorspannSeedNummer({ tenantId: MANDANT_OHNE_LOOKUP, nummer: ABSENDER_OHNE_LOOKUP })],
+      profiles: { [MANDANT_OHNE_LOOKUP]: { allowLookup: false, maxCallsPerHour: ANRUFE_JE_STUNDE } },
     }),
   });
   try {
     const res = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...kopfzeilen },
       body: JSON.stringify({ to: ZIEL, objective: "Oeffnungszeiten erfragen" }),
     });
-    assert.equal(res.status, HTTP_OK);
+    assert.equal(res.status, HTTP_OK, await res.clone().text());
     assert.equal(anfragen.length, 1);
     return anfragen[0].system;
   } finally {
@@ -92,6 +101,11 @@ test("Briefing-Lookup-1: look_up verfuegbar (Schalter an, Exa-Schluessel gesetzt
     KANN_NICHT_NACHSCHLAGEN,
     "bei verfuegbarem look_up steht 'Er kann nichts nachschlagen' nicht im Systemtext",
   );
+  assert.match(
+    system,
+    KANN_FAKTEN_NACHSCHLAGEN,
+    "bei verfuegbarem look_up sagt der Systemtext, dass der Assistent oeffentlich pruefbare Fakten nachschlagen kann, aber nichts ueber Personen",
+  );
 });
 
 test("Briefing-Lookup-2: look_up-Schalter aus - Systemtext wie heute: nur end_call und take_message, 'Er kann nichts nachschlagen'", async () => {
@@ -114,4 +128,17 @@ test("Briefing-Lookup-4: ohne look_up ist der Systemtext Zeichen fuer Zeichen gl
   const grundzustand = await systemtextDesBriefings({});
   assert.equal(schalterAus, grundzustand);
   assert.equal(ohneSchluessel, grundzustand);
+});
+
+test("Briefing-Lookup-5: Schalter an und Exa-Schluessel gesetzt, aber der Mandant darf nicht nachschlagen - Systemtext wie heute: nur end_call und take_message, 'Er kann nichts nachschlagen'", async () => {
+  const system = await systemtextDesBriefings(
+    { ...LOOKUP_VERFUEGBAR, ...vorspannMandantenUmgebung([BOOTSTRAP_TENANT_ID, MANDANT_OHNE_LOOKUP]) },
+    { kopfzeilen: { "x-internal-identity": "kunde", "x-internal-tenant": MANDANT_OHNE_LOOKUP } },
+  );
+  assert.ok(
+    system.includes(WERKZEUGE_HEUTE),
+    "ohne allowLookup am Mandanten nennt die Werkzeugliste nur end_call und take_message",
+  );
+  assert.match(system, KANN_NICHT_NACHSCHLAGEN, "ohne allowLookup am Mandanten steht 'Er kann nichts nachschlagen' im Systemtext");
+  assert.doesNotMatch(system, /look_up/, "ohne allowLookup am Mandanten nennt der Systemtext look_up nicht");
 });
