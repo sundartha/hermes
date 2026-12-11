@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 import { test, mock } from "node:test";
 import express from "express";
 import { makeVoiceRoutes } from "../../src/routes/voice.ts";
@@ -9,14 +10,13 @@ import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { EL_INBOUND_ACCESS_BOOT_ENV, normalizeIncomingTexml, postTelnyxIncoming } from "../helpers.js";
 import { seedCall, seedWithTelnyxNumber, TELNYX_TEST_PEER_NUMBER, TELNYX_TEST_SIGNATURE_HEADERS, TELNYX_TEST_TENANT_NUMBER } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
-import { bisEreignis } from "./hermes-mit-postgres.js";
+import { starteHermesAufPglite, warteBis } from "../pg-helpers.js";
 
 const CALL_ID = "s3403_voice";
 const HTTP_FORBIDDEN = 403;
 const HTTP_NOT_FOUND = 404;
 const HTTP_OK = 200;
-const WARTE_FRIST_MS = 5_000;
+const ZEITGRENZE_MS = 120_000;
 const FORMULAR = { "content-type": "application/x-www-form-urlencoded" };
 
 function baueApp({ store, lifecycle, optionen = {} }) {
@@ -66,16 +66,28 @@ const statusStore = (call) => ({
 const postStatus = (basis, abfrage, koerper) =>
   abrufMitFrist(`${basis}/voice/status${abfrage}`, { method: "POST", headers: FORMULAR, body: new URLSearchParams(koerper).toString() });
 
-const abwarten = () => new Promise((resolve) => setImmediate(resolve));
+const rundeVorNegativprobe = () => new Promise((resolve) => setImmediate(resolve));
 
-test("3403 Wiederanbindung abgelehnt mit Text als Fehler: der Text steht im Log statt undefined", async () => {
+function meldendeListe() {
+  const liste = [];
+  const quelle = new EventEmitter();
+  const fuege = (wert) => {
+    liste.push(wert);
+    quelle.emit("aenderung", "liste");
+    return liste.length;
+  };
+  return { liste, quelle, fuege };
+}
+
+test("3403 Wiederanbindung abgelehnt mit Text als Fehler: der Text steht im Log statt undefined", { timeout: ZEITGRENZE_MS }, async (t) => {
   const call = seedCall({ id: CALL_ID, status: "active", provider: "telnyx" });
   const lifecycle = { reattachActiveCall: () => Promise.reject("Pool kaputt") };
-  const fehler = mock.method(console, "error", () => {});
+  const meldungen = new EventEmitter();
+  const fehler = mock.method(console, "error", () => meldungen.emit("aenderung", "log"));
   try {
     await mitApp(baueApp({ store: statusStore(call), lifecycle }), async (basis) => {
       await (await postStatus(basis, `?callId=${CALL_ID}`, { CallStatus: "in-progress" })).text();
-      await abwarten();
+      await warteBis(t, { quellen: [meldungen] }, () => fehler.mock.calls.length > 0);
     });
     const zeilen = fehler.mock.calls.map((aufruf) => aufruf.arguments.join(" "));
     assert.deepEqual(zeilen, [`[voice/status] Wiederanbindung abgelehnt (callId=${CALL_ID}): Pool kaputt`]);
@@ -89,43 +101,45 @@ test("3403 Statusereignis mit doppelter callId im Abfragetext: keine Wiederanbin
   const lifecycle = { reattachActiveCall: async (id) => aufrufe.push(id) && { call: null } };
   await mitApp(baueApp({ store: statusStore(seedCall({ id: CALL_ID })), lifecycle }), async (basis) => {
     await (await postStatus(basis, "?callId=a&callId=b", { CallStatus: "completed" })).text();
-    await abwarten();
+    await rundeVorNegativprobe();
   });
   assert.deepEqual(aufrufe, []);
 });
 
-test("3403 Statusereignis mit callId im Abfragetext und unbekanntem Anruf: Wiederanbindung mit genau dieser Kennung", async () => {
-  const aufrufe = [];
-  const lifecycle = { reattachActiveCall: async (id) => aufrufe.push(id) && { call: null } };
+test("3403 Statusereignis mit callId im Abfragetext und unbekanntem Anruf: Wiederanbindung mit genau dieser Kennung", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const { liste: aufrufe, quelle, fuege } = meldendeListe();
+  const lifecycle = { reattachActiveCall: async (id) => fuege(id) && { call: null } };
   await mitApp(baueApp({ store: statusStore(seedCall({ id: CALL_ID })), lifecycle }), async (basis) => {
     await (await postStatus(basis, "?callId=unbekannt_3403", { CallStatus: "completed" })).text();
-    await abwarten();
+    await warteBis(t, { quellen: [quelle] }, () => aufrufe.length > 0);
   });
   assert.deepEqual(aufrufe, ["unbekannt_3403"]);
 });
 
-test("3403 Statusereignis fuer gebundenen Anruf: Nachlauf startet, Beenden und Abrechnen laufen nicht", async () => {
+test("3403 Statusereignis fuer gebundenen Anruf: Nachlauf startet, Beenden und Abrechnen laufen nicht", { timeout: ZEITGRENZE_MS }, async (t) => {
   const call = seedCall({ id: CALL_ID, status: "active", provider: "telnyx", costProfile: "telnyx_inbound_el_convai", elevenlabsConversationId: "conv_3403" });
-  const nachlaeufe = [];
+  const { liste: nachlaeufe, quelle, fuege } = meldendeListe();
   const beendet = [];
-  const optionen = { nachlauf: async (id) => nachlaeufe.push(id), beende: async () => beendet.push("beendet") };
+  const optionen = { nachlauf: async (id) => fuege(id), beende: async () => beendet.push("beendet") };
   const store = { ...statusStore(call), anrufHierBewacht: () => true };
   await mitApp(baueApp({ store, lifecycle: { reattachActiveCall: async () => ({ call }) }, optionen }), async (basis) => {
     await (await postStatus(basis, `?callId=${CALL_ID}`, { CallStatus: "completed" })).text();
-    await abwarten();
+    await warteBis(t, { quellen: [quelle] }, () => nachlaeufe.length > 0);
+    await rundeVorNegativprobe();
   });
   assert.deepEqual(nachlaeufe, [CALL_ID]);
   assert.deepEqual(beendet, []);
 });
 
-test("3403 Statusereignis ohne Anruf angenommen: markAnswered mit der Anrufkennung, kein Beenden", async () => {
+test("3403 Statusereignis ohne Anruf angenommen: markAnswered mit der Anrufkennung, kein Beenden", { timeout: ZEITGRENZE_MS }, async (t) => {
   const call = seedCall({ id: CALL_ID, status: "active", provider: "telnyx" });
-  const angenommen = [];
+  const { liste: angenommen, quelle, fuege } = meldendeListe();
   const beendet = [];
-  const store = { ...statusStore(call), anrufHierBewacht: () => true, markAnswered: async (id) => angenommen.push(id) };
+  const store = { ...statusStore(call), anrufHierBewacht: () => true, markAnswered: async (id) => fuege(id) };
   await mitApp(baueApp({ store, lifecycle: { reattachActiveCall: async () => ({ call }) }, optionen: { beende: async () => beendet.push(1) } }), async (basis) => {
     await (await postStatus(basis, `?callId=${CALL_ID}`, { CallStatus: "in-progress" })).text();
-    await abwarten();
+    await warteBis(t, { quellen: [quelle] }, () => angenommen.length > 0);
+    await rundeVorNegativprobe();
   });
   assert.deepEqual(angenommen, [CALL_ID]);
   assert.deepEqual(beendet, []);
@@ -176,7 +190,7 @@ test("3403 Signaturpruefung bekommt den Formularkoerper, ohne Koerper eine leere
   assert.deepEqual(gesehen, [{ CallStatus: "completed" }, {}]);
 });
 
-async function eingehend(felder) {
+async function eingehend(t, felder) {
   const srv = await starteHermesAufPglite({ seed: seedWithTelnyxNumber() });
   try {
     const antwort = await abrufMitFrist(`${srv.localUrl}/voice/incoming`, {
@@ -185,31 +199,34 @@ async function eingehend(felder) {
       body: new URLSearchParams([["To", TELNYX_TEST_TENANT_NUMBER], ...felder]),
     });
     await antwort.text();
-    const store = await bisEreignis(() => srv.leseSpeicher(), (zustand) => zustand.calls.some((anruf) => anruf.direction === "inbound"), { signal: AbortSignal.timeout(WARTE_FRIST_MS) });
+    const store = await srv.warteBis(t, async () => {
+      const zustand = await srv.leseSpeicher();
+      return zustand.calls.some((anruf) => anruf.direction === "inbound") && zustand;
+    });
     return store.calls.find((anruf) => anruf.direction === "inbound");
   } finally {
     await srv.stop();
   }
 }
 
-test("3403 Eingehender Anruf mit Absender und Anbieterkennung: beides landet unveraendert im Anruf", async () => {
-  const anruf = await eingehend([["From", TELNYX_TEST_PEER_NUMBER], ["CallSid", "CA3403ok"]]);
+test("3403 Eingehender Anruf mit Absender und Anbieterkennung: beides landet unveraendert im Anruf", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const anruf = await eingehend(t, [["From", TELNYX_TEST_PEER_NUMBER], ["CallSid", "CA3403ok"]]);
   assert.equal(anruf.from, TELNYX_TEST_PEER_NUMBER);
   assert.equal(anruf.twilioSid, "CA3403ok");
 });
 
-test("3403 Eingehender Anruf mit leerem Absender: Absender ist unbekannt", async () => {
-  const anruf = await eingehend([["From", ""], ["CallSid", "CA3403leer"]]);
+test("3403 Eingehender Anruf mit leerem Absender: Absender ist unbekannt", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const anruf = await eingehend(t, [["From", ""], ["CallSid", "CA3403leer"]]);
   assert.equal(anruf.from, "unbekannt");
 });
 
-test("3403 Eingehender Anruf ohne Absender: Absender ist unbekannt", async () => {
-  const anruf = await eingehend([["CallSid", "CA3403fehlt"]]);
+test("3403 Eingehender Anruf ohne Absender: Absender ist unbekannt", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const anruf = await eingehend(t, [["CallSid", "CA3403fehlt"]]);
   assert.equal(anruf.from, "unbekannt");
 });
 
-test("3403 Eingehender Anruf mit doppeltem Absender und doppelter Kennung: unbekannt und keine Kennung statt Listen", async () => {
-  const anruf = await eingehend([["From", "+491"], ["From", "+492"], ["CallSid", "CA1"], ["CallSid", "CA2"]]);
+test("3403 Eingehender Anruf mit doppeltem Absender und doppelter Kennung: unbekannt und keine Kennung statt Listen", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const anruf = await eingehend(t, [["From", "+491"], ["From", "+492"], ["CallSid", "CA1"], ["CallSid", "CA2"]]);
   assert.equal(anruf.from, "unbekannt");
   assert.equal(anruf.twilioSid ?? null, null);
 });
@@ -292,16 +309,16 @@ test("3403 Eingehender Anruf mit Fehler in der Verarbeitung: Log beginnt mit [in
 });
 
 function mitFehlerweg(inneresApp) {
-  const fehler = [];
+  const { liste: fehler, quelle, fuege } = meldendeListe();
   const app = express();
   app.use((req, res, next) =>
     inneresApp(req, res, (err) => {
       if (!err) return next();
-      fehler.push(err.message);
+      fuege(err.message);
       if (!res.headersSent) res.status(HTTP_SERVER_ERROR).end();
     }),
   );
-  return { app, fehler };
+  return { app, fehler, quelle };
 }
 
 const HTTP_SERVER_ERROR = 500;
@@ -314,22 +331,22 @@ const kaputterSpeicher = () => ({
   },
 });
 
-async function fehlerAmWeg(store, abruf, optionen = {}) {
-  const { app, fehler } = mitFehlerweg(baueApp({ store, lifecycle: {}, optionen }));
+async function fehlerAmWeg(t, { store, abruf, optionen = {} }) {
+  const { app, fehler, quelle } = mitFehlerweg(baueApp({ store, lifecycle: {}, optionen }));
   await mitApp(app, async (basis) => {
     await (await abruf(basis)).text();
-    await abwarten();
+    await warteBis(t, { quellen: [quelle] }, () => fehler.length > 0);
   });
   return fehler;
 }
 
-test("3403 Statusmeldung mit kaputtem Speicher: Fehler geht an den Fehlerweg statt als unbehandelte Ablehnung", async () => {
-  const fehler = await fehlerAmWeg(kaputterSpeicher(), (basis) => postPfad(basis, "/voice/status", `?callId=${CALL_ID}`));
+test("3403 Statusmeldung mit kaputtem Speicher: Fehler geht an den Fehlerweg statt als unbehandelte Ablehnung", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const fehler = await fehlerAmWeg(t, { store: kaputterSpeicher(), abruf: (basis) => postPfad(basis, "/voice/status", `?callId=${CALL_ID}`) });
   assert.deepEqual(fehler, ["Speicher kaputt"]);
 });
 
-test("3403 Beinmeldung von ElevenLabs mit kaputtem Speicher: Fehler geht an den Fehlerweg", async () => {
-  const fehler = await fehlerAmWeg(kaputterSpeicher(), (basis) => postPfad(basis, "/voice/el-bein", `?callId=${CALL_ID}`));
+test("3403 Beinmeldung von ElevenLabs mit kaputtem Speicher: Fehler geht an den Fehlerweg", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const fehler = await fehlerAmWeg(t, { store: kaputterSpeicher(), abruf: (basis) => postPfad(basis, "/voice/el-bein", `?callId=${CALL_ID}`) });
   assert.deepEqual(fehler, ["Speicher kaputt"]);
 });
 
@@ -344,34 +361,34 @@ const mitKaputtemLog = async (lauf) => {
   }
 };
 
-test("3403 Rueckfall von ElevenLabs, dessen Fehlerlog selbst scheitert: Fehler geht an den Fehlerweg", async () => {
-  const fehler = await mitKaputtemLog(() => fehlerAmWeg(kaputterSpeicher(), (basis) => postPfad(basis, "/voice/el-rueckfall", `?callId=${CALL_ID}`)));
+test("3403 Rueckfall von ElevenLabs, dessen Fehlerlog selbst scheitert: Fehler geht an den Fehlerweg", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const fehler = await mitKaputtemLog(() => fehlerAmWeg(t, { store: kaputterSpeicher(), abruf: (basis) => postPfad(basis, "/voice/el-rueckfall", `?callId=${CALL_ID}`) }));
   assert.deepEqual(fehler, ["Log kaputt"]);
 });
 
-test("3403 Vorspann-Ereignis mit kaputtem Speicher und scheiterndem Log: Fehler geht an den Fehlerweg", async () => {
-  const fehler = await mitKaputtemLog(() => fehlerAmWeg(kaputterSpeicher(), (basis) => postPfad(basis, "/voice/vorspann", `?callId=${CALL_ID}`)));
+test("3403 Vorspann-Ereignis mit kaputtem Speicher und scheiterndem Log: Fehler geht an den Fehlerweg", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const fehler = await mitKaputtemLog(() => fehlerAmWeg(t, { store: kaputterSpeicher(), abruf: (basis) => postPfad(basis, "/voice/vorspann", `?callId=${CALL_ID}`) }));
   assert.deepEqual(fehler, ["Log kaputt"]);
 });
 
-test("3403 Sprachausgabe-Abruf, dessen Fehlerlog selbst scheitert: Fehler geht an den Fehlerweg", async () => {
+test("3403 Sprachausgabe-Abruf, dessen Fehlerlog selbst scheitert: Fehler geht an den Fehlerweg", { timeout: ZEITGRENZE_MS }, async (t) => {
   const optionen = { entnimm: () => Promise.reject(new Error("Ablage kaputt")) };
-  const fehler = await mitKaputtemLog(() => fehlerAmWeg(statusStore(seedCall()), (basis) => abrufMitFrist(`${basis}/voice/tts/abc`), optionen));
+  const fehler = await mitKaputtemLog(() => fehlerAmWeg(t, { store: statusStore(seedCall()), abruf: (basis) => abrufMitFrist(`${basis}/voice/tts/abc`), optionen }));
   assert.deepEqual(fehler, ["Log kaputt"]);
 });
 
-test("3403 Eingehender Anruf, dessen Fehlerlog selbst scheitert: Fehler geht an den Fehlerweg", async () => {
+test("3403 Eingehender Anruf, dessen Fehlerlog selbst scheitert: Fehler geht an den Fehlerweg", { timeout: ZEITGRENZE_MS }, async (t) => {
   const store = {
     ...statusStore(seedCall()),
     numberRecordByE164: async () => {
       throw new Error("Nummernliste kaputt");
     },
   };
-  const fehler = await mitKaputtemLog(() => fehlerAmWeg(store, (basis) => postEingang(basis, { To: "+491", From: "+492" })));
+  const fehler = await mitKaputtemLog(() => fehlerAmWeg(t, { store, abruf: (basis) => postEingang(basis, { To: "+491", From: "+492" }) }));
   assert.deepEqual(fehler, ["Log kaputt"]);
 });
 
-test("3403 Wache bei eingehendem Anruf: ein Fehler ausserhalb der Ablage-Aufrufe geht an den Fehlerweg", async () => {
+test("3403 Wache bei eingehendem Anruf: ein Fehler ausserhalb der Ablage-Aufrufe geht an den Fehlerweg", { timeout: ZEITGRENZE_MS }, async (t) => {
   const annahme = {
     eigen: false,
     kennung: "k",
@@ -381,7 +398,7 @@ test("3403 Wache bei eingehendem Anruf: ein Fehler ausserhalb der Ablage-Aufrufe
     },
   };
   const store = { ...statusStore(seedCall()), webhookZustellung: { annehmen: async () => annahme } };
-  const fehler = await fehlerAmWeg(store, (basis) => postEingang(basis, { CallSid: "CA3403wache", To: "+491", From: "+492" }));
+  const fehler = await fehlerAmWeg(t, { store, abruf: (basis) => postEingang(basis, { CallSid: "CA3403wache", To: "+491", From: "+492" }) });
   assert.deepEqual(fehler, ["Annahme kaputt"]);
 });
 

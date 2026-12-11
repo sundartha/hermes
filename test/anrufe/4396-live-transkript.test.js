@@ -4,10 +4,9 @@ import assert from "node:assert/strict";
 import { KOSTENPROFIL } from "../../src/billing/kostenarten.ts";
 import { seedCall, seedState } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
-import { bisEreignis } from "./hermes-mit-postgres.js";
 import { CONV_ID, isoVor, starteAnbieterAttrappe } from "../_iel-inbound-harness.js";
 
-const FRIST_MS = 15000;
+const ZEITGRENZE_MS = 120_000;
 const POLL_TAKT_MS = 100;
 const FRISTEN_TAKT_MS = 40;
 const MAX_DAUER_S = 3600;
@@ -40,11 +39,8 @@ const gespraech = (status, zeilen) => ({
 });
 
 const anrufIn = (stand) => stand.calls.find((call) => call.id === ID);
-const bisSpeicherStand = (srv, genug, frist) => bisEreignis(() => srv.leseSpeicher(), genug, { signal: AbortSignal.timeout(frist) });
 const zeilenVon = async (srv) => anrufIn(await srv.leseSpeicher()).transcript;
 const texte = async (srv) => (await zeilenVon(srv)).map((zeile) => zeile.text);
-const warteAufZeilen = (srv, anzahl) =>
-  bisSpeicherStand(srv, (stand) => anrufIn(stand).transcript.length >= anzahl, FRIST_MS);
 
 async function mitLaufendemAnruf(lauf, bisher = [{ role: "agent", text: VORSPANN }]) {
   const el = await starteAnbieterAttrappe();
@@ -74,57 +70,57 @@ async function mitLaufendemAnruf(lauf, bisher = [{ role: "agent", text: VORSPANN
   }
 }
 
-test("4396: laufender Anruf zeigt die Zeilen des Anbieters, neue Zeilen kommen dazu, nichts doppelt, Ende ohne Duplikate", async () => {
+test("4396: laufender Anruf zeigt die Zeilen des Anbieters, neue Zeilen kommen dazu, nichts doppelt, Ende ohne Duplikate", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitLaufendemAnruf(async ({ srv, el }) => {
     el.setzeAntwort(gespraech("in-progress", ZEILEN.slice(0, 2)));
-    await warteAufZeilen(srv, 3);
+    await srv.warteBis(t, async () => (await zeilenVon(srv)).length >= 3);
     assert.equal(anrufIn(await srv.leseSpeicher()).status, "active");
     assert.deepEqual(await texte(srv), [VORSPANN, SPRECHBAR[0], SPRECHBAR[1]]);
 
     const abrufe = el.gets().length;
-    await bisSpeicherStand(srv, () => el.gets().length >= abrufe + 2, FRIST_MS);
+    await srv.warteBis(t, () => el.gets().length >= abrufe + 2, [el.ereignisse]);
     assert.deepEqual(await texte(srv), [VORSPANN, SPRECHBAR[0], SPRECHBAR[1]], "kein Duplikat bei unverändertem Stand");
 
     el.setzeAntwort(gespraech("in-progress", ZEILEN.slice(0, 3)));
-    await warteAufZeilen(srv, 4);
+    await srv.warteBis(t, async () => (await zeilenVon(srv)).length >= 4);
     assert.deepEqual(await texte(srv), [VORSPANN, ...SPRECHBAR.slice(0, 3)]);
 
     el.setzeAntwort(gespraech("done", ZEILEN));
-    await bisSpeicherStand(srv, (stand) => Boolean(anrufIn(stand).billedAt), FRIST_MS);
+    await srv.warteBis(t, async () => Boolean(anrufIn(await srv.leseSpeicher()).billedAt));
     assert.deepEqual(await texte(srv), [VORSPANN, ...SPRECHBAR]);
   });
 });
 
-test("4396: ein Abruf ohne Gespräch schreibt nichts und stoppt den Takt nicht; gleicher Text anderer Rolle ist eine neue Zeile", async () => {
+test("4396: ein Abruf ohne Gespräch schreibt nichts und stoppt den Takt nicht; gleicher Text anderer Rolle ist eine neue Zeile", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitLaufendemAnruf(async ({ srv, el }) => {
     el.setzeAntwort(null);
     const abrufe = el.gets().length;
-    await bisSpeicherStand(srv, () => el.gets().length >= abrufe + 2, FRIST_MS);
+    await srv.warteBis(t, () => el.gets().length >= abrufe + 2, [el.ereignisse]);
     assert.deepEqual(await texte(srv), [VORSPANN]);
 
     el.setzeAntwort(gespraech("in-progress", [{ role: "user", message: VORSPANN }]));
-    await warteAufZeilen(srv, 2);
+    await srv.warteBis(t, async () => (await zeilenVon(srv)).length >= 2);
     assert.deepEqual(await texte(srv), [VORSPANN, VORSPANN]);
     assert.deepEqual((await zeilenVon(srv)).map((zeile) => zeile.role), ["agent", "caller"]);
   });
 });
 
-test("4396: nur ein Teil des gespeicherten Endes passt zum Anfang der Anbieterzeilen: alle Anbieterzeilen kommen dazu", async () => {
+test("4396: nur ein Teil des gespeicherten Endes passt zum Anfang der Anbieterzeilen: alle Anbieterzeilen kommen dazu", { timeout: ZEITGRENZE_MS }, async (t) => {
   const bisher = [{ role: "agent", text: "Davor" }, { role: "caller", text: SPRECHBAR[1] }];
   await mitLaufendemAnruf(async ({ srv, el }) => {
     el.setzeAntwort(gespraech("in-progress", ZEILEN.slice(0, 3)));
-    await warteAufZeilen(srv, 5);
+    await srv.warteBis(t, async () => (await zeilenVon(srv)).length >= 5);
     assert.deepEqual(await texte(srv), ["Davor", SPRECHBAR[1], ...SPRECHBAR.slice(0, 3)]);
   }, bisher);
 });
 
-test("4396: das letzte gespeicherte Stück ist der Anfang der Anbieterzeilen: nur der Rest kommt dazu", async () => {
+test("4396: das letzte gespeicherte Stück ist der Anfang der Anbieterzeilen: nur der Rest kommt dazu", { timeout: ZEITGRENZE_MS }, async (t) => {
   const bisher = [{ role: "agent", text: "Davor" }, { role: "agent", text: SPRECHBAR[0] }];
   await mitLaufendemAnruf(async ({ srv, el }) => {
     el.setzeAntwort(gespraech("in-progress", ZEILEN.slice(0, 3)));
-    await warteAufZeilen(srv, 4);
+    await srv.warteBis(t, async () => (await zeilenVon(srv)).length >= 4);
     const abrufe = el.gets().length;
-    await bisSpeicherStand(srv, () => el.gets().length >= abrufe + 2, FRIST_MS);
+    await srv.warteBis(t, () => el.gets().length >= abrufe + 2, [el.ereignisse]);
     assert.deepEqual(await texte(srv), ["Davor", SPRECHBAR[0], SPRECHBAR[1], SPRECHBAR[2]]);
   }, bisher);
 });

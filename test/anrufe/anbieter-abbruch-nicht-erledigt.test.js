@@ -9,11 +9,10 @@ import { starteAnbieterServer } from "../gemeinsam/anbieter-attrappe.mjs";
 import { starteAufzeichnendeAttrappe } from "../helpers/aufzeichnende-attrappe.js";
 import { mcpPost, readToolResult, seedCall, seedState, toolCall } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
-import { bisEreignis } from "./hermes-mit-postgres.js";
 
 const HTTP_OK = 200;
 const HTTP_NOT_FOUND = 404;
-const FRIST_MS = 20000;
+const ZEITGRENZE_MS = 120_000;
 const SCHNELLER_ABRUF_MS = "100";
 const FRISTEN_TAKT_MS = "40";
 const LANGE_HOECHSTDAUER_S = 3600;
@@ -148,7 +147,7 @@ function istAbgeschlossen(st, name) {
   return (st.notifications ?? []).some((eintrag) => eintrag.callId === call.id);
 }
 
-before(async () => {
+before(async (t) => {
   modell = await starteAnbieterServer(({ body, res, vermerke }) => {
     vermerke(body);
     res.setHeader("content-type", "application/json");
@@ -171,12 +170,11 @@ before(async () => {
       calls: Object.entries(FAELLE).map(([name, fall]) => anrufZu(name, fall)),
     }),
   });
-  stand = await bisEreignis(
-    () => srv.leseSpeicher(),
-    (st) => Object.keys(FAELLE).every((name) => istAbgeschlossen(st, name)),
-    { signal: AbortSignal.timeout(FRIST_MS) },
-  );
-});
+  stand = await srv.warteBis(t, async () => {
+    const st = await srv.leseSpeicher();
+    return Object.keys(FAELLE).every((name) => istAbgeschlossen(st, name)) && st;
+  });
+}, { timeout: ZEITGRENZE_MS });
 
 after(async () => {
   await srv?.stop();

@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 import { test } from "node:test";
 import pg from "pg";
 
 import { starteHermesMitPglite, LOGIN_SUB, START_FRIST_MS } from "../abrechnung/server-mit-testdatenbank.js";
 import { fristSignal } from "../gemeinsam/antwortfrist.mjs";
-import { OWNER_TEST_NUMBER, waitUntil } from "../helpers.js";
+import { OWNER_TEST_NUMBER } from "../helpers.js";
 
+const ZEITGRENZE_MS = 120_000;
 const TELNYX = "https://telnyx.kv2.invalid";
 const ANRUFER = "+4915112346759";
 const EL_ZIELE = ["+4917312346751", "+4917312346752"];
@@ -22,8 +24,7 @@ process.env.ELEVENLABS_OUTBOUND_VORSPANN = "true";
 process.env.ELEVENLABS_RESULT_POLL_MS = "60000";
 
 const laufendesHermes = await starteHermesMitPglite({ alarmPostfach: "", vorspannWahlAbgelehnt: true });
-const { makePgStore, pgliteAlsRolleOhneSuperuser } = await import("../pg-helpers.js");
-const { zeilenBis } = await import("./hermes-mit-postgres.js");
+const { makePgStore, pgliteAlsRolleOhneSuperuser, warteBis } = await import("../pg-helpers.js");
 
 const SPERRE_SQL = `CREATE OR REPLACE FUNCTION grund_gesperrt() RETURNS trigger AS $$ BEGIN
   IF NEW.failure_reason IS DISTINCT FROM OLD.failure_reason AND NEW.status = OLD.status THEN RAISE EXCEPTION 'grund gesperrt'; END IF;
@@ -199,8 +200,12 @@ function halteGrundSchreiben(t) {
 
 function fehlerzeilen(t) {
   const zeilen = [];
-  t.mock.method(console, "error", (...teile) => zeilen.push(teile.join(" ")));
-  return zeilen;
+  const quelle = new EventEmitter();
+  t.mock.method(console, "error", (...teile) => {
+    zeilen.push(teile.join(" "));
+    quelle.emit("aenderung", "fehlerzeile");
+  });
+  return { zeilen, quelle };
 }
 
 async function stelleAnrufZu(ziel) {
@@ -217,13 +222,16 @@ async function betreiberBereit() {
   await laufendesHermes().betreiberDarfAnrufen();
 }
 
-test("6759 K6: scheitert der Anbieterstart und lehnt die Datenbank den Grund ab, endet der Anruf abgerechnet und mit freier Reserve", async (t) => {
+test("6759 K6: scheitert der Anbieterstart und lehnt die Datenbank den Grund ab, endet der Anruf abgerechnet und mit freier Reserve", { timeout: ZEITGRENZE_MS }, async (t) => {
   await betreiberBereit();
   await sperreGrund(t);
-  const zeilen = fehlerzeilen(t);
+  const { zeilen } = fehlerzeilen(t);
   const { status, body } = await stelleAnrufZu("+4917312346750");
   assert.equal(status, HTTP_BAD_GATEWAY, JSON.stringify(body));
-  const ende = await zeilenBis(() => serverAnruf("to_e164", "+4917312346750"), (zeile) => Boolean(zeile?.billed_at));
+  const ende = await laufendesHermes().warteBis(t, async () => {
+    const zeile = await serverAnruf("to_e164", "+4917312346750");
+    return zeile?.billed_at ? zeile : null;
+  });
   assert.equal(ende.status, "failed");
   assert.equal(ende.failure_reason, "not-placed:start-403");
   assert.deepEqual(await serverZeile("SELECT call_id FROM budget_reservierung WHERE call_id = $1", [ende.id]), []);
@@ -256,13 +264,13 @@ async function ueblicherFehlersatz() {
   return antwort.xml;
 }
 
-test("6759 K10: lehnt die Datenbank den Grund ab, antwortet der Fehlersatz mit 200 und demselben XML", async (t) => {
+test("6759 K10: lehnt die Datenbank den Grund ab, antwortet der Fehlersatz mit 200 und demselben XML", { timeout: ZEITGRENZE_MS }, async (t) => {
   const ueblich = await ueblicherFehlersatz();
   const eingang = await wartenderEingang("v3:6759-abgelehnt");
   await sperreGrund(t);
-  const zeilen = fehlerzeilen(t);
+  const { zeilen, quelle } = fehlerzeilen(t);
   assert.deepEqual(await rueckfall(eingang), { status: HTTP_OK, xml: ueblich });
-  await waitUntil(() => zeilen.includes(`${GRUND_LOG}${eingang.callId}: grund gesperrt`));
+  await warteBis(t, { quellen: [quelle] }, () => zeilen.includes(`${GRUND_LOG}${eingang.callId}: grund gesperrt`));
 });
 
 test("6759 K10: ist das Schreiben des Grunds noch offen, antwortet der Fehlersatz trotzdem mit 200 und demselben XML", async (t) => {
@@ -276,6 +284,7 @@ test("6759 K10: ist das Schreiben des Grunds noch offen, antwortet der Fehlersat
 function telnyxNimmtAn(t) {
   const aufgelegt = [];
   const gewaehlt = [];
+  const ereignisse = new EventEmitter();
   const echt = globalThis.fetch;
   t.mock.method(globalThis, "fetch", async (url, optionen = {}) => {
     const ziel = String(url);
@@ -283,10 +292,13 @@ function telnyxNimmtAn(t) {
     const befehl = ziel === `${TELNYX}/v2/calls` ? JSON.parse(optionen.body).command_id : null;
     const bein = befehl?.endsWith("-el") ? `cc_el_${befehl}` : `cc_callee_${befehl}`;
     if (befehl) gewaehlt.push(bein);
-    if (ziel.endsWith("/actions/hangup")) aufgelegt.push(decodeURIComponent(ziel.split("/").at(-3)));
+    if (ziel.endsWith("/actions/hangup")) {
+      aufgelegt.push(decodeURIComponent(ziel.split("/").at(-3)));
+      ereignisse.emit("aenderung", "aufgelegt");
+    }
     return new Response(JSON.stringify({ data: { call_control_id: bein, result: "ok" } }), { status: HTTP_OK, headers: { "content-type": "application/json" } });
   });
-  return { aufgelegt, gewaehlt };
+  return { aufgelegt, gewaehlt, ereignisse };
 }
 
 async function vorspannEreignis(callId, daten) {
@@ -298,38 +310,41 @@ async function vorspannEreignis(callId, daten) {
   assert.equal(antwort.status, HTTP_OK);
 }
 
-async function abgehobenerVorspann(anbieter, ziel) {
+async function abgehobenerVorspann(t, anbieter, ziel) {
   const start = await stelleAnrufZu(ziel);
   assert.equal(start.status, HTTP_OK, JSON.stringify(start.body));
   const { callId } = start.body;
   const [callee] = anbieter.gewaehlt;
   await vorspannEreignis(callId, { event_type: "call.answered", payload: { call_control_id: callee } });
-  const zeile = await zeilenBis(() => serverAnruf("id", callId), (gelesen) => Boolean(gelesen?.el_call_control_id));
+  const zeile = await laufendesHermes().warteBis(t, async () => {
+    const gelesen = await serverAnruf("id", callId);
+    return gelesen?.el_call_control_id ? gelesen : null;
+  });
   return { callId, beine: [callee, zeile.el_call_control_id] };
 }
 
 const wiedergabeScheitert = ({ callId, beine }) =>
   vorspannEreignis(callId, { event_type: "call.playback.ended", payload: { call_control_id: beine[0], status: "file_not_found" } });
 
-test("6759 K10: lehnt die Datenbank den Grund ab, legt die gescheiterte Wiedergabe trotzdem beide Beine auf", async (t) => {
+test("6759 K10: lehnt die Datenbank den Grund ab, legt die gescheiterte Wiedergabe trotzdem beide Beine auf", { timeout: ZEITGRENZE_MS }, async (t) => {
   await betreiberBereit();
   const anbieter = telnyxNimmtAn(t);
-  const anruf = await abgehobenerVorspann(anbieter, EL_ZIELE[0]);
+  const anruf = await abgehobenerVorspann(t, anbieter, EL_ZIELE[0]);
   await sperreGrund(t);
-  const zeilen = fehlerzeilen(t);
+  const { zeilen, quelle } = fehlerzeilen(t);
   await wiedergabeScheitert(anruf);
-  await waitUntil(() => anbieter.aufgelegt.length === anruf.beine.length);
+  await warteBis(t, { quellen: [anbieter.ereignisse] }, () => anbieter.aufgelegt.length === anruf.beine.length);
   assert.deepEqual(anbieter.aufgelegt.toSorted(), anruf.beine.toSorted());
-  await waitUntil(() => zeilen.some((zeile) => zeile.includes(`[el-vorspann] vermerk fehlgeschlagen call=${anruf.callId}: grund gesperrt`)));
+  await warteBis(t, { quellen: [quelle] }, () => zeilen.some((zeile) => zeile.includes(`[el-vorspann] vermerk fehlgeschlagen call=${anruf.callId}: grund gesperrt`)));
 });
 
-test("6759 K10: ist das Schreiben des Grunds noch offen, legt die gescheiterte Wiedergabe trotzdem beide Beine auf", async (t) => {
+test("6759 K10: ist das Schreiben des Grunds noch offen, legt die gescheiterte Wiedergabe trotzdem beide Beine auf", { timeout: ZEITGRENZE_MS }, async (t) => {
   await betreiberBereit();
   const anbieter = telnyxNimmtAn(t);
-  const anruf = await abgehobenerVorspann(anbieter, EL_ZIELE[1]);
+  const anruf = await abgehobenerVorspann(t, anbieter, EL_ZIELE[1]);
   const sperre = halteGrundSchreiben(t);
   await wiedergabeScheitert(anruf);
-  await waitUntil(() => anbieter.aufgelegt.length === anruf.beine.length);
+  await warteBis(t, { quellen: [anbieter.ereignisse] }, () => anbieter.aufgelegt.length === anruf.beine.length);
   assert.deepEqual(anbieter.aufgelegt.toSorted(), anruf.beine.toSorted());
   assert.deepEqual(sperre.gehalten.map((werte) => werte.at(-1)), [WIEDERGABE_GRUND]);
 });
