@@ -59,7 +59,7 @@ const werkzeug = {
 const laufend = new Map<string, Promise<Texte | null>>();
 const gesperrtSeit = new Map<string, number>();
 
-const platzhalterIn = (text: string): string => (text.match(PLATZHALTER) ?? []).sort().join("|");
+const platzhalterIn = (text: string): string => JSON.stringify((text.match(PLATZHALTER) ?? []).sort());
 
 export function pruefeUebersetzung(bestand: readonly string[], antwort: unknown): Texte | null {
   if (antwort === null || typeof antwort !== "object") return null;
@@ -134,7 +134,7 @@ async function erzeugen({ bestand, sprache, schluessel, ort }: Lauf): Promise<Te
     }
     return await texteErzeugt.ablegen(ort, texte);
   } catch (err) {
-    console.warn(`[texte-erzeugen] uebersprungen (bestand=${bestand.name}, sprache=${sprache}): ${fehlerText(err) || String(err)}`);
+    console.warn(`[texte-erzeugen] uebersprungen (bestand=${bestand.name}, sprache=${sprache}): ${fehlerText(err)}`);
     return sperren(schluessel);
   }
 }
@@ -148,7 +148,7 @@ export async function texteFuer(bestand: Bestand, sprache: unknown): Promise<Tex
     const gespeichert = await texteErzeugt.lesen(ort);
     if (gespeichert) return gespeichert;
   } catch (err) {
-    console.warn(`[texte-erzeugen] Lesen fehlgeschlagen: ${fehlerText(err) || String(err)}`);
+    console.warn(`[texte-erzeugen] Lesen fehlgeschlagen: ${fehlerText(err)}`);
   }
   const schonUnterwegs = laufend.get(schluessel);
   if (schonUnterwegs) return schonUnterwegs;
