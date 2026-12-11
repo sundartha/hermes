@@ -303,7 +303,7 @@ test("Klingel-Antwort nach dem Gespraechsstart mit offenen Rueckfrage-Toren", as
       assertKlingelAntwortZugestellt(await abruf(srv, { conversationId }));
       assert.equal((await rueckfragenVon(srv, callId)).length, 1, "der Abruf stellt keine neue Rueckfrage");
       const ereignis = await naechstesEreignis(srv, { callId, nachEreignis: eventId });
-      assert.notEqual(ereignis, "consult", "await_call_event liefert kein weiteres Rueckfrage-Ereignis");
+      assert.equal(ereignis, "none", "await_call_event liefert bis zur Frist kein weiteres Rueckfrage-Ereignis");
     });
 
     await ctx.test("K2: die Klingel-Antwort wird genau einmal zugestellt, der zweite Abruf stellt wie heute eine neue Rueckfrage", async (t) => {
@@ -418,6 +418,29 @@ test("Klingel-Antwort nach dem Gespraechsstart ohne Rueckfragen im Gespraech (IN
       assert.equal((await rueckfragenVon(srv, callId)).length, 1);
     });
   });
+});
+
+test("Klingel-Antwort nach dem Gespraechsstart: nach einem Neustart des Dienstes bleibt sie zugestellt", async () => {
+  const seed = seedState({ tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active" }], calls: [] });
+  let srv = await starteHermesAufPglite({ env: { ...RUECKFRAGE_ENV, IN_CALL_CONSULT_ENABLED: "false" }, seed, ownerNumber: TELNYX_TEST_OWNER_NUMBER });
+  try {
+    const auftrag = await auftragMitKlingelRueckfrage(srv, { after: () => {} });
+    await initInhaltFuer(srv, { callId: auftrag.callId });
+    await beantworte(srv, { ...auftrag, answers: [MELDUNG_A, MELDUNG_B] });
+    const conversationId = gespraechVon(auftrag.callId);
+    assertKlingelAntwortZugestellt(await abruf(srv, { conversationId }));
+
+    srv = await srv.neustart();
+
+    const nachNeustart = await abruf(srv, { conversationId });
+    assert.equal(nachNeustart.status, HTTP_NOT_FOUND, `nach dem Neustart kommt die schon zugestellte Klingel-Antwort nicht noch einmal (${nachNeustart.text})`);
+    assert.ok(!enthaeltKlingelAntwort(nachNeustart.text), nachNeustart.text);
+    const rueckfragen = await rueckfragenVon(srv, auftrag.callId);
+    assert.equal(rueckfragen.length, 1);
+    assert.ok(rueckfragen[0].deliveredAt, "die Zustellung ist nach dem Neustart noch gespeichert");
+  } finally {
+    await srv.stop();
+  }
 });
 
 function ablehnungsZeilen(srv, muster) {

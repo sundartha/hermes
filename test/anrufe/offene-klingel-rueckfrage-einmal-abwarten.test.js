@@ -1,0 +1,332 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
+import { LOCALES } from "../../src/i18n/locales.ts";
+import { TELNYX_TEST_OWNER_NUMBER, mcpPost, readToolResult, seedCall, seedState } from "../helpers.js";
+import { makePgTestStore, starteHermesAufPglite } from "../pg-helpers.js";
+import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { beinLegtAuf, initInhaltFuer } from "../gemeinsam/vorspann-fahrzeug.js";
+import { bisEreignis } from "./hermes-mit-postgres.js";
+import { KLINGEL_WERKZEUG_TOKEN } from "../gemeinsam/erfundene-geheimnisse.js";
+
+const HTTP_OK = 200;
+const HTTP_PAYMENT_REQUIRED = 402;
+const HTTP_FORBIDDEN = 403;
+const HTTP_NOT_FOUND = 404;
+const CONSULT_PATH = "/webhooks/elevenlabs/consult";
+const TOOL_TOKEN_HEADER = "x-hermes-tool-token";
+const TOOL_TOKEN = KLINGEL_WERKZEUG_TOKEN;
+const OBJECTIVE = "Nachrichten des Tages vorlesen";
+const ANLASS_SATZ = "Ich rufe an, um die Nachrichten des Tages vorzulesen.";
+const KLINGEL_FRAGE = "Welche konkreten Nachrichten soll ich vorlesen?";
+const MELDUNG_A = "Meldung A";
+const MELDUNG_B = "Meldung B";
+const FRAGE_DES_AGENTEN = "Welche Nachrichten soll ich vorlesen?";
+const ZWEITE_FRAGE = "Darf ich auch das Wetter nennen?";
+const FREMDES_MANDANTEN_TOKEN = "x".repeat(64);
+const { turnControl: DEUTSCHE_STEUERTEXTE } = LOCALES.de.prompt;
+const FRIST_TIMEOUT_TEXT = DEUTSCHE_STEUERTEXTE.consultTimeout;
+
+const ANTWORTFRIST_LANG_MS = 15_000;
+const ANTWORTFRIST_KURZ_MS = 1_500;
+const STUFENFRIST_MS = 3_000;
+const HALTEZEIT_DES_ABRUFS_MS = 25_000;
+const WARTEN_AUF_SPEICHER_MS = 10_000;
+const ANRUF_DAUER_S = 600;
+const GERISSENE_DECKE_EUR = 99;
+
+const ZIELNUMMER_STAMM = "+49151223456";
+const ZIELNUMMER_BREITE = 2;
+let auftragsNummer = 0;
+const naechsteZielnummer = () => `${ZIELNUMMER_STAMM}${String((auftragsNummer += 1)).padStart(ZIELNUMMER_BREITE, "0")}`;
+const gespraechVon = (callId) => `conv_${callId}`;
+
+const ANRUF_DECKE_OFFENE_KLINGEL = "call_7658_h2_decke_offene_klingel";
+const ANRUF_EINGEHEND_OFFENE_KLINGEL = "call_7658_h2_eingehend_offene_klingel";
+const UNBEKANNTER_ANRUF = "call_7658_h2_unbekannt";
+const BINDUNG_IN_DER_VERGANGENHEIT = "2026-01-01T10:00:00.000Z";
+const KLINGEL_RUECKFRAGE_GESTELLT = "2026-01-01T09:58:00.000Z";
+
+const rueckfrageEnv = ({ antwortfristMs, imGespraech }) => ({
+  ELEVENLABS_OUTBOUND_ENABLED: "true",
+  ELEVENLABS_OUTBOUND_UEBER_TELNYX: "true",
+  ELEVENLABS_OUTBOUND_VORSPANN: "true",
+  ELEVENLABS_RESULT_POLL_MS: "60000",
+  ALLOWED_COUNTRY_CODES: "*",
+  CONSULT_ENABLED: "true",
+  ASSISTANT_CONTEXT_ENABLED: "true",
+  ELEVENLABS_TOOL_TOKEN: TOOL_TOKEN,
+  CONSULT_WAIT_MS: "300",
+  CONSULT_OPEN_MS: "120000",
+  EL_CONSULT_DELIVERY_MS: String(STUFENFRIST_MS),
+  EL_CONSULT_ACK_MS: String(STUFENFRIST_MS),
+  EL_CONSULT_ANSWER_MS: String(antwortfristMs),
+  IN_CALL_CONSULT_ENABLED: imGespraech ? "true" : "false",
+});
+
+const offeneKlingelRueckfrage = () => ({
+  id: "c0",
+  seq: 0,
+  questions: [KLINGEL_FRAGE],
+  status: "open",
+  askedAt: KLINGEL_RUECKFRAGE_GESTELLT,
+  answeredAt: null,
+  answeredFacts: 0,
+});
+
+const offeneKlingelAm = (overrides) =>
+  seedCall({
+    maxDurationS: ANRUF_DAUER_S,
+    answeredAt: null,
+    elevenlabsConversationId: gespraechVon(overrides.id),
+    elBoundAt: BINDUNG_IN_DER_VERGANGENHEIT,
+    context: { key_facts: [] },
+    consults: [offeneKlingelRueckfrage()],
+    ...overrides,
+  });
+
+async function mitServer(env, lauf, { anrufe = [], usage } = {}) {
+  const seed = seedState({ tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active" }], calls: anrufe });
+  const srv = await starteHermesAufPglite({ env, seed: usage ? { ...seed, usage } : seed, ownerNumber: TELNYX_TEST_OWNER_NUMBER });
+  try {
+    return await lauf(srv);
+  } finally {
+    await srv.stop();
+  }
+}
+
+const werkzeug = async (srv, name, args) =>
+  readToolResult(await mcpPost(`${srv.localUrl}/mcp`, null, { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } }));
+
+async function rueckfragenVon(srv, callId) {
+  const call = (await srv.leseSpeicher()).calls.find((eintrag) => eintrag.id === callId);
+  return call?.consults ?? [];
+}
+
+async function legeAuf(srv, callId) {
+  await beinLegtAuf(srv, callId);
+  await bisEreignis(
+    () => srv.leseSpeicher(),
+    (stand) => stand.calls.find((eintrag) => eintrag.id === callId)?.status !== "active",
+    { signal: AbortSignal.timeout(WARTEN_AUF_SPEICHER_MS) },
+  );
+}
+
+async function gebundeneOffeneKlingelRueckfrage(srv, t) {
+  const ergebnis = await werkzeug(srv, "place_call", {
+    to: naechsteZielnummer(),
+    objective: OBJECTIVE,
+    opening_sentence: ANLASS_SATZ,
+    language: "de",
+    context: { open_questions: [KLINGEL_FRAGE] },
+  });
+  const callId = ergebnis.structuredContent?.call_id;
+  assert.ok(callId, `Vorbedingung: place_call legt einen Anruf an (${JSON.stringify(ergebnis)})`);
+  t.after(() => legeAuf(srv, callId));
+  const rueckfragen = await rueckfragenVon(srv, callId);
+  assert.equal(rueckfragen.length, 1, "Vorbedingung: place_call legt die Klingel-Rueckfrage an");
+  await initInhaltFuer(srv, { callId });
+  return { callId, eventId: rueckfragen[0].id, conversationId: gespraechVon(callId) };
+}
+
+async function beantworte(srv, { callId, eventId }) {
+  const antwort = await werkzeug(srv, "answer_consult", { call_id: callId, event_id: eventId, answers: [MELDUNG_A, MELDUNG_B] });
+  assert.equal(antwort.structuredContent?.accepted, true, `Vorbedingung: answer_consult nimmt die Antwort an (${JSON.stringify(antwort)})`);
+}
+
+async function abruf(srv, { conversationId, question = FRAGE_DES_AGENTEN, token = TOOL_TOKEN, tenantToken }) {
+  const koerper = { conversation_id: conversationId, question, ...(tenantToken ? { tenant_token: tenantToken } : {}) };
+  const antwort = await abrufMitFrist(`${srv.localUrl}${CONSULT_PATH}`, {
+    method: "POST",
+    headers: { "content-type": "application/json", [TOOL_TOKEN_HEADER]: token },
+    body: JSON.stringify(koerper),
+  }, { wartezeitMs: HALTEZEIT_DES_ABRUFS_MS });
+  const text = await antwort.text();
+  return { status: antwort.status, text, body: text ? JSON.parse(text) : null };
+}
+
+async function bisAufKlingelRueckfrageGewartetWird(srv, callId) {
+  const gewartet = await bisEreignis(
+    () => rueckfragenVon(srv, callId),
+    (rueckfragen) => Boolean(rueckfragen[0]?.openingAwaitedAt),
+    { signal: AbortSignal.timeout(WARTEN_AUF_SPEICHER_MS) },
+  ).then(() => true, () => false);
+  assert.ok(gewartet, "der erste Abruf wartet auf die offene Klingel-Rueckfrage, statt eine neue Rueckfrage zu stellen");
+}
+
+const enthaeltKlingelAntwort = (text) => text.includes(MELDUNG_A) || text.includes(MELDUNG_B);
+
+function assertKlingelAntwortGeliefert(ergebnis) {
+  assert.equal(ergebnis.status, HTTP_OK, `der Abruf wartet auf die offene Klingel-Rueckfrage und liefert ihre Antwort (${ergebnis.text})`);
+  assert.equal(ergebnis.body.status, "answered", `der wartende Abruf liefert die Antwort der Klingel-Rueckfrage (${ergebnis.text})`);
+  assert.equal(ergebnis.body.reason, null, ergebnis.text);
+  assert.ok(ergebnis.body.answer.includes(MELDUNG_A), `die Antwort nennt ${MELDUNG_A} (${ergebnis.text})`);
+  assert.ok(ergebnis.body.answer.includes(MELDUNG_B), `die Antwort nennt ${MELDUNG_B} (${ergebnis.text})`);
+}
+
+function assertFristAbgelaufen(ergebnis) {
+  assert.equal(ergebnis.status, HTTP_OK, ergebnis.text);
+  assert.equal(ergebnis.body.status, "timeout", `ohne Antwort endet das Warten auf die Klingel-Rueckfrage wie heute mit timeout (${ergebnis.text})`);
+  assert.equal(ergebnis.body.answer, FRIST_TIMEOUT_TEXT, `ohne Antwort kommt der heutige Text bei Fristablauf (${ergebnis.text})`);
+}
+
+function assertWieHeuteAbgelehnt(ergebnis) {
+  assert.equal(ergebnis.status, HTTP_NOT_FOUND, `der Abruf laeuft wie heute und wird abgelehnt (${ergebnis.text})`);
+  assert.deepEqual(ergebnis.body, { error: "kein_laufender_anruf" });
+}
+
+test("offene Klingel-Rueckfrage mit langer Antwortfrist, ohne Rueckfragen im Gespraech", async (ctx) => {
+  await mitServer(rueckfrageEnv({ antwortfristMs: ANTWORTFRIST_LANG_MS, imGespraech: false }), async (srv) => {
+    await ctx.test("K5: der erste Abruf stellt keine neue Rueckfrage, wartet auf die Klingel-Rueckfrage und liefert die Antwort aus der Frist", async (t) => {
+      const auftrag = await gebundeneOffeneKlingelRueckfrage(srv, t);
+      const ersterAbruf = abruf(srv, { conversationId: auftrag.conversationId });
+      await bisAufKlingelRueckfrageGewartetWird(srv, auftrag.callId);
+      await beantworte(srv, auftrag);
+
+      assertKlingelAntwortGeliefert(await ersterAbruf);
+      const rueckfragen = await rueckfragenVon(srv, auftrag.callId);
+      assert.equal(rueckfragen.length, 1, "der wartende Abruf stellt keine neue Rueckfrage");
+      assert.ok(rueckfragen[0].deliveredAt, "die gelieferte Klingel-Antwort gilt als zugestellt");
+
+      assertWieHeuteAbgelehnt(await abruf(srv, { conversationId: auftrag.conversationId }));
+    });
+
+    await ctx.test("K6: ein zweiter Abruf waehrend des Wartens laeuft wie heute, die spaetere Antwort bekommt der wartende Abruf genau einmal", async (t) => {
+      const auftrag = await gebundeneOffeneKlingelRueckfrage(srv, t);
+      const ersterAbruf = abruf(srv, { conversationId: auftrag.conversationId });
+      await bisAufKlingelRueckfrageGewartetWird(srv, auftrag.callId);
+
+      const zweiter = await abruf(srv, { conversationId: auftrag.conversationId, question: ZWEITE_FRAGE });
+      assertWieHeuteAbgelehnt(zweiter);
+
+      await beantworte(srv, auftrag);
+      assertKlingelAntwortGeliefert(await ersterAbruf);
+      assert.equal((await rueckfragenVon(srv, auftrag.callId)).length, 1);
+      const dritter = await abruf(srv, { conversationId: auftrag.conversationId });
+      assertWieHeuteAbgelehnt(dritter);
+      assert.ok(!enthaeltKlingelAntwort(dritter.text), dritter.text);
+    });
+
+    await ctx.test("K7: fremde Abrufe bekommen nichts und verbrauchen das einmalige Warten nicht", async (t) => {
+      const auftrag = await gebundeneOffeneKlingelRueckfrage(srv, t);
+
+      const ohneToken = await abruf(srv, { conversationId: auftrag.conversationId, token: "falsches-werkzeug-token" });
+      assert.equal(ohneToken.status, HTTP_FORBIDDEN, ohneToken.text);
+      assertWieHeuteAbgelehnt(await abruf(srv, { conversationId: "conv_7658_h2_unbekannt" }));
+      assertWieHeuteAbgelehnt(await abruf(srv, { conversationId: auftrag.conversationId, tenantToken: FREMDES_MANDANTEN_TOKEN }));
+      assert.ok(!(await rueckfragenVon(srv, auftrag.callId))[0].openingAwaitedAt, "fremde Abrufe verbrauchen das Warten nicht");
+
+      const echterAbruf = abruf(srv, { conversationId: auftrag.conversationId });
+      await bisAufKlingelRueckfrageGewartetWird(srv, auftrag.callId);
+      await beantworte(srv, auftrag);
+      assertKlingelAntwortGeliefert(await echterAbruf);
+      assert.equal((await rueckfragenVon(srv, auftrag.callId)).length, 1);
+    });
+  });
+});
+
+test("offene Klingel-Rueckfrage mit langer Antwortfrist und Rueckfragen im Gespraech", async (ctx) => {
+  await mitServer(rueckfrageEnv({ antwortfristMs: ANTWORTFRIST_LANG_MS, imGespraech: true }), async (srv) => {
+    await ctx.test("K6: ein zweiter Abruf waehrend des Wartens stellt wie heute seine Frage als neue Rueckfrage und blockiert nicht", async (t) => {
+      const auftrag = await gebundeneOffeneKlingelRueckfrage(srv, t);
+      const ersterAbruf = abruf(srv, { conversationId: auftrag.conversationId });
+      await bisAufKlingelRueckfrageGewartetWird(srv, auftrag.callId);
+
+      const zweiterAbruf = abruf(srv, { conversationId: auftrag.conversationId, question: ZWEITE_FRAGE });
+      await bisEreignis(
+        () => rueckfragenVon(srv, auftrag.callId),
+        (rueckfragen) => rueckfragen.length === 2,
+        { signal: AbortSignal.timeout(WARTEN_AUF_SPEICHER_MS) },
+      );
+      const rueckfragen = await rueckfragenVon(srv, auftrag.callId);
+      assert.deepEqual(rueckfragen[1].questions, [ZWEITE_FRAGE], "der zweite Abruf stellt seine eigene Frage");
+
+      await beantworte(srv, auftrag);
+      assertKlingelAntwortGeliefert(await ersterAbruf);
+      const zweiter = await zweiterAbruf;
+      assert.equal(zweiter.status, HTTP_OK, zweiter.text);
+      assert.ok(!enthaeltKlingelAntwort(zweiter.text), `der zweite Abruf bekommt die Klingel-Antwort nicht (${zweiter.text})`);
+    });
+  });
+});
+
+test("offene Klingel-Rueckfrage mit kurzer Antwortfrist, ohne Rueckfragen im Gespraech", async (ctx) => {
+  await mitServer(rueckfrageEnv({ antwortfristMs: ANTWORTFRIST_KURZ_MS, imGespraech: false }), async (srv) => {
+    await ctx.test("K5+K6: ohne Antwort endet das Warten mit timeout, die Klingel-Rueckfrage bleibt offen, der naechste Abruf laeuft wie heute, die spaete Antwort kommt genau einmal", async (t) => {
+      const auftrag = await gebundeneOffeneKlingelRueckfrage(srv, t);
+
+      assertFristAbgelaufen(await abruf(srv, { conversationId: auftrag.conversationId }));
+      const nachFrist = await rueckfragenVon(srv, auftrag.callId);
+      assert.equal(nachFrist.length, 1, "das Warten stellt keine neue Rueckfrage");
+      assert.equal(nachFrist[0].status, "open", "die Klingel-Rueckfrage bleibt nach Fristablauf offen");
+
+      assertWieHeuteAbgelehnt(await abruf(srv, { conversationId: auftrag.conversationId }));
+
+      await beantworte(srv, auftrag);
+      const nachAntwort = await abruf(srv, { conversationId: auftrag.conversationId });
+      assert.equal(nachAntwort.status, HTTP_OK, nachAntwort.text);
+      assert.equal(nachAntwort.body.status, "answered", `die spaete Antwort liefert der naechste Abruf (${nachAntwort.text})`);
+      assert.ok(nachAntwort.body.answer.includes(MELDUNG_A) && nachAntwort.body.answer.includes(MELDUNG_B), nachAntwort.text);
+      assertWieHeuteAbgelehnt(await abruf(srv, { conversationId: auftrag.conversationId }));
+      assert.equal((await rueckfragenVon(srv, auftrag.callId)).length, 1);
+    });
+  });
+});
+
+test("offene Klingel-Rueckfrage mit kurzer Antwortfrist und Rueckfragen im Gespraech", async (ctx) => {
+  await mitServer(rueckfrageEnv({ antwortfristMs: ANTWORTFRIST_KURZ_MS, imGespraech: true }), async (srv) => {
+    await ctx.test("K6: nach dem Fristablauf stellt der naechste Abruf wie heute seine Frage als neue Rueckfrage", async (t) => {
+      const auftrag = await gebundeneOffeneKlingelRueckfrage(srv, t);
+
+      assertFristAbgelaufen(await abruf(srv, { conversationId: auftrag.conversationId }));
+      assert.equal((await rueckfragenVon(srv, auftrag.callId)).length, 1, "das Warten stellt keine neue Rueckfrage");
+
+      const zweiter = await abruf(srv, { conversationId: auftrag.conversationId, question: ZWEITE_FRAGE });
+      assert.equal(zweiter.status, HTTP_OK, zweiter.text);
+      const rueckfragen = await rueckfragenVon(srv, auftrag.callId);
+      assert.equal(rueckfragen.length, 2, "der zweite Abruf stellt seine Frage als neue Rueckfrage, statt wieder zu warten");
+      assert.deepEqual(rueckfragen[1].questions, [ZWEITE_FRAGE]);
+      assert.equal(rueckfragen[0].status, "open", "die Klingel-Rueckfrage bleibt offen");
+
+      await beantworte(srv, auftrag);
+      const dritter = await abruf(srv, { conversationId: auftrag.conversationId });
+      assert.equal(dritter.body?.status, "answered", `die spaete Antwort der Klingel-Rueckfrage liefert der naechste Abruf (${dritter.text})`);
+      assert.ok(dritter.body.answer.includes(MELDUNG_A) && dritter.body.answer.includes(MELDUNG_B), dritter.text);
+      assert.equal((await rueckfragenVon(srv, auftrag.callId)).length, 2);
+    });
+  });
+});
+
+const gerisseneDecke = () => ({
+  [BOOTSTRAP_TENANT_ID]: { inputTokens: 0, outputTokens: 0, costEur: GERISSENE_DECKE_EUR, calls: 1 },
+});
+
+test("offene Klingel-Rueckfrage bei gerissener Kostendecke und bei eingehendem Anruf", async (ctx) => {
+  const anrufe = [
+    offeneKlingelAm({ id: ANRUF_DECKE_OFFENE_KLINGEL, to: "+4915122349994" }),
+    offeneKlingelAm({ id: ANRUF_EINGEHEND_OFFENE_KLINGEL, to: "+4915122349996", direction: "inbound" }),
+  ];
+  await mitServer(rueckfrageEnv({ antwortfristMs: ANTWORTFRIST_LANG_MS, imGespraech: false }), async (srv) => {
+    await ctx.test("Kostendecke: der Abruf wartet nicht, sondern wird mit 402 abgelehnt, das einmalige Warten bleibt unverbraucht", async () => {
+      const ergebnis = await abruf(srv, { conversationId: gespraechVon(ANRUF_DECKE_OFFENE_KLINGEL) });
+      assert.equal(ergebnis.status, HTTP_PAYMENT_REQUIRED, `bei gerissener Decke wird nicht gewartet (${ergebnis.text})`);
+      assert.deepEqual(ergebnis.body, { error: "budget_tenant" });
+      const rueckfragen = await rueckfragenVon(srv, ANRUF_DECKE_OFFENE_KLINGEL);
+      assert.equal(rueckfragen.length, 1);
+      assert.ok(!rueckfragen[0].openingAwaitedAt, "die abgelehnte Anfrage verbraucht das Warten nicht");
+    });
+
+    await ctx.test("eingehender Anruf: auf eine offene Klingel-Rueckfrage wird nur bei ausgehenden Anrufen gewartet", async () => {
+      assertWieHeuteAbgelehnt(await abruf(srv, { conversationId: gespraechVon(ANRUF_EINGEHEND_OFFENE_KLINGEL) }));
+      const rueckfragen = await rueckfragenVon(srv, ANRUF_EINGEHEND_OFFENE_KLINGEL);
+      assert.ok(!rueckfragen[0].openingAwaitedAt, "beim eingehenden Anruf wird nicht gewartet");
+    });
+  }, { anrufe, usage: gerisseneDecke() });
+});
+
+test("Speicher: ohne Anruf gibt es keine offene Klingel-Rueckfrage, auf die gewartet werden kann", async () => {
+  const { store } = await makePgTestStore();
+  assert.equal(typeof store.claimOpeningWait, "function", "der Speicher vergibt das einmalige Warten auf eine offene Klingel-Rueckfrage");
+  assert.equal(await store.claimOpeningWait(UNBEKANNTER_ANRUF), null, "ein unbekannter Anruf liefert keine Kennung und wirft nicht");
+});
