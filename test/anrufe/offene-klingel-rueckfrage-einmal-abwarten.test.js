@@ -86,10 +86,20 @@ const offeneKlingelAm = (overrides) =>
     ...overrides,
   });
 
+const KLINGEL_RUECKFRAGE_OEFFNEN_SQL = "UPDATE call SET consults = $1::jsonb WHERE id = ANY($2) RETURNING id";
+
+async function oeffneGeseedeteKlingelRueckfragen(srv, anrufe) {
+  if (!anrufe.length) return;
+  const ids = anrufe.map((anruf) => anruf.id);
+  const { rows } = await srv.sql(KLINGEL_RUECKFRAGE_OEFFNEN_SQL, [JSON.stringify([offeneKlingelRueckfrage()]), ids]);
+  assert.equal(rows.length, ids.length, "Vorbedingung: die geseedeten Anrufe tragen nach dem Start ihre offene Klingel-Rueckfrage");
+}
+
 async function mitServer(env, lauf, { anrufe = [], usage } = {}) {
   const seed = seedState({ tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active" }], calls: anrufe });
   const srv = await starteHermesAufPglite({ env, seed: usage ? { ...seed, usage } : seed, ownerNumber: TELNYX_TEST_OWNER_NUMBER });
   try {
+    await oeffneGeseedeteKlingelRueckfragen(srv, anrufe);
     return await lauf(srv);
   } finally {
     await srv.stop();
@@ -309,6 +319,7 @@ test("offene Klingel-Rueckfrage bei gerissener Kostendecke und bei eingehendem A
   ];
   await mitServer(rueckfrageEnv({ antwortfristMs: ANTWORTFRIST_LANG_MS, imGespraech: false }), async (srv) => {
     await ctx.test("Kostendecke: der Abruf wartet nicht, sondern wird mit 402 abgelehnt, das einmalige Warten bleibt unverbraucht", async () => {
+      assert.equal((await rueckfragenVon(srv, ANRUF_DECKE_OFFENE_KLINGEL))[0]?.status, "open", "Vorbedingung: die Klingel-Rueckfrage ist offen");
       const ergebnis = await abruf(srv, { conversationId: gespraechVon(ANRUF_DECKE_OFFENE_KLINGEL) });
       assert.equal(ergebnis.status, HTTP_PAYMENT_REQUIRED, `bei gerissener Decke wird nicht gewartet (${ergebnis.text})`);
       assert.deepEqual(ergebnis.body, { error: "budget_tenant" });
@@ -318,6 +329,7 @@ test("offene Klingel-Rueckfrage bei gerissener Kostendecke und bei eingehendem A
     });
 
     await ctx.test("eingehender Anruf: auf eine offene Klingel-Rueckfrage wird nur bei ausgehenden Anrufen gewartet", async () => {
+      assert.equal((await rueckfragenVon(srv, ANRUF_EINGEHEND_OFFENE_KLINGEL))[0]?.status, "open", "Vorbedingung: die Klingel-Rueckfrage ist offen");
       assertWieHeuteAbgelehnt(await abruf(srv, { conversationId: gespraechVon(ANRUF_EINGEHEND_OFFENE_KLINGEL) }));
       const rueckfragen = await rueckfragenVon(srv, ANRUF_EINGEHEND_OFFENE_KLINGEL);
       assert.ok(!rueckfragen[0].openingAwaitedAt, "beim eingehenden Anruf wird nicht gewartet");
