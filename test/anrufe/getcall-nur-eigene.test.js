@@ -6,6 +6,7 @@ import { BOOTSTRAP_TENANT_ID, makePgStore, makePgTestStore } from "../pg-helpers
 
 const BEENDEN_SQL = "UPDATE call SET status = 'completed' WHERE id = $1";
 const ANBIETER_ID = "CA_h7c2b3_anbieter";
+const FREMDES_ZIEL = "+4915112345679";
 
 const neuerAnruf = () => ({ direction: "outbound", from: "+4930555000300", to: "+4915112345678", tenantId: BOOTSTRAP_TENANT_ID });
 
@@ -69,14 +70,14 @@ test("H7c2b3-3: haengt die Datenbank nach einer Lesung, zaehlt activeCallsFor de
   const b = makePgStore(ausfall.runner);
   await b.init();
   const eigen = await legeAnrufAn(b);
-  const fremd = await legeAnrufAn(a, { goal: "fremd" });
+  const fremd = await legeAnrufAn(a, { to: FREMDES_ZIEL });
   assert.deepEqual(ids(b.activeCallsFor(BOOTSTRAP_TENANT_ID)), [eigen.id]);
   await b.activeCallsForSql(BOOTSTRAP_TENANT_ID);
   assert.deepEqual(ids(b.activeCallsFor(BOOTSTRAP_TENANT_ID)), [eigen.id]);
   ausfall.schalter.aus = true;
   await assert.rejects(b.activeCallsForSql(BOOTSTRAP_TENANT_ID));
   assert.deepEqual(ids(b.activeCallsFor(BOOTSTRAP_TENANT_ID)), ids([fremd, eigen]));
-  assert.equal(b.activeCallsFor(BOOTSTRAP_TENANT_ID).find((call) => call.id === fremd.id).goal, "fremd");
+  assert.equal(b.activeCallsFor(BOOTSTRAP_TENANT_ID).find((call) => call.id === fremd.id).to, FREMDES_ZIEL);
 });
 
 test("H7c2b3-9: nach einer erfolgreichen Lesung zaehlt activeCallsFor einen von der anderen Instanz beendeten Anruf nicht mehr", async () => {
@@ -97,11 +98,11 @@ test("H7c2b3-4: ein selbst angelegter Anruf kommt aus getCall und activeCallsFor
   await b.activeCallsForSql(BOOTSTRAP_TENANT_ID);
   assert.equal(b.getCall(eigen.id), eigen);
   assert.deepEqual(ids(b.activeCallsFor(BOOTSTRAP_TENANT_ID)), [eigen.id]);
-  eigen.status = "completed";
+  await b.endCallRecord(eigen.id);
   assert.deepEqual(b.activeCallsFor(BOOTSTRAP_TENANT_ID), []);
 });
 
-test("H7c2b3-5: ein angehaengter Anruf einer anderen Instanz zaehlt als eigener, getCall liefert ihn", async () => {
+test("H7c2b3-5: ein angehaengter Anruf einer anderen Instanz zaehlt nicht als eigener, getCall liefert ihn", async () => {
   const { store: a, runner } = await makePgTestStore();
   const fremd = await legeAnrufAn(a);
   const b = await zweiteInstanz(runner);
@@ -109,7 +110,7 @@ test("H7c2b3-5: ein angehaengter Anruf einer anderen Instanz zaehlt als eigener,
   const angehaengt = await b.leseCall(fremd.id);
   assert.equal(angehaengt.id, fremd.id);
   assert.equal(b.getCall(fremd.id), angehaengt);
-  assert.deepEqual(ids(b.activeCallsFor(BOOTSTRAP_TENANT_ID)), [fremd.id]);
+  assert.deepEqual(b.activeCallsFor(BOOTSTRAP_TENANT_ID), []);
 });
 
 test("H7c2b3-6: der gemerkte Stand gilt nur fuer den Mandanten, dessen Lesung er war", async () => {

@@ -75,6 +75,7 @@ const MANDANTEN = {
   fremd: { id: "t_rk_fremd", nummer: "+4915799990184" },
   fremdGemerkt: { id: "t_rk_fremd_gemerkt", nummer: "+4915799990185" },
   warnung: { id: "t_rk_warnung", nummer: "+4915799990186" },
+  eigenesEnde: { id: "t_rk_eigenes_ende", nummer: "+4915799990187" },
 };
 
 let store = null;
@@ -236,4 +237,15 @@ test("Rückfall Kostendecke (4): ist der Stand der Frühwarnung nicht lesbar, me
   const meldung = await mitStoerung("wirft", () => fruehwarnung());
   assert.equal(meldung.anrufeUeberHoechstdauer, 1, "die Frühwarnung zählt im Rückfall nur den eigenen Anruf, nicht den nur gelesenen fremden");
   await store.endCallRecord(eigener.id);
+});
+
+test("Rückfall Kostendecke (5): beendet diese Instanz einen eigenen Anruf, zählt ihn der Rückfall nach einem danach gescheiterten Lesen nicht aus dem zuletzt gelesenen Stand", async () => {
+  const mandant = MANDANTEN.eigenesEnde;
+  const eigener = await eigenerAngenommenerAnruf(mandant, { direction: "outbound" });
+  assert.equal((await store.activeCallsForSql(mandant.id)).some((call) => call.id === eigener.id), true);
+  await store.endCallRecord(eigener.id);
+  await mitStoerung("wirft", async () => {
+    await assert.rejects(store.activeCallsForSql(mandant.id));
+    assert.deepEqual(kennungenImRueckfall(mandant.id), [], "ein hier beendeter eigener Anruf zählt auch aus dem zuletzt gelesenen Stand nicht mehr");
+  });
 });
