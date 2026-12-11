@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
+import { takeLateOpeningAnswer, zustellbareKlingelAntwort } from "../../src/store/state-ops.js";
 import { TELNYX_TEST_OWNER_NUMBER, mcpPost, readToolResult, seedCall, seedState, toolCall, waitForLog } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
@@ -36,6 +37,8 @@ const ANRUF_ANTWORT_ZUR_BINDUNG = "call_7658_antwort_zur_bindung";
 const ANRUF_DECKE_KLINGEL_ANTWORT = "call_7658_decke_klingel_antwort";
 const ANRUF_DECKE_OHNE_KLINGEL_ANTWORT = "call_7658_decke_ohne_klingel_antwort";
 const ANRUF_EINGEHEND_KLINGEL_ANTWORT = "call_7658_eingehend_klingel_antwort";
+const ANRUF_DECKE_KLINGEL_ANTWORT_OHNE_FAKTEN = "call_7658_decke_klingel_antwort_ohne_fakten";
+const UNBEKANNTER_ANRUF = "call_7658_unbekannt";
 const SPAETE_KLINGEL_ANTWORT = "Spaete Klingel-Antwort";
 const GERISSENE_DECKE_EUR = 99;
 const LOG_FRIST_MS = 10_000;
@@ -131,6 +134,12 @@ const seedAnrufeMitGerissenerDecke = () => [
     elBoundAt: BINDUNG_IN_DER_VERGANGENHEIT,
   }),
   spaeteKlingelAntwortAm({ id: ANRUF_EINGEHEND_KLINGEL_ANTWORT, to: "+4915112349996", direction: "inbound" }),
+  spaeteKlingelAntwortAm({
+    id: ANRUF_DECKE_KLINGEL_ANTWORT_OHNE_FAKTEN,
+    to: "+4915112349997",
+    context: { key_facts: [] },
+    consults: [{ ...beantworteteKlingelRueckfrage(), answeredFacts: 0 }],
+  }),
 ];
 
 const gerisseneDecke = () => ({
@@ -400,5 +409,25 @@ test("Klingel-Antwort nach dem Gespraechsstart bei gerissener Kostendecke (IN_CA
       const rueckfragen = await rueckfragenVon(srv, ANRUF_EINGEHEND_KLINGEL_ANTWORT);
       assert.ok(!rueckfragen[0].deliveredAt, "beim eingehenden Anruf wird nichts zugestellt");
     });
+
+    await ctx.test("K3: eine spaete Klingel-Antwort ohne uebernommene Fakten wird nie zugestellt, der Abruf laeuft trotz gerissener Decke wie heute", async () => {
+      const ablehnungenVorher = ablehnungsZeilen(srv, KOSTENDECKE_ABGELEHNT);
+      const ergebnis = await abruf(srv, { conversationId: gespraechVon(ANRUF_DECKE_KLINGEL_ANTWORT_OHNE_FAKTEN) });
+      assert.equal(ergebnis.status, HTTP_NOT_FOUND, `ohne Fakten gibt es keine zustellbare Klingel-Antwort, der heutige Weg lehnt ab (${ergebnis.text})`);
+      assert.deepEqual(ergebnis.body, { error: "kein_laufender_anruf" });
+      await waitForLog(srv, kanalAbgelehnt(ANRUF_DECKE_KLINGEL_ANTWORT_OHNE_FAKTEN), LOG_FRIST_MS);
+      assert.equal(ablehnungsZeilen(srv, KOSTENDECKE_ABGELEHNT), ablehnungenVorher, `ohne zustellbare Klingel-Antwort kommt der Abruf nicht in die Kostenpruefung:\n${srv.stdout}`);
+      const rueckfragen = await rueckfragenVon(srv, ANRUF_DECKE_KLINGEL_ANTWORT_OHNE_FAKTEN);
+      assert.equal(rueckfragen.length, 1, "es entsteht keine neue Rueckfrage");
+      assert.ok(!rueckfragen[0].deliveredAt, "eine Klingel-Antwort ohne Fakten gilt nie als zugestellt");
+    });
   }, { anrufe: seedAnrufeMitGerissenerDecke(), usage: gerisseneDecke() });
+});
+
+test("Fachlogik: ohne Anruf gibt es keine Klingel-Antwort zuzustellen", () => {
+  const leererZustand = seedState({ calls: [] });
+  const ergebnis = takeLateOpeningAnswer(leererZustand, UNBEKANNTER_ANRUF);
+  assert.deepEqual(ergebnis.facts, [], "ein unbekannter Anruf liefert keine Fakten");
+  assert.equal(ergebnis.changed, false, "ein unbekannter Anruf aendert nichts am Zustand");
+  assert.deepEqual(zustellbareKlingelAntwort(undefined), [], "ohne Anruf ist keine Klingel-Antwort zustellbar");
 });
