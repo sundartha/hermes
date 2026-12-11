@@ -24,7 +24,7 @@ const ZUSAMMENFASSUNG = "Der Auftraggeber moechte die Nachrichten des Tages hoer
 const GET_CONSULT = "get_consult";
 const TOKEN_BREITE = 32;
 const ABGEHOBEN_VOR_S = 2;
-const DYNAMIC_VARIABLES_KEYS = "background call_limit_s callee callee_relation callee_timezone constraints consult_available eroeffnung inbound_situation lookup_available mandate objective opening_line owner_name owner_timezone tenant_token today voicemail_line".split(" ");
+const DYNAMIC_VARIABLES_KEYS = "background call_limit_s callee callee_relation callee_timezone constraints consult_available eroeffnung eroeffnung_gesagt inbound_situation lookup_available mandate objective opening_line owner_name owner_timezone tenant_token today voicemail_line".split(" ");
 const RUECKFRAGE_ENV = { CONSULT_ENABLED: "true", ASSISTANT_CONTEXT_ENABLED: "true", IN_CALL_CONSULT_ENABLED: "true" };
 const RUECKFRAGE_GESPERRT_ENV = { CONSULT_ENABLED: "false", ASSISTANT_CONTEXT_ENABLED: "true", IN_CALL_CONSULT_ENABLED: "true" };
 

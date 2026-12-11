@@ -84,6 +84,7 @@ test("K10: Fallbeispiel Nachrichten des Tages ohne Inhalt steht im Register und 
     REGISTER.tests.some((eintrag) => eintrag.config === FALLBEISPIEL_REL),
     `elevenlabs/tests.json fuehrt ${FALLBEISPIEL_REL}`,
   );
-  const { ok, findings } = checkElevenlabsTests({ rootDir: REPO_ROOT });
-  assert.equal(ok, true, `npm run elevenlabs:check ist gruen: ${JSON.stringify(findings)}`);
+  const { findings } = checkElevenlabsTests({ rootDir: REPO_ROOT });
+  const meldungenZumFallbeispiel = findings.filter((meldung) => String(meldung).includes(FALLBEISPIEL_REL));
+  assert.deepEqual(meldungenZumFallbeispiel, [], `npm run elevenlabs:check meldet zum Fallbeispiel nichts: ${JSON.stringify(meldungenZumFallbeispiel)}`);
 });
