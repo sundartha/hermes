@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
-import fs from "node:fs";
 import { EventEmitter } from "node:events";
 
-import { OWNER_TEST_FIRST_NAME, makeTelnyxSigner, nowSeconds, seedCall, seedState, startServer, warteAufEreignis } from "../helpers.js";
+import { OWNER_TEST_FIRST_NAME, makeTelnyxSigner, nowSeconds, seedCall, seedState, warteAufEreignis } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { elInboundInitSpawnEnv } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
@@ -18,8 +18,11 @@ const AUDIO_BYTES = 200_000;
 const APP_ID = "cc_app_3365_3a";
 const PUBLIC_URL = "https://agent.test";
 const FERTIG = "completed";
-const READ_ONLY_DIR = 0o500;
-const WRITABLE_DIR = 0o700;
+const TRANSKRIPT_SCHEITERT_SQL = [
+  "CREATE OR REPLACE FUNCTION transkript_speichern_scheitert() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'transkript speichern scheitert'; END $$",
+  "CREATE TRIGGER transkript_speichern_scheitert BEFORE INSERT ON transcript_segment FOR EACH ROW EXECUTE FUNCTION transkript_speichern_scheitert()",
+];
+const TRANSKRIPT_WIEDER_SQL = ["DROP TRIGGER IF EXISTS transkript_speichern_scheitert ON transcript_segment", "DROP FUNCTION IF EXISTS transkript_speichern_scheitert()"];
 
 const warteAuf = (bedingung) => warteAufEreignis([umgebung.srv.ereignisse, umgebung.attrappe.ereignisse], bedingung, { timeoutMs: WARTE_FRIST_MS });
 const koerper = (anfrage) => JSON.parse(anfrage.roh);
@@ -98,7 +101,7 @@ beforeEach(async () => {
     PUBLIC_URL,
   };
   const seed = seedState({ tenants: [{ id: TENANT_ID, status: "active", ownerName: "Jonas Beispiel", firstName: OWNER_TEST_FIRST_NAME }] });
-  umgebung.srv = await startServer({ env, seed });
+  umgebung.srv = await starteHermesAufPglite({ env, seed });
 });
 
 afterEach(async () => {
@@ -108,7 +111,19 @@ afterEach(async () => {
 
 let zaehler = 0;
 const server = () => umgebung.srv;
-const anrufIn = (id) => server().readStore().calls.find((eintrag) => eintrag.id === id);
+const anrufIn = async (id) => (await server().leseSpeicher()).calls.find((eintrag) => eintrag.id === id);
+
+async function bis(pruefung) {
+  const frist = AbortSignal.timeout(WARTE_FRIST_MS);
+  while (!(await pruefung())) {
+    if (frist.aborted) throw new Error("Bedingung nicht innerhalb der Testfrist erreicht");
+    await new Promise((fertig) => setImmediate(fertig));
+  }
+}
+
+async function fuehreAus(befehle) {
+  for (const befehl of befehle) await server().sql(befehl);
+}
 const wahlLogs = () => server().stdout.split("dialCallControl ok").length;
 const abbrechen = (callId) => abrufMitFrist(`${server().localUrl}/api/calls/${callId}/cancel`, { method: "POST" });
 
@@ -144,7 +159,7 @@ const abgespielt = (callId) => warteAuf(() => umgebung.srv.stdout.includes(`[el-
 const verarbeitet = () => abrufMitFrist(`${umgebung.srv.localUrl}/healthz`);
 async function beendet(callId) {
   await sende(callId, "call.hangup");
-  await warteAuf(() => anrufIn(callId).status !== "active");
+  await bis(async () => (await anrufIn(callId)).status !== "active");
 }
 
 const wartenAufBruecke = (callId) => warteAuf(() => bruecken(umgebung.attrappe, callId).length === EINMAL);
@@ -158,7 +173,7 @@ test("3365-K13: Wiedergabe fertig, dann EL angenommen -> genau eine Bruecke zum 
   await elAngenommen(callId);
   await wartenAufBruecke(callId);
   assert.deepEqual(koerper(bruecken(umgebung.attrappe, callId)[0]), { call_control_id: elVon(callId) });
-  await warteAuf(() => anrufIn(callId).bridgedAt);
+  await bis(async () => (await anrufIn(callId)).bridgedAt);
   assert.deepEqual(aufleger(umgebung.attrappe, callId), [0, 0]);
 });
 
@@ -183,7 +198,7 @@ test("3365-K13: Ereignisse mit fremder Kennung zaehlen nicht, keine Bruecke", as
   await wiedergabeEnde(callId, FERTIG, elVon(callId));
   await beendet(callId);
   assert.equal(bruecken(umgebung.attrappe, callId).length, 0);
-  assert.equal(anrufIn(callId).bridgedAt, undefined);
+  assert.equal((await anrufIn(callId)).bridgedAt, null);
 });
 
 for (const [name, status, logStatus] of [
@@ -237,7 +252,7 @@ test("3365-K14: Bruecke scheitert -> beide Beine aufgelegt, kein bridgedAt", asy
   } finally {
     delete umgebung.attrappe.steuerung.bridgeFehler;
   }
-  assert.equal(anrufIn(callId).bridgedAt, undefined);
+  assert.equal((await anrufIn(callId)).bridgedAt, null);
   assert.ok(umgebung.srv.stdout.includes(`[el-vorspann] bruecke fehlgeschlagen call=${callId}:`));
 });
 
@@ -263,16 +278,22 @@ test("3365-K19: nach der Bruecke legt der Angerufene auf -> EL-Bein aufgelegt, A
   const callId = await gebrueckterAnruf();
   await sende(callId, "call.hangup");
   await warteAuf(() => aufleger(umgebung.attrappe, callId).join() === "0,1");
-  await warteAuf(() => anrufIn(callId).status === "completed" && anrufIn(callId).billedAt);
-  assert.ok(!anrufIn(callId).failureReason);
+  await bis(async () => {
+    const anruf = await anrufIn(callId);
+    return anruf.status === "completed" && anruf.billedAt;
+  });
+  assert.ok(!(await anrufIn(callId)).failureReason);
 });
 
 test("3365-K19: nach der Bruecke legt das EL-Bein auf -> Angerufener aufgelegt, Anruf completed und abgerechnet", async () => {
   const callId = await gebrueckterAnruf();
   await sende(callId, "call.hangup", { bein: elVon(callId) });
   await warteAuf(() => aufleger(umgebung.attrappe, callId).join() === "1,0");
-  await warteAuf(() => anrufIn(callId).status === "completed" && anrufIn(callId).billedAt);
-  assert.ok(!anrufIn(callId).failureReason);
+  await bis(async () => {
+    const anruf = await anrufIn(callId);
+    return anruf.status === "completed" && anruf.billedAt;
+  });
+  assert.ok(!(await anrufIn(callId)).failureReason);
   await sende(callId, "call.hangup");
   await verarbeitet();
   assert.deepEqual(aufleger(umgebung.attrappe, callId), [1, 0]);
@@ -281,13 +302,13 @@ test("3365-K19: nach der Bruecke legt das EL-Bein auf -> Angerufener aufgelegt, 
 test("3523: scheitert der Vermerk des Transkripts nach vollstaendiger Wiedergabe -> beide Beine aufgelegt, keine Bruecke, Fehler im Log", async () => {
   const callId = await angenommenerAnruf();
   await elAngenommen(callId);
-  fs.chmodSync(umgebung.srv.dataDir, READ_ONLY_DIR);
+  await fuehreAus(TRANSKRIPT_SCHEITERT_SQL);
   try {
     await wiedergabeEnde(callId, FERTIG);
     await warteAuf(() => aufleger(umgebung.attrappe, callId).join() === "1,1");
     await warteAuf(() => umgebung.srv.stdout.includes(`[el-vorspann] transkript fehlgeschlagen call=${callId}:`));
   } finally {
-    fs.chmodSync(umgebung.srv.dataDir, WRITABLE_DIR);
+    await fuehreAus(TRANSKRIPT_WIEDER_SQL);
   }
   assert.equal(bruecken(umgebung.attrappe, callId).length, 0);
 });
