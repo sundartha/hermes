@@ -917,6 +917,34 @@ export function inCallConsults(call) {
   return call.consults.filter((consult) => isInCallConsult(call, consult));
 }
 
+export function istKlingelRueckfrage(consult, grenzeMs) {
+  return Date.parse(consult.askedAt) < grenzeMs;
+}
+
+export function zustellbareKlingelAntwort(call) {
+  const grenzeMs = Date.parse(call?.elBoundAt);
+  return (call?.consults ?? []).filter(
+    (consult) =>
+      istKlingelRueckfrage(consult, grenzeMs) &&
+      Date.parse(consult.answeredAt) >= grenzeMs &&
+      consult.answeredFacts > 0 &&
+      !consult.deliveredAt,
+  );
+}
+
+export function takeLateOpeningAnswer(state, callId) {
+  const call = getCall(state, callId);
+  const zustellbar = zustellbareKlingelAntwort(call);
+  const deliveredAt = jetztDatum().toISOString();
+  const facts = [];
+  for (const consult of zustellbar) {
+    const from = consult.answeredFactsFrom;
+    facts.push(...call.context.key_facts.slice(from, from + consult.answeredFacts));
+    consult.deliveredAt = deliveredAt;
+  }
+  return { call, changed: zustellbar.length > 0, facts };
+}
+
 export function consultQuotaUsed(call) {
   return inCallConsults(call).filter((consult) => !consult.orphanedAt).length;
 }

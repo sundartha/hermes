@@ -431,6 +431,7 @@ export const {
   answerConsult,
   markConsultAnswerDelivered,
   markConsultAskDelivered,
+  takeLateOpeningAnswer,
   ackConsult,
   timeOutStagedConsult,
   expireOpenConsults,
