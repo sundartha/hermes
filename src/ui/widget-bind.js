@@ -129,11 +129,10 @@ export function signalUiReady(root) {
 
 export function applyHostTheme(doc, hostContext) {
   try {
-    if (!isObject(hostContext)) return;
     const theme = hostContext.theme;
     if (HOST_THEMES.indexOf(theme) < 0) return;
-    const element = doc && doc.documentElement;
-    if (element && element.style) element.style.colorScheme = theme;
+    const style = doc.documentElement.style;
+    style.colorScheme = theme;
   } catch {
   }
 }
