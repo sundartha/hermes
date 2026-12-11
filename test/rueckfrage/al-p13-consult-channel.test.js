@@ -2,7 +2,7 @@ import test, { before } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
 import express from "express";
-import { startServer, seedState, seedCall, BASE_ENV } from "../helpers.js";
+import { seedState, seedCall, BASE_ENV } from "../helpers.js";
 import { withFetch } from "../helpers.js";
 import { importNachUmgebung } from "../gemeinsam/umgebung-import.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
@@ -15,7 +15,7 @@ const QUESTIONS = ["Wie heisst der Hund?", "Ab wann darf der Termin sein?"];
 const UMGEBUNG = Object.freeze({ CONSULT_ENABLED: "true", ASSISTANT_CONTEXT_ENABLED: "true" });
 
 await importNachUmgebung(UMGEBUNG);
-const { oeffneFassadeAufPglite } = await import("../pg-helpers.js");
+const { oeffneFassadeAufPglite, starteHermesAufPglite } = await import("../pg-helpers.js");
 const { db: datenbank } = await oeffneFassadeAufPglite();
 
 let ops;
@@ -742,6 +742,7 @@ test("6759 K15: expireOpenConsults mit Eingabe speichert nicht, wenn keine Rueck
   const { store, callId } = await speicherMitAnrufImGespraech();
   await store.expireOpenConsults(callId, { nowMs: Date.now(), openMs: RUECKFRAGE_LANGE_OFFEN_MS });
   const datenbankVorher = await datenbankInhalt();
+  assert.ok(datenbankVorher.call.some((zeile) => zeile.includes(callId)), "der Abzug vorher enthaelt den angelegten Anruf");
 
   const ergebnis = await store.expireOpenConsults(callId, { nowMs: Date.now(), openMs: RUECKFRAGE_LANGE_OFFEN_MS });
 
@@ -761,10 +762,12 @@ test("6759 K15: expireOpenConsults ohne Eingabe liefert den Anruf, laesst die of
 });
 
 test("AL-P13-34: Kanal aus -> Consult-Routen 404, Bestands-Routen unberuehrt", async () => {
-  const srv = await startServer({
-    seed: seedState({ calls: [seedCall({ id: CALL_ID })] }),
+  const srv = await starteHermesAufPglite({
+    env: { CONSULT_ENABLED: "false" },
+    seed: seedState({ calls: [seedCall({ id: CALL_ID, status: "completed", endedAt: new Date().toISOString() })] }),
   });
   try {
+    await abrufMitFrist(`${srv.localUrl}/api/calls/${CALL_ID}/cancel`, { method: "POST" });
     const poll = await abrufMitFrist(`${srv.localUrl}/api/calls/${CALL_ID}/consult`);
     assert.equal(poll.status, 404, "CONSULT_ENABLED=false (BASE_ENV) -> kein Kanal");
     const answer = await abrufMitFrist(`${srv.localUrl}/api/calls/${CALL_ID}/consult/answer`, {
