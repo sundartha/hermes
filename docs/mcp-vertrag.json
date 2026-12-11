@@ -1667,6 +1667,7 @@
         "required": [
           "language",
           "objective",
+          "opening_sentence",
           "to"
         ],
         "properties": {
@@ -2235,6 +2236,12 @@
       "art": "bruch",
       "begruendung": "Widget-URIs agent-status v38, my-number v40, calls v39, call v57: Karten fuellen den Rahmen in voller Breite und uebernehmen das Farbschema des Gastgebers, damit keine fremde Flaeche im Rahmen bleibt (#7651). Noch nichts veroeffentlicht.",
       "stand_sha256": "8dfaa49a5b58a75a056657dea2d28b0e51528d91eb9c7df23e4f51a626a19fa9"
+    },
+    {
+      "datum": "2026-12-11",
+      "art": "bruch",
+      "begruendung": "place_call: Eingabe opening_sentence wird Pflicht, der Begrüßungssatz kommt vom Aufrufer und Hermes erzeugt keinen eigenen mehr (#7685 Häppchen 10). Noch nichts veröffentlicht.",
+      "stand_sha256": "46bd3c3a994bcda7138a50ad48817ad4384afd59b5af23c94c1dd01166afca73"
     }
   ]
 }

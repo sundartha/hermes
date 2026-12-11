@@ -220,7 +220,7 @@ export function placeCallRequestSchema(begriffe: Begriffe): z.ZodRawShape {
       .describe(
         "The goal of the call as ONE first-person sentence from the perspective of the calling assistant - the agent works towards it in the conversation; it is not spoken as the greeting (that is opening_sentence). Phrase it the way a human states their concern, e.g. 'I would like to book a men's haircut for Max on Saturday morning.' NO bare-infinitive stub like 'Book an appointment'. ALWAYS name a concrete topic/occasion when it is known; if the topic itself is still unknown, ask the user FIRST, instead of sending off a vague task - a single missing detail is not a reason to ask, it belongs in the briefing or stays open. Background and details do NOT belong here, they belong in the briefing.",
       ),
-    opening_sentence: openingSentenceSchema().optional().describe(OPENING_SENTENCE_BESCHREIBUNG),
+    opening_sentence: openingSentenceSchema().describe(OPENING_SENTENCE_BESCHREIBUNG),
     recipient_name: recipientNameField(),
     briefing: z
       .string()
