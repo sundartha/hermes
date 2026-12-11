@@ -11,12 +11,13 @@ async function beanspruchen(anweisung, { callId, tenantId, nowIso }) {
   return rowCount === 1 || (await anweisung.query(ZEILE_SQL, [callId])).rowCount === 0;
 }
 
-function alsGestartet(call, nowIso) {
+function alsGestartet(call, nowIso, wache) {
   Object.assign(call, { elNachlaufStartedAt: nowIso });
+  wache.nachfuehren(call);
   return { call, changed: true };
 }
 
-export function macheNachlaufAnspruch({ runner, store }) {
+export function macheNachlaufAnspruch({ runner, store, wache }) {
   return async function beanspruecheInboundElNachlauf(callId, nowIso) {
     const call = await store.leseCall(callId);
     if (call.elNachlaufStartedAt) return { call, changed: false };
@@ -25,6 +26,6 @@ export function macheNachlaufAnspruch({ runner, store }) {
       console.log(`${LOG_PREFIX} nachlauf_anspruch grund=${err.frist ? "frist" : "fehler"}`);
       return true;
     });
-    return gewonnen ? alsGestartet(call, nowIso) : { call, changed: false };
+    return gewonnen ? alsGestartet(call, nowIso, wache) : { call, changed: false };
   };
 }

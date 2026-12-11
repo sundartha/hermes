@@ -208,11 +208,10 @@ async function flushMitEinzelschreibern(client, snapshot, optionen) {
   if (fehler) throw fehler;
 }
 
-export function makePgStore(runner, { prepareSchema = migrate, einstellungenFristMs, kennung } = {}) {
+export function makePgStore(runner, { prepareSchema = migrate, einstellungenFristMs, kennung, wache = macheWacheRegister() } = {}) {
   let state = null;
   let flushChain = Promise.resolve();
   let lastFlushError = null;
-  const wache = macheWacheRegister();
   const eigene = new Set();
   const anleger = macheMandantAnleger({
     ...SPALTE_JE_SCHLUESSEL,
@@ -291,7 +290,7 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
 
   const suche = macheAnrufSuche({ runner, requireState, wache, eigene });
 
-  const kontext = { requireState, save, runner, wache, eigene, anleger, kostenvergleich: macheKostenvergleichSql({ einreihen }), ttsZaehler: macheTtsZaehlerSql({ einreihen, runner }), plattformNutzung: machePlattformNutzungSql({ einreihen, runner }), kalender: macheKalenderSql({ einreihen }), tenantBudget: macheTenantBudgetSql({ einreihen }), kostenbelege: macheKostenbelegeSql({ einreihen }), nutzungsereignisse: macheNutzungsereignisSql({ einreihen }), ...suche, einstellungen, profil, mandant, einreihen, anrufe: macheAnrufeSql({ runner, einreihen, lese: suche.leseAnrufUngebunden, anhaengen: suche.leseAnrufMitClient, zeileFehlt: (callId) => kopieVerwerfen({ requireState, wache, anlegenGescheitert }, callId) }), anrufExport: macheAnrufExport({ runner, zeilenZuAnrufen }), aktiveAnrufe: macheAktiveAnrufeSql({ runner, zeilenZuAnrufen, eigene }), anrufNummern: macheAnrufNummernSql({ runner }), anrufSuche: macheAnrufSucheSql({ runner, zeilenZuAnrufen, geschrieben: () => flushChain }), posteingangAnrufe: macheAnrufePosteingangSql({ runner, zeilenZuAnrufen }), posteingang: macheAktionspunkteSql({ runner, einreihen, schluesselZu }) };
+  const kontext = { requireState, save, runner, wache, eigene, anleger, kostenvergleich: macheKostenvergleichSql({ einreihen }), ttsZaehler: macheTtsZaehlerSql({ einreihen, runner }), plattformNutzung: machePlattformNutzungSql({ einreihen, runner }), kalender: macheKalenderSql({ einreihen }), tenantBudget: macheTenantBudgetSql({ einreihen }), kostenbelege: macheKostenbelegeSql({ einreihen }), nutzungsereignisse: macheNutzungsereignisSql({ einreihen }), ...suche, einstellungen, profil, mandant, einreihen, anrufe: macheAnrufeSql({ runner, einreihen, lese: suche.leseAnrufUngebunden, anhaengen: suche.leseAnrufMitClient, zeileFehlt: (callId) => kopieVerwerfen({ requireState, wache, anlegenGescheitert }, callId) }), anrufExport: macheAnrufExport({ runner, zeilenZuAnrufen }), aktiveAnrufe: macheAktiveAnrufeSql({ runner, zeilenZuAnrufen, wache }), anrufNummern: macheAnrufNummernSql({ runner }), anrufSuche: macheAnrufSucheSql({ runner, zeilenZuAnrufen, geschrieben: () => flushChain }), posteingangAnrufe: macheAnrufePosteingangSql({ runner, zeilenZuAnrufen }), posteingang: macheAktionspunkteSql({ runner, einreihen, schluesselZu }) };
   Object.assign(kontext, { nummernSichern, anlegenGescheitert });
 
   return {
@@ -372,7 +371,7 @@ function macheAnrufSuche({ runner, requireState, wache, eigene }) {
     if (!raced || !eigene.has(row.id)) return;
     const call = await anrufAusZeile(client, row);
     state.calls.splice(state.calls.indexOf(raced), 1, call);
-    wache.austragen(row.id);
+    wache.beenden(row.id);
   }
 
   async function attachActiveCallImMandanten(callId, mandant) {
@@ -481,7 +480,7 @@ function anzeigeStand(bekannt, gelesen) {
 
 async function loesen(wache, callId, schreiben) {
   const ergebnis = await schreiben;
-  wache.austragen(callId);
+  wache.beenden(callId);
   return ergebnis;
 }
 
@@ -830,7 +829,7 @@ function aktionKalenderMethoden({ requireState, save, posteingang, kalender }) {
   };
 }
 
-function kostenBudgetMethoden({ requireState, save, runner, kostenvergleich, ttsZaehler, aktiveAnrufe, anrufNummern, anrufSuche }) {
+function kostenBudgetMethoden({ requireState, save, wache, runner, kostenvergleich, ttsZaehler, aktiveAnrufe, anrufNummern, anrufSuche }) {
   return {
     numberHasActiveCall: (e164) => anrufNummern.aktivBelegt(e164),
     trackUsage(tenantId, tokens, cfg) {
@@ -842,8 +841,8 @@ function kostenBudgetMethoden({ requireState, save, runner, kostenvergleich, tts
       ops.budgetExceeded(requireState(), tenantId, cfg, jetztDatum().toISOString()),
     liveBudgetExceeded: (tenantId, liveCents, cfg) =>
       ops.liveBudgetExceeded(requireState(), tenantId, liveCents, cfg, jetztDatum().toISOString()),
-    activeCallsFor: (tenantId) => aktiveAnrufe.zaehlung(requireState(), tenantId),
-    activeCallsForSql: (tenantId) => aktiveAnrufe.fuer(requireState(), tenantId),
+    activeCallsFor: (tenantId) => wache.laufende(tenantId),
+    activeCallsForSql: (tenantId) => aktiveAnrufe.fuer(tenantId),
     aktiveAnrufeAlle: () => aktiveAnrufe.alle(),
     anderesAnrufMitKonversation: (callId, konversationId) =>
       anrufSuche.anderesMitKonversation(callId, konversationId),
