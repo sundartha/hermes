@@ -139,12 +139,17 @@ test("Wachtakt: Selbsttest und Halte-Eskalation melden als Vorfall an den Eingan
   const env = serverUmgebung({ telnyx, mail, eingang });
   await mitServer({ env, ...haltStand() }, async (srv) => {
     await warteAuf([srv.ereignisse, eingang.ereignisse], () => ohneKosten(eingang).length === 2);
-    for (const code of [EIMER_SELBSTTEST, EIMER_HALT]) {
-      await warteAufStand(t, { srv, eingang }, () => marker(srv, code));
-      assert.equal((await marker(srv, code)).reportedAt, null, `${code}: vor der Zustellung nichts als gemeldet`);
-      assert.equal((await marker(srv, code)).deliveredChannels, null, code);
-    }
+    const codes = [EIMER_SELBSTTEST, EIMER_HALT];
+    const vorZustellung = await warteAufStand(t, { srv, eingang }, async () => {
+      const { outageAlerts } = await srv.leseSpeicher();
+      const marken = codes.map((code) => outageAlerts.find((alert) => alert.code === code));
+      return marken.every(Boolean) && marken;
+    });
     eingang.freigeben();
+    for (const [stelle, code] of codes.entries()) {
+      assert.equal(vorZustellung[stelle].reportedAt, null, `${code}: vor der Zustellung nichts als gemeldet`);
+      assert.equal(vorZustellung[stelle].deliveredChannels, null, code);
+    }
     for (const code of [EIMER_SELBSTTEST, EIMER_HALT]) await warteAufStand(t, { srv, eingang }, async () => (await marker(srv, code)).deliveredChannels === "better-stack");
     for (const code of [EIMER_SELBSTTEST, EIMER_HALT]) await warteAufStand(t, { srv, eingang }, async () => (await marker(srv, code)).reportedAt);
     await warteAuf([srv.ereignisse, eingang.ereignisse], () => ["[outage] alert_channel_self_test", "[outage] platform_hold_escalation klasse=" + EIMER_HALT].every((zeile) => srv.stdout.includes(zeile)));
