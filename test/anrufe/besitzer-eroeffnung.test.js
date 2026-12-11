@@ -31,7 +31,7 @@ const FAELLE = [
     frage: "Wie kann ich dir helfen?",
     anlass: "Es geht um Folgendes: Termin vereinbaren.",
     drittSatz:
-      "Hallo, es geht um Folgendes: Termin vereinbaren – ich bin Hermes, der KI-Assistent von Jonas Beispiel, und ich fasse das Gespräch für Jonas zusammen.",
+      "Hallo, hier ist Hermes. Es geht um Folgendes: Termin vereinbaren – ich bin der KI-Assistent von Jonas Beispiel, und ich fasse das Gespräch für Jonas zusammen.",
   },
   {
     sprache: "en",
@@ -41,7 +41,7 @@ const FAELLE = [
     frage: "How can I help you?",
     anlass: "Here's what I'm calling about: arrange an appointment.",
     drittSatz:
-      "Hello, here's what I'm calling about: arrange an appointment – I am Hermes, the AI assistant of Jonas Beispiel, and I will summarise this conversation for Jonas.",
+      "Hello, this is Hermes. Here's what I'm calling about: arrange an appointment – I am the AI assistant of Jonas Beispiel, and I will summarise this conversation for Jonas.",
   },
   {
     sprache: "fr",
@@ -51,7 +51,7 @@ const FAELLE = [
     frage: "Comment je peux t'aider ?",
     anlass: "Voici l'objet de mon appel : prendre rendez-vous.",
     drittSatz:
-      "Bonjour, voici l'objet de mon appel : prendre rendez-vous – je suis Hermes, l'assistant IA de Jonas Beispiel, et je résume cette conversation pour Jonas.",
+      "Bonjour, ici Hermes. Voici l'objet de mon appel : prendre rendez-vous – je suis l'assistant IA de Jonas Beispiel, et je résume cette conversation pour Jonas.",
   },
 ];
 

@@ -129,7 +129,7 @@ const variablenVon = (start) => start.dynamic_variables;
 const ueberVon = (start) => start.conversation_config_override;
 const letzterAnruf = async (srv) => (await srv.leseSpeicher()).calls.at(-1);
 
-const DE_PFLICHT = "ich bin Hermes, der KI-Assistent von Jonas Beispiel, und ich fasse das Gespräch für Jonas zusammen.";
+const DE_PFLICHT = "ich bin der KI-Assistent von Jonas Beispiel, und ich fasse das Gespräch für Jonas zusammen.";
 
 test("3395-R5: Fremdziel gleicher Sprache - Eroeffnung, Offenlegung und Anrufbeantworter-Text exakt, keine first_message", async () => {
   await mitVorspann({}, async ({ srv }) => {
@@ -141,7 +141,7 @@ test("3395-R5: Fremdziel gleicher Sprache - Eroeffnung, Offenlegung und Anrufbea
     assert.equal(v.eroeffnung, "");
     assert.equal(
       v.eroeffnung_gesagt,
-      `Hallo, es geht um Folgendes: Termin zur Bremsenprüfung vereinbaren – ${DE_PFLICHT}`,
+      `Hallo, hier ist Hermes. Es geht um Folgendes: Termin zur Bremsenprüfung vereinbaren – ${DE_PFLICHT}`,
     );
     assert.equal(
       v.voicemail_line,
@@ -158,7 +158,7 @@ test("3395-R5: Fremdziel gleicher Sprache - Eroeffnung, Offenlegung und Anrufbea
 test("3395-R5: franzoesisches Ziel bei deutschem Mandanten - Pflichtsatz und Gespraech deutsch", async () => {
   await mitVorspann({}, async ({ srv }) => {
     const inhalt = await vorspannInit(srv, { to: FR_ZIEL, objective: "Ist der Tisch frei?" });
-    const gesprochen = `Hallo, ich rufe an, um ein kurzes Anliegen zu klären – ${DE_PFLICHT}`;
+    const gesprochen = `Hallo, hier ist Hermes. Ich rufe an, um ein kurzes Anliegen zu klären – ${DE_PFLICHT}`;
     assert.equal(ueberVon(inhalt).agent.language, "de");
     assert.equal(ueberVon(inhalt).agent.first_message, "Ich rufe an, um ein kurzes Anliegen zu klären. Bitte sprechen Sie.");
     assert.equal(variablenVon(inhalt).eroeffnung_gesagt, gesprochen);

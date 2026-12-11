@@ -28,7 +28,7 @@ import { NICHT_ANGENOMMEN_GRUND, nichtErreichtNachFrist } from "./nicht-erreicht
 import { meldeAgentErsteRede } from "./anrufstart-messung.ts";
 import { agentTtsModell } from "../conversation/agent-stimme.ts";
 import { KlammerImSprechtext, sprechtext } from "./sprechtext.ts";
-import { meldeVorspannEroeffnung } from "./vorspann-erzeugen.ts";
+import { meldeBegruessung, meldeVorspannEroeffnung } from "./vorspann-erzeugen.ts";
 import { ermittleStimmenAnzahl } from "./wirksame-stimme.ts";
 import { jetztDatum, jetztMs, schlafe } from "../utils/zeitquelle.ts";
 
@@ -793,6 +793,11 @@ function makeInhaltsAnfrage({ store, config, consultAllowedForCall, lookupAvaila
 const uebergebeneEroeffnung = ({ conversation_config_override: override, dynamic_variables: variablen }) =>
   [override.agent.first_message, variablen.eroeffnung, variablen.eroeffnung_gesagt].find(Boolean) ?? "";
 
+function begruessungsRahmen(call, locale) {
+  if (call.calleeIsOwner === true) return "eigen";
+  return locale.providerLanguage === locale.disclosureLanguage ? "dritt" : "offenlegung";
+}
+
 function makeInitInhalt(inhaltsAnfrageFor) {
   return function initInhaltFor(call, eroeffnungGesagt) {
     const anfrage = inhaltsAnfrageFor(call);
@@ -809,6 +814,13 @@ function makeInitInhalt(inhaltsAnfrageFor) {
     });
     const gesendet = eroeffnungGesagt ? initiationContent({ ...anfrage, eroeffnungGesagt }) : inhalt;
     meldeVorspannEroeffnung({ callId: call.id, text: uebergebeneEroeffnung(gesendet) });
+    meldeBegruessung({
+      callId: call.id,
+      weg: eroeffnungGesagt ? "vorspann" : "agent",
+      rahmen: begruessungsRahmen(call, anfrage.locale),
+      sprache: anfrage.locale.providerLanguage,
+      satz: call.openingLine,
+    });
     return gesendet;
   };
 }

@@ -42,7 +42,7 @@ const UEBER_TELNYX = KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI;
 const EN_STIMME = "cqPdIo76zSHFDcSZpFov";
 const OWNER_NAME_IM_STORE = "Jonas Beispiel";
 const dritteroeffnung = (auftraggeber) =>
-  `Hello, here's what I'm calling about: ${OBJECTIVE} – I am Hermes, the AI assistant of ${auftraggeber}, and I will summarise this conversation for ${OWNER_TEST_FIRST_NAME}.`;
+  `Hello, this is Hermes. Here's what I'm calling about: ${OBJECTIVE} – I am the AI assistant of ${auftraggeber}, and I will summarise this conversation for ${OWNER_TEST_FIRST_NAME}.`;
 const LEERER_NAME = " ";
 
 const TTS_MODUS = Object.freeze({

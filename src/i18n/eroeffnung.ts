@@ -2,9 +2,8 @@ const AGENT_NAME = "Hermes";
 
 const TEXTE = Object.freeze({
   de: Object.freeze({
-    gruss: "Hallo,",
-    kiKern: "der KI-Assistent von",
-    kiHinweis: (kern: string, name: string) => `ich bin ${AGENT_NAME}, ${kern} ${name}`,
+    kopf: `Hallo, hier ist ${AGENT_NAME}.`,
+    kiHinweis: (name: string) => `ich bin der KI-Assistent von ${name}`,
     zusammenfassung: (fuer: string) => `ich fasse das Gespräch für ${fuer} zusammen`,
     auftraggeber: "meinen Auftraggeber",
     verbinder: "und",
@@ -12,9 +11,8 @@ const TEXTE = Object.freeze({
     besitzerFrage: "Wie kann ich dir helfen?",
   }),
   en: Object.freeze({
-    gruss: "Hello,",
-    kiKern: "the AI assistant of",
-    kiHinweis: (kern: string, name: string) => `I am ${AGENT_NAME}, ${kern} ${name}`,
+    kopf: `Hello, this is ${AGENT_NAME}.`,
+    kiHinweis: (name: string) => `I am the AI assistant of ${name}`,
     zusammenfassung: (fuer: string) => `I will summarise this conversation for ${fuer}`,
     auftraggeber: "the person I represent",
     verbinder: "and",
@@ -22,9 +20,8 @@ const TEXTE = Object.freeze({
     besitzerFrage: "How can I help you?",
   }),
   fr: Object.freeze({
-    gruss: "Bonjour,",
-    kiKern: "l'assistant IA de",
-    kiHinweis: (kern: string, name: string) => `je suis ${AGENT_NAME}, ${kern} ${name}`,
+    kopf: `Bonjour, ici ${AGENT_NAME}.`,
+    kiHinweis: (name: string) => `je suis l'assistant IA de ${name}`,
     zusammenfassung: (fuer: string) => `je résume cette conversation pour ${fuer}`,
     auftraggeber: "mon mandant",
     verbinder: "et",
@@ -45,12 +42,7 @@ function texteFor(language: string) {
 }
 
 function kiHinweisFor(language: string, ownerName: string) {
-  const texte = texteFor(language);
-  return texte.kiHinweis(texte.kiKern, ownerName);
-}
-
-export function kiHinweisKernFor(language: string): string {
-  return texteFor(language).kiKern;
+  return texteFor(language).kiHinweis(ownerName);
 }
 
 export function kiHinweisRahmenFor(language: string): { pre: string; post: string } {
@@ -77,8 +69,8 @@ export function besitzerFrage(language: string): string {
 
 export function drittEroeffnung({ language, ownerName, firstName, reason }: { language: string; ownerName: string; firstName: string; reason: string }): { text: string; pflichtsatz: string } {
   const texte = texteFor(language);
-  const anlass = afterGreeting(reason).replace(/[.!]+$/, "");
-  const kopf = `${texte.gruss} ${anlass} ${GEDANKENSTRICH} `;
+  const anlass = reason.replace(/[.!]+$/, "");
+  const kopf = `${texte.kopf} ${anlass} ${GEDANKENSTRICH} `;
   const pflichtsatz = `${kopf}${kiHinweisFor(language, ownerName)}`;
   const fuer = firstName || texte.auftraggeber;
   return { text: `${pflichtsatz}, ${texte.verbinder} ${texte.zusammenfassung(fuer)}.`, pflichtsatz };
