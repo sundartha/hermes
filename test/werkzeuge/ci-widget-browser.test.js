@@ -55,7 +55,7 @@ function gruppe(github) {
 }
 
 const EREIGNISSE = {
-  pullRequest: (aktion, aenderungen) => ({ event_name: "pull_request", sha: SHA, ref: `refs/pull/${PR_NUMMER}/merge`, event: { action: aktion, changes: aenderungen, pull_request: { number: PR_NUMMER } } }),
+  pullRequest: (aktion) => ({ event_name: "pull_request", sha: SHA, ref: `refs/pull/${PR_NUMMER}/merge`, event: { action: aktion, pull_request: { number: PR_NUMMER } } }),
   mergeGroup: { event_name: "merge_group", sha: SHA, ref: "refs/heads/gh-readonly-queue/master/pr-7", event: { action: "checks_requested" } },
   push: { event_name: "push", sha: SHA, ref: "refs/heads/master", event: {} },
   schedule: { event_name: "schedule", sha: SHA, ref: "refs/heads/master", event: { schedule: "41 3 * * *" } },
@@ -150,18 +150,17 @@ test("Version und Prüfsumme des festen Chromium stehen an genau einer Stelle im
   }
 });
 
-test("CI wartet auf den Widget-Job und lässt ihn nur im Textlauf als übersprungen zu", () => {
+test("CI wartet auf den Widget-Job und lässt ihn nie als übersprungen zu", () => {
   const needs = [job("ci").needs].flat();
   assert.ok(needs.includes(WIDGET_JOB), `${WIDGET_JOB} steht in needs von ci`);
   const sammel = schritte("ci").find((schritt) => schritt.name === "Alle Pflicht-Jobs erfolgreich");
   assert.ok(sammel, "Schritt „Alle Pflicht-Jobs erfolgreich“ fehlt");
-  assert.doesNotMatch(sammel.run, new RegExp(`\\.key != "${WIDGET_JOB}"`), "Ein übersprungener Widget-Job ist außerhalb des Textlaufs rot");
+  assert.doesNotMatch(sammel.run, new RegExp(`\\.key != "${WIDGET_JOB}"`), "Ein übersprungener Widget-Job ist rot");
+  assert.equal(Object.hasOwn(sammel.env ?? {}, "TEXT_LAUF"), false, "Es gibt keinen Textlauf mehr, der übersprungene Jobs zulässt");
   for (const aktion of ["opened", "synchronize", "reopened"]) {
     assert.equal(laeuft(WIDGET_JOB, EREIGNISSE.pullRequest(aktion)), true, `Widget-Job läuft bei pull_request ${aktion}`);
   }
   assert.equal(laeuft(WIDGET_JOB, EREIGNISSE.mergeGroup), true, "Widget-Job läuft in der Merge-Queue");
-  assert.equal(laeuft(WIDGET_JOB, EREIGNISSE.pullRequest("edited", { body: { from: "alt" } })), false, "Widget-Job startet bei einer Textänderung nicht");
-  assert.equal(laeuft(WIDGET_JOB, EREIGNISSE.pullRequest("edited", { title: { from: "alt" } })), false, "Widget-Job startet bei einer Titeländerung nicht");
   assert.equal(laeuft(WIDGET_JOB, EREIGNISSE.push), false, "Ein Push auf master startet keine Widget-Browsertests");
   assert.equal(laeuft("lastlauf", EREIGNISSE.push), false, "Ein Push auf master startet auch keinen Lastlauf mehr, derselbe Commit lief schon in der Merge-Queue");
 });
@@ -171,14 +170,14 @@ test("Einmal täglich läuft auf master nur der Widget-Job, in einer eigenen Gru
   assert.equal(plan.length, 1, "ci.yml hat genau einen Auslöser schedule");
   assert.match(plan[0].cron, TAEGLICH, `Der Tageslauf läuft einmal täglich, cron: ${plan[0].cron}`);
   assert.deepEqual(WORKFLOW.on.push, { branches: ["master"] }, "push bleibt unverändert");
-  assert.deepEqual(WORKFLOW.on.pull_request, { branches: ["master"], types: ["opened", "synchronize", "reopened", "edited"] }, "pull_request bleibt unverändert");
+  assert.deepEqual(WORKFLOW.on.pull_request, { branches: ["master"], types: ["opened", "synchronize", "reopened"] }, "pull_request startet nur bei opened, synchronize und reopened, nicht bei geändertem Text");
   assert.deepEqual(WORKFLOW.on.merge_group, { types: ["checks_requested"] }, "merge_group bleibt unverändert");
   const imTageslauf = Object.keys(WORKFLOW.jobs).filter((name) => laeuft(name, EREIGNISSE.schedule));
   assert.deepEqual(imTageslauf, [WIDGET_JOB], "Im Tageslauf startet nur der Widget-Job");
   assert.notEqual(gruppe(EREIGNISSE.schedule), gruppe(EREIGNISSE.push), "Tageslauf und Push-Lauf desselben Commits verdrängen sich nicht");
   assert.equal(gruppe(EREIGNISSE.push), `ci-${SHA}`, "Die Gruppe des Push-Laufs bleibt unverändert");
   assert.equal(gruppe(EREIGNISSE.pullRequest("synchronize")), `ci-${PR_NUMMER}`, "Die Gruppe des PR-Laufs bleibt unverändert");
-  assert.equal(gruppe(EREIGNISSE.pullRequest("edited")), `ci-${PR_NUMMER}-text`, "Die Gruppe des Textlaufs bleibt unverändert");
+  assert.equal(String(WORKFLOW.concurrency.group).includes("-text"), false, "Es gibt keine eigene Gruppe für einen Textlauf mehr");
 });
 
 test("vorprobe-node26 nimmt die Widget-Browserdateien über die Auswahl heraus, behält ihre Aufteilung und richtet kein Chromium ein", () => {

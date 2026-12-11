@@ -11,17 +11,15 @@ const WURZEL = resolve(import.meta.dirname, "../..");
 const CI = parse(readFileSync(resolve(WURZEL, ".github/workflows/ci.yml"), "utf8"));
 const ENTFALLENE_BEFEHLE = ["node tools/pruefen.mjs fehlerfall-pflicht", "node tools/pruefen.mjs rotprobe-ausnahmen"];
 const ARBEITSBAUM_ANLEGEN = /git\s+worktree\s+add/;
-const NAMEN_IM_PR_TEXT = "## Überlebende Mutanten\n\n- `src/a.js:10/1` wird getötet von `test/x.test.js`\n";
 
 const mutant = (schluessel, ergebnis, test) => ({ schluessel, mutation: "StringLiteral: \"\"", ergebnis, ...(test === undefined ? {} : { test }) });
 
-function urteil(mutanten, { prText, rotprobeGruen } = {}) {
+function urteil(mutanten, { rotprobeGruen } = {}) {
   const zusammenfassung = join(mkdtempSync(join(tmpdir(), "mutation-ohne-rotprobe-")), "zusammenfassung.md");
-  const namen = ["PR_TEXT", "GITHUB_STEP_SUMMARY", "TEIL", "TEILE", "ROTPROBE_GRUEN"];
+  const namen = ["GITHUB_STEP_SUMMARY", "TEIL", "TEILE", "ROTPROBE_GRUEN"];
   const vorher = Object.fromEntries(namen.map((name) => [name, process.env[name]]));
   for (const name of namen) delete process.env[name];
   Object.assign(process.env, { GITHUB_STEP_SUMMARY: zusammenfassung, TEIL: "0", TEILE: "1" });
-  if (prText !== undefined) process.env.PR_TEXT = prText;
   if (rotprobeGruen !== undefined) process.env.ROTPROBE_GRUEN = rotprobeGruen;
   const log = console.log;
   console.log = () => {};
@@ -58,20 +56,27 @@ test("Die Mutation wartet nur auf die Tests mit Messung und das Zählen der Muta
   }
 });
 
-test("Alle Mutanten getötet und kein Abschnitt im PR-Text: die Mutation ist grün, auch mit ROTPROBE_GRUEN in der Umgebung", () => {
-  const { gruen } = urteil([mutant("src/a.js:94/1", "getötet", "test/x.test.js")], { prText: "## Was\n\nnichts", rotprobeGruen: "test/x.test.js" });
+test("Alle Mutanten getötet: die Mutation ist grün, auch mit ROTPROBE_GRUEN in der Umgebung", () => {
+  const { gruen } = urteil([mutant("src/a.js:94/1", "getötet", "test/x.test.js")], { rotprobeGruen: "test/x.test.js" });
   assert.equal(gruen, true, "Eine auf master grüne Testdatei macht die Mutation nicht mehr rot");
 });
 
 test("Ein Eintrag „wird getötet von“ mit fremdem Schlüssel macht die Mutation nicht rot und erzeugt keine Rot-Zeile", () => {
-  const { gruen, ausgabe } = urteil([mutant("src/a.js:94/1", "getötet", "test/x.test.js")], { prText: NAMEN_IM_PR_TEXT });
-  assert.equal(gruen, true, "Der Eintrag „wird getötet von“ wird nicht mehr gegen die Mutanten geprüft");
+  const { gruen, ausgabe } = urteil([mutant("src/a.js:94/1", "getötet", "test/x.test.js")]);
+  assert.equal(gruen, true, "Ein getöteter Mutant wird nicht gegen andere Schlüssel geprüft");
   assert.deepEqual(ausgabe.split("\n").filter((zeile) => zeile.startsWith("Rot:")), [], "Die Ausgabe enthält keine Zeile „Rot:“");
 });
 
-test("Ein überlebender Mutant ohne Begründung von mindestens 20 Zeichen bleibt rot", () => {
+test("Ein überlebender Mutant bleibt rot, auch mit einer Begründung von mindestens 20 Zeichen im PR-Text", () => {
   const ueberlebt = [mutant("src/a.js:10/1", "überlebt")];
-  assert.equal(urteil(ueberlebt, { prText: "## Was\n\nnichts" }).gruen, false);
-  assert.equal(urteil(ueberlebt, { prText: "## Überlebende Mutanten\n\n- `src/a.js:10/1`: zu kurz\n" }).gruen, false);
-  assert.equal(urteil(ueberlebt, { prText: "## Überlebende Mutanten\n\n- `src/a.js:10/1`: äquivalent, der Wert wird nie gelesen\n" }).gruen, true);
+  const begruendung = "## Überlebende Mutanten\n\n- `src/a.js:10/1`: äquivalent, der Wert wird nie gelesen\n";
+  const vorher = process.env.PR_TEXT;
+  process.env.PR_TEXT = begruendung;
+  try {
+    assert.equal(urteil(ueberlebt).gruen, false, "Ein überlebender Mutant bleibt rot, auch mit einer Begründung von mindestens 20 Zeichen im PR-Text");
+  } finally {
+    if (vorher === undefined) delete process.env.PR_TEXT;
+    else process.env.PR_TEXT = vorher;
+  }
+  assert.equal(urteil(ueberlebt).gruen, false);
 });

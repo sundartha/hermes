@@ -296,12 +296,12 @@ test("Ein nicht getöteter Mutant bleibt rot, auch bei „nicht geprüft (Frist)
   for (const ergebnis of ["überlebt", "nicht geprüft (Frist)"]) assert.equal(mutationUrteil([mutant(ergebnis)], 1), false);
 });
 
-test("Eine Begründung im PR-Text macht nur einen überlebenden Mutanten grün, einen „nicht geprüft (Frist)“ nie", () => {
+test("Eine Begründung im PR-Text macht weder einen überlebenden Mutanten noch einen „nicht geprüft (Frist)“ grün", () => {
   const mutant = (ergebnis) => ({ schluessel: "src/quelle.mjs:3/1", mutation: "StringLiteral: \"\"", ergebnis });
   const vorher = process.env.PR_TEXT;
   process.env.PR_TEXT = "## Überlebende Mutanten\n\n- `src/quelle.mjs:3/1`: äquivalent, der Text ändert nur die Anzeige und kein Ergebnis\n";
   try {
-    assert.equal(mutationUrteil([mutant("überlebt")], 1), true);
+    assert.equal(mutationUrteil([mutant("überlebt")], 1), false, "Ein überlebender Mutant bleibt rot, auch mit Begründung im PR-Text");
     assert.equal(mutationUrteil([mutant("nicht geprüft (Frist)")], 1), false);
   } finally {
     if (vorher === undefined) delete process.env.PR_TEXT;

@@ -44,11 +44,11 @@ test("mutantKandidaten liefert den Kürzungsvermerk nur bei Kürzung", () => {
   assert.equal("gekuerzt" in mutantKandidaten({ tests: dateien(300), geaendert: [] }, "", 300), false);
 });
 
-function urteilBericht(prText, mutant) {
+function urteilBericht(mutant) {
   const ordner = mkdtempSync(join(tmpdir(), "mutation-obergrenze-"));
   const zusammenfassung = join(ordner, "zusammenfassung.md");
-  const vorher = { PR_TEXT: process.env.PR_TEXT, GITHUB_STEP_SUMMARY: process.env.GITHUB_STEP_SUMMARY, ROTPROBE_GRUEN: process.env.ROTPROBE_GRUEN };
-  Object.assign(process.env, { PR_TEXT: prText, GITHUB_STEP_SUMMARY: zusammenfassung });
+  const vorher = { GITHUB_STEP_SUMMARY: process.env.GITHUB_STEP_SUMMARY, ROTPROBE_GRUEN: process.env.ROTPROBE_GRUEN };
+  Object.assign(process.env, { GITHUB_STEP_SUMMARY: zusammenfassung });
   delete process.env.ROTPROBE_GRUEN;
   const log = console.log;
   console.log = () => {};
@@ -64,18 +64,25 @@ function urteilBericht(prText, mutant) {
 const GEKUERZT = { schluessel: "src/quelle.mjs:3/1", mutation: "StringLiteral: \"\"", ergebnis: "überlebt", gekuerzt: { geprueft: 300, kandidaten: 1585 } };
 
 test("Ein gekürzter überlebter Mutant nennt „300 von 1585 Tests“ im Bericht und ist ohne Begründung rot", () => {
-  const { gruen, zeile } = urteilBericht("## Überlebende Mutanten\n\n", GEKUERZT);
+  const { gruen, zeile } = urteilBericht(GEKUERZT);
   assert.equal(gruen, false);
-  assert.ok(zeile.includes("| überlebt (300 von 1585 Tests) | – |"));
+  assert.ok(zeile.endsWith("| überlebt (300 von 1585 Tests) |"), `Die Zeile endet mit dem Ergebnis, ohne Spalte für eine Begründung: ${zeile}`);
 });
 
-test("Ein gekürzter überlebter Mutant ist mit Begründung im PR-Text grün", () => {
-  const { gruen, zeile } = urteilBericht("## Überlebende Mutanten\n\n- `src/quelle.mjs:3/1`: äquivalent, der Text ändert nur die Anzeige und kein Ergebnis\n", GEKUERZT);
-  assert.equal(gruen, true);
-  assert.ok(zeile.includes("| überlebt (300 von 1585 Tests) | äquivalent"));
+test("Ein gekürzter überlebter Mutant bleibt auch mit Begründung im PR-Text rot", () => {
+  const vorher = process.env.PR_TEXT;
+  process.env.PR_TEXT = "## Überlebende Mutanten\n\n- `src/quelle.mjs:3/1`: äquivalent, der Text ändert nur die Anzeige und kein Ergebnis\n";
+  try {
+    const { gruen, zeile } = urteilBericht(GEKUERZT);
+    assert.equal(gruen, false, "Ein überlebter Mutant bleibt rot, auch mit Begründung im PR-Text");
+    assert.equal(zeile.includes("äquivalent"), false, "Die Zeile nennt keine Begründung aus dem PR-Text");
+  } finally {
+    if (vorher === undefined) delete process.env.PR_TEXT;
+    else process.env.PR_TEXT = vorher;
+  }
 });
 
 test("Ein überlebter Mutant ohne Kürzung trägt keinen Vermerk", () => {
-  const { zeile } = urteilBericht("## Überlebende Mutanten\n\n", { ...GEKUERZT, gekuerzt: undefined });
-  assert.ok(zeile.includes("| überlebt | – |"));
+  const { zeile } = urteilBericht({ ...GEKUERZT, gekuerzt: undefined });
+  assert.ok(zeile.endsWith("| überlebt |"), `Die Zeile endet mit dem Ergebnis, ohne Vermerk und ohne Spalte für eine Begründung: ${zeile}`);
 });
