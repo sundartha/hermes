@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
 import { seedState } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
@@ -51,7 +52,7 @@ async function rufeAn(srv, index, ziel) {
   const res = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
     method: "POST",
     headers: { "Content-Type": "application/json", "X-Internal-Tenant": kundeVon(index) },
-    body: JSON.stringify({ to: ziel, objective: AUFTRAG }),
+    body: JSON.stringify({ to: ziel, objective: AUFTRAG, opening_sentence: satzAusAuftrag(AUFTRAG) }),
   });
   return { status: res.status, body: await res.json() };
 }

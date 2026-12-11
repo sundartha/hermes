@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
 import { registerTools } from "../../src/mcp-tools.js";
 import { starteAttrappe } from "./attrappen-server.js";
@@ -45,7 +46,7 @@ async function mitGateway(aktion) {
 }
 
 const starte = (zusatz) => async ({ handlers }) =>
-  (await handlers.get("place_call")({ to: "+49 211 5550142", objective: AUFTRAG, language: "de", ...zusatz })).structuredContent;
+  (await handlers.get("place_call")({ to: "+49 211 5550142", objective: AUFTRAG, opening_sentence: satzAusAuftrag(AUFTRAG), language: "de", ...zusatz })).structuredContent;
 
 test("anruf-name-gegenstelle K3: place_call gibt den Namen der Gegenstelle ohne Leerraum am Rand zurück", async () => {
   const daten = await mitGateway(starte({ recipient_name: "  Salon Mia " }));

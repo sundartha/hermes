@@ -23,7 +23,7 @@ const OFFENLEGUNG = "Hello, here's what I'm calling about: Termin vereinbaren â€
 const WEG_SPUR = "/v2/calls";
 const SPRACHSYNTHESE_SPUR = "/v1/text-to-speech/";
 
-const anrufBody = () => JSON.stringify({ to: ZIEL, objective: "Termin vereinbaren", language: "en" });
+const anrufBody = () => JSON.stringify({ to: ZIEL, objective: "Termin vereinbaren", opening_sentence: "Here's what I'm calling about: Termin vereinbaren.", language: "en" });
 const post = (url) =>
   abrufMitFrist(`${url}/api/calls`, { method: "POST", headers: { "content-type": "application/json" }, body: anrufBody() });
 

@@ -181,7 +181,7 @@ test("POST /api/calls: Ein Flush nach dem Start loescht die vom Init gebundene K
     const antwortOffen = abrufMitFrist(`${anruf.url}/api/calls`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ to: ZIEL, objective: "Termin vereinbaren" }),
+      body: JSON.stringify({ to: ZIEL, objective: "Termin vereinbaren", opening_sentence: "Es geht um Folgendes: Termin vereinbaren." }),
     });
     await gehalten.begonnen;
     const [{ id: callId }] = instanzA.load().calls;

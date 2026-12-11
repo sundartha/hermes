@@ -127,7 +127,7 @@ const rufeZielAn = (srv) =>
   abrufMitFrist(`${srv.localUrl}/api/calls`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ to: ZIEL, objective: `Auftrag ${++auftrag}` }),
+    body: JSON.stringify({ to: ZIEL, objective: `Auftrag ${++auftrag}`, opening_sentence: `Es geht um Folgendes: Auftrag ${auftrag}.` }),
   });
 
 async function zielGesperrt(srv, meldung) {

@@ -339,7 +339,7 @@ const BEENDET = {
   transcript: zeilen("canary"),
 };
 const WERKZEUG_ARGUMENTE = {
-  place_call: { to: ZIEL, objective: "Termin", confirmation_code: "c" },
+  place_call: { to: ZIEL, objective: "Termin", opening_sentence: "Es geht um Folgendes: Termin.", confirmation_code: "c" },
   await_call_event: { call_id: BEENDET.id },
   answer_consult: { call_id: BEENDET.id, event_id: "evt_gv", status: "working" },
   get_call_status: { call_id: BEENDET.id },

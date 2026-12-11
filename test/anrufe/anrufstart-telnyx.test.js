@@ -55,10 +55,11 @@ test("Outbound-Gates greifen weiter: gesperrtes (Premium-)Ziel -> 403 (kein Teln
     const res = await postJson(`${srv.localUrl}/api/calls`, {
       to: "+4990012345678",
       objective: "x",
+      opening_sentence: "Es geht um Folgendes: x.",
     });
     assert.equal(res.status, HTTP_FORBIDDEN, "Premium/Denylist -> abgewiesen");
     assert.equal(mock.requests.length, 0, "kein Originate bei gesperrtem Ziel");
-    const frei = await postJson(`${srv.localUrl}/api/calls`, { to: TARGET, objective: "x" });
+    const frei = await postJson(`${srv.localUrl}/api/calls`, { to: TARGET, objective: "x", opening_sentence: "Es geht um Folgendes: x." });
     assert.equal(frei.status, HTTP_ABBRUCH_VOR_WAHL, "ohne Sperrgrund passiert derselbe Aufbau alle Gates");
     assert.equal((await frei.json()).grund, "tts_fehler");
   } finally {
@@ -99,7 +100,7 @@ test("T-P2-11: Originate-Fehler -> kategorisierte 502 (Statusklasse sichtbar), k
     const res = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ to: TARGET, objective: "Testziel" }),
+      body: JSON.stringify({ to: TARGET, objective: "Testziel", opening_sentence: "Es geht um Folgendes: Testziel." }),
     });
     assert.equal(res.status, HTTP_BAD_GATEWAY);
     const body = await res.json();
