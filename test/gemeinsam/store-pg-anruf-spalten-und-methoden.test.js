@@ -125,7 +125,7 @@ const ERWARTETE_SPEICHER_METHODEN = [
   "seedBootstrapNumber", "setBillingHold", "setCallEndedAt", "setCancellationMailPending",
   "setContractEndCleanupPending", "setKycLevel", "setNewsletterConsent", "setPrivateNumber", "setProfile",
   "setSuspendedAtIfAbsent", "setTenantBudget", "setTenantGeo", "setTenantStripe", "setTenantSubscription",
-  "setzeAnrufpause", "setzeZusammenfassung", "stammdatenSchreiben", "stampBudgetPeriod", "takeInboxEntries", "tenantActiveSubscriber", "tenantBudgetSnapshot",
+  "setzeAnrufpause", "setzeZusammenfassung", "stammdatenSchreiben", "stampBudgetPeriod", "takeInboxEntries", "takeLateOpeningAnswer", "tenantActiveSubscriber", "tenantBudgetSnapshot",
   "tenantContext", "tenantExists", "tenantGeo", "tenantIdpSubject", "tenantInactive",
   "tenantNewsletterConsent", "tenantNewsletterRecipients", "tenantPrivateNumber", "tenantPrivateNumberLesen", "tenantStripe",
   "tenantSubscription", "tenantSuspendedAt", "tenantTimezone", "tenantsPendingCancellationMail",

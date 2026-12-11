@@ -749,6 +749,7 @@ function rueckfrageRechercheMethoden({ requireState, anrufe, anrufZeileAendern }
   const antwort = aufZeile(RUECKFRAGE_SPALTEN.antwort, ops.answerConsult);
   const angekommen = aufZeile(rueckfragen, ops.markConsultAnswerDelivered);
   const askGeliefert = aufZeile(rueckfragen, ops.markConsultAskDelivered);
+  const klingelAntwort = aufZeile(rueckfragen, ops.takeLateOpeningAnswer);
   const bestaetigt = aufZeile(rueckfragen, ops.ackConsult);
   const abgelaufen = aufZeile(rueckfragen, ops.timeOutStagedConsult);
   const verfallen = aufZeile(rueckfragen, ops.expireOpenConsults);
@@ -769,6 +770,7 @@ function rueckfrageRechercheMethoden({ requireState, anrufe, anrufZeileAendern }
     answerConsult: antwort,
     markConsultAnswerDelivered: angekommen,
     markConsultAskDelivered: askGeliefert,
+    takeLateOpeningAnswer: klingelAntwort,
     ackConsult: bestaetigt,
     timeOutStagedConsult: abgelaufen,
     async expireOpenConsults(callId, eingabe) {

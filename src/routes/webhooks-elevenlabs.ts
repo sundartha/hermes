@@ -14,7 +14,7 @@ import {
   elevenLabsLookupProviderFor,
 } from "../research/registry.ts";
 import { speicherBereiche } from "../store.js";
-import { consultQuotaUsed, elevenLabsLookupCount } from "../store/state-ops.js";
+import { consultQuotaUsed, elevenLabsLookupCount, zustellbareKlingelAntwort } from "../store/state-ops.js";
 import { safeEqual } from "../util.ts";
 import {
   HTTP_BAD_REQUEST,
@@ -82,6 +82,8 @@ interface Anruf {
   to?: unknown;
   transcript?: TranscriptLine[] | null;
   elevenlabsConversationId?: unknown;
+  elBoundAt?: unknown;
+  consults?: unknown;
 }
 
 interface Speicher {
@@ -223,6 +225,37 @@ function denyBoundCall({
     antwortGrund: DENIAL_NO_ADDRESSABLE_CALL,
     callId,
   });
+}
+
+const ABGEHOLT = z.object({ facts: z.array(z.string()) });
+
+function klingelAntwortZustellbar(call: Anruf, store: Speicher): boolean {
+  const zustellbar = z.array(z.unknown()).parse(zustellbareKlingelAntwort(call));
+  return (
+    call.direction === "outbound" &&
+    zustellbar.length > 0 &&
+    consultAllowedForCall(call, store.resolveProfile(call.tenantId))
+  );
+}
+
+async function klingelAntwortAbholen(call: Anruf, store: Speicher): Promise<string[]> {
+  return ABGEHOLT.parse(await speicherBereiche(store).rueckfrage.takeLateOpeningAnswer(call.id)).facts;
+}
+
+async function lieferKlingelAntwort(
+  { call, res, store, config }: { call: Anruf; res: Response; store: Speicher; config: Konfiguration },
+): Promise<boolean> {
+  if (!klingelAntwortZustellbar(call, store)) return false;
+  const budgetAxis = await blockingBudgetAxisFrisch({ store, billing: config.billing, tenantId: call.tenantId });
+  if (budgetAxis) {
+    toolDenied({ res, tag: CONSULT_LOG_TAG, status: HTTP_PAYMENT_REQUIRED, logGrund: budgetAxis });
+    return true;
+  }
+  const facts = await klingelAntwortAbholen(call, store);
+  if (!facts.length) return false;
+  console.log(`[${CONSULT_LOG_TAG}] call=${call.id} ergebnis=klingel_antwort`);
+  res.json(consultResponseBody({ kind: CONSULT_RESULT.ANSWERED, facts }, textePaketFuer(call)));
+  return true;
 }
 
 async function boundCallFor({
@@ -457,6 +490,8 @@ export function makeElevenLabsWebhookRoutes({
         callId: bindung.callId,
       });
     const call = bindung.call;
+
+    if (await lieferKlingelAntwort({ call, res, store, config })) return undefined;
 
     if (!consultAllowed(call))
       return denyBoundCall({

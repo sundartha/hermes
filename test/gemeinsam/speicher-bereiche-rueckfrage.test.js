@@ -12,6 +12,7 @@ const RUECKFRAGE = [
   ["advanceInCallConsult", [ANRUF, { nowMs: 5, waitMs: 6, openMs: 7 }], "hold"],
   ["noteConsultPoll", [ANRUF], undefined],
   ["markConsultAskDelivered", [ANRUF, "c0"], undefined],
+  ["takeLateOpeningAnswer", [ANRUF], { facts: ["Meldung A"] }],
   ["pendingConsult", [ANRUF, "c-1"], { id: "c0", questions: ["Frage"] }],
   ["timeOutStagedConsult", [ANRUF, { consultId: "c0", reason: "stufe", nowMs: 9, stageMs: 3 }], undefined],
 ];

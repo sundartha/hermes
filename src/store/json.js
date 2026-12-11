@@ -540,6 +540,12 @@ export function markConsultAnswerDelivered(callId) {
   return result;
 }
 
+export function takeLateOpeningAnswer(callId) {
+  const result = ops.takeLateOpeningAnswer(load(), callId);
+  if (result.changed) save();
+  return result;
+}
+
 export function markConsultAskDelivered(callId, eventId) {
   const result = ops.markConsultAskDelivered(load(), callId, eventId);
   if (result.changed) save();
