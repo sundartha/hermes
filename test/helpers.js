@@ -969,6 +969,18 @@ export async function startServerExpectExit({
   }).finally(() => serverStarts.zaehle(performance.now() - beginn));
 }
 
+const SPEICHER_DATEI = "store.json";
+
+export function speicherAenderungen(dataDir = process.env.DATA_DIR) {
+  const ereignisse = new EventEmitter();
+  const wache = fs.watch(dataDir, { persistent: false }, (_art, name) => {
+    if (name === SPEICHER_DATEI) ereignisse.emit(EREIGNIS_AENDERUNG, "speicher");
+  });
+  wache.on("error", () => wache.close());
+  ereignisse.schliessen = () => wache.close();
+  return ereignisse;
+}
+
 export async function startServer({
   env = {},
   seed,
@@ -994,10 +1006,9 @@ export async function startServer({
   };
   child.stdout.on("data", anhaengen);
   child.stderr.on("data", anhaengen);
-  const speicherWache = fs.watch(dataDir, (_art, name) => {
-    if (name === "store.json") ereignisse.emit(EREIGNIS_AENDERUNG, "speicher");
-  });
-  child.once("exit", () => speicherWache.close());
+  const speicherWache = speicherAenderungen(dataDir);
+  speicherWache.on(EREIGNIS_AENDERUNG, (quelle) => ereignisse.emit(EREIGNIS_AENDERUNG, quelle));
+  child.once("exit", () => speicherWache.schliessen());
   laufendeAusgaben.add(output);
   child.once("exit", () => laufendeAusgaben.delete(output));
 
@@ -1036,7 +1047,7 @@ export async function startServer({
       return JSON.parse(fs.readFileSync(path.join(dataDir, "store.json"), "utf8"));
     },
     async stop() {
-      speicherWache.close();
+      speicherWache.schliessen();
       await fahrzeug.close();
       if (child.exitCode !== null) return;
       const exited = new Promise((resolve) => child.once("exit", resolve));
