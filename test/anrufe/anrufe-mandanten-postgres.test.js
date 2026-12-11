@@ -8,9 +8,9 @@ import {
   neueAnrufe,
   postgresVorhanden,
   transkriptSql,
-  zeilenBis,
 } from "./hermes-mit-postgres.js";
 
+const ZEITGRENZE_MS = 120_000;
 const HTTP_OK = 200;
 const HTTP_NOT_FOUND = 404;
 const HTTP_TOO_MANY = 429;
@@ -49,10 +49,12 @@ function mitMandanten(t, env, lauf) {
   const optionen = {
     env: { ELEVENLABS_RESULT_POLL_MS: ERGEBNIS_ABFRAGE_MS, ...env },
     mandanten: [MANDANT_A, MANDANT_B],
+    aenderungen: true,
   };
   return mitHermesAufPostgresMitMandanten(t, optionen, (hermes) =>
     lauf({
       ...hermes,
+      kontext: { t, aenderungen: hermes.aenderungen },
       ziel: neueAnrufe().ziel,
       a: mandantenAbruf(hermes.srv, MANDANT_A.sub),
       b: mandantenAbruf(hermes.srv, MANDANT_B.sub),
@@ -60,10 +62,10 @@ function mitMandanten(t, env, lauf) {
   );
 }
 
-async function startet(sql, mandant, ziel) {
+async function startet({ sql, kontext }, mandant, ziel) {
   const antwort = await mandant.rufeAn(ziel);
   assert.equal(antwort.status, HTTP_OK);
-  return anrufAnBis(sql, { ziel, genug: gestartet });
+  return anrufAnBis(sql, { ziel, genug: gestartet, ...kontext });
 }
 
 async function fremdBekommt404(antwort) {
@@ -81,28 +83,29 @@ async function eigenerAnrufIstSichtbar(mandant, anruf) {
   assert.equal((await antwort.json()).id, anruf.id);
 }
 
-async function beendeGespraechVonA({ anbieter, sql, a }) {
-  const anruf = await startet(sql, a, EIGENE_NUMMER_A);
-  await transkriptSql(sql, anruf, VORSPANN_ZEILEN);
+async function beendeGespraechVonA(hermes) {
+  const { anbieter, sql, a, kontext } = hermes;
+  const anruf = await startet(hermes, a, EIGENE_NUMMER_A);
+  await transkriptSql(sql, anruf, { anzahl: VORSPANN_ZEILEN, ...kontext });
   anbieter.beendeGespraech(anruf.konversation, GESPRAECH);
-  const fertig = await anrufAnBis(sql, { ziel: EIGENE_NUMMER_A, genug: beendet });
+  const fertig = await anrufAnBis(sql, { ziel: EIGENE_NUMMER_A, genug: beendet, ...kontext });
   assert.equal(fertig.status, "completed");
   return fertig;
 }
 
-test("PG-MANDANT-LIMIT: das Stundenlimit zaehlt je Mandant, der Anruf von A verbraucht das Kontingent von B nicht", async (t) => {
+test("PG-MANDANT-LIMIT: das Stundenlimit zaehlt je Mandant, der Anruf von A verbraucht das Kontingent von B nicht", { timeout: ZEITGRENZE_MS }, async (t) => {
   if (!postgresVorhanden()) return t.skip("kein Postgres");
-  await mitMandanten(t, { MAX_CALLS_PER_HOUR: "1" }, async ({ srv, anbieter, sql, ziel, a, b }) => {
+  await mitMandanten(t, { MAX_CALLS_PER_HOUR: "1" }, async ({ srv, anbieter, sql, ziel, a, b, warteBis }) => {
     assert.equal((await a.rufeAn(ziel())).status, HTTP_OK);
     assert.equal((await b.rufeAn(ziel())).status, HTTP_OK);
     const zweiterVonB = await b.rufeAn(ziel());
     assert.equal(zweiterVonB.status, HTTP_TOO_MANY);
     assert.equal((await zweiterVonB.json()).reason, "stundenlimit");
     assert.equal(anbieter.starts().length, 2);
-    const je = await zeilenBis(
-      async () => (await sql(ANRUFE_JE_MANDANT_SQL)).rows,
-      (zeilen) => zeilen.length === 2,
-    );
+    const je = await warteBis(t, async () => {
+      const zeilen = (await sql(ANRUFE_JE_MANDANT_SQL)).rows;
+      return zeilen.length === 2 && zeilen;
+    });
     assert.deepEqual(je, [
       { tenant_id: MANDANT_A.id, anzahl: 1 },
       { tenant_id: MANDANT_B.id, anzahl: 1 },
@@ -111,11 +114,12 @@ test("PG-MANDANT-LIMIT: das Stundenlimit zaehlt je Mandant, der Anruf von A verb
   });
 });
 
-test("PG-MANDANT-LESEN: den Anruf von A liest B nicht, A selbst und B auf seinen eigenen Anruf schon", async (t) => {
+test("PG-MANDANT-LESEN: den Anruf von A liest B nicht, A selbst und B auf seinen eigenen Anruf schon", { timeout: ZEITGRENZE_MS }, async (t) => {
   if (!postgresVorhanden()) return t.skip("kein Postgres");
-  await mitMandanten(t, {}, async ({ srv, sql, ziel, a, b }) => {
-    const anrufA = await startet(sql, a, ziel());
-    const anrufB = await startet(sql, b, ziel());
+  await mitMandanten(t, {}, async (hermes) => {
+    const { srv, sql, ziel, a, b } = hermes;
+    const anrufA = await startet(hermes, a, ziel());
+    const anrufB = await startet(hermes, b, ziel());
     const gehoertZu = await sql("SELECT id, tenant_id FROM call WHERE id = ANY($1) ORDER BY seq", [
       [anrufA.id, anrufB.id],
     ]);
@@ -130,11 +134,12 @@ test("PG-MANDANT-LESEN: den Anruf von A liest B nicht, A selbst und B auf seinen
   });
 });
 
-test("PG-MANDANT-STEUERN: den Anruf von A beendet und befragt B nicht, der Anruf bleibt active", async (t) => {
+test("PG-MANDANT-STEUERN: den Anruf von A beendet und befragt B nicht, der Anruf bleibt active", { timeout: ZEITGRENZE_MS }, async (t) => {
   if (!postgresVorhanden()) return t.skip("kein Postgres");
-  await mitMandanten(t, KONSULT_ENV, async ({ srv, anbieter, sql, ziel, a, b }) => {
-    const anrufA = await startet(sql, a, ziel());
-    const eigenerZweiter = await startet(sql, a, ziel());
+  await mitMandanten(t, KONSULT_ENV, async (hermes) => {
+    const { srv, anbieter, sql, ziel, a, b } = hermes;
+    const anrufA = await startet(hermes, a, ziel());
+    const eigenerZweiter = await startet(hermes, a, ziel());
     await fremdBekommt404(await b.sende(`/api/calls/${anrufA.id}/cancel`));
     await fremdBekommt404(await b.hole(`/api/calls/${anrufA.id}/consult`));
     const danach = await sql("SELECT status FROM call WHERE id = $1", [anrufA.id]);
@@ -148,11 +153,11 @@ test("PG-MANDANT-STEUERN: den Anruf von A beendet und befragt B nicht, der Anruf
   });
 });
 
-test("PG-MANDANT-EXPORT: der Export liefert B keinen Anruf und A genau seinen Anruf mit den Transkriptzeilen in der gesprochenen Reihenfolge", async (t) => {
+test("PG-MANDANT-EXPORT: der Export liefert B keinen Anruf und A genau seinen Anruf mit den Transkriptzeilen in der gesprochenen Reihenfolge", { timeout: ZEITGRENZE_MS }, async (t) => {
   if (!postgresVorhanden()) return t.skip("kein Postgres");
   await mitMandanten(t, BEHALTEN_ENV, async (hermes) => {
     const anruf = await beendeGespraechVonA(hermes);
-    const zeilen = await transkriptSql(hermes.sql, anruf, GESPRAECH.length + VORSPANN_ZEILEN);
+    const zeilen = await transkriptSql(hermes.sql, anruf, { anzahl: GESPRAECH.length + VORSPANN_ZEILEN, ...hermes.kontext });
     assert.deepEqual(texteVon(zeilen), GESPRAECH_TEXTE);
     const exportB = await (await hermes.b.hole("/api/tenant-data/export")).json();
     assert.equal(exportB.calls.length, 0);
@@ -164,11 +169,11 @@ test("PG-MANDANT-EXPORT: der Export liefert B keinen Anruf und A genau seinen An
   });
 });
 
-test("PG-MANDANT-NEUSTART: nach hartem Neustart liefert Hermes A dieselben Transkriptzeilen in derselben Reihenfolge und B weiter 404", async (t) => {
+test("PG-MANDANT-NEUSTART: nach hartem Neustart liefert Hermes A dieselben Transkriptzeilen in derselben Reihenfolge und B weiter 404", { timeout: ZEITGRENZE_MS }, async (t) => {
   if (!postgresVorhanden()) return t.skip("kein Postgres");
   await mitMandanten(t, BEHALTEN_ENV, async (hermes) => {
     const anruf = await beendeGespraechVonA(hermes);
-    await transkriptSql(hermes.sql, anruf, GESPRAECH.length + VORSPANN_ZEILEN);
+    await transkriptSql(hermes.sql, anruf, { anzahl: GESPRAECH.length + VORSPANN_ZEILEN, ...hermes.kontext });
     const { srv } = await hermes.neustartHart();
     const nachA = await mandantenAbruf(srv, MANDANT_A.sub).hole(`/api/calls/${anruf.id}`);
     assert.equal(nachA.status, HTTP_OK);

@@ -4,14 +4,17 @@ import http from "node:http";
 import { KOSTENPROFIL } from "../../src/billing/kostenarten.ts";
 import { seedState, seedCall, DOMESTIC_TEST_NUMBER } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
-import { bisEreignis } from "./hermes-mit-postgres.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
-const bisSpeicherStand = (srv, genug, fristMs) =>
-  bisEreignis(() => srv.leseSpeicher(), genug, { signal: AbortSignal.timeout(fristMs) });
+const ZEITGRENZE_MS = 120_000;
+
+const speicherStandBis = (t, srv, genug) =>
+  srv.warteBis(t, async () => {
+    const stand = await srv.leseSpeicher();
+    return genug(stand) && stand;
+  });
 
 const HTTP_OK = 200;
-const WARTEZEIT_MS = 5000;
 const BESTEHEND = "Bestehende Zusammenfassung aus dem Anruf.";
 const NEU = "Neue Zusammenfassung vom Modell.";
 const ANSWERED_AT = "2026-01-01T00:00:00.000Z";
@@ -39,7 +42,7 @@ const stub = http.createServer((req, res) => {
 await new Promise((bereit) => stub.listen(0, "127.0.0.1", bereit));
 after(() => stub.close());
 
-async function beendeElOutbound(modell) {
+async function beendeElOutbound(t, modell) {
   modellText = modell;
   const seed = seedState({
     tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active", ownerName: "Jonas" }],
@@ -79,17 +82,17 @@ async function beendeElOutbound(modell) {
     });
     assert.equal(res.status, HTTP_OK);
     const anruf = (stand) => stand.calls.find((c) => c.id === "el_zus");
-    const stand = await bisSpeicherStand(srv, (s) => anruf(s).objectiveAchieved === "unclear", WARTEZEIT_MS);
+    const stand = await speicherStandBis(t, srv, (s) => anruf(s).objectiveAchieved === "unclear");
     return anruf(stand).summary;
   } finally {
     await srv.stop();
   }
 }
 
-test("ElevenLabs-Outbound: leere Modell-Zusammenfassung laesst die bestehende Zusammenfassung stehen", async () => {
-  assert.equal(await beendeElOutbound('{"summary": ""}'), BESTEHEND);
+test("ElevenLabs-Outbound: leere Modell-Zusammenfassung laesst die bestehende Zusammenfassung stehen", { timeout: ZEITGRENZE_MS }, async (t) => {
+  assert.equal(await beendeElOutbound(t, '{"summary": ""}'), BESTEHEND);
 });
 
-test("ElevenLabs-Outbound: nichtleere Modell-Zusammenfassung ersetzt die bestehende", async () => {
-  assert.equal(await beendeElOutbound(JSON.stringify({ summary: NEU })), NEU);
+test("ElevenLabs-Outbound: nichtleere Modell-Zusammenfassung ersetzt die bestehende", { timeout: ZEITGRENZE_MS }, async (t) => {
+  assert.equal(await beendeElOutbound(t, JSON.stringify({ summary: NEU })), NEU);
 });

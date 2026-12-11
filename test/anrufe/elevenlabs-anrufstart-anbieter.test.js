@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 import test from "node:test";
 
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
@@ -9,23 +10,21 @@ import {
   readToolResult,
   seedState,
   toolCall,
-  waitUntil,
 } from "../helpers.js";
 import { CONVERSATION_DONE_WITH_ANALYSIS, ERROR_ENVELOPES } from "../fixtures/elevenlabs-conversations.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { beinLegtAuf, starteSchaltbarenAnbieter } from "../gemeinsam/vorspann-fahrzeug.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { calleeVon, elVon } from "./el-bein-attrappe.js";
-import { bisEreignis } from "./hermes-mit-postgres.js";
 import { initInhaltAufPglite } from "./init-inhalt-pglite.js";
 import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
+const ZEITGRENZE_MS = 120_000;
 const HTTP_OK = 200;
 
 const HTTP_SERVER_ERROR = 500;
 const HTTP_BAD_GATEWAY = 502;
 const STARTS_NACH_ERHOLUNG = 2;
-const RESULT_WAIT_MS = 8000;
 const DOMESTIC_TARIFF_CENTS = "20";
 const AUDIO_BYTES = 200_000;
 const TTS_PFAD = "/v1/text-to-speech/";
@@ -64,7 +63,7 @@ function antworteJson(res, status, payload) {
   res.end(JSON.stringify(payload));
 }
 
-function anbieterVerhalten({ modus, befehle }) {
+function anbieterVerhalten({ modus, befehle, wahlen }) {
   return (req, res) => {
     let roh = "";
     req.on("data", (stueck) => (roh += stueck));
@@ -77,6 +76,7 @@ function anbieterVerhalten({ modus, befehle }) {
       if (req.url !== WAHL_PFAD) return antworteJson(res, HTTP_OK, { data: { result: "ok" } });
       const befehl = JSON.parse(roh).command_id;
       befehle.push(befehl);
+      wahlen.emit("aenderung", "wahl");
       if (modus.wahl === "fehler") return antworteJson(res, PROVIDER_ERROR_ENVELOPE.httpStatus, PROVIDER_ERROR_ENVELOPE.body);
       if (modus.wahl === "abbruch") return res.socket.destroy();
       const callId = befehl.replace(/^vorspann-/, "").replace(/-el$/, "");
@@ -124,19 +124,24 @@ async function leseMitReserve(srv) {
   return { ...stand, calls };
 }
 
-const bisSpeicherStand = (srv, genug, frist) => bisEreignis(() => leseMitReserve(srv), genug, { signal: AbortSignal.timeout(frist) });
+const speicherStandBis = (t, srv, genug) =>
+  srv.warteBis(t, async () => {
+    const stand = await leseMitReserve(srv);
+    return genug(stand) && stand;
+  });
 
 async function withAnbieter(options, run) {
   const modus = { wahl: "ok", setze: (wahl) => Object.assign(modus, { wahl }) };
   const befehle = [];
-  const anbieter = await starteSchaltbarenAnbieter(anbieterVerhalten({ modus, befehle }), KENNUNG, [BOOTSTRAP_TENANT_ID]);
+  const wahlen = new EventEmitter();
+  const anbieter = await starteSchaltbarenAnbieter(anbieterVerhalten({ modus, befehle, wahlen }), KENNUNG, [BOOTSTRAP_TENANT_ID]);
   const srv = await starteMitReserveVerlauf({
     env: { ...anbieter.env, ELEVENLABS_RESULT_POLL_MS: RESULT_POLL_MS, ...options.env },
     seed: options.seed,
     ownerNumber: options.ownerNumber,
   });
   try {
-    return await run({ srv, modus, befehle });
+    return await run({ srv, modus, befehle, wahlen });
   } finally {
     await srv.stop();
     await anbieter.close();
@@ -154,34 +159,35 @@ async function sendeEreignis(srv, { callId, typ, bein, status }) {
   assert.equal(antwort.status, HTTP_OK);
 }
 
-async function gebrueckterAnruf(srv, befehle) {
+async function gebrueckterAnruf(t, { srv, befehle, wahlen }) {
   const res = await placeCall(srv);
   assert.equal(res.status, HTTP_OK, "Vorbedingung: der Anruf muss ueberhaupt starten");
   const { callId } = await res.json();
   await initInhaltAufPglite(srv, { callId, agentId: `agent_${KENNUNG}` });
-  await waitUntil(() => befehle.some((befehl) => befehl.endsWith("-el")), { timeoutMs: RESULT_WAIT_MS });
+  await srv.warteBis(t, () => befehle.some((befehl) => befehl.endsWith("-el")), [wahlen]);
   await sendeEreignis(srv, { callId, typ: "call.playback.ended", bein: calleeVon(callId), status: "completed" });
   await sendeEreignis(srv, { callId, typ: "call.answered", bein: elVon(callId) });
   const gebrueckt = (stand) => stand.calls.some((call) => call.id === callId && call.bridgedAt);
-  await bisSpeicherStand(srv, gebrueckt, RESULT_WAIT_MS);
+  await speicherStandBis(t, srv, gebrueckt);
   await beinLegtAuf(srv, callId);
   return callId;
 }
 
-test("EL-START T3: beendetes Anbieter-Gespraech -> Transkript und Zusammenfassung so im Store, dass get_call_result sie liefert", async (ctx) => {
+test("EL-START T3: beendetes Anbieter-Gespraech -> Transkript und Zusammenfassung so im Store, dass get_call_result sie liefert", { timeout: ZEITGRENZE_MS }, async (ctx) => {
   await withAnbieter(
     {
       env: { VOICE_TARIFF_DOMESTIC_CENTS: DOMESTIC_TARIFF_CENTS },
       seed: seedOwner(),
       ownerNumber: TELNYX_TEST_OWNER_NUMBER,
     },
-    async ({ srv, befehle }) => {
-      const callId = await gebrueckterAnruf(srv, befehle);
+    async (laufzeit) => {
+      const { srv } = laufzeit;
+      const callId = await gebrueckterAnruf(ctx, laufzeit);
 
-      const stand = await bisSpeicherStand(
+      const stand = await speicherStandBis(
+        ctx,
         srv,
         (state) => state.calls.some((call) => call.id === callId && call.status !== "active" && call.billedAt),
-        RESULT_WAIT_MS,
       );
       const call = stand.calls.find((eintrag) => eintrag.id === callId);
 
@@ -202,10 +208,10 @@ test("EL-START T3: beendetes Anbieter-Gespraech -> Transkript und Zusammenfassun
         assert.ok(!text.includes(TRANSCRIPT_LINE), "das Roh-Transkript darf NIE nach aussen (Datensparsamkeit)");
       });
 
-      const nachBuchung = await bisSpeicherStand(
+      const nachBuchung = await speicherStandBis(
+        ctx,
         srv,
         (state) => state.calls.some((eintrag) => eintrag.id === callId && eintrag.billedAt),
-        RESULT_WAIT_MS,
       );
 
       await ctx.test("Positiv-Kontrolle: die Buchungskette ist gelaufen, und dieses Leg ist bepreist", () => {
@@ -222,7 +228,7 @@ test("EL-START T3: beendetes Anbieter-Gespraech -> Transkript und Zusammenfassun
   );
 });
 
-test("EL-START T4 (a): Anbieter antwortet mit Fehler -> sauberes Ende, Reserve frei, Tenant nicht blockiert", async (ctx) => {
+test("EL-START T4 (a): Anbieter antwortet mit Fehler -> sauberes Ende, Reserve frei, Tenant nicht blockiert", { timeout: ZEITGRENZE_MS }, async (ctx) => {
   await withAnbieter(
     {
       env: { VOICE_TARIFF_DOMESTIC_CENTS: DOMESTIC_TARIFF_CENTS },
@@ -246,10 +252,10 @@ test("EL-START T4 (a): Anbieter antwortet mit Fehler -> sauberes Ende, Reserve f
         assert.ok(!roh.includes("KEYtest-"), "Schluessel in der Antwort");
       });
 
-      const stand = await bisSpeicherStand(
+      const stand = await speicherStandBis(
+        ctx,
         srv,
         (state) => state.calls.some((call) => call.reserveReleased === true),
-        RESULT_WAIT_MS,
       );
 
       await ctx.test("genau EIN Call-Datensatz, Status failed, Reserve freigegeben", () => {
@@ -270,7 +276,7 @@ test("EL-START T4 (a): Anbieter antwortet mit Fehler -> sauberes Ende, Reserve f
   );
 });
 
-test("EL-START T4 (b): Anbieter bricht die Verbindung ab -> 500, Call failed, keine Kennung am Call", async (ctx) => {
+test("EL-START T4 (b): Anbieter bricht die Verbindung ab -> 500, Call failed, keine Kennung am Call", { timeout: ZEITGRENZE_MS }, async (ctx) => {
   await withAnbieter(
     {
       env: { VOICE_TARIFF_DOMESTIC_CENTS: DOMESTIC_TARIFF_CENTS },
@@ -289,10 +295,10 @@ test("EL-START T4 (b): Anbieter bricht die Verbindung ab -> 500, Call failed, ke
         assert.equal(res.status, HTTP_SERVER_ERROR, await res.text());
       });
 
-      const stand = await bisSpeicherStand(
+      const stand = await speicherStandBis(
+        ctx,
         srv,
         (state) => state.calls.some((call) => call.reserveReleased === true),
-        RESULT_WAIT_MS,
       );
 
       await ctx.test("Call failed, Reserve freigegeben, keine conversation_id", () => {
