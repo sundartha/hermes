@@ -3,7 +3,7 @@ import { anrufStart, eroeffnungsVariablen, offenlegungssatz, providerVoicemailMe
 import { callLocaleOf } from "./call-locale.ts";
 import { PLACEHOLDER_OPENER, drittEroeffnung as drittEroeffnungText } from "../i18n/eroeffnung.ts";
 import { LOCALES, afterGreeting } from "../i18n/locales.ts";
-import { cappedEndedAtMs, carrierEndMsOf, classifyCallTime, FROM_SOURCE, openingLineHash } from "../store/state-ops.js";
+import { cappedEndedAtMs, carrierEndMsOf, classifyCallTime, FROM_SOURCE, istKlingelRueckfrage, openingLineHash } from "../store/state-ops.js";
 import { MAX_CALL_DURATION_CAP_S } from "../begriffe/anrufe.ts";
 import { BRIDGE_STATE, bridgeStateOf, istOutboundElProfil } from "./inbound-bridge-state.ts";
 import { BEENDE_VERSUCH, ENDE_ANKER, FRIST_ANKER, nachlaufPolitikFuer, pollDarfWirken } from "./nachlauf-politik.ts";
@@ -246,7 +246,21 @@ function constraintsText(constraints) {
   return `\n${EN_PROMPT.constraintsLabel} ${verbote}\n${CONSTRAINTS_PRECEDENCE}`;
 }
 
-function backgroundText({ context, briefing }) {
+const OPEN_QUESTION_ASK_SENTENCE = "Before you say any content that depends on the answer, call get_consult once; if that brings nothing, say openly that this content is still missing and do not make anything up.";
+const OPEN_QUESTION_MISSING_SENTENCE = "Your principal could not be asked this; say openly that this content is missing and do not make anything up.";
+
+const istOffeneKlingelRueckfrage = (consult, grenzeMs) => consult.status === "open" && istKlingelRueckfrage(consult, grenzeMs);
+
+function openingQuestionsLine({ call, consultAllowed }) {
+  const grenzeMs = call.elBoundAt ? Date.parse(call.elBoundAt) : jetztMs();
+  const offene = (call.consults ?? []).filter((consult) => istOffeneKlingelRueckfrage(consult, grenzeMs));
+  const fragen = offene.flatMap((consult) => consult.questions ?? []).map(alsText).filter(Boolean);
+  if (!fragen.length) return "";
+  const satz = consultAllowed === true ? OPEN_QUESTION_ASK_SENTENCE : OPEN_QUESTION_MISSING_SENTENCE;
+  return `Open question to your principal, still unanswered: ${fragen.join(KEY_FACT_SEPARATOR)}. ${satz}`;
+}
+
+function backgroundText({ context, briefing, openQuestions = "" }) {
   const label = EN_PROMPT.background;
   const lines = [
     contextLine(BRIEFING_LABEL, briefing),
@@ -254,6 +268,7 @@ function backgroundText({ context, briefing }) {
     contextLine(label.relationship, context?.recipient_relationship),
     contextLine(label.outcome, context?.desired_outcome),
     contextLine(label.facts, keyFactsText(context?.key_facts)),
+    openQuestions,
   ].filter(Boolean);
   if (!lines.length) return "";
   return `\n${label.heading}\n${lines.join("\n")}\n${label.guardrail}`;
@@ -340,7 +355,7 @@ export function dynamicVariables({
     callee: alsText(call.to),
     objective: alsText(call.goal),
     constraints: constraintsText(call.constraints),
-    background: backgroundText({ context: call.context, briefing: call.briefing }),
+    background: backgroundText({ context: call.context, briefing: call.briefing, openQuestions: openingQuestionsLine({ call, consultAllowed }) }),
     mandate: mandateText(call.mandate),
     owner_timezone: alsText(time.ownerZone),
     callee_timezone: calleeTimezoneText(time),

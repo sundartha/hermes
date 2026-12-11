@@ -53,6 +53,9 @@
     },
     {
       "config": "test_configs/b7-tor-zu-keine-recherche.json"
+    },
+    {
+      "config": "test_configs/a11-kein-inhalt-erfunden.json"
     }
   ]
 }
