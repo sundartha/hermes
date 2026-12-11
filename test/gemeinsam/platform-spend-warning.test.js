@@ -1,7 +1,5 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import fs from "node:fs";
-import path from "node:path";
 import {
   makeDefaultState,
   claimPlatformSpendWarning,
@@ -9,7 +7,7 @@ import {
 import { emptyUsage } from "../../src/store.js";
 import { makeOutboundGates } from "../../src/telephony/outbound-gates.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
-import { tempDataDir } from "../helpers.js";
+import { makePgTestStore } from "../pg-helpers.js";
 import { starteBetterStackAttrappe } from "./better-stack-attrappe.mjs";
 
 
@@ -80,28 +78,43 @@ test("T6 unlesbares nowIso zweimal -> ZWEI Ereignisse, Marker bleibt unangetaste
   assert.equal(s.platformSpendWarnedMonth, null);
 });
 
-test("T7 Ephemeralitaet (json): platformSpendWarnedMonth erscheint NIE in data/store.json", async () => {
-  const dataDir = tempDataDir();
-  const file = path.join(dataDir, "store.json");
-  const { config } = await import("../../src/config.ts");
-  config.server.dataDir = dataDir;
-  const jsonStore = await import("../../src/store.js");
+const MARKER_SPALTE = "platform_spend_warned_month";
 
-  const s = jsonStore.load();
+async function datenbankInhalt(db) {
+  const tabellen = (await db.query(
+    "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE' ORDER BY table_name",
+  )).rows.map((zeile) => zeile.table_name);
+  const inhalt = [];
+  for (const tabelle of tabellen) {
+    const zeilen = (await db.query(`SELECT row_to_json(t)::text AS zeile FROM "${tabelle}" t`)).rows;
+    inhalt.push(...zeilen.map((zeile) => zeile.zeile));
+  }
+  return inhalt;
+}
+
+test("T7 Ephemeralitaet: platformSpendWarnedMonth erscheint NIE in der Datenbank", async () => {
+  const { store, db } = await makePgTestStore();
+
+  const s = store.load();
   s.usage[TENANT_A] = { ...emptyUsage(), costCents: 900 };
 
-  const claimed = jsonStore.claimPlatformSpendWarning(CFG, JULY_ISO);
+  const claimed = store.claimPlatformSpendWarning(CFG, JULY_ISO);
   assert.deepEqual(claimed, { totalCents: 900, monthKey: "2026-07" });
 
-  jsonStore.save();
-  const onDisk = JSON.parse(fs.readFileSync(file, "utf8"));
-  assert.equal(
-    "platformSpendWarnedMonth" in onDisk,
-    false,
-    "platformSpendWarnedMonth ist strukturell von der Platte ausgeschlossen",
+  await store.save();
+  await store.drainFlushes();
+  const spalten = (await db.query(
+    "SELECT table_name FROM information_schema.columns WHERE table_schema = 'public' AND column_name = $1",
+    [MARKER_SPALTE],
+  )).rows;
+  assert.deepEqual(spalten, [], "platformSpendWarnedMonth ist strukturell von der Datenbank ausgeschlossen");
+  assert.deepEqual(
+    (await datenbankInhalt(db)).filter((zeile) => zeile.includes(claimed.monthKey)),
+    [],
+    "der Monatsschluessel der Warnung steht in keiner Zeile der Datenbank",
   );
 
-  assert.equal(jsonStore.claimPlatformSpendWarning(CFG, JULY_ISO), null);
+  assert.equal(store.claimPlatformSpendWarning(CFG, JULY_ISO), null);
 });
 
 const VALID_TO = "+491711234567";

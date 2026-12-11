@@ -1,8 +1,6 @@
 import { test, before } from "node:test";
 import assert from "node:assert/strict";
 import { neuePglite } from "../pglite-helfer.js";
-import { tempDataDir } from "../helpers.js";
-import { importNachUmgebung } from "../gemeinsam/umgebung-import.js";
 import {
   makeDefaultState,
   registerTenant,
@@ -32,16 +30,13 @@ async function reopen(db) {
 
 let makePgStore;
 let makePgTestStore;
-let jsonBackend;
 let defaultSettings;
 before(async () => {
-  [{ makePgStore }, { makePgTestStore }, jsonBackend, { defaultSettings }] = await importNachUmgebung(
-    { DATA_DIR: tempDataDir() },
-    () => import("../../src/store/pg.js"),
-    () => import("../pg-helpers.js"),
-    () => import("../../src/store/json.js"),
-    () => import("../../src/store.js"),
-  );
+  [{ makePgStore }, { makePgTestStore }, { defaultSettings }] = await Promise.all([
+    import("../../src/store/pg.js"),
+    import("../pg-helpers.js"),
+    import("../../src/store.js"),
+  ]);
 });
 
 test("defaultSettings() traegt kein language", () => {
@@ -178,16 +173,6 @@ test("setTenantGeo: Owner ohne Geo-Patch bleibt byte-identisch (kein leeres Feld
   assert.deepEqual(findTenant(s, BOOTSTRAP_TENANT_ID), before, "leerer Patch aendert nichts");
   assert.equal("country" in findTenant(s, BOOTSTRAP_TENANT_ID), false, "kein country-Feld am Owner");
   assert.deepEqual(Object.keys(findTenant(s, BOOTSTRAP_TENANT_ID)), ["id", "status"], "kein Sprachfeld am Owner");
-});
-
-test("json-Fassade exportiert setTenantGeo (Re-Export-Landmine)", () => {
-  assert.equal(typeof jsonBackend.setTenantGeo, "function", "json.setTenantGeo fehlt");
-});
-
-test("json-Roundtrip: setTenantGeo via Fassade persistiert -> Tenant-Record traegt country", () => {
-  jsonBackend.setTenantGeo(BOOTSTRAP_TENANT_ID, { country: "FR" });
-  const owner = jsonBackend.load().tenants.find((t) => t.id === BOOTSTRAP_TENANT_ID);
-  assert.equal(owner.country, "FR");
 });
 
 test("pg: Number-Geo (country) ueberlebt Flush + Re-Hydrierung", async () => {
