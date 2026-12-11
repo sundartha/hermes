@@ -16,6 +16,7 @@ import {
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { mitRoutenServer } from "./routen-server.js";
 import { echtWarten } from "../echt-warten.js";
+import { oeffneFassadeAufPglite, starteHermesAufPglite } from "../pg-helpers.js";
 
 const HTTP_OK = 200;
 const HTTP_BAD_REQUEST = 400;
@@ -23,8 +24,9 @@ const HTTP_UNAUTHORIZED = 401;
 const HTTP_SERVICE_UNAVAILABLE = 503;
 const ANTWORT_FRIST_MS = 2000;
 const FRIST_VOR_FREIGABE_MS = 100;
-const NUR_LESEN = 0o500;
-const VOLLZUGRIFF = 0o700;
+const PAUSEN_TABELLE = "platform_anrufpause";
+const PAUSEN_TABELLE_VERSTECKT = "platform_anrufpause_versteckt";
+const GESPEICHERTE_PAUSE_SQL = `SELECT an FROM ${PAUSEN_TABELLE} WHERE id = 1`;
 const TOKEN = "p".repeat(DEPLOY_TOKEN_MIN_LENGTH);
 const FALSCHES_TOKEN = "q".repeat(DEPLOY_TOKEN_MIN_LENGTH);
 const AUFRUFER_IP = "127.0.0.1";
@@ -53,22 +55,13 @@ const STANDIN_NAMEN = [
 ].flatMap((zeile) => zeile.split(" "));
 
 const DATENORDNER = fs.mkdtempSync(path.join(os.tmpdir(), "intern-anrufpause-"));
-const SPEICHERDATEI = path.join(DATENORDNER, "store.json");
-const SPEICHERSTAND_OHNE_PAUSE = Object.freeze({
-  settings: {},
-  calls: [],
-  numbers: [],
-  notifications: [],
-});
-fs.writeFileSync(SPEICHERDATEI, JSON.stringify(SPEICHERSTAND_OHNE_PAUSE));
 const { config } = await import("../../src/config.ts");
 Object.assign(config.server, { dataDir: DATENORDNER, webDistDir: path.join(DATENORDNER, "web") });
 config.auth.deployToken = TOKEN;
-const speicher = await import("../../src/store.js");
+const { speicher, db } = await oeffneFassadeAufPglite();
 const { buildApp } = await import("../../src/app.js");
 
 after(() => {
-  fs.chmodSync(DATENORDNER, VOLLZUGRIFF);
   fs.rmSync(DATENORDNER, { recursive: true, force: true });
 });
 
@@ -77,9 +70,15 @@ const standIn = new Proxy(function standIn() {}, {
   apply: () => standIn,
 });
 
-function gespeicherterWert() {
-  return JSON.parse(fs.readFileSync(SPEICHERDATEI, "utf8")).anrufpause;
+async function gespeicherterWert() {
+  const { rows } = await db.query(GESPEICHERTE_PAUSE_SQL);
+  return rows[0]?.an ?? false;
 }
+
+const pausenTabelleVerstecken = () =>
+  db.exec(`ALTER TABLE ${PAUSEN_TABELLE} RENAME TO ${PAUSEN_TABELLE_VERSTECKT}`);
+const pausenTabelleWiederherstellen = () =>
+  db.exec(`ALTER TABLE ${PAUSEN_TABELLE_VERSTECKT} RENAME TO ${PAUSEN_TABELLE}`);
 
 async function mitMitschnitt(arbeit) {
   const zeilen = [];
@@ -269,25 +268,22 @@ test("Anrufpause: scheitert das Setzen, antwortet POST mit 503 persist_failed oh
   );
 });
 
-test("Anrufpause: eine store.json ohne Feld anrufpause gilt als nicht pausiert und bekommt beim Speichern false", () => {
-  assert.equal(
-    Object.hasOwn(JSON.parse(fs.readFileSync(SPEICHERDATEI, "utf8")), "anrufpause"),
-    false,
-  );
+test("Anrufpause: eine Datenbank ohne gesetzte Pause gilt als nicht pausiert und bleibt beim Speichern false", async () => {
   assert.equal(speicher.anrufpauseAktiv(), false);
   assert.equal(speicher.load().anrufpause, false);
   speicher.save();
-  assert.equal(gespeicherterWert(), false);
+  await speicher.drainFlushes();
+  assert.equal(await gespeicherterWert(), false);
 });
 
-test("Anrufpause: der Speicher zaehlt nur echtes true als Pause und schreibt sie in store.json", async () => {
+test("Anrufpause: der Speicher zaehlt nur echtes true als Pause und schreibt sie in die Datenbank", async () => {
   assert.equal(speicher.anrufpauseAktiv(), false);
   assert.equal(await speicher.setzeAnrufpause(true), true);
   assert.equal(speicher.anrufpauseAktiv(), true);
-  assert.equal(gespeicherterWert(), true);
+  assert.equal(await gespeicherterWert(), true);
   await speicher.setzeAnrufpause(false);
   assert.equal(speicher.anrufpauseAktiv(), false);
-  assert.equal(gespeicherterWert(), false);
+  assert.equal(await gespeicherterWert(), false);
   for (const fremderWert of ["ja", 1, "true"]) {
     speicher.load().anrufpause = fremderWert;
     assert.equal(speicher.anrufpauseAktiv(), false, JSON.stringify(fremderWert));
@@ -342,13 +338,16 @@ test("Anrufpause: die echte App liest und setzt /intern/anrufpause mit Konfigura
   await speicher.setzeAnrufpause(false);
 });
 
-test("Anrufpause: ist der Datenordner schreibgeschuetzt, wirft das Setzen und der alte Wert bleibt", async (kontext) => {
+test("Anrufpause: scheitert das Schreiben in die Datenbank, wirft das Setzen und der alte Wert bleibt", async () => {
   assert.equal(speicher.anrufpauseAktiv(), false);
-  fs.chmodSync(DATENORDNER, NUR_LESEN);
-  kontext.after(() => fs.chmodSync(DATENORDNER, VOLLZUGRIFF));
-  await assert.rejects(() => speicher.setzeAnrufpause(true));
+  await pausenTabelleVerstecken();
+  try {
+    await assert.rejects(() => speicher.setzeAnrufpause(true));
+  } finally {
+    await pausenTabelleWiederherstellen();
+  }
   assert.equal(speicher.anrufpauseAktiv(), false);
-  assert.equal(gespeicherterWert(), false);
+  assert.equal(await gespeicherterWert(), false);
 });
 
 const crypto = await import("node:crypto");
@@ -630,12 +629,11 @@ test("[NIE3] die Statuscodes der Onboarding-Routen kommen unveraendert an", asyn
   }
 });
 
-test("[NIE3] die Statuscodes der Deploy-Token-Routen kommen unveraendert an", async (kontext) => {
+test("[NIE3] die Statuscodes der Deploy-Token-Routen kommen unveraendert an", async () => {
   const abhaengigkeiten = { config: { auth: { deployToken: TOKEN } }, store: speicher };
   const router = express.Router();
   router.use(makeInternAnrufeLaufendRoutes(abhaengigkeiten));
   router.use(makeInternAnrufpauseRoutes(abhaengigkeiten));
-  kontext.after(() => fs.chmodSync(DATENORDNER, VOLLZUGRIFF));
   const pauseSetzen = async (adresse, koerper) =>
     (
       await abrufMitFrist(adresse, {
@@ -653,9 +651,8 @@ test("[NIE3] die Statuscodes der Deploy-Token-Routen kommen unveraendert an", as
         })
       ).status;
       const ungueltig = await pauseSetzen(pause, { an: "ja" });
-      fs.chmodSync(DATENORDNER, NUR_LESEN);
-      const nichtGespeichert = await pauseSetzen(pause, { an: true });
-      fs.chmodSync(DATENORDNER, VOLLZUGRIFF);
+      await pausenTabelleVerstecken();
+      const nichtGespeichert = await pauseSetzen(pause, { an: true }).finally(pausenTabelleWiederherstellen);
       return [abgewiesen, ungueltig, nichtGespeichert];
     }),
   );
@@ -664,8 +661,7 @@ test("[NIE3] die Statuscodes der Deploy-Token-Routen kommen unveraendert an", as
 });
 
 test("[NIE3] eine Identitaet ohne Tenant bekommt am laufenden Server 403 mit dem bisherigen Text", async () => {
-  const { startServer } = await import("../helpers.js");
-  const server = await startServer();
+  const server = await starteHermesAufPglite();
   try {
     const antwort = await abrufMitFrist(`${server.localUrl}/api/inbox/poll`, {
       method: "POST",

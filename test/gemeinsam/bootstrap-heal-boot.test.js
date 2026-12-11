@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import { mock, afterEach } from "node:test";
 import assert from "node:assert/strict";
-import { startServer, startServerExpectExit, seedCall, seedState } from "../helpers.js";
+import { seedCall, seedState } from "../helpers.js";
+import { starteHermesAufPglite, starteHermesAufPgliteBisAbbruch } from "../pg-helpers.js";
 import { healBootstrapStore } from "../../src/boot.js";
 import { BOOTSTRAP_HEAL } from "../../src/boot-guard.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
@@ -12,11 +13,10 @@ const BOOTSTRAP_ENV = Object.freeze({
 });
 
 const E164_LOG_LEAK = /\+1500/;
-
-const JSON_SEED_E164 = "+491701234567";
+const HEILUNG_NIMMT_ZWEITE_VERBINDUNG_UNTER_DER_STARTSPERRE = Object.freeze({ poolGeteilt: true });
 
 test("leerer Store + gesetzte Deploy-Parameter: der Boot heilt sich selbst (kein preDeploy noetig)", async () => {
-  const srv = await startServer({ ownerNumber: null, env: BOOTSTRAP_ENV });
+  const srv = await starteHermesAufPglite({ ...HEILUNG_NIMMT_ZWEITE_VERBINDUNG_UNTER_DER_STARTSPERRE, ownerNumber: null, env: BOOTSTRAP_ENV });
   try {
     const res = await abrufMitFrist(`${srv.localUrl}/healthz`);
     assert.equal(res.status, 200, "nach der Heilung muss der Dienst normal laufen");
@@ -29,11 +29,8 @@ test("leerer Store + gesetzte Deploy-Parameter: der Boot heilt sich selbst (kein
 });
 
 test("die Heilung laeuft genau einmal: ein zweiter Boot auf derselben Ablage schweigt", async () => {
-  const first = await startServer({ ownerNumber: null, env: BOOTSTRAP_ENV });
-  const dataDir = first.dataDir;
-  await first.stop();
-
-  const second = await startServer({ dataDir, env: BOOTSTRAP_ENV });
+  const first = await starteHermesAufPglite({ ...HEILUNG_NIMMT_ZWEITE_VERBINDUNG_UNTER_DER_STARTSPERRE, ownerNumber: null, env: BOOTSTRAP_ENV });
+  const second = await first.neustart();
   try {
     const res = await abrufMitFrist(`${second.localUrl}/healthz`);
     assert.equal(res.status, 200);
@@ -44,7 +41,7 @@ test("die Heilung laeuft genau einmal: ein zweiter Boot auf derselben Ablage sch
 });
 
 test("gelebter Store ohne aktive Nummer wird NICHT geheilt (Proliferations-Schutz)", async () => {
-  const { code, output } = await startServerExpectExit({
+  const { code, output } = await starteHermesAufPgliteBisAbbruch({
     seed: seedState({ calls: [seedCall()] }),
     ownerNumber: null,
     env: BOOTSTRAP_ENV,
@@ -52,13 +49,6 @@ test("gelebter Store ohne aktive Nummer wird NICHT geheilt (Proliferations-Schut
   assert.equal(code, 1, `erwartet exit 1, Output:\n${output}`);
   assert.match(output, /Proliferations-Schutz/);
   assert.match(output, /Keine aktive Nummer im Store/, "der Bestands-Refusal bleibt die Exit-Stelle");
-  assert.doesNotMatch(output, /geheilt/);
-  assert.doesNotMatch(output, /Gateway laeuft/, "darf NICHT gestartet sein");
-});
-
-test("nicht ladbarer Store wird nie geheilt (Bestandspfad bleibt fail-closed)", async () => {
-  const { code, output } = await startServerExpectExit({ rawStore: "{ this is not json" });
-  assert.equal(code, 1, `erwartet exit 1, Output:\n${output}`);
   assert.doesNotMatch(output, /geheilt/);
   assert.doesNotMatch(output, /Gateway laeuft/, "darf NICHT gestartet sein");
 });
@@ -79,20 +69,6 @@ test("healBootstrapStore reicht einen Store-Ladefehler hoch und schreibt nichts"
     /Store nicht ladbar/,
   );
   assert.equal(bootstrapCalls, 0, "ohne lesbaren Store darf NIE geschrieben werden");
-});
-
-test("OWNER_NUMBER_SEED gewinnt gegen die Heilung (kein Doppel-Seed)", async () => {
-  const srv = await startServer({
-    ownerNumber: null,
-    env: { ...BOOTSTRAP_ENV, OWNER_NUMBER_SEED: JSON_SEED_E164, OWNER_NUMBER_PROVIDER: "telnyx" },
-  });
-  try {
-    const state = await (await abrufMitFrist(`${srv.localUrl}/api/state`)).json();
-    assert.equal(state.agent.number, JSON_SEED_E164, "der json-Seed war schneller");
-    assert.doesNotMatch(srv.stdout, /\[bootstrap-heal\]/, "die Heilung darf gar nicht erst laufen");
-  } finally {
-    await srv.stop();
-  }
 });
 
 test("BOOTSTRAP_HEAL-Ausgaenge sind eine geschlossene, unveraenderliche Menge", () => {

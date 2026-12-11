@@ -8,6 +8,7 @@ import { leseBestand, saeeBestand } from "./pglite-bestand.js";
 import { aenderungAnEltern, meldeNachSchreiben } from "../helpers/speicher-aenderung-melden.js";
 
 const ROLLE = "hermes_dienst";
+const POOL_GETEILT = process.env.HERMES_PGLITE_POOL_GETEILT === "1";
 
 async function rolleEinrichten(db) {
   await db.exec(`CREATE ROLE ${ROLLE} NOLOGIN NOSUPERUSER NOBYPASSRLS;
@@ -127,7 +128,7 @@ async function starten() {
   const db = await neueHermesDatenbank();
   await saeeBestand(db, bestand);
   await rolleEinrichten(db);
-  poolAufPglite(db);
+  poolAufPglite(db, { exklusiv: !POOL_GETEILT });
   const Unbeobachtet = anfragenBeobachten();
   const server = await serverImportieren();
   bediene({ db, pool: new Unbeobachtet() });
