@@ -29,7 +29,7 @@ const QUESTION = "Darf ich den Termin am Donnerstag zusagen?";
 const FR_ZIEL = "+33612345678";
 const OWNER_OPENING_DE = "Hey, hier ist Hermes, dein KI-Assistent.";
 const TOKEN_BREITE = 32;
-const DYNAMIC_VARIABLES_KEYS = "background call_limit_s callee callee_relation callee_timezone constraints consult_available eroeffnung inbound_situation lookup_available mandate objective opening_line owner_name owner_timezone tenant_token today voicemail_line".split(" ");
+const DYNAMIC_VARIABLES_KEYS = "background call_limit_s callee callee_relation callee_timezone constraints consult_available eroeffnung eroeffnung_gesagt inbound_situation lookup_available mandate objective opening_line owner_name owner_timezone tenant_token today voicemail_line".split(" ");
 const CONSULT_ENV = { CONSULT_ENABLED: "true", ASSISTANT_CONTEXT_ENABLED: "true", IN_CALL_CONSULT_ENABLED: "true", EL_CONSULT_ANSWER_MS: "1500" };
 
 const bindungsToken = (nummer) => String(nummer).padStart(TOKEN_BREITE, "0");

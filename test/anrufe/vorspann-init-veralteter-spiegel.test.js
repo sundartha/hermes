@@ -110,7 +110,7 @@ test("Instanz B mit veraltetem Spiegel bindet beim ersten Init am Stand der Date
   await mitVeraltetemSpiegel(t, async ({ b, sql, callId }) => {
     const antwort = await init(b, sql, { callId });
     assert.equal(antwort.status, HTTP_OK, meldung(antwort, b));
-    assert.equal(antwort.json.dynamic_variables.eroeffnung_gesagt, undefined);
+    assert.equal(antwort.json.dynamic_variables.eroeffnung_gesagt, antwort.json.dynamic_variables.eroeffnung);
     assert.ok(!b.stdout.includes(ABGELEHNT), meldung(antwort, b));
   });
 });
@@ -122,7 +122,7 @@ test("Instanz B mit veraltetem Spiegel nimmt die Wiederholung nach dem Init auf 
     assert.equal(eigene.status, HTTP_OK);
     const antwort = await init(b, sql, { callId });
     assert.equal(antwort.status, HTTP_OK, meldung(antwort, b));
-    assert.equal(antwort.json.dynamic_variables.eroeffnung_gesagt, undefined);
+    assert.equal(antwort.json.dynamic_variables.eroeffnung_gesagt, antwort.json.dynamic_variables.eroeffnung);
     assert.ok(!b.stdout.includes(ABGELEHNT), meldung(antwort, b));
     assert.ok(b.stdout.includes(`[el-init] wiederholung call=${callId}`), meldung(antwort, b));
     const vorher = (await sql(GEBUNDEN_SQL, [callId])).rows[0];
