@@ -33,6 +33,8 @@ const HALTEZEIT_DER_ZUSTELLUNG_MS = 22_000;
 const ANRUF_OHNE_ANTWORTZEIT = "call_7658_ohne_answered_at";
 const ANRUF_OHNE_BINDUNGSZEIT = "call_7658_ohne_el_bound_at";
 const ANRUF_ANTWORT_ZUR_BINDUNG = "call_7658_antwort_zur_bindung";
+const ANRUF_FRAGE_ZUR_BINDUNG = "call_7658_frage_zur_bindung";
+const FRAGE_GENAU_ZUR_BINDUNG = "Frage genau zur Bindung";
 const ANRUF_DECKE_KLINGEL_ANTWORT = "call_7658_decke_klingel_antwort";
 const ANRUF_DECKE_OHNE_KLINGEL_ANTWORT = "call_7658_decke_ohne_klingel_antwort";
 const ANRUF_EINGEHEND_KLINGEL_ANTWORT = "call_7658_eingehend_klingel_antwort";
@@ -69,6 +71,19 @@ const RUECKFRAGE_ENV = Object.freeze({
 const BINDUNG_IN_DER_VERGANGENHEIT = "2026-01-01T10:00:00.000Z";
 const KLINGEL_RUECKFRAGE_GESTELLT = "2026-01-01T09:58:00.000Z";
 const KLINGEL_RUECKFRAGE_BEANTWORTET = "2026-01-01T10:00:30.000Z";
+const RUECKFRAGE_IM_GESPRAECH_GESTELLT = "2026-01-01T10:00:10.000Z";
+const RUECKFRAGE_IM_GESPRAECH_BEANTWORTET = "2026-01-01T10:00:20.000Z";
+
+const beantworteteRueckfrageAusDemGespraech = (askedAt) => ({
+  id: "c0",
+  seq: 0,
+  questions: [FRAGE_DES_AGENTEN],
+  status: "answered",
+  askedAt,
+  answeredAt: RUECKFRAGE_IM_GESPRAECH_BEANTWORTET,
+  answeredFacts: 1,
+  answeredFactsFrom: 0,
+});
 
 const beantworteteKlingelRueckfrage = () => ({
   id: "c0",
@@ -99,6 +114,18 @@ const seedAnrufe = () => [
     answeredAt: null,
     elevenlabsConversationId: gespraechVon(ANRUF_OHNE_ANTWORTZEIT),
     elBoundAt: BINDUNG_IN_DER_VERGANGENHEIT,
+    context: { key_facts: [ANTWORT_IM_GESPRAECH] },
+    consults: [beantworteteRueckfrageAusDemGespraech(RUECKFRAGE_IM_GESPRAECH_GESTELLT)],
+  }),
+  seedCall({
+    id: ANRUF_FRAGE_ZUR_BINDUNG,
+    to: "+4915112349990",
+    maxDurationS: ANRUF_DAUER_S,
+    answeredAt: null,
+    elevenlabsConversationId: gespraechVon(ANRUF_FRAGE_ZUR_BINDUNG),
+    elBoundAt: BINDUNG_IN_DER_VERGANGENHEIT,
+    context: { key_facts: [FRAGE_GENAU_ZUR_BINDUNG] },
+    consults: [beantworteteRueckfrageAusDemGespraech(BINDUNG_IN_DER_VERGANGENHEIT)],
   }),
   seedCall({
     id: ANRUF_OHNE_BINDUNGSZEIT,
@@ -234,15 +261,6 @@ function assertKlingelAntwortZugestellt(ergebnis) {
   assert.ok(ergebnis.body.answer.includes(MELDUNG_B), `die Antwort nennt ${MELDUNG_B} (${ergebnis.text})`);
 }
 
-async function rueckfrageWirdOffen(srv, callId, seq) {
-  await bisEreignis(
-    async () => rueckfragenVon(srv, callId),
-    (rueckfragen) => rueckfragen[seq]?.status === "open",
-    { signal: AbortSignal.timeout(WARTEN_AUF_SPEICHER_MS) },
-  );
-  return (await rueckfragenVon(srv, callId))[seq].id;
-}
-
 test("Klingel-Antwort nach dem Gespraechsstart mit offenen Rueckfrage-Toren", async (ctx) => {
   await mitServer({ ...RUECKFRAGE_ENV, IN_CALL_CONSULT_ENABLED: "true" }, async (srv) => {
     await ctx.test("K7+K1: fremde Abrufe bekommen nichts, der echte Abruf holt die spaete Klingel-Antwort ohne neue Rueckfrage", async (t) => {
@@ -291,22 +309,6 @@ test("Klingel-Antwort nach dem Gespraechsstart mit offenen Rueckfrage-Toren", as
       assert.equal(rueckfragen.length, 2, "der erste Abruf laeuft wie heute und stellt eine neue Rueckfrage");
     });
 
-    await ctx.test("K4: ohne answeredAt am Anruf kommt die schon zurueckgegebene Antwort einer Rueckfrage aus dem Gespraech nicht noch einmal", async () => {
-      const conversationId = gespraechVon(ANRUF_OHNE_ANTWORTZEIT);
-      const ersterAbruf = abruf(srv, { conversationId });
-      ersterAbruf.catch(() => {});
-      const eventId = await rueckfrageWirdOffen(srv, ANRUF_OHNE_ANTWORTZEIT, 0);
-      await beantworte(srv, { callId: ANRUF_OHNE_ANTWORTZEIT, eventId, answers: [ANTWORT_IM_GESPRAECH] });
-      const erster = await ersterAbruf;
-      assert.equal(erster.body.status, "answered", erster.text);
-      assert.ok(erster.body.answer.includes(ANTWORT_IM_GESPRAECH), erster.text);
-
-      const zweiter = await abruf(srv, { conversationId, question: ZWEITE_FRAGE });
-      assert.equal(zweiter.status, HTTP_OK, zweiter.text);
-      assert.ok(!zweiter.text.includes(ANTWORT_IM_GESPRAECH), `die Antwort aus dem Gespraech kommt kein zweites Mal (${zweiter.text})`);
-      assert.equal((await rueckfragenVon(srv, ANRUF_OHNE_ANTWORTZEIT)).length, 2);
-    });
-
     await ctx.test("K4: ohne elBoundAt am Anruf gibt es keine Klingel-Antwort zuzustellen", async () => {
       const ergebnis = await abruf(srv, { conversationId: gespraechVon(ANRUF_OHNE_BINDUNGSZEIT) });
       assert.equal(ergebnis.status, HTTP_OK, ergebnis.text);
@@ -352,6 +354,26 @@ test("Klingel-Antwort nach dem Gespraechsstart ohne Rueckfragen im Gespraech (IN
         assert.deepEqual(abgelehnt.body, { error: "kein_laufender_anruf" });
       }
       assert.equal((await rueckfragenVon(srv, callId)).length, 1);
+    });
+
+    await ctx.test("K4: ohne answeredAt am Anruf kommt die schon zurueckgegebene Antwort einer Rueckfrage aus dem Gespraech nicht noch einmal", async () => {
+      const ergebnis = await abruf(srv, { conversationId: gespraechVon(ANRUF_OHNE_ANTWORTZEIT) });
+      assert.equal(ergebnis.status, HTTP_NOT_FOUND, `die Antwort aus dem Gespraech kommt kein zweites Mal, der Abruf laeuft wie heute (${ergebnis.text})`);
+      assert.deepEqual(ergebnis.body, { error: "kein_laufender_anruf" });
+      assert.ok(!ergebnis.text.includes(ANTWORT_IM_GESPRAECH), ergebnis.text);
+      const rueckfragen = await rueckfragenVon(srv, ANRUF_OHNE_ANTWORTZEIT);
+      assert.equal(rueckfragen.length, 1, "es entsteht keine neue Rueckfrage");
+      assert.ok(!rueckfragen[0].deliveredAt, "die Rueckfrage aus dem Gespraech wird nicht als Klingel-Antwort zugestellt");
+    });
+
+    await ctx.test("K4: eine Rueckfrage, die genau zur Bindung gestellt wurde, ist keine Klingel-Rueckfrage", async () => {
+      const ergebnis = await abruf(srv, { conversationId: gespraechVon(ANRUF_FRAGE_ZUR_BINDUNG) });
+      assert.equal(ergebnis.status, HTTP_NOT_FOUND, `eine Rueckfrage mit askedAt gleich elBoundAt wird nicht als Klingel-Antwort zugestellt (${ergebnis.text})`);
+      assert.deepEqual(ergebnis.body, { error: "kein_laufender_anruf" });
+      assert.ok(!ergebnis.text.includes(FRAGE_GENAU_ZUR_BINDUNG), ergebnis.text);
+      const rueckfragen = await rueckfragenVon(srv, ANRUF_FRAGE_ZUR_BINDUNG);
+      assert.equal(rueckfragen.length, 1, "es entsteht keine neue Rueckfrage");
+      assert.ok(!rueckfragen[0].deliveredAt, "die Rueckfrage genau zur Bindung gilt nicht als zugestellt");
     });
 
     await ctx.test("K2: hat eine andere Instanz die spaete Klingel-Antwort schon zugestellt, lehnt der Abruf wie heute ab, ohne leere Antwort", async (t) => {
