@@ -7,9 +7,12 @@ const KONFIG = VORLAGE.agent.conversation_config;
 const PROMPT = KONFIG.agent.prompt.prompt;
 const TEILE = PROMPT.split("HOW YOU SPEAK:\n");
 const ABSCHNITT = TEILE[1].split("\n")[0];
+const NACH_BEGRUESSUNG = PROMPT.split("YOUR GREETING: ")[1];
+const BEGRUESSUNG = NACH_BEGRUESSUNG.split("\n\n")[0];
 
 test("Eroeffnungs-Regel verbietet nur die unaufgeforderte Wiederholung", () => {
-  assert.match(ABSCHNITT, /unprompted|unasked|unless asked/i);
+  assert.match(BEGRUESSUNG, /Do not repeat or rephrase it\./, "das Wiederholungsverbot gilt nur fuer die gesprochene Begruessung im Abschnitt YOUR GREETING");
+  assert.doesNotMatch(ABSCHNITT, /repeat|rephrase/i, "HOW YOU SPEAK verbietet keine Wiederholung, damit die KI-Angabe auf Nachfrage moeglich bleibt");
   assert.doesNotMatch(ABSCHNITT, /never repeat or rephrase any of it\./);
 });
 
