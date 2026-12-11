@@ -149,9 +149,6 @@ test("H6c2-1d: der naechste Speichervorgang der Instanz A leert die auf B gesetz
 });
 
 const MARKEN_UND_KOSTEN = [
-  ["summary_sms_sent_at", "2030-01-02T03:04:05.000Z"],
-  ["summary_mail_sent_at", "2030-01-02T03:04:06.000Z"],
-  ["not_placed_mail_sent_at", "2030-01-02T03:04:07.000Z"],
   ["estimated_cost_cents", 42],
   ["actual_cost_micro_cents", 4242],
   ["cost_trued_at", "2030-01-02T03:04:08.000Z"],

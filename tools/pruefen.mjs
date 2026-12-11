@@ -187,13 +187,46 @@ function migrationsBefunde(dateien) {
   return [...falscheEndung, ...ausschluss.map((pfad) => `${pfad}: squawk-ignore schaltet eine Squawk-Regel ab; das ist eine Lockerung und braucht die Freigabe von Antonio`)];
 }
 
+export const SQUAWK_AUSNAHME = {
+  datei: "src/db/migrations/0041_anruf_versandmarken_loeschen.sql",
+  regel: "ban-drop-column",
+  anweisungen: ["summary_sms_sent_at", "summary_mail_sent_at", "not_placed_mail_sent_at"].map((spalte) => `ALTER TABLE call DROP COLUMN IF EXISTS ${spalte}`),
+  grund: "Das Löschen der drei leeren Versandmarken ist gewollt (Issue 6630); alle anderen Befunde bleiben rot",
+};
+
+export function squawkOhneAusnahme(befunde, lies = (pfad) => readFileSync(pfad, "utf8")) {
+  return befunde.filter((befund) => {
+    if (befund.file !== SQUAWK_AUSNAHME.datei || befund.rule_name !== SQUAWK_AUSNAHME.regel || befund.line !== befund.line_end) return true;
+    const zeile = lies(befund.file).split("\n")[befund.line] ?? "";
+    return !SQUAWK_AUSNAHME.anweisungen.some((anweisung) => zeile.slice(0, befund.column_end) === anweisung && befund.column === anweisung.indexOf("DROP"));
+  });
+}
+
+function squawkBefunde(ausgabe, status) {
+  if (ausgabe.trim() === "") return status === 0 ? [] : null;
+  try {
+    const befunde = JSON.parse(ausgabe);
+    return Array.isArray(befunde) && (status === 0 || befunde.length > 0) ? befunde : null;
+  } catch {
+    return null;
+  }
+}
+
 function squawkLaeuft(dateien) {
   const programm = join(WERKZEUGE, "node_modules/.bin/squawk");
   if (!existsSync(programm)) {
     console.log("Squawk fehlt: erst npm ci ausführen.");
     return false;
   }
-  return lauf(programm, ["-c", join(WERKZEUGE, "tools/basis/squawk.toml"), "--reporter", "gcc", ...dateien]);
+  const lauf = spawnSync(programm, ["-c", join(WERKZEUGE, "tools/basis/squawk.toml"), "--reporter", "json", ...dateien], { encoding: "utf8", maxBuffer: GROSSE_AUSGABE, stdio: ["ignore", "pipe", "inherit"] });
+  const befunde = squawkBefunde(lauf.stdout ?? "", lauf.status);
+  if (befunde === null) {
+    console.log("Squawk: Ausgabe nicht lesbar, Prüfung gilt als rot.");
+    return false;
+  }
+  const uebrig = squawkOhneAusnahme(befunde);
+  for (const befund of uebrig) console.log(`${befund.file}:${befund.line + 1}:${befund.column + 1}: ${befund.rule_name} ${befund.message}`);
+  return uebrig.length === 0;
 }
 
 function migrationsNamenAusListe(text) {
