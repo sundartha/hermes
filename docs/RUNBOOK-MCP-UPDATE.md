@@ -42,17 +42,17 @@ Werkzeug-Ergebnissen. Was davon anderswo gepinnt ist: die Annotations
 Annotationen und Werkzeugmengen dort misst weiterhin `tools/openai-doku-pruefen.mjs` (Faelle
 "p10a Anzahl am Draht", "p10a Titel und Hinweise", "p10a Bedingung"; CI-Schritt "OpenAI-Doku" im
 Job `pruefungen`) gegen `tools/list` ueber HTTP und stdio; nur die Code-Verweise selbst prueft
-nichts mehr. Die Beschreibungen von `get_call_status` und `list_action_items` pinnt der
-Byte-Snapshot des vollen Drahts (`tools/list`, `resources/list`, jedes `resources/read`, mit
-`MCP_UI_ENABLED`) in `test/gemeinsam/openai-p8-widget-ui.test.js`, je ein Fall fuer HTTP und stdio. Den Text
+nichts mehr. Die Beschreibungen von `get_call_status` und `list_action_items` haelt kein Test mehr
+woertlich fest; `test/gemeinsam/openai-p8-widget-ui.test.js` prueft nur noch, dass HTTP und
+stdio denselben vollen Draht (`tools/list`, `resources/list`, jedes `resources/read`, mit
+`MCP_UI_ENABLED`) liefern. Den Text
 von `get_call_status` zitiert ausserdem `docs/OPENAI-POLICY-ABGLEICH.md` ("duration and the
 last transcript lines"); dieses Zitat prueft seit dem Loeschen von
 `test/openai-policy-abgleich-doku.test.js` kein Test mehr, eine Umformulierung dort zieht man von
 Hand nach. Fuer jede Beschreibung gelten zudem die Form-Waechter in
 `test/gemeinsam/p15-mcp-tool-descriptions-en.test.js` (kein deutscher Text, Grossschreib-Marker je
-Beschreibung nach Anzahl und Reihenfolge gepinnt). Gemessen: eine Umformulierung des
-`get_call_status`-Textes ohne das zitierte Stueck macht die beiden Byte-Snapshot-Faelle rot, ein
-zusaetzlicher Grossschreib-Marker auch den Emphase-Waechter. CSP-Angaben prueft OpenAI zwar mit der
+Beschreibung nach Anzahl und Reihenfolge gepinnt). Ein
+zusaetzlicher Grossschreib-Marker macht den Emphase-Waechter rot. CSP-Angaben prueft OpenAI zwar mit der
 Werkzeugdefinition (Abschnitt 2), sie aendern aber nicht, wie ein Host ein Werkzeug
 aufruft.
 
@@ -172,12 +172,11 @@ Zuordnung zur OpenAI-Tabelle (Abschnitt 2):
   vergleicht "descriptions, schemas, and annotations"). Vorher und nachher mit dem
   Briefing-Bench messen (`scripts/briefing-bench/README.md`, Abschnitt
   "Deploy-Vorbedingung: echte Messung alt gegen neu"; Aufruf ueber
-  `scripts/briefing-bench/lauf.mjs`). Rot werden die in Abschnitt 1 genannten Tests,
-  die diesen Text pinnen: bei `get_call_status` die beiden
-  Byte-Snapshot-Faelle in `test/gemeinsam/openai-p8-widget-ui.test.js`; das Zitat in
-  `docs/OPENAI-POLICY-ABGLEICH.md` prueft kein Test, man zieht es wie in Abschnitt 1 von Hand nach. Bei `list_action_items` die beiden
-  Byte-Snapshot-Faelle; kommen Grossschreib-Marker hinzu oder fallen weg, zusaetzlich
-  `test/gemeinsam/p15-mcp-tool-descriptions-en.test.js`. Die Tests werden bewusst nachgezogen.
+  `scripts/briefing-bench/lauf.mjs`). Kein Test haelt diese Texte woertlich fest; `test/gemeinsam/openai-p8-widget-ui.test.js`
+  prueft nur noch, dass HTTP und stdio gleich liefern. Das Zitat in
+  `docs/OPENAI-POLICY-ABGLEICH.md` prueft kein Test, man zieht es wie in Abschnitt 1 von Hand nach.
+  Kommen Grossschreib-Marker hinzu oder fallen weg, wird
+  `test/gemeinsam/p15-mcp-tool-descriptions-en.test.js` rot; er wird bewusst nachgezogen.
 - server-instructions aendern sich: kein Befund im Vertragstest; OpenAI prueft sie mit
   den betroffenen Werkzeugen (Tabellenzeile "MCP server `instructions`").
 
