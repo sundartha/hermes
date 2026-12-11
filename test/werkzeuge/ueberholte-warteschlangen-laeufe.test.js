@@ -565,10 +565,10 @@ test("CI ueberholt: concurrency für pull_request, Text-Läufe und push bleibt u
   const COMMIT = "abc";
   const pullRequest = (aktion) => ({ event_name: "pull_request", sha: COMMIT, event: { action: aktion, pull_request: { number: PR_NUMMER } } });
   assert.equal(concurrencyGruppe(pullRequest("synchronize")), `ci-${PR_NUMMER}`, "Gruppe des PR-Laufs");
-  assert.equal(concurrencyGruppe(pullRequest("edited")), `ci-${PR_NUMMER}-text`, "Gruppe des Textlaufs");
+  assert.equal(concurrencyGruppe(pullRequest("edited")), `ci-${PR_NUMMER}`, "Keine eigene Gruppe für einen Textlauf");
   assert.equal(concurrencyGruppe({ event_name: "push", sha: COMMIT, event: {} }), `ci-${COMMIT}`, "Gruppe des Push-Laufs");
   assert.equal(concurrencyGruppe({ event_name: "merge_group", sha: COMMIT, event: { action: "checks_requested" } }), `ci-${COMMIT}`, "Gruppe des Merge-Queue-Laufs");
-  assert.equal(WORKFLOW.concurrency["cancel-in-progress"], "${{ github.event_name == 'pull_request' && github.event.action != 'edited' }}");
+  assert.equal(WORKFLOW.concurrency["cancel-in-progress"], "${{ github.event_name == 'pull_request' }}");
 });
 
 test("CODEOWNERS: /scripts/ci/ hat dieselben Owner wie /tools/", () => {

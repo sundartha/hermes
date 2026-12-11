@@ -98,12 +98,9 @@ test("ci-ohne-pr-text: der Pflicht-Check CI wartet nicht auf Mutanten zählen un
 
 test("ci-ohne-pr-text: ein roter oder ausgelassener Mutationsjob macht Alle Pflicht-Jobs erfolgreich nicht rot, ein roter Job pruefungen oder tests und ein ausgelassener Job tests schon", () => {
   const alle = Object.fromEntries([job("ci").needs].flat().map((name) => [name, { result: "success" }]));
-  for (const ergebnis of ["failure", "skipped"]) {
-    for (const name of MUTATIONSJOBS) {
-      const lauf = pflichtJobs({ ...alle, [name]: { result: ergebnis } });
-      assert.equal(lauf.status, 0, `${name} mit ${ergebnis} macht CI nicht rot: ${lauf.ausgabe}`);
-    }
-  }
+  for (const name of MUTATIONSJOBS) assert.equal(Object.hasOwn(alle, name), false, `${name} kommt in Alle Pflicht-Jobs erfolgreich nicht an`);
+  const ohneMutation = pflichtJobs(alle);
+  assert.equal(ohneMutation.status, 0, `Ohne Ergebnis von Mutanten zählen und Mutation ist CI grün: ${ohneMutation.ausgabe}`);
   for (const [name, ergebnis] of [["pruefungen", "failure"], ["tests", "failure"], ["tests", "skipped"]]) {
     const lauf = pflichtJobs({ ...alle, [name]: { result: ergebnis } });
     assert.equal(lauf.status, 1, `${name} mit ${ergebnis} macht CI rot`);

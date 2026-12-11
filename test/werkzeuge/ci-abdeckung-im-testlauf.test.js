@@ -196,10 +196,8 @@ test("ci braucht weder mutanten noch mutation; ein roter oder ausgelassener Muta
   assert.ok(!needs.includes("mutation"), "ci braucht mutation nicht, die Mutation hält den Pflicht-Check nicht auf");
   assert.ok(!needs.includes("abdeckung"), "ci braucht abdeckung nicht mehr");
   const alle = Object.fromEntries(needs.map((name) => [name, ergebnis("success")]));
-  for (const ergebnisMutation of ["failure", "skipped", "cancelled"]) {
-    const lauf = pflichtJobsSchritt({ ...alle, mutanten: ergebnis(ergebnisMutation), mutation: ergebnis(ergebnisMutation) });
-    assert.equal(lauf.status, 0, `Mutanten zählen und Mutation mit ${ergebnisMutation} machen ci nicht rot: ${lauf.ausgabe}`);
-  }
+  const ohneMutation = pflichtJobsSchritt(alle);
+  assert.equal(ohneMutation.status, 0, `Ohne Ergebnis von Mutanten zählen und Mutation ist ci grün: ${ohneMutation.ausgabe}`);
   const ohneSchwere = pflichtJobsSchritt({ ...alle, wiederholung: ergebnis("skipped"), testschutz: ergebnis("skipped"), lastlauf: ergebnis("skipped") });
   assert.equal(ohneSchwere.status, 0, `Ausgelassene wiederholung, testschutz und lastlauf machen ci nicht rot: ${ohneSchwere.ausgabe}`);
   for (const pflicht of ["pruefungen", "tests"]) {
