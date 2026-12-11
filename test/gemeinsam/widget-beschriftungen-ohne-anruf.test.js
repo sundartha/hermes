@@ -1,8 +1,14 @@
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
 import http from "node:http";
+import path from "node:path";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 
 import { ANTHROPIC_SCHLUESSEL_BEISPIEL } from "./erfundene-geheimnisse.js";
+import { kindUmgebung } from "./kind-umgebung.mjs";
+import { BASE_ENV } from "../helpers.js";
 import { BESCHRIFTUNGEN, mitBeschriftungsServer, ohneBeschriftungen, pruefeBeschriftungen } from "../helpers/beschriftungen-server.js";
 import { ANTWORT, platzhalterIn, starteUebersetzungsmodell } from "../helpers/uebersetzungsmodell-attrappe.js";
 
@@ -80,64 +86,71 @@ const STAND_OHNE_ANRUF = Object.freeze({
   calls: [],
 });
 
+const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
+const SITZUNG_IM_KIND = path.join("test", "helpers", "widget-sitzung-kind.mjs");
+const FRIST_DES_KINDES_MS = 60000;
+
 async function mitGatewayAttrappe(lauf) {
   const gateway = http.createServer((_anfrage, antwort) => {
     antwort.writeHead(HTTP_OK, { "content-type": "application/json" });
     antwort.end(JSON.stringify(STAND_OHNE_ANRUF));
   });
   await new Promise((bereit) => gateway.listen(0, "127.0.0.1", bereit));
-  const vorher = process.env.GATEWAY_URL;
-  process.env.GATEWAY_URL = `http://127.0.0.1:${String(gateway.address().port)}`;
   try {
-    return await lauf();
+    return await lauf(`http://127.0.0.1:${String(gateway.address().port)}`);
   } finally {
-    if (vorher === undefined) delete process.env.GATEWAY_URL;
-    else process.env.GATEWAY_URL = vorher;
     await new Promise((fertig) => gateway.close(fertig));
   }
 }
 
-function werkzeugeDerSitzung(registerTools, language) {
-  const handlers = new Map();
-  registerTools(
-    {
-      registerTool: (name, _konfig, handler) => handlers.set(name, handler),
-      registerResource() {},
-    },
-    { identity: null, scopedTenant: "t_beschriftung", uiHost: { enabled: true }, language },
-  );
-  return handlers;
+async function sitzungenInEinemProzess(sitzungen, umgebung) {
+  const kind = spawn(process.execPath, [SITZUNG_IM_KIND], {
+    cwd: ROOT,
+    env: kindUmgebung({ ...BASE_ENV, ...umgebung, WIDGET_SITZUNGEN: JSON.stringify(sitzungen) }),
+    stdio: ["ignore", "pipe", "pipe"],
+    timeout: FRIST_DES_KINDES_MS,
+  });
+  const ausgabe = { stdout: "", stderr: "" };
+  kind.stdout.on("data", (teil) => (ausgabe.stdout += teil));
+  kind.stderr.on("data", (teil) => (ausgabe.stderr += teil));
+  const [code] = await once(kind, "exit");
+  assert.equal(code, 0, `der Prozess mit den MCP-Sitzungen endet ohne Fehler: ${ausgabe.stderr}`);
+  const zeilen = ausgabe.stdout.trim().split("\n");
+  return JSON.parse(zeilen.at(-1));
 }
 
 test("Kriterium 14: in einer en-Sitzung wird das Modell fuer Agentenstatus und Nummer nie gefragt und kein hermes/labels geliefert, in einer de-Sitzung desselben Prozesses schon", async () => {
   const modell = await starteUebersetzungsmodell();
-  process.env.ANTHROPIC_BASE_URL = modell.url;
-  process.env.ANTHROPIC_API_KEY = ANTHROPIC_SCHLUESSEL_BEISPIEL;
   try {
-    const { registerTools } = await import("../../src/mcp-tools.js");
-    await mitGatewayAttrappe(async () => {
-      const englisch = werkzeugeDerSitzung(registerTools, "en");
-      for (const name of WIDGETS_IN_SITZUNGSSPRACHE) {
-        const ergebnis = await englisch.get(name)({});
+    await mitGatewayAttrappe(async (gatewayUrl) => {
+      const umgebung = { ANTHROPIC_BASE_URL: modell.url, ANTHROPIC_API_KEY: ANTHROPIC_SCHLUESSEL_BEISPIEL, GATEWAY_URL: gatewayUrl };
+      const englisch = await sitzungenInEinemProzess([{ language: "en", werkzeuge: WIDGETS_IN_SITZUNGSSPRACHE }], umgebung);
+      for (const { name, ergebnis } of englisch) {
         assert.notEqual(ergebnis.isError, true, `en-Sitzung: ${name}: ${JSON.stringify(ergebnis)}`);
         assert.equal(ergebnis._meta?.[BESCHRIFTUNGEN], undefined, `en-Sitzung: ${name} liefert kein hermes/labels`);
       }
       assert.equal(modell.anfragen(), 0, "in einer en-Sitzung wird das Modell nie gefragt");
 
-      const deutsch = werkzeugeDerSitzung(registerTools, SITZUNGSSPRACHE);
-      const ergebnis = await deutsch.get("get_agent_status")({});
+      const [, deutsch] = await sitzungenInEinemProzess(
+        [
+          { language: "en", werkzeuge: ["get_agent_status"] },
+          { language: SITZUNGSSPRACHE, werkzeuge: ["get_agent_status"] },
+        ],
+        umgebung,
+      );
+      const { ergebnis } = deutsch;
       assert.notEqual(ergebnis.isError, true, `de-Sitzung im selben Prozess: ${JSON.stringify(ergebnis)}`);
       const beschriftungen = ergebnis._meta?.[BESCHRIFTUNGEN];
       assert.ok(
         beschriftungen !== null && typeof beschriftungen === "object",
-        `de-Sitzung im selben Prozess: get_agent_status traegt ${BESCHRIFTUNGEN}, gleich ob die deutschen Beschriftungen schon gespeichert waren: ${JSON.stringify(ergebnis._meta)}`,
+        `de-Sitzung im selben Prozess: get_agent_status traegt ${BESCHRIFTUNGEN}: ${JSON.stringify(ergebnis._meta)}`,
       );
       for (const schluessel of SCHLUESSEL_DES_STATUS_WIDGETS) {
         const wert = beschriftungen[schluessel];
         assert.ok(typeof wert === "string" && wert.trim() !== "", `de-Sitzung im selben Prozess: Beschriftung fuer "${schluessel}" fehlt`);
         assert.deepEqual(platzhalterIn(wert), platzhalterIn(schluessel), `de-Sitzung: "${wert}" behaelt die Platzhalter von "${schluessel}"`);
       }
-      assert.ok(modell.anfragen() <= 1, "die de-Sitzung fragt das Modell hoechstens einmal, und nur, wenn die deutschen Beschriftungen noch nicht gespeichert sind");
+      assert.equal(modell.anfragen(), 1, "die de-Sitzung fragt das Modell genau einmal, die en-Sitzung davor nicht");
     });
   } finally {
     await modell.close();
