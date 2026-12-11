@@ -333,7 +333,7 @@ test("Die Startzeile nennt die Laenge der wirklich uebergebenen Eroeffnung", asy
     const meldungen = await captureConsole(async () => {
       inhalt = baueStart().initInhaltFor(pinCallMitZeile(), gesagt);
     });
-    const uebergeben = inhalt.conversation_config_override.agent.first_message ?? inhalt.dynamic_variables.eroeffnung;
+    const uebergeben = gesagt ? inhalt.dynamic_variables.eroeffnung_gesagt : inhalt.conversation_config_override.agent.first_message ?? inhalt.dynamic_variables.eroeffnung;
 
     assert.ok(uebergeben.length > 0);
     assert.ok(meldungen.some((zeile) => zeile.includes(` eroeffnung laenge=${uebergeben.length} `)), meldungen.join("\n"));
