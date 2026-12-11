@@ -420,9 +420,27 @@ test("Wache-Register (14): lädt der Speicher seinen Zustand neu (init), ist kei
 test("Wache-Register (15): ein Registereintrag mit beendetem Status zählt nicht zu den bewachten Anrufen; ein laufender eigener Anruf schon", async () => {
   const beendet = await bestaetigterEigenerAnruf();
   const laufend = await bestaetigterEigenerAnruf();
-  store.load().calls.find((anruf) => anruf.id === beendet.id).status = "completed";
+  const kopieDesBeendeten = store.load().calls.find((anruf) => anruf.id === beendet.id);
+  kopieDesBeendeten.status = "completed";
   await store.markAnswered(beendet.id);
   assert.equal(bewachteKennungen().includes(beendet.id), false, "ein Eintrag mit beendetem Status gehört nicht zu bewachteAnrufe()");
   assert.equal(bewachteKennungen().includes(laufend.id), true, "ein laufender eigener Anruf gehört zu bewachteAnrufe()");
   await store.endCallRecord(laufend.id);
+});
+
+const ENTBINDEN_MANDANT = "t_wache_entbinden";
+
+test("Wache-Register (16): löscht eraseTenantData den Anruf eines Mandanten aus der Kopie, zählt ihn der Rückfall-Zähler aus dem zuletzt gelesenen Stand der Datenbank, solange das nächste Lesen läuft", async () => {
+  store.load().tenants.push({ id: ENTBINDEN_MANDANT, status: "active", kycLevel: "card", ownerName: "Wache Entbinden" });
+  store.save();
+  await store.drainFlushes();
+  const call = store.createCall({ direction: "outbound", from: MANDANTEN_NUMMER, to: ZIEL, goal: "Test", tenantId: ENTBINDEN_MANDANT, provider: "telnyx", maxDurationS: HOECHSTDAUER_S });
+  await store.persistCall(call.id);
+  const zuletztGelesen = await store.activeCallsForSql(ENTBINDEN_MANDANT);
+  assert.equal(zuletztGelesen.some((anruf) => anruf.id === call.id), true);
+  await store.eraseTenantData(ENTBINDEN_MANDANT);
+  const naechstesLesen = store.activeCallsForSql(ENTBINDEN_MANDANT);
+  const gezaehlt = store.activeCallsFor(ENTBINDEN_MANDANT).map((anruf) => anruf.id);
+  await naechstesLesen;
+  assert.deepEqual(gezaehlt, [call.id], "ein aus der Kopie entfernter Anruf gilt nicht mehr als hier gebunden und zählt aus dem zuletzt gelesenen Stand, solange das nächste Lesen läuft");
 });
