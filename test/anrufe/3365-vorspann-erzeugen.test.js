@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 import http from "node:http";
 import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
@@ -14,7 +15,6 @@ import {
   TELNYX_TEST_PEER_NUMBER,
   seedCall,
   seedState,
-  waitUntil,
 } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { elInboundInitSpawnEnv } from "../_iel-inbound-harness.js";
@@ -22,6 +22,7 @@ import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { starteBetterStackAttrappe } from "../gemeinsam/better-stack-attrappe.mjs";
 import { gebauteKonfiguration } from "../gemeinsam/gebaute-konfiguration.js";
 
+const ZEITGRENZE_MS = 120_000;
 const TENANT_ID = seedCall().tenantId;
 const HTTP_OK = 200;
 const HTTP_SERVICE_UNAVAILABLE = 503;
@@ -54,12 +55,14 @@ const TTS_MODUS = Object.freeze({
 
 async function starteAttrappe({ ttsModus = TTS_MODUS.OK, ersteTtsAntwortNach = Promise.resolve() } = {}) {
   const anfragen = [];
+  const ereignisse = new EventEmitter();
   const zustand = { ttsModus };
   const server = http.createServer((req, res) => {
     let roh = "";
     req.on("data", (teil) => (roh += teil));
     req.on("end", async () => {
       anfragen.push({ method: req.method, path: req.url, roh });
+      ereignisse.emit("aenderung", "attrappe");
       if (req.url.startsWith(TTS_PFAD)) {
         const warteAufFreigabe = nach({ anfragen }, TTS_PFAD).length === EINMAL ? ersteTtsAntwortNach : undefined;
         await warteAufFreigabe;
@@ -73,6 +76,7 @@ async function starteAttrappe({ ttsModus = TTS_MODUS.OK, ersteTtsAntwortNach = P
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   return {
     anfragen,
+    ereignisse,
     setzeTtsModus: (modus) => {
       zustand.ttsModus = modus;
     },
@@ -272,13 +276,13 @@ function keineGeheimnisseIm(log, call) {
     assert.doesNotMatch(zeile, /key|token|passwor/i, zeile);
 }
 
-test("3365-K4: Quote erst zwischen Pruefung und Buchung erschoepft -> grund=tts_quote fuer den spaeteren Anruf", async () => {
+test("3365-K4: Quote erst zwischen Pruefung und Buchung erschoepft -> grund=tts_quote fuer den spaeteren Anruf", { timeout: ZEITGRENZE_MS }, async (t) => {
   let freigeben;
   const ersteTtsAntwortNach = new Promise((resolve) => (freigeben = resolve));
   const env = { ...VORSPANN_AN, TTS_QUOTA_CYCLE_ANCHOR_DAY: ZYKLUS_ANKER_TAG, ELEVENLABS_SYNTH_TIMEOUT_MS: "10000" };
   await mitServer({ env, seed: mitTtsVerbrauch(TTS_QUOTE - 1), ersteTtsAntwortNach }, async ({ srv, attrappe }) => {
     const ersterAnruf = anrufStarten(srv);
-    await waitUntil(() => nach(attrappe, TTS_PFAD).length === EINMAL);
+    await srv.warteBis(t, () => nach(attrappe, TTS_PFAD).length === EINMAL, [attrappe.ereignisse]);
     const zweiterAnruf = await (await anrufStarten(srv, 0, ANDERE_NUMMER)).json();
     freigeben();
     const { callId } = await (await ersterAnruf).json();
@@ -287,7 +291,7 @@ test("3365-K4: Quote erst zwischen Pruefung und Buchung erschoepft -> grund=tts_
   });
 });
 
-test("3365-K4: Vorspann-Zeichen ueber der Warnschwelle loesen die Alarm-SMS aus", async () => {
+test("3365-K4: Vorspann-Zeichen ueber der Warnschwelle loesen die Alarm-SMS aus", { timeout: ZEITGRENZE_MS }, async (t) => {
   const warnschwelleProzent = 50;
   const betterStack = await starteBetterStackAttrappe();
   const env = {
@@ -301,7 +305,7 @@ test("3365-K4: Vorspann-Zeichen ueber der Warnschwelle loesen die Alarm-SMS aus"
   try {
     await mitServer({ env, seed: mitTtsVerbrauch(knappUnterDerSchwelle) }, async ({ srv, attrappe }) => {
       await anrufStarten(srv);
-      const meldungen = await betterStack.aufMeldungen(EINMAL);
+      const meldungen = await srv.warteBis(t, () => betterStack.meldungen.length >= EINMAL && betterStack.meldungen, [betterStack.ereignisse]);
       assert.equal(meldungen[0].status, "alert");
       assert.match(meldungen[0].id, /^tts_quota_warning:/);
       assert.match(meldungen[0].text, /Kontingent-Warnschwelle/);

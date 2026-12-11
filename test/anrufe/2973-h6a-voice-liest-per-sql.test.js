@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 import { test } from "node:test";
 import express from "express";
 
@@ -6,8 +7,9 @@ import { makeVoiceRoutes } from "../../src/routes/voice.ts";
 import { webhookEvents } from "../../src/telephony/registry.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { waitUntil as warteBis } from "../helpers.js";
-import { makePgStore, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
+import { makePgStore, pgliteAlsRolleOhneSuperuser, warteBis } from "../pg-helpers.js";
+
+const ZEITGRENZE_MS = 120_000;
 
 const KUNDE = "t_h6a_kunde";
 const ZIEL = "+4915112349944";
@@ -62,7 +64,7 @@ function routen(store, protokoll) {
       ttsStore: { takeOnce: async () => null },
       lifecycle: {
         reattachActiveCall: async (callId) => {
-          protokoll.wiederaufnahmen.push(callId);
+          merke(protokoll, protokoll.wiederaufnahmen, callId);
           return protokoll.anbindung;
         },
       },
@@ -73,14 +75,20 @@ function routen(store, protokoll) {
       terminateAndBillCall: async () => {},
       billThunk: () => () => {},
       startInboundNachlauf: () => {},
-      inboundBridges: { armBindingDeadline: (id) => protokoll.fristen.push(id) },
-      vorspannAblauf: { behandle: async ({ call }) => protokoll.vorspann.push(call.id) },
+      inboundBridges: { armBindingDeadline: (id) => merke(protokoll, protokoll.fristen, id) },
+      vorspannAblauf: { behandle: async ({ call }) => merke(protokoll, protokoll.vorspann, call.id) },
     }),
   );
   return app;
 }
 
+function merke(protokoll, liste, eintrag) {
+  liste.push(eintrag);
+  protokoll.ereignisse.emit("aenderung", "protokoll");
+}
+
 const neuesProtokoll = () => ({
+  ereignisse: new EventEmitter(),
   wiederaufnahmen: [],
   fristen: [],
   vorspann: [],
@@ -129,7 +137,7 @@ test("H6a-5: /voice/status auf Instanz B findet den Anruf von Instanz A in der D
   assert.notEqual((await zeile(db, call.id)).answered_at, null);
 });
 
-test("H6a-6: /voice/status mit Lesefehler antwortet 200, protokolliert, versucht die Wiederanbindung dreimal und beendet den Anruf nicht", async () => {
+test("H6a-6: /voice/status mit Lesefehler antwortet 200, protokolliert, versucht die Wiederanbindung dreimal und beendet den Anruf nicht", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { db, b, call } = await zweiInstanzen();
   await kaputtMachen(db);
   const protokoll = neuesProtokoll();
@@ -138,7 +146,7 @@ test("H6a-6: /voice/status mit Lesefehler antwortet 200, protokolliert, versucht
     mitServer(routen(b, protokoll), async (post) => {
       const antwort = await post(`/voice/status?callId=${call.id}`, { CallStatus: "completed" });
       assert.equal(antwort.status, 200);
-      await warteBis(() => protokoll.wiederaufnahmen.length === 3, { timeoutMs: 5000 });
+      await warteBis(t, { quellen: [protokoll.ereignisse] }, () => protokoll.wiederaufnahmen.length === 3);
     }),
   );
   assert.ok(zeilen.some((zeile) => zeile.includes(`[voice/status] Anruf lesen fehlgeschlagen (callId=${call.id})`)));
@@ -213,25 +221,25 @@ async function elAnrufVonA() {
   return { a, b, call };
 }
 
-test("H6a-11: das EL-Bein-Ereignis auf Instanz B setzt für einen Anruf von Instanz A die Bindungsfrist", async () => {
+test("H6a-11: das EL-Bein-Ereignis auf Instanz B setzt für einen Anruf von Instanz A die Bindungsfrist", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { b, call } = await elAnrufVonA();
   const protokoll = neuesProtokoll();
   await mitServer(routen(b, protokoll), async (post) => {
     const antwort = await post(`/voice/el-bein?callId=${call.id}`, { CallStatus: "in-progress" });
     assert.equal(antwort.status, 200);
   });
-  await warteBis(() => protokoll.fristen.length > 0);
+  await warteBis(t, { quellen: [protokoll.ereignisse] }, () => protokoll.fristen.length > 0);
   assert.deepEqual(protokoll.fristen, [call.id]);
 });
 
-test("H6a-12: das EL-Bein-Ereignis auf der bewachenden Instanz A setzt die Bindungsfrist", async () => {
+test("H6a-12: das EL-Bein-Ereignis auf der bewachenden Instanz A setzt die Bindungsfrist", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { a, call } = await elAnrufVonA();
   const protokoll = neuesProtokoll();
   await mitServer(routen(a, protokoll), async (post) => {
     const antwort = await post(`/voice/el-bein?callId=${call.id}`, { CallStatus: "in-progress" });
     assert.equal(antwort.status, 200);
   });
-  await warteBis(() => protokoll.fristen.length > 0);
+  await warteBis(t, { quellen: [protokoll.ereignisse] }, () => protokoll.fristen.length > 0);
   assert.deepEqual(protokoll.fristen, [call.id]);
 });
 

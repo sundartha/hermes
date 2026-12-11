@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import express from "express";
 import http from "node:http";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { seedState, seedCall, waitForLog } from "../helpers.js";
+import { seedState, seedCall } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 
 const { makeElevenLabsWebhookRoutes } = await import("../../src/routes/webhooks-elevenlabs.ts");
@@ -149,11 +149,12 @@ test("3403-F7: ist die Antwort schon begonnen, beendet der Fehlerfall sie ohne z
   }
 });
 
+const ZEITGRENZE_MS = 120_000;
 const LOGGED_CALL_ID = "call_3403_log";
 const LOGGED_CONVERSATION_ID = "conv_3403_log";
 const LOGGED_TOKEN = "log-tool-token-testgeheim";
 
-async function lookupLogZeile(exaBase, muster) {
+async function lookupLogZeile(t, exaBase, muster) {
   const srv = await starteHermesAufPglite({
     env: {
       LOOKUP_ENABLED: "true",
@@ -184,14 +185,14 @@ async function lookupLogZeile(exaBase, muster) {
       }),
     });
     assert.equal(res.status, HTTP_OK);
-    await waitForLog(srv, muster);
+    await srv.warteBis(t, () => muster.test(srv.stdout));
     return srv.stdout;
   } finally {
     await srv.stop();
   }
 }
 
-test("3403-F8: Recherche-Webhook protokolliert Erfolg mit ok=true, Dauer und Faktenzahl", async () => {
+test("3403-F8: Recherche-Webhook protokolliert Erfolg mit ok=true, Dauer und Faktenzahl", { timeout: ZEITGRENZE_MS }, async (t) => {
   const exa = http.createServer((_req, res) => {
     res.writeHead(HTTP_OK, { "content-type": "application/json" });
     res.end(
@@ -203,6 +204,7 @@ test("3403-F8: Recherche-Webhook protokolliert Erfolg mit ok=true, Dauer und Fak
   await new Promise((resolve) => exa.listen(0, "127.0.0.1", resolve));
   try {
     const log = await lookupLogZeile(
+      t,
       `http://127.0.0.1:${exa.address().port}`,
       /\[el-lookup\] fertig call=call_3403_log ok=true dauer_ms=\d+ fakten=1\n/,
     );
@@ -212,8 +214,9 @@ test("3403-F8: Recherche-Webhook protokolliert Erfolg mit ok=true, Dauer und Fak
   }
 });
 
-test("3403-F9: Recherche-Webhook protokolliert gescheiterte Suche mit ok=false und fakten=0", async () => {
+test("3403-F9: Recherche-Webhook protokolliert gescheiterte Suche mit ok=false und fakten=0", { timeout: ZEITGRENZE_MS }, async (t) => {
   const log = await lookupLogZeile(
+    t,
     "http://127.0.0.1:1",
     /\[el-lookup\] fertig call=call_3403_log ok=false dauer_ms=\d+ fakten=0\n/,
   );
