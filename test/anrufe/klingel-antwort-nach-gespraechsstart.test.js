@@ -214,6 +214,7 @@ async function auftragMitKlingelRueckfrage(srv, t) {
   const ergebnis = await werkzeug(srv, "place_call", {
     to: naechsteZielnummer(),
     objective: OBJECTIVE,
+    language: "de",
     context: { open_questions: [KLINGEL_FRAGE] },
   });
   const callId = ergebnis.structuredContent?.call_id;
