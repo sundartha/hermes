@@ -183,7 +183,10 @@ export const WIDGET_DICT = {
   },
 };
 
+export const WIDGET_SCHLUESSEL = Object.freeze(Object.keys(WIDGET_DICT.de));
+
 export const WIDGET_LOCALE_META_KEY = "hermes/locale";
+export const WIDGET_LABELS_META_KEY = "hermes/labels";
 export const STIMMEN_ANZAHL_META_KEY = "hermes/stimmen_anzahl";
 
 export function primaryLanguage(tag) {

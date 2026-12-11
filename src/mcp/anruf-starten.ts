@@ -1,4 +1,5 @@
 import { text, jsonText, errText } from "./ausgabe.ts";
+import { beschriftungenMeta } from "./widget-beschriftungen.ts";
 import { toolErrorText } from "./fehler.ts";
 import { requireFields } from "./gateway.ts";
 import {
@@ -129,7 +130,7 @@ export function registerPlaceCall({
       return {
         content: [{ type: "text", text: [started, ...hinweise].join("\n") }],
         structuredContent: data,
-        _meta: { [WIDGET_LOCALE_META_KEY]: args.language },
+        _meta: { [WIDGET_LOCALE_META_KEY]: args.language, ...(await beschriftungenMeta(args.language)) },
       };
     },
   );

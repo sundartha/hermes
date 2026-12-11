@@ -24,6 +24,7 @@ import {
 import { macheNachlaufAnspruch } from "./store/nachlauf-anspruch.js";
 import { makeAnrufstartMarker, makePostgresAnrufstartMarker } from "./store/anrufstart-marker.js";
 import { makePostgresLeitungsplaetze } from "./store/leitungsplaetze-pg.js";
+import { macheTexteFassade, makePostgresTexteErzeugt } from "./store/texte-erzeugt.ts";
 import { fristenEintraege, macheVorspannFristenSql, macheSpeicherVorspannFristen } from "./store/vorspann-fristen-sql.js";
 import { makePostgresVorspannZustand, makeSpeicherVorspannZustand } from "./store/vorspann-zustand.js";
 import { jetztMs } from "./utils/zeitquelle.ts";
@@ -65,7 +66,6 @@ async function createPgBackend() {
   const mitStartSperre = (routine, arbeit) => startSperre.mitStartSperre(runner, routine, arbeit);
   const mitAnrufSperre = (tenantId, arbeit) => anrufSperre.mitAnrufSperre(runner, tenantId, arbeit);
   const nummernVorhanden = () => startSperre.nummernVorhanden(runner);
-  const besitzLage = () => besitzLageVon(runner);
   const uebernimmAnruf = (anfrage) => uebernimmAnrufVon(runner, anfrage);
   const starteInstanzTakt = async (optionen) => {
     const takt = makeInstanzTakt(runner, { ...optionen, nachschreiben: () => store.nummernWiederholen() });
@@ -84,6 +84,7 @@ async function createPgBackend() {
     stripeEreignisRegister: makeStripeEreignisRegister(runner),
     leitungsplaetze: makePostgresLeitungsplaetze(runner),
     anrufstartMarker: makePostgresAnrufstartMarker(runner),
+    texteErzeugt: makePostgresTexteErzeugt(runner),
     ttsAblage: makePostgresTtsAblage(runner, { ttlMs: config.voice.elevenLabsPlayTts.tokenTtlMs }),
     konsultPlaetze: makePostgresKonsultPlaetze(runner),
     vorspannZustand: makePostgresVorspannZustand(runner),
@@ -114,7 +115,7 @@ async function createPgBackend() {
     mitStartSperre,
     mitAnrufSperre,
     nummernVorhanden,
-    besitzLage,
+    besitzLage: () => besitzLageVon(runner),
     uebernimmAnruf,
     starteInstanzTakt,
     rolleVorhanden,
@@ -156,6 +157,8 @@ export const anrufstartMarker = {
   setze: (anfrage) => aktiverAnrufstartMarker().setze(anfrage),
   lies: (callId) => aktiverAnrufstartMarker().lies(callId),
 };
+
+export const texteErzeugt = macheTexteFassade(() => offenesBackend?.texteErzeugt);
 
 export { makeAnrufstartMarker, makePostgresAnrufstartMarker, makePostgresLeitungsplaetze };
 

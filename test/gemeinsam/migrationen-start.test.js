@@ -54,6 +54,7 @@ const ERWARTETE_MIGRATIONEN = [
   { version: "39", name: "0039_widerruf_bestaetigung" },
   { version: "40", name: "0040_meter_vormerkung" },
   { version: "41", name: "0041_anruf_empfaengername" },
+  { version: "42", name: "0042_texte_erzeugt" },
 ];
 
 async function kontenZaehlen(verbindung) {
@@ -182,6 +183,7 @@ test(
         "0039_widerruf_bestaetigung",
         "0040_meter_vormerkung",
         "0041_anruf_empfaengername",
+        "0042_texte_erzeugt",
       ],
       "ein Name je Datei: 0001_ausgang",
     );
@@ -205,7 +207,7 @@ test(
     const versionen = (await eingetragen(verbindung)).map((zeile) => zeile.version);
     assert.deepEqual(
       versionen,
-      ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21", "22", "23", "24", "25", "26", "27", "28", "29", "30", "31", "32", "33", "34", "35", "36", "37", "38", "39", "40", "41"],
+      ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21", "22", "23", "24", "25", "26", "27", "28", "29", "30", "31", "32", "33", "34", "35", "36", "37", "38", "39", "40", "41", "42"],
       "Version 1, 2 und 3 müssen eingetragen sein (0001_ausgang)",
     );
     assert.equal(await kontenZaehlen(verbindung), kontenVorher);

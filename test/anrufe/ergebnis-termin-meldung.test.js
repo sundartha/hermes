@@ -81,6 +81,8 @@ const marke = (name) => `Auftrag ${name}.`;
 const kennung = (name) => `call_4059_termin_${name}`;
 const erwartet = (fall) => [KURZ, fall.satz].filter(Boolean).join(" ");
 
+const UEBERSETZUNGSAUFTRAG = "You translate the fixed user-interface labels";
+
 let modell;
 let srv;
 let stand;
@@ -147,8 +149,9 @@ test("Terminsatz 4059: get_call_result liefert die Zusammenfassung mit Datum, Uh
 });
 
 test("Terminsatz 4059: der Auswertungsauftrag fragt Terminauftrag, Zeitpunkt und bestaetigende Person ab", () => {
-  assert.ok(modell.anfragen.length > 0);
-  for (const auftrag of modell.anfragen) {
+  const auswertungsauftraege = modell.anfragen.filter((auftrag) => !auftrag.startsWith(UEBERSETZUNGSAUFTRAG));
+  assert.ok(auswertungsauftraege.length > 0);
+  for (const auftrag of auswertungsauftraege) {
     assert.ok(auftrag.includes('"appointment_task" (true nur, wenn der Auftrag einen Termin betrifft'), auftrag);
     assert.ok(auftrag.includes('"appointment_at" (Datum und Uhrzeit'), auftrag);
     assert.ok(auftrag.includes('"confirmed_by" (Name der bestaetigenden Person'), auftrag);
