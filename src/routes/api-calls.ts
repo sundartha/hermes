@@ -44,8 +44,6 @@ import { KOSTENPROFIL_FUER_WEG, meldeOutboundWeg, outboundWegFuer } from "../ele
 import { meldeVorspannBereit, meldeVorspannRueckfall } from "../elevenlabs/vorspann-erzeugen.ts";
 import { beginneAnrufstartMessung } from "../elevenlabs/anrufstart-messung.ts";
 import { beginneVorlauf, type Vorlauf } from "../telephony/anruf-vorlauf.ts";
-import { fetchOpeningLine } from "../elevenlabs/opening-line-llm.ts";
-import { textePaketFuer } from "../i18n/texte-paket.ts";
 import { sprachcodeOf } from "../i18n/sprachcode.ts";
 import { sprachwahlOf } from "../i18n/sprachwahl.ts";
 import { fetchPrecallBriefing } from "../precall-briefing.js";
@@ -81,28 +79,11 @@ const vorabBriefing: (args: {
   to: string;
   tenantId: string | undefined;
 }) => Promise<{ context: AnrufKontext; mandate: unknown } | null> = fetchPrecallBriefing;
-const anrufSprache = elevenlabsOutbound().callLocaleOf;
-const eroeffnungHolen: (args: {
-  objective: unknown;
-  tenantId: string | undefined;
-  locale: ReturnType<typeof textePaketFuer>;
-  calleeIsOwner: boolean;
-}) => Promise<{ line: string; source: string }> = fetchOpeningLine;
 const hatKlammerImSprechtext: (anfrage: {
   store: Speicher;
   tenantId: string;
   language: string | undefined;
 }) => boolean = elevenlabsOutbound().anrufSprechtextHatKlammer;
-function eroeffnungVon({
-  aufruferSatz,
-  holen,
-}: {
-  aufruferSatz: string | undefined;
-  holen: () => Promise<{ line: string; source: string }>;
-}): Promise<{ line: string; source: string }> {
-  if (aufruferSatz === undefined) return holen();
-  return Promise.resolve({ line: aufruferSatz, source: "aufrufer" });
-}
 const KONSULT_OFFEN_MS: unknown = CONSULT_OPEN_MS;
 
 interface Anruf {
@@ -370,7 +351,7 @@ const GEGENSTELLE_NAME = GEGENSTELLE_TEXT.transform((name) => name || null)
   .nullish()
   .catch(null);
 const ANRUF_KOERPER = z.object({ recipient_name: GEGENSTELLE_NAME }).passthrough().catch({});
-const OPENING_SENTENCE_KOERPER = z.object({ opening_sentence: openingSentenceSchema().optional() });
+const OPENING_SENTENCE_KOERPER = z.object({ opening_sentence: openingSentenceSchema() });
 const OPENING_SENTENCE_MELDUNG =
   "opening_sentence ungueltig: hoechstens 200 Zeichen, kein Fragezeichen, keine eckigen oder geschweiften Klammern";
 const PFAD_KENNUNG_MAX = 128;
@@ -932,40 +913,22 @@ export function makeCallRoutes({
         ctx,
       });
 
-      const { ownerName } = await bereiche.mandant.tenantContext(ctx.tenantId);
-      const callLocale = anrufSprache({
-        call: { language: requestedLanguage },
-        ownerName,
-      });
-      const [briefed, opening] = await vorlauf.briefingUndEroeffnung({
-        briefing: ctx.context
-          ? null
-          : () =>
-              vorabBriefing({
-                objective: ctx.objective,
-                ownerNotes: b.briefing,
-                constraints: b.constraints,
-                to: ctx.to,
-                tenantId: ctx.tenantId,
-              }),
-        eroeffnung: () =>
-          eroeffnungVon({
-            aufruferSatz: satzGeprueft.opening_sentence,
-            holen: () =>
-              eroeffnungHolen({
-                objective: ctx.objective,
-                tenantId: ctx.tenantId,
-                locale: textePaketFuer({ language: callLocale.language }),
-                calleeIsOwner: calleeIsOwnerOfThisCall,
-              }),
-          }),
-      });
+      const briefed = ctx.context
+        ? null
+        : await vorlauf.briefing(() =>
+            vorabBriefing({
+              objective: ctx.objective,
+              ownerNotes: b.briefing,
+              constraints: b.constraints,
+              to: ctx.to,
+              tenantId: ctx.tenantId,
+            }),
+          );
       if (briefed) {
         ctx.context = briefed.context;
         ctx.mandate = ctx.mandate ?? briefed.mandate;
       }
-      const openingLine = opening.line;
-      console.log(`[opening-line] quelle=${opening.source} zeichen=${String(openingLine.length)}`);
+      const openingLine = satzGeprueft.opening_sentence;
 
       const felder = {
         id: callId,
