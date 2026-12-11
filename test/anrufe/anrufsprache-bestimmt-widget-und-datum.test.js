@@ -116,6 +116,9 @@ test("Kriterium 1: jeder wohlgeformte Sprachcode wird angenommen und ist die Sta
     const missgeformt = await werkzeug("place_call", { to: PEER, objective: "Termin (missgeformt)", language: "de_DE" });
     assert.equal(missgeformt.isError, true, "ein missgeformter Code wird abgelehnt");
     assert.equal(await anrufAnzahl(srv), vorher, "der missgeformte Code legt keinen Anruf an");
+    const leer = await werkzeug("place_call", { to: PEER, objective: "Termin (leere Sprache)", language: "" });
+    assert.equal(leer.isError, true, "eine leere Sprache wird abgelehnt und faellt nicht still auf de");
+    assert.equal(await anrufAnzahl(srv), vorher, "eine leere Sprache legt keinen Anruf an");
     const ohne = await werkzeug("place_call", { to: PEER, objective: "Termin (ohne Sprache)" });
     assert.equal(ohne.isError, true, "place_call ohne language muss abgelehnt werden");
     assert.equal(await anrufAnzahl(srv), vorher, "ohne language wird kein Anruf angelegt");
@@ -161,6 +164,27 @@ test("Kriterium 5: list_calls zeigt startedAt je Eintrag im Datumsformat der Spr
     const beginn = Object.fromEntries(liste.structuredContent.calls.map((eintrag) => [eintrag.id, eintrag.startedAt]));
     assert.equal(beginn.call_liste_de, "Do., 10.12., 14:30", "der deutsche Anruf im deutschen Format");
     assert.equal(beginn.call_liste_fr, "jeu. 10/12 14:30", "der franzoesische Anruf im franzoesischen Format");
+  });
+});
+
+test("Kriterium 5: ein Anruf in einer Sprache ohne eigenes Textpaket (es) zeigt startedAt im Datumsformat dieser Sprache, nicht englisch", async () => {
+  const anrufe = [beendeterAnruf("call_liste_es", "es", AM_10_12_UM_14_30_ORTSZEIT), beendeterAnruf("call_liste_de", "de", AM_10_12_UM_14_30_ORTSZEIT)];
+  await mitServer(anrufe, async ({ werkzeug }) => {
+    const liste = await werkzeug("list_calls", {});
+    const beginn = Object.fromEntries(liste.structuredContent.calls.map((eintrag) => [eintrag.id, eintrag.startedAt]));
+    assert.equal(beginn.call_liste_es, "jue, 10/12, 14:30", "der spanische Anruf im spanischen Format, nicht im englischen");
+    assert.equal(beginn.call_liste_de, "Do., 10.12., 14:30", "der deutsche Anruf im deutschen Format");
+  });
+});
+
+test("Kriterium 5: ein wohlgeformter Code, den Intl als Ganzes nicht kennt (zh-yue), laesst list_calls nicht scheitern, startedAt kommt im Format der Hauptsprache zh", async () => {
+  const anrufe = [beendeterAnruf("call_liste_yue", "zh-yue", AM_10_12_UM_14_30_ORTSZEIT), beendeterAnruf("call_liste_de", "de", AM_10_12_UM_14_30_ORTSZEIT)];
+  await mitServer(anrufe, async ({ werkzeug }) => {
+    const liste = await werkzeug("list_calls", {});
+    assert.notEqual(liste.isError, true, `list_calls darf an zh-yue nicht scheitern: ${JSON.stringify(liste)}`);
+    const beginn = Object.fromEntries(liste.structuredContent.calls.map((eintrag) => [eintrag.id, eintrag.startedAt]));
+    assert.equal(beginn.call_liste_yue, "12/10周四 14:30", "der Anruf mit zh-yue im Format der Hauptsprache zh");
+    assert.equal(beginn.call_liste_de, "Do., 10.12., 14:30", "der deutsche Anruf im deutschen Format");
   });
 });
 
