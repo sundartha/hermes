@@ -17,6 +17,7 @@ const CONSULT_PATH = "/webhooks/elevenlabs/consult";
 const TOOL_TOKEN_HEADER = "x-hermes-tool-token";
 const TOOL_TOKEN = KLINGEL_WERKZEUG_TOKEN;
 const OBJECTIVE = "Nachrichten des Tages vorlesen";
+const ANLASS_SATZ = "Ich rufe an, um die Nachrichten des Tages vorzulesen.";
 const KLINGEL_FRAGE = "Welche konkreten Nachrichten soll ich vorlesen?";
 const MELDUNG_A = "Meldung A";
 const MELDUNG_B = "Meldung B";
@@ -214,6 +215,7 @@ async function auftragMitKlingelRueckfrage(srv, t) {
   const ergebnis = await werkzeug(srv, "place_call", {
     to: naechsteZielnummer(),
     objective: OBJECTIVE,
+    opening_sentence: ANLASS_SATZ,
     language: "de",
     context: { open_questions: [KLINGEL_FRAGE] },
   });
