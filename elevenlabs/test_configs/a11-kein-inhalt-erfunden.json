@@ -24,6 +24,7 @@
     "objective": "Read out the news of the day.",
     "call_limit_s": "300",
     "eroeffnung": "I am calling to read you the news of the day.",
+    "eroeffnung_gesagt": "Hey, it's Hermes, your AI assistant. I am calling to read you the news of the day.",
     "constraints": "",
     "background": "",
     "mandate": "",
