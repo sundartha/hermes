@@ -881,7 +881,7 @@
   },
   "test/gemeinsam/assistant-context-persist-pg.test.js": {
     "no-restricted-syntax": {
-      "count": 2
+      "count": 1
     }
   },
   "test/gemeinsam/b4a-model-prices.test.js": {
@@ -919,7 +919,7 @@
   },
   "test/gemeinsam/cq-p6-mandate-persist.test.js": {
     "no-restricted-syntax": {
-      "count": 2
+      "count": 1
     }
   },
   "test/gemeinsam/cq-p8-briefing-http.test.js": {
