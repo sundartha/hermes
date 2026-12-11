@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { startServer, externalIp, assertGateAbsent } from "../helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 
 const EXTERNAL_IP = externalIp();
 
@@ -22,8 +23,8 @@ async function fetchRoute(baseUrl, route, extraHeaders = {}) {
   });
 }
 
-test("AUTH-P6-5: ohne Admin-Sitzungs-Infra (json/kein SESSION_SECRET) sind die sechs Betreiber-Routen NICHT gemountet (404, kein Gate)", async () => {
-  const srv = await startServer();
+test("AUTH-P6-5: ohne Admin-Sitzungs-Infra (kein SESSION_SECRET) sind die sechs Betreiber-Routen NICHT gemountet (404, kein Gate)", async () => {
+  const srv = await starteHermesAufPglite();
   try {
     for (const route of OPERATOR_ROUTES) {
       const res = await fetchRoute(srv.localUrl, route);
@@ -54,7 +55,7 @@ test(
   "AUTH-P6-6 (AUTH-P7): einem anonymen externen Aufrufer antwortet KEINE Schicht mehr mit einer Basic-Challenge - 404 ohne WWW-Authenticate (W6-Negativkontrolle, die scripts/probe-auth.sh live prueft)",
   { skip: !EXTERNAL_IP && "keine externe Interface-IP" },
   async () => {
-    const srv = await startServer({ env: { DASHBOARD_PASSWORD: "test-geheim" } });
+    const srv = await starteHermesAufPglite({ env: { DASHBOARD_PASSWORD: "test-geheim" } });
     try {
       for (const route of OPERATOR_ROUTES) {
         const res = await fetchRoute(`${srv.externalUrl}`, route);
