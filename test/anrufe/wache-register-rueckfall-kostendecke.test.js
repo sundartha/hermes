@@ -235,6 +235,8 @@ test("Rückfall Kostendecke (4): bei laufendem oder gescheitertem letzten Lesen 
     await assert.rejects(store.activeCallsForSql(mandant.id));
     assert.deepEqual(kennungenImRueckfall(mandant.id), [id], "nach gescheitertem Lesen zählt der zuletzt gelesene fremde Anruf");
   });
+  assert.equal((await store.activeCallsForSql(mandant.id)).some((call) => call.id === id), true);
+  assert.deepEqual(kennungenImRueckfall(mandant.id), [], "nach gescheitertem und danach gelungenem Lesen zählt der nur gelesene fremde Anruf nicht mehr im Rückfall");
 });
 
 test("Rückfall Kostendecke (4): ist der Stand der Frühwarnung nicht lesbar, meldet sie für einen nur gelesenen fremden Anruf keine Überschreitung der Höchstdauer, für den eigenen schon", async () => {
