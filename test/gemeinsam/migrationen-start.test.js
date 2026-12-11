@@ -54,6 +54,7 @@ const ERWARTETE_MIGRATIONEN = [
   { version: "39", name: "0039_widerruf_bestaetigung" },
   { version: "40", name: "0040_meter_vormerkung" },
   { version: "41", name: "0041_anruf_empfaengername" },
+  { version: "42", name: "0042_texte_erzeugt" },
 ];
 
 async function kontenZaehlen(verbindung) {
@@ -182,6 +183,7 @@ test(
         "0039_widerruf_bestaetigung",
         "0040_meter_vormerkung",
         "0041_anruf_empfaengername",
+        "0042_texte_erzeugt",
       ],
       "ein Name je Datei: 0001_ausgang",
     );

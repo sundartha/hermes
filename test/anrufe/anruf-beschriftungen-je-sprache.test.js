@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { waitUntil } from "../helpers.js";
 import {
   BESCHRIFTUNGEN,
+  anrufBeenden,
   beendeterAnruf,
   mitBeschriftungsServer,
   pruefeBeschriftungen,
@@ -27,9 +28,11 @@ function wahlen(srv) {
 }
 
 test("Kriterium 7: place_call liefert fuer jede Testsprache unter hermes/labels eine Beschriftung je Schluessel des englischen Bestands, Platzhalter erhalten", async () => {
-  await mitBeschriftungsServer([], async ({ modell, werkzeug }) => {
+  await mitBeschriftungsServer([], async ({ lage, modell, werkzeug }) => {
     for (const sprache of TESTSPRACHEN) {
-      pruefeBeschriftungen(await anrufen(werkzeug, sprache), modell, `place_call ${sprache}`);
+      const ergebnis = await anrufen(werkzeug, sprache);
+      pruefeBeschriftungen(ergebnis, modell, `place_call ${sprache}`);
+      await anrufBeenden(lage.srv, ergebnis.structuredContent.call_id);
     }
   });
 });
@@ -58,6 +61,7 @@ test("Kriterium 8: zwei gleichzeitige Anrufe in es fragen das Uebersetzungsmodel
     const zweite = pruefeBeschriftungen(await werkzeug("get_call_status", { call_id: ids[1] }), modell, "get_call_status zweiter Anruf");
     assert.deepEqual(zweite, vorher, "beide Anrufe in es zeigen dieselben Texte");
     assert.equal(modell.anfragen(), 1, "das Uebersetzungsmodell wird fuer es genau einmal gefragt, auch bei zwei gleichzeitigen Anrufen");
+    for (const callId of ids) await anrufBeenden(lage.srv, callId);
 
     await neustart();
     const nachNeustart = pruefeBeschriftungen(await werkzeug("get_call_status", { call_id: ids[0] }), modell, "get_call_status nach Neustart");

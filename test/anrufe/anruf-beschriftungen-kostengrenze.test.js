@@ -5,6 +5,7 @@ import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import {
   DEPLOY_TOKEN,
   MANDANT_OHNE_FREIGABE,
+  anrufBeenden,
   beendeterAnruf,
   mitBeschriftungsServer,
   ohneBeschriftungen,
@@ -90,6 +91,7 @@ test("Kriterium 10: ohne Platzhalter, mit leerem Text, mit Fehler oder ohne Antw
       const status = await werkzeug("get_call_status", { call_id: callId });
       assert.ok(ohneBeschriftungen(status), `${wie}: nichts gespeichert, get_call_status liefert kein hermes/labels`);
       assert.equal(modell.anfragen(), nachFehlschlag, `${wie}: im Sperrfenster keine weitere Anfrage fuer ${sprache}`);
+      await anrufBeenden(umgebung.lage.srv, callId);
     }
   });
 });
