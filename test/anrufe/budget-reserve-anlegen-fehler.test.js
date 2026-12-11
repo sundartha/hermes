@@ -104,7 +104,7 @@ test("Scheitert das Anlegen des Anrufs, gibt POST /api/calls die Datenbank-Reser
     const res = await abrufMitFrist(`http://127.0.0.1:${server.address().port}/api/calls`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ to: "+491711234567", objective: "Termin vereinbaren" }),
+      body: JSON.stringify({ to: "+491711234567", objective: "Termin vereinbaren", opening_sentence: "Es geht um Folgendes: Termin vereinbaren." }),
     });
     assert.equal(res.status, HTTP_SERVICE_UNAVAILABLE);
   } finally {

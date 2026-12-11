@@ -67,7 +67,7 @@ test("3395-R2: Sprachwahl - unbekannte Sprache nennt die erlaubten, bekannte ohn
 test("3395-R3: Anruf anlegen - goal gilt als objective, Antwort ist vollstaendig, zweiter Aufruf liefert denselben Anruf", async () => {
   const srv = await starteHermesAufPglite({ env: BASE_ENV, seed: seedState() });
   try {
-    const erst = await post(srv, "/api/calls", { to: PEER, goal: "Tisch reservieren" });
+    const erst = await post(srv, "/api/calls", { to: PEER, goal: "Tisch reservieren", opening_sentence: "Es geht um Folgendes: Tisch reservieren." });
     assert.equal(erst.status, HTTP_OK);
     const erstBody = await erst.json();
     assert.equal(erstBody.ok, true);
@@ -85,7 +85,7 @@ test("3395-R3: Anruf anlegen - goal gilt als objective, Antwort ist vollstaendig
     assert.equal(gespeichert.to, PEER);
     assert.equal(gespeichert.direction, "outbound");
 
-    const zweit = await post(srv, "/api/calls", { to: PEER, objective: "anderes Ziel" });
+    const zweit = await post(srv, "/api/calls", { to: PEER, objective: "anderes Ziel", opening_sentence: "Es geht um Folgendes: anderes Ziel." });
     assert.equal(zweit.status, HTTP_OK);
     const zweitBody = await zweit.json();
     assert.equal(zweitBody.deduplicated, true);

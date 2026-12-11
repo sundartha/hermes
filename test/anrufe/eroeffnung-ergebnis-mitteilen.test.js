@@ -24,6 +24,7 @@ const FAELLE = [
     ende: " Bitte sprechen Sie.",
     nummer: "+491713920012",
     auftrag: "Ich möchte dir die Ergebnisse der Analyse sagen.",
+    satz: "Ich möchte dir die Ergebnisse der Analyse sagen.",
     begruessung: "Hey, hier ist Hermes, dein KI-Assistent.",
     erwartet: "Hey, hier ist Hermes, dein KI-Assistent. Ich möchte dir die Ergebnisse der Analyse sagen.",
   },
@@ -32,6 +33,7 @@ const FAELLE = [
     ende: " Bitte sprechen Sie.",
     nummer: "+491713920012",
     auftrag: "Ergebnisse der Analyse mitteilen",
+    satz: "Es geht um Folgendes: Ergebnisse der Analyse mitteilen.",
     begruessung: "Hey, hier ist Hermes, dein KI-Assistent.",
     erwartet: "Hey, hier ist Hermes, dein KI-Assistent. Es geht um Folgendes: Ergebnisse der Analyse mitteilen.",
   },
@@ -41,6 +43,7 @@ const FAELLE = [
     ende: " Please go ahead.",
     nummer: "+447700900123",
     auftrag: "I want to tell you the results of the analysis.",
+    satz: "I want to tell you the results of the analysis.",
     begruessung: "Hey, it's Hermes, your AI assistant.",
     erwartet: "Hey, it's Hermes, your AI assistant. I want to tell you the results of the analysis.",
   },
@@ -50,6 +53,7 @@ const FAELLE = [
     ende: " Je vous écoute.",
     nummer: "+33612345678",
     auftrag: "je voudrais te dire les résultats de l'analyse.",
+    satz: "je voudrais te dire les résultats de l'analyse.",
     begruessung: "Salut, c'est Hermes, ton assistant IA.",
     erwartet: "Salut, c'est Hermes, ton assistant IA. je voudrais te dire les résultats de l'analyse.",
   },
@@ -69,7 +73,7 @@ async function starteMitGespeicherterSprache(optionen, sprache) {
   }
 }
 
-async function ausgehenderAnruf({ sprache, nummer, auftrag, anrufsprache, vorname = OWNER_TEST_FIRST_NAME }) {
+async function ausgehenderAnruf({ sprache, nummer, auftrag, satz, anrufsprache, vorname = OWNER_TEST_FIRST_NAME }) {
   const srv = await starteMitGespeicherterSprache({
     env: { ...EL_WEG, OWNER_SELF_CALL_TENANT_IDS: BOOTSTRAP_TENANT_ID },
     seed: seedState({
@@ -82,7 +86,7 @@ async function ausgehenderAnruf({ sprache, nummer, auftrag, anrufsprache, vornam
     const res = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ to: nummer, objective: auftrag, language: anrufsprache }),
+      body: JSON.stringify({ to: nummer, objective: auftrag, opening_sentence: satz, language: anrufsprache }),
     });
     const antwort = await res.text();
     assert.equal(res.status, HTTP_OK, antwort);
@@ -136,6 +140,7 @@ test("4394-4: weicht die Gespraechssprache von der Offenlegungssprache ab, spric
     sprache: "en",
     nummer: "+491713920012",
     auftrag: "Ergebnisse der Analyse mitteilen",
+    satz: "Es geht um Folgendes: Ergebnisse der Analyse mitteilen.",
   });
   const erster = daten.dynamic_variables.eroeffnung_gesagt;
   const anschluss = daten.conversation_config_override.agent.first_message;

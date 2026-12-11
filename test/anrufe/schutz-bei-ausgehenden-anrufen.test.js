@@ -21,6 +21,7 @@ const HTTP_OK = 200;
 const HTTP_FORBIDDEN = 403;
 const HTTP_TOO_MANY = 429;
 const AUFTRAG = "Tisch fuer zwei reservieren (GW0)";
+const ERSTER_ANRUF = { objective: "Erster Anruf (GW0)", opening_sentence: "Es geht um Folgendes: Erster Anruf (GW0)." };
 const WAHL_PFAD = "/v2/calls";
 
 const EL_WEG = Object.freeze({
@@ -57,7 +58,7 @@ function rufeAn(srv, auftrag = {}) {
   return abrufMitFrist(`${srv.localUrl}/api/calls`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ to: TELNYX_TEST_PEER_NUMBER, objective: AUFTRAG, ...auftrag }),
+    body: JSON.stringify({ to: TELNYX_TEST_PEER_NUMBER, objective: AUFTRAG, opening_sentence: `Es geht um Folgendes: ${AUFTRAG}.`, ...auftrag }),
   });
 }
 
@@ -93,7 +94,7 @@ test("GW0-LAND: ein Ziel ausserhalb der erlaubten Laender erreicht den ElevenLab
 
 test("GW0-STUNDENLIMIT: der Anruf ueber dem Stundenlimit erreicht den ElevenLabs-Start nie", async () => {
   await aufDemElWeg({ env: { MAX_CALLS_PER_HOUR: "1" } }, async ({ srv, anbieter }) => {
-    assert.equal((await rufeAn(srv, { to: "+4915112340001", objective: "Erster Anruf (GW0)" })).status, HTTP_OK);
+    assert.equal((await rufeAn(srv, { to: "+4915112340001", ...ERSTER_ANRUF })).status, HTTP_OK);
     await abgelehnt(await rufeAn(srv), HTTP_TOO_MANY, "stundenlimit");
     assert.equal(anbieter.starts().length, 1);
     assert.equal(auftragsAnruf(await srv.leseSpeicher()), undefined);
@@ -102,7 +103,7 @@ test("GW0-STUNDENLIMIT: der Anruf ueber dem Stundenlimit erreicht den ElevenLabs
 
 test("GW0-ZIEL-LIMIT: der Anruf ueber dem Limit je Ziel erreicht den ElevenLabs-Start nie", async () => {
   await aufDemElWeg({ env: { PER_TARGET_CALL_CAP: "1" } }, async ({ srv, anbieter }) => {
-    assert.equal((await rufeAn(srv, { objective: "Erster Anruf (GW0)" })).status, HTTP_OK);
+    assert.equal((await rufeAn(srv, ERSTER_ANRUF)).status, HTTP_OK);
     await abgelehnt(await rufeAn(srv), HTTP_TOO_MANY, "ziel_limit");
     assert.equal((await rufeAn(srv, { to: "+4915112340001" })).status, HTTP_OK);
     assert.equal(anbieter.starts().length, 2);
@@ -167,7 +168,7 @@ async function mitOffenlegung(srv, ziel) {
 test("GW0-EIGENE-NUMMER: nur die eigene Nummer eines gepinnten Tenants spart den Offenlegungssatz, der Rueckfall bleibt", async () => {
   await aufDemElWeg({ env: eigeneNummerEnv(true), seed: eigeneNummerSeed() }, async ({ srv }) => {
     assert.equal((await rufeAn(srv, { to: EIGENE_NUMMER })).status, HTTP_OK);
-    assert.equal((await rufeAn(srv, { objective: "Fremder Anruf (GW0)" })).status, HTTP_OK);
+    assert.equal((await rufeAn(srv, { objective: "Fremder Anruf (GW0)", opening_sentence: "Es geht um Folgendes: Fremder Anruf (GW0)." })).status, HTTP_OK);
     const { eroeffnung, variablen } = await startVon(srv, EIGENE_NUMMER);
     assert.ok(eroeffnung.startsWith("Hey, hier ist Hermes, dein KI-Assistent."), "die Eroeffnung spricht den Auftraggeber an");
     assert.match(eroeffnung, /\bKI\b/, "die KI-Kennzeichnung entfaellt nicht");

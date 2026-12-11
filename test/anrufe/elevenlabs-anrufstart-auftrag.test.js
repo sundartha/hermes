@@ -30,7 +30,7 @@ function placeCall(srv, identity, auftrag = {}) {
       "Content-Type": "application/json",
       ...(identity ? { "X-Internal-Identity": identity } : {}),
     },
-    body: JSON.stringify({ to: TELNYX_TEST_PEER_NUMBER, objective: OBJECTIVE, ...auftrag }),
+    body: JSON.stringify({ to: TELNYX_TEST_PEER_NUMBER, objective: OBJECTIVE, opening_sentence: `Es geht um Folgendes: ${OBJECTIVE}.`, ...auftrag }),
   });
 }
 

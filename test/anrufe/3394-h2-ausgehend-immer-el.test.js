@@ -40,7 +40,7 @@ async function anrufen(srv, zusatz) {
   const res = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
     method: "POST",
     headers: { "Content-Type": "application/json", "X-Internal-Tenant": MANDANT },
-    body: JSON.stringify({ to: ZIEL, objective: "Termin vereinbaren", ...zusatz }),
+    body: JSON.stringify({ to: ZIEL, objective: "Termin vereinbaren", opening_sentence: "Es geht um Folgendes: Termin vereinbaren.", ...zusatz }),
   });
   return { status: res.status, body: await res.json() };
 }

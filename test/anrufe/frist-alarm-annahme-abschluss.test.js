@@ -89,7 +89,12 @@ async function ruf(dienst, zusatz = {}) {
   const antwort = await abrufMitFrist(`${dienst.srv.localUrl}/api/calls`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ to: neueAnrufNummer((anrufNr += 1)), objective: "Termin am Donnerstag vereinbaren", ...zusatz }),
+    body: JSON.stringify({
+      to: neueAnrufNummer((anrufNr += 1)),
+      objective: "Termin am Donnerstag vereinbaren",
+      opening_sentence: "Es geht um Folgendes: Termin am Donnerstag vereinbaren.",
+      ...zusatz,
+    }),
   });
   const { callId } = await antwort.json();
   assert.ok(callId);

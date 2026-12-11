@@ -5,6 +5,7 @@ import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { TELNYX_TEST_OWNER_NUMBER, TELNYX_TEST_PEER_NUMBER, seedState } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 import { initInhaltAufPglite } from "./init-inhalt-pglite.js";
 
 const HTTP_OK = 200;
@@ -55,7 +56,12 @@ function placeCall(srv, { to = TELNYX_TEST_PEER_NUMBER, language } = {}) {
   return abrufMitFrist(`${srv.localUrl}/api/calls`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ to, objective: OBJECTIVE, ...(language === undefined ? {} : { language }) }),
+    body: JSON.stringify({
+      to,
+      objective: OBJECTIVE,
+      opening_sentence: satzAusAuftrag(OBJECTIVE, language),
+      ...(language === undefined ? {} : { language }),
+    }),
   });
 }
 

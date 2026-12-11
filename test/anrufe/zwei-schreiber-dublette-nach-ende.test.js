@@ -11,7 +11,7 @@ const platziereNoch = async (instanz, to) => {
   const antwort = await abrufMitFrist(`${instanz.localUrl}/api/calls`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ to, objective: `Zweiter Auftrag ${to}` }),
+    body: JSON.stringify({ to, objective: `Zweiter Auftrag ${to}`, opening_sentence: `Es geht um Folgendes: Zweiter Auftrag ${to}.` }),
   });
   return { status: antwort.status, body: await antwort.json() };
 };

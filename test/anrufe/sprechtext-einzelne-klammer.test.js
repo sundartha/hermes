@@ -74,7 +74,11 @@ test("Anruf bei offener Klammer im Namen: 400 klammer_im_sprechtext ohne Wahl, o
     const antwort = await sendeJson(
       "/api/calls",
       { "x-internal-tenant": MANDANT },
-      { to: "+4915112464419", objective: "Termin am Donnerstag vereinbaren" },
+      {
+        to: "+4915112464419",
+        objective: "Termin am Donnerstag vereinbaren",
+        opening_sentence: "Es geht um Folgendes: Termin am Donnerstag vereinbaren.",
+      },
     );
     const inhalt = await antwort.json();
     assert.equal(inhalt.reason, GRUND, JSON.stringify(inhalt));

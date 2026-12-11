@@ -55,7 +55,7 @@ const FAELLE = [
   },
 ];
 
-async function ausgehenderAnruf({ sprache, nummer, auftrag }, allowlist, vorname = OWNER_TEST_FIRST_NAME) {
+async function ausgehenderAnruf({ sprache, nummer, auftrag, anlass }, allowlist, vorname = OWNER_TEST_FIRST_NAME) {
   const srv = await starteHermesAufPglite({
     env: { ...EL_WEG, OWNER_SELF_CALL_TENANT_IDS: allowlist },
     seed: seedState({
@@ -68,7 +68,7 @@ async function ausgehenderAnruf({ sprache, nummer, auftrag }, allowlist, vorname
     const res = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ to: nummer, objective: auftrag, language: sprache }),
+      body: JSON.stringify({ to: nummer, objective: auftrag, opening_sentence: anlass, language: sprache }),
     });
     const antwort = await res.text();
     assert.equal(res.status, HTTP_OK, antwort);
