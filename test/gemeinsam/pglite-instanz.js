@@ -1,3 +1,59 @@
+import { EventEmitter } from "node:events";
+import { istSchreibend } from "../helpers/speicher-aenderung-melden.js";
+
+const EREIGNIS_AENDERUNG = "aenderung";
+
+export const pgliteAenderungen = new EventEmitter();
+pgliteAenderungen.setMaxListeners(0);
+
+const aenderungMelden = () => pgliteAenderungen.emit(EREIGNIS_AENDERUNG, "datenbank");
+
+const sqlText = (teile) => (Array.isArray(teile) ? teile.join(" ") : teile);
+
+function meldenWennSchreibend(versprechen, schreibend) {
+  return versprechen.then((ergebnis) => {
+    if (schreibend) aenderungMelden();
+    return ergebnis;
+  });
+}
+
+function mitErsetzten(ziel, ersetzt) {
+  return new Proxy(ziel, {
+    get(original, name) {
+      if (Object.hasOwn(ersetzt, name)) return ersetzt[name];
+      const wert = Reflect.get(original, name, original);
+      return typeof wert === "function" ? wert.bind(original) : wert;
+    },
+  });
+}
+
+function transaktionMitMarkierung(transaktion, markieren) {
+  const markiert = (methode, text) => (erstes, ...rest) => {
+    if (istSchreibend(text(erstes))) markieren();
+    return transaktion[methode](erstes, ...rest);
+  };
+  const alsText = (erstes) => erstes;
+  return mitErsetzten(transaktion, {
+    query: markiert("query", alsText),
+    exec: markiert("exec", alsText),
+    sql: markiert("sql", sqlText),
+  });
+}
+
+function transaktionenBeobachten(pg) {
+  return (rueckruf, ...rest) => {
+    let geschrieben = false;
+    const markieren = () => {
+      geschrieben = true;
+    };
+    const versprechen = pg.transaction((transaktion) => rueckruf(transaktionMitMarkierung(transaktion, markieren)), ...rest);
+    return versprechen.then((ergebnis) => {
+      if (geschrieben) aenderungMelden();
+      return ergebnis;
+    });
+  };
+}
+
 function eineRundeDerEreignisschleife() {
   return new Promise((resolve) => {
     setImmediate(resolve);
@@ -11,19 +67,14 @@ export function abfragenZaehlendeHuelle(pg, laufend) {
     versprechen.then(austragen, austragen);
     return versprechen;
   };
+  const transaktionMitMeldung = transaktionenBeobachten(pg);
   const gezaehlt = {
-    query: (...argumente) => mitzaehlen(pg.query(...argumente)),
-    exec: (...argumente) => mitzaehlen(pg.exec(...argumente)),
-    transaction: (...argumente) => mitzaehlen(pg.transaction(...argumente)),
-    sql: (...argumente) => mitzaehlen(pg.sql(...argumente)),
+    query: (text, ...rest) => mitzaehlen(meldenWennSchreibend(pg.query(text, ...rest), istSchreibend(text))),
+    exec: (text, ...rest) => mitzaehlen(meldenWennSchreibend(pg.exec(text, ...rest), istSchreibend(text))),
+    transaction: (...argumente) => mitzaehlen(transaktionMitMeldung(...argumente)),
+    sql: (teile, ...rest) => mitzaehlen(meldenWennSchreibend(pg.sql(teile, ...rest), istSchreibend(sqlText(teile)))),
   };
-  return new Proxy(pg, {
-    get(ziel, name) {
-      if (Object.hasOwn(gezaehlt, name)) return gezaehlt[name];
-      const wert = Reflect.get(ziel, name, ziel);
-      return typeof wert === "function" ? wert.bind(ziel) : wert;
-    },
-  });
+  return mitErsetzten(pg, gezaehlt);
 }
 
 export async function abwartenBisNichtsMehrLaeuft(laufend, vorJederRunde) {

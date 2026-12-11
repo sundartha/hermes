@@ -119,7 +119,7 @@ test("Vorlagen: unter aktivem Mutanten baut die Vorlage neu, statt sie aus dem C
   }
 });
 
-const ARBEITSKOPIE_DATEIEN = ["pglite-helfer.js", "gemeinsam/pglite-instanz.js", "testkosten.js"];
+const ARBEITSKOPIE_DATEIEN = ["pglite-helfer.js", "gemeinsam/pglite-instanz.js", "helpers/speicher-aenderung-melden.js", "testkosten.js"];
 const ARBEITSKOPIE_KIND = `import { vorlage } from "./pglite-helfer.js";
 await vorlage(process.argv[2], async () => {}, ["arbeitskopie"]);
 `;
