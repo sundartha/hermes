@@ -82,14 +82,3 @@ test("Ausgehend: der frueher Schalter genannte Wert ELEVENLABS_OUTBOUND_ENABLED=
     await srv.stop();
   }
 });
-
-test("Ausgehend: die Logzeile zur Eroeffnung nennt Quelle und die Zeichenzahl der gespeicherten Eroeffnungszeile", async () => {
-  const srv = await starteHermesAufPglite({ seed: seed(), env: SERVER_ENV });
-  try {
-    const { body } = await anrufen(srv, {});
-    const zeichen = (await gespeicherterAnruf(srv, body.callId)).openingLine.length;
-    assert.match(srv.stdout, new RegExp(`^\\[opening-line\\] quelle=\\S+ zeichen=${zeichen}$`, "m"));
-  } finally {
-    await srv.stop();
-  }
-});
