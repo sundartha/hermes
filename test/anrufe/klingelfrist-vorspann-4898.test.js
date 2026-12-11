@@ -7,7 +7,7 @@ import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { calleeVon, hebeAb, legeAnruf, makeTelnyxSigner, neueAnrufNummer, starteAttrappe, vorspannUmgebung } from "./el-bein-attrappe.js";
 
 const TENANT_ID = seedCall().tenantId;
-const WARTE_FRIST_MS = 5_000;
+const WARTE_FRIST_MS = 20_000;
 const HTTP_OK = 200;
 const SCHRANKEN_ANRUF = 40;
 

@@ -101,7 +101,7 @@ interface Gespraech {
 }
 
 interface Rede {
-  call: Messbarer & { answeredAt?: string | null };
+  call: Messbarer & { answeredAt?: string | null; bridgedAt?: string | null };
   conversation: Gespraech;
 }
 
@@ -126,4 +126,6 @@ export function meldeAgentErsteRede({ call, conversation }: Rede): void {
   const seitStart = alsMs(redeMs - Date.parse(call.startedAt));
   const seitAbheben = alsMs(redeMs - Date.parse(String(call.answeredAt)));
   console.log(`${LOG_TAG} agent_erste_rede ms_seit_start=${seitStart} ms_seit_abheben=${seitAbheben} call=${call.id}`);
+  if (!call.bridgedAt || !Number.isFinite(redeMs)) return;
+  console.log(`${LOG_TAG} el_erste_aeusserung ms_seit_bridge=${alsMs(redeMs - Date.parse(call.bridgedAt))} call=${call.id}`);
 }
