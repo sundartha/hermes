@@ -429,7 +429,7 @@ async function gemergtePrs(github, umgebung) {
 
 async function letzterPrLauf(github, kopf) {
   const { workflow_runs: laeufe } = await github.lesen(`/actions/workflows/ci.yml/runs?head_sha=${kopf}&event=pull_request&per_page=${LAEUFE_PRO_SEITE}`);
-  return laeufe.toSorted((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))[0];
+  return laeufe.toSorted((erster, zweiter) => Date.parse(zweiter.created_at) - Date.parse(erster.created_at))[0];
 }
 
 async function logOderLeer(github, jobId) {
