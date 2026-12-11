@@ -24,6 +24,65 @@ export async function waitForStoreStatePg(hermes, predicate, timeoutMs = SPEICHE
   return stand;
 }
 
+const AUSGABE_LETZTE_ZEILEN = 30;
+
+function letzteZeilen(ausgabe) {
+  const text = ausgabe?.() ?? "";
+  return text.split("\n").slice(-AUSGABE_LETZTE_ZEILEN).join("\n");
+}
+
+const kindLaeuftNicht = (kind) => kind.exitCode !== null || kind.signalCode !== null;
+
+function kindEndeFehler(kind, ausgabe) {
+  const signal = kind.signalCode ? `, Signal ${kind.signalCode}` : "";
+  return new Error(`Kindprozess beendet (code ${kind.exitCode}${signal}), bevor die Bedingung erfuellt war. Letzte Ausgabe:\n${letzteZeilen(ausgabe)}`);
+}
+
+export async function warteBis(t, { quellen = [], kind, ausgabe } = {}, bedingung) {
+  const signal = t?.signal;
+  if (!signal) throw new Error("warteBis braucht den Testkontext t mit t.signal: die Zeitgrenze des Tests ist die einzige Frist");
+  return new Promise((resolve, reject) => {
+    const lauf = { zuletzt: undefined, laeuft: false, nochmal: false, fertig: false };
+    const beiAenderung = () => void pruefen();
+    const beimAbbruch = () => beenden(new Error(`Bedingung bis zur Zeitgrenze des Tests nicht erfuellt; zuletzt gelesen: ${JSON.stringify(lauf.zuletzt)}`));
+    const beimEnde = () => beenden(kindEndeFehler(kind, ausgabe));
+    function beenden(fehler, wert) {
+      if (lauf.fertig) return;
+      lauf.fertig = true;
+      for (const quelle of quellen) quelle.off("aenderung", beiAenderung);
+      signal.removeEventListener("abort", beimAbbruch);
+      kind?.off("close", beimEnde);
+      if (fehler) reject(fehler);
+      else resolve(wert);
+    }
+    async function pruefen() {
+      if (lauf.fertig) return;
+      if (lauf.laeuft) {
+        lauf.nochmal = true;
+        return;
+      }
+      lauf.laeuft = true;
+      try {
+        do {
+          lauf.nochmal = false;
+          lauf.zuletzt = await bedingung();
+          if (lauf.zuletzt) return beenden(null, lauf.zuletzt);
+        } while (lauf.nochmal && !lauf.fertig);
+      } catch (fehler) {
+        beenden(fehler);
+      } finally {
+        lauf.laeuft = false;
+      }
+    }
+    if (signal.aborted) return beimAbbruch();
+    if (kind && kindLaeuftNicht(kind)) return beimEnde();
+    signal.addEventListener("abort", beimAbbruch, { once: true });
+    kind?.once("close", beimEnde);
+    for (const quelle of quellen) quelle.on("aenderung", beiAenderung);
+    void pruefen();
+  });
+}
+
 const ROLLE_OHNE_SUPERUSER = "migrations_rolle";
 
 const datenbankJeSpeicher = new WeakMap();
@@ -197,6 +256,9 @@ function ausgabeSammeln(child) {
   };
   child.stdout.on("data", anhaengen);
   child.stderr.on("data", anhaengen);
+  child.on("message", (meldung) => {
+    if (meldung?.art === "aenderung") ereignisse.emit("aenderung", meldung.quelle);
+  });
   return { ausgabe, ereignisse };
 }
 
@@ -218,6 +280,7 @@ function laufendesKind({ child, port, vorbereitet, ausgabe, ereignisse }) {
     externalUrl: externeAdresse ? `http://${externeAdresse}:${port}` : null,
     vorspannAttrappe: fahrzeug.attrappe,
     ereignisse,
+    warteBis: (t, bedingung, weitereQuellen = []) => warteBis(t, { quellen: [ereignisse, ...weitereQuellen], kind: child, ausgabe: () => ausgabe.text }, bedingung),
     get stdout() {
       return ausgabe.text;
     },
