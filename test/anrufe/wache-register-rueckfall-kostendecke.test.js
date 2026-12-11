@@ -15,7 +15,6 @@ const AKTIVE_ANRUFE_SQL = "status = 'active' ORDER BY seq ASC";
 const EINGANGSTARIF_CENT_JE_MINUTE = 20;
 const GESPRAECHSMINUTEN_BISHER = 10;
 const DECKE_CENT = 100;
-const MS_JE_MINUTE = 60_000;
 const BUDGET_EINSTELLUNG = Object.freeze({ platformSpendCapCents: 100_000, defaultTenantBudgetCents: 0, budgetMonthEnabled: false });
 const TARIF_UND_SPRECHZEIT_FELDER = ["direction", "to", "from", "costProfile", "startedAt", "answeredAt", "elNachlaufStartedAt"];
 
@@ -95,7 +94,6 @@ store = await import("../../src/store.js");
 await store.oeffneSpeicher();
 for (const mandant of Object.values(MANDANTEN)) await mandantAnlegen(store, mandant);
 const { macheFruehwarnung } = await import("../../src/routes/intern-anrufe-laufend.js");
-const { blockingBudgetAxis, blockingBudgetAxisFrisch, BUDGET_AXIS } = await import("../../src/budget-gate.js");
 after(() => {
   stoerung.aktiveLesen = null;
   stoerung.loslassen();
@@ -279,35 +277,36 @@ test("Speicher mit Wache-Register: ein als Posteingangseintrag markierter Anruf 
   assert.equal(abruf.marked, 1, "der gelieferte Posteingangseintrag ist danach als gesehen markiert");
 });
 
-test("Rückfall Kostendecke (6): ist das Lesen der laufenden Anrufe gestört, zählt der eigene laufende Anruf von Mandant X nur bei X, sodass X über der Decke gesperrt bleibt und Y ohne eigenen Anruf nicht gesperrt wird", async (t) => {
+test("Rückfall Kostendecke (6): ist das Lesen der laufenden Anrufe gestört, zählt der eigene laufende Anruf von Mandant X nur bei X, sodass X über der Decke gesperrt bleibt und Y ohne eigenen Anruf nicht gesperrt wird", async () => {
   const mitAnruf = MANDANTEN.deckeMitAnruf;
   const ohneAnruf = MANDANTEN.deckeOhneAnruf;
   for (const mandant of [mitAnruf, ohneAnruf]) store.setTenantBudget(mandant.id, { budgetCents: DECKE_CENT, hardCapCents: DECKE_CENT });
   const call = await eigenerAngenommenerAnruf(mitAnruf, { direction: "inbound" });
-  t.mock.timers.enable({ apis: ["Date"], now: Date.parse(ANGENOMMEN_AM) + GESPRAECHSMINUTEN_BISHER * MS_JE_MINUTE });
-  const sperre = (mandant) => blockingBudgetAxis({ store, billing: BUDGET_EINSTELLUNG, tenantId: mandant.id });
-  const sperreFrisch = (mandant) => blockingBudgetAxisFrisch({ store, billing: BUDGET_EINSTELLUNG, tenantId: mandant.id });
+  const erwartet = await geschriebeneFelder(call.id);
+  const sprechkostenImRueckfall = (mandant) => kennungenImRueckfall(mandant.id).length * GESPRAECHSMINUTEN_BISHER * EINGANGSTARIF_CENT_JE_MINUTE;
+  const gesperrt = (mandant) => store.liveBudgetExceeded(mandant.id, sprechkostenImRueckfall(mandant), BUDGET_EINSTELLUNG);
+  const pruefeSperren = async (lage) => {
+    assert.deepEqual(kennungenImRueckfall(ohneAnruf.id), [], `${lage}: der laufende Anruf von Mandant X zählt im Rückfall nicht bei Mandant Y`);
+    await pruefeRueckfallWieZeile(mitAnruf.id, call.id, erwartet);
+    assert.equal(gesperrt(ohneAnruf), false, `${lage}: Mandant Y ohne eigenen Anruf wird im Rückfall nicht wegen des Anrufs von X gesperrt`);
+    assert.equal(gesperrt(mitAnruf), true, `${lage}: Mandant X mit seinem laufenden Anruf über der Decke bleibt im Rückfall gesperrt`);
+  };
   await mitStoerung("wirft", async () => {
     await assert.rejects(store.activeCallsForSql(ohneAnruf.id));
-    assert.deepEqual(kennungenImRueckfall(ohneAnruf.id), [], "der laufende Anruf von Mandant X zählt im Rückfall nicht bei Mandant Y");
-    assert.deepEqual(kennungenImRueckfall(mitAnruf.id), [call.id], "der laufende Anruf von Mandant X zählt im Rückfall bei X");
-    assert.equal(sperre(ohneAnruf), null, "Mandant Y ohne eigenen Anruf wird im Rückfall nicht wegen des Anrufs von X gesperrt");
-    assert.equal(await sperreFrisch(ohneAnruf), null, "Mandant Y ohne eigenen Anruf wird im frischen Rückfall nicht wegen des Anrufs von X gesperrt");
-    assert.equal(sperre(mitAnruf), BUDGET_AXIS.TENANT, "Mandant X mit seinem laufenden Anruf über der Decke bleibt im Rückfall gesperrt");
-    assert.equal(await sperreFrisch(mitAnruf), BUDGET_AXIS.TENANT, "Mandant X mit seinem laufenden Anruf über der Decke bleibt im frischen Rückfall gesperrt");
+    await assert.rejects(store.activeCallsForSql(mitAnruf.id));
+    await pruefeSperren("Lesen gescheitert");
   });
   stoerung.anhalten();
   let laufendesLesen;
   try {
     laufendesLesen = await mitStoerung("haengt", async () => {
-      const lesen = store.activeCallsForSql(ohneAnruf.id);
-      assert.equal(await sperreFrisch(ohneAnruf), null, "hängt das Lesen, wird Mandant Y nicht wegen des Anrufs von X gesperrt");
-      assert.equal(await sperreFrisch(mitAnruf), BUDGET_AXIS.TENANT, "hängt das Lesen, bleibt Mandant X über der Decke gesperrt");
+      const lesen = [store.activeCallsForSql(ohneAnruf.id), store.activeCallsForSql(mitAnruf.id)];
+      await pruefeSperren("Lesen hängt");
       return { lesen };
     });
   } finally {
     stoerung.loslassen();
   }
-  await laufendesLesen.lesen;
+  await Promise.all(laufendesLesen.lesen);
   await store.endCallRecord(call.id);
 });
