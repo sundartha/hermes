@@ -6,10 +6,10 @@ import {
   ABRECHNUNG_SQL,
   HTTP_OK,
   ZUSTAND_FEHLT,
-  bisVerarbeitet,
   bisWartende,
   elAuflegen,
   ereignis,
+  istVerarbeitet,
   mitAnbieter,
   platziereUndHebeAb,
   zaehleMarke,
@@ -32,12 +32,13 @@ const anzahl = async (srv, abfrage) => {
   const { rows } = await srv.sql(abfrage);
   return rows[0].anzahl;
 };
+const ersteZeile = async (srv, abfrage, callId) => (await srv.sql(abfrage, [callId])).rows[0];
 const audio = (srv, token) => abrufMitFrist(new URL(`/voice/tts/${encodeURIComponent(token)}`, srv.b.localUrl).href);
 
 test("Haben beide Instanzen beim Auflegen den Anruf als aktiv gelesen, legt genau eine das EL-Bein auf und der Anruf endet einmal mit passendem Grund", { timeout: ZEITGRENZE_MS }, async (t) => {
   if (!postgresVorhanden()) return;
   await mitAnbieter(t, async (srv) => {
-    const { callId } = await platziereUndHebeAb(srv);
+    const { callId } = await platziereUndHebeAb(t, srv);
     const { rows: zeile } = await srv.sql(TOKEN_SQL, [callId]);
     const token = zeile[0].token;
     await srv.sql("BEGIN");
@@ -53,9 +54,9 @@ test("Haben beide Instanzen beim Auflegen den Anruf als aktiv gelesen, legt gena
       await srv.sql("COMMIT");
     }
     assert.deepEqual((await Promise.all(antworten)).map((antwort) => antwort.status), [HTTP_OK, HTTP_OK]);
-    await zeilenBis(async () => (await srv.sql(ENDE_SQL, [callId])).rows, (zeilen) => zeilen[0].status !== "active");
-    await zeilenBis(async () => (await srv.sql(ABRECHNUNG_SQL, [callId])).rows, (zeilen) => zeilen[0].billed_at !== null);
-    await zeilenBis(async () => elAuflegen(srv.aufrufe), (liste) => liste.length >= 1);
+    await srv.warteBis(t, async () => (await ersteZeile(srv, ENDE_SQL, callId)).status !== "active");
+    await srv.warteBis(t, async () => (await ersteZeile(srv, ABRECHNUNG_SQL, callId)).billed_at !== null);
+    await srv.warteBis(t, () => elAuflegen(srv.aufrufe).length >= 1);
     const ende = (await srv.sql(ENDE_SQL, [callId])).rows[0];
     assert.equal(elAuflegen(srv.aufrufe).length, 1);
     const ohneZeileGewonnen = ende.status === "failed";
@@ -73,10 +74,10 @@ const ENDE_SPERRE_SQL = `CREATE FUNCTION ende_gesperrt() RETURNS trigger LANGUAG
 test("Scheitert das Beenden in der Datenbank beim Auflegen, legt Hermes das EL-Bein trotzdem einmal auf", { timeout: ZEITGRENZE_MS }, async (t) => {
   if (!postgresVorhanden()) return;
   await mitAnbieter(t, async (srv) => {
-    const { callId } = await platziereUndHebeAb(srv);
+    const { callId } = await platziereUndHebeAb(t, srv);
     await srv.sql(ENDE_SPERRE_SQL);
     assert.equal((await ereignis(srv.signer, srv.a, { callId, art: "call.hangup", kennung: "a" })).status, HTTP_OK);
-    await zeilenBis(async () => elAuflegen(srv.aufrufe), (liste) => liste.length >= 1);
+    await srv.warteBis(t, () => elAuflegen(srv.aufrufe).length >= 1);
     assert.equal(elAuflegen(srv.aufrufe).length, 1);
     const { rows } = await srv.sql(ENDE_SQL, [callId]);
     assert.equal(rows[0].status, "active");
@@ -89,7 +90,7 @@ const FREMD_BEENDEN_SQL = "UPDATE call SET status = 'completed', ended_at = star
 test("Verliert die Instanz ohne Zustandszeile das Beenden, meldet sie keinen Rueckfall, legt nicht auf und schreibt keinen Grund", { timeout: ZEITGRENZE_MS }, async (t) => {
   if (!postgresVorhanden()) return;
   await mitAnbieter(t, async (srv) => {
-    const { callId } = await platziereUndHebeAb(srv);
+    const { callId } = await platziereUndHebeAb(t, srv);
     await srv.sql(ZEILE_LOESCHEN_SQL, [callId]);
     let antwort;
     await srv.sql("BEGIN");
@@ -101,8 +102,8 @@ test("Verliert die Instanz ohne Zustandszeile das Beenden, meldet sie keinen Rue
       await srv.sql("COMMIT");
     }
     assert.equal((await antwort).status, HTTP_OK);
-    await bisVerarbeitet(srv.b, callId, "aufgelegt");
-    await zeilenBis(async () => (await srv.sql(ABRECHNUNG_SQL, [callId])).rows, (zeilen) => zeilen[0].billed_at !== null);
+    await srv.warteBis(t, () => istVerarbeitet(srv.b, callId, "aufgelegt"));
+    await srv.warteBis(t, async () => (await ersteZeile(srv, ABRECHNUNG_SQL, callId)).billed_at !== null);
     assert.equal(zaehleMarke([srv.a, srv.b], ZUSTAND_FEHLT), 0);
     assert.equal(elAuflegen(srv.aufrufe).length, 0);
     assert.deepEqual((await srv.sql(ENDE_SQL, [callId])).rows[0], { status: "completed", failure_reason: null });
@@ -112,10 +113,10 @@ test("Verliert die Instanz ohne Zustandszeile das Beenden, meldet sie keinen Rue
 test("Ein einzelnes Auflegen mit Zustandszeile beendet den Anruf ohne Fehlerzeile beim Beenden", { timeout: ZEITGRENZE_MS }, async (t) => {
   if (!postgresVorhanden()) return;
   await mitAnbieter(t, async (srv) => {
-    const { callId } = await platziereUndHebeAb(srv);
+    const { callId } = await platziereUndHebeAb(t, srv);
     assert.equal((await ereignis(srv.signer, srv.a, { callId, art: "call.hangup", kennung: "a" })).status, HTTP_OK);
-    await bisVerarbeitet(srv.a, callId, "aufgelegt");
-    await zeilenBis(async () => (await srv.sql(ABRECHNUNG_SQL, [callId])).rows, (zeilen) => zeilen[0].billed_at !== null);
+    await srv.warteBis(t, () => istVerarbeitet(srv.a, callId, "aufgelegt"));
+    await srv.warteBis(t, async () => (await ersteZeile(srv, ABRECHNUNG_SQL, callId)).billed_at !== null);
     assert.deepEqual((await srv.sql(ENDE_SQL, [callId])).rows, [{ status: "completed", failure_reason: null }]);
     assert.equal(elAuflegen(srv.aufrufe).length, 1);
     assert.equal(zaehleMarke([srv.a], "[el-vorspann] ende fehlgeschlagen"), 0);

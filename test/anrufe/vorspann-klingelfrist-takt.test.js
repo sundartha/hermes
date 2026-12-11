@@ -5,14 +5,14 @@ import { afterEach, beforeEach, test } from "node:test";
 import { BASE_ENV, OWNER_TEST_FIRST_NAME, ROOT, makeTelnyxSigner, seedCall, seedState } from "../helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { kindUmgebung } from "../gemeinsam/kind-umgebung.mjs";
-import { starteHermesAufPglite, waitForStoreStatePg } from "../pg-helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { calleeVon, hebeAb, legeAnruf, neueAnrufNummer, starteAttrappe, vorspannUmgebung } from "./el-bein-attrappe.js";
-import { ereignis as meldeEreignis, starteAnbieter } from "./vorspann-zwei-instanzen-hilfen.js";
-import { mitZweiHermesAufPostgres, postgresVorhanden, zeilenBis } from "./hermes-mit-postgres.js";
+import { ereignis as meldeEreignis, starteAnbieter, wartenAuf } from "./vorspann-zwei-instanzen-hilfen.js";
+import { mitZweiHermesAufPostgres, postgresVorhanden } from "./hermes-mit-postgres.js";
 
 const TENANT_ID = seedCall().tenantId;
-const WARTE_FRIST_MS = 8_000;
 const ZEITGRENZE_MS = 120_000;
+const GRENZE = { timeout: ZEITGRENZE_MS };
 const KLINGEL_FRIST_MS = 1637;
 const TAKT_MS = 200;
 const STANDARD_KLINGEL_MS = 75_000;
@@ -39,23 +39,28 @@ beforeEach(async () => {
   };
   const seed = seedState({ tenants: [{ id: TENANT_ID, status: "active", ownerName: "Jonas Beispiel", firstName: OWNER_TEST_FIRST_NAME }] });
   umgebung.srv = await starteHermesAufPglite({ env, seed });
-});
+}, GRENZE);
 
 afterEach(async () => {
   await umgebung.srv.stop();
   await umgebung.attrappe.close();
-});
+}, GRENZE);
 
 const anrufIn = (stand, callId) => stand.calls.find((eintrag) => eintrag.id === callId);
+const speicherSobald = (t, bedingung) =>
+  umgebung.srv.warteBis(t, async () => {
+    const stand = await umgebung.srv.leseSpeicher();
+    return bedingung(stand) ? stand : null;
+  });
 const istCalleeAuflegen = (callId) => (pfad) => pfad.includes(calleeVon(callId)) && pfad.endsWith("/actions/hangup");
 const calleeAufgelegt = (callId) => {
   const { pfade } = umgebung.attrappe;
   return pfade.filter(istCalleeAuflegen(callId)).length;
 };
 
-test("5928-4c K7: wird das Bein nicht abgehoben, legt der Fristen-Takt es nach der Klingelfrist einmal auf und der Anruf endet no-answer, ohne Timer im Prozess", async () => {
+test("5928-4c K7: wird das Bein nicht abgehoben, legt der Fristen-Takt es nach der Klingelfrist einmal auf und der Anruf endet no-answer, ohne Timer im Prozess", GRENZE, async (t) => {
   const callId = await legeAnruf(umgebung.srv, neueAnrufNummer(20));
-  const stand = await waitForStoreStatePg(umgebung.srv, (zustand) => anrufIn(zustand, callId).status !== "active", WARTE_FRIST_MS);
+  const stand = await speicherSobald(t, (zustand) => anrufIn(zustand, callId).status !== "active");
 
   const call = anrufIn(stand, callId);
   assert.equal(call.status, "failed");
@@ -66,11 +71,11 @@ test("5928-4c K7: wird das Bein nicht abgehoben, legt der Fristen-Takt es nach d
   assert.equal(umgebung.srv.stdout.includes("rueckfall grund=zustand_fehlt"), false);
 });
 
-test("5928-4c K7: ein abgehobener Anruf bleibt nach der Klingelfrist aktiv und sein Bein wird nicht aufgelegt", async () => {
+test("5928-4c K7: ein abgehobener Anruf bleibt nach der Klingelfrist aktiv und sein Bein wird nicht aufgelegt", GRENZE, async (t) => {
   const abgehoben = await legeAnruf(umgebung.srv, neueAnrufNummer(21));
   assert.equal((await hebeAb(umgebung.srv, umgebung.signer, abgehoben)).status, HTTP_OK);
   const spaeter = await legeAnruf(umgebung.srv, neueAnrufNummer(22));
-  const stand = await waitForStoreStatePg(umgebung.srv, (zustand) => anrufIn(zustand, spaeter).status !== "active", WARTE_FRIST_MS);
+  const stand = await speicherSobald(t, (zustand) => anrufIn(zustand, spaeter).status !== "active");
 
   assert.equal(anrufIn(stand, spaeter).failureReason, "no-answer");
   assert.equal(anrufIn(stand, abgehoben).status, "active");
@@ -120,7 +125,10 @@ async function mitAnbieter(t, zusatz, lauf) {
     TELNYX_API_BASE: attrappe.url,
     ...zusatz,
   };
-  await mitZweiHermesAufPostgres(t, { env }, (instanzen) => lauf({ ...instanzen, signer, aufrufe }));
+  await mitZweiHermesAufPostgres(t, { env, aenderungen: true }, (instanzen) => {
+    const quellen = [instanzen.aenderungen, instanzen.a.ereignisse, instanzen.b.ereignisse, attrappe.ereignisse];
+    return lauf({ ...instanzen, signer, aufrufe, warteBis: wartenAuf(quellen) });
+  });
 }
 
 async function platziere(a, sql) {
@@ -143,11 +151,14 @@ async function beendeInstanz(srv) {
 
 test("5928-4c K7: ist A beendet und wurde nicht abgehoben, legt B das Bein nach der Klingelfrist auf und vermerkt no-answer", { timeout: ZEITGRENZE_MS }, async (t) => {
   if (!postgresVorhanden()) return;
-  await mitAnbieter(t, { VORSPANN_KLINGEL_FRIST_MS: "2500", FRISTEN_TAKT_MS: String(TAKT_MS) }, async ({ a, b, sql, aufrufe }) => {
+  await mitAnbieter(t, { VORSPANN_KLINGEL_FRIST_MS: "2500", FRISTEN_TAKT_MS: String(TAKT_MS) }, async ({ a, b, sql, aufrufe, warteBis }) => {
     const callId = await platziere(a, sql);
     await beendeInstanz(a);
-    await zeilenBis(async () => aufrufe.auflegen, (liste) => liste.length === 1);
-    const [anruf] = await zeilenBis(async () => (await sql(STATUS_SQL, [callId])).rows, (zeilen) => zeilen[0]?.status === "failed");
+    await warteBis(t, () => aufrufe.auflegen.length === 1);
+    const [anruf] = await warteBis(t, async () => {
+      const zeilen = (await sql(STATUS_SQL, [callId])).rows;
+      return zeilen[0]?.status === "failed" ? zeilen : null;
+    });
     assert.equal(anruf.failure_reason, "no-answer");
     assert.ok(aufrufe.auflegen[0].includes("cc_callee_spaet"));
     assert.equal(b.stdout.split("rueckfall grund=zustand_fehlt").length - 1, 0);
@@ -156,11 +167,11 @@ test("5928-4c K7: ist A beendet und wurde nicht abgehoben, legt B das Bein nach 
 
 test("5928-4c K7: hebt der Angerufene vor der Klingelfrist ab, bleibt der Anruf aktiv und B legt nichts auf", { timeout: ZEITGRENZE_MS }, async (t) => {
   if (!postgresVorhanden()) return;
-  await mitAnbieter(t, { VORSPANN_KLINGEL_FRIST_MS: "2500", FRISTEN_TAKT_MS: String(TAKT_MS) }, async ({ a, b, sql, signer, aufrufe }) => {
+  await mitAnbieter(t, { VORSPANN_KLINGEL_FRIST_MS: "2500", FRISTEN_TAKT_MS: String(TAKT_MS) }, async ({ a, b, sql, signer, aufrufe, warteBis }) => {
     const callId = await platziere(a, sql);
     assert.equal((await meldeEreignis(signer, b, { callId, art: "call.answered", kennung: "k" })).status, HTTP_OK);
-    await zeilenBis(async () => aufrufe.wiedergaben, (liste) => liste.length === 1);
-    await zeilenBis(async () => (await sql(KLINGEL_LEER_SQL, [callId])).rows, (zeilen) => zeilen[0]?.frist_klingel_at === null);
+    await warteBis(t, () => aufrufe.wiedergaben.length === 1);
+    await warteBis(t, async () => (await sql(KLINGEL_LEER_SQL, [callId])).rows[0]?.frist_klingel_at === null);
     assert.deepEqual((await sql(STATUS_SQL, [callId])).rows, [{ status: "active", failure_reason: null }]);
     assert.deepEqual(aufrufe.auflegen, []);
   });

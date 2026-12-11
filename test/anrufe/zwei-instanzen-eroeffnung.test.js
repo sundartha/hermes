@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { postgresVorhanden, zeilenBis } from "./hermes-mit-postgres.js";
+import { postgresVorhanden } from "./hermes-mit-postgres.js";
 import { initAuf, platziereAuf } from "./zwei-instanzen-kernwege-hilfen.js";
 import { HTTP_OK, ereignis, mitAnbieter } from "./vorspann-zwei-instanzen-hilfen.js";
 
@@ -21,7 +21,7 @@ async function eroeffnungEinmal(t, { vorspannAuf, initAuf: initInstanz }) {
     const vorspann = srv[vorspannAuf];
     const callId = await platziereAuf(vorspann, sql, "de");
     assert.equal((await ereignis(signer, vorspann, { callId, art: "call.answered" })).status, HTTP_OK);
-    await zeilenBis(async () => aufrufe.wiedergaben, (liste) => liste.length === EINMAL);
+    await srv.warteBis(t, () => aufrufe.wiedergaben.length === EINMAL);
     const { rows } = await sql(TEXT_SQL, [callId]);
     const gesprochen = rows[0].text;
     assert.ok(gesprochen.startsWith(GRUSS), gesprochen);
