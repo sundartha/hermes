@@ -113,7 +113,11 @@ test("Kriterium 14 (Frist): haengt das Lesen an einer Sperre, laeuft die Stateme
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ to: "+491511234999", objective: "Auftrag Frist" }),
+          body: JSON.stringify({
+            to: "+491511234999",
+            objective: "Auftrag Frist",
+            opening_sentence: "Es geht um Folgendes: Auftrag Frist.",
+          }),
         },
         { wartezeitMs: STATEMENT_FRIST_MS },
       );

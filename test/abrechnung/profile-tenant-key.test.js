@@ -37,7 +37,7 @@ test("(a) Subscriber sub-only passiert das Profil-Gate -> keine_tenant_nummer, N
   });
   try {
     const token = await idp.sign({ sub: "sub-sub" });
-    const placeCallArgs = { to: "+4915123123201", objective: "Termin", language: "de" };
+    const placeCallArgs = { to: "+4915123123201", objective: "Termin", opening_sentence: "Es geht um Folgendes: Termin.", language: "de" };
     const res = await mcpPost(`${srv.localUrl}/mcp`, token, toolCall("place_call", placeCallArgs));
     assert.notEqual(res.status, 401);
     await waitForLog(
@@ -64,7 +64,7 @@ test("(b) Owner sub-only nicht per Stundenlimit gesperrt (R2-Regressionsriegel)"
   });
   try {
     const token = await idp.sign({ sub: "owner-sub" });
-    const placeCallArgs = { to: "+4915123123202", objective: "Termin", language: "de" };
+    const placeCallArgs = { to: "+4915123123202", objective: "Termin", opening_sentence: "Es geht um Folgendes: Termin.", language: "de" };
     const res = await mcpPost(`${srv.localUrl}/mcp`, token, toolCall("place_call", placeCallArgs));
     assert.notEqual(res.status, 401);
     await waitForLog(
@@ -95,7 +95,7 @@ test("(c) Profilloser Tenant -> stundenlimit (DEFAULT_PROFILE greift, kein Leck)
   });
   try {
     const token = await idp.sign({ sub: "sub-np" });
-    const placeCallArgs = { to: "+4915123123203", objective: "Termin", language: "de" };
+    const placeCallArgs = { to: "+4915123123203", objective: "Termin", opening_sentence: "Es geht um Folgendes: Termin.", language: "de" };
     const res = await mcpPost(`${srv.localUrl}/mcp`, token, toolCall("place_call", placeCallArgs));
     assert.notEqual(res.status, 401);
     await waitForLog(

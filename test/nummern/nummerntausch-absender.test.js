@@ -100,7 +100,7 @@ function anrufen(ziel = ZIEL) {
   return hermes.anfrage("/api/calls", {
     method: "POST",
     headers: { ...JSON_KOPF, "x-internal-identity": LOGIN_SUB },
-    body: JSON.stringify({ to: ziel, objective: "Termin vereinbaren" }),
+    body: JSON.stringify({ to: ziel, objective: "Termin vereinbaren", opening_sentence: "Es geht um Folgendes: Termin vereinbaren." }),
   });
 }
 

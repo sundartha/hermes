@@ -772,7 +772,7 @@ export function placeCall(srv, to = TELNYX_TEST_PEER_NUMBER) {
   return abrufMitFrist(`${srv.localUrl}/api/calls`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ to, objective: "Test" }),
+    body: JSON.stringify({ to, objective: "Test", opening_sentence: "Es geht um Folgendes: Test." }),
   });
 }
 

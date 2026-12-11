@@ -11,17 +11,24 @@ import { EL_INBOUND_ACCESS_BOOT_ENV } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
 import { mandantenAbruf, seedeMandant, starteAnAnbieter, starteAttrappeMitGespraechsende } from "./hermes-mit-postgres.js";
 import { HTTP_OK, ZIEL } from "./vorspann-zwei-instanzen-hilfen.js";
+import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
 const AGENT_ID = "agent_pg";
 const INIT_TOKEN = EL_INBOUND_ACCESS_BOOT_ENV.ELEVENLABS_INIT_WEBHOOK_TOKEN;
 const ANRUF_SQL = "SELECT stream_token, from_e164 FROM call WHERE id = $1";
 const ANRUF_AN_ZIEL_SQL = "SELECT id FROM call WHERE to_e164 = $1";
+const AUFTRAG = "Termin am Donnerstag vereinbaren";
 
 export async function platziereAuf(instanz, sql, language) {
   const antwort = await abrufMitFrist(`${instanz.localUrl}/api/calls`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ to: ZIEL, objective: "Termin am Donnerstag vereinbaren", language }),
+    body: JSON.stringify({
+      to: ZIEL,
+      objective: AUFTRAG,
+      opening_sentence: satzAusAuftrag(AUFTRAG, language),
+      language,
+    }),
   });
   assert.equal(antwort.status, HTTP_OK);
   const { rows } = await sql(ANRUF_AN_ZIEL_SQL, [ZIEL]);

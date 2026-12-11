@@ -27,6 +27,7 @@ const RUECKFALL_AGENT_PHONE_NUMBER_ID = "phnum_global_test";
 const API_KEY = "el-api-key-testgeheim";
 const RESULT_POLL_MS = "150";
 const OBJECTIVE = "Termin am Donnerstag vereinbaren (E5-B-Test)";
+const OPENING_SENTENCE = "Es geht um Folgendes: Termin am Donnerstag vereinbaren (E5-B-Test).";
 
 const TENANT_A = "tenant-a";
 const SUBJECT_A = "sub-a";
@@ -166,7 +167,7 @@ function placeCall(srv, identity, to = TELNYX_TEST_PEER_NUMBER) {
   return abrufMitFrist(`${srv.localUrl}/api/calls`, {
     method: "POST",
     headers: { "Content-Type": "application/json", "X-Internal-Identity": identity },
-    body: JSON.stringify({ to, objective: OBJECTIVE }),
+    body: JSON.stringify({ to, objective: OBJECTIVE, opening_sentence: OPENING_SENTENCE }),
   });
 }
 

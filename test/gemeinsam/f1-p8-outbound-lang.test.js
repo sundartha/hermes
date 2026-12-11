@@ -35,7 +35,7 @@ function placeCall(srv) {
   return abrufMitFrist(`${srv.localUrl}/api/calls`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ to: TO, objective: "Termin vereinbaren" }),
+    body: JSON.stringify({ to: TO, objective: "Termin vereinbaren", opening_sentence: "Es geht um Folgendes: Termin vereinbaren." }),
   });
 }
 
@@ -50,7 +50,12 @@ function placeCallWithLanguageWish(srv, language) {
   return abrufMitFrist(`${srv.localUrl}/api/calls`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ to: TO, objective: "Termin vereinbaren", language }),
+    body: JSON.stringify({
+      to: TO,
+      objective: "Termin vereinbaren",
+      opening_sentence: "Here's what I'm calling about: Termin vereinbaren.",
+      language,
+    }),
   });
 }
 

@@ -325,7 +325,7 @@ async function anrufwegAufwaermen(aktiv, { anmelden, betreiberDarfAnrufen, aufwa
   const antwort = await aufwaermen("/api/calls", {
     method: "POST",
     headers: { "content-type": "application/json", "x-internal-identity": LOGIN_SUB },
-    body: JSON.stringify({ to: AUFWAERM_ZIEL, objective: "Termin vereinbaren" }),
+    body: JSON.stringify({ to: AUFWAERM_ZIEL, objective: "Termin vereinbaren", opening_sentence: "Es geht um Folgendes: Termin vereinbaren." }),
   });
   await antwort.arrayBuffer();
   return antwort.status;

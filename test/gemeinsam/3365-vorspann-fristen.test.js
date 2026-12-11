@@ -221,6 +221,7 @@ async function abgehobenerAnruf() {
     body: JSON.stringify({
       to: `${NUMMER_PRAEFIX}${String((umgebung.nummer += EINMAL)).padStart(3, "0")}`,
       objective: "Termin am Donnerstag vereinbaren",
+      opening_sentence: "Es geht um Folgendes: Termin am Donnerstag vereinbaren.",
     }),
   });
   const { callId } = await antwort.json();

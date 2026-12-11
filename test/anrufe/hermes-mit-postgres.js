@@ -18,6 +18,7 @@ import { kindUmgebung } from "../gemeinsam/kind-umgebung.mjs";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
 import { BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
 import { starteAnrufstartAttrappe } from "./elevenlabs-anrufstart-attrappe.js";
+import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 import { starteAttrappe } from "./attrappen-server.js";
 
 const SQL_FRIST_MS = 30_000;
@@ -248,7 +249,7 @@ export function neueAnrufe() {
     abrufMitFrist(`${srv.localUrl}/api/calls`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ to, objective }),
+      body: JSON.stringify({ to, objective, opening_sentence: satzAusAuftrag(objective) }),
     });
   return { ziel, rufeAn };
 }
@@ -303,10 +304,11 @@ const LAUFENDER_ANRUF_SQL = `INSERT INTO call (id, tenant_id, stream_token, dire
   VALUES ($1, $2, $3, 'outbound', 'active', (SELECT e164 FROM number WHERE tenant_id = $2), $4, $5, $6, $6, $7)`;
 
 export function rufeAnMit(srv, auftrag) {
+  const koerper = { objective: `Auftrag ${auftrag.to}`, ...auftrag };
   return abrufMitFrist(`${srv.localUrl}/api/calls`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ objective: `Auftrag ${auftrag.to}`, ...auftrag }),
+    body: JSON.stringify({ opening_sentence: satzAusAuftrag(koerper.objective, koerper.language), ...koerper }),
   });
 }
 
@@ -448,7 +450,7 @@ export function mandantenAbruf(srv, sub) {
     rufeAn: (to) =>
       abruf("/api/calls", {
         method: "POST",
-        body: JSON.stringify({ to, objective: `Auftrag ${to}` }),
+        body: JSON.stringify({ to, objective: `Auftrag ${to}`, opening_sentence: satzAusAuftrag(`Auftrag ${to}`) }),
       }),
     hole: (pfad) => abruf(pfad),
     sende: (pfad) => abruf(pfad, { method: "POST", body: "{}" }),

@@ -38,7 +38,7 @@ function placeCallTo(to) {
   return abrufMitFrist(`${hermes.localUrl}/api/calls`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ to, objective: "Termin vereinbaren" }),
+    body: JSON.stringify({ to, objective: "Termin vereinbaren", opening_sentence: "Es geht um Folgendes: Termin vereinbaren." }),
   });
 }
 
