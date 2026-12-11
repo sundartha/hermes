@@ -134,6 +134,14 @@ const BASIS_ROT_ZEICHEN = 4000;
 const SCHUTZ = /stryMutAct_\w+\("(\d+)"\)/g;
 const MUTATION_ANZEIGE = 80;
 const GETOETET = "getötet";
+const AUSGENOMMEN = "Ignored";
+const TEXT_IGNORIERER = "texte";
+const TEXT_GRUND = "Text einer Konsolen- oder Fehlermeldung";
+const TEXT_KNOTEN = new Set(["StringLiteral", "TemplateLiteral"]);
+const TEXT_MUTIERT_UNTER = "src/i18n/";
+const EINGEBAUTE_FEHLER = ["Error", "AggregateError", "EvalError", "RangeError", "ReferenceError", "SyntaxError", "TypeError", "URIError"];
+const CODE_DATEI = /\.[cm]?[jt]sx?$/;
+const KLASSE_ERBT = /\bclass\s+([\w$]+)(?:\s*<[^{]*?>)?\s+extends\s+([\w$]+)/g;
 const EINBETTUNG = /new URL\(\s*["'`](\.{1,2}\/[\w./-]+\.m?js)["'`]\s*,\s*import\.meta\.url\s*\)/g;
 const STRYKER_AUFRUF = /\bstry\w+(?:\([^()]*\))?|(["'`])\1/g;
 const MERKMAL = /["'`]([^"'`\n]{4,})["'`]|\b([A-Za-z_$][\w$]{5,})\b/g;
@@ -726,23 +734,28 @@ async function mutantGegenTests(plan) {
 
 const teilNummer = () => Number(env.TEIL ?? 0);
 const teilAnzahl = () => Number(env.TEILE ?? 1);
-const eigenerMutant = (id) => Number(id) % teilAnzahl() === teilNummer();
+const eigenerMutant = (id, alleIds) => alleIds.indexOf(id) % teilAnzahl() === teilNummer();
 
 async function mutantPruefen() {
   if (env[MUTANT] === undefined) return true;
   if (env[ZAEHLEN] !== undefined) return true;
-  if (!eigenerMutant(env[MUTANT])) return false;
   const plan = JSON.parse(readFileSync(env[MUTATION_PLAN], "utf8"));
+  if (!eigenerMutant(env[MUTANT], Object.keys(schutzOrte(plan.dateien)))) return false;
   const ergebnis = await mutantGegenTests(plan);
   appendFileSync(plan.protokoll, `${JSON.stringify({ id: env[MUTANT], ...ergebnis })}\n`);
   return ergebnis.ergebnis !== GETOETET;
 }
 
+function berichtDateien(bericht) {
+  return Object.entries(JSON.parse(readFileSync(bericht, "utf8")).files).map(([datei, inhalt]) => [datei, { ...inhalt, mutants: inhalt.mutants.filter(({ status }) => status !== AUSGENOMMEN) }]);
+}
+
 function eigeneMutanten(bericht, protokoll) {
   const zeilen = existsSync(protokoll) ? readFileSync(protokoll, "utf8").trim().split("\n") : [];
   const ergebnisse = new Map(zeilen.map((zeile) => JSON.parse(zeile)).map(({ id, ...ergebnis }) => [id, ergebnis]));
-  const alle = Object.entries(JSON.parse(readFileSync(bericht, "utf8")).files).flatMap(([datei, { mutants }]) => mutants.map((mutant) => ({ datei, ...mutant })));
-  return alle.filter(({ id }) => eigenerMutant(id)).map(({ id, datei, mutatorName, replacement, location }) => ({
+  const alle = berichtDateien(bericht).flatMap(([datei, { mutants }]) => mutants.map((mutant) => ({ datei, ...mutant })));
+  const alleIds = alle.map(({ id }) => id).sort((links, rechts) => links - rechts);
+  return alle.filter(({ id }) => eigenerMutant(id, alleIds)).map(({ id, datei, mutatorName, replacement, location }) => ({
     schluessel: `${relative(process.cwd(), datei)}:${location.start.line}/${id}`,
     mutation: `${mutatorName}: ${replacement ?? ""}`.replaceAll(/\s+/g, " ").replaceAll(/[|`]/g, "'").slice(0, MUTATION_ANZEIGE),
     ...(ergebnisse.get(id) ?? { ergebnis: "ohne Ergebnis" }),
@@ -750,8 +763,7 @@ function eigeneMutanten(bericht, protokoll) {
 }
 
 function mutantenZeilen(bericht) {
-  const dateien = Object.entries(JSON.parse(readFileSync(bericht, "utf8")).files);
-  const je = dateien.map(([datei, { mutants }]) => ({ datei: relative(process.cwd(), datei), mutants }));
+  const je = berichtDateien(bericht).map(([datei, { mutants }]) => ({ datei: relative(process.cwd(), datei), mutants }));
   const zeilen = je.flatMap(({ datei, mutants }) => mutants.map(({ location, mutatorName }) => `${datei}:${location?.start?.line ?? "?"} ${mutatorName ?? "?"}`));
   const proDatei = je.filter(({ mutants }) => mutants.length > 0).map(({ datei, mutants }) => `${datei}: ${mutants.length} Mutanten`);
   return { anzahl: je.reduce((summe, { mutants }) => summe + mutants.length, 0), zeilen: [...zeilen, ...proDatei] };
@@ -771,7 +783,7 @@ function offsetIn(text, { line, column }) {
 }
 
 function stellenAusBericht(bericht) {
-  const dateien = bericht === null ? [] : Object.entries(JSON.parse(readFileSync(bericht, "utf8")).files);
+  const dateien = bericht === null ? [] : berichtDateien(bericht);
   const stellen = {};
   for (const [datei, { mutants, source }] of dateien) {
     const text = source ?? readFileSync(datei, "utf8");
@@ -809,8 +821,35 @@ function srcZuruecksetzen(vorher, dateien) {
   return [...geaendert, ...neu.map((zeile) => zeile.slice(STATUS_PFAD))];
 }
 
+function fehlerKlassen() {
+  const dateien = readdirSync("src", { recursive: true }).filter((name) => CODE_DATEI.test(name));
+  const erben = dateien.flatMap((name) => [...readFileSync(join("src", name), "utf8").matchAll(KLASSE_ERBT)]);
+  const klassen = new Set(EINGEBAUTE_FEHLER);
+  let bisher = 0;
+  while (klassen.size > bisher) {
+    bisher = klassen.size;
+    for (const [, name, basis] of erben) if (klassen.has(basis)) klassen.add(name);
+  }
+  return klassen;
+}
+
+function textIgnorierer() {
+  let klassen;
+  const istMeldung = ({ type, callee }) => (type === "CallExpression" && callee.object?.name === "console") || (type === "NewExpression" && (klassen ??= fehlerKlassen()).has(callee.name));
+  return {
+    shouldIgnore(pfad) {
+      const { opts } = pfad.hub.file;
+      if (!TEXT_KNOTEN.has(pfad.node.type) || relative(process.cwd(), opts.filename).startsWith(TEXT_MUTIERT_UNTER)) return undefined;
+      for (let kind = pfad; kind.parentPath; kind = kind.parentPath) if (kind.listKey === "arguments" && istMeldung(kind.parentPath.node)) return TEXT_GRUND;
+      return undefined;
+    },
+  };
+}
+
+export const strykerPlugins = [{ kind: "Ignore", name: TEXT_IGNORIERER, value: textIgnorierer() }];
+
 export function strykerKonfiguration(mutate, bericht) {
-  return { testRunner: "command", commandRunner: { command: "node tools/pruefen.mjs mutant" }, inPlace: true, disableTypeChecks: false, concurrency: 1, coverageAnalysis: "off", timeoutMS: MUTATION_FRIST_MS, dryRunTimeoutMinutes: FRIST_MINUTEN, mutate, reporters: ["json"], jsonReporter: { fileName: bericht }, logLevel: "warn" };
+  return { appendPlugins: [fileURLToPath(import.meta.url)], ignorers: [TEXT_IGNORIERER], testRunner: "command", commandRunner: { command: "node tools/pruefen.mjs mutant" }, inPlace: true, disableTypeChecks: false, concurrency: 1, coverageAnalysis: "off", timeoutMS: MUTATION_FRIST_MS, dryRunTimeoutMinutes: FRIST_MINUTEN, mutate, reporters: ["json"], jsonReporter: { fileName: bericht }, logLevel: "warn" };
 }
 
 function mutationVorbereiten(basis, bereiche) {
