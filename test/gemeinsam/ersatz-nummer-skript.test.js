@@ -1,33 +1,78 @@
 import assert from "node:assert/strict";
-import fs from "node:fs";
 import path from "node:path";
-import { spawnSync } from "node:child_process";
-import { test } from "node:test";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
+import pg from "pg";
 
-import { BASE_ENV, tempDataDir, startIdp, startServer, mcpPost, toolCall, readToolResult } from "../helpers.js";
+import { BASE_ENV, startIdp, startServer, mcpPost, toolCall, readToolResult } from "../helpers.js";
 import { kindUmgebung } from "./kind-umgebung.mjs";
+import { pgSpeicherUmgebung } from "./pg-start-umgebung.js";
+import { POSTGRES_VARIABLE } from "./echtes-postgres.js";
+import { echteDatenbankMitRolle } from "./test-rolle.js";
+import { makePgStoreMitSperre } from "../pg-helpers.js";
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const ALT = "+17067101188";
 const NEU = "+12025550143";
 const OWNER_SUB = "owner-sub-1";
 const FREMD = "+12025550177";
+const FREMD_MANDANT = "fremd-a";
+const SKRIPT_FRIST_MS = 60_000;
+const GLEICHZEITIGE_FAELLE = 12;
 
-function skript(dataDir, ...argumente) {
-  return spawnSync(process.execPath, ["scripts/seed-owner-number.js", ...argumente], {
-    cwd: ROOT,
-    env: kindUmgebung({ ...BASE_ENV, DATA_DIR: dataDir }),
-    encoding: "utf8",
-    timeout: 20000,
-  });
+const NUMMERN_SQL = "SELECT id, e164, tenant_id, provider, status FROM number ORDER BY created_at, id";
+const AUFTRAEGE_SQL = "SELECT id, kind, number_id, idempotency_key, tenant_id, status FROM provisioning_job ORDER BY created_at, id";
+const TABELLEN_SQL =
+  "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE' ORDER BY table_name";
+const MANDANT_SQL = `INSERT INTO tenant (id, status, idp_subject, country) VALUES ($1, 'active', $1, 'US') ON CONFLICT (id) DO NOTHING`;
+const NUMMER_SQL = "INSERT INTO number (id, tenant_id, e164, provider, status) VALUES ($1, $2, $3, $4, $5)";
+const AUFTRAG_SQL = `INSERT INTO provisioning_job (id, tenant_id, number_id, kind, status, idempotency_key, attempts, created_at)
+  VALUES ($1, $2, $3, $4, 'done', $5, 1, now())`;
+const STATUS_SQL = "UPDATE number SET status = $2 WHERE id = $1";
+
+function verwaltungsAdresse(db) {
+  const url = new URL(process.env[POSTGRES_VARIABLE]);
+  url.pathname = new URL(db.adresse).pathname;
+  return url.href;
 }
 
-async function gewaehlteNummer(dataDir) {
+async function sql(db, text, werte = []) {
+  const verbindung = new pg.Client({ connectionString: verwaltungsAdresse(db) });
+  await verbindung.connect();
+  try {
+    return (await verbindung.query(text, werte)).rows;
+  } finally {
+    await verbindung.end();
+  }
+}
+
+async function skript(db, ...argumente) {
+  const kind = spawn(process.execPath, ["scripts/seed-owner-number.js", ...argumente], {
+    cwd: ROOT,
+    env: kindUmgebung({ ...BASE_ENV, ...pgSpeicherUmgebung(db.adresse) }),
+    timeout: SKRIPT_FRIST_MS,
+  });
+  let stdout = "";
+  let stderr = "";
+  kind.stdout.on("data", (teil) => (stdout += teil));
+  kind.stderr.on("data", (teil) => (stderr += teil));
+  const [status, signal] = await once(kind, "close");
+  if (signal) throw new Error(`seed-owner-number.js nach ${SKRIPT_FRIST_MS} ms abgebrochen (${signal}): ${stdout}${stderr}`);
+  return { status, stdout, stderr };
+}
+
+async function gewaehlteNummer(db) {
   const idp = await startIdp();
   const srv = await startServer({
-    dataDir,
-    env: { MCP_AUTH: "oauth", OAUTH_ISSUER_URL: idp.issuer, MULTI_TENANT: "true", OWNER_IDP_SUBJECT: OWNER_SUB },
+    env: {
+      ...pgSpeicherUmgebung(db.adresse),
+      MCP_AUTH: "oauth",
+      OAUTH_ISSUER_URL: idp.issuer,
+      MULTI_TENANT: "true",
+      OWNER_IDP_SUBJECT: OWNER_SUB,
+    },
   });
   try {
     const token = await idp.sign({ sub: OWNER_SUB, email: "owner@team.test" });
@@ -39,261 +84,359 @@ async function gewaehlteNummer(dataDir) {
   }
 }
 
-function zustand(dataDir) {
-  return JSON.parse(fs.readFileSync(path.join(dataDir, "store.json"), "utf8"));
+async function zustand(db) {
+  const nummern = await sql(db, NUMMERN_SQL);
+  const auftraege = await sql(db, AUFTRAEGE_SQL);
+  return {
+    numbers: nummern.map((zeile) => ({ id: zeile.id, e164: zeile.e164, tenantId: zeile.tenant_id, provider: zeile.provider, status: zeile.status })),
+    provisioningJobs: auftraege.map((zeile) => ({
+      id: zeile.id,
+      kind: zeile.kind,
+      numberId: zeile.number_id,
+      idempotencyKey: zeile.idempotency_key,
+      tenantId: zeile.tenant_id,
+      status: zeile.status,
+    })),
+  };
+}
+
+async function datenbankInhalt(db) {
+  const inhalt = {};
+  for (const { table_name: tabelle } of await sql(db, TABELLEN_SQL)) {
+    const zeilen = await sql(db, `SELECT t::text AS zeile FROM "${tabelle.replaceAll('"', '""')}" t`);
+    inhalt[tabelle] = zeilen.map(({ zeile }) => zeile).sort();
+  }
+  return inhalt;
+}
+
+const nummerEintragen = (db, { id, tenantId, e164, status = "active" }) => sql(db, NUMMER_SQL, [id, tenantId, e164, "telnyx", status]);
+const auftragEintragen = (db, { id, tenantId, numberId, kind, idempotencyKey }) =>
+  sql(db, AUFTRAG_SQL, [id, tenantId, numberId, kind, idempotencyKey]);
+
+async function fremderMandant(db) {
+  await sql(db, MANDANT_SQL, [FREMD_MANDANT]);
 }
 
 function tauschSpuren(state) {
   return state.provisioningJobs.filter((job) => job.kind === "number_swap");
 }
 
-function mitAlterNummer() {
-  const dir = tempDataDir();
-  assert.equal(skript(dir, ALT, "telnyx").status, 0);
-  return dir;
+async function leereDatenbank(t) {
+  const db = await echteDatenbankMitRolle(t);
+  if (!db) return null;
+  const verbindung = new pg.Client({ connectionString: db.adresse });
+  await verbindung.connect();
+  try {
+    const runner = { withClient: (arbeit) => arbeit({ query: (text, werte) => verbindung.query(text, werte), exec: (befehl) => verbindung.query(befehl) }) };
+    await makePgStoreMitSperre(runner).init();
+  } finally {
+    await verbindung.end();
+  }
+  return db;
 }
 
-test("ersatz: der Agent nutzt die Nummer mit Ersatz-Spur trotz Platz hinten im Array", async () => {
-  const dir = mitAlterNummer();
-  const state = zustand(dir);
-  const alt = state.numbers[0];
-  state.numbers.push({ id: "num_neu", e164: NEU, tenantId: "owner", provider: "telnyx", status: "active" });
-  state.provisioningJobs.push({ kind: "number_swap", numberId: "num_neu", idempotencyKey: `tausch_${alt.id}` });
-  fs.writeFileSync(path.join(dir, "store.json"), JSON.stringify(state));
-  assert.equal(await gewaehlteNummer(dir), NEU);
-});
-
-test("ersatz: --ersetzt traegt die neue Nummer ein, legt die Spur an und der Agent nutzt sie", async () => {
-  const dir = mitAlterNummer();
-  const lauf = skript(dir, NEU, "telnyx", "--ersetzt", ALT);
-  assert.equal(lauf.status, 0, lauf.stderr);
-  const state = zustand(dir);
-  const alt = state.numbers.find((nummer) => nummer.e164 === ALT);
-  const neu = state.numbers.find((nummer) => nummer.e164 === NEU);
-  assert.equal(neu.status, "active");
-  assert.equal(neu.tenantId, "owner");
-  assert.equal(alt.status, "active");
-  const spuren = tauschSpuren(state);
-  assert.equal(spuren.length, 1);
-  assert.equal(spuren[0].numberId, neu.id);
-  assert.equal(spuren[0].idempotencyKey, `tausch_${alt.id}`);
-  assert.equal(spuren[0].tenantId, "owner");
-  assert.equal(spuren[0].status, "done");
-  assert.equal(await gewaehlteNummer(dir), NEU);
-});
-
-test("ersatz: zweiter Lauf mit gleichen Argumenten aendert nichts", () => {
-  const dir = mitAlterNummer();
-  assert.equal(skript(dir, NEU, "telnyx", "--ersetzt", ALT).status, 0);
-  const davor = fs.readFileSync(path.join(dir, "store.json"), "utf8");
-  const lauf = skript(dir, NEU, "telnyx", "--ersetzt", ALT);
-  assert.equal(lauf.status, 0, lauf.stderr);
-  assert.equal(tauschSpuren(zustand(dir)).length, 1);
-  assert.equal(zustand(dir).numbers.length, 2);
-  assert.deepEqual(zustand(dir).provisioningJobs, JSON.parse(davor).provisioningJobs);
-});
-
-test("ersatz: alte Nummer nicht aktiv beim Mandanten owner bricht mit Exit 1 ab und schreibt nichts", () => {
-  const dir = mitAlterNummer();
-  const davor = zustand(dir);
-  const lauf = skript(dir, NEU, "telnyx", "--ersetzt", FREMD);
-  assert.equal(lauf.status, 1);
-  assert.match(lauf.stderr, /\+12025550177/);
-  assert.deepEqual(zustand(dir).numbers, davor.numbers);
-  assert.equal(tauschSpuren(zustand(dir)).length, 0);
-});
-
-test("ersatz: Nummer eines anderen Mandanten gilt nicht als alte Nummer des Mandanten owner", () => {
-  const dir = tempDataDir({ numbers: [{ id: "num_f", e164: FREMD, tenantId: "fremd-a", provider: "telnyx", status: "active" }] });
-  const lauf = skript(dir, NEU, "telnyx", "--ersetzt", FREMD);
-  assert.equal(lauf.status, 1);
-  assert.equal(zustand(dir).numbers.some((nummer) => nummer.e164 === NEU), false);
-});
-
-test("ersatz: ohne --ersetzt traegt das Skript nur die Nummer ein, ohne Spur", async () => {
-  const dir = mitAlterNummer();
-  const lauf = skript(dir, NEU, "telnyx");
-  assert.equal(lauf.status, 0, lauf.stderr);
-  const state = zustand(dir);
-  assert.equal(state.numbers.length, 2);
-  assert.equal(tauschSpuren(state).length, 0);
-  assert.equal(await gewaehlteNummer(dir), ALT);
-});
-
-test("ersatz: --ersetzt ohne Wert ist ein Aufruffehler mit Exit 1", () => {
-  const dir = mitAlterNummer();
-  const lauf = skript(dir, NEU, "telnyx", "--ersetzt");
-  assert.equal(lauf.status, 1);
-  assert.match(lauf.stderr, /Aufruf/);
-  assert.equal(zustand(dir).numbers.length, 1);
-});
-
-test("ersatz: neue Nummer gehoert schon einem anderen Mandanten, Abbruch mit Grund und ohne Spur", () => {
-  const dir = mitAlterNummer();
-  const state = zustand(dir);
-  state.numbers.push({ id: "num_f", e164: NEU, tenantId: "fremd-a", provider: "telnyx", status: "active" });
-  fs.writeFileSync(path.join(dir, "store.json"), JSON.stringify(state));
-  const lauf = skript(dir, NEU, "telnyx", "--ersetzt", ALT);
-  assert.equal(lauf.status, 1);
-  assert.match(lauf.stderr, /neue_nummer_nicht_aktiv/);
-  assert.equal(tauschSpuren(zustand(dir)).length, 0);
-});
-
-test("ersatz: alte Nummer ist schon durch eine andere Nummer ersetzt, Abbruch mit Grund", () => {
-  const dir = mitAlterNummer();
-  assert.equal(skript(dir, NEU, "telnyx", "--ersetzt", ALT).status, 0);
-  const lauf = skript(dir, FREMD, "telnyx", "--ersetzt", ALT);
-  assert.equal(lauf.status, 1);
-  assert.match(lauf.stderr, /andere_ersatz_spur/);
-  assert.equal(tauschSpuren(zustand(dir)).length, 1);
-});
-
-test("ersatz: nicht aktive alte Nummer nennt den Grund im Abbruch", () => {
-  const dir = tempDataDir();
-  const lauf = skript(dir, NEU, "telnyx", "--ersetzt", ALT);
-  assert.equal(lauf.status, 1);
-  assert.match(lauf.stderr, /alte_nummer_nicht_aktiv/);
-});
-
-function zustandSchreiben(dir, state) {
-  fs.writeFileSync(path.join(dir, "store.json"), JSON.stringify(state));
+async function mitAlterNummer(t) {
+  const db = await echteDatenbankMitRolle(t);
+  if (!db) return null;
+  assert.equal((await skript(db, ALT, "telnyx")).status, 0);
+  return db;
 }
 
-test("ersatz: eine nicht aktive alte Nummer des Mandanten owner zaehlt nicht, Abbruch mit Grund", () => {
-  const dir = mitAlterNummer();
-  const state = zustand(dir);
-  state.numbers[0].status = "released";
-  zustandSchreiben(dir, state);
-  const lauf = skript(dir, NEU, "telnyx", "--ersetzt", ALT);
-  assert.equal(lauf.status, 1);
-  assert.match(lauf.stderr, /alte_nummer_nicht_aktiv/);
-  assert.equal(tauschSpuren(zustand(dir)).length, 0);
-});
-
-test("ersatz: ein Auftrag anderer Art mit gleichem Schluessel blockiert die Spur nicht", () => {
-  const dir = mitAlterNummer();
-  const state = zustand(dir);
-  state.provisioningJobs.push({ id: "job_x", kind: "purchase", numberId: "num_x", idempotencyKey: `tausch_${state.numbers[0].id}` });
-  zustandSchreiben(dir, state);
-  const lauf = skript(dir, NEU, "telnyx", "--ersetzt", ALT);
-  assert.equal(lauf.status, 0, lauf.stderr);
-  assert.equal(tauschSpuren(zustand(dir)).length, 1);
-});
-
-test("ersatz: eine Spur zu einer anderen alten Nummer blockiert die Spur nicht", () => {
-  const dir = mitAlterNummer();
-  const state = zustand(dir);
-  state.provisioningJobs.push({ id: "job_y", kind: "number_swap", numberId: "num_y", idempotencyKey: "tausch_num_anders" });
-  zustandSchreiben(dir, state);
-  const lauf = skript(dir, NEU, "telnyx", "--ersetzt", ALT);
-  assert.equal(lauf.status, 0, lauf.stderr);
-  const spuren = tauschSpuren(zustand(dir));
-  assert.equal(spuren.length, 2);
-  const unserSchluessel = `tausch_${state.numbers[0].id}`;
-  assert.equal(spuren.filter((job) => job.idempotencyKey === unserSchluessel).length, 1);
-});
-
-test("ersatz: die neue Spur bekommt eine Kennung mit Vorsatz job_", () => {
-  const dir = mitAlterNummer();
-  assert.equal(skript(dir, NEU, "telnyx", "--ersetzt", ALT).status, 0);
-  assert.match(tauschSpuren(zustand(dir))[0].id, /^job_/);
-});
-
-test("ersatz: ein Abbruch schreibt die Datei nicht neu", () => {
-  const dir = mitAlterNummer();
-  const datei = path.join(dir, "store.json");
-  fs.utimesSync(datei, 1_000_000_000, 1_000_000_000);
-  const davor = fs.statSync(datei).mtimeMs;
-  const lauf = skript(dir, NEU, "telnyx", "--ersetzt", FREMD);
-  assert.equal(lauf.status, 1);
-  assert.equal(fs.statSync(datei).mtimeMs, davor);
-});
-
-function mitErsatz() {
-  const dir = mitAlterNummer();
-  assert.equal(skript(dir, NEU, "telnyx", "--ersetzt", ALT).status, 0);
-  return dir;
+async function mitErsatz(t) {
+  const db = await mitAlterNummer(t);
+  if (!db) return null;
+  assert.equal((await skript(db, NEU, "telnyx", "--ersetzt", ALT)).status, 0);
+  return db;
 }
 
-test("rueckbau: entfernt die Spur, beide Nummern bleiben aktiv und der Agent nutzt wieder die alte", async () => {
-  const dir = mitErsatz();
-  const lauf = skript(dir, NEU, "telnyx", "--rueckbau", ALT);
-  assert.equal(lauf.status, 0, lauf.stderr);
-  const state = zustand(dir);
-  assert.equal(tauschSpuren(state).length, 0);
-  assert.equal(state.numbers.length, 2);
-  assert.deepEqual(state.numbers.map((nummer) => nummer.status), ["active", "active"]);
-  assert.equal(await gewaehlteNummer(dir), ALT);
-  assert.equal(state.numbers.find((nummer) => nummer.e164 === NEU).tenantId, "owner");
-});
+function ersatzEintragen() {
+  test("ersatz: der Agent nutzt die Nummer mit Ersatz-Spur trotz Platz hinten im Array", async (t) => {
+    const db = await mitAlterNummer(t);
+    if (!db) return;
+    const state = await zustand(db);
+    const alt = state.numbers[0];
+    await nummerEintragen(db, { id: "num_neu", e164: NEU, tenantId: "owner" });
+    await auftragEintragen(db, { id: "job_spur", tenantId: "owner", kind: "number_swap", numberId: "num_neu", idempotencyKey: `tausch_${alt.id}` });
+    assert.equal(await gewaehlteNummer(db), NEU);
+  });
 
-test("rueckbau: zweiter Lauf meldet ok und aendert nichts", () => {
-  const dir = mitErsatz();
-  assert.equal(skript(dir, NEU, "telnyx", "--rueckbau", ALT).status, 0);
-  const davor = fs.readFileSync(path.join(dir, "store.json"), "utf8");
-  const lauf = skript(dir, NEU, "telnyx", "--rueckbau", ALT);
-  assert.equal(lauf.status, 0, lauf.stderr);
-  assert.match(lauf.stdout, /Rueckbau ok/);
-  assert.equal(fs.readFileSync(path.join(dir, "store.json"), "utf8"), davor);
-});
 
-test("rueckbau: keine Spur und neue Nummer unbekannt bricht mit Grund ab", () => {
-  const dir = mitAlterNummer();
-  const lauf = skript(dir, NEU, "telnyx", "--rueckbau", ALT);
-  assert.equal(lauf.status, 1);
-  assert.match(lauf.stderr, /keine_spur/);
-  assert.equal(zustand(dir).numbers.length, 1);
-});
+  test("ersatz: --ersetzt traegt die neue Nummer ein, legt die Spur an und der Agent nutzt sie", async (t) => {
+    const db = await mitAlterNummer(t);
+    if (!db) return;
+    const lauf = await skript(db, NEU, "telnyx", "--ersetzt", ALT);
+    assert.equal(lauf.status, 0, lauf.stderr);
+    const state = await zustand(db);
+    const alt = state.numbers.find((nummer) => nummer.e164 === ALT);
+    const neu = state.numbers.find((nummer) => nummer.e164 === NEU);
+    assert.equal(neu.status, "active");
+    assert.equal(neu.tenantId, "owner");
+    assert.equal(alt.status, "active");
+    const spuren = tauschSpuren(state);
+    assert.equal(spuren.length, 1);
+    assert.equal(spuren[0].numberId, neu.id);
+    assert.equal(spuren[0].idempotencyKey, `tausch_${alt.id}`);
+    assert.equal(spuren[0].tenantId, "owner");
+    assert.equal(spuren[0].status, "done");
+    assert.equal(await gewaehlteNummer(db), NEU);
+  });
 
-test("rueckbau: Spur gehoert zu einer anderen Nummer, Abbruch ohne Schreiben", () => {
-  const dir = mitErsatz();
-  const davor = fs.readFileSync(path.join(dir, "store.json"), "utf8");
-  assert.equal(skript(dir, FREMD, "telnyx").status, 0);
-  const mitFremd = fs.readFileSync(path.join(dir, "store.json"), "utf8");
-  const lauf = skript(dir, FREMD, "telnyx", "--rueckbau", ALT);
-  assert.equal(lauf.status, 1);
-  assert.match(lauf.stderr, /andere_ersatz_spur/);
-  assert.equal(fs.readFileSync(path.join(dir, "store.json"), "utf8"), mitFremd);
-  assert.equal(tauschSpuren(JSON.parse(davor)).length, 1);
-  assert.equal(tauschSpuren(zustand(dir)).length, 1);
-});
 
-test("rueckbau: alte Nummer nicht aktiv bricht mit Grund ab und laesst die Spur stehen", () => {
-  const dir = mitErsatz();
-  const state = zustand(dir);
-  state.numbers.find((nummer) => nummer.e164 === ALT).status = "released";
-  zustandSchreiben(dir, state);
-  const lauf = skript(dir, NEU, "telnyx", "--rueckbau", ALT);
-  assert.equal(lauf.status, 1);
-  assert.match(lauf.stderr, /alte_nummer_nicht_aktiv/);
-  assert.equal(tauschSpuren(zustand(dir)).length, 1);
-});
+  test("ersatz: zweiter Lauf mit gleichen Argumenten aendert nichts", async (t) => {
+    const db = await mitAlterNummer(t);
+    if (!db) return;
+    assert.equal((await skript(db, NEU, "telnyx", "--ersetzt", ALT)).status, 0);
+    const davor = await zustand(db);
+    const lauf = await skript(db, NEU, "telnyx", "--ersetzt", ALT);
+    assert.equal(lauf.status, 0, lauf.stderr);
+    assert.equal(tauschSpuren(await zustand(db)).length, 1);
+    assert.equal((await zustand(db)).numbers.length, 2);
+    assert.deepEqual((await zustand(db)).provisioningJobs, davor.provisioningJobs);
+  });
 
-test("rueckbau: andere Spuren und Auftraege bleiben stehen", () => {
-  const dir = mitErsatz();
-  const state = zustand(dir);
-  state.provisioningJobs.unshift({ id: "job_y", kind: "number_swap", numberId: "num_y", idempotencyKey: "tausch_num_anders" });
-  state.provisioningJobs.unshift({ id: "job_x", kind: "purchase", numberId: "num_x", idempotencyKey: `tausch_${state.numbers[0].id}` });
-  zustandSchreiben(dir, state);
-  assert.equal(skript(dir, NEU, "telnyx", "--rueckbau", ALT).status, 0);
-  assert.deepEqual(zustand(dir).provisioningJobs.map((job) => job.id).sort(), ["job_x", "job_y"]);
-  assert.deepEqual(tauschSpuren(zustand(dir)).map((job) => job.id), ["job_y"]);
-});
 
-test("rueckbau: --rueckbau ohne Wert ist ein Aufruffehler mit Exit 1", () => {
-  const dir = mitErsatz();
-  const lauf = skript(dir, NEU, "telnyx", "--rueckbau");
-  assert.equal(lauf.status, 1);
-  assert.match(lauf.stderr, /Aufruf/);
-  assert.equal(tauschSpuren(zustand(dir)).length, 1);
-});
+  test("ersatz: alte Nummer nicht aktiv beim Mandanten owner bricht mit Exit 1 ab und schreibt nichts", async (t) => {
+    const db = await mitAlterNummer(t);
+    if (!db) return;
+    const davor = await zustand(db);
+    const lauf = await skript(db, NEU, "telnyx", "--ersetzt", FREMD);
+    assert.equal(lauf.status, 1);
+    assert.match(lauf.stderr, /\+12025550177/);
+    assert.deepEqual((await zustand(db)).numbers, davor.numbers);
+    assert.equal(tauschSpuren(await zustand(db)).length, 0);
+  });
 
-test("rueckbau: zweiter Lauf schreibt die Datei nicht neu", () => {
-  const dir = mitErsatz();
-  assert.equal(skript(dir, NEU, "telnyx", "--rueckbau", ALT).status, 0);
-  const datei = path.join(dir, "store.json");
-  fs.utimesSync(datei, 1_000_000_000, 1_000_000_000);
-  const davor = fs.statSync(datei).mtimeMs;
-  assert.equal(skript(dir, NEU, "telnyx", "--rueckbau", ALT).status, 0);
-  assert.equal(fs.statSync(datei).mtimeMs, davor);
+
+  test("ersatz: Nummer eines anderen Mandanten gilt nicht als alte Nummer des Mandanten owner", async (t) => {
+    const db = await leereDatenbank(t);
+    if (!db) return;
+    await fremderMandant(db);
+    await nummerEintragen(db, { id: "num_f", e164: FREMD, tenantId: FREMD_MANDANT });
+    const lauf = await skript(db, NEU, "telnyx", "--ersetzt", FREMD);
+    assert.equal(lauf.status, 1);
+    assert.equal((await zustand(db)).numbers.some((nummer) => nummer.e164 === NEU), false);
+  });
+
+
+  test("ersatz: ohne --ersetzt traegt das Skript nur die Nummer ein, ohne Spur", async (t) => {
+    const db = await mitAlterNummer(t);
+    if (!db) return;
+    const lauf = await skript(db, NEU, "telnyx");
+    assert.equal(lauf.status, 0, lauf.stderr);
+    const state = await zustand(db);
+    assert.equal(state.numbers.length, 2);
+    assert.equal(tauschSpuren(state).length, 0);
+    assert.equal(await gewaehlteNummer(db), ALT);
+  });
+
+}
+
+function ersatzAbbrueche() {
+  test("ersatz: --ersetzt ohne Wert ist ein Aufruffehler mit Exit 1", async (t) => {
+    const db = await mitAlterNummer(t);
+    if (!db) return;
+    const lauf = await skript(db, NEU, "telnyx", "--ersetzt");
+    assert.equal(lauf.status, 1);
+    assert.match(lauf.stderr, /Aufruf/);
+    assert.equal((await zustand(db)).numbers.length, 1);
+  });
+
+
+  test("ersatz: neue Nummer gehoert schon einem anderen Mandanten, Abbruch mit Grund und ohne Spur", async (t) => {
+    const db = await mitAlterNummer(t);
+    if (!db) return;
+    await fremderMandant(db);
+    await nummerEintragen(db, { id: "num_f", e164: NEU, tenantId: FREMD_MANDANT });
+    const lauf = await skript(db, NEU, "telnyx", "--ersetzt", ALT);
+    assert.equal(lauf.status, 1);
+    assert.match(lauf.stderr, /neue_nummer_nicht_aktiv/);
+    assert.equal(tauschSpuren(await zustand(db)).length, 0);
+  });
+
+
+  test("ersatz: alte Nummer ist schon durch eine andere Nummer ersetzt, Abbruch mit Grund", async (t) => {
+    const db = await mitAlterNummer(t);
+    if (!db) return;
+    assert.equal((await skript(db, NEU, "telnyx", "--ersetzt", ALT)).status, 0);
+    const lauf = await skript(db, FREMD, "telnyx", "--ersetzt", ALT);
+    assert.equal(lauf.status, 1);
+    assert.match(lauf.stderr, /andere_ersatz_spur/);
+    assert.equal(tauschSpuren(await zustand(db)).length, 1);
+  });
+
+
+  test("ersatz: nicht aktive alte Nummer nennt den Grund im Abbruch", async (t) => {
+    const db = await leereDatenbank(t);
+    if (!db) return;
+    const lauf = await skript(db, NEU, "telnyx", "--ersetzt", ALT);
+    assert.equal(lauf.status, 1);
+    assert.match(lauf.stderr, /alte_nummer_nicht_aktiv/);
+  });
+
+
+  test("ersatz: eine nicht aktive alte Nummer des Mandanten owner zaehlt nicht, Abbruch mit Grund", async (t) => {
+    const db = await mitAlterNummer(t);
+    if (!db) return;
+    const state = await zustand(db);
+    await sql(db, STATUS_SQL, [state.numbers[0].id, "released"]);
+    const lauf = await skript(db, NEU, "telnyx", "--ersetzt", ALT);
+    assert.equal(lauf.status, 1);
+    assert.match(lauf.stderr, /alte_nummer_nicht_aktiv/);
+    assert.equal(tauschSpuren(await zustand(db)).length, 0);
+  });
+
+
+  test("ersatz: ein Auftrag anderer Art mit gleichem Schluessel blockiert die Spur nicht", async (t) => {
+    const db = await mitAlterNummer(t);
+    if (!db) return;
+    const state = await zustand(db);
+    await fremderMandant(db);
+    await nummerEintragen(db, { id: "num_x", e164: null, tenantId: FREMD_MANDANT, status: "released" });
+    await auftragEintragen(db, { id: "job_x", tenantId: FREMD_MANDANT, kind: "purchase", numberId: "num_x", idempotencyKey: `tausch_${state.numbers[0].id}` });
+    const lauf = await skript(db, NEU, "telnyx", "--ersetzt", ALT);
+    assert.equal(lauf.status, 0, lauf.stderr);
+    assert.equal(tauschSpuren(await zustand(db)).length, 1);
+  });
+
+}
+
+function ersatzSpuren() {
+  test("ersatz: eine Spur zu einer anderen alten Nummer blockiert die Spur nicht", async (t) => {
+    const db = await mitAlterNummer(t);
+    if (!db) return;
+    const state = await zustand(db);
+    await nummerEintragen(db, { id: "num_y", e164: null, tenantId: "owner", status: "released" });
+    await auftragEintragen(db, { id: "job_y", tenantId: "owner", kind: "number_swap", numberId: "num_y", idempotencyKey: "tausch_num_anders" });
+    const lauf = await skript(db, NEU, "telnyx", "--ersetzt", ALT);
+    assert.equal(lauf.status, 0, lauf.stderr);
+    const spuren = tauschSpuren(await zustand(db));
+    assert.equal(spuren.length, 2);
+    const unserSchluessel = `tausch_${state.numbers[0].id}`;
+    assert.equal(spuren.filter((job) => job.idempotencyKey === unserSchluessel).length, 1);
+  });
+
+
+  test("ersatz: die neue Spur bekommt eine Kennung mit Vorsatz job_", async (t) => {
+    const db = await mitAlterNummer(t);
+    if (!db) return;
+    assert.equal((await skript(db, NEU, "telnyx", "--ersetzt", ALT)).status, 0);
+    assert.match(tauschSpuren(await zustand(db))[0].id, /^job_/);
+  });
+
+
+  test("ersatz: ein Abbruch schreibt die Datei nicht neu", async (t) => {
+    const db = await mitAlterNummer(t);
+    if (!db) return;
+    const davor = await datenbankInhalt(db);
+    const lauf = await skript(db, NEU, "telnyx", "--ersetzt", FREMD);
+    assert.equal(lauf.status, 1);
+    assert.deepEqual(await datenbankInhalt(db), davor);
+  });
+
+
+  test("rueckbau: entfernt die Spur, beide Nummern bleiben aktiv und der Agent nutzt wieder die alte", async (t) => {
+    const db = await mitErsatz(t);
+    if (!db) return;
+    const lauf = await skript(db, NEU, "telnyx", "--rueckbau", ALT);
+    assert.equal(lauf.status, 0, lauf.stderr);
+    const state = await zustand(db);
+    assert.equal(tauschSpuren(state).length, 0);
+    assert.equal(state.numbers.length, 2);
+    assert.deepEqual(state.numbers.map((nummer) => nummer.status), ["active", "active"]);
+    assert.equal(await gewaehlteNummer(db), ALT);
+    assert.equal(state.numbers.find((nummer) => nummer.e164 === NEU).tenantId, "owner");
+  });
+
+
+  test("rueckbau: zweiter Lauf meldet ok und aendert nichts", async (t) => {
+    const db = await mitErsatz(t);
+    if (!db) return;
+    assert.equal((await skript(db, NEU, "telnyx", "--rueckbau", ALT)).status, 0);
+    const davor = await datenbankInhalt(db);
+    const lauf = await skript(db, NEU, "telnyx", "--rueckbau", ALT);
+    assert.equal(lauf.status, 0, lauf.stderr);
+    assert.match(lauf.stdout, /Rueckbau ok/);
+    assert.deepEqual(await datenbankInhalt(db), davor);
+  });
+
+}
+
+function rueckbau() {
+  test("rueckbau: keine Spur und neue Nummer unbekannt bricht mit Grund ab", async (t) => {
+    const db = await mitAlterNummer(t);
+    if (!db) return;
+    const lauf = await skript(db, NEU, "telnyx", "--rueckbau", ALT);
+    assert.equal(lauf.status, 1);
+    assert.match(lauf.stderr, /keine_spur/);
+    assert.equal((await zustand(db)).numbers.length, 1);
+  });
+
+
+  test("rueckbau: Spur gehoert zu einer anderen Nummer, Abbruch ohne Schreiben", async (t) => {
+    const db = await mitErsatz(t);
+    if (!db) return;
+    const davor = await zustand(db);
+    assert.equal((await skript(db, FREMD, "telnyx")).status, 0);
+    const mitFremd = await datenbankInhalt(db);
+    const lauf = await skript(db, FREMD, "telnyx", "--rueckbau", ALT);
+    assert.equal(lauf.status, 1);
+    assert.match(lauf.stderr, /andere_ersatz_spur/);
+    assert.deepEqual(await datenbankInhalt(db), mitFremd);
+    assert.equal(tauschSpuren(davor).length, 1);
+    assert.equal(tauschSpuren(await zustand(db)).length, 1);
+  });
+
+
+  test("rueckbau: alte Nummer nicht aktiv bricht mit Grund ab und laesst die Spur stehen", async (t) => {
+    const db = await mitErsatz(t);
+    if (!db) return;
+    const state = await zustand(db);
+    await sql(db, STATUS_SQL, [state.numbers.find((nummer) => nummer.e164 === ALT).id, "released"]);
+    const lauf = await skript(db, NEU, "telnyx", "--rueckbau", ALT);
+    assert.equal(lauf.status, 1);
+    assert.match(lauf.stderr, /alte_nummer_nicht_aktiv/);
+    assert.equal(tauschSpuren(await zustand(db)).length, 1);
+  });
+
+
+  test("rueckbau: andere Spuren und Auftraege bleiben stehen", async (t) => {
+    const db = await mitErsatz(t);
+    if (!db) return;
+    const state = await zustand(db);
+    await fremderMandant(db);
+    await nummerEintragen(db, { id: "num_y", e164: null, tenantId: "owner", status: "released" });
+    await nummerEintragen(db, { id: "num_x", e164: null, tenantId: FREMD_MANDANT, status: "released" });
+    await auftragEintragen(db, { id: "job_y", tenantId: "owner", kind: "number_swap", numberId: "num_y", idempotencyKey: "tausch_num_anders" });
+    await auftragEintragen(db, { id: "job_x", tenantId: FREMD_MANDANT, kind: "purchase", numberId: "num_x", idempotencyKey: `tausch_${state.numbers[0].id}` });
+    assert.equal((await skript(db, NEU, "telnyx", "--rueckbau", ALT)).status, 0);
+    assert.deepEqual((await zustand(db)).provisioningJobs.map((job) => job.id).sort(), ["job_x", "job_y"]);
+    assert.deepEqual(tauschSpuren(await zustand(db)).map((job) => job.id), ["job_y"]);
+  });
+
+
+  test("rueckbau: --rueckbau ohne Wert ist ein Aufruffehler mit Exit 1", async (t) => {
+    const db = await mitErsatz(t);
+    if (!db) return;
+    const lauf = await skript(db, NEU, "telnyx", "--rueckbau");
+    assert.equal(lauf.status, 1);
+    assert.match(lauf.stderr, /Aufruf/);
+    assert.equal(tauschSpuren(await zustand(db)).length, 1);
+  });
+
+
+  test("rueckbau: zweiter Lauf schreibt die Datei nicht neu", async (t) => {
+    const db = await mitErsatz(t);
+    if (!db) return;
+    assert.equal((await skript(db, NEU, "telnyx", "--rueckbau", ALT)).status, 0);
+    const davor = await datenbankInhalt(db);
+    assert.equal((await skript(db, NEU, "telnyx", "--rueckbau", ALT)).status, 0);
+    assert.deepEqual(await datenbankInhalt(db), davor);
+  });
+}
+
+describe("Ersatznummer-Skript auf Postgres", { concurrency: GLEICHZEITIGE_FAELLE }, () => {
+  ersatzEintragen();
+  ersatzAbbrueche();
+  ersatzSpuren();
+  rueckbau();
 });
