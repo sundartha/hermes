@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { TELNYX_TEST_OWNER_NUMBER, TELNYX_TEST_PEER_NUMBER } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
 const HTTP_OK = 200;
 const HTTP_BAD_REQUEST = 400;
@@ -17,7 +18,7 @@ async function startsprachZeilen(language, status = HTTP_OK) {
     const res = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ to: TELNYX_TEST_PEER_NUMBER, objective: "Termin vereinbaren", language }),
+      body: JSON.stringify({ to: TELNYX_TEST_PEER_NUMBER, objective: "Termin vereinbaren", opening_sentence: satzAusAuftrag("Termin vereinbaren", language), language }),
     });
     assert.equal(res.status, status, await res.text());
     return srv.stdout.split("\n").filter((zeile) => zeile.includes("startsprache="));

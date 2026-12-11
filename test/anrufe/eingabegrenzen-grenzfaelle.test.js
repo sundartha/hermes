@@ -21,7 +21,7 @@ async function placeCall(body) {
   const res = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ to: TO, objective: "Termin vereinbaren", ...body }),
+    body: JSON.stringify({ to: TO, objective: "Termin vereinbaren", opening_sentence: "Es geht um Folgendes: Termin vereinbaren.", ...body }),
   });
   return { status: res.status, error: res.status === 400 ? (await res.json()).error : null };
 }

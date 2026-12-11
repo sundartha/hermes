@@ -118,7 +118,12 @@ test("get_call_status: Text im Antwortinhalt bleibt unveraendert", async () => {
 test("place_call: erster Push traegt server_time, started_at und answered_at null; Text bleibt", async () => {
   const startedAt = iso(-TEN_S_MS);
   await mitGateway({ ok: true, callId: "call_9", startedAt, deduplicated: false }, async (tools) => {
-    const result = await tools.get("place_call").handler({ to: TARGET, objective: "Termin", language: "de" });
+    const result = await tools.get("place_call").handler({
+      to: TARGET,
+      objective: "Termin",
+      opening_sentence: "Es geht um Folgendes: Termin.",
+      language: "de",
+    });
     const data = result.structuredContent;
     assert.match(data.server_time, ISO_UTC_MS);
     assert.equal(data.started_at, startedAt);
@@ -156,7 +161,7 @@ test("POST /api/calls nennt startedAt des Anrufs, auch bei deduplicated", async 
       abrufMitFrist(`${srv.localUrl}/api/calls`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ to: TARGET, objective: "Termin vereinbaren" }),
+        body: JSON.stringify({ to: TARGET, objective: "Termin vereinbaren", opening_sentence: "Es geht um Folgendes: Termin vereinbaren." }),
       }).then((response) => response.json());
     const erst = await post();
     const zweit = await post();

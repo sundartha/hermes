@@ -53,7 +53,7 @@ const rufeAn = (srv, to) =>
   abrufMitFrist(`${srv.localUrl}/api/calls`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ to, objective: `Auftrag ${++zaehler}` }),
+    body: JSON.stringify({ to, objective: `Auftrag ${++zaehler}`, opening_sentence: `Es geht um Folgendes: Auftrag ${zaehler}.` }),
   });
 
 async function ruftBisDeckelAn(srv, to) {

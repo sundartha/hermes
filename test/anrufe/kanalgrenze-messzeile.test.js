@@ -73,7 +73,7 @@ test("POST /api/calls mit Anbieterstatus 429: Antwort bleibt 502, Anruf traegt a
     const res = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ to: TO, objective: "Termin vereinbaren" }),
+      body: JSON.stringify({ to: TO, objective: "Termin vereinbaren", opening_sentence: "Es geht um Folgendes: Termin vereinbaren." }),
     });
     const body = await res.json();
     assert.equal(res.status, HTTP_UPSTREAM_ERROR);

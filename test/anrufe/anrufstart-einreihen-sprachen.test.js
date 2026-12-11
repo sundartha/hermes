@@ -7,6 +7,7 @@ import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { makePgTestStore, oeffneFassadeAufPglite } from "../pg-helpers.js";
 import { saeeBestand } from "../gemeinsam/pglite-bestand.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 import { mitSperreGelesen } from "../gemeinsam/sperre-gelesen-attrappe.js";
 import { vorspannDiAttrappe, vorspannKonfig, vorspannSeedNummer } from "../gemeinsam/vorspann-fahrzeug.js";
 
@@ -143,7 +144,7 @@ async function postBeiVollerPlattformOhneWarteschlange(sprache) {
     const res = await abrufMitFrist(`http://127.0.0.1:${server.address().port}/api/calls`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ to: "+491711234567", objective: "Termin vereinbaren", language: sprache }),
+      body: JSON.stringify({ to: "+491711234567", objective: "Termin vereinbaren", opening_sentence: satzAusAuftrag("Termin vereinbaren", sprache), language: sprache }),
     });
     return { status: res.status, body: await res.json(), wahlversuche: attrappe.gewaehlt.length, protokoll };
   } finally {

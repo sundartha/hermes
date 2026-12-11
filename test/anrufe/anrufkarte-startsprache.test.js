@@ -5,6 +5,7 @@ import { planProfileFor } from "../../src/plans.ts";
 import { mcpPost, readToolResult, seedState, startIdp, toolCall } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
+import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
 const TENANT = "t_anrufkarte";
 const SUB = "sub-anrufkarte";
@@ -63,7 +64,12 @@ async function mitAnrufkarte(lauf) {
     });
     await speichereMandantensprache(srv);
     const platziere = async (eingabeZusatz) => {
-      const body = toolCall("place_call", { to: PEER, objective: "Termin vereinbaren", ...eingabeZusatz });
+      const body = toolCall("place_call", {
+        to: PEER,
+        objective: "Termin vereinbaren",
+        opening_sentence: satzAusAuftrag("Termin vereinbaren", eingabeZusatz.language),
+        ...eingabeZusatz,
+      });
       return readToolResult(await mcpPost(`${srv.localUrl}/mcp`, await idp.sign({ sub: SUB }), body));
     };
     return await lauf({ srv, platziere });

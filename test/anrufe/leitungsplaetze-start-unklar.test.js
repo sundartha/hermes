@@ -69,7 +69,11 @@ async function rufeAnMitKoerper(srv, index, nummer) {
   const res = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
     method: "POST",
     headers: { "Content-Type": "application/json", "X-Internal-Tenant": kundeVon(index) },
-    body: JSON.stringify({ to: zielVon(nummer), objective: "Tisch reservieren (Startfehler)" }),
+    body: JSON.stringify({
+      to: zielVon(nummer),
+      objective: "Tisch reservieren (Startfehler)",
+      opening_sentence: "Es geht um Folgendes: Tisch reservieren (Startfehler).",
+    }),
   });
   return { status: res.status, body: await res.json() };
 }

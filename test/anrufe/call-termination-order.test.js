@@ -360,7 +360,7 @@ test("Fehlschlag beim Waehlen (place_call) beendet den Call als failed und rechn
     const antwort = await abrufMitFrist(`${bank.url}/api/calls`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ to: "+4915199990000", objective: "Termin vereinbaren" }),
+      body: JSON.stringify({ to: "+4915199990000", objective: "Termin vereinbaren", opening_sentence: "Es geht um Folgendes: Termin vereinbaren." }),
     });
     assert.equal(antwort.status, HTTP_BAD_GATEWAY, "die Ablehnung des Carriers wird als 502 gemeldet");
     await antwort.json();
