@@ -7,6 +7,7 @@ import { TELNYX_TEST_OWNER_NUMBER, seedState } from "../helpers.js";
 import { abrufOhnePool } from "../gemeinsam/abruf-ohne-pool.mjs";
 import { EL_R5_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
 import { initInhaltAufPglite } from "./init-inhalt-pglite.js";
+import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
 const HTTP_OK = 200;
 const AGENT_ID = "agent_r5_test";
@@ -85,7 +86,7 @@ async function rufe(srv, koerper) {
   const res = await abrufOhnePool(`${srv.localUrl}/api/calls`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ to: naechstesZiel(), ...koerper }),
+    body: JSON.stringify({ to: naechstesZiel(), opening_sentence: satzAusAuftrag(koerper.objective, koerper.language), ...koerper }),
   });
   return { status: res.status, body: await res.json() };
 }

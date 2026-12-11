@@ -2,6 +2,7 @@ import express from "express";
 
 import anfrageMitFrist from "./anfrage-mit-frist.mjs";
 import { vorspannDiAttrappe } from "./vorspann-fahrzeug.js";
+import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
 export const MANDANT = "T";
 const ANTWORT_WARTEZEIT_MS = 90_000;
@@ -90,7 +91,7 @@ export async function starteAnrufRoute({ makeCallRoutes, speicher, jetztMs, tor 
   console.log = console.warn = console.error = (...teile) => zeilen.push(teile.join(" "));
   const anlegen = (objective, zusatz = {}) => {
     nummer += 1;
-    return sendeAnruf(server.address().port, { to: `+4915${nummer}`, objective, ...zusatz });
+    return sendeAnruf(server.address().port, { to: `+4915${nummer}`, objective, opening_sentence: satzAusAuftrag(objective), ...zusatz });
   };
   const schliesse = async () => {
     Object.assign(console, { log, warn, error });

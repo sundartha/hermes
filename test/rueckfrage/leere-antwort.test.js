@@ -6,6 +6,7 @@ import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
 import { bisEreignis } from "../anrufe/hermes-mit-postgres.js";
 import { starteErfolgreicheAttrappe } from "../gemeinsam/vorspann-fahrzeug.js";
 import { captureToolHandlers } from "../gemeinsam/werkzeug-registrierung.js";
+import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
 const LEERE_ANTWORT_SCHLIESST = "Leere Antwort schließt die Rückfrage";
 const ANRUF_LEER = "call_leere_antwort";
@@ -214,7 +215,7 @@ test("POST /api/calls: Körper ohne to und objective antwortet 400 mit dem Text 
 
 test("POST /api/calls: language als Zahl und Array antwortet 400 vor den Gates", async () => {
   for (const sprache of [7, ["de"]]) {
-    const antwort = await sendeAnJson("/api/calls", JSON.stringify({ to: ZIEL, objective: "x", language: sprache }));
+    const antwort = await sendeAnJson("/api/calls", JSON.stringify({ to: ZIEL, objective: "x", opening_sentence: satzAusAuftrag("x"), language: sprache }));
     assert.equal(antwort.status, HTTP_BAD_REQUEST, String(sprache));
     assert.match((await antwort.json()).error, /./);
   }

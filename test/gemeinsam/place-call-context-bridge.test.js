@@ -22,7 +22,7 @@ function captureSchemas() {
 const PLACE_CALL_SHAPE = {
   to: { optional: false },
   objective: { optional: false },
-  opening_sentence: { optional: true },
+  opening_sentence: { optional: false },
   recipient_name: { optional: true },
   briefing: { optional: true },
   constraints: { optional: true },
