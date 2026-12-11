@@ -100,6 +100,17 @@ store = await import("../../src/store.js");
 await store.oeffneSpeicher();
 await mandantAnlegen(store);
 const server = await serverImportieren();
+
+function zuletztGelesen(id) {
+  const stand = { anruf: null };
+  return () => {
+    void store.leseCallUngebunden(id).then((anruf) => {
+      stand.anruf = anruf;
+    });
+    return stand.anruf;
+  };
+}
+
 after(() => {
   server.closeAllConnections();
   server.close();
@@ -108,7 +119,8 @@ after(() => {
 test("Kriterium 1: ein vom Boot-Takt gefundener Anruf mit abgelaufener Frist, den dieser Prozess nie gesehen hat, endet mit dem Kappungsgrund, einmal aufgelegt, einmal abgerechnet", async () => {
   await fremderAnruf(db, { fristSql: "now() - interval '1 minute'" });
   assert.equal(store.getCall(ANRUF), null);
-  await waitUntil(() => store.getCall(ANRUF)?.status === "completed", { timeoutMs: FRIST_BIS_BEENDET_MS });
+  const anruf = zuletztGelesen(ANRUF);
+  await waitUntil(() => anruf()?.status === "completed", { timeoutMs: FRIST_BIS_BEENDET_MS });
   await store.drainFlushes();
   const ende = await zeile(db);
   assert.equal(ende.status, "completed");
@@ -122,7 +134,8 @@ test("Kriterium 1: ein Anruf, dessen Frist noch nicht abgelaufen ist, bleibt vom
   const laeuft = "call_frist_boot_laeuft";
   await fremderAnruf(db, { id: laeuft, carrierId: "CA_frist_boot_laeuft", fristSql: "now() + interval '1 hour'" });
   await fremderAnruf(db, { id: "call_frist_boot_zweit", carrierId: "CA_frist_boot_zweit", fristSql: "now() - interval '1 second'" });
-  await waitUntil(() => store.getCall("call_frist_boot_zweit")?.status === "completed", { timeoutMs: FRIST_BIS_BEENDET_MS });
+  const zweiter = zuletztGelesen("call_frist_boot_zweit");
+  await waitUntil(() => zweiter()?.status === "completed", { timeoutMs: FRIST_BIS_BEENDET_MS });
   assert.equal((await zeile(db, laeuft)).status, "active");
   assert.deepEqual(auflegen, [CARRIER_ID, "CA_frist_boot_zweit"]);
 });

@@ -53,7 +53,7 @@ async function laufenderAnruf(hermes, ziel) {
   await hermes.anmelden();
   const tenantId = await hermes.betreiberDarfAnrufen();
   const call = speicher.createCall({ direction: "outbound", from: "+4930555006792", to: ziel, tenantId, provider: "telnyx" });
-  Object.assign(speicher.load().calls.find((eintrag) => eintrag.id === call.id), {
+  Object.assign(await speicher.leseCall(call.id), {
     costProfile: KOSTENPROFIL.EL_CONVAI_SIP,
     startedAt: ANRUF_BEGINN,
     answeredAt: ANRUF_BEGINN,

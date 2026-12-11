@@ -90,7 +90,7 @@ for (const [name, spalte, schreibe, wert] of SCHREIBER) {
     const { a, callId } = await mitAnruf();
     await schreibe(a, callId);
     const eigenschaft = { call_control_id: "callControlId", el_call_control_id: "elCallControlId", elevenlabs_conversation_id: "elevenlabsConversationId", sip_call_id: "sipCallId", cost_profile: "costProfile", from_actual_e164: "fromActualE164" }[spalte];
-    assert.equal(a.getCall(callId)[eigenschaft], wert);
+    assert.equal((await a.leseCall(callId))[eigenschaft], wert);
   });
 }
 
@@ -108,7 +108,7 @@ test("6759 K1: die erste Kennung gilt, eine zweite von einer Instanz mit veralte
   await a.recordCallControlId(callId, "cc_erste");
   await b.recordCallControlId(callId, "cc_zweite");
   assert.equal((await zeileVon(db, callId)).call_control_id, "cc_erste");
-  assert.equal(b.getCall(callId).callControlId, "cc_erste");
+  assert.equal((await b.leseCall(callId)).callControlId, "cc_erste");
 });
 
 test("6759 K1: eine SIP-Kennung, die keine des Anbieters ist, bleibt ausserhalb der Zeile, auch wenn danach eine gueltige kommt", async () => {
@@ -121,7 +121,7 @@ test("6759 K1: eine SIP-Kennung, die keine des Anbieters ist, bleibt ausserhalb 
   const b = await neueInstanz(db);
   await b.recordSipCallId(callId, SIP_KENNUNG);
   assert.equal((await zeileVon(db, callId)).sip_call_id, SIP_KENNUNG);
-  assert.equal(a.getCall(callId).sipCallId ?? null, null);
+  assert.equal((await a.leseCall(callId)).sipCallId ?? null, null);
 });
 
 test("6759 K1: ohne Kennung fasst der Speicher die Datenbank nicht an", async () => {
@@ -146,7 +146,7 @@ test("6759: zeigt der Anrufschluessel auf einen anderen Mandanten, bleibt die Ze
   await db.query("UPDATE anruf_schluessel SET tenant_id = $2 WHERE call_id = $1", [callId, ANDERER]);
   await b.recordCallControlId(callId, "cc_fremd");
   assert.equal((await zeileVon(db, callId)).call_control_id, null);
-  assert.equal(a.getCall(callId).callControlId ?? null, null);
+  assert.equal((await a.leseCall(callId)).callControlId ?? null, null);
 });
 
 const SPERRE_SQL = `CREATE FUNCTION kennung_gesperrt() RETURNS trigger AS $$ BEGIN

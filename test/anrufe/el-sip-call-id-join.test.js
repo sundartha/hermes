@@ -97,7 +97,7 @@ const neuerAnruf = () =>
 async function warteBis(pruefung) {
   const grenze = Date.now() + WARTE_MS;
   while (Date.now() < grenze) {
-    if (pruefung()) return true;
+    if (await pruefung()) return true;
     await new Promise((weiter) => setTimeout(weiter, WARTE_TAKT_MS));
   }
   return false;
@@ -116,24 +116,24 @@ test("persistiert wird die sip_call_id aus dem Gespraechs-Datensatz, nicht der c
       pgStore.recordElevenlabsConversationId(call.id, CONVERSATION_ID);
       await pgStore.markAnswered(call.id);
       await outbound.abfrageDurchLauf(call.id);
-      return warteBis(() => Boolean(pgStore.getCall(call.id)?.sipCallId));
+      return warteBis(async () => Boolean((await pgStore.leseCall(call.id))?.sipCallId));
     },
   );
   anrufStillegen(call.id);
 
   assert.ok(gefunden, "der Ergebnisabruf hat den Schluessel nicht geschrieben");
   assert.equal(
-    pgStore.getCall(call.id).sipCallId,
+    (await pgStore.leseCall(call.id)).sipCallId,
     OTB_JOINT,
     "nur der 'otb_'-Wert steht auf dem Telnyx-Beleg - er kommt aus metadata.phone_call.call_id und wird gelesen, BEVOR der Loeschversuch den Anbieter-Datensatz mitnimmt",
   );
   assert.notEqual(
-    pgStore.getCall(call.id).sipCallId,
+    (await pgStore.leseCall(call.id)).sipCallId,
     SCL_JOINT_NICHT,
     "die Anrufstart-Antwort liefert unter demselben Feldnamen ElevenLabs' call_sid - dieser Wert findet auf der Telefonie-Rechnung nichts (gemessen, Anruf 2 vom 17.08.2026)",
   );
   assert.equal(
-    pgStore.getCall(call.id).elevenlabsConversationId,
+    (await pgStore.leseCall(call.id)).elevenlabsConversationId,
     CONVERSATION_ID,
     "die Gespraechskennung muss am Anruf stehen - sonst misst der Fall darueber nichts",
   );
@@ -180,7 +180,7 @@ test("der Waechter ist locker genug fuer eine harmlose Formaenderung des Anbiete
     assert.equal(isTelnyxSipCallId(untauglich), false, `untaugliche Form angenommen: ${untauglich}`);
 });
 
-test("ein Wert in fremder Form belegt den set-once-Platz nicht und wird laut gemeldet", () => {
+test("ein Wert in fremder Form belegt den set-once-Platz nicht und wird laut gemeldet", async () => {
   const call = pgStore.createCall({
     direction: "outbound",
     from: "+49",
@@ -190,7 +190,7 @@ test("ein Wert in fremder Form belegt den set-once-Platz nicht und wird laut gem
 
   const zeilen = fehlerausgabeVon(() => pgStore.recordSipCallId(call.id, SCL_JOINT_NICHT));
   assert.equal(
-    pgStore.getCall(call.id).sipCallId,
+    (await pgStore.leseCall(call.id)).sipCallId,
     null,
     "ein Wert, der den Telnyx-Beleg nicht finden kann, darf nicht als Join-Schluessel durchgehen",
   );
@@ -202,7 +202,7 @@ test("ein Wert in fremder Form belegt den set-once-Platz nicht und wird laut gem
 
   pgStore.recordSipCallId(call.id, OTB_JOINT);
   assert.equal(
-    pgStore.getCall(call.id).sipCallId,
+    (await pgStore.leseCall(call.id)).sipCallId,
     OTB_JOINT,
     "haette der fremde Wert den Platz belegt, waere der richtige Schluessel fuer immer ausgesperrt (set-once) - genau der Defekt vom 17.08.2026",
   );

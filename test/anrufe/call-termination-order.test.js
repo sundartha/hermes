@@ -212,10 +212,11 @@ function endpfadBank() {
   const ablauf = [];
   const abrechnungen = [];
   const gewaehlt = [];
-  const finishCall = (call) => {
-    abrechnungen.push({ call, status: call?.status, gelesen: store.getCall(call?.id) });
+  const finishCall = async (call) => {
+    const status = call?.status;
     ablauf.push(`abrechnen:${call?.id}`);
-    return Promise.reject(new Error(ABRECHNUNG_SCHEITERT));
+    abrechnungen.push({ call, status, gelesen: call ? await store.leseCall(call.id) : null });
+    throw new Error(ABRECHNUNG_SCHEITERT);
   };
   const config = withConfigNamespaces({
     multiTenant: false,
@@ -344,7 +345,7 @@ test("Status-Callback beendet den Call und rechnet genau einmal ueber das Gatewa
     await waitUntil(() => bank.abrechnungen.length >= meldungen.length && bank.fehlerLog().split("Settlement").length > meldungen.length);
     for (const callId of [AKTIV_STATUS, AKTIV_STATUS_ABGEHEND]) {
       pruefeEineAbrechnungUeberDasGateway(bank, callId);
-      assert.equal(store.getCall(callId).status, "completed");
+      assert.equal((await store.leseCall(callId)).status, "completed");
     }
     assert.equal(bank.abrechnungen.length, meldungen.length, "keine weitere Abrechnung");
     assert.deepEqual(
@@ -369,7 +370,7 @@ test("Fehlschlag beim Waehlen (place_call) beendet den Call als failed und rechn
     assert.deepEqual(bank.ablauf, ["waehlen", `abrechnen:${callId}`], "der Waehlfehler legt nicht selbst auf");
     pruefeEineAbrechnungUeberDasGateway(bank, callId);
     assert.equal(bank.abrechnungen.length, 1, "der gleichzeitige Anruf wird nicht abgerechnet");
-    assert.equal(store.getCall(callId).status, "failed");
+    assert.equal((await store.leseCall(callId)).status, "failed");
   });
 });
 

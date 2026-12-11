@@ -201,7 +201,7 @@ test("6759 K4: ein abgelehntes Anlegen bleibt abgelehnt, auch wenn erst spaeter 
   await a.drainFlushes();
   await db.exec(SPERRE_WEG_SQL);
   await assert.rejects(a.persistCall(call.id), ABGELEHNT, "das abgelehnte Anlegen meldet persistCall, auch wenn erst nach dem Wegfall der Sperre bestaetigt wird");
-  assert.equal(a.getCall(call.id), null);
+  assert.equal(await a.leseCall(call.id), null);
   assert.equal(a.anrufHierBewacht(call.id), false);
   assert.deepEqual(await transkriptVon(db, call.id), []);
 });

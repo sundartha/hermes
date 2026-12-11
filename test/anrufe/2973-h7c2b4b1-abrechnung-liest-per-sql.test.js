@@ -31,7 +31,7 @@ async function anrufEinerAnderenInstanz(db) {
   const tenantId = ersterMandant();
   const call = fremd.createCall({ direction: "outbound", from: ANRUF_ABSENDER, to: ANRUF_ZIEL, goal: "Test", tenantId });
   await fremd.persistCall(call.id);
-  const angelegt = fremd.getCall(call.id);
+  const angelegt = await fremd.leseCall(call.id);
   angelegt.status = "completed";
   angelegt.answeredAt = new Date(Date.now() - (ALT_MIN + 1) * MS_JE_MIN).toISOString();
   angelegt.endedAt = new Date(Date.now() - ALT_MIN * MS_JE_MIN).toISOString();

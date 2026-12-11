@@ -138,7 +138,7 @@ after(async () => {
 
 test("AL-P11-6: summarizeCall setzt call.result additiv, laesst summary/objectiveAchieved unveraendert", async () => {
   mockDecision = MOCK_DECISION_WITH_CARD;
-  const call = store.getCall(CALL_ID);
+  const call = await store.leseCall(CALL_ID);
   await summarizeCall(call);
   assert.equal(call.summary, "Termin vereinbart.");
   assert.equal(call.objectiveAchieved, true);
@@ -148,7 +148,7 @@ test("AL-P11-6: summarizeCall setzt call.result additiv, laesst summary/objectiv
 });
 
 test("AL-P11-7: EVIDENCE_RETENTION_DAYS steuert die Zitat-Klausel im gesendeten Prompt", async () => {
-  const call = store.getCall(CALL_ID);
+  const call = await store.leseCall(CALL_ID);
   const originalDays = configModule.config.privacy.evidenceRetentionDays;
 
   configModule.config.privacy.evidenceRetentionDays = 0;
@@ -270,13 +270,13 @@ test("AL-P11-9: pruneOldData komponiert DREI Durchgaenge (resultEvidence-Zaehler
   assert.equal(s.calls.length, 1, "der Call-Record selbst bleibt (retentionDays=0 = Retention aus)");
 });
 
-test("AL-P11-10a: Bestands-Call (aus seedCall, ohne result-Feld) migriert beim ersten load() auf result===null", () => {
-  const migrated = store.getCall("call_json_migration");
+test("AL-P11-10a: Bestands-Call (aus seedCall, ohne result-Feld) migriert beim ersten load() auf result===null", async () => {
+  const migrated = await store.leseCall("call_json_migration");
   assert.equal(migrated.result, null, "Bestands-Call ohne result-Feld migriert auf null");
 });
 
 test("AL-P11-10b: das bestaetigt geschriebene result steht danach in der Datenbank, nicht nur im Speicher", async () => {
-  const migrated = store.getCall("call_json_migration");
+  const migrated = await store.leseCall("call_json_migration");
   const result = {
     outcome: "Termin fest.",
     commitments: [],
@@ -298,7 +298,7 @@ test("AL-P11-11: pg-Durchstich - result ueberlebt die Re-Hydrierung UND einen zw
   const { makePgTestStore } = await import("../pg-helpers.js");
   const { store: pgStore, db } = await makePgTestStore();
   const call = pgStore.createCall({ direction: "outbound", from: "+49", to: "+49", tenantId: BOOTSTRAP_TENANT_ID });
-  const ref = pgStore.getCall(call.id);
+  const ref = await pgStore.leseCall(call.id);
   ref.result = { outcome: "Termin fest.", commitments: [], counterpartyCommitments: [], openPoints: [], nextStep: null, facts: [] };
   await pgStore.save();
 
@@ -392,20 +392,20 @@ const ABGESCHNITTEN = '{"summary": "Der Anrufer wollte';
 
 test("unlesbare Modellantwort: call.summary bleibt null und enthaelt nicht den Antworttext", async () => {
   mockDecision = ABGESCHNITTEN;
-  const call = store.getCall(CALL_ID);
+  const call = await store.leseCall(CALL_ID);
   call.summary = null;
   await summarizeCall(call);
   mockDecision = MOCK_DECISION_WITH_CARD;
-  assert.equal(store.getCall(CALL_ID).summary, null);
+  assert.equal((await store.leseCall(CALL_ID)).summary, null);
 });
 
 test("unlesbare Modellantwort: ein Anbieter-Text bleibt erhalten", async () => {
   mockDecision = ABGESCHNITTEN;
-  const call = store.getCall(CALL_ID);
+  const call = await store.leseCall(CALL_ID);
   call.summary = "Anbieter-Text";
   await summarizeCall(call);
   mockDecision = MOCK_DECISION_WITH_CARD;
-  assert.equal(store.getCall(CALL_ID).summary, "Anbieter-Text");
+  assert.equal((await store.leseCall(CALL_ID)).summary, "Anbieter-Text");
 });
 
 test("unlesbare Modellantwort bei eingehendem Anruf: keine Zusammenfassung, keine Meldung mit dem Antworttext, MCP-Ergebnis ohne Antworttext", async () => {
@@ -423,19 +423,19 @@ test("unlesbare Modellantwort bei eingehendem Anruf: keine Zusammenfassung, kein
     mailer: { send: async (...args) => gemeldet.push(args) },
     metrics: { logCallCapacity() {} },
   });
-  const call = store.getCall(INBOUND_ID);
+  const call = await store.leseCall(INBOUND_ID);
   call.summary = null;
   call.status = "completed";
   call.endedAt = new Date().toISOString();
   await finish.finishCall(call);
   mockDecision = MOCK_DECISION_WITH_CARD;
 
-  assert.equal(store.getCall(INBOUND_ID).summary, null);
+  assert.equal((await store.leseCall(INBOUND_ID)).summary, null);
   assert.ok(!JSON.stringify(gemeldet).includes("Der Anrufer wollte"), JSON.stringify(gemeldet));
 
-  const gwServer = http.createServer((req, res) => {
+  const gwServer = http.createServer(async (req, res) => {
     res.setHeader("content-type", "application/json");
-    res.end(JSON.stringify(store.getCall(INBOUND_ID)));
+    res.end(JSON.stringify(await store.leseCall(INBOUND_ID)));
   });
   await new Promise((r) => gwServer.listen(0, "127.0.0.1", r));
   const prevGatewayUrl = process.env.GATEWAY_URL;

@@ -103,7 +103,7 @@ test("6759 K1: B mit veralteter Kopie vermerkt einen zweiten Grund: die Zeile be
   await vermerke(a, callId, "max-duration");
   await vermerke(b, callId, "busy");
   assert.equal((await zeileVon(db, callId)).failure_reason, "max-duration");
-  assert.equal(b.getCall(callId).failureReason, "max-duration");
+  assert.equal((await b.leseCall(callId)).failureReason, "max-duration");
 });
 
 test("6759 K1: eine Instanz ohne Kopie des Anrufs vermerkt den Grund auf der Zeile", async () => {
@@ -139,7 +139,7 @@ test("6759: zeigt der Anrufschluessel auf einen anderen Mandanten, bleibt die Ze
   await db.query("UPDATE anruf_schluessel SET tenant_id = $2 WHERE call_id = $1", [callId, ANDERER]);
   await vermerke(b, callId, "busy");
   assert.equal((await zeileVon(db, callId)).failure_reason, null);
-  assert.equal(a.getCall(callId).failureReason, null);
+  assert.equal((await a.leseCall(callId)).failureReason, null);
 });
 
 test("6759: fehlt die Zeile, passiert nichts", async () => {

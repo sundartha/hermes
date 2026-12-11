@@ -83,7 +83,7 @@ test("Positiv-Kontrolle: EIN Auflege-Ereignis bucht auf beiden Wegen genau einma
     budgetCents: erwarteteBuchungCents(call),
     meterBelege: 1,
   });
-  assert.ok(store.getCall(call.id).billedAt, "der Bucht-Riegel steht nach der Buchung");
+  assert.ok((await store.leseCall(call.id)).billedAt, "der Bucht-Riegel steht nach der Buchung");
 });
 
 test("(a) sequenziell: dasselbe Auflege-Ereignis zweimal nacheinander bucht nicht doppelt", async () => {

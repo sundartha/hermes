@@ -61,8 +61,18 @@ const fremderAnruf = (db, id) =>
 
 async function beenden(db, id) {
   await imMandanten(db, "UPDATE call SET status = 'completed' WHERE id = $1", [id]);
-  const gespiegelt = store.getCall(id);
+  const gespiegelt = await store.leseCallUngebunden(id);
   if (gespiegelt) gespiegelt.status = "completed";
+}
+
+function zuletztGelesen(id) {
+  const stand = { anruf: null };
+  return () => {
+    void store.leseCallUngebunden(id).then((anruf) => {
+      stand.anruf = anruf;
+    });
+    return stand.anruf;
+  };
 }
 
 const abrufeVon = (id) => abrufe.filter((konversation) => konversation === `conv_${id}`).length;
@@ -162,9 +172,10 @@ test("Kriterium 5: fuehrt dieser Prozess die Abfrage-Kette eines Anrufs schon, s
 
 test("Kriterium 5: ist die Abfrage-Kette eines Anrufs in diesem Prozess zu Ende, fragt der Boot-Takt bei erneut faelliger Frist wieder ab", async () => {
   await fremderAnruf(db, ANRUF_NEU);
-  await waitUntil(() => store.getCall(ANRUF_NEU)?.status === "failed", { timeoutMs: FRIST_BIS_ABRUF_MS });
+  const anruf = zuletztGelesen(ANRUF_NEU);
+  await waitUntil(() => anruf()?.status === "failed", { timeoutMs: FRIST_BIS_ABRUF_MS });
   assert.equal(abrufeVon(ANRUF_NEU), 1);
-  store.getCall(ANRUF_NEU).status = "active";
+  (await store.leseCall(ANRUF_NEU)).status = "active";
   await frischFaellig(db, ANRUF_NEU);
   await waitUntil(() => abrufeVon(ANRUF_NEU) === 2, { timeoutMs: FRIST_BIS_ABRUF_MS });
   await beenden(db, ANRUF_NEU);

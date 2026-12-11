@@ -48,7 +48,7 @@ async function andereInstanzLegtBelegtenAnrufAn(db) {
   await fremd.init();
   const call = fremd.createCall({ direction: "outbound", from: ANRUF_ABSENDER, to: ANRUF_ZIEL, goal: "Test", tenantId: MANDANT });
   await fremd.persistCall(call.id);
-  const angelegt = fremd.getCall(call.id);
+  const angelegt = await fremd.leseCall(call.id);
   angelegt.status = "completed";
   angelegt.answeredAt = new Date(Date.now() - 2 * VOR_MS).toISOString();
   angelegt.endedAt = new Date(Date.now() - VOR_MS).toISOString();

@@ -209,6 +209,6 @@ test("H7C3-VERWORFEN: fehlt die Zeile eines beendeten Anrufs, legt kein Speicher
   await store.save();
   assert.deepEqual((await db.query(`SELECT id, summary FROM call`)).rows, [{ id: anderer.id, summary: "Bleibt" }]);
   assert.deepEqual((await db.query(`SELECT id FROM action_item`)).rows, []);
-  assert.equal(store.load().calls.some((eintrag) => eintrag.id === id), false);
+  assert.equal(await store.leseCall(id), null);
   assert.equal(store.anrufHierBewacht(id), false);
 });
