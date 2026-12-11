@@ -12,6 +12,7 @@ import { sendeAnrufstart } from "../helpers/elevenlabs-anrufstart-attrappe.mjs";
 const OWNER_NAME = "Pin Testowner";
 
 const BAUSTEIN_LAENGE = 20;
+const ANGEHAENGTE_FRAGE = "Wie sieht es damit aus?";
 
 function englishBausteine() {
   const disclosure = LOCALES.en.disclosure(OWNER_NAME);
@@ -31,8 +32,12 @@ test("Voicemail-Sprache: bei Anrufsprache de traegt voicemail_line den DEUTSCHEN
     "voicemail_line muss byte-identisch mit dem deutschen Offenlegungssatz beginnen (Artikel 50 EU AI Act)",
   );
   assert.ok(
-    enthaeltBisAufErstenBuchstaben(variablen.voicemail_line, `${variablen.opening_line} ${LOCALES.de.openingQuestion}`),
+    enthaeltBisAufErstenBuchstaben(variablen.voicemail_line, variablen.opening_line),
     "voicemail_line muss dieselbe Grund-Zeile tragen wie opening_line - eine zweite Fassung waere G5",
+  );
+  assert.ok(
+    !variablen.voicemail_line.includes(ANGEHAENGTE_FRAGE),
+    "voicemail_line traegt die Zeile des Aufrufers ohne angehaengte Frage",
   );
   for (const baustein of englishBausteine()) {
     assert.ok(

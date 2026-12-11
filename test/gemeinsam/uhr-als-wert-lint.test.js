@@ -31,7 +31,7 @@ const PROBEN = [
   "src/telephony/probe-uhr.js",
   "src/telephony/alert-sms.ts",
   "src/elevenlabs/probe-uhr.js",
-  "src/elevenlabs/opening-line.ts",
+  "src/elevenlabs/vorspann-erzeugen.ts",
 ];
 
 for (const probe of PROBEN) {

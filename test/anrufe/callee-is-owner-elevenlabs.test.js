@@ -8,6 +8,8 @@ import {
   sendeAnrufstartKoerper,
 } from "../helpers/elevenlabs-anrufstart-attrappe.mjs";
 import { SPOKEN_TRANSLITERATION_STEMS } from "../umlaut-stems-helper.js";
+import { begruessungszeile } from "../helpers.js";
+import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
 process.env.CONSULT_ENABLED = "true";
 process.env.ASSISTANT_CONTEXT_ENABLED = "true";
@@ -54,12 +56,16 @@ const rumpfVon = (koerper) => koerper.conversation_initiation_client_data;
 const variablenVon = (koerper) => rumpfVon(koerper).dynamic_variables;
 const uebersteuerungVon = (koerper) => rumpfVon(koerper).conversation_config_override;
 
+function mitZeile(call) {
+  return { ...call, ...begruessungszeile(satzAusAuftrag(call.goal, call.language)) };
+}
+
 function fremdZiel(sprache = "de") {
-  return { ...pinCall(), to: ZIEL_JE_SPRACHE[sprache], language: sprache };
+  return mitZeile({ ...pinCall(), to: ZIEL_JE_SPRACHE[sprache], language: sprache });
 }
 
 function ownerZiel(sprache = "de", calleeIsOwner = true) {
-  return { ...pinCall(), to: ZIEL_JE_SPRACHE[sprache], language: sprache, calleeIsOwner };
+  return mitZeile({ ...pinCall(), to: ZIEL_JE_SPRACHE[sprache], language: sprache, calleeIsOwner });
 }
 
 describe("OC-P2-A: ein Fremd-Ziel sieht exakt den Bestands-Anfragekoerper", () => {
@@ -170,7 +176,7 @@ describe("OC-P2-C: jede unvollstaendige Lage faellt auf den Offenlegungs-Rahmen 
   };
 
   it("OC-P2-C1: calleeIsOwner fehlt (Bestands-Datensatz) -> keine Uebersteuerung, callee_relation leer", async () => {
-    const koerper = await koerperFuer({ call: { ...pinCall(), to: ZIEL_JE_SPRACHE.de } });
+    const koerper = await koerperFuer({ call: mitZeile({ ...pinCall(), to: ZIEL_JE_SPRACHE.de }) });
 
     ohneUebersteuerung(koerper);
     assert.equal(variablenVon(koerper).callee_relation, "");
@@ -365,13 +371,14 @@ const ZUSAMMENFASSUNG_3488 = Object.freeze({
 });
 const PLATZHALTER_3488 = /\{\{\s*([A-Za-z0-9_]+)\s*\}\}/g;
 
-const anrufIn3488 = (sprache, felder = {}) => ({
-  ...pinCall(),
-  to: ZIEL_JE_SPRACHE[sprache],
-  language: sprache,
-  goal: AUFTRAG_3488[sprache],
-  ...felder,
-});
+const anrufIn3488 = (sprache, felder = {}) =>
+  mitZeile({
+    ...pinCall(),
+    to: ZIEL_JE_SPRACHE[sprache],
+    language: sprache,
+    goal: AUFTRAG_3488[sprache],
+    ...felder,
+  });
 const namensStore3488 = (ownerName) => pinStore({ tenantContext: () => ({ ownerName, firstName: FIRST_NAME }) });
 const vorspann3488 = (call, store = pinStore()) => eroeffnungFuerAnruf({ store, config: pinConfig(), call });
 const zaehle3488 = (text, teil) => text.split(teil).length - 1;
@@ -449,19 +456,22 @@ describe("3488-H2: Anlass vor KI-Satz im selben ersten Redebeitrag", () => {
     assert.ok(text.startsWith(pflichtsatz) && pflichtsatz.includes(KI_HINWEIS_3488.en), text);
   });
 
-  it("E7 G4: Anruf an die eigene Nummer bleibt byte-gleich mit Schlussfrage, auch die Voicemail eines Dritt-Anrufs", async () => {
-    const eigene = anrufIn3488("de", { calleeIsOwner: true, goal: "Termin vereinbaren" });
+  it("E7 G4: Anruf an die eigene Nummer spricht die gespeicherte Zeile unveraendert, auch die Voicemail eines Dritt-Anrufs traegt sie ohne angehaengte Frage", async () => {
+    const zeile = begruessungszeile(GESPEICHERTE_ZEILE_3488);
+    const eigene = { ...anrufIn3488("de", { calleeIsOwner: true, goal: "Termin vereinbaren" }), ...zeile };
     const { text } = vorspann3488(eigene);
-    assert.equal(text, "Hey, hier ist Hermes, dein KI-Assistent. Es geht um Folgendes: Termin vereinbaren.");
+    assert.equal(text, `Hey, hier ist Hermes, dein KI-Assistent. ${GESPEICHERTE_ZEILE_3488}`);
     const koerper = await koerperFuer({ call: eigene });
     assert.equal(uebersteuerungVon(koerper).agent.first_message, text);
-    const dritt = await koerperFuer({ call: anrufIn3488("de", { goal: "Termin vereinbaren" }) });
+    const dritt = await koerperFuer({ call: { ...anrufIn3488("de", { goal: "Termin vereinbaren" }), ...zeile } });
     const voicemail = variablenVon(dritt).voicemail_line;
     assert.ok(voicemail.startsWith(LOCALES.de.disclosure(OWNER_NAME)), voicemail);
-    assert.ok(voicemail.includes("Es geht um Folgendes: Termin vereinbaren. Wie sieht es damit aus?"), voicemail);
+    assert.ok(voicemail.includes(`${GESPEICHERTE_ZEILE_3488} Ich versuche es später noch einmal.`), voicemail);
+    assert.ok(!voicemail.includes("Wie sieht es damit aus?"), voicemail);
   });
 });
 
+const GESPEICHERTE_ZEILE_3488 = "Ich rufe an wegen der neuesten Nachrichten.";
 const ANLASS_3488 = "Hallo, ich rufe an, um einen Termin zu vereinbaren –";
 const KI_SATZ_3488 = "ich bin Hermes, der KI-Assistent von Max, und ich fasse das Gespräch für Max zusammen.";
 
@@ -490,7 +500,7 @@ describe("EROEFFNUNG-3735: Variable eroeffnung am Anrufstart", () => {
   });
 
   it("nur der Schlusspunkt des Anlasses faellt weg, Punkte mitten im Anlass bleiben", async () => {
-  const daten = rumpfVon(await koerperFuer({ call: { ...fremdZiel(), goal: "Termin am 3. Mai klären..." } }));
+  const daten = rumpfVon(await koerperFuer({ call: mitZeile({ ...fremdZiel(), goal: "Termin am 3. Mai klären..." }) }));
   assert.equal(
     daten.dynamic_variables.eroeffnung,
     "Hallo, es geht um Folgendes: Termin am 3. Mai klären – ich bin Hermes, der KI-Assistent von Pin Testowner, und ich fasse das Gespräch für Pin zusammen.",

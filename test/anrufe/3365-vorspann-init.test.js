@@ -10,6 +10,7 @@ import { ELEVENLABS_INIT_PATH, INIT_TOKEN_HEADER } from "../../src/routes/webhoo
 import {
   EL_INBOUND_ACCESS_BOOT_ENV,
   OWNER_TEST_FIRST_NAME,
+  begruessungszeile,
   makeTelnyxSigner,
   nowSeconds,
   seedCall,
@@ -112,7 +113,7 @@ const VERWAISTE = {
   bruecke: verwaist(3, { bridgedAt: new Date().toISOString() }),
   bruecke2: verwaist(4, { bridgedAt: new Date().toISOString() }),
   bruecke3: verwaist(5, { bridgedAt: new Date().toISOString() }),
-  fremd: verwaist(6),
+  fremd: verwaist(6, begruessungszeile("Es geht um Folgendes: Testziel.")),
   unbekannt: verwaist(7),
   ohneBein: verwaist(8, { elCallControlId: null }),
   hangupFehler: verwaist(9),

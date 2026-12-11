@@ -94,7 +94,7 @@ export async function sendeAnrufstartKoerper({
   consultAllowedForCall,
   store = pinStore(),
   lookupAvailableFor,
-  call = pinCall(),
+  call = pinCallMitZeile(),
 }) {
   const { initInhaltFor } = makeElevenLabsOutbound({
     store,
