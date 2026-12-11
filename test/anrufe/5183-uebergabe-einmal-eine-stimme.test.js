@@ -8,6 +8,7 @@ import { ELEVENLABS_INIT_PATH, INIT_TOKEN_HEADER } from "../../src/routes/webhoo
 import {
   EL_INBOUND_ACCESS_BOOT_ENV,
   OWNER_TEST_FIRST_NAME,
+  begruessungszeile,
   makeTelnyxSigner,
   nowSeconds,
   seedCall,
@@ -89,7 +90,10 @@ const verwaist = (nummer, extra) =>
     streamToken: String(nummer).padStart(12, "0"),
     ...extra,
   });
-const VERWAISTE = { gleicheSprache: verwaist(1, { to: "+491737250001" }), andereSprache: verwaist(2, { to: "+33142685300", language: "ar" }) };
+const VERWAISTE = {
+  gleicheSprache: verwaist(1, { to: "+491737250001", ...begruessungszeile("Es geht um Folgendes: Testziel.") }),
+  andereSprache: verwaist(2, { to: "+33142685300", language: "ar", ...begruessungszeile("Here's what I'm calling about: Testziel.") }),
+};
 
 const umgebung = {};
 

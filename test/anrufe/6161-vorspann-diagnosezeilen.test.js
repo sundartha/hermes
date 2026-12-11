@@ -8,6 +8,7 @@ import { ELEVENLABS_INIT_PATH, INIT_TOKEN_HEADER } from "../../src/routes/webhoo
 import {
   EL_INBOUND_ACCESS_BOOT_ENV,
   OWNER_TEST_FIRST_NAME,
+  begruessungszeile,
   makeTelnyxSigner,
   nowSeconds,
   seedCall,
@@ -251,8 +252,8 @@ const initUeber = (srv, call, konversation) =>
   });
 
 test("6161-K1b: Init ohne Vorspann meldet first_message_ergebnis mit Laenge der Eroeffnung, oder nein ohne Override", async () => {
-  const gleicheSprache = ohneVorspann(1);
-  const andereSprache = ohneVorspann(2, { to: "+33612345678", language: "ar" });
+  const gleicheSprache = ohneVorspann(1, begruessungszeile("Es geht um Folgendes: Termin vereinbaren."));
+  const andereSprache = ohneVorspann(2, { to: "+33612345678", language: "ar", ...begruessungszeile("Here's what I'm calling about: Termin vereinbaren.") });
   const inbound = spawnSeedWartenderElCall({ callId: "call_6161_inbound", bindungsToken: bindungsToken(0), answeredVorS: 2 });
   const srv = await starteHermesAufPglite({ env: elInboundInitSpawnEnv(AGENT_ID), seed: { ...inbound, calls: [...inbound.calls, gleicheSprache, andereSprache] } });
   try {
