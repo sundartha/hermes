@@ -12,6 +12,7 @@ import {
 import { starteHermesAufPgliteGesaet } from "./hilfe-7235-saat.js";
 import { elInboundInitSpawnEnv } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
 const TENANT_ID = seedCall().tenantId;
 const HTTP_OK = 200;
@@ -83,7 +84,7 @@ const anrufStarten = (srv) =>
   abrufMitFrist(`${srv.localUrl}/api/calls`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ to: TELNYX_TEST_PEER_NUMBER, objective: OBJECTIVE }),
+    body: JSON.stringify({ to: TELNYX_TEST_PEER_NUMBER, objective: OBJECTIVE, opening_sentence: satzAusAuftrag(OBJECTIVE) }),
   });
 
 test("3303-K12: Gates laufen vor beiden Waehlwegen -> OUTBOUND_FROZEN und erschoepfte Kostendecke waehlen nie", async () => {

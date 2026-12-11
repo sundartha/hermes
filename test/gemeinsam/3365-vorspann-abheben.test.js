@@ -16,6 +16,7 @@ import {
 } from "../helpers.js";
 import { elInboundInitSpawnEnv } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
 const TENANT_ID = seedCall().tenantId;
 const HTTP_OK = 200;
@@ -140,7 +141,7 @@ const anrufStarten = (to = naechsteNummer()) =>
   abrufMitFrist(`${umgebung.srv.localUrl}/api/calls`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ to, objective: OBJECTIVE }),
+    body: JSON.stringify({ to, objective: OBJECTIVE, opening_sentence: satzAusAuftrag(OBJECTIVE) }),
   });
 const anrufeImStore = () => {
   const { calls } = umgebung.srv.readStore();

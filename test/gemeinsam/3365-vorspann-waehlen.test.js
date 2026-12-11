@@ -14,6 +14,7 @@ import { starteHermesAufPglite, waitForStoreStatePg } from "../pg-helpers.js";
 import { elInboundInitSpawnEnv } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { serverUhrUmgebung, stelleServerUhrVor } from "../helpers/server-uhr.mjs";
+import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
 const TENANT_ID = seedCall().tenantId;
 const HTTP_OK = 200;
@@ -142,7 +143,7 @@ const anrufStarten = (to = naechsteNummer(), extra = {}, srv = umgebung.srv) =>
   abrufMitFrist(`${srv.localUrl}/api/calls`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ to, objective: OBJECTIVE, ...extra }),
+    body: JSON.stringify({ to, objective: OBJECTIVE, opening_sentence: satzAusAuftrag(OBJECTIVE, extra.language), ...extra }),
   });
 const anrufZuIn = (stand, to) => stand.calls.find((eintrag) => eintrag.to === to);
 const anrufAus = (stand, id) => stand.calls.find((eintrag) => eintrag.id === id);

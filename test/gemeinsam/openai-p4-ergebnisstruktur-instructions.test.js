@@ -116,7 +116,7 @@ const SUCCESS_BODY_OF = new Map([
 ]);
 
 const ARGS_OF = new Map([
-  ["place_call", { to: "+491511234567", objective: "Termin vereinbaren", confirmation_code: "ABC123" }],
+  ["place_call", { to: "+491511234567", objective: "Termin vereinbaren", opening_sentence: "Es geht um Folgendes: Termin vereinbaren.", confirmation_code: "ABC123" }],
   ["await_call_event", { call_id: "call_1" }],
   ["answer_consult", { call_id: "call_1", event_id: "evt_1", status: "final", answers: ["ok"] }],
   ["get_call_status", { call_id: "call_1" }],

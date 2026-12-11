@@ -178,7 +178,7 @@ test("WSP-S5: list_calls schreibt jeden Anruf in eine eigene Textzeile, eine lee
 
 test("WSP-S6: ein Fehlerergebnis eines Widget-Werkzeugs kommt ohne Sprach-Metadaten zurueck, ein Erfolg mit", async () => {
   const unbestaetigt = { confirmed: false, preview: { to: "+4930123456", objective: "Termin" } };
-  const fehler = await inhaltssprache({ tool: "place_call", mandant: "de", gateway: unbestaetigt, args: { to: "+4930123456", objective: "Termin" } });
+  const fehler = await inhaltssprache({ tool: "place_call", mandant: "de", gateway: unbestaetigt, args: { to: "+4930123456", objective: "Termin", opening_sentence: "Es geht um Folgendes: Termin." } });
   assert.equal(fehler.result.isError, true, "ohne Bestaetigungscode wird nicht angerufen");
   assert.equal(fehler.result._meta, undefined, "am Fehler haengen keine Sprach-Metadaten");
   const erfolg = await inhaltssprache({ tool: "get_agent_number", mandant: "de", gateway: { agent: { number: "+4930" } } });
