@@ -18,6 +18,7 @@ const TEXML_PFAD = "/v2/texml/calls/conn_nach_tts";
 const WAHL_PFAD = "/v2/calls";
 const DEPLOY_TOKEN = "3365-nach-tts-deploy-token-mindestens-32";
 const NUMMERN = ["+4915112360001", "+4915112360002"];
+const ANRUF_ID_SQL = "SELECT id FROM call WHERE to_e164 = $1";
 
 const umgebung = {};
 
@@ -88,6 +89,15 @@ const anrufZu = async (to) => {
   const { srv } = umgebung;
   return (await srv.leseSpeicher()).calls.find((eintrag) => eintrag.to === to);
 };
+const anrufIdZu = async (to) => {
+  const frist = AbortSignal.timeout(WARTE_FRIST_MS);
+  for (;;) {
+    const { rows } = await umgebung.srv.sql(ANRUF_ID_SQL, [to]);
+    if (rows.length > 0) return rows[0].id;
+    if (frist.aborted) throw new Error(`kein Anruf an ${to} in der Datenbank`);
+    await new Promise(setImmediate);
+  }
+};
 const anfragenListe = () => {
   const { attrappe } = umgebung;
   return attrappe.anfragen;
@@ -102,7 +112,7 @@ async function startenUndWarten(to, waehrend) {
   const start = anrufStarten(to);
   await waitUntil(() => ttsAnzahl() > ttsVorher, { timeoutMs: WARTE_FRIST_MS });
   try {
-    await waehrend(await anrufZu(to));
+    await waehrend(await anrufIdZu(to));
   } finally {
     freigeben();
     delete umgebung.attrappe.steuerung.ttsWartet;
@@ -122,9 +132,10 @@ const setzeAnrufpause = async (an) => {
 test("3365-B4: cancel_call waehrend des TTS-Wartens, danach TTS-Fehler -> 409, kein TeXML, kein POST /v2/calls", async () => {
   const texmlVorher = anzahl(TEXML_PFAD);
   const wahlVorher = anzahl(WAHL_PFAD);
-  const antwort = await startenUndWarten(NUMMERN[0], async (call) => {
-    const abbruch = await abrufMitFrist(`${umgebung.srv.localUrl}/api/calls/${call.id}/cancel`, { method: "POST" });
+  const antwort = await startenUndWarten(NUMMERN[0], async (callId) => {
+    const abbruch = await abrufMitFrist(`${umgebung.srv.localUrl}/api/calls/${callId}/cancel`, { method: "POST" });
     assert.equal(abbruch.status, HTTP_OK);
+    assert.equal((await abbruch.json()).status, "cancelled", "der Abbruch wirkt, solange der Anruf noch auf die Ansage wartet");
   });
   assert.equal(antwort.status, HTTP_CONFLICT);
   assert.equal(anzahl(TEXML_PFAD), texmlVorher);
