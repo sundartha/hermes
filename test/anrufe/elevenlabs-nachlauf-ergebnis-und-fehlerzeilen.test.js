@@ -16,7 +16,7 @@ import {
   seedInboundElCall,
 } from "../_iel-inbound-harness.js";
 import { fehlerausgabeVonAsync } from "../gemeinsam/fehlerausgabe.js";
-import { pinCall, pinConfig, pinStore } from "../helpers/elevenlabs-anrufstart-attrappe.mjs";
+import { pinCallMitZeile, pinConfig, pinStore } from "../helpers/elevenlabs-anrufstart-attrappe.mjs";
 import { captureConsole, waitUntil, waitUntilMitLauf, withFetch } from "../helpers.js";
 import { ERROR_ENVELOPES } from "../fixtures/elevenlabs-conversations.js";
 
@@ -321,7 +321,7 @@ function baueStart({ store = pinStore(), config = pinConfig() } = {}) {
 test("Die Hoechstdauer im Anrufstart folgt dem Anruf und bleibt unter der Anbieter-Grenze", () => {
   const tabelle = [[120, "120"], [900, "600"], [0, "600"], [null, "600"], [undefined, "600"]];
   for (const [maxDurationS, erwartet] of tabelle) {
-    const inhalt = baueStart().initInhaltFor({ ...pinCall(), maxDurationS });
+    const inhalt = baueStart().initInhaltFor({ ...pinCallMitZeile(), maxDurationS });
 
     assert.equal(inhalt.dynamic_variables.call_limit_s, erwartet);
   }
@@ -331,7 +331,7 @@ test("Die Startzeile nennt die Laenge der wirklich uebergebenen Eroeffnung", asy
   for (const gesagt of [undefined, "Schon gesagt."]) {
     let inhalt;
     const meldungen = await captureConsole(async () => {
-      inhalt = baueStart().initInhaltFor(pinCall(), gesagt);
+      inhalt = baueStart().initInhaltFor(pinCallMitZeile(), gesagt);
     });
     const uebergeben = inhalt.conversation_config_override.agent.first_message ?? inhalt.dynamic_variables.eroeffnung;
 
@@ -347,7 +347,7 @@ test("Der Vorspann spricht die Eroeffnung mit dem Namen des Auftraggebers", asyn
     return { ok: false };
   };
 
-  await captureConsole(() => elevenlabsOutbound().makeVorspannErzeuger({ store: pinStore(), synthese })(pinCall()));
+  await captureConsole(() => elevenlabsOutbound().makeVorspannErzeuger({ store: pinStore(), synthese })(pinCallMitZeile()));
 
   assert.equal(gesprochen.length, 1);
   assert.match(gesprochen[0], /Pin Testowner/);

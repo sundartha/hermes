@@ -399,6 +399,10 @@ function ensureOwnerIdentity(tenants) {
   return list;
 }
 
+export function begruessungszeile(zeile) {
+  return { openingLine: zeile, openingLineSha256: stateOps.openingLineHash(zeile) };
+}
+
 export function seedCall(overrides = {}) {
   return {
     id: "call_test1",

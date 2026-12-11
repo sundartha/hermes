@@ -8,7 +8,7 @@ import {
   INIT_TOKEN_HEADER,
   istInitWebhookAnfrage,
 } from "../../src/routes/webhooks-elevenlabs-init.ts";
-import { EL_INBOUND_ACCESS_BOOT_ENV, seedCall, waitForLog } from "../helpers.js";
+import { EL_INBOUND_ACCESS_BOOT_ENV, begruessungszeile, seedCall, waitForLog } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { INBOUND_TO, elInboundInitSpawnEnv, spawnSeedWartenderElCall } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
@@ -37,6 +37,7 @@ const ausgehendeBruecke = (overrides) =>
     answeredAt: new Date().toISOString(),
     costProfile: KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI,
     streamToken: bindungsToken(1),
+    ...begruessungszeile("Es geht um Folgendes: Testziel."),
     ...overrides,
   });
 

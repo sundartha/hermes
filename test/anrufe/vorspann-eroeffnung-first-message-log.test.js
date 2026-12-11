@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { KOSTENPROFIL } from "../../src/billing/kostenarten.ts";
 import { EL_CALL_BINDING_SIP_HEADER } from "../../src/elevenlabs/inbound-sip-uri.ts";
 import { ELEVENLABS_INIT_PATH, INIT_TOKEN_HEADER } from "../../src/routes/webhooks-elevenlabs-init.ts";
-import { EL_INBOUND_ACCESS_BOOT_ENV, seedCall } from "../helpers.js";
+import { EL_INBOUND_ACCESS_BOOT_ENV, begruessungszeile, seedCall } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { elInboundInitSpawnEnv, spawnSeedWartenderElCall } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
@@ -28,6 +28,7 @@ test("6125-A5: ohne gesagten Vorspann loggt der Init Laenge und maskierten Anfan
     to: ANGERUFENER,
     language: "ar",
     goal: "Tisch 4711 reservieren",
+    ...begruessungszeile("Here's what I'm calling about: Tisch 4711 reservieren."),
     answeredAt: ANGENOMMEN_UM,
     costProfile: KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI,
     streamToken: BINDUNG,
@@ -63,6 +64,7 @@ test("6125-A6: ohne gesagten Vorspann und ohne first_message loggt der Init Laen
     from: ABSENDER,
     to: ANGERUFENER,
     goal: "Tisch 4711 reservieren",
+    ...begruessungszeile("Es geht um Folgendes: Tisch 4711 reservieren."),
     answeredAt: ANGENOMMEN_UM,
     costProfile: KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI,
     streamToken: BINDUNG,
