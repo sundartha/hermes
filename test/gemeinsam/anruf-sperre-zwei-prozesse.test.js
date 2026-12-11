@@ -6,7 +6,7 @@ import { abrufMitFrist } from "./antwortfrist.mjs";
 import { POSTGRES_VARIABLE } from "./echtes-postgres.js";
 import { echteDatenbankMitRolle } from "./test-rolle.js";
 import { postgresVorhanden, seedeMandant, starteAnAnbieter, starteAttrappeMitGespraechsende, zeilenBis } from "../anrufe/hermes-mit-postgres.js";
-import { BASE_ENV, EL_OUTBOUND_BOOT_ENV, tempDataDir } from "../helpers.js";
+import { EL_OUTBOUND_BOOT_ENV } from "../helpers.js";
 
 const ZEITGRENZE_MS = 240_000;
 const HTTP_OK = 200;
@@ -286,16 +286,3 @@ test(
     });
   },
 );
-
-test("JSON-Speicher: die Sperre fuehrt die Arbeit ohne Datenbank aus und reicht ihr Ergebnis und ihren Fehler durch", async () => {
-  Object.assign(process.env, BASE_ENV, { DATA_DIR: tempDataDir(), STORE_BACKEND: "json" });
-  const store = await import("../../src/store.js?anruf-sperre-json");
-  await store.oeffneSpeicher();
-  assert.equal(await store.mitAnrufSperre(MANDANTEN[0].id, async () => "ergebnis"), "ergebnis");
-  await assert.rejects(
-    store.mitAnrufSperre(MANDANTEN[0].id, async () => {
-      throw new Error("arbeit kaputt");
-    }),
-    /arbeit kaputt/,
-  );
-});

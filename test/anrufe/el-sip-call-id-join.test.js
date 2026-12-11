@@ -1,8 +1,5 @@
 import test, { before } from "node:test";
 import assert from "node:assert/strict";
-import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
 
 import { makeElevenLabsOutbound } from "../../src/elevenlabs/outbound.js";
 import { publicCall } from "../../src/store/views.ts";
@@ -34,16 +31,13 @@ const WARTE_TAKT_MS = 10;
 
 const ZAHL_STATT_STRING = 42;
 
-const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "hermes-el-sipcallid-"));
-process.env.DATA_DIR = dataDir;
 const { pgSpeicherMitAbfrageFristen } = await import("../gemeinsam/pg-speicher-mit-fristen.js");
 const pgStore = await pgSpeicherMitAbfrageFristen();
 
-let jsonStore, makePgStore, BOOTSTRAP;
+let makePgStore, BOOTSTRAP;
 
 before(async () => {
   await import("../../src/config.ts");
-  jsonStore = await import("../../src/store/json.js");
   ({ makePgStore } = await import("../../src/store/pg.js"));
   ({ BOOTSTRAP_TENANT_ID: BOOTSTRAP } = await import("../../src/begriffe/mandant.ts"));
 });
@@ -212,27 +206,6 @@ test("ein Wert in fremder Form belegt den set-once-Platz nicht und wird laut gem
     OTB_JOINT,
     "haette der fremde Wert den Platz belegt, waere der richtige Schluessel fuer immer ausgesperrt (set-once) - genau der Defekt vom 17.08.2026",
   );
-});
-
-test("der Schluessel ueberlebt das json-Backend und ist set-once", () => {
-  const call = jsonStore.createCall({
-    direction: "outbound",
-    from: "+49",
-    to: "+49",
-    tenantId: BOOTSTRAP,
-  });
-
-  jsonStore.recordSipCallId(call.id, OTB_JOINT);
-  jsonStore.recordSipCallId(call.id, "otb_zweiterversuch0000000000000");
-  assert.equal(
-    jsonStore.getCall(call.id).sipCallId,
-    OTB_JOINT,
-    "ein zweiter Schreiber darf den ersten nicht ueberschreiben (set-once) - ein wiederholter Ergebnisabruf traegt denselben Wert, und der frueheste zaehlt",
-  );
-
-  const aufPlatte = JSON.parse(fs.readFileSync(path.join(dataDir, "store.json"), "utf8"));
-  const gefunden = aufPlatte.calls.find((eintrag) => eintrag.sipCallId === OTB_JOINT);
-  assert.equal(gefunden?.id, call.id, "der Schluessel ueberlebt JSON.stringify/parse");
 });
 
 test("der Schluessel ueberlebt das pg-Backend (Spalte + Flush + rowToCall)", async () => {
