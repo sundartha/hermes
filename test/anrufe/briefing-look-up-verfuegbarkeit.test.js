@@ -6,6 +6,7 @@ import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { starteAttrappe } from "./attrappen-server.js";
 import { vorspannMandantenUmgebung, vorspannSeedNummer } from "../gemeinsam/vorspann-fahrzeug.js";
 import { EXA_SCHLUESSEL_BEISPIEL } from "../gemeinsam/erfundene-geheimnisse.js";
+import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
 const HTTP_OK = 200;
 const ZIEL = "+4915112345678";
@@ -71,7 +72,7 @@ async function systemtextDesBriefings(env, { kopfzeilen = {} } = {}) {
     const res = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
       method: "POST",
       headers: { "Content-Type": "application/json", ...kopfzeilen },
-      body: JSON.stringify({ to: ZIEL, objective: "Oeffnungszeiten erfragen" }),
+      body: JSON.stringify({ to: ZIEL, objective: "Oeffnungszeiten erfragen", opening_sentence: satzAusAuftrag("Oeffnungszeiten erfragen") }),
     });
     assert.equal(res.status, HTTP_OK, await res.clone().text());
     assert.equal(anfragen.length, 1);

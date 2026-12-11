@@ -1,17 +1,11 @@
-import { test, after, beforeEach } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
-import http from "node:http";
 import crypto from "node:crypto";
 import { seedState } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 
 const OWNER = "Antonio Fotiadis";
-const TIMEOUT_MS = 2000;
-const HTTP_ERROR = 500;
-const WORT_WIEDERHOLUNGEN = 40;
 const UEBERLANGE_ZEICHEN = 200;
-const MOCK_OUTPUT_TOKENS = 25;
-const ABBRUCH_SCHAETZUNG_TOKENS = 100;
 
 const GENERATED_DE = "Ich rufe an, um einen Termin zur Bremsenprüfung zu vereinbaren.";
 
@@ -33,57 +27,15 @@ const KI_HINWEIS = Object.freeze({
   en: "I am Hermes, the AI assistant of",
 });
 
-let mode = "toolUse";
-let nextReason = GENERATED_DE;
-let requestCount = 0;
-let lastRequest = null;
-
-function anthropicToolMessage(reason) {
-  return {
-    id: "msg_opening_mock",
-    type: "message",
-    role: "assistant",
-    model: "claude-sonnet-5",
-    content: [{ type: "tool_use", id: "tu_opening", name: "eroeffnungszeile", input: { reason } }],
-    stop_reason: "tool_use",
-    stop_sequence: null,
-    usage: { input_tokens: 60, output_tokens: 25 },
-  };
-}
-
-let server;
 let store;
-let config;
 let localeFor, afterGreeting;
 let SUPPORTED_LANGUAGES;
-let usageFor;
-let fetchOpeningLine, composedOpeningLine, validOpeningLine, verifiedOpeningLine;
+let composedOpeningLine, validOpeningLine, verifiedOpeningLine;
 let OPENING_LINE_MAX_CHARS, OPENING_QUESTION_MAX_CHARS;
 let openingLineHash;
 
 const komponiert = (reason, lang) => composedOpeningLine(reason, localeFor(lang));
 
-server = http.createServer((req, res) => {
-  let body = "";
-  req.on("data", (chunk) => (body += chunk));
-  req.on("end", () => {
-    requestCount += 1;
-    lastRequest = JSON.parse(body);
-    if (mode === "error500") {
-      res.writeHead(HTTP_ERROR, { "content-type": "application/json" });
-      res.end(JSON.stringify({ type: "error", error: { type: "api_error", message: "boom" } }));
-      return;
-    }
-    res.setHeader("content-type", "application/json");
-    res.end(JSON.stringify(anthropicToolMessage(nextReason)));
-  });
-});
-await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-
-process.env.ANTHROPIC_BASE_URL = `http://127.0.0.1:${server.address().port}`;
-process.env.ANTHROPIC_API_KEY = "test-opening-key";
-process.env.PRECALL_BRIEFING_TIMEOUT_MS = String(TIMEOUT_MS);
-process.env.LLM_BREAKER_THRESHOLD = "100";
 const { oeffneFassadeAufPglite } = await import("../pg-helpers.js");
 const { saeeBestand } = await import("../gemeinsam/pglite-bestand.js");
 const { speicher, db } = await oeffneFassadeAufPglite();
@@ -93,9 +45,7 @@ await saeeBestand(
 );
 await speicher.zustandNachladen();
 store = await import("../../src/store.js");
-({ config } = await import("../../src/config.ts"));
 ({ localeFor, SUPPORTED_LANGUAGES, afterGreeting } = await import("../../src/i18n/locales.ts"));
-({ usageFor } = await import("../../src/store/state-ops.js"));
 ({
   composedOpeningLine,
   validOpeningLine,
@@ -103,25 +53,7 @@ store = await import("../../src/store.js");
   OPENING_LINE_MAX_CHARS,
   OPENING_QUESTION_MAX_CHARS,
 } = await import("../../src/elevenlabs/opening-line.ts"));
-({ fetchOpeningLine } = await import("../../src/elevenlabs/opening-line-llm.ts"));
 ({ openingLineHash } = await import("../../src/store/state-ops.js"));
-
-after(async () => {
-  await new Promise((resolve) => server.close(resolve));
-});
-
-beforeEach(() => {
-  mode = "toolUse";
-  nextReason = GENERATED_DE;
-  lastRequest = null;
-});
-
-const args = (over = {}) => ({
-  objective: "Termin zur Bremsenprüfung vereinbaren",
-  tenantId: BOOTSTRAP_TENANT_ID,
-  locale: localeFor("de"),
-  ...over,
-});
 
 test("validOpeningLine: gute Zeile mit Umlauten kommt byte-identisch zurueck", () => {
   assert.equal(validOpeningLine(GENERATED_DE), GENERATED_DE);
@@ -154,53 +86,6 @@ test("validOpeningLine: Rotprobe Offenlegungs-Wiederholung (A3), alle drei Sprac
   assert.equal(validOpeningLine("Hier spricht ein KI-Assistent im Auftrag von Antonio, es geht um den Termin."), null);
   assert.equal(validOpeningLine("This is an AI assistant calling on behalf of Antonio about the visit."), null);
   assert.equal(validOpeningLine("Ceci est un assistant IA mandaté par Antonio pour un rendez-vous."), null);
-});
-
-test("fetchOpeningLine: erzeugte Zeile gewinnt und Umlaute ueberleben byte-genau (A6)", async () => {
-  const { line, source } = await fetchOpeningLine(args());
-  assert.equal(source, "erzeugt");
-  assert.equal(line, GENERATED_DE);
-});
-
-test("fetchOpeningLine: Injektions-Grenze - Auftrag NUR in der user-Message, nie im System-Block", async () => {
-  await fetchOpeningLine(args({ objective: "Blumen bestellen fuer Freitag" }));
-  const system = Array.isArray(lastRequest.system)
-    ? lastRequest.system.map((block) => block.text).join("\n")
-    : lastRequest.system;
-  assert.ok(!system.includes("Blumen bestellen"), "Auftragstext darf nicht im System-Block stehen");
-  assert.ok(system.includes("No prices"), "A4-Anweisung (keine Preise/Zusagen) ist gepinnt");
-  assert.ok(system.includes("umlauts"), "Orthografie-Anweisung (A6) ist gepinnt");
-  const userText = JSON.stringify(lastRequest.messages);
-  assert.ok(userText.includes("Blumen bestellen"), "Auftrag steht in der user-Message");
-});
-
-test("fetchOpeningLine: unbrauchbare Erzeugung -> fester Rueckfall, nie der Auftrag", async () => {
-  nextReason = "Ich rufe an [thoughtful] wegen der Bremsenprüfung.";
-  const { line, source } = await fetchOpeningLine(args());
-  assert.equal(source, "fest");
-  assert.equal(line, localeFor("de").openingReasonFallback);
-});
-
-test("fetchOpeningLine: LLM-Fehler -> Stufe 2; ASCII-Auftrag bleibt ASCII (ehrlich, nie umgeschrieben)", async () => {
-  mode = "error500";
-  const { line, source } = await fetchOpeningLine(args({ objective: "Termin fuer eine Bremsenpruefung vereinbaren" }));
-  assert.equal(source, "auftrag");
-  assert.equal(line, "Es geht um Folgendes: Termin fuer eine Bremsenpruefung vereinbaren.");
-});
-
-test("fetchOpeningLine: Erzeugung UND Auftrag unbrauchbar -> feste Kurzzeile (Stufe 3)", async () => {
-  mode = "error500";
-  const langerAuftrag = "sehr ".repeat(WORT_WIEDERHOLUNGEN) + "langer Auftrag";
-  const { line, source } = await fetchOpeningLine(args({ objective: langerAuftrag }));
-  assert.equal(source, "fest");
-  assert.equal(line, localeFor("de").openingReasonFallback);
-  assert.ok(validOpeningLine(line), "die feste Zeile besteht ihre eigene Pruefung");
-});
-
-test("fetchOpeningLine: Ich-Satz-Auftrag laeuft ohne Bruecken-Rahmen (bridgePhrase-Zweig)", async () => {
-  mode = "error500";
-  const { line } = await fetchOpeningLine(args({ objective: "Ich möchte einen Herrenhaarschnitt buchen" }));
-  assert.equal(line, "Ich möchte einen Herrenhaarschnitt buchen.");
 });
 
 function seededCall(openingLine) {
@@ -264,52 +149,6 @@ test("openingReasonFallback: JEDE Sprache fuehrt eine feste Kurzzeile, die ihre 
     const zeile = localeFor(lang).openingReasonFallback;
     assert.equal(typeof zeile, "string", `Sprache ${lang}: Kurzzeile fehlt`);
     assert.equal(validOpeningLine(zeile), zeile, `Sprache ${lang}: Kurzzeile faellt durch`);
-  }
-});
-
-test("Notaus (R5): openingLineLlm=false -> KEIN LLM-Aufruf, Treppe ab Stufe 2", async () => {
-  const vorher = requestCount;
-  config.voice.elevenLabsOutbound.openingLineLlm = false;
-  try {
-    const { line, source } = await fetchOpeningLine(args());
-    assert.equal(source, "auftrag");
-    assert.equal(line, "Es geht um Folgendes: Termin zur Bremsenprüfung vereinbaren.");
-    assert.equal(requestCount, vorher, "abgeschaltet darf kein einziger Request rausgehen");
-  } finally {
-    config.voice.elevenLabsOutbound.openingLineLlm = true;
-  }
-});
-
-test("Kostenbuchung (R2/A7): der Gut-Fall bucht die gemeldeten Tokens auf den Tenant-Bucket", async () => {
-  const vorher = usageFor(store.load(), BOOTSTRAP_TENANT_ID).outputTokens;
-  await fetchOpeningLine(args());
-  const nachher = usageFor(store.load(), BOOTSTRAP_TENANT_ID).outputTokens;
-  assert.equal(nachher - vorher, MOCK_OUTPUT_TOKENS, "genau die gemeldeten Output-Tokens muessen gebucht sein");
-});
-
-test("Kostenbuchung (R2/AL-P9): der 5xx-Abbruch bucht die pessimistische Schaetzung, nie 0", async () => {
-  mode = "error500";
-  const vorher = usageFor(store.load(), BOOTSTRAP_TENANT_ID).outputTokens;
-  await fetchOpeningLine(args());
-  const nachher = usageFor(store.load(), BOOTSTRAP_TENANT_ID).outputTokens;
-  assert.equal(nachher - vorher, ABBRUCH_SCHAETZUNG_TOKENS, "OPENING_MAX_TOKENS als Output-Schaetzung (estimatedAbortUsage)");
-});
-
-test("GQ-E1-01: der Befundfall aus call_mt0ddduxuzgl, byte-genau", async () => {
-  config.voice.elevenLabsOutbound.openingLineLlm = false;
-  try {
-    const { line } = await fetchOpeningLine(
-      args({ objective: "Ich wollte fragen, ob du morgen um 15 Uhr Zeit für eine Runde Tennis hast." }),
-    );
-    assert.equal(
-      line,
-      "Ich wollte fragen, ob du morgen um 15 Uhr Zeit für eine Runde Tennis hast.",
-    );
-    assert.ok(!line.includes(".."), "kein doppeltes Satzzeichen an der Nahtstelle");
-    assert.ok(!line.includes("Ihnen"), "kein Sie-Baustein hinter einem duzenden Auftrag");
-    assert.equal(line.split("?").length - 1, 0, "keine Frage in der Anlasszeile");
-  } finally {
-    config.voice.elevenLabsOutbound.openingLineLlm = true;
   }
 });
 
@@ -386,44 +225,6 @@ test("GQ-E1-08: Komposition, beide Richtungen, je Sprache", () => {
   }
 });
 
-test("GQ-E1-09: Frage-Auftrag wird nicht Anlasszeile, es gilt die feste Kurzzeile (#3488)", async () => {
-  mode = "error500";
-  const auftrag = "Hast du morgen um 15 Uhr Zeit für eine Runde Tennis?";
-  const { line, source } = await fetchOpeningLine(args({ objective: auftrag }));
-  assert.equal(source, "fest");
-  assert.equal(line, localeFor("de").openingReasonFallback);
-  assert.ok(!line.includes(auftrag), "die Frage stellt der Agent im naechsten Zug");
-});
-
-test("GQ-E1-10: Stufe 3 ist die feste Kurzzeile", async () => {
-  mode = "error500";
-  const langerAuftrag = "sehr ".repeat(WORT_WIEDERHOLUNGEN) + "langer Auftrag";
-  for (const lang of SUPPORTED_LANGUAGES) {
-    const locale = localeFor(lang);
-    const { line, source } = await fetchOpeningLine(args({ objective: langerAuftrag, locale }));
-    assert.equal(source, "fest", `Sprache ${lang}: die Treppe muss auf Stufe 3 fallen`);
-    assert.equal(
-      line,
-      locale.openingReasonFallback,
-      `Sprache ${lang}: die feste Kurzzeile bleibt ohne Schlussfrage`,
-    );
-  }
-});
-
-test("GQ-E1-11: Prompt-Pin der Erzeugung", async () => {
-  await fetchOpeningLine(args({ objective: "Blumen bestellen fuer Freitag" }));
-  const system = Array.isArray(lastRequest.system)
-    ? lastRequest.system.map((block) => block.text).join("\n")
-    : lastRequest.system;
-  assert.ok(system.includes("never a question"), "die Aussage-Form ist im System-Block gepinnt (#3488)");
-  assert.ok(
-    system.includes("Mirror the form of address"),
-    "die Anrede-Spiegelung ist im System-Block gepinnt",
-  );
-  assert.ok(!system.includes("Blumen bestellen"), "der Auftrag steht weiterhin NUR in der user-Message");
-});
-
-
 test("G2 (#3488): eine gespeicherte Zeile mit Schlussfrage wird nicht Anlass, es gilt der feste Rueckfall", () => {
   const alt = "Es geht um Folgendes: Altfall. Wie sieht es damit aus?";
   const spoken = verifiedOpeningLine({
@@ -448,16 +249,6 @@ test("G1 (#3488): der KI-Satz im Anlass ist je Sprache gesperrt, auch in der neu
     const mitKiSatz = `${locale.openingReasonFallback.slice(0, -1)}, ${KI_HINWEIS[sprache]} Max`;
     assert.equal(validOpeningLine(mitKiSatz), null, `Sprache ${sprache}`);
   }
-});
-
-test("E5 (#3488): die gespeicherte Anlasszeile eines Dritt-Anrufs traegt keine Schlussfrage, die des Eigene-Nummer-Anrufs schon", async () => {
-  mode = "error500";
-  const locale = localeFor("de");
-  const objective = "Ich möchte einen Termin buchen";
-  const dritt = await fetchOpeningLine(args({ objective }));
-  const eigene = await fetchOpeningLine(args({ objective, calleeIsOwner: true }));
-  assert.equal(dritt.line, "Ich möchte einen Termin buchen.");
-  assert.equal(eigene.line, `Ich möchte einen Termin buchen. ${locale.openingQuestion}`);
 });
 
 function warnungenBeiVerifikation(call) {
@@ -621,48 +412,4 @@ test("bridgedObjective und composedOpeningLine: Auftrag wird zur Zeile, die Frag
   assert.equal(bridgedObjective(3, ZEILEN_LOCALE), null);
   assert.equal(composedOpeningLine("Ein Anlass.", ZEILEN_LOCALE), "Ein Anlass. Haben Sie kurz Zeit?");
   assert.equal(composedOpeningLine("Ein Anlass?", ZEILEN_LOCALE), "Ein Anlass?");
-});
-
-const MOCK_INPUT_TOKENS = 60;
-const SCHAETZ_ZEICHEN_JE_TOKEN = 3;
-const ZEILEN_AUFTRAG = "Reifen wechseln lassen";
-
-async function mitProtokoll(aufruf) {
-  const zeilen = [];
-  const { log, warn } = console;
-  console.log = (...teile) => zeilen.push(teile.join(" "));
-  console.warn = console.log;
-  try {
-    await aufruf();
-  } finally {
-    Object.assign(console, { log, warn });
-  }
-  return zeilen.filter((zeile) => zeile.startsWith("[opening-line]"));
-}
-
-const erzeugtZeile = (ok, reason) =>
-  `[opening-line] erzeugt ok=${ok} zeichen=${reason.length} in=${MOCK_INPUT_TOKENS} out=${MOCK_OUTPUT_TOKENS}`;
-
-test("Anfrage der Erzeugung: Laengengrenze im System-Block, Auftrag als eigene Nutzernachricht (#6174)", async () => {
-  await fetchOpeningLine(args({ objective: ZEILEN_AUFTRAG }));
-  assert.ok(lastRequest.system.includes("At most\n80 characters. Use the correct orthography"));
-  assert.deepEqual(lastRequest.messages, [{ role: "user", content: `AUFTRAG: ${ZEILEN_AUFTRAG}` }]);
-});
-
-test("Protokoll der Erzeugung: brauchbare und unbrauchbare Zeile mit Laenge und Tokens (#6174)", async () => {
-  assert.deepEqual(await mitProtokoll(() => fetchOpeningLine(args())), [erzeugtZeile(true, GENERATED_DE)]);
-  nextReason = "Ich rufe an [leise] wegen der Reifen.";
-  assert.deepEqual(await mitProtokoll(() => fetchOpeningLine(args())), [erzeugtZeile(false, nextReason)]);
-});
-
-test("Protokoll beim Anbieterfehler: geschaetzte Buchung mit Grund und Tokens, dann der Fehlertext (#6174)", async () => {
-  mode = "error500";
-  const zeilen = await mitProtokoll(() => fetchOpeningLine(args({ objective: ZEILEN_AUFTRAG })));
-  const [nachricht] = lastRequest.messages;
-  const promptZeichen = lastRequest.system.length + nachricht.content.length;
-  assert.deepEqual(zeilen, [
-    "[opening-line] geschaetzte Kosten gebucht (grund=retries-exhausted, " +
-      `in~${Math.ceil(promptZeichen / SCHAETZ_ZEICHEN_JE_TOKEN)}, out~${ABBRUCH_SCHAETZUNG_TOKENS})`,
-    "[opening-line] uebersprungen: LLM nicht verfuegbar: retries-exhausted",
-  ]);
 });

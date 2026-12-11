@@ -89,7 +89,7 @@ async function anrufStarten({ srv, toMcp }, { sprache, ziel = PEER } = {}) {
 
 test("SA-1: place_call ohne language wird abgelehnt, mit de startet er auf Deutsch, egal was fuer Mandant und Nummer gespeichert ist", async () => {
   await mitServer(async ({ srv, toMcp }) => {
-    const abgelehnt = await toMcp(toolCall("place_call", { to: PEER, objective: "Termin vereinbaren" }));
+    const abgelehnt = await toMcp(toolCall("place_call", { to: PEER, objective: "Termin vereinbaren", opening_sentence: satzAusAuftrag("Termin vereinbaren") }));
     assert.equal(abgelehnt.isError, true, `place_call ohne language muss abgelehnt werden: ${JSON.stringify(abgelehnt)}`);
     assert.equal((await srv.leseSpeicher()).calls.length, 0, "ohne language wird kein Anruf angelegt");
     const inhalt = await anrufStarten({ srv, toMcp }, { sprache: "de" });

@@ -7,6 +7,7 @@ import { starteHermesAufPglite } from "../pg-helpers.js";
 import { stdioSnapshot } from "../mcp-draht-pfade.js";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 import { initInhaltAufPglite } from "./init-inhalt-pglite.js";
+import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
 const TENANT = "t_anrufsprache";
 const SUB = "sub-anrufsprache";
@@ -89,7 +90,7 @@ async function mitServer(calls, lauf) {
 }
 
 async function anrufen(werkzeug, zusatz) {
-  const ergebnis = await werkzeug("place_call", { to: PEER, objective: "Termin vereinbaren", ...zusatz });
+  const ergebnis = await werkzeug("place_call", { to: PEER, objective: "Termin vereinbaren", opening_sentence: satzAusAuftrag("Termin vereinbaren"), ...zusatz });
   assert.notEqual(ergebnis.isError, true, JSON.stringify(ergebnis));
   return ergebnis;
 }
@@ -99,7 +100,7 @@ const wahlen = (srv) => srv.vorspannAttrappe.pfade.filter((pfad) => pfad === "/v
 
 test("Kriterium 1: place_call ohne language lehnt das Werkzeug ab und legt keinen Anruf an, auch bei gespeicherter Mandantensprache", async () => {
   await mitServer([], async ({ srv, werkzeug }) => {
-    const ergebnis = await werkzeug("place_call", { to: PEER, objective: "Termin vereinbaren" });
+    const ergebnis = await werkzeug("place_call", { to: PEER, objective: "Termin vereinbaren", opening_sentence: satzAusAuftrag("Termin vereinbaren") });
     assert.equal(ergebnis.isError, true, `place_call ohne language muss abgelehnt werden: ${JSON.stringify(ergebnis)}`);
     assert.equal(await anrufAnzahl(srv), 0, "kein Anruf angelegt");
     assert.equal(wahlen(srv).length, 0, "keine Wahl beim Anbieter");
@@ -109,17 +110,17 @@ test("Kriterium 1: place_call ohne language lehnt das Werkzeug ab und legt keine
 test("Kriterium 1: jeder wohlgeformte Sprachcode wird angenommen und ist die Startsprache, ein missgeformter wird abgelehnt", async () => {
   await mitServer([], async ({ srv, werkzeug }) => {
     for (const sprache of ["es", "pt-br", "el", "ja"]) {
-      const ergebnis = await werkzeug("place_call", { to: PEER, objective: `Termin (${sprache})`, language: sprache });
+      const ergebnis = await werkzeug("place_call", { to: PEER, objective: `Termin (${sprache})`, opening_sentence: satzAusAuftrag(`Termin (${sprache})`), language: sprache });
       assert.notEqual(ergebnis.isError, true, `${sprache}: ${JSON.stringify(ergebnis)}`);
     }
     const vorher = await anrufAnzahl(srv);
-    const missgeformt = await werkzeug("place_call", { to: PEER, objective: "Termin (missgeformt)", language: "de_DE" });
+    const missgeformt = await werkzeug("place_call", { to: PEER, objective: "Termin (missgeformt)", opening_sentence: satzAusAuftrag("Termin (missgeformt)"), language: "de_DE" });
     assert.equal(missgeformt.isError, true, "ein missgeformter Code wird abgelehnt");
     assert.equal(await anrufAnzahl(srv), vorher, "der missgeformte Code legt keinen Anruf an");
-    const leer = await werkzeug("place_call", { to: PEER, objective: "Termin (leere Sprache)", language: "" });
+    const leer = await werkzeug("place_call", { to: PEER, objective: "Termin (leere Sprache)", opening_sentence: satzAusAuftrag("Termin (leere Sprache)"), language: "" });
     assert.equal(leer.isError, true, "eine leere Sprache wird abgelehnt und faellt nicht still auf de");
     assert.equal(await anrufAnzahl(srv), vorher, "eine leere Sprache legt keinen Anruf an");
-    const ohne = await werkzeug("place_call", { to: PEER, objective: "Termin (ohne Sprache)" });
+    const ohne = await werkzeug("place_call", { to: PEER, objective: "Termin (ohne Sprache)", opening_sentence: satzAusAuftrag("Termin (ohne Sprache)") });
     assert.equal(ohne.isError, true, "place_call ohne language muss abgelehnt werden");
     assert.equal(await anrufAnzahl(srv), vorher, "ohne language wird kein Anruf angelegt");
   });
