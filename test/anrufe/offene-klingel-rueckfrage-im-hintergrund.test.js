@@ -33,6 +33,9 @@ const BEANTWORTET_VOR_DEM_INIT = "2026-01-01T09:59:00.000Z";
 const NACH_DEM_INIT = "2099-01-01T00:00:00.000Z";
 const bindungsToken = (nummer) => String(nummer).padStart(TOKEN_BREITE, "0");
 
+const FEHLT_KENNWORT = /missing/i;
+const NICHTS_ERFINDEN_KENNWORT = /make anything up|invent/i;
+
 const offeneRueckfrage = ({ seq = 0, questions = [KLINGEL_FRAGE], askedAt = VOR_DEM_INIT } = {}) => ({
   id: `c${String(seq)}`,
   seq,
@@ -79,6 +82,7 @@ const ANRUFE = {
   nachDerGrenze: ausgehenderAnruf(8, { consults: [offeneRueckfrage({ questions: [SPAETERE_FRAGE], askedAt: NACH_DEM_INIT })] }),
   ohneFragezeit: ausgehenderAnruf(9, { consults: [offeneRueckfrage({ questions: [SPAETERE_FRAGE], askedAt: null })] }),
   ohneKontext: ausgehenderAnruf(10, { context: {} }),
+  ohneFragenfeld: ausgehenderAnruf(11, { consults: [{ ...offeneRueckfrage(), questions: undefined }] }),
 };
 
 const ANRUFE_GESPERRT = {
@@ -163,6 +167,7 @@ test("K8: offene Klingel-Rueckfrage im background der Init-Antwort, Rueckfrage o
       assert.equal((await init(srv, ANRUFE.ohneFragezeit)).background, ohneRueckfrage.background, "eine Rueckfrage ohne lesbares askedAt ist keine Klingel-Rueckfrage");
       assert.equal((await init(srv, ANRUFE.beantwortet)).background, (await init(srv, ANRUFE.zwillingBeantwortet)).background, "eine beantwortete Klingel-Rueckfrage aendert background nicht");
       assert.equal((await init(srv, ANRUFE.ohneKontext)).background, "");
+      assert.equal((await init(srv, ANRUFE.ohneFragenfeld)).background, ohneRueckfrage.background, "eine offene Klingel-Rueckfrage ohne Feld questions fuegt keine Zeile hinzu");
     });
   });
 });
@@ -176,6 +181,9 @@ test("K8: offene Klingel-Rueckfrage im background der Init-Antwort, Rueckfrage f
       assert.notEqual(variablen.background, ohneRueckfrage.background, "background nennt bei gesperrter Rueckfrage, dass der erfragte Inhalt fehlt");
       assert.ok(variablen.background.includes(KLINGEL_FRAGE), `background nennt den fehlenden Inhalt ueber die offene Frage: ${JSON.stringify(variablen.background)}`);
       assert.ok(!variablen.background.includes(GET_CONSULT), `bei gesperrter Rueckfrage nennt background get_consult nicht: ${JSON.stringify(variablen.background)}`);
+      assert.ok(!FEHLT_KENNWORT.test(ohneRueckfrage.background) && !NICHTS_ERFINDEN_KENNWORT.test(ohneRueckfrage.background), "Vorbedingung: ohne offene Klingel-Rueckfrage sagt background nichts zum fehlenden Inhalt");
+      assert.match(variablen.background, FEHLT_KENNWORT, "bei gesperrter Rueckfrage sagt background offen, dass der erfragte Inhalt fehlt");
+      assert.match(variablen.background, NICHTS_ERFINDEN_KENNWORT, "bei gesperrter Rueckfrage verbietet background, den fehlenden Inhalt zu erfinden");
       assert.deepEqual(Object.keys(variablen).sort(), DYNAMIC_VARIABLES_KEYS);
     });
   });
