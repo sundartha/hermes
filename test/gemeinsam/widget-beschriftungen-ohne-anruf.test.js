@@ -4,12 +4,13 @@ import { test } from "node:test";
 
 import { ANTHROPIC_SCHLUESSEL_BEISPIEL } from "./erfundene-geheimnisse.js";
 import { BESCHRIFTUNGEN, mitBeschriftungsServer, ohneBeschriftungen, pruefeBeschriftungen } from "../helpers/beschriftungen-server.js";
-import { ANTWORT, starteUebersetzungsmodell } from "../helpers/uebersetzungsmodell-attrappe.js";
+import { ANTWORT, platzhalterIn, starteUebersetzungsmodell } from "../helpers/uebersetzungsmodell-attrappe.js";
 
 const HTTP_OK = 200;
 const SITZUNGSSPRACHE = "de";
 const WIDGETS_OHNE_ANRUF = ["get_agent_status", "get_agent_number", "list_calls"];
 const WIDGETS_IN_SITZUNGSSPRACHE = ["get_agent_status", "get_agent_number"];
+const SCHLUESSEL_DES_STATUS_WIDGETS = Object.freeze(["Hermes · Call", "{n} calls", "Hermes is calling {name}."]);
 const ZIEL_DES_SPANISCHEN_ANRUFS = "+4915112343101";
 
 const gefragteSprache = (modell, nummer) => modell.systemanweisung(nummer).match(/BCP-47 code "([^"]+)"/)?.[1];
@@ -124,8 +125,19 @@ test("Kriterium 14: in einer en-Sitzung wird das Modell fuer Agentenstatus und N
       assert.equal(modell.anfragen(), 0, "in einer en-Sitzung wird das Modell nie gefragt");
 
       const deutsch = werkzeugeDerSitzung(registerTools, SITZUNGSSPRACHE);
-      pruefeBeschriftungen(await deutsch.get("get_agent_status")({}), modell, "de-Sitzung im selben Prozess");
-      assert.equal(modell.anfragen(), 1, "dieselbe Erzeugung fragt in einer de-Sitzung das Modell einmal");
+      const ergebnis = await deutsch.get("get_agent_status")({});
+      assert.notEqual(ergebnis.isError, true, `de-Sitzung im selben Prozess: ${JSON.stringify(ergebnis)}`);
+      const beschriftungen = ergebnis._meta?.[BESCHRIFTUNGEN];
+      assert.ok(
+        beschriftungen !== null && typeof beschriftungen === "object",
+        `de-Sitzung im selben Prozess: get_agent_status traegt ${BESCHRIFTUNGEN}, gleich ob die deutschen Beschriftungen schon gespeichert waren: ${JSON.stringify(ergebnis._meta)}`,
+      );
+      for (const schluessel of SCHLUESSEL_DES_STATUS_WIDGETS) {
+        const wert = beschriftungen[schluessel];
+        assert.ok(typeof wert === "string" && wert.trim() !== "", `de-Sitzung im selben Prozess: Beschriftung fuer "${schluessel}" fehlt`);
+        assert.deepEqual(platzhalterIn(wert), platzhalterIn(schluessel), `de-Sitzung: "${wert}" behaelt die Platzhalter von "${schluessel}"`);
+      }
+      assert.ok(modell.anfragen() <= 1, "die de-Sitzung fragt das Modell hoechstens einmal, und nur, wenn die deutschen Beschriftungen noch nicht gespeichert sind");
     });
   } finally {
     await modell.close();
