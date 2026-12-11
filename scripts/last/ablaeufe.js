@@ -142,7 +142,7 @@ export function anruf() {
   const token = konfig.tokens[(nummer - 1) % konfig.tokens.length];
   const beginn = Date.now();
   const to = `${ZIEL_VORWAHL}${nummer}${String(lauf).padStart(LAUFNUMMER_STELLEN, "0")}`;
-  const argumente = { to, objective: `Lastlauf Auftrag ${to}`, opening_sentence: LAST_BEGRUESSUNGSSATZ };
+  const argumente = { to, objective: `Lastlauf Auftrag ${to}`, language: "de", opening_sentence: LAST_BEGRUESSUNGSSATZ };
   const angelegt = werkzeugErgebnis({ route: "route_place_call", ziel, token, name: "place_call", argumente });
   if (!angelegt) return;
   gestartet.add(1);

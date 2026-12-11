@@ -1,10 +1,10 @@
-import { WIDGET_CONTENT_LOCALE_META_KEY } from "../ui/widget-i18n.js";
+import { WIDGET_LOCALE_META_KEY, primaryLanguage } from "../ui/widget-i18n.js";
 import { WIDGET_CALLS, type WidgetId } from "../ui/widget-catalog.ts";
 import { textePaketFuer } from "../i18n/texte-paket.ts";
 import { STARTSPRACHE } from "../konfiguration/standardsprache.ts";
 import { maskRestrictedText } from "../restricted-data.ts";
 import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
-import { jsonText, errText } from "./ausgabe.ts";
+import { jsonText, errText, makeDateFormatter } from "./ausgabe.ts";
 import { requireFields } from "./gateway.ts";
 import {
   CALL_STATUS_OUTPUT,
@@ -39,7 +39,6 @@ type Anruf = Omit<Parameters<typeof callOutcomeView>[0], "transcript"> & {
 };
 
 type Texte = ReturnType<typeof textePaketFuer>;
-type DatumFormat = (iso: string | number | Date) => string;
 
 interface ListeneintragAnsicht {
   id: string;
@@ -100,13 +99,25 @@ function pickCallStatus(callId: string, call: Anruf, texts: Texte["mcp"]) {
   };
 }
 
-function pickCall(call: Anruf, formatDate: DatumFormat): ListeneintragAnsicht {
+const spracheDesAnrufs = (callRecord: Pick<Anruf, "language">): string => callRecord.language ?? STARTSPRACHE;
+
+const texteDesAnrufs = (callRecord: Pick<Anruf, "language">) => textePaketFuer({ language: spracheDesAnrufs(callRecord) });
+
+const widgetSpracheMeta = (callRecord: Pick<Anruf, "language">) => ({ [WIDGET_LOCALE_META_KEY]: spracheDesAnrufs(callRecord) });
+
+function datumDesAnrufs(call: Pick<Anruf, "language" | "startedAt">): string {
+  const sprache = String(primaryLanguage(spracheDesAnrufs(call)));
+  const paket = textePaketFuer({ language: sprache });
+  return makeDateFormatter(paket.language === sprache ? paket.dateLocale : sprache)(call.startedAt);
+}
+
+function pickCall(call: Anruf): ListeneintragAnsicht {
   const entry: ListeneintragAnsicht = {
     id: call.id,
     direction: call.direction,
     counterparty: (call.direction === "outbound" ? call.to : call.from) ?? null,
     status: mapStatus(call),
-    startedAt: formatDate(call.startedAt),
+    startedAt: datumDesAnrufs(call),
   };
   if (call.summary) entry.summary = maskRestrictedText(call.summary);
   return entry;
@@ -115,15 +126,6 @@ function pickCall(call: Anruf, formatDate: DatumFormat): ListeneintragAnsicht {
 function callTextLine(entry: ListeneintragAnsicht): string {
   const arrow = entry.direction === "outbound" ? "->" : "<-";
   return `[${entry.id}] ${arrow} ${String(entry.counterparty)} | ${entry.status} | ${entry.startedAt}${entry.summary ? " | " + entry.summary : ""}`;
-}
-
-const callMitStartsprache = (callRecord: Pick<Anruf, "language">) => ({ language: callRecord.language ?? STARTSPRACHE });
-
-const texteDesAnrufs = (callRecord: Pick<Anruf, "language">) => textePaketFuer(callMitStartsprache(callRecord));
-
-function summaryLanguageOf(callRecord: Pick<Anruf, "language" | "summary"> & { result?: unknown }): string | null {
-  if (callRecord.result) return texteDesAnrufs(callRecord).language;
-  return callRecord.summary ? null : texteDesAnrufs(callRecord).language;
 }
 
 function callResultReply(callId: string, callRecord: Anruf) {
@@ -149,35 +151,27 @@ function callResultReply(callId: string, callRecord: Anruf) {
     content: [{ type: "text", text }],
     structuredContent: data,
     _meta: {
-      ...summaryContentMeta([callRecord], loc.language),
+      ...widgetSpracheMeta(callRecord),
       transcript: maskedTranscript(callRecord.transcript),
       ...stimmenMeta(callRecord),
     },
   };
 }
 
-function callsListReply(calls: Anruf[], loc: Texte, formatDate: DatumFormat) {
-  const entries = calls.map((callRecord) => pickCall(callRecord, formatDate));
+function callsListReply(calls: Anruf[], loc: Texte) {
+  const entries = calls.map(pickCall);
   const text = entries.length ? entries.map(callTextLine).join("\n") : loc.mcp.emptyCalls;
   return {
     content: [{ type: "text", text }],
     structuredContent: { calls: entries },
-    _meta: summaryContentMeta(calls, loc.language),
+    _meta: widgetSpracheMeta(calls[0] ?? {}),
   };
-}
-
-function summaryContentMeta(calls: Anruf[], leereListeSprache: string): Record<string, string | null | undefined> {
-  const languages = new Set(calls.map(summaryLanguageOf));
-  const language =
-    languages.size === 0 ? leereListeSprache : languages.size === 1 ? [...languages][0] : null;
-  return { [WIDGET_CONTENT_LOCALE_META_KEY]: language };
 }
 
 async function callStatusResult({ call }: { call: Abrufer }, callId: string) {
   const callRecord = await call("GET", `/api/calls/${callId}`);
   requireFields(callRecord, { transcript: "array" });
   const data = pickCallStatus(callId, callRecord, texteDesAnrufs(callRecord).mcp);
-  const meta = stimmenMeta(callRecord);
   return {
     content: [
       {
@@ -190,7 +184,7 @@ async function callStatusResult({ call }: { call: Abrufer }, callId: string) {
       },
     ],
     structuredContent: data,
-    ...(Object.keys(meta).length ? { _meta: meta } : {}),
+    _meta: { ...widgetSpracheMeta(callRecord), ...stimmenMeta(callRecord) },
   };
 }
 
@@ -225,10 +219,9 @@ export function registerGetCallResult({ call, uiTool }: { call: Abrufer; uiTool:
   );
 }
 
-export function registerListCalls({ call, loc, formatDate, enableWidgetUi, uiTool }: {
+export function registerListCalls({ call, loc, enableWidgetUi, uiTool }: {
   call: (method: string, path: string) => Promise<{ calls: Anruf[] }>;
   loc: Texte;
-  formatDate: DatumFormat;
   enableWidgetUi: (widgetId: WidgetId) => Record<string, unknown>;
   uiTool: (name: string, config: Record<string, unknown>, handler: () => Promise<unknown>) => void;
 }): void {
@@ -244,7 +237,7 @@ export function registerListCalls({ call, loc, formatDate, enableWidgetUi, uiToo
     async () => {
       const state = await call("GET", "/api/state");
       requireFields(state, { calls: "array" });
-      return callsListReply(state.calls, loc, formatDate);
+      return callsListReply(state.calls, loc);
     },
   );
 }
