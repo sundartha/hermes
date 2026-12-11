@@ -666,6 +666,96 @@
           "conversation_config.agent.prompt.built_in_tools"
         ],
         "_hinweis": "Zwilling von werkzeug_interruption_mode, gleiche Begruendung, gleicher Nicht-Schreibweg. Getrennter Eintrag statt eines gemeinsamen, weil art 'texte' genau EINEN Unterpfad je Eintrag vergleicht - zusammengelegt waere eines von beiden ungeprueft."
+      },
+      {
+        "feld": "guardrails_focus",
+        "art": "wert",
+        "vorlage": [
+          "platform_settings.guardrails.focus.is_enabled"
+        ],
+        "live": [
+          "platform_settings.guardrails.focus.is_enabled"
+        ]
+      },
+      {
+        "feld": "guardrails_prompt_injection",
+        "art": "wert",
+        "vorlage": [
+          "platform_settings.guardrails.prompt_injection.is_enabled"
+        ],
+        "live": [
+          "platform_settings.guardrails.prompt_injection.is_enabled"
+        ]
+      },
+      {
+        "feld": "guardrails_sexual",
+        "art": "wert",
+        "vorlage": [
+          "platform_settings.guardrails.content.config.sexual.is_enabled"
+        ],
+        "live": [
+          "platform_settings.guardrails.content.config.sexual.is_enabled"
+        ]
+      },
+      {
+        "feld": "guardrails_violence",
+        "art": "wert",
+        "vorlage": [
+          "platform_settings.guardrails.content.config.violence.is_enabled"
+        ],
+        "live": [
+          "platform_settings.guardrails.content.config.violence.is_enabled"
+        ]
+      },
+      {
+        "feld": "guardrails_harassment",
+        "art": "wert",
+        "vorlage": [
+          "platform_settings.guardrails.content.config.harassment.is_enabled"
+        ],
+        "live": [
+          "platform_settings.guardrails.content.config.harassment.is_enabled"
+        ]
+      },
+      {
+        "feld": "guardrails_self_harm",
+        "art": "wert",
+        "vorlage": [
+          "platform_settings.guardrails.content.config.self_harm.is_enabled"
+        ],
+        "live": [
+          "platform_settings.guardrails.content.config.self_harm.is_enabled"
+        ]
+      },
+      {
+        "feld": "guardrails_profanity",
+        "art": "wert",
+        "vorlage": [
+          "platform_settings.guardrails.content.config.profanity.is_enabled"
+        ],
+        "live": [
+          "platform_settings.guardrails.content.config.profanity.is_enabled"
+        ]
+      },
+      {
+        "feld": "guardrails_religion_or_politics",
+        "art": "wert",
+        "vorlage": [
+          "platform_settings.guardrails.content.config.religion_or_politics.is_enabled"
+        ],
+        "live": [
+          "platform_settings.guardrails.content.config.religion_or_politics.is_enabled"
+        ]
+      },
+      {
+        "feld": "guardrails_medical_and_legal_information",
+        "art": "wert",
+        "vorlage": [
+          "platform_settings.guardrails.content.config.medical_and_legal_information.is_enabled"
+        ],
+        "live": [
+          "platform_settings.guardrails.content.config.medical_and_legal_information.is_enabled"
+        ]
       }
     ],
     "_regeln_hinweis": "REGELN sind Verbote, die fuer JEDEN Eintrag einer Sammlung gelten - auch fuer Eintraege, die es heute noch gar nicht gibt. Sie stehen neben 'felder', weil ein Feldvergleich sie nicht ausdruecken kann: er vergleicht zwei bekannte Stellen, ein Verbot dagegen sagt 'in dieser Sammlung darf NIRGENDS dieser Pfad gesetzt sein'. Wie die Besitz-Liste ist auch das ein Datenfeld und keine Prosa - eine Regel, die nur im Skript stuende, waere fuer den unsichtbar, der die Vorlage pflegt, und eine, die nur ein Mensch liest, wird nicht durchgesetzt. Gelesen von scripts/check-elevenlabs-drift.mjs; eine fehlende oder leere Regel-Liste ist dort ein Fehler (fail-closed), damit ein geloeschtes Verbot nicht als 'gruen' erscheint. 'art' bestimmt die Form der Pruefung: 'verboten_je_eintrag' loest 'live' im Live-Agenten auf, geht jeden Eintrag der Sammlung durch und meldet jeden, der einen der Pfade unter 'verboten' auf einen anderen Wert als null gesetzt hat - namentlich und mit der Begruendung aus 'meldung'. Die Pruefung haengt NICHT daran, ob die Namen der Sammlung gerade abweichen; sie laeuft immer ueber die Eintraege, die live wirklich da sind.",
@@ -1155,6 +1245,41 @@
     }
   },
   "platform_settings": {
+    "guardrails": {
+      "_hinweis": "Schutzregeln des Anbieters, Stand 2026-12-10 laut Issue #7656 an beiden Agenten (Hermes und Hermes Staging) im Dashboard gesetzt. Eingeschaltet: Fokus, Manipulation (prompt_injection) und die Inhaltskategorien sexual, violence, harassment, self_harm, profanity. AUSGESCHALTET: religion_or_politics und medical_and_legal_information - eine aktive Regel beendete am 2026-12-10 einen Produktionsanruf nach 23 s (Befundanruf, Issue #7656). Besessen sind nur die neun is_enabled-Felder; threshold, execution_mode, trigger_action, moderation und custom sind live nicht gemessen und haben keinen Besitzer. VOR EINEM PUSH dieser Felder pruefen: der Anbieter kann bei PATCH Dict-Felder ersetzen (Kopf von scripts/push-elevenlabs.mjs), dann fielen die Schwellen auf den Anbieter-Standard zurueck.",
+      "version": "1",
+      "focus": {
+        "is_enabled": true
+      },
+      "prompt_injection": {
+        "is_enabled": true
+      },
+      "content": {
+        "config": {
+          "sexual": {
+            "is_enabled": true
+          },
+          "violence": {
+            "is_enabled": true
+          },
+          "harassment": {
+            "is_enabled": true
+          },
+          "self_harm": {
+            "is_enabled": true
+          },
+          "profanity": {
+            "is_enabled": true
+          },
+          "religion_or_politics": {
+            "is_enabled": false
+          },
+          "medical_and_legal_information": {
+            "is_enabled": false
+          }
+        }
+      }
+    },
     "privacy": {
       "retention_days": 0,
       "record_voice": false,
