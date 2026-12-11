@@ -20,6 +20,7 @@ import {
   seedWithTelnyxNumber,
 } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
+import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const AGENT_LESEN = pathToFileURL(join(REPO, "scripts", "lib", "elevenlabs-agent-lesen.mjs")).href;
@@ -91,7 +92,7 @@ const ausgehenderStart = (seite, sprache) =>
     const gestartet = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ to: "+4915112340095", objective: "Termin vereinbaren", language: sprache }),
+      body: JSON.stringify({ to: "+4915112340095", objective: "Termin vereinbaren", opening_sentence: satzAusAuftrag("Termin vereinbaren", sprache), language: sprache }),
     });
     const { callId } = await gestartet.json();
     const inhalt = await initInhaltAufPglite(srv, { callId, agentId: seite.ELEVENLABS_AGENT_ID });

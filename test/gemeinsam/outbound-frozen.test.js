@@ -12,7 +12,7 @@ const post = (url, to = TO) =>
   abrufMitFrist(`${url}/api/calls`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ to, objective: "Test" }),
+    body: JSON.stringify({ to, objective: "Test", opening_sentence: "Es geht um Folgendes: Test." }),
   });
 const outbound = async (srv) => (await srv.leseSpeicher()).calls.filter((c) => c.direction === "outbound");
 
