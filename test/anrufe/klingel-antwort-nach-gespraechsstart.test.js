@@ -151,7 +151,7 @@ async function abruf(srv, { conversationId, question = FRAGE_DES_AGENTEN, token 
     method: "POST",
     headers: { "content-type": "application/json", [TOOL_TOKEN_HEADER]: token },
     body: JSON.stringify(koerper),
-  });
+  }, { wartezeitMs: HALTEZEIT_DER_ZUSTELLUNG_MS });
   const text = await antwort.text();
   return { status: antwort.status, text, body: text ? JSON.parse(text) : null };
 }
@@ -247,6 +247,7 @@ test("Klingel-Antwort nach dem Gespraechsstart mit offenen Rueckfrage-Toren", as
     await ctx.test("K4: ohne answeredAt am Anruf kommt die schon zurueckgegebene Antwort einer Rueckfrage aus dem Gespraech nicht noch einmal", async () => {
       const conversationId = gespraechVon(ANRUF_OHNE_ANTWORTZEIT);
       const ersterAbruf = abruf(srv, { conversationId });
+      ersterAbruf.catch(() => {});
       const eventId = await rueckfrageWirdOffen(srv, ANRUF_OHNE_ANTWORTZEIT, 0);
       await beantworte(srv, { callId: ANRUF_OHNE_ANTWORTZEIT, eventId, answers: [ANTWORT_IM_GESPRAECH] });
       const erster = await ersterAbruf;
