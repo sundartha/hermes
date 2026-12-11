@@ -360,7 +360,7 @@ const neuerAnruf = () =>
 async function warteBis(pruefung) {
   const grenze = Date.now() + WARTE_MS;
   while (Date.now() < grenze) {
-    if (pruefung()) return true;
+    if (await pruefung()) return true;
     await new Promise((weiter) => setTimeout(weiter, WARTE_TAKT_MS));
   }
   return false;
@@ -402,7 +402,7 @@ test("KV2-4 (c): der Abbruchweg markiert nachreifbar=false, reife bleibt vorlaeu
     { gespraech: CONVERSATION_DONE_MIT_KOSTEN },
     () => bindeGespraech(outbound, call.id, CONVERSATION_DONE_MIT_KOSTEN.conversation_id),
   );
-  await warteBis(() => Boolean(speicher.getCall(call.id)?.elevenlabsConversationId));
+  await warteBis(async () => Boolean((await speicher.leseCall(call.id))?.elevenlabsConversationId));
   await mitAttrappe(
     { gespraech: CONVERSATION_DONE_MIT_KOSTEN },
     () => outbound.endActiveCall(call.id),

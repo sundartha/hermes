@@ -71,8 +71,8 @@ async function sweepLaufen(hermes, sitzung) {
   }
 }
 
-const gebucht = (callId) => {
-  const call = store.load().calls.find((c) => c.id === callId);
+const gebucht = async (callId) => {
+  const call = await store.leseCall(callId);
   return {
     actualCostMicroCents: call.actualCostMicroCents ?? null,
     costTruedSource: call.costTruedSource ?? null,
@@ -88,7 +88,7 @@ async function sweepAnEinemAnruf(hermes, sitzung, { mitMessung }) {
   const vorher = JSON.stringify(nutzungVorher);
   const lauf = async (exporte) => {
     const ergebnis = await sweepLaufen(hermes, sitzung);
-    return { ergebnis, exporte: exporte(), ...gebucht(call.id), nutzungGeaendert: JSON.stringify(store.usageOf(call.tenantId)) !== vorher };
+    return { ergebnis, exporte: exporte(), ...(await gebucht(call.id)), nutzungGeaendert: JSON.stringify(store.usageOf(call.tenantId)) !== vorher };
   };
   if (!mitMessung) return lauf(() => []);
   return mitTelemetrie(starteTelemetrie, async ({ telemetrie, exporte }) => {

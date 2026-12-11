@@ -14,7 +14,8 @@ test("aufbau-waermt-anrufpfad-vor: die Aufwärmanfrage kommt hinter den Gates be
 
 test("aufbau-waermt-anrufpfad-vor: der Aufbau hat vor der Rückgabe einen Anruf an das Aufwärmziel angelegt", async () => {
   const store = await import("../../src/store.js");
-  const anrufe = store.load().calls.filter((anruf) => anruf.to === AUFWAERM_ZIEL);
+  const jeMandant = await Promise.all(store.load().tenants.map((mandant) => store.anrufeDesMandanten(mandant.id)));
+  const anrufe = jeMandant.flat().filter((anruf) => anruf.to === AUFWAERM_ZIEL);
   assert.equal(anrufe.length, 1);
   assert.equal(anrufe[0].direction, "outbound");
 });

@@ -177,7 +177,7 @@ test("Scheitert das Schreiben, läuft der Abschluss weiter, die Nutzung ist gebu
   const callId = await lauf.anrufAbschliessen();
 
   assert.deepEqual(zeileVon(await lauf.ereignisse(), callId), []);
-  assert.match(store.getCall(callId).summary, new RegExp(ZUSAMMENFASSUNG));
+  assert.match((await store.leseCall(callId)).summary, new RegExp(ZUSAMMENFASSUNG));
   assert.deepEqual(await lauf.nutzung(), { eingabe: vorher.eingabe + EINGABE_TOKEN, ausgabe: vorher.ausgabe + AUSGABE_TOKEN });
   assert.deepEqual(lauf.verloren(), [
     [VERLOREN_LOG, `mandant=${lauf.tenantId} anruf=${callId} menge=${MENGE} cost_cents=${cent}`, "Datenbank weg"],

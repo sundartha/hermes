@@ -145,7 +145,8 @@ test("E1: reconcileVoiceBudget bucht + persistiert denselben Estimate-Wert, stab
   const created = store.createCall(
     newCall({ tenantId, to: "+49123456", direction: "outbound" }),
   );
-  const mirrored = store.getCall(created.id);
+  await store.persistCall(created.id);
+  const mirrored = await store.leseCall(created.id);
   mirrored.answeredAt = "2026-07-20T10:00:00.000Z";
   mirrored.endedAt = "2026-07-20T10:03:00.000Z";
   await store.save();

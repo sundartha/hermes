@@ -142,14 +142,14 @@ test("Fristen: Anrufe im eigenen Spiegel verschwinden mit, Benachrichtigungen we
   const call = store.createCall({ direction: "outbound", from: "+4930555000300", to: "+4915112349921", tenantId: KUNDE });
   await store.persistCall(call.id);
   await store.endCallRecord(call.id, "completed");
-  store.getCall(call.id).endedAt = vorTagen(40);
+  (await store.leseCall(call.id)).endedAt = vorTagen(40);
   await setzeKontext(db, KUNDE);
   await db.query(`UPDATE call SET ended_at = $1 WHERE id = $2`, [vorTagen(40), call.id]);
 
   const removed = await store.pruneOldData(30, 7, 7);
 
   assert.equal(removed.calls, 1);
-  assert.equal(store.load().calls.some((eintrag) => eintrag.id === call.id), false);
+  assert.equal(await store.leseCall(call.id), null);
 });
 
 test("Fristen: Frist 0 oder negativ gilt ab jetzt, auch fuer Diagnose-Transkripte von vor einer Stunde", async () => {
