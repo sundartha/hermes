@@ -5,6 +5,7 @@ import pg from "pg";
 import { ROOT, BASE_ENV } from "../helpers.js";
 import { kindUmgebung } from "../gemeinsam/kind-umgebung.mjs";
 import { pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
+import { POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
 import { makePgStoreMitSperre } from "../pg-helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
@@ -25,6 +26,12 @@ const ANRUF_SQL = `INSERT INTO call (id, tenant_id, stream_token, direction, sta
 const SEGMENT_SQL = "INSERT INTO transcript_segment (call_id, tenant_id, role, text, at) VALUES ($1, $2, 'caller', $3, $4)";
 const TABELLEN_SQL =
   "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE' ORDER BY table_name";
+
+function verwaltungsAdresse(db) {
+  const url = new URL(process.env[POSTGRES_VARIABLE]);
+  url.pathname = new URL(db.adresse).pathname;
+  return url.href;
+}
 
 async function mitVerbindung(adresse, arbeit) {
   const verbindung = new pg.Client({ connectionString: adresse });
@@ -50,8 +57,8 @@ async function seededDatabase(t) {
   return db;
 }
 
-function datenbankInhalt(adresse) {
-  return mitVerbindung(adresse, async (verbindung) => {
+function datenbankInhalt(db) {
+  return mitVerbindung(verwaltungsAdresse(db), async (verbindung) => {
     const { rows: tabellen } = await verbindung.query(TABELLEN_SQL);
     const inhalt = {};
     for (const { table_name: tabelle } of tabellen) {
@@ -88,10 +95,20 @@ test("LAW-14 (Mechanismus, gruen) - ohne tenantId ODER ohne --confirm: Exit 1, S
   for (const args of REFUSED_INVOCATIONS) {
     const db = await seededDatabase(t);
     if (!db) return;
-    const before = await datenbankInhalt(db.adresse);
+    const before = await datenbankInhalt(db);
+    assert.equal(before.call.filter((zeile) => zeile.includes("call_erase_1")).length, 1, "der Abzug vorher enthaelt den angelegten Anruf");
+    assert.equal(
+      before.transcript_segment.filter((zeile) => zeile.includes("call_erase_1")).length,
+      1,
+      "der Abzug vorher enthaelt das angelegte Segment",
+    );
+    assert.ok(
+      before.tenant.some((zeile) => zeile.includes(BOOTSTRAP_TENANT_ID)),
+      "der Abzug vorher enthaelt den Mandanten",
+    );
     const { code, stderr } = await runErase(db.adresse, args);
     assert.equal(code, EXIT_REFUSED, `Invokation ${JSON.stringify(args)} muss fail-closed verweigern`);
     assert.match(stderr, /Aufruf: node scripts\/erase-tenant\.js/);
-    assert.deepEqual(await datenbankInhalt(db.adresse), before, "verweigerter Aufruf darf den Store nicht anfassen");
+    assert.deepEqual(await datenbankInhalt(db), before, "verweigerter Aufruf darf den Store nicht anfassen");
   }
 });
