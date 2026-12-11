@@ -1,9 +1,13 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { test } from "node:test";
 
 import { beendeSchleifen, leererZustand, makeAnbieter, okAntwort } from "../_iel-inbound-harness.js";
 import { aussenweltAbfangen, poolAufPglite } from "../abrechnung/server-mit-testdatenbank.js";
 import { starteJsonAttrappe } from "../anrufe/attrappen-server.js";
+import * as helfer from "../helpers.js";
 import { neueHermesDatenbank, warteBis } from "../pg-helpers.js";
 import { neuePglite } from "../pglite-helfer.js";
 import { abrufMitFrist } from "./antwortfrist.mjs";
@@ -150,4 +154,27 @@ test("beendeSchleifen mit Kontext: bei einer offenen Anfrage endet es erst, nach
   await anfrage;
   await beenden;
   assert.equal(ablauf.beantwortetBeimEnde, true, "beendeSchleifen endet erst nach der Antwort auf die offene Anfrage");
+});
+
+test("Speicherdatei im Datenordner: ein Schreiben von store.json meldet über die Dateiwache, und warteBis endet mit dem geschriebenen Inhalt", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const datenordner = fs.mkdtempSync(path.join(os.tmpdir(), "ereignisquelle-speicher-"));
+  t.after(() => fs.rmSync(datenordner, { recursive: true, force: true }));
+  const quelle = helfer.speicherAenderungen(datenordner);
+  t.after(() => quelle.schliessen());
+  const kennung = "ereignisquelle-speicher-mandant";
+  const speicherdatei = path.join(datenordner, "store.json");
+  const zwischendatei = path.join(datenordner, "store.json.neu");
+  const haeltProzessWach = fs.watch(datenordner, { persistent: true });
+  t.after(() => haeltProzessWach.close());
+
+  const warten = warteBis(t, { quellen: [quelle] }, () => {
+    if (!fs.existsSync(speicherdatei)) return undefined;
+    const inhalt = JSON.parse(fs.readFileSync(speicherdatei, "utf8"));
+    return inhalt.tenants.find((mandant) => mandant.id === kennung);
+  });
+  fs.writeFileSync(zwischendatei, JSON.stringify({ tenants: [{ id: kennung, status: "active" }] }));
+  fs.renameSync(zwischendatei, speicherdatei);
+
+  const gespeichert = await warten.finally(() => haeltProzessWach.close());
+  assert.equal(gespeichert.id, kennung, "warteBis endet mit dem Eintrag, der in store.json geschrieben wurde");
 });
