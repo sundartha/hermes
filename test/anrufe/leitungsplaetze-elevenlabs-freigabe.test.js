@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
 import express from "express";
 import { makeLeitungsplaetze } from "../../src/store.js";
@@ -84,7 +85,7 @@ async function rufeAn(srv, index, nummer) {
   const res = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
     method: "POST",
     headers: { "Content-Type": "application/json", "X-Internal-Tenant": kundeVon(index) },
-    body: JSON.stringify({ to: zielVon(nummer), objective: AUFTRAG }),
+    body: JSON.stringify({ to: zielVon(nummer), objective: AUFTRAG, opening_sentence: satzAusAuftrag(AUFTRAG) }),
   });
   return { status: res.status, body: await res.json() };
 }
@@ -264,7 +265,7 @@ async function starteElRoute(leitungsplaetze) {
     const res = await abrufMitFrist(url, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ to: `+49171123${String(4000 + nummer)}`, objective: AUFTRAG }),
+      body: JSON.stringify({ to: `+49171123${String(4000 + nummer)}`, objective: AUFTRAG, opening_sentence: satzAusAuftrag(AUFTRAG) }),
     });
     return res.status;
   };

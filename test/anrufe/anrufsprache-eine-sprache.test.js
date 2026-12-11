@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
 import { disclosurePrefixFor } from "../../src/i18n/locales.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
@@ -66,7 +67,7 @@ async function startInhalt({ to, language, mandantSprache = "de" }) {
     const res = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ to, objective: OBJECTIVE, ...(language === undefined ? {} : { language }) }),
+      body: JSON.stringify({ to, objective: OBJECTIVE, opening_sentence: satzAusAuftrag(OBJECTIVE, language), ...(language === undefined ? {} : { language }) }),
     });
     const antwort = await res.text();
     assert.equal(res.status, HTTP_OK, antwort);

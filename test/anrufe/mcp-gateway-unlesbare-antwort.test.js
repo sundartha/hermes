@@ -6,7 +6,7 @@ import { localeFor } from "../../src/i18n/locales.ts";
 import { captureToolHandlers } from "../gemeinsam/werkzeug-registrierung.js";
 
 const EN = localeFor("en").mcp;
-const PLACE_ARGS = { to: "+4915112345678", objective: "Termin vereinbaren", language: "en" };
+const PLACE_ARGS = { to: "+4915112345678", objective: "Termin vereinbaren", opening_sentence: "Here's what I'm calling about: Termin vereinbaren.", language: "en" };
 
 let gateway;
 

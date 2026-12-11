@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
 import { planProfileFor } from "../../src/plans.ts";
 import {
@@ -53,7 +54,7 @@ async function mitServer(lauf) {
   });
   const platziere = async (to, zusatz) => {
     const antwort = await readToolResult(
-      await mcpPost(`${srv.localUrl}/mcp`, await idp.sign({ sub: SUB }), toolCall("place_call", { to, objective: AUFTRAG, language: "de", ...zusatz })),
+      await mcpPost(`${srv.localUrl}/mcp`, await idp.sign({ sub: SUB }), toolCall("place_call", { to, objective: AUFTRAG, opening_sentence: satzAusAuftrag(AUFTRAG), language: "de", ...zusatz })),
     );
     assert.notEqual(antwort.isError, true, JSON.stringify(antwort));
     assert.ok(antwort.structuredContent, JSON.stringify(antwort));
@@ -65,7 +66,7 @@ async function mitServer(lauf) {
     const antwort = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-Internal-Tenant": TENANT },
-      body: JSON.stringify({ to, objective: AUFTRAG, ...zusatz }),
+      body: JSON.stringify({ to, objective: AUFTRAG, opening_sentence: satzAusAuftrag(AUFTRAG), ...zusatz }),
     });
     assert.equal(antwort.status, 200, await antwort.clone().text());
     const { callId } = await antwort.json();

@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
+import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
 import { KOSTENPROFIL } from "../../src/billing/kostenarten.ts";
 import { EL_CALL_BINDING_SIP_HEADER } from "../../src/elevenlabs/inbound-sip-uri.ts";
@@ -135,7 +136,7 @@ const anrufStarten = (srv, wartezeitMs = 0, to = TELNYX_TEST_PEER_NUMBER) =>
     {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ to, objective: OBJECTIVE, language: "en" }),
+      body: JSON.stringify({ to, objective: OBJECTIVE, opening_sentence: satzAusAuftrag(OBJECTIVE, "en"), language: "en" }),
     },
     { wartezeitMs },
   );

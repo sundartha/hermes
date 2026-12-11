@@ -53,7 +53,7 @@ async function rufeAn(srv, index, ziel) {
   const res = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
     method: "POST",
     headers: kopf(index),
-    body: JSON.stringify({ to: ziel, objective: "Tisch fuer zwei reservieren (queued sichtbar)" }),
+    body: JSON.stringify({ to: ziel, objective: "Tisch fuer zwei reservieren (queued sichtbar)", opening_sentence: "Es geht um Folgendes: Tisch fuer zwei reservieren (queued sichtbar)." }),
   });
   assert.equal(res.status, HTTP_OK);
   return res.json();

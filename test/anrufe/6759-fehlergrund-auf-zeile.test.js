@@ -207,7 +207,7 @@ async function stelleAnrufZu(ziel) {
   const antwort = await laufendesHermes().aufwaermen("/api/calls", {
     method: "POST",
     headers: { "content-type": "application/json", "x-internal-identity": LOGIN_SUB },
-    body: JSON.stringify({ to: ziel, objective: "Termin vereinbaren" }),
+    body: JSON.stringify({ to: ziel, objective: "Termin vereinbaren", opening_sentence: "Es geht um Folgendes: Termin vereinbaren." }),
   });
   return { status: antwort.status, body: await antwort.json() };
 }

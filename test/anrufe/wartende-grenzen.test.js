@@ -168,7 +168,7 @@ async function mitRoute({ leitungsplaetze, lauf }) {
     const res = await abrufMitFrist(`http://127.0.0.1:${server.address().port}/api/calls`, {
       method: "POST",
       headers: { "content-type": "application/json", "x-kunde": kunde },
-      body: JSON.stringify({ to: `+4917112345${String(nummer).padStart(2, "0")}`, objective: "Termin vereinbaren" }),
+      body: JSON.stringify({ to: `+4917112345${String(nummer).padStart(2, "0")}`, objective: "Termin vereinbaren", opening_sentence: "Es geht um Folgendes: Termin vereinbaren." }),
     });
     return { status: res.status, body: await res.json() };
   };

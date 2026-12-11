@@ -140,7 +140,7 @@ async function mitRoute({ leitungsplaetze, mitAnrufSperre, createCall, callQuota
         abrufMitFrist(`http://127.0.0.1:${server.address().port}/api/calls`, {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ to: ziel(nummer), objective: "Termin vereinbaren" }),
+          body: JSON.stringify({ to: ziel(nummer), objective: "Termin vereinbaren", opening_sentence: "Es geht um Folgendes: Termin vereinbaren." }),
         }),
       store,
     );
