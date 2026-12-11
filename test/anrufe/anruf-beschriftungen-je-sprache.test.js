@@ -19,7 +19,7 @@ let zielZaehler = 0;
 const naechstesZiel = () => `+4915112341${String(100 + zielZaehler++)}`;
 
 async function anrufen(werkzeug, language) {
-  const ergebnis = await werkzeug("place_call", { to: naechstesZiel(), objective: `Termin vereinbaren (${language})`, language });
+  const ergebnis = await werkzeug("place_call", { to: naechstesZiel(), objective: `Termin vereinbaren (${language})`, opening_sentence: "Es geht um einen Termin.", language });
   assert.notEqual(ergebnis.isError, true, JSON.stringify(ergebnis));
   return ergebnis;
 }

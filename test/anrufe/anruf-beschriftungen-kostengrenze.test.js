@@ -27,7 +27,7 @@ async function gespeicherteAnrufe(srv) {
 const naechstesZiel = () => `+4915112342${String(100 + zielZaehler++)}`;
 
 const placeCall = (werkzeug, language) =>
-  werkzeug("place_call", { to: naechstesZiel(), objective: `Termin vereinbaren (${language})`, language });
+  werkzeug("place_call", { to: naechstesZiel(), objective: `Termin vereinbaren (${language})`, opening_sentence: "Es geht um einen Termin.", language });
 
 async function angelegterAnruf({ lage, werkzeug }, language) {
   const ergebnis = await placeCall(werkzeug, language);
