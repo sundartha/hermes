@@ -75,7 +75,7 @@ test("Eingabe-Validierung /api/calls", async (t) => {
       const base = { to: "+4915112345678" };
       assert.equal((await call({ ...base, objective: "x".repeat(501) })).status, 400);
       assert.equal(
-        (await call({ ...base, objective: "Termin", briefing: "x".repeat(2001) })).status,
+        (await call({ ...base, objective: "Termin", briefing: "x".repeat(5001) })).status,
         400,
       );
       assert.equal(
