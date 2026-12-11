@@ -11,8 +11,9 @@ import {
 const HTTP_OK = 200;
 const IN_DATENBANK = "cancelled";
 const ANGEZEIGT = "completed";
+const ZEITGRENZE_MS = 120_000;
 
-test("ZWEI-SCHREIBER-T3: GET /api/calls/:id auf Instanz A zeigt den Anruf als beendet, nachdem Instanz B ihn beendet hat", async (t) => {
+test("ZWEI-SCHREIBER-T3: GET /api/calls/:id auf Instanz A zeigt den Anruf als beendet, nachdem Instanz B ihn beendet hat", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitZweiSchreibern(t, async ({ a, b, platziere, sql }) => {
     const callId = await platziere(a, ZIEL_DER_ANRUFE);
     await beendeAufAnderer(b, callId);

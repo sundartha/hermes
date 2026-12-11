@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { warteAufAnspruchsverbindung } from "./anspruchsverbindung.js";
+import { anspruchsverbindungenErkannt } from "./anspruchsverbindung.js";
 
 const BEGINN = "BEGIN";
 const ZEITGRENZE = "SELECT set_config('statement_timeout', $1, true), set_config('lock_timeout', $1, true)";
@@ -16,27 +16,27 @@ const VORHER = [0, 0];
 
 const mitschnittAus = (verbindungen) => ({
   verbindungen: () => verbindungen,
-  bisBedingung: async (bedingung) => assert.ok(bedingung(), JSON.stringify(verbindungen)),
+  warteBis: async (_t, bedingung) => assert.ok(bedingung(), JSON.stringify(verbindungen)),
 });
 
-const ergebnis = (verbindungen) => warteAufAnspruchsverbindung(mitschnittAus(verbindungen), VORHER, GEHALTEN);
+const ergebnis = (t, verbindungen) => anspruchsverbindungenErkannt(t, mitschnittAus(verbindungen), { vorher: VORHER, gehalten: GEHALTEN });
 
-test("Echter Anspruch mit Zeitgrenze, Mandanten-Kontext, UPDATE und COMMIT ist Anspruchsverbindung", async () => {
+test("Echter Anspruch mit Zeitgrenze, Mandanten-Kontext, UPDATE und COMMIT ist Anspruchsverbindung", async (t) => {
   const anspruch = [BEGINN, ZEITGRENZE, KONTEXT, ANSPRUCH, ABSCHLUSS];
   const takt = [BEGINN, KONTEXT, HOECHSTDAUER, ABSCHLUSS];
-  assert.deepEqual(await ergebnis([takt, anspruch]), [1]);
+  assert.deepEqual(await ergebnis(t, [takt, anspruch]), [1]);
 });
 
-test("Verbindung mit Kontext und Höchstdauer-UPDATE bleibt Takt", async () => {
+test("Verbindung mit Kontext und Höchstdauer-UPDATE bleibt Takt", async (t) => {
   const takt = [BEGINN, KONTEXT, HOECHSTDAUER, ABSCHLUSS];
-  assert.deepEqual(await ergebnis([takt, [BEGINN, ZURUECK]]), [1]);
+  assert.deepEqual(await ergebnis(t, [takt, [BEGINN, ZURUECK]]), [1]);
 });
 
-test("Verbindung mit Kontext und Fristen-Abfrage bleibt Takt", async () => {
+test("Verbindung mit Kontext und Fristen-Abfrage bleibt Takt", async (t) => {
   const takt = [BEGINN, KONTEXT, FAELLIG, ABSCHLUSS];
-  assert.deepEqual(await ergebnis([[BEGINN, ZURUECK], takt]), [0]);
+  assert.deepEqual(await ergebnis(t, [[BEGINN, ZURUECK], takt]), [0]);
 });
 
-test("Zwei Verbindungen mit nur ROLLBACK sind beide Anspruchsverbindungen", async () => {
-  assert.deepEqual(await ergebnis([[BEGINN, ZURUECK], [BEGINN, ZURUECK]]), [0, 1]);
+test("Zwei Verbindungen mit nur ROLLBACK sind beide Anspruchsverbindungen", async (t) => {
+  assert.deepEqual(await ergebnis(t, [[BEGINN, ZURUECK], [BEGINN, ZURUECK]]), [0, 1]);
 });
