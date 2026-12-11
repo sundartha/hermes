@@ -1,24 +1,33 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import type { AnrufStart, NichtLeer } from "../../src/anrufe/start/anrufstart.ts";
+import type { AnrufStart } from "../../src/anrufe/start/anrufstart.ts";
 
 const DE = { language: "de", providerLanguage: "de", disclosureLanguage: "de", voiceId: "voice-1" };
 const PT_EN = { language: "pt", providerLanguage: "pt", disclosureLanguage: "en", voiceId: "voice-1" };
 const DRITT = "Guten Tag, hier spricht ein KI-Assistent im Auftrag von Jonas Beispiel.";
 const BESITZER = "Hallo Jonas. Ich rufe an wegen Ihres Termins.";
-const FOLGESATZ = "Ich rufe an. Bitte sprechen Sie.";
 
-const EINGABE = { sprachen: DE, dritt: DRITT, ownerEroeffnung: "", eroeffnungGesagt: false, folgesatz: "" };
+const EINGABE = { sprachen: DE, dritt: DRITT, ownerEroeffnung: "", eroeffnungGesagt: false };
 
 type VorspannTyp = Extract<AnrufStart, { sprecher: "vorspann" }>;
 type AgentTyp = Extract<AnrufStart, { sprecher: "agent" }>;
 
-export const vorspannTraegtFolgesatz: VorspannTyp extends { folgesatz: NichtLeer } ? true : false = true;
-export const leererTextIstKeinFolgesatz: string extends NichtLeer ? false : true = true;
+export const vorspannTraegtKeinenFolgesatz: VorspannTyp extends { folgesatz: unknown } ? false : true = true;
 export const agentTraegtKeinenFolgesatz: AgentTyp extends { folgesatz: unknown } ? false : true = true;
 
 const modul = () => import("../../src/anrufe/start/anrufstart.ts");
+
+type Erzeuger = Awaited<ReturnType<typeof modul>>["anrufStart"];
+
+function vorspannStart(anrufStart: Erzeuger, eingabe: Parameters<Erzeuger>[0]): AnrufStart {
+  let start: AnrufStart | undefined;
+  assert.doesNotThrow(() => {
+    start = anrufStart(eingabe);
+  }, "der Vorspann-Weg braucht keinen Folgesatz");
+  assert.ok(start);
+  return start;
+}
 
 describe("anrufStart: ein Erzeuger fuer Sprache und Eroeffnung", () => {
   it("Dritter in gleicher Sprache: Eroeffnung als Variable, keine erste Nachricht im Override", async () => {
@@ -58,30 +67,25 @@ describe("anrufStart: ein Erzeuger fuer Sprache und Eroeffnung", () => {
     assert.equal(start.override.agent.first_message, BESITZER);
   });
 
-  it("Vorspann: sprecher vorspann, Variable leer, erste Nachricht ist der Folgesatz", async () => {
+  it("Vorspann: sprecher vorspann, Variable leer, erste Nachricht ausdruecklich leer", async () => {
     const { anrufStart } = await modul();
-    const start = anrufStart({ ...EINGABE, ownerEroeffnung: BESITZER, eroeffnungGesagt: true, folgesatz: FOLGESATZ });
+    const start = vorspannStart(anrufStart, { ...EINGABE, ownerEroeffnung: BESITZER, eroeffnungGesagt: true });
     assert.equal(start.sprecher, "vorspann");
-    assert.equal(start.folgesatz, FOLGESATZ);
     assert.equal(start.eroeffnung, "");
-    assert.equal(start.firstMessage, FOLGESATZ);
-    assert.equal(start.override.agent.first_message, FOLGESATZ);
+    assert.equal(start.firstMessage, "", "nach dem Vorspann spricht der Agent keinen festen Starttext");
+    assert.deepEqual(start.override, { agent: { language: "de", first_message: "" }, tts: { voice_id: "voice-1" } });
   });
 
-  it("Vorspann ohne Folgesatz wird abgelehnt", async () => {
+  it("Vorspann in anderer Offenlegungssprache: erste Nachricht ebenfalls ausdruecklich leer", async () => {
     const { anrufStart } = await modul();
-    assert.throws(() => anrufStart({ ...EINGABE, eroeffnungGesagt: true, folgesatz: "" }));
+    const start = vorspannStart(anrufStart, { ...EINGABE, sprachen: PT_EN, eroeffnungGesagt: true });
+    assert.equal(start.sprecher, "vorspann");
+    assert.deepEqual(start.override, { agent: { language: "pt", first_message: "" }, tts: { voice_id: "voice-1" } });
   });
 
   it("ohne Stimme steht keine tts im Override", async () => {
     const { anrufStart } = await modul();
     const start = anrufStart({ ...EINGABE, sprachen: { ...DE, voiceId: "" } });
     assert.deepEqual(start.override, { agent: { language: "de" } });
-  });
-
-  it("Typ: nichtLeer lehnt den leeren Text ab und reicht jeden anderen durch", async () => {
-    const { nichtLeer } = await modul();
-    assert.equal(nichtLeer("x"), "x");
-    assert.throws(() => nichtLeer(""));
   });
 });

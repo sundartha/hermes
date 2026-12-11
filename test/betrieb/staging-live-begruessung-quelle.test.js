@@ -113,7 +113,7 @@ test("Ausgehender Anrufstart auf Franzoesisch: Staging- und Live-Konfiguration l
   const live = await ausgehenderStart(LIVE, "fr");
   assert.equal(staging.language, "fr");
   assert.match(staging.eroeffnung, AUFTRAGGEBER);
-  assert.ok(staging.first_message.length > 0, JSON.stringify(staging));
+  assert.equal(staging.first_message, "", "nach dem Vorspann ist die erste Nachricht des Agenten leer");
   assert.deepEqual(live, staging);
 });
 

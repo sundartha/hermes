@@ -4,7 +4,7 @@ import { describe, it } from "node:test";
 const DE = { language: "de", providerLanguage: "de", disclosureLanguage: "de", voiceId: "voice-1" };
 const FREMD = "Guten Tag, hier spricht der KI-Assistent von Jonas Beispiel.";
 const BESITZER = "Hallo Jonas, womit kann ich helfen?";
-const EINGEHEND = { sprachen: DE, dritt: FREMD, ownerEroeffnung: "", eroeffnungGesagt: false, folgesatz: "", eingehend: true };
+const EINGEHEND = { sprachen: DE, dritt: FREMD, ownerEroeffnung: "", eroeffnungGesagt: false, eingehend: true };
 
 describe("anrufStart fuer eingehende Anrufe", () => {
   it("Anrufer ist ein Dritter: die Begruessung ist immer die erste Nachricht, auch in gleicher Sprache", async () => {
