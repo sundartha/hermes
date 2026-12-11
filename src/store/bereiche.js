@@ -325,6 +325,7 @@ export function speicherBereiche(speicher) {
       markConsultAskDelivered: async (callId, eventId) =>
         speicher.markConsultAskDelivered(callId, eventId),
       takeLateOpeningAnswer: async (callId) => speicher.takeLateOpeningAnswer(callId),
+      claimOpeningWait: async (callId) => speicher.claimOpeningWait(callId),
       pendingConsult: async (callId, nachEventId) => speicher.pendingConsult(callId, nachEventId),
       timeOutStagedConsult: async (callId, eingabe) =>
         speicher.timeOutStagedConsult(callId, eingabe),

@@ -14,7 +14,12 @@ import {
   elevenLabsLookupProviderFor,
 } from "../research/registry.ts";
 import { speicherBereiche } from "../store.js";
-import { consultQuotaUsed, elevenLabsLookupCount, zustellbareKlingelAntwort } from "../store/state-ops.js";
+import {
+  consultQuotaUsed,
+  elevenLabsLookupCount,
+  klingelRueckfrageWartbar,
+  zustellbareKlingelAntwort,
+} from "../store/state-ops.js";
 import { safeEqual } from "../util.ts";
 import {
   HTTP_BAD_REQUEST,
@@ -258,6 +263,38 @@ async function lieferKlingelAntwort(
   return true;
 }
 
+type KlingelWarten = (anfrage: { callId: string; consultId: string }) => Promise<KonsultErgebnis>;
+
+async function wartetAufKlingelRueckfrage(
+  { call, res, store, config, onOpeningAwaited }: {
+    call: Anruf;
+    res: Response;
+    store: Speicher;
+    config: Konfiguration;
+    onOpeningAwaited: KlingelWarten;
+  },
+): Promise<boolean> {
+  if (call.direction !== "outbound" || !klingelRueckfrageWartbar(call)) return false;
+  if (!consultAllowedForCall(call, store.resolveProfile(call.tenantId))) return false;
+  const budgetAxis = await blockingBudgetAxisFrisch({ store, billing: config.billing, tenantId: call.tenantId });
+  if (budgetAxis) {
+    toolDenied({ res, tag: CONSULT_LOG_TAG, status: HTTP_PAYMENT_REQUIRED, logGrund: budgetAxis });
+    return true;
+  }
+  const consultId = z.string().nullable().parse(await speicherBereiche(store).rueckfrage.claimOpeningWait(call.id));
+  if (!consultId) return false;
+  const outcome = await onOpeningAwaited({ callId: call.id, consultId });
+  console.log(`[${CONSULT_LOG_TAG}] call=${call.id} ergebnis=klingel_warten_${outcome.kind}`);
+  res.json(consultResponseBody(outcome, textePaketFuer(call)));
+  return true;
+}
+
+async function klingelWegBedient(
+  umfeld: { call: Anruf; res: Response; store: Speicher; config: Konfiguration; onOpeningAwaited: KlingelWarten },
+): Promise<boolean> {
+  return (await lieferKlingelAntwort(umfeld)) || (await wartetAufKlingelRueckfrage(umfeld));
+}
+
 async function boundCallFor({
   store,
   config,
@@ -451,12 +488,14 @@ export function makeElevenLabsWebhookRoutes({
   store,
   config,
   onConsultRaised,
+  onOpeningAwaited,
   consultSlots,
   auditFor,
 }: {
   store: Speicher;
   config: Konfiguration;
   onConsultRaised: (anfrage: { callId: string; question: string }) => Promise<KonsultErgebnis>;
+  onOpeningAwaited: KlingelWarten;
   consultSlots: KonsultPlaetze;
   auditFor: AuditFuer;
 }): Router {
@@ -491,7 +530,7 @@ export function makeElevenLabsWebhookRoutes({
       });
     const call = bindung.call;
 
-    if (await lieferKlingelAntwort({ call, res, store, config })) return undefined;
+    if (await klingelWegBedient({ call, res, store, config, onOpeningAwaited })) return undefined;
 
     if (!consultAllowed(call))
       return denyBoundCall({
