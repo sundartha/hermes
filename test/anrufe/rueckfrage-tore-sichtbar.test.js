@@ -19,6 +19,11 @@ const SUB = "sub-rf-tore";
 const SENDER = "+4915110000091";
 const TARGET = "+4915112340091";
 const OBJECTIVE = "Termin vereinbaren";
+const OPENING_SENTENCE_JE_SPRACHE = Object.freeze({
+  de: `Es geht um Folgendes: ${OBJECTIVE}.`,
+  en: `Here's what I'm calling about: ${OBJECTIVE}.`,
+  fr: `Voici l'objet de mon appel : ${OBJECTIVE}.`,
+});
 const ALLE_OFFEN = {
   CONSULT_ENABLED: "true",
   ASSISTANT_CONTEXT_ENABLED: "true",
@@ -71,7 +76,7 @@ async function placeCall({ env, allowConsult = true, language = "de" }) {
       await mcpPost(
         `${srv.localUrl}/mcp`,
         token,
-        toolCall("place_call", { to: TARGET, objective: OBJECTIVE, language }),
+        toolCall("place_call", { to: TARGET, objective: OBJECTIVE, opening_sentence: OPENING_SENTENCE_JE_SPRACHE[language], language }),
       ),
     );
     return { result, anrufe: (await srv.leseSpeicher()).calls.length };

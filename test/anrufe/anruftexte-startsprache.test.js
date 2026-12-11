@@ -130,7 +130,7 @@ async function postAnruf(srv, zusatz) {
   const antwort = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ to: FREMDES_ZIEL, objective: "Termin", ...zusatz }),
+    body: JSON.stringify({ to: FREMDES_ZIEL, objective: "Termin", opening_sentence: "Es geht um Folgendes: Termin.", ...zusatz }),
   });
   return { status: antwort.status, body: await antwort.json() };
 }

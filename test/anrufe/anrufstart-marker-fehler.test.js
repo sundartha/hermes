@@ -140,7 +140,7 @@ test("Anrufstart ohne Orchestrator: bei voller Plattform antwortet POST /api/cal
   const antwort = await abrufMitFrist(`${basis}/api/calls`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ to: "+4915112340077", objective: "Tisch fuer zwei reservieren" }),
+    body: JSON.stringify({ to: "+4915112340077", objective: "Tisch fuer zwei reservieren", opening_sentence: "Es geht um Folgendes: Tisch fuer zwei reservieren." }),
   });
   assert.equal(antwort.status, HTTP_UNAVAILABLE);
   assert.deepEqual(gruende, ["not-placed:warteschlange"]);

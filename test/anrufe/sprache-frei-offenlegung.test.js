@@ -29,7 +29,13 @@ async function eroeffnungFuer({ to, language, env = {} }) {
     const res = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ to, objective: "Termin vereinbaren", language }),
+      body: JSON.stringify({
+        to,
+        objective: "Termin vereinbaren",
+        opening_sentence:
+          language === "de" ? "Es geht um Folgendes: Termin vereinbaren." : "Here's what I'm calling about: Termin vereinbaren.",
+        language,
+      }),
     });
     const antwort = await res.text();
     assert.equal(res.status, HTTP_OK, antwort);

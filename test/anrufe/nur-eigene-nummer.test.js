@@ -118,7 +118,7 @@ async function rufeAn(eigeneKennung, { registrierungStatus, umgebung = {} } = {}
   const res = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
     method: "POST",
     headers: { "Content-Type": "application/json", "X-Internal-Identity": SUBJEKT },
-    body: JSON.stringify({ to: ZIEL, objective: ZIEL_TEXT }),
+    body: JSON.stringify({ to: ZIEL, objective: ZIEL_TEXT, opening_sentence: `Es geht um Folgendes: ${ZIEL_TEXT}.` }),
   });
   const { calls } = await srv.leseSpeicher();
   const call = calls.find((eintrag) => eintrag.goal === ZIEL_TEXT);

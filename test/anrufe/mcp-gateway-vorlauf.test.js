@@ -16,7 +16,12 @@ const MCP_ERROR_CODE = {
   REQUEST_REJECTED: "request_rejected",
   CALL_START_REJECTED: "call_start_rejected",
 };
-const PLACE_ARGS = { to: "+4915112345678", objective: "Termin vereinbaren", language: "en" };
+const PLACE_ARGS = {
+  to: "+4915112345678",
+  objective: "Termin vereinbaren",
+  opening_sentence: "Here's what I'm calling about: Termin vereinbaren.",
+  language: "en",
+};
 
 let gateway;
 let antwort;

@@ -78,7 +78,7 @@ test("Vorspann-Audio eines auf Instanz A gestarteten Anrufs ist ueber Instanz B 
     const start = await abrufMitFrist(`${a.localUrl}/api/calls`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ to: ZIEL, objective: "Termin am Donnerstag vereinbaren" }),
+      body: JSON.stringify({ to: ZIEL, objective: "Termin am Donnerstag vereinbaren", opening_sentence: "Es geht um Folgendes: Termin am Donnerstag vereinbaren." }),
     });
     assert.equal(start.status, HTTP_OK, await start.clone().text());
     const { rows } = await sql("SELECT id FROM call WHERE to_e164 = $1", [ZIEL]);
@@ -134,7 +134,7 @@ test("Liefert der Anbieter fuer das Vorspann-Bein keine Kennung, bleibt kein Vor
     const start = await abrufMitFrist(`${a.localUrl}/api/calls`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ to: ZIEL, objective: "Termin am Donnerstag vereinbaren" }),
+      body: JSON.stringify({ to: ZIEL, objective: "Termin am Donnerstag vereinbaren", opening_sentence: "Es geht um Folgendes: Termin am Donnerstag vereinbaren." }),
     });
     assert.notEqual(start.status, HTTP_OK);
     const uebrig = await sql("SELECT count(*)::int AS anzahl FROM tts_ablage");

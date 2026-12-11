@@ -25,7 +25,7 @@ const postCall = (url, body) =>
   abrufMitFrist(`${url}/api/calls`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ objective: "Test", ...body }),
+    body: JSON.stringify({ objective: "Test", opening_sentence: "Es geht um Folgendes: Test.", ...body }),
   });
 
 test("P2b-40: to=eigene Nummer + diagnostic=true -> gewaehrt (Response UND Store)", async () => {

@@ -26,6 +26,7 @@ const OTHER_NUMBER = "+4915112340097";
 const OWN_NUMBER_NATIONAL = "015110000077";
 const THIRD_NUMBER = "+4915112340098";
 const OBJECTIVE = "Termin vereinbaren";
+const OPENING_SENTENCE = "Es geht um Folgendes: Termin vereinbaren.";
 const CARD_NUMBER = "4111 1111 1111 1111";
 const HOURLY_LIMIT = "1";
 const ZERO_CENTS = 0;
@@ -109,7 +110,7 @@ describe("Anruf ohne Bestätigung: Start und Abo", { concurrency: GLEICHZEITIGE_
     await mitServer({}, async ({ werkzeug, anzahl }) => {
       for (const to of [OTHER_NUMBER, OWN_NUMBER]) {
         const vorher = await anzahl();
-        const result = await werkzeug(SUB_PAID, "place_call", { to, objective: OBJECTIVE, language: "de" });
+        const result = await werkzeug(SUB_PAID, "place_call", { to, objective: OBJECTIVE, opening_sentence: OPENING_SENTENCE, language: "de" });
         assert.notEqual(result.isError, true, JSON.stringify(result));
         assert.equal(result.structuredContent.status, "dialing");
         assert.match(result.structuredContent.call_id, /^call_/);
@@ -132,7 +133,7 @@ describe("Anruf ohne Bestätigung: Start und Abo", { concurrency: GLEICHZEITIGE_
 
   test("K3 Sperrdaten in den Anruf-Argumenten stoppen place_call ohne Anruf", async () => {
     await mitServer({}, async ({ werkzeug, anzahl }) => {
-      const request = { to: OTHER_NUMBER, objective: OBJECTIVE, language: "de", briefing: `Karte ${CARD_NUMBER}` };
+      const request = { to: OTHER_NUMBER, objective: OBJECTIVE, opening_sentence: OPENING_SENTENCE, language: "de", briefing: `Karte ${CARD_NUMBER}` };
       const vorher = await anzahl();
 
       const placed = await werkzeug(SUB_PAID, "place_call", request);
@@ -145,7 +146,7 @@ describe("Anruf ohne Bestätigung: Start und Abo", { concurrency: GLEICHZEITIGE_
 
   test("K4 ohne Abo-Stufe startet place_call keinen Anruf", async () => {
     await mitServer({}, async ({ srv, werkzeug, anzahl }) => {
-      const result = await werkzeug(SUB_FREE, "place_call", { to: OTHER_NUMBER, objective: OBJECTIVE, language: "de" });
+      const result = await werkzeug(SUB_FREE, "place_call", { to: OTHER_NUMBER, objective: OBJECTIVE, opening_sentence: OPENING_SENTENCE, language: "de" });
       assert.equal(result.isError, true);
       await waitForLog(srv, /place_call_denied .*grund=kyc/);
       assert.equal(await anzahl(), 0);
@@ -154,7 +155,7 @@ describe("Anruf ohne Bestätigung: Start und Abo", { concurrency: GLEICHZEITIGE_
 
   test("K4 erreichte Kostendecke des Mandanten startet keinen Anruf", async () => {
     await mitServer({}, async ({ srv, werkzeug, anzahl }) => {
-      const result = await werkzeug(SUB_CAPPED, "place_call", { to: OTHER_NUMBER, objective: OBJECTIVE, language: "de" });
+      const result = await werkzeug(SUB_CAPPED, "place_call", { to: OTHER_NUMBER, objective: OBJECTIVE, opening_sentence: OPENING_SENTENCE, language: "de" });
       assert.equal(result.isError, true);
       await waitForLog(srv, /place_call_denied .*tenant=t_ob_capped/);
       assert.equal(await anzahl(), 0);
@@ -165,7 +166,7 @@ describe("Anruf ohne Bestätigung: Start und Abo", { concurrency: GLEICHZEITIGE_
 describe("Anruf ohne Bestätigung: Sperren und Mandant", { concurrency: GLEICHZEITIGE_TESTS }, () => {
   test("K4 OUTBOUND_FROZEN sperrt place_call ohne Anruf", async () => {
     await mitServer({ OUTBOUND_FROZEN: "true" }, async ({ srv, werkzeug, anzahl }) => {
-      const result = await werkzeug(SUB_PAID, "place_call", { to: OTHER_NUMBER, objective: OBJECTIVE, language: "de" });
+      const result = await werkzeug(SUB_PAID, "place_call", { to: OTHER_NUMBER, objective: OBJECTIVE, opening_sentence: OPENING_SENTENCE, language: "de" });
       assert.equal(result.isError, true);
       await waitForLog(srv, /place_call_denied .*grund=frozen/);
       assert.equal(await anzahl(), 0);
@@ -174,9 +175,9 @@ describe("Anruf ohne Bestätigung: Sperren und Mandant", { concurrency: GLEICHZE
 
   test("K4 das Stundenlimit sperrt den zweiten place_call ohne Anruf", async () => {
     await mitServer({ MAX_CALLS_PER_HOUR: HOURLY_LIMIT }, async ({ srv, werkzeug, anzahl }) => {
-      const first = await werkzeug(SUB_PAID, "place_call", { to: OTHER_NUMBER, objective: OBJECTIVE, language: "de" });
+      const first = await werkzeug(SUB_PAID, "place_call", { to: OTHER_NUMBER, objective: OBJECTIVE, opening_sentence: OPENING_SENTENCE, language: "de" });
       assert.notEqual(first.isError, true, JSON.stringify(first));
-      const second = await werkzeug(SUB_PAID, "place_call", { to: THIRD_NUMBER, objective: OBJECTIVE, language: "de" });
+      const second = await werkzeug(SUB_PAID, "place_call", { to: THIRD_NUMBER, objective: OBJECTIVE, opening_sentence: OPENING_SENTENCE, language: "de" });
       assert.equal(second.isError, true);
       await waitForLog(srv, /place_call_denied .*grund=stundenlimit/);
       assert.equal(await anzahl(), 1);
@@ -185,7 +186,7 @@ describe("Anruf ohne Bestätigung: Sperren und Mandant", { concurrency: GLEICHZE
 
   test("Mandantentrennung: der Anruf gehört dem aufrufenden Mandanten und ist für einen anderen nicht abrufbar", async () => {
     await mitServer({}, async ({ srv, werkzeug }) => {
-      const placed = await werkzeug(SUB_PAID, "place_call", { to: OTHER_NUMBER, objective: OBJECTIVE, language: "de" });
+      const placed = await werkzeug(SUB_PAID, "place_call", { to: OTHER_NUMBER, objective: OBJECTIVE, opening_sentence: OPENING_SENTENCE, language: "de" });
       const callId = placed.structuredContent.call_id;
 
       const own = await werkzeug(SUB_PAID, "get_call_status", { call_id: callId });
@@ -224,7 +225,7 @@ describe("Anruf ohne Bestätigung: Sperren und Mandant", { concurrency: GLEICHZE
         await mcpPost(
           `${srv.localUrl}/mcp`,
           token,
-          toolCall("place_call", { to: OWN_NUMBER_NATIONAL, objective: OBJECTIVE, language: "de" }),
+          toolCall("place_call", { to: OWN_NUMBER_NATIONAL, objective: OBJECTIVE, opening_sentence: OPENING_SENTENCE, language: "de" }),
         ),
       );
       assert.notEqual(result.isError, true, JSON.stringify(result));
