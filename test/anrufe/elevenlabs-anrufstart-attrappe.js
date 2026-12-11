@@ -151,6 +151,7 @@ export async function starteAnrufstartAttrappe({ signer, t } = {}) {
   const eigeneFehler = [];
   const ereignisse = new EventEmitter();
   const wartestellen = [];
+  let fristBeimSchliessenAbgelaufen = null;
   const { kontext, schluss } = warteKontext(t, wartestellen, ereignisse);
   const besitzerVon = (callId) => besitzer.get(callId) ?? [...instanzen.values()].at(-1);
   const elGewaehlt = (callId) =>
@@ -236,9 +237,12 @@ export async function starteAnrufstartAttrappe({ signer, t } = {}) {
       return sende(besitzerVon(callId).url, callId, { typ: "call.hangup", bein: calleeVon(callId) });
     },
     fehler: () => [...eigeneFehler],
+    schliessenVorWarteFrist: () => fristBeimSchliessenAbgelaufen === false,
     schliessen: async () => {
       schluss?.abort();
+      const frist = AbortSignal.timeout(WARTE_FRIST_MS);
       while (laeufe.size > 0) await Promise.allSettled([...laeufe]);
+      fristBeimSchliessenAbgelaufen = frist.aborted;
       eigeneFehler.forEach((meldung) => attrappenFehler.delete(meldung));
       await attrappe.close();
     },

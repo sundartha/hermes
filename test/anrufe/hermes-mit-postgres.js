@@ -303,6 +303,7 @@ export async function logBis(srv, muster, { signal } = {}) {
 }
 
 function zeilenMitKontext({ t, aenderungen }, lies, genug) {
+  assert.ok(aenderungen, "Testaufbau: Warten mit Kontext braucht die Quelle aenderungen");
   return warteBis(t, { quellen: [aenderungen] }, async () => {
     const zeilen = await lies();
     return genug(zeilen) ? zeilen : null;
@@ -395,11 +396,13 @@ export function rufeAnMit(srv, auftrag) {
 }
 
 export async function anrufAnBis(sql, { ziel, genug, fristMs = SQL_FRIST_MS, t, aenderungen }) {
-  if (t)
+  if (t) {
+    assert.ok(aenderungen, "Testaufbau: anrufAnBis mit t braucht die Quelle aenderungen");
     return warteBis(t, { quellen: [aenderungen] }, async () => {
       const [stand] = (await sql(ANRUF_AN_SQL, [ziel])).rows;
       return stand && genug(stand) ? stand : null;
     });
+  }
   const start = Date.now();
   const ende = start + fristMs;
   let [anruf] = (await sql(ANRUF_AN_SQL, [ziel])).rows;

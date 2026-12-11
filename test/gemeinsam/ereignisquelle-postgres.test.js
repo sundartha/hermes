@@ -18,6 +18,7 @@ const ZWEITER_EINTRAG_ID = 8;
 const KEIN_EINTRAG_ID = -1;
 const PRUEFUNGEN_BEIM_AUFRUF_UND_NACH_DER_MELDUNG = 2;
 const BEENDEN_FRIST_MS = 5_000;
+const WARTE_FRIST_MS = 10_000;
 const ABBRUCH_DER_EL_WAHL = "Schritt EL-Wahl: Bedingung bis zur Zeitgrenze des Tests nicht erfuellt";
 const HTTP_OK = 200;
 const WARTESTELLEN = ["EL-Wahl", "leseAnruf"];
@@ -235,6 +236,11 @@ test("Hermes auf Postgres mit aenderungen: kommt die EL-Wahl nicht, bricht schli
     t.signal.aborted,
     false,
     "der Helfer kehrt zurueck, bevor die Zeitgrenze des Tests ablaeuft; die EL-Wahl endet also durch schliessen()",
+  );
+  assert.equal(
+    gesehen.anbieter.schliessenVorWarteFrist(),
+    true,
+    `schliessen() der Attrappe endet vor ihrer Wartefrist von ${WARTE_FRIST_MS} ms, weil es die wartende EL-Wahl abbricht`,
   );
   const fehler = gesehen.anbieter.fehler();
   assert.ok(
