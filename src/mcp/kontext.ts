@@ -2,7 +2,7 @@ import { uiRendererFor } from "../ui/registry.ts";
 import { WIDGET_CALL, type WidgetId } from "../ui/widget-catalog.ts";
 import { localeFor } from "../i18n/locales.ts";
 import { toolErrorText } from "./fehler.ts";
-import { errText } from "./ausgabe.ts";
+import { errText, makeDateFormatter } from "./ausgabe.ts";
 import { boundedHop, placeCallHop, pollConsultHop } from "./gateway.ts";
 import { type ToolErgebnis, type ToolKonfiguration, withOpenAiToolMetadata, widgetResourceOptions, withWidgetLocale } from "./metadaten.ts";
 
@@ -30,6 +30,7 @@ interface ToolKontext {
   pollConsult: (path: string) => Promise<unknown>;
   placeCallHopCall: (body: unknown) => Promise<unknown>;
   loc: ReturnType<typeof localeFor>;
+  formatDate: ReturnType<typeof makeDateFormatter>;
   enableWidgetUi: (widgetId: WidgetId) => Record<string, unknown>;
   uiTool: (name: string, config: ToolKonfiguration, handler: (...args: never[]) => Promise<ToolErgebnis>) => unknown;
   callWidgetUi: Record<string, unknown>;
@@ -44,6 +45,7 @@ export function createToolContext(
   const pollConsult = (path: string) => pollConsultHop({ identity, scopedTenant, path });
   const placeCallHopCall = (body: unknown) => placeCallHop({ identity, scopedTenant, body });
   const loc = localeFor(language);
+  const formatDate = makeDateFormatter(loc.dateLocale);
   const uiRenderer = uiRendererFor(uiHost);
 
   const enableWidgetUi = (widgetId: WidgetId) => {
@@ -79,6 +81,7 @@ export function createToolContext(
     pollConsult,
     placeCallHopCall,
     loc,
+    formatDate,
     enableWidgetUi,
     uiTool,
     callWidgetUi: enableWidgetUi(WIDGET_CALL),

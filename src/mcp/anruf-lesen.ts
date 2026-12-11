@@ -101,7 +101,9 @@ function pickCallStatus(callId: string, call: Anruf, texts: Texte["mcp"]) {
 
 const spracheDesAnrufs = (callRecord: Pick<Anruf, "language">): string => callRecord.language ?? STARTSPRACHE;
 
-const texteDesAnrufs = (callRecord: Pick<Anruf, "language">) => textePaketFuer({ language: spracheDesAnrufs(callRecord) });
+const callMitStartsprache = (callRecord: Pick<Anruf, "language">) => ({ language: spracheDesAnrufs(callRecord) });
+
+const texteDesAnrufs = (callRecord: Pick<Anruf, "language">) => textePaketFuer(callMitStartsprache(callRecord));
 
 const widgetSpracheMeta = (callRecord: Pick<Anruf, "language">) => ({ [WIDGET_LOCALE_META_KEY]: spracheDesAnrufs(callRecord) });
 
