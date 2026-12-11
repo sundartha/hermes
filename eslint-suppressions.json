@@ -1000,11 +1000,6 @@
       "count": 7
     }
   },
-  "test/gemeinsam/tenant-settings-calendar-map.test.js": {
-    "no-restricted-syntax": {
-      "count": 1
-    }
-  },
   "test/gemeinsam/usage-correction-booking.test.js": {
     "no-param-reassign": {
       "count": 1
