@@ -91,9 +91,20 @@ const seedMit = (anrufe) => {
   return { ...inbound, calls: [...inbound.calls, ...Object.values(anrufe)] };
 };
 
+const RUECKFRAGEN_WIEDERHERSTELLEN_SQL = "UPDATE call SET consults = $1::jsonb WHERE id = $2 RETURNING id";
+
+async function oeffneGeseedeteKlingelRueckfragen(srv, anrufe) {
+  const mitOffenerRueckfrage = Object.values(anrufe).filter((anruf) => (anruf.consults ?? []).some((consult) => consult.status === "open"));
+  for (const anruf of mitOffenerRueckfrage) {
+    const { rows } = await srv.sql(RUECKFRAGEN_WIEDERHERSTELLEN_SQL, [JSON.stringify(anruf.consults), anruf.id]);
+    assert.equal(rows.length, 1, `Vorbedingung: ${anruf.id} traegt nach dem Start seine offene Klingel-Rueckfrage`);
+  }
+}
+
 async function mitServer(env, anrufe, lauf) {
   const srv = await starteHermesAufPglite({ env: { ...env, ...elInboundInitSpawnEnv(AGENT_ID) }, seed: seedMit(anrufe) });
   try {
+    await oeffneGeseedeteKlingelRueckfragen(srv, anrufe);
     return await lauf(srv);
   } finally {
     await srv.stop();
