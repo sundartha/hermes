@@ -28,7 +28,7 @@ const PLACE_CALL_SHAPE = {
   constraints: { optional: true },
   mandate: { optional: true },
   context: { optional: true },
-  language: { optional: true },
+  language: { optional: false },
   diagnostic: { optional: true },
 };
 
