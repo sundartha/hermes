@@ -2,9 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
-import { takeLateOpeningAnswer, zustellbareKlingelAntwort } from "../../src/store/state-ops.js";
 import { TELNYX_TEST_OWNER_NUMBER, mcpPost, readToolResult, seedCall, seedState, toolCall, waitForLog } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { makePgTestStore, starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { beinLegtAuf, initInhaltFuer } from "../gemeinsam/vorspann-fahrzeug.js";
 import { bisEreignis } from "./hermes-mit-postgres.js";
@@ -424,10 +423,9 @@ test("Klingel-Antwort nach dem Gespraechsstart bei gerissener Kostendecke (IN_CA
   }, { anrufe: seedAnrufeMitGerissenerDecke(), usage: gerisseneDecke() });
 });
 
-test("Fachlogik: ohne Anruf gibt es keine Klingel-Antwort zuzustellen", () => {
-  const leererZustand = seedState({ calls: [] });
-  const ergebnis = takeLateOpeningAnswer(leererZustand, UNBEKANNTER_ANRUF);
-  assert.deepEqual(ergebnis.facts, [], "ein unbekannter Anruf liefert keine Fakten");
+test("Speicher: ohne Anruf gibt es keine Klingel-Antwort zuzustellen", async () => {
+  const { store } = await makePgTestStore();
+  const ergebnis = await store.takeLateOpeningAnswer(UNBEKANNTER_ANRUF);
+  assert.deepEqual(ergebnis.facts, [], "ein unbekannter Anruf liefert keine Fakten und wirft nicht");
   assert.equal(ergebnis.changed, false, "ein unbekannter Anruf aendert nichts am Zustand");
-  assert.deepEqual(zustellbareKlingelAntwort(undefined), [], "ohne Anruf ist keine Klingel-Antwort zustellbar");
 });
