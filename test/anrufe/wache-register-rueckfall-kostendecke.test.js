@@ -12,12 +12,18 @@ const HOECHSTDAUER_S = 3600;
 const ZIEL = "+4915799990172";
 const ANRUFER = "+4915799990173";
 const AKTIVE_ANRUFE_SQL = "status = 'active' ORDER BY seq ASC";
+const EINGANGSTARIF_CENT_JE_MINUTE = 20;
+const GESPRAECHSMINUTEN_BISHER = 10;
+const DECKE_CENT = 100;
+const MS_JE_MINUTE = 60_000;
+const BUDGET_EINSTELLUNG = Object.freeze({ platformSpendCapCents: 100_000, defaultTenantBudgetCents: 0, budgetMonthEnabled: false });
 const TARIF_UND_SPRECHZEIT_FELDER = ["direction", "to", "from", "costProfile", "startedAt", "answeredAt", "elNachlaufStartedAt"];
 
 function umgebungSetzen() {
   Object.assign(process.env, BASE_ENV, pgSpeicherUmgebung("postgres://rueckfall-kostendecke-attrappe.invalid/hermes"), {
     SESSION_SECRET: "rueckfall-kostendecke-signierwert",
     BUDGET_WATCHDOG_INTERVAL_MS: "0",
+    VOICE_TARIFF_INBOUND_CENTS: String(EINGANGSTARIF_CENT_JE_MINUTE),
   });
 }
 
@@ -78,6 +84,8 @@ const MANDANTEN = {
   eigenesEnde: { id: "t_rk_eigenes_ende", nummer: "+4915799990187" },
   suche: { id: "t_rk_suche", nummer: "+4915799990188" },
   posteingang: { id: "t_rk_posteingang", nummer: "+4915799990189" },
+  deckeMitAnruf: { id: "t_rk_decke_mit_anruf", nummer: "+4915799990190" },
+  deckeOhneAnruf: { id: "t_rk_decke_ohne_anruf", nummer: "+4915799990191" },
 };
 
 let store = null;
@@ -87,6 +95,7 @@ store = await import("../../src/store.js");
 await store.oeffneSpeicher();
 for (const mandant of Object.values(MANDANTEN)) await mandantAnlegen(store, mandant);
 const { macheFruehwarnung } = await import("../../src/routes/intern-anrufe-laufend.js");
+const { blockingBudgetAxis, blockingBudgetAxisFrisch, BUDGET_AXIS } = await import("../../src/budget-gate.js");
 after(() => {
   stoerung.aktiveLesen = null;
   stoerung.loslassen();
@@ -268,4 +277,37 @@ test("Speicher mit Wache-Register: ein als Posteingangseintrag markierter Anruf 
   const abruf = await store.takeInboxEntries(mandant.id, { limit: 10, includeSeen: false });
   assert.deepEqual(abruf.entries.map((eintrag) => eintrag.call_id), [eigener.id], "der Posteingang liefert genau den markierten Anruf");
   assert.equal(abruf.marked, 1, "der gelieferte Posteingangseintrag ist danach als gesehen markiert");
+});
+
+test("Rückfall Kostendecke (6): ist das Lesen der laufenden Anrufe gestört, zählt der eigene laufende Anruf von Mandant X nur bei X, sodass X über der Decke gesperrt bleibt und Y ohne eigenen Anruf nicht gesperrt wird", async (t) => {
+  const mitAnruf = MANDANTEN.deckeMitAnruf;
+  const ohneAnruf = MANDANTEN.deckeOhneAnruf;
+  for (const mandant of [mitAnruf, ohneAnruf]) store.setTenantBudget(mandant.id, { budgetCents: DECKE_CENT, hardCapCents: DECKE_CENT });
+  const call = await eigenerAngenommenerAnruf(mitAnruf, { direction: "inbound" });
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse(ANGENOMMEN_AM) + GESPRAECHSMINUTEN_BISHER * MS_JE_MINUTE });
+  const sperre = (mandant) => blockingBudgetAxis({ store, billing: BUDGET_EINSTELLUNG, tenantId: mandant.id });
+  const sperreFrisch = (mandant) => blockingBudgetAxisFrisch({ store, billing: BUDGET_EINSTELLUNG, tenantId: mandant.id });
+  await mitStoerung("wirft", async () => {
+    await assert.rejects(store.activeCallsForSql(ohneAnruf.id));
+    assert.deepEqual(kennungenImRueckfall(ohneAnruf.id), [], "der laufende Anruf von Mandant X zählt im Rückfall nicht bei Mandant Y");
+    assert.deepEqual(kennungenImRueckfall(mitAnruf.id), [call.id], "der laufende Anruf von Mandant X zählt im Rückfall bei X");
+    assert.equal(sperre(ohneAnruf), null, "Mandant Y ohne eigenen Anruf wird im Rückfall nicht wegen des Anrufs von X gesperrt");
+    assert.equal(await sperreFrisch(ohneAnruf), null, "Mandant Y ohne eigenen Anruf wird im frischen Rückfall nicht wegen des Anrufs von X gesperrt");
+    assert.equal(sperre(mitAnruf), BUDGET_AXIS.TENANT, "Mandant X mit seinem laufenden Anruf über der Decke bleibt im Rückfall gesperrt");
+    assert.equal(await sperreFrisch(mitAnruf), BUDGET_AXIS.TENANT, "Mandant X mit seinem laufenden Anruf über der Decke bleibt im frischen Rückfall gesperrt");
+  });
+  stoerung.anhalten();
+  let laufendesLesen;
+  try {
+    laufendesLesen = await mitStoerung("haengt", async () => {
+      const lesen = store.activeCallsForSql(ohneAnruf.id);
+      assert.equal(await sperreFrisch(ohneAnruf), null, "hängt das Lesen, wird Mandant Y nicht wegen des Anrufs von X gesperrt");
+      assert.equal(await sperreFrisch(mitAnruf), BUDGET_AXIS.TENANT, "hängt das Lesen, bleibt Mandant X über der Decke gesperrt");
+      return { lesen };
+    });
+  } finally {
+    stoerung.loslassen();
+  }
+  await laufendesLesen.lesen;
+  await store.endCallRecord(call.id);
 });
