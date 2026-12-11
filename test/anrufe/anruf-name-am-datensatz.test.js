@@ -8,11 +8,10 @@ import {
   readToolResult,
   seedState,
   startIdp,
-  startServer,
-  waitForStoreState,
   toolCall,
   EL_OUTBOUND_BOOT_ENV,
 } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 
@@ -20,6 +19,26 @@ const TENANT = "t_nd_eins";
 const SUB = "sub-nd-eins";
 const ABSENDER = "+4915110000093";
 const AUFTRAG = "Ich möchte einen Haarschnitt für Donnerstagvormittag buchen.";
+const ZEILE_FRIST_MS = 4000;
+
+async function anrufzeile(srv, callId) {
+  const { rows } = await srv.sql("SELECT to_jsonb(call) AS zeile FROM call WHERE id = $1", [callId]);
+  return rows[0]?.zeile ?? null;
+}
+
+async function warteAufAnrufzeile(srv, callId) {
+  const frist = AbortSignal.timeout(ZEILE_FRIST_MS);
+  while (!(await anrufzeile(srv, callId))) {
+    if (frist.aborted) throw new Error(`Anruf ${callId} steht nicht in der Tabelle call`);
+    await new Promise(setImmediate);
+  }
+}
+
+async function anrufImSpeicher(srv, callId) {
+  await warteAufAnrufzeile(srv, callId);
+  const zustand = await srv.leseSpeicher();
+  return zustand.calls.find((c) => c.id === callId);
+}
 
 function seed() {
   return seedState({
@@ -41,7 +60,7 @@ function seed() {
 
 async function mitServer(lauf) {
   const idp = await startIdp();
-  const srv = await startServer({
+  let srv = await starteHermesAufPglite({
     env: {
       MCP_AUTH: "oauth",
       OAUTH_ISSUER_URL: idp.issuer,
@@ -58,9 +77,7 @@ async function mitServer(lauf) {
     );
     assert.notEqual(antwort.isError, true, JSON.stringify(antwort));
     assert.ok(antwort.structuredContent, JSON.stringify(antwort));
-    const callId = antwort.structuredContent.call_id;
-    const zustand = await waitForStoreState(srv, (store) => store.calls.some((c) => c.id === callId));
-    return zustand.calls.find((c) => c.id === callId);
+    return anrufImSpeicher(srv, antwort.structuredContent.call_id);
   };
   const direkt = async (to, zusatz) => {
     const antwort = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
@@ -70,11 +87,15 @@ async function mitServer(lauf) {
     });
     assert.equal(antwort.status, 200, await antwort.clone().text());
     const { callId } = await antwort.json();
-    const zustand = await waitForStoreState(srv, (store) => store.calls.some((c) => c.id === callId));
-    return zustand.calls.find((c) => c.id === callId);
+    return anrufImSpeicher(srv, callId);
+  };
+  const zeileVon = (callId) => anrufzeile(srv, callId);
+  const nachNeustart = async (callId) => {
+    srv = await srv.neustart();
+    return anrufImSpeicher(srv, callId);
   };
   try {
-    await lauf({ platziere, direkt });
+    await lauf({ platziere, direkt, zeileVon, nachNeustart });
   } finally {
     await srv.stop();
     await idp.close();
@@ -82,9 +103,11 @@ async function mitServer(lauf) {
 }
 
 test("name-am-anruf: place_call mit Namen legt den Namen ohne Leerraum am Rand am Anrufdatensatz ab", async () => {
-  await mitServer(async ({ platziere }) => {
+  await mitServer(async ({ platziere, zeileVon, nachNeustart }) => {
     const anruf = await platziere("+49 211 5550142", { recipient_name: "  Salon Mia " });
-    assert.equal(anruf.recipientName, "Salon Mia");
+    assert.equal(anruf.recipientName, "Salon Mia", "Postgres legt den Namen der Gegenstelle ohne Leerraum am Rand am Anruf ab");
+    assert.equal((await zeileVon(anruf.id)).recipient_name, "Salon Mia", "die Zeile call in Postgres trägt den Namen der Gegenstelle in recipient_name");
+    assert.equal((await nachNeustart(anruf.id)).recipientName, "Salon Mia", "nach dem Neustart steht der Name der Gegenstelle weiter am Anruf");
   });
 });
 
