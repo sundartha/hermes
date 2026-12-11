@@ -66,6 +66,17 @@ test("pglite: eine Transaktion mit einem INSERT meldet genau einmal, eine lesend
   assert.equal(zaehler.meldungen, 2, "die lesende Transaktion meldet nichts, nur das folgende INSERT meldet einmal");
 });
 
+test("pglite: eine lesende Transaktion mit SELECT … FOR UPDATE meldet nichts, auch als erste Transaktion", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const db = await neuePglite();
+  await db.exec("CREATE TABLE eintrag (id INT PRIMARY KEY, wert TEXT)");
+  const zaehler = zaehleMeldungen(t, pgliteAenderungen);
+
+  await db.transaction((transaktion) => transaktion.query("SELECT * FROM eintrag FOR UPDATE"));
+  await db.query("INSERT INTO eintrag (id, wert) VALUES (1, 'eins')");
+  await warteBis(t, { quellen: [pgliteAenderungen] }, () => zaehler.meldungen > 0);
+  assert.equal(zaehler.meldungen, 1, "die erste Transaktion mit nur SELECT … FOR UPDATE meldet nichts, nur das folgende INSERT meldet einmal");
+});
+
 test("pglite: Hermes' Speicher über poolAufPglite schließt einen Anruf ab, und warteBis endet über die Meldung der Hülle", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { config } = await import("../../src/config.ts");
   const vorher = { ...config.store };
@@ -78,13 +89,10 @@ test("pglite: Hermes' Speicher über poolAufPglite schließt einen Anruf ab, und
   const anruf = speicher.createCall({ direction: "outbound", from: "+4930123456", to: "+4930654321", tenantId: mandant.id });
   speicher.endCallRecord(anruf.id, "completed");
 
-  const status = await warteBis(t, { quellen: [pgliteAenderungen] }, async () => {
-    const { rows } = await db.query("SELECT status FROM call WHERE id = $1", [anruf.id]);
-    return rows[0]?.status === "completed" && rows[0].status;
-  });
-  assert.equal(status, "completed", "die Anrufzeile in der Datenbank zeigt den abgeschlossenen Anruf");
-  assert.equal(speicher.getCall(anruf.id)?.status, "completed");
+  await warteBis(t, { quellen: [pgliteAenderungen] }, () => speicher.getCall(anruf.id)?.status === "completed");
   await speicher.drainFlushes();
+  const { rows } = await db.query("SELECT status FROM call WHERE id = $1", [anruf.id]);
+  assert.equal(rows[0]?.status, "completed", "die Anrufzeile in der Datenbank zeigt den abgeschlossenen Anruf");
 });
 
 test("aussenweltAbfangen: eine Mail an Brevo und ein Vorfall melden je genau einmal und legen je einen Eintrag ab", { timeout: ZEITGRENZE_MS }, async (t) => {
