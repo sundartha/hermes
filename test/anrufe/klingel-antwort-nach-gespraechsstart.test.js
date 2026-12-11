@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
-import { TELNYX_TEST_OWNER_NUMBER, mcpPost, readToolResult, seedCall, seedState, toolCall } from "../helpers.js";
+import { TELNYX_TEST_OWNER_NUMBER, mcpPost, readToolResult, seedCall, seedState, toolCall, waitForLog } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { beinLegtAuf, initInhaltFuer } from "../gemeinsam/vorspann-fahrzeug.js";
@@ -10,6 +10,7 @@ import { bisEreignis } from "./hermes-mit-postgres.js";
 import { KLINGEL_WERKZEUG_TOKEN } from "../gemeinsam/erfundene-geheimnisse.js";
 
 const HTTP_OK = 200;
+const HTTP_PAYMENT_REQUIRED = 402;
 const HTTP_FORBIDDEN = 403;
 const HTTP_NOT_FOUND = 404;
 const CONSULT_PATH = "/webhooks/elevenlabs/consult";
@@ -32,6 +33,15 @@ const HALTEZEIT_DER_ZUSTELLUNG_MS = 22_000;
 const ANRUF_OHNE_ANTWORTZEIT = "call_7658_ohne_answered_at";
 const ANRUF_OHNE_BINDUNGSZEIT = "call_7658_ohne_el_bound_at";
 const ANRUF_ANTWORT_ZUR_BINDUNG = "call_7658_antwort_zur_bindung";
+const ANRUF_DECKE_KLINGEL_ANTWORT = "call_7658_decke_klingel_antwort";
+const ANRUF_DECKE_OHNE_KLINGEL_ANTWORT = "call_7658_decke_ohne_klingel_antwort";
+const ANRUF_EINGEHEND_KLINGEL_ANTWORT = "call_7658_eingehend_klingel_antwort";
+const SPAETE_KLINGEL_ANTWORT = "Spaete Klingel-Antwort";
+const GERISSENE_DECKE_EUR = 99;
+const LOG_FRIST_MS = 10_000;
+const GLEICHZEITIGE_ABRUFE = 6;
+const ZUSTELLUNG_DURCH_ANDERE_INSTANZ = "2026-01-01T10:01:00.000Z";
+const ZUSTELLUNG_IN_DER_DATENBANK_SETZEN = `UPDATE call SET consults = jsonb_set(consults, '{0,deliveredAt}', to_jsonb($2::text)) WHERE id = $1`;
 const gespraechVon = (callId) => `conv_${callId}`;
 const ZIELNUMMER_STAMM = "+49151123456";
 const ZIELNUMMER_BREITE = 2;
@@ -99,10 +109,39 @@ const seedAnrufe = () => [
   }),
 ];
 
-async function mitServer(env, lauf) {
+const spaeteKlingelAntwortAm = (overrides) =>
+  seedCall({
+    maxDurationS: ANRUF_DAUER_S,
+    answeredAt: null,
+    elevenlabsConversationId: gespraechVon(overrides.id),
+    elBoundAt: BINDUNG_IN_DER_VERGANGENHEIT,
+    context: { key_facts: [SPAETE_KLINGEL_ANTWORT] },
+    consults: [beantworteteKlingelRueckfrage()],
+    ...overrides,
+  });
+
+const seedAnrufeMitGerissenerDecke = () => [
+  spaeteKlingelAntwortAm({ id: ANRUF_DECKE_KLINGEL_ANTWORT, to: "+4915112349994" }),
+  seedCall({
+    id: ANRUF_DECKE_OHNE_KLINGEL_ANTWORT,
+    to: "+4915112349995",
+    maxDurationS: ANRUF_DAUER_S,
+    answeredAt: null,
+    elevenlabsConversationId: gespraechVon(ANRUF_DECKE_OHNE_KLINGEL_ANTWORT),
+    elBoundAt: BINDUNG_IN_DER_VERGANGENHEIT,
+  }),
+  spaeteKlingelAntwortAm({ id: ANRUF_EINGEHEND_KLINGEL_ANTWORT, to: "+4915112349996", direction: "inbound" }),
+];
+
+const gerisseneDecke = () => ({
+  [BOOTSTRAP_TENANT_ID]: { inputTokens: 0, outputTokens: 0, costEur: GERISSENE_DECKE_EUR, calls: 1 },
+});
+
+async function mitServer(env, lauf, { anrufe = seedAnrufe(), usage } = {}) {
+  const seed = seedState({ tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active" }], calls: anrufe });
   const srv = await starteHermesAufPglite({
     env,
-    seed: seedState({ tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active" }], calls: seedAnrufe() }),
+    seed: usage ? { ...seed, usage } : seed,
     ownerNumber: TELNYX_TEST_OWNER_NUMBER,
   });
   try {
@@ -271,7 +310,7 @@ test("Klingel-Antwort nach dem Gespraechsstart mit offenen Rueckfrage-Toren", as
       const ergebnis = await abruf(srv, { conversationId: gespraechVon(ANRUF_ANTWORT_ZUR_BINDUNG) });
       assert.equal(ergebnis.status, HTTP_OK, ergebnis.text);
       assert.equal(ergebnis.body.status, "answered", `eine Antwort nicht vor elBoundAt wird beim Abruf zugestellt (${ergebnis.text})`);
-      assert.ok(ergebnis.body.answer.includes(ANTWORT_GENAU_ZUR_BINDUNG), ergebnis.text);
+      assert.equal(ergebnis.body.answer, ANTWORT_GENAU_ZUR_BINDUNG, `der Abruf liefert genau die Fakten der Klingel-Antwort und nichts dazu (${ergebnis.text})`);
       assert.equal((await rueckfragenVon(srv, ANRUF_ANTWORT_ZUR_BINDUNG)).length, 1, "der Abruf stellt keine neue Rueckfrage");
     });
   });
@@ -292,5 +331,74 @@ test("Klingel-Antwort nach dem Gespraechsstart ohne Rueckfragen im Gespraech (IN
       assert.equal(zweiter.status, HTTP_NOT_FOUND, zweiter.text);
       assert.deepEqual(zweiter.body, { error: "kein_laufender_anruf" });
     });
+
+    await ctx.test("K2: gleichzeitige Abrufe nach der spaeten Klingel-Antwort, genau einer bekommt sie, die anderen werden wie heute abgelehnt", async (t) => {
+      const { callId, conversationId } = await gebundeneKlingelAntwortNachStart(srv, t);
+      const ergebnisse = await Promise.all(Array.from({ length: GLEICHZEITIGE_ABRUFE }, () => abruf(srv, { conversationId })));
+
+      const beantwortet = ergebnisse.filter((ergebnis) => ergebnis.status === HTTP_OK);
+      assert.equal(beantwortet.length, 1, `genau ein Abruf bekommt die Klingel-Antwort (${ergebnisse.map((e) => e.text).join(" | ")})`);
+      assertKlingelAntwortZugestellt(beantwortet[0]);
+      for (const abgelehnt of ergebnisse.filter((ergebnis) => ergebnis.status !== HTTP_OK)) {
+        assert.equal(abgelehnt.status, HTTP_NOT_FOUND, `jeder andere Abruf wird wie heute abgelehnt (${abgelehnt.text})`);
+        assert.deepEqual(abgelehnt.body, { error: "kein_laufender_anruf" });
+      }
+      assert.equal((await rueckfragenVon(srv, callId)).length, 1);
+    });
+
+    await ctx.test("K2: hat eine andere Instanz die spaete Klingel-Antwort schon zugestellt, lehnt der Abruf wie heute ab, ohne leere Antwort", async (t) => {
+      const { callId, conversationId } = await gebundeneKlingelAntwortNachStart(srv, t);
+      await srv.sql(ZUSTELLUNG_IN_DER_DATENBANK_SETZEN, [callId, ZUSTELLUNG_DURCH_ANDERE_INSTANZ]);
+
+      const ergebnis = await abruf(srv, { conversationId });
+      assert.equal(ergebnis.status, HTTP_NOT_FOUND, `eine schon zugestellte Klingel-Antwort wird nicht noch einmal beantwortet (${ergebnis.text})`);
+      assert.deepEqual(ergebnis.body, { error: "kein_laufender_anruf" });
+      assert.equal((await rueckfragenVon(srv, callId)).length, 1);
+    });
   });
+});
+
+function ablehnungsZeilen(srv, muster) {
+  const zeilen = srv.stdout.split("\n");
+  return zeilen.filter((zeile) => muster.test(zeile)).length;
+}
+const KOSTENDECKE_ABGELEHNT = /\[el-consult\] abgelehnt grund=budget_tenant/;
+const FEHLERZEILE = /\[el-consult\] fehler:/;
+const kanalAbgelehnt = (callId) => new RegExp(`\\[el-consult\\] abgelehnt grund=kanal_nicht_freigegeben call=${callId}`);
+
+test("Klingel-Antwort nach dem Gespraechsstart bei gerissener Kostendecke (IN_CALL_CONSULT_ENABLED aus)", async (ctx) => {
+  await mitServer({ ...RUECKFRAGE_ENV, IN_CALL_CONSULT_ENABLED: "false" }, async (srv) => {
+    await ctx.test("Kostendecke: der Abruf wird genau einmal mit 402 abgelehnt, die spaete Klingel-Antwort bleibt zustellbar", async () => {
+      const ergebnis = await abruf(srv, { conversationId: gespraechVon(ANRUF_DECKE_KLINGEL_ANTWORT) });
+      assert.equal(ergebnis.status, HTTP_PAYMENT_REQUIRED, `bei gerissener Decke wird die Klingel-Antwort nicht zugestellt (${ergebnis.text})`);
+      assert.deepEqual(ergebnis.body, { error: "budget_tenant" });
+      assert.ok(!ergebnis.text.includes(SPAETE_KLINGEL_ANTWORT), ergebnis.text);
+
+      const schranke = await abruf(srv, { conversationId: gespraechVon(ANRUF_DECKE_OHNE_KLINGEL_ANTWORT) });
+      assert.equal(schranke.status, HTTP_NOT_FOUND, schranke.text);
+      await waitForLog(srv, kanalAbgelehnt(ANRUF_DECKE_OHNE_KLINGEL_ANTWORT), LOG_FRIST_MS);
+      assert.equal(ablehnungsZeilen(srv, KOSTENDECKE_ABGELEHNT), 1, `der Abruf antwortet genau einmal mit 402 und laeuft danach nicht weiter:\n${srv.stdout}`);
+      assert.equal(ablehnungsZeilen(srv, kanalAbgelehnt(ANRUF_DECKE_KLINGEL_ANTWORT)), 0, `nach der 402 laeuft der Abruf nicht in den heutigen Weg:\n${srv.stdout}`);
+      assert.equal(ablehnungsZeilen(srv, FEHLERZEILE), 0, `nach der 402 wird keine zweite Antwort versucht:\n${srv.stdout}`);
+
+      const rueckfragen = await rueckfragenVon(srv, ANRUF_DECKE_KLINGEL_ANTWORT);
+      assert.equal(rueckfragen.length, 1, "bei gerissener Decke entsteht keine neue Rueckfrage");
+      assert.ok(!rueckfragen[0].deliveredAt, "die abgelehnte Klingel-Antwort gilt nicht als zugestellt");
+    });
+
+    await ctx.test("Kostendecke: ein ausgehender Anruf ohne spaete Klingel-Antwort wird wie heute mit kein_laufender_anruf abgelehnt", async () => {
+      const ergebnis = await abruf(srv, { conversationId: gespraechVon(ANRUF_DECKE_OHNE_KLINGEL_ANTWORT) });
+      assert.equal(ergebnis.status, HTTP_NOT_FOUND, `ohne zustellbare Klingel-Antwort laeuft der heutige Weg (${ergebnis.text})`);
+      assert.deepEqual(ergebnis.body, { error: "kein_laufender_anruf" });
+    });
+
+    await ctx.test("eingehender Anruf: eine Klingel-Antwort wird nur bei ausgehenden Anrufen zugestellt", async () => {
+      const ergebnis = await abruf(srv, { conversationId: gespraechVon(ANRUF_EINGEHEND_KLINGEL_ANTWORT) });
+      assert.equal(ergebnis.status, HTTP_NOT_FOUND, `ein eingehender Anruf laeuft wie heute (${ergebnis.text})`);
+      assert.deepEqual(ergebnis.body, { error: "kein_laufender_anruf" });
+      assert.ok(!ergebnis.text.includes(SPAETE_KLINGEL_ANTWORT), ergebnis.text);
+      const rueckfragen = await rueckfragenVon(srv, ANRUF_EINGEHEND_KLINGEL_ANTWORT);
+      assert.ok(!rueckfragen[0].deliveredAt, "beim eingehenden Anruf wird nichts zugestellt");
+    });
+  }, { anrufe: seedAnrufeMitGerissenerDecke(), usage: gerisseneDecke() });
 });
