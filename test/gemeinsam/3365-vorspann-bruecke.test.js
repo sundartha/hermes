@@ -198,7 +198,7 @@ test("3365-K13: Ereignisse mit fremder Kennung zaehlen nicht, keine Bruecke", as
   await wiedergabeEnde(callId, FERTIG, elVon(callId));
   await beendet(callId);
   assert.equal(bruecken(umgebung.attrappe, callId).length, 0);
-  assert.equal((await anrufIn(callId)).bridgedAt ?? undefined, undefined);
+  assert.equal((await anrufIn(callId)).bridgedAt, null);
 });
 
 for (const [name, status, logStatus] of [
@@ -252,7 +252,7 @@ test("3365-K14: Bruecke scheitert -> beide Beine aufgelegt, kein bridgedAt", asy
   } finally {
     delete umgebung.attrappe.steuerung.bridgeFehler;
   }
-  assert.equal((await anrufIn(callId)).bridgedAt ?? undefined, undefined);
+  assert.equal((await anrufIn(callId)).bridgedAt, null);
   assert.ok(umgebung.srv.stdout.includes(`[el-vorspann] bruecke fehlgeschlagen call=${callId}:`));
 });
 

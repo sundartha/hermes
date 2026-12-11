@@ -261,7 +261,7 @@ test("3365-D2: Fehler beim bridge -> Uebergabe vermerkt, beide Beine aufgelegt, 
   const callId = await gescheitertDurchBrueckenfehler();
   await warteAuf(() => umgebung.srv.stdout.includes(logZeile("el_fehler", callId)));
   await bis(async () => (await anrufIn(callId)).failureReason === GRUND);
-  assert.equal((await anrufIn(callId)).bridgedAt ?? undefined, undefined);
+  assert.equal((await anrufIn(callId)).bridgedAt, null);
 });
 
 test("3365-D3: nach gescheiterter Uebergabe schickt das Auflegen die Fehlermeldung statt einer Zusammenfassung", async () => {
