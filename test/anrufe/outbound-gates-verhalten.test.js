@@ -335,7 +335,7 @@ test("3395-R4: Texte und Auftrag - Laengengrenzen und Typ werden vor dem Anruf g
   await mitServer({ seed: aufbau([{ name: "a" }]), env: { PER_TARGET_CALL_CAP: "100", MAX_CALLS_PER_HOUR: "100" } }, async (srv) => {
     const zuLang = [
       [{ objective: "x".repeat(501) }, "objective ist zu lang (max. 500 Zeichen)"],
-      [{ briefing: "x".repeat(2001) }, "briefing ist zu lang (max. 2000 Zeichen)"],
+      [{ briefing: "x".repeat(5001) }, "briefing ist zu lang (max. 5000 Zeichen)"],
       [{ constraints: "x".repeat(2001) }, "constraints ist zu lang (max. 2000 Zeichen)"],
       [{ briefing: 123 }, "briefing muss ein String sein"],
       [{ constraints: ["a"] }, "constraints muss ein String sein"],
@@ -346,7 +346,7 @@ test("3395-R4: Texte und Auftrag - Laengengrenzen und Typ werden vor dem Anruf g
       assert.deepEqual(antwort.body, { error: fehler });
     }
     assert.deepEqual(await anrufeVon(srv, "a"), []);
-    const grenze = { objective: "x".repeat(500), briefing: "y".repeat(2000), constraints: "z".repeat(2000) };
+    const grenze = { objective: "x".repeat(500), briefing: "y".repeat(5000), constraints: "z".repeat(2000) };
     assert.equal((await rufe(srv, "a", grenze)).status, HTTP_OK);
   });
 });
