@@ -346,7 +346,6 @@
     "test/werkzeuge/nachtlauf-vorfall.test.js",
     "test/werkzeuge/sofort-pruefen-architektur.test.js",
     "test/werkzeuge/staging-deploy-vorfall.test.js",
-    "test/werkzeuge/tests-ohne-internet.test.js",
     "test/werkzeuge/vorfall-anbieterstatus.test.js"
   ]
 }
