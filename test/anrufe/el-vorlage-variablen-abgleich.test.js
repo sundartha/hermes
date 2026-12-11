@@ -8,7 +8,7 @@ import { consultAllowedForCall } from "../../src/consult/gate.ts";
 import { sendeAnrufstart } from "../helpers/elevenlabs-anrufstart-attrappe.mjs";
 import { templatePlaceholderNames } from "../helpers/el-vorlage-variablen.mjs";
 
-const EXPECTED_VARIABLE_COUNT = 17;
+const EXPECTED_VARIABLE_COUNT = 18;
 const UEBERGANG_VARIABLEN = ["opening_line"];
 
 const sentDynamicVariables = () => sendeAnrufstart({ makeElevenLabsOutbound, consultAllowedForCall });
@@ -19,10 +19,12 @@ function fehlendeUndUeberzaehlige(seiteA, seiteB) {
   return { fehlend, ueberzaehlig };
 }
 
-test("EL-VORLAGE-VARIABLEN: verbrauchte Vorlagen-Variablen und gesendete dynamic_variables sind deckungsgleich (siebzehn Namen)", async () => {
+test("EL-VORLAGE-VARIABLEN: verbrauchte Vorlagen-Variablen und gesendete dynamic_variables sind deckungsgleich (achtzehn Namen, mit eroeffnung_gesagt)", async () => {
   const seiteA = templatePlaceholderNames();
   const gesendet = await sentDynamicVariables();
   const seiteB = new Set(Object.keys(gesendet));
+  assert.ok(seiteA.has("eroeffnung_gesagt"), "die Vorlage verbraucht eroeffnung_gesagt");
+  assert.ok(seiteB.has("eroeffnung_gesagt"), "outbound.js sendet eroeffnung_gesagt bei jedem Anrufstart");
 
   assert.equal(
     seiteA.size,

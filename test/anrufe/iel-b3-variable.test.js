@@ -13,6 +13,7 @@ const LETZTER_SCHLUESSEL = "tenant_token";
 const SEKTIONS_TRENNER = "\n\n";
 const GENAU_EINMAL = 1;
 const BESTANDS_SCHLUESSEL = Object.freeze([
+  "eroeffnung_gesagt",
   "consult_available",
   "lookup_available",
   "opening_line",

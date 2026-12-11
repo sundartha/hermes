@@ -234,11 +234,12 @@ test("3365-K21: Init eines Vorspann-Anrufs in der Offenlegungssprache -> first_m
   assert.equal(antwort.json.dynamic_variables.eroeffnung_gesagt, gesprochen);
 });
 
-test("3365-K21: Init eines Anrufs ohne Vorspann-Zustand -> unveraendert, keine eroeffnung_gesagt", async () => {
+test("3365-K21: Init eines Anrufs ohne Vorspann-Zustand -> eroeffnung_gesagt ist die erste Nachricht des Agenten", async () => {
   const antwort = await init(VERWAISTE.fremd);
   assert.equal(antwort.status, HTTP_OK);
   const { conversation_config_override: override, dynamic_variables: variablen } = antwort.json;
-  assert.equal(variablen.eroeffnung_gesagt, undefined);
+  assert.ok(variablen.eroeffnung);
+  assert.equal(variablen.eroeffnung_gesagt, variablen.eroeffnung);
   assert.equal(override.agent.first_message, undefined);
   assert.equal(variablen.objective, "Testziel");
 });

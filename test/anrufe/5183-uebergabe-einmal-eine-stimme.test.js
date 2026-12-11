@@ -223,13 +223,13 @@ for (const [fall, extra] of FAELLE) {
   });
 }
 
-test("5183-K3: ohne Vorspann traegt die Variable die Eroeffnung, first_message bleibt wie bisher und die Offenlegung steht vorn", async () => {
+test("5183-K3: ohne Vorspann tragen eroeffnung und eroeffnung_gesagt die Eroeffnung, first_message bleibt wie bisher und die Offenlegung steht vorn", async () => {
   const gleiche = await init(VERWAISTE.gleicheSprache);
-  assert.equal(gleiche.dynamic_variables.eroeffnung_gesagt, undefined);
+  assert.equal(gleiche.dynamic_variables.eroeffnung_gesagt, gleiche.dynamic_variables.eroeffnung);
   assert.match(gleiche.dynamic_variables.eroeffnung, /^Hallo, .*KI-Assistent von Jonas Beispiel/);
   assert.equal(gleiche.conversation_config_override.agent.first_message, undefined);
   const andere = await init(VERWAISTE.andereSprache);
-  assert.equal(andere.dynamic_variables.eroeffnung_gesagt, undefined);
+  assert.equal(andere.dynamic_variables.eroeffnung_gesagt, andere.dynamic_variables.eroeffnung);
   assert.ok(andere.dynamic_variables.eroeffnung.length > 0);
   const ersteNachricht = andere.conversation_config_override.agent.first_message;
   assert.equal(ersteNachricht, andere.dynamic_variables.eroeffnung);

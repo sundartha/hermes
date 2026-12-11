@@ -144,11 +144,11 @@ test("Ist die Zeile abgelaufen, liefert Instanz B beim Init keinen Vorspann-Text
     await zeilenBis(async () => wiedergaben, (liste) => liste.length === 1);
     await sql("UPDATE vorspann_zustand SET expires_at = now() - interval '1 second' WHERE call_id = $1", [callId]);
     const eigene = await init(a, sql, callId);
-    assert.equal(eigene.json.dynamic_variables.eroeffnung_gesagt, undefined);
+    assert.equal(eigene.json.dynamic_variables.eroeffnung_gesagt, eigene.json.dynamic_variables.eroeffnung);
     assert.ok(gesprochen.at(-1));
     const antwort = await init(b, sql, callId);
     assert.equal(antwort.status, HTTP_OK);
-    assert.equal(antwort.json.dynamic_variables.eroeffnung_gesagt, undefined);
+    assert.equal(antwort.json.dynamic_variables.eroeffnung_gesagt, antwort.json.dynamic_variables.eroeffnung);
   });
 });
 

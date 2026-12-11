@@ -333,7 +333,7 @@ export function dynamicVariables({
   callLimitS = "",
 }) {
   return {
-    ...(eroeffnungGesagt ? { eroeffnung_gesagt: eroeffnungGesagt } : {}),
+    eroeffnung_gesagt: eroeffnungGesagt || eroeffnung,
     consult_available: consultAllowed === true ? GATE_AVAILABLE : GATE_UNAVAILABLE,
     lookup_available: lookupAllowed === true ? GATE_AVAILABLE : GATE_UNAVAILABLE,
     ...eroeffnungsVariablen({ openingLine: afterGreeting(openingLine), eroeffnung }),
@@ -793,8 +793,8 @@ function makeInhaltsAnfrage({ store, config, consultAllowedForCall, lookupAvaila
 const uebergebeneEroeffnung = ({ conversation_config_override: override, dynamic_variables: variablen }) =>
   [override.agent.first_message, variablen.eroeffnung, variablen.eroeffnung_gesagt].find(Boolean) ?? "";
 
-function begruessungsRahmen(call, locale) {
-  if (call.calleeIsOwner === true) return "eigen";
+function begruessungsRahmen(call, locale, ownerEroeffnung) {
+  if (call.calleeIsOwner === true && ownerEroeffnung) return "eigen";
   return locale.providerLanguage === locale.disclosureLanguage ? "dritt" : "offenlegung";
 }
 
@@ -817,7 +817,7 @@ function makeInitInhalt(inhaltsAnfrageFor) {
     meldeBegruessung({
       callId: call.id,
       weg: eroeffnungGesagt ? "vorspann" : "agent",
-      rahmen: begruessungsRahmen(call, anfrage.locale),
+      rahmen: begruessungsRahmen(call, anfrage.locale, ownerFirstMessage({ call, offenlegung: anfrage.locale.offenlegungTexte, firstName: anfrage.firstName, openingLine: call.openingLine })),
       sprache: anfrage.locale.providerLanguage,
       satz: call.openingLine,
     });
