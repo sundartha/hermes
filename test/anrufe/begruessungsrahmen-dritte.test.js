@@ -4,7 +4,7 @@ import { after, afterEach, before, beforeEach, describe, test } from "node:test"
 import { KOSTENPROFIL } from "../../src/billing/kostenarten.ts";
 import { EL_CALL_BINDING_SIP_HEADER } from "../../src/elevenlabs/inbound-sip-uri.ts";
 import { ELEVENLABS_INIT_PATH, INIT_TOKEN_HEADER } from "../../src/routes/webhooks-elevenlabs-init.ts";
-import { EL_INBOUND_ACCESS_BOOT_ENV, begruessungszeile, mcpPost, readRpcMessage, seedCall, seedState, toolCall, waitForLog } from "../helpers.js";
+import { EL_INBOUND_ACCESS_BOOT_ENV, begruessungszeile, mcpPost, readRpcMessage, seedCall, seedState, toolCall } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
 import { elInboundInitSpawnEnv } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
@@ -52,10 +52,10 @@ const mandant = () => ({
 const begruessungsZeilen = (srv, callId) =>
   srv.stdout.split("\n").filter((zeile) => zeile.includes(`[begruessung] call=${callId} `));
 
-const LOGZEILE_FRIST_MS = 5_000;
+const ZEITGRENZE_MS = 120_000;
 
-async function genauEineBegruessungsZeile({ srv, callId, erwartet }) {
-  await waitForLog(srv, new RegExp(`\\[begruessung\\] call=${callId} `), LOGZEILE_FRIST_MS).catch(() => {});
+async function genauEineBegruessungsZeile({ t, srv, callId, erwartet }) {
+  await srv.warteBis(t, () => begruessungsZeilen(srv, callId).length > 0);
   const zeilen = begruessungsZeilen(srv, callId);
   assert.equal(zeilen.length, 1, `je Init genau eine Logzeile [begruessung] für ${callId}: ${JSON.stringify(zeilen)}`);
   assert.ok(zeilen[0].includes(erwartet), `die Logzeile nennt Weg, Rahmen, Sprache, Länge und Satz: ${zeilen[0]}, erwartet ${erwartet}`);
@@ -79,11 +79,11 @@ describe("Begrüßung über place_call mit Vorspann", () => {
       },
       seed: seedState({ tenants: [mandant()], profiles: { [BOOTSTRAP_TENANT_ID]: { maxCallsPerHour: null } } }),
     });
-  });
+  }, { timeout: ZEITGRENZE_MS });
 
   afterEach(async () => {
     await srv.stop();
-  });
+  }, { timeout: ZEITGRENZE_MS });
 
   async function placeCall({ to, language, satz }) {
     const koerper = { to, objective: "Termin vereinbaren", language, opening_sentence: satz };
@@ -94,17 +94,18 @@ describe("Begrüßung über place_call mit Vorspann", () => {
   }
 
   for (const [sprache, { satz, vorspann }] of Object.entries(RAHMEN_DRITTE)) {
-    test(`Anruf an Dritte (${sprache}): der Vorspann ist Kopf mit Hermes, Satz ohne Schlusspunkt, Gedankenstrich und KI-Hinweis mit Auftraggeber`, async () => {
+    test(`Anruf an Dritte (${sprache}): der Vorspann ist Kopf mit Hermes, Satz ohne Schlusspunkt, Gedankenstrich und KI-Hinweis mit Auftraggeber`, { timeout: ZEITGRENZE_MS }, async () => {
       const callId = await placeCall({ to: DRITTE_NUMMERN[sprache], language: sprache, satz });
       const start = await initInhaltAufPglite(srv, { callId });
       assert.equal(start.dynamic_variables.eroeffnung_gesagt, vorspann, `der Vorspann an Dritte in ${sprache} folgt dem neuen Rahmen`);
     });
   }
 
-  test("Anruf an die eigene Nummer mit Vorspann: genau eine Logzeile weg=vorspann rahmen=eigen mit dem Satz des Aufrufers", async () => {
+  test("Anruf an die eigene Nummer mit Vorspann: genau eine Logzeile weg=vorspann rahmen=eigen mit dem Satz des Aufrufers", { timeout: ZEITGRENZE_MS }, async (t) => {
     const callId = await placeCall({ to: EIGENE_NUMMER, language: "de", satz: SATZ_EIGENE_NUMMER });
     await initInhaltAufPglite(srv, { callId });
     await genauEineBegruessungsZeile({
+      t,
       srv,
       callId,
       erwartet: `[begruessung] call=${callId} weg=vorspann rahmen=eigen sprache=de zeichen=${SATZ_EIGENE_NUMMER.length} text="${SATZ_EIGENE_NUMMER}"`,
@@ -144,11 +145,11 @@ describe("Begrüßung im Weg ohne Vorspann über den Init-Webhook", () => {
       env: elInboundInitSpawnEnv(AGENT_ID),
       seed: seedState({ tenants: [mandant()], calls: [ANRUF_DRITTE, ANRUF_SPANISCH] }),
     });
-  });
+  }, { timeout: ZEITGRENZE_MS });
 
   after(async () => {
     await srv.stop();
-  });
+  }, { timeout: ZEITGRENZE_MS });
 
   async function init(call) {
     const antwort = await abrufMitFrist(`${srv.localUrl}${ELEVENLABS_INIT_PATH}`, {
@@ -166,10 +167,11 @@ describe("Begrüßung im Weg ohne Vorspann über den Init-Webhook", () => {
     return JSON.parse(text);
   }
 
-  test("Anruf an Dritte ohne Vorspann: die erste Nachricht ist der neue Rahmen, die Logzeile heißt weg=agent rahmen=dritt mit # statt Ziffern", async () => {
+  test("Anruf an Dritte ohne Vorspann: die erste Nachricht ist der neue Rahmen, die Logzeile heißt weg=agent rahmen=dritt mit # statt Ziffern", { timeout: ZEITGRENZE_MS }, async (t) => {
     const start = await init(ANRUF_DRITTE);
     assert.equal(start.dynamic_variables.eroeffnung, ERSTE_NACHRICHT_MIT_UHRZEIT, "die erste Nachricht an Dritte folgt dem neuen Rahmen");
     await genauEineBegruessungsZeile({
+      t,
       srv,
       callId: ANRUF_DRITTE.id,
       erwartet: `[begruessung] call=${ANRUF_DRITTE.id} weg=agent rahmen=dritt sprache=de zeichen=${SATZ_MIT_UHRZEIT.length} text="${SATZ_MIT_UHRZEIT_IM_LOG}"`,
@@ -177,9 +179,10 @@ describe("Begrüßung im Weg ohne Vorspann über den Init-Webhook", () => {
     keineOpeningLineZeile(srv);
   });
 
-  test("Gesprächssprache ohne eigenen Rahmen (es): die Logzeile heißt rahmen=offenlegung", async () => {
+  test("Gesprächssprache ohne eigenen Rahmen (es): die Logzeile heißt rahmen=offenlegung", { timeout: ZEITGRENZE_MS }, async (t) => {
     await init(ANRUF_SPANISCH);
     await genauEineBegruessungsZeile({
+      t,
       srv,
       callId: ANRUF_SPANISCH.id,
       erwartet: `[begruessung] call=${ANRUF_SPANISCH.id} weg=agent rahmen=offenlegung sprache=es zeichen=${SATZ_SPANISCH.length} text="${SATZ_SPANISCH}"`,

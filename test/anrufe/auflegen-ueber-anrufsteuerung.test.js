@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 import { test } from "node:test";
-import { seedState, seedCall, waitUntil } from "../helpers.js";
-import { starteHermesAufPglite, waitForStoreStatePg } from "../pg-helpers.js";
+import { seedState, seedCall } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { starteAufzeichnendeAttrappe } from "../helpers/aufzeichnende-attrappe.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const HTTP_OK = 200;
-const WARTEZEIT_MS = 4000;
+const ZEITGRENZE_MS = 120_000;
 const FRISTEN_TAKT_MS = 40;
 const LANG_VERGANGEN = "2020-01-01T00:00:00.000Z";
 const KURZE_HOECHSTDAUER_S = 60;
@@ -29,10 +30,11 @@ function legtNurUeberAnrufsteuerungAuf(anfragen, callControlId) {
 }
 
 async function mitTelnyxAttrappe(anrufe, ablauf) {
-  const attrappe = await starteAufzeichnendeAttrappe(() => ({
-    status: HTTP_OK,
-    koerper: { data: { result: "ok" } },
-  }));
+  const anfragenQuelle = new EventEmitter();
+  const attrappe = await starteAufzeichnendeAttrappe(() => {
+    anfragenQuelle.emit("aenderung");
+    return { status: HTTP_OK, koerper: { data: { result: "ok" } } };
+  });
   const srv = await starteHermesAufPglite({
     env: {
       TELNYX_API_KEY: "KEYtest-secret",
@@ -44,7 +46,7 @@ async function mitTelnyxAttrappe(anrufe, ablauf) {
     seed: seedState({ calls: anrufe }),
   });
   try {
-    await ablauf(srv, attrappe.anfragen);
+    await ablauf(srv, attrappe.anfragen, anfragenQuelle);
   } finally {
     await srv.stop();
     await attrappe.schliesse();
@@ -63,21 +65,19 @@ const aktiverCallControlAnruf = ({ id, callControlId, answeredAt, maxDurationS }
     maxDurationS,
   });
 
-test("T6/Wiring: Boot-Re-Arm kappt einen ueberfaelligen Call-Control-Anruf und legt genau einmal ueber die Anrufsteuerung auf", async () => {
+test("T6/Wiring: Boot-Re-Arm kappt einen ueberfaelligen Call-Control-Anruf und legt genau einmal ueber die Anrufsteuerung auf", { timeout: ZEITGRENZE_MS }, async (t) => {
   const anruf = aktiverCallControlAnruf({
     id: "zombie_cc",
     callControlId: "cc_zombie",
     answeredAt: LANG_VERGANGEN,
     maxDurationS: KURZE_HOECHSTDAUER_S,
   });
-  await mitTelnyxAttrappe([anruf], async (srv, anfragen) => {
-    await waitUntil(() => anfragen.some(({ pfad }) => pfad === hangupPfad("cc_zombie")), {
-      timeoutMs: WARTEZEIT_MS,
+  await mitTelnyxAttrappe([anruf], async (srv, anfragen, anfragenQuelle) => {
+    await srv.warteBis(t, () => anfragen.some(({ pfad }) => pfad === hangupPfad("cc_zombie")), [anfragenQuelle]);
+    const stand = await srv.warteBis(t, async () => {
+      const gelesen = await srv.leseSpeicher();
+      return anrufIm(gelesen, "zombie_cc")?.status === "failed" && gelesen;
     });
-    const stand = await waitForStoreStatePg(
-      srv,
-      (st) => anrufIm(st, "zombie_cc")?.status === "failed",
-    );
     assert.equal(anrufIm(stand, "zombie_cc").status, "failed");
     legtNurUeberAnrufsteuerungAuf(anfragen, "cc_zombie");
   });

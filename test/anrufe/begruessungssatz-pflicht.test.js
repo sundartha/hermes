@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import { after, before, test } from "node:test";
 
-import { OWNER_TEST_FIRST_NAME, OWNER_TEST_LAST_NAME, mcpPost, readRpcMessage, seedState, toolCall, waitForLog } from "../helpers.js";
+import { OWNER_TEST_FIRST_NAME, OWNER_TEST_LAST_NAME, mcpPost, readRpcMessage, seedState, toolCall } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
@@ -55,6 +55,8 @@ function starteModellAttrappe() {
     ),
   );
 }
+
+const ZEITGRENZE_MS = 120_000;
 
 let modell;
 
@@ -133,7 +135,7 @@ async function reservenAnzahl(srv) {
 
 const anfragenMitWerkzeug = (werkzeug) => modell.anfragen.filter((roh) => roh.includes(`"${werkzeug}"`));
 
-test("Begrüßungssatz ist Pflicht: POST /api/calls ohne opening_sentence antwortet 400 mit Hinweis auf das Feld, kein Anruf, keine Reserve", async () => {
+test("Begrüßungssatz ist Pflicht: POST /api/calls ohne opening_sentence antwortet 400 mit Hinweis auf das Feld, kein Anruf, keine Reserve", { timeout: ZEITGRENZE_MS }, async () => {
   await mitHermes(async (srv) => {
     const antwort = await perHttp(srv, ohneSatz);
     assert.equal(antwort.status, HTTP_BAD_REQUEST, `POST /api/calls ohne opening_sentence wird abgelehnt: ${antwort.text}`);
@@ -143,7 +145,7 @@ test("Begrüßungssatz ist Pflicht: POST /api/calls ohne opening_sentence antwor
   });
 });
 
-test("Begrüßungssatz ist Pflicht: place_call (MCP) ohne opening_sentence ergibt einen Eingabefehler des Werkzeugs, kein Anruf, keine Reserve", async () => {
+test("Begrüßungssatz ist Pflicht: place_call (MCP) ohne opening_sentence ergibt einen Eingabefehler des Werkzeugs, kein Anruf, keine Reserve", { timeout: ZEITGRENZE_MS }, async () => {
   await mitHermes(async (srv) => {
     const antwort = await perMcp(srv, ohneSatz);
     assert.equal(antwort.abgelehnt, true, `place_call ohne opening_sentence wird abgelehnt: ${antwort.text}`);
@@ -153,7 +155,7 @@ test("Begrüßungssatz ist Pflicht: place_call (MCP) ohne opening_sentence ergib
   });
 });
 
-test("Begrüßungssatz ist Pflicht: ohne to oder objective bleibt die Meldung „to und objective sind Pflicht“", async () => {
+test("Begrüßungssatz ist Pflicht: ohne to oder objective bleibt die Meldung „to und objective sind Pflicht“", { timeout: ZEITGRENZE_MS }, async () => {
   await mitHermes(async (srv) => {
     for (const [fall, koerper] of [
       ["ohne objective, mit Satz", { to: EIGENE_NUMMER, opening_sentence: SATZ, language: "de" }],
@@ -168,11 +170,11 @@ test("Begrüßungssatz ist Pflicht: ohne to oder objective bleibt die Meldung �
   });
 });
 
-async function messzeileUndLogs(srv, anrufen) {
+async function messzeileUndLogs(t, srv, anrufen) {
   const anlassVorher = anfragenMitWerkzeug(MODELL_WERKZEUG_ANLASS).length;
   const briefingVorher = anfragenMitWerkzeug(MODELL_WERKZEUG_BRIEFING).length;
   const callId = await anrufen();
-  await waitForLog(srv, new RegExp(`place_call_bis_wahl .* call=${callId}`));
+  await srv.warteBis(t, () => new RegExp(`place_call_bis_wahl .* call=${callId}`).test(srv.stdout));
   const zeilen = srv.stdout.split("\n");
   return {
     messzeilen: zeilen.filter((zeile) => zeile.includes(MESSZEILE)),
@@ -192,9 +194,9 @@ function erwarteOhneAnlassModell(ergebnis) {
   assert.deepEqual(ergebnis.oeffnungszeilen, [], "es gibt keine Logzeile [opening-line] mehr");
 }
 
-test("Begrüßungssatz ist Pflicht: ein gültiger Aufruf per POST /api/calls fragt kein Sprachmodell nach der Anlass-Zeile, misst nur das Briefing und schreibt keine Zeile [opening-line]", async () => {
+test("Begrüßungssatz ist Pflicht: ein gültiger Aufruf per POST /api/calls fragt kein Sprachmodell nach der Anlass-Zeile, misst nur das Briefing und schreibt keine Zeile [opening-line]", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitHermes(async (srv) => {
-    const ergebnis = await messzeileUndLogs(srv, async () => {
+    const ergebnis = await messzeileUndLogs(t, srv, async () => {
       const antwort = await perHttp(srv, mitSatz);
       assert.equal(antwort.status, HTTP_OK, antwort.text);
       return antwort.callId;
@@ -203,9 +205,9 @@ test("Begrüßungssatz ist Pflicht: ein gültiger Aufruf per POST /api/calls fra
   });
 });
 
-test("Begrüßungssatz ist Pflicht: ein gültiger Aufruf per place_call (MCP) fragt kein Sprachmodell nach der Anlass-Zeile, misst nur das Briefing und schreibt keine Zeile [opening-line]", async () => {
+test("Begrüßungssatz ist Pflicht: ein gültiger Aufruf per place_call (MCP) fragt kein Sprachmodell nach der Anlass-Zeile, misst nur das Briefing und schreibt keine Zeile [opening-line]", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitHermes(async (srv) => {
-    const ergebnis = await messzeileUndLogs(srv, async () => {
+    const ergebnis = await messzeileUndLogs(t, srv, async () => {
       const antwort = await perMcp(srv, mitSatz);
       assert.equal(antwort.abgelehnt, false, antwort.text);
       assert.ok(antwort.callId, `place_call liefert eine call_id: ${antwort.text}`);
