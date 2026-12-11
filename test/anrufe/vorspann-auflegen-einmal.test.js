@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { postgresVorhanden, zeilenBis } from "./hermes-mit-postgres.js";
+import { postgresVorhanden } from "./hermes-mit-postgres.js";
 import {
   ABRECHNUNG_SQL,
   HTTP_OK,
@@ -23,8 +23,6 @@ const ENDE_SQL = "SELECT status, failure_reason FROM call WHERE id = $1";
 const ZEILEN_SQL = "SELECT count(*)::int AS anzahl FROM vorspann_zustand";
 const ABLAGE_SQL = "SELECT count(*)::int AS anzahl FROM tts_ablage";
 const TOKEN_SQL = "SELECT token FROM vorspann_zustand WHERE call_id = $1";
-const WARTENDE_SQL =
-  "SELECT count(*)::int AS anzahl FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock' AND pid <> pg_backend_pid()";
 const ZWEI_INSTANZEN = 2;
 const GRUND_ZUSTAND_FEHLT = "zustand_fehlt";
 
@@ -42,14 +40,13 @@ test("Haben beide Instanzen beim Auflegen den Anruf als aktiv gelesen, legt gena
     const { rows: zeile } = await srv.sql(TOKEN_SQL, [callId]);
     const token = zeile[0].token;
     await srv.sql("BEGIN");
-    const wartende = (mindestens) => zeilenBis(async () => await anzahl(srv, WARTENDE_SQL), (gezaehlt) => gezaehlt >= mindestens);
     const antworten = [];
     try {
       await srv.sql(ZEILE_SPERREN_SQL, [callId]);
       antworten.push(ereignis(srv.signer, srv.a, { callId, art: "call.hangup", kennung: "a" }));
-      await wartende(1);
+      await bisWartende(srv.sql, 1);
       antworten.push(ereignis(srv.signer, srv.b, { callId, art: "call.hangup", kennung: "b" }));
-      await wartende(ZWEI_INSTANZEN);
+      await bisWartende(srv.sql, ZWEI_INSTANZEN);
     } finally {
       await srv.sql("COMMIT");
     }
