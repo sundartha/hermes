@@ -51,6 +51,7 @@ const WIDERRUF_BEGINN_NAME = "0038_widerruf_beginn.sql";
 const WIDERRUF_BESTAETIGUNG_NAME = "0039_widerruf_bestaetigung.sql";
 const METER_VORMERKUNG_NAME = "0040_meter_vormerkung.sql";
 const ANRUF_EMPFAENGERNAME_NAME = "0041_anruf_empfaengername.sql";
+const TEXTE_ERZEUGT_NAME = "0042_texte_erzeugt.sql";
 
 const TAKEOVER_LOCK_TIMEOUT = "2s";
 
@@ -235,6 +236,10 @@ const MIGRATION_READERS = [
   {
     name: ANRUF_EMPFAENGERNAME_NAME,
     read: () => fs.readFileSync(path.join(__dirname, "migrations", ANRUF_EMPFAENGERNAME_NAME), "utf8"),
+  },
+  {
+    name: TEXTE_ERZEUGT_NAME,
+    read: () => fs.readFileSync(path.join(__dirname, "migrations", TEXTE_ERZEUGT_NAME), "utf8"),
   },
 ];
 

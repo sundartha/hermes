@@ -21,6 +21,7 @@ import { TOOL_ANNOTATIONS } from "./metadaten.ts";
 import { MS_PER_SECOND } from "../utils/timer.ts";
 import { mapStatus, callOutcomeView, pickTranscript, maskedNextSteps, maskedTranscript, stimmenMeta } from "./anruf-ergebnis.ts";
 import { jetztDatum } from "../utils/zeitquelle.ts";
+import { beschriftungenMeta } from "./widget-beschriftungen.ts";
 
 const LAST_TRANSCRIPT_LINES = 6;
 
@@ -130,7 +131,7 @@ function callTextLine(entry: ListeneintragAnsicht): string {
   return `[${entry.id}] ${arrow} ${String(entry.counterparty)} | ${entry.status} | ${entry.startedAt}${entry.summary ? " | " + entry.summary : ""}`;
 }
 
-function callResultReply(callId: string, callRecord: Anruf) {
+async function callResultReply(callId: string, callRecord: Anruf) {
   const loc = texteDesAnrufs(callRecord);
   const data = {
     ...pickTranscript(callId, callRecord, loc.mcp),
@@ -154,19 +155,23 @@ function callResultReply(callId: string, callRecord: Anruf) {
     structuredContent: data,
     _meta: {
       ...widgetSpracheMeta(callRecord),
+      ...(await beschriftungenMeta(spracheDesAnrufs(callRecord))),
       transcript: maskedTranscript(callRecord.transcript),
       ...stimmenMeta(callRecord),
     },
   };
 }
 
-function callsListReply(calls: Anruf[], loc: Texte) {
+async function callsListReply(calls: Anruf[], loc: Texte) {
   const entries = calls.map(pickCall);
   const text = entries.length ? entries.map(callTextLine).join("\n") : loc.mcp.emptyCalls;
   return {
     content: [{ type: "text", text }],
     structuredContent: { calls: entries },
-    _meta: widgetSpracheMeta(calls[0] ?? {}),
+    _meta: {
+      ...widgetSpracheMeta(calls[0] ?? {}),
+      ...(calls[0] ? await beschriftungenMeta(spracheDesAnrufs(calls[0])) : {}),
+    },
   };
 }
 
@@ -186,7 +191,11 @@ async function callStatusResult({ call }: { call: Abrufer }, callId: string) {
       },
     ],
     structuredContent: data,
-    _meta: { ...widgetSpracheMeta(callRecord), ...stimmenMeta(callRecord) },
+    _meta: {
+      ...widgetSpracheMeta(callRecord),
+      ...(await beschriftungenMeta(spracheDesAnrufs(callRecord))),
+      ...stimmenMeta(callRecord),
+    },
   };
 }
 
