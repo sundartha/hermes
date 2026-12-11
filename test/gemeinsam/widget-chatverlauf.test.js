@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import vm from "node:vm";
+import { WIDGET_SCHLUESSEL } from "../../src/ui/widget-i18n.js";
+import { anrufMeta } from "../helpers/widget-beschriftungen-de-fr.js";
 import { ausgelieferteWidgets, skriptbloecke } from "./hilfe-7235-widgets.js";
 
 const METHOD_TOOL_RESULT = "ui/notifications/tool-result";
@@ -84,7 +86,7 @@ function widgetImBrowser(sprache, status) {
   sende({
     method: METHOD_TOOL_RESULT,
     params: {
-      _meta: { "hermes/locale": sprache, "hermes/content_locale": sprache },
+      _meta: anrufMeta(sprache),
       structuredContent: { call_id: "call_1", status, duration_s: 5, last_transcript_lines: [], failure_reason: null },
     },
   });
@@ -222,11 +224,8 @@ test("Chatverlauf: der Block liegt im scrollenden Inhaltsbereich, ueber dem Abbr
   assert.ok(WIDGETS.call.indexOf('data-row="chat"') < WIDGETS.call.indexOf('<div class="fuss">'));
 });
 
-test("Chatverlauf: Ueberschrift und Beschriftung stehen in jeder Sprache des Woerterbuchs", () => {
-  const woerterbuch = JSON.parse(SKRIPT_I18N.match(/var WIDGET_DICT = (.*);\n/)[1]);
-  assert.equal(woerterbuch.de.Conversation, "Gespräch");
-  assert.equal(woerterbuch.de["Other party"], "Gegenüber");
-  assert.equal(woerterbuch.fr.Conversation, "Conversation");
-  assert.equal(woerterbuch.fr["Other party"], "Interlocuteur");
+test("Chatverlauf: Ueberschrift und Beschriftung stehen im englischen Schluesselbestand und werden je Sprache mitgeliefert", () => {
+  assert.ok(WIDGET_SCHLUESSEL.includes("Conversation"));
+  assert.ok(WIDGET_SCHLUESSEL.includes("Other party"));
   assert.match(WIDGETS.call, /<div class="chat-titel" data-i18n="Conversation">Conversation<\/div>/);
 });

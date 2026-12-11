@@ -3,13 +3,14 @@ import { test } from "node:test";
 import vm from "node:vm";
 
 import { widgetPins } from "../../src/ui/registry.ts";
+import { BESCHRIFTUNGEN } from "../helpers/widget-beschriftungen-de-fr.js";
 import { ausgelieferteWidgets, skriptbloecke } from "./hilfe-7235-widgets.js";
 
 const WIDGETS = await ausgelieferteWidgets();
 const LISTE = WIDGETS.calls;
-const NEUE_VERSION = 39;
+const NEUE_VERSION = 40;
 const ERGEBNIS = "ui/notifications/tool-result";
-const WOERTERBUCH = JSON.parse(/var WIDGET_DICT = (\{.*\});\n/.exec(LISTE)[1]);
+const WOERTERBUCH = BESCHRIFTUNGEN;
 
 function uebersetze(sprache, key) {
   return sprache === "en" ? key : (WOERTERBUCH[sprache]?.[key] ?? key);

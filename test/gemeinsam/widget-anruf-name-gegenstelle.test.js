@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import vm from "node:vm";
 
+import { BESCHRIFTUNGEN } from "../helpers/widget-beschriftungen-de-fr.js";
 import { ausgelieferteWidgets, skriptbloecke } from "./hilfe-7235-widgets.js";
 
 const ANRUF = (await ausgelieferteWidgets()).call;
-const WIDGET_DICT = JSON.parse(skriptbloecke(ANRUF).find((code) => code.includes("HermesI18n = {")).match(/var WIDGET_DICT = (.*);\n/)[1]);
 const ERGEBNIS = "ui/notifications/tool-result";
 
 function knoten() {
@@ -38,7 +38,7 @@ function karte(sprache) {
   };
   hole(".w").className = "w";
   const hoerer = [];
-  const woerter = WIDGET_DICT[sprache];
+  const woerter = BESCHRIFTUNGEN[sprache];
   const fenster = {
     document: { querySelector: hole },
     HermesI18n: { t: (schluessel) => woerter[schluessel] ?? schluessel, observe() {} },
@@ -88,7 +88,7 @@ test("widget-anruf-name-gegenstelle K3: in den übrigen Zuständen und auf Franz
   s.schicke({ status: "dialing", recipient_name: "Salon Mia" });
   assert.equal(s.kopf(), "Hermes appelle Salon Mia.");
   s.schicke({ status: "in_progress" });
-  assert.equal(s.kopf(), WIDGET_DICT.fr["Hermes is on the call."]);
+  assert.equal(s.kopf(), BESCHRIFTUNGEN.fr["Hermes is on the call."]);
   s.schicke({ status: "completed" });
   assert.equal(s.kopf(), "L'appel à Salon Mia est terminé.");
   const nein = karte("de");

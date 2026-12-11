@@ -6,6 +6,7 @@ import { OWNER_TEST_FIRST_NAME, mcpPost, readToolResult, seedCall, seedState, to
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { ausgelieferteWidgets, skriptbloecke } from "../gemeinsam/ausgelieferte-widgets.js";
 import { legeAnruf, makeTelnyxSigner, neueAnrufNummer, starteAttrappe, vorspannUmgebung } from "./el-bein-attrappe.js";
+import { anrufMeta } from "../helpers/widget-beschriftungen-de-fr.js";
 
 const TENANT_ID = seedCall().tenantId;
 const WARTE_FRIST_MS = 5_000;
@@ -123,7 +124,7 @@ function widgetImBrowser() {
   vm.runInContext(SKRIPT_CALL, fenster);
   hole('[data-mcp="call_id"]').textContent = "c1";
   const schicke = (inhalt, sprache) =>
-    hoerer.forEach((fn) => fn({ data: { method: ERGEBNIS, params: { structuredContent: inhalt, _meta: { "hermes/locale": sprache, "hermes/content_locale": sprache } } } }));
+    hoerer.forEach((fn) => fn({ data: { method: ERGEBNIS, params: { structuredContent: inhalt, _meta: anrufMeta(sprache) } } }));
   const statusAbfragen = () => gesendet.filter((p) => p.name === "get_call_status").length;
   return { hole, schicke, statusAbfragen, laufendeTakte: () => takte.size, tick: () => [...takte.values()].forEach((fn) => fn()) };
 }

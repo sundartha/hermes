@@ -4,6 +4,7 @@ import crypto from "node:crypto";
 import vm from "node:vm";
 
 import { widgetPins } from "../../src/ui/registry.ts";
+import { WIDGET_SCHLUESSEL } from "../../src/ui/widget-i18n.js";
 import { legacySnapshotPglite } from "../mcp-draht-pfade.js";
 import { ausgelieferteWidgets, skriptbloecke } from "./hilfe-7235-widgets.js";
 
@@ -11,7 +12,7 @@ const WIDGETS = await ausgelieferteWidgets();
 const NUMMER = WIDGETS["my-number"];
 const SATZ = "At this number, Hermes takes calls for you and places calls on your behalf.";
 const KURVE = "cubic-bezier(.22,1,.36,1)";
-const LETZTE_VERSION_VORHER = { "agent-status": 37, "my-number": 39, calls: 38, call: 56 };
+const LETZTE_VERSION_VORHER = { "agent-status": 38, "my-number": 40, calls: 39, call: 57 };
 
 function erstesKind(h) {
   return h.kinder[0];
@@ -187,10 +188,11 @@ test("widget-nummer-entwurf K6: bei prefers-reduced-motion laufen keine Animatio
   assert.match(css, /@media \(prefers-reduced-motion:reduce\)\{\.nummer i,\.strich span\{animation:none !important\}\}/);
 });
 
-test("widget-nummer-entwurf K7: der Satz auf Glas steht in en, de und fr im Wörterbuch", () => {
+test("widget-nummer-entwurf K7: der Satz auf Glas steht englisch im Markup und im Schlüsselbestand, keine eingecheckte Übersetzung im Widget", () => {
   assert.match(NUMMER, new RegExp('<p data-i18n="' + SATZ + '">' + SATZ + "</p>"));
-  assert.ok(NUMMER.includes("Unter dieser Nummer nimmt Hermes Anrufe für dich an und ruft in deinem Auftrag an."));
-  assert.ok(NUMMER.includes("À ce numéro, Hermes prend vos appels et appelle en votre nom."));
+  assert.ok(WIDGET_SCHLUESSEL.includes(SATZ));
+  assert.ok(!NUMMER.includes("Unter dieser Nummer nimmt Hermes Anrufe für dich an und ruft in deinem Auftrag an."), "keine deutsche Tabelle im ausgelieferten Widget");
+  assert.ok(!NUMMER.includes("À ce numéro, Hermes prend vos appels et appelle en votre nom."), "keine französische Tabelle im ausgelieferten Widget");
 });
 
 test("widget-nummer-entwurf K8: jedes der vier Widgets hat eine neue Version, die alten Pins bleiben", () => {
@@ -209,9 +211,9 @@ test("widget-nummer-entwurf K8: jedes der vier Widgets hat eine neue Version, di
   );
 });
 
-const NEUE_VERSION_NUMMER = "40";
-const LETZTER_PIN_NUMMER_VORHER = ["39", "84d60eaa550102a4bb53c3552afe53a396fac6b8075494b87edb7dbde61270af"];
-const VERSIONEN_DER_ANDEREN_WIDGETS = { "agent-status": 38, calls: 39, call: 57 };
+const NEUE_VERSION_NUMMER = "41";
+const LETZTER_PIN_NUMMER_VORHER = ["40", "eecea648bfb7056c96478cc72ba40f36a85b20de28de70667094869628b84f2a"];
+const VERSIONEN_DER_ANDEREN_WIDGETS = { "agent-status": 39, calls: 40, call: 58 };
 
 function ziffernVon(gruppen) {
   return gruppen.join("").replace(/\D/g, "");

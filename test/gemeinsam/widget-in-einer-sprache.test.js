@@ -2,6 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import vm from "node:vm";
 import { parsers } from "prettier/plugins/html";
+import { WIDGET_SCHLUESSEL } from "../../src/ui/widget-i18n.js";
+import { BESCHRIFTUNGEN, anrufMeta } from "../helpers/widget-beschriftungen-de-fr.js";
 import { ausgelieferteWidgets, skriptbloecke } from "./hilfe-7235-widgets.js";
 
 const WIDGET_LOCALE_META_KEY = "hermes/locale";
@@ -43,12 +45,10 @@ function sichtbareTexte(html) {
 }
 const skriptMit = (html, teil) => skriptbloecke(html).find((code) => code.includes(teil));
 const I18N_SKRIPT = skriptMit(widgetHtml("call"), "HermesI18n = {");
-const WIDGET_DICT = JSON.parse(I18N_SKRIPT.match(/var WIDGET_DICT = (.*);\n/)[1]);
 
 const ALL_WIDGET_IDS = [WIDGET_AGENT_STATUS, WIDGET_MY_NUMBER, WIDGET_CALLS, WIDGET_CALL];
 const UI_INITIALIZE_ID = 1;
 const METHOD_HOST_CONTEXT_CHANGED = "ui/notifications/host-context-changed";
-const SPRACHEN = ["de", "fr"];
 
 function fakeLabel(key) {
   const attrs = { "data-i18n": key };
@@ -90,11 +90,11 @@ function startI18n(labelKeys = ["Duration", "Call ended"]) {
   };
 }
 
-const tenant = (lang) => ({ [WIDGET_LOCALE_META_KEY]: lang });
+const tenant = (lang) => anrufMeta(lang);
 const content = (lang) => ({ [WIDGET_CONTENT_LOCALE_META_KEY]: lang });
 
-const DE = WIDGET_DICT.de;
-const FR = WIDGET_DICT.fr;
+const DE = BESCHRIFTUNGEN.de;
+const FR = BESCHRIFTUNGEN.fr;
 
 test("WSP-1 (Sprachwahl, Tabelle) - nur die Anrufsprache aus hermes/locale entscheidet die Widget-Sprache, eine Inhaltssprache aendert nichts", () => {
   const faelle = [
@@ -189,22 +189,13 @@ function schluesselAusSkript(html) {
   return SCHLUESSEL_MUSTER.flatMap((muster) => [...code.matchAll(muster)].map(([, text]) => JSON.parse(`"${text}"`)));
 }
 
-test("WSP-4 (Vollstaendigkeit) - jeder im Widget verwendete Beschriftungsschluessel hat in JEDER Sprache eine Uebersetzung", () => {
+test("WSP-4 (Vollstaendigkeit) - jeder im Widget verwendete Beschriftungsschluessel steht im englischen Schluesselbestand, aus dem jede Sprache erzeugt wird", () => {
   for (const id of ALL_WIDGET_IDS) {
     const html = widgetHtml(id);
     const schluessel = new Set([...schluesselAusMarkup(html), ...schluesselAusSkript(html)]);
     assert.ok(schluessel.size > 0, `${id}: Schluessel gefunden`);
-    for (const sprache of SPRACHEN) {
-      const fehlend = [...schluessel].filter((key) => !Object.hasOwn(WIDGET_DICT[sprache], key));
-      assert.deepEqual(fehlend, [], `${id}/${sprache}: Schluessel ohne Uebersetzung`);
-    }
-  }
-});
-
-test("WSP-5 (Vollstaendigkeit) - die Woerterbuecher fuehren dieselben Schluessel, keine Sprache hat Luecken oder Waisen", () => {
-  const de = Object.keys(WIDGET_DICT.de).sort();
-  for (const sprache of SPRACHEN) {
-    assert.deepEqual(Object.keys(WIDGET_DICT[sprache]).sort(), de, `${sprache}: gleiche Schluessel wie de`);
+    const fehlend = [...schluessel].filter((key) => !WIDGET_SCHLUESSEL.includes(key));
+    assert.deepEqual(fehlend, [], `${id}: Schluessel ausserhalb des Schluesselbestands`);
   }
 });
 

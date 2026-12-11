@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import vm from "node:vm";
 
+import { WIDGET_SCHLUESSEL } from "../../src/ui/widget-i18n.js";
 import { skriptbloecke } from "../gemeinsam/ausgelieferte-widgets.js";
+import { anrufMeta } from "../helpers/widget-beschriftungen-de-fr.js";
 import { legacySnapshotPglite } from "../mcp-draht-pfade.js";
 
 const UI_AN = Object.freeze({ MCP_UI_ENABLED: "true" });
@@ -19,7 +21,6 @@ const KARTE = (await ausgelieferteWidgetsAufPglite()).call;
 const SKRIPTE = skriptbloecke(KARTE);
 const WOERTERBUCH_SKRIPT = SKRIPTE.find((code) => code.includes("HermesI18n = {"));
 const KARTEN_SKRIPT = SKRIPTE.find((code) => code.includes("function init()"));
-const WOERTERBUCH = JSON.parse(WOERTERBUCH_SKRIPT.match(/var WIDGET_DICT = (.*);\n/)[1]);
 const PLATZHALTER = "(Noch keine Zusammenfassung verfuegbar - ggf. 5 Sekunden warten und erneut aufrufen.)";
 const ZEILE = '[data-row="state"]';
 const WERT = "[data-state-display]";
@@ -112,7 +113,7 @@ function oeffneKarte(sprache, anruf) {
   vm.runInContext(WOERTERBUCH_SKRIPT, fenster);
   vm.runInContext(KARTEN_SKRIPT, fenster);
   const schiebe = (structuredContent) => {
-    const params = { structuredContent: { call_id: "c1", ...structuredContent }, _meta: { "hermes/locale": sprache, "hermes/content_locale": sprache } };
+    const params = { structuredContent: { call_id: "c1", ...structuredContent }, _meta: anrufMeta(sprache) };
     empfaenger.forEach((fn) => fn({ data: { method: "ui/notifications/tool-result", params } }));
   };
   schiebe({ status: anruf, duration_s: 5, last_transcript_lines: [], failure_reason: null });
@@ -172,7 +173,7 @@ test("Anrufkarte 4059: die Zeile beginnt verborgen, ist beschriftet und unbestae
     KARTE,
     /data-row="state" style="display:none">\s*<span data-i18n="Status">Status<\/span><span class="zustand" data-state-display><\/span>/,
   );
-  assert.deepEqual([WOERTERBUCH.de.Status, WOERTERBUCH.fr.Status], ["Status", "Statut"]);
+  assert.ok(WIDGET_SCHLUESSEL.includes("Status"));
   assert.match(regel("done_confirmed") ?? "", /background:var\(--fg\);color:var\(--bg\)/);
   assert.match(regel("unconfirmed") ?? "", /border-style:dashed/);
   assert.doesNotMatch(regel("unconfirmed") ?? "", /background/);

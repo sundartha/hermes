@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import vm from "node:vm";
 
+import { WIDGET_SCHLUESSEL } from "../../src/ui/widget-i18n.js";
 import { ausgelieferteWidgets, skriptbloecke } from "./hilfe-7235-widgets.js";
 
 const ANRUF = (await ausgelieferteWidgets()).call;
-const WIDGET_DICT = JSON.parse(skriptbloecke(ANRUF).find((code) => code.includes("HermesI18n = {")).match(/var WIDGET_DICT = (.*);\n/)[1]);
 const ERGEBNIS = "ui/notifications/tool-result";
 const NUMMER = "+492115550142";
 const ANZEIGE = "+492115550142";
@@ -99,8 +99,7 @@ test("widget-anruf-nummer-auftrag K2: ohne Feld keine Zeile und kein Platzhalter
 test("widget-anruf-nummer-auftrag K2: die Zeile heißt Auftrag und die Nummer steht links vom Abbrechen-Knopf im Fuß", () => {
   assert.match(ANRUF, /data-row="assignment"[^>]*>\s*<span data-i18n="Assignment">Assignment<\/span><span data-assignment-display><\/span>/);
   assert.match(ANRUF, /<div class="fuss">\s*<span data-number-display><\/span>\s*<button[^>]*data-cancel/);
-  assert.equal(WIDGET_DICT.de.Assignment, "Auftrag");
-  assert.equal(WIDGET_DICT.fr.Assignment, "Mission");
+  assert.ok(WIDGET_SCHLUESSEL.includes("Assignment"), "die Beschriftung Assignment steht im englischen Schluesselbestand und wird je Sprache mitgeliefert");
 });
 
 test("widget-anruf-nummer-auftrag K2: die Nummer wird nur bei +49 mit Vorwahl und Rest von mindestens vier Ziffern gruppiert", () => {

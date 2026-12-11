@@ -3,11 +3,11 @@ import { test } from "node:test";
 import vm from "node:vm";
 
 import { widgetPins } from "../../src/ui/registry.ts";
+import { WIDGET_SCHLUESSEL } from "../../src/ui/widget-i18n.js";
 import { ausgelieferteWidgets, skriptbloecke } from "./hilfe-7235-widgets.js";
 
 const ANRUF = (await ausgelieferteWidgets()).call;
-const WIDGET_DICT = JSON.parse(skriptbloecke(ANRUF).find((code) => code.includes("HermesI18n = {")).match(/var WIDGET_DICT = (.*);\n/)[1]);
-const NEUE_VERSION = 57;
+const NEUE_VERSION = 58;
 const ERGEBNIS = "ui/notifications/tool-result";
 
 const UEBERSCHRIFT = {
@@ -16,22 +16,6 @@ const UEBERSCHRIFT = {
   completed: ["The call is done.", ""],
   failed: ["Nobody picked up.", ""],
   cancelled: ["The call was", "cancelled."],
-};
-const DE = {
-  "Hermes is calling.": "Hermes ruft an.",
-  "Hermes is on the call.": "Hermes spricht gerade.",
-  "The call is done.": "Der Anruf ist erledigt.",
-  "Nobody picked up.": "Niemand hat abgenommen.",
-  "The call was": "Du hast den Anruf",
-  "cancelled.": "abgebrochen.",
-};
-const FR = {
-  "Hermes is calling.": "Hermes appelle.",
-  "Hermes is on the call.": "Hermes est en ligne.",
-  "The call is done.": "L'appel est terminé.",
-  "Nobody picked up.": "Personne n'a répondu.",
-  "The call was": "L'appel a été",
-  "cancelled.": "annulé.",
 };
 
 function knoten() {
@@ -100,11 +84,9 @@ test("widget-anruf K4: vor dem ersten Ereignis steht im Markup die Wähl-Übersc
   assert.match(ANRUF, /\.w h1 em:empty\{display:none\}/);
 });
 
-test("widget-anruf K4: die neuen Überschriften stehen in allen drei Sprachen im Wörterbuch", () => {
-  for (const [englisch, deutsch] of Object.entries(DE)) {
-    assert.equal(WIDGET_DICT.de[englisch], deutsch, englisch);
-    assert.equal(WIDGET_DICT.fr[englisch], FR[englisch], englisch);
-  }
+test("widget-anruf K4: die Überschriften stehen im englischen Schlüsselbestand und werden je Sprache mitgeliefert", () => {
+  const teile = Object.values(UEBERSCHRIFT).flat().filter((teil) => teil !== "");
+  for (const englisch of teile) assert.ok(WIDGET_SCHLUESSEL.includes(englisch), englisch);
 });
 
 test("widget-anruf K4: Zeilen je Zustand, bei Fehlschlag und Abbruch der Grund, nach Abbruch ohne Grundwort steht Abgebrochen", () => {

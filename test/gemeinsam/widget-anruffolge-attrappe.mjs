@@ -1,4 +1,5 @@
 import { createServer } from "node:http";
+import { beschriftungenFuer } from "../helpers/widget-beschriftungen-de-fr.js";
 import { connect, launch } from "./widget-ladezeit-messen.mjs";
 
 const DONE_BINDING = "hermesAnruffolgeFertig";
@@ -133,7 +134,7 @@ const serverStart = performance.now();
 const statusZu = ${statusZu.toString()};
 let pushed = false;
 let beendet = false;
-const meta = { "hermes/locale": KONFIG.szenario.locale, "hermes/content_locale": KONFIG.szenario.inhaltssprache };
+const meta = { "hermes/locale": KONFIG.szenario.locale, "hermes/labels": KONFIG.beschriftungen, "hermes/content_locale": KONFIG.szenario.inhaltssprache };
 function jetzt() { return Math.round((performance.now() - serverStart) * 10) / 10; }
 function simMs() { return (performance.now() - serverStart) / KONFIG.tempo; }
 function inhaltVon(message) {
@@ -201,7 +202,7 @@ frame.src = "/widget";
 `;
 
 function hostSeite(konfig) {
-  const json = JSON.stringify({ antwortVerzugMs: REPLY_DELAY_MS, ...konfig }).replaceAll("<", "\\u003c");
+  const json = JSON.stringify({ antwortVerzugMs: REPLY_DELAY_MS, beschriftungen: beschriftungenFuer(konfig.szenario.locale), ...konfig }).replaceAll("<", "\\u003c");
   const script = HOST_SCRIPT.replace("__KONFIG__", () => json);
   const style = `border:0;width:${konfig.szenario.breite}px;height:${CARD_HEIGHT_PX}px`;
   return `<!doctype html><html><body style="margin:0"><iframe id="f" style="${style}"></iframe><script>${script}</script></body></html>`;
