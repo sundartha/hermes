@@ -32,6 +32,7 @@ async function placeCappedCall() {
     body: JSON.stringify({
       to: DOMESTIC_TO,
       objective: "Test",
+      opening_sentence: "Es geht um Folgendes: Test.",
     }),
   });
   assert.equal(res.status, HTTP_OK);

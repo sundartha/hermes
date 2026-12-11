@@ -128,11 +128,25 @@ function sende(callId, typ, extra = {}) {
 const alleAnfragen = () => umgebung.attrappe.anfragen;
 const sprachAnfragen = () => alleAnfragen().filter((anfrage) => anfrage.path.startsWith("/v1/text-to-speech/"));
 
+const BRUECKE_JE_SPRACHE = Object.freeze({
+  de: (auftrag) => `Es geht um Folgendes: ${auftrag}.`,
+  fr: (auftrag) => `Voici l'objet de mon appel : ${auftrag}.`,
+});
+
+function eroeffnungssatzFuer({ objective = "Termin am Donnerstag vereinbaren", language = "de" }) {
+  return BRUECKE_JE_SPRACHE[language](objective);
+}
+
 async function neuerAnruf(extra = {}) {
   const antwort = await abrufMitFrist(`${umgebung.srv.localUrl}/api/calls`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ to: `${NUMMER_PRAEFIX}${String((zaehler += EINMAL)).padStart(3, "0")}`, objective: "Termin am Donnerstag vereinbaren", ...extra }),
+    body: JSON.stringify({
+      to: `${NUMMER_PRAEFIX}${String((zaehler += EINMAL)).padStart(3, "0")}`,
+      objective: "Termin am Donnerstag vereinbaren",
+      opening_sentence: eroeffnungssatzFuer(extra),
+      ...extra,
+    }),
   }, { wartezeitMs: ANRUF_START_WARTEZEIT_MS });
   assert.equal(antwort.status, HTTP_OK);
   return (await antwort.json()).callId;

@@ -43,11 +43,19 @@ async function withVorspann(run) {
   }
 }
 
+const eroeffnungssatzFuer = (language) =>
+  language === "fr" ? `Voici l'objet de mon appel : ${OBJECTIVE}.` : `Es geht um Folgendes: ${OBJECTIVE}.`;
+
 function placeCall(srv, { to = TELNYX_TEST_PEER_NUMBER, language } = {}) {
   return abrufMitFrist(`${srv.localUrl}/api/calls`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ to, objective: OBJECTIVE, ...(language === undefined ? {} : { language }) }),
+    body: JSON.stringify({
+      to,
+      objective: OBJECTIVE,
+      opening_sentence: eroeffnungssatzFuer(language),
+      ...(language === undefined ? {} : { language }),
+    }),
   });
 }
 

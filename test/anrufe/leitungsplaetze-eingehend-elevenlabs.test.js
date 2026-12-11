@@ -35,7 +35,7 @@ const rufeAusgehendAn = async (srv, nummer) =>
   abrufMitFrist(`${srv.localUrl}/api/calls`, {
     method: "POST",
     headers: { "Content-Type": "application/json", "X-Internal-Tenant": KUNDE },
-    body: JSON.stringify({ to: zielVon(nummer), objective: AUFTRAG }),
+    body: JSON.stringify({ to: zielVon(nummer), objective: AUFTRAG, opening_sentence: `Es geht um Folgendes: ${AUFTRAG}.` }),
   });
 
 const nimmEingehendAn = (srv, nummer) =>

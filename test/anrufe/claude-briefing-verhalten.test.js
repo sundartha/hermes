@@ -82,7 +82,7 @@ const anruf = (srv, koerper) =>
   abrufMitFrist(`${srv.localUrl}/api/calls`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ to: ZIEL, objective: "Tisch reservieren", ...koerper }),
+    body: JSON.stringify({ to: ZIEL, objective: "Tisch reservieren", opening_sentence: "Es geht um Folgendes: Tisch reservieren.", ...koerper }),
   });
 
 const gespeicherterAnruf = async (srv) => (await srv.leseSpeicher()).calls.at(-1);

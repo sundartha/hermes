@@ -50,11 +50,11 @@ const speicherAnruf = async (srv, id) => (await srv.leseSpeicher()).calls.find((
 test("3403-A1: objective gilt vor goal, ein leeres objective faellt auf goal zurueck", async () => {
   await mitServer(seedState(), async (srv) => {
     const beide = await (
-      await post(srv, "/api/calls", { body: { to: PEER, objective: "Ziel A", goal: "Ziel B" } })
+      await post(srv, "/api/calls", { body: { to: PEER, objective: "Ziel A", goal: "Ziel B", opening_sentence: "Es geht um Folgendes: Ziel A." } })
     ).json();
     assert.equal((await speicherAnruf(srv, beide.callId)).goal, "Ziel A");
     const leer = await post(srv, "/api/calls", {
-      body: { to: ANDERER_PEER, objective: "", goal: "Ziel C" },
+      body: { to: ANDERER_PEER, objective: "", goal: "Ziel C", opening_sentence: "Es geht um Folgendes: Ziel C." },
     });
     assert.equal(leer.status, HTTP_OK);
     assert.equal((await speicherAnruf(srv, (await leer.json()).callId)).goal, "Ziel C");
@@ -67,6 +67,7 @@ test("3403-A2: Rueckfrage eroeffnen, abholen, vorlaeufig und endgueltig beantwor
       body: {
         to: PEER,
         objective: "Termin",
+        opening_sentence: "Es geht um Folgendes: Termin.",
         context: { open_questions: ["Welcher Tag?", "Welche Uhrzeit?"] },
       },
     });
@@ -165,7 +166,7 @@ test("3403-A5: Anlegen, doppelter Aufruf und Abbruch schreiben Audit-Zeilen mit 
     }),
     async (srv) => {
       const erst = await (
-        await post(srv, "/api/calls", { body: { to: PEER, objective: "Tisch" } })
+        await post(srv, "/api/calls", { body: { to: PEER, objective: "Tisch", opening_sentence: "Es geht um Folgendes: Tisch." } })
       ).json();
       assert.match(
         srv.stdout,
@@ -174,7 +175,7 @@ test("3403-A5: Anlegen, doppelter Aufruf und Abbruch schreiben Audit-Zeilen mit 
         ),
       );
       const zweit = await (
-        await post(srv, "/api/calls", { body: { to: PEER, objective: "Tisch" } })
+        await post(srv, "/api/calls", { body: { to: PEER, objective: "Tisch", opening_sentence: "Es geht um Folgendes: Tisch." } })
       ).json();
       assert.equal(zweit.deduplicated, true);
       assert.match(
@@ -321,7 +322,7 @@ async function mitRoute({ store = speicher, gates = freieGates, abhaengigkeiten 
       fehlerzeilen,
       anlegen: () =>
         post(basis, "/api/calls", {
-          body: { to: naechsteNummer(), objective: "Termin vereinbaren" },
+          body: { to: naechsteNummer(), objective: "Termin vereinbaren", opening_sentence: "Es geht um Folgendes: Termin vereinbaren." },
         }),
       abbrechen: (callId) => post(basis, `/api/calls/${callId}/cancel`),
       senden: (pfad, optionen) => post(basis, pfad, optionen),

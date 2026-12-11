@@ -13,6 +13,7 @@ import { vorspannDiAttrappe, vorspannKonfig, vorspannSeedNummer } from "../gemei
 const TENANT = "T";
 const VALID_TO = "+491711234567";
 const OBJECTIVE = "Termin vereinbaren";
+const OPENING_SENTENCE = "Es geht um Folgendes: Termin vereinbaren.";
 const HTTP_OK = 200;
 const HTTP_CLIENT_ERROR = 400;
 const HTTP_SERVICE_UNAVAILABLE = 503;
@@ -156,7 +157,7 @@ async function postCall({ store, aufrufe, config, audit = () => {}, voiceControl
     const res = await abrufMitFrist(`http://127.0.0.1:${server.address().port}/api/calls`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ to: VALID_TO, objective: OBJECTIVE }),
+      body: JSON.stringify({ to: VALID_TO, objective: OBJECTIVE, opening_sentence: OPENING_SENTENCE }),
     });
     return { status: res.status, body: await res.json(), wahlversuche: attrappe.gewaehlt.length, aufrufe };
   } finally {

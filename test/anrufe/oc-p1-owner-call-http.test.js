@@ -33,7 +33,7 @@ const postCall = (url, body) =>
   abrufMitFrist(`${url}/api/calls`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ objective: "Test", ...body }),
+    body: JSON.stringify({ objective: "Test", opening_sentence: "Es geht um Folgendes: Test.", ...body }),
   });
 
 async function callAndReadFlag({ env, to }) {

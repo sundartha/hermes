@@ -113,7 +113,7 @@ async function anrufMitServer({ umgebung = {}, numbers, ttsFehler = false, zusat
     const antwort = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ to: ZIEL, objective: "Termin am Donnerstag vereinbaren", ...zusatz }),
+      body: JSON.stringify({ to: ZIEL, objective: "Termin am Donnerstag vereinbaren", opening_sentence: "Es geht um Folgendes: Termin am Donnerstag vereinbaren.", ...zusatz }),
     });
     const koerper = await antwort.json();
     const zustand = await waitForStoreStatePg(srv, (stand) => stand.calls.some((eintrag) => eintrag.to === ZIEL), RESERVE_FRIST_MS);
