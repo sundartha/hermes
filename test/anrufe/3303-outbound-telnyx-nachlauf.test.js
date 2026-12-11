@@ -8,15 +8,13 @@ import { nachlaufPolitikFuer } from "../../src/elevenlabs/nachlauf-politik.ts";
 import { makeVoiceRoutes } from "../../src/routes/voice.ts";
 import { hangup } from "../../src/telephony/directives.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
-import { seedCall, seedState, startTelnyxProvisioningMock, waitUntil } from "../helpers.js";
+import { seedCall, seedState, startTelnyxProvisioningMock } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
-import { bisEreignis } from "./hermes-mit-postgres.js";
 import { CONV_ID, isoVor, starteAnbieterAttrappe } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const OUTBOUND_EL = KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI;
-const FRIST_MS = 15000;
-const WARTE = { timeoutMs: FRIST_MS, pollIntervalMs: 20 };
+const ZEITGRENZE_MS = 120_000;
 const POLL_TAKT_MS = 200;
 const FRISTEN_TAKT_MS = 40;
 const LANGER_TAKT_MS = 60000;
@@ -89,10 +87,12 @@ const meldungenFuer = (stand, id) => stand.notifications.filter((meldung) => mel
 const traegerFuer = async (srv, id) =>
   (await srv.sql("SELECT traeger FROM call_cost_evidence WHERE call_id = $1 ORDER BY traeger", [id])).rows.map((zeile) => zeile.traeger);
 
-const speicherBis = (srv, genug) => bisEreignis(() => srv.leseSpeicher(), genug, { signal: AbortSignal.timeout(FRIST_MS) });
-
-const abgerechnet = (srv, id) => speicherBis(srv, (stand) => Boolean(anrufIn(stand, id)?.billedAt));
-const abgeschlossen = (srv, ids) => speicherBis(srv, (stand) => ids.every((id) => anrufIn(stand, id)?.billedAt && meldungenFuer(stand, id).length > 0));
+const standWenn = (srv, passt) => async () => {
+  const stand = await srv.leseSpeicher();
+  return passt(stand) && stand;
+};
+const abgerechnet = (srv, id) => standWenn(srv, (stand) => Boolean(anrufIn(stand, id)?.billedAt));
+const abgeschlossen = (srv, ids) => standWenn(srv, (stand) => ids.every((id) => anrufIn(stand, id)?.billedAt && meldungenFuer(stand, id).length > 0));
 
 const post = (srv, pfad, felder = {}) =>
   abrufMitFrist(`${srv.localUrl}${pfad}`, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(felder).toString() });
@@ -110,32 +110,32 @@ async function pruefeErgebnisWieHeute(srv, stand, id) {
   assert.equal(meldungenFuer(stand, id).length, EINMAL, "Abschluss genau einmal");
 }
 
-test("3303-K3: /voice/status completed eines gebundenen Auftrags -> Ergebnis wie heute, completed, Abschluss genau einmal", async () => {
+test("3303-K3: /voice/status completed eines gebundenen Auftrags -> Ergebnis wie heute, completed, Abschluss genau einmal", { timeout: ZEITGRENZE_MS }, async (t) => {
   const id = "call_3303_k3";
   await mitServer({ calls: [gebunden(id)] }, async ({ srv, el }) => {
-    await waitUntil(() => el.gets().length >= EINMAL, WARTE);
+    await srv.warteBis(t, () => el.gets().length >= EINMAL, [el.ereignisse]);
     await postStatus(srv, id, "completed");
-    await waitUntil(() => srv.stdout.includes("[el-inbound] nachlauf gestartet"), WARTE);
+    await srv.warteBis(t, () => srv.stdout.includes("[el-inbound] nachlauf gestartet"));
     el.setzeAntwort(GESPRAECH_FERTIG);
-    const stand = await abgeschlossen(srv, [id]);
+    const stand = await srv.warteBis(t, abgeschlossen(srv, [id]));
     assert.equal(anrufIn(stand, id).status, "completed");
     await pruefeErgebnisWieHeute(srv, stand, id);
 
     await postStatus(srv, id, "completed");
-    await waitUntil(() => srv.stdout.split("[voice/status]").length > ZWEIMAL, WARTE);
+    await srv.warteBis(t, () => srv.stdout.split("[voice/status]").length > ZWEIMAL);
     assert.equal(anrufIn(await srv.leseSpeicher(), id).billedAt, anrufIn(stand, id).billedAt);
     assert.equal(meldungenFuer(await srv.leseSpeicher(), id).length, EINMAL);
   });
 });
 
-test("3303-K10: cancel_call auf einen gebundenen Auftrag -> Telnyx-Leitung 1x beendet, Ergebnis gesichert, cancelled, Abschluss 1x", async () => {
+test("3303-K10: cancel_call auf einen gebundenen Auftrag -> Telnyx-Leitung 1x beendet, Ergebnis gesichert, cancelled, Abschluss 1x", { timeout: ZEITGRENZE_MS }, async (t) => {
   const id = "call_3303_k10";
   await mitServer({ calls: [gebunden(id)], pollMs: LANGER_TAKT_MS }, async ({ srv, el, telnyx }) => {
-    await waitUntil(() => el.gets().length >= EINMAL, WARTE);
+    await srv.warteBis(t, () => el.gets().length >= EINMAL, [el.ereignisse]);
     el.setzeAntwort(GESPRAECH_FERTIG);
     const res = await abrufMitFrist(`${srv.localUrl}/api/calls/${id}/cancel`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
     assert.deepEqual(await res.json(), { status: "cancelled" });
-    const stand = await abgeschlossen(srv, [id]);
+    const stand = await srv.warteBis(t, abgeschlossen(srv, [id]));
     assert.equal(anrufIn(stand, id).status, "cancelled");
     assert.equal(telnyx.requests.filter((anfrage) => anfrage.method === "POST" && anfrage.path.endsWith(`/Calls/v3:${id}`)).length, EINMAL);
     assert.equal(el.deletes().length, 0);
@@ -143,17 +143,17 @@ test("3303-K10: cancel_call auf einen gebundenen Auftrag -> Telnyx-Leitung 1x be
   });
 });
 
-test("3303-K6: nicht angenommen, besetzt, vor dem Abheben abgebrochen -> failed mit Meldung wie heute, keine [el-uebergabe]-Zeile", async () => {
+test("3303-K6: nicht angenommen, besetzt, vor dem Abheben abgebrochen -> failed mit Meldung wie heute, keine [el-uebergabe]-Zeile", { timeout: ZEITGRENZE_MS }, async (t) => {
   const faelle = ["no-answer", "busy", "canceled"].map((status) => ({ status, id: `call_3303_k6_${status}` }));
   await mitServer({ calls: faelle.map(({ id }) => ausgehend(id)) }, async ({ srv }) => {
     for (const { id, status } of faelle) await postStatus(srv, id, status);
-    const stand = await abgeschlossen(srv, faelle.map(({ id }) => id));
+    const stand = await srv.warteBis(t, abgeschlossen(srv, faelle.map(({ id }) => id)));
     for (const { id, status } of faelle) assert.equal(anrufIn(stand, id).status, "failed", status);
     assert.ok(!srv.stdout.includes("[el-uebergabe]"), srv.stdout);
   });
 });
 
-test("3303-K2e: Rueckfall eines ausgehenden Auftrags -> nur <Hangup/>, kein Fehlersatz, Anruf endet failed", async () => {
+test("3303-K2e: Rueckfall eines ausgehenden Auftrags -> nur <Hangup/>, kein Fehlersatz, Anruf endet failed", { timeout: ZEITGRENZE_MS }, async (t) => {
   const faelle = [
     { call: gebunden("call_3303_k2e_jung", JUNG_GEBUNDEN_S), quelle: "dial_ende" },
     { call: abgehoben("call_3303_k2e_frist"), quelle: "frist" },
@@ -168,7 +168,7 @@ test("3303-K2e: Rueckfall eines ausgehenden Auftrags -> nur <Hangup/>, kein Fehl
       assert.equal(nachRueckfall.status, "failed", quelle);
       assert.equal(nachRueckfall.failureReason, GRUND_GESCHEITERT, quelle);
       await postStatus(srv, call.id, "completed");
-      assert.equal(anrufIn(await abgerechnet(srv, call.id), call.id).status, "failed", quelle);
+      assert.equal(anrufIn(await srv.warteBis(t, abgerechnet(srv, call.id)), call.id).status, "failed", quelle);
     }
     assert.match(await postRueckfall(srv, alt.id, "dial_ende"), /<Hangup\s*\/>/);
     assert.equal(anrufIn(await srv.leseSpeicher(), alt.id).status, "active", "ein normal beendetes Gespraech bleibt fuer den Nachlauf offen");
