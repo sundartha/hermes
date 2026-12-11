@@ -546,6 +546,12 @@ export function takeLateOpeningAnswer(callId) {
   return result;
 }
 
+export function claimOpeningWait(callId) {
+  const result = ops.claimOpeningWait(load(), callId);
+  if (result.changed) save();
+  return result.consultId;
+}
+
 export function markConsultAskDelivered(callId, eventId) {
   const result = ops.markConsultAskDelivered(load(), callId, eventId);
   if (result.changed) save();

@@ -151,6 +151,7 @@ ERWARTETE_SPEICHER_METHODEN.push("recordCallAssessment");
 ERWARTETE_SPEICHER_METHODEN.push("nummernWiederholen");
 ERWARTETE_SPEICHER_METHODEN.push("recordCallControlId", "recordElCallControlId");
 ERWARTETE_SPEICHER_METHODEN.push("bewachteAnrufe");
+ERWARTETE_SPEICHER_METHODEN.push("claimOpeningWait");
 ERWARTETE_SPEICHER_METHODEN.sort();
 
 test("Speicher-Methodenliste: der Teststore liefert genau diese Schluessel, keinen doppelt", async () => {

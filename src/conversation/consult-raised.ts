@@ -52,6 +52,7 @@ type Speicher = Record<string, unknown>;
 interface Bereiche {
   rueckfrage: {
     emitConsult: (callId: string, fragen: string[]) => Promise<Anruf | null | undefined>;
+    takeLateOpeningAnswer: (callId: string) => Promise<{ facts: string[] }>;
     timeOutStagedConsult: (
       callId: string,
       eingabe: { consultId: string; reason: string; nowMs: number; stageMs: number },
@@ -224,5 +225,37 @@ export function makeConsultRaised({
     if (!consult) return rejected("nicht_emittiert");
     logConsultRaised(callId, consult.id, stages);
     return awaitAnswer({ callId, consultId: consult.id });
+  };
+}
+
+export function makeOpeningWait({
+  store,
+  isDraining = () => false,
+  stages = EL_CONSULT_STAGES,
+  tickMs = CONSULT_POLL_TICK_MS,
+}: {
+  store: Speicher;
+  isDraining?: () => boolean;
+  stages?: Stufen;
+  tickMs?: number;
+}) {
+  const bereiche: Bereiche = speicherBereiche(store);
+
+  return async function awaitOpening({ callId, consultId }: { callId: string; consultId: string }): Promise<Konsultergebnis> {
+    const startedAtMs = jetztMs();
+    for (;;) {
+      const call = await bereiche.gespraech.getCall(callId);
+      if (call?.status !== ANRUF_AKTIV) return timedOut("anruf_beendet");
+      const consult = consultById(call, consultId);
+      if (!consult) return timedOut("consult_verschwunden");
+      if (consult.status === CONSULT_STATUS.ANSWERED) {
+        const { facts } = await bereiche.rueckfrage.takeLateOpeningAnswer(callId);
+        return facts.length ? { kind: CONSULT_RESULT.ANSWERED, facts } : timedOut("bereits_zugestellt");
+      }
+      if (consult.status !== CONSULT_STATUS.OPEN) return timedOut(consult.status);
+      if (jetztMs() - startedAtMs >= stages.answerDeadlineMs) return timedOut(CONSULT_TIMEOUT_REASON.TIMEOUT);
+      if (isDraining()) return timedOut("drain");
+      await schlafe(tickMs);
+    }
   };
 }

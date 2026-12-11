@@ -28,7 +28,7 @@ import {
   istInitWebhookAnfrage,
   makeElevenLabsInitWebhookRoutes,
 } from "./routes/webhooks-elevenlabs-init.ts";
-import { makeConsultRaised } from "./conversation/consult-raised.ts";
+import { makeConsultRaised, makeOpeningWait } from "./conversation/consult-raised.ts";
 import { makeReadRoutes } from "./routes/api-read.ts";
 import { makeInboxRoutes } from "./routes/api-inbox.ts";
 import { makeBillingRoutes } from "./routes/api-billing.ts";
@@ -389,6 +389,7 @@ export async function buildApp(deps) {
       config,
       consultSlots: consultDelivery,
       onConsultRaised: makeConsultRaised({ store, isDraining: consultDelivery.isDraining }),
+      onOpeningAwaited: makeOpeningWait({ store, isDraining: consultDelivery.isDraining }),
       auditFor: durableAuditFor,
     }),
   );
