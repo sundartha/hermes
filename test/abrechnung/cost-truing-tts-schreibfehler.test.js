@@ -72,9 +72,8 @@ test("(3374) Scheitert das Buchen der TTS-Zeichen, bleiben die Anrufe abgegliche
   assert.equal(ergebnis.candidates, 2);
   assert.equal(ergebnis.measured, 2, JSON.stringify(ergebnis));
   assert.equal(ergebnis.failed, 0);
-  const alleAnrufe = store.load().calls;
   for (const anruf of anrufe) {
-    const gespeichert = alleAnrufe.find((eintrag) => eintrag.id === anruf.id);
+    const gespeichert = await store.leseCall(anruf.id);
     const quelle = gespeichert.costTruedSource;
     assert.equal(quelle, "kostenbuch_vollbeleg", `Anruf ${anruf.id} bleibt abgeglichen`);
     assert.ok(zeilen.some((z) => z.startsWith(`[cost-truing] TTS-Zeichen nicht gebucht call=${anruf.id}: `) && z.includes("db weg 3374")));

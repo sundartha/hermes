@@ -135,7 +135,6 @@ const TAKT_SONDE = [
   "};",
 ].join("\n");
 
-const anrufVorlage = structuredClone(store.load().calls[0]);
 let kindHermes = null;
 
 after(async () => {
@@ -212,14 +211,17 @@ function takteMitAbstand(ausgabe, abstand) {
     .map(([, nummer]) => ({ nummer, unref: geloest.has(nummer) }));
 }
 
-function anrufGespeichert(anrufId) {
-  return store.load().calls.some((anruf) => anruf.id === anrufId);
+async function anrufGespeichert(anrufId) {
+  return (await store.leseCall(anrufId)) !== null;
 }
 
 async function beendeterAnrufUndUhrUeberFrist(anrufId, endeIso) {
   laufendesHermes();
-  store.load().calls.push({ ...anrufVorlage, id: anrufId, status: "completed", endedAt: endeIso });
-  store.save();
+  const [mandant] = store.load().tenants;
+  const tenantId = mandant.id;
+  store.createCall({ id: anrufId, direction: "outbound", from: "+4930123456", to: "+4930654321", goal: "Aufbewahrung", tenantId });
+  await store.persistCall(anrufId);
+  await store.setCallEndedAt(anrufId, "completed", endeIso);
   await store.drainFlushes();
   mock.timers.setTime(Date.parse(endeIso) + (config.privacy.retentionDays + 1) * TAG_MS);
 }
@@ -248,10 +250,10 @@ test("[NIE1] nach dem Start löscht der 6-Stunden-Takt bei jedem Lauf erneut abg
   assert.ok(config.privacy.retentionDays > 0, "Testaufbau: Aufbewahrung im Testprozess abgeschaltet");
   await beendeterAnrufUndUhrUeberFrist("call_aufbewahrung_lauf1", "2027-04-01T12:00:00.000Z");
   await sechsStundenTakteAufrufen();
-  assert.equal(anrufGespeichert("call_aufbewahrung_lauf1"), false, "erster Lauf nach dem Start löscht nicht");
+  assert.equal(await anrufGespeichert("call_aufbewahrung_lauf1"), false, "erster Lauf nach dem Start löscht nicht");
   await beendeterAnrufUndUhrUeberFrist("call_aufbewahrung_lauf2", "2027-06-01T12:00:00.000Z");
   await sechsStundenTakteAufrufen();
-  assert.equal(anrufGespeichert("call_aufbewahrung_lauf2"), false, "zweiter Lauf nach dem Start löscht nicht");
+  assert.equal(await anrufGespeichert("call_aufbewahrung_lauf2"), false, "zweiter Lauf nach dem Start löscht nicht");
 });
 
 test("[NIE2] der Sweep-Takt im Abstand COST_TRUING_SWEEP_INTERVAL_MS weckt alle sieben Wächter", KIND_FRIST, async () => {
@@ -273,7 +275,7 @@ test("[NIE3] Aufbewahrungs- und Sweep-Takt halten den Prozess nicht am Leben", K
 
 test("[NIE4] alle Takte mit 21 600 000 ms, je einmal aufgerufen, löschen den abgelaufenen Anruf", async () => {
   await beendeterAnrufUndUhrUeberFrist("call_aufbewahrung_takt", "2027-09-01T12:00:00.000Z");
-  assert.equal(anrufGespeichert("call_aufbewahrung_takt"), true, "Testaufbau: Anruf schon vor dem Takt gelöscht");
+  assert.equal(await anrufGespeichert("call_aufbewahrung_takt"), true, "Testaufbau: Anruf schon vor dem Takt gelöscht");
   assert.ok((await sechsStundenTakteAufrufen()) > 0, "kein Takt mit 21 600 000 ms");
-  assert.equal(anrufGespeichert("call_aufbewahrung_takt"), false, "kein Takt mit 21 600 000 ms löscht den Anruf");
+  assert.equal(await anrufGespeichert("call_aufbewahrung_takt"), false, "kein Takt mit 21 600 000 ms löscht den Anruf");
 });

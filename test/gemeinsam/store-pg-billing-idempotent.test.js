@@ -49,7 +49,7 @@ test("billedAt round-trippt durch flush/hydrate (pg): ueberlebt den Restart", as
   const db = await neuePglite();
   const store = await reopen(db);
   const c = store.createCall(outboundCall());
-  assert.equal(store.getCall(c.id).billedAt, null, "frischer Call ist ungebucht");
+  assert.equal((await store.leseCall(c.id)).billedAt, null, "frischer Call ist ungebucht");
 
   store.markBilled(c.id);
   await store.save();
