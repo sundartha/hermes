@@ -57,6 +57,7 @@ async function mitTestdatenbank(t, arbeit) {
   const schreiber = await verbunden(db.adresse);
   const leser = await verbunden(db.adresse);
   await schreiber.query("CREATE TABLE eintrag (id int PRIMARY KEY)");
+  await schreiber.query("CREATE TABLE marke (id int PRIMARY KEY)");
   const kontrolle = await kontrollHoerer(db.adresse);
   const quelle = await postgresAenderungen(t, db.adresse);
   try {
@@ -105,8 +106,13 @@ test("echtes Postgres: SELECT und UPDATE ohne Treffer melden nichts, erst das IN
     await schreiber.query("UPDATE eintrag SET id = id WHERE id = $1", [KEIN_EINTRAG_ID]);
     await schreiber.query("INSERT INTO eintrag (id) VALUES ($1)", [EINTRAG_ID]);
     assert.equal(await gewartet, EINTRAG_ID);
-    await kontrolleHatGemeldet(t, kontrolle, 1);
-    assert.deepEqual(kontrolle.meldungen, ["eintrag"], "vor der Meldung des INSERT kommt keine Meldung aus SELECT oder UPDATE ohne Treffer");
+    await schreiber.query("INSERT INTO marke (id) VALUES ($1)", [EINTRAG_ID]);
+    await warteBis(t, { quellen: [kontrolle.ereignisse] }, () => kontrolle.meldungen.includes("marke"));
+    assert.deepEqual(
+      kontrolle.meldungen,
+      ["eintrag", "marke"],
+      "SELECT und UPDATE ohne Treffer melden nichts; es kommen nur die Meldungen der beiden INSERT in ihrer Reihenfolge",
+    );
     assert.equal(lauf.pruefungen, PRUEFUNGEN_BEIM_AUFRUF_UND_NACH_DER_MELDUNG, "SELECT und UPDATE ohne Treffer loesen keine Pruefung aus");
   });
 });
@@ -225,6 +231,11 @@ test("Hermes auf Postgres mit aenderungen: kommt die EL-Wahl nicht, bricht schli
     assert.equal((await anrufe.rufeAn(srv)).status, HTTP_OK);
     await warteAufHermes(t, () => vorschaltung.zustand.elWahlAbgelehnt, [vorschaltung.ereignisse]);
   });
+  assert.equal(
+    t.signal.aborted,
+    false,
+    "der Helfer kehrt zurueck, bevor die Zeitgrenze des Tests ablaeuft; die EL-Wahl endet also durch schliessen()",
+  );
   const fehler = gesehen.anbieter.fehler();
   assert.ok(
     fehler.some((meldung) => meldung.includes(ABBRUCH_DER_EL_WAHL)),
