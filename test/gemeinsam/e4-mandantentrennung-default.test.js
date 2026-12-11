@@ -1,8 +1,7 @@
-import test from "node:test";
+import test, { after as nachAllenFaellen } from "node:test";
 import assert from "node:assert/strict";
 import {
   EL_OUTBOUND_BOOT_ENV,
-  startServer,
   startIdp,
   seedState,
   seedCall,
@@ -14,6 +13,8 @@ import {
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { vorspannMandantenUmgebung, vorspannSeedNummer } from "./vorspann-fahrzeug.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
+import { anrufOhneMandantAbgelehnt, anrufMitMandantAnlegen } from "../helpers/anruf-ohne-mandant.js";
 
 const TENANT_A = "t_a",
   TENANT_B = "t_b";
@@ -69,38 +70,48 @@ async function getAs(srv, idpSub, pfad) {
 }
 const ids = (list) => list.map((item) => item.id);
 
+const gemeinsameStarts = new Map();
+function gemeinsamerStart(schluessel, starten) {
+  if (!gemeinsameStarts.has(schluessel)) gemeinsameStarts.set(schluessel, starten());
+  return gemeinsameStarts.get(schluessel);
+}
+nachAllenFaellen(async () => {
+  const gestartet = await Promise.allSettled(gemeinsameStarts.values());
+  for (const ergebnis of gestartet) if (ergebnis.status === "fulfilled") await ergebnis.value.stop();
+});
+const lesenderStartAB = () => gemeinsamerStart("lesend A B", () => starteHermesAufPglite({ seed: seedTwoTenants() }));
+
 test("E4-10: /api/state ist tenant-gescoped, OHNE MULTI_TENANT gesetzt zu haben", async () => {
-  const srv = await startServer({ seed: seedTwoTenants() });
-  try {
-    const { body: bodyA } = await getAs(srv, SUB_A, "/api/state");
-    const { body: bodyB } = await getAs(srv, SUB_B, "/api/state");
-    assert.ok(ids(bodyA.calls).includes("call_a"), "A sieht den eigenen Call");
-    assert.ok(!ids(bodyA.calls).includes("call_b"), "A sieht den B-Call NICHT");
-    assert.ok(ids(bodyB.calls).includes("call_b"), "B sieht den eigenen Call");
-    assert.ok(!ids(bodyB.calls).includes("call_a"), "B sieht den A-Call NICHT");
-  } finally {
-    await srv.stop();
-  }
+  const srv = await lesenderStartAB();
+  const { body: bodyA } = await getAs(srv, SUB_A, "/api/state");
+  const { body: bodyB } = await getAs(srv, SUB_B, "/api/state");
+  assert.ok(ids(bodyA.calls).includes("call_a"), "A sieht den eigenen Call");
+  assert.ok(!ids(bodyA.calls).includes("call_b"), "A sieht den B-Call NICHT");
+  assert.ok(ids(bodyB.calls).includes("call_b"), "B sieht den eigenen Call");
+  assert.ok(!ids(bodyB.calls).includes("call_a"), "B sieht den A-Call NICHT");
 });
 
-test("E4-11: Legacy-Call ohne tenantId gehoert niemandem", async () => {
-  const legacy = seedCall({ id: "call_legacy", twilioSid: "CAlegacy", status: "completed" });
-  delete legacy.tenantId;
-  const srv = await startServer({ seed: seedTwoTenants({ calls: [legacy] }) });
+test("E4-11: Legacy-Call ohne tenantId gehoert niemandem, Postgres lehnt ihn ab", async () => {
+  const srv = await starteHermesAufPglite({ seed: seedTwoTenants() });
   try {
+    await anrufOhneMandantAbgelehnt(srv, "call_legacy");
     for (const sub of [SUB_A, SUB_B]) {
       const { body } = await getAs(srv, sub, "/api/state");
       assert.ok(!ids(body.calls).includes("call_legacy"), `${sub} sieht den Legacy-Call NICHT`);
     }
     const res = await getAs(srv, SUB_A, "/api/calls/call_legacy");
     assert.equal(res.status, HTTP_NOT_FOUND);
+    await anrufMitMandantAnlegen(srv, { id: "call_legacy_mit_mandant", tenantId: TENANT_B });
+    const { body: bodyA } = await getAs(srv, SUB_A, "/api/state");
+    assert.ok(!ids(bodyA.calls).includes("call_legacy_mit_mandant"), "A sieht den Anruf von B NICHT");
+    assert.equal((await getAs(srv, SUB_A, "/api/calls/call_legacy_mit_mandant")).status, HTTP_NOT_FOUND);
   } finally {
     await srv.stop();
   }
 });
 
 test("E4-12: verifizierte, aber unbekannte Identitaet -> 200 mit leeren Listen (A5, gepinnt)", async () => {
-  const srv = await startServer({ seed: seedTwoTenants() });
+  const srv = await starteHermesAufPglite({ seed: seedTwoTenants() });
   try {
     const { status, body } = await getAs(srv, SUB_GHOST, "/api/state");
     assert.equal(status, HTTP_OK);
@@ -113,54 +124,42 @@ test("E4-12: verifizierte, aber unbekannte Identitaet -> 200 mit leeren Listen (
 });
 
 test("E4-13: GET /api/calls/:id auf einen fremden Call -> 404 (beide id-Achsen)", async () => {
-  const srv = await startServer({ seed: seedTwoTenants() });
-  try {
-    const byId = await getAs(srv, SUB_A, "/api/calls/call_b");
-    assert.equal(byId.status, HTTP_NOT_FOUND);
-    const bySid = await getAs(srv, SUB_A, "/api/calls/CAb");
-    assert.equal(bySid.status, HTTP_NOT_FOUND);
-  } finally {
-    await srv.stop();
-  }
+  const srv = await lesenderStartAB();
+  const byId = await getAs(srv, SUB_A, "/api/calls/call_b");
+  assert.equal(byId.status, HTTP_NOT_FOUND);
+  const bySid = await getAs(srv, SUB_A, "/api/calls/CAb");
+  assert.equal(bySid.status, HTTP_NOT_FOUND);
 });
 
 test("E4-14: GET /api/calls/:id/consult auf einen fremden Call -> 404", async () => {
-  const srv = await startServer({ seed: seedTwoTenants() });
-  try {
-    const res = await getAs(srv, SUB_A, "/api/calls/call_b/consult");
-    assert.equal(res.status, HTTP_NOT_FOUND);
-  } finally {
-    await srv.stop();
-  }
+  const srv = await lesenderStartAB();
+  const res = await getAs(srv, SUB_A, "/api/calls/call_b/consult");
+  assert.equal(res.status, HTTP_NOT_FOUND);
 });
 
 test("E4-15: POST /api/calls/:id/consult/answer auf einen fremden Call -> 404, keine Aenderung", async () => {
-  const srv = await startServer({ seed: seedTwoTenants() });
-  try {
-    const before = srv.readStore().calls.find((call) => call.id === "call_b");
-    const res = await abrufMitFrist(`${srv.localUrl}/api/calls/call_b/consult/answer`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "X-Internal-Identity": SUB_A },
-      body: JSON.stringify({ event_id: "evt_1", answers: ["x"] }),
-    });
-    assert.equal(res.status, HTTP_NOT_FOUND);
-    const after = srv.readStore().calls.find((call) => call.id === "call_b");
-    assert.equal(JSON.stringify(after), JSON.stringify(before), "der B-Call bleibt unveraendert");
-  } finally {
-    await srv.stop();
-  }
+  const srv = await lesenderStartAB();
+  const before = (await srv.leseSpeicher()).calls.find((call) => call.id === "call_b");
+  const res = await abrufMitFrist(`${srv.localUrl}/api/calls/call_b/consult/answer`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Internal-Identity": SUB_A },
+    body: JSON.stringify({ event_id: "evt_1", answers: ["x"] }),
+  });
+  assert.equal(res.status, HTTP_NOT_FOUND);
+  const after = (await srv.leseSpeicher()).calls.find((call) => call.id === "call_b");
+  assert.equal(JSON.stringify(after), JSON.stringify(before), "der B-Call bleibt unveraendert");
 });
 
 test("E4-16: POST /api/calls/:id/cancel auf einen fremden Call -> 404, Status bleibt aktiv", async () => {
   const active = seedCall({ id: "call_b_active", tenantId: TENANT_B, status: "active" });
-  const srv = await startServer({ seed: seedTwoTenants({ calls: [active] }) });
+  const srv = await starteHermesAufPglite({ seed: seedTwoTenants({ calls: [active] }) });
   try {
     const res = await abrufMitFrist(`${srv.localUrl}/api/calls/call_b_active/cancel`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-Internal-Identity": SUB_A },
     });
     assert.equal(res.status, HTTP_NOT_FOUND);
-    const after = srv.readStore().calls.find((call) => call.id === "call_b_active");
+    const after = (await srv.leseSpeicher()).calls.find((call) => call.id === "call_b_active");
     assert.equal(after.status, "active", "der B-Call laeuft unveraendert weiter");
   } finally {
     await srv.stop();
@@ -168,22 +167,18 @@ test("E4-16: POST /api/calls/:id/cancel auf einen fremden Call -> 404, Status bl
 });
 
 test("E4-19: Request ohne X-Internal-Identity ueber den Loopback -> Betreiber-Kanal unveraendert", async () => {
-  const srv = await startServer({ seed: seedTwoTenants() });
-  try {
-    const { status, body } = await getAs(srv, null, "/api/state");
-    assert.equal(status, HTTP_OK);
-    assert.ok(!ids(body.calls).includes("call_a"), "der Betreiber-Kanal sieht NICHT den A-Call");
-    assert.ok(!ids(body.calls).includes("call_b"), "der Betreiber-Kanal sieht NICHT den B-Call");
-  } finally {
-    await srv.stop();
-  }
+  const srv = await lesenderStartAB();
+  const { status, body } = await getAs(srv, null, "/api/state");
+  assert.equal(status, HTTP_OK);
+  assert.ok(!ids(body.calls).includes("call_a"), "der Betreiber-Kanal sieht NICHT den A-Call");
+  assert.ok(!ids(body.calls).includes("call_b"), "der Betreiber-Kanal sieht NICHT den B-Call");
 });
 
 const oauthEnv = (idp) => ({ MCP_AUTH: "oauth", OAUTH_ISSUER_URL: idp.issuer });
 
 test("E4-17: /mcp, gueltiges Token OHNE Tenant-Zuordnung -> Tool-Liste sichtbar, Aufruf gesperrt", async () => {
   const idp = await startIdp();
-  const srv = await startServer({ env: oauthEnv(idp), seed: seedTwoTenants() });
+  const srv = await starteHermesAufPglite({ env: oauthEnv(idp), seed: seedTwoTenants() });
   try {
     const token = await idp.sign({ sub: SUB_GHOST });
     const listRes = await mcpPost(`${srv.localUrl}/mcp`, token, {
@@ -206,39 +201,39 @@ test("E4-17: /mcp, gueltiges Token OHNE Tenant-Zuordnung -> Tool-Liste sichtbar,
   }
 });
 
-test("E4-18: /mcp, gueltiges Token MIT Tenant-Zuordnung -> 200, Tool-Liste nicht leer (Positiv-Kontrolle)", async () => {
+async function startOAuthMitA() {
   const idp = await startIdp();
-  const srv = await startServer({ env: oauthEnv(idp), seed: seedTwoTenants() });
   try {
-    const token = await idp.sign({ sub: SUB_A });
-    const res = await mcpPost(`${srv.localUrl}/mcp`, token, { jsonrpc: "2.0", id: 1, method: "tools/list" });
-    assert.equal(res.status, HTTP_OK);
-    const text = await res.text();
-    assert.ok(text.includes("tools"), "die Tool-Liste ist Teil der Antwort");
-  } finally {
-    await srv.stop();
+    const srv = await starteHermesAufPglite({ env: oauthEnv(idp), seed: seedTwoTenants() });
+    return { srv, idp, stop: async () => (await srv.stop(), await idp.close()) };
+  } catch (fehler) {
     await idp.close();
+    throw fehler;
   }
+}
+const oauthStartA = () => gemeinsamerStart("oauth A und ohne Token", startOAuthMitA);
+
+test("E4-18: /mcp, gueltiges Token MIT Tenant-Zuordnung -> 200, Tool-Liste nicht leer (Positiv-Kontrolle)", async () => {
+  const { srv, idp } = await oauthStartA();
+  const token = await idp.sign({ sub: SUB_A });
+  const res = await mcpPost(`${srv.localUrl}/mcp`, token, { jsonrpc: "2.0", id: 1, method: "tools/list" });
+  assert.equal(res.status, HTTP_OK);
+  const text = await res.text();
+  assert.ok(text.includes("tools"), "die Tool-Liste ist Teil der Antwort");
 });
 
 test("E4-18b: /mcp ohne Token -> 401 mit WWW-Authenticate (Torschluss sitzt HINTER mcpAuth)", async () => {
-  const idp = await startIdp();
-  const srv = await startServer({ env: oauthEnv(idp), seed: seedTwoTenants() });
-  try {
-    const res = await mcpPost(`${srv.localUrl}/mcp`, null, { jsonrpc: "2.0", id: 1, method: "tools/list" });
-    assert.equal(res.status, HTTP_UNAUTHORIZED);
-    assert.ok(res.headers.get("www-authenticate"), "WWW-Authenticate-Header bleibt gesetzt");
-  } finally {
-    await srv.stop();
-    await idp.close();
-  }
+  const { srv } = await oauthStartA();
+  const res = await mcpPost(`${srv.localUrl}/mcp`, null, { jsonrpc: "2.0", id: 1, method: "tools/list" });
+  assert.equal(res.status, HTTP_UNAUTHORIZED);
+  assert.ok(res.headers.get("www-authenticate"), "WWW-Authenticate-Header bleibt gesetzt");
 });
 
 const CALL_ENV = { ...vorspannMandantenUmgebung([BOOTSTRAP_TENANT_ID, TENANT_A, TENANT_B]), ...EL_OUTBOUND_BOOT_ENV };
 const ALLOWLIST_A = { OWNER_SELF_CALL_ENABLED: "true", OWNER_SELF_CALL_TENANT_IDS: TENANT_A };
 
 async function placeCallAndRead({ env = {}, identity = null, to }) {
-  const srv = await startServer({ env: { ...CALL_ENV, ...env }, seed: seedTwoTenants() });
+  const srv = await starteHermesAufPglite({ env: { ...CALL_ENV, ...env }, seed: seedTwoTenants() });
   try {
     const res = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
       method: "POST",
@@ -250,7 +245,7 @@ async function placeCallAndRead({ env = {}, identity = null, to }) {
     });
     assert.equal(res.status, HTTP_OK);
     const { callId } = await res.json();
-    return srv.readStore().calls.find((call) => call.id === callId);
+    return (await srv.leseSpeicher()).calls.find((call) => call.id === callId);
   } finally {
     await srv.stop();
   }
