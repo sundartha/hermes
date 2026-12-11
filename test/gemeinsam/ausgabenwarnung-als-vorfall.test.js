@@ -70,7 +70,7 @@ const rufAn = (srv, ziel) =>
   abrufMitFrist(`${srv.localUrl}/api/calls`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ to: ziel, objective: "Test" }),
+    body: JSON.stringify({ to: ziel, objective: "Test", opening_sentence: "Es geht um Folgendes: Test." }),
   });
 
 const auditZeilen = (srv) => [...srv.stdout.matchAll(AUDIT_ZEILE)].map(([, summe, monat]) => ({ summe, monat }));

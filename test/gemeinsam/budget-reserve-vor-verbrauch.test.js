@@ -39,7 +39,11 @@ const rufeAn = (prozess) => {
     {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-Internal-Identity": MANDANT.sub },
-      body: JSON.stringify({ to: ziel, objective: `Auftrag ${ziel}` }),
+      body: JSON.stringify({
+        to: ziel,
+        objective: `Auftrag ${ziel}`,
+        opening_sentence: `Es geht um Folgendes: Auftrag ${ziel}.`,
+      }),
     },
     { wartezeitMs: 60_000 },
   );

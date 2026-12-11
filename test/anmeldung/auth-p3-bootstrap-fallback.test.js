@@ -200,7 +200,7 @@ test("AUTH-P3-13: POST /api/calls, MULTI_TENANT=false, externer Aufrufer (XFF) -
     const res = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-Forwarded-For": "203.0.113.9" },
-      body: JSON.stringify({ to: "+4915712345678", objective: "Test" }),
+      body: JSON.stringify({ to: "+4915712345678", objective: "Test", opening_sentence: "Es geht um Folgendes: Test." }),
     });
     assert.equal(res.status, 403, "tenant_reject, NICHT 500 (das Gate schliesst vor dem Originate)");
     assertGateAbsent(res);

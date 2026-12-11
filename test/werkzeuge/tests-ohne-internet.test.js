@@ -29,6 +29,11 @@ const EL_ANRUFWEG = Object.freeze({
   FRISTEN_TAKT_MS: "40",
 });
 
+const VORAB_BRIEFING_AN = Object.freeze({
+  PRECALL_BRIEFING_ENABLED: "true",
+  ASSISTANT_CONTEXT_ENABLED: "true",
+});
+
 const laufenderElAnruf = seedCall({
   id: "call_ohne_internet",
   status: "active",
@@ -79,7 +84,7 @@ test("Testserver aus startServer spricht beim Anruf ueber ElevenLabs nur Ziele a
   const beobachter = beobachterUmgebung();
   const anfragenVorher = anthropicAttrappe.anfragen();
   const srv = await startServer({
-    env: { ...EL_ANRUFWEG, ...beobachter.env },
+    env: { ...EL_ANRUFWEG, ...VORAB_BRIEFING_AN, ...beobachter.env },
     seed: seedState({ calls: [laufenderElAnruf] }),
     ownerNumber: TELNYX_TEST_OWNER_NUMBER,
   });

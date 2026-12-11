@@ -81,7 +81,11 @@ export async function platziereUndHebeAb({ a, b, sql, signer, aufrufe }) {
   const start = await abrufMitFrist(`${a.localUrl}/api/calls`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ to: ZIEL, objective: "Termin am Donnerstag vereinbaren" }),
+    body: JSON.stringify({
+      to: ZIEL,
+      objective: "Termin am Donnerstag vereinbaren",
+      opening_sentence: "Es geht um Folgendes: Termin am Donnerstag vereinbaren.",
+    }),
   });
   assert.equal(start.status, HTTP_OK);
   const { rows } = await sql("SELECT id FROM call WHERE to_e164 = $1", [ZIEL]);
