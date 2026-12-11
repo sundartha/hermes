@@ -9,7 +9,7 @@ const ZEITGRENZE_MS = 120_000;
 const EINMAL = 1;
 const GRUSS = "Hallo,";
 const KI_HINWEIS = "ich bin der KI-Assistent von Jonas Beispiel";
-const ANSCHLUSS = "Es geht um Folgendes: Termin am Donnerstag vereinbaren. Bitte sprechen Sie.";
+const ANSCHLUSS = "";
 const TEXT_SQL = "SELECT text FROM vorspann_zustand WHERE call_id = $1";
 
 const vorkommen = (text, teil) => text.split(teil).length - EINMAL;

@@ -116,11 +116,11 @@ function sende(callId, typ, { bein = calleeVon(callId), zusatz = {} } = {}) {
   });
 }
 
-async function angenommenerAnruf(ziel = "Termin am Donnerstag vereinbaren") {
+async function angenommenerAnruf(ziel = "Termin am Donnerstag vereinbaren", satz = `Es geht um Folgendes: ${ziel}.`) {
   const antwort = await abrufMitFrist(`${umgebung.srv.localUrl}/api/calls`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ to: `${NUMMER_PRAEFIX}${String((zaehler += EINMAL)).padStart(3, "0")}`, objective: ziel, opening_sentence: `Es geht um Folgendes: ${ziel}.` }),
+    body: JSON.stringify({ to: `${NUMMER_PRAEFIX}${String((zaehler += EINMAL)).padStart(3, "0")}`, objective: ziel, opening_sentence: satz }),
   });
   const { callId } = await antwort.json();
   assert.equal((await sende(callId, "call.answered")).status, HTTP_OK);
@@ -206,7 +206,7 @@ test("6125-A3: Anrufstart loggt Laenge und ersten 40 Zeichen der uebergebenen Er
   const { srv } = umgebung;
   const callId = await angenommenerAnruf();
   const antwort = await initAntwort(callId);
-  const text = antwort.conversation_config_override.agent.first_message;
+  const text = antwort.dynamic_variables.eroeffnung_gesagt;
   const zeile = srv.stdout.split("\n").find((eintrag) => eintrag.includes("[el-vorspann] eroeffnung ") && eintrag.includes(`call=${callId}`));
   assert.equal(zeile, `[el-vorspann] eroeffnung laenge=${text.length} anfang=${JSON.stringify(text.slice(0, ANFANG_LAENGE))} call=${callId} instanz=${INSTANZ}`);
   assert.ok(text.length > ANFANG_LAENGE);
@@ -214,9 +214,9 @@ test("6125-A3: Anrufstart loggt Laenge und ersten 40 Zeichen der uebergebenen Er
 
 test("6125-A4: Ziffern der Eroeffnung stehen maskiert im Log, die Laenge bleibt die echte", async () => {
   const { srv } = umgebung;
-  const callId = await angenommenerAnruf("Tisch 4711 reservieren");
+  const callId = await angenommenerAnruf("Tisch 4711 reservieren", "Tisch 4711 möchte ich reservieren.");
   const antwort = await initAntwort(callId);
-  const text = antwort.conversation_config_override.agent.first_message;
+  const text = antwort.dynamic_variables.eroeffnung_gesagt;
   const zeile = srv.stdout.split("\n").find((eintrag) => eintrag.includes("[el-vorspann] eroeffnung ") && eintrag.includes(`call=${callId}`));
   assert.ok(text.slice(0, ANFANG_LAENGE).includes("4711"));
   assert.equal(zeile, `[el-vorspann] eroeffnung laenge=${text.length} anfang=${JSON.stringify(text.slice(0, ANFANG_LAENGE).replace(/\d/g, "#"))} call=${callId} instanz=${INSTANZ}`);

@@ -86,7 +86,7 @@ describe("P4a-A: der Sprachwunsch ueber die echte HTTP-Route", () => {
     await withVorspann(async ({ srv }) => {
       const inhalt = await vorspannInit(srv, { language: "fr" });
       const eroeffnung = inhalt.dynamic_variables.eroeffnung_gesagt;
-      assert.match(inhalt.conversation_config_override.agent.first_message, /\. (Bitte sprechen Sie|Please go ahead|Je vous écoute)\.$/);
+      assert.equal(inhalt.conversation_config_override.agent.first_message, "", "nach dem Vorspann ist die erste Nachricht des Agenten leer");
       assert.equal(typeof eroeffnung, "string");
       assert.match(eroeffnung, /assistant IA/, `eroeffnung_gesagt nennt die KI nicht auf franzoesisch: ${JSON.stringify(eroeffnung)}`);
       assert.ok(!eroeffnung.includes("KI-Assistent"), "die Eroeffnung darf kein deutsches Offenlegungs-Fragment tragen");
@@ -123,7 +123,7 @@ describe("P4a-A: der Sprachwunsch ueber die echte HTTP-Route", () => {
     await withVorspann(async ({ srv }) => {
       const inhalt = await vorspannInit(srv);
       assert.equal(inhalt.conversation_config_override.agent.language, "de");
-      assert.match(inhalt.conversation_config_override.agent.first_message, /\. (Bitte sprechen Sie|Please go ahead|Je vous écoute)\.$/);
+      assert.equal(inhalt.conversation_config_override.agent.first_message, "", "nach dem Vorspann ist die erste Nachricht des Agenten leer");
       assert.equal(inhalt.dynamic_variables.eroeffnung, "", "nach dem Vorspann traegt die Eroeffnungsvariable keinen Satz");
     });
   });
@@ -132,7 +132,7 @@ describe("P4a-A: der Sprachwunsch ueber die echte HTTP-Route", () => {
     await withVorspann(async ({ srv }) => {
       const inhalt = await vorspannInit(srv, { to: FR_TARGET });
       assert.equal(inhalt.conversation_config_override.agent.language, "de", "die Gespraechssprache folgt dem Auftraggeber");
-      assert.match(inhalt.conversation_config_override.agent.first_message, /\. (Bitte sprechen Sie|Please go ahead|Je vous écoute)\.$/);
+      assert.equal(inhalt.conversation_config_override.agent.first_message, "", "nach dem Vorspann ist die erste Nachricht des Agenten leer");
       const eroeffnung = inhalt.dynamic_variables.eroeffnung_gesagt;
       assert.match(eroeffnung, /KI-Assistent/, `eroeffnung_gesagt traegt nicht den deutschen Pflichtsatz: ${JSON.stringify(eroeffnung)}`);
     });

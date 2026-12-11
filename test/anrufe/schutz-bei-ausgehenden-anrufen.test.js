@@ -154,7 +154,7 @@ async function startVon(srv, ziel) {
   const anruf = await anrufAn(srv, ziel);
   assert.ok(anruf, `kein ElevenLabs-Start an ${ziel}`);
   const daten = await initInhaltAufPglite(srv, { callId: anruf.id, agentId: EL_WEG.ELEVENLABS_AGENT_ID });
-  assert.match(daten.conversation_config_override.agent.first_message, /\. (Bitte sprechen Sie|Please go ahead|Je vous écoute)\.$/);
+  assert.equal(daten.conversation_config_override.agent.first_message, "", "nach dem Vorspann ist die erste Nachricht des Agenten leer");
   return { eroeffnung: daten.dynamic_variables.eroeffnung_gesagt, variablen: daten.dynamic_variables };
 }
 

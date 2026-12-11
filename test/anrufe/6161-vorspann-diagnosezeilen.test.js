@@ -160,7 +160,7 @@ test("6161-K1: Init nach dem Vorspann meldet first_message_ergebnis einmal mit O
   const antwort = await init(await anrufIn(callId), KONVERSATION);
   assert.equal(antwort.status, HTTP_OK);
   const laenge = eroeffnungLaenge(await antwort.json());
-  assert.ok(laenge > 0, "Init nach dem Vorspann traegt den Anschluss-Satz");
+  assert.equal(laenge, 0, "Init nach dem Vorspann traegt eine leere first_message");
   assert.deepEqual(zeilenMit(umgebung.srv, ZEILEN[1]), [`[el-vorspann] first_message_ergebnis geliefert=ja laenge=${laenge} call=${callId}`]);
   const wiederholung = await init(await anrufIn(callId), KONVERSATION);
   assert.equal(wiederholung.status, HTTP_OK);

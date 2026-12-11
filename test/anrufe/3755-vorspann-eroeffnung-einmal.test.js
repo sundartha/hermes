@@ -193,7 +193,7 @@ for (const [fall, extra] of [
     const { text: gesprochen } = koerper(sprachAnfragen().at(-1));
     assert.equal((await anrufIn(callId)).calleeIsOwner === true, extra.to === EIGENE_NUMMER);
     const antwort = await init(await anrufIn(callId));
-    assert.match(antwort.conversation_config_override.agent.first_message, /Termin am Donnerstag vereinbaren\. \S/);
+    assert.equal(antwort.conversation_config_override.agent.first_message, "", "nach dem Vorspann ist die erste Nachricht des Agenten leer");
     assert.equal(antwort.dynamic_variables.eroeffnung_gesagt, gesprochen);
     await beendeAnruf(callId);
   });
