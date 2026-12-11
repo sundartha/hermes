@@ -3,7 +3,8 @@ import { test } from "node:test";
 
 import { starteAttrappe } from "./attrappen-server.js";
 import { calleeVon, elVon, hebeAb, legeAnruf, makeTelnyxSigner, neueAnrufNummer, vorspannUmgebung } from "./el-bein-attrappe.js";
-import { mitHermesAufPostgres, postgresVorhanden, zeilenBis } from "./hermes-mit-postgres.js";
+import { warteBis } from "../pg-helpers.js";
+import { mitHermesAufPostgres, postgresVorhanden } from "./hermes-mit-postgres.js";
 
 const ZEITGRENZE_MS = 120_000;
 const HTTP_OK = 200;
@@ -51,7 +52,8 @@ test("Vorspann-Ablauf: scheitern Wiedergabe und Zustandsschreiben, nennt jede Fe
       `[el-vorspann] zustand fehlgeschlagen call=${callId}: aufgelegt gesperrt`,
     ];
     const fehlerzeilen = () => srv.stdout.split("\n").map((zeile) => zeile.replace(INSTANZ_ANHANG, ""));
-    await zeilenBis(async () => fehlerzeilen(), (zeilen) => erwartet.every((soll) => zeilen.some((zeile) => zeile.startsWith(soll))));
+    const instanz = { quellen: [srv.ereignisse], kind: srv.child, ausgabe: () => srv.stdout };
+    await warteBis(t, instanz, () => erwartet.every((soll) => fehlerzeilen().some((zeile) => zeile.startsWith(soll))));
     assert.ok(fehlerzeilen().includes(erwartet[0]));
     assert.ok(fehlerzeilen().includes(erwartet.at(-1)));
   });
