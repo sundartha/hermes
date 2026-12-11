@@ -35,6 +35,11 @@ const ANRUF_OHNE_BINDUNGSZEIT = "call_7658_ohne_el_bound_at";
 const ANRUF_ANTWORT_ZUR_BINDUNG = "call_7658_antwort_zur_bindung";
 const ANRUF_FRAGE_ZUR_BINDUNG = "call_7658_frage_zur_bindung";
 const FRAGE_GENAU_ZUR_BINDUNG = "Frage genau zur Bindung";
+const ANRUF_FAKTEN_MITTEN_IM_KONTEXT = "call_7658_fakten_mitten_im_kontext";
+const FAKT_VOR_DER_KLINGEL_ANTWORT = "Altfakt";
+const FAKT_NACH_DER_KLINGEL_ANTWORT = "Spaeterer Fakt";
+const POSITION_DER_KLINGEL_ANTWORT_IM_KONTEXT = 1;
+const FAKTEN_DER_KLINGEL_ANTWORT = 2;
 const ANRUF_DECKE_KLINGEL_ANTWORT = "call_7658_decke_klingel_antwort";
 const ANRUF_DECKE_OHNE_KLINGEL_ANTWORT = "call_7658_decke_ohne_klingel_antwort";
 const ANRUF_EINGEHEND_KLINGEL_ANTWORT = "call_7658_eingehend_klingel_antwort";
@@ -135,6 +140,22 @@ const seedAnrufe = () => [
     elevenlabsConversationId: gespraechVon(ANRUF_OHNE_BINDUNGSZEIT),
     context: { key_facts: [ALTE_KLINGEL_ANTWORT] },
     consults: [beantworteteKlingelRueckfrage()],
+  }),
+  seedCall({
+    id: ANRUF_FAKTEN_MITTEN_IM_KONTEXT,
+    to: "+4915112349989",
+    maxDurationS: ANRUF_DAUER_S,
+    answeredAt: null,
+    elevenlabsConversationId: gespraechVon(ANRUF_FAKTEN_MITTEN_IM_KONTEXT),
+    elBoundAt: BINDUNG_IN_DER_VERGANGENHEIT,
+    context: { key_facts: [FAKT_VOR_DER_KLINGEL_ANTWORT, MELDUNG_A, MELDUNG_B, FAKT_NACH_DER_KLINGEL_ANTWORT] },
+    consults: [
+      {
+        ...beantworteteKlingelRueckfrage(),
+        answeredFactsFrom: POSITION_DER_KLINGEL_ANTWORT_IM_KONTEXT,
+        answeredFacts: FAKTEN_DER_KLINGEL_ANTWORT,
+      },
+    ],
   }),
 ];
 
@@ -374,6 +395,14 @@ test("Klingel-Antwort nach dem Gespraechsstart ohne Rueckfragen im Gespraech (IN
       const rueckfragen = await rueckfragenVon(srv, ANRUF_FRAGE_ZUR_BINDUNG);
       assert.equal(rueckfragen.length, 1, "es entsteht keine neue Rueckfrage");
       assert.ok(!rueckfragen[0].deliveredAt, "die Rueckfrage genau zur Bindung gilt nicht als zugestellt");
+    });
+
+    await ctx.test("K1: der Abruf liefert nur die Fakten der Klingel-Antwort, nicht die uebrigen Fakten des Auftrags", async () => {
+      const ergebnis = await abruf(srv, { conversationId: gespraechVon(ANRUF_FAKTEN_MITTEN_IM_KONTEXT) });
+      assertKlingelAntwortZugestellt(ergebnis);
+      assert.ok(!ergebnis.text.includes(FAKT_VOR_DER_KLINGEL_ANTWORT), `der Abruf liefert keinen Fakt, der vor der Klingel-Antwort im Auftrag stand (${ergebnis.text})`);
+      assert.ok(!ergebnis.text.includes(FAKT_NACH_DER_KLINGEL_ANTWORT), `der Abruf liefert keinen Fakt, der nach der Klingel-Antwort in den Auftrag kam (${ergebnis.text})`);
+      assert.equal((await rueckfragenVon(srv, ANRUF_FAKTEN_MITTEN_IM_KONTEXT)).length, 1, "der Abruf stellt keine neue Rueckfrage");
     });
 
     await ctx.test("K2: hat eine andere Instanz die spaete Klingel-Antwort schon zugestellt, lehnt der Abruf wie heute ab, ohne leere Antwort", async (t) => {
