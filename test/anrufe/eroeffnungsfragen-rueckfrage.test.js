@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { mcpPost, toolCall } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
+import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
 const ZIEL = "+4915112345678";
 const OFFENE_FRAGEN = Object.freeze(["Welche Uhrzeit passt genau?", "Darf es auch Freitag sein?"]);
@@ -22,6 +23,7 @@ async function rufeMitFragen(env) {
       toolCall("place_call", {
         to: ZIEL,
         objective: "Haarschnitt fuer Samstag buchen",
+        opening_sentence: satzAusAuftrag("Haarschnitt fuer Samstag buchen"),
         context: { open_questions: OFFENE_FRAGEN },
         language: "de",
       }),

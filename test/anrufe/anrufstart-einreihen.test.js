@@ -10,6 +10,7 @@ import { saeeBestand } from "../gemeinsam/pglite-bestand.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { mitSperreGelesen } from "../gemeinsam/sperre-gelesen-attrappe.js";
 import { vorspannDiAttrappe, vorspannKonfig, vorspannSeedNummer } from "../gemeinsam/vorspann-fahrzeug.js";
+import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
 const TENANT = "T";
 const VALID_TO = "+491711234567";
@@ -176,7 +177,7 @@ async function postBeiVollerPlattform({
     const res = await abrufMitFrist(`http://127.0.0.1:${server.address().port}/api/calls`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ to: VALID_TO, objective: "Termin vereinbaren" }),
+      body: JSON.stringify({ to: VALID_TO, objective: "Termin vereinbaren", opening_sentence: satzAusAuftrag("Termin vereinbaren") }),
     });
     const ergebnis = { status: res.status, body: await res.json(), wahlversuche: attrappe.gewaehlt.length, gewaehlt: attrappe.gewaehlt, protokoll, config };
     await vorbereitung(ergebnis);

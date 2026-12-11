@@ -18,6 +18,7 @@ import { elInboundInitSpawnEnv } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { ANTHROPIC_SCHLUESSEL_BEISPIEL } from "../gemeinsam/erfundene-geheimnisse.js";
 import { starteAttrappe as starteModellAttrappe } from "./attrappen-server.js";
+import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
 const TENANT_ID = seedCall().tenantId;
 const HTTP_OK = 200;
@@ -135,7 +136,7 @@ async function neuerAnruf(extra = {}) {
   const antwort = await abrufMitFrist(`${umgebung.srv.localUrl}/api/calls`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ to: `${NUMMER_PRAEFIX}${String((zaehler += EINMAL)).padStart(3, "0")}`, objective: "Termin am Donnerstag vereinbaren", ...extra }),
+    body: JSON.stringify({ to: `${NUMMER_PRAEFIX}${String((zaehler += EINMAL)).padStart(3, "0")}`, objective: "Termin am Donnerstag vereinbaren", opening_sentence: satzAusAuftrag(extra.objective ?? "Termin am Donnerstag vereinbaren", extra.language), ...extra }),
   });
   assert.equal(antwort.status, HTTP_OK);
   return (await antwort.json()).callId;
@@ -238,7 +239,7 @@ test("6126-K1: vom Eroeffnungsmodell erzeugte Anlasszeile mit zwei Schlusspunkte
       ANTHROPIC_API_KEY: ANTHROPIC_SCHLUESSEL_BEISPIEL,
       LLM_BREAKER_THRESHOLD: "100",
     });
-    const { agent } = await anschlussFuer({ language: "de", objective: "Termin bestätigen" });
+    const { agent } = await anschlussFuer({ language: "de", objective: "Termin bestätigen", opening_sentence: "Ich rufe an, um den Termin zu bestätigen.." });
     assert.equal(agent.first_message, "Ich rufe an, um den Termin zu bestätigen. Bitte sprechen Sie.");
   } finally {
     await modell.close();

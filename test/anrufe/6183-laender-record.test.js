@@ -5,6 +5,7 @@ import { LANGUAGE_FOR_COUNTRY, SUPPORTED_LANGUAGES, disclosurePrefixFor, languag
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { BASE_ENV, TELNYX_TEST_OWNER_NUMBER, seedState } from "../helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
 process.env.WORLD_DEFAULT_LANGUAGE_ENABLED = BASE_ENV.WORLD_DEFAULT_LANGUAGE_ENABLED;
 const { starteHermesAufPglite } = await import("../pg-helpers.js");
@@ -44,7 +45,7 @@ async function anrufInhalt(srv, to, language) {
   const res = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ to, objective: OBJECTIVE, ...(language === undefined ? {} : { language }) }),
+    body: JSON.stringify({ to, objective: OBJECTIVE, opening_sentence: satzAusAuftrag(OBJECTIVE, language), ...(language === undefined ? {} : { language }) }),
   });
   const antwort = await res.text();
   assert.equal(res.status, HTTP_OK, antwort);

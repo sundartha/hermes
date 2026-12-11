@@ -22,6 +22,7 @@ import {
   waitForLog,
 } from "../helpers.js";
 import { starteHermesAufPgliteMitBudgets } from "./hilfe-7257-budget-saat.js";
+import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
 const HTTP_OK = 200;
 const HTTP_BAD_REQUEST = 400;
@@ -147,7 +148,7 @@ async function legeAnruf(srv, tenantId, zusatz = {}) {
   const index = WAHL_MANDANTEN.findIndex(({ id }) => id === tenantId);
   const antwort = await postJson(srv, "/api/calls", {
     headers: { "x-internal-tenant": tenantId },
-    body: { to: ziel(index), objective: "Termin am Donnerstag vereinbaren", ...zusatz },
+    body: { to: ziel(index), objective: "Termin am Donnerstag vereinbaren", opening_sentence: satzAusAuftrag(zusatz.objective ?? "Termin am Donnerstag vereinbaren", zusatz.language), ...zusatz },
   });
   return { status: antwort.status, body: await antwort.json(), to: ziel(index) };
 }

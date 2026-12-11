@@ -8,6 +8,7 @@ import { serverUhrUmgebung, stelleServerUhrVor } from "../helpers/server-uhr.mjs
 import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite, waitForStoreStatePg } from "../pg-helpers.js";
 import { starteAttrappe } from "./attrappen-server.js";
 import { calleeVon, elVon, hebeAb, makeTelnyxSigner, neueAnrufNummer, vorspannUmgebung } from "./el-bein-attrappe.js";
+import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
 const HTTP_OK = 200;
 const WAHL_PFAD = "/v2/calls";
@@ -81,7 +82,7 @@ async function mitHaengenderWahl({ env, seed }, lauf) {
     const ziel = neueAnrufNummer(0);
     const antwort = abrufMitFrist(
       `${srv.localUrl}/api/calls`,
-      { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ to: ziel, objective: "Termin am Donnerstag vereinbaren" }) },
+      { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ to: ziel, objective: "Termin am Donnerstag vereinbaren", opening_sentence: satzAusAuftrag("Termin am Donnerstag vereinbaren") }) },
       { wartezeitMs: 2 * FRIST_MS },
     );
     await waitUntil(() => anbieter.calleeGewaehlt(), { timeoutMs: FRIST_MS });

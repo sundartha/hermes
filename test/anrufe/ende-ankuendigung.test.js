@@ -6,6 +6,7 @@ import { OWNER_TEST_FIRST_NAME, OWNER_TEST_LAST_NAME, seedState } from "../helpe
 import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { initInhaltAufPglite } from "./init-inhalt-pglite.js";
+import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
 const HTTP_OK = 200;
 const NUMMER = "+491713920012";
@@ -48,7 +49,7 @@ async function ausgehenderAnruf() {
     const res = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ to: NUMMER, objective: "Termin vereinbaren" }),
+      body: JSON.stringify({ to: NUMMER, objective: "Termin vereinbaren", opening_sentence: satzAusAuftrag("Termin vereinbaren") }),
     });
     const antwort = await res.text();
     assert.equal(res.status, HTTP_OK, antwort);

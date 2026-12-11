@@ -15,6 +15,7 @@ import { baueInitZustand, initBindungsKoerper } from "../_iel-inbound-harness.js
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 import { initInhaltAufPglite } from "./init-inhalt-pglite.js";
+import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
 const TENANT = "t_startsprache";
 const SUB = "sub-startsprache";
@@ -80,7 +81,7 @@ async function mitServer(lauf) {
 }
 
 async function anrufStarten({ srv, toMcp }, { sprache, ziel = PEER } = {}) {
-  const eingabe = { to: ziel, objective: "Termin vereinbaren", ...(sprache === undefined ? {} : { language: sprache }) };
+  const eingabe = { to: ziel, objective: "Termin vereinbaren", opening_sentence: satzAusAuftrag("Termin vereinbaren", sprache), ...(sprache === undefined ? {} : { language: sprache }) };
   const result = await toMcp(toolCall("place_call", eingabe));
   assert.notEqual(result.isError, true, JSON.stringify(result));
   return initInhaltAufPglite(srv, { callId: result.structuredContent.call_id });

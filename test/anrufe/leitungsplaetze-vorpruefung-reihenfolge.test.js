@@ -12,6 +12,7 @@ import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { anrufeSql, mitHermesAufPostgres, neueAnrufe, postgresVorhanden } from "./hermes-mit-postgres.js";
 import { vorspannDiAttrappe, vorspannKonfig, vorspannSeedNummer } from "../gemeinsam/vorspann-fahrzeug.js";
 import { makeTelnyxSigner, starteAttrappe, vorspannUmgebung } from "./el-bein-attrappe.js";
+import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
 const HTTP_OK = 200;
 const HTTP_FORBIDDEN = 403;
@@ -48,7 +49,7 @@ const rufeAnWartend = (srv) =>
     {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ to: ziel(1), objective: AUFTRAG }),
+      body: JSON.stringify({ to: ziel(1), objective: AUFTRAG, opening_sentence: satzAusAuftrag(AUFTRAG) }),
     },
     { wartezeitMs: DB_WARTEGRENZE_MS },
   );
@@ -177,7 +178,7 @@ async function starteRoute(leitungsplaetze) {
     const res = await abrufMitFrist(url, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ to, objective: AUFTRAG }),
+      body: JSON.stringify({ to, objective: AUFTRAG, opening_sentence: satzAusAuftrag(AUFTRAG) }),
     });
     return { status: res.status, body: await res.json() };
   };

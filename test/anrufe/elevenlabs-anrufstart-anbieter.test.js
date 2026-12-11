@@ -18,6 +18,7 @@ import { starteHermesAufPglite } from "../pg-helpers.js";
 import { calleeVon, elVon } from "./el-bein-attrappe.js";
 import { bisEreignis } from "./hermes-mit-postgres.js";
 import { initInhaltAufPglite } from "./init-inhalt-pglite.js";
+import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
 const HTTP_OK = 200;
 
@@ -54,7 +55,7 @@ function placeCall(srv, identity, auftrag = {}) {
       "Content-Type": "application/json",
       ...(identity ? { "X-Internal-Identity": identity } : {}),
     },
-    body: JSON.stringify({ to: TELNYX_TEST_PEER_NUMBER, objective: OBJECTIVE, ...auftrag }),
+    body: JSON.stringify({ to: TELNYX_TEST_PEER_NUMBER, objective: OBJECTIVE, opening_sentence: satzAusAuftrag(OBJECTIVE), ...auftrag }),
   });
 }
 
