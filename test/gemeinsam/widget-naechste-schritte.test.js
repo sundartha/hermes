@@ -79,7 +79,7 @@ function karte(sprache = "en") {
   vm.runInContext(skriptbloecke(WIDGET).find((code) => code.includes("HermesI18n = {")), sandbox);
   vm.runInContext(skriptbloecke(WIDGET).find((code) => code.includes("function init()")), sandbox);
   hole('[data-mcp="call_id"]').textContent = "c1";
-  const meta = { "hermes/locale": sprache, "hermes/content_locale": sprache };
+  const meta = { "hermes/locale": sprache };
   const schicke = (inhalt) => hoerer.forEach((h) => h({ data: { method: ERGEBNIS, params: { _meta: meta, structuredContent: { call_id: "c1", status: "completed", result_summary: "Termin gebucht.", ...inhalt } } } }));
   const sichtbar = () => hole(ZEILE).style.display === "";
   const zeilen = () =>
@@ -102,6 +102,22 @@ test("widget-naechste-schritte K1: ein Termin zeigt den Abschnitt mit Art, Text 
   const f = karte("fr");
   f.schicke({ next_steps: [{ type: "appointment", text: "x", at: "2026-11-20T14:00" }] });
   assert.equal(f.zeilen()[0].zeitpunkt, new Date("2026-11-20T14:00").toLocaleString("fr", FORMAT));
+});
+
+test("widget-naechste-schritte K1: ein voller Sprachcode des Anrufs (de-AT) zeigt Art und Zeitpunkt in der Hauptsprache de", () => {
+  const s = karte("de-AT");
+  s.schicke({ next_steps: [{ type: "appointment", text: "Termin Donnerstag", at: "2026-11-20T14:00" }] });
+  assert.equal(s.zeilen()[0].art, BESCHRIFTUNG.de.appointment);
+  assert.equal(s.zeilen()[0].zeitpunkt, new Date("2026-11-20T14:00").toLocaleString("de", FORMAT));
+});
+
+test("widget-naechste-schritte K1: ein wohlgeformter Code, den Intl als Ganzes nicht kennt (zh-yue), zeigt den Termin im Format der Hauptsprache zh statt zu scheitern", () => {
+  const s = karte("zh-yue");
+  s.schicke({ next_steps: [{ type: "appointment", text: "x", at: "2026-11-20T14:00" }] });
+  assert.equal(s.sichtbar(), true, "der Abschnitt erscheint trotz zh-yue");
+  assert.equal(s.zeilen()[0].zeitpunkt, new Date("2026-11-20T14:00").toLocaleString("zh", FORMAT));
+  s.schicke({ next_steps: [{ type: "task", text: "x", at: "2026-11-20" }] });
+  assert.equal(s.zeilen()[0].zeitpunkt, new Date(2026, 10, 20).toLocaleDateString("zh", { dateStyle: "medium" }));
 });
 
 test("widget-naechste-schritte K1: ein Zeitpunkt nur mit Datum zeigt das lokale Datum ohne Uhrzeit", () => {
