@@ -5,11 +5,14 @@ import path from "node:path";
 import { test } from "node:test";
 
 import * as helfer from "../helpers.js";
+import { warteBis } from "../pg-helpers.js";
 import { abrufMitFrist } from "./antwortfrist.mjs";
 import { starteAnbieterServer } from "./anbieter-attrappe.mjs";
 import { starteBetterStackAttrappe } from "./better-stack-attrappe.mjs";
+import { jsonSpeicherImDatenordner } from "./json-speicher-im-datenordner.js";
 
 const FRIST_MS = 30_000;
+const ZEITGRENZE_MS = 120_000;
 const FEHLER_FRIST = "Bedingung nicht innerhalb der Testfrist erreicht";
 
 test("warte-auf-ereignis: eine schon erfuellte Bedingung kehrt ohne Ereignis zurueck", async () => {
@@ -125,4 +128,21 @@ test("warte-auf-ereignis: die Anbieter-Attrappe meldet jede vermerkte Anfrage al
   } finally {
     await anbieter.close();
   }
+});
+
+test("JSON-Speicher im selben Prozess: store.save() meldet über die Dateiwache, und warteBis endet mit dem gespeicherten Inhalt", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const { config, speicher } = await jsonSpeicherImDatenordner("ereignisquelle-json-");
+  const datenordner = config.server.dataDir;
+  const quelle = helfer.speicherAenderungen(datenordner);
+  t.after(() => quelle.schliessen());
+  const kennung = "ereignisquelle-json-mandant";
+
+  speicher.load().tenants.push({ id: kennung, status: "active" });
+  speicher.save();
+
+  const gespeichert = await warteBis(t, { quellen: [quelle] }, () => {
+    const inhalt = JSON.parse(fs.readFileSync(path.join(datenordner, "store.json"), "utf8"));
+    return inhalt.tenants.find((mandant) => mandant.id === kennung);
+  });
+  assert.equal(gespeichert.id, kennung, "warteBis endet mit dem Eintrag, den store.save() in store.json geschrieben hat");
 });

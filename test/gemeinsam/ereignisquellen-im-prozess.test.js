@@ -1,16 +1,12 @@
 import assert from "node:assert/strict";
-import fs from "node:fs";
-import path from "node:path";
 import { test } from "node:test";
 
 import { beendeSchleifen, leererZustand, makeAnbieter, okAntwort } from "../_iel-inbound-harness.js";
 import { aussenweltAbfangen, poolAufPglite } from "../abrechnung/server-mit-testdatenbank.js";
 import { starteJsonAttrappe } from "../anrufe/attrappen-server.js";
-import { speicherAenderungen } from "../helpers.js";
 import { neueHermesDatenbank, warteBis } from "../pg-helpers.js";
 import { neuePglite } from "../pglite-helfer.js";
 import { abrufMitFrist } from "./antwortfrist.mjs";
-import { jsonSpeicherImDatenordner } from "./json-speicher-im-datenordner.js";
 import { startEmpfaenger, warteAufExport, wert } from "./otlp-empfaenger.js";
 import { pgSpeicherKonfiguration } from "./pg-start-umgebung.js";
 import { oeffneSpeicherAn } from "./speicher-oeffnen.js";
@@ -64,23 +60,6 @@ test("pglite: eine Transaktion mit einem INSERT meldet genau einmal, eine lesend
   await db.transaction((transaktion) => transaktion.query("SELECT * FROM eintrag"));
   await db.query("INSERT INTO eintrag (id, wert) VALUES (2, 'zwei')");
   assert.equal(zaehler.meldungen, 2, "die lesende Transaktion meldet nichts, nur das folgende INSERT meldet einmal");
-});
-
-test("JSON-Speicher im selben Prozess: store.save() meldet über die Dateiwache, und warteBis endet mit dem gespeicherten Inhalt", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const { config, speicher } = await jsonSpeicherImDatenordner("ereignisquelle-json-");
-  const datenordner = config.server.dataDir;
-  const quelle = speicherAenderungen(datenordner);
-  t.after(() => quelle.schliessen());
-  const kennung = "ereignisquelle-json-mandant";
-
-  speicher.load().tenants.push({ id: kennung, status: "active" });
-  speicher.save();
-
-  const gespeichert = await warteBis(t, { quellen: [quelle] }, () => {
-    const inhalt = JSON.parse(fs.readFileSync(path.join(datenordner, "store.json"), "utf8"));
-    return inhalt.tenants.find((mandant) => mandant.id === kennung);
-  });
-  assert.equal(gespeichert.id, kennung, "warteBis endet mit dem Eintrag, den store.save() in store.json geschrieben hat");
 });
 
 test("pglite: Hermes' Speicher über poolAufPglite schließt einen Anruf ab, und warteBis endet über die Meldung der Hülle", { timeout: ZEITGRENZE_MS }, async (t) => {
