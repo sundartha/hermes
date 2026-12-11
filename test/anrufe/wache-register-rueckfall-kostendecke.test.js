@@ -76,6 +76,8 @@ const MANDANTEN = {
   fremdGemerkt: { id: "t_rk_fremd_gemerkt", nummer: "+4915799990185" },
   warnung: { id: "t_rk_warnung", nummer: "+4915799990186" },
   eigenesEnde: { id: "t_rk_eigenes_ende", nummer: "+4915799990187" },
+  suche: { id: "t_rk_suche", nummer: "+4915799990188" },
+  posteingang: { id: "t_rk_posteingang", nummer: "+4915799990189" },
 };
 
 let store = null;
@@ -248,4 +250,22 @@ test("Rückfall Kostendecke (5): beendet diese Instanz einen eigenen Anruf, zäh
     await assert.rejects(store.activeCallsForSql(mandant.id));
     assert.deepEqual(kennungenImRueckfall(mandant.id), [], "ein hier beendeter eigener Anruf zählt auch aus dem zuletzt gelesenen Stand nicht mehr");
   });
+});
+
+test("Speicher mit Wache-Register: die Suche nach den Anrufen eines Mandanten liefert seinen angelegten Anruf aus der Datenbank", async () => {
+  const mandant = MANDANTEN.suche;
+  const eigener = await eigenerAngenommenerAnruf(mandant, { direction: "outbound" });
+  const gefunden = await store.anrufeDesMandanten(mandant.id);
+  assert.deepEqual(gefunden.map((call) => call.id), [eigener.id], "anrufeDesMandanten liefert genau den angelegten Anruf des Mandanten");
+  await store.endCallRecord(eigener.id);
+});
+
+test("Speicher mit Wache-Register: ein als Posteingangseintrag markierter Anruf wird beim Abrufen des Posteingangs geliefert und als gesehen markiert", async () => {
+  const mandant = MANDANTEN.posteingang;
+  const eigener = await eigenerAngenommenerAnruf(mandant, { direction: "outbound" });
+  await store.endCallRecord(eigener.id);
+  await store.markInboxEntry(eigener.id, true);
+  const abruf = await store.takeInboxEntries(mandant.id, { limit: 10, includeSeen: false });
+  assert.deepEqual(abruf.entries.map((eintrag) => eintrag.call_id), [eigener.id], "der Posteingang liefert genau den markierten Anruf");
+  assert.equal(abruf.marked, 1, "der gelieferte Posteingangseintrag ist danach als gesehen markiert");
 });
