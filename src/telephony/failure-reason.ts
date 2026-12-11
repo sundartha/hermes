@@ -60,16 +60,17 @@ interface AnbieterGespraech {
   metadata?: { call_duration_secs?: unknown; termination_reason?: unknown } | null;
 }
 
-const angenommen = (dauer: unknown): boolean => typeof dauer === "number" && Number.isFinite(dauer) && dauer > 0;
+const angenommen = (dauer: unknown): boolean => Number.isFinite(dauer) && Number(dauer) > 0;
 
 const nennt = (grund: unknown): boolean => GUARDRAIL_MARK.test(String(grund));
 
 export function anbieterAbbruchGrund(conversation: AnbieterGespraech | null | undefined): string | null {
   const dauer = conversation?.metadata?.call_duration_secs;
   const endgrund = conversation?.metadata?.termination_reason;
+  const status = conversation?.status;
   if (!angenommen(dauer)) return null;
   if (nennt(endgrund)) return CONTENT_GUARDRAIL;
-  return conversation?.status === PROVIDER_FAILED_STATUS ? PROVIDER_ERROR : null;
+  return status === PROVIDER_FAILED_STATUS ? PROVIDER_ERROR : null;
 }
 
 export const FAILURE_REASON_BASE_TOKENS = Object.freeze([

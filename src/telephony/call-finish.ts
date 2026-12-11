@@ -273,7 +273,7 @@ async function notifySafely(store: Speicher, eintrag: { title: string; body: str
 
 async function abbruchErgebnisSichern({ store, call, grundSatz }: { store: Speicher; call: Anruf; grundSatz: string | null }): Promise<void> {
   if (!anbieterAbbruchAus(call.failureReason)) return;
-  await ergebnisSchreiben(call.id, { summary: mitGrundSatz(call.summary ?? null, grundSatz), objectiveAchieved: false }, store);
+  await ergebnisSchreiben(call.id, { summary: mitGrundSatz(null, grundSatz), objectiveAchieved: false }, store);
 }
 
 async function reportUnfinishedCall({ store, config, call, mailer, audit, messaging, texts, metrics }: Abschlusskontext & {
