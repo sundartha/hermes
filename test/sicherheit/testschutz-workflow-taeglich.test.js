@@ -36,7 +36,7 @@ function laeuftTestschutz(github) {
   return Boolean(new Function("github", ...Object.keys(funktionen), `return ${javaScript};`)(github, ...Object.values(funktionen)));
 }
 
-const pullRequest = (aktion, aenderungen) => ({ event_name: "pull_request", event: { action: aktion, changes: aenderungen } });
+const pullRequest = (aktion) => ({ event_name: "pull_request", event: { action: aktion } });
 
 test("Den eigenen Workflow testschutz.yml gibt es nicht mehr", () => {
   assert.equal(existsSync(ALTER_WORKFLOW), false, "testschutz.yml entfällt, damit der Testschutz in der Merge-Schlange nicht doppelt läuft");
@@ -60,11 +60,10 @@ test("Der Job wackler-schliessen ruft --stabil mit GITHUB_TOKEN auf und behält 
   assert.match(schliessen, /persist-credentials: false/, "der Checkout von wackler-schliessen setzt persist-credentials: false");
 });
 
-test("Der Job Testschutz in ci.yml läuft im PR bei opened, synchronize, reopened und geändertem Text, sonst nicht", () => {
+test("Der Job Testschutz in ci.yml läuft im PR bei opened, synchronize und reopened, sonst nicht", () => {
   assert.ok(CI.jobs.testschutz, "ci.yml hat einen Job testschutz");
   for (const aktion of ["opened", "synchronize", "reopened"]) assert.equal(laeuftTestschutz(pullRequest(aktion)), true, `testschutz läuft bei pull_request ${aktion}`);
-  assert.equal(laeuftTestschutz(pullRequest("edited", { body: { from: "alt" } })), true, "testschutz läuft bei geändertem PR-Text, damit ein nachgetragenes Zitat neu geprüft wird");
-  assert.equal(laeuftTestschutz(pullRequest("edited", { title: { from: "alt" } })), false, "testschutz läuft bei einer reinen Titeländerung nicht");
+  assert.deepEqual(CI.on.pull_request.types, ["opened", "synchronize", "reopened"], "ci.yml startet im PR nur bei opened, synchronize und reopened, nicht bei geändertem Text");
   for (const ereignis of ["merge_group", "push", "schedule"]) assert.equal(laeuftTestschutz({ event_name: ereignis, event: {} }), false, `testschutz läuft nicht bei ${ereignis}`);
   const prAktionen = CI.on.pull_request.types;
   for (const art of ["labeled", "unlabeled"]) assert.ok(!prAktionen.includes(art), `ci.yml startet nicht bei ${art}`);

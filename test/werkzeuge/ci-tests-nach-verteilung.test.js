@@ -44,7 +44,6 @@ const EREIGNISSE = [
   ["pull_request opened", { event_name: "pull_request", sha: SHA, event: { action: "opened", pull_request: { number: PR_NUMMER } } }],
   ["pull_request synchronize", { event_name: "pull_request", sha: SHA, event: { action: "synchronize", pull_request: { number: PR_NUMMER } } }],
   ["pull_request reopened", { event_name: "pull_request", sha: SHA, event: { action: "reopened", pull_request: { number: PR_NUMMER } } }],
-  ["pull_request edited", { event_name: "pull_request", sha: SHA, event: { action: "edited", changes: { body: { from: "alt" } }, pull_request: { number: PR_NUMMER } } }],
   ["merge_group", { event_name: "merge_group", sha: SHA, event: { action: "checks_requested" } }],
   ["push auf master", { event_name: "push", sha: SHA, ref: "refs/heads/master", event: {} }],
   ["schedule", { event_name: "schedule", sha: SHA, ref: "refs/heads/master", event: { schedule: "41 3 * * *" } }],
