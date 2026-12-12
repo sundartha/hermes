@@ -6,6 +6,8 @@ import { MANDATE_OUT_OF_SCOPE_DEFAULT } from "./begriffe/anrufe.ts";
 import { resolveTimezone } from "./begriffe/sprache-zeit.ts";
 import { bookTokenUsage } from "./llm-usage.js";
 import { offenlegungssatz } from "./anrufe/start/anrufstart.ts";
+import { sprachcodeOf } from "./i18n/sprachcode.ts";
+import { STARTSPRACHE } from "./konfiguration/standardsprache.ts";
 import { textePaketFuer } from "./i18n/texte-paket.ts";
 import { metrics } from "./metrics.ts";
 import { evidenceRetentionEnabled, normalizeCallResult } from "./call-result.ts";
@@ -303,6 +305,11 @@ async function ergebnisAbwarten(schreiben) {
   }
 }
 
+function sprachKlausel(language) {
+  const code = sprachcodeOf(language);
+  return ` Write the summary in the language with the BCP-47 code "${code.ok ? code.wert : STARTSPRACHE}".`;
+}
+
 export async function summarizeCall(call) {
   const ctx = await bereiche.mandant.tenantContext(call.tenantId);
   const s = ctx.settings;
@@ -340,6 +347,7 @@ export async function summarizeCall(call) {
     maxTokens: SUMMARY_MAX_TOKENS,
     system:
       loc.summarySystem(owner) +
+      sprachKlausel(call.language) +
       loc.summaryNextStepsClause +
       BESTAETIGUNGS_KLAUSEL +
       (evidenceAllowed ? loc.summaryEvidenceClause : ""),
