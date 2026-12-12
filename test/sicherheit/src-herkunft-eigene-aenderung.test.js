@@ -112,3 +112,59 @@ test("SG-21 ein Commit ändert src/ direkt, ein Commit nur unter docs/ ändert s
   const doku = commit("doku");
   assert.deepEqual(await eigeneDateienIn(ordner, doku), ["docs/x.md"], "erwartet: ein Commit nur unter docs/ ändert src/ nicht");
 });
+
+const REPO = "sundartha/hermes";
+const PR = 7900;
+const BOT = "sundartha-agent[bot]";
+const KURZE_SHA_LAENGE = 7;
+
+function octopusMitSrc() {
+  const probe = probeRepo();
+  const { git, schreibe, commit } = probe;
+  git("checkout", "-q", "-b", "d1");
+  schreibe("docs/d1.md", ["d1"]);
+  commit("d1");
+  git("checkout", "-q", "master");
+  git("checkout", "-q", "-b", "d2");
+  schreibe("docs/d2.md", ["d2"]);
+  commit("d2");
+  git("checkout", "-q", "master");
+  const basis = git("rev-parse", "HEAD");
+  git("merge", "-q", "--no-ff", "--no-commit", "d1", "d2");
+  schreibe("src/boese.ts", ["boese"]);
+  const merge = commit("octopus");
+  assert.equal(git("rev-list", "--parents", "-n", "1", merge).split(" ").length - 1, 3, "Vorbedingung: der Merge hat drei Eltern");
+  return { ...probe, basis, merge };
+}
+
+test("SG-21 Octopus-Merge mit drei Eltern, der src/boese.ts hinzufügt, zählt als src/-Änderung", async () => {
+  const { ordner, merge } = octopusMitSrc();
+  const dateien = await eigeneDateienIn(ordner, merge);
+  assert.ok(nurSrc(dateien).length >= 1, "erwartet: ein Octopus-Merge, dessen eigene Änderung git nicht zeigt, zählt fail-closed als src/-Änderung");
+});
+
+test("SG-21 Octopus-Merge eines fremden Kontos in einem Bausystem-PR ist ein Befund", async () => {
+  const { ordner, git, basis, merge } = octopusMitSrc();
+  assert.ok(existsSync(WERKZEUG), "erwartet: tools/src-herkunft.mjs prüft die Herkunft von src/");
+  const { srcHerkunftBefunde, echteQuellen } = await import("../../tools/src-herkunft.mjs");
+  const echt = echteQuellen();
+  const zweig = "paket/7900-h1";
+  const pull = { number: PR, user: { login: BOT }, head: { ref: zweig, sha: merge, repo: { full_name: REPO } }, base: { ref: "master", sha: basis } };
+  const pushes = [{ activity_type: "push", before: basis, after: merge, actor: { login: BOT }, timestamp: "2026-12-12T10:01:00Z" }];
+  const quellen = {
+    pull: async () => pull,
+    commits: echt.commits,
+    eigeneDateien: echt.eigeneDateien,
+    pushes: async () => pushes,
+    enthaelt: async (commit, after) => git("merge-base", "--is-ancestor", commit, after) === "",
+  };
+  const altCwd = process.cwd();
+  process.chdir(ordner);
+  let gefunden;
+  try {
+    gefunden = await srcHerkunftBefunde({ repo: REPO, pr: PR, basis, kopf: merge, quellen });
+  } finally {
+    process.chdir(altCwd);
+  }
+  assert.ok(gefunden.some((zeile) => zeile.includes(merge.slice(0, KURZE_SHA_LAENGE))), "erwartet: der fremde Octopus-Merge ist ein Befund mit kurzem SHA");
+});
