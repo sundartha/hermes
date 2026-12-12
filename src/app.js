@@ -342,7 +342,7 @@ export async function buildApp(deps) {
   registerInternRoutes({ app, config, store, healthzOptionen });
 
   let operatorAuth = null;
-  if (config.auth.sessionSecret && config.store.storeBackend === "pg") {
+  if (config.auth.sessionSecret) {
     await guardedBoot("Web-Login/Portal", async () => {
       operatorAuth = await wireWebLogin({
         app,

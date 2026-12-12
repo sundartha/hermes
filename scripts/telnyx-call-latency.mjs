@@ -142,8 +142,7 @@ export function parseLatencyArgs(argv) {
 }
 
 async function conversationIdForCall(hermesCallId) {
-  const { pgBackendActive, readAcrossTenants } = await import("./prod-read.mjs");
-  if (!pgBackendActive()) failClosed("--call ist nur im pg-Backend (STORE_BACKEND=pg) aufloesbar");
+  const { readAcrossTenants } = await import("./prod-read.mjs");
   const rows = await readAcrossTenants((client) =>
     client
       .query(`SELECT telnyx_conversation_id FROM call WHERE id = $1`, [hermesCallId])

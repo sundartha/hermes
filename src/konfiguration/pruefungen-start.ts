@@ -73,8 +73,7 @@ export interface StartAbhaengigkeiten {
 
 const isPositiveIntegerFee = (cents: number): boolean => Number.isInteger(cents) && cents > 0;
 
-const webLoginInfraReady = (config: StartKonfiguration): boolean =>
-  Boolean(config.auth.sessionSecret) && config.store.storeBackend === "pg";
+const webLoginInfraReady = (config: StartKonfiguration): boolean => Boolean(config.auth.sessionSecret);
 
 const REQUIRED_CONFIG = (
   config: StartKonfiguration,
@@ -97,8 +96,8 @@ const REQUIRED_CONFIG = (
     name: "OAUTH_ISSUER_URL (weil MCP_AUTH=oauth)",
   },
   {
-    fehlt: () => config.store.storeBackend === "pg" && !config.store.databaseUrl,
-    name: "DATABASE_URL (weil STORE_BACKEND=pg)",
+    fehlt: () => !config.store.databaseUrl,
+    name: "DATABASE_URL",
   },
   {
     fehlt: () => config.billing.paymentEnabled && !config.billing.stripeSecretKey,
@@ -201,11 +200,9 @@ function warnConfigurationHints(
     console.error(
       "[Konfiguration] PAYMENT_ENABLED ohne PROVISIONING_ENABLED ist wirkungslos (kein echter Kauf -> kein Capture).",
     );
-  if (config.store.storeBackend !== "pg" && config.auth.sessionSecret)
-    console.error("[Hinweis] Web-Login braucht STORE_BACKEND=pg (Sessions in der DB).");
   if (isSelfServiceLive(config) && !webLoginInfraReady(config))
     console.error(
-      "[Hinweis] SELF_SERVICE_ENABLED braucht den Web-Login (SESSION_SECRET + STORE_BACKEND=pg) - sonst sind die /api/self-service/*-Routen nicht erreichbar.",
+      "[Hinweis] SELF_SERVICE_ENABLED braucht den Web-Login (SESSION_SECRET) - sonst sind die /api/self-service/*-Routen nicht erreichbar.",
     );
 }
 

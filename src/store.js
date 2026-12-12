@@ -1,34 +1,17 @@
 import { config } from "./config.ts";
-import * as jsonBackend from "./store/json.js";
-import { anrufpauseSetzen as anrufpauseSetzenImJson } from "./store/state-ops.js";
-import { ANRUF_AKTIV } from "./begriffe/anruf-zustand.ts";
 import { macheSpeicherSperre } from "./store/sperre.js";
 import { zustandsFunktionen } from "./store/zustand/anbindung.js";
-import { sperreAusZustand } from "./store/mandant-sql.js";
-import { rueckfrageAusZustand, rueckfrageLeser, zustellzeitAusZustand } from "./store/rueckfrage-sql.js";
-import { leitungsplaetze as speicherLeitungsplaetze } from "./store/leitungsplaetze.js";
-import { konsultPlaetze as speicherKonsultPlaetze } from "./utils/konsult-plaetze.ts";
-import { KEINE_DB_RESERVIERUNG } from "./store/budget-reserve.js";
+import { rueckfrageLeser } from "./store/rueckfrage-sql.js";
 import { starteLauf } from "./store/kennzahlen.js";
-import { EIGENE_KENNUNG, besitzLage as besitzLageVon, makeInstanzTakt, uebernimmAnruf as uebernimmAnrufVon } from "./store/instanz-besitz.js";
-import {
-  faelligeAusSpiegel,
-  macheFristenSql,
-  setzeGeldImSpiegel,
-  setzeHoechstdauerImSpiegel,
-  setzeAbfrageImSpiegel,
-  fortschreibeFehlerserieImSpiegel,
-  setzeUebergabeImSpiegel,
-  setzeReserveImSpiegel,
-} from "./store/fristen-sql.js";
+import { besitzLage as besitzLageVon, makeInstanzTakt, uebernimmAnruf as uebernimmAnrufVon } from "./store/instanz-besitz.js";
+import { macheFristenSql } from "./store/fristen-sql.js";
 import { macheNachlaufAnspruch } from "./store/nachlauf-anspruch.js";
 import { macheWacheRegister } from "./store/wache-register.ts";
 import { makeAnrufstartMarker, makePostgresAnrufstartMarker } from "./store/anrufstart-marker.js";
 import { makePostgresLeitungsplaetze } from "./store/leitungsplaetze-pg.js";
 import { macheTexteFassade, makePostgresTexteErzeugt } from "./store/texte-erzeugt.ts";
-import { fristenEintraege, macheVorspannFristenSql, macheSpeicherVorspannFristen } from "./store/vorspann-fristen-sql.js";
-import { makePostgresVorspannZustand, makeSpeicherVorspannZustand } from "./store/vorspann-zustand.js";
-import { jetztMs } from "./utils/zeitquelle.ts";
+import { fristenEintraege, macheVorspannFristenSql } from "./store/vorspann-fristen-sql.js";
+import { makePostgresVorspannZustand } from "./store/vorspann-zustand.js";
 
 async function oeffnePgSpeicher(makePgStore, runner) {
   const wache = macheWacheRegister();
@@ -144,7 +127,7 @@ function mitZustandsFunktionen(speicher) {
 let offenesBackend = null;
 let oeffnung = null;
 
-const aktiveLeitungsplaetze = () => offenesBackend?.leitungsplaetze ?? speicherLeitungsplaetze;
+const aktiveLeitungsplaetze = () => geoeffnetesBackend().leitungsplaetze;
 
 export const leitungsplaetze = {
   pruefenAusgehend: (anfrage) => aktiveLeitungsplaetze().pruefenAusgehend(anfrage),
@@ -156,9 +139,7 @@ export const leitungsplaetze = {
   belegteAnrufe: (callIds) => aktiveLeitungsplaetze().belegteAnrufe(callIds),
 };
 
-const speicherAnrufstartMarker = makeAnrufstartMarker();
-
-const aktiverAnrufstartMarker = () => offenesBackend?.anrufstartMarker ?? speicherAnrufstartMarker;
+const aktiverAnrufstartMarker = () => geoeffnetesBackend().anrufstartMarker;
 
 export const anrufstartMarker = {
   setze: (anfrage) => aktiverAnrufstartMarker().setze(anfrage),
@@ -176,11 +157,7 @@ export const ttsAblage = {
   freigeben: (token) => offenesBackend.ttsAblage.freigeben(token),
 };
 
-const speicherVorspannZustand = makeSpeicherVorspannZustand();
-
-const speicherVorspannFristen = macheSpeicherVorspannFristen({ zustand: speicherVorspannZustand });
-
-const aktiverVorspannZustand = () => offenesBackend?.vorspannZustand ?? speicherVorspannZustand;
+const aktiverVorspannZustand = () => geoeffnetesBackend().vorspannZustand;
 
 export const vorspannZustand = {
   anlegen: (anfrage) => aktiverVorspannZustand().anlegen(anfrage),
@@ -197,7 +174,7 @@ export const vorspannZustand = {
   nimmAufgelegtWeg: (anfrage) => aktiverVorspannZustand().nimmAufgelegtWeg(anfrage),
 };
 
-const aktiveKonsultPlaetze = () => offenesBackend?.konsultPlaetze ?? speicherKonsultPlaetze;
+const aktiveKonsultPlaetze = () => geoeffnetesBackend().konsultPlaetze;
 
 export const konsultPlaetze = {
   belegen: (anfrage) => aktiveKonsultPlaetze().belegen(anfrage),
@@ -210,7 +187,7 @@ export async function makePostgresBudgetReserve(runner) {
   return bauen(runner);
 }
 
-const aktiveBudgetReservierung = () => offenesBackend?.budgetReservierung ?? KEINE_DB_RESERVIERUNG;
+const aktiveBudgetReservierung = () => geoeffnetesBackend().budgetReservierung;
 
 export const budgetReservierung = {
   reservieren: (anfrage) => aktiveBudgetReservierung().reservieren(anfrage),
@@ -229,73 +206,6 @@ function setzeBackend(neu) {
   meterVormerkung = neu.meterVormerkung;
 }
 
-function jsonBackendAufbauen() {
-  return mitZustandsFunktionen({
-    ...jsonBackend,
-    poolZustand: () => null,
-    pruefeVerbindung: async () => {},
-    webhookZustellung: null,
-    beanspruecheInboundElNachlauf: async (callId, nowIso) => jsonBackend.markInboundElNachlaufStarted(callId, nowIso),
-    stripeEreignisRegister: null,
-    ttsAblage: null,
-    ...fristenEintraege({
-      vorspann: { ...speicherVorspannFristen, faellige: (anfrage) => speicherVorspannFristen.faellige({ jetztMs: jetztMs(), ...anfrage }) },
-      uebrige: async (anfrage) => faelligeAusSpiegel(jsonBackend.load(), { jetztMs: jetztMs(), ...anfrage }),
-    }),
-    setzeHoechstdauerFrist: async (anfrage) => {
-      setzeHoechstdauerImSpiegel(jsonBackend.load(), anfrage);
-      jsonBackend.save();
-    },
-    setzeGeldFrist: async (anfrage) => {
-      setzeGeldImSpiegel(jsonBackend.load(), anfrage);
-      jsonBackend.save();
-    },
-    setzeReserveFrist: async (anfrage) => {
-      setzeReserveImSpiegel(jsonBackend.load(), anfrage);
-      jsonBackend.save();
-    },
-    setzeAbfrageFrist: async (anfrage) => {
-      setzeAbfrageImSpiegel(jsonBackend.load(), anfrage);
-      jsonBackend.save();
-    },
-    fortschreibeFehlerserie: async (anfrage) => {
-      const spiegel = jsonBackend.load();
-      const vorher = spiegel.calls.find((eintrag) => eintrag.id === anfrage.callId)?.permanentFehlerSerie;
-      const serie = fortschreibeFehlerserieImSpiegel(spiegel, anfrage);
-      if (serie !== vorher) jsonBackend.save();
-      return serie;
-    },
-    setzeUebergabeFrist: async (anfrage) => {
-      setzeUebergabeImSpiegel(jsonBackend.load(), anfrage);
-      jsonBackend.save();
-    },
-    starteZustellungsLoeschtakt: async () => {},
-    mitStartSperre: async (_routine, arbeit) => ({ uebersprungen: false, ergebnis: await arbeit() }),
-    mitAnrufSperre: (_tenantId, arbeit) => arbeit(),
-    nummernVorhanden: async () => jsonBackend.load().numbers.length > 0,
-    besitzLage: async () => ({ eigene: EIGENE_KENNUNG, lebende: [EIGENE_KENNUNG] }),
-    uebernimmAnruf: async ({ callId, alt }) => {
-      const call = jsonBackend.getCall(callId);
-      if (call?.status !== ANRUF_AKTIV || (call.instanz ?? null) !== (alt ?? null)) return false;
-      call.instanz = EIGENE_KENNUNG;
-      jsonBackend.save();
-      return true;
-    },
-    starteInstanzTakt: async () => ({ stoppen: async () => {}, abmelden: async () => {} }),
-    rolleVorhanden: async () => false,
-    zustandNachladen: async () => {},
-    einstellungenNachladen: async () => true,
-    nutzungAuffrischen: async () => true,
-    anrufpauseGelesen: async () => jsonBackend.load().anrufpause === true,
-    mandantSperreGelesen: async (tenantId) => sperreAusZustand(jsonBackend.load(), tenantId),
-    rueckfrageGelesen: async (callId, _tenantId, afterEventId) =>
-      rueckfrageAusZustand(jsonBackend.load(), callId, afterEventId),
-    zustellzeitGelesen: async (callId, _tenantId, eventId) =>
-      zustellzeitAusZustand(jsonBackend.load(), callId, eventId),
-    anrufpauseSetzen: (an) => anrufpauseSetzenImJson(jsonBackend, an),
-  });
-}
-
 async function pgOeffnen() {
   let ursache = null;
   try {
@@ -305,7 +215,7 @@ async function pgOeffnen() {
   }
   if (ursache !== null) {
     console.error(
-      "[store] FATAL: pg-Backend nicht initialisierbar (STORE_BACKEND=pg). " +
+      "[store] FATAL: pg-Backend nicht initialisierbar. " +
         "DB unerreichbar oder Init fehlgeschlagen. Ursache: " +
         ursache,
     );
@@ -315,18 +225,14 @@ async function pgOeffnen() {
 
 export function oeffneSpeicher() {
   if (!oeffnung) {
-    oeffnung = config.store.storeBackend === "pg" ? pgOeffnen() : Promise.resolve(setzeBackend(jsonBackendAufbauen()));
+    oeffnung = pgOeffnen();
   }
   return oeffnung;
 }
 
 function geoeffnetesBackend() {
   if (offenesBackend) return offenesBackend;
-  if (config.store.storeBackend === "pg") {
-    throw new Error("[store] Speicher nicht geoeffnet: oeffneSpeicher() muss vor dem ersten Zugriff laufen (STORE_BACKEND=pg).");
-  }
-  oeffneSpeicher();
-  return offenesBackend;
+  throw new Error("[store] Speicher nicht geoeffnet: oeffneSpeicher() muss vor dem ersten Zugriff laufen.");
 }
 
 const backend = new Proxy(
