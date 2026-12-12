@@ -16,7 +16,7 @@ import { starteHermesAufEchtemPostgres } from "../anrufe/hermes-mit-postgres.js"
 export const VORGAENGER_VARIABLE = "HERMES_VORGAENGER_COMMIT";
 const STARTUP_TIMEOUT_MS = 15_000;
 const GIT_PUFFER_BYTES = 512 * 1024 * 1024;
-const BASIS_REFS = ["upstream/master", "origin/master"];
+const BASIS_REFS = ["upstream/master", "origin/master", "hermes/master"];
 const LOCK_DATEI = "package-lock.json";
 const MODULE_ORDNER = "node_modules";
 const MODULE_CACHE = ".cache";
@@ -66,7 +66,7 @@ export function vorgaengerCommit({
   }
 }
 
-function entpacken(commit, ziel) {
+export function entpacken(commit, ziel) {
   const archiv = execFileSync("git", ["archive", "--format=tar", commit], {
     cwd: ROOT,
     env: withoutGitVariables(process.env),
