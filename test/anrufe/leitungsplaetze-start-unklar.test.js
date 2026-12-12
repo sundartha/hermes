@@ -2,13 +2,14 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { seedState } from "../helpers.js";
-import { starteHermesAufPglite, waitForStoreStatePg } from "../pg-helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 import { calleeVon, makeTelnyxSigner, vorspannUmgebung } from "./el-bein-attrappe.js";
 import { starteAttrappe } from "./attrappen-server.js";
 
 const HTTP_OK = 200;
+const ZEITGRENZE_MS = 120_000;
 const WAHL_PFAD = "/v2/calls";
 const TTS_PFAD = "/v1/text-to-speech/";
 const ANRUFE_PRO_KUNDE = 2;
@@ -109,7 +110,7 @@ async function belegePlaetze(srv, anzahl) {
 
 for (const weg of WEGE)
   for (const fall of FAELLE) {
-    test(`${weg.name}-Startfehler ${fall.name}: Platz ${fall.frei ? "sofort frei" : "bleibt belegt"}, Kundenantwort ${fall.antwort}, Grund ${fall.grund}`, async () => {
+    test(`${weg.name}-Startfehler ${fall.name}: Platz ${fall.frei ? "sofort frei" : "bleibt belegt"}, Kundenantwort ${fall.antwort}, Grund ${fall.grund}`, { timeout: ZEITGRENZE_MS }, async (t) => {
       const anbieter = await starteAnbieter({
         startPfad: weg.startPfad,
         startNummerMitFehler: weg.belegt + 1,
@@ -122,14 +123,17 @@ for (const weg of WEGE)
         const fehlerNummer = weg.belegt + 1;
         const fehlerKunde = Math.floor(weg.belegt / ANRUFE_PRO_KUNDE);
         assert.equal(await rufeAn(srv, fehlerKunde, fehlerNummer), fall.antwort, "Antwort an den Kunden beim Startfehler");
-        const stand = await waitForStoreStatePg(srv, (s) => s.calls.some((call) => call.status === "failed" && Boolean(call.billedAt)));
+        const stand = await srv.warteBis(t, async () => {
+          const gelesen = await srv.leseSpeicher();
+          return gelesen.calls.some((call) => call.status === "failed" && Boolean(call.billedAt)) && gelesen;
+        });
         assert.deepEqual(stand.calls.filter((call) => call.status === "failed").map((call) => call.failureReason), [fall.grund]);
         const folgeAnruf = await rufeAnMitKoerper(srv, weg.kunden - 1, fehlerNummer + 1);
         assert.equal(folgeAnruf.status, HTTP_OK);
         assert.equal(folgeAnruf.body.status, "dialing");
         const folgeCallId = folgeAnruf.body.callId;
         const gewaehlt = (zustand) => Boolean(zustand.calls.find((call) => call.id === folgeCallId).callControlId);
-        if (fall.frei) await waitForStoreStatePg(srv, gewaehlt);
+        if (fall.frei) await srv.warteBis(t, async () => gewaehlt(await srv.leseSpeicher()));
         else assert.equal(gewaehlt(await srv.leseSpeicher()), false, "der Platz bleibt belegt: der Folgeanruf wartet ohne Wahl");
       } finally {
         await srv.stop();

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { seedState, seedCall, waitForLog } from "../helpers.js";
-import { starteHermesAufPglite, waitForStoreStatePg } from "../pg-helpers.js";
+import { seedState, seedCall } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const BEKANNTE_STATUSFAELLE = 5;
@@ -9,6 +9,7 @@ const ERWARTETE_LOGZEILEN = 1;
 const LANGER_ROHTEXT = 60;
 
 const HTTP_OK = 200;
+const ZEITGRENZE_MS = 120_000;
 
 const SEED_FROM = "+15005550006";
 const SEED_TO = "+4915112345678";
@@ -20,8 +21,14 @@ function pruefeOhneRufnummern(logZeilen) {
   }
 }
 
-async function statusEvent(srv, callId) {
-  await waitForLog(srv, new RegExp(`\\[voice/status\\][^\\n]*"callId":"${callId}"`));
+const standWenn = (srv, pruefung) => async () => {
+  const gelesen = await srv.leseSpeicher();
+  return pruefung(gelesen) && gelesen;
+};
+
+async function statusEvent(t, srv, callId) {
+  const statusZeile = new RegExp(`\\[voice/status\\][^\\n]*"callId":"${callId}"`);
+  await srv.warteBis(t, () => statusZeile.test(srv.stdout));
   const line = srv.stdout
     .split("\n")
     .find((zeile) => zeile.includes("[voice/status]") && zeile.includes(`"callId":"${callId}"`));
@@ -36,7 +43,7 @@ const postStatus = (srv, callId, fields) =>
 
 const storedCall = (store, callId) => store.calls.find((call) => call.id === callId);
 
-test("/voice/status provider-bewusst: Telnyx-Lifecycle + Diagnose + Store-Effekt + PII-frei", async () => {
+test("/voice/status provider-bewusst: Telnyx-Lifecycle + Diagnose + Store-Effekt + PII-frei", { timeout: ZEITGRENZE_MS }, async (t) => {
   const srv = await starteHermesAufPglite({
     seed: seedState({
       calls: [
@@ -57,20 +64,20 @@ test("/voice/status provider-bewusst: Telnyx-Lifecycle + Diagnose + Store-Effekt
 
     antwort = await postStatus(srv, "st_tnx_done", { CallStatus: "completed", CallDuration: "45" });
     assert.equal(antwort.status, HTTP_OK);
-    let ev = await statusEvent(srv, "st_tnx_done");
+    let ev = await statusEvent(t, srv, "st_tnx_done");
     assert.equal(ev.provider, "telnyx");
     assert.equal(ev.status, "completed");
     assert.deepEqual(ev.diagnostics, { callDurationS: 45 });
 
     antwort = await postStatus(srv, "st_tnx_ans", { CallStatus: "answered" });
     assert.equal(antwort.status, HTTP_OK);
-    ev = await statusEvent(srv, "st_tnx_ans");
+    ev = await statusEvent(t, srv, "st_tnx_ans");
     assert.equal(ev.provider, "telnyx");
     assert.deepEqual(ev.diagnostics, {});
 
     antwort = await postStatus(srv, "st_tnx_unk", { CallStatus: "ringing" });
     assert.equal(antwort.status, HTTP_OK);
-    ev = await statusEvent(srv, "st_tnx_unk");
+    ev = await statusEvent(t, srv, "st_tnx_unk");
     assert.equal(ev.status, "ringing");
     assert.deepEqual(ev.diagnostics, {});
 
@@ -79,14 +86,14 @@ test("/voice/status provider-bewusst: Telnyx-Lifecycle + Diagnose + Store-Effekt
       CallDuration: "12",
     });
     assert.equal(antwort.status, HTTP_OK);
-    ev = await statusEvent(srv, "st_tnx_unk_dur");
+    ev = await statusEvent(t, srv, "st_tnx_unk_dur");
     assert.deepEqual(ev.diagnostics, { callDurationS: 12 });
 
     antwort = await postStatus(srv, "st_default_prog", { CallStatus: "in-progress" });
     assert.equal(antwort.status, HTTP_OK);
-    ev = await statusEvent(srv, "st_default_prog");
+    ev = await statusEvent(t, srv, "st_default_prog");
     assert.equal(ev.provider, "telnyx", "Call ohne provider faellt bewusst auf DEFAULT_PROVIDER");
-    await waitForStoreStatePg(srv, (store) => storedCall(store, "st_default_prog").answeredAt);
+    await srv.warteBis(t, standWenn(srv, (store) => storedCall(store, "st_default_prog").answeredAt));
 
     const calls = Object.fromEntries((await srv.leseSpeicher()).calls.map((anruf) => [anruf.id, anruf]));
     assert.equal(calls.st_tnx_done.status, "completed");
@@ -113,7 +120,7 @@ test("/voice/status provider-bewusst: Telnyx-Lifecycle + Diagnose + Store-Effekt
   }
 });
 
-test("/voice/status Telnyx: Hangup-Ursache wird PII-frei als Diagnose geloggt", async () => {
+test("/voice/status Telnyx: Hangup-Ursache wird PII-frei als Diagnose geloggt", { timeout: ZEITGRENZE_MS }, async (t) => {
   const srv = await starteHermesAufPglite({
     seed: seedState({
       calls: [
@@ -132,7 +139,7 @@ test("/voice/status Telnyx: Hangup-Ursache wird PII-frei als Diagnose geloggt", 
       SipHangupCause: "486",
     });
     assert.equal(antwort.status, HTTP_OK);
-    let ev = await statusEvent(srv, "st_tnx_hangup");
+    let ev = await statusEvent(t, srv, "st_tnx_hangup");
     assert.equal(ev.provider, "telnyx");
     assert.equal(ev.status, "completed");
     assert.deepEqual(ev.diagnostics, {
@@ -150,7 +157,7 @@ test("/voice/status Telnyx: Hangup-Ursache wird PII-frei als Diagnose geloggt", 
       SipHangupCause: "603",
     });
     assert.equal(antwort.status, HTTP_OK);
-    ev = await statusEvent(srv, "st_tnx_hangup_dirty");
+    ev = await statusEvent(t, srv, "st_tnx_hangup_dirty");
     assert.deepEqual(ev.diagnostics, { sipHangupCause: "603" });
     assert.ok(
       !srv.stdout.includes("491511234"),
@@ -166,8 +173,8 @@ test("/voice/status Telnyx: Hangup-Ursache wird PII-frei als Diagnose geloggt", 
       SipHangupCause: "487",
     });
     assert.equal(antwort.status, HTTP_OK);
-    await statusEvent(srv, "st_tnx_noanswer");
-    await waitForStoreStatePg(srv, (store) => storedCall(store, "st_tnx_noanswer").endedAt);
+    await statusEvent(t, srv, "st_tnx_noanswer");
+    await srv.warteBis(t, standWenn(srv, (store) => storedCall(store, "st_tnx_noanswer").endedAt));
 
     const calls = Object.fromEntries((await srv.leseSpeicher()).calls.map((anruf) => [anruf.id, anruf]));
     assert.ok(calls.st_tnx_hangup.endedAt, "completed: endedAt muss gesetzt sein");
@@ -184,7 +191,7 @@ test("/voice/status Telnyx: Hangup-Ursache wird PII-frei als Diagnose geloggt", 
   }
 });
 
-test("BEFUND (Charakterisierung): /voice/status bei Altdaten-Call mit provider altanbieter -> 200, Call bleibt unberuehrt, Fehler am Express-Fehlerweg", async () => {
+test("BEFUND (Charakterisierung): /voice/status bei Altdaten-Call mit provider altanbieter -> 200, Call bleibt unberuehrt, Fehler am Express-Fehlerweg", { timeout: ZEITGRENZE_MS }, async (t) => {
   const srv = await starteHermesAufPglite({
     seed: seedState({
       calls: [
@@ -199,19 +206,16 @@ test("BEFUND (Charakterisierung): /voice/status bei Altdaten-Call mit provider a
       CallDuration: "45",
     });
     assert.equal(antwort.status, HTTP_OK);
-    await waitForLog(
-      srv,
-      /\[error\] Error: Provider 'altanbieter' fuer Port 'webhookEvents' nicht unterstuetzt/,
-    );
+    await srv.warteBis(t, () => /\[error\] Error: Provider 'altanbieter' fuer Port 'webhookEvents' nicht unterstuetzt/.test(srv.stdout));
 
     const danach = await postStatus(srv, "st_nach_twilio", {
       CallStatus: "completed",
       CallDuration: "5",
     });
     assert.equal(danach.status, HTTP_OK);
-    const store = await waitForStoreStatePg(
-      srv,
-      (zustand) => storedCall(zustand, "st_nach_twilio").status === "completed",
+    const store = await srv.warteBis(
+      t,
+      standWenn(srv, (zustand) => storedCall(zustand, "st_nach_twilio").status === "completed"),
     );
 
     const twilioCall = storedCall(store, "st_twilio_alt");

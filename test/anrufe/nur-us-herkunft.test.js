@@ -1,12 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { seedState, waitForLog, EL_OUTBOUND_BOOT_ENV } from "../helpers.js";
+import { seedState, EL_OUTBOUND_BOOT_ENV } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const HTTP_OK = 200;
 const HTTP_FORBIDDEN = 403;
+const ZEITGRENZE_MS = 120_000;
 const HEIMATZIEL = "+4915112345678";
 const AUFTRAG = "Termin vereinbaren";
 const US_ABSENDER = "+12025550141";
@@ -87,7 +88,7 @@ test("Herkunfts-Gate: DE-Mandant mit +33-Absender ruft +49 an - weiter 403 grund
   }
 });
 
-test("Start mit FORCE_NUMBER_COUNTRY=US: keine Warnung dazu, eine Logzeile mit der Zahl aktiver Kundennummern ausserhalb +1", async () => {
+test("Start mit FORCE_NUMBER_COUNTRY=US: keine Warnung dazu, eine Logzeile mit der Zahl aktiver Kundennummern ausserhalb +1", { timeout: ZEITGRENZE_MS }, async (t) => {
   const srv = await startMit(
     [MANDANT_DE],
     [
@@ -102,7 +103,7 @@ test("Start mit FORCE_NUMBER_COUNTRY=US: keine Warnung dazu, eine Logzeile mit d
     FORCE_US,
   );
   try {
-    await waitForLog(srv, /\[kundennummern\] aktive_ausserhalb_plus1=\d+/);
+    await srv.warteBis(t, () => /\[kundennummern\] aktive_ausserhalb_plus1=\d+/.test(srv.stdout));
     assert.match(srv.stdout, /\[kundennummern\] aktive_ausserhalb_plus1=1\n/);
     assert.doesNotMatch(srv.stdout, /FORCE_NUMBER_COUNTRY/);
   } finally {
@@ -110,7 +111,7 @@ test("Start mit FORCE_NUMBER_COUNTRY=US: keine Warnung dazu, eine Logzeile mit d
   }
 });
 
-test("Start mit FORCE_NUMBER_COUNTRY=US: nur +1-Kundennummern ergeben die Zahl 0 (Deploy-Vorbedingung)", async () => {
+test("Start mit FORCE_NUMBER_COUNTRY=US: nur +1-Kundennummern ergeben die Zahl 0 (Deploy-Vorbedingung)", { timeout: ZEITGRENZE_MS }, async (t) => {
   const srv = await startMit(
     [MANDANT_US],
     [
@@ -124,7 +125,7 @@ test("Start mit FORCE_NUMBER_COUNTRY=US: nur +1-Kundennummern ergeben die Zahl 0
     FORCE_US,
   );
   try {
-    await waitForLog(srv, /\[kundennummern\] aktive_ausserhalb_plus1=\d+/);
+    await srv.warteBis(t, () => /\[kundennummern\] aktive_ausserhalb_plus1=\d+/.test(srv.stdout));
     assert.match(srv.stdout, /\[kundennummern\] aktive_ausserhalb_plus1=0\n/);
   } finally {
     await srv.stop();
