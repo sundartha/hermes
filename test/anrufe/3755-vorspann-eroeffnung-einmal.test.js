@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 import http from "node:http";
 
 import { EL_CALL_BINDING_SIP_HEADER } from "../../src/elevenlabs/inbound-sip-uri.ts";
@@ -11,15 +12,14 @@ import {
   nowSeconds,
   seedCall,
   seedState,
-  waitUntil as wartebis,
 } from "../helpers.js";
-import { starteHermesAufPglite, waitForStoreStatePg } from "../pg-helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { elInboundInitSpawnEnv } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const TENANT_ID = seedCall().tenantId;
 const HTTP_OK = 200;
-const WARTE_FRIST_MS = 5_000;
+const ZEITGRENZE_MS = 120_000;
 const ANRUF_START_WARTEZEIT_MS = 25_000;
 const NUMMER_PRAEFIX = "+4915112392";
 const EINMAL = 1;
@@ -30,7 +30,6 @@ const PUBLIC_URL = "https://agent.test";
 const INIT_TOKEN = EL_INBOUND_ACCESS_BOOT_ENV.ELEVENLABS_INIT_WEBHOOK_TOKEN;
 const EIGENE_NUMMER = "+4915112392999";
 
-const waitUntil = (bedingung) => wartebis(bedingung, { timeoutMs: WARTE_FRIST_MS });
 const koerper = (anfrage) => JSON.parse(anfrage.roh);
 const istEl = (anfrage) => koerper(anfrage).command_id.endsWith("-el");
 const calleeVon = (callId) => `cc_callee_${callId}`;
@@ -54,18 +53,21 @@ function beantworte({ req, res }, anfrage) {
 
 async function starteAttrappe() {
   const anfragen = [];
+  const ereignisse = new EventEmitter();
   const server = http.createServer((req, res) => {
     let roh = "";
     req.on("data", (teil) => (roh += teil));
     req.on("end", () => {
       const anfrage = { method: req.method, path: req.url, roh };
       anfragen.push(anfrage);
+      ereignisse.emit("aenderung", "attrappe");
       beantworte({ req, res }, anfrage);
     });
   });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   return {
     anfragen,
+    ereignisse,
     url: `http://127.0.0.1:${server.address().port}`,
     close: () => {
       server.closeAllConnections();
@@ -167,17 +169,18 @@ async function init(call) {
   return antwort.json();
 }
 
-async function angenommenerAnruf(extra) {
+async function angenommenerAnruf(t, extra) {
   const callId = await neuerAnruf(extra);
+  const { srv, attrappe } = umgebung;
   assert.equal((await sende(callId, "call.answered")).status, HTTP_OK);
-  await waitUntil(() => aktionen(umgebung.attrappe, calleeVon(callId), "playback_start").length === EINMAL);
-  await waitUntil(() => umgebung.attrappe.anfragen.some((anfrage) => anfrage.path === "/v2/calls" && istEl(anfrage) && anfrage.roh.includes(callId)));
+  await srv.warteBis(t, () => aktionen(attrappe, calleeVon(callId), "playback_start").length === EINMAL, [attrappe.ereignisse]);
+  await srv.warteBis(t, () => attrappe.anfragen.some((anfrage) => anfrage.path === "/v2/calls" && istEl(anfrage) && anfrage.roh.includes(callId)), [attrappe.ereignisse]);
   return callId;
 }
 
-async function beendeAnruf(callId) {
+async function beendeAnruf(t, callId) {
   await sende(callId, "call.hangup");
-  await waitForStoreStatePg(umgebung.srv, (stand) => stand.calls.find((eintrag) => eintrag.id === callId).status !== "active");
+  await umgebung.srv.warteBis(t, async () => (await anrufIn(callId)).status !== "active");
 }
 
 for (const [fall, extra] of [
@@ -188,24 +191,24 @@ for (const [fall, extra] of [
   ["Besitzer, de", { to: EIGENE_NUMMER, language: "de" }],
   ["Besitzer, fr", { to: EIGENE_NUMMER, language: "fr" }],
 ]) {
-  test(`3755-K1: ${fall} -> Init nach dem Vorspann traegt leere first_message und den gesprochenen Text`, async () => {
-    const callId = await angenommenerAnruf(extra);
+  test(`3755-K1: ${fall} -> Init nach dem Vorspann traegt leere first_message und den gesprochenen Text`, { timeout: ZEITGRENZE_MS }, async (t) => {
+    const callId = await angenommenerAnruf(t, extra);
     const { text: gesprochen } = koerper(sprachAnfragen().at(-1));
     assert.equal((await anrufIn(callId)).calleeIsOwner === true, extra.to === EIGENE_NUMMER);
     const antwort = await init(await anrufIn(callId));
     assert.equal(antwort.conversation_config_override.agent.first_message, "", "nach dem Vorspann ist die erste Nachricht des Agenten leer");
     assert.equal(antwort.dynamic_variables.eroeffnung_gesagt, gesprochen);
-    await beendeAnruf(callId);
+    await beendeAnruf(t, callId);
   });
 }
 
-test("3755-K3: zwei Anrufe nacheinander an dieselbe Nummer mit verschiedenem Anlass -> jeder Init nennt nur den eigenen Anlass", async () => {
+test("3755-K3: zwei Anrufe nacheinander an dieselbe Nummer mit verschiedenem Anlass -> jeder Init nennt nur den eigenen Anlass", { timeout: ZEITGRENZE_MS }, async (t) => {
   const nummer = `${NUMMER_PRAEFIX}777`;
-  const erster = await angenommenerAnruf({ to: nummer, objective: "Zahnarzttermin am Montag verschieben" });
+  const erster = await angenommenerAnruf(t, { to: nummer, objective: "Zahnarzttermin am Montag verschieben" });
   const spracherster = koerper(sprachAnfragen().at(-1)).text;
   const initErster = await init(await anrufIn(erster));
-  await beendeAnruf(erster);
-  const zweiter = await angenommenerAnruf({ to: nummer, objective: "Blumen fuer Freitag bestellen" });
+  await beendeAnruf(t, erster);
+  const zweiter = await angenommenerAnruf(t, { to: nummer, objective: "Blumen fuer Freitag bestellen" });
   const sprachzweiter = koerper(sprachAnfragen().at(-1)).text;
   assert.notEqual(zweiter, erster);
   assert.ok(spracherster.toLowerCase().includes("zahnarzt"), spracherster);
