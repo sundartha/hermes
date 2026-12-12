@@ -10,6 +10,7 @@ import { WEBHOOK_ZUSTELLUNG_SECRET, mitDatenbankVorDemStart } from "../anrufe/zw
 import { zahlungsUmgebung } from "./nachbuchlauf-hilfen.js";
 
 const ZEITGRENZE_MS = 120_000;
+const TAKT_MS = 200;
 const HTTP_OK = 200;
 const ANRUF = "call_nachholenmeldet7807";
 const CALLEE_BEIN = "cc_callee_nachholenmeldet7807";
@@ -18,22 +19,7 @@ const EINMAL = 1;
 const TARIF_CENTS = 7;
 const EINE_MINUTE = 1;
 const GESCHEITERTE_NACHHOL_TAKTE = 3;
-const TAKTE_BIS_NACHGEHOLT = 10;
-const TAKT_MS = 200;
 const NACHHOLEN_LOG = "[billing] nachholen:";
-const TAKT_MELDUNG = "[test-takt] lauf=";
-const TAKT_VORLADEN = [
-  "const echt = globalThis.setInterval;",
-  "let laeufe = 0;",
-  "globalThis.setInterval = (funktion, ms, ...rest) => {",
-  `  if (ms !== ${TAKT_MS}) return echt(funktion, ms, ...rest);`,
-  "  return echt((...args) => {",
-  "    const ergebnis = funktion(...args);",
-  `    setImmediate(() => { laeufe += 1; console.log("${TAKT_MELDUNG}" + laeufe); });`,
-  "    return ergebnis;",
-  "  }, ms, ...rest);",
-  "};",
-].join("\n");
 
 const SEGMENT_SQL =
   "INSERT INTO transcript_segment (call_id, tenant_id, role, text, at) VALUES ($1, $2, $3, $4, now()::text)";
@@ -43,20 +29,24 @@ const ANRUF_STAND_SQL = "SELECT status, billed_at AS abgerechnet FROM call WHERE
 const KOSTEN_SQL = "SELECT round(cost_eur * 100)::int AS cent FROM usage WHERE tenant_id = $1";
 const MINUTEN_SQL = "SELECT quantity::int AS minuten FROM usage_event WHERE call_id = $1 AND kind = 'voice_minute'";
 
-const SPERRE_ENDE_ANLEGEN = `CREATE FUNCTION test_speicher_gesperrt() RETURNS trigger LANGUAGE plpgsql AS $$
+const SPERRE_ANLEGEN = `CREATE SEQUENCE test_ende_versuche;
+CREATE TABLE test_ende_sperre (bis bigint NOT NULL);
+INSERT INTO test_ende_sperre (bis) VALUES (9223372036854775807);
+CREATE FUNCTION test_speicher_gesperrt() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path FROM CURRENT AS $$
 BEGIN
   IF (OLD.status = 'active' AND NEW.status IS DISTINCT FROM OLD.status) OR NEW.ended_at IS DISTINCT FROM OLD.ended_at THEN
-    RAISE EXCEPTION 'speicher gesperrt';
+    IF nextval('test_ende_versuche') <= (SELECT bis FROM test_ende_sperre) THEN
+      RAISE EXCEPTION 'speicher gesperrt';
+    END IF;
   END IF;
   RETURN NEW;
-END $$`;
-const SPERRE_ENDE_ANHAENGEN =
-  "CREATE TRIGGER test_speicher_gesperrt BEFORE UPDATE ON call FOR EACH ROW EXECUTE FUNCTION test_speicher_gesperrt()";
-const SPERRE_ENTFERNEN = `DROP TRIGGER IF EXISTS test_speicher_gesperrt ON call;
-  DROP FUNCTION IF EXISTS test_speicher_gesperrt()`;
+END $$;
+CREATE TRIGGER test_speicher_gesperrt BEFORE UPDATE ON call FOR EACH ROW EXECUTE FUNCTION test_speicher_gesperrt()`;
+const SPERRE_NOCH_VERSUCHE_SQL =
+  "UPDATE test_ende_sperre SET bis = (SELECT last_value FROM test_ende_versuche) + $1 RETURNING bis";
+const GESPERRTE_VERSUCHE_SQL = "SELECT last_value AS versuche FROM test_ende_versuche";
 
 const abrechnungLog = (callId) => `[terminateAndBillCall] Settlement fehlgeschlagen (call=${callId}):`;
-const vorkommen = (text, teil) => text.split(teil).length - EINMAL;
 const zeilenMit = (text, teile) => text.split("\n").filter((zeile) => teile.every((teil) => zeile.includes(teil)));
 
 function starteTelnyxAttrappe() {
@@ -104,7 +94,6 @@ async function mitNachholAufbau(t, lauf) {
     VOICE_TARIFF_DOMESTIC_CENTS: String(TARIF_CENTS),
     VOICE_TARIFF_DEFAULT_CENTS: String(TARIF_CENTS),
     FRISTEN_TAKT_MS: String(TAKT_MS),
-    NODE_OPTIONS: `--import=data:text/javascript,${encodeURIComponent(TAKT_VORLADEN)}`,
   });
   await mitDatenbankVorDemStart(t, { anrufe: [ANRUF], env, aenderungen: true }, async ({ sql, signer, starte, aenderungen }) => {
     await gebrueckterAnruf(sql, ANRUF);
@@ -112,6 +101,7 @@ async function mitNachholAufbau(t, lauf) {
     await lauf({
       sql,
       starte,
+      erste,
       stand: () => erste(ANRUF_STAND_SQL, [ANRUF]),
       kosten: async () => (await erste(KOSTEN_SQL, [BOOTSTRAP_TENANT_ID]))?.cent ?? 0,
       minuten: async () => (await sql(MINUTEN_SQL, [ANRUF])).rows.map((zeile) => zeile.minuten),
@@ -124,32 +114,22 @@ async function mitNachholAufbau(t, lauf) {
   });
 }
 
-async function weitereTakte(lage, instanz, { anzahl, fertig = async () => false }) {
-  const ziel = vorkommen(instanz.stdout, TAKT_MELDUNG) + anzahl;
-  await lage.warte(instanz, async () => (await fertig()) || vorkommen(instanz.stdout, TAKT_MELDUNG) >= ziel);
-}
-
 test("7807-K1: scheitert das Speichern des Endes über drei Nachhol-Takte, steht genau eine Zeile [billing] nachholen: mit dem Anruf im Log; danach wird genau einmal gebucht", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitNachholAufbau(t, async (lage) => {
     const a = await lage.starte();
     const vorher = await lage.kosten();
-    await lage.sql(SPERRE_ENDE_ANLEGEN);
-    await lage.sql(SPERRE_ENDE_ANHAENGEN);
-    try {
-      assert.equal(await lage.auflegen(a), HTTP_OK);
-      await lage.warte(a, () => a.stdout.includes(abrechnungLog(ANRUF)));
-      await weitereTakte(lage, a, { anzahl: GESCHEITERTE_NACHHOL_TAKTE });
-      assert.equal((await lage.stand()).status, "active", "das Ende ist weiter nicht gespeichert");
-      assert.equal(
-        zeilenMit(a.stdout, [NACHHOLEN_LOG, ANRUF]).length,
-        EINMAL,
-        "das gescheiterte Nachholen steht genau einmal als Zeile [billing] nachholen: mit der Anrufkennung im Log",
-      );
-    } finally {
-      await lage.sql(SPERRE_ENTFERNEN);
-    }
-    await weitereTakte(lage, a, { anzahl: TAKTE_BIS_NACHGEHOLT, fertig: async () => Boolean((await lage.stand()).abgerechnet) });
-    assert.ok((await lage.stand()).abgerechnet, "nach Ende der Störung ist der Anruf ohne Neustart abgerechnet");
+    await lage.sql(SPERRE_ANLEGEN);
+    assert.equal(await lage.auflegen(a), HTTP_OK);
+    await lage.warte(a, () => a.stdout.includes(abrechnungLog(ANRUF)));
+    const { bis } = await lage.erste(SPERRE_NOCH_VERSUCHE_SQL, [GESCHEITERTE_NACHHOL_TAKTE]);
+    await lage.warte(a, async () => Boolean((await lage.stand()).abgerechnet));
+    const { versuche } = await lage.erste(GESPERRTE_VERSUCHE_SQL);
+    assert.ok(Number(versuche) > Number(bis), "das Ende ist erst nach drei weiteren gescheiterten Nachhol-Takten gespeichert");
+    assert.equal(
+      zeilenMit(a.stdout, [NACHHOLEN_LOG, ANRUF]).length,
+      EINMAL,
+      "das gescheiterte Nachholen steht genau einmal als Zeile [billing] nachholen: mit der Anrufkennung im Log",
+    );
     assert.equal((await lage.kosten()) - vorher, TARIF_CENTS, "genau 7 Cent gebucht");
     assert.deepEqual(await lage.minuten(), [EINE_MINUTE], "genau ein Ereignis voice_minute mit einer Minute");
   });
