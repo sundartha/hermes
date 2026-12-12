@@ -7,7 +7,7 @@ import { EL_CALL_BINDING_SIP_HEADER } from "../../src/elevenlabs/inbound-sip-uri
 import { elInboundInitSpawnEnv, isoVor, spawnSeedWartenderElCall } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { starteSchaltbarenAnbieter, vorspannSeedNummer } from "../gemeinsam/vorspann-fahrzeug.js";
-import { EL_INBOUND_ACCESS_BOOT_ENV, seedCall, seedState, waitForLog } from "../helpers.js";
+import { EL_INBOUND_ACCESS_BOOT_ENV, seedCall, seedState } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 
 const MODELL_OHNE_TAGS = "eleven_v4_turbo";
@@ -23,6 +23,7 @@ const HTTP_OK = 200;
 const HTTP_BAD_REQUEST = 400;
 const HTTP_NOT_FOUND = 404;
 const HTTP_SERVER_ERROR = 500;
+const ZEITGRENZE_MS = 120_000;
 const WAHL_PFAD = "/v2/calls";
 
 const istTts = (pfad) => pfad.startsWith("/v1/text-to-speech/");
@@ -88,7 +89,7 @@ test("Anruf bei offener Klammer im Namen: 400 klammer_im_sprechtext ohne Wahl, o
   });
 });
 
-test("Init ausgehend mit offener Klammer in der Anlasszeile: 500 intern und der Anruf bleibt ungebunden", async () => {
+test("Init ausgehend mit offener Klammer in der Anlasszeile: 500 intern und der Anruf bleibt ungebunden", { timeout: ZEITGRENZE_MS }, async (t) => {
   const call = seedCall({
     id: "call_klammer6441_aus",
     tenantId: MANDANT,
@@ -103,13 +104,13 @@ test("Init ausgehend mit offener Klammer in der Anlasszeile: 500 intern und der 
     const antwort = await starteGespraech(call, call.from);
     assert.deepEqual(await antwort.json(), { error: "intern" });
     assert.equal(antwort.status, HTTP_SERVER_ERROR);
-    await waitForLog(srv, new RegExp(`antwort call=${call.id} status=${HTTP_SERVER_ERROR}`));
+    await srv.warteBis(t, () => new RegExp(`antwort call=${call.id} status=${HTTP_SERVER_ERROR}`).test(srv.stdout));
     assert.ok(srv.stdout.includes(`[el-init] fehler: ${GRUND}`), srv.stdout);
     assert.ok(!srv.stdout.includes(`gebunden call=${call.id}`), srv.stdout);
   });
 });
 
-test("Init eingehend mit schliessender Klammer im Namen: 404 und der Rueckfallsatz kommt ohne Klammer und ohne TTS", async () => {
+test("Init eingehend mit schliessender Klammer im Namen: 404 und der Rueckfallsatz kommt ohne Klammer und ohne TTS", { timeout: ZEITGRENZE_MS }, async (t) => {
   const [wartend] = spawnSeedWartenderElCall({
     callId: "call_klammer6441_in",
     bindungsToken: BINDUNG,
@@ -125,7 +126,7 @@ test("Init eingehend mit schliessender Klammer im Namen: 404 und der Rueckfallsa
     const antwort = await starteGespraech(call, call.to);
     assert.deepEqual(await antwort.json(), { error: "kein_laufender_anruf" });
     assert.equal(antwort.status, HTTP_NOT_FOUND);
-    await waitForLog(srv, new RegExp(`abgelehnt grund=eroeffnung [^\n]*call=${call.id}`));
+    await srv.warteBis(t, () => new RegExp(`abgelehnt grund=eroeffnung [^\n]*call=${call.id}`).test(srv.stdout));
     const rueckfall = await sende(`/voice/el-rueckfall?callId=${call.id}&quelle=dial_ende`, {
       headers: { "content-type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams({ CallSid: call.twilioSid }).toString(),

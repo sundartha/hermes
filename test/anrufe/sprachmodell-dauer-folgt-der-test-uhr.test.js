@@ -1,18 +1,18 @@
 import assert from "node:assert/strict";
-import { EventEmitter, once } from "node:events";
+import { EventEmitter } from "node:events";
 import http from "node:http";
 import { test } from "node:test";
 
 import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
-import { TELNYX_TEST_OWNER_NUMBER, seedState, warteAufEreignis } from "../helpers.js";
+import { TELNYX_TEST_OWNER_NUMBER, seedState } from "../helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { uhrAnhalten, uhrVorstellen } from "../helpers/test-uhr.js";
 import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
 const HTTP_OK = 200;
 const HTTP_BAD_REQUEST = 400;
-const KIND_FRIST = { timeout: 30_000 };
-const HOECHSTENS_WARTEN_MS = 20_000;
+const ZEITGRENZE_MS = 120_000;
+const ANFRAGE_WARTEZEIT_MS = 20_000;
 
 const ANTWORTZEIT_DES_MODELLS_MS = 4321;
 const BIS_ZUM_FEHLER_VERSTRICHEN_MS = 2345;
@@ -26,20 +26,15 @@ function starteHaltendeAttrappe() {
     req.on("end", () => {
       const anfrage = { body: Buffer.concat(teile).toString("utf8"), res };
       anfragen.push(anfrage);
-      angekommen.emit("anfrage", anfrage);
+      angekommen.emit("aenderung", "anfrage");
     });
   });
   return new Promise((bereit) =>
     server.listen(0, "127.0.0.1", () =>
       bereit({
         url: `http://127.0.0.1:${server.address().port}`,
-        naechste: () =>
-          anfragen.length > 0
-            ? Promise.resolve(anfragen.shift())
-            : once(angekommen, "anfrage", { signal: AbortSignal.timeout(HOECHSTENS_WARTEN_MS) }).then(([anfrage]) => {
-                anfragen.splice(anfragen.indexOf(anfrage), 1);
-                return anfrage;
-              }),
+        ereignisse: angekommen,
+        naechste: () => anfragen.shift(),
         close: async () => {
           server.closeAllConnections();
           await new Promise((fertig) => server.close(fertig));
@@ -81,13 +76,13 @@ const ANRUF_ENV = {
 
 const METRIKZEILE = /\[metrics\] llm \{/;
 
-async function metrikDesBriefings(srv) {
-  await warteAufEreignis([srv.ereignisse], () => METRIKZEILE.test(srv.stdout), { timeoutMs: HOECHSTENS_WARTEN_MS });
+async function metrikDesBriefings(t, srv) {
+  await srv.warteBis(t, () => METRIKZEILE.test(srv.stdout));
   const zeile = srv.stdout.split("\n").find((eintrag) => METRIKZEILE.test(eintrag));
   return JSON.parse(zeile.slice(zeile.indexOf("{")));
 }
 
-async function briefingMitAngehaltenerUhr({ vorstellenMs, antworte }) {
+async function briefingMitAngehaltenerUhr(t, { vorstellenMs, antworte }) {
   const modell = await starteHaltendeAttrappe();
   try {
     const srv = await starteHermesAufPglite({
@@ -103,14 +98,14 @@ async function briefingMitAngehaltenerUhr({ vorstellenMs, antworte }) {
       const anruf = abrufMitFrist(
         `${srv.localUrl}/api/calls`,
         { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ to: "+4915112349001", objective: "Zahnreinigung", opening_sentence: satzAusAuftrag("Zahnreinigung") }) },
-        { wartezeitMs: HOECHSTENS_WARTEN_MS },
+        { wartezeitMs: ANFRAGE_WARTEZEIT_MS },
       );
-      const anfrage = await modell.naechste();
+      const anfrage = await srv.warteBis(t, modell.naechste, [modell.ereignisse]);
       assert.match(anfrage.body, /hintergrund/, "die erste Anfrage an das Sprachmodell ist das Vorab-Briefing, und ihre Zeitmessung hat begonnen");
       await uhrVorstellen(srv, vorstellenMs);
       antworte(anfrage.res);
       await anruf;
-      return await metrikDesBriefings(srv);
+      return await metrikDesBriefings(t, srv);
     } finally {
       await srv.stop();
     }
@@ -119,8 +114,8 @@ async function briefingMitAngehaltenerUhr({ vorstellenMs, antworte }) {
   }
 }
 
-test("sprachmodell-dauer-folgt-der-test-uhr: antwortet das Sprachmodell, waehrend die angehaltene Test-Uhr um 4321 ms vorgestellt wird, meldet Hermes genau diese Dauer", KIND_FRIST, async () => {
-  const metrik = await briefingMitAngehaltenerUhr({ vorstellenMs: ANTWORTZEIT_DES_MODELLS_MS, antworte: antworteAlsModell });
+test("sprachmodell-dauer-folgt-der-test-uhr: antwortet das Sprachmodell, waehrend die angehaltene Test-Uhr um 4321 ms vorgestellt wird, meldet Hermes genau diese Dauer", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const metrik = await briefingMitAngehaltenerUhr(t, { vorstellenMs: ANTWORTZEIT_DES_MODELLS_MS, antworte: antworteAlsModell });
   assert.equal(metrik.outcome, "success");
   assert.equal(
     metrik.latencyMs,
@@ -131,8 +126,8 @@ test("sprachmodell-dauer-folgt-der-test-uhr: antwortet das Sprachmodell, waehren
   assert.equal(metrik.attempts, 1);
 });
 
-test("sprachmodell-dauer-folgt-der-test-uhr: scheitert das Sprachmodell, waehrend die angehaltene Test-Uhr um 2345 ms vorgestellt wird, meldet Hermes beim Fehler genau diese Dauer", KIND_FRIST, async () => {
-  const metrik = await briefingMitAngehaltenerUhr({ vorstellenMs: BIS_ZUM_FEHLER_VERSTRICHEN_MS, antworte: antworteAlsModellMitFehler });
+test("sprachmodell-dauer-folgt-der-test-uhr: scheitert das Sprachmodell, waehrend die angehaltene Test-Uhr um 2345 ms vorgestellt wird, meldet Hermes beim Fehler genau diese Dauer", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const metrik = await briefingMitAngehaltenerUhr(t, { vorstellenMs: BIS_ZUM_FEHLER_VERSTRICHEN_MS, antworte: antworteAlsModellMitFehler });
   assert.equal(metrik.outcome, "non-transient");
   assert.equal(
     metrik.latencyMs,

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 import test from "node:test";
 
 import {
@@ -7,19 +8,19 @@ import {
   TELNYX_TEST_OWNER_NUMBER,
   TELNYX_TEST_PEER_NUMBER,
   seedState,
-  waitUntil,
 } from "../helpers.js";
 import { DISCLOSURE_JONAS, KI_HINWEIS_JONAS } from "../_outbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { serverUhrUmgebung, stelleServerUhrVor } from "../helpers/server-uhr.mjs";
-import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite, waitForStoreStatePg } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
-import { calleeVon, elVon } from "./el-bein-attrappe.js";
+import { calleeVon, elVon, setzeVorAuflegenHaken } from "./el-bein-attrappe.js";
 import { initInhaltAufPglite } from "./init-inhalt-pglite.js";
 
 const HTTP_OK = 200;
 const HTTP_FORBIDDEN = 403;
 const HTTP_TOO_MANY = 429;
+const ZEITGRENZE_MS = 120_000;
 const AUFTRAG = "Tisch fuer zwei reservieren (GW0)";
 const ERSTER_ANRUF = { objective: "Erster Anruf (GW0)", opening_sentence: "Es geht um Folgendes: Erster Anruf (GW0)." };
 const WAHL_PFAD = "/v2/calls";
@@ -36,7 +37,10 @@ async function aufDemElWeg({ env = {}, seed = seedState() } = {}, lauf) {
     seed,
     ownerNumber: TELNYX_TEST_OWNER_NUMBER,
   });
+  const auflegen = new EventEmitter();
+  setzeVorAuflegenHaken(async () => auflegen.emit("aenderung", "auflegen"));
   const anbieter = {
+    auflegen,
     starts: () => srv.vorspannAttrappe.pfade.filter((pfad) => pfad === WAHL_PFAD),
     beendetGespraech: (callId) => {
       assert.ok(callId, "ohne Anruf-ID laesst sich das Beenden keinem Anruf zuordnen");
@@ -50,6 +54,7 @@ async function aufDemElWeg({ env = {}, seed = seedState() } = {}, lauf) {
   try {
     return await lauf({ srv, anbieter });
   } finally {
+    setzeVorAuflegenHaken(async () => {});
     await srv.stop();
   }
 }
@@ -220,12 +225,15 @@ const WACHE_ENV = Object.freeze({
   BUDGET_WATCHDOG_INTERVAL_MS: "200",
 });
 
-async function endeDesAuftragsAnrufs(srv) {
-  const store = await waitForStoreStatePg(srv, (s) => auftragsAnruf(s)?.status !== "active", 6000);
+async function endeDesAuftragsAnrufs(t, srv) {
+  const store = await srv.warteBis(t, async () => {
+    const gelesen = await srv.leseSpeicher();
+    return auftragsAnruf(gelesen)?.status !== "active" && gelesen;
+  });
   return auftragsAnruf(store);
 }
 
-test("GW0-KOSTENDECKE im Gespraech: die Geld-Wache beendet einen laufenden EL-Anruf, sobald die Decke erreicht ist", async () => {
+test("GW0-KOSTENDECKE im Gespraech: die Geld-Wache beendet einen laufenden EL-Anruf, sobald die Decke erreicht ist", { timeout: ZEITGRENZE_MS }, async (t) => {
   await aufDemElWeg({ env: { ...WACHE_ENV, FRISTEN_TAKT_MS: "40" }, seed: laufenderAnrufSeed(KOSTENDECKE_CENT - RESTBUDGET_UNTER_DEN_LAUFENDEN_KOSTEN_CENT) }, async ({ srv, anbieter }) => {
     assert.equal((await rufeAn(srv)).status, HTTP_OK);
     const callId = auftragsAnruf(await srv.leseSpeicher()).id;
@@ -236,28 +244,28 @@ test("GW0-KOSTENDECKE im Gespraech: die Geld-Wache beendet einen laufenden EL-An
       body: JSON.stringify(ereignis),
     });
     assert.equal(angenommen.status, HTTP_OK);
-    const anruf = await endeDesAuftragsAnrufs(srv);
+    const anruf = await endeDesAuftragsAnrufs(t, srv);
     assert.equal(anruf.failureReason, "budget-exhausted");
-    await waitUntil(() => anbieter.beendetGespraech(anruf.id), { timeoutMs: 3000 });
+    await srv.warteBis(t, () => anbieter.beendetGespraech(anruf.id), [anbieter.auflegen]);
   });
 });
 
-test("GW0-KOSTENDECKE im Gespraech Kontrolle: unter der Decke beendet die Geld-Wache den EL-Anruf nicht", async () => {
+test("GW0-KOSTENDECKE im Gespraech Kontrolle: unter der Decke beendet die Geld-Wache den EL-Anruf nicht", { timeout: ZEITGRENZE_MS }, async (t) => {
   await aufDemElWeg({ env: { ...WACHE_ENV, FRISTEN_TAKT_MS: "40", ...serverUhrUmgebung() }, seed: laufenderAnrufSeed(KOSTENDECKE_CENT - RESTBUDGET_UEBER_DEN_LAUFENDEN_KOSTEN_CENT) }, async ({ srv }) => {
     assert.equal((await rufeAn(srv)).status, HTTP_OK);
     stelleServerUhrVor(srv);
-    assert.equal((await endeDesAuftragsAnrufs(srv)).failureReason, "max-duration-cap");
+    assert.equal((await endeDesAuftragsAnrufs(t, srv)).failureReason, "max-duration-cap");
   });
 });
 
-test("GW0-MAXDAUER: ein EL-Anruf endet nach seiner Max-Dauer unter dem Anbieterdeckel", async () => {
+test("GW0-MAXDAUER: ein EL-Anruf endet nach seiner Max-Dauer unter dem Anbieterdeckel", { timeout: ZEITGRENZE_MS }, async (t) => {
   await aufDemElWeg({ env: { FRISTEN_TAKT_MS: "40", ...serverUhrUmgebung() } }, async ({ srv, anbieter }) => {
     assert.equal((await rufeAn(srv)).status, HTTP_OK);
     stelleServerUhrVor(srv);
-    const anruf = await endeDesAuftragsAnrufs(srv);
+    const anruf = await endeDesAuftragsAnrufs(t, srv);
     assert.equal(anruf.status, "completed");
     assert.equal(anruf.failureReason, "max-duration-cap");
     assert.ok(Date.parse(anruf.endedAt) - Date.parse(anruf.startedAt) >= 2000);
-    await waitUntil(() => anbieter.legtUnangenommenenAnrufAuf(anruf.id), { timeoutMs: 3000 });
+    await srv.warteBis(t, () => anbieter.legtUnangenommenenAnrufAuf(anruf.id), [anbieter.auflegen]);
   });
 });

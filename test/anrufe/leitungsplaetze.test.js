@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { seedState, withFetch, EL_OUTBOUND_BOOT_ENV } from "../helpers.js";
-import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite, waitForStoreStatePg } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 import { captureToolHandlers } from "../gemeinsam/werkzeug-registrierung.js";
@@ -18,6 +18,7 @@ const HTTP_PAYMENT_REQUIRED = 402;
 const HTTP_TOO_MANY_REQUESTS = 429;
 const HTTP_BAD_REQUEST = 400;
 const HTTP_UNAVAILABLE = 503;
+const ZEITGRENZE_MS = 120_000;
 const KEINE_WARTESCHLANGE = "Anruf konnte nicht angelegt werden. Es wurde nicht gewaehlt, es entstehen keine Kosten.";
 const WAHL_PFAD = "/v2/calls";
 const TTS_PFAD = "/v1/text-to-speech/";
@@ -115,6 +116,11 @@ async function mitElWeg(anzahlKunden, lauf, { mitBudget = false, sprache = "en" 
   }
 }
 
+const standWenn = (srv, pruefung) => async () => {
+  const gelesen = await srv.leseSpeicher();
+  return pruefung(gelesen) && gelesen;
+};
+
 async function startePlaetze(srv, belegung) {
   let nummer = 0;
   for (const [index, anzahl] of belegung.entries())
@@ -144,7 +150,7 @@ async function reserveVon(srv, callId) {
   return rows.length === 0 ? [undefined, true] : [rows[0].cents, false];
 }
 
-test("S9: der wartende Anruf haelt Platz und Budget-Reserve, ohne zu waehlen", async () => {
+test("S9: der wartende Anruf haelt Platz und Budget-Reserve, ohne zu waehlen", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitElWeg(
     4,
     async ({ srv, anbieter }) => {
@@ -155,7 +161,7 @@ test("S9: der wartende Anruf haelt Platz und Budget-Reserve, ohne zu waehlen", a
       const zweiter = await rufeAn(srv, KNAPPER_KUNDE, zielVon(901));
       assert.equal(zweiter.status, HTTP_PAYMENT_REQUIRED);
       assert.equal(zweiter.body.reason, "reserve_erschoepft", "die Reserve haelt der wartende Anruf");
-      const stand = await waitForStoreStatePg(srv, (s) => s.calls.length >= 5);
+      const stand = await srv.warteBis(t, standWenn(srv, (s) => s.calls.length >= 5));
       const anrufeDesKunden = stand.calls.filter((call) => call.tenantId === kundeVon(KNAPPER_KUNDE));
       assert.deepEqual(
         await Promise.all(anrufeDesKunden.map(async (call) => [call.status, Boolean(call.callControlId), call.failureReason, ...(await reserveVon(srv, call.id))])),
@@ -197,33 +203,33 @@ test("B4: ein erneuter Start desselben Ziels bei voller Plattform meldet weiter 
   });
 });
 
-async function ersterAnrufNach4(srv) {
-  const zustand = await waitForStoreStatePg(srv, (s) => s.calls.length >= 4);
+async function ersterAnrufNach4(t, srv) {
+  const zustand = await srv.warteBis(t, standWenn(srv, (s) => s.calls.length >= 4));
   return zustand.calls[0].id;
 }
 
-test("S22: ein vom Anbieter gemeldetes Ende des Angerufenen-Beins gibt den Platz eines ElevenLabs-Anrufs frei", async () => {
+test("S22: ein vom Anbieter gemeldetes Ende des Angerufenen-Beins gibt den Platz eines ElevenLabs-Anrufs frei", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitElWeg(4, async ({ srv, anbieter }) => {
     await startePlaetze(srv, [2, 1, 1]);
-    const callId = await ersterAnrufNach4(srv);
+    const callId = await ersterAnrufNach4(t, srv);
     await initInhaltAufPglite(srv, { callId, agentId: EL_WEG.ELEVENLABS_AGENT_ID });
     await beinLegtAuf(srv, callId);
-    await waitForStoreStatePg(srv, (s) => Boolean(s.calls.find((call) => call.id === callId).billedAt));
+    await srv.warteBis(t, standWenn(srv, (s) => Boolean(s.calls.find((call) => call.id === callId).billedAt)));
     const startsVorher = anbieter.starts().length;
     const neu = await rufeAn(srv, 3, zielVon(900));
     assert.equal(neu.status, HTTP_OK);
-    await waitForStoreStatePg(srv, (s) => Boolean(s.calls.find((call) => call.id === neu.body.callId).callControlId));
+    await srv.warteBis(t, standWenn(srv, (s) => Boolean(s.calls.find((call) => call.id === neu.body.callId).callControlId)));
     assert.equal(anbieter.starts().length, startsVorher + 1, "der frei gewordene Platz wird genutzt");
   });
 });
 
-test("Ende: ein ElevenLabs-Anruf mit gestarteter Sitzung bleibt auch nach einem gemeldeten failed belegt", async () => {
+test("Ende: ein ElevenLabs-Anruf mit gestarteter Sitzung bleibt auch nach einem gemeldeten failed belegt", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitElWeg(4, async ({ srv, anbieter }) => {
     await startePlaetze(srv, [2, 1, 1]);
-    const callId = await ersterAnrufNach4(srv);
+    const callId = await ersterAnrufNach4(t, srv);
     await initInhaltAufPglite(srv, { callId, agentId: EL_WEG.ELEVENLABS_AGENT_ID });
     await beinLegtAuf(srv, callId, { vomElBein: true });
-    await waitForStoreStatePg(srv, (s) => Boolean(s.calls.find((call) => call.id === callId).billedAt));
+    await srv.warteBis(t, standWenn(srv, (s) => Boolean(s.calls.find((call) => call.id === callId).billedAt)));
     const startsVorher = anbieter.starts().length;
     const wartend = await rufeAn(srv, 3, zielVon(900));
     assert.equal(wartend.status, HTTP_OK);
