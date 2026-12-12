@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { startIdp, seedState, externalIp, waitForLog } from "../helpers.js";
+import { startIdp, seedState, externalIp } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
@@ -15,6 +15,7 @@ const UEBER_LIMIT = FENSTER_LIMIT + 1;
 const RATE_LIMIT_PER_MIN_TEST = String(FENSTER_LIMIT);
 const FLUT_UEBERSCHUSS = 10;
 const GROSSER_BODY_BYTES = 150_000;
+const ZEITGRENZE_MS = 120_000;
 
 const TENANT_A = "t_a",
   TENANT_B = "t_b";
@@ -364,7 +365,7 @@ test("MRL-m: insufficient_scope zaehlt je sub, nicht je IP - zwei subs ohne Scop
   }
 });
 
-test("MRL-n: auth_failed-Zeilen bleiben unter einer Flut auf FENSTER_LIMIT begrenzt", async () => {
+test("MRL-n: auth_failed-Zeilen bleiben unter einer Flut auf FENSTER_LIMIT begrenzt", { timeout: ZEITGRENZE_MS }, async (t) => {
   const idp = await startIdp();
   const srv = await starteHermesAufPglite({ env: oauthEnv(idp), seed: seedTwoTenants() });
   try {
@@ -378,7 +379,7 @@ test("MRL-n: auth_failed-Zeilen bleiben unter einer Flut auf FENSTER_LIMIT begre
     const tokenA = await idp.sign({ sub: SUB_A });
     const markerRes = await mcpPostFrom(`${srv.localUrl}/mcp`, { token: tokenA, body: initBody, forwardedFor: ip });
     assert.equal(markerRes.status, HTTP_OK, "der Mandanten-Zaehler ist vom Ablehnungs-Zaehler getrennt (MRL-b)");
-    await waitForLog(srv, /\[mcp\]/);
+    await srv.warteBis(t, () => /\[mcp\]/.test(srv.stdout));
 
     const zeilen = srv.stdout.match(/grund=kein_token/g) || [];
     assert.equal(zeilen.length, FENSTER_LIMIT, "hoechstens eine Audit-Zeile je erlaubtem Versuch, keine je 429");
