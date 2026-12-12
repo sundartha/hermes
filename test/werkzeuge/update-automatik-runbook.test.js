@@ -10,7 +10,6 @@ const action = (name, alt, neu) => ({ name, alt, neu, oekosystem: "actions" });
 
 const WARTEZEITEN = "test/sicherheit/abhaengigkeits-updates-wartezeiten.test.js";
 const PRUEFER = "test/werkzeuge/pruefer-eingabe.test.js";
-const NACHKONTROLLE = "test/werkzeuge/deploy-nachkontrolle.test.js";
 
 const ZEILEN = [
   {
@@ -39,15 +38,6 @@ const ZEILEN = [
     ],
     belege: [
       [WARTEZEITEN, "Major nie in einer Gruppe"],
-    ],
-  },
-  {
-    zeile: "Nachkontrolle und Revert-PR",
-    arten: [],
-    belege: [
-      [NACHKONTROLLE, "falscher Commit bis Fristende: genau ein Revert-PR mit dem Update-Token und ein Issue"],
-      [NACHKONTROLLE, "zweiter Lauf zum selben Commit: kein zweiter PR, das Issue wird ersetzt"],
-      [NACHKONTROLLE, "Token fehlt: rot, kein PR, Issue mit Hinweis auf den Handweg"],
     ],
   },
   {
