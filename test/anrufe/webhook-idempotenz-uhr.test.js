@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 import { test } from "node:test";
 import express from "express";
 
@@ -6,7 +7,9 @@ import { makeVoiceRoutes } from "../../src/routes/voice.ts";
 import { webhookEvents } from "../../src/telephony/registry.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { warteBis } from "../pg-helpers.js";
 
+const ZEITGRENZE_MS = 120_000;
 const START = 1_000_000;
 const TAKT_MS = 200;
 const HARDCUT_MS = 15_000;
@@ -14,20 +17,23 @@ const FREMDE_ANTWORT = "<Response>vom-anderen-Prozess</Response>";
 
 function stubAblage(alterMs, eigen = true) {
   const zeiten = { lesungen: [], uebernahme: undefined };
+  const ereignisse = new EventEmitter();
   const ablage = {
     annehmen: async () => ({ eigen: false, kennung: "k1", alterMs }),
     lies: async () => {
       zeiten.lesungen.push(Date.now());
+      ereignisse.emit("aenderung");
       return { offen: true };
     },
     uebernehmen: async () => {
       zeiten.uebernahme = Date.now();
+      ereignisse.emit("aenderung");
       return { eigen, kennung: "k1", antwort: { status: 200, contentType: "text/xml", body: FREMDE_ANTWORT } };
     },
     freigeben: async () => undefined,
     beantworten: async () => undefined,
   };
-  return { ablage, zeiten };
+  return { ablage, zeiten, ereignisse };
 }
 
 function appMit(ablage) {
@@ -63,17 +69,16 @@ function appMit(ablage) {
 
 const naechsteRunde = () => new Promise((weiter) => setImmediate(weiter));
 
-const WARTERUNDEN = 50;
 const MAX_LESUNGEN = 60;
 
-async function bisLesungen(zeiten, anzahl) {
-  for (let runde = 0; runde < WARTERUNDEN && zeiten.lesungen.length < anzahl && zeiten.uebernahme === undefined; runde += 1) await naechsteRunde();
+async function bisLesungen(t, { zeiten, ereignisse }, anzahl) {
+  await warteBis(t, { quellen: [ereignisse] }, () => zeiten.lesungen.length >= anzahl || zeiten.uebernahme !== undefined);
   await naechsteRunde();
 }
 
 async function zweiteZustellung(t, alterMs, eigen = true) {
   t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: START });
-  const { ablage, zeiten } = stubAblage(alterMs, eigen);
+  const { ablage, zeiten, ereignisse } = stubAblage(alterMs, eigen);
   const zeilen = [];
   const log = t.mock.method(console, "log", (...teile) => zeilen.push(teile.join(" ")));
   const server = await new Promise((fertig) => {
@@ -87,7 +92,7 @@ async function zweiteZustellung(t, alterMs, eigen = true) {
     });
     const geantwortet = antwort.catch(() => null);
     for (let nr = 1; nr <= MAX_LESUNGEN && zeiten.uebernahme === undefined; nr += 1) {
-      await bisLesungen(zeiten, nr);
+      await bisLesungen(t, { zeiten, ereignisse }, nr);
       if (zeiten.uebernahme === undefined) t.mock.timers.tick(TAKT_MS);
     }
     if (zeiten.uebernahme === undefined) return { zeiten, zeilen, status: null, text: null };
@@ -100,7 +105,7 @@ async function zweiteZustellung(t, alterMs, eigen = true) {
   }
 }
 
-test("webhook-idempotenz-uhr: die zweite Zustellung liest im Takt von 200 ms und uebernimmt nach HARDCUT - alterMs", async (t) => {
+test("webhook-idempotenz-uhr: die zweite Zustellung liest im Takt von 200 ms und uebernimmt nach HARDCUT - alterMs", { timeout: ZEITGRENZE_MS }, async (t) => {
   const alterMs = 5_000;
   const ergebnis = await zweiteZustellung(t, alterMs);
 
@@ -112,7 +117,7 @@ test("webhook-idempotenz-uhr: die zweite Zustellung liest im Takt von 200 ms und
   assert.ok(ergebnis.zeilen.some((zeile) => zeile.includes(`warte_ms=${String(HARDCUT_MS - alterMs - TAKT_MS)}`)));
 });
 
-test("webhook-idempotenz-uhr: bleibt weniger als ein Takt bis zur Frist, uebernimmt die zweite Zustellung nach einer Lesung ohne zu warten", async (t) => {
+test("webhook-idempotenz-uhr: bleibt weniger als ein Takt bis zur Frist, uebernimmt die zweite Zustellung nach einer Lesung ohne zu warten", { timeout: ZEITGRENZE_MS }, async (t) => {
   const ergebnis = await zweiteZustellung(t, HARDCUT_MS - TAKT_MS + 1);
 
   assert.deepEqual(ergebnis.zeiten.lesungen, [START]);
@@ -121,7 +126,7 @@ test("webhook-idempotenz-uhr: bleibt weniger als ein Takt bis zur Frist, ueberni
   assert.ok(ergebnis.zeilen.some((zeile) => zeile.includes("warte_ms=0")));
 });
 
-test("webhook-idempotenz-uhr: gewinnt ein anderer Prozess die Uebernahme, steht keine Uebernommen-Zeile im Log", async (t) => {
+test("webhook-idempotenz-uhr: gewinnt ein anderer Prozess die Uebernahme, steht keine Uebernommen-Zeile im Log", { timeout: ZEITGRENZE_MS }, async (t) => {
   const ergebnis = await zweiteZustellung(t, HARDCUT_MS - TAKT_MS + 1, false);
 
   assert.equal(ergebnis.zeiten.uebernahme, START);
