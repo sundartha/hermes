@@ -1,3 +1,4 @@
+import { EventEmitter } from "node:events";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import pg from "pg";
@@ -10,9 +11,11 @@ import { pgSpeicherUmgebung } from "./pg-start-umgebung.js";
 const MANDANT = "tenant_halten";
 const SPERRE_NAMENSRAUM = 2667;
 const SPERRE_FRIST = "5000";
+const ZEITGRENZE_MS = 120_000;
 const UNTERSUCHT = /^(BEGIN|COMMIT|ROLLBACK|SELECT 1|SELECT set_config\('lock_timeout'|SELECT pg_advisory_)/;
 
 const protokoll = [];
+const protokollGeschrieben = new EventEmitter();
 const verhalten = { scheitert: () => false, haelt: null };
 let verbindungen = 0;
 let store = null;
@@ -21,16 +24,21 @@ function eintrag(text, parameter) {
   return parameter === undefined ? text : `${text} ${JSON.stringify(parameter)}`;
 }
 
+function mitschreiben(zeile) {
+  protokoll.push(zeile);
+  protokollGeschrieben.emit("aenderung", "protokoll");
+}
+
 async function beobachtet(text, parameter, ausfuehren) {
   if (!UNTERSUCHT.test(text)) return ausfuehren();
-  protokoll.push(`start ${eintrag(text, parameter)}`);
+  mitschreiben(`start ${eintrag(text, parameter)}`);
   if (verhalten.scheitert(text)) {
-    protokoll.push(`fehler ${text}`);
+    mitschreiben(`fehler ${text}`);
     throw new Error(`fehler bei ${text}`);
   }
   if (verhalten.haelt && text === "SELECT 1") await verhalten.haelt();
   const ergebnis = await ausfuehren();
-  protokoll.push(`ende ${text}`);
+  mitschreiben(`ende ${text}`);
   return ergebnis;
 }
 
@@ -60,6 +68,7 @@ async function datenbankAnlegen() {
 
 const db = await datenbankAnlegen();
 store = await import("../../src/store.js");
+const { warteBis } = await import("../pg-helpers.js");
 await store.oeffneSpeicher();
 
 function zuruecksetzen() {
@@ -105,14 +114,14 @@ test("mitAnrufSperre: Abfragen der Arbeit laufen auf der gehaltenen Verbindung, 
   assert.equal(protokoll.filter((zeile) => zeile === "ende SELECT 1").length, 3);
 });
 
-test("mitAnrufSperre: gleichzeitige Abfragen der Arbeit laufen nacheinander", async () => {
+test("mitAnrufSperre: gleichzeitige Abfragen der Arbeit laufen nacheinander", { timeout: ZEITGRENZE_MS }, async (t) => {
   zuruecksetzen();
   const tor = Promise.withResolvers();
   verhalten.haelt = () => tor.promise;
   await store.mitAnrufSperre(MANDANT, async () => {
     const beide = Promise.all([store.pruefeVerbindung(), store.pruefeVerbindung()]);
     await Promise.resolve();
-    while (!protokoll.includes("start SELECT 1")) await Promise.resolve();
+    await warteBis(t, { quellen: [protokollGeschrieben] }, () => protokoll.includes("start SELECT 1"));
     for (let runde = 0; runde < 20; runde += 1) await Promise.resolve();
     assert.equal(protokoll.filter((zeile) => zeile === "start SELECT 1").length, 1, "die zweite wartet auf die erste");
     verhalten.haelt = null;

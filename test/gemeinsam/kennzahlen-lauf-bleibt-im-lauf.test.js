@@ -1,12 +1,21 @@
+import { EventEmitter } from "node:events";
 import { afterEach, mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { laufClients, starteHermesMitPglite } from "../abrechnung/server-mit-testdatenbank.js";
 import { anrufEinfuegen, wertVon, zeitpunkt } from "./kennzahlen-anrufe.js";
-import { clientVerhalten, haengt, minuteVergeht, rundenWarten, zeitgeberAn, zeitgeberAus, FRIST_MS } from "./kennzahlen-lauf-hilfen.js";
+import { clientVerhalten, haengt, minuteVergeht, zeitgeberAn, zeitgeberAus, FRIST_MS } from "./kennzahlen-lauf-hilfen.js";
 
 const ROLLE = "kennzahlen_leser";
 const MINUTEN = 12;
 const WERT = { richtung: "outbound", ergebnis: "angenommen" };
+const ZEITGRENZE_MS = 120_000;
+
+const abfrageGestellt = Object.assign(new EventEmitter(), { anzahl: 0 });
+const meldetGestellt = (abfrage) => (...argumente) => {
+  abfrageGestellt.anzahl += 1;
+  abfrageGestellt.emit("aenderung", "abfrage");
+  return abfrage(...argumente);
+};
 
 mock.timers.enable({ apis: ["setInterval"] });
 
@@ -48,10 +57,15 @@ async function gesund() {
   assert.equal(antwort.status, 200);
 }
 
-async function einTaktMitFrist(store) {
+function abfrageDesTaktsGestellt(t, vorher) {
+  return laufendesHermes().warteBis(t, () => abfrageGestellt.anzahl > vorher, [abfrageGestellt]);
+}
+
+async function einTaktMitFrist(t, store) {
   zeitgeberAn(["setTimeout", "setInterval"]);
+  const vorher = abfrageGestellt.anzahl;
   const takt = store.kennzahlenTakt();
-  await rundenWarten();
+  await abfrageDesTaktsGestellt(t, vorher);
   mock.timers.tick(FRIST_MS);
   await takt;
   zeitgeberAus();
@@ -71,26 +85,27 @@ test("S11: scheitert der erste Takt, liefert der Takt eine Minute später anrufe
   assert.equal(wertVon(store.kennzahlenMomentaufnahme(), "anrufe_heute", WERT), 1);
 });
 
-test("S12: antwortet die Abfrage nicht, endet der Takt nach 5 Sekunden ohne Messwert und /healthz antwortet 200", async () => {
+test("S12: antwortet die Abfrage nicht, endet der Takt nach 5 Sekunden ohne Messwert und /healthz antwortet 200", { timeout: ZEITGRENZE_MS }, async (t) => {
   const store = await speicher();
-  verhalten = clientVerhalten(haengt);
+  verhalten = clientVerhalten(meldetGestellt(haengt));
   const zeilen = [];
   mock.method(console, "error", (...teile) => zeilen.push(teile.join(" ")));
-  await einTaktMitFrist(store);
+  await einTaktMitFrist(t, store);
   assert.equal(store.kennzahlenMomentaufnahme(), null);
   assert.deepEqual(zeilen, ["[kennzahlen] Lauf fehlgeschlagen: KENNZAHLEN_FRIST"]);
   await gesund();
 });
 
-test("S15: hängt die Abfrage zwölf Minuten lang, hält der Lauf höchstens eine Verbindung und /healthz antwortet 200", async () => {
+test("S15: hängt die Abfrage zwölf Minuten lang, hält der Lauf höchstens eine Verbindung und /healthz antwortet 200", { timeout: ZEITGRENZE_MS }, async (t) => {
   const store = await speicher();
-  verhalten = clientVerhalten(haengt);
+  verhalten = clientVerhalten(meldetGestellt(haengt));
   mock.method(console, "error", () => {});
   zeitgeberAn(["setTimeout", "setInterval"]);
   let hoechstens = 0;
   for (let minute = 0; minute < MINUTEN; minute += 1) {
+    const vorher = abfrageGestellt.anzahl;
     const takt = store.kennzahlenTakt();
-    await rundenWarten();
+    await abfrageDesTaktsGestellt(t, vorher);
     hoechstens = Math.max(hoechstens, verhalten.offen());
     await minuteVergeht();
     await takt;
