@@ -6,9 +6,11 @@ import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { pgStartUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
 import { EL_INBOUND_ACCESS_BOOT_ENV, makeTelnyxSigner, nowSeconds, startServer } from "../helpers.js";
+import { warteBis } from "../pg-helpers.js";
 import { postgresVorhanden } from "./hermes-mit-postgres.js";
-import { WEBHOOK_ZUSTELLUNG_SECRET, mitDatenbankVorDemStart, mitInstanzenAufPostgres, zeilenBis } from "./zwei-instanzen-postgres.js";
+import { WEBHOOK_ZUSTELLUNG_SECRET, mitDatenbankVorDemStart, mitInstanzenAufPostgres } from "./zwei-instanzen-postgres.js";
 
+const ZEITGRENZE_MS = 120_000;
 const HTTP_OK = 200;
 const EIN_ANRUF = 1;
 const ANRUF_NUMMER = "+15005550006";
@@ -61,9 +63,9 @@ async function mitZweiInstanzenUnterschiedlicherKonfiguration(t, { envB }, lauf)
   }
 }
 
-test("S2: derselbe Anruf-Eingang gleichzeitig an zwei Instanzen legt einen Anruf an, beide liefern dasselbe XML", async (t) => {
+test("S2: derselbe Anruf-Eingang gleichzeitig an zwei Instanzen legt einen Anruf an, beide liefern dasselbe XML", { timeout: ZEITGRENZE_MS }, async (t) => {
   const env = { ...elInboundInitSpawnEnv(AGENT_ID), WEBHOOK_ZUSTELLUNG_SECRET };
-  await mitDatenbankVorDemStart(t, { env }, async ({ starte, signer, sql }) => {
+  await mitDatenbankVorDemStart(t, { env, aenderungen: true }, async ({ starte, signer, sql, aenderungen }) => {
     const [a, b] = [await starte(), await starte()];
     const zustellung = eingehend(signer, "CAdoppel01");
     const [vonA, vonB] = await Promise.all([antwortVon(a, zustellung), antwortVon(b, zustellung)]);
@@ -72,30 +74,27 @@ test("S2: derselbe Anruf-Eingang gleichzeitig an zwei Instanzen legt einen Anruf
       assert.match(antwort.xml, /<Dial/);
     }
     assert.equal(vonB.xml, vonA.xml);
-    await zeilenBis(
-      async () => (await sql(ANRUFE_SQL)).rows[0].anzahl,
-      (anzahl) => anzahl >= EIN_ANRUF,
-    );
+    await warteBis(t, { quellen: [aenderungen] }, async () => (await sql(ANRUFE_SQL)).rows[0].anzahl >= EIN_ANRUF);
     const c = await starte();
     const liste = (await (await abrufMitFrist(`${c.localUrl}/api/state`)).json()).calls;
     assert.equal(liste.length, EIN_ANRUF);
   });
 });
 
-test("SG-28 Anruf-Eingang im ElevenLabs-Pfad legt Trunk-Passwort und Bindungs-Token weder im Klartext in webhook_zustellung noch im Log ab", async (t) => {
+test("SG-28 Anruf-Eingang im ElevenLabs-Pfad legt Trunk-Passwort und Bindungs-Token weder im Klartext in webhook_zustellung noch im Log ab", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitInstanzenAufPostgres(
     t,
-    { env: elInboundInitSpawnEnv(AGENT_ID) },
-    async ({ instanzen: [a, b], signer, sql }) => {
+    { env: elInboundInitSpawnEnv(AGENT_ID), aenderungen: true },
+    async ({ instanzen: [a, b], signer, sql, aenderungen }) => {
       const zustellung = eingehend(signer, "CAgeheim01");
       const antwort = await antwortVon(a, zustellung);
       assert.equal(passwortIn(antwort.xml), PASSWORT_A);
       const token = bindungIn(antwort.xml);
       assert.ok(token);
-      const zeilen = await zeilenBis(
-        async () => (await sql(ZUSTELLUNGEN_SQL)).rows,
-        (rows) => rows.some((zeile) => zeile.beantwortet),
-      );
+      const zeilen = await warteBis(t, { quellen: [aenderungen] }, async () => {
+        const { rows } = await sql(ZUSTELLUNGEN_SQL);
+        return rows.some((zeile) => zeile.beantwortet) && rows;
+      });
       assert.equal(zeilen.length, EIN_ANRUF);
       assert.equal(zeilen[0].beantwortet, true);
       const gespeichert = (await sql(ZUSTELLUNG_ALS_TEXT_SQL)).rows.map((zeile) => zeile.zeile).join("\n");

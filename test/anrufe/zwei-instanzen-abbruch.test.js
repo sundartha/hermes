@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { postgresVorhanden, zeilenBis } from "./hermes-mit-postgres.js";
+import { warteBis } from "../pg-helpers.js";
+import { postgresVorhanden } from "./hermes-mit-postgres.js";
 import { brecheAb, mitZweiInstanzenUndGespraechsende, sendeEnde } from "./zwei-instanzen-kernwege-hilfen.js";
 
 const ZEITGRENZE_MS = 120_000;
@@ -15,17 +16,13 @@ const GESPRAECH = Object.freeze([
 const ZEILEN_SQL = "SELECT count(*)::int AS anzahl FROM transcript_segment WHERE call_id = $1";
 const BENACHRICHTIGUNG_SQL = "SELECT count(*)::int AS anzahl FROM notification WHERE call_id = $1";
 
-const vorspannGesprochen = (sql, callId) =>
-  zeilenBis(
-    async () => (await sql(ZEILEN_SQL, [callId])).rows[0].anzahl,
-    (anzahl) => anzahl >= 1,
-  );
+const anzahlBis = (t, { sql, aenderungen }, { abfrage, callId, mindestens }) =>
+  warteBis(t, { quellen: [aenderungen] }, async () => (await sql(abfrage, [callId])).rows[0].anzahl >= mindestens);
 
-const endeVerarbeitet = (sql, callId, mindestens) =>
-  zeilenBis(
-    async () => (await sql(BENACHRICHTIGUNG_SQL, [callId])).rows[0].anzahl,
-    (anzahl) => anzahl >= mindestens,
-  );
+const vorspannGesprochen = (t, hermes, callId) => anzahlBis(t, hermes, { abfrage: ZEILEN_SQL, callId, mindestens: 1 });
+
+const endeVerarbeitet = (t, hermes, { callId, mindestens }) =>
+  anzahlBis(t, hermes, { abfrage: BENACHRICHTIGUNG_SQL, callId, mindestens });
 
 async function zeile(sql, callId) {
   return (await sql(STATUS_SQL, [callId])).rows[0];
@@ -33,9 +30,9 @@ async function zeile(sql, callId) {
 
 test("T9 Abbruch auf B, danach Ende auf A: der Anruf bleibt abgebrochen und A ueberschreibt den Fehlergrund nicht", { timeout: ZEITGRENZE_MS }, async (t) => {
   if (!postgresVorhanden()) return t.skip("kein Postgres");
-  await mitZweiInstanzenUndGespraechsende(t, async ({ a, b, sql, rufeAn, beendeGespraech }) => {
+  await mitZweiInstanzenUndGespraechsende(t, async ({ a, b, sql, rufeAn, beendeGespraech, aenderungen }) => {
     const callId = await rufeAn(a);
-    await vorspannGesprochen(sql, callId);
+    await vorspannGesprochen(t, { sql, aenderungen }, callId);
     const abbruch = await brecheAb(b, callId);
     assert.equal(abbruch.status, HTTP_OK);
     assert.equal((await abbruch.json()).status, "cancelled");
@@ -43,19 +40,19 @@ test("T9 Abbruch auf B, danach Ende auf A: der Anruf bleibt abgebrochen und A ue
     assert.equal(nachAbbruch.status, "cancelled");
     beendeGespraech(`conv_${callId}`, GESPRAECH);
     await sendeEnde(a, callId);
-    await endeVerarbeitet(sql, callId, 2);
+    await endeVerarbeitet(t, { sql, aenderungen }, { callId, mindestens: 2 });
     assert.deepEqual(await zeile(sql, callId), nachAbbruch);
   });
 });
 
 test("T9 Ende auf A, danach Abbruch auf B: der beendete Anruf bleibt beendet und B meldet seinen Endstatus", { timeout: ZEITGRENZE_MS }, async (t) => {
   if (!postgresVorhanden()) return t.skip("kein Postgres");
-  await mitZweiInstanzenUndGespraechsende(t, async ({ a, b, sql, rufeAn, beendeGespraech }) => {
+  await mitZweiInstanzenUndGespraechsende(t, async ({ a, b, sql, rufeAn, beendeGespraech, aenderungen }) => {
     const callId = await rufeAn(a);
-    await vorspannGesprochen(sql, callId);
+    await vorspannGesprochen(t, { sql, aenderungen }, callId);
     beendeGespraech(`conv_${callId}`, GESPRAECH);
     await sendeEnde(a, callId);
-    await endeVerarbeitet(sql, callId, 1);
+    await endeVerarbeitet(t, { sql, aenderungen }, { callId, mindestens: 1 });
     const nachEnde = await zeile(sql, callId);
     assert.notEqual(nachEnde.status, "active");
     const abbruch = await brecheAb(b, callId);

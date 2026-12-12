@@ -3,12 +3,13 @@ import { test } from "node:test";
 
 import { POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
 import { kriteriumLauf } from "../gemeinsam/kriterium-lauf.mjs";
+import { warteBis } from "../pg-helpers.js";
 import {
   mitDatenbankVorDemStart,
   mitInstanzenAufPostgres,
-  zeilenBis,
 } from "./zwei-instanzen-postgres.js";
 
+const ZEITGRENZE_MS = 120_000;
 const ABGELAUFEN_S = 300;
 const GRENZE_S = 240;
 const KURZER_TAKT_MS = "500";
@@ -28,31 +29,35 @@ async function alteUndFrischeZeile(sql) {
   await sql(ZEILE_ANLEGEN_SQL, [FRISCHER_ANKER, GRENZE_S]);
 }
 
-const alteZeileWeg = (sql) => zeilenBis(() => ankerIn(sql), (anker) => !anker.includes(ALTER_ANKER));
+const alteZeileWeg = (t, { sql, aenderungen }) =>
+  warteBis(t, { quellen: [aenderungen] }, async () => {
+    const anker = await ankerIn(sql);
+    return !anker.includes(ALTER_ANKER) && anker;
+  });
 
-test("K10: eine Instanz ohne Schlüssel löscht beim Start abgelaufene Zeilen, eine Zeile von 4 min bleibt", async (t) => {
+test("K10: eine Instanz ohne Schlüssel löscht beim Start abgelaufene Zeilen, eine Zeile von 4 min bleibt", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitDatenbankVorDemStart(
     t,
-    { env: { WEBHOOK_ZUSTELLUNG_SECRET: "" } },
-    async ({ sql, starte }) => {
-      await alteUndFrischeZeile(sql);
-      await starte();
-      assert.deepEqual(await alteZeileWeg(sql), [FRISCHER_ANKER]);
+    { env: { WEBHOOK_ZUSTELLUNG_SECRET: "" }, aenderungen: true },
+    async (hermes) => {
+      await alteUndFrischeZeile(hermes.sql);
+      await hermes.starte();
+      assert.deepEqual(await alteZeileWeg(t, hermes), [FRISCHER_ANKER]);
     },
   );
 });
 
-test("K15: mit verkürztem Löschtakt ist eine nach dem Start eingefügte abgelaufene Zeile innerhalb von 3 s weg", async (t) => {
+test("K15: mit verkürztem Löschtakt ist eine nach dem Start eingefügte abgelaufene Zeile innerhalb von 3 s weg", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitInstanzenAufPostgres(
     t,
-    { anzahl: 1, env: { WEBHOOK_ZUSTELLUNG_SECRET: "", WEBHOOK_ZUSTELLUNG_LOESCHTAKT_MS: KURZER_TAKT_MS } },
-    async ({ instanzen: [a], sql }) => {
+    { anzahl: 1, env: { WEBHOOK_ZUSTELLUNG_SECRET: "", WEBHOOK_ZUSTELLUNG_LOESCHTAKT_MS: KURZER_TAKT_MS }, aenderungen: true },
+    async ({ instanzen: [a], sql, aenderungen }) => {
       assert.ok(a.stdout.includes(KURZER_TAKT_ZEILE), `Startzeile fehlt:\n${a.stdout}`);
       await alteUndFrischeZeile(sql);
-      assert.deepEqual(await alteZeileWeg(sql), [FRISCHER_ANKER]);
+      assert.deepEqual(await alteZeileWeg(t, { sql, aenderungen }), [FRISCHER_ANKER]);
       await sql(ZEILE_ANLEGEN_SQL, [ALTER_ANKER, ABGELAUFEN_S]);
       const beginn = Date.now();
-      assert.deepEqual(await alteZeileWeg(sql), [FRISCHER_ANKER]);
+      assert.deepEqual(await alteZeileWeg(t, { sql, aenderungen }), [FRISCHER_ANKER]);
       assert.ok(Date.now() - beginn < TAKT_FRIST_MS, "der Takt löscht innerhalb von 3 s");
     },
   );
