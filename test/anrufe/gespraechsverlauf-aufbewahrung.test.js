@@ -6,7 +6,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import request from "../gemeinsam/testserver-anfrage.mjs";
-import { makePgTestStore, starteHermesAufPglite, waitForStoreStatePg } from "../pg-helpers.js";
+import { makePgTestStore, starteHermesAufPglite } from "../pg-helpers.js";
 import { WEB_SITZUNGS_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
 import { SESSION_COOKIE_NAME, webAuth, webAuthAllowPending, makeAccounts, makeSessions, signValue } from "../../src/web-auth.js";
 import { makeSelfServiceRoutes } from "../../src/self-service-routes.js";
@@ -14,7 +14,7 @@ import { keepsTranscriptForCustomer } from "../../src/diagnostic-retention.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { registerTools } from "../../src/mcp-tools.js";
 import { KOSTENPROFIL } from "../../src/billing/kostenarten.ts";
-import { seedCall, seedState, waitUntil } from "../helpers.js";
+import { seedCall, seedState } from "../helpers.js";
 import { CONV_ID, isoVor, starteAnbieterAttrappe } from "../_iel-inbound-harness.js";
 
 const SECRET = WEB_SITZUNGS_GEHEIMNIS;
@@ -136,7 +136,7 @@ test("Kriterium 4: Mandanten sehen nur den eigenen Gesprächsverlauf, ohne Sitzu
   });
 });
 
-const FRIST_MS = 15000;
+const ZEITGRENZE_MS = 120_000;
 const POLL_TAKT_MS = 100;
 const FRISTEN_TAKT_MS = 40;
 const MAX_DAUER_S = 3600;
@@ -161,6 +161,11 @@ const gespraech = (status, zeilenListe, zusammenfassung = "Termin vereinbart.") 
 
 const anrufIn = (stand) => stand.calls.find((call) => call.id === ID);
 const hatBenachrichtigung = (stand) => stand.notifications.some((eintrag) => eintrag.callId === ID);
+const speicherBis = (t, srv, bedingung) =>
+  srv.warteBis(t, async () => {
+    const stand = await srv.leseSpeicher();
+    return bedingung(stand) && stand;
+  });
 
 async function mitServerAufPglite({ settings = {}, anruf = {}, env = {}, zeilenImStore = SERVER_ZEILEN, zustand = {} }, lauf) {
   const el = await starteAnbieterAttrappe();
@@ -203,10 +208,10 @@ async function mitServerAufPglite({ settings = {}, anruf = {}, env = {}, zeilenI
 
 const texteIn = (stand) => anrufIn(stand).transcript.map((beitrag) => beitrag.text);
 
-test("Kriterium 1: abgeschlossener Anruf mit Zusammenfassung behält den ganzen Gesprächsverlauf nach dem Abschluss", async () => {
+test("Kriterium 1: abgeschlossener Anruf mit Zusammenfassung behält den ganzen Gesprächsverlauf nach dem Abschluss", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitServerAufPglite({}, async ({ srv, el }) => {
     el.setzeAntwort(gespraech("done", SERVER_ZEILEN));
-    const stand = await waitForStoreStatePg(srv, hatBenachrichtigung, FRIST_MS);
+    const stand = await speicherBis(t, srv, hatBenachrichtigung);
     assert.equal(anrufIn(stand).status, "completed");
     assert.deepEqual(texteIn(stand), SERVER_ZEILEN.map((zeile) => zeile.text));
     assert.equal(anrufIn(stand).summary, "Termin vereinbart.");
@@ -223,13 +228,13 @@ const DIAGNOSE_FAELLE = [
 ];
 
 for (const [name, antwort, retentionDays, abgeschlossen] of DIAGNOSE_FAELLE) {
-  test(`Kriterium 3: Diagnose-Anruf ${name} behält das Transkript`, async () => {
+  test(`Kriterium 3: Diagnose-Anruf ${name} behält das Transkript`, { timeout: ZEITGRENZE_MS }, async (t) => {
     await mitServerAufPglite(
       { anruf: { diagnostic: true }, env: { ...DIAGNOSE_ENV, RETENTION_DAYS: retentionDays } },
       async ({ srv, el }) => {
         el.setzeAntwort(antwort);
-        if (abgeschlossen) await waitForStoreStatePg(srv, abgeschlossen, FRIST_MS);
-        else await waitUntil(() => (srv.stdout.match(/\[summary\]/g) ?? []).length >= ZWEI_MELDUNGEN, { timeoutMs: FRIST_MS });
+        if (abgeschlossen) await speicherBis(t, srv, abgeschlossen);
+        else await srv.warteBis(t, () => (srv.stdout.match(/\[summary\]/g) ?? []).length >= ZWEI_MELDUNGEN);
         const stand = await srv.leseSpeicher();
         assert.equal(anrufIn(stand).diagnostic, true, "der gesäte Anruf ist auf Postgres ein Diagnose-Anruf");
         assert.deepEqual(texteIn(stand), SERVER_ZEILEN.map((zeile) => zeile.text));

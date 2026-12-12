@@ -1,6 +1,7 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import { BASE_ENV, waitUntil } from "../helpers.js";
+import { BASE_ENV } from "../helpers.js";
+import { pgliteAenderungen } from "../gemeinsam/pglite-instanz.js";
 import { pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 import { aufraeumenVormerken, vorlage } from "../pglite-helfer.js";
 import { poolAufPglite, serverImportieren } from "../abrechnung/server-mit-testdatenbank.js";
@@ -12,7 +13,7 @@ const ANRUF_ZWEI = "call_geld_boot_zwei";
 const CARRIER_ID = "CA_geld_boot";
 const TELNYX_BASIS = "https://telnyx.geld-boot.invalid";
 const KONTO = "AC_geld_boot";
-const FRIST_BIS_BEENDET_MS = 10_000;
+const ZEITGRENZE_MS = 120_000;
 const MAX_DAUER_S = 60;
 const BUDGET_FAILURE_REASON = "budget-exhausted";
 
@@ -94,6 +95,7 @@ async function zeile(db, id = ANRUF, mandant = MANDANT) {
 let store = null;
 const fehlerzeilen = [];
 umgebungSetzen();
+const { warteBis } = await import("../pg-helpers.js");
 const db = await datenbankAnlegen(() => store);
 const auflegen = aussenweltAbfangen();
 const echtesError = console.error.bind(console);
@@ -111,10 +113,13 @@ after(() => {
   server.close();
 });
 
-test("Kriterium 3: ein vom Boot-Takt gefundener Anruf, dessen Mandant die Kostendecke erreicht hat und den dieser Prozess nie gesehen hat, endet mit dem Budget-Grund, einmal aufgelegt, einmal abgerechnet", async () => {
+test("Kriterium 3: ein vom Boot-Takt gefundener Anruf, dessen Mandant die Kostendecke erreicht hat und den dieser Prozess nie gesehen hat, endet mit dem Budget-Grund, einmal aufgelegt, einmal abgerechnet", { timeout: ZEITGRENZE_MS }, async (t) => {
   await fremderAnruf(db, {});
   assert.equal(store.getCall(ANRUF), null);
-  await waitUntil(() => store.getCall(ANRUF)?.status === "completed", { timeoutMs: FRIST_BIS_BEENDET_MS });
+  await warteBis(t, { quellen: [pgliteAenderungen] }, async () => {
+    const gelesen = await zeile(db);
+    return store.getCall(ANRUF)?.status === "completed" && gelesen.billed_at !== null;
+  });
   await store.drainFlushes();
   const ende = await zeile(db);
   assert.equal(ende.status, "completed");
@@ -123,18 +128,9 @@ test("Kriterium 3: ein vom Boot-Takt gefundener Anruf, dessen Mandant die Kosten
   assert.deepEqual(auflegen, [CARRIER_ID]);
 });
 
-test("Kriterium 3: ein fremder Anruf unter der Kostendecke bleibt nach der Pruefung im Spiegel dieses Prozesses ungebunden, und endet sein Besitzer ihn, zaehlt er hier nicht mehr", async () => {
+test("Kriterium 3: ein fremder Anruf unter der Kostendecke bleibt nach der Pruefung im Spiegel dieses Prozesses ungebunden, und endet sein Besitzer ihn, zaehlt er hier nicht mehr", { timeout: ZEITGRENZE_MS }, async (t) => {
   await fremderAnruf(db, { id: ANRUF_ZWEI, carrierId: "CA_geld_boot_zwei", mandant: MANDANT_ZWEI, laeuftSeitS: 10 });
-  let geprueft = false;
-  await waitUntil(
-    () => {
-      zeile(db, ANRUF_ZWEI, MANDANT_ZWEI).then((gelesen) => {
-        geprueft = gelesen.frist_geld_at !== null;
-      });
-      return geprueft;
-    },
-    { timeoutMs: FRIST_BIS_BEENDET_MS },
-  );
+  await warteBis(t, { quellen: [pgliteAenderungen] }, async () => (await zeile(db, ANRUF_ZWEI, MANDANT_ZWEI)).frist_geld_at !== null);
   assert.equal(store.getCall(ANRUF_ZWEI), null);
   await db.transaction(async (tx) => {
     await tx.query("SELECT set_config('app.current_tenant', $1, true)", [MANDANT_ZWEI]);

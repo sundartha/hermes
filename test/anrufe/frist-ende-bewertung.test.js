@@ -3,10 +3,10 @@ import { test } from "node:test";
 
 import { KOSTENPROFIL } from "../../src/billing/kostenarten.ts";
 import { seedCall, seedState } from "../helpers.js";
-import { starteHermesAufPglite, waitForStoreStatePg } from "../pg-helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 
 const MAX_DAUER_S = 2;
-const FRIST_MS = 20000;
+const ZEITGRENZE_MS = 120_000;
 const ZEILEN = [{ role: "agent", text: "Preis fuer 5 l Olivenoel?" }];
 const CALLER_ZEILEN = [
   { role: "caller", text: "Guten Tag, hier ist Frau Berger vom Labor." },
@@ -17,7 +17,7 @@ const NICHT_ERREICHBAR = "http://127.0.0.1:9";
 
 const anruf = (id, zusatz) => seedCall({ id, answeredAt: new Date().toISOString(), maxDurationS: MAX_DAUER_S, ...zusatz });
 
-test("Frist-Ende Bewertung: ein nach dem Start abgelaufener Anruf endet an der Hoechstdauer bei jeder Anrufart als completed", async () => {
+test("Frist-Ende Bewertung: ein nach dem Start abgelaufener Anruf endet an der Hoechstdauer bei jeder Anrufart als completed", { timeout: ZEITGRENZE_MS }, async (t) => {
   const srv = await starteHermesAufPglite({
     env: { FRISTEN_TAKT_MS: "40", ANTHROPIC_BASE_URL: NICHT_ERREICHBAR, ANTHROPIC_API_KEY: "test-frist-ende-key" },
     seed: seedState({
@@ -29,7 +29,10 @@ test("Frist-Ende Bewertung: ein nach dem Start abgelaufener Anruf endet an der H
     }),
   });
   try {
-    const stand = await waitForStoreStatePg(srv, (s) => s.calls.every((c) => c.status !== "active"), FRIST_MS);
+    const stand = await srv.warteBis(t, async () => {
+      const s = await srv.leseSpeicher();
+      return s.calls.every((c) => c.status !== "active") && s;
+    });
     const statusVon = (id) => stand.calls.find((c) => c.id === id).status;
     assert.equal(statusVon("call_el_mit"), "completed");
     assert.equal(statusVon("call_el_ohne"), "completed");
@@ -41,13 +44,16 @@ test("Frist-Ende Bewertung: ein nach dem Start abgelaufener Anruf endet an der H
   }
 });
 
-test("Frist-Ende Bewertung: ein eingehender Anruf mit Anrufer-Zeilen endet an der Hoechstdauer als completed", async () => {
+test("Frist-Ende Bewertung: ein eingehender Anruf mit Anrufer-Zeilen endet an der Hoechstdauer als completed", { timeout: ZEITGRENZE_MS }, async (t) => {
   const srv = await starteHermesAufPglite({
     env: { FRISTEN_TAKT_MS: "40", ANTHROPIC_BASE_URL: NICHT_ERREICHBAR, ANTHROPIC_API_KEY: "test-frist-ende-key" },
     seed: seedState({ calls: [anruf("call_eingehend", { direction: "inbound", transcript: CALLER_ZEILEN })] }),
   });
   try {
-    const stand = await waitForStoreStatePg(srv, (s) => s.calls.every((c) => c.status !== "active"), FRIST_MS);
+    const stand = await srv.warteBis(t, async () => {
+      const s = await srv.leseSpeicher();
+      return s.calls.every((c) => c.status !== "active") && s;
+    });
     const eingehend = stand.calls.find((c) => c.id === "call_eingehend");
     assert.equal(eingehend.status, "completed");
     assert.equal(eingehend.failureReason, "max-duration-cap");

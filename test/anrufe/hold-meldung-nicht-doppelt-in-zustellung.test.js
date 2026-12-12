@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
 
-import { seedState, waitUntil } from "../helpers.js";
+import { seedState } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { starteBetterStackAttrappe } from "../gemeinsam/better-stack-attrappe.mjs";
 
-const FRIST = { timeout: 60_000 };
+const ZEITGRENZE_MS = 120_000;
 const KURZER_TAKT_MS = 50;
 const WIEDERHOLUNG_MS = 200;
 const TAKTE_NACH_FRIST = Math.ceil(WIEDERHOLUNG_MS / KURZER_TAKT_MS) + 2;
@@ -46,10 +46,9 @@ function haltStand() {
 
 const nurHold = (eingang) => eingang.meldungen.filter(({ id }) => id.startsWith(HOLD_PRAEFIX));
 const marker = async (srv) => (await srv.leseSpeicher()).outageAlerts.find((alert) => alert.code === `${HOLD_PRAEFIX}n_halt`);
-const warteAuf = (bedingung) => waitUntil(bedingung, { timeoutMs: 30_000 });
 const taktStand = (srv) => Math.max(0, ...[...srv.stdout.matchAll(/\[takt\] minimum=(\d+)/g)].map((treffer) => Number(treffer[1])));
 
-test("eine Hold-Meldung in Zustellung wird in den Takten nach der Wiederholfrist nicht ein zweites Mal gesendet", FRIST, async () => {
+test("eine Hold-Meldung in Zustellung wird in den Takten nach der Wiederholfrist nicht ein zweites Mal gesendet", { timeout: ZEITGRENZE_MS }, async (t) => {
   const eingang = await starteBetterStackAttrappe({ halten: true });
   geoeffnet.push(eingang.close);
   const env = {
@@ -63,6 +62,7 @@ test("eine Hold-Meldung in Zustellung wird in den Takten nach der Wiederholfrist
     NODE_OPTIONS: `--import=data:text/javascript,${encodeURIComponent(takt())}`,
   };
   const srv = await starteHermesAufPglite({ env, seed: haltStand() });
+  const warteAuf = (bedingung) => srv.warteBis(t, bedingung, [eingang.ereignisse]);
   try {
     await warteAuf(() => nurHold(eingang).length === 1);
     const ziel = taktStand(srv) + TAKTE_NACH_FRIST;
