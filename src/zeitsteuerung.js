@@ -39,7 +39,7 @@ export function runSweepTick(waechter) {
   for (const { logTag, lauf } of TEILLAEUFE) void lauf(waechter).catch((err) => console.error(logTag, err.message));
 }
 
-export function starteFristenTakt({ store, lifecycle, config, fristen, abfrage, uebergabe, vorspann }) {
+export function starteFristenTakt({ store, lifecycle, config, fristen, abfrage, uebergabe, vorspann, nachholen }) {
   const geldWacheMs = config.safety.budgetWatchdogIntervalMs;
   return starteFristenTaktMitUhr({
     store,
@@ -58,6 +58,7 @@ export function starteFristenTakt({ store, lifecycle, config, fristen, abfrage, 
     abfrage,
     uebergabe,
     vorspann,
+    nachholen,
     limitJeMandant: fristen.fristenLimitJeMandant,
     leaseMs: fristen.fristenTaktMs,
     taktMs: fristen.fristenTaktMs,

@@ -8,6 +8,8 @@ import { qualifiesAsInboxEntry } from "./inbox-entry.ts";
 import { makeAblageBisFreigabe } from "./tts/ablage-bis-freigabe.ts";
 import { createTtsStore } from "./tts/store.ts";
 import { makeDirectiveSynth } from "./tts/directive-synth.ts";
+import { endeSchreiben } from "./telephony/anruf-abschluss.ts";
+import { makeNachholliste } from "./billing/abrechnung-nachholen.ts";
 import { makeVorspannAblauf } from "./elevenlabs/vorspann-ablauf.ts";
 import { audit } from "./util.ts";
 import { makeDurableAudit } from "./durable-audit.js";
@@ -128,6 +130,13 @@ const priceDriftWatch = makePriceDriftWatch({
   lesePreis: (priceId) => stripeBilling.retrievePriceAmount(priceId),
 });
 
+const gebeFrei = async (call) => {
+  store.leitungsplaetze?.freigeben(call.id);
+  await callFinishOhneUrteil.releaseReserve(call);
+};
+
+const nachholliste = makeNachholliste({ store, abrechnen: (call, nachbuchung) => callFinishOhneUrteil.settleBilling(call, nachbuchung), schreibeEnde: (callId, ende) => endeSchreiben(callId, ende, store), nachAbschluss: gebeFrei });
+
 const callFinishOhneUrteil = makeCallFinish({
   store,
   config,
@@ -141,6 +150,7 @@ const callFinishOhneUrteil = makeCallFinish({
   leitungsplaetze: store.leitungsplaetze,
   budgetReservierung: store.budgetReservierung,
   fremdeTexte: texteFuer,
+  nachholliste,
 });
 
 const abschluesse = zaehleAbschluesse();
@@ -253,6 +263,7 @@ const vorspannAblauf = makeVorspannAblauf({
   awaitAndPersistInboundElResult: elevenLabsOutbound.awaitAndPersistInboundElResult,
   billThunk,
   finishCall: callFinish.finishCall,
+  beiEndefehler: nachholliste.merkeEnde,
   ausgehendGesperrt: () => ausgehendGesperrt(config, store),
   now: Date.now,
 });
@@ -299,6 +310,7 @@ const deps = {
   provisionRetryWatch,
   priceDriftWatch,
   nachbuchlauf,
+  nachholliste,
   messaging,
   consultDelivery,
   elevenLabsOutbound,
