@@ -153,8 +153,8 @@ function consultRules(p) {
   return p.consultAvailable ? p.loc.prompt.consultRules(p.owner) : "";
 }
 
-export function systemPrompt(call, memory = counterpartyMemoryFor(call)) {
-  const p = promptInputs(call, memory);
+export function systemPrompt(call, memory = counterpartyMemoryFor(call), aufgezeichnet) {
+  const p = { ...promptInputs(call, memory), aufgezeichnet };
   return [
     personaHeader(p),
     p.isInbound ? inboundSituation(p) : outboundSituation(p),
@@ -190,10 +190,10 @@ function recordedItemsBlock({ items, heading, guardrail }) {
   return `${heading}\n${items.map((item) => `- ${item.text}`).join("\n")}\n${guardrail}`;
 }
 
-function recordedMessagesSection({ call, loc }) {
+function recordedMessagesSection({ call, loc, aufgezeichnet }) {
   const b = loc.prompt.recorded;
   return recordedItemsBlock({
-    items: store.callActionItemsGespiegelt(call.id),
+    items: aufgezeichnet ?? store.callActionItemsGespiegelt?.(call.id) ?? [],
     heading: b.heading,
     guardrail: b.guardrail,
   });

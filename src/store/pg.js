@@ -337,6 +337,12 @@ function anrufEinsetzen({ state, eigene }, call) {
   return call;
 }
 
+function anrufUebernehmen({ state, eigene }, gelesen) {
+  const bekannt = ops.getCall(state, gelesen.id);
+  if (!bekannt || !eigene.has(gelesen.id)) return anrufEinsetzen({ state, eigene }, gelesen);
+  return Object.assign(bekannt, gelesen);
+}
+
 async function anrufAnhaengen({ client, state, eigene }, row) {
   return anrufEinsetzen({ state, eigene }, await anrufAusZeile(client, row));
 }
@@ -419,19 +425,22 @@ function macheAnrufSuche({ runner, requireState, wache, eigene }) {
 
   async function leseAusDatenbank(id, uebernehmen, client) {
     const state = requireState();
-    const bekannt = ops.getCall(state, id);
-    if (bekannt && eigene.has(bekannt.id)) return bekannt;
     try {
       const lesen = client ? { withClient: (fn) => fn(client) } : runner;
       const gelesen = await mitZeitgrenze(lesen, { arbeit: (frisch) => anrufLesen(frisch, id), nurFrist: true });
-      return gelesen ? uebernehmen(state, gelesen) : null;
+      if (!gelesen) {
+        wache.austragenWennBestaetigt(id);
+        return null;
+      }
+      if (gelesen.status !== ANRUF_AKTIV) wache.beenden(id);
+      return uebernehmen(state, gelesen);
     } catch (err) {
       console.error("[pg] leseCall fehlgeschlagen:", err.message);
       throw err;
     }
   }
 
-  const leseAnrufMitClient = (id, client) => leseAusDatenbank(id, (state, gelesen) => anrufEinsetzen({ state, eigene }, gelesen), client);
+  const leseAnrufMitClient = (id, client) => leseAusDatenbank(id, (state, gelesen) => anrufUebernehmen({ state, eigene }, gelesen), client);
   const leseAnruf = (id) => leseAnrufMitClient(id);
   const leseAnrufUngebunden = (id) => leseAusDatenbank(id, (_state, gelesen) => gelesen);
   const leseAnrufAusDatenbank = async (id) => {
@@ -442,40 +451,7 @@ function macheAnrufSuche({ runner, requireState, wache, eigene }) {
       throw err;
     }
   };
-  const leseAnrufFuerAnzeige = (id) => anzeigeAbgleich({ runner, eigene, lese: leseAnrufUngebunden, anrufLesen }, id);
-  return { attachActiveCallRow, attachActiveCallImMandanten, attachActiveCallByKey, leseAnruf, leseAnrufMitClient, leseAnrufUngebunden, leseAnrufAusDatenbank, leseAnrufFuerAnzeige };
-}
-
-async function anzeigeAbgleich({ runner, eigene, lese, anrufLesen }, id) {
-  const bekannt = await lese(id);
-  if (!bekannt || bekannt.elNachlaufStartedAt || !eigene.has(bekannt.id)) return bekannt;
-  try {
-    const gelesen = await mitZeitgrenze(runner, { arbeit: (frisch) => anrufLesen(frisch, id), nurFrist: true });
-    return anzeigeStand(bekannt, gelesen);
-  } catch (err) {
-    console.error("[pg] leseCall fehlgeschlagen:", err.message);
-    return bekannt;
-  }
-}
-
-function beendeteKopieStand(bekannt, gelesen) {
-  const stand = { ...bekannt, transcript: gelesen.transcript };
-  for (const feld of ["answeredAt", "endedAt", "summary", "failureReason"]) stand[feld] = bekannt[feld] || gelesen[feld];
-  return stand;
-}
-
-function abgebrochenStand(mitNachlauf, gelesen) {
-  return { ...mitNachlauf, status: "completed", endedAt: gelesen.endedAt || mitNachlauf.endedAt, failureReason: null };
-}
-
-function anzeigeStand(bekannt, gelesen) {
-  const mitNachlauf = gelesen?.elNachlaufStartedAt ? { ...bekannt, elNachlaufStartedAt: gelesen.elNachlaufStartedAt } : bekannt;
-  if (!gelesen || gelesen.status === ANRUF_AKTIV) return mitNachlauf;
-  if (bekannt.status === "failed" && gelesen.status === "cancelled") return abgebrochenStand(mitNachlauf, gelesen);
-  if (bekannt.status !== ANRUF_AKTIV && gelesen.transcript.length <= bekannt.transcript.length) return mitNachlauf;
-  if (bekannt.status !== ANRUF_AKTIV) return beendeteKopieStand(mitNachlauf, gelesen);
-  const { status, answeredAt, endedAt, summary, failureReason, transcript } = gelesen;
-  return { ...mitNachlauf, status, answeredAt, endedAt, summary, failureReason, transcript };
+  return { attachActiveCallRow, attachActiveCallImMandanten, attachActiveCallByKey, leseAnruf, leseAnrufMitClient, leseAnrufUngebunden, leseAnrufAusDatenbank };
 }
 
 async function loesen(wache, callId, schreiben) {
@@ -551,7 +527,7 @@ function plattformBindungMethoden({ requireState, plattformNutzung }) {
   };
 }
 
-function anrufStatusMethoden({ requireState, save, wache, eigene, attachActiveCallRow, attachActiveCallImMandanten, attachActiveCallByKey, leseAnruf, leseAnrufUngebunden, leseAnrufAusDatenbank, leseAnrufFuerAnzeige, anrufAnlegen, anlegenZuruecknehmen, anrufe, posteingang, posteingangAnrufe }) {
+function anrufStatusMethoden({ requireState, save, wache, eigene, attachActiveCallRow, attachActiveCallImMandanten, attachActiveCallByKey, leseAnruf, leseAnrufUngebunden, leseAnrufAusDatenbank, anrufAnlegen, anlegenZuruecknehmen, anrufe, posteingang, posteingangAnrufe }) {
   return {
     createCall(input) {
       const call = ops.createCall(requireState(), { ...input, instanz: EIGENE_KENNUNG });
@@ -583,7 +559,7 @@ function anrufStatusMethoden({ requireState, save, wache, eigene, attachActiveCa
     bewachteAnrufe: () => wache.bewachte(),
     leseCall: leseAnruf,
     leseCallAusDatenbank: leseAnrufAusDatenbank,
-    leseCallUngebunden: (id, { fuerAnzeige = false } = {}) => (fuerAnzeige ? leseAnrufFuerAnzeige(id) : leseAnrufUngebunden(id)),
+    leseCallUngebunden: leseAnrufUngebunden,
     attachActiveCall(wert, { schluessel, mandant } = {}) {
       if (schluessel) return attachActiveCallByKey(SCHLUESSEL_ARTEN[schluessel], wert);
       return mandant ? attachActiveCallImMandanten(wert, mandant) : attachActiveCallRow(ACTIVE_CALL_BY_ID_SQL, wert);
@@ -811,9 +787,8 @@ function rueckfrageRechercheMethoden({ requireState, anrufe, anrufZeileAendern }
 
 function aktionKalenderMethoden({ requireState, save, posteingang, kalender }) {
   return {
-    addActionItem: async (callId, text, type = "todo") => posteingang.anlegen(requireState(), callId, { text, type }),
+    addActionItem: async (callId, text, type = "todo") => posteingang.anlegen(callId, { text, type }),
     callActionItems: (callId) => posteingang.lesen(callId),
-    callActionItemsGespiegelt: (callId) => ops.callActionItems(requireState(), callId),
     toggleActionItem(id) {
       const state = requireState();
       const item = ops.toggleActionItem(state, id);
