@@ -73,7 +73,7 @@ const VERBINDUNGEN_DER_DATENBANK =
 const VERBINDUNG_MIT_PID =
   "SELECT count(*)::int AS anzahl FROM pg_stat_activity WHERE datname = $1 AND pid = $2";
 
-function schreibeAnfragenMit(client, weiche, antwortbar) {
+function schreibeAnfragenMit(client, weiche, verbindung) {
   let rest = Buffer.alloc(0);
   let angemeldet = false;
   client.on("data", (teil) => {
@@ -86,7 +86,8 @@ function schreibeAnfragenMit(client, weiche, antwortbar) {
       if (angemeldet && String.fromCharCode(rest[0]) === NACHRICHT_ANFRAGE) {
         const text = rest.toString("utf8", NACHRICHT_KOPF_BYTES, laenge - ENDE_DER_ANFRAGE_BYTES);
         weiche.anfragen.push(text);
-        if (antwortbar) weiche.beantwortbareAnfragen.push(text);
+        verbindung.anfragen.push(text);
+        if (verbindung.antwortbar) weiche.beantwortbareAnfragen.push(text);
       }
       angemeldet = true;
       rest = rest.subarray(laenge);
@@ -136,6 +137,7 @@ async function starteWeiche(zielAdresse) {
     anfragen: [],
     haltenAnnahmeMs: [],
     verzoegerungsschritte: 0,
+    verbindungen: [],
   };
   const alle = new Set();
   const festgehalten = new Set();
@@ -147,6 +149,12 @@ async function starteWeiche(zielAdresse) {
   const server = net.createServer((client) => {
     merke(client);
     weiche.angenommen += 1;
+    const verbindung = {
+      annahmeMs: performance.now(),
+      anfragen: [],
+      antwortbar: weiche.modus === DURCHLASSEN || weiche.modus === VERLANGSAMEN,
+    };
+    weiche.verbindungen.push(verbindung);
     if (weiche.modus === HALTEN) weiche.haltenAnnahmeMs.push(performance.now());
     client.on("close", () => {
       weiche.geschlossen += 1;
@@ -157,7 +165,7 @@ async function starteWeiche(zielAdresse) {
       client.resume();
       return;
     }
-    schreibeAnfragenMit(client, weiche, weiche.modus === DURCHLASSEN || weiche.modus === VERLANGSAMEN);
+    schreibeAnfragenMit(client, weiche, verbindung);
     const dahinter = net.connect(Number(ziel.port), ziel.hostname);
     merke(dahinter);
     client.pipe(dahinter);
@@ -194,13 +202,17 @@ async function starteWeiche(zielAdresse) {
   });
 }
 
-async function mitPgDienst(t, umgebung, pruefung) {
+function mitPgDienst(t, umgebung, pruefung) {
+  return mitPgDienstUndEmpfaenger(t, { umgebung, antworte: antwortetMit(HTTP_OK) }, pruefung);
+}
+
+async function mitPgDienstUndEmpfaenger(t, { umgebung, antworte }, pruefung) {
   const db = await echteDatenbank(t);
   if (!db) return;
   const weiche = await starteWeiche(db.adresse);
   try {
     await mitGemeldetemDienst(
-      { antworte: antwortetMit(HTTP_OK), umgebung: pgStartUmgebung(weiche.adresse, umgebung) },
+      { antworte, umgebung: pgStartUmgebung(weiche.adresse, umgebung) },
       async (dienst, empfaenger) => {
         try {
           await pruefung({ db, weiche, dienst, empfaenger });
@@ -479,23 +491,47 @@ test("Lebenszeichen: jede Prüfung stellt der Datenbank eine Anfrage", async (t)
   });
 });
 
+function haeltBeiDerNaechstenMeldungAn() {
+  const anhalten = { dienst: null, angehalten: false };
+  const antworte = (antwort) => {
+    if (anhalten.dienst && !anhalten.angehalten) {
+      anhalten.dienst.child.kill("SIGSTOP");
+      anhalten.angehalten = true;
+    }
+    antwortetMit(HTTP_OK)(antwort);
+  };
+  return { anhalten, antworte };
+}
+
+const istPruefverbindung = (verbindung) => verbindung.anfragen[0] === PRUEF_ABFRAGE;
+
+function meldungAusPruefungAb(weiche, empfaenger, weckMs) {
+  const pruefung = weiche.verbindungen.find(
+    (verbindung) => verbindung.annahmeMs >= weckMs && istPruefverbindung(verbindung),
+  );
+  return pruefung && empfaenger.meldungen.find(({ zeitMs }) => zeitMs >= pruefung.annahmeMs);
+}
+
 test("Lebenszeichen: ein Event-Loop-Verzug über der Grenze verhindert die Meldung, danach kommt die nächste", async (t) => {
-  const datenbank = await datenbankUmgebung(t);
-  if (!datenbank) return;
-  const umgebung = { ...KURZER_TAKT, HERZSCHLAG_VERZUG_GRENZE_MS: KLEINE_VERZUGSGRENZE_MS, ...datenbank };
-  await mitGemeldetemDienstAufPostgres(
-    { antworte: antwortetMit(HTTP_OK), umgebung },
-    async (dienst, empfaenger) => {
+  const umgebung = { ...KURZER_TAKT, HERZSCHLAG_VERZUG_GRENZE_MS: KLEINE_VERZUGSGRENZE_MS };
+  const { anhalten, antworte } = haeltBeiDerNaechstenMeldungAn();
+  await mitPgDienstUndEmpfaenger(
+    t,
+    { umgebung, antworte },
+    async ({ weiche, dienst, empfaenger }) => {
       await assertGesundGemeldet(empfaenger, GESUNDE_MELDUNGEN);
       let weckMs = null;
       try {
-        dienst.child.kill("SIGSTOP");
+        anhalten.dienst = dienst;
+        const angehalten = await wirdWahr(() => anhalten.angehalten);
+        assert.equal(angehalten, true, "Lebenszeichen: vor dem Anhalten kommt keine Meldung");
         await echtWarten(ANHALTEN_MS);
         weckMs = performance.now();
       } finally {
+        anhalten.dienst = null;
         dienst.child.kill("SIGCONT");
       }
-      const nachDemAnhalten = () => empfaenger.meldungen.find(({ zeitMs }) => zeitMs >= weckMs);
+      const nachDemAnhalten = () => meldungAusPruefungAb(weiche, empfaenger, weckMs);
       const wieder = await wirdWahr(() => nachDemAnhalten() !== undefined);
       assert.equal(wieder, true, "Lebenszeichen: nach dem Anhalten kommt keine Meldung mehr");
       const abstand = nachDemAnhalten().zeitMs - weckMs;
