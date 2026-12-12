@@ -22,7 +22,6 @@
   "uhrBestand": [],
   "uhrQuellenBestand": [
     "src/consult/in-call.ts",
-    "src/routes/intern-status.js",
     "src/store/state-ops.js",
     "src/store/tts-ablage.js"
   ],

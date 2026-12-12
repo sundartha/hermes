@@ -57,6 +57,7 @@ import { anfrageMessung } from "./utils/anfrage-messung.ts";
 import { KEINE_TELEMETRIE } from "./utils/telemetrie.ts";
 import { APP_PATH, LEGACY_PORTAL_PATH, LOGIN_ALIAS_PATHS, APP_ALIAS_PATHS } from "./portal-paths.js";
 import { HTTP_BAD_REQUEST, HTTP_FOUND, HTTP_NOT_FOUND, HTTP_SERVER_ERROR } from "./utils/http.ts";
+import { jetztMs } from "./utils/zeitquelle.ts";
 
 const BODY_LIMIT = "100kb";
 const LOGIN_PATH = "/auth/login";
@@ -112,7 +113,7 @@ export function installGlobalMiddleware({
   app.use(anfrageMessung(telemetrie));
   app.use(securityHeaders);
   app.use(abschaltweiche);
-  app.use(VOICE_PATH_PREFIX, makeAntwortdauerMiddleware(Date.now));
+  app.use(VOICE_PATH_PREFIX, makeAntwortdauerMiddleware(jetztMs));
 
   const limitJeInstanz = anteiligesLimit(config.safety.rateLimitPerMin, config.safety.serverInstanzen);
   const rateLimiter = createRateLimiter(limitJeInstanz);
