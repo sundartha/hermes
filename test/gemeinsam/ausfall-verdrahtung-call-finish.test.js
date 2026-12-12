@@ -173,7 +173,7 @@ test("Schreibfehler beim Buchen gibt die Ausgangsreserve trotzdem frei", async (
   assert.deepEqual(freigaben, [call.id]);
 });
 
-test("Schreibfehler beim Buchen wird mit Text geloggt und der Anruf endet trotzdem", async (t) => {
+test("Schreibfehler beim Buchen: finishCall lehnt mit dem Schreibfehler ab statt ihn selbst zu loggen, und der Anruf endet trotzdem", async (t) => {
   const call = seedCall({
     status: "completed",
     direction: "outbound",
@@ -190,11 +190,11 @@ test("Schreibfehler beim Buchen wird mit Text geloggt und der Anruf endet trotzd
     },
   };
 
-  await makeFinish({ store, audit: auditSpy().audit }).finishCall(call);
+  await assert.rejects(makeFinish({ store, audit: auditSpy().audit }).finishCall(call), { message: "Schreibfehler" });
 
   const meldungen = fehler.mock.calls.map((aufruf) => aufruf.arguments);
   assert.deepEqual(
     meldungen.filter((args) => args[0] === "[billing] settle:"),
-    [["[billing] settle:", "Schreibfehler"]],
+    [],
   );
 });
