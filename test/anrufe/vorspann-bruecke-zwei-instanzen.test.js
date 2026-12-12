@@ -139,6 +139,7 @@ test("Treffen Wiedergabe-Ende auf B und EL-Bein-Abheben auf A gleichzeitig ein, 
     await srv.bis(async () => (await zaehle(srv.sql, TRANSKRIPT_SQL, [callId])) >= 1);
     assert.equal(srv.aufrufe.bruecken.length, 1);
     assert.equal(await zaehle(srv.sql, TRANSKRIPT_SQL, [callId]), 1);
+    await srv.bis(() => zaehleMarke([srv.a, srv.b], "offenlegung_abgespielt") >= 1);
     assert.equal(zaehleMarke([srv.a, srv.b], "offenlegung_abgespielt"), 1);
     assert.equal(zaehleMarke([srv.a, srv.b], ZUSTAND_FEHLT), 0);
   });
