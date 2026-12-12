@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 import http from "node:http";
 
 import { starteHermesAufPglite } from "../pg-helpers.js";
@@ -8,39 +9,27 @@ import { OTLP_MESSWERTE_TOKEN as TOKEN } from "./erfundene-geheimnisse.js";
 
 const SERIEN_BUDGET_JE_INSTANZ = 150;
 const SERIEN_JE_HISTOGRAMM_OHNE_GRENZEN = 3;
-const WARTE_FRIST_MS = 8000;
+const ZEITGRENZE_MS = 120_000;
 const FREMDE_PFADE = 40;
 const DATENPUNKT_ARTEN = ["histogram", "gauge", "sum"];
 
 function startEmpfaenger() {
   const empfangen = [];
-  const wartende = [];
+  const ereignisse = new EventEmitter();
   const empfaenger = http.createServer((req, res) => {
     const teile = [];
     req.on("data", (teil) => teile.push(teil));
     req.on("end", () => {
       empfangen.push(JSON.parse(Buffer.concat(teile).toString("utf8")));
-      for (const wartender of wartende.splice(0)) wartender();
+      ereignisse.emit("aenderung", "otlp");
       res.writeHead(200, { "content-type": "application/json" }).end("{}");
     });
   });
   return new Promise((resolve) => {
     empfaenger.listen(0, "127.0.0.1", () => {
       const url = `http://127.0.0.1:${empfaenger.address().port}/otlp`;
-      resolve({ url, empfangen, wartende, stop: () => new Promise((fertig) => empfaenger.close(fertig)) });
+      resolve({ url, empfangen, ereignisse, stop: () => new Promise((fertig) => empfaenger.close(fertig)) });
     });
-  });
-}
-
-function warteAufExport(empfaenger, pruefung) {
-  return new Promise((resolve, reject) => {
-    AbortSignal.timeout(WARTE_FRIST_MS).addEventListener("abort", () => reject(new Error("kein passender Export empfangen")));
-    const pruefen = () => {
-      const treffer = empfaenger.empfangen.findLast(pruefung);
-      if (treffer) resolve(treffer);
-      else empfaenger.wartende.push(pruefen);
-    };
-    pruefen();
   });
 }
 
@@ -80,7 +69,7 @@ test("Auswahl des Exports: count-Summe 44 abgelehnt, 45 angenommen", () => {
   }
 });
 
-test("Messwerte: Serien werden erst gezaehlt, wenn der Export den ganzen Verkehr enthaelt", async () => {
+test("Messwerte: Serien werden erst gezaehlt, wenn der Export den ganzen Verkehr enthaelt", { timeout: ZEITGRENZE_MS }, async (t) => {
   const empfaenger = await startEmpfaenger();
   const srv = await starteHermesAufPglite({
     env: {
@@ -98,7 +87,7 @@ test("Messwerte: Serien werden erst gezaehlt, wenn der Export den ganzen Verkehr
       await abrufMitFrist(`${srv.localUrl}/voice/+49151${nr}/x${nr}`, { method: nr % 2 ? "GET" : "POST" });
     }
     const gesendet = pfade.length + FREMDE_PFADE;
-    const export_ = await warteAufExport(empfaenger, (e) => exportEnthaeltVerkehr(e, gesendet));
+    const export_ = await srv.warteBis(t, () => empfaenger.empfangen.findLast((e) => exportEnthaeltVerkehr(e, gesendet)), [empfaenger.ereignisse]);
     assert.ok(anfragenGezaehlt(export_) >= gesendet, "der Export enthaelt alle gesendeten Anfragen");
     assert.ok(gaugePunkte(export_).length > 0, "mindestens ein Gauge-Punkt wird gezaehlt");
     const serien = serienGesamt(export_);

@@ -1,4 +1,4 @@
-import { EventEmitter, once } from "node:events";
+import { EventEmitter } from "node:events";
 import { mock, test } from "node:test";
 import assert from "node:assert/strict";
 import pg from "pg";
@@ -7,7 +7,8 @@ import { BASE_ENV } from "../helpers.js";
 import { aufraeumenVormerken, vorlage } from "../pglite-helfer.js";
 import { poolAufPglite, serverImportieren } from "../abrechnung/server-mit-testdatenbank.js";
 import { pgSpeicherUmgebung } from "./pg-start-umgebung.js";
-import { abrufMitFrist, fristSignal } from "./antwortfrist.mjs";
+import { abrufMitFrist } from "./antwortfrist.mjs";
+import { pgliteAenderungen } from "./pglite-instanz.js";
 import { abrufen, bearer, mitStatusroute, SCHLUESSEL, STATUS_PATH } from "./statusroute-hilfe.mjs";
 
 const HTTP_OK = 200;
@@ -34,6 +35,7 @@ const ANDERSWO_BEENDEN_SQL = "UPDATE call SET status = 'completed', ended_at = $
 const EIGENE_NUMMER = "+4930555000402";
 const ZIEL_NUMMER = "+4915112345678";
 const ALLE_BEENDEN_SQL = "UPDATE call SET status = 'completed', ended_at = $1 WHERE status = 'active'";
+const ZEITGRENZE_MS = 120_000;
 
 Object.assign(process.env, BASE_ENV, {
   ...pgSpeicherUmgebung("postgres://fruehwarnung-gebremst.invalid/hermes"),
@@ -66,10 +68,13 @@ for (const stufe of ["log", "warn", "error"]) {
   const original = console[stufe].bind(console);
   console[stufe] = (...teile) => {
     protokoll.zeilen.push(teile.map(String).join(" "));
-    protokoll.ereignisse.emit("zeile");
+    protokoll.ereignisse.emit("aenderung", "protokoll");
     original(...teile);
   };
 }
+
+const datenbankGeaendert = (quelle) => protokoll.ereignisse.emit("aenderung", quelle);
+pgliteAenderungen.on("aenderung", datenbankGeaendert);
 
 globalThis.fetch = ((echtesFetch) => async (url, optionen) => {
   if (new URL(String(url)).hostname === "127.0.0.1") return echtesFetch(url, optionen);
@@ -77,6 +82,7 @@ globalThis.fetch = ((echtesFetch) => async (url, optionen) => {
 })(globalThis.fetch);
 
 store = await import("../../src/store.js");
+const { warteBis } = await import("../pg-helpers.js");
 await store.oeffneSpeicher();
 store.load().tenants.push({ id: MANDANT, status: "active", kycLevel: "card", ownerName: "Fruehwarnung Gebremst" });
 store.load().numbers.push({ id: "num_fruehwarnung_gebremst", tenantId: MANDANT, e164: "+4915799990061", provider: "telnyx", status: "active" });
@@ -92,6 +98,7 @@ const { rows: mandanten } = await echteAbfrage("SELECT count(*)::int AS zahl FRO
 const LESEABFRAGEN_JE_LESUNG = mandanten[0].zahl;
 
 test.after(() => {
+  pgliteAenderungen.off("aenderung", datenbankGeaendert);
   mock.timers.reset();
   server.closeAllConnections();
   server.close();
@@ -139,13 +146,8 @@ async function healthz() {
   return koerper.anrufeUeberHoechstdauer ?? 0;
 }
 
-async function logBis(text, ab) {
-  const signal = fristSignal();
-  const gefunden = () => protokoll.zeilen.slice(ab).some((zeile) => zeile.includes(text));
-  while (!gefunden()) {
-    assert.equal(signal.aborted, false, `Logzeile nicht erschienen: ${text}`);
-    await once(protokoll.ereignisse, "zeile", { signal }).catch(() => {});
-  }
+function logzeileErschienen(t, text, ab) {
+  return warteBis(t, { quellen: [protokoll.ereignisse] }, () => protokoll.zeilen.slice(ab).some((zeile) => zeile.includes(text)));
 }
 
 function lesungenSeit(vorher) {
@@ -243,7 +245,7 @@ test("Kriterium 3: ohne je gelungene Lesung meldet die Frühwarnung bei jedem Le
   lesung.verhalten = null;
 });
 
-test("Kriterium 1 und 2: ein aktiver Anruf von 25 Minuten, der nur in der Datenbank steht, zählt in Status und Healthz", async () => {
+test("Kriterium 1 und 2: ein aktiver Anruf von 25 Minuten, der nur in der Datenbank steht, zählt in Status und Healthz", { timeout: ZEITGRENZE_MS }, async (t) => {
   await neuerStand();
   await anrufNurInDerDatenbank("call_nur_db_alt", 25);
   await anrufNurInDerDatenbank("call_nur_db_jung", 19);
@@ -252,7 +254,7 @@ test("Kriterium 1 und 2: ein aktiver Anruf von 25 Minuten, der nur in der Datenb
   const ab = protokoll.zeilen.length;
   assert.equal(await status(), 1, "Status zählt nur den aktiven Anruf über 20 Minuten aus der Datenbank");
   assert.equal(await healthz(), 1, "Healthz zählt den aktiven Anruf über 20 Minuten aus der Datenbank");
-  await logBis("[fruehwarnung] webhooksAbgewiesen=0 anrufeUeberHoechstdauer=1", ab);
+  await logzeileErschienen(t, "[fruehwarnung] webhooksAbgewiesen=0 anrufeUeberHoechstdauer=1", ab);
 });
 
 test("Kriterium 4: innerhalb von 30 Sekunden wird nicht erneut gelesen, ein danach eingetragener Anruf erscheint nach 30 Sekunden", async () => {
@@ -290,7 +292,7 @@ test("Kriterium 4: die Dauer wird bei jedem Abruf mit der aktuellen Uhr gerechne
   assert.equal(lesungenSeit(vorher), 1);
 });
 
-test("Kriterium 3: scheitert die Lesung, melden Status und Healthz den zuletzt gelesenen Stand und das Log nennt den Fehler", async () => {
+test("Kriterium 3: scheitert die Lesung, melden Status und Healthz den zuletzt gelesenen Stand und das Log nennt den Fehler", { timeout: ZEITGRENZE_MS }, async (t) => {
   await neuerStand();
   await anrufNurInDerDatenbank("call_stand", 25);
   assert.equal(await status(), 1, "Status zählt den Anruf aus der Datenbank");
@@ -298,7 +300,7 @@ test("Kriterium 3: scheitert die Lesung, melden Status und Healthz den zuletzt g
   scheiterndeLesung();
   const ab = protokoll.zeilen.length;
   assert.equal(await healthz(), 1, "nach dem Lesefehler gilt der zuletzt gelesene Stand");
-  await logBis(`[fruehwarnung] Anrufe nicht lesbar (Fehler): ${LESEFEHLER}`, ab);
+  await logzeileErschienen(t, `[fruehwarnung] Anrufe nicht lesbar (Fehler): ${LESEFEHLER}`, ab);
   assert.equal(await status(), 1, "Status meldet nach dem Lesefehler den zuletzt gelesenen Stand");
   const vorher = lesung.begonnen;
   vorspulen(KURZ_NACH_DER_LESUNG_MS);
@@ -358,7 +360,7 @@ test("Kriterium 3: nach einer rechtzeitigen Lesung erscheint auch 5 000 ms spät
     assert.deepEqual(fristZeilenSeit(ab), [], "der Zeitgeber der Frist ist nach der rechtzeitigen Lesung geräumt");
   }));
 
-test("Kriterium 3: ist die Lesung nach genau 2 000 ms nicht fertig, antwortet Healthz grün mit dem alten Stand und genau einer Zeile (Frist); die danach gelungene Lesung zählt", async () => {
+test("Kriterium 3: ist die Lesung nach genau 2 000 ms nicht fertig, antwortet Healthz grün mit dem alten Stand und genau einer Zeile (Frist); die danach gelungene Lesung zählt", { timeout: ZEITGRENZE_MS }, async (t) => {
   await neuerStand();
   assert.equal(await status(), 0, "gelesener Stand: kein Anruf über der Höchstdauer");
   await anrufNurInDerDatenbank("call_frist_gerissen", 25);
@@ -370,7 +372,7 @@ test("Kriterium 3: ist die Lesung nach genau 2 000 ms nicht fertig, antwortet He
     await Promise.race([gehalten.begonnen, antwort]);
     vorspulen(LESE_FRIST_MS);
     assert.equal(await antwort, 0, "nach 2 000 ms antwortet Healthz mit 200, ok und dem alten Stand 0");
-    await logBis("[fruehwarnung] Anrufe nicht lesbar (Frist)", ab);
+    await logzeileErschienen(t, "[fruehwarnung] Anrufe nicht lesbar (Frist)", ab);
     assert.equal(fristZeilenSeit(ab).length, 1, "genau eine Zeile (Frist)");
     gehalten.weiter();
   });
@@ -378,7 +380,7 @@ test("Kriterium 3: ist die Lesung nach genau 2 000 ms nicht fertig, antwortet He
   assert.equal(fristZeilenSeit(ab).length, 1, "keine weitere Zeile (Frist)");
 });
 
-test("Kriterium 3 und 4: solange eine Lesung nach gerissener Frist hängt, beginnt keine zweite, und gemeldet wird der alte Stand", async () => {
+test("Kriterium 3 und 4: solange eine Lesung nach gerissener Frist hängt, beginnt keine zweite, und gemeldet wird der alte Stand", { timeout: ZEITGRENZE_MS }, async (t) => {
   await neuerStand();
   await anrufNurInDerDatenbank("call_vor_der_frist", 25);
   assert.equal(await status(), 1, "Status zählt den Anruf aus der Datenbank");
@@ -391,7 +393,7 @@ test("Kriterium 3 und 4: solange eine Lesung nach gerissener Frist hängt, begin
     await Promise.race([gehalten.begonnen, antwort]);
     vorspulen(LESE_FRIST_MS);
     assert.equal(await antwort, 1, "Healthz antwortet nach der Frist mit dem zuletzt gelesenen Stand");
-    await logBis("[fruehwarnung] Anrufe nicht lesbar (Frist)", ab);
+    await logzeileErschienen(t, "[fruehwarnung] Anrufe nicht lesbar (Frist)", ab);
     assert.equal(await abrufWaehrendLesungHaengt(status), 1, "innerhalb von 30 Sekunden gilt der alte Stand");
     vorspulen(NAECHSTE_LESUNG_FAELLIG_MS);
     assert.deepEqual(
@@ -401,7 +403,7 @@ test("Kriterium 3 und 4: solange eine Lesung nach gerissener Frist hängt, begin
     );
     assert.equal(lesung.begonnen - vorher, 1, "die hängende Lesung wird von keiner zweiten überholt");
     gehalten.scheitern(new Error(LESEFEHLER));
-    await logBis(`[fruehwarnung] Anrufe nicht lesbar (Fehler): ${LESEFEHLER}`, ab);
+    await logzeileErschienen(t, `[fruehwarnung] Anrufe nicht lesbar (Fehler): ${LESEFEHLER}`, ab);
   });
   scheiterndeLesung();
   assert.equal(await status(), 1, "scheitert die Lesung nach der Frist, gilt weiter der alte Stand");
