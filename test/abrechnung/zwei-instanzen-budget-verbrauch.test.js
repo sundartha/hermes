@@ -18,6 +18,7 @@ const GESPRAECH = Object.freeze([
 ]);
 const VERBRAUCH_SQL = "SELECT cost_eur * 100 AS cent FROM usage WHERE tenant_id = 'tenant_kernwege'";
 const ANRUF_SQL = "SELECT id FROM call WHERE to_e164 = $1";
+const ANGENOMMEN_SQL = "SELECT answered_at FROM call WHERE id = $1";
 
 async function verbrauchNachEnde(t, { endeAuf, naechsterAnrufAuf }) {
   if (!postgresVorhanden()) return t.skip("kein Postgres");
@@ -25,6 +26,10 @@ async function verbrauchNachEnde(t, { endeAuf, naechsterAnrufAuf }) {
     const { sql, rufeAn, anbieter } = lauf;
     assert.equal((await rufeAn(lauf[endeAuf], ERSTES_ZIEL)).status, HTTP_OK);
     const [{ id: callId }] = (await sql(ANRUF_SQL, [ERSTES_ZIEL])).rows;
+    await zeilenBis(
+      async () => (await sql(ANGENOMMEN_SQL, [callId])).rows,
+      ([anruf]) => Boolean(anruf?.answered_at),
+    );
     anbieter.beendeGespraech(`conv_${callId}`, GESPRAECH);
     await sendeEnde(lauf[endeAuf], callId);
     await zeilenBis(
