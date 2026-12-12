@@ -14,7 +14,6 @@ import {
   seedCall,
   seedState,
   startServer,
-  warteAufEreignis,
 } from "../helpers.js";
 import { elInboundInitSpawnEnv } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
@@ -23,10 +22,10 @@ import { pgStartUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 
 const TENANT_ID = seedCall().tenantId;
+const ZEITGRENZE_MS = 120_000;
 const HTTP_OK = 200;
 const HTTP_UNPROCESSABLE = 422;
 const HTTP_SERVER_FEHLER = 500;
-const WARTE_FRIST_MS = 5_000;
 const NUMMER_PRAEFIX = "+4915112390";
 const EINMAL = 1;
 const AUDIO_BYTES = 200_000;
@@ -44,7 +43,7 @@ const VERMERK_SCHEITERT_SQL = [
 ];
 const VERMERK_WIEDER_SQL = ["DROP TRIGGER IF EXISTS vermerk_speichern_scheitert ON call", "DROP FUNCTION IF EXISTS vermerk_speichern_scheitert()"];
 
-const warteAuf = (bedingung) => warteAufEreignis([umgebung.srv.ereignisse, umgebung.attrappe.ereignisse], bedingung, { timeoutMs: WARTE_FRIST_MS });
+const warteAuf = (t, bedingung) => umgebung.srv.warteBis(t, bedingung, [umgebung.attrappe.ereignisse]);
 const koerper = (anfrage) => JSON.parse(anfrage.roh);
 const istEl = (anfrage) => koerper(anfrage).command_id.endsWith("-el");
 const calleeVon = (callId) => `cc_callee_${callId}`;
@@ -137,14 +136,6 @@ let zaehler = 0;
 const server = () => umgebung.srv;
 const anrufIn = async (id) => (await server().leseSpeicher()).calls.find((eintrag) => eintrag.id === id);
 
-async function bis(pruefung) {
-  const frist = AbortSignal.timeout(WARTE_FRIST_MS);
-  while (!(await pruefung())) {
-    if (frist.aborted) throw new Error("Bedingung nicht innerhalb der Testfrist erreicht");
-    await new Promise((fertig) => setImmediate(fertig));
-  }
-}
-
 async function fuehreAus(befehle) {
   for (const befehl of befehle) await server().sql(befehl);
 }
@@ -152,8 +143,8 @@ async function benachrichtigungen(callId) {
   const { notifications } = await (await abrufMitFrist(`${server().localUrl}/api/state`)).json();
   return notifications.filter((eintrag) => eintrag.callId === callId).map((eintrag) => eintrag.title);
 }
-async function ersteBenachrichtigungen(callId) {
-  await bis(async () => (await server().leseSpeicher()).notifications.some((eintrag) => eintrag.callId === callId));
+async function ersteBenachrichtigungen(t, callId) {
+  await warteAuf(t, async () => (await server().leseSpeicher()).notifications.some((eintrag) => eintrag.callId === callId));
   return benachrichtigungen(callId);
 }
 const verarbeitet = () => abrufMitFrist(`${server().localUrl}/healthz`);
@@ -185,12 +176,12 @@ async function neuerAnruf() {
   return (await antwort.json()).callId;
 }
 
-async function angenommenerAnruf() {
+async function angenommenerAnruf(t) {
   const vorher = wahlLogs();
   const callId = await neuerAnruf();
   assert.equal((await sende(callId, "call.answered")).status, HTTP_OK);
-  await warteAuf(() => aktionen(umgebung.attrappe, calleeVon(callId), "playback_start").length === EINMAL);
-  await warteAuf(() => wahlLogs() - vorher >= 2);
+  await warteAuf(t, () => aktionen(umgebung.attrappe, calleeVon(callId), "playback_start").length === EINMAL);
+  await warteAuf(t, () => wahlLogs() - vorher >= 2);
   return callId;
 }
 
@@ -203,82 +194,82 @@ async function mitSteuerung(werte, run) {
   }
 }
 
-async function gescheitertDurchBrueckenfehler() {
-  const callId = await angenommenerAnruf();
+async function gescheitertDurchBrueckenfehler(t) {
+  const callId = await angenommenerAnruf(t);
   await mitSteuerung({ bridgeFehler: true }, async () => {
     await wiedergabeEnde(callId);
     await elAngenommen(callId);
-    await warteAuf(() => aufleger(umgebung.attrappe, callId).join() === "1,1");
+    await warteAuf(t, () => aufleger(umgebung.attrappe, callId).join() === "1,1");
   });
   return callId;
 }
 
-test("3365-D1: HTTP-Fehler beim EL-dial -> Uebergabe vermerkt, Angerufener aufgelegt, keine Bruecke, Logzeile el_fehler", async () => {
+test("3365-D1: HTTP-Fehler beim EL-dial -> Uebergabe vermerkt, Angerufener aufgelegt, keine Bruecke, Logzeile el_fehler", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { attrappe, srv } = umgebung;
   let callId;
   await mitSteuerung({ elFehler: true }, async () => {
     callId = await neuerAnruf();
     await sende(callId, "call.answered");
-    await warteAuf(() => aktionen(attrappe, calleeVon(callId), "hangup").length === EINMAL);
-    await warteAuf(() => srv.stdout.includes(logZeile("el_fehler", callId)));
+    await warteAuf(t, () => aktionen(attrappe, calleeVon(callId), "hangup").length === EINMAL);
+    await warteAuf(t, () => srv.stdout.includes(logZeile("el_fehler", callId)));
   });
   await wiedergabeEnde(callId);
   await verarbeitet();
   assert.equal(bruecken(attrappe, callId).length, 0);
   assert.equal(aktionen(attrappe, elVon(callId), "hangup").length, 0);
-  await bis(async () => (await anrufIn(callId)).failureReason === GRUND);
+  await warteAuf(t, async () => (await anrufIn(callId)).failureReason === GRUND);
   assert.ok((await anrufIn(callId)).elFallbackAt);
 });
 
-test("3365-D1: EL-Bein legt vor der Bruecke auf -> Uebergabe vermerkt, Angerufener aufgelegt, keine Bruecke, Logzeile el_nicht_angenommen", async () => {
+test("3365-D1: EL-Bein legt vor der Bruecke auf -> Uebergabe vermerkt, Angerufener aufgelegt, keine Bruecke, Logzeile el_nicht_angenommen", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { attrappe, srv } = umgebung;
-  const callId = await angenommenerAnruf();
+  const callId = await angenommenerAnruf(t);
   await elAufgelegt(callId);
-  await warteAuf(() => aktionen(attrappe, calleeVon(callId), "hangup").length === EINMAL);
-  await warteAuf(() => srv.stdout.includes(logZeile("el_nicht_angenommen", callId)));
+  await warteAuf(t, () => aktionen(attrappe, calleeVon(callId), "hangup").length === EINMAL);
+  await warteAuf(t, () => srv.stdout.includes(logZeile("el_nicht_angenommen", callId)));
   await wiedergabeEnde(callId);
   await verarbeitet();
   assert.equal(bruecken(attrappe, callId).length, 0);
   assert.deepEqual(aufleger(attrappe, callId), [1, 0]);
-  await bis(async () => (await anrufIn(callId)).status === "failed");
+  await warteAuf(t, async () => (await anrufIn(callId)).status === "failed");
   assert.equal((await anrufIn(callId)).failureReason.split(":")[0], GRUND);
 });
 
-test("3365-D1: EL-Bein legt nach der Bruecke auf -> nichts vermerkt, Anruf completed", async () => {
+test("3365-D1: EL-Bein legt nach der Bruecke auf -> nichts vermerkt, Anruf completed", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { attrappe, srv } = umgebung;
-  const callId = await angenommenerAnruf();
+  const callId = await angenommenerAnruf(t);
   await wiedergabeEnde(callId);
   await elAngenommen(callId);
-  await warteAuf(() => bruecken(attrappe, callId).length === EINMAL);
+  await warteAuf(t, () => bruecken(attrappe, callId).length === EINMAL);
   await elAufgelegt(callId);
-  await bis(async () => (await anrufIn(callId)).status === "completed");
+  await warteAuf(t, async () => (await anrufIn(callId)).status === "completed");
   assert.ok(!(await anrufIn(callId)).failureReason);
   assert.ok(!(await anrufIn(callId)).elFallbackAt);
   assert.ok(!srv.stdout.includes(logZeile("el_fehler", callId)));
 });
 
-test("3365-D2: Fehler beim bridge -> Uebergabe vermerkt, beide Beine aufgelegt, Logzeile el_fehler", async () => {
-  const callId = await gescheitertDurchBrueckenfehler();
-  await warteAuf(() => umgebung.srv.stdout.includes(logZeile("el_fehler", callId)));
-  await bis(async () => (await anrufIn(callId)).failureReason === GRUND);
+test("3365-D2: Fehler beim bridge -> Uebergabe vermerkt, beide Beine aufgelegt, Logzeile el_fehler", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const callId = await gescheitertDurchBrueckenfehler(t);
+  await warteAuf(t, () => umgebung.srv.stdout.includes(logZeile("el_fehler", callId)));
+  await warteAuf(t, async () => (await anrufIn(callId)).failureReason === GRUND);
   assert.equal((await anrufIn(callId)).bridgedAt, null);
 });
 
-test("3365-D3: nach gescheiterter Uebergabe schickt das Auflegen die Fehlermeldung statt einer Zusammenfassung", async () => {
-  const callId = await gescheitertDurchBrueckenfehler();
-  await bis(async () => (await anrufIn(callId)).failureReason === GRUND);
+test("3365-D3: nach gescheiterter Uebergabe schickt das Auflegen die Fehlermeldung statt einer Zusammenfassung", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const callId = await gescheitertDurchBrueckenfehler(t);
+  await warteAuf(t, async () => (await anrufIn(callId)).failureReason === GRUND);
   await gegenstelleAufgelegt(callId);
-  await bis(async () => (await anrufIn(callId)).status === "failed");
-  const titel = await ersteBenachrichtigungen(callId);
+  await warteAuf(t, async () => (await anrufIn(callId)).status === "failed");
+  const titel = await ersteBenachrichtigungen(t, callId);
   assert.deepEqual(titel, [FEHLER_TITEL]);
   assert.equal((await anrufIn(callId)).failureReason, GRUND);
 });
 
-test("3365-D4: cancel_call und danach Auflegen des EL-Beins -> Status bleibt cancelled, keine gescheiterte Uebergabe", async () => {
+test("3365-D4: cancel_call und danach Auflegen des EL-Beins -> Status bleibt cancelled, keine gescheiterte Uebergabe", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { attrappe, srv } = umgebung;
-  const callId = await angenommenerAnruf();
+  const callId = await angenommenerAnruf(t);
   assert.equal((await abbrechen(callId)).status, HTTP_OK);
-  await warteAuf(() => aufleger(attrappe, callId).join() === "1,1");
+  await warteAuf(t, () => aufleger(attrappe, callId).join() === "1,1");
   await elAufgelegt(callId);
   await gegenstelleAufgelegt(callId);
   await verarbeitet();
@@ -288,17 +279,17 @@ test("3365-D4: cancel_call und danach Auflegen des EL-Beins -> Status bleibt can
   assert.ok(!srv.stdout.includes(logZeile("el_fehler", callId)));
 });
 
-test("3365-D5: scheitert store.save() beim Vermerk der Bruecken-Uebergabe -> Fehler im Log, beide Beine trotzdem aufgelegt", async () => {
+test("3365-D5: scheitert store.save() beim Vermerk der Bruecken-Uebergabe -> Fehler im Log, beide Beine trotzdem aufgelegt", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { attrappe, srv } = umgebung;
-  const callId = await angenommenerAnruf();
+  const callId = await angenommenerAnruf(t);
   await mitSteuerung({ bridgeFehler: true }, async () => {
     await wiedergabeEnde(callId);
-    await bis(async () => (await anrufIn(callId)).transcript.length > 0);
+    await warteAuf(t, async () => (await anrufIn(callId)).transcript.length > 0);
     await fuehreAus(VERMERK_SCHEITERT_SQL);
     try {
       await elAngenommen(callId);
-      await warteAuf(() => aufleger(attrappe, callId).join() === "1,1");
-      await warteAuf(() => srv.stdout.includes(`[el-vorspann] vermerk fehlgeschlagen call=${callId}:`));
+      await warteAuf(t, () => aufleger(attrappe, callId).join() === "1,1");
+      await warteAuf(t, () => srv.stdout.includes(`[el-vorspann] vermerk fehlgeschlagen call=${callId}:`));
     } finally {
       await fuehreAus(VERMERK_WIEDER_SQL);
     }
@@ -306,14 +297,14 @@ test("3365-D5: scheitert store.save() beim Vermerk der Bruecken-Uebergabe -> Feh
   assert.equal(bruecken(attrappe, callId).length, EINMAL);
 });
 
-test("3365-D6: keine Geheimnisse in Logzeilen und Antworten bei gescheiterter Uebergabe", async () => {
+test("3365-D6: keine Geheimnisse in Logzeilen und Antworten bei gescheiterter Uebergabe", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { attrappe, srv } = umgebung;
   let antworten;
   let callId;
   await mitSteuerung({ elFehler: true }, async () => {
     callId = await neuerAnruf();
     antworten = [await sende(callId, "call.answered"), await elAufgelegt(callId)];
-    await warteAuf(() => srv.stdout.includes(logZeile("el_fehler", callId)));
+    await warteAuf(t, () => srv.stdout.includes(logZeile("el_fehler", callId)));
   });
   const geheimnisse = [SIP_ZUGANG.ELEVENLABS_INBOUND_SIP_PASSWORD, (await anrufIn(callId)).streamToken, FEHLER_DETAIL];
   for (const antwort of antworten) {

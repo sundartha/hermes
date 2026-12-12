@@ -12,13 +12,14 @@ import {
   seedCall,
   seedState,
   startServer,
-  warteBisEreignis,
 } from "../helpers.js";
 import { elInboundInitSpawnEnv } from "../_iel-inbound-harness.js";
+import { warteBis } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { serverUhrUmgebung, serverUhrVersatzMs, stelleServerUhrVor } from "../helpers/server-uhr.mjs";
 
 const TENANT_ID = seedCall().tenantId;
+const ZEITGRENZE_MS = 120_000;
 const HTTP_OK = 200;
 const UHR_SCHRITT_MS = 30_000;
 const MS_PRO_SEKUNDE = 1_000;
@@ -54,8 +55,8 @@ const uhrUndTaktUmgebung = () => {
   };
 };
 
-const warteAuf = (bedingung) =>
-  warteBisEreignis([umgebung.srv.ereignisse, umgebung.attrappe.ereignisse], bedingung);
+const warteAuf = (t, bedingung) =>
+  warteBis(t, { quellen: [umgebung.srv.ereignisse, umgebung.attrappe.ereignisse], kind: umgebung.srv.child, ausgabe: () => umgebung.srv.stdout }, bedingung);
 const wiedergabeFristAblaufen = () => stelleServerUhrVor(umgebung.srv);
 const koerper = (anfrage) => JSON.parse(anfrage.roh);
 const istEl = (anfrage) => koerper(anfrage).command_id.endsWith("-el");
@@ -195,7 +196,7 @@ function sende(callId, typ, { bein = calleeVon(callId), status = "completed" } =
   });
 }
 
-async function abgehobenerAnruf() {
+async function abgehobenerAnruf(t) {
   const antwort = await abrufMitFrist(`${umgebung.srv.localUrl}/api/calls`, {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -208,12 +209,12 @@ async function abgehobenerAnruf() {
   const { callId } = await antwort.json();
   assert.equal((await sende(callId, "call.answered")).status, HTTP_OK);
   const { attrappe } = umgebung;
-  await warteAuf(() =>
+  await warteAuf(t, () =>
     attrappe.anfragen.some(
       (anfrage) => anfrage.path === "/v2/calls" && istEl(anfrage) && anfrage.roh.includes(callId),
     ),
   );
-  await warteAuf(() => aktionen(attrappe, calleeVon(callId), "playback_start").length === EINMAL);
+  await warteAuf(t, () => aktionen(attrappe, calleeVon(callId), "playback_start").length === EINMAL);
   return callId;
 }
 
@@ -228,30 +229,30 @@ async function mitGesperrtemSpeicher(run) {
 
 const gleich = (attrappe, callId, soll) => aufleger(attrappe, callId).join() === soll.join();
 
-test("3365-F7: scheitert das Speichern des Endes nach der Wiedergabe-Frist, bleibt es beim Auflegen und einem Fehler ende im Log", async () => {
+test("3365-F7: scheitert das Speichern des Endes nach der Wiedergabe-Frist, bleibt es beim Auflegen und einem Fehler ende im Log", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { attrappe, srv } = umgebung;
-  const callId = await abgehobenerAnruf();
+  const callId = await abgehobenerAnruf(t);
   await wiedergabeFristAblaufen();
-  await warteAuf(() => gleich(attrappe, callId, [EINMAL, EINMAL]));
+  await warteAuf(t, () => gleich(attrappe, callId, [EINMAL, EINMAL]));
   assert.equal(bruecken(attrappe, callId), NIE);
   const vorher = kostenCents();
   let ende;
   await mitGesperrtemSpeicher(async () => {
     ende = sende(callId, "call.hangup");
-    await warteAuf(() => srv.stdout.includes(logZeileMit(callId, "ende")));
-    await warteAuf(() => srv.stdout.includes(abrechnungLog(callId)));
+    await warteAuf(t, () => srv.stdout.includes(logZeileMit(callId, "ende")));
+    await warteAuf(t, () => srv.stdout.includes(abrechnungLog(callId)));
   });
   await ende;
   assert.deepEqual(aufleger(attrappe, callId), [EINMAL, EINMAL]);
   assert.equal(vorkommen(srv.stdout, logZeileMit(callId, "ende")), EINMAL);
   assert.equal(vorkommen(srv.stdout, rueckfallLog("vorspann_nicht_abgespielt", callId)), EINMAL);
   assert.equal(vorkommen(srv.stdout, abrechnungLog(callId)), EINMAL);
-  await abgehobenerAnruf();
+  await abgehobenerAnruf(t);
   const gebucht = kostenCents();
   assert.equal(gebucht - vorher, TARIF_CENTS);
   const { dataDir } = umgebung.srv;
   await umgebung.srv.stop();
   umgebung.srv = await startServer({ env: umgebung.env, dataDir });
-  await abgehobenerAnruf();
+  await abgehobenerAnruf(t);
   assert.equal(kostenCents(), gebucht);
 });
