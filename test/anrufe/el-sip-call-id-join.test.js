@@ -1,5 +1,6 @@
 import test, { before } from "node:test";
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 
 import { makeElevenLabsOutbound } from "../../src/elevenlabs/outbound.js";
 import { publicCall } from "../../src/store/views.ts";
@@ -10,6 +11,7 @@ import {
   JOIN_SCHLUESSEL_ANRUF_2,
 } from "../fixtures/elevenlabs-conversations.js";
 import { neuePglite } from "../pglite-helfer.js";
+import { warteBis } from "../pg-helpers.js";
 import { fehlerausgabeVon } from "../gemeinsam/fehlerausgabe.js";
 import { mitRegistrierterDid } from "../helpers/elevenlabs-anrufstart-attrappe.mjs";
 
@@ -26,8 +28,7 @@ const GESPRAECH_ANRUF_2 = Object.freeze({
 const CONVERSATION_ID = CONVERSATION_DONE_WITH_ANALYSIS.conversation_id;
 
 const POLL_MS = 5;
-const WARTE_MS = 4000;
-const WARTE_TAKT_MS = 10;
+const ZEITGRENZE_MS = 120_000;
 
 const ZAHL_STATT_STRING = 42;
 
@@ -94,29 +95,33 @@ const neuerAnruf = () =>
     tenantId: BOOTSTRAP,
   });
 
-async function warteBis(pruefung) {
-  const grenze = Date.now() + WARTE_MS;
-  while (Date.now() < grenze) {
-    if (await pruefung()) return true;
-    await new Promise((weiter) => setTimeout(weiter, WARTE_TAKT_MS));
-  }
-  return false;
+function mitSchreibmeldung(store, schreibmeldung) {
+  return Object.defineProperty(Object.create(store), "recordSipCallId", {
+    value: async (...argumente) => {
+      try {
+        return await store.recordSipCallId(...argumente);
+      } finally {
+        schreibmeldung.emit("aenderung");
+      }
+    },
+  });
 }
 
 const anrufStillegen = (callId) => pgStore.endCallRecord(callId, "completed");
 
-test("persistiert wird die sip_call_id aus dem Gespraechs-Datensatz, nicht der call_sid des Anbieters", async () => {
+test("persistiert wird die sip_call_id aus dem Gespraechs-Datensatz, nicht der call_sid des Anbieters", { timeout: ZEITGRENZE_MS }, async (t) => {
   const call = neuerAnruf();
   assert.equal(call.sipCallId, null, "Call-Default: null, nie undefined (json<->pg-Parity)");
 
-  const outbound = outboundFactory(pgStore);
+  const schreibmeldung = new EventEmitter();
+  const outbound = outboundFactory(mitSchreibmeldung(pgStore, schreibmeldung));
   const gefunden = await mitAttrappe(
     { gespraech: GESPRAECH_ANRUF_2 },
     async () => {
       pgStore.recordElevenlabsConversationId(call.id, CONVERSATION_ID);
       await pgStore.markAnswered(call.id);
       await outbound.abfrageDurchLauf(call.id);
-      return warteBis(async () => Boolean((await pgStore.leseCall(call.id))?.sipCallId));
+      return warteBis(t, { quellen: [schreibmeldung] }, async () => Boolean((await pgStore.leseCall(call.id))?.sipCallId));
     },
   );
   anrufStillegen(call.id);

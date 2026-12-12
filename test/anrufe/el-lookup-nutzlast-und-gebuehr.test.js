@@ -1,12 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
-import { seedState, seedCall, waitForLog } from "../helpers.js";
+import { seedState, seedCall } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const HTTP_OK = 200;
+const ZEITGRENZE_MS = 120_000;
 const HTTP_BAD_REQUEST = 400;
 const HTTP_PAYMENT_REQUIRED = 402;
 const HTTP_FORBIDDEN = 403;
@@ -125,10 +126,10 @@ async function withLookupServer({ env = {}, seed = seedOwnAndForeign() } = {}, r
   }
 }
 
-async function logBarrier(srv) {
+async function logBarrier(t, srv) {
   const res = await abrufMitFrist(`${srv.localUrl}/voice/status`, { method: "POST" });
   assert.equal(res.status, HTTP_FORBIDDEN, "Log-Schranke: /voice/status ohne Signatur = 403");
-  await waitForLog(srv, /\[voice-signature\][^\n]*provider=unknown/);
+  await srv.warteBis(t, () => /\[voice-signature\][^\n]*provider=unknown/.test(srv.stdout));
 }
 
 test("EL-LOOKUP L4: gerissene Kostendecke -> 402, Suchdienst NIE gerufen (Absolute Regel 1)", async () => {
@@ -195,7 +196,7 @@ test("EL-LOOKUP L7: Egress-Filter verwirft eine Query mit der Rufnummer des Ange
   });
 });
 
-test("EL-LOOKUP L8 (Gutfall): Fakten als Antwort, Protokoll B5 am Datensatz, Gebuehr B6 gebucht", async (ctx) => {
+test("EL-LOOKUP L8 (Gutfall): Fakten als Antwort, Protokoll B5 am Datensatz, Gebuehr B6 gebucht", { timeout: ZEITGRENZE_MS }, async (ctx) => {
   await withLookupServer({}, async ({ srv, exa }) => {
     const res = await withToken(srv, { conversation_id: OWN_CONVERSATION_ID, query: QUERY });
     assert.equal(res.status, HTTP_OK);
@@ -242,8 +243,8 @@ test("EL-LOOKUP L8 (Gutfall): Fakten als Antwort, Protokoll B5 am Datensatz, Geb
       );
     });
 
-    await ctx.test("die Konsole traegt die Query NICHT (Regel 4 - das Protokoll liegt im Store, nicht im Log)", async () => {
-      await logBarrier(srv);
+    await ctx.test("die Konsole traegt die Query NICHT (Regel 4 - das Protokoll liegt im Store, nicht im Log)", { timeout: ZEITGRENZE_MS }, async (t) => {
+      await logBarrier(t, srv);
       assert.ok(!srv.stdout.includes(QUERY), `Query im Log:\n${srv.stdout}`);
     });
   });

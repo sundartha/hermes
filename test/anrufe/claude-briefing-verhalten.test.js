@@ -1,14 +1,14 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import { EL_OUTBOUND_BOOT_ENV, seedState, seedCall, waitForLog } from "../helpers.js";
-import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite, waitForStoreStatePg } from "../pg-helpers.js";
+import { EL_OUTBOUND_BOOT_ENV, seedState, seedCall } from "../helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { starteAttrappe } from "./attrappen-server.js";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 
 const HTTP_OK = 200;
 const HTTP_UNAVAILABLE = 503;
-const WARTEZEIT_MS = 5000;
+const ZEITGRENZE_MS = 120_000;
 const ZIEL = "+4915112345678";
 
 let skript = [];
@@ -179,13 +179,13 @@ test("R7b-4: ungueltige oder fehlende Hintergrund-Antwort - der Anruf geht ohne 
   }
 });
 
-test("R7b-5: Anbieterausfall - genau ein Versuch, der Anruf geht raus, die Ueberspringen-Meldung nennt den Grund", async () => {
+test("R7b-5: Anbieterausfall - genau ein Versuch, der Anruf geht raus, die Ueberspringen-Meldung nennt den Grund", { timeout: ZEITGRENZE_MS }, async (t) => {
   neuerLauf([]);
   await mitServer({ env: BRIEFING_ENV }, async (srv) => {
     const res = await anruf(srv, {});
     assert.equal(res.status, HTTP_OK);
     assert.equal(anfragen.length, 1);
-    await waitForLog(srv, /\[precall-briefing\] uebersprungen: \S/);
+    await srv.warteBis(t, () => /\[precall-briefing\] uebersprungen: \S/.test(srv.stdout));
     assert.doesNotMatch(srv.stdout, /\[precall-briefing\] uebersprungen: (undefined|Error)/);
     assert.equal((await gespeicherterAnruf(srv)).context ?? null, null);
   });
@@ -229,14 +229,18 @@ const anrufIn = (stand) => stand.calls.find((c) => c.id === "ende_7b");
 const hinweiseIn = (stand) => stand.notifications.filter((n) => n.title === "Neue Call Summary");
 const anrufVon = async (srv) => anrufIn(await srv.leseSpeicher());
 const hinweise = async (srv) => hinweiseIn(await srv.leseSpeicher());
-const speicherBis = (srv, bedingung) => waitForStoreStatePg(srv, bedingung, WARTEZEIT_MS);
+const speicherBis = (t, srv, bedingung) =>
+  srv.warteBis(t, async () => {
+    const stand = await srv.leseSpeicher();
+    return bedingung(stand) && stand;
+  });
 
-async function beendeUndWarte(srv) {
+async function beendeUndWarte(t, srv) {
   await meldeEnde(srv);
-  await speicherBis(srv, (stand) => anrufIn(stand).billedAt);
+  await speicherBis(t, srv, (stand) => anrufIn(stand).billedAt);
 }
 
-test("R7b-7: Anrufende - Zusammenfassung wird mit Auftrag und Transkript angefragt und samt Aktionspunkten gespeichert", async () => {
+test("R7b-7: Anrufende - Zusammenfassung wird mit Auftrag und Transkript angefragt und samt Aktionspunkten gespeichert", { timeout: ZEITGRENZE_MS }, async (t) => {
   neuerLauf([
     text(
       JSON.stringify({
@@ -248,7 +252,7 @@ test("R7b-7: Anrufende - Zusammenfassung wird mit Auftrag und Transkript angefra
   ]);
   await mitServer({ env: { ANTHROPIC_BASE_URL: attrappe.url }, calls: [ENDE_ZUSTAND()] }, async (srv) => {
     await meldeEnde(srv);
-    await speicherBis(srv, (stand) => hinweiseIn(stand).length === 1);
+    await speicherBis(t, srv, (stand) => hinweiseIn(stand).length === 1);
     assert.equal(anfragen.length, 1);
     const [a] = anfragen;
     assert.equal(a.max_tokens, 800);
@@ -266,11 +270,11 @@ test("R7b-7: Anrufende - Zusammenfassung wird mit Auftrag und Transkript angefra
   });
 });
 
-test("R7b-8: ohne Auftrag fehlt die Auftragszeile; ohne Angabe der Modellantwort gilt 'unclear' und es gibt keine Aktionspunkte", async () => {
+test("R7b-8: ohne Auftrag fehlt die Auftragszeile; ohne Angabe der Modellantwort gilt 'unclear' und es gibt keine Aktionspunkte", { timeout: ZEITGRENZE_MS }, async (t) => {
   neuerLauf([text(JSON.stringify({ summary: "Gespraech gefuehrt." }))]);
   await mitServer({ env: { ANTHROPIC_BASE_URL: attrappe.url }, calls: [ENDE_ZUSTAND({ goal: "" })] }, async (srv) => {
     await meldeEnde(srv);
-    await speicherBis(srv, (stand) => hinweiseIn(stand).length === 1);
+    await speicherBis(t, srv, (stand) => hinweiseIn(stand).length === 1);
     const [{ content }] = anfragen[0].messages;
     assert.ok(content.startsWith("Richtung: outbound\nAnrufdatum: 2026-01-01 (Europe/Berlin)\n\nTRANSKRIPT:\n"));
     assert.equal((await anrufVon(srv)).objectiveAchieved, "unclear");
@@ -278,22 +282,22 @@ test("R7b-8: ohne Auftrag fehlt die Auftragszeile; ohne Angabe der Modellantwort
   });
 });
 
-test("R7b-9: keine JSON-Antwort - der Text des Modells wird nicht zur Zusammenfassung", async () => {
+test("R7b-9: keine JSON-Antwort - der Text des Modells wird nicht zur Zusammenfassung", { timeout: ZEITGRENZE_MS }, async (t) => {
   neuerLauf([text("Der Tisch ist reserviert.")]);
   await mitServer({ env: { ANTHROPIC_BASE_URL: attrappe.url }, calls: [ENDE_ZUSTAND()] }, async (srv) => {
     await meldeEnde(srv);
-    await speicherBis(srv, (stand) => anrufIn(stand).objectiveAchieved === "unclear");
+    await speicherBis(t, srv, (stand) => anrufIn(stand).objectiveAchieved === "unclear");
     assert.ok(!String((await anrufVon(srv)).summary ?? "").includes("Der Tisch ist reserviert."));
     for (const h of await hinweise(srv)) assert.ok(!h.body.includes("Der Tisch ist reserviert."));
   });
 });
 
-test("R7b-10: Zusammenfassungen ausgeschaltet - keine Anfrage und kein Hinweis; ein Fehlversuch wird einmal wiederholt", async () => {
+test("R7b-10: Zusammenfassungen ausgeschaltet - keine Anfrage und kein Hinweis; ein Fehlversuch wird einmal wiederholt", { timeout: ZEITGRENZE_MS }, async (t) => {
   neuerLauf([text(JSON.stringify({ summary: "x" }))]);
   await mitServer(
     { env: { ANTHROPIC_BASE_URL: attrappe.url }, settings: { allowSummaries: false }, calls: [ENDE_ZUSTAND()] },
     async (srv) => {
-      await beendeUndWarte(srv);
+      await beendeUndWarte(t, srv);
       assert.equal(anfragen.length, 0);
       assert.equal((await hinweise(srv)).length, 0);
     },
@@ -301,7 +305,7 @@ test("R7b-10: Zusammenfassungen ausgeschaltet - keine Anfrage und kein Hinweis; 
   neuerLauf([ausfall(), text(JSON.stringify({ summary: "Nach Wiederholung." }))]);
   await mitServer({ env: { ANTHROPIC_BASE_URL: attrappe.url, LLM_BACKOFF_MS: "1" }, calls: [ENDE_ZUSTAND()] }, async (srv) => {
     await meldeEnde(srv);
-    await speicherBis(srv, (stand) => hinweiseIn(stand).length === 1);
+    await speicherBis(t, srv, (stand) => hinweiseIn(stand).length === 1);
     assert.equal(anfragen.length, 2);
     assert.equal((await anrufVon(srv)).summary, "Nach Wiederholung.");
   });
