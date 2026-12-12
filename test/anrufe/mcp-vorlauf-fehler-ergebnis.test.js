@@ -89,11 +89,22 @@ test("Fehlertext: ohne Tabellen oder mit leerem Text bleibt der englische Letzte
 
 const FERTIG = { status: "completed", answeredAt: "2026-01-01T10:00:00Z", transcript: [] };
 
-test("Ergebnis: Zusammenfassung nimmt das erste nicht leere von Summary, Fehlertext, Wartetext", () => {
+test("Ergebnis: Zusammenfassung nimmt das erste nicht leere von Summary mit Ergebnis, Fehlertext, Wartetext", () => {
   const fehlgeschlagen = { ...FERTIG, status: "failed", failureReason: "not-placed:start-403" };
   const fehltext = DE.callFailedSummary("not-placed:start-403");
+  const ergebnis = { outcome: "Termin steht", nextStep: null };
   assert.ok(fehltext);
-  assert.equal(pickTranscript("c1", { ...fehlgeschlagen, summary: "Termin steht" }, DE).result_summary, "Termin steht");
+  assert.equal(pickTranscript("c1", { ...fehlgeschlagen, summary: "Termin steht", result: ergebnis }, DE).result_summary, "Termin steht");
+  assert.equal(
+    pickTranscript("c1", { ...fehlgeschlagen, summary: "Termin steht" }, DE).result_summary,
+    fehltext,
+    "eine vorlaeufige Zusammenfassung ohne Ergebnis wird nicht gezeigt",
+  );
+  assert.equal(
+    pickTranscript("c1", { ...FERTIG, summary: "Vorlaeufig vom Anbieter" }, DE).result_summary,
+    DE.awaitSummary,
+    "ohne Ergebnis zeigt das Ergebnis den Wartetext statt der vorlaeufigen Zusammenfassung",
+  );
   assert.equal(pickTranscript("c1", { ...fehlgeschlagen, summary: "" }, DE).result_summary, fehltext);
   assert.equal(pickTranscript("c1", { ...fehlgeschlagen, summary: null }, DE).result_summary, fehltext);
   assert.equal(pickTranscript("c1", { ...FERTIG, summary: "" }, EN).result_summary, EN.awaitSummary);
