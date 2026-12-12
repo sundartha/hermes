@@ -3,14 +3,14 @@ import { test } from "node:test";
 
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { mitVerbindung, POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
-import { starteHermesAufEchtemPostgres } from "../anrufe/hermes-mit-postgres.js";
+import { postgresAenderungen, starteHermesAufEchtemPostgres } from "../anrufe/hermes-mit-postgres.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
 import { starteAblehnendeAttrappe } from "../gemeinsam/vorspann-fahrzeug.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { EL_OUTBOUND_ZUGANG_BOOT_ENV, placeCall } from "../helpers.js";
+import { warteBis } from "../pg-helpers.js";
 
 const ZEITGRENZE_MS = 120_000;
-const TAKT_FRIST_MS = 30_000;
 const LEBEN_FRIST_S = 30;
 const EINMAL = 1;
 const HTTP_UPSTREAM_FEHLER = 502;
@@ -49,16 +49,11 @@ async function lebenszeichen(sql) {
   return rows;
 }
 
-async function bisErfuellt(pruefung, was) {
-  const frist = AbortSignal.timeout(TAKT_FRIST_MS);
-  let stand = await pruefung();
-  while (!stand) {
-    assert.ok(!frist.aborted, `nicht erreicht: ${was}`);
-    await new Promise((fertig) => setImmediate(fertig));
-    stand = await pruefung();
-  }
-  return stand;
-}
+const beobachtung = (aenderungen, instanz) => ({
+  quellen: [aenderungen, instanz.ereignisse],
+  kind: instanz.child,
+  ausgabe: () => instanz.stdout,
+});
 
 const voiceUmgebung = (url) => ({
   TELNYX_API_KEY: "KEYtest-secret",
@@ -85,15 +80,16 @@ async function gespeicherteRueckfrage(sql, id = ANRUF) {
 
 test("Lebenszeichen: A meldet sich beim Start mit seiner Kennung und erneuert die Zeit alle 10 Sekunden", { timeout: ZEITGRENZE_MS }, (t) =>
   mitDatenbank(t, async ({ db, sql }) => {
-    await starteInstanz(t, db);
+    const a = await starteInstanz(t, db);
+    const aenderungen = await postgresAenderungen(t, db.adresse);
     const [erste, ...weitere] = await lebenszeichen(sql);
     assert.equal(weitere.length, 0, "genau eine Zeile");
     assert.match(erste.kennung, KENNUNG);
     assert.ok(erste.alter_s < LEBEN_FRIST_S, `frisch nach Datenbankuhr: ${erste.alter_s}`);
-    const spaeter = await bisErfuellt(async () => {
+    const spaeter = await warteBis(t, beobachtung(aenderungen, a), async () => {
       const [zeile] = await lebenszeichen(sql);
       return zeile.gemeldet_um > erste.gemeldet_um && zeile;
-    }, "A hat die Zeit erneuert");
+    });
     assert.equal(spaeter.kennung, erste.kennung);
   }),
 );
@@ -110,16 +106,14 @@ test("Lebenszeichen: nach SIGTERM loescht A seine Zeile und sie erscheint bis zu
 
 test("Lebenszeichen: Zeilen aelter als 10 Minuten werden im Takt geloescht, juengere bleiben", { timeout: ZEITGRENZE_MS }, (t) =>
   mitDatenbank(t, async ({ db, sql }) => {
-    await starteInstanz(t, db);
+    const a = await starteInstanz(t, db);
+    const aenderungen = await postgresAenderungen(t, db.adresse);
     await sql.query(
       `INSERT INTO instanz_lebenszeichen (kennung, gemeldet_um)
        VALUES ($1, now() - interval '11 minutes'), ($2, now() - interval '9 minutes')`,
       [ALTE_ZEILE, JUNGE_ZEILE],
     );
-    await bisErfuellt(
-      async () => !(await lebenszeichen(sql)).some((zeile) => zeile.kennung === ALTE_ZEILE),
-      "die alte Zeile ist geloescht",
-    );
+    await warteBis(t, beobachtung(aenderungen, a), async () => !(await lebenszeichen(sql)).some((zeile) => zeile.kennung === ALTE_ZEILE));
     assert.ok((await lebenszeichen(sql)).some((zeile) => zeile.kennung === JUNGE_ZEILE), "die juengere Zeile bleibt");
   }),
 );
@@ -135,17 +129,18 @@ test("Anlegen: ein neuer Anruf traegt die Kennung der anlegenden Instanz, ein Ge
     const erste = await starteInstanz(t, db, umgebung);
     await erste.stop();
     await sql.query(`UPDATE number SET provider_agent_phone_number_id = $1`, [REGISTRIERUNG]);
+    const aenderungen = await postgresAenderungen(t, db.adresse);
     const a = await starteInstanz(t, db, umgebung);
-    const [{ kennung }] = await bisErfuellt(async () => {
+    const [{ kennung }] = await warteBis(t, beobachtung(aenderungen, a), async () => {
       const zeilen = await lebenszeichen(sql);
       return zeilen.length > 0 && zeilen;
-    }, "die neue Instanz meldet sich");
+    });
     const antwort = await placeCall(a);
     assert.equal(antwort.status, HTTP_UPSTREAM_FEHLER, await antwort.text());
-    const rows = await bisErfuellt(async () => {
+    const rows = await warteBis(t, beobachtung(aenderungen, a), async () => {
       const { rows: zeilen } = await sql.query(`SELECT id, instanz FROM call`);
       return zeilen.length > 0 && zeilen;
-    }, "der Anruf steht in der Datenbank");
+    });
     assert.equal(rows.length, EINMAL);
     assert.equal(rows[0].instanz, kennung);
     await sql.query(`UPDATE call SET instanz = $1`, [ANDERE]);

@@ -1,16 +1,17 @@
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 import { createServer } from "node:http";
 import { test } from "node:test";
 
 import { mitVerbindung, POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
 import { TELNYX_MESSZEILE_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
-import { starteHermesAufEchtemPostgres } from "../anrufe/hermes-mit-postgres.js";
+import { postgresAenderungen, starteHermesAufEchtemPostgres } from "../anrufe/hermes-mit-postgres.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { EL_OUTBOUND_ZUGANG_BOOT_ENV } from "../helpers.js";
+import { warteBis } from "../pg-helpers.js";
 
 const ZEITGRENZE_MS = 180_000;
-const WARTE_FRIST_MS = 45_000;
 const HTTP_OK = 200;
 const EINMAL = 1;
 const MANDANT = BOOTSTRAP_TENANT_ID;
@@ -34,8 +35,10 @@ async function mitDatenbank(t, lauf) {
 
 async function starteAttrappe(t) {
   const aufrufe = [];
+  const ereignisse = new EventEmitter();
   const server = createServer((anfrage, antwort) => {
     aufrufe.push(`${anfrage.method} ${anfrage.url}`);
+    ereignisse.emit("aenderung", "attrappe");
     anfrage.resume();
     antwort.writeHead(HTTP_OK, { "content-type": "application/json" });
     antwort.end(JSON.stringify({ status: "processing" }));
@@ -47,6 +50,7 @@ async function starteAttrappe(t) {
   });
   return {
     url: `http://127.0.0.1:${server.address().port}`,
+    ereignisse,
     abfragen: (konversation) => aufrufe.filter((aufruf) => aufruf.startsWith("GET") && aufruf.includes(`${PFAD_KONVERSATION}${konversation}`)).length,
     traegerAufrufe: (kennung) => aufrufe.filter((aufruf) => aufruf.includes(kennung)).length,
   };
@@ -70,23 +74,23 @@ async function kennungen(sql) {
   return rows.map((zeile) => zeile.kennung);
 }
 
-async function bisErfuellt(pruefung, was) {
-  const frist = AbortSignal.timeout(WARTE_FRIST_MS);
-  let stand = await pruefung();
-  while (!stand) {
-    assert.ok(!frist.aborted, `nicht erreicht: ${was}`);
-    await new Promise((fertig) => setImmediate(fertig));
-    stand = await pruefung();
-  }
-  return stand;
+const beobachtung = ({ aenderungen, attrappe }, instanz) => ({
+  quellen: [aenderungen, attrappe.ereignisse, instanz.ereignisse],
+  kind: instanz.child,
+  ausgabe: () => instanz.stdout,
+});
+
+async function schemaAnlegen(t, { db, attrappe }) {
+  await (await starteInstanz(t, { db, attrappe })).stop();
+  return postgresAenderungen(t, db.adresse);
 }
 
-async function neueInstanzMitKennung(t, { db, sql, attrappe }) {
+async function neueInstanzMitKennung(t, { db, sql, attrappe, aenderungen }) {
   const instanz = await starteInstanz(t, { db, attrappe });
-  const [kennung] = await bisErfuellt(async () => {
+  const [kennung] = await warteBis(t, beobachtung({ aenderungen, attrappe }, instanz), async () => {
     const stand = await kennungen(sql);
     return stand.length > 0 && stand;
-  }, "die Instanz meldet sich");
+  });
   return { instanz, kennung };
 }
 
@@ -123,51 +127,52 @@ async function leaseGenommen(sql, id, art) {
 test("Abfrage: B startet, waehrend der Besitzer lebt; B fragt dessen Gespraech nicht ab, ein Anruf ohne Besitzer schon, nach dem Ausfall uebernimmt B die Abfrage", { timeout: ZEITGRENZE_MS }, (t) =>
   mitDatenbank(t, async ({ db, sql }) => {
     const attrappe = await starteAttrappe(t);
-    await (await starteInstanz(t, { db, attrappe })).stop();
+    const aenderungen = await schemaAnlegen(t, { db, attrappe });
     await lebenszeichenSetzen(sql, LEBENDER_BESITZER, -3600);
     await elAnrufAnlegen(sql, { id: "call_el_fremd", besitzer: LEBENDER_BESITZER, profil: PROFIL_OUTBOUND, konversation: KONVERSATION_FREMD, abfrageFaellig: true });
     await elAnrufAnlegen(sql, { id: "call_el_ohne", besitzer: null, profil: PROFIL_OUTBOUND, konversation: KONVERSATION_OHNE_BESITZER, abfrageFaellig: true });
-    const b = await neueInstanzMitKennung(t, { db, sql, attrappe });
-    await bisErfuellt(() => leaseGenommen(sql, "call_el_ohne", "abfrage"), "B nimmt den Anruf ohne Besitzer");
-    await bisErfuellt(() => attrappe.abfragen(KONVERSATION_OHNE_BESITZER) >= EINMAL, "B fragt den Anruf ohne Besitzer ab");
+    const b = await neueInstanzMitKennung(t, { db, sql, attrappe, aenderungen });
+    const beiB = beobachtung({ aenderungen, attrappe }, b.instanz);
+    await warteBis(t, beiB, () => leaseGenommen(sql, "call_el_ohne", "abfrage"));
+    await warteBis(t, beiB, () => attrappe.abfragen(KONVERSATION_OHNE_BESITZER) >= EINMAL);
     assert.equal(await leaseGenommen(sql, "call_el_fremd", "abfrage"), false);
     assert.equal(attrappe.abfragen(KONVERSATION_FREMD), 0);
     assert.equal(await besitzerVon(sql, "call_el_fremd"), LEBENDER_BESITZER);
     await elAnrufAnlegen(sql, { id: "call_el_eigen", besitzer: b.kennung, profil: PROFIL_OUTBOUND, konversation: KONVERSATION_EIGEN, abfrageFaellig: true });
-    await bisErfuellt(() => attrappe.abfragen(KONVERSATION_EIGEN) >= EINMAL, "B fragt den eigenen Anruf ab");
+    await warteBis(t, beiB, () => attrappe.abfragen(KONVERSATION_EIGEN) >= EINMAL);
     await lebenszeichenSetzen(sql, LEBENDER_BESITZER, 40);
     await sql.query(`UPDATE call SET frist_abfrage_at = now() - interval '1 second' WHERE id = 'call_el_fremd'`);
-    await bisErfuellt(() => attrappe.abfragen(KONVERSATION_FREMD) >= EINMAL, "B fragt nach dem Ausfall ab");
-    await bisErfuellt(async () => (await besitzerVon(sql, "call_el_fremd")) === b.kennung, "B traegt sich als Besitzer ein");
+    await warteBis(t, beiB, () => attrappe.abfragen(KONVERSATION_FREMD) >= EINMAL);
+    await warteBis(t, beiB, async () => (await besitzerVon(sql, "call_el_fremd")) === b.kennung);
   }),
 );
 
 test("Abfrage: ist das Lebenszeichen nicht lesbar, fragt B das fremde Gespraech ab", { timeout: ZEITGRENZE_MS }, (t) =>
   mitDatenbank(t, async ({ db, sql }) => {
     const attrappe = await starteAttrappe(t);
-    await (await starteInstanz(t, { db, attrappe })).stop();
+    const aenderungen = await schemaAnlegen(t, { db, attrappe });
     await lebenszeichenSetzen(sql, LEBENDER_BESITZER, -3600);
     await elAnrufAnlegen(sql, { id: "call_el_unlesbar", besitzer: LEBENDER_BESITZER, profil: PROFIL_OUTBOUND, konversation: KONVERSATION_FREMD_SPAETER });
-    await starteInstanz(t, { db, attrappe });
+    const b = await starteInstanz(t, { db, attrappe });
     await sql.query(`REVOKE SELECT ON instanz_lebenszeichen FROM ${db.rolle}`);
     await sql.query(`UPDATE call SET frist_abfrage_at = now() - interval '1 second' WHERE id = 'call_el_unlesbar'`);
-    await bisErfuellt(() => attrappe.abfragen(KONVERSATION_FREMD_SPAETER) >= EINMAL, "B fragt trotz unlesbarem Lebenszeichen ab");
+    await warteBis(t, beobachtung({ aenderungen, attrappe }, b), () => attrappe.abfragen(KONVERSATION_FREMD_SPAETER) >= EINMAL);
   }),
 );
 
 test("Uebergabefrist: B leitet einen wartenden Anruf des lebenden Besitzers nicht um, nach dessen Ausfall schon", { timeout: ZEITGRENZE_MS }, (t) =>
   mitDatenbank(t, async ({ db, sql }) => {
     const attrappe = await starteAttrappe(t);
-    await (await starteInstanz(t, { db, attrappe })).stop();
+    const aenderungen = await schemaAnlegen(t, { db, attrappe });
     await lebenszeichenSetzen(sql, LEBENDER_BESITZER, -3600);
     await elAnrufAnlegen(sql, { id: "call_uebergabe_fremd", besitzer: LEBENDER_BESITZER, profil: PROFIL_INBOUND, uebergabeFaellig: true });
     await elAnrufAnlegen(sql, { id: "call_uebergabe_ohne", besitzer: null, profil: PROFIL_INBOUND, uebergabeFaellig: true });
-    await starteInstanz(t, { db, attrappe });
-    await bisErfuellt(() => leaseGenommen(sql, "call_uebergabe_ohne", "uebergabe"), "B nimmt den Anruf ohne Besitzer");
-    await bisErfuellt(() => attrappe.traegerAufrufe("CA_call_uebergabe_ohne") >= EINMAL, "B leitet den Anruf ohne Besitzer um");
+    const beiB = beobachtung({ aenderungen, attrappe }, await starteInstanz(t, { db, attrappe }));
+    await warteBis(t, beiB, () => leaseGenommen(sql, "call_uebergabe_ohne", "uebergabe"));
+    await warteBis(t, beiB, () => attrappe.traegerAufrufe("CA_call_uebergabe_ohne") >= EINMAL);
     assert.equal(await leaseGenommen(sql, "call_uebergabe_fremd", "uebergabe"), false);
     assert.equal(attrappe.traegerAufrufe("CA_call_uebergabe_fremd"), 0);
     await lebenszeichenSetzen(sql, LEBENDER_BESITZER, 40);
-    await bisErfuellt(() => attrappe.traegerAufrufe("CA_call_uebergabe_fremd") >= EINMAL, "B leitet nach dem Ausfall um");
+    await warteBis(t, beiB, () => attrappe.traegerAufrufe("CA_call_uebergabe_fremd") >= EINMAL);
   }),
 );
