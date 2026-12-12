@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { ausgelieferteWidgets } from "./hilfe-7235-widgets.js";
 import { findChrome } from "./widget-im-rahmen.js";
 import { connect, launch } from "./widget-ladezeit-messen.mjs";
+import { anrufMeta } from "../helpers/widget-beschriftungen-de-fr.js";
 
 const SKIP = findChrome() ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
 const chrome = findChrome();
@@ -11,6 +12,7 @@ const BINDING = "hermesErsteZeichnungGemeldet";
 const MAX_FRAMES = 900;
 
 const HOST_SCRIPT = `
+const ANRUF_META = __ANRUF_META__;
 const frame = document.getElementById("f");
 const slots = { phase: "[data-hud-phase]", dauer: "[data-duration-display]" };
 let frames = 0;
@@ -32,7 +34,7 @@ function report(name, doc, festgehalten) { window[${JSON.stringify(BINDING)}](JS
 function pushWhenReady() {
   if (stage !== "gemountet" || !initialized) return;
   stage = "pushed";
-  send({ method: "ui/notifications/tool-result", params: { structuredContent: { call_id: "attrappe-1" }, _meta: { "hermes/locale": "de" } } });
+  send({ method: "ui/notifications/tool-result", params: { structuredContent: { call_id: "attrappe-1" }, _meta: ANRUF_META } });
 }
 function watch() {
   frames += 1;
@@ -58,7 +60,7 @@ requestAnimationFrame(watch);
 
 function hostPage(html) {
   const source = Buffer.from(html).toString("base64");
-  const script = HOST_SCRIPT.replace("WIDGET_BASE64", JSON.stringify(source));
+  const script = HOST_SCRIPT.replace("WIDGET_BASE64", JSON.stringify(source)).replace("__ANRUF_META__", () => JSON.stringify(anrufMeta("de")).replaceAll("<", "\\u003c"));
   return `<!doctype html><html><body style="margin:0"><iframe id="f" style="border:0;width:600px;height:700px"></iframe><script>${script}</script></body></html>`;
 }
 

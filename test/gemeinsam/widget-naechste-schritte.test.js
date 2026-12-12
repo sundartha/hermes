@@ -2,12 +2,14 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import vm from "node:vm";
 
+import { schluesselbestandAus } from "../helpers/widget-schluesselbestand.js";
+import { anrufMeta } from "../helpers/widget-beschriftungen-de-fr.js";
 import { ausgelieferteWidgets, skriptbloecke } from "./hilfe-7235-widgets.js";
 import { findChrome } from "./widget-im-rahmen.js";
 import { mitAnruffolge } from "./widget-anruffolge-attrappe.mjs";
 
 const WIDGET = (await ausgelieferteWidgets()).call;
-const WIDGET_WOERTER = JSON.parse(skriptbloecke(WIDGET).find((code) => code.includes("HermesI18n = {")).match(/var WIDGET_DICT = (.*);\n/)[1]);
+const WIDGET_SCHLUESSEL = schluesselbestandAus(WIDGET);
 const ERGEBNIS = "ui/notifications/tool-result";
 const ZEILE = '[data-row="next_steps"]';
 const LISTE = "[data-next-steps]";
@@ -79,7 +81,7 @@ function karte(sprache = "en") {
   vm.runInContext(skriptbloecke(WIDGET).find((code) => code.includes("HermesI18n = {")), sandbox);
   vm.runInContext(skriptbloecke(WIDGET).find((code) => code.includes("function init()")), sandbox);
   hole('[data-mcp="call_id"]').textContent = "c1";
-  const meta = { "hermes/locale": sprache };
+  const meta = anrufMeta(sprache);
   const schicke = (inhalt) => hoerer.forEach((h) => h({ data: { method: ERGEBNIS, params: { _meta: meta, structuredContent: { call_id: "c1", status: "completed", result_summary: "Termin gebucht.", ...inhalt } } } }));
   const sichtbar = () => hole(ZEILE).style.display === "";
   const zeilen = () =>
@@ -188,9 +190,9 @@ test("widget-naechste-schritte K5: Titel und die vier Arten stehen in en, de und
     const s = karte(sprache);
     s.schicke({ next_steps: ARTEN.map((type) => ({ type, text: "t", at: null })) });
     assert.deepEqual(s.zeilen().map((z) => z.art), ARTEN.map((a) => woerter[a]), sprache);
-    if (sprache !== "en") assert.equal(WIDGET_WOERTER[sprache]["Next steps"], woerter.titel);
   }
   assert.match(WIDGET, /<div class="chat-titel" data-i18n="Next steps">Next steps<\/div>/);
+  assert.ok(WIDGET_SCHLUESSEL.includes("Next steps"), "der Titel steht im englischen Schluesselbestand");
 });
 
 test("widget-naechste-schritte: der Abschnitt ist im Markup zunächst verborgen und bricht lange Texte um", () => {

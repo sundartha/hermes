@@ -5,6 +5,7 @@ import { findChrome } from "./widget-im-rahmen.js";
 import { abrufMitFrist } from "./antwortfrist.mjs";
 import * as attrappe from "./widget-anruffolge-attrappe.mjs";
 import { SZENARIEN, spieleAnruffolge, sprachHinweis, statusZu } from "./widget-anruffolge-attrappe.mjs";
+import { beschriftungenFuer } from "../helpers/widget-beschriftungen-de-fr.js";
 
 const SKIP = findChrome() ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
 const chrome = findChrome();
@@ -72,7 +73,11 @@ function assertProtokoll(lauf, name) {
   const pushes = host.filter((eintrag) => eintrag.methode === "ui/notifications/tool-result");
   assert.equal(pushes.length, 1, `${name}: genau ein tool-result vom Host`);
   assert.deepEqual(pushes[0].inhalt, { status: "dialing", duration_s: 0 }, `${name}: erster Push`);
-  assert.deepEqual(pushes[0].meta, { "hermes/locale": SZENARIEN[name].locale, "hermes/content_locale": SZENARIEN[name].inhaltssprache }, `${name}: Sprache und Inhaltssprache im ersten Push`);
+  assert.deepEqual(
+    pushes[0].meta,
+    { "hermes/locale": SZENARIEN[name].locale, "hermes/labels": beschriftungenFuer(SZENARIEN[name].locale), "hermes/content_locale": SZENARIEN[name].inhaltssprache },
+    `${name}: Sprache, Beschriftungen und Inhaltssprache im ersten Push`,
+  );
   const push = host.indexOf(pushes[0]);
   assert.equal(host[push - 1].methode, "ui/notifications/host-context-changed", `${name}: Locale vor dem Push`);
   const reihenfolge = lauf.protokoll.map((eintrag) => `${eintrag.von}:${eintrag.methode}`);

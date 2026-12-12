@@ -2,7 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
 import { registerTools } from "../../src/mcp-tools.js";
-import { resolveLocale, WIDGET_DICT, WIDGET_LOCALE_META_KEY } from "../../src/ui/widget-i18n.js";
+import { WIDGET_LOCALE_META_KEY } from "../../src/ui/widget-i18n.js";
+import { BESCHRIFTUNGEN } from "../helpers/widget-beschriftungen-de-fr.js";
 
 const INHALTSSPRACHE_META_KEY = "hermes/content_locale";
 
@@ -46,9 +47,6 @@ async function withGateway(body, fn) {
 }
 
 test("UI-09: Charakterisierung heutiger Stand - drei Sprachachsen divergieren gleichzeitig in einer Karte", async () => {
-  const chromeLocale = resolveLocale(["en-US"], WIDGET_DICT);
-  assert.equal(chromeLocale, "en");
-
   const CALL_FIXTURE = {
     status: "completed",
     startedAt: "2026-06-26T09:59:50.000Z",
@@ -74,9 +72,8 @@ test("UI-09: Charakterisierung heutiger Stand - drei Sprachachsen divergieren gl
     const prefix = calleeLine.split(":")[0];
 
     const dictUniverse = new Set([
-      ...Object.keys(WIDGET_DICT.en ?? {}),
-      ...Object.values(WIDGET_DICT.de),
-      ...Object.values(WIDGET_DICT.fr),
+      ...Object.values(BESCHRIFTUNGEN.de),
+      ...Object.values(BESCHRIFTUNGEN.fr),
     ]);
     assert.ok(
       !dictUniverse.has(prefix),

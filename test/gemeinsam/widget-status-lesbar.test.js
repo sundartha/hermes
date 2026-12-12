@@ -4,12 +4,11 @@ import { test } from "node:test";
 import vm from "node:vm";
 
 import { registerTools } from "../../src/mcp-tools.js";
+import { BESCHRIFTUNGEN } from "../helpers/widget-beschriftungen-de-fr.js";
 import { ausgelieferteWidgets, skriptbloecke } from "./hilfe-7235-widgets.js";
 
 const STATUS = (await ausgelieferteWidgets())["agent-status"];
-const WOERTERBUCH = JSON.parse(
-  skriptbloecke(STATUS).find((code) => code.includes("HermesI18n = {")).match(/var WIDGET_DICT = (.*);\n/)[1],
-);
+const WOERTERBUCH = BESCHRIFTUNGEN;
 
 function werkzeuge(kontext) {
   const handler = new Map();

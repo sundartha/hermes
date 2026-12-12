@@ -1,16 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import vm from "node:vm";
-import {
-  DEFAULT_LOCALE,
-  WIDGET_DICT,
-  WIDGET_LOCALE_META_KEY,
-  primaryLanguage,
-  resolveLocale,
-  incomingLocale,
-  translate,
-  I18N_SCRIPT,
-} from "../../src/ui/widget-i18n.js";
+import { WIDGET_LOCALE_META_KEY, WIDGET_SCHLUESSEL, primaryLanguage, I18N_SCRIPT } from "../../src/ui/widget-i18n.js";
 import { METHOD_TOOL_RESULT } from "../../src/ui/widget-bind.js";
 import {
   WIDGET_AGENT_STATUS,
@@ -26,9 +17,11 @@ import { setWorldDefaultLanguageEnabled } from "../../src/konfiguration/standard
 import { registerTools } from "../../src/mcp-tools.js";
 import { FAILURE_REASON_BASE_TOKENS } from "../../src/telephony/failure-reason.ts";
 import { CAP_FAILURE_REASON, BUDGET_FAILURE_REASON } from "../../src/telephony/call-lifecycle.ts";
+import { BESCHRIFTUNGEN, BESCHRIFTUNGEN_META_KEY, anrufMeta } from "../helpers/widget-beschriftungen-de-fr.js";
 
 const ALL_WIDGET_IDS = [WIDGET_AGENT_STATUS, WIDGET_MY_NUMBER, WIDGET_CALLS, WIDGET_CALL];
-const LOCALES = Object.keys(WIDGET_DICT);
+const DEFAULT_LOCALE = "en";
+const SPRACHEN_OHNE_EINGECHECKTE_TABELLE = ["es", "pt-br", "el", "ja"];
 
 function extractFailureReasonLabels(html) {
   const match = /var FAILURE_REASON_LABELS = (\{[\s\S]*?\n\s*\});/.exec(html);
@@ -54,51 +47,32 @@ function widgetSources() {
   return SERVED_WIDGETS;
 }
 
-test("T-i18n-parity: alle Sprachtabellen tragen identische Key-Saetze", () => {
-  assert.ok(LOCALES.length >= 2, "mindestens de+fr erwartet");
-  const [first, ...rest] = LOCALES;
-  const firstKeys = Object.keys(WIDGET_DICT[first]).sort();
-  for (const locale of rest) {
-    assert.deepEqual(
-      Object.keys(WIDGET_DICT[locale]).sort(),
-      firstKeys,
-      `Key-Satz von "${locale}" weicht von "${first}" ab`,
-    );
-  }
-});
-
-test("T-i18n-locale: resolveLocale nimmt den ersten unterstuetzten Kandidaten, sonst en", () => {
+test("T-i18n-locale: primaryLanguage liefert die Hauptsprache eines Sprachcodes", () => {
   assert.equal(primaryLanguage("de-DE"), "de");
   assert.equal(primaryLanguage("fr_CH"), "fr");
-  assert.equal(resolveLocale(["de-DE"], WIDGET_DICT), "de");
-  assert.equal(resolveLocale(["FR"], WIDGET_DICT), "fr");
-  assert.equal(resolveLocale(["es-ES"], WIDGET_DICT), DEFAULT_LOCALE, "nicht unterstuetzt -> en");
-  assert.equal(resolveLocale([], WIDGET_DICT), DEFAULT_LOCALE);
-  assert.equal(resolveLocale([undefined, null, "de"], WIDGET_DICT), "de", "leere Kandidaten uebersprungen");
-  assert.equal(resolveLocale(["en-US", "de-DE"], WIDGET_DICT), "en", "en gewinnt als erster Treffer");
 });
 
-test("T-i18n-translate: en -> Key selbst; Uebersetzung je Tabelle; unbekannter Key -> Key (EN-Fallback)", () => {
-  assert.equal(translate(WIDGET_DICT, "en", "Duration"), "Duration");
-  assert.equal(translate(WIDGET_DICT, "de", "Duration"), "Dauer");
-  assert.equal(translate(WIDGET_DICT, "fr", "Duration"), "Durée");
-  assert.equal(translate(WIDGET_DICT, "de", "Unbekannter Key"), "Unbekannter Key");
+test("T-i18n-translate: ohne mitgelieferte Beschriftung der Schluessel selbst, mit Beschriftung deren Text, ein unbekannter Schluessel bleibt Schluessel", () => {
+  const ohne = runI18nScriptInSandbox();
+  sendMeta(ohne.listeners, { [WIDGET_LOCALE_META_KEY]: "de" });
+  assert.equal(uebersetze(ohne, "Duration"), "Duration", "ohne hermes/labels: der englische Schluessel");
+  const mit = runI18nScriptInSandbox();
+  sendMeta(mit.listeners, anrufMeta("de"));
+  assert.equal(uebersetze(mit, "Duration"), "Dauer");
+  assert.equal(uebersetze(mit, "Unbekannter Key"), "Unbekannter Key");
+  sendMeta(mit.listeners, anrufMeta("fr"));
+  assert.equal(uebersetze(mit, "Duration"), "Durée");
 });
 
-test("T-i18n-keys-covered: jeder data-i18n-/t()-Key der Widget-Quellen existiert in JEDER Sprachtabelle", () => {
+test("T-i18n-keys-covered: jeder data-i18n-/t()-Key der Widget-Quellen steht im englischen Schluesselbestand", () => {
   const used = new Set(DYNAMIC_KEYS);
   for (const { html } of widgetSources()) {
     for (const m of html.matchAll(/data-i18n="([^"]+)"/g)) used.add(m[1]);
     for (const m of html.matchAll(/\bt\("([^"]+)"\)/g)) used.add(m[1]);
   }
   assert.ok(used.size >= 20, `unerwartet wenige Keys gefunden (${used.size}) - Extraktion kaputt?`);
-  for (const locale of LOCALES) {
-    for (const key of used) {
-      assert.ok(
-        Object.prototype.hasOwnProperty.call(WIDGET_DICT[locale], key),
-        `Key "${key}" fehlt in Sprachtabelle "${locale}" (stiller EN-Fallback)`,
-      );
-    }
+  for (const key of used) {
+    assert.ok(WIDGET_SCHLUESSEL.includes(key), `Key "${key}" fehlt im Schluesselbestand (wird fuer keine Sprache erzeugt)`);
   }
 });
 
@@ -138,25 +112,19 @@ test("T-i18n-inject: I18N_SCRIPT ist in ALLEN 4 Widget-HTML injiziert, kein Plat
   }
 });
 
-test("T-i18n-server-locale: die Resource ist EINE sprachneutrale Fassung mit allen Tabellen eingebettet (T2-02)", () => {
+test("T-i18n-server-locale: die Resource ist EINE sprachneutrale Fassung ohne eingecheckte Sprachtabelle (T2-02)", () => {
   for (const id of ALL_WIDGET_IDS) {
     const html = widgetHtml(id);
     assert.ok(html.includes('var locale = "en"'), `${id}: Start-Locale ist immer en (Pre-Mortem 2)`);
-    for (const locale of Object.keys(WIDGET_DICT)) {
-      assert.ok(
-        html.includes(WIDGET_DICT[locale].Permissions),
-        `${id}: Tabelle "${locale}" fehlt - das Umschalten im Iframe braeuchte sie`,
+    for (const [sprache, tabelle] of Object.entries(BESCHRIFTUNGEN)) {
+      assert.equal(
+        html.includes(tabelle.Permissions),
+        false,
+        `${id}: Tabelle "${sprache}" steckt im Widget - die Beschriftungen kommen mit dem Werkzeugergebnis`,
       );
     }
     assert.equal(widgetHtml(id), html, `${id}: wiederholter Aufruf byte-stabil (kein Lazy-Init)`);
   }
-});
-
-test("T-i18n-server-locale-fallback: incomingLocale faellt bei unbekanntem String auf en zurueck, bei Nicht-String auf null (T2-02)", () => {
-  for (const candidate of ["", "xx", "es-ES"])
-    assert.equal(incomingLocale(candidate, WIDGET_DICT), DEFAULT_LOCALE, `"${candidate}": unbekannter String -> en`);
-  for (const candidate of [undefined, null, true, {}])
-    assert.equal(incomingLocale(candidate, WIDGET_DICT), null, `${JSON.stringify(candidate)}: kein String -> null (keine Aenderung)`);
 });
 
 test("T-i18n-inject-locale: withI18nScript injiziert das EINE, sprachneutrale Script (Fixture)", () => {
@@ -166,13 +134,18 @@ test("T-i18n-inject-locale: withI18nScript injiziert das EINE, sprachneutrale Sc
   assert.equal(withI18nScript("<html></html>"), "<html></html>", "ohne Platzhalter unveraendert");
 });
 
-test("T-i18n-locale-keyset: Widget-Sprachen decken jede Agentensprache ab (kein zweiter Fallback)", () => {
-  for (const language of SUPPORTED_LANGUAGES)
+test("T-i18n-locale-keyset: jede Sprache beschriftet mit den mitgelieferten Texten, nicht nur die Agentensprachen (kein Rueckfall auf Englisch)", () => {
+  for (const language of [...SUPPORTED_LANGUAGES, ...SPRACHEN_OHNE_EINGECHECKTE_TABELLE]) {
+    const { documentElement, listeners, sandbox } = runI18nScriptInSandbox();
+    const dauer = `Dauer auf ${language}`;
+    sendMeta(listeners, { [WIDGET_LOCALE_META_KEY]: language, [BESCHRIFTUNGEN_META_KEY]: { Duration: dauer } });
+    assert.equal(documentElement.lang, language, `${language}: lang ist der Sprachcode des Anrufs`);
     assert.equal(
-      incomingLocale(language, WIDGET_DICT),
-      language,
-      `Agentensprache "${language}" muss eine eigene Widget-Fassung haben, sonst faellt sie still auf Englisch`,
+      sandbox.window.HermesI18n.t("Duration"),
+      dauer,
+      `Sprache "${language}" muss die mitgelieferte Beschriftung zeigen, sonst faellt sie still auf Englisch`,
     );
+  }
 });
 
 test("widgetHtml() ignoriert ein zusaetzliches Sprachargument - EINE Fassung, keine Sprachmatrix (ex UI-14, T2-02 invertiert)", () => {
@@ -256,10 +229,17 @@ function runI18nScriptInSandbox() {
   return { documentElement, listeners, sandbox };
 }
 
+function uebersetze({ sandbox }, key) {
+  const { HermesI18n } = sandbox.window;
+  return HermesI18n.t(key);
+}
+
+function sendMeta(listeners, meta) {
+  listeners.message({ data: { method: METHOD_TOOL_RESULT, params: { _meta: meta } } });
+}
+
 function sendLocaleMessage(listeners, localeValue) {
-  listeners.message({
-    data: { method: METHOD_TOOL_RESULT, params: { _meta: { [WIDGET_LOCALE_META_KEY]: localeValue } } },
-  });
+  sendMeta(listeners, { [WIDGET_LOCALE_META_KEY]: localeValue });
 }
 
 test("UI-04 (Mechanismus, gruen) - das I18N-Script startet englisch und schaltet per tool-result um (T2-02)", () => {
@@ -269,20 +249,20 @@ test("UI-04 (Mechanismus, gruen) - das I18N-Script startet englisch und schaltet
     assert.equal(sandbox.window.HermesI18n.locale, DEFAULT_LOCALE);
     assert.equal(sandbox.window.HermesI18n.t("Duration"), "Duration", "vor dem Umschalten: EN-Fallback");
 
-    sendLocaleMessage(listeners, locale);
+    sendMeta(listeners, anrufMeta(locale));
 
     assert.equal(documentElement.lang, locale, `${locale}: documentElement.lang nach Umschalten`);
     assert.equal(sandbox.window.HermesI18n.locale, locale, `${locale}: HermesI18n.locale nach Umschalten`);
-    assert.equal(sandbox.window.HermesI18n.t("Duration"), WIDGET_DICT[locale].Duration, `${locale}: t("Duration")`);
+    assert.equal(sandbox.window.HermesI18n.t("Duration"), BESCHRIFTUNGEN[locale].Duration, `${locale}: t("Duration")`);
   }
 });
 
-test("UI-04b (Mechanismus, gruen) - eine Sprache ohne Woerterbuch setzt lang auf ihren Code und beschriftet englisch, ein Nicht-String aendert eine gesetzte Locale nicht zurueck (T2-02)", () => {
+test("UI-04b (Mechanismus, gruen) - eine Sprache ohne mitgelieferte Beschriftungen setzt lang auf ihren Code und zeigt die Schluessel, ein Nicht-String aendert eine gesetzte Locale nicht zurueck (T2-02)", () => {
   const { documentElement, listeners, sandbox } = runI18nScriptInSandbox();
 
   sendLocaleMessage(listeners, "xx");
   assert.equal(documentElement.lang, "xx", "lang traegt den vollen Sprachcode des Anrufs");
-  assert.equal(sandbox.window.HermesI18n.t("Duration"), "Duration", "ohne Woerterbuch -> englische Beschriftung");
+  assert.equal(sandbox.window.HermesI18n.t("Duration"), "Duration", "ohne hermes/labels -> der Schluessel");
 
   sendLocaleMessage(listeners, "de");
   assert.equal(sandbox.window.HermesI18n.locale, "de");
@@ -291,14 +271,12 @@ test("UI-04b (Mechanismus, gruen) - eine Sprache ohne Woerterbuch setzt lang auf
   assert.equal(sandbox.window.HermesI18n.locale, "de", "Objekt-Wert darf eine bereits gesetzte Locale nicht zuruecksetzen");
 });
 
-test("UI-07 (OCP, gruen) - eine neue Widget-Sprache braucht genau EINEN Dict-Eintrag", () => {
-  const key = "Duration";
-  const placeholder = "PLATZHALTER-ES";
-  const extendedDict = { ...WIDGET_DICT, es: { [key]: placeholder } };
-
-  assert.equal(resolveLocale(["es-ES"], extendedDict), "es", "neue Sprache wird ueber resolveLocale gefunden");
-  assert.equal(translate(extendedDict, "es", key), placeholder, "Uebersetzung greift ueber die erweiterte Tabelle");
-  assert.equal(translate(WIDGET_DICT, "es", key), key, "das Original-Dict bleibt unberuehrt (kein 'es' darin)");
+test("UI-07 (OCP) - eine neue Widget-Sprache braucht keinen Eintrag im Widget, die Beschriftungen kommen mit dem Werkzeugergebnis", () => {
+  const { listeners, sandbox } = runI18nScriptInSandbox();
+  const platzhalter = "PLATZHALTER-ES";
+  sendMeta(listeners, { [WIDGET_LOCALE_META_KEY]: "es-ES", [BESCHRIFTUNGEN_META_KEY]: { Duration: platzhalter } });
+  assert.equal(sandbox.window.HermesI18n.t("Duration"), platzhalter, "neue Sprache beschriftet aus hermes/labels");
+  assert.equal(sandbox.window.HermesI18n.t("Call ended"), "Call ended", "ohne Wert der Schluessel");
 });
 
 test("UI-13 (Sicherungs-Invariante, gruen) - kein Markup-Schreibpfad im ausgelieferten Widget", () => {
@@ -311,7 +289,9 @@ test("UI-13 (Sicherungs-Invariante, gruen) - kein Markup-Schreibpfad im ausgelie
 test("UI-15 (Mechanismus, gruen) - der Widget-Fallback ist EN-verankert, unabhaengig vom Weltdefault", () => {
   try {
     setWorldDefaultLanguageEnabled(false);
-    assert.equal(incomingLocale("xx", WIDGET_DICT), DEFAULT_LOCALE, "unbekannte Sprache -> Widget-EN-Fallback");
+    const { listeners, sandbox } = runI18nScriptInSandbox();
+    sendLocaleMessage(listeners, "xx");
+    assert.equal(sandbox.window.HermesI18n.t("Duration"), "Duration", "ohne mitgelieferte Beschriftung -> englischer Schluessel");
     assert.equal(localeFor("xx").language, "de", "Kontrast: die Sprach-Achse faellt (Vor-Flip) auf de zurueck");
   } finally {
     setWorldDefaultLanguageEnabled(true);

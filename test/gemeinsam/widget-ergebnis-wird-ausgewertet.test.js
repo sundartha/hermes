@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import vm from "node:vm";
 import { ausgelieferteWidgets, skriptbloecke } from "./hilfe-7235-widgets.js";
+import { anrufMeta } from "../helpers/widget-beschriftungen-de-fr.js";
 
 const METHOD_TOOL_RESULT = "ui/notifications/tool-result";
 const WIDGETS = await ausgelieferteWidgets();
@@ -79,7 +80,7 @@ function widgetImBrowser(sprache, status) {
   sende({
     method: METHOD_TOOL_RESULT,
     params: {
-      _meta: { "hermes/locale": sprache, "hermes/content_locale": sprache },
+      _meta: anrufMeta(sprache),
       structuredContent: { call_id: "call_1", status, duration_s: 5, last_transcript_lines: [], failure_reason: null },
     },
   });
