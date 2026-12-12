@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import pg from "pg";
 
 import { KOSTENPROFIL } from "../../src/billing/kostenarten.ts";
 import { fristSignal } from "../gemeinsam/antwortfrist.mjs";
 import { starteHermesMitPglite, LOGIN_SUB } from "../abrechnung/server-mit-testdatenbank.js";
 
+const ZEITGRENZE_MS = 120_000;
 const HTTP_OK = 200;
 const KONVERSATION = "conv_ende_grund_nachlauf";
 const ANRUF_BEGINN = "2099-01-01T00:00:00.000Z";
@@ -16,7 +18,6 @@ process.env.FRISTEN_TAKT_MS = "40";
 
 const laufendesHermes = await starteHermesMitPglite({ alarmPostfach: "" });
 const speicher = await import("../../src/store.js");
-const { zeilenBis } = await import("./hermes-mit-postgres.js");
 const { makePgStore, pgliteAlsRolleOhneSuperuser } = await import("../pg-helpers.js");
 
 const GRUND_ALLEIN_ABGELEHNT_SQL = `CREATE FUNCTION grund_allein_abgelehnt() RETURNS trigger AS $$ BEGIN
@@ -74,10 +75,15 @@ function anbieterMeldet(t, gespraech) {
   });
 }
 
-async function zeileVon(db, { callId, tenantId }) {
-  await db.query("SELECT set_config('app.current_tenant', $1, false)", [tenantId]);
-  const { rows } = await db.query("SELECT status, failure_reason FROM call WHERE id = $1", [callId]);
-  return rows[0];
+async function zeileVon({ callId, tenantId }) {
+  const verbindung = await new pg.Pool().connect();
+  try {
+    await verbindung.query("SELECT set_config('app.current_tenant', $1, false)", [tenantId]);
+    const { rows } = await verbindung.query("SELECT status, failure_reason FROM call WHERE id = $1", [callId]);
+    return rows[0];
+  } finally {
+    verbindung.release();
+  }
 }
 
 async function beendeUeberNachlauf(t, { gespraech, sperre, frei, ziel }) {
@@ -86,25 +92,28 @@ async function beendeUeberNachlauf(t, { gespraech, sperre, frei, ziel }) {
   t.after(() => hermes.db.exec(frei));
   anbieterMeldet(t, gespraech);
   const anruf = await laufenderAnruf(hermes, ziel);
-  const zeile = await zeilenBis(() => zeileVon(hermes.db, anruf), (gelesen) => gelesen.status !== "active");
+  const zeile = await hermes.warteBis(t, async () => {
+    const gelesen = await zeileVon(anruf);
+    return gelesen.status !== "active" && gelesen;
+  });
   const antwort = await hermes.anfrage(`/api/calls/${anruf.callId}`, { headers: { "x-internal-identity": LOGIN_SUB } });
   assert.equal(antwort.status, HTTP_OK);
   const { status, failureReason } = await antwort.json();
   return { zeile, angezeigt: { status, failure_reason: failureReason ?? null } };
 }
 
-test("Nachlauf-Ende: lehnt die Datenbank das einzelne Schreiben des Grunds ab, zeigt GET /api/calls/:id failed mit busy", async (t) => {
+test("Nachlauf-Ende: lehnt die Datenbank das einzelne Schreiben des Grunds ab, zeigt GET /api/calls/:id failed mit busy", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { zeile, angezeigt } = await beendeUeberNachlauf(t, { gespraech: besetzt, sperre: GRUND_ALLEIN_ABGELEHNT_SQL, frei: GRUND_ALLEIN_FREI_SQL, ziel: "+4917312346792" });
   assert.deepEqual(zeile, { status: "failed", failure_reason: BESETZT });
   assert.deepEqual(angezeigt, zeile);
 });
 
-test("Nachlauf-Ende: die Zeile verlaesst active nie ohne Grund, schon das Statement des Endes traegt busy", async (t) => {
+test("Nachlauf-Ende: die Zeile verlaesst active nie ohne Grund, schon das Statement des Endes traegt busy", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { zeile } = await beendeUeberNachlauf(t, { gespraech: besetzt, sperre: ENDE_OHNE_GRUND_ABGELEHNT_SQL, frei: ENDE_OHNE_GRUND_FREI_SQL, ziel: "+4917312346793" });
   assert.deepEqual(zeile, { status: "failed", failure_reason: BESETZT });
 });
 
-test("Nachlauf-Ende: ein angenommener Anruf endet completed ohne Grund", async (t) => {
+test("Nachlauf-Ende: ein angenommener Anruf endet completed ohne Grund", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { zeile, angezeigt } = await beendeUeberNachlauf(t, { gespraech: angenommen, sperre: GRUND_ALLEIN_ABGELEHNT_SQL, frei: GRUND_ALLEIN_FREI_SQL, ziel: "+4917312346794" });
   assert.deepEqual(zeile, { status: "completed", failure_reason: null });
   assert.deepEqual(angezeigt, zeile);

@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
+import { EventEmitter } from "node:events";
 import { createServer } from "node:http";
 import { test } from "node:test";
 
-import { mitHermesAufPostgres, neueAnrufe, postgresVorhanden, zeilenBis } from "./hermes-mit-postgres.js";
+import { mitHermesAufPostgres, neueAnrufe, postgresVorhanden } from "./hermes-mit-postgres.js";
 import { makeTelnyxSigner, starteAttrappe, vorspannUmgebung } from "./el-bein-attrappe.js";
 
+const ZEITGRENZE_MS = 120_000;
 const HTTP_OK = 200;
 const EL_PLAETZE = 4;
 const GEHEIMNIS = "abgleich-werkzeug-geheimnis";
@@ -29,8 +31,10 @@ const mandantenToken = (tenantId) => createHmac("sha256", GEHEIMNIS).update(`v1:
 
 async function starteKonto(gespraech) {
   const anfragen = [];
+  const ereignisse = new EventEmitter();
   const server = createServer((req, res) => {
     anfragen.push({ url: req.url, schluessel: req.headers["xi-api-key"] });
+    ereignisse.emit("aenderung", "konto");
     res.writeHead(HTTP_OK, { "content-type": "application/json" });
     if (req.url.includes("?")) return res.end(JSON.stringify({ conversations: [{ conversation_id: KONVERSATION }], has_more: false }));
     res.end(JSON.stringify(gespraech()));
@@ -39,11 +43,12 @@ async function starteKonto(gespraech) {
   return {
     url: `http://127.0.0.1:${server.address().port}`,
     anfragen,
+    ereignisse,
     close: () => new Promise((fertig) => server.close(fertig)),
   };
 }
 
-test("Anrufstart-Abgleich: ein wartender Anruf mit gesetztem Marker fragt den Anbieter mit Konto und Abfrage und haelt das Gespraech seines Mandanten fest, ohne zu waehlen", async (t) => {
+test("Anrufstart-Abgleich: ein wartender Anruf mit gesetztem Marker fragt den Anbieter mit Konto und Abfrage und haelt das Gespraech seines Mandanten fest, ohne zu waehlen", { timeout: ZEITGRENZE_MS }, async (t) => {
   if (!postgresVorhanden()) return t.skip("kein Postgres");
   let gespraech = null;
   const konto = await starteKonto(() => gespraech);
@@ -57,7 +62,7 @@ test("Anrufstart-Abgleich: ein wartender Anruf mit gesetztem Marker fragt den An
     ELEVENLABS_RESULT_POLL_MS: POLL_MS,
     FRISTEN_TAKT_MS: "40",
   };
-  await mitHermesAufPostgres(t, { env }, async ({ srv, sql }) => {
+  await mitHermesAufPostgres(t, { env, aenderungen: true }, async ({ srv, sql, warteBis }) => {
     for (let index = 0; index < EL_PLAETZE; index += 1) await sql(PLATZ_SQL, [`voll_${index}`, `t_voll_${index}`]);
     const antwort = await neueAnrufe().rufeAn(srv);
     assert.equal(antwort.status, HTTP_OK);
@@ -70,10 +75,11 @@ test("Anrufstart-Abgleich: ein wartender Anruf mit gesetztem Marker fragt den An
     const versucht = new Date();
     await sql(MARKER_SQL, [callId, mandant, versucht.toISOString()]);
     await sql(PLAETZE_LEEREN_SQL);
-    const [festgehalten] = await zeilenBis(
-      async () => (await sql(KONVERSATION_SQL, [callId])).rows,
-      (zeilen) => zeilen[0]?.id,
-    );
+    const festgehalten = await warteBis(t, async () => {
+      const [zeile] = (await sql(KONVERSATION_SQL, [callId])).rows;
+      const angenommen = (await sql(ANTWORT_SQL, [callId])).rows[0].answered_at;
+      return zeile?.id && angenommen && zeile;
+    });
     assert.equal(festgehalten.id, KONVERSATION);
     const [{ versucht_at: gespeichert }] = (await sql(MARKER_ZEIT_SQL, [callId])).rows;
     const seitS = Math.floor(gespeichert.getTime() / MS_JE_SEKUNDE) - VORLAUF_S;
@@ -85,9 +91,10 @@ test("Anrufstart-Abgleich: ein wartender Anruf mit gesetztem Marker fragt den An
     assert.deepEqual(abgleich[1], { url: `/v1/convai/conversations/${KONVERSATION}`, schluessel: KONTO_SCHLUESSEL });
     assert.equal(attrappe.pfade.filter((pfad) => pfad === "/v2/calls").length, 0);
     assert.ok((await sql(ANTWORT_SQL, [callId])).rows[0].answered_at);
-    await zeilenBis(
-      async () => konto.anfragen.filter((anfrage) => anfrage.url === `/v1/convai/conversations/${KONVERSATION}`),
-      (abrufe) => abrufe.length >= 2,
+    await warteBis(
+      t,
+      () => konto.anfragen.filter((anfrage) => anfrage.url === `/v1/convai/conversations/${KONVERSATION}`).length >= 2,
+      [konto.ereignisse],
     );
   });
 });
@@ -96,7 +103,7 @@ const UNKLAR_GRUND = "result-unknown:start-unclear";
 const STATUS_SQL = "SELECT status, failure_reason, ended_at FROM call WHERE id = $1";
 const MARKER_ALT_MS = 30 * 60 * MS_JE_SEKUNDE;
 
-test("Anrufstart-Abgleich: findet der Anbieter nach der Abgleichfrist kein Gespraech dieses Anrufs, endet der Anruf als unklar gestartet und die Plaetze sind frei", async (t) => {
+test("Anrufstart-Abgleich: findet der Anbieter nach der Abgleichfrist kein Gespraech dieses Anrufs, endet der Anruf als unklar gestartet und die Plaetze sind frei", { timeout: ZEITGRENZE_MS }, async (t) => {
   if (!postgresVorhanden()) return t.skip("kein Postgres");
   let gespraech = null;
   const konto = await starteKonto(() => gespraech);
@@ -108,7 +115,7 @@ test("Anrufstart-Abgleich: findet der Anbieter nach der Abgleichfrist kein Gespr
     ELEVENLABS_API_BASE: konto.url,
     ELEVENLABS_TOOL_TOKEN: GEHEIMNIS,
   };
-  await mitHermesAufPostgres(t, { env }, async ({ srv, sql }) => {
+  await mitHermesAufPostgres(t, { env, aenderungen: true }, async ({ srv, sql, warteBis }) => {
     for (let index = 0; index < EL_PLAETZE; index += 1) await sql(PLATZ_SQL, [`voll_${index}`, `t_voll_${index}`]);
     const antwort = await neueAnrufe().rufeAn(srv);
     assert.equal(antwort.status, HTTP_OK);
@@ -119,10 +126,10 @@ test("Anrufstart-Abgleich: findet der Anbieter nach der Abgleichfrist kein Gespr
     };
     await sql(MARKER_SQL, [callId, mandant, new Date(Date.now() - MARKER_ALT_MS).toISOString()]);
     await sql(PLAETZE_LEEREN_SQL);
-    const [beendet] = await zeilenBis(
-      async () => (await sql(STATUS_SQL, [callId])).rows,
-      (zeilen) => zeilen[0]?.status === "failed",
-    );
+    const beendet = await warteBis(t, async () => {
+      const [zeile] = (await sql(STATUS_SQL, [callId])).rows;
+      return zeile?.status === "failed" && zeile;
+    });
     assert.equal(beendet.failure_reason, UNKLAR_GRUND);
     assert.ok(beendet.ended_at);
     assert.equal((await sql(KONVERSATION_SQL, [callId])).rows[0].id, null);

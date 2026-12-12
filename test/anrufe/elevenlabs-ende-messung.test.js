@@ -4,17 +4,19 @@ import http from "node:http";
 
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { seedCall, seedState } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
-import { bisEreignis } from "./hermes-mit-postgres.js";
+import { starteHermesAufPglite, warteBis } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { startEmpfaenger } from "../gemeinsam/otlp-empfaenger.js";
 import { OTLP_MESSWERTE_TOKEN as TOKEN } from "../gemeinsam/erfundene-geheimnisse.js";
 
-const bisSpeicherStand = (srv, genug, fristMs) =>
-  bisEreignis(() => srv.leseSpeicher(), genug, { signal: AbortSignal.timeout(fristMs) });
+const ZEITGRENZE_MS = 120_000;
 
-const WARTE_FRIST_MS = 8000;
-const ABSCHLUSS_WARTEZEIT_MS = 15_000;
+const speicherStandBis = (t, srv, genug) =>
+  srv.warteBis(t, async () => {
+    const stand = await srv.leseSpeicher();
+    return genug(stand) && stand;
+  });
+
 const MS_JE_S = 1000;
 const HTTP_OK = 200;
 const ENDE = "hermes.call.ended";
@@ -57,19 +59,10 @@ const bisGrenze = (punkt, sekunden) => {
   return punkt.eimer.slice(0, ende + 1).reduce((a, b) => a + b, 0);
 };
 
-function warteAuf(empfaenger, auswahl) {
-  return new Promise((resolve, reject) => {
-    AbortSignal.timeout(WARTE_FRIST_MS).addEventListener("abort", () => reject(new Error("kein passender Export")));
-    const pruefen = () => {
-      const treffer = empfaenger.exporte.map(auswahl).findLast((punkte) => punkte.length > 0);
-      if (treffer) resolve(treffer);
-      else empfaenger.wartende.push(pruefen);
-    };
-    pruefen();
-  });
-}
+const exportBis = (t, empfaenger, auswahl) =>
+  warteBis(t, { quellen: [empfaenger.ereignisse] }, () => empfaenger.exporte.map(auswahl).findLast((punkte) => punkte.length > 0));
 
-const warteAufEnde = (empfaenger) => warteAuf(empfaenger, (e) => summenVon(e, ENDE));
+const endeExportBis = (t, empfaenger) => exportBis(t, empfaenger, (e) => summenVon(e, ENDE));
 
 async function starteAnbieter(gespraeche) {
   const server = http.createServer((req, res) => {
@@ -115,37 +108,37 @@ const elAnruf = (id, laufzeitS, zusatz = {}) =>
 
 const gespraech = (id, status, metadata) => ({ conversation_id: `conv_${id}`, status, transcript: [], analysis: null, metadata });
 
-const beendet = (srv, id) => bisSpeicherStand(srv, (s) => s.calls.find((c) => c.id === id)?.status !== "active", ABSCHLUSS_WARTEZEIT_MS);
+const beendet = (t, srv, id) => speicherStandBis(t, srv, (s) => s.calls.find((c) => c.id === id)?.status !== "active");
 
-test("EL-Ende S7: ein vom Anbieter als beendet gemeldeter Anruf mit 0 s Dauer zaehlt als failed no-answer, nie als completed", async () => {
+test("EL-Ende S7: ein vom Anbieter als beendet gemeldeter Anruf mit 0 s Dauer zaehlt als failed no-answer, nie als completed", { timeout: ZEITGRENZE_MS }, async (t) => {
   const gespraeche = { conv_nie: gespraech("nie", "done", { call_duration_secs: 0, error: null }) };
   await mitAnbieter({ gespraeche, anrufe: [elAnruf("nie", 5)] }, async ({ srv, empfaenger }) => {
-    await beendet(srv, "nie");
-    const punkte = await warteAufEnde(empfaenger);
+    await beendet(t, srv, "nie");
+    const punkte = await endeExportBis(t, empfaenger);
     assert.deepEqual(punkte, [{ labels: { direction: "outbound", ergebnis: "failed", grund: "no-answer" }, wert: 1 }]);
     assert.ok(!punkte.some((p) => p.labels.ergebnis === "completed"));
   });
 });
 
-test("EL-Ende S25: done mit sip status 403 ohne Dauer zaehlt als failed not-placed", async () => {
+test("EL-Ende S25: done mit sip status 403 ohne Dauer zaehlt als failed not-placed", { timeout: ZEITGRENZE_MS }, async (t) => {
   const gespraeche = { conv_abgelehnt: gespraech("abgelehnt", "done", { error: FEHLER_403 }) };
   await mitAnbieter({ gespraeche, anrufe: [elAnruf("abgelehnt", 5)] }, async ({ srv, empfaenger }) => {
-    await beendet(srv, "abgelehnt");
-    const punkte = await warteAufEnde(empfaenger);
+    await beendet(t, srv, "abgelehnt");
+    const punkte = await endeExportBis(t, empfaenger);
     assert.deepEqual(punkte, [{ labels: { direction: "outbound", ergebnis: "failed", grund: "not-placed" }, wert: 1 }]);
   });
 });
 
-test("EL-Ende S12/S13: Dauer 42 s und 600 s landen in den Eimern", async () => {
+test("EL-Ende S12/S13: Dauer 42 s und 600 s landen in den Eimern", { timeout: ZEITGRENZE_MS }, async (t) => {
   const gespraeche = {
     conv_kurz: gespraech("kurz", "done", { call_duration_secs: 42, error: null }),
     conv_lang: gespraech("lang", "done", { call_duration_secs: 600, error: null }),
   };
   const anrufe = [elAnruf("kurz", 50), elAnruf("lang", 605)];
   await mitAnbieter({ gespraeche, anrufe }, async ({ srv, empfaenger }) => {
-    await beendet(srv, "kurz");
-    await beendet(srv, "lang");
-    const dauer = await warteAuf(empfaenger, (e) => {
+    await beendet(t, srv, "kurz");
+    await beendet(t, srv, "lang");
+    const dauer = await exportBis(t, empfaenger, (e) => {
       const punkte = histogrammeVon(e, DAUER);
       return punkte.length === 1 && punkte[0].anzahl === 2 ? punkte : [];
     });
@@ -156,13 +149,13 @@ test("EL-Ende S12/S13: Dauer 42 s und 600 s landen in den Eimern", async () => {
   });
 });
 
-test("EL-Ende S14: Anruf vor 50 s angelegt, Anbieterdauer 42 s: genau eine Annahmezeit zwischen 8 und 10 s", async () => {
+test("EL-Ende S14: Anruf vor 50 s angelegt, Anbieterdauer 42 s: genau eine Annahmezeit zwischen 8 und 10 s", { timeout: ZEITGRENZE_MS }, async (t) => {
   const gespraeche = { conv_ein: gespraech("ein", "done", { call_duration_secs: 42, error: null }) };
   await mitAnbieter({ gespraeche, anrufe: [elAnruf("ein", 50)] }, async ({ srv, empfaenger }) => {
-    await beendet(srv, "ein");
+    await beendet(t, srv, "ein");
     const gespeichert = (await srv.leseSpeicher()).calls.find((c) => c.id === "ein");
     const erwartet = (Date.parse(gespeichert.endedAt) - 42 * MS_JE_S - Date.parse(gespeichert.startedAt)) / MS_JE_S;
-    const [annahme] = await warteAuf(empfaenger, (e) => histogrammeVon(e, ANNAHME));
+    const [annahme] = await exportBis(t, empfaenger, (e) => histogrammeVon(e, ANNAHME));
     assert.equal(annahme.anzahl, 1);
     assert.ok(Math.abs(annahme.summe - erwartet) < 0.001, `Summe ${annahme.summe} statt ${erwartet}`);
     const text = JSON.stringify(empfaenger.exporte);
@@ -170,18 +163,18 @@ test("EL-Ende S14: Anruf vor 50 s angelegt, Anbieterdauer 42 s: genau eine Annah
   });
 });
 
-test("EL-Ende S15: 0 s Dauer liefert weder Dauer noch Annahmezeit", async () => {
+test("EL-Ende S15: 0 s Dauer liefert weder Dauer noch Annahmezeit", { timeout: ZEITGRENZE_MS }, async (t) => {
   const gespraeche = { conv_null: gespraech("null", "done", { call_duration_secs: 0, error: null }) };
   await mitAnbieter({ gespraeche, anrufe: [elAnruf("null", 5)] }, async ({ srv, empfaenger }) => {
-    await beendet(srv, "null");
-    await warteAufEnde(empfaenger);
+    await beendet(t, srv, "null");
+    await endeExportBis(t, empfaenger);
     const nachEnde = empfaenger.exporte.length;
-    await warteAuf(empfaenger, () => (empfaenger.exporte.length >= nachEnde + 2 ? [true] : []));
+    await exportBis(t, empfaenger, () => (empfaenger.exporte.length >= nachEnde + 2 ? [true] : []));
     assert.ok(empfaenger.exporte.every((e) => histogrammeVon(e, DAUER).length === 0 && histogrammeVon(e, ANNAHME).length === 0));
   });
 });
 
-test("EL-Ende S16: laufendes Gespraech ohne Dauer, dann cancel_call: keine Dauer, keine Annahmezeit", async () => {
+test("EL-Ende S16: laufendes Gespraech ohne Dauer, dann cancel_call: keine Dauer, keine Annahmezeit", { timeout: ZEITGRENZE_MS }, async (t) => {
   const gespraeche = { conv_lauf: gespraech("lauf", "in-progress", { error: null }) };
   await mitAnbieter({ gespraeche, anrufe: [elAnruf("lauf", 5, { answeredAt: null })] }, async ({ srv, empfaenger }) => {
     const abbruch = await abrufMitFrist(`${srv.localUrl}/api/calls/lauf/cancel`, {
@@ -189,9 +182,9 @@ test("EL-Ende S16: laufendes Gespraech ohne Dauer, dann cancel_call: keine Dauer
       headers: { "X-Internal-Tenant": BOOTSTRAP_TENANT_ID },
     });
     assert.equal(abbruch.status, HTTP_OK);
-    await warteAufEnde(empfaenger);
+    await endeExportBis(t, empfaenger);
     const nachEnde = empfaenger.exporte.length;
-    await warteAuf(empfaenger, () => (empfaenger.exporte.length >= nachEnde + 2 ? [true] : []));
+    await exportBis(t, empfaenger, () => (empfaenger.exporte.length >= nachEnde + 2 ? [true] : []));
     assert.ok(empfaenger.exporte.every((e) => histogrammeVon(e, DAUER).length === 0 && histogrammeVon(e, ANNAHME).length === 0));
   });
 });

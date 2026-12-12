@@ -2,13 +2,13 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { zeilenBis } from "./hermes-mit-postgres.js";
+import { warteBis } from "../pg-helpers.js";
+import { postgresAenderungen } from "./hermes-mit-postgres.js";
 import { mitInstanzenAufEchtemPostgres } from "./instanzen-auf-echtem-postgres.js";
 import { antwortNachWartezeit, signierteZustellung } from "./zwei-instanzen-postgres.js";
 
 const ZEITGRENZE_MS = 120_000;
 const WARTEZEIT_MS = 20_000;
-const SPEICHER_WARTEGRENZE_MS = 30_000;
 const EINE_ZEILE = 1;
 const HTTP_OK = 200;
 const JE_WEG = 5;
@@ -21,6 +21,14 @@ const UNBEANTWORTET_SQL = "UPDATE call SET answered_at = NULL WHERE id = $1";
 const ANGENOMMEN_SQL = "SELECT answered_at FROM call WHERE id = $1";
 const MELDUNGEN_SQL = "SELECT count(*)::int AS anzahl FROM notification WHERE call_id = $1";
 const AKTIVE_SQL = "SELECT count(*)::int AS anzahl FROM call WHERE id = ANY($1) AND status = 'active'";
+const DATENBANK_SQL = "SELECT current_database() AS name";
+
+async function wartenAuf(t, sql) {
+  const [{ name }] = (await sql(DATENBANK_SQL)).rows;
+  return { t, sql, aenderungen: await postgresAenderungen(t, `postgres:///${name}`) };
+}
+
+const sqlBis = ({ t, aenderungen }, bedingung) => warteBis(t, { quellen: [aenderungen] }, bedingung);
 
 const kennungen = (stamm, anzahl) => Array.from({ length: anzahl }, (_leer, nr) => `call_${stamm}_${nr}`);
 
@@ -53,24 +61,22 @@ async function pruefeAktivGeseedet(sql, callIds) {
   assert.equal(anzahl, callIds.length, "alle Anrufe stehen vor dem Ende aktiv in der Datenbank");
 }
 
-async function beendeteZeile(sql, callId) {
-  const [zeile] = await zeilenBis(
-    async () => (await sql(ZEILE_SQL, [callId])).rows,
-    (zeilen) => zeilen[0].status !== "active",
-    SPEICHER_WARTEGRENZE_MS,
-  );
-  return zeile;
+function beendeteZeile(warten, callId) {
+  const { sql } = warten;
+  return sqlBis(warten, async () => {
+    const [zeile] = (await sql(ZEILE_SQL, [callId])).rows;
+    return zeile.status !== "active" && zeile;
+  });
 }
 
-const meldungenBis = (sql, callId, mindestens) =>
-  zeilenBis(
-    async () => (await sql(MELDUNGEN_SQL, [callId])).rows,
-    (zeilen) => zeilen[0].anzahl >= mindestens,
-    SPEICHER_WARTEGRENZE_MS,
-  );
+const meldungenBis = (warten, callId, mindestens) =>
+  sqlBis(warten, async () => {
+    const [{ anzahl }] = (await warten.sql(MELDUNGEN_SQL, [callId])).rows;
+    return anzahl >= mindestens;
+  });
 
-async function pruefeEndstand({ instanzen, sql }, callId, erwartet) {
-  const zeile = await beendeteZeile(sql, callId);
+async function pruefeEndstand({ instanzen, warten }, callId, erwartet) {
+  const zeile = await beendeteZeile(warten, callId);
   assert.equal(zeile.status, erwartet, callId);
   assert.ok(zeile.ended_at, `${callId} ohne ended_at`);
   for (const instanz of instanzen) assert.equal(await angezeigterStatus(instanz, callId), erwartet, callId);
@@ -85,16 +91,17 @@ test(
     await mitInstanzenAufEchtemPostgres(t, { anrufe: [...abgebrochene, ...gemeldete] }, async (umgebung) => {
       const [a, b] = umgebung.instanzen;
       await pruefeAktivGeseedet(umgebung.sql, [...abgebrochene, ...gemeldete]);
+      const warten = await wartenAuf(t, umgebung.sql);
       await Promise.all(
         abgebrochene.map(async (callId) => {
           await brecheAb(a, callId);
-          await pruefeEndstand(umgebung, callId, "cancelled");
+          await pruefeEndstand({ ...umgebung, warten }, callId, "cancelled");
         }),
       );
       await Promise.all(
         gemeldete.map(async (callId) => {
           await melde({ instanz: b, signer: umgebung.signer }, callId, "completed");
-          await pruefeEndstand(umgebung, callId, "completed");
+          await pruefeEndstand({ ...umgebung, warten }, callId, "completed");
         }),
       );
     });
@@ -109,10 +116,11 @@ test(
     await mitInstanzenAufEchtemPostgres(t, { anrufe }, async ({ instanzen, sql, signer }) => {
       const [a, b] = instanzen;
       await pruefeAktivGeseedet(sql, anrufe);
+      const warten = await wartenAuf(t, sql);
       await Promise.all(
         anrufe.map(async (callId) => {
           await Promise.all([brecheAb(a, callId), melde({ instanz: b, signer }, callId, "completed")]);
-          const zeile = await beendeteZeile(sql, callId);
+          const zeile = await beendeteZeile(warten, callId);
           assert.ok(ENDSTAENDE.includes(zeile.status), `${callId} endet als ${zeile.status}`);
           assert.ok(zeile.ended_at, `${callId} ohne ended_at`);
           for (const instanz of instanzen) assert.notEqual(await angezeigterStatus(instanz, callId), "active", callId);
@@ -130,20 +138,17 @@ test(
     await mitInstanzenAufEchtemPostgres(t, { anrufe: [callId] }, async ({ instanzen, sql, signer }) => {
       const [a, b] = instanzen;
       await pruefeAktivGeseedet(sql, [callId]);
+      const warten = await wartenAuf(t, sql);
       assert.equal((await sql(UNBEANTWORTET_SQL, [callId])).rowCount, EINE_ZEILE, "Anruf als unbeantwortet geseedet");
       await melde({ instanz: b, signer }, callId, "in-progress");
-      await zeilenBis(
-        async () => (await sql(ANGENOMMEN_SQL, [callId])).rows,
-        (zeilen) => Boolean(zeilen[0].answered_at),
-        SPEICHER_WARTEGRENZE_MS,
-      );
+      await sqlBis(warten, async () => Boolean((await sql(ANGENOMMEN_SQL, [callId])).rows[0].answered_at));
       await brecheAb(a, callId);
       const nachAbbruch = await zeileVon(sql, callId);
       assert.equal(nachAbbruch.status, "cancelled");
       assert.ok(nachAbbruch.ended_at);
-      await meldungenBis(sql, callId, MELDUNG_VON_A);
+      await meldungenBis(warten, callId, MELDUNG_VON_A);
       await melde({ instanz: b, signer }, callId, "no-answer");
-      await meldungenBis(sql, callId, MELDUNGEN_VON_BEIDEN);
+      await meldungenBis(warten, callId, MELDUNGEN_VON_BEIDEN);
       assert.deepEqual(await zeileVon(sql, callId), nachAbbruch);
     });
   },
