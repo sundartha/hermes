@@ -11,6 +11,7 @@ const GIT_EXIT_NEIN = 1;
 const KURZE_SHA_LAENGE = 7;
 const GIT_PUFFER_BYTES = 268_435_456;
 const SRC = "src/";
+const MERGE_ELTERN = 2;
 const NULL_SHA = /^0+$/;
 const IM_VORAUS = new Set(["ahead", "identical"]);
 
@@ -24,6 +25,7 @@ function pfade(text) {
 
 export function eigeneDateien(sha) {
   const eltern = git(["rev-list", "--parents", "-n", "1", sha]).split(" ").length - 1;
+  if (eltern > MERGE_ELTERN) return [`${SRC}(Octopus-Merge ${kurz(sha)} nicht prüfbar)`];
   if (eltern > 1) return pfade(git(["show", "--remerge-diff", "--no-renames", "--format=", "--name-only", sha]));
   return pfade(git(["diff-tree", "-r", "--no-renames", "--root", "--no-commit-id", "--name-only", sha]));
 }
