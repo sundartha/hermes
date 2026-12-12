@@ -12,7 +12,7 @@ const TELEFONIE = ["src/telephony/webhook-idempotenz.ts", "src/telephony/call-li
 const ANBIETER = ["src/elevenlabs/outbound.js", "src/elevenlabs/vorspann-ablauf.ts", "src/elevenlabs/vorspann-ohne-zustand.ts"];
 const AUSSERHALB = [...ROUTEN, ...TELEFONIE, ...ANBIETER];
 const EINGANG = "src/telephony/anruf-abschluss.ts";
-const SPEICHER = ["src/store.js", "src/store/json.js", "src/store/pg.js", "src/store/anrufe.js", "src/store/state-ops.js"];
+const SPEICHER = ["src/store.js", "src/store/pg.js", "src/store/anrufe.js", "src/store/state-ops.js"];
 const SCHREIBER = ["endCallRecord", "setCallEndedAt", "recordProviderCallResult"];
 
 const schreiberMeldungen = (ergebnis) =>

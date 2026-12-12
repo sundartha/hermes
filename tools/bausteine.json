@@ -516,7 +516,6 @@
     "src/store/fristen-sql.js",
     "src/store/greeting-notice-migration.js",
     "src/store/instanz-besitz.js",
-    "src/store/json.js",
     "src/store/kalender-sql.js",
     "src/store/kennzahlen-passwort.js",
     "src/store/kennzahlen.js",

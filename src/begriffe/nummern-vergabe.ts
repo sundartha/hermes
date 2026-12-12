@@ -1,11 +1,6 @@
 export const PROVIDER = Object.freeze({ TELNYX: "telnyx" });
 export const DEFAULT_PROVIDER = PROVIDER.TELNYX;
 
-export function resolveSeedProvider(providerRaw: string | null | undefined): string | null {
-  if (!providerRaw) return DEFAULT_PROVIDER;
-  return Object.values<string>(PROVIDER).includes(providerRaw) ? providerRaw : null;
-}
-
 export const PLATFORM_NUMBER_PURPOSE = Object.freeze({
   ALERT_SMS_SENDER: "alert_sms_sender",
 });

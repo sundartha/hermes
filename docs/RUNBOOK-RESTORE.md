@@ -2,8 +2,7 @@
 
 > Stand 2026-06-20. Wiederherstellung der Produktions-Persistenz nach Datenverlust,
 > -korruption oder Instanz-/Region-Ausfall. Voraussetzung im Hosting ist Managed Postgres
-> (`STORE_BACKEND=pg`, `render.yaml databases:`); der json-Store liegt auf Renders
-> fluechtigem FS und hat **kein** Restore-Konzept. Quelle: `docs/strategy/p0-1-datenhaltung.md`
+> (`DATABASE_URL`, `render.yaml databases:`); einen Dateispeicher gibt es nicht mehr. Quelle: `docs/strategy/p0-1-datenhaltung.md`
 > Abschnitt 4.4-4.5. Konvention: Deutsch ohne Umlaute.
 
 ---
@@ -29,7 +28,7 @@
 
 **Annahmen:** kleines Datenvolumen (Single-/Few-Tenant) -> Restore ist provider-dominiert,
 nicht datenmengen-dominiert. Telefonie ist der kritische Pfad: DB-Verlust beim Boot ->
-Prozess-Exit (`src/store.js`, `STORE_BACKEND=pg` + Init-Fehler -> `process.exit(1)`).
+Prozess-Exit (`src/store.js`, `DATABASE_URL` + Init-Fehler -> `process.exit(1)`).
 Wertvollste Daten: **`audit_log`** (immutable, append-only) und **`usage_event`**
 (append-only Billing-Ledger).
 
@@ -74,7 +73,7 @@ Wertvollste Daten: **`audit_log`** (immutable, append-only) und **`usage_event`*
 | Daten noch da, aber durch ein DELETE/Update/Bug korrumpiert; Zeitpunkt bekannt | **5 — PITR** (praezise, minimaler Datenverlust) |
 | DB-Instanz weg / unerreichbar / korrupt; Zeitpunkt egal, "letzter Stand reicht" | **4 — Managed-Backup** (juengstes Backup) |
 | Ganze Region/Provider weg | **4 oder 10** (Backup falls Region zurueck; sonst off-region-`pg_dump`-Reimport) |
-| Gar keine DB, nur ein `store.json` vorhanden | **9 — Notfall-Reimport** (Notnagel, kein Prod-Ersatz) |
+| Gar keine DB | **4 oder 10** (es gibt keinen Dateispeicher und keinen Reimport mehr) |
 
 ---
 
@@ -132,12 +131,7 @@ Statement zu treffen — sonst stellt man den Schaden mit wieder her.
 
 1. **Render-Dashboard -> Web-Service (der `sundartha/hermes` deployt) -> Environment.**
 2. `DATABASE_URL` auf den **Internal Connection String der neuen Instanz** setzen.
-3. `STORE_BACKEND=pg` sicherstellen — **es gibt heute KEIN Boot-Gate gegen json im Hosting**
-   (der Footgun-Guard `productionFootguns()` prueft das noch nicht; das ist Strategie Phase A /
-   AC1 und unimplementiert). Ein vergessenes/falsches `STORE_BACKEND` startet **still** auf
-   dem fluechtigen json-Store -> erneuter Datenverlust. Darum hier **manuell** verifizieren
-   (Render-Env + Boot-Log). Der einzige existierende STORE_BACKEND-Boot-Refusal ist das
-   Gegenteil: `STORE_BACKEND=pg` OHNE `DATABASE_URL` (`src/config.ts:251`).
+3. Ohne `DATABASE_URL` startet Hermes nicht (`src/utils/pg-pool.ts`); `STORE_BACKEND` wird ignoriert.
 4. **Manuellen Redeploy** ausloesen (Render: "Manual Deploy -> Deploy latest commit"). Der Start
    traegt jede Migrationsdatei mit Name und Pruefsumme in `schema_migrations` ein und fuehrt
    eingetragene Dateien **nicht erneut** aus. Ein erneuter Lauf gegen die wiederhergestellte
@@ -235,20 +229,9 @@ die Zielwerte (Abschnitt 1) messen — bevor ein echter Vorfall die Probe ist.
 
 ---
 
-## 9. Notfall-Reimport (nur `store.json` vorhanden)
+## 9. Kein Notfall-Reimport mehr
 
-**Realitaetscheck zuerst:** Renders Free-FS ist fluechtig — ein produktiver `store.json`
-existiert dort i.d.R. **gar nicht**. Dieser Pfad ist ein **Notnagel** fuer lokale/Demo-
-Bestaende und Drills, **kein** Ersatz fuer Managed-Backups/PITR.
-
-- Benoetigt das Import-Script `scripts/import-json-to-pg.js` (**Strategie Phase G — heute
-  noch nicht vorhanden**). Solange es fehlt, ist dieser Pfad nicht ausfuehrbar; bei akutem
-  Bedarf zuerst Phase G umsetzen.
-- Geplanter Ablauf (Strategie 5.4): `state = JSON.parse(store.json)` -> json-Migrationen ->
-  `migrate(client)` -> `flush(client, state)` (Full-Upsert unter RLS-GUC) gegen eine frische
-  pg-Instanz. Danach weiter wie Abschnitt 6-7.
-- **Cut-over "leer starten" ist akzeptabel** im Owner-Prototyp: `seedDefaults` reproduziert
-  den Owner-Grundzustand byte-nah zum frischen json-State.
+Es gibt keinen Dateispeicher und keinen Reimport einer alten Speicherdatei; Hermes laeuft nur auf Postgres.
 
 ---
 

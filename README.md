@@ -23,7 +23,7 @@ Angerufenes Handy ◄──Mobilfunknetz──► Telnyx ◄──── Budget-
 | Kosten pro Call    | ~0,5–2 Cent Claude + Telnyx-Guthaben |
 | Voraussetzungen    | nur Claude-Key                       |
 
-Audio läuft **niemals durch MCP**. Call-Records liegen in `data/store.json` (bewusst ohne Datenbank).
+Audio läuft **niemals durch MCP**. Call-Records liegen in Postgres (`DATABASE_URL` ist Pflicht).
 
 ## C-Telnyx — AI-Assistant-Engine (Barge-in, optional)
 
@@ -182,7 +182,7 @@ Bonus-Tools für die Hermes-Demo: `list_calls`, `list_action_items`, `get_agent_
 
 - **ngrok Free:** URL wechselt bei jedem Start → `PUBLIC_URL` + Connector-Eintrag aktualisieren.
 - **Latenz:** Budget-Engine bleibt Turn-basiert (1–3 s).
-- **Frische Demo:** `data/store.json` löschen setzt Calls/Items/Budgetzähler zurück.
+- **Frische Demo:** eine frische, leere Datenbank (neue `DATABASE_URL`) setzt Calls/Items/Budgetzähler zurück.
 
 ## Typabdeckung
 

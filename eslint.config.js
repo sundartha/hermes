@@ -140,7 +140,6 @@ const WORT_NUR_IN_EINTRAEGE = [
       "src/geo/resolve.js",
       "src/store.js",
       "src/begriffe/sprache-zeit.js",
-      "src/store/json.js",
       "src/store/pg.js",
       "src/store/state-ops.js",
       "src/store/zustand/mandant.js",
@@ -180,7 +179,7 @@ const WORT_NUR_IN_EINTRAEGE = [
   {
     name: "sprachkosten-buchen",
     art: "aufruf",
-    nurIn: ["src/billing/metering.ts", "src/store/json.js", "src/store/pg.js"],
+    nurIn: ["src/billing/metering.ts", "src/store/pg.js"],
     meldung:
       "Sprachkosten bucht nur src/billing/metering.ts über store.addVoiceUsageCostCents (KV-P1-10); ein zweiter Aufrufer wäre eine mögliche Doppelbelastung.",
   },
@@ -321,7 +320,7 @@ const MONAT_MODUL = "src/utils/month.ts";
 const ERGEBNIS_MODUL = "src/utils/ergebnis.ts";
 const SPEICHER_FASSADE = {
   fassade: "src/store.js",
-  speicher: [{ datei: "src/store/pg.js", fabrik: "makePgStore" }, { datei: "src/store/json.js" }],
+  speicher: [{ datei: "src/store/pg.js", fabrik: "makePgStore" }],
 };
 const ABLEHNUNGS_TABELLE = {
   datei: "src/i18n/mcp-denial-texts.ts",
@@ -548,7 +547,7 @@ const schreibFunktion = {
   selector: "Identifier[name=/^(writeFile|appendFile|createWriteStream)(Sync)?$/]",
   message: NUR_LESEN_MELDUNG,
 };
-const CENT_SCHREIBSTELLEN = [`src/store/json.${ENDUNGEN}`, `src/store/pg.${ENDUNGEN}`];
+const CENT_SCHREIBSTELLEN = [`src/store/pg.${ENDUNGEN}`];
 const CENT_REGELN = [
   {
     selector:

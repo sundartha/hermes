@@ -588,8 +588,8 @@ Status: `teilweise`. Luecken 4 und 5 in Teil C.
 
 Grundlage fuer Datenschutzerklaerung und AGB. Alle Fristen sind **Code-Defaults**; jede ist per
 Umgebungsvariable einstellbar, der Produktionswert steht im Hosting-Dashboard und ist hier
-bewusst nicht genannt. Beide Speicher-Backends (Datei und Postgres) rufen denselben Loeschlauf
-auf (`src/store/json.js#pruneOldData`, `src/store/pg.js#makePgStore.pruneOldData`). Der Loeschlauf laeuft beim Start und
+bewusst nicht genannt. Der Postgres-Speicher fuehrt den Loeschlauf aus
+(`src/store/pg.js#makePgStore.pruneOldData`). Der Loeschlauf laeuft beim Start und
 danach alle 6 Stunden (`src/boot.js#RETENTION_SWEEP_INTERVAL_HOURS`, `src/boot.js#bootServer`).
 
 ### Datenkategorien
@@ -920,7 +920,6 @@ src/elevenlabs/outbound-weg.ts#outboundWegFuer | export function outboundWegFuer
 src/routes/api-calls.ts#router.post("/api/calls") | const wahl = outboundWegFuer(
 src/elevenlabs/outbound.js#mandateText | Die Enum-Achse on_out_of_scope hat auf diesem Weg noch keinen Platz
 src/elevenlabs/outbound.js#mandateText | function mandateText(mandate)
-src/store/json.js#pruneOldData | export function pruneOldData(
 src/store/pg.js#makePgStore.pruneOldData | pruneOldData(
 src/boot.js#RETENTION_SWEEP_INTERVAL_HOURS | const RETENTION_SWEEP_INTERVAL_HOURS = 6;
 src/boot.js#bootServer | runRetention(store, config)

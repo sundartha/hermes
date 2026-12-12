@@ -154,13 +154,11 @@ function kostenbelegeBereich(speicher) {
 }
 
 async function anrufeFuerBericht(speicher) {
-  if (!speicher.exportTenantDataGelesen) return speicher.load().calls;
   return (await speicher.exportTenantDataGelesen(null, { bericht: true })).calls;
 }
 
-async function kandidatenImSpiegel(speicher, istKandidat) {
+async function kandidatenGebunden(speicher, istKandidat) {
   const kandidaten = (await anrufeFuerBericht(speicher)).filter(istKandidat);
-  if (!speicher.leseCall) return kandidaten;
   const gebunden = [];
   for (const kandidat of kandidaten) {
     const call = await speicher.leseCall(kandidat.id);
@@ -177,7 +175,7 @@ function kostenabgleichBereich(speicher) {
   };
   return {
     abgleichZustand: async () => kostenabgleich.abgleichZustand(await zustandMitAnrufen()),
-    sweepKandidaten: (istKandidat) => kandidatenImSpiegel(speicher, istKandidat),
+    sweepKandidaten: (istKandidat) => kandidatenGebunden(speicher, istKandidat),
     querpruefungMonat: async (nowIso) => kostenabgleich.querpruefungMonat(await speicher.costCrossCheckZustand(), nowIso),
     querpruefungSummen: async (eingabe) => kostenabgleich.querpruefungSummen(await zustandMitAnrufen(), eingabe),
   };
