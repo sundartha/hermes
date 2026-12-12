@@ -6,6 +6,7 @@ import { safeEqual, auditAuthFailed, AUTH_FAILED_GRUND } from "./util.ts";
 import { resolveOnboardCountry, tenantGeoForCountry } from "./geo/resolve.ts";
 import { pruefeKoerper } from "./utils/eingabe-pruefen.ts";
 import { anfrage } from "./utils/anfrage.ts";
+import { jetztMs, fristSignal } from "./utils/zeitquelle.ts";
 import { config } from "./config.ts";
 import { createRateLimiter } from "./middleware.ts";
 import { anteiligesLimit } from "./utils/rate-limit-anteil.ts";
@@ -271,7 +272,7 @@ export function makeOidc(config, { _fetch = anfrage } = {}) {
           client_id: config.auth.oidcClientId,
           client_secret: config.auth.oidcClientSecret,
         }),
-        signal: AbortSignal.timeout(CODETAUSCH_FRIST_MS),
+        signal: fristSignal(CODETAUSCH_FRIST_MS),
         fristMs: CODETAUSCH_FRIST_MS,
       });
       if (!response.ok) throw new Error(`authenticate HTTP ${response.status}`);
@@ -451,7 +452,7 @@ async function resolveWebSession({ secret, sessions, accounts }, req) {
   const sessionId = readSignedCookie(req, SESSION_COOKIE_NAME, secret);
   if (!sessionId) return null;
   const row = await sessions.get(sessionId);
-  if (!row || row.invalidated_at != null || new Date(row.expires_at) <= new Date(Date.now())) return null;
+  if (!row || row.invalidated_at != null || new Date(row.expires_at) <= new Date(jetztMs())) return null;
   const acct = await accounts.resolve(row.sub);
   if (!acct) return null;
   return { acct, sub: row.sub };

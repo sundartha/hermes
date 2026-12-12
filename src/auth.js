@@ -5,6 +5,7 @@ import { audit, safeEqual } from "./util.ts";
 import { pruefeAblehnungsDrossel, sende429WennGesperrt } from "./middleware.ts";
 import { anfrage } from "./utils/anfrage.ts";
 import { MS_PER_MINUTE } from "./utils/timer.ts";
+import { stelleTakt, loescheTakt } from "./utils/zeitquelle.ts";
 
 const isLocalSocket = (req) =>
   ["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(req.socket.remoteAddress);
@@ -71,13 +72,13 @@ async function getJwks() {
   if (jwks) return jwks;
   const satz = createRemoteJWKSet(new URL(await discoverJwksUri()), { cacheMaxAge: Infinity });
   jwks = satz;
-  jwksTakt = setInterval(() => erneuereJwks(satz), JWKS_ERNEUERUNG_TAKT_MS);
+  jwksTakt = stelleTakt(() => erneuereJwks(satz), JWKS_ERNEUERUNG_TAKT_MS);
   jwksTakt.unref();
   return satz;
 }
 
 export function _resetJwksCache() {
-  clearInterval(jwksTakt);
+  loescheTakt(jwksTakt);
   jwksTakt = null;
   jwks = null;
   jwksFehlerGemeldet = false;
