@@ -2,12 +2,13 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
 import { registerTools } from "../../src/mcp-tools.js";
-import { WIDGET_LOCALE_META_KEY } from "../../src/ui/widget-i18n.js";
+import { WIDGET_LOCALE_META_KEY, WIDGET_SCHLUESSEL, knownLabels, translate } from "../../src/ui/widget-i18n.js";
 import { BESCHRIFTUNGEN } from "../helpers/widget-beschriftungen-de-fr.js";
 
 const INHALTSSPRACHE_META_KEY = "hermes/content_locale";
 
 const HTTP_OK = 200;
+const MINDESTZAHL_GENUTZTER_SCHLUESSEL = 20;
 
 function captureTools(ctx) {
   const handlers = new Map();
@@ -186,4 +187,76 @@ test("WSP-S6: ein Fehlerergebnis eines Widget-Werkzeugs kommt ohne Sprach-Metada
   const erfolg = await widgetSprache({ tool: "get_agent_number", mandant: "de", gateway: { agent: { number: "+4930" } } });
   assert.notEqual(erfolg.result.isError, true);
   assert.equal(erfolg.result._meta["hermes/locale"], "de", "der Erfolg traegt die Mandantensprache");
+});
+
+function extractFailureReasonLabels(html) {
+  const match = /var FAILURE_REASON_LABELS = (\{[\s\S]*?\n\s*\});/.exec(html);
+  if (match === null) throw new Error("FAILURE_REASON_LABELS-Objekt-Literal nicht in call.html gefunden");
+  return new Function(`return ${match[1]};`)();
+}
+
+async function ausgelieferteWidgets() {
+  const leser = [];
+  const fakeServer = {
+    registerTool() {},
+    registerResource(...resourceArgs) {
+      const [, , , readCallback] = resourceArgs;
+      leser.push(readCallback);
+    },
+  };
+  registerTools(fakeServer, { uiHost: { enabled: true }, language: "en" });
+  return Promise.all(leser.map(async (readCallback) => (await readCallback()).contents[0].text));
+}
+
+test("T-i18n-keys-covered: jeder data-i18n-/t()-Key der Widget-Quellen steht im englischen Schluesselbestand", async () => {
+  const widgets = await ausgelieferteWidgets();
+  const callHtml = widgets.find((html) => html.includes("var FAILURE_REASON_LABELS"));
+  const used = new Set([...Object.values(extractFailureReasonLabels(callHtml)), "Result being evaluated"]);
+  for (const html of widgets) {
+    for (const m of html.matchAll(/data-i18n="([^"]+)"/g)) used.add(m[1]);
+    for (const m of html.matchAll(/\bt\("([^"]+)"\)/g)) used.add(m[1]);
+  }
+  assert.ok(used.size >= MINDESTZAHL_GENUTZTER_SCHLUESSEL, `unerwartet wenige Keys gefunden (${used.size}) - Extraktion kaputt?`);
+  for (const key of used) {
+    assert.ok(WIDGET_SCHLUESSEL.includes(key), `Key "${key}" fehlt im Schluesselbestand (wird fuer keine Sprache erzeugt)`);
+  }
+});
+
+test("T-i18n-keys-nicht-leer: kein Schluessel im Bestand ist leer oder nur Leerzeichen, sonst scheitert die Uebersetzung jeder Sprache", () => {
+  WIDGET_SCHLUESSEL.forEach((schluessel, stelle) => {
+    const davor = stelle === 0 ? "Anfang" : `"${WIDGET_SCHLUESSEL[stelle - 1]}"`;
+    assert.notEqual(schluessel.trim(), "", `Schluessel an Stelle ${stelle} (nach ${davor}) ist leer: ${JSON.stringify(schluessel)}`);
+  });
+});
+
+test("T-i18n-known-labels: der Widget-Gastgeber uebernimmt nur eigene Texte zu bekannten Schluesseln, alles andere bleibt englisch und wirft nicht", () => {
+  const faelle = [
+    { name: "null", kandidat: null, erwartet: {} },
+    { name: "undefined", kandidat: undefined, erwartet: {} },
+    { name: "ein Text statt Objekt", kandidat: "Duration", erwartet: {} },
+    { name: "eine Zahl statt Objekt", kandidat: 42, erwartet: {} },
+    { name: "eigene Texte zu bekannten Schluesseln", kandidat: { Duration: "Dauer", Reason: "Grund" }, erwartet: { Duration: "Dauer", Reason: "Grund" } },
+    { name: "eigene Nicht-Texte", kandidat: { Duration: 3, Reason: null, Result: { text: "Ergebnis" } }, erwartet: {} },
+    { name: "nur geerbter Text", kandidat: Object.create({ Duration: "Dauer" }), erwartet: {} },
+    { name: "Text zu unbekanntem Schluessel", kandidat: { "Unbekannter Key": "Unbekannt" }, erwartet: {} },
+  ];
+  for (const fall of faelle) {
+    let beschriftungen;
+    assert.doesNotThrow(() => {
+      beschriftungen = knownLabels(fall.kandidat, WIDGET_SCHLUESSEL);
+    }, `${fall.name}: wirft nicht`);
+    assert.deepEqual(beschriftungen, fall.erwartet, `${fall.name}: genau die erwarteten Beschriftungen`);
+  }
+});
+
+test("T-i18n-translate-tabelle: mit Beschriftung deren Text, ohne Beschriftung der Schluessel selbst, ein Schluessel nur des Prototyps bleibt Schluessel", () => {
+  const faelle = [
+    { name: "mit Beschriftung", beschriftungen: { Duration: "Dauer" }, schluessel: "Duration", erwartet: "Dauer" },
+    { name: "ohne Beschriftung", beschriftungen: { Duration: "Dauer" }, schluessel: "Call ended", erwartet: "Call ended" },
+    { name: "leere Beschriftungen", beschriftungen: {}, schluessel: "Duration", erwartet: "Duration" },
+    { name: "nur der Prototyp kennt den Schluessel", beschriftungen: {}, schluessel: "toString", erwartet: "toString" },
+  ];
+  for (const fall of faelle) {
+    assert.equal(translate(fall.beschriftungen, fall.schluessel), fall.erwartet, `${fall.name}: t("${fall.schluessel}")`);
+  }
 });
