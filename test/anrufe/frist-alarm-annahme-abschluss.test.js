@@ -7,6 +7,7 @@ import { OWNER_TEST_FIRST_NAME, nowSeconds, seedCall, seedState } from "../helpe
 import { starteHermesAufPglite, warteBis } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { serverUhrUmgebung, stelleServerUhrVor } from "../helpers/server-uhr.mjs";
+import { uhrAnhalten, uhrVorstellen } from "../helpers/test-uhr.js";
 import { OTLP_MESSWERTE_TOKEN } from "../gemeinsam/erfundene-geheimnisse.js";
 import { startEmpfaenger } from "../gemeinsam/otlp-empfaenger.js";
 import { calleeVon, elVon, makeTelnyxSigner, neueAnrufNummer, starteAttrappe, vorspannUmgebung } from "./el-bein-attrappe.js";
@@ -145,12 +146,14 @@ test("frist-alarm-annahme-abschluss: nur der Anruf ohne el_angenommen bis zur Fr
   await mitDienst(t, { fristMs: ANNAHME_FRIST_MS }, async (dienst) => {
     const start = await exportMit(dienst.t, dienst.empfaenger, (e) => metrikenVon(e).length > 0);
     assert.deepEqual(versaeumt(start), { el_angenommen: 0, abschluss: 0 });
+    await uhrAnhalten(dienst.srv);
     const puenktlich = await ruf(dienst);
     await hebeAb(dienst, puenktlich);
     await verbinde(dienst, puenktlich);
     const ausgeblieben = await ruf(dienst);
     await hebeAb(dienst, ausgeblieben);
     await sende(dienst, ausgeblieben, { typ: "call.playback.ended" });
+    await uhrVorstellen(dienst.srv, ANNAHME_FRIST_MS);
     await wartetAufAnruf(dienst, ausgeblieben, (anruf) => anruf.failureReason === "el_frist");
     await legeAuf(dienst, puenktlich);
     await legeAuf(dienst, ausgeblieben);
