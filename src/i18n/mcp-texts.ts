@@ -1,4 +1,4 @@
-import { FAILURE_REASON_TEXTS, makeCallFailedSummary } from "./failure-reason-texts.ts";
+import { FAILURE_REASON_TEXTS, FEHLSCHLAG_ANFANG, makeCallFailedSummary } from "./failure-reason-texts.ts";
 import { MCP_DENIAL_TEXTS } from "./mcp-denial-texts.ts";
 import { AWAIT_SUMMARY } from "./platzhalter/warte-texte.ts";
 
@@ -215,7 +215,7 @@ export const MCP_TEXTS = Object.freeze({
       planUsage: (percent: number) => `Monthly usage: ${String(percent)}% of your included minutes`,
       planUsageUnknown: "Monthly usage: no plan quota on file",
     }),
-    callFailedSummary: makeCallFailedSummary("The call did not go through.", FAILURE_REASON_TEXTS.en),
+    callFailedSummary: makeCallFailedSummary(FEHLSCHLAG_ANFANG, FAILURE_REASON_TEXTS.en),
   }),
   fr: Object.freeze({
     roleAgent: "Agent",

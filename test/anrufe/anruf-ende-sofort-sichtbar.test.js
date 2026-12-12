@@ -99,6 +99,7 @@ test("Nach done der Konversation bleibt completed und die echte Zusammenfassung 
         status: "completed",
         elNachlaufStartedAt: NACHLAUF_BEGINN,
         summary: "Termin am Donnerstag",
+        objectiveAchieved: true,
       }),
     ],
   ]);

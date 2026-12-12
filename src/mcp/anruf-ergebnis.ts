@@ -59,7 +59,7 @@ export function pickTranscript(callId: string, call: AnrufAnsicht, texts: AnrufT
     texts && mapStatus(call) === "failed" ? texts.callFailedSummary(call.failureReason) : null;
   return {
     call_id: callId,
-    result_summary: maskRestrictedText(ersterText([call.summary, failureSummary, texts?.awaitSummary]) ?? AWAIT_SUMMARY_PLACEHOLDER),
+    result_summary: maskRestrictedText(ersterText([call.result || typeof call.objectiveAchieved === "boolean" ? call.summary : null, failureSummary, texts?.awaitSummary]) ?? AWAIT_SUMMARY_PLACEHOLDER),
     objective_achieved: call.objectiveAchieved ?? "unclear",
     ...ergebnisZustand(call),
     ...maskedResultCard(call.result),

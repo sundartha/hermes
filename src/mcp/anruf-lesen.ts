@@ -19,6 +19,7 @@ import {
 } from "./beschreibungen.ts";
 import { TOOL_ANNOTATIONS } from "./metadaten.ts";
 import { MS_PER_SECOND } from "../utils/timer.ts";
+import { fehlschlagSatzFremd } from "./fehlschlag-satz.ts";
 import { mapStatus, callOutcomeView, pickTranscript, maskedNextSteps, maskedTranscript, stimmenMeta } from "./anruf-ergebnis.ts";
 import { jetztDatum } from "../utils/zeitquelle.ts";
 import { beschriftungenMeta } from "./widget-beschriftungen.ts";
@@ -133,8 +134,10 @@ function callTextLine(entry: ListeneintragAnsicht): string {
 
 async function callResultReply(callId: string, callRecord: Anruf) {
   const loc = texteDesAnrufs(callRecord);
+  const fremderFehlschlag = mapStatus(callRecord) === "failed" ? await fehlschlagSatzFremd(callRecord) : null;
+  const texte = fremderFehlschlag === null ? loc.mcp : { ...loc.mcp, callFailedSummary: () => fremderFehlschlag };
   const data = {
-    ...pickTranscript(callId, callRecord, loc.mcp),
+    ...pickTranscript(callId, callRecord, texte),
     ...callSubjectView(callRecord),
     next_steps: maskedNextSteps(callRecord.result),
   };

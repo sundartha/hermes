@@ -204,7 +204,9 @@ test("EL-START T3: beendetes Anbieter-Gespraech -> Transkript und Zusammenfassun
       await ctx.test("get_call_result liefert sie - und NICHT das Roh-Transkript", async () => {
         const antwort = await mcpPost(`${srv.localUrl}/mcp`, null, toolCall("get_call_result", { call_id: callId }));
         const text = (await readToolResult(antwort)).content[0].text;
-        assert.equal(JSON.parse(text).result_summary, PROVIDER_SUMMARY, `Zusammenfassung fehlt in get_call_result: ${text}`);
+        const zusammenfassung = JSON.parse(text).result_summary;
+        assert.ok(typeof zusammenfassung === "string" && zusammenfassung !== "", `ohne Ergebnis traegt result_summary den Platzhalter: ${text}`);
+        assert.ok(!text.includes(PROVIDER_SUMMARY), `ohne Ergebnis zeigt get_call_result die vorlaeufige Zusammenfassung des Anbieters nicht: ${text}`);
         assert.ok(!text.includes(TRANSCRIPT_LINE), "das Roh-Transkript darf NIE nach aussen (Datensparsamkeit)");
       });
 

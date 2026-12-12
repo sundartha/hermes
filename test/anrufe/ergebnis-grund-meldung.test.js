@@ -82,7 +82,7 @@ const FAELLE = {
   ...jeSprache("de"),
   ...jeSprache("fr"),
   ...jeSprache("en"),
-  fremdsprache: { sprache: "es", kopf: KOPF.en, transcript: NUR_AGENT, satz: SATZ.en.menue, zustand: NUR_MENUE },
+  fremdsprache: { sprache: "es", kopf: KOPF.en, transcript: NUR_AGENT, satz: null, zustand: NUR_MENUE },
   mailboxTrotzZusage: {
     transcript: ZUSAGE,
     modell: { ...ZUSAGE_MODELL, ...MAILBOX_MODELL },
@@ -130,7 +130,8 @@ let stand;
 
 before(async (t) => {
   modell = await starteAnbieterServer(({ body, res, vermerke }) => {
-    vermerke(String(JSON.parse(body).system));
+    const anfrage = JSON.parse(body);
+    if (!anfrage.tools) vermerke(String(anfrage.system));
     const name = Object.keys(FAELLE).find((key) => body.includes(marke(key)));
     const fall = FAELLE[name] ?? {};
     const summary = fall.summary === null ? {} : { summary: fall.summary ?? SUMME };

@@ -3,6 +3,7 @@ import { config } from "./config.ts";
 import * as store from "./store.js";
 import { macheFruehwarnung } from "./routes/intern-anrufe-laufend.js";
 import { summarizeCall } from "./claude.js";
+import { texteFuer } from "./anrufe/texte-erzeugen.ts";
 import { qualifiesAsInboxEntry } from "./inbox-entry.ts";
 import { makeAblageBisFreigabe } from "./tts/ablage-bis-freigabe.ts";
 import { createTtsStore } from "./tts/store.ts";
@@ -139,6 +140,7 @@ const callFinishOhneUrteil = makeCallFinish({
   metrics,
   leitungsplaetze: store.leitungsplaetze,
   budgetReservierung: store.budgetReservierung,
+  fremdeTexte: texteFuer,
 });
 
 const abschluesse = zaehleAbschluesse();

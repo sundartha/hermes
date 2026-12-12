@@ -71,8 +71,8 @@ before(async () => {
       profiles: { [TENANT_A]: planProfileFor("business"), [TENANT_B]: planProfileFor("business") },
       numbers: [ownNumber],
       calls: [
-        seedCall({ id: CALL_A, tenantId: TENANT_A, status: "completed", summary: SUMMARY_A }),
-        seedCall({ id: CALL_B, tenantId: TENANT_B, status: "completed", summary: SUMMARY_B }),
+        seedCall({ id: CALL_A, tenantId: TENANT_A, status: "completed", summary: SUMMARY_A, result: { outcome: "Termin bestaetigt", nextStep: null } }),
+        seedCall({ id: CALL_B, tenantId: TENANT_B, status: "completed", summary: SUMMARY_B, result: { outcome: "Termin bestaetigt", nextStep: null } }),
       ],
     }),
   });

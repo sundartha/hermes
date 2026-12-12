@@ -5,6 +5,8 @@ interface FailureBundle {
   phrases: Readonly<Record<string, string>>;
 }
 
+export const FEHLSCHLAG_ANFANG = "The call did not go through.";
+
 export const FAILURE_REASON_TEXTS = Object.freeze({
   de: Object.freeze({
     reasonLabel: "Grund:",
