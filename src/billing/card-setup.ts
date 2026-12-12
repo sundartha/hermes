@@ -1,5 +1,6 @@
 import { fehler, ok, type Ergebnis } from "../utils/ergebnis.ts";
 import { CustomerMissingError } from "./errors.ts";
+import { schlafe } from "../utils/zeitquelle.ts";
 
 interface Store {
   tenantStripe: (tenant: string) => { customerId?: string | null };
@@ -21,7 +22,7 @@ interface TenantStripePatch {
   paymentMethodType?: string | null;
 }
 
-const defaultSleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+const defaultSleep = (ms: number) => schlafe(ms);
 
 export async function ensureCustomer({
   store,

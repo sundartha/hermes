@@ -3,6 +3,7 @@ import { NANOSEKUNDEN_JE_MS } from "./betriebsmessung.ts";
 import { MS_PER_HOUR } from "./timer.ts";
 import type { Telemetrie } from "./telemetrie.ts";
 import type { NextFunction, Request, Response } from "express";
+import { jetztMs, monotonNs } from "./zeitquelle.ts";
 
 const UNBEKANNT = "unbekannt";
 
@@ -51,7 +52,7 @@ interface Optionen {
   schreibe?: (zeile: string) => void;
 }
 
-export const ECHTE_ZEIT: Zeit = { hrtime: () => process.hrtime.bigint(), jetzt: () => Date.now() };
+export const ECHTE_ZEIT: Zeit = { hrtime: () => monotonNs(), jetzt: () => jetztMs() };
 
 function schreibeInsLog(zeile: string) {
   console.log(zeile);

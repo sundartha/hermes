@@ -4,6 +4,7 @@ import { requirePaymentEnabled } from "../billing/payment-gate.ts";
 import { sendBootstrapAlertSms } from "../telephony/alert-sms.ts";
 import { HTTP_BAD_REQUEST, HTTP_SERVICE_UNAVAILABLE, antworteFehler } from "../utils/http.ts";
 import { MS_PER_SECOND } from "../utils/timer.ts";
+import { jetztDatum, jetztMs } from "../utils/zeitquelle.ts";
 
 type Ereignis = Parameters<typeof applyStripeWebhookSerialized>[0];
 type WebhookAbhaengigkeiten = Parameters<typeof applyStripeWebhookSerialized>[1];
@@ -53,7 +54,7 @@ export function makeStripeWebhookRoute({
       rawBody: req.rawBody,
       signatureHeader: req.headers["stripe-signature"],
       secret: config.billing.stripeWebhookSecret,
-      nowS: Math.floor(Date.now() / MS_PER_SECOND),
+      nowS: Math.floor(jetztMs() / MS_PER_SECOND),
     });
     if (!ok) {
       audit("stripe_webhook_rejected", req, "signature");
@@ -81,7 +82,7 @@ export function makeStripeWebhookRoute({
     if (outcome?.alarm)
       sendeAlarm({
         messaging, config, store, prefix: outcome.alarm.prefix, detail: outcome.alarm.detail,
-        logTag: "stripe-money-event", jetzt: () => new Date(),
+        logTag: "stripe-money-event", jetzt: () => jetztDatum(),
       });
     res.json({ received: true });
   };
