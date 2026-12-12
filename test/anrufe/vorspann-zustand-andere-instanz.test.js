@@ -3,8 +3,9 @@ import test from "node:test";
 
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { makeTelnyxSigner, nowSeconds } from "../helpers.js";
+import { warteBis } from "../pg-helpers.js";
 import { starteAttrappe } from "./attrappen-server.js";
-import { mitZweiHermesAufPostgres, postgresVorhanden, zeilenBis } from "./hermes-mit-postgres.js";
+import { mitZweiHermesAufPostgres, postgresVorhanden } from "./hermes-mit-postgres.js";
 import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
 const ZEITGRENZE_MS = 120_000;
@@ -80,15 +81,22 @@ async function mitAnbieter(t, verhalten, lauf) {
     TELNYX_API_BASE: attrappe.url,
     ...verhalten.umgebung,
   };
-  await mitZweiHermesAufPostgres(t, { env }, (instanzen) => lauf({ ...instanzen, signer, aufrufe }));
+  await mitZweiHermesAufPostgres(t, { env, aenderungen: true }, (instanzen) => {
+    const quellen = [instanzen.aenderungen, attrappe.ereignisse, instanzen.a.ereignisse, instanzen.b.ereignisse];
+    const sobald = (bedingung) => warteBis(t, { quellen }, bedingung);
+    return lauf({ ...instanzen, signer, aufrufe, sobald });
+  });
 }
 
 const GEWAEHLT_SQL = "SELECT call_control_id FROM call WHERE id = $1";
 
-const callIdVon = async (sql, ziel = ZIEL) => {
+const callIdVon = async ({ sql, sobald }, ziel = ZIEL) => {
   const { rows } = await sql("SELECT id FROM call WHERE to_e164 = $1", [ziel]);
   assert.equal(rows.length, 1);
-  await zeilenBis(async () => (await sql(GEWAEHLT_SQL, [rows[0].id])).rows, (zeilen) => Boolean(zeilen[0]?.call_control_id));
+  await sobald(async () => {
+    const [gewaehlt] = (await sql(GEWAEHLT_SQL, [rows[0].id])).rows;
+    return Boolean(gewaehlt?.call_control_id);
+  });
   return rows[0].id;
 };
 
@@ -96,11 +104,11 @@ const zaehleMarke = (instanzen, marke) => instanzen.reduce((summe, srv) => summe
 
 test("Landet das Abheben auf Instanz B, obwohl A den Anruf aufgebaut hat, spielt B den Vorspann ab und der Anruf bleibt aktiv", { timeout: ZEITGRENZE_MS }, async (t) => {
   if (!postgresVorhanden()) return;
-  await mitAnbieter(t, {}, async ({ a, b, sql, signer, aufrufe }) => {
+  await mitAnbieter(t, {}, async ({ a, b, sql, signer, aufrufe, sobald }) => {
     assert.equal((await platziere(a)).status, HTTP_OK);
-    const callId = await callIdVon(sql);
+    const callId = await callIdVon({ sql, sobald });
     assert.equal((await ereignis(signer, b, { callId, art: "call.answered" })).status, HTTP_OK);
-    const [wiedergabe] = await zeilenBis(async () => aufrufe.wiedergaben, (liste) => liste.length >= 1);
+    const [wiedergabe] = await sobald(() => aufrufe.wiedergaben.length >= 1 && aufrufe.wiedergaben);
     const { rows } = await sql("SELECT token FROM vorspann_zustand WHERE call_id = $1", [callId]);
     assert.match(wiedergabe.audio_url, new RegExp(`^https://instanz-\\d+\\.agent\\.test/voice/tts/${rows[0].token}$`));
     assert.deepEqual((await sql(STATUS_SQL, [callId])).rows, [{ status: "active", failure_reason: null }]);
@@ -111,15 +119,15 @@ test("Landet das Abheben auf Instanz B, obwohl A den Anruf aufgebaut hat, spielt
 
 test("Trifft dasselbe Abheben gleichzeitig auf beiden Instanzen ein, startet die Wiedergabe genau einmal", { timeout: ZEITGRENZE_MS }, async (t) => {
   if (!postgresVorhanden()) return;
-  await mitAnbieter(t, {}, async ({ a, b, sql, signer, aufrufe }) => {
+  await mitAnbieter(t, {}, async ({ a, b, sql, signer, aufrufe, sobald }) => {
     assert.equal((await platziere(a)).status, HTTP_OK);
-    const callId = await callIdVon(sql);
+    const callId = await callIdVon({ sql, sobald });
     const antworten = await Promise.all([
       ereignis(signer, a, { callId, art: "call.answered", kennung: "a" }),
       ereignis(signer, b, { callId, art: "call.answered", kennung: "b" }),
     ]);
     assert.deepEqual(antworten.map((antwort) => antwort.status), [HTTP_OK, HTTP_OK]);
-    await zeilenBis(async () => zaehleMarke([a, b], "playback_start"), (anzahl) => anzahl >= 1);
+    await sobald(() => zaehleMarke([a, b], "playback_start") >= 1);
     assert.equal(aufrufe.wiedergaben.length, 1);
     assert.equal(zaehleMarke([a, b], "playback_start"), 1);
     assert.equal((await sql(ZEILE_SQL, [callId])).rows[0].abgehoben, true);
@@ -132,15 +140,15 @@ test("Das Abheben vor dem Eintragen der Bein-Kennung geht nicht verloren und ist
   const wahlFrei = new Promise((fertig) => (wahlFreigeben = fertig));
   const beiWahl = () => wahlFrei;
   t.after(() => wahlFreigeben());
-  await mitAnbieter(t, { beiWahl }, async ({ a, b, sql, signer, aufrufe }) => {
+  await mitAnbieter(t, { beiWahl }, async ({ a, b, sql, signer, aufrufe, sobald }) => {
     const start = platziere(a);
-    const { rows } = await zeilenBis(
-      () => sql("SELECT call_id, callee_id FROM vorspann_zustand"),
-      (ergebnis) => ergebnis.rowCount === 1,
-    ).then((rowsErgebnis) => ({ rows: rowsErgebnis.rows }));
+    const { rows } = await sobald(async () => {
+      const ergebnis = await sql("SELECT call_id, callee_id FROM vorspann_zustand");
+      return ergebnis.rowCount === 1 && ergebnis;
+    }).then((rowsErgebnis) => ({ rows: rowsErgebnis.rows }));
     assert.equal(rows[0].callee_id, null);
     assert.equal((await ereignis(signer, b, { callId: rows[0].call_id, art: "call.answered" })).status, HTTP_OK);
-    await zeilenBis(async () => aufrufe.wiedergaben, (liste) => liste.length === 1);
+    await sobald(() => aufrufe.wiedergaben.length === 1);
     wahlFreigeben();
     assert.equal((await start).status, HTTP_OK);
     const { rows: danach } = await sql(ZEILE_SQL, [rows[0].call_id]);
@@ -154,9 +162,9 @@ const ZEILE_ABBRUCH_SQL = "SELECT stand, aufgelegt FROM vorspann_zustand WHERE c
 
 async function brichAufBAb(srv, { art }) {
   assert.equal((await platziere(srv.a)).status, HTTP_OK);
-  const id = await callIdVon(srv.sql);
+  const id = await callIdVon(srv);
   assert.equal((await ereignis(srv.signer, srv.b, { callId: id, art: "call.answered" })).status, HTTP_OK);
-  await zeilenBis(async () => srv.aufrufe.wiedergaben, (liste) => liste.length >= 1);
+  await srv.sobald(() => srv.aufrufe.wiedergaben.length >= 1);
   assert.equal((await ereignis(srv.signer, srv.b, { callId: id, art })).status, HTTP_OK);
   return id;
 }
@@ -165,13 +173,13 @@ test("Bricht B den Vorspann ab, steht der Abbruch samt aufgelegtem Bein in der Z
   if (!postgresVorhanden()) return;
   await mitAnbieter(t, {}, async (srv) => {
     const callId = await brichAufBAb(srv, { art: "call.playback.ended" });
-    const [zeile] = await zeilenBis(
-      async () => (await srv.sql(ZEILE_ABBRUCH_SQL, [callId])).rows,
-      (zeilen) => zeilen[0]?.aufgelegt.includes(CALLEE_BEIN),
-    );
+    const [zeile] = await srv.sobald(async () => {
+      const zeilen = (await srv.sql(ZEILE_ABBRUCH_SQL, [callId])).rows;
+      return zeilen[0]?.aufgelegt.includes(CALLEE_BEIN) && zeilen;
+    });
     assert.deepEqual(Object.keys(zeile.stand).sort(), ["ABGEBROCHEN", "ABGEHOBEN"]);
     assert.ok(zeile.aufgelegt.includes(CALLEE_BEIN));
-    await zeilenBis(async () => srv.aufrufe.auflegen, (liste) => liste.length >= 1);
+    await srv.sobald(() => srv.aufrufe.auflegen.length >= 1);
     assert.equal(srv.aufrufe.auflegen.length >= 1, true);
   });
 });
@@ -180,27 +188,27 @@ test("Gelingt das Auflegen eines Beins nicht, bleibt es in der Zeile als nicht a
   if (!postgresVorhanden()) return;
   await mitAnbieter(t, { auflegenScheitert: true }, async (srv) => {
     const callId = await brichAufBAb(srv, { art: "call.playback.ended" });
-    await zeilenBis(async () => srv.aufrufe.auflegen, (liste) => liste.length >= 1);
-    const [zeile] = await zeilenBis(
-      async () => (await srv.sql(ZEILE_ABBRUCH_SQL, [callId])).rows,
-      (zeilen) => zeilen[0]?.aufgelegt.length === 0 && "ABGEBROCHEN" in zeilen[0].stand,
-    );
+    await srv.sobald(() => srv.aufrufe.auflegen.length >= 1);
+    const [zeile] = await srv.sobald(async () => {
+      const zeilen = (await srv.sql(ZEILE_ABBRUCH_SQL, [callId])).rows;
+      return zeilen[0]?.aufgelegt.length === 0 && "ABGEBROCHEN" in zeilen[0].stand && zeilen;
+    });
     assert.deepEqual(zeile.aufgelegt, []);
   });
 });
 
 test("Ist die Zeile beim Ablauf der Wiedergabefrist verschwunden, wirft die Frist nichts und tut nichts", { timeout: ZEITGRENZE_MS }, async (t) => {
   if (!postgresVorhanden()) return;
-  await mitAnbieter(t, { umgebung: { VORSPANN_WIEDERGABE_FRIST_MS: "1500", FRISTEN_TAKT_MS: "200" } }, async ({ a, b, sql, signer, aufrufe }) => {
+  await mitAnbieter(t, { umgebung: { VORSPANN_WIEDERGABE_FRIST_MS: "1500", FRISTEN_TAKT_MS: "200" } }, async ({ a, b, sql, signer, aufrufe, sobald }) => {
     assert.equal((await platziere(a)).status, HTTP_OK);
-    const erster = await callIdVon(sql);
+    const erster = await callIdVon({ sql, sobald });
     assert.equal((await ereignis(signer, a, { callId: erster, art: "call.answered" })).status, HTTP_OK);
-    await zeilenBis(async () => aufrufe.wiedergaben, (liste) => liste.length >= 1);
+    await sobald(() => aufrufe.wiedergaben.length >= 1);
     await sql("DELETE FROM vorspann_zustand WHERE call_id = $1", [erster]);
     assert.equal((await platziere(a, ZWEITES_ZIEL)).status, HTTP_OK);
-    const zweiter = await callIdVon(sql, ZWEITES_ZIEL);
+    const zweiter = await callIdVon({ sql, sobald }, ZWEITES_ZIEL);
     assert.equal((await ereignis(signer, a, { callId: zweiter, art: "call.answered" })).status, HTTP_OK);
-    await zeilenBis(async () => a.stdout + b.stdout, (text) => text.includes(`rueckfall grund=vorspann_nicht_abgespielt call=${zweiter}`));
+    await sobald(() => (a.stdout + b.stdout).includes(`rueckfall grund=vorspann_nicht_abgespielt call=${zweiter}`));
     assert.equal((a.stdout + b.stdout).includes("[guard] unhandledRejection"), false);
     assert.equal((await sql(STATUS_SQL, [erster])).rows[0].status, "active");
   });
@@ -232,12 +240,12 @@ async function beendeInstanz(srv) {
 
 const fristUmgebung = (wiedergabeMs, elMs) => ({ VORSPANN_WIEDERGABE_FRIST_MS: wiedergabeMs, EL_BRIDGE_START_DEADLINE_MS: elMs, FRISTEN_TAKT_MS: FRISTEN_TAKT_KURZ_MS });
 
-async function hebeAufAAb({ a, sql, signer, aufrufe }) {
+async function hebeAufAAb({ a, sql, signer, aufrufe, sobald }) {
   assert.equal((await platziere(a)).status, HTTP_OK);
-  const callId = await callIdVon(sql);
+  const callId = await callIdVon({ sql, sobald });
   assert.equal((await ereignis(signer, a, { callId, art: "call.answered" })).status, HTTP_OK);
-  await zeilenBis(async () => aufrufe.wiedergaben, (liste) => liste.length === 1);
-  await zeilenBis(async () => (await sql("SELECT el_call_control_id FROM call WHERE id = $1", [callId])).rows, (zeilen) => zeilen[0]?.el_call_control_id === EL_BEIN);
+  await sobald(() => aufrufe.wiedergaben.length === 1);
+  await sobald(async () => (await sql("SELECT el_call_control_id FROM call WHERE id = $1", [callId])).rows[0]?.el_call_control_id === EL_BEIN);
   return callId;
 }
 
@@ -248,8 +256,11 @@ test("5928-4b K7: kommt nach dem Abheben auf A kein Wiedergabe-Ende und ist A be
   await mitAnbieter(t, { umgebung: fristUmgebung(FRIST_KURZ_MS, FRIST_LANG_MS) }, async (srv) => {
     const callId = await hebeAufAAb(srv);
     await beendeInstanz(srv.a);
-    await zeilenBis(async () => srv.aufrufe, beideBeineAufgelegt);
-    const [anruf] = await zeilenBis(async () => (await srv.sql(STATUS_SQL, [callId])).rows, (zeilen) => zeilen[0]?.failure_reason === "vorspann_nicht_abgespielt");
+    await srv.sobald(() => beideBeineAufgelegt(srv.aufrufe));
+    const [anruf] = await srv.sobald(async () => {
+      const zeilen = (await srv.sql(STATUS_SQL, [callId])).rows;
+      return zeilen[0]?.failure_reason === "vorspann_nicht_abgespielt" && zeilen;
+    });
     assert.equal(anruf.failure_reason, "vorspann_nicht_abgespielt");
     assert.equal(srv.aufrufe.auflegen.length, 2);
     assert.equal(zaehleMarke([srv.b], "rueckfall grund=vorspann_nicht_abgespielt"), 1);
@@ -263,8 +274,11 @@ test("5928-4b K7: kommt nach dem Wiedergabe-Ende auf B kein EL-Bein und ist A be
     const callId = await hebeAufAAb(srv);
     assert.equal((await meldeMitStatus(srv.signer, srv.b, { callId, art: "call.playback.ended" })).status, HTTP_OK);
     await beendeInstanz(srv.a);
-    await zeilenBis(async () => srv.aufrufe, beideBeineAufgelegt);
-    const [anruf] = await zeilenBis(async () => (await srv.sql(STATUS_SQL, [callId])).rows, (zeilen) => zeilen[0]?.failure_reason === "el_frist");
+    await srv.sobald(() => beideBeineAufgelegt(srv.aufrufe));
+    const [anruf] = await srv.sobald(async () => {
+      const zeilen = (await srv.sql(STATUS_SQL, [callId])).rows;
+      return zeilen[0]?.failure_reason === "el_frist" && zeilen;
+    });
     assert.equal(anruf.failure_reason, "el_frist");
     assert.equal(zaehleMarke([srv.b], "rueckfall grund=el_frist"), 1);
     assert.equal(zaehleMarke([srv.a, srv.b], ZUSTAND_FEHLT), 0);
@@ -285,11 +299,11 @@ test("5928-4b K7: scheitert das Schreiben der Fristen, steht der Fehler im Log, 
   await mitAnbieter(t, { umgebung: fristUmgebung(FRIST_LANG_MS, FRIST_LANG_MS) }, async (srv) => {
     await srv.sql("ALTER TABLE vorspann_zustand DROP COLUMN frist_el_bein_at");
     assert.equal((await platziere(srv.a)).status, HTTP_OK);
-    const callId = await callIdVon(srv.sql);
+    const callId = await callIdVon(srv);
     assert.equal((await ereignis(srv.signer, srv.a, { callId, art: "call.answered" })).status, HTTP_OK);
     const ausgabeA = () => srv.a.stdout;
-    await zeilenBis(async () => ausgabeA(), (text) => text.includes(`[el-vorspann] frist fehlgeschlagen call=${callId}:`));
-    await zeilenBis(async () => srv.aufrufe.auflegen, (liste) => liste.length === 1);
+    await srv.sobald(() => ausgabeA().includes(`[el-vorspann] frist fehlgeschlagen call=${callId}:`));
+    await srv.sobald(() => srv.aufrufe.auflegen.length === 1);
     assert.deepEqual(srv.aufrufe.wiedergaben, []);
     const [aufgelegt] = srv.aufrufe.auflegen;
     assert.ok(aufgelegt.includes(CALLEE_BEIN));

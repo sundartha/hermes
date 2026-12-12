@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { postgresVorhanden, zeilenBis } from "./hermes-mit-postgres.js";
+import { warteBis } from "../pg-helpers.js";
+import { postgresVorhanden } from "./hermes-mit-postgres.js";
 import { mitZweiInstanzenUndGespraechsende, sendeEnde } from "./zwei-instanzen-kernwege-hilfen.js";
 
 const ZEITGRENZE_MS = 120_000;
@@ -17,14 +18,19 @@ const ZEILEN_SQL = "SELECT text FROM transcript_segment WHERE call_id = $1 ORDER
 
 async function endeInReihenfolge(t, [erste, zweite]) {
   if (!postgresVorhanden()) return t.skip("kein Postgres");
-  await mitZweiInstanzenUndGespraechsende(t, async ({ a, b, sql, rufeAn, transkriptVon, beendeGespraech }) => {
+  await mitZweiInstanzenUndGespraechsende(t, async ({ a, b, sql, rufeAn, transkriptVon, beendeGespraech, aenderungen }) => {
     const instanzen = { a, b };
     const callId = await rufeAn(a);
     const lies = async () => (await sql(ZEILEN_SQL, [callId])).rows.map((zeile) => zeile.text);
-    const [vorspann] = await zeilenBis(lies, (zeilen) => zeilen.length >= VORSPANN_ZEILEN);
+    const mindestensZeilen = (mindestens) =>
+      warteBis(t, { quellen: [aenderungen] }, async () => {
+        const zeilen = await lies();
+        return zeilen.length >= mindestens && zeilen;
+      });
+    const [vorspann] = await mindestensZeilen(VORSPANN_ZEILEN);
     beendeGespraech(`conv_${callId}`, GESPRAECH);
     await sendeEnde(instanzen[erste], callId);
-    await zeilenBis(lies, (zeilen) => zeilen.length >= VORSPANN_ZEILEN + GESPRAECH.length);
+    await mindestensZeilen(VORSPANN_ZEILEN + GESPRAECH.length);
     await sendeEnde(instanzen[zweite], callId);
     const erwartet = [vorspann, ...GESPRAECH_TEXTE];
     assert.deepEqual(await lies(), erwartet);

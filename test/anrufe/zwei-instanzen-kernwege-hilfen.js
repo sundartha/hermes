@@ -9,7 +9,13 @@ import { POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
 import { EL_INBOUND_ACCESS_BOOT_ENV } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
-import { mandantenAbruf, seedeMandant, starteAnAnbieter, starteAttrappeMitGespraechsende } from "./hermes-mit-postgres.js";
+import {
+  mandantenAbruf,
+  postgresAenderungen,
+  seedeMandant,
+  starteAnAnbieter,
+  starteAttrappeMitGespraechsende,
+} from "./hermes-mit-postgres.js";
 import { HTTP_OK, ZIEL } from "./vorspann-zwei-instanzen-hilfen.js";
 import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
@@ -80,9 +86,11 @@ export async function mitZweiInstanzenUndGespraechsende(t, lauf) {
     return gestartet.at(-1);
   };
   const sql = (text, parameter) => verwaltung.query(text, parameter);
+  let aenderungen;
   try {
     await (await starte()).stop();
     await seedeMandant(sql, MANDANT);
+    aenderungen = await postgresAenderungen(t, db.adresse);
     const [a, b] = [await starte(), await starte()];
     const rufeAn = async (instanz) => {
       assert.equal((await mandantenAbruf(instanz, MANDANT.sub).rufeAn(ZIEL)).status, HTTP_OK);
@@ -95,11 +103,12 @@ export async function mitZweiInstanzenUndGespraechsende(t, lauf) {
       assert.equal(antwort.status, HTTP_OK);
       return (await antwort.json()).transcript.map((zeile) => zeile.text);
     };
-    await lauf({ a, b, sql, rufeAn, transkriptVon, beendeGespraech: anbieter.beendeGespraech });
+    await lauf({ a, b, sql, rufeAn, transkriptVon, beendeGespraech: anbieter.beendeGespraech, aenderungen });
   } finally {
     await Promise.all(gestartet.map((instanz) => instanz.stop()));
     await anbieter.schliessen();
     await modell.close();
+    await aenderungen?.schliessen();
     await verwaltung.end();
   }
 }

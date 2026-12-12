@@ -2,15 +2,15 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
-import { waitForLog } from "../helpers.js";
 import { kriteriumLauf } from "../gemeinsam/kriterium-lauf.mjs";
+import { warteBis } from "../pg-helpers.js";
 import {
   antwortVon,
   mitInstanzenAufPostgres,
   signierteRueckfallZustellung,
-  zeilenBis,
 } from "./zwei-instanzen-postgres.js";
 
+const ZEITGRENZE_MS = 120_000;
 const HTTP_OK = 200;
 const WIEDERHOLUNG_FRIST_MS = 1_000;
 const ABLAGE_TABELLE = "webhook_zustellung";
@@ -28,6 +28,12 @@ async function zeilenMitAntwort(sql) {
   return rows;
 }
 
+const zeilenMitAntwortBis = (t, { sql, aenderungen }, genug) =>
+  warteBis(t, { quellen: [aenderungen] }, async () => {
+    const zeilen = await zeilenMitAntwort(sql);
+    return genug(zeilen) && zeilen;
+  });
+
 test("S4-K1: derselbe Rückfall gleichzeitig an Instanz A und B ergibt zweimal dasselbe XML", async (t) => {
   await mitInstanzenAufPostgres(t, { anrufe: ["call_s4"] }, async ({ instanzen: [a, b], signer }) => {
     const zustellung = rueckfall(signer, { callId: "call_s4", callSid: "CArueck01", quelle: "frist" });
@@ -41,12 +47,12 @@ test("S4-K1: derselbe Rückfall gleichzeitig an Instanz A und B ergibt zweimal d
   });
 });
 
-test("S4-K2: Rückfall mit anderem Körper an B liefert nach A das XML von A, ohne Neuberechnung", async (t) => {
-  await mitInstanzenAufPostgres(t, { anrufe: ["call_s4b"] }, async ({ instanzen: [a, b], sql, signer }) => {
+test("S4-K2: Rückfall mit anderem Körper an B liefert nach A das XML von A, ohne Neuberechnung", { timeout: ZEITGRENZE_MS }, async (t) => {
+  await mitInstanzenAufPostgres(t, { anrufe: ["call_s4b"], aenderungen: true }, async ({ instanzen: [a, b], sql, signer, aenderungen }) => {
     const vonA = await antwortVon(a, rueckfall(signer, { callId: "call_s4b", callSid: "CArueck02" }));
     assert.equal(vonA.status, HTTP_OK);
     assert.match(vonA.xml, LEER_ODER_AUFLEGEN);
-    await zeilenBis(() => zeilenMitAntwort(sql), (zeilen) => zeilen.length > 0);
+    await zeilenMitAntwortBis(t, { sql, aenderungen }, (zeilen) => zeilen.length > 0);
     assert.ok((await zeilenMitAntwort(sql)).length > 0, "die Zeile trägt laut SQL eine Antwort");
 
     const wiederholung = rueckfall(signer, { callId: "call_s4b", callSid: "CArueck02", zusatz: { Wiederholt: "1" } });
@@ -58,13 +64,13 @@ test("S4-K2: Rückfall mit anderem Körper an B liefert nach A das XML von A, oh
   });
 });
 
-test("S4-K2b: Rückfall mit gültiger Signatur, aber fremdem CallSid bekommt nicht das XML von A, mit demselben CallSid schon", async (t) => {
+test("S4-K2b: Rückfall mit gültiger Signatur, aber fremdem CallSid bekommt nicht das XML von A, mit demselben CallSid schon", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitInstanzenAufPostgres(
     t,
-    { anzahl: 3, anrufe: ["call_s4b"] },
-    async ({ instanzen: [a, b, c], sql, signer }) => {
+    { anzahl: 3, anrufe: ["call_s4b"], aenderungen: true },
+    async ({ instanzen: [a, b, c], sql, signer, aenderungen }) => {
       const vonA = await antwortVon(a, rueckfall(signer, { callId: "call_s4b", callSid: "CArueck02" }));
-      await zeilenBis(() => zeilenMitAntwort(sql), (zeilen) => zeilen.length > 0);
+      await zeilenMitAntwortBis(t, { sql, aenderungen }, (zeilen) => zeilen.length > 0);
 
       const gleicherCallSid = rueckfall(signer, { callId: "call_s4b", callSid: "CArueck02", zusatz: { Wiederholt: "1" } });
       const positivkontrolle = await antwortVon(c, gleicherCallSid);
@@ -74,9 +80,11 @@ test("S4-K2b: Rückfall mit gültiger Signatur, aber fremdem CallSid bekommt nic
       const vonB = await antwortVon(b, rueckfall(signer, { callId: "call_s4b", callSid: "CArueck99" }));
       assert.equal(vonB.status, HTTP_OK);
       assert.match(vonB.xml, LEER_ODER_AUFLEGEN);
-      await waitForLog(b, EIGENE_VERARBEITUNG_LOG);
+      await warteBis(t, { quellen: [b.ereignisse], kind: b.child, ausgabe: () => b.stdout }, () =>
+        EIGENE_VERARBEITUNG_LOG.test(b.stdout),
+      );
       assert.doesNotMatch(b.stdout, WIEDERHOLT_LOG, "B hat keine Antwort aus der Ablage von A ausgeliefert");
-      const zeilen = await zeilenBis(() => zeilenMitAntwort(sql), (gelesen) => gelesen.length === 1);
+      const zeilen = await zeilenMitAntwortBis(t, { sql, aenderungen }, (gelesen) => gelesen.length === 1);
       assert.equal(zeilen.length, 1, "fremder CallSid legt keine Antwort unter der Kennung von A ab");
     },
   );
