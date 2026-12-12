@@ -156,8 +156,7 @@ to an external party on at least one path is `true`, even if some invocations se
   - `idempotentHint: true` - the delivery time of a question is set once and never moved
     (`src/store/state-ops.js#markConsultAskDelivered`). The only write that happens on every call is the poll
     timestamp, which each call overwrites with the current time (`src/store/state-ops.js#noteConsultPoll`);
-    it is kept in memory only and not saved (`src/store/json.js#advanceInCallConsult`, `#noteConsultPoll`,
-    `src/store/pg.js#makePgStore.advanceInCallConsult`, `#makePgStore.noteConsultPoll`). A repeated identical call therefore refreshes that one
+    it is kept in memory only and not saved (`src/store/pg.js#makePgStore.advanceInCallConsult`, `#makePgStore.noteConsultPoll`). A repeated identical call therefore refreshes that one
     timestamp and adds nothing else.
 - **answer_consult** (registered `src/mcp-tools.js#uiTool("answer_consult")`, REST
   `POST /api/calls/:id/consult/answer`, `src/routes/api-calls.ts#router.post("/api/calls/:id/consult/answer")`).
