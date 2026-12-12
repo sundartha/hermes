@@ -5,6 +5,7 @@ import { makePgStore, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
 const KUNDE = "t_h7a_kunde";
 const FREMD = "t_h7a_fremd";
+const OHNE_MANDANTENZEILE = "t_h7a_ohne_mandantenzeile";
 const ZIEL = "+4915112349977";
 const ABSENDER = "+4930555000377";
 
@@ -158,14 +159,17 @@ test("H7a-8: ein unbekannter Anruf zaehlt 0 und schreibt nichts", async () => {
   assert.deepEqual(meldungen, []);
 });
 
-test("H7a-9: Anruf noch nicht in der Datenbank: kein Zaehler zaehlt, und die Zeile beginnt nach dem Anlegen bei 0", async () => {
+test("H7a-9: Anruf noch nicht in der Datenbank: kein Zaehler zaehlt, und das abgelehnte Anlegen hinterlaesst keine Zeile", async () => {
   const { db, a } = await zweiInstanzen();
-  const call = anruf(a);
+  const call = anruf(a, OHNE_MANDANTENZEILE);
   assert.equal(await a.countNoSpeechTurn(call.id), 0, "ohne Datenbankzeile zaehlt der Stille-Zaehler nichts");
   assert.equal(await a.countCallLookup(call.id), 0, "ohne Datenbankzeile zaehlt der Recherche-Zaehler nichts");
   await a.noteConsultPoll(call.id);
-  await a.persistCall(call.id);
-  assert.deepEqual(await zeile(db, KUNDE, call.id), { stille: 0, recherchen: 0, abfrage: 0 });
+  await assert.rejects(a.persistCall(call.id));
+  assert.equal(await a.countNoSpeechTurn(call.id), 0, "nach dem abgelehnten Anlegen zaehlt der Stille-Zaehler weiter nichts");
+  await setzeKontext(db, OHNE_MANDANTENZEILE);
+  const { rows } = await db.query("SELECT id FROM call WHERE id = $1", [call.id]);
+  assert.deepEqual(rows, []);
 });
 
 test("H7a-10: das Speichern von A ueberschreibt die Zaehler, die B inzwischen gesetzt hat, nicht", async () => {
