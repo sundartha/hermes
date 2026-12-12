@@ -38,10 +38,10 @@ test("ST3-pg: elDetectorCounts ueberlebt flush + Reopen, ist set-once und faellt
   const call = store.createCall(neuerAnruf());
   assert.equal(call.elDetectorCounts, null, "createCall -> null (json-Parity, kein Feld gesetzt)");
 
-  store.recordElDetectorCounts(call.id, { elTags: 1, elB1: 0 });
+  await store.recordElDetectorCounts(call.id, { elTags: 1, elB1: 0 });
   assert.deepEqual((await store.leseCall(call.id)).elDetectorCounts, { elTags: 1, elB1: 0 });
 
-  store.recordElDetectorCounts(call.id, { elTags: 9, elB1: 9 });
+  await store.recordElDetectorCounts(call.id, { elTags: 9, elB1: 9 });
   assert.deepEqual((await store.leseCall(call.id)).elDetectorCounts, { elTags: 1, elB1: 0 });
 
   await store.save();

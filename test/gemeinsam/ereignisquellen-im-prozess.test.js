@@ -87,12 +87,15 @@ test("pglite: Hermes' Speicher über poolAufPglite schließt einen Anruf ab, und
   const speicher = await import("../../src/store.js?ereignisquellen-im-prozess").then(oeffneSpeicherAn);
   const [mandant] = speicher.load().tenants;
   const anruf = speicher.createCall({ direction: "outbound", from: "+4930123456", to: "+4930654321", tenantId: mandant.id });
-  speicher.endCallRecord(anruf.id, "completed");
+  const statusDerZeile = async () => {
+    const { rows } = await db.query("SELECT status FROM call WHERE id = $1", [anruf.id]);
+    return rows[0]?.status;
+  };
+  const ende = speicher.endCallRecord(anruf.id, "completed");
 
-  await warteBis(t, { quellen: [pgliteAenderungen] }, () => speicher.getCall(anruf.id)?.status === "completed");
+  await Promise.all([ende, warteBis(t, { quellen: [pgliteAenderungen] }, async () => (await statusDerZeile()) === "completed")]);
   await speicher.drainFlushes();
-  const { rows } = await db.query("SELECT status FROM call WHERE id = $1", [anruf.id]);
-  assert.equal(rows[0]?.status, "completed", "die Anrufzeile in der Datenbank zeigt den abgeschlossenen Anruf");
+  assert.equal(await statusDerZeile(), "completed", "die Anrufzeile in der Datenbank zeigt den abgeschlossenen Anruf");
 });
 
 test("aussenweltAbfangen: eine Mail an Brevo und ein Vorfall melden je genau einmal und legen je einen Eintrag ab", { timeout: ZEITGRENZE_MS }, async (t) => {
