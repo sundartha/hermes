@@ -134,7 +134,7 @@ const meldeEnde = (srv, id) =>
   );
 const markerIn = (stand, code) => stand.outageAlerts.find((alert) => alert.code === code);
 const marker = async (srv, code) => markerIn(await srv.leseSpeicher(), code);
-const warteAufStand = (t, srv, bedingung) => srv.warteBis(t, async () => bedingung(await srv.leseSpeicher()));
+const standBis = (t, srv, bedingung) => srv.warteBis(t, async () => bedingung(await srv.leseSpeicher()));
 const nurAusfall = (eingang) => eingang.meldungen.filter(({ id }) => id === GRUND);
 const nurHold = (eingang) => eingang.meldungen.filter(({ id }) => id.startsWith(HOLD_PRAEFIX));
 const meldungenBis = (t, { srv, eingang }, bedingung) => srv.warteBis(t, bedingung, [eingang.ereignisse]);
@@ -158,12 +158,12 @@ async function ausfallServer(optionen, ablauf) {
 test("S1: der zweite nicht gestartete Anruf meldet genau einen alert-Vorfall, nichts per SMS oder Mail", { timeout: ZEITGRENZE_MS }, (t) =>
   ausfallServer({}, async ({ srv, telnyx, brevo, eingang }) => {
     await meldeEnde(srv, "call_aus_1");
-    await warteAufStand(t, srv, (stand) => markerIn(stand, GRUND));
+    await standBis(t, srv, (stand) => markerIn(stand, GRUND));
     await eingang.schranke();
     assert.deepEqual(nurAusfall(eingang), []);
     await meldeEnde(srv, "call_aus_2");
     await meldungenBis(t, { srv, eingang }, () => nurAusfall(eingang).length === 1);
-    await warteAufStand(t, srv, (stand) => markerIn(stand, GRUND).reportedAt);
+    await standBis(t, srv, (stand) => markerIn(stand, GRUND).reportedAt);
     await eingang.schranke();
     const [meldung] = nurAusfall(eingang);
     assert.equal(nurAusfall(eingang).length, 1);
@@ -197,7 +197,7 @@ test("S11: nahm der Eingang die Meldung mit 2xx an, folgt nach der Wiederholfris
     await meldungenBis(t, { srv, eingang }, () => nurAusfall(eingang).length === 1);
     await nachTakten(t, srv);
     await meldeEnde(srv, "call_aus_3");
-    await warteAufStand(t, srv, (stand) => anrufEnde(stand, "call_aus_3"));
+    await standBis(t, srv, (stand) => anrufEnde(stand, "call_aus_3"));
     await eingang.schranke();
     assert.equal(nurAusfall(eingang).length, 1);
   }),
@@ -234,7 +234,7 @@ async function holdServer(optionen, ablauf) {
 test("S19: eine zu lange haengende Rufnummern-Freigabe meldet genau einen alert-Vorfall und wiederholt ihn nach Annahme nicht", { timeout: ZEITGRENZE_MS }, (t) =>
   holdServer({}, async ({ srv, telnyx, brevo, eingang }) => {
     await meldungenBis(t, { srv, eingang }, () => nurHold(eingang).length === 1);
-    await warteAufStand(t, srv, (stand) => markerIn(stand, `${HOLD_PRAEFIX}n_halt`)?.reportedAt);
+    await standBis(t, srv, (stand) => markerIn(stand, `${HOLD_PRAEFIX}n_halt`)?.reportedAt);
     await nachTakten(t, srv);
     await eingang.schranke();
     const [meldung] = nurHold(eingang);

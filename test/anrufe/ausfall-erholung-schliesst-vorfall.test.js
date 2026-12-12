@@ -151,7 +151,7 @@ async function mitServer({ adresse, gemeldet, versucht }, ablauf) {
 }
 
 const markerIn = (stand, code) => stand.outageAlerts.find((alert) => alert.code === code);
-const warteAufStand = (t, srv, bedingung) => srv.warteBis(t, async () => bedingung(await srv.leseSpeicher()));
+const standBis = (t, srv, bedingung) => srv.warteBis(t, async () => bedingung(await srv.leseSpeicher()));
 const zeile = (t, srv, text) => srv.warteBis(t, () => srv.stdout.includes(`${text}\n`));
 const rundenGesendet = new WeakMap();
 async function sendeRunde(t, srv) {
@@ -171,7 +171,7 @@ const zuGrund = (eingang) => eingang.meldungen.filter(({ id }) => id === GRUND);
 const zaehleUebersprungene = (srv) => [...srv.stdout.matchAll(/^\[takt-uebersprungen\] \d+$/gm)].length;
 const geschlossenIn = (stand, code = GRUND) => Boolean(markerIn(stand, code).closedAt);
 const geschlossen = async (srv) => geschlossenIn(await srv.leseSpeicher());
-const warteBisGeschlossen = (t, srv, code = GRUND) => warteAufStand(t, srv, (stand) => geschlossenIn(stand, code));
+const warteBisGeschlossen = (t, srv, code = GRUND) => standBis(t, srv, (stand) => geschlossenIn(stand, code));
 
 test("Erholung nach angenommener Meldung: genau ein resolved mit demselben incident.id, Marker geschlossen", { timeout: ZEITGRENZE_MS }, async (t) => {
   const eingang = await starteEingang([]);
