@@ -1,10 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 
-import { waitUntil, withFetch } from "../helpers.js";
+import { withFetch } from "../helpers.js";
+import { warteBis } from "../pg-helpers.js";
 import { fehlerausgabeVonAsync } from "../gemeinsam/fehlerausgabe.js";
 import { HTTP_OK, baueHarness, leererZustand, seedAusgehenderElCall } from "../_iel-inbound-harness.js";
 
+const ZEITGRENZE_MS = 120_000;
 const LAUFZEIT_S = 60;
 const SIP_KENNUNG = "otb_5747abcdef";
 const ABSENDER = "+4930123456";
@@ -27,10 +30,11 @@ const GESPRAECH = {
   },
 };
 
-async function laufeMitSchreibfehler(ausfall) {
+async function laufeMitSchreibfehler(t, ausfall) {
   const state = leererZustand();
   const call = seedAusgehenderElCall(state, { answeredVorS: LAUFZEIT_S, mitGespraech: true });
   const freigegeben = [];
+  const freigaben = new EventEmitter();
   const { el, store } = baueHarness(state);
   const belege = [];
   const sipKennungen = [];
@@ -39,28 +43,33 @@ async function laufeMitSchreibfehler(ausfall) {
   store[ausfall] = () => {
     throw new Error("db weg 5747");
   };
-  store.leitungsplaetze = { freigeben: (id) => freigegeben.push(id) };
+  store.leitungsplaetze = {
+    freigeben: (id) => {
+      freigegeben.push(id);
+      freigaben.emit("aenderung");
+    },
+  };
   const zeilen = await fehlerausgabeVonAsync(() =>
     withFetch(
       async () => ({ ok: true, status: HTTP_OK, json: async () => GESPRAECH }),
       async () => {
         await el.abfrageDurchLauf(call.id);
-        await waitUntil(() => freigegeben.length > 0);
+        await warteBis(t, { quellen: [freigaben] }, () => freigegeben.length > 0);
       },
     ),
   );
   return { call, zeilen, belege, sipKennungen };
 }
 
-test("addActionItem scheitert im Abfrage-Weg: EL-Kostenbeleg ist trotzdem gebucht, Fehler wird gemeldet, Anruf beendet", async () => {
-  const { call, zeilen, belege } = await laufeMitSchreibfehler("addActionItem");
+test("addActionItem scheitert im Abfrage-Weg: EL-Kostenbeleg ist trotzdem gebucht, Fehler wird gemeldet, Anruf beendet", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const { call, zeilen, belege } = await laufeMitSchreibfehler(t, "addActionItem");
   assert.ok(belege.some((beleg) => beleg.traeger === "elevenlabs_convai"), JSON.stringify(belege));
   assert.ok(zeilen.some((z) => z.includes("[el-nachlauf] Anbieter-Ergebnis nicht gesichert") && z.includes("db weg 5747")), zeilen.join("\n"));
   assert.equal(call.status, "completed");
 });
 
-test("recordProviderCallResult scheitert im Abfrage-Weg: SIP-Kennung und Absender sind trotzdem gespeichert, Fehler wird gemeldet, Anruf beendet", async () => {
-  const { call, zeilen, belege, sipKennungen } = await laufeMitSchreibfehler("recordProviderCallResult");
+test("recordProviderCallResult scheitert im Abfrage-Weg: SIP-Kennung und Absender sind trotzdem gespeichert, Fehler wird gemeldet, Anruf beendet", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const { call, zeilen, belege, sipKennungen } = await laufeMitSchreibfehler(t, "recordProviderCallResult");
   assert.deepEqual(sipKennungen, [[call.id, SIP_KENNUNG]]);
   assert.equal(call.fromActualE164, ABSENDER);
   assert.ok(belege.some((beleg) => beleg.traeger === "elevenlabs_convai"));
@@ -68,8 +77,8 @@ test("recordProviderCallResult scheitert im Abfrage-Weg: SIP-Kennung und Absende
   assert.equal(call.status, "completed");
 });
 
-test("6759: recordSipCallId scheitert im Abfrage-Weg: Fehler wird gemeldet, EL-Kostenbeleg ist gebucht, Anruf beendet", async () => {
-  const { call, zeilen, belege } = await laufeMitSchreibfehler("recordSipCallId");
+test("6759: recordSipCallId scheitert im Abfrage-Weg: Fehler wird gemeldet, EL-Kostenbeleg ist gebucht, Anruf beendet", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const { call, zeilen, belege } = await laufeMitSchreibfehler(t, "recordSipCallId");
   assert.ok(zeilen.some((z) => z.includes("[el-nachlauf] Anbieter-Ergebnis nicht gesichert") && z.includes("db weg 5747")), zeilen.join("\n"));
   assert.ok(belege.some((beleg) => beleg.traeger === "elevenlabs_convai"));
   assert.equal(call.status, "completed");

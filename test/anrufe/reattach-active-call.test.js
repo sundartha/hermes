@@ -1,3 +1,4 @@
+import { EventEmitter } from "node:events";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import express from "express";
@@ -6,12 +7,14 @@ import { webhookEvents } from "../../src/telephony/registry.ts";
 import { reattachActiveCall } from "../../src/telephony/reattach.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { seedCall, waitUntil } from "../helpers.js";
+import { seedCall } from "../helpers.js";
+import { warteBis } from "../pg-helpers.js";
 
 const MAX_DURATION_S = 180;
 const SECONDS_60 = 60;
 const SECONDS_400 = 400;
 const MS_PER_S = 1000;
+const ZEITGRENZE_MS = 120_000;
 
 const activeCall = (secondsAgo) => ({
   id: "reattach_c1",
@@ -220,7 +223,7 @@ function zurueckgeholterCall(callId) {
   });
 }
 
-async function webhookRoutenMitSpion(spion) {
+async function webhookRoutenMitSpion(spion, beendigungen) {
   const leererStore = {
     getCall: () => null,
     attachActiveCall: async (callId) => {
@@ -256,6 +259,7 @@ async function webhookRoutenMitSpion(spion) {
       inboundSignatureVerifier: () => ({ verifyInboundSignature: () => false }),
       terminateAndBillCall: async ({ callId }) => {
         spion.beendet.push(callId);
+        beendigungen.emit("aenderung");
       },
       billThunk: () => () => {},
       startInboundNachlauf: () => {},
@@ -279,9 +283,10 @@ async function webhookRoutenMitSpion(spion) {
   };
 }
 
-test("Webhooks fuer einen Call, den dieser Prozess nicht kennt, holen ihn ueber lifecycle.reattachActiveCall zurueck und arbeiten mit ihm weiter, nie direkt ueber store.attachActiveCall", async () => {
+test("Webhooks fuer einen Call, den dieser Prozess nicht kennt, holen ihn ueber lifecycle.reattachActiveCall zurueck und arbeiten mit ihm weiter, nie direkt ueber store.attachActiveCall", { timeout: ZEITGRENZE_MS }, async (t) => {
   const spion = { wiederaufnahmen: [], direktAngehaengt: [], weitergearbeitet: [], beendet: [] };
-  const routen = await webhookRoutenMitSpion(spion);
+  const beendigungen = new EventEmitter();
+  const routen = await webhookRoutenMitSpion(spion, beendigungen);
   const aufrufe = [
     ["/voice/status", `${ZURUECKGEHOLT}_status`, { CallStatus: "completed" }],
   ];
@@ -291,7 +296,7 @@ test("Webhooks fuer einen Call, den dieser Prozess nicht kennt, holen ihn ueber 
       assert.equal(antwort.status, 200, `${pfad} antwortet dem Carrier`);
       await antwort.text();
     }
-    await waitUntil(() => spion.beendet.length > 0);
+    await warteBis(t, { quellen: [beendigungen] }, () => spion.beendet.length > 0);
     assert.deepEqual(spion.wiederaufnahmen, aufrufe.map(([, callId]) => callId), "jede Route nimmt genau einmal wieder auf");
     assert.deepEqual(spion.beendet, [`${ZURUECKGEHOLT}_status`], "/voice/status beendet den zurueckgeholten Call");
     assert.deepEqual(spion.direktAngehaengt, [], "keine Route umgeht die Restzeit-Pruefung ueber store.attachActiveCall");
