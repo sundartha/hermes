@@ -971,7 +971,13 @@ function istUhrMember(node) {
   return node.object.type === "Identifier" && UHR_GLOBALE.has(node.object.name) && UHR_WECKER.has(name);
 }
 
-const UHR_MODULE_NAMEN = { "node:process": "hrtime", "node:perf_hooks": "performance" };
+const UHR_MODULE_NAMEN = { process: "hrtime", perf_hooks: "performance" };
+
+function uhrTypName({ left, right }) {
+  if (left.type === "Identifier") return UHR_MEMBER[left.name] === right.name;
+  return left.type === "TSQualifiedName" && left.left.type === "Identifier" && UHR_GLOBALE.has(left.left.name)
+    && UHR_MEMBER[left.right.name] === right.name;
+}
 
 const uhrNurAusZeitquelle = {
   meta: { type: "problem", schema: [QUELLE_SCHEMA], messages: { uhr: UHR_MELDUNG } },
@@ -989,14 +995,17 @@ const uhrNurAusZeitquelle = {
       VariableDeclarator(node) {
         if (node.id.type === "ObjectPattern" && node.init && uhrObjekt(node.init) in UHR_MEMBER) melde(node);
       },
+      TSQualifiedName(node) {
+        if (uhrTypName(node)) melde(node);
+      },
       CallExpression(node) {
-        if (node.callee.type === "Identifier" && node.callee.name === "Date") melde(node);
+        if (uhrObjekt(node.callee) === "Date") melde(node);
       },
       ExportSpecifier(node) {
         if (node.local.name === UHR_TEST_NAME) melde(node);
       },
       NewExpression(node) {
-        if (node.callee.type === "Identifier" && node.callee.name === "Date" && node.arguments.length === 0) melde(node);
+        if (uhrObjekt(node.callee) === "Date" && node.arguments.length === 0) melde(node);
       },
       Identifier(node) {
         if (namensStelle(node, node)) return;
@@ -1004,9 +1013,11 @@ const uhrNurAusZeitquelle = {
       },
       ImportDeclaration(node) {
         pruefeModul(node);
-        const name = UHR_MODULE_NAMEN[node.source.value];
-        for (const spec of node.specifiers)
-          if (name && spec.type === "ImportSpecifier" && spec.imported.name === name) melde(spec);
+        const name = UHR_MODULE_NAMEN[String(node.source.value).replace(/^node:/, "")];
+        for (const spec of node.specifiers) {
+          if (!name) break;
+          if (spec.type !== "ImportSpecifier" || spec.imported.name === name) melde(spec);
+        }
       },
       ImportExpression: pruefeModul,
     };
