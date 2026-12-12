@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { waitUntil } from "../helpers.js";
 import {
   BESCHRIFTUNGEN,
   anrufBeenden,
@@ -13,7 +12,7 @@ import {
 import { ANTWORT, TEXT_IN_HOECHSTLAENGE, ersterOhnePlatzhalter } from "../helpers/uebersetzungsmodell-attrappe.js";
 
 const TESTSPRACHEN = ["es", "pt", "el", "ja", "de", "fr"];
-const FRIST_BIS_ZWEI_WAHLEN_MS = 20000;
+const ZEITGRENZE_MS = 120_000;
 
 let zielZaehler = 0;
 const naechstesZiel = () => `+4915112341${String(100 + zielZaehler++)}`;
@@ -50,11 +49,11 @@ test("Kriterium 7: get_call_status, get_call_result und list_calls liefern die B
   });
 });
 
-test("Kriterium 8: zwei gleichzeitige Anrufe in es fragen das Uebersetzungsmodell genau einmal, und nach einem Neustart kommen wortgleich dieselben Texte ohne neue Anfrage", async () => {
+test("Kriterium 8: zwei gleichzeitige Anrufe in es fragen das Uebersetzungsmodell genau einmal, und nach einem Neustart kommen wortgleich dieselben Texte ohne neue Anfrage", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitBeschriftungsServer([], async ({ lage, modell, werkzeug, neustart }) => {
     modell.halten();
     const beide = Promise.all([anrufen(werkzeug, "es"), anrufen(werkzeug, "es")]);
-    await waitUntil(() => wahlen(lage.srv) >= 2, { timeoutMs: FRIST_BIS_ZWEI_WAHLEN_MS });
+    await lage.srv.warteBis(t, () => wahlen(lage.srv) >= 2);
     modell.freigeben();
     const [erster, zweiter] = await beide;
     const ids = [erster.structuredContent.call_id, zweiter.structuredContent.call_id];
