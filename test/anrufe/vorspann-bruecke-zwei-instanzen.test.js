@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 import test from "node:test";
 
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { makeTelnyxSigner, nowSeconds } from "../helpers.js";
+import { warteBis } from "../pg-helpers.js";
 import { starteAttrappe } from "./attrappen-server.js";
-import { mitZweiHermesAufPostgres, postgresVorhanden, zeilenBis } from "./hermes-mit-postgres.js";
+import { mitZweiHermesAufPostgres, postgresVorhanden } from "./hermes-mit-postgres.js";
 
 const ZEITGRENZE_MS = 120_000;
 const HTTP_OK = 200;
@@ -26,6 +28,7 @@ const beinFuer = (roh) => (roh.includes('-el"') ? EL_BEIN : CALLEE_BEIN);
 
 function starteAnbieter() {
   const aufrufe = { wiedergaben: [], bruecken: [], auflegen: [] };
+  const ereignisse = new EventEmitter();
   const anfrageVon = (anfrage) =>
     new Promise((fertig) => {
       const teile = [];
@@ -41,10 +44,11 @@ function starteAnbieter() {
     if (anfrage.url.endsWith("/actions/playback_start")) aufrufe.wiedergaben.push(JSON.parse(roh));
     if (anfrage.url.endsWith("/actions/bridge")) aufrufe.bruecken.push(anfrage.url);
     if (anfrage.url.endsWith("/actions/hangup")) aufrufe.auflegen.push(anfrage.url);
+    ereignisse.emit("aenderung", "anbieter");
     antwort.writeHead(HTTP_OK, { "content-type": "application/json" });
     antwort.end(JSON.stringify({ data: { sid: "v3:bruecke", result: "ok", call_control_id: beinFuer(roh) } }));
   });
-  return server.then((attrappe) => ({ attrappe, aufrufe }));
+  return server.then((attrappe) => ({ attrappe, aufrufe, ereignisse }));
 }
 
 function ereignis(signer, srv, { callId, art: eventType, bein = CALLEE_BEIN, status = "ok", kennung = "" }) {
@@ -68,7 +72,7 @@ const zaehleMarke = (instanzen, marke) => instanzen.reduce((summe, srv) => summe
 
 async function mitAnbieter(t, lauf) {
   const signer = makeTelnyxSigner();
-  const { attrappe, aufrufe } = await starteAnbieter();
+  const { attrappe, aufrufe, ereignisse } = await starteAnbieter();
   t.after(() => attrappe.close());
   const env = {
     SKIP_TWILIO_SIGNATURE_CHECK: "false",
@@ -78,10 +82,14 @@ async function mitAnbieter(t, lauf) {
     ELEVENLABS_API_BASE: attrappe.url,
     TELNYX_API_BASE: attrappe.url,
   };
-  await mitZweiHermesAufPostgres(t, { env }, (instanzen) => lauf({ ...instanzen, signer, aufrufe }));
+  await mitZweiHermesAufPostgres(t, { env, aenderungen: true }, (instanzen) => {
+    const quellen = [instanzen.aenderungen, ereignisse, instanzen.a.ereignisse, instanzen.b.ereignisse];
+    const bis = (bedingung) => warteBis(t, { quellen }, bedingung);
+    return lauf({ ...instanzen, signer, aufrufe, bis });
+  });
 }
 
-async function platziereUndHebeAb({ a, b, sql, signer, aufrufe }) {
+async function platziereUndHebeAb({ a, b, sql, signer, aufrufe, bis }) {
   const start = await abrufMitFrist(`${a.localUrl}/api/calls`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -92,13 +100,15 @@ async function platziereUndHebeAb({ a, b, sql, signer, aufrufe }) {
   assert.equal(rows.length, 1);
   const callId = rows[0].id;
   assert.equal((await ereignis(signer, b, { callId, art: "call.answered" })).status, HTTP_OK);
-  await zeilenBis(async () => aufrufe.wiedergaben, (liste) => liste.length === 1);
-  await zeilenBis(async () => (await sql(EL_BEIN_SQL, [callId])).rows, (zeilen) => zeilen[0]?.el_call_control_id === EL_BEIN);
+  await bis(() => aufrufe.wiedergaben.length === 1);
+  await bis(async () => (await sql(EL_BEIN_SQL, [callId])).rows[0]?.el_call_control_id === EL_BEIN);
   const { rows: zeile } = await sql(TOKEN_SQL, [callId]);
   return { callId, token: zeile[0].token };
 }
 
 const zaehle = async (sql, abfrage, parameter) => (await sql(abfrage, parameter)).rows[0].anzahl;
+
+const statusVon = async (sql, callId) => (await sql(STATUS_SQL, [callId])).rows[0].status;
 
 const elAuflegen = (aufrufe) => aufrufe.auflegen.filter((url) => url.includes(EL_BEIN));
 
@@ -108,7 +118,7 @@ test("Endet die Wiedergabe auf Instanz B ohne Auflegen, ist das Audio auf beiden
     const { callId, token } = await platziereUndHebeAb(srv);
     assert.equal((await abrufen(srv.b, token)).status, HTTP_OK);
     assert.equal((await ereignis(srv.signer, srv.b, { callId, art: "call.playback.ended", status: "completed" })).status, HTTP_OK);
-    await zeilenBis(async () => (await abrufen(srv.a, token)).status, (status) => status === HTTP_NOT_FOUND);
+    await srv.bis(async () => (await abrufen(srv.a, token)).status === HTTP_NOT_FOUND);
     assert.equal((await abrufen(srv.b, token)).status, HTTP_NOT_FOUND);
     assert.equal(await zaehle(srv.sql, ABLAGE_SQL), 0);
     assert.deepEqual(srv.aufrufe.auflegen, []);
@@ -125,8 +135,8 @@ test("Treffen Wiedergabe-Ende auf B und EL-Bein-Abheben auf A gleichzeitig ein, 
       ereignis(srv.signer, srv.a, { callId, art: "call.answered", bein: EL_BEIN }),
     ]);
     assert.deepEqual(antworten.map((antwort) => antwort.status), [HTTP_OK, HTTP_OK]);
-    await zeilenBis(async () => srv.aufrufe.bruecken, (liste) => liste.length >= 1);
-    await zeilenBis(async () => await zaehle(srv.sql, TRANSKRIPT_SQL, [callId]), (anzahl) => anzahl >= 1);
+    await srv.bis(() => srv.aufrufe.bruecken.length >= 1);
+    await srv.bis(async () => (await zaehle(srv.sql, TRANSKRIPT_SQL, [callId])) >= 1);
     assert.equal(srv.aufrufe.bruecken.length, 1);
     assert.equal(await zaehle(srv.sql, TRANSKRIPT_SQL, [callId]), 1);
     assert.equal(zaehleMarke([srv.a, srv.b], "offenlegung_abgespielt"), 1);
@@ -143,9 +153,9 @@ test("Das Auflegen auf einer Instanz ohne eigenen Zustand beendet den Anruf einm
       ereignis(srv.signer, srv.b, { callId, art: "call.hangup", kennung: "b" }),
     ]);
     assert.deepEqual(antworten.map((antwort) => antwort.status), [HTTP_OK, HTTP_OK]);
-    await zeilenBis(async () => (await srv.sql(STATUS_SQL, [callId])).rows, (zeilen) => zeilen[0].status !== "active");
-    await zeilenBis(async () => (await abrufen(srv.b, token)).status, (status) => status === HTTP_NOT_FOUND);
-    await zeilenBis(async () => elAuflegen(srv.aufrufe), (liste) => liste.length >= 1);
+    await srv.bis(async () => (await statusVon(srv.sql, callId)) !== "active");
+    await srv.bis(async () => (await abrufen(srv.b, token)).status === HTTP_NOT_FOUND);
+    await srv.bis(() => elAuflegen(srv.aufrufe).length >= 1);
     assert.equal(elAuflegen(srv.aufrufe).length, 1);
     assert.equal(await zaehle(srv.sql, ZEILEN_SQL), 0);
     assert.equal((await abrufen(srv.b, token)).status, HTTP_NOT_FOUND);
