@@ -37,7 +37,7 @@ function lauf(code, env) {
   });
 }
 
-const PG = { STORE_BACKEND: "pg", DATABASE_URL: BAD_URL };
+const PG = { DATABASE_URL: BAD_URL };
 
 test("Import von store.js mit pg und unerreichbarer Datenbank laeuft ohne Wirkung durch", () => {
   const r = lauf('const s = await import("./src/store.js"); console.log("OK " + typeof s.oeffneSpeicher);', PG);

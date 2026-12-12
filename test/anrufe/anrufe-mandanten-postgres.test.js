@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
 import test from "node:test";
 
 import {
@@ -9,6 +11,12 @@ import {
   postgresVorhanden,
   transkriptSql,
 } from "./hermes-mit-postgres.js";
+
+const SPEICHERDATEI = "store.json";
+
+function keineSpeicherdatei(srv) {
+  assert.equal(fs.existsSync(path.join(srv.dataDir, SPEICHERDATEI)), false, "im Datenordner entsteht keine store.json");
+}
 
 const ZEITGRENZE_MS = 120_000;
 const HTTP_OK = 200;
@@ -74,7 +82,7 @@ async function fremdBekommt404(antwort) {
 }
 
 function keinAnrufInStoreJson(srv) {
-  assert.deepEqual(srv.readStore().calls, []);
+  keineSpeicherdatei(srv);
 }
 
 async function eigenerAnrufIstSichtbar(mandant, anruf) {

@@ -51,7 +51,6 @@ const SICHERE_ANMELDUNG = Object.freeze({
 });
 const SAFE_PROD = {
   server: { publicUrl: "https://agent.test", publicUrlExplicit: true },
-  store: { storeBackend: "pg" },
   safety: { skipTwilioSignatureCheck: false },
   auth: SICHERE_ANMELDUNG,
 };
@@ -158,7 +157,7 @@ test("T-P0-5-08: assertConfig im Hosting -> Footgun macht Boot-Refusal (false) +
 });
 
 test("T-P0-5-09: assertConfig im Hosting + alles entschaerft -> kein Footgun-Refusal (true)", () => {
-  withProdEnv(() => withConfigOverrides({ ...REQUIRED_OK_PROD, dashboardPassword: "geheim", storeBackend: "pg", databaseUrl: "postgres://test-db", betterstackAlertUrl: "https://in.logs.betterstack.test/x" }, () => {
+  withProdEnv(() => withConfigOverrides({ ...REQUIRED_OK_PROD, dashboardPassword: "geheim", databaseUrl: "postgres://test-db", betterstackAlertUrl: "https://in.logs.betterstack.test/x" }, () => {
     fehlerausgabeVon(() => {
       assert.equal(assertConfig(), true, "saubere Hosting-Config bootet (kein Fehl-Refusal)");
     });
@@ -483,7 +482,6 @@ test("assertConfig: Hinweise zu Zahlung, Web-Login und Self-Service", () => {
     selfServiceEnabled: true,
     multiTenant: true,
     sessionSecret: "s",
-    storeBackend: "pg",
     databaseUrl: "postgres://x",
   });
   assert.equal(bereit.ergebnis, true);

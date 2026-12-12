@@ -187,7 +187,6 @@ export const BASE_ENV = {
   ...EL_INBOUND_ACCESS_BOOT_ENV,
   RENDER_API_KEY: "",
   OPENAI_APPS_CHALLENGE_TOKEN: "",
-  STORE_BACKEND: "json",
   DATABASE_URL: "",
   KENNZAHLEN_DATABASE_URL: "",
   QUEUE_BACKEND: "memory",
@@ -319,12 +318,8 @@ export function mitFesterUhr(testKoerper) {
   };
 }
 
-export function tempDataDir(seedState, rawStore) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hermes-test-"));
-  if (typeof rawStore === "string") fs.writeFileSync(path.join(dir, "store.json"), rawStore);
-  else if (seedState)
-    fs.writeFileSync(path.join(dir, "store.json"), JSON.stringify(seedState, null, 2));
-  return dir;
+export function tempDataDir() {
+  return fs.mkdtempSync(path.join(os.tmpdir(), "hermes-test-"));
 }
 
 export function seedState({
@@ -464,16 +459,6 @@ export function assertGateAbsent(res) {
     null,
     "kein www-authenticate -> kein Gate mehr davor",
   );
-}
-
-export async function waitForStoreState(srv, predicate, timeoutMs = 4000) {
-  const deadline = Date.now() + timeoutMs;
-  while (!predicate(srv.readStore())) {
-    if (Date.now() > deadline)
-      throw new Error(`Store-Zustand nicht erreicht:\n${JSON.stringify(srv.readStore().calls)}`);
-    await new Promise((r) => setTimeout(r, 20));
-  }
-  return srv.readStore();
 }
 
 const WAIT_UNTIL_DEFAULT_TIMEOUT_MS = 500;
@@ -731,7 +716,6 @@ export const CONFIG_REQUIRED_OK = Object.freeze({
   anthropicApiKey: "x",
   publicUrl: "https://example.test",
   mcpAuth: "",
-  storeBackend: "json",
   databaseUrl: "postgres://x",
   paymentEnabled: false,
 });
@@ -937,14 +921,11 @@ function serverUmgebung(env, dataDir) {
 
 export async function startServerExpectExit({
   env = {},
-  seed,
-  rawStore,
-  ownerNumber,
   dataDir: reuseDataDir,
   timeoutMs = 8000,
 } = {}) {
   const dataDir =
-    reuseDataDir || tempDataDir(rawStore ? seed : ensureOwnerNumber(seed, ownerNumber), rawStore);
+    reuseDataDir || tempDataDir();
   const beginn = performance.now();
   const child = spawn(process.execPath, ["src/server.js"], {
     cwd: ROOT,
@@ -969,27 +950,12 @@ export async function startServerExpectExit({
   }).finally(() => serverStarts.zaehle(performance.now() - beginn));
 }
 
-const SPEICHER_DATEI = "store.json";
-
-export function speicherAenderungen(dataDir = process.env.DATA_DIR) {
-  const ereignisse = new EventEmitter();
-  const wache = fs.watch(dataDir, { persistent: false }, (_art, name) => {
-    if (name === SPEICHER_DATEI) ereignisse.emit(EREIGNIS_AENDERUNG, "speicher");
-  });
-  wache.on("error", () => wache.close());
-  ereignisse.schliessen = () => wache.close();
-  return ereignisse;
-}
-
 export async function startServer({
   env = {},
-  seed,
-  rawStore,
-  ownerNumber,
   dataDir: reuseDataDir,
 } = {}) {
   const dataDir =
-    reuseDataDir || tempDataDir(rawStore ? seed : ensureOwnerNumber(seed, ownerNumber), rawStore);
+    reuseDataDir || tempDataDir();
   const beginn = performance.now();
   const fahrzeug = await vorspannFuerStart(env);
   const child = spawn(process.execPath, ["test/helpers/server-mit-elternwaechter.mjs"], {
@@ -1006,9 +972,6 @@ export async function startServer({
   };
   child.stdout.on("data", anhaengen);
   child.stderr.on("data", anhaengen);
-  const speicherWache = speicherAenderungen(dataDir);
-  speicherWache.on(EREIGNIS_AENDERUNG, (quelle) => ereignisse.emit(EREIGNIS_AENDERUNG, quelle));
-  child.once("exit", () => speicherWache.schliessen());
   laufendeAusgaben.add(output);
   child.once("exit", () => laufendeAusgaben.delete(output));
 
@@ -1043,11 +1006,7 @@ export async function startServer({
     get stdout() {
       return output.text;
     },
-    readStore() {
-      return JSON.parse(fs.readFileSync(path.join(dataDir, "store.json"), "utf8"));
-    },
     async stop() {
-      speicherWache.schliessen();
       await fahrzeug.close();
       if (child.exitCode !== null) return;
       const exited = new Promise((resolve) => child.once("exit", resolve));
@@ -1085,12 +1044,7 @@ export function callAttrappenBesitztJedenAnruf(mandant) {
   };
 }
 
-function letzteCallId(srv) {
-  const { calls } = srv.readStore();
-  return calls.at(-1).id;
-}
-
-export function postElRueckfall(srv, { callId = letzteCallId(srv), quelle = "dial_ende" } = {}) {
+export function postElRueckfall(srv, { callId, quelle = "dial_ende" } = {}) {
   return abrufMitFrist(`${srv.localUrl}/voice/el-rueckfall?callId=${callId}&quelle=${quelle}`, {
     method: "POST",
     headers: TELNYX_TEST_SIGNATURE_HEADERS,

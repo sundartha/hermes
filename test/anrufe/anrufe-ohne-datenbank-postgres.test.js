@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
 import test from "node:test";
 
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
@@ -10,6 +12,12 @@ import {
   postgresVorhanden,
   sperreDatenbank,
 } from "./hermes-mit-postgres.js";
+
+const SPEICHERDATEI = "store.json";
+
+function keineSpeicherdatei(srv) {
+  assert.equal(fs.existsSync(path.join(srv.dataDir, SPEICHERDATEI)), false, "im Datenordner entsteht keine store.json");
+}
 
 const HTTP_OK = 200;
 const HTTP_NOT_FOUND = 404;
@@ -29,7 +37,7 @@ async function mitBekanntemAnrufOhneDatenbank(t, lauf) {
       } finally {
         await gibDatenbankFrei(db);
       }
-      assert.deepEqual(srv.readStore().calls, [], "store.json enthaelt keinen Anruf");
+      keineSpeicherdatei(srv);
     },
   );
 }

@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
 import test from "node:test";
 
 import { warteBis } from "../pg-helpers.js";
@@ -16,6 +18,12 @@ import {
   seedeVerbrauch,
   vorspannAbgespielt,
 } from "./hermes-mit-postgres.js";
+
+const SPEICHERDATEI = "store.json";
+
+function keineSpeicherdatei(srv) {
+  assert.equal(fs.existsSync(path.join(srv.dataDir, SPEICHERDATEI)), false, "im Datenordner entsteht keine store.json");
+}
 
 const ZEITGRENZE_MS = 120_000;
 const HTTP_OK = 200;
@@ -84,7 +92,7 @@ test("PG-MAXDAUER: ein EL-Anruf endet per SQL nach seiner Max-Dauer, ein zugleic
     const langer = await anrufAnBis(sql, { ziel: lang, genug: gestartet, ...warten });
     assert.equal(langer.status, "active");
     assert.equal(anbieter.beendetGespraech(langer.konversation), false);
-    assert.deepEqual(srv.readStore().calls, []);
+    keineSpeicherdatei(srv);
   });
 });
 
@@ -106,7 +114,7 @@ test("PG-MAXDAUER-NEUSTART: nach hartem Neustart beendet der zweite Lauf den lau
     assert.equal(anruf.failure_reason, "max-duration-cap");
     await aufgelegt(t, zweiter.anbieter, anruf);
     assert.equal(anbieter.beendetGespraech(anruf.konversation), false);
-    assert.deepEqual(zweiter.srv.readStore().calls, []);
+    keineSpeicherdatei(zweiter.srv);
   });
 });
 
@@ -119,7 +127,7 @@ test("PG-GELD-WACHE: reisst ein laufender Anruf die Kostendecke, beendet die Gel
   );
   await mitHermesAufPostgresGeseedet(t, { env: WACHE_ENV, seed, aenderungen: true }, async (lauf) => {
     await endeMitBudget(t, lauf, ziel());
-    assert.deepEqual(lauf.srv.readStore().calls, []);
+    keineSpeicherdatei(lauf.srv);
   });
 });
 
@@ -137,7 +145,7 @@ test("PG-GELD-WACHE Kontrolle: unter der Kostendecke endet der EL-Anruf an seine
     await hoechstdauerFaellig(sql, to, warten);
     const anruf = await anrufAnBis(sql, { ziel: to, genug: beendet, ...warten });
     assert.equal(anruf.failure_reason, "max-duration-cap");
-    assert.deepEqual(srv.readStore().calls, []);
+    keineSpeicherdatei(srv);
   });
 });
 
@@ -160,7 +168,7 @@ test("PG-GELD-WACHE-NEUSTART: reisst der Verbrauch die Decke, waehrend Hermes st
       const anruf = await anrufAnBis(sql, { ziel: to, genug: beendet, ...warten });
       assert.equal(anruf.failure_reason, "budget-exhausted");
       await aufgelegt(t, zweiter.anbieter, anruf);
-      assert.deepEqual(zweiter.srv.readStore().calls, []);
+      keineSpeicherdatei(zweiter.srv);
     },
   );
 });
@@ -181,6 +189,6 @@ test("PG-KOSTENDECKE-NEUSTART: nach einem Ende mit budget-exhausted und hartem N
     const zweiter = await lauf.neustartHartNach(async () => {});
     assert.equal((await rufeAnMit(zweiter.srv, { to: ziel() })).status, HTTP_PAYMENT_REQUIRED);
     assert.equal(zweiter.anbieter.starts().length, 0);
-    assert.deepEqual(zweiter.srv.readStore().calls, []);
+    keineSpeicherdatei(zweiter.srv);
   });
 });
