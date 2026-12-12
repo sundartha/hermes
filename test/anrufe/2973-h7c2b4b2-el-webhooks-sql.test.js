@@ -415,9 +415,9 @@ test("H7c2b4b2-15: steht der Anruf in der Liste, ist beim Anhängen aber schon b
   for (const [weg, konversation] of Object.entries(konversationen))
     anrufe[weg] = await legeAnrufAn(a, { tenantId: BOOTSTRAP_TENANT_ID, konversation });
   const spaeterBeendet = Object.assign(Object.create(b), {
-    attachActiveCall: async (id) => {
+    leseCall: async (id) => {
       await a.endCallRecord(id);
-      return b.attachActiveCall(id);
+      return b.leseCall(id);
     },
   });
   const gefragt = [];
@@ -546,9 +546,9 @@ test("H7c2b4b2-20: ist der Anruf in der Liste, beim Anhängen aber schon beendet
     ueber: { ...wartenderElAnruf, streamToken: BINDUNGS_TOKEN },
   });
   const spaeterBeendet = Object.assign(Object.create(b), {
-    attachActiveCall: async (id) => {
+    leseCall: async (id) => {
       await a.endCallRecord(id);
-      return b.attachActiveCall(id);
+      return b.leseCall(id);
     },
   });
   await mitServer(initRouter(spaeterBeendet), async (url) => {
