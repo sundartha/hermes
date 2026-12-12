@@ -39,7 +39,7 @@ const AUFBEWAHREN_AKTIONSPUNKTE_SQL = `DELETE FROM action_item WHERE tenant_id =
 const AUFBEWAHREN_MELDUNGEN_SQL = `DELETE FROM notification WHERE tenant_id = $1 AND at < $2 COLLATE "C"`;
 const GRENZE = (tage) => new Date(jetztMs() - Math.max(tage, 0) * MS_PER_DAY).toISOString();
 
-const ENDE_FELDER = ["status", "endedAt", "consults"];
+const ENDE_FELDER = ["status", "endedAt", "consults", "failureReason"];
 const ENDE_SQL = `UPDATE call SET status = $3, ended_at = $4, failure_reason = COALESCE(failure_reason, $5),
   consults = CASE WHEN jsonb_typeof(consults) = 'array' THEN COALESCE((SELECT jsonb_agg(
       CASE WHEN eintrag.value->>'status' = 'open' THEN eintrag.value || jsonb_build_object('status', 'expired') ELSE eintrag.value END
@@ -47,17 +47,16 @@ const ENDE_SQL = `UPDATE call SET status = $3, ended_at = $4, failure_reason = C
     FROM jsonb_array_elements(consults) WITH ORDINALITY AS eintrag(value, ordinality)), consults) ELSE consults END
   WHERE tenant_id = $1 AND id = $2 AND status = 'active' RETURNING id`;
 const ENDE_WERTE = (call) => [call.status, call.endedAt, call.failureReason ?? null];
+const grundDerOptionen = (args) => args.at(-1)?.grund;
 
 const ZAEHLER = {
   noSpeech: {
     feld: "noSpeechStreak",
     sql: `UPDATE call SET no_speech_streak = no_speech_streak + 1 WHERE tenant_id = $1 AND id = $2 RETURNING no_speech_streak AS wert`,
-    spiegel: ops.countNoSpeechTurn,
   },
   lookups: {
     feld: "lookups",
     sql: `UPDATE call SET lookups = lookups + 1 WHERE tenant_id = $1 AND id = $2 RETURNING lookups AS wert`,
-    spiegel: ops.countCallLookup,
   },
 };
 const STILLE_ZURUECK_SQL = `UPDATE call SET no_speech_streak = 0 WHERE tenant_id = $1 AND id = $2`;
@@ -70,6 +69,7 @@ const LEBENSLAUF = {
     sql: `UPDATE call SET answered_at = $3 WHERE tenant_id = $1 AND id = $2 AND answered_at IS NULL`,
     werte: (call) => [call.answeredAt],
     aendern: ops.markAnswered,
+    sofortSichtbar: true,
   },
   answeredNachziehen: {
     felder: ["answeredAt"],
@@ -88,9 +88,10 @@ const LEBENSLAUF = {
     sql: ENDE_SQL,
     werte: ENDE_WERTE,
     aendern: ops.endCallRecord,
+    mitGrund: true,
   },
   endeEinmal: {
-    felder: [...ENDE_FELDER, "failureReason"],
+    felder: ENDE_FELDER,
     sql: ENDE_SQL,
     werte: ENDE_WERTE,
     aendern: ops.endCallRecordMitGrund,
@@ -100,6 +101,7 @@ const LEBENSLAUF = {
     sql: ENDE_SQL,
     werte: ENDE_WERTE,
     aendern: ops.setCallEndedAt,
+    mitGrund: true,
   },
 };
 
@@ -163,29 +165,45 @@ async function aufbewahrenJeMandant(client, { retentionDays, diagnosticRetention
 
 const ZEILE_VORHANDEN_SQL = `SELECT 1 FROM call WHERE tenant_id = $1 AND id = $2`;
 
-export function macheAnrufeSql({ runner, einreihen, lese, anhaengen, zeileFehlt }) {
-  const nachlesen = (callId) => einreihen((client) => anhaengen(callId, client));
+function uebertragen(state, call, felder) {
+  const callId = call.id;
+  const kopie = ops.getCall(state, callId);
+  if (!kopie) return call;
+  Object.assign(kopie, Object.fromEntries(felder.map((feld) => [feld, structuredClone(call[feld])])));
+  return kopie;
+}
+
+function grundSetzen(ergebnis, grund) {
+  const { call, changed } = ergebnis;
+  if (changed && grund && !call.failureReason) call.failureReason = grund;
+}
+
+async function rechne({ state, callId, lese, art, args }) {
+  const kopie = ops.getCall(state, callId);
+  const gelesen = kopie ?? (await lese(callId));
+  if (!gelesen) return null;
+  const bestand = art.sofortSichtbar && kopie ? state : { calls: [structuredClone(gelesen)] };
+  const ergebnis = art.aendern(bestand, callId, ...args);
+  if (art.mitGrund) grundSetzen(ergebnis, grundDerOptionen(args));
+  return ergebnis;
+}
+
+export function macheAnrufeSql({ runner, einreihen, lese, zeileFehlt }) {
   const schreibe = (tabelle, art) => async (state, callId, ...args) => {
-    const { felder, sql, werte, aendern } = tabelle[art];
-    if (!ops.getCall(state, callId)) await nachlesen(callId);
-    const vorher = ops.getCall(state, callId);
-    const alt = vorher && Object.fromEntries(felder.map((feld) => [feld, structuredClone(vorher[feld])]));
-    const { call, changed } = aendern(state, callId, ...args);
-    if (!changed) return { call, geschrieben: false };
-    try {
-      const { geschrieben, vorhanden } = await einreihen(async (client) => {
-        await client.query(KONTEXT_SQL, [call.tenantId]);
-        const { rows } = await client.query(sql, [call.tenantId, callId, ...werte(call)]);
-        if (rows.length > 0) return { geschrieben: true, vorhanden: true };
-        const zeile = await client.query(ZEILE_VORHANDEN_SQL, [call.tenantId, callId]);
-        return { geschrieben: false, vorhanden: zeile.rows.length > 0 };
-      });
-      if (!vorhanden) zeileFehlt(callId);
-      return { call, geschrieben };
-    } catch (err) {
-      Object.assign(call, alt);
-      throw err;
-    }
+    const { felder, sql, werte } = tabelle[art];
+    const ergebnis = await rechne({ state, callId, lese, art: tabelle[art], args });
+    if (!ergebnis) return { call: null, geschrieben: false };
+    const { call, changed } = ergebnis;
+    if (!changed) return { call: ops.getCall(state, callId) ?? call, geschrieben: false };
+    const { geschrieben, vorhanden } = await einreihen(async (client) => {
+      await client.query(KONTEXT_SQL, [call.tenantId]);
+      const { rows } = await client.query(sql, [call.tenantId, callId, ...werte(call)]);
+      if (rows.length > 0) return { geschrieben: true, vorhanden: true };
+      const zeile = await client.query(ZEILE_VORHANDEN_SQL, [call.tenantId, callId]);
+      return { geschrieben: false, vorhanden: zeile.rows.length > 0 };
+    });
+    if (!vorhanden) zeileFehlt(callId);
+    return { call: uebertragen(state, call, felder), geschrieben };
   };
   const schreibart = (tabelle, art) => async (...args) => (await schreibe(tabelle, art)(...args)).call;
   const lebenslauf = (art) => schreibart(LEBENSLAUF, art);
@@ -207,29 +225,27 @@ export function macheAnrufeSql({ runner, einreihen, lese, anhaengen, zeileFehlt 
     beendeAnrufEinmal: async (...args) => (await schreibe(LEBENSLAUF, "endeEinmal")(...args)).geschrieben,
     setCallEndedAt: lebenslauf("ende"),
     transkriptAnhaengen: async (state, callId, { role, text }) => {
-      if (!ops.getCall(state, callId)) await nachlesen(callId);
-      const call = ops.getCall(state, callId);
+      const call = await lese(callId);
       if (!call) return undefined;
-      ops.addTranscript(state, callId, role, text);
-      const zeile = call.transcript.at(-1);
-      return einreihen(async (client) => {
-        try {
-          await client.query(KONTEXT_SQL, [call.tenantId]);
-          await client.query(TRANSKRIPT_ANHAENGEN_SQL, [callId, call.tenantId, zeile.role, zeile.text, zeile.at]);
-        } catch (err) {
-          call.transcript.splice(call.transcript.indexOf(zeile), 1);
-          throw err;
-        }
+      const zeile = { id: callId, transcript: [] };
+      ops.addTranscript({ calls: [zeile] }, callId, role, text);
+      const [segment] = zeile.transcript;
+      await einreihen(async (client) => {
+        await client.query(KONTEXT_SQL, [call.tenantId]);
+        await client.query(TRANSKRIPT_ANHAENGEN_SQL, [callId, call.tenantId, segment.role, segment.text, segment.at]);
       });
+      ops.getCall(state, callId)?.transcript.push(segment);
+      return segment;
     },
-    transkriptLoeschen: (state, callId) =>
-      einreihen(async (client) => {
-        const call = ops.getCall(state, callId) ?? (await anhaengen(callId, client));
-        if (!call) return;
+    transkriptLoeschen: async (state, callId) => {
+      const call = await lese(callId);
+      if (!call) return;
+      await einreihen(async (client) => {
         await client.query(KONTEXT_SQL, [call.tenantId]);
         await client.query(TRANSKRIPT_LOESCHEN_SQL, [call.tenantId, callId]);
-        ops.purgeTranscript(state, callId);
-      }),
+      });
+      ops.purgeTranscript(state, callId);
+    },
     mandantLoeschen: (tenantId) =>
       einreihen(async (client) => {
         await client.query(KONTEXT_SQL, [tenantId]);
@@ -269,11 +285,11 @@ function macheZaehlerSql({ einreihen, lese }) {
       return client.query(sql, werte);
     });
   const zaehler = (art) => async (state, callId) => {
-    const { feld, sql, spiegel } = ZAEHLER[art];
+    const { feld, sql } = ZAEHLER[art];
     const call = await lese(callId);
     if (!call) return 0;
     const { rows } = await zeileAendern(call.tenantId, sql, [call.tenantId, callId]);
-    if (rows.length === 0) return spiegel(state, callId);
+    if (rows.length === 0) return 0;
     const wert = Number(rows[0].wert);
     const eigene = ops.getCall(state, callId);
     if (eigene) eigene[feld] = wert;
@@ -290,10 +306,11 @@ function macheZaehlerSql({ einreihen, lese }) {
       if (eigene) eigene.noSpeechStreak = 0;
     },
     noteConsultPoll: async (state, callId, nowMs = jetztMs()) => {
-      ops.noteConsultPoll(state, callId, nowMs);
       try {
         const call = await lese(callId);
-        if (call) await zeileAendern(call.tenantId, ABFRAGE_SQL, [call.tenantId, callId, nowMs]);
+        if (!call) return;
+        await zeileAendern(call.tenantId, ABFRAGE_SQL, [call.tenantId, callId, nowMs]);
+        ops.noteConsultPoll(state, callId, nowMs);
       } catch (err) {
         console.error(ABFRAGE_FEHLER, err.message);
       }

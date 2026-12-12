@@ -11,6 +11,11 @@ interface Anruf {
 interface Ende {
   endstatus: AnrufZustand;
   zeitpunkt?: string;
+  grund?: string | null | undefined;
+}
+
+interface Endeoptionen {
+  grund: string;
 }
 
 interface Endevermerk extends Ende {
@@ -25,8 +30,8 @@ interface Abschlussgrund {
 }
 
 export interface Endespeicher<Beendet = unknown> {
-  endCallRecord: (callId: string, status: AnrufZustand) => Beendet;
-  setCallEndedAt: (callId: string, status: AnrufZustand, zeitpunkt: string) => Beendet;
+  endCallRecord: (callId: string, status: AnrufZustand, optionen?: Endeoptionen) => Beendet;
+  setCallEndedAt: (callId: string, status: AnrufZustand, ende: string | { endedAt: string; grund: string }) => Beendet;
   recordFailureReason: (callId: string, grund: string | null) => unknown;
 }
 
@@ -54,9 +59,9 @@ export interface Abschlusswege<Fertig, Speicher> {
   billThunk: (finishCall: Fertig, store: Speicher, callId: string) => AbrechnungsSchritt;
 }
 
-export function endeSchreiben<Beendet>(callId: string, { endstatus, zeitpunkt }: Ende, store: Endespeicher<Beendet>): Beendet {
-  if (zeitpunkt === undefined) return store.endCallRecord(callId, endstatus);
-  return store.setCallEndedAt(callId, endstatus, zeitpunkt);
+export function endeSchreiben<Beendet>(callId: string, { endstatus, zeitpunkt, grund }: Ende, store: Endespeicher<Beendet>): Beendet {
+  if (zeitpunkt === undefined) return grund ? store.endCallRecord(callId, endstatus, { grund }) : store.endCallRecord(callId, endstatus);
+  return store.setCallEndedAt(callId, endstatus, grund ? { endedAt: zeitpunkt, grund } : zeitpunkt);
 }
 
 export function ergebnisSchreiben(callId: string, ergebnis: Anrufergebnis, store: Ergebnisspeicher): unknown {
@@ -65,7 +70,7 @@ export function ergebnisSchreiben(callId: string, ergebnis: Anrufergebnis, store
 
 function vermerkSchritt(call: Anruf, vermerk: Endevermerk, store: Endespeicher): EndeSchritt {
   const endCall = async () => {
-    if (!vermerk.nurWennNochAktiv || call.status === ANRUF_AKTIV) await endeSchreiben(call.id, vermerk, store);
+    if (!vermerk.nurWennNochAktiv || call.status === ANRUF_AKTIV) await endeSchreiben(call.id, { ...vermerk, grund: vermerk.fehlergrund }, store);
   };
   return persistEndWithReason({ store, callId: call.id, reason: vermerk.fehlergrund, endCall });
 }
@@ -90,6 +95,6 @@ export async function beendeOhneAbrechnung(
   { store }: { store: Endespeicher },
 ): Promise<void> {
   const geschrieben = fehlergrund === undefined ? undefined : vermerkeFehlergrund({ store, callId: call.id, reason: fehlergrund });
-  await endeSchreiben(call.id, ende, store);
+  await endeSchreiben(call.id, { ...ende, grund: fehlergrund }, store);
   await geschrieben;
 }

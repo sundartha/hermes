@@ -370,7 +370,7 @@ export function endFailedCallWithReason(store: Speicher, callId: string, provide
     store,
     callId,
     reason: startRejectionReason(providerStatus),
-    endCall: () => endeSchreiben(callId, { endstatus: "failed" }, store),
+    endCall: () => endeSchreiben(callId, { endstatus: "failed", grund: startRejectionReason(providerStatus) }, store),
   });
 }
 
@@ -725,7 +725,7 @@ export function makeCallRoutes({
       store,
       callId,
       reason,
-      endCall: () => endeSchreiben(callId, { endstatus: "failed" }, store),
+      endCall: () => endeSchreiben(callId, { endstatus: "failed", grund: reason }, store),
     });
     const ende = async () => {
       await leseAnruf(store, callId);
