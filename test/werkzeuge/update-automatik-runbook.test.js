@@ -12,8 +12,6 @@ const MERGE = "test/sicherheit/update-merge-regel.test.js";
 const WARTEZEITEN = "test/sicherheit/abhaengigkeits-updates-wartezeiten.test.js";
 const PRUEFER = "test/werkzeuge/pruefer-eingabe.test.js";
 const MIGRATION = "test/sicherheit/update-pr-braucht-migrationspruefung.test.js";
-const NODE = "test/werkzeuge/node-erkennung.test.js";
-const NODE_WORKFLOW = "test/werkzeuge/node-erkennung-workflow.test.js";
 const NACHKONTROLLE = "test/werkzeuge/deploy-nachkontrolle.test.js";
 const NACHKONTROLLE_WORKFLOW = "test/werkzeuge/nachkontrolle-workflow.test.js";
 
@@ -58,8 +56,6 @@ const ZEILEN = [
     belege: [
       [MERGE, "eine Node-Hauptversion ohne Antonios Ja wird nicht gemergt, auch mit PASS"],
       [MERGE, "Node vor Active LTS plus vierzehn Tagen wird nicht gemergt"],
-      [NODE, "Am 14. Tag nach Beginn der Active LTS öffnet der Lauf einen PR mit dem Label node-hauptversion"],
-      [NODE_WORKFLOW, "startet wöchentlich und von Hand"],
     ],
   },
   {
@@ -94,7 +90,6 @@ const ZEILEN = [
     arten: [],
     belege: [
       [MERGE, "Not-Aus: mit gesetztem Label updates-pausiert wird ein sonst grünes Update nicht gemergt"],
-      [NODE, "Not-Aus: mit gesetztem Label updates-pausiert öffnet die Node-Erkennung keinen PR und ändert nichts"],
     ],
   },
   {

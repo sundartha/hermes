@@ -8,8 +8,6 @@ import { parse } from "yaml";
 const WURZEL = resolve(import.meta.dirname, "../..");
 const CI = readFileSync(resolve(WURZEL, ".github/workflows/ci.yml"), "utf8");
 const WORKFLOW = parse(CI);
-const ERKENNUNG_DATEI = "node-erkennung.yml";
-const ERKENNUNG = readFileSync(resolve(WURZEL, ".github/workflows", ERKENNUNG_DATEI), "utf8");
 const WIDGET_JOB = "widget-browser";
 const CHROMIUM_ACTION = "./.github/actions/chromium";
 const ACTION_ORDNER = resolve(WURZEL, ".github/actions/chromium");
@@ -178,13 +176,6 @@ test("Einmal täglich läuft auf master nur der Widget-Job, in einer eigenen Gru
   assert.equal(gruppe(EREIGNISSE.push), `ci-${SHA}`, "Die Gruppe des Push-Laufs bleibt unverändert");
   assert.equal(gruppe(EREIGNISSE.pullRequest("synchronize")), `ci-${PR_NUMMER}`, "Die Gruppe des PR-Laufs bleibt unverändert");
   assert.equal(String(WORKFLOW.concurrency.group).includes("-text"), false, "Es gibt keine eigene Gruppe für einen Textlauf mehr");
-});
-
-test("vorprobe-node26 nimmt die Widget-Browserdateien über die Auswahl heraus, behält ihre Aufteilung und richtet kein Chromium ein", () => {
-  const lauf = (job("vorprobe-node26", parse(ERKENNUNG), ERKENNUNG_DATEI).steps ?? []).find((schritt) => /\bnpm test\b/.test(schritt.run ?? ""))?.run ?? "";
-  assert.ok(lauf.includes("NR % 6 == teil % 6"), "vorprobe-node26 behält die Aufteilung NR % 6 == teil % 6");
-  assert.match(lauf, /node tools\/pruefen\.mjs widget-browser\b/, "vorprobe-node26 nimmt die Widget-Browserdateien über die Auswahl heraus");
-  assert.ok(!jobText("vorprobe-node26", ERKENNUNG, ERKENNUNG_DATEI).includes(CHROMIUM_ACTION), "vorprobe-node26 richtet kein Chromium ein");
 });
 
 test("tests bekommt seine Dateien aus der Liste von verteilung, in der die Widget-Browserdateien fehlen, und richtet kein Chromium ein", () => {
