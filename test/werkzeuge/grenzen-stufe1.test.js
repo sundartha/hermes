@@ -8,7 +8,7 @@ function lies(pfad) {
   return readFileSync(new URL(pfad, WURZEL), "utf8");
 }
 
-const WORKFLOWS = ["freigabe", "node-erkennung", "wackler"];
+const WORKFLOWS = ["freigabe", "wackler"];
 
 for (const name of WORKFLOWS) {
   test(`${name}.yml bricht keinen Job an einer Zeitgrenze ab`, () => {

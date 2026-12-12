@@ -16,7 +16,7 @@ const BAUSTEIN_AUS_GELOESCHTEM_JOB = "./.github/actions/node26";
 const AKTION_PFAD = ".github/actions/node-npm-ci/action.yml";
 const CI = ".github/workflows/ci.yml";
 const TESTSCHUTZ = ".github/workflows/testschutz.yml";
-const NODE_ERKENNUNG = ".github/workflows/node-erkennung.yml";
+const PROBE = ".github/workflows/probe.yml";
 const LAUFZEIT_NVMRC = "22.23.5\n";
 const OHNE_LABEL = "Node-Hauptversion ohne Label node-hauptversion.";
 const BRAUCHT_JA = "Node-Hauptversion braucht Antonios Ja";
@@ -130,21 +130,21 @@ test("Kriterium 4: ein Job mit Node 22 wird umbenannt und bekommt einen im alten
 
 test("Kriterium 4: ein umbenannter Job mit Node 22 bekommt einen lokalen Baustein, den nur ein anderer, gelöschter Job hatte, das ist nicht frei", async () => {
   await istNichtFrei({
-    [NODE_ERKENNUNG]: [workflow(job("vorprobe-node26", lokal(BAUSTEIN_AUS_GELOESCHTEM_JOB), testlauf())), undefined],
+    [PROBE]: [workflow(job("vorprobe-node26", lokal(BAUSTEIN_AUS_GELOESCHTEM_JOB), testlauf())), undefined],
     [CI]: [workflow(ANDERER_JOB, job("rotprobe", ...rotprobeSchritte())), workflow(ANDERER_JOB, job("wiederholung", ...rotprobeSchritte(), lokal(BAUSTEIN_AUS_GELOESCHTEM_JOB)))],
   });
 });
 
 test("Kriterium 5 Fall A: der Job mit Node 26 fällt weg und ein umbenannter Job mit Node 22 bekommt node-version 26, das braucht Label und Antonios Ja", async () => {
   await brauchtBeideBefunde({
-    [NODE_ERKENNUNG]: [workflow(job("vorprobe-node26", npmCiMit('"26"'), lokal(POSTGRES), testlauf())), undefined],
+    [PROBE]: [workflow(job("vorprobe-node26", npmCiMit('"26"'), lokal(POSTGRES), testlauf())), undefined],
     [CI]: [workflow(ANDERER_JOB, job("rotprobe", ...rotprobeSchritte())), workflow(ANDERER_JOB, job("wiederholung", npmCiMit('"26"'), lokal(POSTGRES), lokal(CHROMIUM), testlauf()))],
   });
 });
 
 test("Kriterium 5 Fall B: ein Job mit Node 26 und ein Job mit Node 22 fallen weg und ein neuer Job mit Node 26 kommt dazu, das braucht Label und Antonios Ja", async () => {
   await brauchtBeideBefunde({
-    [NODE_ERKENNUNG]: [workflow(job("vorprobe-node26", npmCiMit('"26"'), lokal(POSTGRES), testlauf())), undefined],
+    [PROBE]: [workflow(job("vorprobe-node26", npmCiMit('"26"'), lokal(POSTGRES), testlauf())), undefined],
     [CI]: [workflow(ANDERER_JOB, job("rotprobe", ...rotprobeSchritte())), workflow(ANDERER_JOB, job("tests-node26", npmCiMit('"26"'), lokal(POSTGRES), testlauf()))],
   });
 });

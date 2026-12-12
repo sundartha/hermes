@@ -30,9 +30,9 @@ const kopf = (liste) => `name: Eigener\non:\n  workflow_run:\n${liste}    types:
 
 test("Die Liste der nachgestarteten Workflows wird in Block- und Flussschreibweise gelesen", () => {
   const faelle = [
-    ["Blockschreibweise", kopf("    workflows:\n      - paket-gemeldet\n"), ["paket-gemeldet"]],
+    ["Blockschreibweise", kopf("    workflows:\n      - nachlauf\n"), ["nachlauf"]],
     ["Blockschreibweise mit Einrückung 4 und Anführungszeichen", kopf("    workflows:\n    - \"a\"\n    - 'b'\n"), ["a", "b"]],
-    ["Flussschreibweise", kopf("    workflows: [paket-gemeldet, \"b\"]\n"), ["paket-gemeldet", "b"]],
+    ["Flussschreibweise", kopf("    workflows: [nachlauf, \"b\"]\n"), ["nachlauf", "b"]],
     ["keine Liste", kopf(""), []],
   ];
   for (const [fall, text, erwartet] of faelle) assert.deepEqual(nachgestartet(text), erwartet, fall);

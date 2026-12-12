@@ -178,27 +178,6 @@ Die Werte der Wartezeiten stehen nur in ihren Quellen. Gleichzeitig laeuft
 hoechstens ein Update-PR in der Merge-Queue, und solange ein offener PR
 dieselbe `package.json` aendert, wird kein Update gemergt.
 
-**Node-Hauptversion.** Der Workflow `node-erkennung` laeuft woechentlich und
-von Hand, liest die Release-Liste von Node und oeffnet bei einer neuen
-Active-LTS-Hauptversion nach der Frist einen PR mit allen Stellen auf einmal.
-Er mergt nie selbst. Er und die Nachkontrolle nutzen das Repository-Geheimnis
-`UPDATE_WORKFLOW_TOKEN`, damit die Pflicht-CI auf diesen PRs startet; fehlt es,
-endet der Lauf rot ohne PR.
-
-Derselbe Workflow prueft woechentlich die Testsuite unter der naechsten
-Node-Version und meldet Rot als ein Issue mit dem Label `node26-vorprobe`
-(Quelle: Job `vorprobe-melden`, Befehl `node-vorprobe-melden`).
-
-**PR fuer einen Paket-Zweig (Issue #4297).** Ein Push nach `paket/*` startet
-`paket-gemeldet`; danach legt der Job `paket-pr` in `node-erkennung.yml` (Datei
-und Werkzeug aus `master`, Umgebung `paket-pr`) den PR als `sundartha-agent[bot]`
-an, mit Titel und Text aus dem obersten Commit (`tools/mutation-laeufe.mjs`,
-Befehl `paket-pr`). Gibt es schon einen offenen PR, aendert er nichts. Die
-Geheimnisse `SUNDARTHA_AGENT_APP_ID` und `SUNDARTHA_AGENT_PRIVATE_KEY` liegen
-nur in dieser Umgebung (Branch `master`), nie als Repo-Geheimnis; fehlt eines,
-endet der Lauf rot und nennt den Namen. Pushes von `sundartha-agent[bot]`
-ueberspringt der Job, dort legt `paket-pr` auf dem Mac den PR an.
-
 **Nachkontrolle und Ruecknahme.** Nach dem Deploy eines Update-PRs
 (Dependabot-Zweig oder Label `node-hauptversion`) fragt der Job
 `nachkontrolle` in `live.yml` die Produktion, bis `/healthz` den neuen Commit
@@ -218,7 +197,7 @@ ausgeloest hat, passiert nichts. Der schnelle manuelle Weg bleibt der
 Workflow `notfall` mit `zurueckrollen` (Schritt 6 oben).
 
 **Not-Aus.** Das Label `updates-pausiert` auf einem offenen Issue oder PR des
-Repos stoppt Auto-Merge und die Node-Erkennung sofort, auch fuer
+Repos stoppt Auto-Merge sofort, auch fuer
 Sicherheitsupdates und Node mit Ja. Ist das Label nicht abfragbar, gilt ein
 Update nicht als frei. Eine reine Versions-Ruecknahme (jedes geaenderte
 Paket auf eine kleinere Version, keine Erhoehung, keine Node-Aenderung) ist

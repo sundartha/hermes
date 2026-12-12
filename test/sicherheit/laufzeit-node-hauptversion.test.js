@@ -13,13 +13,12 @@ const NODE_NPM_CI = "./.github/actions/node-npm-ci";
 const AKTION_PFAD = ".github/actions/node-npm-ci/action.yml";
 const CI = ".github/workflows/ci.yml";
 const STAGING = ".github/workflows/staging.yml";
-const NODE_ERKENNUNG = ".github/workflows/node-erkennung.yml";
+const PROBE = ".github/workflows/probe.yml";
 const LAUFZEIT_NVMRC = "22.23.5\n";
 const OHNE_LABEL = "Node-Hauptversion ohne Label node-hauptversion.";
 const BRAUCHT_JA = "Node-Hauptversion braucht Antonios Ja";
 const ECHTE_AKTION = readFileSync(join(WURZEL, AKTION_PFAD), "utf8");
 const ECHTE_CI = readFileSync(join(WURZEL, CI), "utf8");
-const ECHTE_NODE_ERKENNUNG = readFileSync(join(WURZEL, NODE_ERKENNUNG), "utf8");
 const JETZT = Date.parse("2026-12-07T12:00:00Z");
 
 const BASIS_DATEIEN = { ".nvmrc": LAUFZEIT_NVMRC, [AKTION_PFAD]: ECHTE_AKTION };
@@ -122,36 +121,13 @@ function jobBlock(text, id) {
 const ANDERER_JOB = job("semgrep", setupNode(22));
 
 const PROBE_JOB = "vorprobe-node26";
-const MELDE_JOB = "vorprobe-melden";
+const PROBE_WORKFLOW = workflow(job(PROBE_JOB, npmCiMit('"26"'), testlauf()));
 
 function ganzerJob(text, id) {
   const treffer = text.match(new RegExp(`^  ${id}:\\n[\\s\\S]*?(?=^  \\S|(?![\\s\\S]))`, "m"));
-  assert.ok(treffer, `${id} soll in ${NODE_ERKENNUNG} stehen`);
+  assert.ok(treffer, `${id} soll in ${PROBE} stehen`);
   return treffer[0];
 }
-
-function probeAusWochenlauf() {
-  assert.ok(ECHTE_NODE_ERKENNUNG.includes(`\n  ${PROBE_JOB}:\n`), `${PROBE_JOB} soll in ${NODE_ERKENNUNG} stehen`);
-  return ganzerJob(ECHTE_NODE_ERKENNUNG, PROBE_JOB);
-}
-
-function ciVorDemUmzug() {
-  assert.ok(!ECHTE_CI.includes(`\n  ${PROBE_JOB}:\n`), `${PROBE_JOB} soll nicht mehr in ${CI} stehen`);
-  return `${ECHTE_CI.replace(/\n*$/, "\n\n")}${probeAusWochenlauf()}`;
-}
-
-function wochenlaufVorDemUmzug() {
-  const ohneProbe = ersetzeWoertlich(ECHTE_NODE_ERKENNUNG, probeAusWochenlauf(), "");
-  assert.ok(ohneProbe.includes(`\n  ${MELDE_JOB}:\n`), `${MELDE_JOB} soll in ${NODE_ERKENNUNG} stehen`);
-  return ersetzeWoertlich(ohneProbe, ganzerJob(ohneProbe, MELDE_JOB), "");
-}
-
-test("Kriterium 1: der Umzug der Probe von ci.yml nach node-erkennung.yml an den echten Workflows nennt keine Node-Hauptversion", async () => {
-  await istFrei({
-    [CI]: [ciVorDemUmzug(), ECHTE_CI],
-    [NODE_ERKENNUNG]: [wochenlaufVorDemUmzug(), ECHTE_NODE_ERKENNUNG],
-  });
-});
 
 test("Kriterium 2: ein Probe-Job ohne Laufzeit-Version geht von 26 auf 27 und bleibt frei", async () => {
   await istFrei({ [CI]: [workflow(job("tests", npmCi()), job("probe", npmCiMit('"26"'))), workflow(job("tests", npmCi()), job("probe", npmCiMit('"27"')))] });
@@ -403,7 +379,7 @@ function ankerVorJobs(text) {
 }
 
 function vorprobeAufVorgabe(text) {
-  assert.ok(text.includes(`\n  ${PROBE_JOB}:\n`), `${PROBE_JOB} soll in ${NODE_ERKENNUNG} stehen`);
+  assert.ok(text.includes(`\n  ${PROBE_JOB}:\n`), `${PROBE_JOB} soll in ${PROBE} stehen`);
   const vorprobe = ganzerJob(text, PROBE_JOB);
   const ohneVersion = vorprobe.replace(`uses: ${NODE_NPM_CI}\n        with:\n          node-version: "26"\n`, `uses: ${NODE_NPM_CI}\n        with:\n`);
   assert.notEqual(ohneVersion, vorprobe);
@@ -413,11 +389,11 @@ function vorprobeAufVorgabe(text) {
 function tauschUeberBeideDateien(ciKopf) {
   return {
     [CI]: [ECHTE_CI, ciKopf],
-    [NODE_ERKENNUNG]: [ECHTE_NODE_ERKENNUNG, vorprobeAufVorgabe(ECHTE_NODE_ERKENNUNG)],
+    [PROBE]: [PROBE_WORKFLOW, vorprobeAufVorgabe(PROBE_WORKFLOW)],
   };
 }
 
-test("Kriterium 4u, Kontrolle: Testjob in ci.yml auf 26 und Vorprobe in node-erkennung.yml auf die Vorgabe 22 getauscht braucht Antonios Ja", async () => {
+test("Kriterium 4u, Kontrolle: Testjob in ci.yml auf 26 und Vorprobe in probe.yml auf die Vorgabe 22 getauscht braucht Antonios Ja", async () => {
   await brauchtBeideBefunde(tauschUeberBeideDateien(testjobAufVorprobeVersion()));
 });
 
