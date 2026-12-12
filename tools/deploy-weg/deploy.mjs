@@ -1,11 +1,9 @@
-import { DEPLOY_ID, statusWort } from "./ausgabe.mjs";
+import { statusWort } from "./ausgabe.mjs";
 import { notfallErlaubt } from "./herkunft.mjs";
-import { hermesZugang, renderZugang } from "./netz.mjs";
-import { abwarten, AUFWACHEN_TAKTE, DEPLOY_TAKTE, ECHTE_UHR } from "./takt.mjs";
+import { hermesZugang } from "./netz.mjs";
+import { abwarten, AUFWACHEN_TAKTE, ECHTE_UHR } from "./takt.mjs";
 
 const HTTP_OK = 200;
-const HTTP_ANGELEGT = 201;
-const HTTP_ANGENOMMEN = 202;
 const LIVE = "live";
 const ROTE_ENDZUSTAENDE = new Set([
   "build_failed",
@@ -36,65 +34,6 @@ function weckenImSchritt(kontext, { schritt, start, grenzeMs }) {
   return aufweckenMelden(kontext, { schritt, takte: takte.aufwachen, grenzeMs: rest });
 }
 
-function apiDeploys(daten, commit) {
-  const eintraege = Array.isArray(daten) ? daten.map((eintrag) => eintrag?.deploy) : [];
-  return eintraege.filter(
-    (deploy) =>
-      deploy?.commit?.id === commit && deploy.trigger === "api" && DEPLOY_ID.test(deploy.id ?? ""),
-  );
-}
-
-async function bekannteDeploys({ render, ausgabe }, commit) {
-  const { status, daten } = await render.liste();
-  if (status !== HTTP_OK) {
-    ausgabe.melde("abbruch_http", { schritt: "deploy_liste", http: status });
-    return null;
-  }
-  return new Set(apiDeploys(daten, commit).map((deploy) => deploy.id));
-}
-
-function wachhaltend({ hermes }, versuch) {
-  return async () => {
-    const wert = await versuch();
-    if (wert === undefined) await hermes.wachhalten();
-    return wert;
-  };
-}
-
-async function neuenDeploySuchen(kontext, { commit, vorher, start }) {
-  const { render, ausgabe, uhr, takte } = kontext;
-  const ergebnis = await abwarten(
-    { uhr, ...takte.status, start },
-    wachhaltend(kontext, async () => {
-      const { status, daten } = await render.liste();
-      if (status !== HTTP_OK) return undefined;
-      const neu = apiDeploys(daten, commit).find((deploy) => !vorher.has(deploy.id));
-      return neu?.id;
-    }),
-  );
-  if (!ergebnis.schutzgrenze) return ergebnis.wert;
-  schutzgrenzeMelden(ausgabe, { schritt: "deploy_suche", ergebnis });
-  ausgabe.melde("deploy_unauffindbar");
-  return null;
-}
-
-async function deployAusloesen(kontext, { commit, vorher, start }) {
-  const { render, ausgabe } = kontext;
-  const { status, daten } = await render.ausloesen(commit);
-  ausgabe.melde("deploy_ausgeloest", { http: status });
-  if (status === HTTP_ANGELEGT && DEPLOY_ID.test(daten?.id ?? "")) return daten.id;
-  if (status === HTTP_ANGELEGT || status === HTTP_ANGENOMMEN) {
-    return neuenDeploySuchen(kontext, { commit, vorher, start });
-  }
-  ausgabe.melde("abbruch", { schritt: "ausloesen" });
-  return null;
-}
-
-async function deployAbbrechen({ render, ausgabe }, id) {
-  const { status } = await render.abbrechen(id);
-  ausgabe.melde("abgebrochen", { http: status });
-}
-
 export function statusBeobachter({ render, ausgabe }, { id }) {
   let bisher = null;
   return async () => {
@@ -107,20 +46,6 @@ export function statusBeobachter({ render, ausgabe }, { id }) {
     if (ROTE_ENDZUSTAENDE.has(zustand)) return { live: false, endzustand: zustand };
     return undefined;
   };
-}
-
-async function deployVerfolgen(kontext, { id, start }) {
-  const { ausgabe, uhr, takte } = kontext;
-  const beobachter = wachhaltend(kontext, statusBeobachter(kontext, { id }));
-  const ergebnis = await abwarten({ uhr, ...takte.status, start }, beobachter);
-  if (ergebnis.schutzgrenze) {
-    schutzgrenzeMelden(ausgabe, { schritt: "deploy_status", ergebnis });
-    await deployAbbrechen(kontext, id);
-    return false;
-  }
-  if (ergebnis.wert.live) return true;
-  ausgabe.melde("deploy_gescheitert", { status: ergebnis.wert.endzustand });
-  return false;
 }
 
 export async function produktionAbwarten(kontext, commit) {
@@ -136,43 +61,6 @@ export async function produktionAbwarten(kontext, commit) {
   if (ergebnis.schutzgrenze) return schutzgrenzeMelden(ausgabe, { schritt: "healthz", ergebnis });
   ausgabe.melde("live", { commit });
   return true;
-}
-
-async function vorDemDeploy(kontext, { commit, produktion }) {
-  const start = kontext.uhr.jetzt();
-  const grenzeMs = kontext.takte.healthz.schutzgrenzeMs;
-  if ((await weckenImSchritt(kontext, { schritt: "healthz", start, grenzeMs })) === null) {
-    return null;
-  }
-  if ((await kontext.hermes.commit()) !== produktion) {
-    kontext.ausgabe.melde("produktion_veraendert");
-    return null;
-  }
-  return bekannteDeploys(kontext, commit);
-}
-
-export async function deploy({
-  einstellungen,
-  commit,
-  produktion,
-  ausgabe,
-  uhr = ECHTE_UHR,
-  takte = DEPLOY_TAKTE,
-}) {
-  const kontext = {
-    render: renderZugang(einstellungen),
-    hermes: hermesZugang(einstellungen.produktionUrl, einstellungen.deployToken),
-    ausgabe,
-    uhr,
-    takte,
-  };
-  const vorher = await vorDemDeploy(kontext, { commit, produktion });
-  if (vorher === null) return false;
-  const start = uhr.jetzt();
-  const id = await deployAusloesen(kontext, { commit, vorher, start });
-  if (id === null) return false;
-  if (!(await deployVerfolgen(kontext, { id, start }))) return false;
-  return produktionAbwarten(kontext, commit);
 }
 
 async function aufwachen({ hermes, ausgabe }, { uhr, takte }) {

@@ -153,13 +153,6 @@ const BEFEHLE = new Map([
     },
   ],
   [
-    "deploy",
-    {
-      pflicht: ["RENDER_API_KEY", "HERMES_DEPLOY_TOKEN", "RENDER_SERVICE_ID", "PRODUKTION_URL"],
-      freiwillig: ["RENDER_API_URL"],
-    },
-  ],
-  [
     "zurueckrollen",
     {
       pflicht: ["RENDER_API_KEY", "RENDER_SERVICE_ID", "PRODUKTION_URL"],

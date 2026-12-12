@@ -8,7 +8,7 @@ import {
   COMMIT_MUSTER,
   TEIL_MUSTER,
 } from "./deploy-weg/ausgabe.mjs";
-import { anrufpause, deploy } from "./deploy-weg/deploy.mjs";
+import { anrufpause } from "./deploy-weg/deploy.mjs";
 import { einstellungenLesen } from "./deploy-weg/einstellungen.mjs";
 import {
   alarmprobe,
@@ -86,7 +86,6 @@ const ARGUMENTE = new Map([
   ["--auto", autodeployLesen],
   ["--name", anlassLesen],
   ["--commit", commitLesen],
-  ["--produktion", commitLesen],
   ["--teile", teileLesen],
   ["--ziel", zielLesen],
   ["--an", jaNeinLesen],
@@ -132,8 +131,8 @@ const BEFEHLE = new Map([
   [
     "hoertest",
     {
-      argumente: ["--commit", "--teile"],
-      freiwillig: ["--anlass", "--seit", "--grund", "--messung-grund"],
+      argumente: ["--commit", "--teile", "--anlass"],
+      freiwillig: ["--seit", "--grund", "--messung-grund"],
       ausfuehren: async ({ einstellungen, werte, ausgabe }) => {
         await hoertestIssueAnlegenOderErsetzen({
           einstellungen,
@@ -147,19 +146,6 @@ const BEFEHLE = new Map([
         });
         return true;
       },
-    },
-  ],
-  [
-    "deploy",
-    {
-      argumente: ["--commit", "--produktion"],
-      ausfuehren: ({ einstellungen, werte, ausgabe }) =>
-        deploy({
-          einstellungen,
-          commit: werte.get("--commit"),
-          produktion: werte.get("--produktion"),
-          ausgabe,
-        }),
     },
   ],
   [

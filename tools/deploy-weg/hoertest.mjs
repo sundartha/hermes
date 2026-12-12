@@ -7,12 +7,10 @@ import { anbieterStoerungen, anfrage, githubZugang } from "./netz.mjs";
 import { absichtlichRotMelden, fruehwarnungOk } from "./staging.mjs";
 import { ECHTE_UHR } from "./takt.mjs";
 
-export const HOERTEST_TITEL = "Hörtest nötig vor dem Live-Deploy";
 export const NACHKONTROLLE_TITEL = "Nachkontrolle: Update-Deploy zurückgenommen";
 const NACHTLAUF_TITEL = "Staging-Nachtlauf rot";
 const STAGINGLAUF_TITEL = "Staging-Deploy rot";
 const PROBE_TITEL = "Staging-Anrufprobe rot";
-const HOERTEST_MELDUNGEN = Object.freeze({ ersetzt: "issue_ersetzt", angelegt: "issue_angelegt" });
 const NACHTLAUF_MELDUNGEN = Object.freeze({
   ersetzt: "nachtlauf_ersetzt",
   angelegt: "nachtlauf_angelegt",
@@ -31,24 +29,6 @@ const HTTP_ANGELEGT = 201;
 const HTTP_NICHT_OK_AB = 300;
 const SEITE = 100;
 const HEARTBEAT_FRIST_MS = 5000;
-const OHNE_NAMEN = "(der Abgleich hat keine Namen gemeldet)";
-
-function issueText({ commit, teile, laufUrl }) {
-  const namen = teile.length > 0 ? teile.map((teil) => "- " + teil) : ["- " + OHNE_NAMEN];
-  return [
-    "Der Commit " + commit + " ändert das Gespräch. Vor dem Live-Deploy ist ein Hörtest nötig.",
-    "",
-    "Geänderte Teile des Gesprächsabdrucks:",
-    ...namen,
-    "",
-    "Lauf: " + laufUrl,
-    "",
-    "Nach dem Hörtest startet Antonio20045 oder jonas986 den Workflow „live“ von Hand:",
-    "Actions → live → Run workflow, Branch master, Eingabe commit = " + commit + ".",
-    "Der Hand-Start gilt als bestätigter Hörtest; alle anderen Prüfungen laufen trotzdem.",
-    "",
-  ].join("\n");
-}
 
 function nachkontrolleText({ commit, grund, laufUrl, revertUrl }) {
   const weg =
@@ -276,7 +256,6 @@ function laufAdresse({ serverUrl, repository, runId }) {
 }
 
 const ANLAESSE = Object.freeze({
-  hoertest: { titel: HOERTEST_TITEL, meldungen: HOERTEST_MELDUNGEN, text: issueText },
   nachtlauf: {
     titel: NACHTLAUF_TITEL,
     meldungen: NACHTLAUF_MELDUNGEN,
@@ -299,7 +278,7 @@ const ANLAESSE = Object.freeze({
 
 export async function hoertestIssueAnlegenOderErsetzen({
   einstellungen,
-  anlass = "hoertest",
+  anlass,
   commit,
   teile,
   seit,
