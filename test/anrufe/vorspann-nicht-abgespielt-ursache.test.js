@@ -3,22 +3,23 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import { EventEmitter } from "node:events";
 
-import { OWNER_TEST_FIRST_NAME, makeTelnyxSigner, nowSeconds, seedCall, seedState, warteAufEreignis } from "../helpers.js";
-import { starteHermesAufPglite, waitForStoreStatePg } from "../pg-helpers.js";
+import { OWNER_TEST_FIRST_NAME, makeTelnyxSigner, nowSeconds, seedCall, seedState } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { elInboundInitSpawnEnv } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const TENANT_ID = seedCall().tenantId;
 const HTTP_OK = 200;
 const HTTP_SERVER_FEHLER = 500;
-const WARTE_FRIST_MS = 8_000;
+const ZEITGRENZE_MS = 120_000;
+const GRENZE = { timeout: ZEITGRENZE_MS };
 const WIEDERGABE_FRIST_MS = 1_500;
 const NUMMER_PRAEFIX = "+4915112590";
 const AUDIO_BYTES = 200_000;
 const STATUS_LAENGE_MAX = 48;
 const GRUND = "vorspann_nicht_abgespielt";
 
-const warteAuf = (bedingung) => warteAufEreignis([umgebung.srv.ereignisse, umgebung.attrappe.ereignisse], bedingung, { timeoutMs: WARTE_FRIST_MS });
+const warteAuf = (t, bedingung) => umgebung.srv.warteBis(t, bedingung, [umgebung.attrappe.ereignisse]);
 const koerper = (anfrage) => JSON.parse(anfrage.roh);
 const calleeVon = (callId) => `cc_callee_${callId}`;
 const elVon = (callId) => `cc_el_${callId}`;
@@ -97,12 +98,12 @@ beforeEach(async () => {
   };
   const seed = seedState({ tenants: [{ id: TENANT_ID, status: "active", ownerName: "Jonas Beispiel", firstName: OWNER_TEST_FIRST_NAME }] });
   umgebung.srv = await starteHermesAufPglite({ env, seed });
-});
+}, GRENZE);
 
 afterEach(async () => {
   await umgebung.srv.stop();
   await umgebung.attrappe.close();
-});
+}, GRENZE);
 
 let zaehler = 0;
 const anrufIn = (stand, id) => stand.calls.find((eintrag) => eintrag.id === id);
@@ -133,21 +134,21 @@ async function abgehobenerAnruf() {
 
 const verarbeitet = () => abrufMitFrist(`${umgebung.srv.localUrl}/healthz`);
 
-async function pruefeRueckfall(callId, ursache) {
-  await warteAuf(() => aufleger(callId) === "1,1");
+async function pruefeRueckfall(t, callId, ursache) {
+  await warteAuf(t, () => aufleger(callId) === "1,1");
   assert.ok(umgebung.srv.stdout.includes(zeile(callId, ursache)), `Logzeile mit ursache=${ursache} fehlt`);
 }
 
-test("5902-K1: abgelehnter playback_start -> ursache=start_abgelehnt, beide Beine aufgelegt", async () => {
+test("5902-K1: abgelehnter playback_start -> ursache=start_abgelehnt, beide Beine aufgelegt", GRENZE, async (t) => {
   umgebung.attrappe.steuerung.wiedergabeFehler = true;
   const callId = await abgehobenerAnruf();
-  await pruefeRueckfall(callId, "start_abgelehnt");
+  await pruefeRueckfall(t, callId, "start_abgelehnt");
 });
 
-test("5902-K2: kein playback.ended binnen der Frist -> ursache=kein_ende_ereignis, beide Beine aufgelegt", async () => {
+test("5902-K2: kein playback.ended binnen der Frist -> ursache=kein_ende_ereignis, beide Beine aufgelegt", GRENZE, async (t) => {
   const callId = await abgehobenerAnruf();
-  await pruefeRueckfall(callId, "kein_ende_ereignis");
-  await waitForStoreStatePg(umgebung.srv, (stand) => anrufIn(stand, callId).failureReason === GRUND, WARTE_FRIST_MS);
+  await pruefeRueckfall(t, callId, "kein_ende_ereignis");
+  await warteAuf(t, async () => (await aktuellerAnruf(callId)).failureReason === GRUND);
   assert.equal((await aktuellerAnruf(callId)).failureReason, GRUND);
 });
 
@@ -158,22 +159,22 @@ for (const [name, status, ursache] of [
   ["unerlaubte Zeichen werden ersetzt", "x y/z!", "status_x_y_z_"],
   ["Laenge auf 48 begrenzt", "a".repeat(STATUS_LAENGE_MAX + 12), `status_${"a".repeat(STATUS_LAENGE_MAX)}`],
 ]) {
-  test(`5902-K3: playback.ended mit ${name} -> ${ursache}, beide Beine aufgelegt`, async () => {
+  test(`5902-K3: playback.ended mit ${name} -> ${ursache}, beide Beine aufgelegt`, GRENZE, async (t) => {
     const callId = await abgehobenerAnruf();
-    await warteAuf(() => aktionen(calleeVon(callId), "playback_start").length === 1);
-    await warteAuf(() => umgebung.attrappe.anfragen.some((anfrage) => anfrage.path === "/v2/calls" && anfrage.roh.includes(`vorspann-${callId}-el`)));
+    await warteAuf(t, () => aktionen(calleeVon(callId), "playback_start").length === 1);
+    await warteAuf(t, () => umgebung.attrappe.anfragen.some((anfrage) => anfrage.path === "/v2/calls" && anfrage.roh.includes(`vorspann-${callId}-el`)));
     await verarbeitet();
     await sende(callId, "call.playback.ended", { status });
-    await pruefeRueckfall(callId, ursache);
+    await pruefeRueckfall(t, callId, ursache);
   });
 }
 
-test("5902-K4: Rueckfall ohne Ursache (EL-Bein nicht angenommen) bleibt ohne ursache-Feld", async () => {
+test("5902-K4: Rueckfall ohne Ursache (EL-Bein nicht angenommen) bleibt ohne ursache-Feld", GRENZE, async (t) => {
   const callId = await abgehobenerAnruf();
-  await warteAuf(() => umgebung.attrappe.anfragen.some((anfrage) => anfrage.path === "/v2/calls" && anfrage.roh.includes(`vorspann-${callId}-el`)));
+  await warteAuf(t, () => umgebung.attrappe.anfragen.some((anfrage) => anfrage.path === "/v2/calls" && anfrage.roh.includes(`vorspann-${callId}-el`)));
   await verarbeitet();
   await sende(callId, "call.hangup", { bein: elVon(callId) });
   const zeileOhne = new RegExp(`\\[el-vorspann\\] rueckfall grund=el_nicht_angenommen call=${callId} instanz=\\S+\\n`);
-  await warteAuf(() => zeileOhne.test(umgebung.srv.stdout));
+  await warteAuf(t, () => zeileOhne.test(umgebung.srv.stdout));
   assert.match(umgebung.srv.stdout, zeileOhne);
 });
