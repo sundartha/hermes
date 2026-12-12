@@ -9,7 +9,8 @@ import { legeAnruf, makeTelnyxSigner, neueAnrufNummer, starteAttrappe, vorspannU
 import { anrufMeta } from "../helpers/widget-beschriftungen-de-fr.js";
 
 const TENANT_ID = seedCall().tenantId;
-const WARTE_FRIST_MS = 5_000;
+const ZEITGRENZE_MS = 120_000;
+const GRENZE = { timeout: ZEITGRENZE_MS };
 const ERGEBNIS = "ui/notifications/tool-result";
 const ANRUF = (await ausgelieferteWidgets()).call;
 const SKRIPT_I18N = skriptbloecke(ANRUF).find((code) => code.includes("HermesI18n = {"));
@@ -18,15 +19,10 @@ const SKRIPT_CALL = skriptbloecke(ANRUF).filter((code) => code.includes("TOOL_GE
 const umgebung = {};
 const ANRUFSTATUS_SQL = "SELECT status FROM call WHERE id = $1";
 
-async function warteAufAnrufstatus(callId, status) {
-  const frist = AbortSignal.timeout(WARTE_FRIST_MS);
-  let { rows } = await umgebung.srv.sql(ANRUFSTATUS_SQL, [callId]);
-  while (rows[0]?.status !== status) {
-    if (frist.aborted) throw new Error(`Anruf ${callId} erreicht den Status ${status} nicht, steht auf ${rows[0]?.status}`);
-    await new Promise(setImmediate);
-    ({ rows } = await umgebung.srv.sql(ANRUFSTATUS_SQL, [callId]));
-  }
-}
+const anrufstatusIst = async (callId, status) => {
+  const { rows } = await umgebung.srv.sql(ANRUFSTATUS_SQL, [callId]);
+  return rows[0]?.status === status;
+};
 
 beforeEach(async () => {
   umgebung.attrappe = await starteAttrappe();
@@ -38,21 +34,21 @@ beforeEach(async () => {
   };
   const seed = seedState({ tenants: [{ id: TENANT_ID, status: "active", ownerName: "Jonas Beispiel", firstName: OWNER_TEST_FIRST_NAME }] });
   umgebung.srv = await starteHermesAufPglite({ env, seed });
-});
+}, GRENZE);
 
 afterEach(async () => {
   await umgebung.srv.stop();
   await umgebung.attrappe.close();
-});
+}, GRENZE);
 
 async function statusAusMcp(callId) {
   const antwort = await mcpPost(`${umgebung.srv.localUrl}/mcp`, null, toolCall("get_call_status", { call_id: callId }));
   return (await readToolResult(antwort)).structuredContent;
 }
 
-async function statusNachKlingelfrist() {
+async function statusNachKlingelfrist(t) {
   const callId = await legeAnruf(umgebung.srv, neueAnrufNummer(0));
-  await warteAufAnrufstatus(callId, "failed");
+  await umgebung.srv.warteBis(t, () => anrufstatusIst(callId, "failed"));
   return statusAusMcp(callId);
 }
 
@@ -129,17 +125,17 @@ function widgetImBrowser() {
   return { hole, schicke, statusAbfragen, laufendeTakte: () => takte.size, tick: () => [...takte.values()].forEach((fn) => fn()) };
 }
 
-async function zeigeBeendetImWidget(sprache) {
+async function zeigeBeendetImWidget(t, sprache) {
   const widget = widgetImBrowser();
   assert.equal(widget.laufendeTakte(), 1);
-  widget.schicke(await statusNachKlingelfrist(), sprache);
+  widget.schicke(await statusNachKlingelfrist(t), sprache);
   const abfragenNachEnde = widget.statusAbfragen();
   widget.tick();
   return { widget, abfragenNachEnde };
 }
 
-test("5179: ein nicht angenommener Vorspann-Anruf erscheint nach der Klingelfrist im Widget als beendet und das Widget fragt nicht weiter", async () => {
-  const { widget, abfragenNachEnde } = await zeigeBeendetImWidget("en");
+test("5179: ein nicht angenommener Vorspann-Anruf erscheint nach der Klingelfrist im Widget als beendet und das Widget fragt nicht weiter", GRENZE, async (t) => {
+  const { widget, abfragenNachEnde } = await zeigeBeendetImWidget(t, "en");
 
   assert.equal(widget.hole("[data-hud-phase]").textContent, "Nobody picked up.");
   assert.equal(widget.hole("[data-failure-display]").textContent, "No answer");
@@ -147,8 +143,8 @@ test("5179: ein nicht angenommener Vorspann-Anruf erscheint nach der Klingelfris
   assert.equal(widget.statusAbfragen(), abfragenNachEnde);
 });
 
-test("5179: dasselbe Widget zeigt den nicht angenommenen Anruf auf Deutsch als Niemand hat abgenommen und Nicht erreicht", async () => {
-  const { widget, abfragenNachEnde } = await zeigeBeendetImWidget("de");
+test("5179: dasselbe Widget zeigt den nicht angenommenen Anruf auf Deutsch als Niemand hat abgenommen und Nicht erreicht", GRENZE, async (t) => {
+  const { widget, abfragenNachEnde } = await zeigeBeendetImWidget(t, "de");
 
   assert.equal(widget.hole("[data-hud-phase]").textContent, "Niemand hat abgenommen.");
   assert.equal(widget.hole("[data-failure-display]").textContent, "Nicht erreicht");

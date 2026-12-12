@@ -3,9 +3,9 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import { KOSTENPROFIL } from "../../src/billing/kostenarten.ts";
 import { seedCall, seedState } from "../helpers.js";
-import { starteHermesAufPglite, waitForStoreStatePg } from "../pg-helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 
-const FRIST_MS = 20000;
+const ZEITGRENZE_MS = 120_000;
 const POLL_TAKT_MS = 600000;
 const MAX_DAUER_S = 2;
 const OFFEN = "unclear";
@@ -55,7 +55,7 @@ async function anrufNochAktiv() {
   return rows.some((zeile) => zeile.status === ANRUF_AKTIV);
 }
 
-before(async () => {
+before(async (t) => {
   model = await listen((req, res) => {
     req.on("data", () => {});
     req.on("end", () => {
@@ -94,8 +94,11 @@ before(async () => {
       ],
     }),
   });
-  stand = await waitForStoreStatePg(srv, (s) => s.calls.every((c) => c.billedAt && c.objectiveAchieved !== OFFEN), FRIST_MS);
-});
+  stand = await srv.warteBis(t, async () => {
+    const s = await srv.leseSpeicher();
+    return s.calls.every((c) => c.billedAt && c.objectiveAchieved !== OFFEN) && s;
+  });
+}, { timeout: ZEITGRENZE_MS });
 
 after(async () => {
   await srv.stop();

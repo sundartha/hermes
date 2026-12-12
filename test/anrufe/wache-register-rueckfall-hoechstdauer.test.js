@@ -1,8 +1,9 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { AsyncLocalStorage } from "node:async_hooks";
+import { EventEmitter } from "node:events";
 import pg from "pg";
-import { BASE_ENV, waitUntil } from "../helpers.js";
+import { BASE_ENV } from "../helpers.js";
 import { pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 import { aufraeumenVormerken, vorlage } from "../pglite-helfer.js";
 import { poolAufPglite, serverImportieren } from "../abrechnung/server-mit-testdatenbank.js";
@@ -20,7 +21,8 @@ const NACH_ABLAUF_MS = 2 * HOECHSTDAUER_MS;
 const VOR_DEM_ABHEBEN_MS = 30 * SEKUNDE_MS;
 const NACH_START_UEBER_HOECHSTDAUER_MS = 40 * SEKUNDE_MS;
 const FEHLTAKTE_ABWARTEN = 4;
-const FRIST_MS = 10_000;
+const ZEITGRENZE_MS = 120_000;
+const GRENZE = { timeout: ZEITGRENZE_MS };
 const CAP_FAILURE_REASON = "max-duration-cap";
 const ISO_JETZT_SQL = `to_char(now() at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`;
 const ISO_VOR_ABLAUF_SQL = `to_char((now() - $5::int * interval '1 second') at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`;
@@ -38,6 +40,7 @@ function umgebungSetzen() {
 }
 
 const stoerung = { fristenLesen: false };
+const aussenwelt = new EventEmitter();
 
 function fristenLesenStoerbar(db) {
   return {
@@ -88,6 +91,7 @@ function aussenweltAbfangen() {
     const methode = (optionen.method ?? "GET").toUpperCase();
     if (ziel.origin === TELNYX_BASIS && methode === "POST") {
       auflegen.push(decodeURIComponent(ziel.pathname));
+      aussenwelt.emit("aenderung");
       return new Response("{}", { status: 200 });
     }
     throw new Error(`Testaufbau: Zugriff nach außen gesperrt (${methode} ${ziel.origin}${ziel.pathname})`);
@@ -148,9 +152,11 @@ const auflegen = aussenweltAbfangen();
 const echtesError = console.error.bind(console);
 console.error = (...teile) => {
   fehlerzeilen.push(teile.map(String).join(" "));
+  aussenwelt.emit("aenderung");
   echtesError(...teile);
 };
 store = await import("../../src/store.js");
+const { warteBis } = await import("../pg-helpers.js");
 await store.oeffneSpeicher();
 await mandantAnlegen(store);
 const server = await serverImportieren();
@@ -162,10 +168,12 @@ after(() => {
 
 const fristenFehler = () => fehlerzeilen.filter((zeile) => zeile.includes(FRISTEN_FEHLER)).length;
 
-async function zweiFehltakteAbwarten() {
+const warteAuf = (t, bedingung) => warteBis(t, { quellen: [aussenwelt] }, bedingung);
+
+async function zweiFehltakteAbwarten(t) {
   const vorher = fristenFehler();
   stoerung.fristenLesen = true;
-  await waitUntil(() => fristenFehler() >= vorher + FEHLTAKTE_ABWARTEN, { timeoutMs: FRIST_MS });
+  await warteAuf(t, () => fristenFehler() >= vorher + FEHLTAKTE_ABWARTEN);
 }
 
 const aufgelegt = (kennung) => auflegen.some((pfad) => pfad.includes(kennung));
@@ -183,19 +191,19 @@ function eigenerAnruf({ twilioSid } = {}) {
   });
 }
 
-test("Wache-Register (1): ein nur gelesener fremder Anruf ist nicht bewacht, und der Rückfall beendet ihn nach zwei fehlgeschlagenen Takten nicht", async () => {
+test("Wache-Register (1): ein nur gelesener fremder Anruf ist nicht bewacht, und der Rückfall beendet ihn nach zwei fehlgeschlagenen Takten nicht", GRENZE, async (t) => {
   const id = "call_wache_fremd";
   const carrierId = "CA_wache_fremd";
   await fremderAbgelaufenerAnruf(db, { id, carrierId });
   assert.equal((await store.leseCall(id))?.id, id);
   assert.equal(store.anrufHierBewacht(id), false);
-  await zweiFehltakteAbwarten();
+  await zweiFehltakteAbwarten(t);
   stoerung.fristenLesen = false;
   assert.equal(aufgelegt(carrierId), false, "der Rückfall der Höchstdauer legt einen nur gelesenen fremden Anruf nicht auf");
   assert.deepEqual(await zeile(db, id), { status: "active", failure_reason: null }, "der nur gelesene fremde Anruf bleibt auf der Zeile laufend und ohne Fehlergrund");
 });
 
-test("Wache-Register (3): A legt an, B beendet, A liest über attachActiveCall im Mandanten: nicht mehr bewacht, im Rückfall kein Auflegen und kein Fehlergrund", async () => {
+test("Wache-Register (3): A legt an, B beendet, A liest über attachActiveCall im Mandanten: nicht mehr bewacht, im Rückfall kein Auflegen und kein Fehlergrund", GRENZE, async (t) => {
   steuereTestUhr({ art: "anhalten" });
   const carrierId = "CA_wache_anderswo_beendet";
   const call = eigenerAnruf({ twilioSid: carrierId });
@@ -206,13 +214,13 @@ test("Wache-Register (3): A legt an, B beendet, A liest über attachActiveCall i
   assert.equal(await store.attachActiveCall(call.id, { mandant: MANDANT }), null);
   assert.equal(store.anrufHierBewacht(call.id), false);
   steuereTestUhr({ art: "vorstellen", ms: NACH_ABLAUF_MS });
-  await zweiFehltakteAbwarten();
+  await zweiFehltakteAbwarten(t);
   stoerung.fristenLesen = false;
   assert.equal(aufgelegt(carrierId), false, "der Rückfall legt einen Anruf nicht auf, den eine andere Instanz beendet hat");
   assert.deepEqual(await zeile(db, call.id), { status: "completed", failure_reason: null }, "der Rückfall schreibt keinen Fehlergrund auf einen anderswo beendeten Anruf");
 });
 
-test("Wache-Register (4): solange das Anlegen angehalten ist, finden Datenbank-Leser den eigenen Anruf nicht; nach der Bestätigung bleibt er bewacht und der Rückfall beendet ihn nach Ablauf mit max-duration-cap", async () => {
+test("Wache-Register (4): solange das Anlegen angehalten ist, finden Datenbank-Leser den eigenen Anruf nicht; nach der Bestätigung bleibt er bewacht und der Rückfall beendet ihn nach Ablauf mit max-duration-cap", GRENZE, async (t) => {
   steuereTestUhr({ art: "anhalten" });
   const carrierId = "CA_wache_angehalten";
   const oeffnen = torSchliessen();
@@ -230,14 +238,14 @@ test("Wache-Register (4): solange das Anlegen angehalten ist, finden Datenbank-L
   await bestaetigt;
   assert.equal(store.anrufHierBewacht(call.id), true);
   steuereTestUhr({ art: "vorstellen", ms: NACH_ABLAUF_MS });
-  await zweiFehltakteAbwarten();
-  await waitUntil(() => aufgelegt(carrierId), { timeoutMs: FRIST_MS });
+  await zweiFehltakteAbwarten(t);
+  await warteAuf(t, () => aufgelegt(carrierId));
   stoerung.fristenLesen = false;
   await store.drainFlushes();
   assert.deepEqual(await zeile(db, call.id), { status: "completed", failure_reason: CAP_FAILURE_REASON });
 });
 
-test("Wache-Register (2): ein eigener Anruf, der nach dem Eintragen abgehoben wird, endet im Rückfall erst bei answeredAt plus Höchstdauer, über die nachgeführte Auflege-Kennung", async () => {
+test("Wache-Register (2): ein eigener Anruf, der nach dem Eintragen abgehoben wird, endet im Rückfall erst bei answeredAt plus Höchstdauer, über die nachgeführte Auflege-Kennung", GRENZE, async (t) => {
   steuereTestUhr({ art: "anhalten" });
   const callControlId = "v3:cc_wache_nachgefuehrt";
   const call = eigenerAnruf();
@@ -246,11 +254,11 @@ test("Wache-Register (2): ein eigener Anruf, der nach dem Eintragen abgehoben wi
   steuereTestUhr({ art: "vorstellen", ms: VOR_DEM_ABHEBEN_MS });
   await store.markAnswered(call.id);
   steuereTestUhr({ art: "vorstellen", ms: NACH_START_UEBER_HOECHSTDAUER_MS });
-  await zweiFehltakteAbwarten();
+  await zweiFehltakteAbwarten(t);
   assert.equal(aufgelegt(callControlId), false, "vor answeredAt plus Höchstdauer beendet der Rückfall den Anruf nicht, auch wenn der Start länger zurückliegt");
   assert.equal((await zeile(db, call.id)).status, "active");
   steuereTestUhr({ art: "vorstellen", ms: VOR_DEM_ABHEBEN_MS });
-  await waitUntil(() => aufgelegt(callControlId), { timeoutMs: FRIST_MS });
+  await warteAuf(t, () => aufgelegt(callControlId));
   stoerung.fristenLesen = false;
   await store.drainFlushes();
   assert.deepEqual(await zeile(db, call.id), { status: "completed", failure_reason: CAP_FAILURE_REASON });

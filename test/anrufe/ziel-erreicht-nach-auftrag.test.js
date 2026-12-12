@@ -2,12 +2,12 @@ import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
 import { KOSTENPROFIL } from "../../src/billing/kostenarten.ts";
-import { seedCall, seedState, waitForLog } from "../helpers.js";
-import { starteHermesAufPglite, waitForStoreStatePg } from "../pg-helpers.js";
+import { seedCall, seedState } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 
 const HTTP_BAD_REQUEST = 400;
 const JSON_HEADER = { "content-type": "application/json" };
-const FRIST_MS = 15000;
+const ZEITGRENZE_MS = 120_000;
 const POLL_TAKT_MS = 100;
 const BOOTSTRAP_TENANT = "owner";
 const TENANT_MIT_ZUSAMMENFASSUNG = "t_3491_mit";
@@ -117,7 +117,7 @@ let modelCallsOfOtherTenant = 0;
 let modelCallsOfFailedCall = 0;
 let modelCallsOfInboundCall = 0;
 
-before(async () => {
+before(async (t) => {
   model = await listen((req, res) => {
     let body = "";
     req.on("data", (d) => (body += d));
@@ -168,18 +168,18 @@ before(async () => {
       calls,
     }),
   });
-  stand = await waitForStoreStatePg(
-    srv,
-    (s) =>
+  stand = await srv.warteBis(t, async () => {
+    const s = await srv.leseSpeicher();
+    return (
       s.calls.every(
         (c) =>
           (c.billedAt && s.notifications.some((m) => m.callId === c.id)) ||
           (c.billedAt && ["call_3491_aus", "call_3491_gescheitert", "call_3491_eingehend"].includes(c.id)),
-      ),
-    FRIST_MS,
-  );
-  await waitForLog(srv, /^\[summary\] .*\n(.*\n)*\[summary\] /m, FRIST_MS);
-});
+      ) && s
+    );
+  });
+  await srv.warteBis(t, () => /^\[summary\] .*\n(.*\n)*\[summary\] /m.test(srv.stdout));
+}, { timeout: ZEITGRENZE_MS });
 
 after(async () => {
   await srv.stop();
