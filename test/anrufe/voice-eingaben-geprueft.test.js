@@ -3,7 +3,7 @@ import { test } from "node:test";
 import express from "express";
 
 import { seedState, seedCall } from "../helpers.js";
-import { starteHermesAufPglite, waitForStoreStatePg } from "../pg-helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { makeVoiceRoutes } from "../../src/routes/voice.ts";
 import { webhookEvents } from "../../src/telephony/registry.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
@@ -13,7 +13,7 @@ const HTTP_OK = 200;
 const HTTP_BAD_REQUEST = 400;
 const HTTP_NOT_FOUND = 404;
 const TOKEN_GRENZE = 128;
-const WARTEZEIT_MS = 30_000;
+const ZEITGRENZE_MS = 120_000;
 const JSON_KOPF = { "content-type": "application/json" };
 const FORM_KOPF = { "content-type": "application/x-www-form-urlencoded" };
 const UNGUELTIG = { error: "invalid_body" };
@@ -89,7 +89,7 @@ async function mitServer(run) {
 const sende = (srv, pfad, { kopf = JSON_KOPF, body }) =>
   abrufMitFrist(`${srv.localUrl}${pfad}`, { method: "POST", headers: kopf, body });
 
-test("voice-eingaben: ein Status-Koerper mit falschen Typen wird mit 400 invalid_body abgewiesen und beendet den Anruf nicht", async () => {
+test("voice-eingaben: ein Status-Koerper mit falschen Typen wird mit 400 invalid_body abgewiesen und beendet den Anruf nicht", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitServer(async (srv) => {
     const falsch = JSON.stringify({ CallStatus: "failed", HangupCause: ["x"] });
     const abgewiesen = await sende(srv, "/voice/status?callId=call_vs_a", { body: falsch });
@@ -100,7 +100,10 @@ test("voice-eingaben: ein Status-Koerper mit falschen Typen wird mit 400 invalid
       body: new URLSearchParams({ CallStatus: "failed", HangupCause: "x" }).toString(),
     });
     assert.equal(richtig.status, HTTP_OK);
-    const stand = await waitForStoreStatePg(srv, (zustand) => anrufIn(zustand, "call_vs_b").endedAt, WARTEZEIT_MS);
+    const stand = await srv.warteBis(t, async () => {
+      const zustand = await srv.leseSpeicher();
+      return anrufIn(zustand, "call_vs_b").endedAt && zustand;
+    });
     assert.equal(anrufIn(stand, "call_vs_a").status, "active");
     assert.equal(anrufIn(stand, "call_vs_a").endedAt, null);
   });

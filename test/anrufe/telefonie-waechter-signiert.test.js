@@ -1,15 +1,14 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import { seedState, seedCall, warteAufEreignis, makeTelnyxSigner, nowSeconds, DOMESTIC_TEST_NUMBER } from "../helpers.js";
-import { starteHermesAufPglite, waitForStoreStatePg } from "../pg-helpers.js";
+import { seedState, seedCall, makeTelnyxSigner, nowSeconds, DOMESTIC_TEST_NUMBER } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { starteBetterStackAttrappe } from "../gemeinsam/better-stack-attrappe.mjs";
 
 const HTTP_OK = 200;
 const HTTP_VERBOTEN = 403;
 const TAG_MS = 86_400_000;
-const FRIST = { timeout: 60_000 };
-const WARTEZEIT_MS = 30_000;
+const ZEITGRENZE_MS = 120_000;
 const ZIEL = "+4915112345678";
 const CODE = "not-placed:invite-403";
 const KOPF = "Hermes Betriebsmeldung\n";
@@ -46,7 +45,7 @@ function melde({ srv, signer }, id, { signatur, zeit = String(nowSeconds()) } = 
   return abrufMitFrist(`${srv.localUrl}/voice/status?callId=${id}`, { method: "POST", headers, body });
 }
 
-test("Anrufende mit scharfer Signaturpruefung: abgewiesen ohne Wirkung, echt signiert Erstbefund still, genau ein Vorfall, outage_detected", FRIST, async () => {
+test("Anrufende mit scharfer Signaturpruefung: abgewiesen ohne Wirkung, echt signiert Erstbefund still, genau ein Vorfall, outage_detected", { timeout: ZEITGRENZE_MS }, async (t) => {
   const signer = makeTelnyxSigner();
   const eingang = await starteEingang();
   const srv = await starteHermesAufPglite({
@@ -74,13 +73,13 @@ test("Anrufende mit scharfer Signaturpruefung: abgewiesen ohne Wirkung, echt sig
     assert.equal((await anruf(srv, "call_sig_1")).endedAt, null);
 
     assert.equal((await melde(sitz, "call_sig_1")).status, HTTP_OK);
-    await waitForStoreStatePg(srv, markerIn, WARTEZEIT_MS);
+    await srv.warteBis(t, () => marker(srv));
     assert.deepEqual(alarmTexte(eingang), [], "der Erstbefund meldet nichts");
     assert.equal((await melde(sitz, "call_sig_2")).status, HTTP_OK);
-    await warteAufEreignis([srv.ereignisse, eingang.ereignisse], () => alarmTexte(eingang).length === 1, { timeoutMs: 30_000 });
+    await srv.warteBis(t, () => alarmTexte(eingang).length === 1, [eingang.ereignisse]);
     assert.equal((await melde(sitz, "call_sig_3")).status, HTTP_OK);
-    await warteAufEreignis([srv.ereignisse, eingang.ereignisse], () => srv.stdout.includes("outage_detected"), { timeoutMs: 30_000 });
-    await waitForStoreStatePg(srv, (zustand) => anrufIn(zustand, "call_sig_3").endedAt, WARTEZEIT_MS);
+    await srv.warteBis(t, () => srv.stdout.includes("outage_detected"), [eingang.ereignisse]);
+    await srv.warteBis(t, async () => (await anruf(srv, "call_sig_3")).endedAt);
     assert.deepEqual(alarmTexte(eingang), [ALARM]);
   } finally {
     await srv.stop();

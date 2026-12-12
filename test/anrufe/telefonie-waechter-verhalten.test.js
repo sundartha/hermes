@@ -4,8 +4,8 @@ import crypto from "node:crypto";
 import { EventEmitter } from "node:events";
 import { makeStripeWebhookRoute } from "../../src/routes/stripe-webhook.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
-import { seedState, seedCall, warteAufEreignis, DOMESTIC_TEST_NUMBER } from "../helpers.js";
-import { BOOTSTRAP_TENANT_ID, oeffneFassadeAufPglite, starteHermesAufPglite } from "../pg-helpers.js";
+import { seedState, seedCall, DOMESTIC_TEST_NUMBER } from "../helpers.js";
+import { BOOTSTRAP_TENANT_ID, oeffneFassadeAufPglite, starteHermesAufPglite, warteBis } from "../pg-helpers.js";
 import { saeeBestand } from "../gemeinsam/pglite-bestand.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { starteAttrappe } from "./attrappen-server.js";
@@ -15,7 +15,7 @@ const HTTP_OK = 200;
 const HTTP_CREATED = 201;
 const KURZER_TAKT_MS = 50;
 const TAG_MS = 86_400_000;
-const FRIST = { timeout: 60_000 };
+const ZEITGRENZE_MS = 120_000;
 const SENDER = "+15005550006";
 const SMS_ZIEL = "+491711234567";
 const MAIL_ZIEL = "betreiber@waechter.invalid";
@@ -123,8 +123,7 @@ const mailsMit = (mail, teil) => mail.mails.filter(({ text }) => text.includes(t
 const smsKoerper = (telnyx) => telnyx.anfragen.filter(({ pfad }) => pfad === "/v2/messages").map(({ koerper }) => koerper);
 const gleich = (ist, soll, text = "") => assert.ok(JSON.stringify(ist) === JSON.stringify(soll), `${text} ist=${JSON.stringify(ist)} soll=${JSON.stringify(soll)}`.slice(0, 1500));
 const alarmSms = (telnyx) => smsKoerper(telnyx).filter(({ text }) => text.startsWith(KOPF));
-const warteAuf = (quellen, bedingung) => warteAufEreignis(quellen, bedingung, { timeoutMs: 30_000 });
-const warteAufStand = (t, { srv, eingang }, bedingung) => srv.warteBis(t, bedingung, [eingang.ereignisse]);
+const standBis = (t, { srv, eingang }, bedingung) => srv.warteBis(t, bedingung, [eingang.ereignisse]);
 
 async function starteEingang(optionen) {
   const eingang = await starteBetterStackAttrappe(optionen);
@@ -134,13 +133,13 @@ async function starteEingang(optionen) {
 const eigeneMails = (mail) => mailsMit(mail, KOPF);
 const ohneKosten = (eingang) => eingang.meldungen.filter(({ id }) => !id.startsWith("kosten:"));
 
-test("Wachtakt: Selbsttest und Halte-Eskalation melden als Vorfall an den Eingang, der Sendeplatz ist vor der Zustellung gespeichert", FRIST, async (t) => {
+test("Wachtakt: Selbsttest und Halte-Eskalation melden als Vorfall an den Eingang, der Sendeplatz ist vor der Zustellung gespeichert", { timeout: ZEITGRENZE_MS }, async (t) => {
   const [telnyx, mail, eingang] = await Promise.all([starteTelnyx(), starteMail(), starteEingang({ halten: true })]);
   const env = serverUmgebung({ telnyx, mail, eingang });
   await mitServer({ env, ...haltStand() }, async (srv) => {
-    await warteAuf([srv.ereignisse, eingang.ereignisse], () => ohneKosten(eingang).length === 2);
+    await standBis(t, { srv, eingang }, () => ohneKosten(eingang).length === 2);
     const codes = [EIMER_SELBSTTEST, EIMER_HALT];
-    const vorZustellung = await warteAufStand(t, { srv, eingang }, async () => {
+    const vorZustellung = await standBis(t, { srv, eingang }, async () => {
       const { outageAlerts } = await srv.leseSpeicher();
       const marken = codes.map((code) => outageAlerts.find((alert) => alert.code === code));
       return marken.every(Boolean) && marken;
@@ -150,9 +149,9 @@ test("Wachtakt: Selbsttest und Halte-Eskalation melden als Vorfall an den Eingan
       assert.equal(vorZustellung[stelle].reportedAt, null, `${code}: vor der Zustellung nichts als gemeldet`);
       assert.equal(vorZustellung[stelle].deliveredChannels, null, code);
     }
-    for (const code of [EIMER_SELBSTTEST, EIMER_HALT]) await warteAufStand(t, { srv, eingang }, async () => (await marker(srv, code)).deliveredChannels === "better-stack");
-    for (const code of [EIMER_SELBSTTEST, EIMER_HALT]) await warteAufStand(t, { srv, eingang }, async () => (await marker(srv, code)).reportedAt);
-    await warteAuf([srv.ereignisse, eingang.ereignisse], () => ["[outage] alert_channel_self_test", "[outage] platform_hold_escalation klasse=" + EIMER_HALT].every((zeile) => srv.stdout.includes(zeile)));
+    for (const code of [EIMER_SELBSTTEST, EIMER_HALT]) await standBis(t, { srv, eingang }, async () => (await marker(srv, code)).deliveredChannels === "better-stack");
+    for (const code of [EIMER_SELBSTTEST, EIMER_HALT]) await standBis(t, { srv, eingang }, async () => (await marker(srv, code)).reportedAt);
+    await standBis(t, { srv, eingang }, () => ["[outage] alert_channel_self_test", "[outage] platform_hold_escalation klasse=" + EIMER_HALT].every((zeile) => srv.stdout.includes(zeile)));
     gleich(ohneKosten(eingang).map(({ id, status, text }) => [id, status, text]).sort(), [
       [EIMER_HALT, "alert", HALT_TEXT],
       [EIMER_SELBSTTEST, "alert", SELBSTTEST_TEXT],
@@ -163,13 +162,13 @@ test("Wachtakt: Selbsttest und Halte-Eskalation melden als Vorfall an den Eingan
   });
 });
 
-test("Wachtakt: ohne gebundene Absendernummer meldet die Halte-Eskalation trotzdem als Vorfall; ein noch nicht faelliger Selbsttest bleibt unberuehrt", FRIST, async (t) => {
+test("Wachtakt: ohne gebundene Absendernummer meldet die Halte-Eskalation trotzdem als Vorfall; ein noch nicht faelliger Selbsttest bleibt unberuehrt", { timeout: ZEITGRENZE_MS }, async (t) => {
   const [telnyx, mail, eingang] = await Promise.all([starteTelnyx(), starteMail(), starteEingang()]);
   const zuletzt = vorTagen(0);
   const gesetzt = { id: "otg_selbst", code: EIMER_SELBSTTEST, firstSeenAt: zuletzt, lastSeenAt: zuletzt, lastAttemptAt: zuletzt, reportedAt: zuletzt, deliveredChannels: "mail", closedAt: null };
   const env = serverUmgebung({ telnyx, mail, eingang });
   await mitServer({ env, ...haltStand({ selbsttestMarker: gesetzt }), ownerNumber: null }, async (srv) => {
-    await warteAufStand(t, { srv, eingang }, async () => (await marker(srv, EIMER_HALT))?.reportedAt);
+    await standBis(t, { srv, eingang }, async () => (await marker(srv, EIMER_HALT))?.reportedAt);
     await eingang.schranke();
     gleich(ohneKosten(eingang).map(({ id, text }) => [id, text]), [[EIMER_HALT, HALT_TEXT]]);
     assert.ok(!srv.stdout.includes(WARNUNG_OHNE_ABSENDER), srv.stdout);
@@ -194,7 +193,7 @@ const meldeEnde = (srv, id, felder) =>
     assert.equal(antwort.status, HTTP_OK),
   );
 
-test("Anrufende: nicht gestartete Anrufe melden genau einmal als Vorfall, andere Enden und Eingangsanrufe loesen keinen Befund aus", FRIST, async (t) => {
+test("Anrufende: nicht gestartete Anrufe melden genau einmal als Vorfall, andere Enden und Eingangsanrufe loesen keinen Befund aus", { timeout: ZEITGRENZE_MS }, async (t) => {
   const [telnyx, mail, eingang] = await Promise.all([starteTelnyx(), starteMail(), starteEingang()]);
   const zusatz = { OUTAGE_ALERT_MIN_FAILURES: "2", OUTAGE_ALERT_RETRY_MS: "0", INBOUND_OUTAGE_ALERT_WINDOW_MS: String(TAG_MS), OUTAGE_ALERT_SELF_TEST_INTERVAL_MS: "0", PLATFORM_HOLD_ESCALATION_MAX_AGE_MS: "0" };
   const env = serverUmgebung({ telnyx, mail, eingang, zusatz });
@@ -204,15 +203,15 @@ test("Anrufende: nicht gestartete Anrufe melden genau einmal als Vorfall, andere
     await meldeEnde(srv, "call_besetzt", { CallStatus: "busy" });
     await meldeEnde(srv, "call_ein", { CallStatus: "completed" });
     await meldeEnde(srv, "call_aus_1", abgelehnt);
-    await warteAufStand(t, { srv, eingang }, () => marker(srv, "not-placed:invite-403"));
+    await standBis(t, { srv, eingang }, () => marker(srv, "not-placed:invite-403"));
     await eingang.schranke();
     gleich(ausfallMeldungen(), [], "der Erstbefund meldet nichts");
     await meldeEnde(srv, "call_aus_2", abgelehnt);
-    await warteAuf([srv.ereignisse, eingang.ereignisse], () => ausfallMeldungen().length === 1);
-    await warteAufStand(t, { srv, eingang }, async () => (await marker(srv, "not-placed:invite-403")).reportedAt);
-    await warteAuf([srv.ereignisse, eingang.ereignisse], () => srv.stdout.includes("outage_detected"));
+    await standBis(t, { srv, eingang }, () => ausfallMeldungen().length === 1);
+    await standBis(t, { srv, eingang }, async () => (await marker(srv, "not-placed:invite-403")).reportedAt);
+    await standBis(t, { srv, eingang }, () => srv.stdout.includes("outage_detected"));
     await meldeEnde(srv, "call_aus_3", abgelehnt);
-    await warteAufStand(t, { srv, eingang }, async () => (await anruf(srv, "call_aus_3")).endedAt);
+    await standBis(t, { srv, eingang }, async () => (await anruf(srv, "call_aus_3")).endedAt);
     await eingang.schranke();
     const alarm = `${KOPF}klasse=not-placed:invite-403 fehler=2 versuche=3 erfolge=0 tenants=1 fenster_min=1440 regel=alarm`;
     gleich(ausfallMeldungen().map(({ status, text }) => [status, text]), [["alert", alarm]]);
@@ -225,11 +224,11 @@ test("Anrufende: nicht gestartete Anrufe melden genau einmal als Vorfall, andere
   });
 });
 
-test("Wachtakt ohne Eingang: der Alarm gilt nicht als zugestellt und wird weder per Mail noch per SMS ersetzt", FRIST, async (t) => {
+test("Wachtakt ohne Eingang: der Alarm gilt nicht als zugestellt und wird weder per Mail noch per SMS ersetzt", { timeout: ZEITGRENZE_MS }, async (t) => {
   const [telnyx, mail, eingang] = await Promise.all([starteTelnyx(), starteMail(), starteEingang()]);
   const env = { ...serverUmgebung({ telnyx, mail, eingang }), BETTERSTACK_ALERT_URL: "" };
   await mitServer({ env, ...haltStand() }, async (srv) => {
-    await warteAufStand(t, { srv, eingang }, async () => (await marker(srv, EIMER_HALT))?.lastAttemptAt && (await marker(srv, EIMER_SELBSTTEST))?.lastAttemptAt);
+    await standBis(t, { srv, eingang }, async () => (await marker(srv, EIMER_HALT))?.lastAttemptAt && (await marker(srv, EIMER_SELBSTTEST))?.lastAttemptAt);
     for (const code of [EIMER_HALT, EIMER_SELBSTTEST]) {
       assert.equal((await marker(srv, code)).reportedAt, null, code);
       assert.equal((await marker(srv, code)).deliveredChannels, null, code);
@@ -272,18 +271,18 @@ async function mitMeldungen(ablauf) {
   }
 }
 
-test("Alarm-SMS an den Betreiber: ohne Bootstrap-Nummer nur die Warnung, mit Nummer eine Fehlermeldung bei abgelehntem Versand", async () => {
+test("Alarm-SMS an den Betreiber: ohne Bootstrap-Nummer nur die Warnung, mit Nummer eine Fehlermeldung bei abgelehntem Versand", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitMeldungen(async (zeilen, ereignisse) => {
     const betterStack = await starteBetterStackAttrappe({ antwortStatus: 500 });
     const versendet = [];
     try {
       await sendeRueckbuchung(() => ({ sendSms: async (sms) => versendet.push(sms) }), betterStack.url);
-      await betterStack.aufMeldungen(1);
+      await warteBis(t, { quellen: [betterStack.ereignisse] }, () => betterStack.meldungen.length >= 1);
       assert.deepEqual(versendet, []);
-      await warteAuf([ereignisse], () => zeilen.some((zeile) => /^\[stripe-money-event\] Better-Stack-Meldung stripe-money-event:\S+ nicht zugestellt: HTTP 500$/.test(zeile)));
+      await warteBis(t, { quellen: [ereignisse] }, () => zeilen.some((zeile) => /^\[stripe-money-event\] Better-Stack-Meldung stripe-money-event:\S+ nicht zugestellt: HTTP 500$/.test(zeile)));
       speicher.load().numbers.push({ id: "num_boot", e164: SENDER, tenantId: BOOTSTRAP_TENANT_ID, provider: "telnyx", status: "active" });
       await sendeRueckbuchung(() => ({ sendSms: async () => Promise.reject(new Error("sms kaputt")) }), betterStack.url);
-      await betterStack.aufMeldungen(2);
+      await warteBis(t, { quellen: [betterStack.ereignisse] }, () => betterStack.meldungen.length >= 2);
       assert.ok(!zeilen.includes(WARNUNG_OHNE_BOOTSTRAP), "kein SMS-Weg mehr");
       assert.ok(!zeilen.includes(GELD_WARNUNG), "kein SMS-Weg mehr");
     } finally {

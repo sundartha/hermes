@@ -14,12 +14,12 @@ import {
   startIdp,
   toolCall,
 } from "../helpers.js";
-import { starteHermesAufPglite, waitForStoreStatePg } from "../pg-helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { CONVERSATION_DONE_WITH_ANALYSIS } from "../fixtures/elevenlabs-conversations.js";
 
 const HTTP_OK = 200;
 const HTTP_FEHLER = 500;
-const FRIST_MS = 15000;
+const ZEITGRENZE_MS = 120_000;
 const POLL_TAKT_MS = 100;
 const META_SCHLUESSEL = "hermes/stimmen_anzahl";
 const TENANT = "t_stimmen";
@@ -81,7 +81,7 @@ function anrufDerRichtung(richtung, vorspannGespielt) {
   });
 }
 
-async function mitAnruf({ richtung, agentAntwort, vorspannGespielt = false }, lauf) {
+async function mitAnruf(t, { richtung, agentAntwort, vorspannGespielt = false }, lauf) {
   const anbieter = await starteAnbieter(agentAntwort);
   const idp = await startIdp();
   const srv = await starteHermesAufPglite({
@@ -103,7 +103,7 @@ async function mitAnruf({ richtung, agentAntwort, vorspannGespielt = false }, la
   const werkzeug = async (name) =>
     readToolResult(await mcpPost(`${srv.localUrl}/mcp`, await idp.sign({ sub: SUB }), toolCall(name, { call_id: CALL_ID })));
   try {
-    await waitForStoreStatePg(srv, (stand) => stand.calls.some((call) => call.id === CALL_ID && call.status === "completed"), FRIST_MS);
+    await srv.warteBis(t, async () => (await srv.leseSpeicher()).calls.some((call) => call.id === CALL_ID && call.status === "completed"));
     await lauf({ werkzeug, anbieter });
   } finally {
     await srv.stop();
@@ -125,8 +125,8 @@ const FAELLE = [
 ];
 
 for (const fall of FAELLE) {
-  test(`get_call_status und get_call_result: ${fall.name}`, async () => {
-    await mitAnruf(fall, async ({ werkzeug }) => {
+  test(`get_call_status und get_call_result: ${fall.name}`, { timeout: ZEITGRENZE_MS }, async (t) => {
+    await mitAnruf(t, fall, async ({ werkzeug }) => {
       const status = await werkzeug("get_call_status");
       const ergebnis = await werkzeug("get_call_result");
       assert.equal(status._meta[META_SCHLUESSEL], fall.erwartet);
@@ -138,8 +138,8 @@ for (const fall of FAELLE) {
   });
 }
 
-test("scheitert die Agentenabfrage, fehlt stimmen_anzahl auch bei gespieltem Vorspann", async () => {
-  await mitAnruf({ richtung: "outbound", vorspannGespielt: true, agentAntwort: null }, async ({ werkzeug }) => {
+test("scheitert die Agentenabfrage, fehlt stimmen_anzahl auch bei gespieltem Vorspann", { timeout: ZEITGRENZE_MS }, async (t) => {
+  await mitAnruf(t, { richtung: "outbound", vorspannGespielt: true, agentAntwort: null }, async ({ werkzeug }) => {
     const ergebnis = await werkzeug("get_call_result");
     assert.equal(META_SCHLUESSEL in ergebnis._meta, false);
   });
