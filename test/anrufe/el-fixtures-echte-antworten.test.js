@@ -1,3 +1,4 @@
+import { EventEmitter } from "node:events";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { makeElevenLabsOutbound } from "../../src/elevenlabs/outbound.js";
@@ -15,7 +16,8 @@ import { KOSTENART } from "../../src/billing/kostenarten.ts";
 import { terminateAndBillCall } from "../../src/telephony/call-termination.ts";
 import { MS_PER_SECOND } from "../../src/utils/timer.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
-import { waitUntil, withFetch } from "../helpers.js";
+import { withFetch } from "../helpers.js";
+import { warteBis } from "../pg-helpers.js";
 import {
   CONVERSATION_CLOSED_MISSING_DYNAMIC_VARIABLES,
   CONVERSATION_DONE_MIT_KOSTEN,
@@ -28,6 +30,7 @@ import {
 
 const ACCOUNT = { apiKey: "test-key", apiBase: "https://el.test" };
 const HTTP_OK = 200;
+const ZEITGRENZE_MS = 120_000;
 const CONVERSATION_DONE_MIT_KOSTEN_MIKRO_CENTS = 10_420_301;
 
 function makeCapturingStore({ id, elevenlabsConversationId, answeredAt }) {
@@ -80,19 +83,21 @@ function makeCapturingStore({ id, elevenlabsConversationId, answeredAt }) {
   return { call, store, captured, state };
 }
 
-async function pollFixtureConversation(fixture) {
+async function pollFixtureConversation(t, fixture) {
   const { call, store, captured, state } = makeCapturingStore({
     id: `call_${fixture.conversation_id}`,
     elevenlabsConversationId: fixture.conversation_id,
     answeredAt: new Date().toISOString(),
   });
   let billed = false;
+  const abrechnung = new EventEmitter();
   const el = makeElevenLabsOutbound({
     store,
     config: withConfigNamespaces({ elevenLabsOutbound: ACCOUNT }),
     terminateAndBillCall,
     billThunk: () => () => {
       billed = true;
+      abrechnung.emit("aenderung");
     },
     finishCall: () => {},
   });
@@ -101,14 +106,14 @@ async function pollFixtureConversation(fixture) {
       init.method === "GET" ? { ok: true, status: HTTP_OK, json: async () => fixture } : { ok: true, status: HTTP_OK },
     async () => {
       await el.abfrageDurchLauf(call.id);
-      await waitUntil(() => billed);
+      await warteBis(t, { quellen: [abrechnung] }, () => billed);
     },
   );
   return { call, captured, state };
 }
 
-test("Fixture FAILED (SIP-404 ungueltiges Ziel): analysis:null ueberlebt, KEIN Buchungsanker, der Anbieterfehler traegt seinen eigenen Grund", async () => {
-  const { call, captured } = await pollFixtureConversation(CONVERSATION_FAILED_INVALID_DESTINATION);
+test("Fixture FAILED (SIP-404 ungueltiges Ziel): analysis:null ueberlebt, KEIN Buchungsanker, der Anbieterfehler traegt seinen eigenen Grund", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const { call, captured } = await pollFixtureConversation(t, CONVERSATION_FAILED_INVALID_DESTINATION);
 
   assert.equal(call.status, "failed", "Anbieter-Status 'failed' -> unser Status 'failed'");
   assert.deepEqual(captured.transcript, [], "kein gesprochener Inhalt (agent kam nie zu Wort)");
@@ -139,8 +144,8 @@ test("Fixture FAILED (SIP-404 ungueltiges Ziel): analysis:null ueberlebt, KEIN B
 const ERWARTETE_ZUSAMMENFASSUNG =
   'The AI assistant conducted a test call for Jonas Beispiel. The user provided feedback, noting clear audio but slightly off quality, slow pace, and an "American" sounding voice. The user also asked if the AI could perform internet lookups (e.g., weather), to which the AI replied it currently lacks browsing capabilities, its role being limited to the test. The user considered the test a success, finding this version an improvement over the live one, specifically praising the ability to converse indefinitely without interruption. Future enhancements, such as internet browsing tools, were suggested for upcoming tests.';
 
-test("Fixture DONE (149s, call_successful:failure): Transkript+Zusammenfassung kommen WOERTLICH (maskiert) an, Buchungsanker aus echter Dauer", async () => {
-  const { call, captured } = await pollFixtureConversation(CONVERSATION_DONE_WITH_ANALYSIS);
+test("Fixture DONE (149s, call_successful:failure): Transkript+Zusammenfassung kommen WOERTLICH (maskiert) an, Buchungsanker aus echter Dauer", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const { call, captured } = await pollFixtureConversation(t, CONVERSATION_DONE_WITH_ANALYSIS);
 
   assert.equal(call.status, "completed", "Anbieter-Status 'done' -> unser Status 'completed'");
   assert.deepEqual(
@@ -170,8 +175,8 @@ test("Fixture DONE (149s, call_successful:failure): Transkript+Zusammenfassung k
   assert.deepEqual(captured.unclearReasons, [], "ein brauchbarer Anker braucht keinen Unklar-Grund");
 });
 
-test("Fixture CLOSE-1008 (fehlende dynamische Variable): winziger, aber ECHTER Anker (1s) - kein leerer Wert trotz leerem Transkript", async () => {
-  const { call, captured } = await pollFixtureConversation(CONVERSATION_CLOSED_MISSING_DYNAMIC_VARIABLES);
+test("Fixture CLOSE-1008 (fehlende dynamische Variable): winziger, aber ECHTER Anker (1s) - kein leerer Wert trotz leerem Transkript", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const { call, captured } = await pollFixtureConversation(t, CONVERSATION_CLOSED_MISSING_DYNAMIC_VARIABLES);
 
   assert.equal(call.status, "completed");
   assert.deepEqual(captured.transcript, [], "agent_redet:false (gemessen) - kein gesprochener Inhalt");
@@ -204,9 +209,9 @@ function ohneKlammerMarken(fixture) {
   };
 }
 
-test("Riegel Klammer-Marken: der echte Anruf-6-Datensatz schlaegt an - vier Marken gemeldet, Transkript unveraendert gespeichert", async () => {
+test("Riegel Klammer-Marken: der echte Anruf-6-Datensatz schlaegt an - vier Marken gemeldet, Transkript unveraendert gespeichert", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitAufgezeichnetemFehlerlog(async (zeilen) => {
-    const { captured } = await pollFixtureConversation(CONVERSATION_MIT_KLAMMER_MARKEN);
+    const { captured } = await pollFixtureConversation(t, CONVERSATION_MIT_KLAMMER_MARKEN);
 
     const meldung = zeilen.find((zeile) => zeile.startsWith("[el-tags]"));
     assert.ok(meldung, `keine [el-tags]-Meldung - der Riegel hat nicht angeschlagen. Log: ${zeilen.join(" | ")}`);
@@ -220,9 +225,9 @@ test("Riegel Klammer-Marken: der echte Anruf-6-Datensatz schlaegt an - vier Mark
   });
 });
 
-test("Riegel Klammer-Marken: derselbe Datensatz ohne Marken schlaegt NICHT an (Positiv-Kontrolle)", async () => {
+test("Riegel Klammer-Marken: derselbe Datensatz ohne Marken schlaegt NICHT an (Positiv-Kontrolle)", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitAufgezeichnetemFehlerlog(async (zeilen) => {
-    const { captured } = await pollFixtureConversation(ohneKlammerMarken(CONVERSATION_MIT_KLAMMER_MARKEN));
+    const { captured } = await pollFixtureConversation(t, ohneKlammerMarken(CONVERSATION_MIT_KLAMMER_MARKEN));
 
     assert.equal(
       zeilen.filter((zeile) => zeile.startsWith("[el-tags]")).length,
@@ -242,9 +247,9 @@ const vollsaetzeVon = (transcript) =>
     .flatMap((eintrag) => eintrag.message.split(/\n+|(?<=[.!?])\s+/))
     .filter((satz) => satz.length > MINIMALE_VOLLSATZ_LAENGE);
 
-test("[abgenommen AS7] Vorfalls-Fixture 2026-09-02: [el-b1] feuert genau 1x, [el-tags] meldet [fröhlich], Transkript unveraendert gespeichert, Meldung ohne Vollsaetze, Fixture anonymisiert", async () => {
+test("[abgenommen AS7] Vorfalls-Fixture 2026-09-02: [el-b1] feuert genau 1x, [el-tags] meldet [fröhlich], Transkript unveraendert gespeichert, Meldung ohne Vollsaetze, Fixture anonymisiert", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitAufgezeichnetemFehlerlog(async (zeilen) => {
-    const { call, captured } = await pollFixtureConversation(CONVERSATION_VORFALL_2026_09_02);
+    const { call, captured } = await pollFixtureConversation(t, CONVERSATION_VORFALL_2026_09_02);
 
     const b1Zeilen = zeilen.filter((zeile) => zeile.startsWith("[el-b1]"));
     assert.equal(b1Zeilen.length, 1, `erwartet genau eine [el-b1]-Meldung, Log: ${zeilen.join(" | ")}`);
@@ -284,7 +289,7 @@ test("[abgenommen AS7] Vorfalls-Fixture 2026-09-02: [el-b1] feuert genau 1x, [el
   });
 });
 
-test("[abgenommen AS8] Gegenprobe an sauberen Echtfall-Fixtures (Anruf-7/8-Charakter): beide Detektoren still, Zaehlfeld 0", async () => {
+test("[abgenommen AS8] Gegenprobe an sauberen Echtfall-Fixtures (Anruf-7/8-Charakter): beide Detektoren still, Zaehlfeld 0", { timeout: ZEITGRENZE_MS }, async (t) => {
   const saubereFixtures = [
     CONVERSATION_DONE_WITH_ANALYSIS,
     CONVERSATION_DONE_MIT_KOSTEN,
@@ -292,7 +297,7 @@ test("[abgenommen AS8] Gegenprobe an sauberen Echtfall-Fixtures (Anruf-7/8-Chara
   ];
   for (const fixture of saubereFixtures) {
     await mitAufgezeichnetemFehlerlog(async (zeilen) => {
-      const { call, captured } = await pollFixtureConversation(fixture);
+      const { call, captured } = await pollFixtureConversation(t, fixture);
       assert.ok(
         captured.transcript.length > 0,
         "Positivkontrolle: es wurde ueberhaupt ein Transkript verarbeitet",
@@ -311,7 +316,7 @@ test("[abgenommen AS8] Gegenprobe an sauberen Echtfall-Fixtures (Anruf-7/8-Chara
   }
 
   await mitAufgezeichnetemFehlerlog(async (zeilen) => {
-    const { call, captured } = await pollFixtureConversation(CONVERSATION_MIT_KLAMMER_MARKEN);
+    const { call, captured } = await pollFixtureConversation(t, CONVERSATION_MIT_KLAMMER_MARKEN);
     assert.ok(captured.transcript.length > 0, "Positivkontrolle: es wurde ueberhaupt ein Transkript verarbeitet");
     assert.equal(
       zeilen.filter((zeile) => zeile.startsWith("[el-b1]")).length,
@@ -322,8 +327,8 @@ test("[abgenommen AS8] Gegenprobe an sauberen Echtfall-Fixtures (Anruf-7/8-Chara
   });
 });
 
-test("F-2a: der Belegweg laeuft mit - die telnyx_sip-Zeile (reife=erwartet) steht nach dem Poll, unabhaengig vom EL-Betrag", async () => {
-  const { state } = await pollFixtureConversation(CONVERSATION_DONE_WITH_ANALYSIS);
+test("F-2a: der Belegweg laeuft mit - die telnyx_sip-Zeile (reife=erwartet) steht nach dem Poll, unabhaengig vom EL-Betrag", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const { state } = await pollFixtureConversation(t, CONVERSATION_DONE_WITH_ANALYSIS);
 
   const belege = callCostEvidence(state, `call_${CONVERSATION_DONE_WITH_ANALYSIS.conversation_id}`);
   const telnyxSip = belege.find((zeile) => zeile.traeger === KOSTENART.TELNYX_SIP);
@@ -331,8 +336,8 @@ test("F-2a: der Belegweg laeuft mit - die telnyx_sip-Zeile (reife=erwartet) steh
   assert.equal(telnyxSip.reife, REIFE.ERWARTET, "'wir erwarten einen SIP-Beleg' ist unabhaengig vom EL-Betrag");
 });
 
-test("F-2b: CONVERSATION_DONE_MIT_KOSTEN auf dem echten Poll-Pfad - EL-Zeile vorlaeufig mit dem GEMESSENEN Betrag, telnyx_sip erwartet", async () => {
-  const { state } = await pollFixtureConversation(CONVERSATION_DONE_MIT_KOSTEN);
+test("F-2b: CONVERSATION_DONE_MIT_KOSTEN auf dem echten Poll-Pfad - EL-Zeile vorlaeufig mit dem GEMESSENEN Betrag, telnyx_sip erwartet", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const { state } = await pollFixtureConversation(t, CONVERSATION_DONE_MIT_KOSTEN);
 
   const belege = callCostEvidence(state, `call_${CONVERSATION_DONE_MIT_KOSTEN.conversation_id}`);
   const elZeile = belege.find((zeile) => zeile.traeger === KOSTENART.ELEVENLABS_CONVAI);
@@ -358,7 +363,7 @@ const stimmenAgent = (eigene, ueberschreibbar) => ({
   platform_settings: { overrides: { conversation_config_override: { tts: { voice_id: ueberschreibbar } } } },
 });
 
-async function pollMitAgent({ agentAntwort, richtung = "outbound", sprache = "de", leseCallNull = false }) {
+async function pollMitAgent(t, { agentAntwort, richtung = "outbound", sprache = "de", leseCallNull = false }) {
   const { call, store, state } = makeCapturingStore({
     id: "call_stimmen",
     elevenlabsConversationId: CONVERSATION_DONE_WITH_ANALYSIS.conversation_id,
@@ -370,6 +375,7 @@ async function pollMitAgent({ agentAntwort, richtung = "outbound", sprache = "de
     store.leseCall = async () => ((gelesen += 1) === 4 ? null : call);
   }
   let billed = false;
+  const abrechnung = new EventEmitter();
   const el = makeElevenLabsOutbound({
     store,
     config: withConfigNamespaces({
@@ -379,6 +385,7 @@ async function pollMitAgent({ agentAntwort, richtung = "outbound", sprache = "de
     terminateAndBillCall,
     billThunk: () => () => {
       billed = true;
+      abrechnung.emit("aenderung");
     },
     finishCall: () => {},
   });
@@ -403,7 +410,7 @@ async function pollMitAgent({ agentAntwort, richtung = "outbound", sprache = "de
       },
       async () => {
         await el.abfrageDurchLauf(call.id);
-        await waitUntil(() => billed);
+        await warteBis(t, { quellen: [abrechnung] }, () => billed);
       },
     );
   } finally {
@@ -424,20 +431,20 @@ const STIMMEN_TABELLE = [
 ];
 
 for (const [name, , agentAntwort, erwartet] of STIMMEN_TABELLE) {
-  test(`Stimmen am Anrufdatensatz: ${name}`, async () => {
-    const { call } = await pollMitAgent({ agentAntwort });
+  test(`Stimmen am Anrufdatensatz: ${name}`, { timeout: ZEITGRENZE_MS }, async (t) => {
+    const { call } = await pollMitAgent(t, { agentAntwort });
     assert.equal(call.elDetectorCounts.stimmenAnzahl, erwartet);
     assert.equal(Object.hasOwn(call.elDetectorCounts, "stimmenAnzahl"), erwartet !== undefined);
   });
 }
 
-test("Stimmen am Anrufdatensatz: bei französischer Sprache des Anrufs zählt eine Stimme, wenn der Agent die deutsche Stimme führt", async () => {
-  const { call } = await pollMitAgent({ agentAntwort: stimmenAgent(STIMME_DE, false), sprache: "fr" });
+test("Stimmen am Anrufdatensatz: bei französischer Sprache des Anrufs zählt eine Stimme, wenn der Agent die deutsche Stimme führt", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const { call } = await pollMitAgent(t, { agentAntwort: stimmenAgent(STIMME_DE, false), sprache: "fr" });
   assert.equal(call.elDetectorCounts.stimmenAnzahl, 1);
 });
 
-test("Stimmen am Anrufdatensatz: der Agent der Konfiguration wird mit Schluessel und einer Frist von zehn Sekunden gelesen", async () => {
-  const { anfragen } = await pollMitAgent({ agentAntwort: stimmenAgent(STIMME_DE, false) });
+test("Stimmen am Anrufdatensatz: der Agent der Konfiguration wird mit Schluessel und einer Frist von zehn Sekunden gelesen", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const { anfragen } = await pollMitAgent(t, { agentAntwort: stimmenAgent(STIMME_DE, false) });
   const agentGets = anfragen.filter((anfrage) => anfrage.url === `${ACCOUNT.apiBase}${STIMMEN_AGENT_PFAD}`);
   assert.equal(agentGets.length, 1);
   assert.equal(agentGets[0].methode, "GET");
@@ -445,9 +452,9 @@ test("Stimmen am Anrufdatensatz: der Agent der Konfiguration wird mit Schluessel
   assert.ok(anfragen.some((anfrage) => anfrage.fristMs === STIMMEN_ZEHN_SEKUNDEN_MS));
 });
 
-test("Stimmen am Anrufdatensatz: scheitert die Abfrage, fehlt die Zahl, die Zaehler stehen und die Meldung nennt keine Stimme", async () => {
+test("Stimmen am Anrufdatensatz: scheitert die Abfrage, fehlt die Zahl, die Zaehler stehen und die Meldung nennt keine Stimme", { timeout: ZEITGRENZE_MS }, async (t) => {
   for (const [agentAntwort, grund] of [[null, "Agent-Abruf"], [new Error("nicht erreichbar"), "nicht erreichbar"], ["kaputt", "unbekannt"]]) {
-    const { call, warnungen } = await pollMitAgent({ agentAntwort });
+    const { call, warnungen } = await pollMitAgent(t, { agentAntwort });
     assert.equal(call.status, "completed");
     assert.deepEqual(call.elDetectorCounts, { elTags: 0, elB1: 0 });
     const meldungen = warnungen.filter((zeile) => zeile.startsWith("[el-stimmen]"));
@@ -457,14 +464,14 @@ test("Stimmen am Anrufdatensatz: scheitert die Abfrage, fehlt die Zahl, die Zaeh
   }
 });
 
-test("Stimmen am Anrufdatensatz: ein Anruf, der beim Lesen fehlt, ergibt keine Zahl und keine Abfrage beim Anbieter", async () => {
-  const { call, anfragen, warnungen } = await pollMitAgent({ agentAntwort: stimmenAgent(STIMME_DE, false), leseCallNull: true });
+test("Stimmen am Anrufdatensatz: ein Anruf, der beim Lesen fehlt, ergibt keine Zahl und keine Abfrage beim Anbieter", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const { call, anfragen, warnungen } = await pollMitAgent(t, { agentAntwort: stimmenAgent(STIMME_DE, false), leseCallNull: true });
   assert.deepEqual(call.elDetectorCounts, { elTags: 0, elB1: 0 });
   assert.equal(anfragen.some((anfrage) => anfrage.url?.endsWith(STIMMEN_AGENT_PFAD)), false);
   assert.equal(warnungen.some((zeile) => zeile.startsWith("[el-stimmen]")), false);
 });
 
-test("Stimmen am Anrufdatensatz: das Auflegen beim Abbruch wartet nicht auf die Agentenabfrage", async () => {
+test("Stimmen am Anrufdatensatz: das Auflegen beim Abbruch wartet nicht auf die Agentenabfrage", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { call, store } = makeCapturingStore({
     id: "call_abbruch_stimmen",
     elevenlabsConversationId: CONVERSATION_DONE_WITH_ANALYSIS.conversation_id,
@@ -483,15 +490,17 @@ test("Stimmen am Anrufdatensatz: das Auflegen beim Abbruch wartet nicht auf die 
     finishCall: () => {},
   });
   const methoden = [];
+  const anbieter = new EventEmitter();
   await withFetch(
     (url, init) => {
       methoden.push({ url, methode: init.method });
+      anbieter.emit("aenderung");
       if (init.method === "GET" && url.endsWith(STIMMEN_AGENT_PFAD)) return new Promise(() => {});
       return Promise.resolve({ ok: true, status: HTTP_OK, json: async () => CONVERSATION_DONE_WITH_ANALYSIS });
     },
     async () => {
       el.endActiveCall(call.id);
-      await waitUntil(() => methoden.some((anfrage) => anfrage.methode === "DELETE"));
+      await warteBis(t, { quellen: [anbieter] }, () => methoden.some((anfrage) => anfrage.methode === "DELETE"));
     },
   );
   assert.equal(methoden.some((anfrage) => anfrage.url.endsWith(STIMMEN_AGENT_PFAD)), false);
