@@ -1,3 +1,4 @@
+import { EventEmitter } from "node:events";
 import test from "node:test";
 import assert from "node:assert/strict";
 
@@ -9,12 +10,12 @@ import { anrufFuehrtTelnyxSip, recordElevenLabsKostenBelege } from "../../src/el
 import * as ops from "../../src/store/state-ops.js";
 import { CONVERSATION_DONE_MIT_KOSTEN } from "../fixtures/elevenlabs-conversations.js";
 import { pgSpeicherMitAbfrageFristen } from "../gemeinsam/pg-speicher-mit-fristen.js";
-import { waitUntil, withFetch } from "../helpers.js";
-import { BOOTSTRAP_TENANT_ID as BOOTSTRAP } from "../pg-helpers.js";
+import { withFetch } from "../helpers.js";
+import { BOOTSTRAP_TENANT_ID as BOOTSTRAP, warteBis } from "../pg-helpers.js";
 
 const HTTP_OK = 200;
 const POLL_MS = 5;
-const WARTE_FRIST_MS = 4000;
+const ZEITGRENZE_MS = 120_000;
 const TRAEGER_SID = "v3:iex-a1-traeger";
 const JOIN_LOG = "[join-schluessel]";
 const ANRUFER_NUMMER = "+491701111111";
@@ -38,7 +39,7 @@ const GESPRAECH_MIT_UUID = Object.freeze({
 
 const pgStore = await pgSpeicherMitAbfrageFristen();
 
-function ergebnisweg() {
+function ergebnisweg(abschluesse) {
   return makeElevenLabsOutbound({
     store: pgStore,
     config: {
@@ -55,9 +56,12 @@ function ergebnisweg() {
     terminateAndBillCall: async ({ persistEnd, bill }) => {
       await persistEnd?.();
       await bill?.();
+      abschluesse.emit("aenderung");
     },
     billThunk: () => async () => {},
-    finishCall: async () => {},
+    finishCall: async () => {
+      abschluesse.emit("aenderung");
+    },
   });
 }
 
@@ -102,15 +106,16 @@ function ergebniswegFertig(callId) {
   return elZeileDa && pgStore.getCall(callId).status !== "active";
 }
 
-async function holeErgebnis(callId, conversation) {
+async function holeErgebnis(t, callId, conversation) {
   const fehlerZeilen = [];
+  const abschluesse = new EventEmitter();
   const originalError = console.error;
   console.error = (...args) => fehlerZeilen.push(args.join(" "));
   try {
     const antwort = async () => ({ ok: true, status: HTTP_OK, json: async () => conversation });
     await withFetch(antwort, async () => {
-      await ergebnisweg().abfrageDurchLauf(callId);
-      await waitUntil(() => ergebniswegFertig(callId), { timeoutMs: WARTE_FRIST_MS });
+      await ergebnisweg(abschluesse).abfrageDurchLauf(callId);
+      await warteBis(t, { quellen: [abschluesse] }, () => ergebniswegFertig(callId));
     });
   } finally {
     console.error = originalError;
@@ -120,9 +125,9 @@ async function holeErgebnis(callId, conversation) {
   return { call: pgStore.getCall(callId), joinZeilen };
 }
 
-test("IEX-A1-1: Inbound-EL mit UUID-call_id -> kein Join-Log, kein sipCallId, keine telnyx_sip-Zeile, Leg-Referenz = Traeger", async () => {
+test("IEX-A1-1: Inbound-EL mit UUID-call_id -> kein Join-Log, kein sipCallId, keine telnyx_sip-Zeile, Leg-Referenz = Traeger", { timeout: ZEITGRENZE_MS }, async (t) => {
   const callId = await seedInboundEl();
-  const { call, joinZeilen } = await holeErgebnis(callId, GESPRAECH_MIT_UUID);
+  const { call, joinZeilen } = await holeErgebnis(t, callId, GESPRAECH_MIT_UUID);
   assert.deepEqual(joinZeilen, []);
   assert.equal(call.sipCallId, null);
   assert.equal(traegerZeile(callId, KOSTENART.TELNYX_SIP), undefined);
@@ -130,25 +135,25 @@ test("IEX-A1-1: Inbound-EL mit UUID-call_id -> kein Join-Log, kein sipCallId, ke
   assert.equal(legRefOfCall(call), TRAEGER_SID);
 });
 
-test("IEX-A1-2: Outbound-EL mit otb_-Kennung -> Join und telnyx_sip erwartet wie bisher", async () => {
+test("IEX-A1-2: Outbound-EL mit otb_-Kennung -> Join und telnyx_sip erwartet wie bisher", { timeout: ZEITGRENZE_MS }, async (t) => {
   const callId = seedOutboundEl({ costProfile: KOSTENPROFIL.EL_CONVAI_SIP, conversationId: "conv_iex_a1_otb" });
-  const { call, joinZeilen } = await holeErgebnis(callId, CONVERSATION_DONE_MIT_KOSTEN);
+  const { call, joinZeilen } = await holeErgebnis(t, callId, CONVERSATION_DONE_MIT_KOSTEN);
   assert.deepEqual(joinZeilen, []);
   assert.equal(call.sipCallId, OTB_CALL_ID);
   assert.equal(traegerZeile(callId, KOSTENART.TELNYX_SIP)?.reife, REIFE.ERWARTET);
 });
 
-test("IEX-A1-3: Outbound-EL mit UUID-call_id -> Waechter meldet weiter genau einmal (Positiv-Kontrolle zu IEX-A1-1)", async () => {
+test("IEX-A1-3: Outbound-EL mit UUID-call_id -> Waechter meldet weiter genau einmal (Positiv-Kontrolle zu IEX-A1-1)", { timeout: ZEITGRENZE_MS }, async (t) => {
   const callId = seedOutboundEl({ costProfile: KOSTENPROFIL.EL_CONVAI_SIP, conversationId: "conv_iex_a1_fremd" });
-  const { call, joinZeilen } = await holeErgebnis(callId, GESPRAECH_MIT_UUID);
+  const { call, joinZeilen } = await holeErgebnis(t, callId, GESPRAECH_MIT_UUID);
   assert.equal(joinZeilen.length, 1, "dieselbe Log-Erfassung sieht die Waechter-Zeile");
   assert.equal(call.sipCallId, null);
   assert.equal(traegerZeile(callId, KOSTENART.TELNYX_SIP)?.reife, REIFE.ERWARTET);
 });
 
-test("IEX-A1-4: Anruf ohne costProfile -> Join wie bisher (Legacy-Zuordnung liest sipCallId selbst)", async () => {
+test("IEX-A1-4: Anruf ohne costProfile -> Join wie bisher (Legacy-Zuordnung liest sipCallId selbst)", { timeout: ZEITGRENZE_MS }, async (t) => {
   const callId = seedOutboundEl({ costProfile: null, conversationId: "conv_iex_a1_alt" });
-  const { call } = await holeErgebnis(callId, CONVERSATION_DONE_MIT_KOSTEN);
+  const { call } = await holeErgebnis(t, callId, CONVERSATION_DONE_MIT_KOSTEN);
   assert.equal(call.sipCallId, OTB_CALL_ID);
 });
 
