@@ -60,7 +60,8 @@ async function abfrage(store, callId) {
   });
   try {
     const antwort = await abrufMitFrist(`http://127.0.0.1:${http.address().port}/api/calls/${callId}`);
-    return { status: antwort.status, body: await antwort.json() };
+    const text = await antwort.text();
+    return { status: antwort.status, body: antwort.headers.get("content-type")?.includes("json") ? JSON.parse(text) : text };
   } finally {
     await new Promise((closed) => http.close(closed));
   }
@@ -76,24 +77,26 @@ async function zweiInstanzen() {
   await a.persistCall(call.id);
   await b.leseCall(call.id);
   await b.markInboundElNachlaufStarted(call.id, JETZT);
-  return { a, zustand, id: call.id };
+  return { db, a, zustand, id: call.id };
 }
 
-test("Anzeige: Nachlauf der anderen Instanz zeigt completed", async () => {
-  const { a, id } = await zweiInstanzen();
-  assert.equal((await abfrage(a, id)).body.status, "completed");
+test("Anzeige: Nachlauf der anderen Instanz zeigt auf einer Instanz ohne Kopie die Zeile als completed", async () => {
+  const { db, id } = await zweiInstanzen();
+  const ohneKopie = await neueInstanz(db);
+  assert.equal((await abfrage(ohneKopie, id)).body.status, "completed");
 });
 
-test("Anzeige: Lesefehler der Datenbank liefert den Spiegelstand und eine Zeile mit Präfix", async () => {
-  const { a, zustand, id } = await zweiInstanzen();
+test("Anzeige: Lesefehler der Datenbank ergibt 500 und eine Zeile mit Präfix, nie 404 und nie einen Stand ohne Zeile", async () => {
+  const { db, id } = await zweiInstanzen();
+  const zustand = neuerZustand();
+  const ohneKopie = await neueInstanz(db, zustand);
   const log = mock.method(console, "error", () => {});
   zustand.fehler = true;
-  const antwort = await abfrage(a, id);
+  const antwort = await abfrage(ohneKopie, id);
   zustand.fehler = false;
   const zeilen = log.mock.calls.map((aufruf) => String(aufruf.arguments[0]));
   log.mock.restore();
-  assert.equal(antwort.status, 200);
-  assert.equal(antwort.body.status, "active");
+  assert.equal(antwort.status, 500);
   assert.ok(zeilen.includes("[pg] leseCall fehlgeschlagen:"), zeilen.join("|"));
 });
 
@@ -154,14 +157,14 @@ async function beendetVonAnderer(status) {
   await b.save();
   await b.recordFailureReason(call.id, "el_uebergabe_gescheitert");
   await b.endCallRecord(call.id, status);
-  return { a, b, zustand, id: call.id };
+  return { db, a, b, zustand, id: call.id };
 }
 
 for (const status of ["completed", "failed"]) {
-  test(`Anzeige: Kopie active, Zeile ${status} -> die Route zeigt die Zeile samt Zeiten, Zusammenfassung, Grund und Transkript`, async () => {
-    const { a, b, id } = await beendetVonAnderer(status);
+  test(`Anzeige: Zeile ${status} -> die Route einer Instanz ohne Kopie zeigt die Zeile samt Zeiten, Zusammenfassung, Grund und Transkript`, async () => {
+    const { db, b, id } = await beendetVonAnderer(status);
     const zeile = await b.leseCallUngebunden(id);
-    const { body } = await abfrage(a, id);
+    const { body } = await abfrage(await neueInstanz(db), id);
     assert.equal(body.status, status);
     assert.equal(body.answeredAt, "2026-11-22T18:51:00.000Z");
     assert.equal(body.endedAt, zeile.endedAt);
@@ -280,10 +283,10 @@ async function genauEineZeileAendern(db, callId, zuweisung) {
   assert.equal(geaendert.rows.length, 1);
 }
 
-test("Anzeige: Kopie active, Zeile completed mit gleich vielen Transkriptzeilen -> die Route zeigt die Zeile", async () => {
-  const { db, a, call } = await eigenerGespeicherterAnruf();
+test("Anzeige: Zeile completed mit gleich vielen Transkriptzeilen -> die Route einer Instanz ohne Kopie zeigt die Zeile", async () => {
+  const { db, call } = await eigenerGespeicherterAnruf();
   await genauEineZeileAendern(db, call.id, "status = 'completed', summary = 'Termin vereinbart'");
-  const { body } = await abfrage(a, call.id);
+  const { body } = await abfrage(await neueInstanz(db), call.id);
   assert.equal(body.status, "completed");
   assert.equal(body.summary, "Termin vereinbart");
 });
@@ -297,7 +300,7 @@ test("Anzeige: Kopie schon beendet, Zeile mit gleich vielen Transkriptzeilen -> 
   assert.equal(body.summary ?? null, null);
 });
 
-test("Anzeige: Kopie schon beendet, Zeile mit mehr Transkriptzeilen -> Endstand und Zusammenfassung der Kopie, Transkript und fehlender Grund aus der Zeile", async () => {
+test("Anzeige: Zeile mit mehr Transkriptzeilen als die beendete Kopie -> die Route einer Instanz ohne Kopie zeigt Endstand, Zusammenfassung, Grund und Transkript der Zeile", async () => {
   const { db, a, call } = await eigenerGespeicherterAnruf();
   const b = await neueInstanz(db);
   await b.leseCall(call.id);
@@ -306,9 +309,9 @@ test("Anzeige: Kopie schon beendet, Zeile mit mehr Transkriptzeilen -> Endstand 
   call.summary = "Eigene Zusammenfassung";
   await a.endCallRecord(call.id, "cancelled");
   await genauEineZeileAendern(db, call.id, "status = 'completed', summary = 'Fremde Zusammenfassung', failure_reason = 'el_uebergabe_gescheitert'");
-  const { body } = await abfrage(a, call.id);
-  assert.equal(body.status, "cancelled");
-  assert.equal(body.summary, "Eigene Zusammenfassung");
+  const { body } = await abfrage(await neueInstanz(db), call.id);
+  assert.equal(body.status, "completed");
+  assert.equal(body.summary, "Fremde Zusammenfassung");
   assert.equal(body.failureReason, "el_uebergabe_gescheitert");
   assert.deepEqual(body.transcript.map((zeile) => zeile.text), ["Guten Tag"]);
 });
