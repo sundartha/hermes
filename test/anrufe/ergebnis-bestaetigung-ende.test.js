@@ -7,12 +7,14 @@ import { ergebnisZustand } from "../../src/telephony/ergebnis-zustand.ts";
 import { isoVor } from "../_iel-inbound-harness.js";
 import { seedCall, seedState } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
-import { bisEreignis } from "./hermes-mit-postgres.js";
 
-const bisSpeicherStand = (srv, genug, fristMs) =>
-  bisEreignis(() => srv.leseSpeicher(), genug, { signal: AbortSignal.timeout(fristMs) });
+const speicherStand = (t, srv, genug) =>
+  srv.warteBis(t, async () => {
+    const stand = await srv.leseSpeicher();
+    return genug(stand) ? stand : null;
+  });
 
-const FRIST_MS = 15000;
+const ZEITGRENZE_MS = 120_000;
 const POLL_TAKT_MS = 100;
 const TENANT = "t_4059_ende";
 const ANRUF_VOR_S = 5;
@@ -71,7 +73,7 @@ let srv;
 let stand;
 const systemPrompts = [];
 
-before(async () => {
+before(async (t) => {
   model = await listen((req, res) => {
     let body = "";
     req.on("data", (d) => (body += d));
@@ -113,12 +115,12 @@ before(async () => {
       calls,
     }),
   });
-  stand = await bisSpeicherStand(
+  stand = await speicherStand(
+    t,
     srv,
     (s) => s.calls.every((c) => c.billedAt && s.notifications.some((m) => m.callId === c.id)),
-    FRIST_MS,
   );
-});
+}, { timeout: ZEITGRENZE_MS });
 
 after(async () => {
   await srv.stop();

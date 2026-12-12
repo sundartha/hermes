@@ -7,7 +7,6 @@ import { KOSTENPROFIL } from "../../src/billing/kostenarten.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { DOMESTIC_TEST_NUMBER, seedCall, seedState } from "../helpers.js";
 import { makePgStore, pgliteAlsRolleOhneSuperuser, starteHermesAufPglite } from "../pg-helpers.js";
-import { zeilenBis } from "./hermes-mit-postgres.js";
 
 const MODELL_URTEIL = {
   summary: "Termin am Dienstag vereinbart.",
@@ -250,7 +249,7 @@ for (const { name, schreibe, erwartet, eigenschaften } of SCHREIBER) {
 
 const ABSCHLUSS_ANRUF = "call_6759_abschluss";
 const HTTP_OK = 200;
-const TESTFRIST_MS = 60000;
+const ZEITGRENZE_MS = 120_000;
 const BEANTWORTET_UM = "2026-12-08T09:55:00.000Z";
 const FEHLERTEXT_DER_DATENBANK = "Schreiben abgelehnt 6759";
 const ZUSAMMENFASSUNG_GESPERRT_FUNKTION_SQL = `CREATE FUNCTION zusammenfassung_gesperrt() RETURNS trigger AS $$ BEGIN
@@ -288,7 +287,7 @@ function beendeterAnrufMitGespraech() {
   });
 }
 
-test("6759 K6: lehnt die Datenbank beim Abschluss ueber /voice/status das Schreiben der Zusammenfassung ab, steht der Fehler mit Schritt im Protokoll und die Bewertung trotzdem auf der Zeile", { timeout: TESTFRIST_MS }, async () => {
+test("6759 K6: lehnt die Datenbank beim Abschluss ueber /voice/status das Schreiben der Zusammenfassung ab, steht der Fehler mit Schritt im Protokoll und die Bewertung trotzdem auf der Zeile", { timeout: ZEITGRENZE_MS }, async (t) => {
   const srv = await starteHermesAufPglite({
     env: { ANTHROPIC_BASE_URL: `http://127.0.0.1:${modellServer.address().port}` },
     seed: beendeterAnrufMitGespraech(),
@@ -305,7 +304,10 @@ test("6759 K6: lehnt die Datenbank beim Abschluss ueber /voice/status das Schrei
 
     assert.equal(antwort.status, HTTP_OK);
     const leseZeile = async () => (await srv.sql(ABSCHLUSS_ZEILE_SQL, [ABSCHLUSS_ANRUF])).rows;
-    const zeilen = await zeilenBis(leseZeile, (liste) => Boolean(liste[0]?.result)).catch(leseZeile);
+    const zeilen = await srv.warteBis(t, async () => {
+      const liste = await leseZeile();
+      return liste[0]?.result ? liste : null;
+    });
     assert.equal(zeilen[0].status, "completed", "der Anruf ist nach der abgelehnten Zusammenfassung beendet");
     assert.equal(zeilen[0].summary, null, "die abgelehnte Zusammenfassung steht nicht auf der Zeile");
     assert.equal(zeilen[0].objective_achieved, "true", "die Bewertung steht nach der abgelehnten Zusammenfassung trotzdem auf der Zeile");

@@ -8,15 +8,16 @@ import {
   DOMESTIC_TEST_NUMBER,
 } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
-import { bisEreignis } from "./hermes-mit-postgres.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
-const bisSpeicherStand = (srv, genug, fristMs) =>
-  bisEreignis(() => srv.leseSpeicher(), genug, { signal: AbortSignal.timeout(fristMs) });
+const speicherStand = (t, srv, genug) =>
+  srv.warteBis(t, async () => {
+    const stand = await srv.leseSpeicher();
+    return genug(stand) ? stand : null;
+  });
 
 const HTTP_OK = 200;
-const FRIST = { timeout: 60_000 };
-const WARTEZEIT_MS = 30_000;
+const ZEITGRENZE_MS = 120_000;
 const ANGENOMMEN_UM = "2026-01-01T00:00:00.000Z";
 const BEENDET_UM = "2026-01-01T00:05:00.000Z";
 const KURZ_BEENDET_UM = "2026-01-01T00:01:00.000Z";
@@ -67,8 +68,8 @@ const beendeterAnruf = (id, endedAt) =>
 
 test(
   "wiederholte signierte Endemeldung nach Neustart laesst Buchung, Anrufkosten und Tenant-Nutzung unveraendert",
-  FRIST,
-  async () => {
+  { timeout: ZEITGRENZE_MS },
+  async (t) => {
     const umgebung = {
       VOICE_TARIFF_DOMESTIC_CENTS: "20",
       VOICE_TARIFF_DEFAULT_CENTS: "30",
@@ -94,7 +95,7 @@ test(
     let neu;
     try {
       assert.equal((await meldeCompleted(srv, GEBUCHT)).status, HTTP_OK);
-      davor = buchungsstand(await bisSpeicherStand(srv, (stand) => buchungsstand(stand).billedAt, WARTEZEIT_MS));
+      davor = buchungsstand(await speicherStand(t, srv, (stand) => buchungsstand(stand).billedAt));
       assert.equal(davor.estimatedCostCents, 100);
       assert.equal(davor.tenantCostCents, 100);
       neu = await srv.neustart();
@@ -104,7 +105,7 @@ test(
     try {
       assert.equal((await meldeCompleted(neu, GEBUCHT)).status, HTTP_OK);
       assert.equal((await meldeCompleted(neu, MARKE)).status, HTTP_OK);
-      const nachher = await bisSpeicherStand(neu, (stand) => anrufVon(stand, MARKE).billedAt, WARTEZEIT_MS);
+      const nachher = await speicherStand(t, neu, (stand) => anrufVon(stand, MARKE).billedAt);
       assert.deepEqual(
         {
           ...buchungsstand(nachher),

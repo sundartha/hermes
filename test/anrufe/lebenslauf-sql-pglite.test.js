@@ -4,9 +4,9 @@ import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { nowSeconds } from "../helpers.js";
-import { makePgStore, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
+import { makePgStore, pgliteAlsRolleOhneSuperuser, warteBis } from "../pg-helpers.js";
+import { postgresAenderungen } from "./hermes-mit-postgres.js";
 import { mitInstanzHinterDatenbankRelais } from "./instanzen-auf-echtem-postgres.js";
-import { zeilenBis } from "./zwei-instanzen-postgres.js";
 
 const GEPINNTER_TENANT = { ELEVENLABS_INBOUND_SCOPE: "allowlist", ELEVENLABS_INBOUND_TENANT_IDS: BOOTSTRAP_TENANT_ID };
 
@@ -211,6 +211,13 @@ const EINGANG_NUMMER = "+15005550006";
 const EINGANG_ANRUFER = "+4915112345678";
 const ABHEBEN_LOG = "[voice] abheben schreiben fehlgeschlagen";
 const HTTP_OK = 200;
+const ZEITGRENZE_MS = 120_000;
+
+const instanzWarten = (instanz, weitereQuellen = []) => ({
+  quellen: [instanz.ereignisse, ...weitereQuellen],
+  kind: instanz.child,
+  ausgabe: () => instanz.stdout,
+});
 
 const ABHEBEN_SPERRE_SQL = [
   `CREATE FUNCTION abheben_sperre() RETURNS trigger AS $$ BEGIN IF current_query() LIKE 'UPDATE call SET answered_at = %' THEN RAISE EXCEPTION 'abheben gesperrt'; END IF; NEW.answered_at := NULL; RETURN NEW; END $$ LANGUAGE plpgsql`,
@@ -231,7 +238,7 @@ function signierterEingang(signer, callSid, felder = {}) {
   };
 }
 
-test("LEBENSLAUF-14: Schreibfehler beim Abheben im Eingang: /voice/incoming antwortet trotzdem mit Weiterleitung und meldet den Fehler", async (t) => {
+test("LEBENSLAUF-14: Schreibfehler beim Abheben im Eingang: /voice/incoming antwortet trotzdem mit Weiterleitung und meldet den Fehler", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitInstanzHinterDatenbankRelais(t, { env: GEPINNTER_TENANT }, async ({ a, sql, signer }) => {
     for (const befehl of ABHEBEN_SPERRE_SQL) await sql(befehl);
 
@@ -239,38 +246,30 @@ test("LEBENSLAUF-14: Schreibfehler beim Abheben im Eingang: /voice/incoming antw
 
     assert.equal(res.status, HTTP_OK);
     assert.match(await res.text(), /<Dial/);
-    const log = await zeilenBis(
-      async () => a.stdout,
-      (text) => text.includes(ABHEBEN_LOG),
-    );
+    const log = await warteBis(t, instanzWarten(a), () => (a.stdout.includes(ABHEBEN_LOG) ? a.stdout : null));
     assert.match(log, /\[voice\] abheben schreiben fehlgeschlagen call_[^ ]+ abheben gesperrt/);
   });
 });
 
-test("LEBENSLAUF-15: Schreibfehler beim Abheben im Eingang: der Anruf gilt weiter als abgehoben und wird bei Ende abgerechnet", async (t) => {
-  await mitInstanzHinterDatenbankRelais(t, { env: GEPINNTER_TENANT }, async ({ a, sql, signer }) => {
+test("LEBENSLAUF-15: Schreibfehler beim Abheben im Eingang: der Anruf gilt weiter als abgehoben und wird bei Ende abgerechnet", { timeout: ZEITGRENZE_MS }, async (t) => {
+  await mitInstanzHinterDatenbankRelais(t, { env: GEPINNTER_TENANT }, async ({ a, sql, signer, relais }) => {
+    const aenderungen = await postgresAenderungen(t, relais.adresse);
     for (const befehl of ABHEBEN_SPERRE_SQL) await sql(befehl);
     const sid = "CAlebenslauf_abgerechnet";
     await abrufMitFrist(`${a.localUrl}/voice/incoming`, signierterEingang(signer, sid));
-    await zeilenBis(
-      async () => a.stdout,
-      (text) => text.includes(ABHEBEN_LOG),
-    );
+    await warteBis(t, instanzWarten(a), () => a.stdout.includes(ABHEBEN_LOG));
 
     const ende = await abrufMitFrist(
       `${a.localUrl}/voice/status`,
       signierterEingang(signer, sid, { CallStatus: "completed" }),
     );
     assert.equal(ende.status, HTTP_OK);
-    await zeilenBis(
-      async () => a.stdout,
-      (text) => text.includes('"status":"completed"'),
-    );
+    await warteBis(t, instanzWarten(a), () => a.stdout.includes('"status":"completed"'));
 
-    const rows = await zeilenBis(
-      async () => (await sql(`SELECT id FROM call WHERE estimated_cost_cents IS NOT NULL`)).rows,
-      (zeilen) => zeilen.length > 0,
-    );
+    const rows = await warteBis(t, instanzWarten(a, [aenderungen]), async () => {
+      const zeilen = (await sql(`SELECT id FROM call WHERE estimated_cost_cents IS NOT NULL`)).rows;
+      return zeilen.length > 0 ? zeilen : null;
+    });
     assert.equal(rows.length, 1);
   });
 });

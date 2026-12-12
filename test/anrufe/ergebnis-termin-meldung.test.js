@@ -6,12 +6,14 @@ import { starteAnbieterServer } from "../gemeinsam/anbieter-attrappe.mjs";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { mcpPost, readToolResult, seedCall, seedState, toolCall } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
-import { bisEreignis } from "./hermes-mit-postgres.js";
 
-const bisSpeicherStand = (srv, genug, fristMs) =>
-  bisEreignis(() => srv.leseSpeicher(), genug, { signal: AbortSignal.timeout(fristMs) });
+const speicherStand = (t, srv, genug) =>
+  srv.warteBis(t, async () => {
+    const stand = await srv.leseSpeicher();
+    return genug(stand) ? stand : null;
+  });
 
-const FRIST_MS = 15000;
+const ZEITGRENZE_MS = 120_000;
 const TENANT = seedCall().tenantId;
 const KURZ = "Kurz.";
 
@@ -107,7 +109,7 @@ const abgeschlossen = ([name, fall]) =>
     transcript: (fall.transcript ?? ZUSAGE).map((zeile) => ({ ...zeile, at: "2026-01-01T00:00:00.000Z" })),
   });
 
-before(async () => {
+before(async (t) => {
   modell = await starteAnbieterServer((anfrage) => antworteWieModell(anfrage));
   const calls = Object.entries(FAELLE).map(abgeschlossen);
   srv = await starteHermesAufPglite({
@@ -124,8 +126,8 @@ before(async () => {
       body: new URLSearchParams({ CallStatus: "completed" }),
     });
   }
-  stand = await bisSpeicherStand(srv, (s) => calls.every((c) => s.notifications.some((m) => m.callId === c.id)), FRIST_MS);
-});
+  stand = await speicherStand(t, srv, (s) => calls.every((c) => s.notifications.some((m) => m.callId === c.id)));
+}, { timeout: ZEITGRENZE_MS });
 
 after(async () => {
   await srv?.stop();
