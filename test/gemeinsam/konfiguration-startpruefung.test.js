@@ -119,17 +119,16 @@ test("T-P0-5-17: Produktion + divergentes OAUTH_AUDIENCE -> fatal (nennt Var)", 
 });
 
 test("T-P0-5-07: Produktion + mehrere Footguns -> alle gesammelt", () => {
-  const ANZAHL_GLEICHZEITIGER_FOOTGUNS = 6;
+  const ANZAHL_GLEICHZEITIGER_FOOTGUNS = 5;
   const errors = productionFootguns(
     {
       auth: { dashboardPassword: "", mcpAuth: "off", oauthIssuerUrl: "http://idp.example" },
       safety: { skipTwilioSignatureCheck: true },
-      store: { storeBackend: "json" },
       server: { publicUrlExplicit: false },
     },
     true,
   );
-  assert.equal(errors.length, ANZAHL_GLEICHZEITIGER_FOOTGUNS, "alle sechs Footguns werden gemeldet, nicht nur der erste");
+  assert.equal(errors.length, ANZAHL_GLEICHZEITIGER_FOOTGUNS, "alle fünf Footguns werden gemeldet, nicht nur der erste");
 });
 
 function withProdEnv(fn) {
@@ -164,28 +163,6 @@ test("T-P0-5-09: assertConfig im Hosting + alles entschaerft -> kein Footgun-Ref
       assert.equal(assertConfig(), true, "saubere Hosting-Config bootet (kein Fehl-Refusal)");
     });
   }));
-});
-
-test("T-P0-1-AC1-01: Produktion + STORE_BACKEND=json -> fatal (nennt STORE_BACKEND)", () => {
-  const errors = productionFootguns({ ...SAFE_PROD, store: { ...SAFE_PROD.store, storeBackend: "json" } }, true);
-  assert.equal(errors.length, 1);
-  assert.match(errors[0], /STORE_BACKEND/);
-});
-
-test("T-P0-1-AC1-02: Produktion + STORE_BACKEND=pg -> kein Footgun", () => {
-  assert.deepEqual(productionFootguns({ ...SAFE_PROD, store: { ...SAFE_PROD.store, storeBackend: "pg" } }, true), []);
-});
-
-test("T-P0-1-AC1-03: Produktion + Tippfehler 'postgres' -> fatal (store.js nimmt nur 'pg')", () => {
-  const errors = productionFootguns({ ...SAFE_PROD, store: { ...SAFE_PROD.store, storeBackend: "postgres" } }, true);
-  assert.equal(errors.length, 1, "Tippfehler darf nicht still ins json-Backend fallen");
-  assert.match(errors[0], /STORE_BACKEND/);
-});
-
-test("T-P0-1-AC1-04: Produktion + undefined storeBackend -> fatal", () => {
-  const errors = productionFootguns({ ...SAFE_PROD, store: { ...SAFE_PROD.store, storeBackend: undefined } }, true);
-  assert.equal(errors.length, 1);
-  assert.match(errors[0], /STORE_BACKEND/);
 });
 
 test("T2-04-01: Produktion + publicUrlExplicit=false -> genau ein Befund, nennt Var + Sollform, kein Wert-Echo", () => {
@@ -366,9 +343,9 @@ const PFLICHT_FAELLE = [
     "fehlt/ungueltig: OAUTH_ISSUER_URL (weil MCP_AUTH=oauth)",
   ],
   [
-    "pg ohne Datenbank",
-    { storeBackend: "pg", databaseUrl: "" },
-    "fehlt/ungueltig: DATABASE_URL (weil STORE_BACKEND=pg)",
+    "ohne Datenbank",
+    { databaseUrl: "" },
+    "fehlt/ungueltig: DATABASE_URL",
   ],
   [
     "Zahlung ohne Stripe-Schluessel",
@@ -495,15 +472,10 @@ test("assertConfig: Hinweise zu Zahlung, Web-Login und Self-Service", () => {
     provisioningEnabled: true,
   });
   assert.ok(!mitProvisioning.text.includes("PROVISIONING_ENABLED ist wirkungslos"));
-  const login = lauf({ sessionSecret: "s", storeBackend: "json" });
-  assert.ok(
-    login.text.includes("[Hinweis] Web-Login braucht STORE_BACKEND=pg (Sessions in der DB)."),
-    login.text,
-  );
   const selfService = lauf({ selfServiceEnabled: true, multiTenant: true });
   assert.ok(
     selfService.text.includes(
-      "[Hinweis] SELF_SERVICE_ENABLED braucht den Web-Login (SESSION_SECRET + STORE_BACKEND=pg) - sonst sind die /api/self-service/*-Routen nicht erreichbar.",
+      "[Hinweis] SELF_SERVICE_ENABLED braucht den Web-Login (SESSION_SECRET) - sonst sind die /api/self-service/*-Routen nicht erreichbar.",
     ),
     selfService.text,
   );
@@ -516,6 +488,43 @@ test("assertConfig: Hinweise zu Zahlung, Web-Login und Self-Service", () => {
   });
   assert.equal(bereit.ergebnis, true);
   assert.ok(!bereit.text.includes("[Hinweis]"), bereit.text);
+});
+
+const PFLICHTZEILE_DATENBANK = "  - fehlt/ungueltig: DATABASE_URL";
+
+function fatalZeilenOhneDatenbank(ueberschreibung) {
+  let ergebnis;
+  const zeilen = fehlerausgabeVon(() => {
+    withConfigOverrides({ ...ueberschreibung, databaseUrl: "" }, () => {
+      ergebnis = assertConfig();
+    });
+  });
+  return { ergebnis, zeilen: zeilen.join("\n").split("\n") };
+}
+
+test("assertConfig: ohne Datenbankadresse steht genau die Pflichtzeile DATABASE_URL ohne Zusatz unter der Fatal-Meldung, mit und ohne Produktion", () => {
+  for (const [name, lesen] of [
+    ["ohne Produktion", () => fatalZeilenOhneDatenbank(BASIS)],
+    ["Produktion", () => withProdEnv(() => fatalZeilenOhneDatenbank({ ...REQUIRED_OK_PROD, dashboardPassword: "geheim" }))],
+  ]) {
+    const { ergebnis, zeilen } = lesen();
+    assert.equal(ergebnis, false, `${name}: Boot ohne DATABASE_URL wird verweigert`);
+    assert.ok(zeilen.includes("[Konfiguration fatal] Boot wird verweigert:"), `${name}: ${zeilen.join("\n")}`);
+    assert.ok(
+      zeilen.includes(PFLICHTZEILE_DATENBANK),
+      `${name}: erwartet die Pflichtzeile "fehlt/ungueltig: DATABASE_URL" ohne Klammerzusatz, erhalten:\n${zeilen.join("\n")}`,
+    );
+  }
+});
+
+test("assertConfig: ein gesetztes Sitzungsgeheimnis ergibt keinen Hinweis, dass der Web-Login etwas anderes braucht", () => {
+  const zeilen = fehlerausgabeVon(() => {
+    withConfigOverrides({ ...CONFIG_REQUIRED_OK, platformAlertSmsTo: "+15005550006", sessionSecret: "s" }, () => {
+      assertConfig();
+    });
+  });
+  const text = zeilen.join("\n");
+  assert.ok(!text.includes("Web-Login braucht"), `erwartet kein Hinweis "Web-Login braucht ...", erhalten:\n${text}`);
 });
 
 test("assertConfig: die Fehlerliste der Umgebung bleibt ueber configFatalErrors lesbar und ist eine Kopie", () => {

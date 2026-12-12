@@ -14,7 +14,7 @@ const MIT_WERFENDEM_POOL = `await import(${JSON.stringify(POOL_WIRFT)}); const s
 const TELNYX_NUMMER = "+491701234567";
 const NICHT_GEOEFFNET = /Speicher nicht geoeffnet/;
 const FATAL_PRAEFIX =
-  "[store] FATAL: pg-Backend nicht initialisierbar (STORE_BACKEND=pg). DB unerreichbar oder Init fehlgeschlagen. Ursache: ";
+  "[store] FATAL: pg-Backend nicht initialisierbar. DB unerreichbar oder Init fehlgeschlagen. Ursache: ";
 
 const SKRIPTE = [
   ["bootstrap-tenant.js", [TELNYX_NUMMER, "telnyx"]],
@@ -61,17 +61,6 @@ test("pg: oeffneSpeicher() bei unerreichbarer Datenbank bricht mit [store] FATAL
   assert.match(r.stderr, /\[store\] FATAL/);
   assert.ok(!r.stderr.includes("s3cretpass"));
   assert.ok(!r.stdout.includes("WEITER"));
-});
-
-test("json: erster Zugriff oeffnet von selbst, Werte bleiben null, oeffneSpeicher ist idempotent", () => {
-  const r = lauf(
-    `const s = await import("./src/store.js");
-const a = s.oeffneSpeicher(); const b = s.oeffneSpeicher();
-console.log(JSON.stringify({ gleich: a === b, zustellung: s.webhookZustellung, register: s.stripeEreignisRegister, pool: s.poolZustand(), tenants: Array.isArray(s.load().numbers) }));`,
-    { STORE_BACKEND: "json" },
-  );
-  assert.equal(r.status, 0, r.stderr);
-  assert.deepEqual(JSON.parse(r.stdout.trim()), { gleich: true, zustellung: null, register: null, pool: null, tenants: true });
 });
 
 function fatalZeile(r) {

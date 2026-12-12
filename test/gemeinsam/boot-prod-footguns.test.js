@@ -122,14 +122,15 @@ test("T2-04-04: Hosting + fehlendes PUBLIC_URL -> Boot verweigert (exit 1), nenn
 });
 
 test("T2-04-05: Hosting + gesetztes PUBLIC_URL -> der neue Footgun feuert NICHT (Spezifitaet)", async () => {
-  const { code, output } = await startServerExpectExit({ env: { ...PROD_SAFE } });
-  assert.equal(code, 1, `erwartet exit 1 (Bestands-Footgun STORE_BACKEND), Output:\n${output}`);
+  const { code, output } = await starteHermesAufPgliteBisAbbruch({ env: { ...PROD_SAFE } });
+  assert.equal(code, 1, `erwartet exit 1 (fehlender Alarmkanal), Output:\n${output}`);
+  assert.match(output, /Boot wird verweigert/);
   assert.doesNotMatch(output, /der angekuendigte Origin faellt sonst still/);
 });
 
-test("T-P0-1-AC1-05: Hosting + STORE_BACKEND=json -> Boot verweigert (exit 1), nennt STORE_BACKEND", async () => {
-  const { code, output } = await startServerExpectExit({ env: { ...PROD_SAFE, STORE_BACKEND: "json" } });
-  assert.equal(code, 1, `erwartet exit 1, Output:\n${output}`);
-  assert.match(output, /STORE_BACKEND/);
+test("T-P0-1-AC1-05: Hosting ohne Datenbankadresse -> Boot verweigert, nennt DATABASE_URL", async () => {
+  const { code, output } = await startServerExpectExit({ env: { ...PROD_SAFE } });
+  assert.notEqual(code, 0, `erwartet Abbruch ohne DATABASE_URL, Output:\n${output}`);
+  assert.match(output, /DATABASE_URL/);
   assert.doesNotMatch(output, /Gateway laeuft/, "darf NICHT gestartet sein");
 });

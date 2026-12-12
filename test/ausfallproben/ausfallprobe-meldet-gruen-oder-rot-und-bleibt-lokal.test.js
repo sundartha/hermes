@@ -172,7 +172,6 @@ test("Kindprozess: OUTBOUND_FROZEN true, erfundene Schluessel, kein Wert der auf
   const lauf = await gruen();
   const umgebung = lauf.zeile.beleg.umgebung;
   assert.equal(umgebung.OUTBOUND_FROZEN, "true");
-  assert.notEqual(umgebung.STORE_BACKEND, "json", "das Kind laeuft nicht auf dem Dateispeicher");
   assert.match(
     umgebung.DATABASE_URL ?? "",
     LOKALE_WEGWERF_DATENBANK,
