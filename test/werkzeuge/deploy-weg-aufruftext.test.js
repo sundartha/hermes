@@ -32,8 +32,8 @@ test("Aufruftext nennt nur Befehle, die deploy-weg wirklich kennt", () => {
   const befehle = aufruftextEintraege().map((teil) => teil.split(" ")[0]);
   assert.deepEqual(
     befehle,
-    ["staging", "hoertest", "zurueckrollen", "anrufpause", "nachkontrolle", "heartbeat", "pruefung"],
-    "der Aufruftext nennt die gelöschten Befehle entscheiden und deploy nicht mehr",
+    ["staging", "hoertest", "zurueckrollen", "anrufpause", "heartbeat", "pruefung"],
+    "der Aufruftext nennt die gelöschten Befehle entscheiden, deploy und nachkontrolle nicht mehr",
   );
 });
 
@@ -105,6 +105,17 @@ test("deploy wird wie ein unbekannter Befehl abgelehnt, ohne Netzaufruf", async 
   assert.ok(
     zeilen.some((zeile) => zeile.startsWith("Aufruf: node tools/deploy-weg.mjs ")),
     "deploy wird mit dem Aufruftext abgelehnt",
+  );
+  assert.equal(exit, EXIT_ROT);
+});
+
+test("nachkontrolle wird wie ein unbekannter Befehl abgelehnt, ohne Netzaufruf", async () => {
+  const attrappe = await zaehlendeAttrappe();
+  const { exit, zeilen } = await befehlAufrufen(attrappe.adresse, ["nachkontrolle", "--commit", COMMIT]);
+  assert.deepEqual(attrappe.aufrufe, [], "der abgelehnte Befehl nachkontrolle ruft weder GitHub noch die Produktion auf");
+  assert.ok(
+    zeilen.some((zeile) => zeile.startsWith("Aufruf: node tools/deploy-weg.mjs ")),
+    "nachkontrolle wird mit dem Aufruftext abgelehnt",
   );
   assert.equal(exit, EXIT_ROT);
 });
