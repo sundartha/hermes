@@ -4,6 +4,7 @@ import http from "node:http";
 import { EventEmitter } from "node:events";
 
 import { OTLP_MESSWERTE_TOKEN as TOKEN } from "./erfundene-geheimnisse.js";
+import { warteBis } from "../pg-helpers.js";
 import { startEmpfaenger } from "./otlp-empfaenger.js";
 import { starteTelemetrie, anbieterMesser, anfrageMessung, KEINE_TELEMETRIE } from "../../src/utils/telemetrie.ts";
 
@@ -17,7 +18,7 @@ const ANBIETER_DAUER = "hermes.anbieter.dauer";
 const ANFRAGE_GRENZEN = [10, 20, 30, 50, 100, 250, 500, 1000, 2500, 10000];
 const ANBIETER_GRENZEN = [10, 50, 100, 250, 500, 1000, 2500, 10000];
 const AUSREICHEND_KURZ_MS = 5000;
-const WARTE_FRIST_MS = 30000;
+const ZEITGRENZE_MS = 120_000;
 const MINUTE_MS = 60000;
 const ABGABE_RUNDEN = 50;
 
@@ -51,16 +52,8 @@ async function abgeben() {
   for (let runde = 0; runde < ABGABE_RUNDEN; runde += 1) await new Promise((fertig) => setImmediate(fertig));
 }
 
-function warteAufMetrik(empfaenger, name) {
-  return new Promise((resolve, reject) => {
-    AbortSignal.timeout(WARTE_FRIST_MS).addEventListener("abort", () => reject(new Error("kein passender Export")));
-    const pruefen = () => {
-      if (punkte(empfaenger.exporte, name).length) resolve();
-      else empfaenger.wartende.push(pruefen);
-    };
-    pruefen();
-  });
-}
+const metrikAngekommen = (t, empfaenger, name) =>
+  warteBis(t, { quellen: [empfaenger.ereignisse] }, () => punkte(empfaenger.exporte, name).length > 0);
 
 function messeUeberMiddleware(telemetrie, req, statusCode) {
   const res = new EventEmitter();
@@ -247,21 +240,21 @@ test("Telemetrie direkt: die Ressource nennt service.name hermes, die Instanz un
   });
 });
 
-test("Telemetrie direkt: der Export kommt von selbst im eingestellten Rhythmus an", async () => {
+test("Telemetrie direkt: der Export kommt von selbst im eingestellten Rhythmus an", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitTelemetrie({ intervallMs: 20 }, async ({ telemetrie, empfaenger }) => {
     telemetrie.messeAnbieter({ anbieter: "a", vorgang: "v", ergebnis: "ok", dauerMs: 1 });
-    await warteAufMetrik(empfaenger, ANBIETER_AUFRUFE);
+    await metrikAngekommen(t, empfaenger, ANBIETER_AUFRUFE);
     assert.equal(punkte(empfaenger.exporte, ANBIETER_AUFRUFE).length >= 1, true);
   });
 });
 
-test("Telemetrie direkt: eine Telefonnummer in Route oder Anbieter-Label steht nicht im Export", async () => {
+test("Telemetrie direkt: eine Telefonnummer in Route oder Anbieter-Label steht nicht im Export", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitTelemetrie({ intervallMs: 20 }, async ({ telemetrie, empfaenger }) => {
     messeUeberMiddleware(telemetrie, { method: "GET", url: `/voice/${TELEFONNUMMER}/status`, originalUrl: `/voice/${TELEFONNUMMER}` }, 200);
     messeUeberMiddleware(telemetrie, { method: "POST", path: `/api/calls/${TELEFONNUMMER}`, route: { path: "/api/calls/:id" } }, 200);
     telemetrie.messeAnbieter({ anbieter: "telnyx", vorgang: "sms", ergebnis: "ok", dauerMs: 5 });
-    await warteAufMetrik(empfaenger, ANFRAGE_DAUER);
-    await warteAufMetrik(empfaenger, ANBIETER_AUFRUFE);
+    await metrikAngekommen(t, empfaenger, ANFRAGE_DAUER);
+    await metrikAngekommen(t, empfaenger, ANBIETER_AUFRUFE);
     const text = JSON.stringify(empfaenger.exporte);
     assert.equal(text.includes(TELEFONNUMMER), false);
     assert.equal(text.includes(TELEFONNUMMER.slice(1)), false);
@@ -321,7 +314,7 @@ test("Telemetrie direkt: eine Adresse als URL-Objekt ergibt die stumme Messung o
   assert.deepEqual(warnungen, []);
 });
 
-test("Telemetrie direkt: ohne Angabe exportiert die Messung nach einer Minute und nicht vorher", async () => {
+test("Telemetrie direkt: ohne Angabe exportiert die Messung nach einer Minute und nicht vorher", { timeout: ZEITGRENZE_MS }, async (t) => {
   mock.timers.enable({ apis: ["setInterval"] });
   try {
     await mitTelemetrie({}, async ({ telemetrie, empfaenger }) => {
@@ -330,7 +323,7 @@ test("Telemetrie direkt: ohne Angabe exportiert die Messung nach einer Minute un
       await abgeben();
       assert.equal(empfaenger.exporte.length, 0);
       mock.timers.tick(1);
-      await warteAufMetrik(empfaenger, ANBIETER_AUFRUFE);
+      await metrikAngekommen(t, empfaenger, ANBIETER_AUFRUFE);
       assert.equal(empfaenger.exporte.length, 1);
     });
   } finally {

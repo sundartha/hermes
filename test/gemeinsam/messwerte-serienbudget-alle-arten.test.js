@@ -8,21 +8,9 @@ import { OTLP_MESSWERTE_TOKEN as TOKEN } from "./erfundene-geheimnisse.js";
 
 const SERIEN_BUDGET_JE_INSTANZ = 150;
 const SERIEN_JE_HISTOGRAMM_OHNE_GRENZEN = 3;
-const WARTE_FRIST_MS = 8000;
+const ZEITGRENZE_MS = 120_000;
 const FREMDE_PFADE = 40;
 const DATENPUNKT_ARTEN = ["histogram", "gauge", "sum"];
-
-function warteAufExport(empfaenger, pruefung) {
-  return new Promise((resolve, reject) => {
-    AbortSignal.timeout(WARTE_FRIST_MS).addEventListener("abort", () => reject(new Error("kein passender Export empfangen")));
-    const pruefen = () => {
-      const treffer = empfaenger.exporte.findLast(pruefung);
-      if (treffer) resolve(treffer);
-      else empfaenger.wartende.push(pruefen);
-    };
-    pruefen();
-  });
-}
 
 const metrikenVon = (export_) => export_.resourceMetrics.flatMap((r) => r.scopeMetrics.flatMap((s) => s.metrics));
 
@@ -55,7 +43,7 @@ test("Serienrechnung: zusaetzliche Gauge-Punkte lassen die Grenze von 150 reisse
   assert.ok(serienGesamt(exportMit([histogramm, gaugeMetrik("hermes.db.pool.open", 41)])) > SERIEN_BUDGET_JE_INSTANZ);
 });
 
-test("Messwerte: alle Serien des Exports (Histogramme, Gauges, Summen) bleiben unter 150 je Instanz", async () => {
+test("Messwerte: alle Serien des Exports (Histogramme, Gauges, Summen) bleiben unter 150 je Instanz", { timeout: ZEITGRENZE_MS }, async (t) => {
   const empfaenger = await startEmpfaenger();
   const srv = await starteHermesAufPglite({
     env: {
@@ -72,7 +60,7 @@ test("Messwerte: alle Serien des Exports (Histogramme, Gauges, Summen) bleiben u
     for (let nr = 0; nr < FREMDE_PFADE; nr += 1) {
       await abrufMitFrist(`${srv.localUrl}/voice/+49151${nr}/x${nr}`, { method: nr % 2 ? "GET" : "POST" });
     }
-    const export_ = await warteAufExport(empfaenger, (e) => gaugePunkte(e).length > 0 && serienGesamt(e) > 0);
+    const export_ = await srv.warteBis(t, () => empfaenger.exporte.findLast((e) => gaugePunkte(e).length > 0 && serienGesamt(e) > 0), [empfaenger.ereignisse]);
     assert.ok(gaugePunkte(export_).length > 0, "mindestens ein Gauge-Punkt wird gezaehlt");
     const serien = serienGesamt(export_);
     assert.ok(serien < SERIEN_BUDGET_JE_INSTANZ, `${serien} Serien, Budget ${SERIEN_BUDGET_JE_INSTANZ}`);

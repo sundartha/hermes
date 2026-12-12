@@ -1,12 +1,14 @@
+import { EventEmitter } from "node:events";
 import { mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { laufClients, starteHermesMitPglite } from "../abrechnung/server-mit-testdatenbank.js";
 import { anrufEinfuegen, wertVon, zeitpunkt } from "./kennzahlen-anrufe.js";
-import { clientVerhalten, minuteVergeht, rundenWarten, zeitgeberAn, zeitgeberAus } from "./kennzahlen-lauf-hilfen.js";
+import { clientVerhalten, minuteVergeht, zeitgeberAn, zeitgeberAus } from "./kennzahlen-lauf-hilfen.js";
 
 const ROLLE = "kennzahlen_leser";
 const SPERRE_ABFRAGE = "pg_try_advisory_lock";
 const SICHT_ABFRAGE = "SELECT messwert";
+const ZEITGRENZE_MS = 120_000;
 const SPERREN_ABFRAGE = "SELECT count(*)::int AS anzahl FROM pg_locks WHERE locktype = 'advisory' AND classid = 1212369235 AND objid = 3 AND database = (SELECT oid FROM pg_database WHERE datname = current_database())";
 
 const laufendesHermes = await starteHermesMitPglite({
@@ -29,27 +31,36 @@ await anrufEinfuegen(laufendesHermes().db, {
   ended_at: zeitpunkt(0, "09:05:00"),
 });
 
+async function gehalteneSperren() {
+  const { rows } = await laufendesHermes().db.query(SPERREN_ABFRAGE);
+  return rows[0].anzahl;
+}
+
 const anrufeHeute = (momentaufnahme) => wertVon(momentaufnahme, "anrufe_heute", WERT);
 
-test("S16: schon der erste Lauf nach dem Start nimmt die Sperre, bevor er die Sicht liest", async () => {
-  await rundenWarten();
+test("S16: schon der erste Lauf nach dem Start nimmt die Sperre, bevor er die Sicht liest", { timeout: ZEITGRENZE_MS }, async (t) => {
+  await laufendesHermes().warteBis(t, async () => (await gehalteneSperren()) > 0);
   const { rows } = await laufendesHermes().db.query(SPERREN_ABFRAGE);
   assert.equal(rows[0].anzahl, 1);
 });
 
-test("S16: hält ein anderer Prozess die Sperre, liest und meldet dieser Prozess nichts; nach deren Freigabe meldet er", async () => {
+test("S16: hält ein anderer Prozess die Sperre, liest und meldet dieser Prozess nichts; nach deren Freigabe meldet er", { timeout: ZEITGRENZE_MS }, async (t) => {
   const store = await import("../../src/store.js");
   laufClients.at(-1).emit("error", new Error("neu beginnen"));
   let andererHaeltSperre = true;
   const sperrAnfragen = [];
   let sichtLesungen = 0;
+  const sichtGelesen = new EventEmitter();
   const verhalten = clientVerhalten((_client, echteAbfrage, ...argumente) => {
     const [text, parameter] = argumente;
     if (String(text).includes(SPERRE_ABFRAGE)) {
       sperrAnfragen.push(parameter);
       return Promise.resolve({ rows: [{ erhalten: !andererHaeltSperre }] });
     }
-    if (String(text).startsWith(SICHT_ABFRAGE)) sichtLesungen += 1;
+    if (String(text).startsWith(SICHT_ABFRAGE)) {
+      sichtLesungen += 1;
+      sichtGelesen.emit("aenderung", "sicht");
+    }
     return echteAbfrage(...argumente);
   });
   mock.method(console, "error", () => {});
@@ -70,7 +81,7 @@ test("S16: hält ein anderer Prozess die Sperre, liest und meldet dieser Prozess
 
     andererHaeltSperre = false;
     await store.kennzahlenTakt();
-    await rundenWarten();
+    await laufendesHermes().warteBis(t, () => sichtLesungen >= 1, [sichtGelesen]);
     assert.equal(sichtLesungen, 1, "mit Sperre wird die Sicht gelesen");
     assert.equal(anrufeHeute(store.kennzahlenMomentaufnahme()), 1);
 
