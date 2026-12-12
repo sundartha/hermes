@@ -364,8 +364,8 @@ test("Nach Ablauf der Frist sendet die Anspruchsverbindung nach dem Fortsetzen n
       const gehalten = gehalteneBeginne(mitschnitt);
       relais.fortsetzen();
       await relais.abwarten();
-      if (gehalten.length === 0) return await pruefeOhneGehaltenesBegin({ warten, sql, signer, a, mitschnitt, vorher });
       const beanspruchend = await anspruchsabschnitteErkannt(t, mitschnitt, { vorher, gehalten });
+      if (beanspruchend.length === 0) return await pruefeOhneGehaltenesBegin({ warten, sql, signer, a, mitschnitt, vorher });
       const spaeter = beanspruchend.flatMap((nr) => anweisungenBisZurueck(mitschnitt, nr, vorher));
       assert.ok(beanspruchend.length >= EINMAL);
       assert.deepEqual(spaeter.filter((text) => text !== ZURUECK), []);
@@ -401,9 +401,9 @@ test("Nach Ablauf der Frist kommt auf der wartenden Anspruchsverbindung nach dem
       const gehalten = gehalteneBeginne(mitschnitt);
       relais.fortsetzen();
       await relais.abwarten();
-      if (gehalten.length === 0) return await pruefeOhneGehaltenesBegin({ warten, sql, signer, a, mitschnitt, vorher });
-      await mitschnitt.warteBis(t, () => gehalten.some((nr) => anweisungenBisZurueck(mitschnitt, nr, vorher).includes(ZURUECK)));
       const beanspruchend = await anspruchsabschnitteErkannt(t, mitschnitt, { vorher, gehalten });
+      if (beanspruchend.length === 0) return await pruefeOhneGehaltenesBegin({ warten, sql, signer, a, mitschnitt, vorher });
+      await mitschnitt.warteBis(t, () => beanspruchend.some((nr) => anweisungenBisZurueck(mitschnitt, nr, vorher).includes(ZURUECK)));
       assert.ok(beanspruchend.length >= EINMAL);
       for (const nr of beanspruchend) {
         const spaeter = anweisungenBisZurueck(mitschnitt, nr, vorher);

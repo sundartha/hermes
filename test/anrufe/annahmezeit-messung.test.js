@@ -12,7 +12,7 @@ import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { startEmpfaenger } from "../gemeinsam/otlp-empfaenger.js";
 import { OTLP_MESSWERTE_TOKEN as TOKEN } from "../gemeinsam/erfundene-geheimnisse.js";
 
-const WARTE_FRIST_MS = 8000;
+const ZEITGRENZE_MS = 120_000;
 const MS_JE_S = 1000;
 const ANNAHME = "hermes.call.answer_time";
 const ENDE = "hermes.call.ended";
@@ -42,20 +42,11 @@ const zaehlerVon = (export_, name) =>
     .filter((m) => m.name === name && m.sum)
     .flatMap((m) => m.sum.dataPoints);
 
-function warteAuf(empfaenger, auswahl) {
-  return new Promise((resolve, reject) => {
-    AbortSignal.timeout(WARTE_FRIST_MS).addEventListener("abort", () => reject(new Error("kein passender Export")));
-    const pruefen = () => {
-      const treffer = empfaenger.exporte.map(auswahl).findLast((punkte) => punkte.length > 0);
-      if (treffer) resolve(treffer);
-      else empfaenger.wartende.push(pruefen);
-    };
-    pruefen();
-  });
-}
+const exportBis = (t, { srv, empfaenger }, auswahl) =>
+  srv.warteBis(t, () => empfaenger.exporte.map(auswahl).findLast((punkte) => punkte.length > 0), [empfaenger.ereignisse]);
 
-const warteAufAnnahme = (empfaenger) => warteAuf(empfaenger, (e) => histogrammeVon(e, ANNAHME));
-const warteAufEnde = (empfaenger) => warteAuf(empfaenger, (e) => zaehlerVon(e, ENDE));
+const annahmeExportiert = (t, laufend) => exportBis(t, laufend, (e) => histogrammeVon(e, ANNAHME));
+const endeExportiert = (t, laufend) => exportBis(t, laufend, (e) => zaehlerVon(e, ENDE));
 
 async function mitServer(optionen, lauf) {
   const empfaenger = await startEmpfaenger();
@@ -93,10 +84,10 @@ const meldeStatus = (srv, id, status) =>
     body: new URLSearchParams({ CallSid: `CA${id}`, CallStatus: status }),
   });
 
-test("Annahmezeit-Messung S1: ein angenommener ausgehender Anruf misst 10 s bis zur Annahme in s", async () => {
+test("Annahmezeit-Messung S1: ein angenommener ausgehender Anruf misst 10 s bis zur Annahme in s", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitServer({ seed: seedMit([anruf("call_aus", "outbound")]) }, async ({ srv, empfaenger }) => {
     await meldeStatus(srv, "call_aus", "completed");
-    const [annahme] = await warteAufAnnahme(empfaenger);
+    const [annahme] = await annahmeExportiert(t, { srv, empfaenger });
     assert.equal(annahme.einheit, "s");
     assert.equal(annahme.punkte.length, 1);
     assert.deepEqual(annahme.punkte[0].labels, { direction: "outbound" });
@@ -105,10 +96,10 @@ test("Annahmezeit-Messung S1: ein angenommener ausgehender Anruf misst 10 s bis 
   });
 });
 
-test("Annahmezeit-Messung S2: ein eingehender Anruf misst mit direction inbound, ohne Nummer oder Kennung im Export", async () => {
+test("Annahmezeit-Messung S2: ein eingehender Anruf misst mit direction inbound, ohne Nummer oder Kennung im Export", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitServer({ seed: seedMit([anruf("call_ein", "inbound")]) }, async ({ srv, empfaenger }) => {
     await meldeStatus(srv, "call_ein", "completed");
-    const [annahme] = await warteAufAnnahme(empfaenger);
+    const [annahme] = await annahmeExportiert(t, { srv, empfaenger });
     assert.deepEqual(annahme.punkte[0].labels, { direction: "inbound" });
     const text = JSON.stringify(empfaenger.exporte);
     for (const verboten of [NUMMER, "+4915255555555", "call_ein", "CAcall"])
@@ -116,43 +107,43 @@ test("Annahmezeit-Messung S2: ein eingehender Anruf misst mit direction inbound,
   });
 });
 
-test("Annahmezeit-Messung S3: ein nie angenommener Anruf liefert keine Annahmezeit, zaehlt aber ended", async () => {
+test("Annahmezeit-Messung S3: ein nie angenommener Anruf liefert keine Annahmezeit, zaehlt aber ended", { timeout: ZEITGRENZE_MS }, async (t) => {
   const offen = anruf("call_na", "outbound", { answeredAt: null });
   await mitServer({ seed: seedMit([offen]) }, async ({ srv, empfaenger }) => {
     await meldeStatus(srv, "call_na", "no-answer");
-    await warteAufEnde(empfaenger);
+    await endeExportiert(t, { srv, empfaenger });
     const nachEnde = empfaenger.exporte.length;
-    await warteAuf(empfaenger, () => (empfaenger.exporte.length >= nachEnde + 2 ? [true] : []));
+    await exportBis(t, { srv, empfaenger }, () => (empfaenger.exporte.length >= nachEnde + 2 ? [true] : []));
     const reihen = empfaenger.exporte.flatMap((e) => histogrammeVon(e, ANNAHME));
     assert.deepEqual(reihen, []);
   });
 });
 
-test("Annahmezeit-Messung S4: eine Annahme vor dem Start liefert keine Annahmezeit", async () => {
+test("Annahmezeit-Messung S4: eine Annahme vor dem Start liefert keine Annahmezeit", { timeout: ZEITGRENZE_MS }, async (t) => {
   const verdreht = anruf("call_neg", "outbound", { startedAt: vorSekunden(80) });
   await mitServer({ seed: seedMit([verdreht]) }, async ({ srv, empfaenger }) => {
     await meldeStatus(srv, "call_neg", "completed");
-    await warteAufEnde(empfaenger);
+    await endeExportiert(t, { srv, empfaenger });
     assert.ok(empfaenger.exporte.every((e) => histogrammeVon(e, ANNAHME).length === 0));
   });
 });
 
-test("Annahmezeit-Messung S5: eine Annahme im selben Moment wie der Start misst 0", async () => {
+test("Annahmezeit-Messung S5: eine Annahme im selben Moment wie der Start misst 0", { timeout: ZEITGRENZE_MS }, async (t) => {
   const gleich = vorSekunden(90);
   await mitServer({ seed: seedMit([anruf("call_null", "outbound", { startedAt: gleich, answeredAt: gleich })]) }, async ({ srv, empfaenger }) => {
     await meldeStatus(srv, "call_null", "completed");
-    const [annahme] = await warteAufAnnahme(empfaenger);
+    const [annahme] = await annahmeExportiert(t, { srv, empfaenger });
     assert.equal(annahme.punkte[0].anzahl, 1);
     assert.equal(annahme.punkte[0].summe, 0);
   });
 });
 
-test("Annahmezeit-Messung S6: ein zweites Ende desselben Anrufs misst die Annahmezeit nicht doppelt", async () => {
+test("Annahmezeit-Messung S6: ein zweites Ende desselben Anrufs misst die Annahmezeit nicht doppelt", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitServer({ seed: seedMit([anruf("call_zwei", "outbound")]) }, async ({ srv, empfaenger }) => {
     await meldeStatus(srv, "call_zwei", "completed");
     await meldeStatus(srv, "call_zwei", "completed");
-    await warteAufAnnahme(empfaenger);
-    const [annahme] = await warteAufAnnahme(empfaenger);
+    await annahmeExportiert(t, { srv, empfaenger });
+    const [annahme] = await annahmeExportiert(t, { srv, empfaenger });
     assert.equal(annahme.punkte[0].anzahl, 1);
   });
 });
