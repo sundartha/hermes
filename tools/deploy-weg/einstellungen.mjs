@@ -125,20 +125,6 @@ const BEFEHLE = new Map([
   ["staging-bauen", { pflicht: ["RENDER_API_KEY"], freiwillig: ["RENDER_API_URL"] }],
   ["staging-autodeploy", { pflicht: ["RENDER_API_KEY"], freiwillig: ["RENDER_API_URL"] }],
   [
-    "entscheiden",
-    {
-      pflicht: [...GITHUB_PFLICHT, "PRODUKTION_URL", "GITHUB_EVENT_NAME", "GITHUB_EVENT_PATH"],
-      freiwillig: [
-        "GITHUB_API_URL",
-        "GITHUB_ACTOR",
-        "GITHUB_TRIGGERING_ACTOR",
-        "GITHUB_REF",
-        "GITHUB_OUTPUT",
-        "GITHUB_WORKSPACE",
-      ],
-    },
-  ],
-  [
     "hoertest",
     {
       pflicht: [...GITHUB_PFLICHT, "GITHUB_RUN_ID"],

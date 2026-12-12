@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs";
 import { argv, env } from "node:process";
 
 import { VORAB_GRUENDE } from "../scripts/anruf-probe/vorab.mjs";
@@ -11,7 +10,6 @@ import {
 } from "./deploy-weg/ausgabe.mjs";
 import { anrufpause, deploy } from "./deploy-weg/deploy.mjs";
 import { einstellungenLesen } from "./deploy-weg/einstellungen.mjs";
-import { entscheiden } from "./deploy-weg/entscheiden.mjs";
 import {
   alarmprobe,
   heartbeatMelden,
@@ -98,21 +96,6 @@ const ARGUMENTE = new Map([
   ["--messung-grund", messungGrundLesen],
 ]);
 
-function ereignisLesen(einstellungen) {
-  try {
-    const nutzlast = JSON.parse(readFileSync(einstellungen.ereignisPfad, "utf8"));
-    return { name: einstellungen.ereignisName, nutzlast };
-  } catch {
-    return { name: einstellungen.ereignisName, nutzlast: null };
-  }
-}
-
-async function entscheidenAusfuehren({ einstellungen, ausgabe }) {
-  const ereignis = ereignisLesen(einstellungen);
-  const ergebnis = await entscheiden({ einstellungen, ereignis, ausgabe });
-  return ergebnis.ok;
-}
-
 const BEFEHLE = new Map([
   [
     "staging",
@@ -146,7 +129,6 @@ const BEFEHLE = new Map([
         stagingAutodeploy({ einstellungen, zustand: werte.get("--auto"), ausgabe }),
     },
   ],
-  ["entscheiden", { argumente: [], ausfuehren: entscheidenAusfuehren }],
   [
     "hoertest",
     {
