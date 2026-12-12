@@ -3,8 +3,8 @@ import { createRequire } from "node:module";
 import { test } from "node:test";
 import { pathToFileURL } from "node:url";
 
-import { OWNER_TEST_FIRST_NAME, nowSeconds, seedCall, seedState, waitForLog, waitUntil } from "../helpers.js";
-import { starteHermesAufPglite, waitForStoreStatePg } from "../pg-helpers.js";
+import { OWNER_TEST_FIRST_NAME, nowSeconds, seedCall, seedState } from "../helpers.js";
+import { starteHermesAufPglite, warteBis } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { serverUhrUmgebung, stelleServerUhrVor } from "../helpers/server-uhr.mjs";
 import { OTLP_MESSWERTE_TOKEN } from "../gemeinsam/erfundene-geheimnisse.js";
@@ -13,7 +13,7 @@ import { calleeVon, elVon, makeTelnyxSigner, neueAnrufNummer, starteAttrappe, vo
 
 const TENANT_ID = seedCall().tenantId;
 const HTTP_OK = 200;
-const WARTE_FRIST_MS = 20_000;
+const ZEITGRENZE_MS = 120_000;
 const ANNAHME_FRIST_MS = 5_000;
 const LANGE_FRIST_MS = 60_000;
 const UEBER_DER_HOECHSTDAUER_FRIST_MS = 3_600_000;
@@ -42,12 +42,11 @@ function fristVon(punkt) {
 const versaeumt = (export_) => Object.fromEntries(punkteVon(export_, KENNZAHL).map((p) => [fristVon(p), zahl(p)]));
 const beendet = (export_) => punkteVon(export_, ENDE).reduce((summe, p) => summe + zahl(p), 0);
 
-async function exportMit(empfaenger, pruefung) {
-  await waitUntil(() => empfaenger.exporte.some(pruefung), { timeoutMs: WARTE_FRIST_MS });
-  return empfaenger.exporte.findLast(pruefung);
+function exportMit(t, empfaenger, pruefung) {
+  return warteBis(t, { quellen: [empfaenger.ereignisse] }, () => empfaenger.exporte.findLast(pruefung));
 }
 
-async function mitDienst({ fristMs, vorElAntwort, umgebung = {} }, lauf) {
+async function mitDienst(t, { fristMs, vorElAntwort, umgebung = {} }, lauf) {
   const attrappe = await starteAttrappe(vorElAntwort);
   const empfaenger = await startEmpfaenger();
   const signer = makeTelnyxSigner();
@@ -64,7 +63,7 @@ async function mitDienst({ fristMs, vorElAntwort, umgebung = {} }, lauf) {
   let srv;
   try {
     srv = await starteHermesAufPglite({ env, seed });
-    await lauf({ srv, attrappe, empfaenger, signer });
+    await lauf({ t, srv, attrappe, empfaenger, signer });
   } finally {
     await srv?.stop();
     await empfaenger.stop();
@@ -81,9 +80,9 @@ async function anrufIn(dienst, callId) {
   return anrufAus(await dienst.srv.leseSpeicher(), callId);
 }
 
-const wartet = (bedingung) => waitUntil(bedingung, { timeoutMs: WARTE_FRIST_MS });
+const wartet = (dienst, bedingung) => dienst.srv.warteBis(dienst.t, bedingung);
 const wartetAufAnruf = (dienst, callId, bedingung) =>
-  waitForStoreStatePg(dienst.srv, (stand) => bedingung(anrufAus(stand, callId)), WARTE_FRIST_MS);
+  dienst.srv.warteBis(dienst.t, async () => bedingung(await anrufIn(dienst, callId)));
 
 async function ruf(dienst, zusatz = {}) {
   const antwort = await abrufMitFrist(`${dienst.srv.localUrl}/api/calls`, {
@@ -131,7 +130,7 @@ async function legeAuf(dienst, callId, bein = calleeVon(callId)) {
 }
 
 async function erwarteVersaeumt(dienst, beendete, erwartet) {
-  const stand = await exportMit(dienst.empfaenger, (e) => beendet(e) === beendete);
+  const stand = await exportMit(dienst.t, dienst.empfaenger, (e) => beendet(e) === beendete);
   assert.deepEqual(versaeumt(stand), erwartet);
 }
 
@@ -142,9 +141,9 @@ async function rufOhneAnnahme(dienst) {
   return callId;
 }
 
-test("frist-alarm-annahme-abschluss: nur der Anruf ohne el_angenommen bis zur Frist zaehlt, der fristgerecht angenommene nicht", async () => {
-  await mitDienst({ fristMs: ANNAHME_FRIST_MS }, async (dienst) => {
-    const start = await exportMit(dienst.empfaenger, (e) => metrikenVon(e).length > 0);
+test("frist-alarm-annahme-abschluss: nur der Anruf ohne el_angenommen bis zur Frist zaehlt, der fristgerecht angenommene nicht", { timeout: ZEITGRENZE_MS }, async (t) => {
+  await mitDienst(t, { fristMs: ANNAHME_FRIST_MS }, async (dienst) => {
+    const start = await exportMit(dienst.t, dienst.empfaenger, (e) => metrikenVon(e).length > 0);
     assert.deepEqual(versaeumt(start), { el_angenommen: 0, abschluss: 0 });
     const puenktlich = await ruf(dienst);
     await hebeAb(dienst, puenktlich);
@@ -159,22 +158,22 @@ test("frist-alarm-annahme-abschluss: nur der Anruf ohne el_angenommen bis zur Fr
   });
 });
 
-test("frist-alarm-annahme-abschluss: legt das EL-Bein vor der Annahme auf, zaehlt das, nach der Annahme nicht", async () => {
-  await mitDienst({ fristMs: LANGE_FRIST_MS }, async (dienst) => {
+test("frist-alarm-annahme-abschluss: legt das EL-Bein vor der Annahme auf, zaehlt das, nach der Annahme nicht", { timeout: ZEITGRENZE_MS }, async (t) => {
+  await mitDienst(t, { fristMs: LANGE_FRIST_MS }, async (dienst) => {
     await rufOhneAnnahme(dienst);
     await erwarteVersaeumt(dienst, 1, { el_angenommen: 1, abschluss: 0 });
     const angenommen = await ruf(dienst);
     await hebeAb(dienst, angenommen);
     await sende(dienst, angenommen, { typ: "call.answered", bein: elVon(angenommen) });
-    await wartet(() => new RegExp(`el_angenommen ms_seit_abheben=\\d+ call=${angenommen}`).test(dienst.srv.stdout));
+    await wartet(dienst, () => new RegExp(`el_angenommen ms_seit_abheben=\\d+ call=${angenommen}`).test(dienst.srv.stdout));
     await legeAuf(dienst, angenommen, elVon(angenommen));
     await erwarteVersaeumt(dienst, 2, { el_angenommen: 1, abschluss: 0 });
   });
 });
 
-test("frist-alarm-annahme-abschluss: scheitert die Wahl des EL-Beins, zaehlt das als fehlende Annahme", async () => {
+test("frist-alarm-annahme-abschluss: scheitert die Wahl des EL-Beins, zaehlt das als fehlende Annahme", { timeout: ZEITGRENZE_MS }, async (t) => {
   const bleibtOhneAntwort = () => new Promise(() => {});
-  await mitDienst({ fristMs: LANGE_FRIST_MS, vorElAntwort: bleibtOhneAntwort }, async (dienst) => {
+  await mitDienst(t, { fristMs: LANGE_FRIST_MS, vorElAntwort: bleibtOhneAntwort }, async (dienst) => {
     const callId = await ruf(dienst);
     await sende(dienst, callId, { typ: "call.answered" });
     await sende(dienst, callId, { typ: "call.playback.ended" });
@@ -184,8 +183,8 @@ test("frist-alarm-annahme-abschluss: scheitert die Wahl des EL-Beins, zaehlt das
   });
 });
 
-test("frist-alarm-annahme-abschluss: nur der angenommene Anruf ohne Abschluss bis zur Hoechstdauer zaehlt", async () => {
-  await mitDienst({ fristMs: UEBER_DER_HOECHSTDAUER_FRIST_MS, umgebung: serverUhrUmgebung() }, async (dienst) => {
+test("frist-alarm-annahme-abschluss: nur der angenommene Anruf ohne Abschluss bis zur Hoechstdauer zaehlt", { timeout: ZEITGRENZE_MS }, async (t) => {
+  await mitDienst(t, { fristMs: UEBER_DER_HOECHSTDAUER_FRIST_MS, umgebung: serverUhrUmgebung() }, async (dienst) => {
     const rechtzeitig = await ruf(dienst);
     await hebeAb(dienst, rechtzeitig);
     await verbinde(dienst, rechtzeitig);
@@ -201,18 +200,18 @@ test("frist-alarm-annahme-abschluss: nur der angenommene Anruf ohne Abschluss bi
   });
 });
 
-test("frist-alarm-annahme-abschluss: ohne Messwerte endet ein Anruf ohne Annahme ohne Messfehler", async () => {
-  await mitDienst({ fristMs: LANGE_FRIST_MS, umgebung: { METRIKEN_OTLP_URL: "" } }, async (dienst) => {
+test("frist-alarm-annahme-abschluss: ohne Messwerte endet ein Anruf ohne Annahme ohne Messfehler", { timeout: ZEITGRENZE_MS }, async (t) => {
+  await mitDienst(t, { fristMs: LANGE_FRIST_MS, umgebung: { METRIKEN_OTLP_URL: "" } }, async (dienst) => {
     const callId = await rufOhneAnnahme(dienst);
     assert.equal((await anrufIn(dienst, callId)).status, "failed");
     assert.ok(!dienst.srv.stdout.includes("[betriebsmessung]"), dienst.srv.stdout);
   });
 });
 
-test("frist-alarm-annahme-abschluss: wirft die Messung, nennt das Log den Messpunkt der Frist", async () => {
+test("frist-alarm-annahme-abschluss: wirft die Messung, nennt das Log den Messpunkt der Frist", { timeout: ZEITGRENZE_MS }, async (t) => {
   const umgebung = { NODE_OPTIONS: `--import=data:text/javascript,${encodeURIComponent(WERFENDER_ZAEHLER)}` };
-  await mitDienst({ fristMs: LANGE_FRIST_MS, umgebung }, async (dienst) => {
-    await waitForLog(dienst.srv, /\[betriebsmessung\] anruf_frist_versaeumt fehlgeschlagen: zaehler kaputt/, WARTE_FRIST_MS);
+  await mitDienst(t, { fristMs: LANGE_FRIST_MS, umgebung }, async (dienst) => {
+    await wartet(dienst, () => /\[betriebsmessung\] anruf_frist_versaeumt fehlgeschlagen: zaehler kaputt/.test(dienst.srv.stdout));
     const antwort = await abrufMitFrist(`${dienst.srv.localUrl}/healthz`);
     assert.equal(antwort.status, HTTP_OK);
   });

@@ -1,6 +1,8 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import { BASE_ENV, waitUntil } from "../helpers.js";
+import { EventEmitter } from "node:events";
+import { BASE_ENV } from "../helpers.js";
+import { pgliteAenderungen } from "../gemeinsam/pglite-instanz.js";
 import { pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 import { aufraeumenVormerken, vorlage } from "../pglite-helfer.js";
 import { poolAufPglite, serverImportieren } from "../abrechnung/server-mit-testdatenbank.js";
@@ -9,7 +11,7 @@ const MANDANT = "t_uebergabe_boot";
 const ANRUF = "call_uebergabe_boot";
 const TRAEGER = "CA_uebergabe_boot";
 const TELNYX_BASIS = "https://telnyx.uebergabe-boot.invalid";
-const FRIST_BIS_AUFLEGEN_MS = 10_000;
+const ZEITGRENZE_MS = 120_000;
 
 function umgebungSetzen() {
   Object.assign(process.env, BASE_ENV, pgSpeicherUmgebung("postgres://uebergabe-boot-attrappe.invalid/hermes"), {
@@ -48,14 +50,17 @@ const fremderAnruf = (db, id) =>
   );
 
 const anfragen = [];
+const anfrageMeldungen = new EventEmitter();
 let store = null;
 umgebungSetzen();
+const { warteBis } = await import("../pg-helpers.js");
 const db = await datenbankAnlegen(() => store);
 globalThis.fetch = async (url, optionen = {}) => {
   const ziel = new URL(String(url));
   if (ziel.origin !== TELNYX_BASIS) throw new Error(`Testaufbau: kein Zugriff nach außen (${ziel.origin}${ziel.pathname})`);
   const form = new URLSearchParams(String(optionen.body));
   anfragen.push({ pfad: ziel.pathname, status: form.get("Status"), url: form.get("Url") });
+  anfrageMeldungen.emit("aenderung", "anfrage");
   return new Response("{}", { status: form.get("Url") ? 500 : 200 });
 };
 store = await import("../../src/store.js");
@@ -80,15 +85,16 @@ after(() => {
   server.close();
 });
 
-test("Kriterium 6: scheitert die Umleitung eines Anrufs, den dieser Prozess nie gesehen hat, legt der Boot-Takt das Traegerbein ueber die gelesene Zeile auf und leert die Frist", async () => {
+test("Kriterium 6: scheitert die Umleitung eines Anrufs, den dieser Prozess nie gesehen hat, legt der Boot-Takt das Traegerbein ueber die gelesene Zeile auf und leert die Frist", { timeout: ZEITGRENZE_MS }, async (t) => {
   await fremderAnruf(db, ANRUF);
   assert.equal(store.getCall(ANRUF), null);
-  await waitUntil(() => anfragen.some((anfrage) => anfrage.status === "completed"), { timeoutMs: FRIST_BIS_AUFLEGEN_MS });
+  await warteBis(t, { quellen: [anfrageMeldungen] }, () => anfragen.some((anfrage) => anfrage.status === "completed"));
   const aufgelegt = anfragen.filter((anfrage) => anfrage.status === "completed");
   assert.deepEqual(aufgelegt.map((anfrage) => anfrage.pfad.split("/").at(-1)), [TRAEGER]);
   assert.ok(anfragen.some((anfrage) => anfrage.url === `${BASE_ENV.PUBLIC_URL}/voice/el-rueckfall?callId=${ANRUF}&quelle=frist`), JSON.stringify(anfragen));
-  await waitUntil(
+  await warteBis(
+    t,
+    { quellen: [pgliteAenderungen] },
     async () => (await imMandanten(db, "SELECT frist_uebergabe_at FROM call WHERE id = $1", [ANRUF]))[0].frist_uebergabe_at === null,
-    { timeoutMs: FRIST_BIS_AUFLEGEN_MS },
   );
 });

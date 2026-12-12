@@ -15,9 +15,8 @@ import {
   seedState,
   startIdp,
   toolCall,
-  warteAufEreignis,
 } from "../helpers.js";
-import { starteHermesAufPglite, waitForStoreStatePg } from "../pg-helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { CONV_ID } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
@@ -32,7 +31,7 @@ const AUFTRAG = "Ich möchte einen Haarschnitt für Donnerstagvormittag buchen."
 const KENNUNG = "6182";
 const AGENT_ID = `agent_${KENNUNG}`;
 const HTTP_OK = 200;
-const WARTE_FRIST_MS = 10_000;
+const ZEITGRENZE_MS = 120_000;
 const ABFRAGE_TAKT_MS = "100";
 const AUDIO_BYTES = 200_000;
 const CONVERSATION_LAEUFT = Object.freeze({ conversation_id: CONV_ID, status: "in-progress", transcript: [], metadata: {} });
@@ -143,12 +142,12 @@ async function initAnfrage(srv, call) {
   return { status: antwort.status, json: await antwort.json() };
 }
 
-test("Gesamtweg Telnyx-Vorspann: place_call, Annahme, Init-Bindung, Gespraech und Abschluss ergeben einen abgeschlossenen Anruf mit Transkript", async () => {
+test("Gesamtweg Telnyx-Vorspann: place_call, Annahme, Init-Bindung, Gespraech und Abschluss ergeben einen abgeschlossenen Anruf mit Transkript", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitGesamtweg(async ({ srv, idp, telnyx, el, signer }) => {
     const callId = await platziere({ srv, idp });
     const anrufIn = (stand) => stand.calls.find((eintrag) => eintrag.id === callId);
     const anruf = async () => anrufIn(await srv.leseSpeicher());
-    const warteAuf = (bedingung) => warteAufEreignis([srv.ereignisse], bedingung, { timeoutMs: WARTE_FRIST_MS });
+    const warteAuf = (bedingung) => srv.warteBis(t, bedingung);
     await warteAuf(() => gewaehlt(telnyx, callId).length === 1);
     assert.equal((await anruf()).costProfile, KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI);
     assert.equal((await anruf()).from, ABSENDER);
@@ -164,7 +163,7 @@ test("Gesamtweg Telnyx-Vorspann: place_call, Annahme, Init-Bindung, Gespraech un
     assert.equal(override.agent.first_message, "", "nach dem Vorspann ist die erste Nachricht des Agenten leer");
     assert.equal(variablen.objective, AUFTRAG);
     assert.ok(variablen.eroeffnung_gesagt.includes("KI"), variablen.eroeffnung_gesagt);
-    await waitForStoreStatePg(srv, (stand) => anrufIn(stand).elevenlabsConversationId === CONV_ID, WARTE_FRIST_MS);
+    await warteAuf(async () => (await anruf()).elevenlabsConversationId === CONV_ID);
 
     await telnyxEreignis({ srv, signer, callId }, "call.playback.ended", { status: "completed" });
     await telnyxEreignis({ srv, signer, callId }, "call.answered", { bein: elVon(callId) });
@@ -172,7 +171,10 @@ test("Gesamtweg Telnyx-Vorspann: place_call, Annahme, Init-Bindung, Gespraech un
 
     el.setzeAntwort(GESPRAECH_FERTIG);
     await telnyxEreignis({ srv, signer, callId }, "call.hangup");
-    await waitForStoreStatePg(srv, (stand) => anrufIn(stand).status === "completed" && anrufIn(stand).billedAt, WARTE_FRIST_MS);
+    await warteAuf(async () => {
+      const stand = await anruf();
+      return stand.status === "completed" && stand.billedAt;
+    });
     assert.equal((await anruf()).summary, ZUSAMMENFASSUNG);
     assert.deepEqual((await anruf()).transcript.map((zeile) => zeile.text).slice(-ZEILEN.length), ZEILEN);
   });

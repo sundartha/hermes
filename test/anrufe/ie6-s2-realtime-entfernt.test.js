@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { WEBSOCKET_BEISPIEL_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
 import { postTelnyxIncoming, seedWithTelnyxNumber, seedState, seedCall } from "../helpers.js";
-import { starteHermesAufPglite, waitForStoreStatePg } from "../pg-helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import anfrageMitFrist from "../gemeinsam/anfrage-mit-frist.mjs";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
@@ -11,6 +11,7 @@ const HTTP_SWITCHING_PROTOCOLS = 101;
 const REARM_ABGELAUFEN_MS = 10_000_000;
 const FRISTEN_TAKT_MS = 40;
 const REARM_MAX_DURATION_S = 180;
+const ZEITGRENZE_MS = 120_000;
 const ALTER_OPENAI_SCHLUESSEL = "sk-alt-nie-gelesen";
 
 const ALTE_REALTIME_SCHALTER_AN = Object.freeze({
@@ -101,7 +102,7 @@ test("IE6-S2-4: kein WebSocket-Upgrade auf /media/telnyx", async () => {
   }
 });
 
-test("IE6-S2-5: Fristen-Lauf ohne Realtime-Sonderfall", async () => {
+test("IE6-S2-5: Fristen-Lauf ohne Realtime-Sonderfall", { timeout: ZEITGRENZE_MS }, async (t) => {
   const answeredAt = new Date(Date.now() - REARM_ABGELAUFEN_MS).toISOString();
   const srv = await starteHermesAufPglite({
     env: { ...ALTE_REALTIME_SCHALTER_AN, FRISTEN_TAKT_MS: String(FRISTEN_TAKT_MS) },
@@ -119,10 +120,10 @@ test("IE6-S2-5: Fristen-Lauf ohne Realtime-Sonderfall", async () => {
     }),
   });
   try {
-    const stand = await waitForStoreStatePg(
-      srv,
-      (state) => state.calls.find((eintrag) => eintrag.id === "call_ie6s2_rearm")?.status === "failed",
-    );
+    const stand = await srv.warteBis(t, async () => {
+      const state = await srv.leseSpeicher();
+      return state.calls.find((eintrag) => eintrag.id === "call_ie6s2_rearm")?.status === "failed" && state;
+    });
     assert.equal(stand.calls.find((eintrag) => eintrag.id === "call_ie6s2_rearm").failureReason, "max-duration-cap");
   } finally {
     await srv.stop();
