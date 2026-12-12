@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-import { config } from "../src/config.ts";
 import * as store from "../src/store.js";
 import { TENANT_STATUS } from "../src/begriffe/mandant.ts";
 import { makeAccounts } from "../src/web-auth.js";
@@ -16,14 +15,6 @@ if (!tenantId) {
   console.error("Aufruf: node scripts/unlock-tenant.js <tenantId> [--apply]");
   console.error("Setzt den Tenant auf active und loescht den Grace-Anker suspended_at.");
   console.error("Ohne --apply: Trockenlauf, zeigt nur den Ist-Zustand.");
-  process.exit(1);
-}
-
-if (config.store.storeBackend !== "pg") {
-  console.error(
-    "[unlock-tenant] Tenant-Status/Accounts existieren nur im pg-Backend " +
-      "(STORE_BACKEND=pg + DATABASE_URL). Im json-Pfad gibt es nichts zu entsperren.",
-  );
   process.exit(1);
 }
 

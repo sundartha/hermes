@@ -10,13 +10,12 @@ import {
 import { KYC_OUTBOUND_MIN } from "../src/begriffe/mandant.ts";
 
 const EXIT_ABORT = 1;
-const PG_BACKEND = "pg";
 const PREFIX = "[seed-reviewer-demo]";
 const USAGE =
   "Aufruf: node scripts/seed-reviewer-demo.mjs [--apply --tenant <ID> [--dienst-gestoppt]]\n" +
   "Ohne --apply: Trockenlauf, es wird nichts geschrieben.";
 const PG_ABORT =
-  "Abbruch: STORE_BACKEND=pg verlangt --dienst-gestoppt. Den Dienst VOR dem Lauf stoppen und " +
+  "Abbruch: --apply verlangt --dienst-gestoppt. Den Dienst VOR dem Lauf stoppen und " +
   "danach starten - der pg-Flush schreibt ALLE Mandanten zurueck und loescht fehlende Zeilen; " +
   "bei laufendem Dienst gingen die Seed-Zeilen verloren oder dessen Schreibungen (auch " +
   "Nutzungs- und Budget-Zaehler) wuerden ueberschrieben.";
@@ -83,14 +82,7 @@ async function seedEndedAtIso(billing) {
   });
 }
 
-const NOTHING_TO_CLOSE = async () => {};
-
-async function openStore({ storeBackend, databaseUrl }) {
-  if (storeBackend !== PG_BACKEND) {
-    const store = await import("../src/store.js");
-    await store.oeffneSpeicher();
-    return { store, close: NOTHING_TO_CLOSE };
-  }
+async function openStore({ databaseUrl }) {
   const { expectedSchemaColumns, openPgStoreWithoutMigration } =
     await import("./lib/pg-schema-abgleich.mjs");
   const { createPgPoolRunner } = await import("../src/store/pg-runner.js");
@@ -115,8 +107,7 @@ async function main() {
   if (!options.apply) return printDryRun();
   if (!options.tenant) return abort(`--apply verlangt --tenant <ID>.\n${USAGE}`);
   const { config } = await import("../src/config.ts");
-  if (config.store.storeBackend === PG_BACKEND && !options["dienst-gestoppt"])
-    return abort(PG_ABORT);
+  if (!options["dienst-gestoppt"]) return abort(PG_ABORT);
   const { store, close } = await orAbort(() => openStore(config.store));
   await applySeed(store, options.tenant, config.billing);
   return close();

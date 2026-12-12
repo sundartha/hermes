@@ -22,6 +22,7 @@ import { PROVIDER } from "../begriffe/nummern-vergabe.ts";
 import { elevenlabsNummern } from "../elevenlabs/nummern-port.ts";
 import { HTTP_SERVER_ERROR } from "../utils/http.ts";
 import { MS_PER_HOUR } from "../utils/timer.ts";
+import { jetztMs } from "../utils/zeitquelle.ts";
 import { stripeBilling } from "../billing/stripe.ts";
 import { makeStripeWebhookRoute } from "../routes/stripe-webhook.ts";
 import { config as globaleConfig, isSelfServiceLive } from "../config.ts";
@@ -53,7 +54,7 @@ async function scheduleSweep(zeitplan, { name, logTag, intervalMs, ersterLaufAbw
 
 function scheduleReleaseReconcile(zeitplan, deps) {
   return scheduleSweep(zeitplan, { name: "did-release", logTag: "[did-release]", intervalMs: RELEASE_RECONCILE_INTERVAL_MS, ersterLaufAbwarten: true }, () =>
-    runReleaseReconcile({ ...deps, nowMs: Date.now() }),
+    runReleaseReconcile({ ...deps, nowMs: jetztMs() }),
   );
 }
 
@@ -71,7 +72,7 @@ const STRIPE_RECONCILE_INTERVAL_MS = 6 * MS_PER_HOUR;
 
 function scheduleStripeReconcile(zeitplan, deps) {
   return scheduleSweep(zeitplan, { name: "stripe-reconcile", logTag: "[stripe-reconcile]", intervalMs: STRIPE_RECONCILE_INTERVAL_MS }, () =>
-    runStripeSubscriptionReconcile({ ...deps, nowMs: Date.now() }),
+    runStripeSubscriptionReconcile({ ...deps, nowMs: jetztMs() }),
   );
 }
 

@@ -237,8 +237,8 @@ const provisionRetryWatch = makeProvisionRetryWatch({
 
 const ttsStore = createTtsStore({
   ttlMs: config.voice.elevenLabsPlayTts.tokenTtlMs,
-  ablage: config.store.storeBackend === "pg" ? store.ttsAblage : null,
-  bisFreigabeAblage: config.store.storeBackend === "pg" ? makeAblageBisFreigabe(store.ttsAblage) : null,
+  ablage: store.ttsAblage,
+  bisFreigabeAblage: makeAblageBisFreigabe(store.ttsAblage),
 });
 
 const TTS_QUOTA_WARN_EVENT = "tts_quota_warning";

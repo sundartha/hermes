@@ -7,7 +7,6 @@ import { promisify } from "node:util";
 import { POSTGRES_VARIABLE } from "./echtes-postgres.js";
 import { pgStartUmgebung } from "./pg-start-umgebung.js";
 import { echteDatenbankMitRolle } from "./test-rolle.js";
-import { ANBIETER, LEITUNGSPLATZ_ENTSCHEIDUNG, leitungsplaetze } from "../../src/store.js";
 import { postgresVorhanden, starteHermesAufEchtemPostgres } from "../anrufe/hermes-mit-postgres.js";
 
 const execFileAsync = promisify(execFile);
@@ -81,20 +80,4 @@ test("Belegen: antwortet die Datenbank nicht, lautet die Entscheidung Anbieter v
     assert.deepEqual(ergebnis, { entscheidung: "anbieter_voll" });
     assert.equal((await sql("SELECT count(*)::int AS anzahl FROM leitungsplatz")).rows[0].anzahl, 0);
   });
-});
-
-const BELEGUNG = Object.freeze({
-  callId: "call_vor_dem_oeffnen",
-  tenantId: "tenant_vor_dem_oeffnen",
-  weg: ANBIETER.TELNYX,
-  maxDauerS: 600,
-  hoechstzahlKunde: 1,
-});
-
-test("Leitungsplaetze arbeiten im Speicher des Prozesses, solange noch kein Speicher geoeffnet ist", async () => {
-  assert.equal(await leitungsplaetze.pruefenAusgehend(BELEGUNG), LEITUNGSPLATZ_ENTSCHEIDUNG.FREI);
-  assert.deepEqual(await leitungsplaetze.belegenAusgehend(BELEGUNG), { entscheidung: LEITUNGSPLATZ_ENTSCHEIDUNG.FREI });
-  assert.equal(await leitungsplaetze.pruefenAusgehend(BELEGUNG), LEITUNGSPLATZ_ENTSCHEIDUNG.KUNDE_VOLL);
-  await leitungsplaetze.freigeben(BELEGUNG.callId);
-  assert.equal(await leitungsplaetze.pruefenAusgehend(BELEGUNG), LEITUNGSPLATZ_ENTSCHEIDUNG.FREI);
 });

@@ -22,7 +22,6 @@ load_db_url() {
     fi
   fi
   export DATABASE_URL
-  export STORE_BACKEND=pg
   local masked="${DATABASE_URL##*@}"
   printf '[prod-setup] Ziel-DB-Host: %s\n' "${masked%%\?*}" >&2
 }

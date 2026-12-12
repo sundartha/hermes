@@ -20,7 +20,6 @@ import { mitRoutenServer } from "../anrufe/routen-server.js";
 const HTTP_OK = 200;
 const HTTP_UNAUTHORIZED = 401;
 const DEPLOY_TOKEN = "d".repeat(DEPLOY_TOKEN_MIN_LENGTH);
-const PRODUKTIONS_BACKEND = "pg";
 const EIN_LAUFENDER_ANRUF = Object.freeze({ id: "call_inventar_laufend", status: "active" });
 const MAX_DAUER_S = 600;
 
@@ -111,23 +110,27 @@ function collectRoutes(app) {
   return routes;
 }
 
-async function buildAppFor(storeBackend, deps) {
-  const previous = config.store.storeBackend;
-  config.store.storeBackend = storeBackend;
+async function buildAppFor(deps) {
+  const { app } = await withSilencedConsole(() => buildApp(deps));
+  return app;
+}
+
+async function graphFor() {
+  return collectRoutes(await buildAppFor(inventoryDeps()));
+}
+
+async function graphOhneSitzungsgeheimnis() {
+  const vorher = config.auth.sessionSecret;
+  config.auth.sessionSecret = "";
   try {
-    const { app } = await withSilencedConsole(() => buildApp(deps));
-    return app;
+    return await graphFor();
   } finally {
-    config.store.storeBackend = previous;
+    config.auth.sessionSecret = vorher;
   }
 }
 
-async function graphFor(storeBackend) {
-  return collectRoutes(await buildAppFor(storeBackend, inventoryDeps()));
-}
-
-const PROD_GRAPH = await graphFor(PRODUKTIONS_BACKEND);
-const LEAN_GRAPH = await graphFor("json");
+const PROD_GRAPH = await graphFor();
+const LEAN_GRAPH = await graphOhneSitzungsgeheimnis();
 
 const keysOf = (graph) => new Set(graph.map((route) => routeKey(route.method, route.path)));
 const PROD_KEYS = keysOf(PROD_GRAPH);
@@ -266,7 +269,7 @@ test("Routen-Inventar: die echte App gibt /intern/anrufe-laufend Konfiguration u
     config.auth.deployToken = vorher;
   });
   const deps = { ...inventoryDeps(), store: speicherMitEinemLaufendenAnruf() };
-  const app = await buildAppFor(PRODUKTIONS_BACKEND, deps);
+  const app = await buildAppFor(deps);
   const server = app.listen(0, "127.0.0.1");
   await once(server, "listening");
   kontext.after(() => {
@@ -320,7 +323,7 @@ test("Routen-Inventar: eine unbekannte Route ohne Auth wird als ungeschuetzt gem
   );
 });
 
-test("Routen-Inventar: ohne pg-Backend fehlt der Web-Login-Block (der Graph-Schalter wirkt)", () => {
+test("Routen-Inventar: ohne Sitzungsgeheimnis fehlt der Web-Login-Block (der Graph-Schalter wirkt)", () => {
   const leanKeys = keysOf(LEAN_GRAPH);
   for (const key of WEB_LOGIN_PROOF) {
     assert.ok(
@@ -358,17 +361,6 @@ test("AUTH-P6-7: die Betreiber-Routen tragen webAuthGateMiddleware UND adminOnly
   }
 });
 
-test("AUTH-P6-8: ohne pg-Backend sind die Betreiber-Routen gar nicht gemountet (Kehrseite von AUTH-P6-5, In-Process)", () => {
-  const leanKeys = keysOf(LEAN_GRAPH);
-  for (const key of OPERATOR_ROUTE_KEYS) {
-    assert.ok(
-      !leanKeys.has(key),
-      `${key} existiert auch ohne pg-Backend - die Betreiber-Routen duerfen ohne ` +
-        "operatorAuth (webAuthMw+adminMw) gar nicht gemountet sein (fail-closed by construction).",
-    );
-  }
-});
-
 function pruefeOhneBetreiberRouten(routen) {
   const keys = keysOf(routen);
   assert.ok(keys.has("GET /healthz"), "ohne Routen im Graph prueft dieser Test nichts");
@@ -381,7 +373,7 @@ test("AUTH-P6-8 mit pg: ohne Sitzungsgeheimnis sind die Betreiber-Routen gar nic
   kontext.after(() => {
     config.auth.sessionSecret = vorher;
   });
-  pruefeOhneBetreiberRouten(await graphFor(PRODUKTIONS_BACKEND));
+  pruefeOhneBetreiberRouten(await graphFor());
 });
 
 test("AUTH-P6-8 mit pg: scheitert der Web-Login beim Start, sind die Betreiber-Routen gar nicht gemountet", async () => {
@@ -391,7 +383,7 @@ test("AUTH-P6-8 mit pg: scheitert der Web-Login beim Start, sind die Betreiber-R
       throw new Error("Portal nicht erreichbar");
     },
   };
-  pruefeOhneBetreiberRouten(collectRoutes(await buildAppFor(PRODUKTIONS_BACKEND, deps)));
+  pruefeOhneBetreiberRouten(collectRoutes(await buildAppFor(deps)));
 });
 
 const STATUS_PATH = "/intern/status";
@@ -403,8 +395,9 @@ test("Routen-Inventar: die echte App gibt /intern/status Konfiguration und Speic
   kontext.after(() => {
     config.auth.statusToken = vorherigerSchluessel;
   });
-  const speicher = await import("../../src/store.js");
-  const app = await buildAppFor(PRODUKTIONS_BACKEND, { ...inventoryDeps(), store: speicher });
+  const { oeffneFassadeAufPglite } = await import("../pg-helpers.js");
+  const { speicher } = await oeffneFassadeAufPglite();
+  const app = await buildAppFor({ ...inventoryDeps(), store: speicher });
   const [ohneSchluessel, mitSchluessel] = await mitRoutenServer(app, async (basis) => [
     await withSilencedConsole(() => abrufMitFrist(`${basis}${STATUS_PATH}`)),
     await abrufMitFrist(`${basis}${STATUS_PATH}`, {

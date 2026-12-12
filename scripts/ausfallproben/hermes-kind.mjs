@@ -21,7 +21,6 @@ const REGISTRIERUNG = "phnum_ausfallprobe";
 export function kindUmgebung({ weicheUrl, datenVerzeichnis, port, datenbankUrl, kennung }) {
   if (!datenbankUrl) throw new Error("Hermes-Kind braucht eine Datenbankadresse (DATABASE_URL)");
   return {
-    STORE_BACKEND: "pg",
     DATABASE_URL: datenbankUrl,
     ...(kennung ? { RENDER_INSTANCE_ID: kennung } : {}),
     NODE_ENV: "production",
