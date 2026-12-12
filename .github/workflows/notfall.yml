@@ -20,28 +20,9 @@ on:
 permissions: {}
 
 jobs:
-  live-anhalten:
-    name: Workflow live abschalten
-    if: >-
-      inputs.aktion == 'zurueckrollen' &&
-      github.ref == 'refs/heads/master' &&
-      contains(fromJSON('["Antonio20045","jonas986"]'), github.triggering_actor) &&
-      contains(fromJSON('["Antonio20045","jonas986"]'), github.actor)
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    permissions:
-      actions: write
-    steps:
-      - name: Workflow live abschalten
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh workflow disable live.yml --repo "$GITHUB_REPOSITORY"
-
   zurueckrollen:
     name: Zurückrollen
-    needs: live-anhalten
     if: >-
-      always() &&
       inputs.aktion == 'zurueckrollen' &&
       github.ref == 'refs/heads/master' &&
       contains(fromJSON('["Antonio20045","jonas986"]'), github.triggering_actor) &&

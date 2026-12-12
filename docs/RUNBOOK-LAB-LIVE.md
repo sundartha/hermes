@@ -1,17 +1,17 @@
 # RUNBOOK: Lab -> Live (Gateway `vodafone-agent` und Website `apps/web`)
 
 Zweck: Jede Aenderung geht ueber einen Pull Request auf `master`. Nach dem
-Merge prueft der Workflow `staging` den Staging-Dienst, und der Workflow
-`live` entscheidet, ob die Produktion genau diesen Commit bekommt. Niemand
-deployt die Produktion mehr von Hand per API-Schluessel. Der Branch `staging`
-wird nicht mehr benutzt.
+Merge prueft der Workflow `staging` den Staging-Dienst; die Produktion
+bekommt einen Commit per Handstart im Render-Dashboard, nachdem der
+`staging`-Lauf dieses Commits gruen war. Der Branch `staging` wird nicht mehr
+benutzt.
 
 ## Services (Render)
 
 | Rolle | Service | Quelle | Deploy |
 |---|---|---|---|
 | Staging (Gateway) | `hermes-staging` (Render Free) | `master` | gebaut vom Workflow `staging` ueber die Render-API (`staging-bauen` in `tools/deploy-weg.mjs`); bei Render steht der Dienst noch auf Auto-Deploy `commit` ("On Commit", Stand 2026-11-29) und baut auch selbst, bis Antonio oder Jonas das mit `staging-autodeploy` umstellen ("Auto-Deploy bei Render") |
-| Produktion (Gateway) | `vodafone-agent` (srv-d8m0fhflk1mc73bno570, Render Free) | `master` | nur ueber den Workflow `live` (Auto-Deploy bei Render aus) |
+| Produktion (Gateway) | `vodafone-agent` (srv-d8m0fhflk1mc73bno570, Render Free) | `master` | nur per Handstart des Commits im Render-Dashboard nach gruenem `staging`-Lauf (Auto-Deploy bei Render aus) |
 | Labor (Website) | `hermes-web-staging` (srv-d93r4jnlk1mc739s504g) | `master` | wie `hermes-staging`: gebaut vom Workflow `staging` |
 | Website live | `hermes-web` (srv-d8tbfghkh4rs73bs63pg) | `master` | nur per Handstart im Render-Dashboard; Auto-Deploy aus (`autoDeploy` in `render.yaml`, dazu der Handgriff unter "Auto-Deploy bei Render") |
 
@@ -19,17 +19,15 @@ Die Adressen und die Dienst-ID sind oeffentlich und stehen fest in den
 Workflows, nicht als GitHub-Variablen: `STAGING_URL` =
 `https://hermes-staging-erpv.onrender.com` (staging.yml), `PRODUKTION_URL` =
 `https://app.sundartha.com` und `RENDER_SERVICE_ID` =
-`srv-d8m0fhflk1mc73bno570` (live.yml). Aendert sich einer dieser Werte, geht
+`srv-d8m0fhflk1mc73bno570` (notfall.yml). Aendert sich einer dieser Werte, geht
 die Aenderung als Pull Request in die Workflow-Datei. Beide Dienste melden
 unter `/healthz` den Commit, der gerade laeuft.
 
 `HERMES_DEPLOY_TOKEN` ist das Token, mit dem der Workflow `notfall` die
 Anrufpause setzt und liest und laufende Anrufe meldet (`anrufpause` in
 `tools/deploy-weg/deploy.mjs`; die Produktion prueft es in
-`deployTokenAbgewiesen`, `src/routes/intern-anrufe-laufend.js`). `live` fragt
-damit keine laufenden Anrufe mehr ab, fuehrt es aber weiter als Pflichtwert
-(`tools/deploy-weg/einstellungen.mjs`, Schritt `deploy`). Das Format steht
-dort als Muster fuer `HERMES_DEPLOY_TOKEN`; es steht mit demselben Wert an
+`deployTokenAbgewiesen`, `src/routes/intern-anrufe-laufend.js`). Das Format
+steht in `tools/deploy-weg/einstellungen.mjs` als Muster fuer `HERMES_DEPLOY_TOKEN`; es steht mit demselben Wert an
 zwei Stellen: als Secret im GitHub-Environment `produktion` und als
 Umgebungsvariable beim Render-Dienst `vodafone-agent`. Fehlt es auf dem
 Server oder passt es nicht zum Muster, lehnt die Produktion die Anfragen von
@@ -37,7 +35,7 @@ Server oder passt es nicht zum Muster, lehnt die Produktion die Anfragen von
 
 Der Gateway baut und serviert das Website-Build mit (`app.sundartha.com`).
 Eine Aenderung unter `apps/web/` geht deshalb auch mit dem naechsten
-Produktions-Deploy ueber `live` hinaus.
+Produktions-Deploy (Handstart im Render-Dashboard) hinaus.
 
 Das Labor traegt `X-Robots-Tag: noindex` (kein SEO-Leak) und spiegelt die
 Live-CSP (`default-src 'self'; script-src 'self'; ...`) — was im Labor
@@ -63,7 +61,7 @@ ohne die Var bricht der Build ab).
      `tools/deploy-weg/einstellungen.mjs`). Lautet das Urteil "nicht bauen",
      endet der Lauf gruen mit der Zeile "Staging uebersprungen: N von M
      Merges"; der Job `staging` ist dann uebersprungen und zaehlt weder als
-     Staging-Beweis fuer `live` noch als roter Lauf;
+     gruener Staging-Lauf fuer einen Produktions-Deploy noch als roter Lauf;
    - sonst loest der Job `staging` vor dem Abwarten `staging-bauen` fuer
      genau diesen Commit aus (Secret `RENDER_API_KEY`);
    - wartet, bis `/healthz` von Staging genau diesen Commit meldet
@@ -74,69 +72,38 @@ ohne die Var bricht der Build ab).
      `POST /mcp` ohne Anmeldung mit 401 abgelehnt wird;
    - meldet Staging schon einen neueren master-Commit, endet der Lauf rot
      ("ueberholt"). Kommen zwei Merges kurz hintereinander, bricht der
-     aeltere Lauf ab; live geht dann nur der neuere Commit.
-4. **Workflow `live`** (startet automatisch nach einem gruenen `staging`-Lauf):
-   - Job `entscheiden` prueft unter anderem: der `staging`-Lauf war gruen und
-     kam von einem echten Push auf `master` in diesem Repo; der Commit ist der
-     Merge eines Pull Requests, dessen Pflicht-Checks gruen waren; der Commit
-     ist neuer als der, den die Produktion unter `/healthz` meldet.
-     Danach vergleicht der **Gespraechsabdruck** Produktion und Kandidat:
-     Init-Inhalt des ausgehenden Anrufs, Eingangs-Antwort, Prompt-Texte, Sprach-Bausteine
-     und die besessenen Felder der Agent-Vorlage.
-   - **Gespraech unveraendert:** Job `deploy` (Environment `produktion`;
-     ohne Reviewer und ohne Wartezeit, also ohne Freigabe von Hand) weckt die
-     Produktion, loest den Render-Deploy genau dieses Commits aus, ohne auf
-     laufende Anrufe zu warten und ohne Anrufpause, und wartet, bis
-     `/healthz` der Produktion den neuen Commit meldet. Ein laufender Anruf
-     bricht den Deploy auch beim Umschalten (`update_in_progress`) nicht ab,
-     wird aber gekappt: #3375 (Anrufe ueberleben den Deploy ueber mehrere
-     Instanzen) ist offen, die Produktion laeuft mit einer Instanz. Live-Deploy
-     erst, wenn #3375 erledigt ist; bis dahin kappt ein Deploy laufende Anrufe.
+     aeltere Lauf ab; in die Produktion geht dann nur der neuere Commit.
+4. **Produktions-Deploy** (nur Antonio20045 oder jonas986): Nach einem gruenen
+   `staging`-Lauf fuer genau diesen Commit startet der Deploy von Hand im
+   Render-Dashboard -> `vodafone-agent` -> "Manual Deploy" -> den Commit
+   waehlen. Danach mit `/healthz` pruefen, dass die Produktion den Commit
+   meldet. Ein laufender Anruf bricht den Deploy auch beim Umschalten
+   (`update_in_progress`) nicht ab, wird aber gekappt: #3375 (Anrufe
+   ueberleben den Deploy ueber mehrere Instanzen) ist offen, die Produktion
+   laeuft mit einer Instanz.
    - **Aufwachen:** `vodafone-agent` und `hermes-staging` laufen auf Render
      Free und schlafen nach 15 Minuten ohne Verkehr ein; das Aufwachen
-     dauert etwa eine Minute, solange zeigt Render eine Ladeseite. Vor jeder
-     einzelnen Abfrage der Produktion weckt `live` sie deshalb zuerst:
-     `/healthz` mit 90 Sekunden Frist, alle 20 Sekunden erneut, hoechstens
-     5 Minuten und nie laenger als die Restzeit des Schritts. Wach ist sie
-     erst, wenn `/healthz` mit HTTP 200 als JSON einen 40-stelligen Commit
-     meldet; die Ladeseite zaehlt nicht. Wacht sie nicht auf, endet der Lauf
-     rot ("nicht aufgewacht") und deployt nichts. Das Wecken macht nie etwas
-     gruen; danach folgt die normale Abfrage. Solange Render baut, haelt
-     `deploy` die alte Instanz mit einer `/healthz`-Abfrage je Runde wach.
-     Staging weckt die bestehende Warteschleife aus Schritt 3 mit.
-   - **Gespraech geaendert:** kein Deploy. Job `hoertest` legt das Issue
-     "Hoertest noetig vor dem Live-Deploy" an oder ersetzt dessen Text:
-     Commit, Namen der geaenderten Abdruck-Teile, Link zum Lauf, Anleitung.
-5. **Hoertest und Hand-Start** (nur Antonio20045 oder jonas986):
-   - Testanruf ueber Staging: klingt der Agent richtig, sagt er das
-     Richtige, in der richtigen Sprache und Stimme?
-   - Passt alles: GitHub -> Actions -> Workflow `live` -> "Run workflow",
-     Branch `master`, Eingabe `commit` = der Commit aus dem Issue. Der
-     Hand-Start gilt als bestaetigter Hoertest; danach laeuft Schritt 4 ohne
-     Hoertest-Sperre weiter (der Deploy bleibt gleich).
-   - Abgelehnt wird ein Hand-Start von anderen Personen, von einem anderen
-     Branch als `master` und fuer einen Commit ohne gruenen `staging`-Lauf
-     aus einem Push.
-   - Danach das Hoertest-Issue schliessen.
+     dauert etwa eine Minute, solange zeigt Render eine Ladeseite. Der
+     Workflow `notfall` weckt die Produktion vor jeder Abfrage: `/healthz`
+     mit 90 Sekunden Frist, alle 20 Sekunden erneut, hoechstens 5 Minuten.
+     Wach ist sie erst, wenn `/healthz` mit HTTP 200 als JSON einen
+     40-stelligen Commit meldet; die Ladeseite zaehlt nicht. Staging weckt
+     die bestehende Warteschleife aus Schritt 3 mit.
+5. **Hoertest:** Aendert ein Deploy den Prompt, die Sprach-Bausteine oder die
+   Agent-Vorlage, vorher einen Testanruf ueber Staging machen: klingt der
+   Agent richtig, sagt er das Richtige, in der richtigen Sprache und Stimme?
+   Erst danach den Handstart aus Schritt 4.
 6. **Rollback:**
-   - Zuerst den Workflow `live` abschalten: GitHub -> Actions -> linke
-     Leiste Workflow `live` -> Menue "..." -> "Disable workflow". Ein Rollback
-     in Render haelt `live` nicht an: Jeder spaetere Merge enthaelt den
-     fehlerhaften Commit, und aendert dieser das Gespraech nicht, deployt
-     `live` ihn ohne Menschen wieder.
-   - Dann Render-Dashboard -> `vodafone-agent` -> Deploys -> den frueheren
-     Deploy waehlen -> "Rollback" -> "Rollback to this deploy" (Sekunden).
-     Auf Render Free geht das nur zu einem der zwei letzten Deploys.
-     Render schaltet dabei Auto-Deploy ab; bei `vodafone-agent` ist es
-     ohnehin aus. Danach mit `/healthz` pruefen, welcher Commit in der
-     Produktion laeuft.
+   - Workflow `notfall` mit `zurueckrollen` (Anrufpause und Aufwecken wie im
+     Workflow beschrieben), oder Render-Dashboard -> `vodafone-agent` ->
+     Deploys -> den frueheren Deploy waehlen -> "Rollback" -> "Rollback to
+     this deploy" (Sekunden). Auf Render Free geht das nur zu einem der zwei
+     letzten Deploys. Render schaltet dabei Auto-Deploy ab; bei
+     `vodafone-agent` ist es ohnehin aus. Danach mit `/healthz` pruefen,
+     welcher Commit in der Produktion laeuft.
    - Die Ursache mit `git revert` auf einem eigenen Branch per Pull Request
-     beheben; der Revert geht denselben Weg wie oben.
-   - `live` erst wieder einschalten ("Enable workflow"), wenn die Korrektur
-     auf `master` gemergt ist. Fuer die Merges der Zwischenzeit startet
-     `live` nicht nachtraeglich; die Korrektur geht mit dem naechsten Merge
-     live oder per Hand-Start wie in Schritt 5 (mit Hoertest). Einen alten
-     Lauf von `live` startet niemand neu.
+     beheben; der Revert geht denselben Weg wie oben. Die Korrektur geht mit
+     dem naechsten Handstart in die Produktion.
 7. **Token wechseln** (`HERMES_DEPLOY_TOKEN`): neuen Wert an beiden Stellen
    eintragen (GitHub-Environment `produktion` und Render `vodafone-agent`).
    Render uebernimmt den neuen Wert erst mit einem Deploy. Danach deployt Antonio den Commit, den
@@ -148,8 +115,8 @@ ohne die Var bricht der Build ab).
 
 Zweck: npm-Pakete im Wurzelpaket und in `apps/web`, GitHub Actions und die
 Node-Hauptversion werden erkannt, nach einer Wartezeit geprueft und bei Gruen
-gemergt und deployt. Der Deploy geht den ueblichen Weg (`staging`, dann
-`live`); es gibt keinen Sonderweg und keine neue Umgebungsvariable an Hermes.
+gemergt. Der Deploy geht den ueblichen Weg (`staging`, dann Handstart der
+Produktion); es gibt keinen Sonderweg und keine neue Umgebungsvariable an Hermes.
 Keine Pruefung wird dafuer gelockert.
 
 **Regeln je Art.** Die Art eines Update-PRs bestimmt
@@ -177,24 +144,6 @@ Ausnahmeweg; sie bleiben bei `ACTIONS_WARTE_TAGE` in `tools/freigabe.mjs`.
 Die Werte der Wartezeiten stehen nur in ihren Quellen. Gleichzeitig laeuft
 hoechstens ein Update-PR in der Merge-Queue, und solange ein offener PR
 dieselbe `package.json` aendert, wird kein Update gemergt.
-
-**Nachkontrolle und Ruecknahme.** Nach dem Deploy eines Update-PRs
-(Dependabot-Zweig oder Label `node-hauptversion`) fragt der Job
-`nachkontrolle` in `live.yml` die Produktion, bis `/healthz` den neuen Commit
-und `ok` zeigt; Takt und Frist stehen in `tools/deploy-weg/takt.mjs`. Gelingt
-das nicht, oder schlug der Deploy fehl, legt er genau einen Revert-PR auf dem
-Zweig `revert/<sha7>` an und meldet es im GitHub-Issue
-`Nachkontrolle: Update-Deploy zurückgenommen`. Der Revert-PR geht durch
-dieselbe Pflicht-CI und wird nie automatisch gemergt. Fehlt das Token, gibt es
-keinen PR, und das Issue nennt den Handweg. Hat die Produktion den Commit
-bestaetigt, schickt die Nachkontrolle zusaetzlich je einen fremd signierten
-Webhook an `/voice/outbound` und `/voice/status` (Probe ohne Anruf, SMS oder
-MCP-Aufruf, Code in `tools/deploy-weg/zurueckrollen.mjs`); beide muessen `403`
-liefern. Sonst endet der Lauf rot und `SLACK_ALERT_URL` bekommt eine Meldung mit
-Lauf-Link und, falls Telnyx oder ElevenLabs eine Stoerung melden, der
-Anbieterzeile; einen Revert-PR gibt es dafuer nicht. Bei Deploys, die kein Update-PR
-ausgeloest hat, passiert nichts. Der schnelle manuelle Weg bleibt der
-Workflow `notfall` mit `zurueckrollen` (Schritt 6 oben).
 
 **Not-Aus.** Das Label `updates-pausiert` auf einem offenen Issue oder PR des
 Repos stoppt Auto-Merge sofort, auch fuer
@@ -225,17 +174,14 @@ nennt je Zeile oben die Tests, die sie belegen.
 - Der Branch `staging` wird nicht mehr benutzt: keine Pushes, keine Merges
   von dort. Loeschen darf ihn nur Antonio, erst nachdem dieses Runbook auf
   `master` ist und das Website-Labor nachweislich aus `master` baut.
-- Die Produktion wird nur ueber den Workflow `live` deployt. Ein
-  "Manual Deploy" im Render-Dashboard oder per API umgeht den
-  Gespraechsabdruck; erlaubt ist im Dashboard nur der Rollback.
-  Einzige Ausnahme ist der Deploy desselben Commits von Hand nach einem
-  Token-Wechsel (Schritt 7): Render uebernimmt den neuen Wert erst mit einem
-  Deploy, bis dahin lehnt die Produktion die Anrufpause von `notfall` ab.
-- Der Gespraechsabdruck sieht nicht: was das Sprachmodell im Gespraech
-  tatsaechlich formuliert, den Live-Agenten im ElevenLabs-Konto (dafuer
-  `npm run elevenlabs:drift`) und Render-Umgebungsvariablen. Ein Push des
-  Agenten (`npm run elevenlabs:push`) wirkt sofort und unabhaengig von diesem
-  Weg.
+- Die Produktion bekommt nur einen Commit, dessen Push-Lauf `staging` gruen
+  war, per Handstart im Render-Dashboard. Ein Deploy desselben Commits von
+  Hand nach einem Token-Wechsel (Schritt 7) ist ebenso erlaubt: Render
+  uebernimmt den neuen Wert erst mit einem Deploy, bis dahin lehnt die
+  Produktion die Anrufpause von `notfall` ab.
+- Ein Push des Agenten (`npm run elevenlabs:push`) wirkt sofort und
+  unabhaengig vom Deploy; den Live-Agenten im ElevenLabs-Konto vergleicht
+  `npm run elevenlabs:drift`.
 - Agent-Konfiguration beim Deploy: Der `preDeployCommand` jedes Render-Dienstes
   ist der Befehl `elevenlabs:push` aus `package.json` mit `--ausfuehren`. Jeder
   Dienst schreibt mit seinem `ELEVENLABS_API_KEY` nur auf den Agenten aus
@@ -245,7 +191,7 @@ nennt je Zeile oben die Tests, die sie belegen.
   zurueckgedreht. Den `preDeployCommand` setzen Antonio oder Jonas im
   Render-Dashboard (Staging zuerst, nach gruenem Staging-Deploy Live).
 - Render Free: 750 Free-Stunden je Workspace und Monat; danach setzt Render
-  alle Free-Dienste bis Monatsende aus, und `staging` und `live` enden rot.
+  alle Free-Dienste bis Monatsende aus, und `staging` endet rot.
 - Bekannte Luecke: der Deploy fragt nicht nach laufenden Anrufen; ein Anruf
   kann also jederzeit beim Umschalten laufen. Der alte Prozess wartet beim Beenden hoechstens
   die Gesamtfrist `SHUTDOWN_DRAIN_TIMEOUT_MS` (Wert in `render.yaml`) und
@@ -257,9 +203,7 @@ nennt je Zeile oben die Tests, die sie belegen.
   Anrufe ausgeloest werden; erst danach Dienst stoppen oder Schalter setzen.
 - `hermes-web` baut nicht bei jedem Merge: eine Aenderung unter `apps/web/`
   geht auf der Live-Website erst mit einem Handstart live, auch ein
-  Abhaengigkeits-Update oder dessen Ruecknahme. Der Handstart dort ist erlaubt;
-  das Verbot von "Manual Deploy" oben gilt der Produktion `vodafone-agent`.
-  Stand, Handgriff und Ruecknahme: "Auto-Deploy bei Render".
+  Abhaengigkeits-Update oder dessen Ruecknahme. Stand, Handgriff und Ruecknahme: "Auto-Deploy bei Render".
 - Welche Pfade bei Render keinen Bau ausloesen, steht in `render.yaml` unter
   `buildFilter` bei `vodafone-agent` und `hermes-web`; die Liste ist
   `RENDER_AUSGENOMMENE_PFADE` in `tools/deploy-weg/einstellungen.mjs`, ein Test
@@ -354,7 +298,7 @@ Werte: Befehl `staging-autodeploy` in `tools/deploy-weg/einstellungen.mjs`):
 Je Dienst meldet der Befehl den neuen Stand; ein zweiter Lauf aendert nichts.
 `--auto an` bringt nur den Bau durch Render bei jedem Commit zurueck. Der
 Workflow `staging` entscheidet weiter selbst, und ein uebersprungener Lauf
-zaehlt weiter nicht als Staging-Beweis fuer `live`. Soll der Workflow wieder bei
+zaehlt weiter nicht als gruener Staging-Lauf fuer einen Produktions-Deploy. Soll der Workflow wieder bei
 jedem Merge mit ausgelieferten Pfaden bauen und pruefen, geht
 `STAGING_BAU_SCHWELLE` in `tools/deploy-weg/einstellungen.mjs` per Pull Request
 auf 1.
@@ -373,7 +317,7 @@ Die Anrufprobe ruft in festem Takt die eigene Staging-Nummer an und prüft Annah
 
 Vorab-Prüfung: Nach Zielprüfung und Tagesgrenze und vor dem ersten Anruf stellt die Probe je Lauf eine Abfrage, die Methode `probe/voraussetzungen` auf `POST /intern/probe/mcp` mit den Sollwerten aus `STAGING_PROBE_AUFTRAGGEBER` und `STAGING_PROBE_VORNAME` (Probe-Seite `scripts/anruf-probe/vorab.mjs`, Prüfung `mandantMaengel` in `src/routes/intern-probe-mcp.js`). Bei einem Mangel ruft sie nicht an, schreibt alle Namen in eine Zeile `Probe rot: <Namen>` und meldet sofort, ohne Wiederholung, mit „Es fand kein Anruf statt“ über die Wege aus „Roter Staging-Nachtlauf im Slack-Kanal“. Die Namen stehen in `PROBE_MANGEL` (`src/begriffe/anrufe.ts`) und betreffen den Mandanten `owner` der Staging-Instanz: `mandant_nicht_aktiv`, `auftraggeber_fehlt`, `auftraggeber_weicht_ab`, `vorname_weicht_ab` (der in der Begrüßung wirksame Vorname, Quelle: `tenantContext` in `src/store/zustand/mandant.ts`); Leerraum am Rand zählt nicht. Auftraggeber und Vorname des Mandanten setzt ein Mensch. `vorab_nicht_lesbar` heißt, dass die Abfrage scheiterte (HTTP-Fehler, unbekannte Methode, Zeitüberschreitung oder unlesbare Antwort), zum Beispiel weil Staging einen Stand ohne die Methode fährt oder den Probe-Wert abweist. Der Aufruf `auflegen` fragt kein Vorab ab.
 
-Agent-Einstellung im Vorab: Dieselbe Abfrage liest den Staging-Agenten mit dem Schlüssel des Dienstes (Agent: `ELEVENLABS_AGENT_ID` der Staging-Instanz) und vergleicht die Felder aus `PROBE_AGENT_FELDER` (`src/begriffe/anrufe.ts`) unter `conversation_config` mit der Vorlage `elevenlabs/agent_configs/outbound-agent.template.json` des laufenden Stands (Quelle: `probeAgentMaengel` in `src/elevenlabs/probe-agent-einstellung.ts`). Jedes abweichende oder fehlende Feld heißt `agent_weicht_ab:<Feld>`; weder Route noch Ausgabe nennen Werte. `agent_nicht_lesbar` heißt, dass auch der zweite Leseversuch scheiterte (HTTP-Fehler, Zeitüberschreitung nach `FRIST_JE_VERSUCH_MS` je Versuch oder Antwort ohne `conversation_config`). Beides sperrt wie jede rote Probe die Live-Freigabe. Eine Abweichung behebt ein Mensch durch den Push der Vorlage auf den Staging-Agenten (`npm run elevenlabs:push`), nie durch Kürzen der Feldliste. Der Vergleich ersetzt den Drift-Abgleich aller besessenen Felder nicht (`npm run elevenlabs:drift`).
+Agent-Einstellung im Vorab: Dieselbe Abfrage liest den Staging-Agenten mit dem Schlüssel des Dienstes (Agent: `ELEVENLABS_AGENT_ID` der Staging-Instanz) und vergleicht die Felder aus `PROBE_AGENT_FELDER` (`src/begriffe/anrufe.ts`) unter `conversation_config` mit der Vorlage `elevenlabs/agent_configs/outbound-agent.template.json` des laufenden Stands (Quelle: `probeAgentMaengel` in `src/elevenlabs/probe-agent-einstellung.ts`). Jedes abweichende oder fehlende Feld heißt `agent_weicht_ab:<Feld>`; weder Route noch Ausgabe nennen Werte. `agent_nicht_lesbar` heißt, dass auch der zweite Leseversuch scheiterte (HTTP-Fehler, Zeitüberschreitung nach `FRIST_JE_VERSUCH_MS` je Versuch oder Antwort ohne `conversation_config`). Beides macht wie jede rote Probe den Staging-Lauf rot; ein Produktions-Deploy wartet auf einen gruenen Lauf. Eine Abweichung behebt ein Mensch durch den Push der Vorlage auf den Staging-Agenten (`npm run elevenlabs:push`), nie durch Kürzen der Feldliste. Der Vergleich ersetzt den Drift-Abgleich aller besessenen Felder nicht (`npm run elevenlabs:drift`).
 
 Prüfung der Prüfung: Im Zeitplan-Lauf des Jobs `staging` (`.github/workflows/staging.yml`, Schritt „Prüfung der Prüfung (monatlich)“, direkt vor „Heartbeat Nachtlauf“) läuft am Monatsersten (UTC) je Schicht eine absichtlich rote Bedingung und meldet eine als „Probe, kein echter Fehler“ gekennzeichnete Nachricht über `SLACK_ALERT_URL`; die Schichten stehen in `SCHICHTEN` in `tools/deploy-weg/hoertest.mjs` (`monatspruefung`), ein Anruf wird dabei nicht ausgelöst. Je Schicht steht die Zeile „Zeit bis Alarm Schicht <n>: <ms> ms“ im Log und in der Schritt-Zusammenfassung. Wird eine Schicht unter der roten Bedingung nicht rot, antwortet Slack nicht mit 2xx oder fehlt `SLACK_ALERT_URL`, endet der Schritt rot; dann läuft „Heartbeat Nachtlauf“ nicht, und die Better-Stack-Überwachung meldet den fehlenden Heartbeat. An allen anderen Tagen steht „übersprungen (nicht der Monatserste)“ im Log.
 
@@ -383,6 +327,6 @@ Drei weitere Gründe leitet `befundeVon` in `scripts/anruf-probe/anrufer.mjs` ab
 
 Die Probe misst außerdem die Zeit vom Start des Probe-Anrufs bis zum Klingeln am Ziel (Beginn des eingehenden Gegenanrufs in `list_calls`) und ist rot mit `klingeln_zu_spaet`, wenn sie über der Grenze liegt, bzw. mit `klingeln_fehlt`, wenn kein Wert lesbar ist (Grenze: `KLINGELN_GRENZE_S` in `scripts/anruf-probe/urteil.mjs`; Messung: `klingelnSekunden` in `scripts/anruf-probe/anrufer.mjs`). Die Teilzeiten dieser Strecke stehen im Server-Log unter `[el-vorspann] auftrag_bis_wahl` und `auftrag_bis_klingeln`.
 
-Die Probe prüft zusätzlich, dass das Ergebnis vorgetragen wird: nach dem Anrufende muss `get_call_result` innerhalb der Frist ein nicht leeres `result_summary` liefern, das nicht der Platzhalter `mcp.awaitSummary` aus `src/i18n/locales.ts` ist, sonst ist die Probe rot mit `ergebnis_fehlt` (Quelle: `ergebnisAbwarten` in `scripts/anruf-probe/anrufer.mjs`, Urteil in `scripts/anruf-probe/urteil.mjs`; der Text der Zusammenfassung wird nie ausgegeben). Eine rote Anrufprobe lässt den Schritt „Heartbeat Nachtlauf“ nicht ausbleiben, er hängt nur an „Staging abwarten und prüfen“ und an der Prüfung der Prüfung; die Probe hat ihren eigenen Heartbeat. Die Probe ist ein Schritt im Staging-Lauf ohne `continue-on-error`; eine doppelt rote Probe beendet den Lauf mit `failure`, und Live braucht einen grünen Push-Staging-Lauf für genau diesen Commit (Quelle: `tools/deploy-weg/herkunft.mjs`). So sperrt eine rote Probe die Live-Freigabe, ohne dass der Live-Weg eine eigene Prüfung hat. Zusätzlich sperrt ein roter jüngster Staging-Lauf auf master (Push oder Zeitplan, abgebrochene zählen nicht) jeden Live-Deploy und jeden Hand-Start, bis ein späterer Lauf grün ist; antwortet GitHub auf die Abfrage nicht mit 200 oder liefert sie keinen zählenden Lauf (Schlüssel `rot_staging_kein_lauf`), gilt das als rot (Quelle: `letzterStagingLauf` in `tools/deploy-weg/herkunft.mjs`, Wortlaut des Grundes in `tools/deploy-weg/ausgabe.mjs`, Schlüssel `rot_staging_letzter_rot`). Der Grund steht im Schritt „Entscheiden“ des Laufs `live`; der Alarm kommt aus den Meldeschritten des roten Staging-Laufs.
+Die Probe prüft zusätzlich, dass das Ergebnis vorgetragen wird: nach dem Anrufende muss `get_call_result` innerhalb der Frist ein nicht leeres `result_summary` liefern, das nicht der Platzhalter `mcp.awaitSummary` aus `src/i18n/locales.ts` ist, sonst ist die Probe rot mit `ergebnis_fehlt` (Quelle: `ergebnisAbwarten` in `scripts/anruf-probe/anrufer.mjs`, Urteil in `scripts/anruf-probe/urteil.mjs`; der Text der Zusammenfassung wird nie ausgegeben). Eine rote Anrufprobe lässt den Schritt „Heartbeat Nachtlauf“ nicht ausbleiben, er hängt nur an „Staging abwarten und prüfen“ und an der Prüfung der Prüfung; die Probe hat ihren eigenen Heartbeat. Die Probe ist ein Schritt im Staging-Lauf ohne `continue-on-error`; eine doppelt rote Probe beendet den Lauf mit `failure`, und ein Produktions-Deploy wartet auf einen grünen Push-Staging-Lauf für genau diesen Commit. So macht eine rote Probe den Staging-Lauf rot. Der Alarm kommt aus den Meldeschritten des roten Staging-Laufs.
 
-Ist die Tagesgrenze der Probe erreicht (Quelle: `tagesStandOk` in `scripts/anruf-probe/probe.mjs`), wählt sie nicht und endet rot mit `probe_tageslimit_erreicht`. Der Staging-Lauf ist damit `failure` und sperrt die Live-Freigabe wie oben beschrieben; ein Commit, dessen Push-Lauf so endete, braucht erst einen grünen Wiederholungslauf. Eine eigene Alarmmeldung sendet die Probe in diesem Fall nicht; im Zeitplan-Lauf bleibt das Lebenszeichen der Anrufprobe aus.
+Ist die Tagesgrenze der Probe erreicht (Quelle: `tagesStandOk` in `scripts/anruf-probe/probe.mjs`), wählt sie nicht und endet rot mit `probe_tageslimit_erreicht`. Der Staging-Lauf ist damit `failure` und macht den Staging-Lauf rot; ein Produktions-Deploy wartet auf einen gruenen Lauf; ein Commit, dessen Push-Lauf so endete, braucht erst einen grünen Wiederholungslauf. Eine eigene Alarmmeldung sendet die Probe in diesem Fall nicht; im Zeitplan-Lauf bleibt das Lebenszeichen der Anrufprobe aus.

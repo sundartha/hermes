@@ -250,14 +250,6 @@ const KATALOG = new Map([
   ["rollback_laeuft_trotzdem", "Rollback läuft trotzdem: Deploy {id}"],
   ["rollback_nicht_gefunden", "Kein Rollback-Deploy gefunden (Deploy-Liste: HTTP {http})"],
   [
-    "live_zuerst_abschalten",
-    "Vom Mac: zuerst den Workflow live abschalten: gh workflow disable live.yml --repo sundartha/hermes",
-  ],
-  [
-    "live_wieder_einschalten",
-    "Workflow live bleibt abgeschaltet. Erst wieder einschalten, wenn die Korrektur auf master gemergt ist: gh workflow enable live.yml --repo sundartha/hermes (oder in GitHub unter Actions → live → Enable workflow).",
-  ],
-  [
     "ziel_ohne_anrufpause",
     "Warnung: Der Ziel-Stand kennt die Anrufpause nicht: eine eingeschaltete Pause wirkt jetzt nicht mehr, nur OUTBOUND_FROZEN mit Neustart sperrt; beim nächsten Deploy ab V6 gilt der gespeicherte Wert wieder.",
   ],
