@@ -30,8 +30,7 @@ const CONVERSATION = {
 test("Schreibfehler beim Anlegen des naechsten Schritts im ElevenLabs-Nachlauf wird beim Abbruch gemeldet statt als unbehandelte Ablehnung verloren", async () => {
   const hermes = laufendesHermes();
   const call = store.createCall({ direction: "outbound", from: "+10000000000", to: "+10000000001", tenantId: MANDANT });
-  const state = store.load();
-  const gespeichert = state.calls.find((eintrag) => eintrag.id === call.id);
+  const gespeichert = await store.leseCall(call.id);
   Object.assign(gespeichert, {
     status: "active",
     costProfile: KOSTENPROFIL_OUTBOUND_EL,
