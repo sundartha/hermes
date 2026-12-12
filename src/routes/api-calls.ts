@@ -1032,7 +1032,7 @@ export function makeCallRoutes({
     if (callId === undefined) return undefined;
     const tenantId = requireTenant(req, res);
     if (!tenantId) return undefined;
-    const call = sichtbarerAnruf(store.getCall(callId), tenantId);
+    const call = sichtbarerAnruf(await leseAnruf(store, callId), tenantId);
     if (!call) return antworteFehler(res, HTTP_NOT_FOUND, "not found");
     if (!consultAllowedFor(await bereiche.einstellungen.resolveProfile(tenantId)))
       return res
