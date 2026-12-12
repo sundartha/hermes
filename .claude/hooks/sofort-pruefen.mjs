@@ -83,12 +83,6 @@ async function bestandsVerstoesse(ziel) {
     .map((eintrag) => `${ziel.pfad}:${ERSTE_ZEILE}  eingefrorene-bestaende  ${eintrag} ist neu oder öfter eingefroren. ${WEG} Bestände schrumpfen nur; die Ursache im Code beheben, statt einen Eintrag zu ergänzen.`);
 }
 
-async function schrankenVerstoesse(ziel) {
-  const { KERN_DATEIEN, kernHinweis } = await import("../../tools/freigabe.mjs");
-  if (!KERN_DATEIEN.includes(ziel.pfad)) return [];
-  return [`${ziel.pfad}:${ERSTE_ZEILE}  freigabe-schranke  ${kernHinweis(ziel.pfad)} ${WEG} nur ändern, wenn der Plan im Issue diese Datei nennt, sonst die Änderung zurücknehmen; den Branch nie umbenennen, um die Prüfung zu umgehen.`];
-}
-
 async function architekturVerstoesse(ziel) {
   if (!inOrdnern(ziel, ARCHITEKTUR_ORDNER, ESLINT_ENDUNGEN) && ziel.pfad !== BAUSTEINKARTE) return [];
   if (!existsSync(join(ziel.wurzel, ARCHITEKTUR_REGELN))) return [];
@@ -177,7 +171,7 @@ async function typVerstoesse(ziel) {
     .map(([, datei, zeile, code, meldung]) => `${datei}:${zeile}  typpruefung  ${code} ${meldung} ${WEG} den Typ oder den Aufruf an der Stelle korrigieren, die Typen kommen aus der Datei selbst; kein any und kein @ts-ignore einführen.`);
 }
 
-const PRUEFUNGEN = [eslintVerstoesse, syntaxVerstoesse, bestandsVerstoesse, schrankenVerstoesse, architekturVerstoesse, katalogVerstoesse];
+const PRUEFUNGEN = [eslintVerstoesse, syntaxVerstoesse, bestandsVerstoesse, architekturVerstoesse, katalogVerstoesse];
 const HINTERGRUND_PRUEFUNGEN = [semgrepVerstoesse, gitleaksVerstoesse, typVerstoesse];
 
 function uebersprungen(fehler) {

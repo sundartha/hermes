@@ -94,7 +94,7 @@ export const TEST_APP = "sundartha-agent[bot]";
 export const TEST_APP_MAIL = "340129717+sundartha-agent[bot]@users.noreply.github.com";
 const TEST_COMMIT_TITEL = /^Tests für #\d+ Häppchen \d+ \(rot\)$/;
 
-export const TESTSCHUTZ_AUSWEG = `Bestehende Tests dürfen nur ergänzt werden. Ändert der PR sie absichtlich, kommt die Änderung aus dem Test-Commit des Testschritts ("Tests für #<Issue> Häppchen <k> (rot)") in einem PR der App ${TEST_APP}, auf dem aktuellen Stand von master; die CI listet jede Änderung in der Zusammenfassung des Jobs Testschutz, die Freigabe-Prüfung prüft, dass sie aus dem Issue folgt.`;
+export const TESTSCHUTZ_AUSWEG = `Bestehende Tests dürfen nur ergänzt werden. Ändert der PR sie absichtlich, kommt die Änderung aus dem Test-Commit des Testschritts ("Tests für #<Issue> Häppchen <k> (rot)") in einem PR der App ${TEST_APP}, auf dem aktuellen Stand von master; die CI listet jede Änderung in der Zusammenfassung des Jobs Testschutz, das KI-Urteil der Prüf-Rolle prüft, dass sie aus dem Issue folgt.`;
 
 function gitText(argumente) {
   return execFileSync("git", argumente, { encoding: "utf8" });

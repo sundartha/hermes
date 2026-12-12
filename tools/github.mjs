@@ -3,8 +3,6 @@ import { existsSync, readFileSync } from "node:fs";
 import { env } from "node:process";
 
 export const APPROVERS = ["Antonio20045", "jonas986"];
-export const FREIGABE_APP = "sundartha-pruefer[bot]";
-export const REVIEW_FREIGEBER = [...APPROVERS, FREIGABE_APP];
 export const AUTOMATION_LOGIN = "github-actions[bot]";
 const QUEUE_REF = /\/pr-(\d+)-[0-9a-f]+$/;
 const API = "https://api.github.com";
@@ -71,15 +69,6 @@ export async function jobLog(jobId) {
   return antwort.text();
 }
 
-export async function fremdeApi(repo, pfad) {
-  return (await anfrage(`${API}/repos/${repo}${pfad}`)).daten;
-}
-
-export async function gepruefteAdvisories(paketStand) {
-  const abfrage = new URLSearchParams({ ecosystem: "npm", type: "reviewed", affects: paketStand, per_page: String(PER_PAGE) });
-  return (await anfrage(`${API}/advisories?${abfrage}`)).daten;
-}
-
 export async function alleSeiten(pfad) {
   const trenner = pfad.includes("?") ? "&" : "?";
   const alle = [];
@@ -90,14 +79,6 @@ export async function alleSeiten(pfad) {
     adresse = weiter;
   }
   return alle;
-}
-
-export async function queueEintraege(zielBranch) {
-  const refs = await alleSeiten(`/git/matching-refs/heads/gh-readonly-queue/${zielBranch}/pr-`);
-  return refs.flatMap(({ ref, object }) => {
-    const treffer = QUEUE_REF.exec(ref);
-    return treffer ? [{ pr: Number(treffer[1]), sha: object.sha }] : [];
-  });
 }
 
 function bereich(basis, kopf) {
