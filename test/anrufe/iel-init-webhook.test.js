@@ -32,7 +32,7 @@ import {
   captureConsole,
   storeOpsFacade,
 } from ".././helpers.js";
-import { starteHermesAufPglite, waitForStoreStatePg } from ".././pg-helpers.js";
+import { starteHermesAufPglite } from ".././pg-helpers.js";
 import {
   INBOUND_FROM,
   INBOUND_TO,
@@ -44,6 +44,7 @@ import {
 } from ".././_iel-inbound-harness.js";
 import { abrufMitFrist } from ".././gemeinsam/antwortfrist.mjs";
 
+const ZEITGRENZE_MS = 120_000;
 const HTTP_OK = 200;
 const HTTP_FORBIDDEN = 403;
 const HTTP_NOT_FOUND = 404;
@@ -600,7 +601,7 @@ test("IEX-A9-10c: registrierte_dids, Beleg seit dem Anrufeingang weggefallen -> 
 const SPAWN_CALL_ID = "call_iel_b6_init";
 const SPAWN_BINDUNGS_TOKEN = "fedcba9876543210fedcba9876543210";
 
-test("IEL-B6-14: am echten Server ist die Route gemountet - ohne Init-Token 403, mit Bindungs-Token 200 und gebunden", async () => {
+test("IEL-B6-14: am echten Server ist die Route gemountet - ohne Init-Token 403, mit Bindungs-Token 200 und gebunden", { timeout: ZEITGRENZE_MS }, async (t) => {
   const srv = await starteHermesAufPglite({
     env: elInboundInitSpawnEnv(AGENT_ID),
     seed: spawnSeedWartenderElCall({
@@ -616,9 +617,10 @@ test("IEL-B6-14: am echten Server ist die Route gemountet - ohne Init-Token 403,
     assert.equal(ohneToken.status, HTTP_FORBIDDEN);
     const mitToken = await initAnfrage(url, { token: EL_INBOUND_ACCESS_BOOT_ENV.ELEVENLABS_INIT_WEBHOOK_TOKEN, body });
     assert.equal(mitToken.status, HTTP_OK, mitToken.text);
-    const stand = await waitForStoreStatePg(srv, (zustand) =>
-      zustand.calls.some((eintrag) => eintrag.id === SPAWN_CALL_ID && eintrag.elevenlabsConversationId === CONV_A),
-    );
+    const stand = await srv.warteBis(t, async () => {
+      const zustand = await srv.leseSpeicher();
+      return zustand.calls.some((eintrag) => eintrag.id === SPAWN_CALL_ID && eintrag.elevenlabsConversationId === CONV_A) && zustand;
+    });
     assert.ok(stand);
   } finally {
     await srv.stop();
