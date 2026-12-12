@@ -154,11 +154,13 @@ function kostenbelegeBereich(speicher) {
 }
 
 async function anrufeFuerBericht(speicher) {
+  if (!speicher.exportTenantDataGelesen) return speicher.load().calls;
   return (await speicher.exportTenantDataGelesen(null, { bericht: true })).calls;
 }
 
 async function kandidatenGebunden(speicher, istKandidat) {
   const kandidaten = (await anrufeFuerBericht(speicher)).filter(istKandidat);
+  if (!speicher.leseCall) return kandidaten;
   const gebunden = [];
   for (const kandidat of kandidaten) {
     const call = await speicher.leseCall(kandidat.id);
