@@ -937,6 +937,54 @@ const meldungen = {
     }),
 };
 
+const UHR_MELDUNG =
+  "Uhr, Wecker und Frist nur über {{quelle}} (jetztMs, stelleWecker, stelleTakt, fristSignal, schlafe): kein Date.now, new Date(), performance.now, process.hrtime, setTimeout, setInterval, AbortSignal.timeout und kein node:timers; steuereTestUhr ruft nur der Testcode.";
+const UHR_WECKER = new Set(["setTimeout", "setInterval", "clearTimeout", "clearInterval"]);
+const UHR_GLOBALE = new Set(["globalThis", "global", "window", "self"]);
+const UHR_MEMBER = { Date: "now", performance: "now", process: "hrtime", AbortSignal: "timeout" };
+const UHR_TEST_NAME = "steuereTestUhr";
+const UHR_MODULE = /^(node:)?timers(\/promises)?$/;
+
+function namensStelle({ parent }, node) {
+  const { type } = parent;
+  if (type === "ImportSpecifier" || type === "ExportSpecifier") return true;
+  if (type === "MemberExpression") return parent.property === node && !parent.computed;
+  return ["Property", "PropertyDefinition", "MethodDefinition", "TSPropertySignature"].includes(type)
+    && parent.key === node && !parent.computed && !parent.shorthand;
+}
+
+function istUhrMember({ object, property }) {
+  if (object.type !== "Identifier" || property.type !== "Identifier") return false;
+  return UHR_MEMBER[object.name] === property.name
+    || (UHR_GLOBALE.has(object.name) && UHR_WECKER.has(property.name));
+}
+
+const uhrNurAusZeitquelle = {
+  meta: { type: "problem", schema: [QUELLE_SCHEMA], messages: { uhr: UHR_MELDUNG } },
+  create(context) {
+    const [{ quelle }] = context.options;
+    if (pfadInDerWurzel(context.cwd, context.filename) === quelle) return {};
+    const melde = (node) => context.report({ node, messageId: "uhr", data: { quelle } });
+    const pruefeModul = (node) => {
+      if (typeof node.source?.value === "string" && UHR_MODULE.test(node.source.value)) melde(node.source);
+    };
+    return {
+      MemberExpression(node) {
+        if (istUhrMember(node) || (!node.computed && node.property.name === UHR_TEST_NAME)) melde(node);
+      },
+      NewExpression(node) {
+        if (node.callee.type === "Identifier" && node.callee.name === "Date" && node.arguments.length === 0) melde(node);
+      },
+      Identifier(node) {
+        if (namensStelle(node, node)) return;
+        if (UHR_WECKER.has(node.name) || node.name === UHR_TEST_NAME) melde(node);
+      },
+      ImportDeclaration: pruefeModul,
+      ImportExpression: pruefeModul,
+    };
+  },
+};
+
 export default {
   meta: { name: "hermes" },
   processors: { meldungen },
@@ -952,6 +1000,7 @@ export default {
     "speicher-fassade": speicherFassade,
     "status-aus-http": statusAusHttp,
     "zeiteinheiten-aus-timer": zeiteinheitenAusTimer,
+    "uhr-nur-aus-zeitquelle": uhrNurAusZeitquelle,
     "monatsrechnung-aus-month": monatsrechnungAusMonth,
     "eingabe-nur-mit-schema": eingabeNurMitSchema,
     "ergebnis-nur-aus-helfer": ergebnisNurAusHelfer,
