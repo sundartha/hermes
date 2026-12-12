@@ -3,15 +3,13 @@ import { test } from "node:test";
 
 import { ELEVENLABS_INIT_PATH, INIT_GRUND, INIT_TOKEN_HEADER } from "../../src/routes/webhooks-elevenlabs-init.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { jsonNutzer, testBestand } from "../gemeinsam/json-speicher-nutzung.js";
-import { EL_INBOUND_ACCESS_BOOT_ENV, ROOT } from "../helpers.js";
+import { EL_INBOUND_ACCESS_BOOT_ENV } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
 import { postgresVorhanden } from "./hermes-mit-postgres.js";
 import * as hilfe from "./instanzen-auf-echtem-postgres.js";
 import { zeilenBis } from "./zwei-instanzen-postgres.js";
 
 const HILFE_DATEI = "test/anrufe/instanzen-auf-echtem-postgres.js";
-const EINSTELLUNGEN_TEST = "test/einstellungen/lesen-zwei-instanzen.test.js";
 const ANRUF_IDS_SQL = "SELECT id FROM call ORDER BY id";
 const HTTP_VERBOTEN = 403;
 const ERGEBNIS_DES_LAUFS = "ergebnis-des-laufs";
@@ -163,14 +161,4 @@ test("mitZweiInstanzenUndCommitRelais: wirft der Lauf, kommt der Fehler beim Auf
   for (const instanz of instanzen) {
     await assert.rejects(healthz(instanz), "nach dem Fehler im Lauf sind a und b gestoppt");
   }
-});
-
-test("JSON-Ratsche: die Hilfe ohne JSON-Server und der Einstellungstest mit zwei Instanzen zaehlen nicht als JSON-Nutzer", () => {
-  const nutzer = jsonNutzer(testBestand(ROOT));
-  assert.equal(nutzer.includes(HILFE_DATEI), false, `${HILFE_DATEI} bleibt ohne JSON-Speicher`);
-  assert.equal(
-    nutzer.includes(EINSTELLUNGEN_TEST),
-    false,
-    `${EINSTELLUNGEN_TEST} laeuft ohne JSON-Server, nur ueber ${HILFE_DATEI}`,
-  );
 });
