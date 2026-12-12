@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-import { config } from "../src/config.ts";
 import { createPortalRunner } from "../src/portal-pool.js";
 import { makeAccounts } from "../src/web-auth.js";
 
@@ -8,14 +7,6 @@ const email = process.argv[2];
 if (!email) {
   console.error("Aufruf: node scripts/grant-admin.js <email>");
   console.error("Setzt account.role='admin' fuer den Account mit dieser E-Mail (idempotent).");
-  process.exit(1);
-}
-
-if (config.store.storeBackend !== "pg") {
-  console.error(
-    "[grant-admin] Accounts existieren nur im pg-Backend (STORE_BACKEND=pg). " +
-      "Im json-Pfad gibt es keine Account-/Rollen-Tabelle.",
-  );
   process.exit(1);
 }
 

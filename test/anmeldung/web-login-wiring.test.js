@@ -193,6 +193,10 @@ const { poolAufPglite } = await import(".././abrechnung/server-mit-testdatenbank
 const { pgliteAlsRolleOhneSuperuser } = await import(".././pg-helpers.js");
 const { appOhneAbhaengigkeiten } = await import(".././gemeinsam/app-ohne-abhaengigkeiten.js");
 const { pgSpeicherKonfiguration } = await import(".././gemeinsam/pg-start-umgebung.js");
+const { makeConfigOverrides } = await import(".././helpers.js");
+
+const PORTAL_PLATZHALTER_ADRESSE = "postgres://portal-attrappe.invalid/hermes";
+const { withConfig } = makeConfigOverrides(config);
 
 const DEV_LOGIN_SUB = "dev-user";
 const WEITERLEITUNG = 302;
@@ -221,10 +225,12 @@ test("[NIE1] Start mit pg und SESSION_SECRET ohne eingespritzten createPortalRun
   const db = await pgliteAlsRolleOhneSuperuser();
   await applySchema(db);
   const pools = pgPoolAufPglite(t, db);
-  const basis = await appAusBuildApp(t, { config: pgStartKonfiguration() });
+  const basis = await withConfig("databaseUrl", PORTAL_PLATZHALTER_ADRESSE, () =>
+    appAusBuildApp(t, { config: pgStartKonfiguration() }),
+  );
 
   assert.equal(pools.length, 1, "genau ein Portal-Pool beim Start");
-  assert.equal(pools[0].optionen.connectionString, config.store.databaseUrl);
+  assert.equal(pools[0].optionen.connectionString, PORTAL_PLATZHALTER_ADRESSE);
   const res = await abrufMitFrist(`${basis}/auth/login`, { redirect: "manual" });
   assert.equal(res.status, WEITERLEITUNG);
   assert.match(res.headers.get("location") || "", /code_challenge=/);

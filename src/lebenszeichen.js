@@ -7,7 +7,6 @@ import { monotonMs, stelleTakt } from "./utils/zeitquelle.ts";
 
 const MESSTAKT_MS = 10;
 const NS_JE_MS = 1e6;
-const PG_SPEICHER = "pg";
 const KUERZESTE_FRIST_MS = 1;
 const DB_LOG_VORSILBE = "[lebenszeichen] Datenbankprüfung gescheitert:";
 const LOG_VORSILBE = "[lebenszeichen] Meldung gescheitert:";
@@ -54,7 +53,6 @@ export function starteLebenszeichen(
     histogramm.record(Math.max(1, Math.round((jetzt - letzteMessung - MESSTAKT_MS) * NS_JE_MS)));
     letzteMessung = jetzt;
   }, MESSTAKT_MS);
-  const mitDatenbank = speicher.storeBackend === PG_SPEICHER;
   let letzterTakt = zeit.jetzt();
   let pruefungLaeuft = false;
   zeit.planeTakt(async () => {
@@ -69,17 +67,15 @@ export function starteLebenszeichen(
       grenzeMs: herzschlagVerzugGrenzeMs,
     };
     if (verzugUeberGrenze(verzug)) return;
-    if (mitDatenbank) {
-      if (pruefungLaeuft) return;
-      pruefungLaeuft = true;
-      try {
-        await pruefeDatenbank(speicher.databaseUrl, herzschlagFristMs);
-      } catch (fehler) {
-        console.warn(`${DB_LOG_VORSILBE} ${fehlerart(fehler)}`);
-        return;
-      } finally {
-        pruefungLaeuft = false;
-      }
+    if (pruefungLaeuft) return;
+    pruefungLaeuft = true;
+    try {
+      await pruefeDatenbank(speicher.databaseUrl, herzschlagFristMs);
+    } catch (fehler) {
+      console.warn(`${DB_LOG_VORSILBE} ${fehlerart(fehler)}`);
+      return;
+    } finally {
+      pruefungLaeuft = false;
     }
     void meldeHerzschlag(adresse, herzschlagFristMs);
   }, herzschlagTaktMs);
