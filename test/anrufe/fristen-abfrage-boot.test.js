@@ -1,6 +1,8 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import { BASE_ENV, waitUntil } from "../helpers.js";
+import { EventEmitter } from "node:events";
+import { BASE_ENV } from "../helpers.js";
+import { pgliteAenderungen } from "../gemeinsam/pglite-instanz.js";
 import { pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 import { CONVERSATION_FAILED_UNVERIFIED_ORIGINATION } from "../fixtures/elevenlabs-conversations.js";
 import { aufraeumenVormerken, vorlage } from "../pglite-helfer.js";
@@ -14,6 +16,7 @@ const ANRUF_KETTE = "call_abfrage_kette";
 const ANRUF_WEG = "call_abfrage_weg";
 const EL_BASIS = "https://el.abfrage-boot.invalid";
 const FRIST_BIS_ABRUF_MS = 10_000;
+const ZEITGRENZE_MS = 120_000;
 const ABFRAGE_FRIST_MS = 60_000;
 const FEHLER_ZEILE = `[fristen] Abfrage-Frist schreiben fehlgeschlagen: ${ANRUF_FEHLER} `;
 
@@ -61,23 +64,27 @@ const fremderAnruf = (db, id) =>
 
 async function beenden(db, id) {
   await imMandanten(db, "UPDATE call SET status = 'completed' WHERE id = $1", [id]);
-  const gespiegelt = store.getCall(id);
+  const gespiegelt = await store.leseCallUngebunden(id);
   if (gespiegelt) gespiegelt.status = "completed";
 }
 
 const abrufeVon = (id) => abrufe.filter((konversation) => konversation === `conv_${id}`).length;
 
-async function einenTaktAbwarten(id) {
+const abgerufen = (t, bedingung) => warteBis(t, { quellen: [abrufMeldungen] }, bedingung);
+
+async function einenTaktAbwarten(t, id) {
   await fremderAnruf(db, id);
-  await waitUntil(() => abrufeVon(id) > 0, { timeoutMs: FRIST_BIS_ABRUF_MS });
+  await abgerufen(t, () => abrufeVon(id) > 0);
   await beenden(db, id);
 }
 
 let store = null;
 const fehlerzeilen = [];
 const abrufe = [];
+const abrufMeldungen = new EventEmitter();
 const fristenBeimAbruf = [];
 umgebungSetzen();
+const { warteBis } = await import("../pg-helpers.js");
 const db = await datenbankAnlegen(() => store);
 const echtesError = console.error.bind(console);
 console.error = (...teile) => {
@@ -90,6 +97,7 @@ globalThis.fetch = async (url) => {
   const konversation = ziel.pathname.split("/").at(-1);
   if (konversation === `conv_${ANRUF}`) fristenBeimAbruf.push(await fristVon(db, ANRUF));
   abrufe.push(konversation);
+  abrufMeldungen.emit("aenderung", "abruf");
   const antwort =
     konversation === `conv_${ANRUF_NEU}` && abrufe.filter((eintrag) => eintrag === konversation).length === 1
       ? CONVERSATION_FAILED_UNVERIFIED_ORIGINATION
@@ -124,12 +132,12 @@ after(() => {
   server.close();
 });
 
-test("Kriterium 5: der Boot-Takt fragt die Abfrage eines Anrufs, den dieser Prozess nie gesehen hat, ohne Neuaufbau an; die Frist steht beim Abruf schon in der Zukunft, danach auf jetzt plus Abruf-Frist plus Uebernahmezeit, und es folgt keine zweite Abfrage", async () => {
+test("Kriterium 5: der Boot-Takt fragt die Abfrage eines Anrufs, den dieser Prozess nie gesehen hat, ohne Neuaufbau an; die Frist steht beim Abruf schon in der Zukunft, danach auf jetzt plus Abruf-Frist plus Uebernahmezeit, und es folgt keine zweite Abfrage", { timeout: ZEITGRENZE_MS }, async (t) => {
   await fremderAnruf(db, ANRUF);
   assert.equal(store.getCall(ANRUF), null);
-  await waitUntil(() => abrufe.includes(`conv_${ANRUF}`), { timeoutMs: FRIST_BIS_ABRUF_MS });
-  await einenTaktAbwarten("sonde_a");
-  await einenTaktAbwarten("sonde_b");
+  await abgerufen(t, () => abrufe.includes(`conv_${ANRUF}`));
+  await einenTaktAbwarten(t, "sonde_a");
+  await einenTaktAbwarten(t, "sonde_b");
   const { frist, jetzt } = await fristVon(db, ANRUF);
   await beenden(db, ANRUF);
   assert.deepEqual(abrufe.filter((konversation) => konversation === `conv_${ANRUF}`), [`conv_${ANRUF}`]);
@@ -139,9 +147,9 @@ test("Kriterium 5: der Boot-Takt fragt die Abfrage eines Anrufs, den dieser Proz
   assert.ok(frist.getTime() <= jetzt.getTime() + ABFRAGE_FRIST_MS, frist.toISOString());
 });
 
-test("Kriterium 5: scheitert das Schreiben der Frist, steht der Fehler mit Anruf-ID im Log und der Abruf laeuft trotzdem", async () => {
+test("Kriterium 5: scheitert das Schreiben der Frist, steht der Fehler mit Anruf-ID im Log und der Abruf laeuft trotzdem", { timeout: ZEITGRENZE_MS }, async (t) => {
   await fremderAnruf(db, ANRUF_FEHLER);
-  await waitUntil(() => abrufe.includes(`conv_${ANRUF_FEHLER}`), { timeoutMs: FRIST_BIS_ABRUF_MS });
+  await abgerufen(t, () => abrufe.includes(`conv_${ANRUF_FEHLER}`));
   await beenden(db, ANRUF_FEHLER);
   assert.ok(fehlerzeilen.some((zeile) => zeile.startsWith(FEHLER_ZEILE)), fehlerzeilen.join("\n"));
 });
@@ -149,31 +157,34 @@ test("Kriterium 5: scheitert das Schreiben der Frist, steht der Fehler mit Anruf
 const frischFaellig = (db, id) =>
   imMandanten(db, "UPDATE call SET status = 'active', frist_abfrage_at = now() - interval '1 minute', frist_abfrage_lease_bis = NULL WHERE id = $1", [id]);
 
-test("Kriterium 5: fuehrt dieser Prozess die Abfrage-Kette eines Anrufs schon, startet der Boot-Takt bei erneut faelliger Frist genau eine zweite Abfrage", async () => {
+test("Kriterium 5: fuehrt dieser Prozess die Abfrage-Kette eines Anrufs schon, startet der Boot-Takt bei erneut faelliger Frist genau eine zweite Abfrage", { timeout: ZEITGRENZE_MS }, async (t) => {
   await fremderAnruf(db, ANRUF_KETTE);
-  await waitUntil(() => abrufeVon(ANRUF_KETTE) === 1, { timeoutMs: FRIST_BIS_ABRUF_MS });
+  await abgerufen(t, () => abrufeVon(ANRUF_KETTE) === 1);
   await frischFaellig(db, ANRUF_KETTE);
-  await waitUntil(() => abrufeVon(ANRUF_KETTE) === 2, { timeoutMs: FRIST_BIS_ABRUF_MS });
-  await einenTaktAbwarten("sonde_c");
-  await einenTaktAbwarten("sonde_d");
+  await abgerufen(t, () => abrufeVon(ANRUF_KETTE) === 2);
+  await einenTaktAbwarten(t, "sonde_c");
+  await einenTaktAbwarten(t, "sonde_d");
   await beenden(db, ANRUF_KETTE);
   assert.equal(abrufeVon(ANRUF_KETTE), 2);
 });
 
-test("Kriterium 5: ist die Abfrage-Kette eines Anrufs in diesem Prozess zu Ende, fragt der Boot-Takt bei erneut faelliger Frist wieder ab", async () => {
+test("Kriterium 5: ist die Abfrage-Kette eines Anrufs in diesem Prozess zu Ende, fragt der Boot-Takt bei erneut faelliger Frist wieder ab", { timeout: ZEITGRENZE_MS }, async (t) => {
   await fremderAnruf(db, ANRUF_NEU);
-  await waitUntil(() => store.getCall(ANRUF_NEU)?.status === "failed", { timeoutMs: FRIST_BIS_ABRUF_MS });
+  await warteBis(t, { quellen: [pgliteAenderungen] }, async () => {
+    const [gelesen] = await imMandanten(db, "SELECT status, billed_at FROM call WHERE id = $1", [ANRUF_NEU]);
+    return (await store.leseCallUngebunden(ANRUF_NEU))?.status === "failed" && gelesen.billed_at !== null;
+  });
   assert.equal(abrufeVon(ANRUF_NEU), 1);
-  store.getCall(ANRUF_NEU).status = "active";
+  (await store.leseCall(ANRUF_NEU)).status = "active";
   await frischFaellig(db, ANRUF_NEU);
-  await waitUntil(() => abrufeVon(ANRUF_NEU) === 2, { timeoutMs: FRIST_BIS_ABRUF_MS });
+  await abgerufen(t, () => abrufeVon(ANRUF_NEU) === 2);
   await beenden(db, ANRUF_NEU);
 });
 
-test("Kriterium 5: ist der Anruf einer faelligen Abfrage beim Start der Abfrage schon aus der Datenbank verschwunden, fragt der Boot-Takt nicht an und meldet keinen Fehler", async () => {
+test("Kriterium 5: ist der Anruf einer faelligen Abfrage beim Start der Abfrage schon aus der Datenbank verschwunden, fragt der Boot-Takt nicht an und meldet keinen Fehler", { timeout: ZEITGRENZE_MS }, async (t) => {
   await fremderAnruf(db, ANRUF_WEG);
-  await einenTaktAbwarten("sonde_e");
-  await einenTaktAbwarten("sonde_f");
+  await einenTaktAbwarten(t, "sonde_e");
+  await einenTaktAbwarten(t, "sonde_f");
   assert.deepEqual(await imMandanten(db, "SELECT id FROM call WHERE id = $1", [ANRUF_WEG]), []);
   assert.equal(abrufeVon(ANRUF_WEG), 0);
   assert.deepEqual(fehlerzeilen.filter((zeile) => zeile.includes(ANRUF_WEG)), []);

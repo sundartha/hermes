@@ -1,8 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { startServer, seedState, seedCall } from "../helpers.js";
+import { seedState, seedCall } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { starteHermesAufPglite } from "../pg-helpers.js";
+import { anrufOhneMandantAbgelehnt, anrufMitMandantAnlegen } from "../helpers/anruf-ohne-mandant.js";
 
 const SUB_OWNER = "sub-owner",
   SUB_B = "sub-b";
@@ -86,7 +88,7 @@ const getJsonAs = async (srv, idpSub, path) => {
 const ids = (list) => list.map((item) => item.id);
 
 test("I5 /api/state ist tenant-gescoped: jede Identitaet sieht NUR ihre eigenen Daten", async () => {
-  const srv = await startServer({ env: { MULTI_TENANT: "true" }, seed: seedTwoTenants() });
+  const srv = await starteHermesAufPglite({ env: { MULTI_TENANT: "true" }, seed: seedTwoTenants() });
   try {
     const { body: owner } = await getJsonAs(srv, SUB_OWNER, "/api/state");
     const { body: bodyB } = await getJsonAs(srv, SUB_B, "/api/state");
@@ -111,7 +113,7 @@ test("I5 /api/state ist tenant-gescoped: jede Identitaet sieht NUR ihre eigenen 
 });
 
 test("I5 /api/state agent-Block ist tenant-gescoped + fail-closed (Nummer/Owner/ownerNumber)", async () => {
-  const srv = await startServer({ env: { MULTI_TENANT: "true" }, seed: seedTwoTenants() });
+  const srv = await starteHermesAufPglite({ env: { MULTI_TENANT: "true" }, seed: seedTwoTenants() });
   try {
     const { body: owner } = await getJsonAs(srv, SUB_OWNER, "/api/state");
     const { body: bodyB } = await getJsonAs(srv, SUB_B, "/api/state");
@@ -135,7 +137,7 @@ test("I5 /api/state agent-Block ist tenant-gescoped + fail-closed (Nummer/Owner/
 });
 
 test("I5 /api/calls/:id ist tenant-gescoped: fremder Call -> 404 (nicht 403), beide id-Achsen", async () => {
-  const srv = await startServer({ env: { MULTI_TENANT: "true" }, seed: seedTwoTenants() });
+  const srv = await starteHermesAufPglite({ env: { MULTI_TENANT: "true" }, seed: seedTwoTenants() });
   try {
     assert.equal(
       (await getJsonAs(srv, SUB_OWNER, "/api/calls/call_owner")).status,
@@ -157,14 +159,19 @@ test("I5 /api/calls/:id ist tenant-gescoped: fremder Call -> 404 (nicht 403), be
   }
 });
 
-test("E4-Bestand: Legacy-Call OHNE tenantId ist fuer niemanden sichtbar (/api/state) und nicht abrufbar (404)", async () => {
-  const legacy = seedCall({ id: "call_legacy", twilioSid: "CAlegacy", status: "completed" });
-  delete legacy.tenantId;
+test("E4-Bestand: Legacy-Call OHNE tenantId ist fuer niemanden sichtbar (/api/state) und nicht abrufbar (404), Postgres lehnt ihn ab", async () => {
   const bCall = seedCall({ id: "call_b2", tenantId: TENANT_B, status: "completed" });
-  const seed = seedState({ calls: [legacy, bCall] });
+  const seed = seedState({
+    calls: [bCall],
+    tenants: [
+      { id: BOOTSTRAP_TENANT_ID, status: "active" },
+      { id: TENANT_B, status: "active" },
+    ],
+  });
 
-  const srv = await startServer({ seed });
+  const srv = await starteHermesAufPglite({ seed });
   try {
+    await anrufOhneMandantAbgelehnt(srv, "call_legacy");
     const { body } = await getJsonAs(srv, SUB_OWNER, "/api/state");
     assert.ok(!ids(body.calls).includes("call_legacy"), "Legacy-Call ohne tenantId gehoert niemandem");
     assert.ok(!ids(body.calls).includes("call_b2"), "B-Call ist fuer den Owner unsichtbar");
@@ -174,6 +181,10 @@ test("E4-Bestand: Legacy-Call OHNE tenantId ist fuer niemanden sichtbar (/api/st
       "Legacy-Call /api/calls/:id = 404",
     );
     assert.ok(body.usage, "usage-Bucket vorhanden (kein undefined)");
+    await anrufMitMandantAnlegen(srv, { id: "call_legacy_mit_mandant", tenantId: TENANT_B });
+    const { body: nachGegenprobe } = await getJsonAs(srv, SUB_OWNER, "/api/state");
+    assert.ok(!ids(nachGegenprobe.calls).includes("call_legacy_mit_mandant"), "Anruf von B ist fuer den Owner unsichtbar");
+    assert.equal((await getJsonAs(srv, SUB_OWNER, "/api/calls/call_legacy_mit_mandant")).status, HTTP_NOT_FOUND);
   } finally {
     await srv.stop();
   }

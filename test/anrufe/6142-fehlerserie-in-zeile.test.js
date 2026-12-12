@@ -1,14 +1,15 @@
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 import { test } from "node:test";
 
 import { pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 import { oeffneSpeicherAn } from "../gemeinsam/speicher-oeffnen.js";
 
 Object.assign(process.env, pgSpeicherUmgebung("postgres://attrappe.invalid/hermes"));
-const { makePgStoreMitSperre, pgliteAlsRolleOhneSuperuser } = await import("../pg-helpers.js");
+const { makePgStoreMitSperre, pgliteAlsRolleOhneSuperuser, warteBis } = await import("../pg-helpers.js");
 const { poolAufPglite } = await import("../abrechnung/server-mit-testdatenbank.js");
 const { withConfigNamespaces } = await import("../config-namespaces-helper.js");
-const { waitUntil, withFetch } = await import("../helpers.js");
+const { withFetch } = await import("../helpers.js");
 const { CONVERSATION_IN_PROGRESS, ERROR_ENVELOPES } = await import("../fixtures/elevenlabs-conversations.js");
 const speicherDb = await pgliteAlsRolleOhneSuperuser();
 poolAufPglite(speicherDb);
@@ -24,6 +25,7 @@ const KONVERSATION = "conv_fehlerserie_6142";
 const HTTP_OK = 200;
 const HTTP_SERVER_ERROR = 500;
 const SCHREIBUNGEN_JE_ABRUF = 2;
+const ZEITGRENZE_MS = 120_000;
 
 const NICHT_GEFUNDEN = {
   ok: false,
@@ -46,12 +48,14 @@ async function neueInstanz(db, ueberschreibung = {}) {
   const pgStore = makePgStoreMitSperre(runnerFuer(db));
   await pgStore.init();
   const zaehler = { fristen: 0, beendet: 0 };
+  const ereignisse = new EventEmitter();
   const store = {
     ...pgStore,
     fortschreibeFehlerserie: speicher.fortschreibeFehlerserie,
     setzeAbfrageFrist: async (anfrage) => {
       await speicher.setzeAbfrageFrist(anfrage);
       zaehler.fristen += 1;
+      ereignisse.emit("aenderung", "fristen");
     },
     leitungsplaetze: { freigeben: () => {} },
     releaseOutboundReserve: async () => {},
@@ -64,10 +68,11 @@ async function neueInstanz(db, ueberschreibung = {}) {
     terminateAndBillCall,
     billThunk: () => () => {
       zaehler.beendet += 1;
+      ereignisse.emit("aenderung", "beendet");
     },
     finishCall: () => {},
   });
-  return { store, el, zaehler };
+  return { store, el, zaehler, ereignisse };
 }
 
 async function aufbau(zweiteUeberschreibung) {
@@ -92,23 +97,24 @@ const statusDerZeile = async (db, callId) => {
   return rows[0].status;
 };
 
-async function pollen(instanz, callId, antwort) {
+const abrufFuer = (t, callId) => async (instanz, antwort) => {
   const vorher = instanz.zaehler.fristen;
   await withFetch(
     async () => antwort,
     async () => {
       await instanz.el.abfrageDurchLauf(callId);
-      await waitUntil(() => instanz.zaehler.fristen >= vorher + SCHREIBUNGEN_JE_ABRUF || instanz.zaehler.beendet > 0);
+      await warteBis(t, { quellen: [instanz.ereignisse] }, () => instanz.zaehler.fristen >= vorher + SCHREIBUNGEN_JE_ABRUF || instanz.zaehler.beendet > 0);
     },
   );
-}
+};
 
-test("Fehlerserie in der Zeile: zwei permanente Fehler auf Instanz A, der dritte auf Instanz B beendet den Anruf", async () => {
+test("Fehlerserie in der Zeile: zwei permanente Fehler auf Instanz A, der dritte auf Instanz B beendet den Anruf", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { db, a, b, callId } = await aufbau();
-  await pollen(a, callId, NICHT_GEFUNDEN);
-  await pollen(a, callId, NICHT_GEFUNDEN);
+  const abruf = abrufFuer(t, callId);
+  await abruf(a, NICHT_GEFUNDEN);
+  await abruf(a, NICHT_GEFUNDEN);
   assert.equal(await statusDerZeile(db, callId), "active");
-  await pollen(b, callId, NICHT_GEFUNDEN);
+  await abruf(b, NICHT_GEFUNDEN);
   assert.equal(await statusDerZeile(db, callId), "failed");
 });
 
@@ -118,21 +124,23 @@ const ZURUECKSETZER = [
 ];
 
 for (const fall of ZURUECKSETZER) {
-  test(`Fehlerserie in der Zeile: ${fall.name} setzt den Zaehler auf 0, erst drei permanente Fehler danach beenden den Anruf`, async () => {
+  test(`Fehlerserie in der Zeile: ${fall.name} setzt den Zaehler auf 0, erst drei permanente Fehler danach beenden den Anruf`, { timeout: ZEITGRENZE_MS }, async (t) => {
     const { db, a, b, callId } = await aufbau();
-    await pollen(a, callId, NICHT_GEFUNDEN);
-    await pollen(a, callId, NICHT_GEFUNDEN);
-    await pollen(b, callId, fall.dazwischen);
-    await pollen(a, callId, NICHT_GEFUNDEN);
-    await pollen(b, callId, NICHT_GEFUNDEN);
+    const abruf = abrufFuer(t, callId);
+    await abruf(a, NICHT_GEFUNDEN);
+    await abruf(a, NICHT_GEFUNDEN);
+    await abruf(b, fall.dazwischen);
+    await abruf(a, NICHT_GEFUNDEN);
+    await abruf(b, NICHT_GEFUNDEN);
     assert.equal(await statusDerZeile(db, callId), "active");
-    await pollen(a, callId, NICHT_GEFUNDEN);
+    await abruf(a, NICHT_GEFUNDEN);
     assert.equal(await statusDerZeile(db, callId), "failed");
   });
 }
 
-test("Fehlerserie in der Zeile: schlaegt die Datenbank beim Zaehlen fehl, steht der Fehler im Log, der Abruf laeuft weiter und der Anruf wird nie beendet", async () => {
+test("Fehlerserie in der Zeile: schlaegt die Datenbank beim Zaehlen fehl, steht der Fehler im Log, der Abruf laeuft weiter und der Anruf wird nie beendet", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { db, callId } = await aufbau();
+  const abruf = abrufFuer(t, callId);
   const kaputt = await neueInstanz(db, {
     fortschreibeFehlerserie: async () => {
       throw new Error("db weg");
@@ -143,7 +151,7 @@ test("Fehlerserie in der Zeile: schlaegt die Datenbank beim Zaehlen fehl, steht 
   const original = console.error;
   console.error = (...teile) => zeilen.push(teile.map(String).join(" "));
   try {
-    for (let i = 0; i < 4; i += 1) await pollen(kaputt, callId, NICHT_GEFUNDEN);
+    for (let i = 0; i < 4; i += 1) await abruf(kaputt, NICHT_GEFUNDEN);
   } finally {
     console.error = original;
   }

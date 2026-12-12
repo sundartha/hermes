@@ -23,7 +23,7 @@ const API_HOECHSTENS_LAEUFE = 1000;
 const PROZESS_FRIST_MS = 60_000;
 const CHECKOUT_PIN = "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1";
 const SETUP_NODE_PIN = "actions/setup-node@820762786026740c76f36085b0efc47a31fe5020";
-const CI_NEEDS = ["pruefungen", "semgrep", "tests", "webtests", "rotprobe", "mutanten", "mutation", "lastlauf", "widget-browser"];
+const CI_NEEDS = ["pruefungen", "semgrep", "tests", "webtests", "wiederholung", "testschutz", "lastlauf", "widget-browser"];
 const CI_PFAD = ".github/workflows/ci.yml";
 
 const EIGENE_ID = 500;
@@ -565,10 +565,10 @@ test("CI ueberholt: concurrency für pull_request, Text-Läufe und push bleibt u
   const COMMIT = "abc";
   const pullRequest = (aktion) => ({ event_name: "pull_request", sha: COMMIT, event: { action: aktion, pull_request: { number: PR_NUMMER } } });
   assert.equal(concurrencyGruppe(pullRequest("synchronize")), `ci-${PR_NUMMER}`, "Gruppe des PR-Laufs");
-  assert.equal(concurrencyGruppe(pullRequest("edited")), `ci-${PR_NUMMER}-text`, "Gruppe des Textlaufs");
+  assert.equal(concurrencyGruppe(pullRequest("edited")), `ci-${PR_NUMMER}`, "Keine eigene Gruppe für einen Textlauf");
   assert.equal(concurrencyGruppe({ event_name: "push", sha: COMMIT, event: {} }), `ci-${COMMIT}`, "Gruppe des Push-Laufs");
   assert.equal(concurrencyGruppe({ event_name: "merge_group", sha: COMMIT, event: { action: "checks_requested" } }), `ci-${COMMIT}`, "Gruppe des Merge-Queue-Laufs");
-  assert.equal(WORKFLOW.concurrency["cancel-in-progress"], "${{ github.event_name == 'pull_request' && github.event.action != 'edited' }}");
+  assert.equal(WORKFLOW.concurrency["cancel-in-progress"], "${{ github.event_name == 'pull_request' }}");
 });
 
 test("CODEOWNERS: /scripts/ci/ hat dieselben Owner wie /tools/", () => {

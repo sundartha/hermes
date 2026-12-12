@@ -201,13 +201,14 @@ const SAMMEL_JOB = "CI";
 const ROT = "failure";
 const ROTPROBE_JOB = "Rotprobe";
 const MUTATION_PRAEFIX = "Mutation ";
+const WIEDERHOLUNG_PRAEFIX = "Wiederholung ";
 const MUTATION_TEILE = 2;
 const LAUF_ZAEHLER = /^Neulauf-Wackler Nr\. \d+: /;
 const ERSTES_VORKOMMEN_ZAEHLT_MIT = 2;
 const STABIL_SCHWELLE = 229;
 const BOT_AUTOR = "github-actions[bot]";
 const TITEL_PRAEFIX = "Wackelig: ";
-const PR_JOBTITEL = /^Wackelig: (?:Abdeckung \d+\/\d+|Mutation \d+\/\d+|Rotprobe)$/;
+const PR_JOBTITEL = /^Wackelig: (?:Abdeckung \d+\/\d+|Mutation \d+\/\d+|Wiederholung \d+\/\d+|Rotprobe)$/;
 const LAEUFE_PRO_SEITE = 100;
 const ZEITSTEMPEL = /^\S+Z /;
 const DATEI_ZEILE = /^# Subtest: (.+\.test\.[cm]?[jt]s)$/;
@@ -262,7 +263,8 @@ function istZahl(teil) {
 
 function istPrTextJob(name) {
   if (name === ROTPROBE_JOB) return true;
-  const teile = name.startsWith(MUTATION_PRAEFIX) ? name.slice(MUTATION_PRAEFIX.length).split("/") : [];
+  const praefix = [MUTATION_PRAEFIX, WIEDERHOLUNG_PRAEFIX].find((kandidat) => name.startsWith(kandidat));
+  const teile = praefix ? name.slice(praefix.length).split("/") : [];
   return teile.length === MUTATION_TEILE && teile.every(istZahl);
 }
 
@@ -392,7 +394,129 @@ export async function wacklerErfassen(github, umgebung) {
   }
 }
 
+const NACH_MERGE_TITEL = "Mutation nach dem Merge: #";
+const NACH_MERGE_LABELS = ["bau:los", "bereich:tests"];
+const ZAEHL_JOB = "Mutanten zählen";
+const TEIL_JOB = /^Mutation \d+\/\d+$/;
+const ZAEHLEN_OHNE_BEFUND = new Set(["success", "skipped"]);
+const NUR_NULLEN = /^0+$/;
+const LOG_FEHLT = /HTTP 404$/;
+const COMMITS_PRO_SEITE = 100;
+const NICHT_GETOETET = /^\| `(src\/[^`|\s]+):(\d+)\/(\d+)` \| `([^`|]*)` \| (überlebt|nicht geprüft \(Frist\)|ohne Ergebnis)/;
+
+async function pushCommits(github, { PUSH_VORHER: vorher, PUSH_NACHHER: nachher }) {
+  if (NUR_NULLEN.test(vorher)) return [nachher];
+  const shas = [];
+  for (let seite = 1; ; seite += 1) {
+    const { total_commits: gesamt, commits } = await github.lesen(`/compare/${vorher}...${nachher}?per_page=${COMMITS_PRO_SEITE}&page=${seite}`);
+    shas.push(...commits.map(({ sha }) => sha));
+    if (commits.length === 0 || shas.length >= gesamt) return shas;
+  }
+}
+
+function istAufMasterGemergt({ merged_at: gemergt, base }) {
+  return Boolean(gemergt) && base.ref === "master";
+}
+
+async function gemergtePrs(github, umgebung) {
+  if (umgebung.GITHUB_EVENT_NAME === "pull_request") return [await github.lesen(`/pulls/${umgebung.PR_NUMMER}`)].filter(istAufMasterGemergt);
+  const jeNummer = new Map();
+  for (const sha of await pushCommits(github, umgebung)) {
+    for (const pr of await github.alleSeiten(`/commits/${sha}/pulls`)) jeNummer.set(pr.number, pr);
+  }
+  return [...jeNummer.values()].filter(istAufMasterGemergt);
+}
+
+async function letzterPrLauf(github, kopf) {
+  const { workflow_runs: laeufe } = await github.lesen(`/actions/workflows/ci.yml/runs?head_sha=${kopf}&event=pull_request&per_page=${LAEUFE_PRO_SEITE}`);
+  return laeufe.toSorted((erster, zweiter) => Date.parse(zweiter.created_at) - Date.parse(erster.created_at))[0];
+}
+
+async function logOderLeer(github, jobId) {
+  try {
+    return await github.log(jobId);
+  } catch (fehler) {
+    if (!LOG_FEHLT.test(fehler.message)) throw fehler;
+    return "";
+  }
+}
+
+function ohneErgebnis({ name, conclusion }) {
+  return { ausfall: `- ${name}: kein Ergebnis (${conclusion})` };
+}
+
+function mutantenBefund(zeile) {
+  const treffer = NICHT_GETOETET.exec(zeile);
+  if (treffer === null) return [];
+  const [, datei, nummer, id, mutation, ergebnis] = treffer;
+  return [{ mutant: `| \`${datei}:${nummer}/${id}\` | \`${datei}\` | ${nummer} | \`${mutation}\` | ${ergebnis} |` }];
+}
+
+async function jobBefunde(github, job) {
+  if (job.name === ZAEHL_JOB) return ZAEHLEN_OHNE_BEFUND.has(job.conclusion) ? [] : [ohneErgebnis(job)];
+  const zeilen = (await logOderLeer(github, job.id)).split("\n").map(bereinigteZeile);
+  const kopf = zeilen.findLastIndex((zeile) => zeile.startsWith(`### ${job.name} `));
+  if (kopf >= 0) return zeilen.slice(kopf).flatMap(mutantenBefund);
+  return job.conclusion === "success" ? [] : [ohneErgebnis(job)];
+}
+
+function nachMergeText(pr, lauf, befunde) {
+  const mutanten = befunde.flatMap(({ mutant }) => mutant ?? []);
+  const ausfaelle = befunde.flatMap(({ ausfall }) => ausfall ?? []);
+  return [
+    `Kurz: Nach dem Merge von #${pr.number} ist offen, ob die Tests jede geänderte Zeile wirklich prüfen.`,
+    "",
+    `PR: ${pr.html_url}`,
+    `Mutationslauf auf dem letzten Stand: ${lauf.html_url}`,
+    "",
+    ...(mutanten.length > 0 ? ["| Schlüssel | Datei | Zeile | Mutation | Ergebnis |", "|---|---|---|---|---|", ...mutanten, ""] : []),
+    ...(ausfaelle.length > 0 ? [...ausfaelle, ""] : []),
+    "Auftrag: Für jeden überlebenden Mutanten einen Test schreiben, der ihn tötet, oder feststellen, dass er harmlos ist. Danach dieses Issue schließen.",
+  ].join("\n");
+}
+
+async function issueNummern(github, title) {
+  const issues = await github.alleSeiten(`/issues?state=all&creator=${encodeURIComponent(BOT_AUTOR)}`);
+  return issues.filter((issue) => issue.pull_request === undefined && issue.title === title).map(({ number }) => number);
+}
+
+async function issueEinmalAnlegen(github, title, body) {
+  if ((await issueNummern(github, title)).length > 0) return;
+  const { number } = await github.senden("/issues", "POST", { title, labels: NACH_MERGE_LABELS, body });
+  const aelteste = Math.min(number, ...(await issueNummern(github, title)));
+  if (aelteste === number) return;
+  await github.senden(`/issues/${number}/comments`, "POST", { body: `Doppelt zu #${aelteste}` });
+  await github.senden(`/issues/${number}`, "PATCH", { state: "closed", state_reason: "not_planned" });
+}
+
+async function prNachMergeAuswerten(github, umgebung, pr) {
+  const imPrLauf = umgebung.GITHUB_EVENT_NAME === "pull_request";
+  const lauf = await letzterPrLauf(github, pr.head.sha);
+  if (lauf === undefined || (imPrLauf && String(lauf.id) !== umgebung.GITHUB_RUN_ID)) return;
+  const { jobs } = await github.lesen(`/actions/runs/${lauf.id}/jobs?per_page=100&filter=latest`);
+  const mutationsJobs = jobs.filter(({ name }) => name === ZAEHL_JOB || TEIL_JOB.test(name));
+  if (!imPrLauf && mutationsJobs.some(({ status }) => status !== "completed")) return;
+  const befunde = (await Promise.all(mutationsJobs.map((job) => jobBefunde(github, job)))).flat();
+  if (befunde.length > 0) await issueEinmalAnlegen(github, `${NACH_MERGE_TITEL}${pr.number}`, nachMergeText(pr, lauf, befunde));
+}
+
+export async function mutationNachMerge(github, umgebung) {
+  const fehler = [];
+  for (const pr of await gemergtePrs(github, umgebung)) {
+    try {
+      await prNachMergeAuswerten(github, umgebung, pr);
+    } catch (ursache) {
+      fehler.push(new Error(`#${pr.number}: ${ursache.message}`, { cause: ursache }));
+    }
+  }
+  if (fehler.length > 0) throw new AggregateError(fehler, `Mutation nach dem Merge gescheitert bei ${fehler.map(({ message }) => message).join("; ")}`);
+}
+
 async function main() {
+  if (process.argv.includes("--mutation-nach-merge")) {
+    await mutationNachMerge({ lesen: api, alleSeiten, senden: apiSenden, log: jobLog }, env);
+    return;
+  }
   if (process.argv.includes("--wackler")) {
     await wacklerErfassen({ lesen: api, alleSeiten, senden: apiSenden, log: jobLog }, env);
     return;

@@ -1,13 +1,13 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { seedState, seedCall, DOMESTIC_TEST_NUMBER } from "../helpers.js";
-import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite, waitForStoreStatePg } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { starteAnbieterServer } from "../gemeinsam/anbieter-attrappe.mjs";
 
 const FRISTEN_TAKT_MS = 40;
 const HTTP_OK = 200;
-const WARTEZEIT_MS = 5000;
+const ZEITGRENZE_MS = 120_000;
 const EIGENE_NUMMER = "+4915199998888";
 const ZIEL = "+4915112345678";
 const ANGENOMMEN_UM = "2026-01-01T00:00:00.000Z";
@@ -66,6 +66,7 @@ const meldeStatus = (srv, callId, status) =>
 const hinweiseVon = async (srv) => (await srv.leseSpeicher()).notifications;
 const anrufVon = async (srv, id) => (await srv.leseSpeicher()).calls.find((c) => c.id === id);
 const anrufIn = (stand, id) => stand.calls.find((c) => c.id === id);
+const hinweiseBis = (t, srv, bedingung) => srv.warteBis(t, async () => bedingung(await hinweiseVon(srv)));
 
 async function mitAnruf({ calls, actionItems = [], env = {} }, pruefe) {
   const telnyx = await starteSmsEmpfaenger();
@@ -80,10 +81,10 @@ async function mitAnruf({ calls, actionItems = [], env = {} }, pruefe) {
   }
 }
 
-test("3395-R1-1: Ende eines gefuehrten Anrufs meldet Zusammenfassung als Hinweis, keine SMS, bucht einmal", async () => {
+test("3395-R1-1: Ende eines gefuehrten Anrufs meldet Zusammenfassung als Hinweis, keine SMS, bucht einmal", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitAnruf({ calls: [beendeterAnruf("ende_ok", { summary: "Termin steht." })] }, async (srv, telnyx) => {
     assert.equal((await meldeStatus(srv, "ende_ok", "completed")).status, HTTP_OK);
-    await waitForStoreStatePg(srv, (stand) => stand.notifications.length > 0, WARTEZEIT_MS);
+    await hinweiseBis(t, srv, (hinweise) => hinweise.length > 0);
     const hinweis = (await hinweiseVon(srv)).find((n) => n.title === "Neue Call Summary");
     assert.equal(hinweis.body, `Anruf bei ${ZIEL}: Termin steht.`);
     assert.equal(hinweis.callId, "ende_ok");
@@ -94,7 +95,7 @@ test("3395-R1-1: Ende eines gefuehrten Anrufs meldet Zusammenfassung als Hinweis
   });
 });
 
-test("3395-R1-3: eingehender Anruf ohne Gespraech meldet die Gegenseite, nicht das eigene Ziel, mit Grund", async () => {
+test("3395-R1-3: eingehender Anruf ohne Gespraech meldet die Gegenseite, nicht das eigene Ziel, mit Grund", { timeout: ZEITGRENZE_MS }, async (t) => {
   const eingehend = seedCall({
     id: "ende_ein",
     direction: "inbound",
@@ -103,7 +104,7 @@ test("3395-R1-3: eingehender Anruf ohne Gespraech meldet die Gegenseite, nicht d
   });
   await mitAnruf({ calls: [eingehend] }, async (srv, telnyx) => {
     await meldeStatus(srv, "ende_ein", "no-answer");
-    await waitForStoreStatePg(srv, (stand) => stand.notifications.length > 0, WARTEZEIT_MS);
+    await hinweiseBis(t, srv, (hinweise) => hinweise.length > 0);
     const [hinweis] = await hinweiseVon(srv);
     assert.equal(hinweis.title, "Anruf nicht zustande gekommen");
     assert.equal(hinweis.body, `${ZIEL} (Status: failed, Grund: niemand hat abgenommen)`);
@@ -112,12 +113,12 @@ test("3395-R1-3: eingehender Anruf ohne Gespraech meldet die Gegenseite, nicht d
   });
 });
 
-test("3395-R1-4: ausgehender Anruf ohne Abheben meldet das angerufene Ziel; gefuehrter Anruf ohne Mitschnitt gilt als nicht zustande gekommen", async () => {
+test("3395-R1-4: ausgehender Anruf ohne Abheben meldet das angerufene Ziel; gefuehrter Anruf ohne Mitschnitt gilt als nicht zustande gekommen", { timeout: ZEITGRENZE_MS }, async (t) => {
   const ohneText = beendeterAnruf("ende_still", { transcript: [], summary: "Nichts." });
   await mitAnruf({ calls: [seedCall({ id: "ende_busy", from: DOMESTIC_TEST_NUMBER.e164, to: ZIEL }), ohneText] }, async (srv, telnyx) => {
     await meldeStatus(srv, "ende_busy", "busy");
     await meldeStatus(srv, "ende_still", "completed");
-    await waitForStoreStatePg(srv, (stand) => stand.notifications.length === 2, WARTEZEIT_MS);
+    await hinweiseBis(t, srv, (hinweise) => hinweise.length === 2);
     const bodies = (await hinweiseVon(srv)).map((n) => n.body).sort();
     assert.deepEqual(bodies, [
       `${ZIEL} (Status: completed)`,
@@ -128,7 +129,7 @@ test("3395-R1-4: ausgehender Anruf ohne Abheben meldet das angerufene Ziel; gefu
   });
 });
 
-test("3395-R1-5: der Fristen-Lauf terminalisiert einen abgelaufenen Anruf mit Cap-Grund, ein lebender Anruf bleibt aktiv", async () => {
+test("3395-R1-5: der Fristen-Lauf terminalisiert einen abgelaufenen Anruf mit Cap-Grund, ein lebender Anruf bleibt aktiv", { timeout: ZEITGRENZE_MS }, async (t) => {
   const zombie = seedCall({
     id: "boot_zombie",
     answeredAt: "2020-01-01T00:00:00.000Z",
@@ -138,7 +139,10 @@ test("3395-R1-5: der Fristen-Lauf terminalisiert einen abgelaufenen Anruf mit Ca
   const lebend = seedCall({ id: "boot_lebend", answeredAt: new Date().toISOString(), maxDurationS: 180 });
   const srv = await starteHermesAufPglite({ env: { FRISTEN_TAKT_MS: String(FRISTEN_TAKT_MS) }, seed: zustand([zombie, lebend], []) });
   try {
-    const stand = await waitForStoreStatePg(srv, (zustand) => anrufIn(zustand, "boot_zombie").status === "failed", WARTEZEIT_MS);
+    const stand = await srv.warteBis(t, async () => {
+      const zustand = await srv.leseSpeicher();
+      return anrufIn(zustand, "boot_zombie").status === "failed" && zustand;
+    });
     const [z, l] = ["boot_zombie", "boot_lebend"].map((id) => anrufIn(stand, id));
     assert.equal(z.failureReason, "max-duration-cap");
     assert.equal(z.status, "failed");

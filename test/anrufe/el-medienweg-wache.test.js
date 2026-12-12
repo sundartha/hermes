@@ -7,10 +7,14 @@ import { CONVERSATION_DONE_WITH_ANALYSIS, JOIN_SCHLUESSEL_ANRUF_2 } from "../fix
 import { gebauteKonfiguration } from "../gemeinsam/gebaute-konfiguration.js";
 import { seedCall, seedState } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
-import { bisEreignis } from "./hermes-mit-postgres.js";
 
-const bisSpeicherStand = (srv, genug, fristMs) =>
-  bisEreignis(() => srv.leseSpeicher(), genug, { signal: AbortSignal.timeout(fristMs) });
+const ZEITGRENZE_MS = 120_000;
+
+const speicherStandBis = (t, srv, genug) =>
+  srv.warteBis(t, async () => {
+    const stand = await srv.leseSpeicher();
+    return genug(stand) && stand;
+  });
 
 const SCL_SID = JOIN_SCHLUESSEL_ANRUF_2.phoneCall.call_sid;
 const OTB_SID = JOIN_SCHLUESSEL_ANRUF_2.phoneCall.call_id;
@@ -18,7 +22,6 @@ const CONVERSATION_ID = CONVERSATION_DONE_WITH_ANALYSIS.conversation_id;
 const CALL_ID = "call_medienweg";
 const FELD = "voice.elevenLabsOutbound.erwarteterMedienweg";
 const ENV_NAME = "ELEVENLABS_ERWARTETER_MEDIENWEG";
-const ABSCHLUSS_WARTEZEIT_MS = 15_000;
 
 const gespraechMit = (phoneCall) => ({ ...CONVERSATION_DONE_WITH_ANALYSIS, metadata: { phone_call: phoneCall } });
 const mitSid = (callSid) => gespraechMit({ call_id: OTB_SID, call_sid: callSid });
@@ -62,13 +65,13 @@ async function startResultMock(gespraech) {
   return { url: `http://127.0.0.1:${server.address().port}`, close: () => new Promise((resolve) => server.close(resolve)) };
 }
 
-async function ausgabeNachErgebnisabruf(gespraech) {
+async function ausgabeNachErgebnisabruf(t, gespraech) {
   const mock = await startResultMock(gespraech);
   const jetzt = new Date().toISOString();
   const aktiverAnruf = seedCall({ id: CALL_ID, provider: "telnyx", status: "active", answeredAt: jetzt, startedAt: jetzt, fristAbfrageAt: jetzt, maxDurationS: 3600, elevenlabsConversationId: CONVERSATION_ID });
   const srv = await starteHermesAufPglite({ env: { ELEVENLABS_API_BASE: mock.url, ELEVENLABS_API_KEY: "test-key", FRISTEN_TAKT_MS: "40" }, seed: seedState({ calls: [aktiverAnruf] }) });
   try {
-    await bisSpeicherStand(srv, (state) => state.calls.find((eintrag) => eintrag.id === CALL_ID)?.status !== "active", ABSCHLUSS_WARTEZEIT_MS);
+    await speicherStandBis(t, srv, (state) => state.calls.find((eintrag) => eintrag.id === CALL_ID)?.status !== "active");
     return srv.stdout;
   } finally {
     await srv.stop();
@@ -78,14 +81,14 @@ async function ausgabeNachErgebnisabruf(gespraech) {
 
 const zaehle = (ausgabe, praefix) => ausgabe.split("\n").filter((zeile) => zeile.startsWith(praefix)).length;
 
-test("Ergebnisabruf eines otb_-Gespraechs bei Standard-Erwartung livekit: eine Logzeile, genau eine Abweichungswarnung", async () => {
-  const ausgabe = await ausgabeNachErgebnisabruf(mitSid(OTB_SID));
+test("Ergebnisabruf eines otb_-Gespraechs bei Standard-Erwartung livekit: eine Logzeile, genau eine Abweichungswarnung", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const ausgabe = await ausgabeNachErgebnisabruf(t, mitSid(OTB_SID));
   assert.equal(zaehle(ausgabe, "[el-medienweg] "), 1);
   assert.equal(zaehle(ausgabe, "[el-medienweg-abweichung]"), 1);
 });
 
-test("Ergebnisabruf eines SCL_-Gespraechs bei Standard-Erwartung livekit: Logzeile, keine Warnung", async () => {
-  const ausgabe = await ausgabeNachErgebnisabruf(mitSid(SCL_SID));
+test("Ergebnisabruf eines SCL_-Gespraechs bei Standard-Erwartung livekit: Logzeile, keine Warnung", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const ausgabe = await ausgabeNachErgebnisabruf(t, mitSid(SCL_SID));
   assert.equal(zaehle(ausgabe, "[el-medienweg] "), 1);
   assert.equal(zaehle(ausgabe, "[el-medienweg-abweichung]"), 0);
 });

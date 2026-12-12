@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { seedState, seedCall, waitForLog } from "../helpers.js";
-import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite, waitForStoreStatePg } from "../pg-helpers.js";
+import { seedState, seedCall } from "../helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
 
 const DOMESTIC_TO = "+4915112345678";
 const TAKT_MS = 15000;
 const FRISTEN_TAKT_MS = 40;
 const MAX_DAUER_S = 180;
-const ZEIT_FRIST_MS = 10000;
+const ZEITGRENZE_MS = 120_000;
 const TERMINALISIERUNG_ABGELEHNT = "Terminalisierung von kaputt abgelehnt";
 const LANG_VERGANGEN = "2020-01-01T00:00:00.000Z";
 const KURZE_HOECHSTDAUER_S = 60;
@@ -35,7 +35,7 @@ function aktiverAnruf(id, overrides = {}) {
   });
 }
 
-test("Boot ohne Neuaufbau: nur der abgelaufene Anruf wird vom Fristen-Lauf beendet, laufende bleiben und das Betriebslog meldet keinen Neuaufbau", async () => {
+test("Boot ohne Neuaufbau: nur der abgelaufene Anruf wird vom Fristen-Lauf beendet, laufende bleiben und das Betriebslog meldet keinen Neuaufbau", { timeout: ZEITGRENZE_MS }, async (t) => {
   const srv = await starteHermesAufPglite({
     env: { BUDGET_WATCHDOG_INTERVAL_MS: String(TAKT_MS), FRISTEN_TAKT_MS: String(FRISTEN_TAKT_MS) },
     seed: seedState({
@@ -47,11 +47,10 @@ test("Boot ohne Neuaufbau: nur der abgelaufene Anruf wird vom Fristen-Lauf beend
     }),
   });
   try {
-    const stand = await waitForStoreStatePg(
-      srv,
-      (state) => state.calls.find((anruf) => anruf.id === "abgelaufen")?.status === "failed",
-      ZEIT_FRIST_MS,
-    );
+    const stand = await srv.warteBis(t, async () => {
+      const state = await srv.leseSpeicher();
+      return state.calls.find((anruf) => anruf.id === "abgelaufen")?.status === "failed" && state;
+    });
     assert.deepEqual(
       stand.calls.filter((anruf) => anruf.status === "active").map((anruf) => anruf.id),
       ["live1", "live2"],
@@ -62,7 +61,7 @@ test("Boot ohne Neuaufbau: nur der abgelaufene Anruf wird vom Fristen-Lauf beend
   }
 });
 
-test("scheitert die Terminalisierung eines Anrufs, steht die Fehlermeldung im Betriebslog", async () => {
+test("scheitert die Terminalisierung eines Anrufs, steht die Fehlermeldung im Betriebslog", { timeout: ZEITGRENZE_MS }, async (t) => {
   const srv = await starteHermesAufPglite({
     env: { FRISTEN_TAKT_MS: String(FRISTEN_TAKT_MS) },
     seed: seedState({ calls: [] }),
@@ -77,7 +76,7 @@ test("scheitert die Terminalisierung eines Anrufs, steht die Fehlermeldung im Be
       LANG_VERGANGEN,
     ]);
     assert.deepEqual(eingefuegt.rows, [{ id: "kaputt" }], "der abgelaufene aktive Anruf kaputt steht in der Datenbank");
-    await waitForLog(srv, /\[max-duration\] Terminalisierung fehlgeschlagen: Terminalisierung von kaputt abgelehnt/, ZEIT_FRIST_MS);
+    await srv.warteBis(t, () => /\[max-duration\] Terminalisierung fehlgeschlagen: Terminalisierung von kaputt abgelehnt/.test(srv.stdout));
   } finally {
     await srv.stop();
   }

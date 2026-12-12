@@ -1,11 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { waitUntil } from "../helpers.js";
+import { pgliteAenderungen } from "../gemeinsam/pglite-instanz.js";
 import { fristBootPgStarten } from "./frist-boot-pg-aufbau.mjs";
 
 const MANDANT = "t_lesefehler_nur_abgelaufene";
 const CARRIER_ID = "CA_lesefehler_nur_abgelaufene";
-const FRIST_BIS_BEENDET_MS = 10_000;
+const ZEITGRENZE_MS = 120_000;
 const MAX_DAUER_S = 60;
 const MINUTE_MS = 60_000;
 const CAP_FAILURE_REASON = "max-duration-cap";
@@ -25,10 +25,11 @@ const { store, aufgelegt, zeile } = await fristBootPgStarten({
       CREATE TRIGGER frist_unlesbar BEFORE UPDATE OF frist_lease_bis ON call FOR EACH ROW
       WHEN (NEW.frist_lease_bis IS DISTINCT FROM OLD.frist_lease_bis) EXECUTE FUNCTION frist_unlesbar()`),
 });
+const { warteBis } = await import("../pg-helpers.js");
 
-test("Kriterium 7: bei nicht lesbarer Frist endet nur der abgelaufene Anruf, ein noch laufender aktiver bleibt aktiv", async () => {
+test("Kriterium 7: bei nicht lesbarer Frist endet nur der abgelaufene Anruf, ein noch laufender aktiver bleibt aktiv", { timeout: ZEITGRENZE_MS }, async (t) => {
   const jetzt = Date.now();
-  const neu = (sid, vorMs) => {
+  const neu = async (sid, vorMs) => {
     const call = store.createCall({
       direction: "inbound",
       from: "+4915799990062",
@@ -38,18 +39,17 @@ test("Kriterium 7: bei nicht lesbarer Frist endet nur der abgelaufene Anruf, ein
       twilioSid: sid,
       maxDurationS: MAX_DAUER_S,
     });
-    call.status = "active";
-    call.answeredAt = new Date(jetzt - vorMs).toISOString();
+    await store.persistCall(call.id);
+    await store.trueUpAnsweredAt(call.id, new Date(jetzt - vorMs).toISOString());
     return call;
   };
-  const abgelaufen = neu(CARRIER_ID, 2 * MINUTE_MS);
-  const laeuft = neu("CA_laeuft_noch", 1000);
-  store.save();
+  const abgelaufen = await neu(CARRIER_ID, 2 * MINUTE_MS);
+  const laeuft = await neu("CA_laeuft_noch", 1000);
   const beendetUndAbgerechnet = () => {
     const call = store.getCall(abgelaufen.id);
     return call?.status === "completed" && Boolean(call.billedAt);
   };
-  await waitUntil(beendetUndAbgerechnet, { timeoutMs: FRIST_BIS_BEENDET_MS });
+  await warteBis(t, { quellen: [pgliteAenderungen] }, beendetUndAbgerechnet);
   const lesefehlerBisEnde = fehlerzeilen.filter((eintrag) => eintrag === LESEFEHLER_ZEILE).length;
   assert.equal(store.getCall(laeuft.id).status, "active");
   assert.deepEqual(aufgelegt, [CARRIER_ID]);

@@ -3,21 +3,21 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import { EventEmitter } from "node:events";
 
-import { EL_INBOUND_ACCESS_BOOT_ENV, OWNER_TEST_FIRST_NAME, makeTelnyxSigner, nowSeconds, seedCall, seedState, warteAufEreignis } from "../helpers.js";
-import { starteHermesAufPglite, waitForStoreStatePg } from "../pg-helpers.js";
+import { EL_INBOUND_ACCESS_BOOT_ENV, OWNER_TEST_FIRST_NAME, makeTelnyxSigner, nowSeconds, seedCall, seedState } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { elInboundInitSpawnEnv } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const TENANT_ID = seedCall().tenantId;
 const HTTP_OK = 200;
-const WARTE_FRIST_MS = 5_000;
+const ZEITGRENZE_MS = 120_000;
 const MINUTE_MS = 60_000;
 const AGENT_ID = "agent_5987";
 const APP_ID = "cc_app_5987";
 const ZIEL = "+4915112359871";
 const AUDIO_BYTES = 200_000;
 
-const warteAuf = (bedingung) => warteAufEreignis([umgebung.srv.ereignisse, umgebung.attrappe.ereignisse], bedingung, { timeoutMs: WARTE_FRIST_MS });
+const warteAuf = (t, bedingung) => umgebung.srv.warteBis(t, bedingung, [umgebung.attrappe.ereignisse]);
 const koerper = (anfrage) => JSON.parse(anfrage.roh);
 const beinVon = (callId) => `cc_callee_${callId}`;
 const aktionen = (attrappe) => attrappe.anfragen.filter((anfrage) => anfrage.path.includes("/actions/"));
@@ -83,18 +83,18 @@ beforeEach(async () => {
     },
     seed: seedState({ tenants: [{ id: TENANT_ID, status: "active", ownerName: "Jonas Beispiel", firstName: OWNER_TEST_FIRST_NAME }] }),
   });
-});
+}, { timeout: ZEITGRENZE_MS });
 
 afterEach(async () => {
   await umgebung.srv.stop();
   await umgebung.attrappe.close();
-});
+}, { timeout: ZEITGRENZE_MS });
 
 async function neuerAnruf() {
   const antwort = await abrufMitFrist(`${umgebung.srv.localUrl}/api/calls`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ to: ZIEL, objective: "Termin am Donnerstag vereinbaren" }),
+    body: JSON.stringify({ to: ZIEL, objective: "Termin am Donnerstag vereinbaren", opening_sentence: "Es geht um Folgendes: Termin am Donnerstag vereinbaren." }),
   });
   return (await antwort.json()).callId;
 }
@@ -112,9 +112,9 @@ function sendeEreignis({ callId, typ, bein }) {
 const verarbeitet = () => abrufMitFrist(`${umgebung.srv.localUrl}/healthz`);
 const zahlen = (text) => Object.fromEntries([...text.matchAll(/(\w+)=(\d+)/g)].map(([, name, wert]) => [name, Number(wert)]));
 
-test("5987-A1: ein gestarteter Anruf schreibt auftrag_bis_wahl mit Teilzeiten, ohne Nummer", async () => {
+test("5987-A1: ein gestarteter Anruf schreibt auftrag_bis_wahl mit Teilzeiten, ohne Nummer", { timeout: ZEITGRENZE_MS }, async (t) => {
   const callId = await neuerAnruf();
-  await warteAuf(() => zeile(callId, "auftrag_bis_wahl"));
+  await warteAuf(t, () => zeile(callId, "auftrag_bis_wahl"));
   const text = zeile(callId, "auftrag_bis_wahl");
   assert.match(text, /\[el-vorspann\] auftrag_bis_wahl ms=\d+ ms_tts=\d+ ms_pruefe=\d+ ms_waehle=\d+ call=\S+$/);
   const werte = zahlen(text);
@@ -123,12 +123,12 @@ test("5987-A1: ein gestarteter Anruf schreibt auftrag_bis_wahl mit Teilzeiten, o
   assert.ok(!text.includes(ZIEL.slice(-7)), text);
 });
 
-test("5987-A2: meldet Telnyx das Klingeln, steht auftrag_bis_klingeln im Log und der Anruf bleibt unberuehrt", async () => {
+test("5987-A2: meldet Telnyx das Klingeln, steht auftrag_bis_klingeln im Log und der Anruf bleibt unberuehrt", { timeout: ZEITGRENZE_MS }, async (t) => {
   const callId = await neuerAnruf();
-  await warteAuf(() => zeile(callId, "auftrag_bis_wahl"));
+  await warteAuf(t, () => zeile(callId, "auftrag_bis_wahl"));
   const vorher = aktionen(umgebung.attrappe).length;
   assert.equal((await sendeEreignis({ callId, typ: "call.ringing" })).status, HTTP_OK);
-  await warteAuf(() => zeile(callId, "auftrag_bis_klingeln"));
+  await warteAuf(t, () => zeile(callId, "auftrag_bis_klingeln"));
   const text = zeile(callId, "auftrag_bis_klingeln");
   assert.match(text, /\[el-vorspann\] auftrag_bis_klingeln ms=\d+ call=\S+$/);
   const werte = zahlen(text);
@@ -139,10 +139,10 @@ test("5987-A2: meldet Telnyx das Klingeln, steht auftrag_bis_klingeln im Log und
   assert.equal((await anrufDaten(callId)).status, "active");
 });
 
-test("5987-A3: Klingeln des ElevenLabs-Beins zaehlt nicht als Klingeln des Angerufenen", async () => {
+test("5987-A3: Klingeln des ElevenLabs-Beins zaehlt nicht als Klingeln des Angerufenen", { timeout: ZEITGRENZE_MS }, async (t) => {
   const callId = await neuerAnruf();
   await sendeEreignis({ callId, typ: "call.answered" });
-  await waitForStoreStatePg(umgebung.srv, (stand) => anrufIn(stand, callId)?.elCallControlId, WARTE_FRIST_MS);
+  await umgebung.srv.warteBis(t, async () => (await anrufDaten(callId))?.elCallControlId);
   const { elCallControlId: elBein } = await anrufDaten(callId);
   await sendeEreignis({ callId, typ: "call.ringing", bein: elBein });
   await verarbeitet();

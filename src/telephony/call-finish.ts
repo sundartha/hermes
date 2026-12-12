@@ -1,12 +1,12 @@
 import { KOSTENPROFIL } from "../billing/kostenarten.ts";
 import type { Nachbuchung } from "../billing/metering.ts";
 import { keepsTranscriptForCustomer, keepsTranscriptForDiagnosis } from "../diagnostic-retention.ts";
-import { ergebnisGrundSatz, terminSatz } from "../i18n/ergebnis-zustand-texte.ts";
+import { grundUndTerminSatz, type FremdeTexte } from "./ergebnis-saetze.ts";
 import { textePaketFuer } from "../i18n/texte-paket.ts";
-import { ergebnisZustand, terminLage } from "./ergebnis-zustand.ts";
+import { ergebnisZustand } from "./ergebnis-zustand.ts";
 import { reportSystematicOutage } from "./outage-report.ts";
 import { ergebnisSchreiben } from "./anruf-abschluss.ts";
-import { AT_CAPACITY, FAILURE_REASON_BASE_TOKENS, RESULT_UNKNOWN, failureReasonBase } from "./failure-reason.ts";
+import { AT_CAPACITY, FAILURE_REASON_BASE_TOKENS, RESULT_UNKNOWN, anbieterAbbruchAus, failureReasonBase } from "./failure-reason.ts";
 import { BRIDGE_STATE, bridgeStateOf, istOutboundElProfil, uebergabeGescheitert } from "../elevenlabs/inbound-bridge-state.ts";
 import { elevenlabsOutbound } from "../elevenlabs/registry.ts";
 import { messeAnrufEnde } from "../utils/betriebsmessung.ts";
@@ -98,7 +98,17 @@ interface Abschluss {
 type Audit = Parameters<typeof reportSystematicOutage>[0]["audit"];
 type Texte = ReturnType<typeof textePaketFuer>["postCall"];
 
-const finishedCalls = new WeakSet<Anruf>();
+const ABGESCHLOSSENE_ANRUFE_HOECHSTENS = 10_000;
+
+function merkeAbgeschlossen(abgeschlossen: Set<string>, callId: string): void {
+  if (abgeschlossen.size >= ABGESCHLOSSENE_ANRUFE_HOECHSTENS) {
+    for (const aeltester of abgeschlossen) {
+      abgeschlossen.delete(aeltester);
+      break;
+    }
+  }
+  abgeschlossen.add(callId);
+}
 
 const ANBIETER_ENDE_GRUENDE = new Set<string | null>(["failed", "busy", "no-answer"]);
 
@@ -226,11 +236,9 @@ async function summaryOf({ store, config, summarizeCall, call }: {
 
 const mitGrundSatz = (text: string | null, grundSatz: string | null): string => [text, grundSatz].filter(Boolean).join(" ");
 
-function grundSatzZu(call: Anruf): string | null {
+async function grundSatzZu(call: Anruf, fremdeTexte: FremdeTexte): Promise<string | null> {
   if (call.direction !== "outbound") return null;
-  const sprache = textePaketFuer(call).language;
-  const grund = ergebnisGrundSatz(sprache, ergebnisZustand(call).result_reason);
-  return mitGrundSatz(grund, terminSatz(sprache, terminLage(call)));
+  return grundUndTerminSatz(call, fremdeTexte);
 }
 
 async function zusammenfassungMitGrund({ store, call, summary, grundSatz }: {
@@ -271,10 +279,17 @@ async function notifySafely(store: Speicher, eintrag: { title: string; body: str
   }
 }
 
-async function reportUnfinishedCall({ store, config, call, mailer, audit, messaging, texts, metrics }: Abschlusskontext & {
+async function abbruchErgebnisSichern({ store, call, grundSatz }: { store: Speicher; call: Anruf; grundSatz: string | null }): Promise<void> {
+  if (!anbieterAbbruchAus(call.failureReason)) return;
+  await ergebnisSchreiben(call.id, { summary: mitGrundSatz(null, grundSatz), objectiveAchieved: false }, store);
+}
+
+async function reportUnfinishedCall({ store, config, call, mailer, audit, messaging, texts, metrics, fremdeTexte }: Abschlusskontext & {
   texts: Texte;
+  fremdeTexte: FremdeTexte;
 }): Promise<void> {
-  const grundSatz = grundSatzZu(call);
+  const grundSatz = await grundSatzZu(call, fremdeTexte);
+  await abbruchErgebnisSichern({ store, call, grundSatz });
   if (call.transcript.length && !keepsTranscriptForDiagnosis(call, config.privacy)) {
     await store.purgeTranscript(call.id);
   }
@@ -299,6 +314,7 @@ export function makeCallFinish({
   metrics,
   leitungsplaetze,
   budgetReservierung,
+  fremdeTexte = () => Promise.resolve(null),
 }: {
   store: Speicher;
   config: Konfiguration;
@@ -311,7 +327,10 @@ export function makeCallFinish({
   metrics: Metriken;
   leitungsplaetze?: Leitungsplaetze | null;
   budgetReservierung?: BudgetReservierung | null;
+  fremdeTexte?: FremdeTexte;
 }): Abschluss {
+  const finishedCalls = new Set<string>();
+
   function releaseReserve(call: Anruf, { wirfBeiFehler = false } = {}): Promise<unknown> {
     const freigabe = store
       .withStoreLock(() => store.releaseOutboundReserve(call))
@@ -332,7 +351,7 @@ export function makeCallFinish({
 
   async function deliverSummary(call: Anruf, texts: Texte): Promise<void> {
     const result = await summaryOf({ store, config, summarizeCall, call });
-    const grundSatz = grundSatzZu(call);
+    const grundSatz = await grundSatzZu(call, fremdeTexte);
     const kept =
       keepsTranscriptForDiagnosis(call, config.privacy) || keepsForCustomer({ store, config, call, summaryCreated: Boolean(result) });
     if (!kept) await store.purgeTranscript(call.id);
@@ -354,8 +373,8 @@ export function makeCallFinish({
   }
 
   async function finishCall(call: Anruf | null | undefined): Promise<void> {
-    if (!call || finishedCalls.has(call)) return;
-    finishedCalls.add(call);
+    if (!call || finishedCalls.has(call.id)) return;
+    merkeAbgeschlossen(finishedCalls, call.id);
     if (lehneUnbekanntenZustandAb(call)) return;
     messeEnde(call);
     if (endeSteht(call)) leitungsplaetze?.freigeben(call.id);
@@ -376,7 +395,7 @@ export function makeCallFinish({
     }
 
     if (call.status !== "completed" || !call.transcript.length) {
-      await reportUnfinishedCall({ store, config, call, mailer, audit, messaging, texts, metrics });
+      await reportUnfinishedCall({ store, config, call, mailer, audit, messaging, texts, metrics, fremdeTexte });
       return;
     }
 

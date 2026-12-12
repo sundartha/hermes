@@ -161,7 +161,7 @@ function inboundEroeffnungFuer({ store, call }: Eroeffnungsauftrag): Eroeffnung 
   const fremd = bundle.inboundEroeffnung(ownerName);
   const ownerText = call.callerIsOwner === true ? bundle.inboundEroeffnungOwner(firstName) : "";
   const variante = ownerText ? EROEFFNUNG_VARIANTE.OWNER : EROEFFNUNG_VARIANTE.FREMD;
-  const start = anrufStart({ sprachen: locale, dritt: fremd, ownerEroeffnung: ownerText, eroeffnungGesagt: false, folgesatz: "", eingehend: true });
+  const start = anrufStart({ sprachen: locale, dritt: fremd, ownerEroeffnung: ownerText, eroeffnungGesagt: false, eingehend: true });
   return {
     text: start.eroeffnung,
     override: start.override,

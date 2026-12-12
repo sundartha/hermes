@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import pg from "pg";
 
 import { KOSTENPROFIL } from "../../src/billing/kostenarten.ts";
 import { fristSignal } from "../gemeinsam/antwortfrist.mjs";
 import { starteHermesMitPglite, LOGIN_SUB } from "../abrechnung/server-mit-testdatenbank.js";
 
+const ZEITGRENZE_MS = 120_000;
 const HTTP_OK = 200;
 const KONVERSATION = "conv_ende_grund_nachlauf";
 const ANRUF_BEGINN = "2099-01-01T00:00:00.000Z";
@@ -16,7 +18,6 @@ process.env.FRISTEN_TAKT_MS = "40";
 
 const laufendesHermes = await starteHermesMitPglite({ alarmPostfach: "" });
 const speicher = await import("../../src/store.js");
-const { zeilenBis } = await import("./hermes-mit-postgres.js");
 const { makePgStore, pgliteAlsRolleOhneSuperuser } = await import("../pg-helpers.js");
 
 const GRUND_ALLEIN_ABGELEHNT_SQL = `CREATE FUNCTION grund_allein_abgelehnt() RETURNS trigger AS $$ BEGIN
@@ -53,7 +54,7 @@ async function laufenderAnruf(hermes, ziel) {
   await hermes.anmelden();
   const tenantId = await hermes.betreiberDarfAnrufen();
   const call = speicher.createCall({ direction: "outbound", from: "+4930555006792", to: ziel, tenantId, provider: "telnyx" });
-  Object.assign(speicher.load().calls.find((eintrag) => eintrag.id === call.id), {
+  Object.assign(await speicher.leseCall(call.id), {
     costProfile: KOSTENPROFIL.EL_CONVAI_SIP,
     startedAt: ANRUF_BEGINN,
     answeredAt: ANRUF_BEGINN,
@@ -74,10 +75,15 @@ function anbieterMeldet(t, gespraech) {
   });
 }
 
-async function zeileVon(db, { callId, tenantId }) {
-  await db.query("SELECT set_config('app.current_tenant', $1, false)", [tenantId]);
-  const { rows } = await db.query("SELECT status, failure_reason FROM call WHERE id = $1", [callId]);
-  return rows[0];
+async function zeileVon({ callId, tenantId }) {
+  const verbindung = await new pg.Pool().connect();
+  try {
+    await verbindung.query("SELECT set_config('app.current_tenant', $1, false)", [tenantId]);
+    const { rows } = await verbindung.query("SELECT status, failure_reason FROM call WHERE id = $1", [callId]);
+    return rows[0];
+  } finally {
+    verbindung.release();
+  }
 }
 
 async function beendeUeberNachlauf(t, { gespraech, sperre, frei, ziel }) {
@@ -86,25 +92,28 @@ async function beendeUeberNachlauf(t, { gespraech, sperre, frei, ziel }) {
   t.after(() => hermes.db.exec(frei));
   anbieterMeldet(t, gespraech);
   const anruf = await laufenderAnruf(hermes, ziel);
-  const zeile = await zeilenBis(() => zeileVon(hermes.db, anruf), (gelesen) => gelesen.status !== "active");
+  const zeile = await hermes.warteBis(t, async () => {
+    const gelesen = await zeileVon(anruf);
+    return gelesen.status !== "active" && gelesen;
+  });
   const antwort = await hermes.anfrage(`/api/calls/${anruf.callId}`, { headers: { "x-internal-identity": LOGIN_SUB } });
   assert.equal(antwort.status, HTTP_OK);
   const { status, failureReason } = await antwort.json();
   return { zeile, angezeigt: { status, failure_reason: failureReason ?? null } };
 }
 
-test("Nachlauf-Ende: lehnt die Datenbank das einzelne Schreiben des Grunds ab, zeigt GET /api/calls/:id failed mit busy", async (t) => {
+test("Nachlauf-Ende: lehnt die Datenbank das einzelne Schreiben des Grunds ab, zeigt GET /api/calls/:id failed mit busy", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { zeile, angezeigt } = await beendeUeberNachlauf(t, { gespraech: besetzt, sperre: GRUND_ALLEIN_ABGELEHNT_SQL, frei: GRUND_ALLEIN_FREI_SQL, ziel: "+4917312346792" });
   assert.deepEqual(zeile, { status: "failed", failure_reason: BESETZT });
   assert.deepEqual(angezeigt, zeile);
 });
 
-test("Nachlauf-Ende: die Zeile verlaesst active nie ohne Grund, schon das Statement des Endes traegt busy", async (t) => {
+test("Nachlauf-Ende: die Zeile verlaesst active nie ohne Grund, schon das Statement des Endes traegt busy", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { zeile } = await beendeUeberNachlauf(t, { gespraech: besetzt, sperre: ENDE_OHNE_GRUND_ABGELEHNT_SQL, frei: ENDE_OHNE_GRUND_FREI_SQL, ziel: "+4917312346793" });
   assert.deepEqual(zeile, { status: "failed", failure_reason: BESETZT });
 });
 
-test("Nachlauf-Ende: ein angenommener Anruf endet completed ohne Grund", async (t) => {
+test("Nachlauf-Ende: ein angenommener Anruf endet completed ohne Grund", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { zeile, angezeigt } = await beendeUeberNachlauf(t, { gespraech: angenommen, sperre: GRUND_ALLEIN_ABGELEHNT_SQL, frei: GRUND_ALLEIN_FREI_SQL, ziel: "+4917312346794" });
   assert.deepEqual(zeile, { status: "completed", failure_reason: null });
   assert.deepEqual(angezeigt, zeile);
@@ -113,21 +122,20 @@ test("Nachlauf-Ende: ein angenommener Anruf endet completed ohne Grund", async (
 const ENDE_KUNDE = "t_ende_grund_nur_ende";
 const ENDE_ZIEL = "+4915112346792";
 const ENDE_ZEIT = "2030-01-02T03:04:05.000Z";
-const FLUSH_ZEILE = /^(\s*)(status|ended_at|failure_reason)=CASE[^\n]*,$/gm;
 const FLUSH_ANWEISUNG = /INSERT INTO call\b[\s\S]*ON CONFLICT \(id\) DO UPDATE SET/;
 
-const ohneFlushEnde = (text, gestrichen) => {
-  if (!FLUSH_ANWEISUNG.test(text)) return text;
-  return text.replace(FLUSH_ZEILE, (_zeile, einzug, feld) => {
-    gestrichen.push(feld);
-    return `${einzug}${feld}=call.${feld},`;
-  });
-};
-
-const flushLosRunnerFuer = (db, gestrichen) => ({
+const protokollierenderRunnerFuer = (db, anweisungen) => ({
   withClient: (fn) =>
-    fn({ query: (text, params) => db.query(ohneFlushEnde(text, gestrichen), params), exec: (sql) => db.exec(sql) }),
+    fn({
+      query: (text, params) => {
+        anweisungen.push(text);
+        return db.query(text, params);
+      },
+      exec: (sql) => db.exec(sql),
+    }),
 });
+
+const speichernMitUeberschreiben = (anweisungen) => anweisungen.filter((text) => FLUSH_ANWEISUNG.test(text));
 
 const setzeKontext = (db, tenantId) => db.query(`SELECT set_config('app.current_tenant', $1, false)`, [tenantId]);
 
@@ -136,17 +144,17 @@ async function grundAlleinAbgelehnt(store, db, callId) {
   await assert.rejects(store.recordFailureReason(callId, "busy"));
 }
 
-async function neueInstanz(db, gestrichen = []) {
-  const store = makePgStore(flushLosRunnerFuer(db, gestrichen));
+async function neueInstanz(db, anweisungen = []) {
+  const store = makePgStore(protokollierenderRunnerFuer(db, anweisungen));
   await store.init();
   return store;
 }
 
-async function mitKunden(db, gestrichen) {
+async function mitKunden(db, anweisungen) {
   await neueInstanz(db);
   await setzeKontext(db, ENDE_KUNDE);
   await db.query(`INSERT INTO tenant (id, status, idp_subject) VALUES ($1, 'active', $1)`, [ENDE_KUNDE]);
-  return neueInstanz(db, gestrichen);
+  return neueInstanz(db, anweisungen);
 }
 
 async function legeAn(store) {
@@ -163,22 +171,34 @@ async function zeileDirekt(db, callId) {
 
 test("Ende-Grund allein: ohne den Flush schreibt endCallRecord Status und Grund in einem Statement", async () => {
   const db = await pgliteAlsRolleOhneSuperuser();
-  const gestrichen = [];
-  const store = await mitKunden(db, gestrichen);
+  const anweisungen = [];
+  const store = await mitKunden(db, anweisungen);
   const call = await legeAn(store);
   await grundAlleinAbgelehnt(store, db, call.id);
   await store.endCallRecord(call.id, "failed");
-  assert.deepEqual([...new Set(gestrichen)].toSorted(), ["ended_at", "failure_reason", "status"]);
+  await store.save();
+  await store.drainFlushes();
+  assert.deepEqual(
+    speichernMitUeberschreiben(anweisungen),
+    [],
+    "kein Statement des Speicherns ueberschreibt die Anrufzeile mit ON CONFLICT (id) DO UPDATE SET",
+  );
   assert.deepEqual(await zeileDirekt(db, call.id), { status: "failed", failure_reason: "busy" });
 });
 
 test("Ende-Grund allein: ohne den Flush schreibt setCallEndedAt Status und Grund in einem Statement", async () => {
   const db = await pgliteAlsRolleOhneSuperuser();
-  const gestrichen = [];
-  const store = await mitKunden(db, gestrichen);
+  const anweisungen = [];
+  const store = await mitKunden(db, anweisungen);
   const call = await legeAn(store);
   await grundAlleinAbgelehnt(store, db, call.id);
   await store.setCallEndedAt(call.id, "failed", ENDE_ZEIT);
-  assert.deepEqual([...new Set(gestrichen)].toSorted(), ["ended_at", "failure_reason", "status"]);
+  await store.save();
+  await store.drainFlushes();
+  assert.deepEqual(
+    speichernMitUeberschreiben(anweisungen),
+    [],
+    "kein Statement des Speicherns ueberschreibt die Anrufzeile mit ON CONFLICT (id) DO UPDATE SET",
+  );
   assert.deepEqual(await zeileDirekt(db, call.id), { status: "failed", failure_reason: "busy" });
 });

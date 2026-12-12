@@ -8,7 +8,6 @@ import {
   seedState,
   startIdp,
   toolCall,
-  waitForLog,
   EL_OUTBOUND_BOOT_ENV,
 } from "../helpers.js";
 import { abrufMitFrist, mitAntwortfrist } from "./antwortfrist.mjs";
@@ -18,6 +17,7 @@ import { starteErfolgreicheAttrappe } from "./vorspann-fahrzeug.js";
 const STATUS_OK = 200;
 const STATUS_NICHT_VERFUEGBAR = 503;
 const GESAMTFRIST_MS = 10000;
+const ZEITGRENZE_MS = 120_000;
 const FREMDE_ADRESSE = { "x-forwarded-for": "203.0.113.7" };
 const LOG_SIGNAL = /\[shutdown\] Signal SIGTERM/;
 const TENANT = "t_stopp";
@@ -56,12 +56,12 @@ async function startOhneAnmeldung(t) {
   return srv;
 }
 
-async function stoppeMitOffenerAnfrage(srv, pruefung) {
+async function stoppeMitOffenerAnfrage(t, srv, pruefung) {
   const offen = haengendeAnfrage(srv);
   await abrufMitFrist(`${srv.localUrl}/healthz`);
   const ende = warteAufEnde(srv);
   srv.child.kill("SIGTERM");
-  await waitForLog(srv, LOG_SIGNAL);
+  await srv.warteBis(t, () => LOG_SIGNAL.test(srv.stdout));
   try {
     await pruefung();
   } finally {
@@ -71,11 +71,11 @@ async function stoppeMitOffenerAnfrage(srv, pruefung) {
   return ende;
 }
 
-test("SG-26 Anfrage mit Weiterleitungs-Kopfzeile bekommt nach SIGTERM 503 mit Retry-After und Connection: close", async (t) => {
+test("SG-26 Anfrage mit Weiterleitungs-Kopfzeile bekommt nach SIGTERM 503 mit Retry-After und Connection: close", { timeout: ZEITGRENZE_MS }, async (t) => {
   const srv = await startOhneAnmeldung(t);
   let antwort;
 
-  const exitCode = await stoppeMitOffenerAnfrage(srv, async () => {
+  const exitCode = await stoppeMitOffenerAnfrage(t, srv, async () => {
     antwort = await abrufMitFrist(`${srv.localUrl}/healthz`, { headers: FREMDE_ADRESSE });
   });
 
@@ -86,11 +86,11 @@ test("SG-26 Anfrage mit Weiterleitungs-Kopfzeile bekommt nach SIGTERM 503 mit Re
   assert.equal(exitCode, 0);
 });
 
-test("nach SIGTERM bekommt POST /mcp von aussen 503 und keine Anmeldeaufforderung", async (t) => {
+test("nach SIGTERM bekommt POST /mcp von aussen 503 und keine Anmeldeaufforderung", { timeout: ZEITGRENZE_MS }, async (t) => {
   const srv = await startOhneAnmeldung(t);
   let antwort;
 
-  await stoppeMitOffenerAnfrage(srv, async () => {
+  await stoppeMitOffenerAnfrage(t, srv, async () => {
     antwort = await abrufMitFrist(`${srv.localUrl}/mcp`, {
       method: "POST",
       headers: { ...FREMDE_ADRESSE, "content-type": "application/json" },
@@ -102,12 +102,12 @@ test("nach SIGTERM bekommt POST /mcp von aussen 503 und keine Anmeldeaufforderun
   assert.equal(antwort.headers.get("www-authenticate"), null);
 });
 
-test("vor und nach SIGTERM beantwortet GET /healthz ueber Loopback ohne Weiterleitungs-Kopfzeile mit 200", async (t) => {
+test("vor und nach SIGTERM beantwortet GET /healthz ueber Loopback ohne Weiterleitungs-Kopfzeile mit 200", { timeout: ZEITGRENZE_MS }, async (t) => {
   const srv = await startOhneAnmeldung(t);
   const vorher = await abrufMitFrist(`${srv.localUrl}/healthz`, { headers: FREMDE_ADRESSE });
   let nachher;
 
-  await stoppeMitOffenerAnfrage(srv, async () => {
+  await stoppeMitOffenerAnfrage(t, srv, async () => {
     nachher = await abrufMitFrist(`${srv.localUrl}/healthz`);
   });
 
@@ -140,7 +140,7 @@ function sendeAufrufMitSpaeteremRumpf(srv, token, rumpf) {
   return { antwort, sendeRumpf: () => anfrage.end(rumpf) };
 }
 
-test("ein vor SIGTERM begonnener place_call wird nach dem Signal zu Ende gefuehrt und der Prozess endet mit Exit 0", async (t) => {
+test("ein vor SIGTERM begonnener place_call wird nach dem Signal zu Ende gefuehrt und der Prozess endet mit Exit 0", { timeout: ZEITGRENZE_MS }, async (t) => {
   const idp = await startIdp();
   const erfolgreich = await starteErfolgreicheAttrappe("stopp", [TENANT]);
   const srv = await starteHermesAufPglite({
@@ -159,13 +159,13 @@ test("ein vor SIGTERM begonnener place_call wird nach dem Signal zu Ende gefuehr
     await idp.close();
     await erfolgreich.close();
   });
-  const rumpf = JSON.stringify(toolCall("place_call", { to: ZIEL_NUMMER, objective: "Termin vereinbaren" }));
+  const rumpf = JSON.stringify(toolCall("place_call", { to: ZIEL_NUMMER, objective: "Termin vereinbaren", opening_sentence: "Es geht um Folgendes: Termin vereinbaren.", language: "de" }));
   const aufruf = sendeAufrufMitSpaeteremRumpf(srv, await idp.sign({ sub: SUBJEKT }), rumpf);
   await abrufMitFrist(`${srv.localUrl}/healthz`);
   const ende = warteAufEnde(srv);
 
   srv.child.kill("SIGTERM");
-  await waitForLog(srv, LOG_SIGNAL);
+  await srv.warteBis(t, () => LOG_SIGNAL.test(srv.stdout));
   aufruf.sendeRumpf();
   const ergebnis = await readToolResult(new Response(await aufruf.antwort));
   const exitCode = await ende;

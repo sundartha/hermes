@@ -8,12 +8,14 @@ import { starteAnbieterServer } from "../gemeinsam/anbieter-attrappe.mjs";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { seedCall, seedState } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
-import { bisEreignis } from "./hermes-mit-postgres.js";
 
-const bisSpeicherStand = (srv, genug, fristMs) =>
-  bisEreignis(() => srv.leseSpeicher(), genug, { signal: AbortSignal.timeout(fristMs) });
+const speicherStand = (t, srv, genug) =>
+  srv.warteBis(t, async () => {
+    const stand = await srv.leseSpeicher();
+    return genug(stand) ? stand : null;
+  });
 
-const FRIST_MS = 15000;
+const ZEITGRENZE_MS = 120_000;
 const ANRUF_VOR_S = 5;
 const HTTP_OK = 200;
 const TENANT = "t_4059_meldung";
@@ -80,7 +82,7 @@ const FAELLE = {
   ...jeSprache("de"),
   ...jeSprache("fr"),
   ...jeSprache("en"),
-  fremdsprache: { sprache: "es", kopf: KOPF.en, transcript: NUR_AGENT, satz: SATZ.en.menue, zustand: NUR_MENUE },
+  fremdsprache: { sprache: "es", kopf: KOPF.en, transcript: NUR_AGENT, satz: null, zustand: NUR_MENUE },
   mailboxTrotzZusage: {
     transcript: ZUSAGE,
     modell: { ...ZUSAGE_MODELL, ...MAILBOX_MODELL },
@@ -126,9 +128,10 @@ let modell;
 let srv;
 let stand;
 
-before(async () => {
+before(async (t) => {
   modell = await starteAnbieterServer(({ body, res, vermerke }) => {
-    vermerke(String(JSON.parse(body).system));
+    const anfrage = JSON.parse(body);
+    if (!anfrage.tools) vermerke(String(anfrage.system));
     const name = Object.keys(FAELLE).find((key) => body.includes(marke(key)));
     const fall = FAELLE[name] ?? {};
     const summary = fall.summary === null ? {} : { summary: fall.summary ?? SUMME };
@@ -162,8 +165,8 @@ before(async () => {
     });
     assert.equal(antwort.status, HTTP_OK);
   }
-  stand = await bisSpeicherStand(srv, (s) => calls.every((c) => s.notifications.some((m) => m.callId === c.id)), FRIST_MS);
-});
+  stand = await speicherStand(t, srv, (s) => calls.every((c) => s.notifications.some((m) => m.callId === c.id)));
+}, { timeout: ZEITGRENZE_MS });
 
 after(async () => {
   await srv?.stop();

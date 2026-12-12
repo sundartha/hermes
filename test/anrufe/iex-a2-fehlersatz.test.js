@@ -1,3 +1,4 @@
+import { EventEmitter } from "node:events";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import express from "express";
@@ -25,7 +26,8 @@ import { makeCallFinish } from "../../src/telephony/call-finish.ts";
 import { billThunk, terminateAndBillCall } from "../../src/telephony/call-termination.ts";
 import { DIRECTIVE, hangup, say } from "../../src/telephony/directives.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
-import { storeOpsFacade, waitUntil } from "../helpers.js";
+import { storeOpsFacade } from "../helpers.js";
+import { warteBis } from "../pg-helpers.js";
 import { CONV_ID, INBOUND_FROM, INBOUND_TO, isoVor, seedInboundElCall, seedWartenderElCall } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { OHNE_EL_ZUGANG } from "../config-namespaces-helper.js";
@@ -43,6 +45,7 @@ const EINMAL = 1;
 const HTTP_OK = 200;
 const EL_RUECKFALL_LOG = "[el-rueckfall] ";
 const EL_UEBERGABE_LOG = "[el-uebergabe]";
+const ZEITGRENZE_MS = 120_000;
 
 const isoAt = (ms) => new Date(ms).toISOString();
 const elCall = (extra = {}) => ({ status: "active", costProfile: EL_INBOUND, elFallbackAt: null, elevenlabsConversationId: null, elBoundAt: null, ...extra });
@@ -63,11 +66,16 @@ const KEIN_TEXT_NAME = 42;
 const LEERE_NAMEN = Object.freeze(["", "   ", null, undefined, KEIN_TEXT_NAME]);
 
 const KONSOLEN_KANAELE = Object.freeze(["log", "warn", "error"]);
+const konsolenZeilen = new EventEmitter();
 
 async function mitKonsole(run) {
   const zeilen = { log: [], warn: [], error: [] };
   const original = Object.fromEntries(KONSOLEN_KANAELE.map((kanal) => [kanal, console[kanal]]));
-  for (const kanal of KONSOLEN_KANAELE) console[kanal] = (...teile) => zeilen[kanal].push(teile.map(String).join(" "));
+  for (const kanal of KONSOLEN_KANAELE)
+    console[kanal] = (...teile) => {
+      zeilen[kanal].push(teile.map(String).join(" "));
+      konsolenZeilen.emit("aenderung");
+    };
   try {
     await run(zeilen);
   } finally {
@@ -449,27 +457,27 @@ const STATUS_FAELLE = Object.freeze([
   { callStatus: "failed", grund: "failed" },
 ]);
 
-async function statusZweimal({ state, call, callStatus }, zeilen) {
+async function statusZweimal(t, { state, call, callStatus }, zeilen) {
   const { finishCall, zaehler } = baueAbschluss(state);
   const spione = neueSpione();
   const router = baueRouter({ store: baueRouteStore(state, spione), spione, ersetzt: { finishCall } });
   const statusZeilen = () => zeilen.log.filter((zeile) => zeile.startsWith("[voice/status]")).length;
   await mitRoute(router, async (post) => {
     await post(`/voice/status?callId=${call.id}`, { CallStatus: callStatus });
-    await waitUntil(() => uebergabeZeilen(zeilen).length === EINMAL);
+    await warteBis(t, { quellen: [konsolenZeilen] }, () => uebergabeZeilen(zeilen).length === EINMAL);
     await post(`/voice/status?callId=${call.id}`, { CallStatus: callStatus });
-    await waitUntil(() => statusZeilen() > EINMAL);
+    await warteBis(t, { quellen: [konsolenZeilen] }, () => statusZeilen() > EINMAL);
   });
   return zaehler;
 }
 
 test("IEX-A2-12: /voice/status completed/failed auf WARTET ohne Marker - keine Benachrichtigung, Buchung genau einmal", async (ctx) => {
   for (const { callStatus, grund } of STATUS_FAELLE) {
-    await ctx.test(`IEX-A2-12 ${callStatus}`, async () => {
+    await ctx.test(`IEX-A2-12 ${callStatus}`, { timeout: ZEITGRENZE_MS }, async (t) => {
       const state = baueRouteState();
       const call = seedWartend(state);
       await mitKonsole(async (zeilen) => {
-        const zaehler = await statusZweimal({ state, call, callStatus }, zeilen);
+        const zaehler = await statusZweimal(t, { state, call, callStatus }, zeilen);
         assert.equal(zaehler.buchungen, EINMAL);
         keinNachlauf(zaehler);
         assert.deepEqual(uebergabeZeilen(zeilen), [`${EL_UEBERGABE_LOG} gescheitert call=${call.id} grund=${grund} zustand=wartet`]);

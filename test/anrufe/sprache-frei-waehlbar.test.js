@@ -30,11 +30,21 @@ async function mitServer(env, run) {
   }
 }
 
+const eroeffnungssatzFuer = (language) =>
+  language === "de"
+    ? `Es geht um Folgendes: Termin vereinbaren ${language}.`
+    : `Here's what I'm calling about: Termin vereinbaren ${language}.`;
+
 const placeCall = (srv, language) =>
   abrufMitFrist(`${srv.localUrl}/api/calls`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ to: TELNYX_TEST_PEER_NUMBER, objective: `Termin vereinbaren ${language}`, language }),
+    body: JSON.stringify({
+      to: TELNYX_TEST_PEER_NUMBER,
+      objective: `Termin vereinbaren ${language}`,
+      opening_sentence: eroeffnungssatzFuer(language),
+      language,
+    }),
   });
 
 const outboundCalls = async (srv) => (await srv.leseSpeicher()).calls.filter((call) => call.direction === "outbound");

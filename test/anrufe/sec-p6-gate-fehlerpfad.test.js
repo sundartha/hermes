@@ -2,7 +2,8 @@ import { makeLeitungsplaetze } from "../../src/store.js";
 import { test, before } from "node:test";
 import assert from "node:assert/strict";
 import express from "express";
-import { schalteNebenkanaeleAb, tempDataDir, seedState, EL_OUTBOUND_CONFIG } from "../helpers.js";
+import { schalteNebenkanaeleAb, EL_OUTBOUND_CONFIG } from "../helpers.js";
+import { oeffneFassadeAufPglite } from "../pg-helpers.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { fehlerausgabeVonAsync } from "../gemeinsam/fehlerausgabe.js";
@@ -12,6 +13,7 @@ import { vorspannDiAttrappe, vorspannKonfig, vorspannSeedNummer } from "../gemei
 const TENANT = "T";
 const VALID_TO = "+491711234567";
 const OBJECTIVE = "Termin vereinbaren";
+const OPENING_SENTENCE = "Es geht um Folgendes: Termin vereinbaren.";
 const HTTP_OK = 200;
 const HTTP_CLIENT_ERROR = 400;
 const HTTP_SERVICE_UNAVAILABLE = 503;
@@ -25,7 +27,7 @@ let GATE_ERROR_MESSAGE;
 
 before(async () => {
   schalteNebenkanaeleAb();
-  process.env.DATA_DIR = tempDataDir(seedState({}));
+  await oeffneFassadeAufPglite();
   ({ makeCallRoutes } = await import("../../src/routes/api-calls.ts"));
   ({ makeOutboundGates, GATE_ERROR_GRUND, GATE_ERROR_MESSAGE } = await import(
     "../../src/telephony/outbound-gates.ts"
@@ -155,7 +157,7 @@ async function postCall({ store, aufrufe, config, audit = () => {}, voiceControl
     const res = await abrufMitFrist(`http://127.0.0.1:${server.address().port}/api/calls`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ to: VALID_TO, objective: OBJECTIVE }),
+      body: JSON.stringify({ to: VALID_TO, objective: OBJECTIVE, opening_sentence: OPENING_SENTENCE }),
     });
     return { status: res.status, body: await res.json(), wahlversuche: attrappe.gewaehlt.length, aufrufe };
   } finally {

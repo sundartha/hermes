@@ -1,14 +1,15 @@
 import { after } from "node:test";
 import http from "node:http";
-import { EventEmitter } from "node:events";
+import { EventEmitter, once } from "node:events";
 import { createHash } from "node:crypto";
 import pg from "pg";
-import { BASE_ENV, EL_INBOUND_ACCESS_BOOT_ENV, EL_OUTBOUND_ZUGANG_BOOT_ENV, DOMESTIC_TEST_NUMBER, OWNER_TEST_NUMBER, tempDataDir, waitUntil } from "../helpers.js";
+import { BASE_ENV, EL_INBOUND_ACCESS_BOOT_ENV, EL_OUTBOUND_ZUGANG_BOOT_ENV, DOMESTIC_TEST_NUMBER, OWNER_TEST_NUMBER, tempDataDir } from "../helpers.js";
 import { aufraeumenVormerken, vorlage } from "../pglite-helfer.js";
 import { echtWarten } from "../echt-warten.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { planProfileFor } from "../../src/plans.ts";
 import { oeffneSpeicherAn } from "../gemeinsam/speicher-oeffnen.js";
+import { pgliteAenderungen } from "../gemeinsam/pglite-instanz.js";
 import { pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 
 export const BETREIBER_MAIL = "betreiber@kv2.invalid";
@@ -36,6 +37,7 @@ const PROTOKOLL_TAKT_MS = 20;
 const ANFRAGE_FRIST_MS = 5000;
 export const START_FRIST_MS = 15000;
 const AUFWAERM_ZIEL = "+4917312345680";
+const EREIGNIS_AENDERUNG = "aenderung";
 
 function umgebungSetzen(alarmPostfach) {
   process.env.NODE_ENV = BASE_ENV.NODE_ENV;
@@ -247,16 +249,20 @@ export function poolAufPglite(db, { exklusiv = true } = {}) {
 
 const EINGANG_ADRESSE = "https://eingang.kv2.betterstack.com/hook";
 
-export function aussenweltAbfangen(testPostfach, vorfaelle) {
+export function aussenweltAbfangen(testPostfach, vorfaelle, ereignisse) {
   const echtesFetch = globalThis.fetch;
+  const ablegen = (ablage, eintrag) => {
+    ablage.push(eintrag);
+    ereignisse?.emit(EREIGNIS_AENDERUNG, "aussenwelt");
+  };
   globalThis.fetch = async (url, optionen = {}) => {
     const ziel = String(url);
     if (ziel === BREVO_VERSAND) {
-      testPostfach.push(JSON.parse(optionen.body));
+      ablegen(testPostfach, JSON.parse(optionen.body));
       return new Response("{}", { status: 201 });
     }
     if (ziel === EINGANG_ADRESSE) {
-      vorfaelle.push(JSON.parse(optionen.body));
+      ablegen(vorfaelle, JSON.parse(optionen.body));
       return new Response(null, { status: 200 });
     }
     if (ziel === BREVO_KONTO) return new Response("{}", { status: 200 });
@@ -295,7 +301,9 @@ export async function serverImportieren() {
   } finally {
     http.Server.prototype.listen = echtesListen;
   }
-  await waitUntil(() => Boolean(server?.address()));
+  if (server === null) throw new Error("Testaufbau: Serverstart hat keinen Server geöffnet");
+  if (server.listening) return server;
+  await mitFrist(once(server, "listening"), START_FRIST_MS, "Serverstart");
   return server;
 }
 
@@ -325,10 +333,47 @@ async function anrufwegAufwaermen(aktiv, { anmelden, betreiberDarfAnrufen, aufwa
   const antwort = await aufwaermen("/api/calls", {
     method: "POST",
     headers: { "content-type": "application/json", "x-internal-identity": LOGIN_SUB },
-    body: JSON.stringify({ to: AUFWAERM_ZIEL, objective: "Termin vereinbaren" }),
+    body: JSON.stringify({ to: AUFWAERM_ZIEL, objective: "Termin vereinbaren", opening_sentence: "Es geht um Folgendes: Termin vereinbaren." }),
   });
   await antwort.arrayBuffer();
   return antwort.status;
+}
+
+function aenderungenBuendeln() {
+  const ereignisse = new EventEmitter();
+  const weitergeben = (quelle) => ereignisse.emit(EREIGNIS_AENDERUNG, quelle);
+  pgliteAenderungen.on(EREIGNIS_AENDERUNG, weitergeben);
+  after(() => pgliteAenderungen.off(EREIGNIS_AENDERUNG, weitergeben));
+  return ereignisse;
+}
+
+function protokollWege(db, ereignisse) {
+  async function warteBis(t, bedingung, weitereQuellen = []) {
+    const { warteBis: warteUeberQuellen } = await import("../pg-helpers.js");
+    return warteUeberQuellen(t, { quellen: [ereignisse, ...weitereQuellen] }, bedingung);
+  }
+
+  async function protokollTreffer(action, passt) {
+    const { rows } = await db.query("SELECT tenant_id, actor_sub, detail FROM audit_log WHERE action = $1 ORDER BY id", [action]);
+    return rows.filter(passt);
+  }
+
+  async function warteAufProtokoll(action, passt = () => true, t = undefined) {
+    if (t) {
+      return warteBis(t, async () => {
+        const treffer = await protokollTreffer(action, passt);
+        return treffer.length > 0 && treffer;
+      });
+    }
+    const frist = Date.now() + PROTOKOLL_FRIST_MS;
+    for (;;) {
+      const treffer = await protokollTreffer(action, passt);
+      if (treffer.length > 0 || Date.now() > frist) return treffer;
+      await echtWarten(PROTOKOLL_TAKT_MS);
+    }
+  }
+
+  return { warteBis, warteAufProtokoll };
 }
 
 async function hermesAufbauen({
@@ -344,6 +389,7 @@ async function hermesAufbauen({
 }) {
   const testPostfach = [];
   const vorfaelle = [];
+  const ereignisse = aenderungenBuendeln();
   let server = null;
   let store = null;
   after(() => {
@@ -359,7 +405,7 @@ async function hermesAufbauen({
   poolAufPglite(db);
   if (clientBruecke) clientAufPglite(db);
   kennzahlenAufbauen(db, { clientBruecke, ...kennzahlenOptionen });
-  aussenweltAbfangen(testPostfach, vorfaelle);
+  aussenweltAbfangen(testPostfach, vorfaelle, ereignisse);
   store = await import("../../src/store.js").then(oeffneSpeicherAn);
   await unbelegtenAnrufAnlegen(store);
   server = await serverImportieren();
@@ -384,15 +430,7 @@ async function hermesAufbauen({
     return { rueckruf, sessionCookie: cookiesAus(rueckruf).find((cookie) => cookie.startsWith("__Host-session=")) };
   }
 
-  async function warteAufProtokoll(action, passt = () => true) {
-    const frist = Date.now() + PROTOKOLL_FRIST_MS;
-    for (;;) {
-      const { rows } = await db.query("SELECT tenant_id, actor_sub, detail FROM audit_log WHERE action = $1 ORDER BY id", [action]);
-      const treffer = rows.filter(passt);
-      if (treffer.length > 0 || Date.now() > frist) return treffer;
-      await echtWarten(PROTOKOLL_TAKT_MS);
-    }
-  }
+  const { warteBis, warteAufProtokoll } = protokollWege(db, ereignisse);
 
   async function betreiberDarfAnrufen() {
     const tenantId = store.resolveTenant(LOGIN_SUB);
@@ -427,5 +465,5 @@ async function hermesAufbauen({
 
   const aufwaermStatus = await anrufwegAufwaermen(kennzahlenOptionen.anrufwegWaermen, { anmelden, betreiberDarfAnrufen, aufwaermen });
 
-  return { db, testPostfach, vorfaelle, aufwaermStatus, anfrage, aufwaermen, anmelden, warteAufProtokoll, betreiberDarfAnrufen, schemaErneutAnwenden, neuerClient };
+  return { db, testPostfach, vorfaelle, ereignisse, warteBis, aufwaermStatus, anfrage, aufwaermen, anmelden, warteAufProtokoll, betreiberDarfAnrufen, schemaErneutAnwenden, neuerClient };
 }

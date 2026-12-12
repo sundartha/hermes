@@ -1,10 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { seedState, waitForLog, makeTelnyxSigner, nowSeconds } from "../helpers.js";
+import { seedState, makeTelnyxSigner, nowSeconds } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const HTTP_OK = 200;
+const ZEITGRENZE_MS = 120_000;
 
 let laufnummer = 0;
 const eindeutig = () => `m${(laufnummer += 1)}`;
@@ -27,6 +28,8 @@ const postRoh = (srv, pfad, felder) => {
 
 const post = (srv, pfad, felder) => postRoh(srv, pfad, { Marke: eindeutig(), ...felder });
 
+const logzeile = (t, srv, muster) => srv.warteBis(t, () => muster.test(srv.stdout));
+
 const zeilenMit = (srv, marke) => srv.stdout.split("\n").filter((zeile) => zeile.includes(marke));
 
 async function mitAnrufen(calls, pruefe) {
@@ -43,22 +46,22 @@ async function mitAnrufen(calls, pruefe) {
 
 const wiederholungen = (srv, weg) => zeilenMit(srv, `wiederholte_zustellung weg=${weg} art=antwort_wiederholt`).length;
 
-test("3395-R3-4: Rueckfall-Zustellung wird je Anruf und Quelle erkannt, eine andere Quelle oder ein anderer Anruf ist neu", async () => {
+test("3395-R3-4: Rueckfall-Zustellung wird je Anruf und Quelle erkannt, eine andere Quelle oder ein anderer Anruf ist neu", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitAnrufen([], async (srv) => {
     const rueckfall = (callId, quelle) => post(srv, `/voice/el-rueckfall?callId=${callId}&quelle=${quelle}`, {});
     await rueckfall("c_a", "dial_ende");
     await rueckfall("c_a", "dial_ende");
-    await waitForLog(srv, /wiederholte_zustellung weg=el-rueckfall art=antwort_wiederholt/);
+    await logzeile(t, srv, /wiederholte_zustellung weg=el-rueckfall art=antwort_wiederholt/);
     assert.equal(wiederholungen(srv, "el-rueckfall"), 1);
     await rueckfall("c_a", "andere_quelle");
     await rueckfall("c_b", "dial_ende");
     await rueckfall("c_b", "dial_ende");
-    await waitForLog(srv, /(wiederholte_zustellung weg=el-rueckfall art=antwort_wiederholt[\s\S]*){2}/);
+    await logzeile(t, srv, /(wiederholte_zustellung weg=el-rueckfall art=antwort_wiederholt[\s\S]*){2}/);
     assert.equal(wiederholungen(srv, "el-rueckfall"), 2);
   });
 });
 
-test("3395-R3-5: SIP-Bein-Zustellung wird je Anruf und Status erkannt, ein anderer Status ist neu", async () => {
+test("3395-R3-5: SIP-Bein-Zustellung wird je Anruf und Status erkannt, ein anderer Status ist neu", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitAnrufen([], async (srv) => {
     const bein = (status) => post(srv, "/voice/el-bein?callId=c_bein", { CallStatus: status });
     await bein("ringing");
@@ -66,17 +69,17 @@ test("3395-R3-5: SIP-Bein-Zustellung wird je Anruf und Status erkannt, ein ander
     await bein("answered");
     await bein("answered");
     await bein("completed");
-    await waitForLog(srv, /(wiederholte_zustellung weg=el-bein art=antwort_wiederholt[\s\S]*){2}/);
+    await logzeile(t, srv, /(wiederholte_zustellung weg=el-bein art=antwort_wiederholt[\s\S]*){2}/);
     assert.equal(wiederholungen(srv, "el-bein"), 2);
   });
 });
 
-test("3395-R3-6: zwei verschiedene signierte Zustellungen ohne Anruf-Kennung sind nie eine Wiederholung", async () => {
+test("3395-R3-6: zwei verschiedene signierte Zustellungen ohne Anruf-Kennung sind nie eine Wiederholung", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitAnrufen([], async (srv) => {
     const ohneKennung = () => post(srv, "/voice/el-bein", { CallStatus: "ringing" });
     assert.equal((await ohneKennung()).status, HTTP_OK);
     assert.equal((await ohneKennung()).status, HTTP_OK);
-    await waitForLog(srv, /voice-antwort\] weg=\/voice\/el-bein/);
+    await logzeile(t, srv, /voice-antwort\] weg=\/voice\/el-bein/);
     assert.equal(zeilenMit(srv, "wiederholte_zustellung").length, 0);
   });
 });

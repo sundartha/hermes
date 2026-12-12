@@ -356,6 +356,7 @@
         "src/routes/_call-request.ts"
       ],
       "eingaenge": [
+        "src/anrufe/texte-erzeugen.ts",
         "src/call-memory.ts",
         "src/call-result.ts",
         "src/claude.js",

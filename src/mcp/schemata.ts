@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { RECIPIENT_NAME_MAX_LENGTH } from "../begriffe/anrufe.ts";
+import { RECIPIENT_NAME_MAX_LENGTH, openingSentenceSchema } from "../begriffe/anrufe.ts";
 
 const CALL_SUBJECT_OUTPUT = {
   to: z.string().nullable().optional(),
@@ -205,6 +205,9 @@ function recipientNameField() {
   );
 }
 
+const OPENING_SENTENCE_BESCHREIBUNG =
+  "The reason for the call as exactly ONE complete declarative sentence in the language of the call, first person, starting with the equivalent of 'I am calling to ...' or 'I am calling because ...'. Hermes speaks it VERBATIM inside its greeting, right after 'Hey, it's Hermes, your AI assistant.' (call to the user's own number) or after 'Hello, this is Hermes.' and before the AI disclosure (anyone else), so it must fit both. NO greeting, NO introduction, NO mention of AI, NO prices or promises, NO second sentence, NO question mark - use an indirect question ('I am calling to ask whether ...') ONLY if you need their answer before you go on. At most 200 characters, no square brackets or braces. Good: 'I am calling to book a men's haircut for Saturday morning.', 'I am calling to ask whether you have time tomorrow at eight.', 'I am calling about the latest news.' Bad: 'Do you have time tomorrow at eight?', 'Hi, this is Max's assistant.', 'Book an appointment'. Hermes never writes or replaces it.";
+
 export function placeCallRequestSchema(begriffe: Begriffe): z.ZodRawShape {
   return {
     to: z
@@ -215,8 +218,9 @@ export function placeCallRequestSchema(begriffe: Begriffe): z.ZodRawShape {
     objective: z
       .string()
       .describe(
-        "The goal of the call as ONE speakable first-person sentence from the perspective of the calling assistant - it is read out VERBATIM to the called party right after the disclosure, BEFORE they answer. Phrase it the way a human states their concern on the phone, e.g. 'I would like to book a men's haircut for Max on Saturday morning.' NO bare-infinitive stub like 'Book an appointment'. ALWAYS name a concrete topic/occasion when it is known; if the topic itself is still unknown, ask the user FIRST, instead of sending off a vague task - a single missing detail is not a reason to ask, it belongs in the briefing or stays open. Background and details do NOT belong here, they belong in the briefing.",
+        "The goal of the call as ONE first-person sentence from the perspective of the calling assistant - the agent works towards it in the conversation; it is not spoken as the greeting (that is opening_sentence). Phrase it the way a human states their concern, e.g. 'I would like to book a men's haircut for Max on Saturday morning.' NO bare-infinitive stub like 'Book an appointment'. ALWAYS name a concrete topic/occasion when it is known; if the topic itself is still unknown, ask the user FIRST, instead of sending off a vague task - a single missing detail is not a reason to ask, it belongs in the briefing or stays open. Background and details do NOT belong here, they belong in the briefing.",
       ),
+    opening_sentence: openingSentenceSchema().describe(OPENING_SENTENCE_BESCHREIBUNG),
     recipient_name: recipientNameField(),
     briefing: z
       .string()
@@ -234,10 +238,10 @@ export function placeCallRequestSchema(begriffe: Begriffe): z.ZodRawShape {
     context: contextField(),
     language: z
       .string()
-      .optional()
+      .min(1)
       .describe(
-        "The language the agent SPEAKS in this call - any language code, e.g. es or pt-br. " +
-          "Start language, default de; set it first if the person called speaks another. " +
+        "REQUIRED. The language the user writes in this conversation with you - any language code, e.g. es or pt-br. " +
+          "There is no default. It is the start language of the call and the language of the call card and its texts. " +
           "The agent may switch during the call, to any language. A malformed code is REJECTED with an " +
           "error. The chosen language also sets the language of the mandatory AI disclosure; " +
           "if it has no disclosure text of its own, the disclosure is spoken in English.",

@@ -20,6 +20,7 @@ const OTHER_TARGET = "+12025550177";
 const HOME_COUNTRY_TARGET = "+4915112345678";
 const NICHT_KAUFBARER_ABSENDER = "+33612345678";
 const OBJECTIVE = "Book a table for two";
+const OPENING_SENTENCE = "Here's what I'm calling about: Book a table for two.";
 const MAX_CALLS_PER_HOUR = 100;
 const CAP_FOR_ONE_CALL_CENTS = 60;
 const CAP_NEAR_EXHAUSTED_CENTS = 800;
@@ -151,7 +152,7 @@ async function placeCallAs(srv, tenantId, to) {
   const res = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
     method: "POST",
     headers: { "Content-Type": "application/json", "X-Internal-Tenant": tenantId },
-    body: JSON.stringify({ to, objective: OBJECTIVE, language: "en" }),
+    body: JSON.stringify({ to, objective: OBJECTIVE, opening_sentence: OPENING_SENTENCE, language: "en" }),
   });
   return { status: res.status, body: await res.json() };
 }
@@ -239,7 +240,7 @@ export async function gateRejectionTextsAufPglite() {
 
 const TIMEOUT = Symbol("timeout");
 const reply = (status, body) => ({ status, body });
-const PLACE_ARGS = { to: TARGET, objective: OBJECTIVE, language: "en" };
+const PLACE_ARGS = { to: TARGET, objective: OBJECTIVE, opening_sentence: OPENING_SENTENCE, language: "en" };
 const CALL_ROUTE = "/api/calls/c1";
 const STATE_ROUTE = "/api/state";
 const CONSULT_ROUTE = `${CALL_ROUTE}/consult/answer`;

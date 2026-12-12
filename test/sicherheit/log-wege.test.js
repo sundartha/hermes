@@ -166,7 +166,7 @@ test("SG-13 Server-Log enthält weder Nummer noch Token noch E-Mail im Klartext"
     const abgelehnt = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ to: PREMIUM_NUMMER, objective: "Termin" }),
+      body: JSON.stringify({ to: PREMIUM_NUMMER, objective: "Termin", opening_sentence: "Es geht um Folgendes: Termin." }),
     });
     assert.equal(abgelehnt.status, HTTP_FORBIDDEN);
     await abrufMitFrist(`${srv.localUrl}/api/calls/${SERVER_TOKEN}~${EMAIL}%E0%A4%A`);

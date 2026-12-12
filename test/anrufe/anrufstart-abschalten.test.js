@@ -3,14 +3,15 @@ import { test } from "node:test";
 
 import { ANRUFSTART_AUSGANG, ANRUFSTART_GRUND_ABSCHALTEN, ANRUFSTART_SPERRE, makeAnrufstartAuftrag } from "../../src/elevenlabs/anrufstart-auftrag.ts";
 import * as speicher from "../../src/store.js";
-import { legeMandantAn, makePgTestStore } from "../pg-helpers.js";
-import { mitHermesAufPostgres, neueAnrufe, postgresVorhanden, zeilenBis } from "./hermes-mit-postgres.js";
+import { legeMandantAn, makePgTestStore, warteBis } from "../pg-helpers.js";
+import { mitHermesAufPostgres, neueAnrufe, postgresVorhanden } from "./hermes-mit-postgres.js";
 import { makeTelnyxSigner, starteAttrappe, vorspannUmgebung } from "./el-bein-attrappe.js";
 
 const MANDANT = "t_anrufstart_abschalten";
 const ZIEL = "+4915112340044";
 const ABSENDER = "+4930555000404";
 const FEST_MS = Date.parse("2026-11-18T10:00:00.000Z");
+const ZEITGRENZE_MS = 120_000;
 const HTTP_OK = 200;
 const JOB_SQL = "SELECT state FROM pgboss.job WHERE name = 'anrufstart'";
 const EL_PLAETZE = 4;
@@ -89,22 +90,19 @@ for (const fall of FAELLE)
     assert.deepEqual(aufbau.spur, fall.spur);
   });
 
-test("K5b-4c: SIGTERM bei wartendem Anruf, der Anruf endet vor dem Ende des Abschaltens ohne Wahl, Platz und Reserve sind frei, keine Kosten", async (t) => {
+test("K5b-4c: SIGTERM bei wartendem Anruf, der Anruf endet vor dem Ende des Abschaltens ohne Wahl, Platz und Reserve sind frei, keine Kosten", { timeout: ZEITGRENZE_MS }, async (t) => {
   if (!postgresVorhanden()) return t.skip("kein Postgres");
   const attrappe = await starteAttrappe(async () => {}, null);
   t.after(() => attrappe.close());
   const vorspann = vorspannUmgebung({ attrappe, signer: makeTelnyxSigner(), publicUrl: "https://agent.test", kennung: "abschalten" });
   const env = { ...vorspann, ...BUDGET_UMGEBUNG, SHUTDOWN_DRAIN_TIMEOUT_MS: SERVER_FRIST_MS, QUEUE_BACKEND: "pgboss" };
-  await mitHermesAufPostgres(t, { env }, async ({ srv, sql }) => {
+  await mitHermesAufPostgres(t, { env, aenderungen: true }, async ({ srv, sql, aenderungen, warteBis: hermesBis }) => {
     for (let index = 0; index < EL_PLAETZE; index += 1) await sql(PLATZ_SQL, [`voll_${index}`, `t_voll_${index}`]);
     const antwort = await neueAnrufe().rufeAn(srv);
     assert.equal(antwort.status, HTTP_OK);
     const { callId } = await antwort.json();
     assert.equal((await sql(RESERVE_SQL, [callId])).rows[0].anzahl, 1);
-    await zeilenBis(
-      async () => (await sql(JOB_SQL)).rows,
-      (zeilen) => zeilen[0]?.state === "active",
-    );
+    await hermesBis(t, async () => (await sql(JOB_SQL)).rows[0]?.state === "active");
     const beendet = new Promise((fertig) => srv.child.once("exit", fertig));
     srv.child.kill("SIGTERM");
     await beendet;
@@ -113,10 +111,7 @@ test("K5b-4c: SIGTERM bei wartendem Anruf, der Anruf endet vor dem Ende des Absc
     assert.equal(anruf.status, "failed");
     assert.equal(anruf.failure_reason, "not-placed:abschalten");
     assert.equal(attrappe.pfade.filter((pfad) => pfad === WAHL_PFAD).length, 0);
-    await zeilenBis(
-      async () => (await sql(PLATZ_ANZAHL_SQL, [callId])).rows[0].anzahl,
-      (anzahl) => anzahl === 0,
-    );
+    await warteBis(t, { quellen: [aenderungen] }, async () => (await sql(PLATZ_ANZAHL_SQL, [callId])).rows[0].anzahl === 0);
     assert.equal((await sql(RESERVE_SQL, [callId])).rows[0].anzahl, 0);
     assert.equal((await sql(KOSTEN_SQL)).rows[0].eur, 0);
   });

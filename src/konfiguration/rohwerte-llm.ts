@@ -3,6 +3,8 @@ import { MS_PER_MINUTE } from "../utils/timer.ts";
 import type { umgebungMit } from "./umgebung.ts";
 
 const LLM_BILLING_LATCH_COOLDOWN_MINUTES_DEFAULT = 15;
+const TEXTE_FRIST_MS = 8000;
+const TEXTE_SPERRFENSTER_MINUTEN = 10;
 
 export function rohwerteLlm(
   env: {
@@ -43,6 +45,8 @@ export function rohwerteLlm(
   briefingModel: string;
   briefingTimeoutMs: number;
   summaryTimeoutMs: number | undefined;
+  texteFristMs: number;
+  texteSperrfensterMs: number;
 } {
   return {
     anthropicApiKey: env.ANTHROPIC_API_KEY ?? "",
@@ -94,5 +98,8 @@ export function rohwerteLlm(
       fallback: 20000,
       min: 1,
     }),
+
+    texteFristMs: TEXTE_FRIST_MS,
+    texteSperrfensterMs: TEXTE_SPERRFENSTER_MINUTEN * MS_PER_MINUTE,
   };
 }

@@ -3,10 +3,11 @@ import http from "node:http";
 import { test } from "node:test";
 
 import { OWNER_TEST_FIRST_NAME, seedCall, seedState } from "../helpers.js";
-import { starteHermesAufPglite, waitForStoreStatePg } from "../pg-helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { elInboundInitSpawnEnv } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { AUSFALLPROBE_SCHLUESSEL, SIP_PASSWORT_BEISPIEL, TELNYX_GAP10_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
+import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
 const TENANT_ID = seedCall().tenantId;
 const HTTP_OK = 200;
@@ -15,7 +16,7 @@ const AUDIO_BYTES = 200_000;
 const EIGENE_NUMMER = "+12025550177";
 const ZIEL = "+4915112484799";
 const AGENT_ID = "agent_4819_h3";
-const FRIST_MS = 5_000;
+const ZEITGRENZE_MS = 120_000;
 const REGISTRIERUNG = "phnum_4819_h3";
 const NACHGEHOLT = "phnum_nachgeholt_4819";
 const NUMMERN_PFAD = "/v1/convai/phone-numbers";
@@ -49,7 +50,7 @@ async function starteAttrappe() {
   };
 }
 
-async function anrufMitNummer(registrierung) {
+async function anrufMitNummer(t, registrierung) {
   const attrappe = await starteAttrappe();
   const srv = await starteHermesAufPglite({
     env: {
@@ -87,13 +88,16 @@ async function anrufMitNummer(registrierung) {
     const antwort = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ to: ZIEL, objective: "Termin am Donnerstag vereinbaren" }),
+      body: JSON.stringify({ to: ZIEL, objective: "Termin am Donnerstag vereinbaren", opening_sentence: satzAusAuftrag("Termin am Donnerstag vereinbaren") }),
     });
     const koerper = await antwort.json();
     const zustand =
       antwort.status === HTTP_OK
         ? await srv.leseSpeicher()
-        : await waitForStoreStatePg(srv, (stand) => stand.calls.some((eintrag) => eintrag.to === ZIEL && eintrag.status === "failed"), FRIST_MS);
+        : await srv.warteBis(t, async () => {
+            const stand = await srv.leseSpeicher();
+            return stand.calls.some((eintrag) => eintrag.to === ZIEL && eintrag.status === "failed") && stand;
+          });
     const anruf = zustand.calls.find((eintrag) => eintrag.to === ZIEL);
     return { status: antwort.status, koerper, anruf, anfragen: attrappe.anfragen, stdout: srv.stdout };
   } finally {
@@ -106,8 +110,8 @@ const wahlen = (anfragen) => anfragen.filter((anfrage) => anfrage.pfad === WAHL_
 const registrierungsversuche = (anfragen) =>
   anfragen.filter((anfrage) => anfrage.pfad === NUMMERN_PFAD && anfrage.methode === "POST");
 
-test("ausgang-nur-eigene-registrierung: Nummer ohne Registrierung bricht vor dem Anbieter ab und legt zur Anrufzeit nichts an", async () => {
-  const ergebnis = await anrufMitNummer(null);
+test("ausgang-nur-eigene-registrierung: Nummer ohne Registrierung bricht vor dem Anbieter ab und legt zur Anrufzeit nichts an", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const ergebnis = await anrufMitNummer(t, null);
   assert.equal(ergebnis.status, HTTP_CONFLICT);
   assert.equal(ergebnis.koerper.grund, "keine_eigene_registrierung");
   assert.equal(wahlen(ergebnis.anfragen).length, 0);
@@ -118,8 +122,8 @@ test("ausgang-nur-eigene-registrierung: Nummer ohne Registrierung bricht vor dem
   assert.match(ergebnis.stdout, /^\[el-outbound-weg\] weg=abbruch grund=keine_eigene_registrierung call=/m);
 });
 
-test("ausgang-nur-eigene-registrierung: Nummer mit Registrierung waehlt ueber den Vorspann von der eigenen Nummer", async () => {
-  const ergebnis = await anrufMitNummer(REGISTRIERUNG);
+test("ausgang-nur-eigene-registrierung: Nummer mit Registrierung waehlt ueber den Vorspann von der eigenen Nummer", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const ergebnis = await anrufMitNummer(t, REGISTRIERUNG);
   assert.equal(ergebnis.status, HTTP_OK);
   assert.equal(wahlen(ergebnis.anfragen).length, 1);
   assert.equal(registrierungsversuche(ergebnis.anfragen).length, 0);

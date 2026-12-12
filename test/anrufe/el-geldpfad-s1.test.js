@@ -1,3 +1,4 @@
+import { EventEmitter } from "node:events";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
@@ -16,7 +17,8 @@ import { billThunk, elevenLabsHangUpAction, terminateAndBillCall } from "../../s
 import { MS_PER_SECOND } from "../../src/utils/timer.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { CONVERSATION_IN_PROGRESS } from "../fixtures/elevenlabs-conversations.js";
-import { storeOpsFacade, waitUntil, withFetch } from "../helpers.js";
+import { storeOpsFacade, withFetch } from "../helpers.js";
+import { warteBis } from "../pg-helpers.js";
 import { fehlerausgabeVonAsync } from "../gemeinsam/fehlerausgabe.js";
 
 const ACCOUNT = { apiKey: "test-key", apiBase: "https://el.test" };
@@ -24,6 +26,7 @@ const CONV_ID = "conv_geldpfad";
 const HTTP_OK = 200;
 const HTTP_SERVER_ERROR = 500;
 const SECONDS_PER_MINUTE = 60;
+const ZEITGRENZE_MS = 120_000;
 
 const elConfig = () => withConfigNamespaces({ elevenLabsOutbound: ACCOUNT });
 
@@ -59,16 +62,18 @@ const ZOMBIE_UEBERZUG_S = 600;
 const ANBIETER_MINUTEN = ELEVENLABS_PROVIDER_MAX_DURATION_S / SECONDS_PER_MINUTE;
 const PLATTFORM_MINUTEN = MAX_CALL_DURATION_CAP_S / SECONDS_PER_MINUTE;
 
-test("S1-A: eigene 1800-s-Frist + dauerhaft stummer Ergebnisabruf -> gebucht werden die ANBIETER-Minuten, nicht die Plattform-Minuten", async () => {
+test("S1-A: eigene 1800-s-Frist + dauerhaft stummer Ergebnisabruf -> gebucht werden die ANBIETER-Minuten, nicht die Plattform-Minuten", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { state, call } = seedActiveCall({
     maxDurationS: MAX_CALL_DURATION_CAP_S,
     laufzeitSekunden: MAX_CALL_DURATION_CAP_S + ZOMBIE_UEBERZUG_S,
   });
   const store = storeOpsFacade(state);
   let billed = false;
+  const abrechnung = new EventEmitter();
   const el = makeOutbound(store, {
     billThunk: () => () => {
       billed = true;
+      abrechnung.emit("aenderung");
     },
   });
 
@@ -76,7 +81,7 @@ test("S1-A: eigene 1800-s-Frist + dauerhaft stummer Ergebnisabruf -> gebucht wer
     async () => ({ ok: false, status: HTTP_SERVER_ERROR }),
     async () => {
       await el.abfrageDurchLauf(call.id);
-      await waitUntil(() => billed);
+      await warteBis(t, { quellen: [abrechnung] }, () => billed);
     },
   );
 
@@ -98,7 +103,7 @@ test("S1-A: eigene 1800-s-Frist + dauerhaft stummer Ergebnisabruf -> gebucht wer
   );
 });
 
-test("S1-A: eine KUERZERE anrufeigene Frist bleibt wirksam - die Kappung ist das Minimum, kein Festwert", async () => {
+test("S1-A: eine KUERZERE anrufeigene Frist bleibt wirksam - die Kappung ist das Minimum, kein Festwert", { timeout: ZEITGRENZE_MS }, async (t) => {
   const KURZE_FRIST_S = 120;
   const { state, call } = seedActiveCall({
     maxDurationS: KURZE_FRIST_S,
@@ -106,9 +111,11 @@ test("S1-A: eine KUERZERE anrufeigene Frist bleibt wirksam - die Kappung ist das
   });
   const store = storeOpsFacade(state);
   let billed = false;
+  const abrechnung = new EventEmitter();
   const el = makeOutbound(store, {
     billThunk: () => () => {
       billed = true;
+      abrechnung.emit("aenderung");
     },
   });
 
@@ -116,7 +123,7 @@ test("S1-A: eine KUERZERE anrufeigene Frist bleibt wirksam - die Kappung ist das
     async () => ({ ok: false, status: HTTP_SERVER_ERROR }),
     async () => {
       await el.abfrageDurchLauf(call.id);
-      await waitUntil(() => billed);
+      await warteBis(t, { quellen: [abrechnung] }, () => billed);
     },
   );
 

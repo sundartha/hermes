@@ -1,8 +1,6 @@
 import test, { before } from "node:test";
 import assert from "node:assert/strict";
-import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
+import { EventEmitter } from "node:events";
 
 import { makeElevenLabsOutbound } from "../../src/elevenlabs/outbound.js";
 import { publicCall } from "../../src/store/views.ts";
@@ -13,6 +11,7 @@ import {
   JOIN_SCHLUESSEL_ANRUF_2,
 } from "../fixtures/elevenlabs-conversations.js";
 import { neuePglite } from "../pglite-helfer.js";
+import { warteBis } from "../pg-helpers.js";
 import { fehlerausgabeVon } from "../gemeinsam/fehlerausgabe.js";
 import { mitRegistrierterDid } from "../helpers/elevenlabs-anrufstart-attrappe.mjs";
 
@@ -29,21 +28,17 @@ const GESPRAECH_ANRUF_2 = Object.freeze({
 const CONVERSATION_ID = CONVERSATION_DONE_WITH_ANALYSIS.conversation_id;
 
 const POLL_MS = 5;
-const WARTE_MS = 4000;
-const WARTE_TAKT_MS = 10;
+const ZEITGRENZE_MS = 120_000;
 
 const ZAHL_STATT_STRING = 42;
 
-const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "hermes-el-sipcallid-"));
-process.env.DATA_DIR = dataDir;
 const { pgSpeicherMitAbfrageFristen } = await import("../gemeinsam/pg-speicher-mit-fristen.js");
 const pgStore = await pgSpeicherMitAbfrageFristen();
 
-let jsonStore, makePgStore, BOOTSTRAP;
+let makePgStore, BOOTSTRAP;
 
 before(async () => {
   await import("../../src/config.ts");
-  jsonStore = await import("../../src/store/json.js");
   ({ makePgStore } = await import("../../src/store/pg.js"));
   ({ BOOTSTRAP_TENANT_ID: BOOTSTRAP } = await import("../../src/begriffe/mandant.ts"));
 });
@@ -100,46 +95,50 @@ const neuerAnruf = () =>
     tenantId: BOOTSTRAP,
   });
 
-async function warteBis(pruefung) {
-  const grenze = Date.now() + WARTE_MS;
-  while (Date.now() < grenze) {
-    if (pruefung()) return true;
-    await new Promise((weiter) => setTimeout(weiter, WARTE_TAKT_MS));
-  }
-  return false;
+function mitSchreibmeldung(store, schreibmeldung) {
+  return Object.defineProperty(Object.create(store), "recordSipCallId", {
+    value: async (...argumente) => {
+      try {
+        return await store.recordSipCallId(...argumente);
+      } finally {
+        schreibmeldung.emit("aenderung");
+      }
+    },
+  });
 }
 
 const anrufStillegen = (callId) => pgStore.endCallRecord(callId, "completed");
 
-test("persistiert wird die sip_call_id aus dem Gespraechs-Datensatz, nicht der call_sid des Anbieters", async () => {
+test("persistiert wird die sip_call_id aus dem Gespraechs-Datensatz, nicht der call_sid des Anbieters", { timeout: ZEITGRENZE_MS }, async (t) => {
   const call = neuerAnruf();
   assert.equal(call.sipCallId, null, "Call-Default: null, nie undefined (json<->pg-Parity)");
 
-  const outbound = outboundFactory(pgStore);
+  const schreibmeldung = new EventEmitter();
+  const outbound = outboundFactory(mitSchreibmeldung(pgStore, schreibmeldung));
   const gefunden = await mitAttrappe(
     { gespraech: GESPRAECH_ANRUF_2 },
     async () => {
       pgStore.recordElevenlabsConversationId(call.id, CONVERSATION_ID);
       await pgStore.markAnswered(call.id);
       await outbound.abfrageDurchLauf(call.id);
-      return warteBis(() => Boolean(pgStore.getCall(call.id)?.sipCallId));
+      return warteBis(t, { quellen: [schreibmeldung] }, async () => Boolean((await pgStore.leseCall(call.id))?.sipCallId));
     },
   );
   anrufStillegen(call.id);
 
   assert.ok(gefunden, "der Ergebnisabruf hat den Schluessel nicht geschrieben");
   assert.equal(
-    pgStore.getCall(call.id).sipCallId,
+    (await pgStore.leseCall(call.id)).sipCallId,
     OTB_JOINT,
     "nur der 'otb_'-Wert steht auf dem Telnyx-Beleg - er kommt aus metadata.phone_call.call_id und wird gelesen, BEVOR der Loeschversuch den Anbieter-Datensatz mitnimmt",
   );
   assert.notEqual(
-    pgStore.getCall(call.id).sipCallId,
+    (await pgStore.leseCall(call.id)).sipCallId,
     SCL_JOINT_NICHT,
     "die Anrufstart-Antwort liefert unter demselben Feldnamen ElevenLabs' call_sid - dieser Wert findet auf der Telefonie-Rechnung nichts (gemessen, Anruf 2 vom 17.08.2026)",
   );
   assert.equal(
-    pgStore.getCall(call.id).elevenlabsConversationId,
+    (await pgStore.leseCall(call.id)).elevenlabsConversationId,
     CONVERSATION_ID,
     "die Gespraechskennung muss am Anruf stehen - sonst misst der Fall darueber nichts",
   );
@@ -186,7 +185,7 @@ test("der Waechter ist locker genug fuer eine harmlose Formaenderung des Anbiete
     assert.equal(isTelnyxSipCallId(untauglich), false, `untaugliche Form angenommen: ${untauglich}`);
 });
 
-test("ein Wert in fremder Form belegt den set-once-Platz nicht und wird laut gemeldet", () => {
+test("ein Wert in fremder Form belegt den set-once-Platz nicht und wird laut gemeldet", async () => {
   const call = pgStore.createCall({
     direction: "outbound",
     from: "+49",
@@ -196,7 +195,7 @@ test("ein Wert in fremder Form belegt den set-once-Platz nicht und wird laut gem
 
   const zeilen = fehlerausgabeVon(() => pgStore.recordSipCallId(call.id, SCL_JOINT_NICHT));
   assert.equal(
-    pgStore.getCall(call.id).sipCallId,
+    (await pgStore.leseCall(call.id)).sipCallId,
     null,
     "ein Wert, der den Telnyx-Beleg nicht finden kann, darf nicht als Join-Schluessel durchgehen",
   );
@@ -208,31 +207,10 @@ test("ein Wert in fremder Form belegt den set-once-Platz nicht und wird laut gem
 
   pgStore.recordSipCallId(call.id, OTB_JOINT);
   assert.equal(
-    pgStore.getCall(call.id).sipCallId,
+    (await pgStore.leseCall(call.id)).sipCallId,
     OTB_JOINT,
     "haette der fremde Wert den Platz belegt, waere der richtige Schluessel fuer immer ausgesperrt (set-once) - genau der Defekt vom 17.08.2026",
   );
-});
-
-test("der Schluessel ueberlebt das json-Backend und ist set-once", () => {
-  const call = jsonStore.createCall({
-    direction: "outbound",
-    from: "+49",
-    to: "+49",
-    tenantId: BOOTSTRAP,
-  });
-
-  jsonStore.recordSipCallId(call.id, OTB_JOINT);
-  jsonStore.recordSipCallId(call.id, "otb_zweiterversuch0000000000000");
-  assert.equal(
-    jsonStore.getCall(call.id).sipCallId,
-    OTB_JOINT,
-    "ein zweiter Schreiber darf den ersten nicht ueberschreiben (set-once) - ein wiederholter Ergebnisabruf traegt denselben Wert, und der frueheste zaehlt",
-  );
-
-  const aufPlatte = JSON.parse(fs.readFileSync(path.join(dataDir, "store.json"), "utf8"));
-  const gefunden = aufPlatte.calls.find((eintrag) => eintrag.sipCallId === OTB_JOINT);
-  assert.equal(gefunden?.id, call.id, "der Schluessel ueberlebt JSON.stringify/parse");
 });
 
 test("der Schluessel ueberlebt das pg-Backend (Spalte + Flush + rowToCall)", async () => {

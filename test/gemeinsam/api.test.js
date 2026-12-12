@@ -57,7 +57,7 @@ test("Eingabe-Validierung /api/calls", async (t) => {
 
     await t.test("ungueltige Nummern -> 400 mit Fehlertext", async () => {
       for (const to of ["12345", "+012345678", "+49abc123456", "+4915112345678901234", "+49"]) {
-        const res = await call({ to, objective: "Termin" });
+        const res = await call({ to, objective: "Termin", opening_sentence: "Es geht um Folgendes: Termin." });
         assert.equal(res.status, 400, `Nummer ${to} muss abgelehnt werden`);
         assert.match((await res.json()).error, /E\.164/);
       }
@@ -66,16 +66,16 @@ test("Eingabe-Validierung /api/calls", async (t) => {
     await t.test(
       "Nummer wird normalisiert (Spaces/Bindestriche), Gate bleibt (Denylist -> 403)",
       async () => {
-        const res = await call({ to: "+49 900 1234-5678", objective: "Termin" });
+        const res = await call({ to: "+49 900 1234-5678", objective: "Termin", opening_sentence: "Es geht um Folgendes: Termin." });
         assert.equal(res.status, 403);
       },
     );
 
     await t.test("Overlong-Strings -> 400", async () => {
-      const base = { to: "+4915112345678" };
+      const base = { to: "+4915112345678", opening_sentence: "Es geht um Folgendes: Termin." };
       assert.equal((await call({ ...base, objective: "x".repeat(501) })).status, 400);
       assert.equal(
-        (await call({ ...base, objective: "Termin", briefing: "x".repeat(2001) })).status,
+        (await call({ ...base, objective: "Termin", briefing: "x".repeat(5001) })).status,
         400,
       );
       assert.equal(

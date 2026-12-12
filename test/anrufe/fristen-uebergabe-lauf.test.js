@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 import { test } from "node:test";
 import { makeFristenLauf, starteFristenTakt } from "../../src/telephony/fristen-lauf.ts";
+import { warteBis } from "../pg-helpers.js";
 
+const ZEITGRENZE_MS = 120_000;
 const TAKT_MS = 15000;
 const LIMIT = 5;
 const ANRUF = "call_uebergabe";
@@ -9,9 +12,11 @@ const MANDANT = "tenant_uebergabe";
 
 function makeBetrieb() {
   const betrieb = { geholt: [], umgeleitet: [], geleert: [], lesenScheitert: false, umleitenScheitert: false, leerenScheitert: false, keinTreffer: false };
+  const aenderungen = new EventEmitter();
   const store = {
     faelligeFristen: async (anfrage) => {
       betrieb.geholt.push(anfrage);
+      aenderungen.emit("aenderung");
       if (betrieb.lesenScheitert) throw new Error("db nicht erreichbar");
       if (betrieb.keinTreffer) return [];
       return [{ callId: ANRUF, tenantId: MANDANT, faelligAt: "x", versuche: betrieb.geholt.length }];
@@ -32,7 +37,7 @@ function makeBetrieb() {
     },
   };
   const lauf = (zusatz = {}) => makeFristenLauf({ store, beende: async () => {}, limitJeMandant: LIMIT, leaseMs: TAKT_MS, uebergabe, ...zusatz });
-  return { betrieb, store, uebergabe, lauf };
+  return { betrieb, store, uebergabe, lauf, aenderungen };
 }
 
 async function mitFehlerzeilen(t, body) {
@@ -113,8 +118,8 @@ test("Uebergabe-Lauf: scheitert nur das Leeren der Frist, bleibt die Zeile offen
   assert.deepEqual(zeilen, ["[fristen] Uebergabe umleiten fehlgeschlagen: call_uebergabe Error: schreiben verweigert"]);
 });
 
-test("Fristentakt: ein Takt ruft nach Hoechstdauer, Geld, Reserve und Abfrage auch die Uebergabe-Runde, auch wenn eine frueher fehlschlaegt", async (t) => {
-  const { betrieb, store, uebergabe } = makeBetrieb();
+test("Fristentakt: ein Takt ruft nach Hoechstdauer, Geld, Reserve und Abfrage auch die Uebergabe-Runde, auch wenn eine frueher fehlschlaegt", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const { betrieb, store, uebergabe, aenderungen } = makeBetrieb();
   const handles = [];
   const uhr = {
     setzeTakt: (aufgabe) => {
@@ -128,6 +133,6 @@ test("Fristentakt: ein Takt ruft nach Hoechstdauer, Geld, Reserve und Abfrage au
   betrieb.lesenScheitert = true;
   starteFristenTakt({ store, beende: async () => {}, limitJeMandant: LIMIT, leaseMs: TAKT_MS, taktMs: TAKT_MS, uhr, uebergabe, abfrage: { pollen: async () => {} }, reserve: { freigeben: () => {} } });
   handles[0].aufgabe();
-  await new Promise((erfuellen) => setImmediate(erfuellen));
+  await warteBis(t, { quellen: [aenderungen] }, () => betrieb.geholt.length >= 4);
   assert.deepEqual(betrieb.geholt.map((anfrage) => anfrage.art), ["hoechstdauer", "reserve", "abfrage", "uebergabe"]);
 });

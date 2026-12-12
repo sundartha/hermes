@@ -1,7 +1,5 @@
-import { test, before } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
-import fs from "node:fs";
-import path from "node:path";
 import {
   makeDefaultState, recordTtsCharacters, platformTtsUsageView, budgetExceeded, setTenantBudget,
   recordTenantTtsCharacters, usageFor,
@@ -10,8 +8,6 @@ import { emptyUsage } from "../../src/store.js";
 import { makeDirectiveSynth } from "../../src/tts/directive-synth.ts";
 import { say } from "../../src/telephony/directives.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
-import { tempDataDir } from "../helpers.js";
-import { ladeNachNeustart } from "../gemeinsam/speicher-neustart.js";
 import { makePgTestStore, BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
 import { recordingStreamFetch } from "../helpers/fake-tts-stream.mjs";
 
@@ -22,12 +18,6 @@ const AUG_ISO = "2026-08-15T10:00:00.000Z";
 const SEP_EARLY_ISO = "2026-09-02T00:00:00.000Z";
 const SEP_ANCHOR_ISO = "2026-09-03T00:00:00.000Z";
 const OCT_ISO = "2026-10-15T00:00:00.000Z";
-
-let config;
-before(async () => {
-  process.env.DATA_DIR = tempDataDir();
-  config = (await import("../../src/config.ts")).config;
-});
 
 test("(a) Zaehlung bei Erfolg: drei Aufrufe im selben Zyklus akkumulieren", () => {
   const s = makeDefaultState();
@@ -123,19 +113,6 @@ test("(t2) Grenzfaelle: 0, negativ, Nicht-Ganzzahl -> No-op, kein Wurf", () => {
   assert.equal(usageFor(s, TENANT_A).ttsCharacters, 0);
 });
 
-test("(t3) json-Fassade: der Tenant-Zaehler ueberlebt einen Reload", async () => {
-  const { mod, dir } = await freshJsonStore();
-  mod.load();
-  mod.recordTenantTtsCharacters(TENANT_A, 238);
-  assert.equal(mod.usageOf(TENANT_A).ttsCharacters, 238);
-
-  const raw = JSON.parse(fs.readFileSync(path.join(dir, "store.json"), "utf8"));
-  assert.equal(raw.usage[TENANT_A].ttsCharacters, 238, "die Zeile steht auf der Platte");
-
-  const reloaded = await ladeNachNeustart(dir);
-  assert.equal(reloaded.usage[TENANT_A].ttsCharacters, 238, "der Zaehler ueberlebt den Prozess-Neustart");
-});
-
 test("(t4) pg-Rundlauf (PGlite): tts_characters -> save -> reopen -> hydriert", async () => {
   const { store, db } = await makePgTestStore();
   store.recordTenantTtsCharacters(BOOTSTRAP_TENANT_ID, 238);
@@ -150,38 +127,6 @@ test("(t4) pg-Rundlauf (PGlite): tts_characters -> save -> reopen -> hydriert", 
   const reopened = makePgStore(runner);
   await reopened.init();
   assert.equal(reopened.usageOf(BOOTSTRAP_TENANT_ID).ttsCharacters, 238, "der Zaehler ueberlebt Re-Init aus der DB");
-});
-
-let jsonSpeicher;
-async function freshJsonStore() {
-  if (!jsonSpeicher) {
-    const dir = tempDataDir();
-    config.server.dataDir = dir;
-    jsonSpeicher = { mod: await import("../../src/store.js"), dir };
-  }
-  return jsonSpeicher;
-}
-
-test("(j1) json-Fassade: recordTtsCharacters persistiert - ueberlebt einen Reload (NICHT ephemer)", async () => {
-  const { mod, dir } = await freshJsonStore();
-  mod.load();
-  mod.recordTtsCharacters(150, AUG_ISO);
-  const before1 = mod.platformTtsUsageView(AUG_ISO);
-  assert.equal(before1.characters, 150);
-
-  const raw = JSON.parse(fs.readFileSync(path.join(dir, "store.json"), "utf8"));
-  assert.ok(raw.platformTtsUsage, "die Zeile steht auf der Platte (nicht in der Ephemer-Strip-Liste)");
-  assert.equal(raw.platformTtsUsage.characters, 150);
-
-  const reloaded = await ladeNachNeustart(dir);
-  assert.equal(reloaded.platformTtsUsage.characters, 150, "der Zaehler ueberlebt den Prozess-Neustart");
-});
-
-test("(j2) json-Fassade: Fehlschlag-Warnung bleibt aus (warnPercent=0 im Test-Default)", async () => {
-  const { mod } = await freshJsonStore();
-  mod.load();
-  const warning = mod.recordTtsCharacters(1, AUG_ISO);
-  assert.ok(warning === null || typeof warning === "object");
 });
 
 test("(j3) pg-Rundlauf (PGlite): recordTtsCharacters -> save -> reopen -> Zeile hydriert (Singleton id=1)", async () => {

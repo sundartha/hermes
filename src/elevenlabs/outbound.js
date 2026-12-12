@@ -3,14 +3,12 @@ import { anrufStart, eroeffnungsVariablen, offenlegungssatz, providerVoicemailMe
 import { callLocaleOf } from "./call-locale.ts";
 import { PLACEHOLDER_OPENER, drittEroeffnung as drittEroeffnungText } from "../i18n/eroeffnung.ts";
 import { LOCALES, afterGreeting } from "../i18n/locales.ts";
-import { cappedEndedAtMs, carrierEndMsOf, classifyCallTime, FROM_SOURCE } from "../store/state-ops.js";
+import { cappedEndedAtMs, carrierEndMsOf, classifyCallTime, FROM_SOURCE, istKlingelRueckfrage, openingLineHash } from "../store/state-ops.js";
 import { MAX_CALL_DURATION_CAP_S } from "../begriffe/anrufe.ts";
 import { BRIDGE_STATE, bridgeStateOf, istOutboundElProfil } from "./inbound-bridge-state.ts";
 import { BEENDE_VERSUCH, ENDE_ANKER, FRIST_ANKER, nachlaufPolitikFuer, pollDarfWirken } from "./nachlauf-politik.ts";
-import { BUSY_INVITE_REASON, POLL_TIMEOUT_REASON, START_UNKLAR_REASON, pollProviderErrorReason, providerErrorReason, reasonWithoutCarrier } from "../telephony/failure-reason.ts";
-import { composedOpeningLine, ownerOpeningLine, verifiedOpeningLine } from "./opening-line.ts";
+import { BUSY_INVITE_REASON, anbieterAbbruchGrund, POLL_TIMEOUT_REASON, START_UNKLAR_REASON, pollProviderErrorReason, providerErrorReason, reasonWithoutCarrier } from "../telephony/failure-reason.ts";
 import { besitzerAnlassEroeffnung } from "./besitzer-anlass.ts";
-import { anschlussSatz } from "./vorspann-anschluss.ts";
 import { tenantToolToken } from "./tenant-tool-token.ts";
 import { MS_PER_SECOND } from "../utils/timer.ts";
 import { anfrage as anfrageNachAussen } from "../utils/anfrage.ts";
@@ -29,7 +27,7 @@ import { NICHT_ANGENOMMEN_GRUND, nichtErreichtNachFrist } from "./nicht-erreicht
 import { meldeAgentErsteRede } from "./anrufstart-messung.ts";
 import { agentTtsModell } from "../conversation/agent-stimme.ts";
 import { KlammerImSprechtext, sprechtext } from "./sprechtext.ts";
-import { meldeVorspannEroeffnung } from "./vorspann-erzeugen.ts";
+import { meldeBegruessung, meldeVorspannEroeffnung } from "./vorspann-erzeugen.ts";
 import { ermittleStimmenAnzahl } from "./wirksame-stimme.ts";
 import { jetztDatum, jetztMs, schlafe } from "../utils/zeitquelle.ts";
 
@@ -248,7 +246,21 @@ function constraintsText(constraints) {
   return `\n${EN_PROMPT.constraintsLabel} ${verbote}\n${CONSTRAINTS_PRECEDENCE}`;
 }
 
-function backgroundText({ context, briefing }) {
+const OPEN_QUESTION_ASK_SENTENCE = "Before you say any content that depends on the answer, call get_consult once; if that brings nothing, say openly that this content is still missing and do not make anything up.";
+const OPEN_QUESTION_MISSING_SENTENCE = "Your principal could not be asked this; say openly that this content is missing and do not make anything up.";
+
+const istOffeneKlingelRueckfrage = (consult, grenzeMs) => consult.status === "open" && istKlingelRueckfrage(consult, grenzeMs);
+
+function openingQuestionsLine({ call, consultAllowed }) {
+  const grenzeMs = call.elBoundAt ? Date.parse(call.elBoundAt) : jetztMs();
+  const offene = (call.consults ?? []).filter((consult) => istOffeneKlingelRueckfrage(consult, grenzeMs));
+  const fragen = offene.flatMap((consult) => consult.questions ?? []).map(alsText).filter(Boolean);
+  if (!fragen.length) return "";
+  const satz = consultAllowed === true ? OPEN_QUESTION_ASK_SENTENCE : OPEN_QUESTION_MISSING_SENTENCE;
+  return `Open question to your principal, still unanswered: ${fragen.join(KEY_FACT_SEPARATOR)}. ${satz}`;
+}
+
+function backgroundText({ context, briefing, openQuestions = "" }) {
   const label = EN_PROMPT.background;
   const lines = [
     contextLine(BRIEFING_LABEL, briefing),
@@ -256,6 +268,7 @@ function backgroundText({ context, briefing }) {
     contextLine(label.relationship, context?.recipient_relationship),
     contextLine(label.outcome, context?.desired_outcome),
     contextLine(label.facts, keyFactsText(context?.key_facts)),
+    openQuestions,
   ].filter(Boolean);
   if (!lines.length) return "";
   return `\n${label.heading}\n${lines.join("\n")}\n${label.guardrail}`;
@@ -307,11 +320,23 @@ function meldeZusammenfassungsfehler(err) {
   console.error("[summary]", Reflect.get(Object(err), "message"));
 }
 
+const BEWERTETE_ANRUFE_HOECHSTENS = 10_000;
+
+function merkeBewertet(bewertet, callId) {
+  if (bewertet.size >= BEWERTETE_ANRUFE_HOECHSTENS) {
+    for (const aeltester of bewertet) {
+      bewertet.delete(aeltester);
+      break;
+    }
+  }
+  bewertet.add(callId);
+}
+
 export function mitAuftragsurteil({ finishCall, summarizeCall }) {
-  const bewertet = new WeakSet();
+  const bewertet = new Set();
   return async (call) => {
-    if (istOutboundElProfil(call) && call.status === CALL_COMPLETED && !bewertet.has(call)) {
-      bewertet.add(call);
+    if (istOutboundElProfil(call) && call.status === CALL_COMPLETED && !bewertet.has(call.id)) {
+      merkeBewertet(bewertet, call.id);
       await summarizeCall(call).catch(meldeZusammenfassungsfehler);
     }
     return finishCall(call);
@@ -326,7 +351,6 @@ export function dynamicVariables({
   offenlegung,
   openingLine,
   eroeffnung = "",
-  voicemailOpening = openingLine,
   time,
   consultAllowed,
   lookupAllowed,
@@ -335,7 +359,7 @@ export function dynamicVariables({
   callLimitS = "",
 }) {
   return {
-    ...(eroeffnungGesagt ? { eroeffnung_gesagt: eroeffnungGesagt } : {}),
+    eroeffnung_gesagt: eroeffnungGesagt || eroeffnung,
     consult_available: consultAllowed === true ? GATE_AVAILABLE : GATE_UNAVAILABLE,
     lookup_available: lookupAllowed === true ? GATE_AVAILABLE : GATE_UNAVAILABLE,
     ...eroeffnungsVariablen({ openingLine: afterGreeting(openingLine), eroeffnung }),
@@ -343,13 +367,13 @@ export function dynamicVariables({
     callee: alsText(call.to),
     objective: alsText(call.goal),
     constraints: constraintsText(call.constraints),
-    background: backgroundText({ context: call.context, briefing: call.briefing }),
+    background: backgroundText({ context: call.context, briefing: call.briefing, openQuestions: openingQuestionsLine({ call, consultAllowed }) }),
     mandate: mandateText(call.mandate),
     owner_timezone: alsText(time.ownerZone),
     callee_timezone: calleeTimezoneText(time),
     today: alsText(time.today),
     callee_relation: calleeRelationText({ call, owner, offenlegung }),
-    voicemail_line: voicemailText({ owner, offenlegung, openingLine: voicemailOpening }),
+    voicemail_line: voicemailText({ owner, offenlegung, openingLine }),
     call_limit_s: callLimitS,
     inbound_situation: "",
     tenant_token: tenantToken,
@@ -443,9 +467,8 @@ async function persistProviderResult({ store, callId, conversation, belegNachrei
   if (speicherFehler ?? kennungFehler) throw (speicherFehler ?? kennungFehler).fehler;
 }
 
-function ownerFirstMessage({ call, offenlegung, firstName }) {
+function ownerFirstMessage({ call, offenlegung, firstName, openingLine }) {
   if (call.calleeIsOwner !== true) return "";
-  const openingLine = verifiedOpeningLine({ call, locale: offenlegung });
   return sichereEroeffnung([besitzerAnlassEroeffnung({ ownerOpening: offenlegung.ownerOpening, firstName, openingLine })]);
 }
 
@@ -473,11 +496,17 @@ function vornameOhnePlatzhalter(firstName) {
   return vorname.includes(PLACEHOLDER_OPENER) ? "" : vorname;
 }
 
-function openingLinesOf({ call, locale }) {
-  return {
-    openingLine: verifiedOpeningLine({ call, locale: locale.gespraechTexte }),
-    ownerLine: ownerOpeningLine({ call, locale: locale.gespraechTexte }),
-  };
+function gespeicherteZeile(call) {
+  const zeile = call.openingLine;
+  return typeof zeile === "string" && call.openingLineSha256 === openingLineHash(zeile) ? zeile : null;
+}
+
+function gepruefteZeile(call) {
+  const zeile = gespeicherteZeile(call);
+  if (zeile === null) {
+    throw new Error(`Begruessungszeile fehlt oder passt nicht zum Annahme-Hash, kein Anrufstart: call=${call.id}`);
+  }
+  return zeile;
 }
 
 export function eroeffnungFuerAnruf({ store, call }) {
@@ -485,8 +514,9 @@ export function eroeffnungFuerAnruf({ store, call }) {
   const locale = callLocaleOf({ call, ownerName });
   const offenlegung = locale.offenlegungTexte;
   const owner = auftraggeberAusdruck(ownerName, offenlegung);
-  const { openingLine } = openingLinesOf({ call, locale });
-  const ownerEroeffnung = ownerFirstMessage({ call, offenlegung, firstName });
+  const openingLine = gespeicherteZeile(call);
+  if (openingLine === null) return { text: "", pflichtsatz: "", voiceId: locale.voiceId };
+  const ownerEroeffnung = ownerFirstMessage({ call, offenlegung, firstName, openingLine });
   if (ownerEroeffnung) {
     return { text: ownerEroeffnung, pflichtsatz: offenlegung.ownerOpening(alsText(firstName)), voiceId: locale.voiceId };
   }
@@ -514,16 +544,14 @@ export function initiationContent({
   eroeffnungGesagt,
   environment,
 }) {
-  const bundle = locale.gespraechTexte;
   const offenlegung = locale.offenlegungTexte;
-  const { openingLine, ownerLine } = openingLinesOf({ call, locale });
+  const openingLine = gepruefteZeile(call);
   const owner = auftraggeberAusdruck(ownerName, offenlegung);
   const start = anrufStart({
     sprachen: locale,
     dritt: drittEroeffnung({ locale, offenlegung, owner, firstName, openingLine }).text,
-    ownerEroeffnung: ownerFirstMessage({ call, offenlegung, firstName }),
+    ownerEroeffnung: ownerFirstMessage({ call, offenlegung, firstName, openingLine }),
     eroeffnungGesagt: Boolean(eroeffnungGesagt),
-    folgesatz: eroeffnungGesagt ? anschlussSatz({ language: locale.language, anlass: openingLine }) : "",
   });
   return nurSprechtext({
     dynamic_variables: dynamicVariables({
@@ -532,7 +560,6 @@ export function initiationContent({
       offenlegung,
       openingLine,
       eroeffnung: start.eroeffnung,
-      voicemailOpening: composedOpeningLine(ownerLine, bundle),
       time,
       consultAllowed,
       lookupAllowed,
@@ -545,10 +572,12 @@ export function initiationContent({
   });
 }
 
+const PRUEFZEILE = ".";
+
 export function anrufSprechtextHatKlammer({ store, tenantId, language }) {
   try {
     const { ownerName, firstName } = store.tenantContext(tenantId);
-    const call = { language };
+    const call = { language, openingLine: PRUEFZEILE, openingLineSha256: openingLineHash(PRUEFZEILE) };
     initiationContent({ call, ownerName, firstName, time: {}, locale: callLocaleOf({ call, ownerName }) });
     return false;
   } catch (fehler) {
@@ -640,8 +669,16 @@ async function finishFromConversation(deps) {
   }
 }
 
+function endeEntscheidung(call, vorlaeufig, conversation) {
+  const endeGrund = endeGrundFuer(vorlaeufig, conversation);
+  const abbruch = call?.direction === "outbound" && !endeGrund ? anbieterAbbruchGrund(conversation) : null;
+  const grund = endeGrund ?? abbruch;
+  return { grund, status: grund ? CALL_FAILED : endStatusOf(conversation) };
+}
+
 async function finishFromConversationOnce({ store, terminateAndBillCall, billThunk, finishCall, stimmenAnzahlFuer, callId, nowMs, conversation }) {
-  const politik = nachlaufPolitikFuer(await store.leseCall(callId));
+  const call = await store.leseCall(callId);
+  const politik = nachlaufPolitikFuer(call);
   try {
     await persistProviderResult({ store, callId, conversation, belegNachreifbar: true, politik, stimmenAnzahlFuer });
   } catch (fehler) {
@@ -649,11 +686,11 @@ async function finishFromConversationOnce({ store, terminateAndBillCall, billThu
     console.error(ERGEBNIS_SICHERN_FEHLER, `(call=${callId})`, String(fehler));
   }
   const vorlaeufig = ankerFuerPolitik(politik, answeredAnchorOutcome(new Date(nowMs).toISOString(), conversation));
-  const status = endeGrundFuer(vorlaeufig, conversation) ? CALL_FAILED : endStatusOf(conversation);
+  const { grund, status } = endeEntscheidung(call, vorlaeufig, conversation);
   const endCall = endeSchreiberFuer({ store, callId, status, politik, nowMs });
   const ankerVorEnde = !vorlaeufig.answeredAtIso;
   if (ankerVorEnde) await applyAnsweredAnchor(store, callId, vorlaeufig);
-  await vermerkeFehlergrund({ store, callId, reason: endeGrundFuer(vorlaeufig, conversation) });
+  await vermerkeFehlergrund({ store, callId, reason: grund });
   const ended = await endCall();
   const anchor = ankerFuerPolitik(politik, answeredAnchorOutcome(ended?.endedAt, conversation));
   if (anchor.answeredAtIso || !ankerVorEnde) await applyAnsweredAnchor(store, callId, anchor);
@@ -781,6 +818,11 @@ function makeInhaltsAnfrage({ store, config, consultAllowedForCall, lookupAvaila
 const uebergebeneEroeffnung = ({ conversation_config_override: override, dynamic_variables: variablen }) =>
   [override.agent.first_message, variablen.eroeffnung, variablen.eroeffnung_gesagt].find(Boolean) ?? "";
 
+function begruessungsRahmen(call, locale, ownerEroeffnung) {
+  if (call.calleeIsOwner === true && ownerEroeffnung) return "eigen";
+  return locale.providerLanguage === locale.disclosureLanguage ? "dritt" : "offenlegung";
+}
+
 function makeInitInhalt(inhaltsAnfrageFor) {
   return function initInhaltFor(call, eroeffnungGesagt) {
     const anfrage = inhaltsAnfrageFor(call);
@@ -797,6 +839,13 @@ function makeInitInhalt(inhaltsAnfrageFor) {
     });
     const gesendet = eroeffnungGesagt ? initiationContent({ ...anfrage, eroeffnungGesagt }) : inhalt;
     meldeVorspannEroeffnung({ callId: call.id, text: uebergebeneEroeffnung(gesendet) });
+    meldeBegruessung({
+      callId: call.id,
+      weg: eroeffnungGesagt ? "vorspann" : "agent",
+      rahmen: begruessungsRahmen(call, anfrage.locale, ownerFirstMessage({ call, offenlegung: anfrage.locale.offenlegungTexte, firstName: anfrage.firstName, openingLine: call.openingLine })),
+      sprache: anfrage.locale.providerLanguage,
+      satz: call.openingLine,
+    });
     return gesendet;
   };
 }

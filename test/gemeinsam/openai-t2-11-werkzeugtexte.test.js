@@ -1,9 +1,8 @@
-import { test } from "node:test";
+import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { z } from "zod";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import {
-  startServer,
   startIdp,
   seedState,
   seedCall,
@@ -12,6 +11,7 @@ import {
   readToolResult,
   stdioServerTransport,
 } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 
 const CONSULT_ON = { CONSULT_ENABLED: "true", ASSISTANT_CONTEXT_ENABLED: "true" };
 const TOOLS_LIST_BODY = { jsonrpc: "2.0", id: 1, method: "tools/list" };
@@ -129,14 +129,22 @@ function httpPathContext(url, token) {
   };
 }
 
+const gemeinsameStarts = new Map();
+
+function gemeinsamerStart(schluessel, starten) {
+  if (!gemeinsameStarts.has(schluessel)) gemeinsameStarts.set(schluessel, starten());
+  return gemeinsameStarts.get(schluessel);
+}
+
+after(async () => {
+  const gestartet = await Promise.allSettled(gemeinsameStarts.values());
+  for (const ergebnis of gestartet) if (ergebnis.status === "fulfilled") await ergebnis.value.stop();
+});
+
 async function runLegacy(env, fn) {
-  const srv = await startServer({ seed: seedState({}), env });
-  try {
-    const url = `${srv.localUrl}/mcp`;
-    await fn(await httpToolsList(url, null), httpPathContext(url, null));
-  } finally {
-    await srv.stop();
-  }
+  const srv = await gemeinsamerStart(`legacy ${JSON.stringify(env)}`, () => starteHermesAufPglite({ seed: seedState({}), env }));
+  const url = `${srv.localUrl}/mcp`;
+  await fn(await httpToolsList(url, null), httpPathContext(url, null));
 }
 
 async function runStdio(env, fn) {
@@ -150,48 +158,46 @@ async function runStdio(env, fn) {
   });
 }
 
-async function runOAuth(fn, env = {}) {
+async function startOAuthServer(env) {
   const idp = await startIdp();
-  const srv = await startServer({
-    seed: seedState({}),
-    env: {
-      MCP_AUTH: "oauth",
-      OAUTH_ISSUER_URL: idp.issuer,
-      MULTI_TENANT: "true",
-      OWNER_IDP_SUBJECT: OAUTH_SUBJECT,
-      ...env,
-    },
-  });
   try {
-    const token = await idp.sign({ sub: OAUTH_SUBJECT });
-    const url = `${srv.localUrl}/mcp`;
-    await fn(await httpToolsList(url, token), httpPathContext(url, token));
-  } finally {
-    await srv.stop();
+    const srv = await starteHermesAufPglite({
+      seed: seedState({}),
+      env: {
+        MCP_AUTH: "oauth",
+        OAUTH_ISSUER_URL: idp.issuer,
+        MULTI_TENANT: "true",
+        OWNER_IDP_SUBJECT: OAUTH_SUBJECT,
+        ...env,
+      },
+    });
+    return {
+      srv,
+      idp,
+      stop: async () => {
+        await srv.stop();
+        await idp.close();
+      },
+    };
+  } catch (fehler) {
     await idp.close();
+    throw fehler;
   }
 }
 
+async function runOAuthAls(subject, fn, env) {
+  const { srv, idp } = await gemeinsamerStart(`oauth ${subject} ${JSON.stringify(env)}`, () => startOAuthServer(env));
+  const token = await idp.sign({ sub: subject });
+  const url = `${srv.localUrl}/mcp`;
+  await fn(await httpToolsList(url, token), httpPathContext(url, token));
+}
+
+async function runOAuth(fn, env = {}) {
+  await runOAuthAls(OAUTH_SUBJECT, fn, env);
+}
+
 async function runOAuthNoTenant(fn, env = {}) {
-  const idp = await startIdp();
-  const srv = await startServer({
-    seed: seedState({}),
-    env: {
-      MCP_AUTH: "oauth",
-      OAUTH_ISSUER_URL: idp.issuer,
-      MULTI_TENANT: "true",
-      OWNER_IDP_SUBJECT: OAUTH_SUBJECT,
-      ...env,
-    },
-  });
-  try {
-    const token = await idp.sign({ sub: NO_TENANT_SUBJECT });
-    const url = `${srv.localUrl}/mcp`;
-    await fn(await httpToolsList(url, token), httpPathContext(url, token));
-  } finally {
-    await srv.stop();
-    await idp.close();
-  }
+  await runOAuthAls(NO_TENANT_SUBJECT, fn, env);
 }
 
 test("T11-a: get_call_result/get_agent_number vorhanden, get_transcript/get_my_number fehlen, Anzahl unveraendert", async (subtests) => {
@@ -435,7 +441,7 @@ async function assertCallResultWireBehaviour() {
       }),
     ],
   });
-  const srv = await startServer({ seed });
+  const srv = await starteHermesAufPglite({ seed });
   try {
     const tools = await httpToolsList(`${srv.localUrl}/mcp`, null);
     const tool = findTool(tools, "get_call_result");
@@ -474,7 +480,7 @@ async function assertCallResultWireBehaviour() {
 
 test("T11-r: jede _meta.ui.resourceUri aus tools/list steht in resources/list und liefert per resources/read Inhalt", async (subtests) => {
   await subtests.test("HTTP Legacy", async () => {
-    const srv = await startServer({ seed: seedState({}), env: { MCP_UI_ENABLED: "true" } });
+    const srv = await starteHermesAufPglite({ seed: seedState({}), env: { MCP_UI_ENABLED: "true" } });
     try {
       const tools = await httpToolsList(`${srv.localUrl}/mcp`, null);
       const resources = await httpResourcesList(`${srv.localUrl}/mcp`, null);

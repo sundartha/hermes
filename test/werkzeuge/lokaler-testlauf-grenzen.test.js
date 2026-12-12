@@ -98,3 +98,92 @@ test("Mit der Sperre eines toten Vorgängers läuft der Testlauf und gibt die Sp
     rmSync(ordner, { recursive: true, force: true });
   }
 });
+
+const LANGE_LISTE = 25;
+const GESPERRT = 3;
+const NUR_AUF_GITHUB = /läuft nur auf GitHub Actions/;
+
+function schreibtMarke(marke) {
+  return `import { writeFileSync } from "node:fs";\nimport { test } from "node:test";\ntest("schreibt", () => writeFileSync(${JSON.stringify(marke)}, "lief"));\n`;
+}
+
+function mitOrdner(pruefe) {
+  const ordner = mkdtempSync(join(tmpdir(), "lokaler-lauf-"));
+  try {
+    return pruefe(ordner);
+  } finally {
+    rmSync(ordner, { recursive: true, force: true });
+  }
+}
+
+function grueneDateien(ordner, anzahl) {
+  return Array.from({ length: anzahl }, (_, nummer) => {
+    const datei = join(ordner, `gruen-${nummer}.test.js`);
+    writeFileSync(datei, GRUEN);
+    return datei;
+  });
+}
+
+function markierterOrdner(ordner, name) {
+  const unterordner = join(ordner, name);
+  spawnSync("mkdir", ["-p", unterordner]);
+  const marke = join(ordner, `${name}.marke`);
+  writeFileSync(join(unterordner, "markiert.test.js"), schreibtMarke(marke));
+  return { unterordner, marke };
+}
+
+function lokalerLauf(ordner, argumente) {
+  return spawnSync("node", [TESTLAUF, "regression", ...argumente], { cwd: ordner, encoding: "utf8", env: umgebung(), timeout: 50_000 });
+}
+
+function assertGesperrt(lauf, marke) {
+  assert.equal(lauf.status, GESPERRT, `lokal gesperrt mit Exit 3, war ${lauf.status}: ${lauf.stderr}`);
+  assert.match(lauf.stderr, NUR_AUF_GITHUB);
+  assert.equal(existsSync(marke), false, "kein Test darf laufen, wenn der Lauf gesperrt ist");
+}
+
+test("Eine Liste aus 25 einzelnen grünen Testdateien läuft lokal und endet grün", TESTFRIST, () => {
+  mitOrdner((ordner) => {
+    const lauf = lokalerLauf(ordner, grueneDateien(ordner, LANGE_LISTE));
+    assert.doesNotMatch(lauf.stderr, NUR_AUF_GITHUB, "eine Liste einzelner Dateien läuft lokal, gleich wie lang sie ist");
+    assert.equal(lauf.status, 0, `25 grüne Dateien enden lokal mit Exit 0, war ${lauf.status}: ${lauf.stderr}`);
+  });
+});
+
+test("Ohne Dateiliste ist die ganze Suite lokal gesperrt und kein Test läuft", TESTFRIST, () => {
+  mitOrdner((ordner) => {
+    const { marke } = markierterOrdner(ordner, "test");
+    assertGesperrt(lokalerLauf(ordner, []), marke);
+  });
+});
+
+test("Ein Ordner als Argument ist lokal gesperrt und kein Test läuft", TESTFRIST, () => {
+  mitOrdner((ordner) => {
+    const { unterordner, marke } = markierterOrdner(ordner, "werkzeuge");
+    assertGesperrt(lokalerLauf(ordner, [unterordner]), marke);
+  });
+});
+
+test("Ein Muster als Argument ist lokal gesperrt und kein Test läuft", TESTFRIST, () => {
+  mitOrdner((ordner) => {
+    const { marke } = markierterOrdner(ordner, "werkzeuge");
+    assertGesperrt(lokalerLauf(ordner, ["werkzeuge/**/*.test.js"]), marke);
+  });
+});
+
+test("Ein einziger Ordner neben 25 einzelnen Dateien sperrt die ganze Liste lokal", TESTFRIST, () => {
+  mitOrdner((ordner) => {
+    const { unterordner, marke } = markierterOrdner(ordner, "werkzeuge");
+    assertGesperrt(lokalerLauf(ordner, [...grueneDateien(ordner, LANGE_LISTE), unterordner]), marke);
+  });
+});
+
+test("Die Meldung der Sperre nennt keine Dateigrenze und als lokalen Weg mehrere einzelne Dateien", TESTFRIST, () => {
+  mitOrdner((ordner) => {
+    const lauf = lokalerLauf(ordner, []);
+    assert.match(lauf.stderr, NUR_AUF_GITHUB);
+    assert.doesNotMatch(lauf.stderr, /mehr als/, "die Meldung nennt keine Dateigrenze");
+    assert.doesNotMatch(lauf.stderr, /\d+\s*(Test)?[Dd]ateien/, "die Meldung nennt keine Zahl als Dateigrenze");
+    assert.match(lauf.stderr, /npm test -- <datei>.*<datei>/, "die Meldung nennt als lokalen Weg eine Liste einzelner Testdateien");
+  });
+});

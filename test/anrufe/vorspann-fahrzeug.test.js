@@ -2,11 +2,10 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import express from "express";
-import { startServer } from "../helpers.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { makeLeitungsplaetze } from "../../src/store.js";
 import { makeCallRoutes } from "../../src/routes/api-calls.ts";
-import { legeMandantAn, makePgTestStore } from "../pg-helpers.js";
+import { legeMandantAn, makePgTestStore, starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { initInhaltFuer, vorspannDiAttrappe, vorspannSeedNummer } from "../gemeinsam/vorspann-fahrzeug.js";
 
@@ -20,21 +19,24 @@ const SCHALTER_AN = {
   ELEVENLABS_OUTBOUND_UEBER_TELNYX: "true",
   ELEVENLABS_OUTBOUND_VORSPANN: "true",
 };
-const OFFENLEGUNG = "Hello, here's what I'm calling about: Termin vereinbaren – I am Hermes, the AI assistant of Jonas Beispiel, and I will summarise this conversation for Jonas.";
+const OFFENLEGUNG = "Hello, this is Hermes. Here's what I'm calling about: Termin vereinbaren – I am the AI assistant of Jonas Beispiel, and I will summarise this conversation for Jonas.";
 const WEG_SPUR = "/v2/calls";
 const SPRACHSYNTHESE_SPUR = "/v1/text-to-speech/";
 
-const anrufBody = () => JSON.stringify({ to: ZIEL, objective: "Termin vereinbaren", language: "en" });
+const anrufBody = () => JSON.stringify({ to: ZIEL, objective: "Termin vereinbaren", opening_sentence: "Here's what I'm calling about: Termin vereinbaren.", language: "en" });
 const post = (url) =>
   abrufMitFrist(`${url}/api/calls`, { method: "POST", headers: { "content-type": "application/json" }, body: anrufBody() });
 
 test("Fahrzeug Server: mit allen drei Schaltern waehlt POST /api/calls ueber die Attrappe und der Anruf hat eine callControlId", async () => {
-  const srv = await startServer({ env: SCHALTER_AN });
+  const srv = await starteHermesAufPglite({ env: SCHALTER_AN });
   try {
     const antwort = await post(srv.localUrl);
     assert.equal(antwort.status, HTTP_OK);
     const { callId } = await antwort.json();
-    const call = srv.readStore().calls.find((eintrag) => eintrag.id === callId);
+    const {
+      rows: [zeile],
+    } = await srv.sql("SELECT call_control_id FROM call WHERE id = $1", [callId]);
+    const call = { callControlId: zeile?.call_control_id };
     assert.equal(call.callControlId, `cc_callee_${callId}`);
     assert.ok(srv.vorspannAttrappe.pfade.includes(WEG_SPUR), "gewaehlt ueber den Call-Control-Pfad");
     assert.ok(srv.vorspannAttrappe.pfade.some((pfad) => pfad.startsWith(SPRACHSYNTHESE_SPUR)), "Vorspann synthetisiert");
@@ -119,12 +121,12 @@ test("Fahrzeug Routen: makeCallRoutes mit der Vorspann-Attrappe waehlt nur ueber
 });
 
 test("Fahrzeug Init: initInhaltFuer liefert fuer einen Vorspann-Anruf first_message leer und eroeffnung_gesagt beginnt mit dem Offenlegungssatz", async () => {
-  const srv = await startServer({ env: SCHALTER_AN });
+  const srv = await starteHermesAufPglite({ env: SCHALTER_AN });
   try {
     const antwort = await post(srv.localUrl);
     const { callId } = await antwort.json();
     const inhalt = await initInhaltFuer(srv, { callId });
-    assert.equal(inhalt.conversation_config_override.agent.first_message, "Here's what I'm calling about: Termin vereinbaren. Please go ahead.");
+    assert.equal(inhalt.conversation_config_override.agent.first_message, "", "nach dem Vorspann ist die erste Nachricht des Agenten leer");
     assert.ok(inhalt.dynamic_variables.eroeffnung_gesagt === OFFENLEGUNG, inhalt.dynamic_variables.eroeffnung_gesagt);
   } finally {
     await srv.stop();

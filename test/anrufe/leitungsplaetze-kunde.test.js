@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import http from "node:http";
 import test from "node:test";
+import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
 import { anthropicAttrappe, seedState, withFetch, EL_OUTBOUND_BOOT_ENV } from "../helpers.js";
-import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite, waitForStoreStatePg } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { captureToolHandlers } from "../gemeinsam/werkzeug-registrierung.js";
 import { makeLeitungsplaetze } from "../../src/store.js";
@@ -12,12 +13,15 @@ import { starteHermesAufPgliteMitBudgets } from "./hilfe-7257-budget-saat.js";
 
 const HTTP_OK = 200;
 const HTTP_TOO_MANY = 429;
+const ZEITGRENZE_MS = 120_000;
 const AUFTRAG = "Tisch fuer zwei reservieren (Kunde)";
 const EL_WEG = Object.freeze({
   ...EL_OUTBOUND_BOOT_ENV,
   ELEVENLABS_AGENT_ID: "agent_lk",
   ELEVENLABS_API_KEY: "el-lk-schluessel",
   ELEVENLABS_RESULT_POLL_MS: "60000",
+  PRECALL_BRIEFING_ENABLED: "true",
+  ASSISTANT_CONTEXT_ENABLED: "true",
 });
 const WAHL_PFAD = "/v2/calls";
 const TARIF_ENV = Object.freeze({ VOICE_TARIFF_DEFAULT_CENTS: "30", VOICE_TARIFF_DOMESTIC_CENTS: "30" });
@@ -81,7 +85,7 @@ async function rufeAnMit(srv, index, zusatz) {
   const res = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
     method: "POST",
     headers: { "Content-Type": "application/json", "X-Internal-Tenant": kundeVon(index) },
-    body: JSON.stringify({ objective: AUFTRAG, ...zusatz }),
+    body: JSON.stringify({ objective: AUFTRAG, opening_sentence: satzAusAuftrag(AUFTRAG, zusatz.language), ...zusatz }),
   });
   return { status: res.status, body: await res.json() };
 }
@@ -172,12 +176,12 @@ for (const [sprache, erwartet] of Object.entries(GATEWAY_ABLEHNUNG))
   test(`S8: place_call meldet gleichzeitig_limit auf ${sprache} mit dem Text des Kunden`, async () => {
     const aufruf = captureToolHandlers({ scopedTenant: "t_lk", language: sprache, consultAllowed: true }).get("place_call");
     const stub = async () => new Response(JSON.stringify({ reason: "gleichzeitig_limit" }), { status: HTTP_TOO_MANY });
-    const ergebnis = await withFetch(stub, () => aufruf({ to: zielVon(1), objective: AUFTRAG, language: sprache }));
+    const ergebnis = await withFetch(stub, () => aufruf({ to: zielVon(1), objective: AUFTRAG, opening_sentence: satzAusAuftrag(AUFTRAG, sprache), language: sprache }));
     assert.equal(ergebnis.isError, true);
     assert.equal(ergebnis.content.map((teil) => teil.text).join("\n"), erwartet);
   });
 
-test("S9: die Ablehnung gleichzeitig_limit hinterlaesst keinen Anrufdatensatz und gibt die Budget-Reserve zurueck", async () => {
+test("S9: die Ablehnung gleichzeitig_limit hinterlaesst keinen Anrufdatensatz und gibt die Budget-Reserve zurueck", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitKunden(
     async (srv) => {
       await startePlaetze(srv, 0, 2);
@@ -186,7 +190,10 @@ test("S9: die Ablehnung gleichzeitig_limit hinterlaesst keinen Anrufdatensatz un
         assert.equal(abgelehnt.status, HTTP_TOO_MANY);
         assert.equal(abgelehnt.body.reason, "gleichzeitig_limit", "die Reserve ist zurueck: kein Budget-Grund beim zweiten Versuch");
       }
-      const stand = await waitForStoreStatePg(srv, (s) => s.calls.length >= 2);
+      const stand = await srv.warteBis(t, async () => {
+        const gelesen = await srv.leseSpeicher();
+        return gelesen.calls.length >= 2 && gelesen;
+      });
       assert.equal(stand.calls.length, 2);
     },
     { mitBudget: true },

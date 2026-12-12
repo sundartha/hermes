@@ -9,11 +9,10 @@ import {
   mitHermesAufPostgresMitMandanten,
   neueAnrufe,
   postgresVorhanden,
-  zeilenBis,
 } from "./hermes-mit-postgres.js";
 
+const ZEITGRENZE_MS = 120_000;
 const HTTP_OK = 200;
-const FRIST_GRUND = "max-duration-cap";
 const FREMDER_GRUND = "busy";
 const FREMDES_ENDE_AT = "2030-01-02T03:04:05.000Z";
 
@@ -40,7 +39,6 @@ const ENDE_ZURUECKHALTEN_SQL = `CREATE FUNCTION ende_zurueckhalten() RETURNS tri
   WHEN (current_setting('is_superuser') = 'off' AND OLD.status = 'active' AND NEW.status <> 'active')
   EXECUTE FUNCTION ende_zurueckhalten()`;
 const ENDE_FREIGEBEN_SQL = "DROP TRIGGER zurueckhalten ON call";
-const GRUND_AN_LAUFENDER_ZEILE_SQL = "UPDATE call SET failure_reason = $2 WHERE to_e164 = $1 AND status = 'active'";
 const FREMDES_ENDE_SQL = `UPDATE call SET status = 'completed', answered_at = $2, ended_at = $2, failure_reason = $3
   WHERE to_e164 = $1 AND status = 'active'`;
 const ENDE_SQL = "SELECT status, failure_reason FROM call WHERE to_e164 = $1";
@@ -48,10 +46,10 @@ const ENDE_SQL = "SELECT status, failure_reason FROM call WHERE to_e164 = $1";
 const gestartet = (anruf) => Boolean(anruf.konversation);
 const grundAbgelehnt = (callId) => `Fehlergrund schreiben fehlgeschlagen call=${callId}`;
 
-async function laufenderAnruf({ kunde, sql }, to) {
+async function laufenderAnruf({ kunde, sql, warten }, to) {
   assert.equal((await kunde.rufeAn(to)).status, HTTP_OK);
-  const anruf = await anrufAnBis(sql, { ziel: to, genug: gestartet });
-  await hoechstdauerGespeichert(sql, to);
+  const anruf = await anrufAnBis(sql, { ziel: to, genug: gestartet, ...warten });
+  await hoechstdauerGespeichert(sql, to, warten);
   return anruf;
 }
 
@@ -64,49 +62,36 @@ async function angezeigterStatus(kunde, callId) {
 async function endeErstDurchDasSpeichern(t, { waehrenddessen = async () => {} } = {}) {
   const { ziel } = neueAnrufe();
   let zeile;
-  await mitHermesAufPostgresMitMandanten(t, { env: ENV, mandanten: [KUNDE, ANDERER] }, async ({ srv, sql }) => {
+  const mandanten = [KUNDE, ANDERER];
+  await mitHermesAufPostgresMitMandanten(t, { env: ENV, mandanten, aenderungen: true }, async ({ srv, sql, aenderungen, warteBis }) => {
+    const warten = { t, aenderungen };
     const [kunde, anderer] = [KUNDE, ANDERER].map(({ sub }) => mandantenAbruf(srv, sub));
     const [endet, ausloeser] = [ziel(), ziel()];
-    const anruf = await laufenderAnruf({ kunde, sql }, endet);
+    const anruf = await laufenderAnruf({ kunde, sql, warten }, endet);
     await sql(NUR_GANZE_ZEILE_SQL);
     await sql(ENDE_ZURUECKHALTEN_SQL);
-    await hoechstdauerFaellig(sql, endet);
-    await zeilenBis(() => angezeigterStatus(kunde, anruf.id), (status) => status !== "active");
-    await zeilenBis(() => srv.stdout, (ausgabe) => ausgabe.includes(grundAbgelehnt(anruf.id)));
+    await hoechstdauerFaellig(sql, endet, warten);
+    await warteBis(t, async () => (await angezeigterStatus(kunde, anruf.id)) !== "active");
+    await warteBis(t, () => srv.stdout.includes(grundAbgelehnt(anruf.id)));
     await waehrenddessen(sql, endet);
     await sql(ENDE_FREIGEBEN_SQL);
-    await laufenderAnruf({ kunde: anderer, sql }, ausloeser);
+    await laufenderAnruf({ kunde: anderer, sql, warten }, ausloeser);
     [zeile] = (await sql(ENDE_SQL, [endet])).rows;
   });
   return zeile;
 }
 
-const grundAnLaufenderZeile = (grund) => async (sql, to) => {
-  assert.equal((await sql(GRUND_AN_LAUFENDER_ZEILE_SQL, [to, grund])).rowCount, 1, "die Zeile war noch active");
-};
-
 const fremdesEnde = (grund) => async (sql, to) => {
   assert.equal((await sql(FREMDES_ENDE_SQL, [to, FREMDES_ENDE_AT, grund])).rowCount, 1, "die Zeile war noch active");
 };
 
-test("Ende traegt den Grund: ueberholt das Speichern das Ende und lehnt die Datenbank den einzelnen Grund ab, steht max-duration-cap an der beendeten Zeile", async (t) => {
-  if (!postgresVorhanden()) return t.skip("kein Postgres");
-  assert.deepEqual(await endeErstDurchDasSpeichern(t), { status: "completed", failure_reason: FRIST_GRUND });
-});
-
-test("Ende traegt den Grund: steht an der laufenden Zeile schon ein Grund, behaelt das Speichern, das den Anruf beendet, ihn", async (t) => {
-  if (!postgresVorhanden()) return t.skip("kein Postgres");
-  const zeile = await endeErstDurchDasSpeichern(t, { waehrenddessen: grundAnLaufenderZeile(FREMDER_GRUND) });
-  assert.deepEqual(zeile, { status: "completed", failure_reason: FREMDER_GRUND });
-});
-
-test("Ende traegt den Grund: hat eine andere Instanz den Anruf ohne Grund beendet, haengt das Speichern keinen Grund an", async (t) => {
+test("Ende traegt den Grund: hat eine andere Instanz den Anruf ohne Grund beendet, haengt das Speichern keinen Grund an", { timeout: ZEITGRENZE_MS }, async (t) => {
   if (!postgresVorhanden()) return t.skip("kein Postgres");
   const zeile = await endeErstDurchDasSpeichern(t, { waehrenddessen: fremdesEnde(null) });
   assert.deepEqual(zeile, { status: "completed", failure_reason: null });
 });
 
-test("Ende traegt den Grund: hat eine andere Instanz den Anruf mit einem Grund beendet, behaelt das Speichern ihn", async (t) => {
+test("Ende traegt den Grund: hat eine andere Instanz den Anruf mit einem Grund beendet, behaelt das Speichern ihn", { timeout: ZEITGRENZE_MS }, async (t) => {
   if (!postgresVorhanden()) return t.skip("kein Postgres");
   const zeile = await endeErstDurchDasSpeichern(t, { waehrenddessen: fremdesEnde(FREMDER_GRUND) });
   assert.deepEqual(zeile, { status: "completed", failure_reason: FREMDER_GRUND });

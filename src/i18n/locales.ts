@@ -139,10 +139,6 @@ export const LOCALES = Object.freeze({
     voiceProfile: VOICE_PROFILE_DE,
     speechClause: "Nur natürlich gesprochenes Deutsch.",
     styleClause: makeStyleClause(STYLE_CLAUSES_DE, NEUTRAL_ADDRESS_CLAUSE_DE),
-    bridgePhrase: (goal: string) =>
-      /^ich\b/i.test(goal) ? `${goal}.` : `Es geht um Folgendes: ${goal}.`,
-    openingQuestion: "Wie sieht es damit aus?",
-    openingReasonFallback: "Ich rufe an, um ein kurzes Anliegen zu klären.",
     disclosure: makeDisclosure(
       (ownerName: string) =>
         `Guten Tag, hier spricht ein KI-Assistent im Auftrag von ${ownerName}. ${SUMMARY_NOTICE.de}`,
@@ -220,10 +216,6 @@ export const LOCALES = Object.freeze({
     voiceProfile: VOICE_PROFILE_FR,
     speechClause: "Réponds exclusivement en français parlé et naturel.",
     styleClause: makeStyleClause(STYLE_CLAUSES_FR, NEUTRAL_ADDRESS_CLAUSE_FR),
-    bridgePhrase: (goal: string) =>
-      /^(je\b|j')/i.test(goal) ? `${goal}.` : `Voici l'objet de mon appel : ${goal}.`,
-    openingQuestion: "Qu'en est-il ?",
-    openingReasonFallback: "J'appelle pour régler une petite demande.",
     disclosure: makeDisclosure(
       (ownerName: string) =>
         `Bonjour, ceci est un assistant IA mandaté par ${ownerName}. ${SUMMARY_NOTICE.fr}`,
@@ -301,10 +293,6 @@ export const LOCALES = Object.freeze({
     voiceProfile: VOICE_PROFILE_EN,
     speechClause: "Reply only in natural, spoken English.",
     styleClause: makeStyleClause(STYLE_CLAUSES_EN, NEUTRAL_ADDRESS_CLAUSE_EN),
-    bridgePhrase: (goal: string) =>
-      /^i\b/i.test(goal) ? `${goal}.` : `Here's what I'm calling about: ${goal}.`,
-    openingQuestion: "How does that look on your side?",
-    openingReasonFallback: "I am calling to sort out a small matter with you.",
     disclosure: makeDisclosure(
       (ownerName: string) =>
         `Hello, this is an AI assistant calling on behalf of ${ownerName}. ${SUMMARY_NOTICE.en}`,

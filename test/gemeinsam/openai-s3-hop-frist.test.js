@@ -8,6 +8,7 @@ import { MCP_TEXTS } from "../../src/i18n/mcp-texts.ts";
 import { SUPPORTED_LANGUAGES } from "../../src/i18n/locales.ts";
 import { config } from "../../src/config.ts";
 import { DEDUP_WINDOW_MS, findDuplicateOutboundCall } from "../../src/telephony/call-dedup.ts";
+import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
 const BRIEFING_STEPS = 2;
 const ONE_SECOND_MS = 1000;
@@ -52,7 +53,7 @@ test("3: ein Zeitablauf auf place_call wird zu call_start_unconfirmed, sprachabh
   try {
     for (const language of SUPPORTED_LANGUAGES) {
       const handlers = captureTools({ identity: null, scopedTenant: "tenant_hopfrist", language });
-      const result = await handlers.get("place_call")({ to: "+491511234", objective: "Test", language });
+      const result = await handlers.get("place_call")({ to: "+491511234", objective: "Test", opening_sentence: satzAusAuftrag("Test", language), language });
       assert.equal(result.isError, true, `language=${language} muss isError sein`);
       const expected = MCP_TEXTS[language].errors.call_start_unconfirmed;
       assert.equal(result.content[0].text, expected, `language=${language}`);
@@ -69,7 +70,7 @@ test("4: ein TypeError bleibt bei seiner eigenen Meldung (Gegenprobe zu isAbortE
   };
   try {
     const handlers = captureTools({ identity: null, scopedTenant: "tenant_hopfrist2", language: "de" });
-    const result = await handlers.get("place_call")({ to: "+491511234", objective: "Test" });
+    const result = await handlers.get("place_call")({ to: "+491511234", objective: "Test", opening_sentence: "Es geht um Folgendes: Test.", language: "de" });
     assert.equal(result.isError, true);
     assert.notEqual(result.content[0].text, MCP_TEXTS.de.errors.call_start_unconfirmed);
   } finally {

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { STRIPE_LESEN_SCHLUESSEL, STRIPE_ROUTEN_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
+import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
 Object.assign(process.env, {
   PAYMENT_ENABLED: "true",
@@ -63,7 +64,7 @@ test("Ein Anruf ueber verbrauchten Plan-Minuten wird abgelehnt, ohne Verbrauch f
   const antwort = await hermes.anfrage("/api/calls", {
     method: "POST",
     headers: { "content-type": "application/json", "x-internal-identity": LOGIN_SUB },
-    body: JSON.stringify({ to: "+4917312345681", objective: "Termin vereinbaren" }),
+    body: JSON.stringify({ to: "+4917312345681", objective: "Termin vereinbaren", opening_sentence: satzAusAuftrag("Termin vereinbaren") }),
   });
   const { error } = await antwort.json();
   assert.equal(antwort.status, ZAHLUNG_NOETIG, error);

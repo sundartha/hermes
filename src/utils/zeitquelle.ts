@@ -10,6 +10,10 @@ export function jetztDatum(): Date {
   return angehalten === null ? new Date() : new Date(angehalten);
 }
 
+export function angehalteneZeit(): string | null {
+  return angehalten === null ? null : new Date(angehalten).toISOString();
+}
+
 export function schlafe(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }

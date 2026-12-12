@@ -48,7 +48,7 @@ async function andereInstanzLegtBelegtenAnrufAn(db) {
   await fremd.init();
   const call = fremd.createCall({ direction: "outbound", from: ANRUF_ABSENDER, to: ANRUF_ZIEL, goal: "Test", tenantId: MANDANT });
   await fremd.persistCall(call.id);
-  const angelegt = fremd.getCall(call.id);
+  const angelegt = await fremd.leseCall(call.id);
   angelegt.status = "completed";
   angelegt.answeredAt = new Date(Date.now() - 2 * VOR_MS).toISOString();
   angelegt.endedAt = new Date(Date.now() - VOR_MS).toISOString();
@@ -58,6 +58,13 @@ async function andereInstanzLegtBelegtenAnrufAn(db) {
   fremd.save();
   await fremd.drainFlushes();
   await db.query(`SELECT set_config('app.current_tenant', $1, false)`, [MANDANT]);
+  await db.query("UPDATE call SET status = $2, answered_at = $3, ended_at = $4, estimated_cost_cents = $5 WHERE id = $1", [
+    call.id,
+    angelegt.status,
+    angelegt.answeredAt,
+    angelegt.endedAt,
+    angelegt.estimatedCostCents,
+  ]);
   await db.query("UPDATE call SET cost_trued_at = $2, cost_trued_source = $3 WHERE id = $1", [
     call.id,
     angelegt.costTruedAt,

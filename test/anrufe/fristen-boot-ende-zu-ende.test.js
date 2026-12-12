@@ -1,6 +1,7 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import { BASE_ENV, waitUntil } from "../helpers.js";
+import { BASE_ENV } from "../helpers.js";
+import { pgliteAenderungen } from "../gemeinsam/pglite-instanz.js";
 import { pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 import { aufraeumenVormerken, vorlage } from "../pglite-helfer.js";
 import { poolAufPglite, serverImportieren } from "../abrechnung/server-mit-testdatenbank.js";
@@ -10,7 +11,7 @@ const ANRUF = "call_frist_boot";
 const CARRIER_ID = "CA_frist_boot";
 const TELNYX_BASIS = "https://telnyx.frist-boot.invalid";
 const KONTO = "AC_frist_boot";
-const FRIST_BIS_BEENDET_MS = 10_000;
+const ZEITGRENZE_MS = 120_000;
 const MAX_DAUER_S = 60;
 const CAP_FAILURE_REASON = "max-duration-cap";
 
@@ -89,6 +90,7 @@ async function zeile(db, id = ANRUF) {
 let store = null;
 const fehlerzeilen = [];
 umgebungSetzen();
+const { warteBis } = await import("../pg-helpers.js");
 const db = await datenbankAnlegen(() => store);
 const auflegen = aussenweltAbfangen();
 const echtesError = console.error.bind(console);
@@ -100,15 +102,23 @@ store = await import("../../src/store.js");
 await store.oeffneSpeicher();
 await mandantAnlegen(store);
 const server = await serverImportieren();
+
+function beendetUndAbgerechnet(t, id) {
+  return warteBis(t, { quellen: [pgliteAenderungen] }, async () => {
+    const gelesen = await zeile(db, id);
+    return gelesen?.status === "completed" && gelesen.billed_at !== null;
+  });
+}
+
 after(() => {
   server.closeAllConnections();
   server.close();
 });
 
-test("Kriterium 1: ein vom Boot-Takt gefundener Anruf mit abgelaufener Frist, den dieser Prozess nie gesehen hat, endet mit dem Kappungsgrund, einmal aufgelegt, einmal abgerechnet", async () => {
+test("Kriterium 1: ein vom Boot-Takt gefundener Anruf mit abgelaufener Frist, den dieser Prozess nie gesehen hat, endet mit dem Kappungsgrund, einmal aufgelegt, einmal abgerechnet", { timeout: ZEITGRENZE_MS }, async (t) => {
   await fremderAnruf(db, { fristSql: "now() - interval '1 minute'" });
   assert.equal(store.getCall(ANRUF), null);
-  await waitUntil(() => store.getCall(ANRUF)?.status === "completed", { timeoutMs: FRIST_BIS_BEENDET_MS });
+  await beendetUndAbgerechnet(t, ANRUF);
   await store.drainFlushes();
   const ende = await zeile(db);
   assert.equal(ende.status, "completed");
@@ -118,11 +128,11 @@ test("Kriterium 1: ein vom Boot-Takt gefundener Anruf mit abgelaufener Frist, de
 });
 
 
-test("Kriterium 1: ein Anruf, dessen Frist noch nicht abgelaufen ist, bleibt vom Boot-Takt unberuehrt, auch wenn daneben einer endet", async () => {
+test("Kriterium 1: ein Anruf, dessen Frist noch nicht abgelaufen ist, bleibt vom Boot-Takt unberuehrt, auch wenn daneben einer endet", { timeout: ZEITGRENZE_MS }, async (t) => {
   const laeuft = "call_frist_boot_laeuft";
   await fremderAnruf(db, { id: laeuft, carrierId: "CA_frist_boot_laeuft", fristSql: "now() + interval '1 hour'" });
   await fremderAnruf(db, { id: "call_frist_boot_zweit", carrierId: "CA_frist_boot_zweit", fristSql: "now() - interval '1 second'" });
-  await waitUntil(() => store.getCall("call_frist_boot_zweit")?.status === "completed", { timeoutMs: FRIST_BIS_BEENDET_MS });
+  await beendetUndAbgerechnet(t, "call_frist_boot_zweit");
   assert.equal((await zeile(db, laeuft)).status, "active");
   assert.deepEqual(auflegen, [CARRIER_ID, "CA_frist_boot_zweit"]);
 });

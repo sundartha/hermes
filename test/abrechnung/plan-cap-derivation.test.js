@@ -486,16 +486,17 @@ test("(h3) applyStripeWebhook ACTIVATE mit unbekanntem plan_slug -> ignoriert fa
   );
 });
 
-test("(i) pg-Rundlauf: budgetCents+hardCapCents beide 900 nach reload; ein im selben Flush geschriebener Call bleibt erhalten", async () => {
+test("(i) pg-Rundlauf: budgetCents+hardCapCents beide 900 nach reload; ein danach angelegter Call bleibt erhalten", async () => {
   const { store, runner } = await makeTestStore();
   const tenantId = "t_i";
   registerCardedTenant(store, tenantId);
   await subscribeMod.createTenantSubscription({
     store, billing: fakeSubscribeBilling(), config, tenant: tenantId, planSlug: "business",
   });
-  const s = store.load();
-  ops.createCall(s, { direction: "outbound", from: "+49", to: "+49", tenantId });
   await store.save();
+  await store.drainFlushes();
+  const call = store.createCall({ direction: "outbound", from: "+49", to: "+49", tenantId });
+  await store.persistCall(call.id);
 
   const store2 = makePgStore(runner);
   await store2.init();
@@ -510,7 +511,7 @@ test("(i) pg-Rundlauf: budgetCents+hardCapCents beide 900 nach reload; ein im se
   assert.equal(
     gelesen.calls.filter((c) => c.tenantId === tenantId).length,
     1,
-    "der im selben Flush geschriebene Call ist ebenfalls da (Mit-Verlust-Beweis)",
+    "der nach dem Speichern des Budgets angelegte Call ist ebenfalls da",
   );
 
   store2.setTenantSubscription(tenantId, { numberSetupFeeExempt: true });

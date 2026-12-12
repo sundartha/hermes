@@ -17,7 +17,7 @@ const postCall = (url, to) =>
   abrufMitFrist(`${url}/api/calls`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ to, objective: "Test", language: "en" }),
+    body: JSON.stringify({ to, objective: "Test", opening_sentence: "Here's what I'm calling about: Test.", language: "en" }),
   });
 
 test("Denylist (Notruf-/Premium-/Service-Nummern)", async (t) => {

@@ -3,8 +3,9 @@ import test from "node:test";
 
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { makeTelnyxSigner, nowSeconds } from "../helpers.js";
+import { warteBis } from "../pg-helpers.js";
 import { starteAttrappe } from "./attrappen-server.js";
-import { mitZweiHermesAufPostgres, postgresVorhanden, zeilenBis } from "./hermes-mit-postgres.js";
+import { mitZweiHermesAufPostgres, postgresVorhanden } from "./hermes-mit-postgres.js";
 
 const ZEITGRENZE_MS = 120_000;
 const HTTP_OK = 200;
@@ -59,7 +60,7 @@ const platziere = (srv) =>
   abrufMitFrist(`${srv.localUrl}/api/calls`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ to: ZIEL, objective: "Termin am Donnerstag vereinbaren" }),
+    body: JSON.stringify({ to: ZIEL, objective: "Termin am Donnerstag vereinbaren", opening_sentence: "Es geht um Folgendes: Termin am Donnerstag vereinbaren." }),
   });
 
 async function mitAnbieter(t, lauf) {
@@ -74,7 +75,9 @@ async function mitAnbieter(t, lauf) {
     ELEVENLABS_API_BASE: attrappe.url,
     TELNYX_API_BASE: attrappe.url,
   };
-  await mitZweiHermesAufPostgres(t, { env }, (instanzen) => lauf({ ...instanzen, signer, aufrufe }));
+  await mitZweiHermesAufPostgres(t, { env, aenderungen: true }, (instanzen) =>
+    lauf({ ...instanzen, signer, aufrufe, quellen: [instanzen.aenderungen, attrappe.ereignisse] }),
+  );
 }
 
 const callIdVon = async (sql) => {
@@ -100,14 +103,17 @@ test("Ist die Zeile beim Auflegen nicht lesbar, antwortet die Route mit 503 und 
 
 test("Wird das Auflegen nach der Wiederherstellung erneut zugestellt, ist der Anruf beendet", { timeout: ZEITGRENZE_MS }, async (t) => {
   if (!postgresVorhanden()) return;
-  await mitAnbieter(t, async ({ a, b, sql, signer }) => {
+  await mitAnbieter(t, async ({ a, b, sql, signer, quellen }) => {
     assert.equal((await platziere(a)).status, HTTP_OK);
     const callId = await callIdVon(sql);
     await sql(TABELLE_WEG);
     assert.equal((await ereignis(signer, b, { callId, art: "call.hangup" })).status, HTTP_NICHT_ERREICHBAR);
     await sql(TABELLE_DA);
     assert.equal((await ereignis(signer, b, { callId, art: "call.hangup" })).status, HTTP_OK);
-    await zeilenBis(async () => (await sql(GEBUCHT_SQL, [callId])).rows, (zeilen) => zeilen[0].status !== "active" && zeilen[0].gebucht);
+    await warteBis(t, { quellen }, async () => {
+      const [zeile] = (await sql(GEBUCHT_SQL, [callId])).rows;
+      return zeile.status !== "active" && zeile.gebucht;
+    });
     const gebucht = (await sql(GEBUCHT_SQL, [callId])).rows[0];
     assert.equal(gebucht.status, "failed");
     assert.equal((await ereignis(signer, a, { callId, art: "call.hangup" })).status, HTTP_OK);
@@ -118,17 +124,17 @@ test("Wird das Auflegen nach der Wiederherstellung erneut zugestellt, ist der An
 
 test("Wird das Auflegen nach der Wiederherstellung erneut zugestellt, legt Hermes das Gegenbein auf", { timeout: ZEITGRENZE_MS }, async (t) => {
   if (!postgresVorhanden()) return;
-  await mitAnbieter(t, async ({ a, b, sql, signer, aufrufe }) => {
+  await mitAnbieter(t, async ({ a, b, sql, signer, aufrufe, quellen }) => {
     assert.equal((await platziere(a)).status, HTTP_OK);
     const callId = await callIdVon(sql);
     assert.equal((await ereignis(signer, a, { callId, art: "call.answered" })).status, HTTP_OK);
-    await zeilenBis(async () => aufrufe.wiedergaben, (liste) => liste.length === 1);
+    await warteBis(t, { quellen }, () => aufrufe.wiedergaben.length === 1);
     await sql(TABELLE_WEG);
     assert.equal((await ereignis(signer, b, { callId, art: "call.hangup" })).status, HTTP_NICHT_ERREICHBAR);
     assert.deepEqual(aufrufe.auflegen, []);
     await sql(TABELLE_DA);
     assert.equal((await ereignis(signer, b, { callId, art: "call.hangup" })).status, HTTP_OK);
-    assert.deepEqual(await zeilenBis(async () => aufrufe.auflegen, (liste) => liste.length === 1), [`/v2/calls/${EL_BEIN}/actions/hangup`]);
+    assert.deepEqual(await warteBis(t, { quellen }, () => aufrufe.auflegen.length === 1 && aufrufe.auflegen), [`/v2/calls/${EL_BEIN}/actions/hangup`]);
   });
 });
 

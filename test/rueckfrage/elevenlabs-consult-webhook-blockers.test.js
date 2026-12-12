@@ -1,13 +1,11 @@
 import test, { before } from "node:test";
 import assert from "node:assert/strict";
-import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
-import { startServer, seedState, seedCall } from "../helpers.js";
+import { seedState, seedCall } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { MAX_OPEN_POLLS_PER_CALL } from "../../src/consult/delivery.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { neuePglite } from "../pglite-helfer.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 
 const HTTP_NOT_FOUND = 404;
 
@@ -60,7 +58,7 @@ const withToken = (srv, conversationId) =>
     { [TOOL_TOKEN_HEADER]: TOOL_TOKEN },
   );
 
-const callOf = (srv, id) => srv.readStore().calls.find((call) => call.id === id);
+const callOf = async (srv, id) => (await srv.leseSpeicher()).calls.find((call) => call.id === id);
 const consultCount = (call) => (Array.isArray(call.consults) ? call.consults.length : 0);
 
 const laufenderAnruf = (overrides) =>
@@ -82,12 +80,9 @@ const outboundSeed = () =>
     ],
   });
 
-let makePgStore, jsonStore, maxConsultsPerCall, dataDir;
+let makePgStore, maxConsultsPerCall;
 before(async () => {
-  dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "hermes-el-consult-"));
-  process.env.DATA_DIR = dataDir;
   ({ makePgStore } = await import("../../src/store/pg.js"));
-  jsonStore = await import("../../src/store/json.js");
   ({ MAX_IN_CALL_CONSULTS_PER_CALL: maxConsultsPerCall } = await import(
     "../../src/consult/in-call.ts"
   ));
@@ -109,27 +104,6 @@ const newCall = (over = {}) => ({
   to: "+49",
   tenantId: BOOTSTRAP_TENANT_ID,
   ...over,
-});
-
-test("EL-CONSULT BL-1a: die ElevenLabs-Kennung wird ueber den regulaeren Schreibweg hinterlegt und ist danach im json-Store auffindbar", () => {
-  const created = jsonStore.createCall(newCall());
-  assert.equal(
-    created.elevenlabsConversationId,
-    null,
-    "Call-Default: null, nie undefined (json<->pg-Parity, Muster telnyxConversationId)",
-  );
-
-  jsonStore.recordElevenlabsConversationId(created.id, "conv_el_erste");
-  jsonStore.recordElevenlabsConversationId(created.id, "conv_el_zweite");
-  assert.equal(
-    jsonStore.getCall(created.id).elevenlabsConversationId,
-    "conv_el_erste",
-    "zweiter Aufruf mit anderer Kennung aendert nichts (set-once, Muster recordTelnyxConversationId)",
-  );
-
-  const onDisk = JSON.parse(fs.readFileSync(path.join(dataDir, "store.json"), "utf8"));
-  const gefunden = onDisk.calls.find((call) => call.elevenlabsConversationId === "conv_el_erste");
-  assert.equal(gefunden?.id, created.id, "Kennung ueberlebt JSON.stringify/parse und bindet den Anruf");
 });
 
 test("EL-CONSULT BL-1b: die ElevenLabs-Kennung ueberlebt Schreiben und Wiederlesen im pg-Store (Spalte + Flush + rowToCall)", async () => {
@@ -154,7 +128,7 @@ test("EL-CONSULT BL-1c: eine zweite ElevenLabs-Kennung aendert im pg-Store weder
   const created = store.createCall(newCall());
   store.recordElevenlabsConversationId(created.id, "conv_el_pg_erste");
   store.recordElevenlabsConversationId(created.id, "conv_el_pg_zweite");
-  assert.equal(store.getCall(created.id).elevenlabsConversationId, "conv_el_pg_erste");
+  assert.equal((await store.leseCall(created.id)).elevenlabsConversationId, "conv_el_pg_erste");
   await store.save();
 
   const reopened = makePgStore(runner);
@@ -163,14 +137,14 @@ test("EL-CONSULT BL-1c: eine zweite ElevenLabs-Kennung aendert im pg-Store weder
 });
 
 test("EL-CONSULT BL-2: ist der Deckel fuer Rueckfragen je Anruf erreicht, lehnt der Webhook ab, statt eine weitere anzulegen", async (ctx) => {
-  const srv = await startServer({ env: WEBHOOK_ENV, seed: outboundSeed() });
+  const srv = await starteHermesAufPglite({ env: WEBHOOK_ENV, seed: outboundSeed() });
   try {
     await ctx.test("das Kontingent laesst sich regulaer aufbrauchen", async () => {
       for (let i = 0; i < maxConsultsPerCall; i++) {
         const res = await withToken(srv, OUTBOUND_CONVERSATION_ID);
         assert.ok(res.ok, `Rueckfrage ${i + 1} muss angenommen werden, war ${res.status}`);
       }
-      assert.equal(consultCount(callOf(srv, OUTBOUND_CALL_ID)), maxConsultsPerCall);
+      assert.equal(consultCount(await callOf(srv, OUTBOUND_CALL_ID)), maxConsultsPerCall);
     });
 
     await ctx.test("die Rueckfrage ueber dem Deckel wird abgelehnt", async () => {
@@ -182,9 +156,9 @@ test("EL-CONSULT BL-2: ist der Deckel fuer Rueckfragen je Anruf erreicht, lehnt 
       );
     });
 
-    await ctx.test("es ist KEIN zusaetzlicher Consult entstanden", () => {
+    await ctx.test("es ist KEIN zusaetzlicher Consult entstanden", async () => {
       assert.equal(
-        consultCount(callOf(srv, OUTBOUND_CALL_ID)),
+        consultCount(await callOf(srv, OUTBOUND_CALL_ID)),
         maxConsultsPerCall,
         "jede weitere Rueckfrage haelt das kostende Gespraech bis CONSULT_OPEN_MS offen",
       );
@@ -195,7 +169,7 @@ test("EL-CONSULT BL-2: ist der Deckel fuer Rueckfragen je Anruf erreicht, lehnt 
 });
 
 test("EL-CONSULT BL-3: ein INBOUND-Anruf wird abgelehnt, auch bei gueltigem Token und laufendem Gespraech", async (ctx) => {
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: WEBHOOK_ENV,
     seed: seedState({
       calls: [
@@ -220,13 +194,13 @@ test("EL-CONSULT BL-3: ein INBOUND-Anruf wird abgelehnt, auch bei gueltigem Toke
         HTTP_NOT_FOUND,
         "call.direction === 'outbound' ist der Sicherheitskern (consult/in-call.js)",
       );
-      assert.equal(consultCount(callOf(srv, INBOUND_CALL_ID)), 0, "kein Consult am Inbound-Anruf");
+      assert.equal(consultCount(await callOf(srv, INBOUND_CALL_ID)), 0, "kein Consult am Inbound-Anruf");
     });
 
     await ctx.test("Gegenprobe: derselbe Server nimmt den gleichwertigen OUTBOUND-Anruf an", async () => {
       const res = await withToken(srv, OUTBOUND_CONVERSATION_ID);
       assert.ok(res.ok, `2xx erwartet, war ${res.status} - dann misst die Ablehnung oben nichts`);
-      assert.equal(consultCount(callOf(srv, OUTBOUND_CALL_ID)), 1);
+      assert.equal(consultCount(await callOf(srv, OUTBOUND_CALL_ID)), 1);
     });
   } finally {
     await srv.stop();
@@ -234,7 +208,7 @@ test("EL-CONSULT BL-3: ein INBOUND-Anruf wird abgelehnt, auch bei gueltigem Toke
 });
 
 test("EL-CONSULT BL-4: mehr gleichzeitige Rueckfragen am selben Anruf als erlaubt -> die ueberzaehligen werden abgelehnt statt gehalten", async (ctx) => {
-  const srv = await startServer({ env: WEBHOOK_ENV, seed: outboundSeed() });
+  const srv = await starteHermesAufPglite({ env: WEBHOOK_ENV, seed: outboundSeed() });
   try {
     const antworten = await Promise.all(
       Array.from({ length: PARALLELE_AUFRUFE }, () => withToken(srv, OUTBOUND_CONVERSATION_ID)),
@@ -252,8 +226,8 @@ test("EL-CONSULT BL-4: mehr gleichzeitige Rueckfragen am selben Anruf als erlaub
       assert.ok(angenommen >= 1, "ein Endpunkt, der alles ablehnt, misst die Obergrenze nicht");
     });
 
-    await ctx.test("kein Consult ueber der Obergrenze angelegt", () => {
-      const angelegt = consultCount(callOf(srv, OUTBOUND_CALL_ID));
+    await ctx.test("kein Consult ueber der Obergrenze angelegt", async () => {
+      const angelegt = consultCount(await callOf(srv, OUTBOUND_CALL_ID));
       assert.ok(
         angelegt <= MAX_OPEN_POLLS_PER_CALL,
         `hoechstens ${MAX_OPEN_POLLS_PER_CALL} Consults erwartet, waren ${angelegt}`,
@@ -333,7 +307,7 @@ const recherche = (conversationId, query, token = TOOL_TOKEN) => ({
 });
 
 test("[NIE1] Konsultations- und Recherche-Webhook antworten mit 403, 404, 400 und 500 samt bisherigem Text, nie mit 200", async () => {
-  const srv = await startServer({ env: SCHUTZ_WEBHOOK_ENV, seed: schutzSeed() });
+  const srv = await starteHermesAufPglite({ env: SCHUTZ_WEBHOOK_ENV, seed: schutzSeed() });
   try {
     const verweigert = { status: SCHUTZ_HTTP_FORBIDDEN, body: { error: "token" } };
     const ohneAnruf = { status: HTTP_NOT_FOUND, body: { error: "kein_laufender_anruf" } };
@@ -361,7 +335,7 @@ test("[NIE1] Konsultations- und Recherche-Webhook antworten mit 403, 404, 400 un
       assert.deepEqual(antwort, erwartet, fall);
     }
     assert.equal(
-      consultCount(callOf(srv, SCHUTZ_CALL_ID)),
+      consultCount(await callOf(srv, SCHUTZ_CALL_ID)),
       0,
       "keine abgelehnte Rueckfrage legt einen Consult an",
     );
@@ -380,7 +354,7 @@ test("[NIE1] Konsultations- und Recherche-Webhook antworten bei erschoepftem Gut
       calls: 1,
     },
   };
-  const srv = await startServer({ env: SCHUTZ_WEBHOOK_ENV, seed });
+  const srv = await starteHermesAufPglite({ env: SCHUTZ_WEBHOOK_ENV, seed });
   try {
     const consult = await webhookAntwort(srv, {
       pfad: CONSULT_PATH,
@@ -401,7 +375,7 @@ test("[NIE1] Konsultations- und Recherche-Webhook antworten bei erschoepftem Gut
     });
 
     assert.equal(
-      consultCount(callOf(srv, SCHUTZ_CALL_ID)),
+      consultCount(await callOf(srv, SCHUTZ_CALL_ID)),
       0,
       "bei gerissener Decke entsteht kein Consult",
     );
@@ -420,7 +394,9 @@ const UNBEKANNTES_BINDUNGS_TOKEN = "c".repeat(BINDUNGS_TOKEN_LAENGE);
 const INIT_CONVERSATION_ID = "conv_el_init_schutz";
 const FRISCH_BEANTWORTET_S = 2;
 
-const initSeedMitDefekterNummernliste = () => {
+const LESEN_DER_ANRUFE_VERWEIGERT_SQL = "REVOKE SELECT ON call FROM hermes_dienst";
+
+const initSeedMitNummer = () => {
   const seed = spawnSeedWartenderElCall({
     callId: INIT_CALL_ID,
     bindungsToken: INIT_BINDUNGS_TOKEN,
@@ -435,7 +411,6 @@ const initSeedMitDefekterNummernliste = () => {
       status: "active",
       providerNumberId: null,
     },
-    null,
   ];
   return seed;
 };
@@ -457,7 +432,7 @@ const initAntwort = async (srv, { token, bindung }) => {
 
 test("[NIE2] Init-Webhook antwortet mit 403 verweigert, 404 kein_laufender_anruf und 500 intern", async () => {
   const env = elInboundInitSpawnEnv(INIT_AGENT_ID);
-  const srv = await startServer({ env, seed: initSeedMitDefekterNummernliste() });
+  const srv = await starteHermesAufPglite({ env, seed: initSeedMitNummer() });
   try {
     const falschesToken = await initAntwort(srv, {
       token: "f".repeat(env.ELEVENLABS_INIT_WEBHOOK_TOKEN.length),
@@ -477,6 +452,7 @@ test("[NIE2] Init-Webhook antwortet mit 403 verweigert, 404 kein_laufender_anruf
       body: { error: "kein_laufender_anruf" },
     });
 
+    await srv.sql(LESEN_DER_ANRUFE_VERWEIGERT_SQL);
     const innererFehler = await initAntwort(srv, {
       token: env.ELEVENLABS_INIT_WEBHOOK_TOKEN,
       bindung: INIT_BINDUNGS_TOKEN,
@@ -491,7 +467,7 @@ test("[NIE2] Init-Webhook antwortet mit 403 verweigert, 404 kein_laufender_anruf
 });
 
 test("[NIE3] Sprachroute antwortet mit 404 fuer fehlendes Audio und 403 ohne Signatur", async () => {
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: { SKIP_TWILIO_SIGNATURE_CHECK: "false", MULTI_TENANT: "true" },
   });
   try {
@@ -503,7 +479,7 @@ test("[NIE3] Sprachroute antwortet mit 404 fuer fehlendes Audio und 403 ohne Sig
     assert.equal(ohneSignatur.status, SCHUTZ_HTTP_FORBIDDEN, "ungueltige Inbound-Signatur ist 403");
     assert.equal(await ohneSignatur.text(), "invalid inbound signature");
 
-    assert.equal(srv.readStore().calls.length, 0, "keine Ablehnung waehlt einen Anruf");
+    assert.equal((await srv.leseSpeicher()).calls.length, 0, "keine Ablehnung waehlt einen Anruf");
   } finally {
     await srv.stop();
   }

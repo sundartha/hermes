@@ -5,11 +5,12 @@ import { readFileSync } from "node:fs";
 const VORLAGE = new URL("../../elevenlabs/agent_configs/outbound-agent.template.json", import.meta.url);
 const konfiguration = JSON.parse(readFileSync(VORLAGE, "utf8")).agent.conversation_config;
 const prompt = konfiguration.agent.prompt.prompt;
-const SPERRE = /never say (?:the|your) task or (?:the )?reason for calling a second time/i;
+const SPERRE = /Do not repeat or rephrase it\./;
 const ANLIEGEN_VARIABLEN = ["{{opening_line}}", "{{objective}}"];
 
-test("5195-K4: der Prompt verbietet, die schon gesprochene Eroeffnung zu wiederholen", () => {
-  assert.ok(prompt.includes("{{eroeffnung_gesagt}}") || SPERRE.test(prompt));
+test("5195-K4: der Prompt nennt die gesprochene Begruessung ueber eroeffnung_gesagt und verbietet, sie zu wiederholen", () => {
+  assert.ok(prompt.includes('heard this greeting spoken for you: "{{eroeffnung_gesagt}}"'), "der Prompt nennt die gesprochene Begruessung wortgleich");
+  assert.match(prompt, SPERRE);
 });
 
 test("5195-K4b: das Anliegen steht im Prompt nur zusammen mit dieser Sperre", () => {
@@ -18,12 +19,12 @@ test("5195-K4b: das Anliegen steht im Prompt nur zusammen mit dieser Sperre", ()
   assert.match(prompt, SPERRE);
 });
 
-test("5195-K4c: die Sperre nennt das erste Hallo der Gegenseite als Fall", () => {
-  assert.match(prompt, /even when the other party only says "Hello\?"/);
+test("5195-K4c: nach Reaktion oder Schweigen entscheidet der Agent aus Begruessung und Auftrag, wie es weitergeht", () => {
+  assert.match(prompt, /When they react or stay silent, decide from this greeting and your task what comes next/);
 });
 
-test("5195-K4d: die Sperre gilt nur gegenueber der Person, die die Eroeffnung gehoert hat", () => {
-  assert.match(prompt, /second time to the same person who heard your opening/);
+test("5195-K4d: die Sperre gilt nur gegenueber der Gegenseite, die die Begruessung gehoert hat", () => {
+  assert.match(prompt, /Before you joined the line, the other party heard this greeting spoken for you/);
 });
 
 test("5195-K4e: nach Menue, Weiterleitung oder Partnerwechsel nennt der Agent dem neuen Menschen den Grund einmal", () => {

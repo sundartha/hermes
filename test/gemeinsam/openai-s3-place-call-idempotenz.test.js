@@ -10,6 +10,7 @@ import { BOOTSTRAP_TENANT_ID, oeffneFassadeAufPglite, starteHermesAufPglite } fr
 import { saeeBestand } from "./pglite-bestand.js";
 import { starteAttrappe } from "../anrufe/attrappen-server.js";
 import { makeTelnyxSigner, vorspannUmgebung } from "../anrufe/el-bein-attrappe.js";
+import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
 const TARGET_A = "+4915112340001";
 const TARGET_B = "+4915112340002";
@@ -38,7 +39,7 @@ const post = (url, to) =>
   abrufMitFrist(`${url}/api/calls`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ to, objective: OBJECTIVE }),
+    body: JSON.stringify({ to, objective: OBJECTIVE, opening_sentence: satzAusAuftrag(OBJECTIVE) }),
   });
 
 test("A1: zwei gleichzeitige place_call auf dasselbe Ziel -> genau EIN Datensatz", async () => {
@@ -264,7 +265,7 @@ async function postCallTeilB({ store, config, tenant = TENANT, audit = () => {} 
     const res = await abrufMitFrist(`http://127.0.0.1:${server.address().port}/api/calls`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ to: VALID_TO, objective: OBJECTIVE }),
+      body: JSON.stringify({ to: VALID_TO, objective: OBJECTIVE, opening_sentence: satzAusAuftrag(OBJECTIVE) }),
     });
     return { status: res.status, body: await res.json(), wahlversuche };
   } finally {

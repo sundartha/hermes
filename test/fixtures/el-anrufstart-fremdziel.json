@@ -7,7 +7,8 @@
       "consult_available": "<LAUFABHAENGIG>",
       "lookup_available": "unavailable",
       "opening_line": "es geht um Folgendes: Termin vereinbaren.",
-      "eroeffnung": "Hallo, es geht um Folgendes: Termin vereinbaren – ich bin Hermes, der KI-Assistent von Pin Testowner, und ich fasse das Gespräch für Pin zusammen.",
+      "eroeffnung": "Hallo, hier ist Hermes. Es geht um Folgendes: Termin vereinbaren – ich bin der KI-Assistent von Pin Testowner, und ich fasse das Gespräch für Pin zusammen.",
+      "eroeffnung_gesagt": "Hallo, hier ist Hermes. Es geht um Folgendes: Termin vereinbaren – ich bin der KI-Assistent von Pin Testowner, und ich fasse das Gespräch für Pin zusammen.",
       "owner_name": "Pin Testowner",
       "callee": "+491737250000",
       "objective": "Termin vereinbaren",
@@ -17,7 +18,7 @@
       "owner_timezone": "Europe/Berlin",
       "callee_timezone": "\nThe person you are calling is in the Europe/Berlin time zone - convert every time you agree between those two zones and say which zone you mean.",
       "today": "<LAUFABHAENGIG>",
-      "voicemail_line": "Guten Tag, hier spricht ein KI-Assistent im Auftrag von Pin Testowner. Das Gespräch wird für meinen Auftraggeber zusammengefasst. Ich hinterlasse diese Nachricht, weil niemand abgehoben hat. Es geht um Folgendes: Termin vereinbaren. Wie sieht es damit aus? Ich versuche es später noch einmal. Auf Wiederhören.",
+      "voicemail_line": "Guten Tag, hier spricht ein KI-Assistent im Auftrag von Pin Testowner. Das Gespräch wird für meinen Auftraggeber zusammengefasst. Ich hinterlasse diese Nachricht, weil niemand abgehoben hat. Es geht um Folgendes: Termin vereinbaren. Ich versuche es später noch einmal. Auf Wiederhören.",
       "call_limit_s": "600",
       "inbound_situation": "",
       "tenant_token": "674c6b1907cbe08dbe04e8d62605a52fe848a472d39cd5f7d996a6c8e3d989be"

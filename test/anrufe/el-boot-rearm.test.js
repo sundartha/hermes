@@ -3,21 +3,24 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import { seedCall, seedState } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
-import { bisEreignis } from "./hermes-mit-postgres.js";
 import { MS_PER_SECOND } from "../../src/utils/timer.ts";
 import {
   CONVERSATION_DONE_WITH_ANALYSIS,
   ERROR_ENVELOPES,
 } from "../fixtures/elevenlabs-conversations.js";
 
-const bisSpeicherStand = (srv, genug, fristMs) =>
-  bisEreignis(() => srv.leseSpeicher(), genug, { signal: AbortSignal.timeout(fristMs) });
+const ZEITGRENZE_MS = 120_000;
+
+const speicherStandBis = (t, srv, genug) =>
+  srv.warteBis(t, async () => {
+    const stand = await srv.leseSpeicher();
+    return genug(stand) && stand;
+  });
 
 const CONVERSATION_PATH = "/v1/convai/conversations/";
 const HTTP_OK = 200;
 const CALL_ID = "call_boot_rearm";
 const FRISTEN_TAKT_MS = 40;
-const ABSCHLUSS_WARTEZEIT_MS = 15_000;
 
 const CONV_ID = CONVERSATION_DONE_WITH_ANALYSIS.conversation_id;
 const PROVIDER_SUMMARY = CONVERSATION_DONE_WITH_ANALYSIS.analysis.transcript_summary;
@@ -61,17 +64,17 @@ function activeElCallSeed() {
   });
 }
 
-test("EL-BOOT-REARM: ein aktiver EL-Call mit conversation_id wird nach dem Boot fertiggestellt (Transkript+Zusammenfassung, Status verlaesst 'active')", async () => {
+test("EL-BOOT-REARM: ein aktiver EL-Call mit conversation_id wird nach dem Boot fertiggestellt (Transkript+Zusammenfassung, Status verlaesst 'active')", { timeout: ZEITGRENZE_MS }, async (t) => {
   const mock = await startResultMock();
   const srv = await starteHermesAufPglite({
     env: { ELEVENLABS_API_BASE: mock.url, ELEVENLABS_API_KEY: "test-key", FRISTEN_TAKT_MS: String(FRISTEN_TAKT_MS) },
     seed: activeElCallSeed(),
   });
   try {
-    const stand = await bisSpeicherStand(
+    const stand = await speicherStandBis(
+      t,
       srv,
       (state) => state.calls.find((eintrag) => eintrag.id === CALL_ID)?.status !== "active",
-      ABSCHLUSS_WARTEZEIT_MS,
     );
     const call = stand.calls.find((eintrag) => eintrag.id === CALL_ID);
 

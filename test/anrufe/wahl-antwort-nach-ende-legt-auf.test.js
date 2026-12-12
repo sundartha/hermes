@@ -1,20 +1,22 @@
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 import { test } from "node:test";
 
-import { TELNYX_TEST_OWNER_NUMBER, seedState, waitUntil } from "../helpers.js";
+import { TELNYX_TEST_OWNER_NUMBER, seedState } from "../helpers.js";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { serverUhrUmgebung, stelleServerUhrVor } from "../helpers/server-uhr.mjs";
-import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite, waitForStoreStatePg } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
 import { starteAttrappe } from "./attrappen-server.js";
 import { calleeVon, elVon, hebeAb, makeTelnyxSigner, neueAnrufNummer, vorspannUmgebung } from "./el-bein-attrappe.js";
+import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
 const HTTP_OK = 200;
 const WAHL_PFAD = "/v2/calls";
 const TTS_PFAD = "/v1/text-to-speech/";
 const AUDIO_BYTES = 200_000;
 const EL_BEIN_ENDUNG = "-el";
-const FRIST_MS = 8_000;
+const ZEITGRENZE_MS = 120_000;
 const MAX_DAUER_SPRUNG_MS = 1_900_000;
 const GELD_SPRUNG_MS = 240_000;
 const KOSTENDECKE_CENT = 1000;
@@ -35,6 +37,7 @@ function verbrauchSeed() {
 
 async function anbieterMitHebel() {
   const anfragen = [];
+  const ereignisse = new EventEmitter();
   let freigeben = () => {};
   const frei = new Promise((fertig) => (freigeben = fertig));
   const attrappe = await starteAttrappe((req, res) => {
@@ -43,6 +46,7 @@ async function anbieterMitHebel() {
     req.on("end", async () => {
       const befehl = req.url === WAHL_PFAD ? JSON.parse(roh).command_id : "";
       anfragen.push({ pfad: req.url, befehl });
+      ereignisse.emit("aenderung");
       if (req.url.startsWith(TTS_PFAD)) {
         res.writeHead(HTTP_OK, { "content-type": "audio/mpeg" });
         return res.end(Buffer.alloc(AUDIO_BYTES, 1));
@@ -57,6 +61,7 @@ async function anbieterMitHebel() {
   const gewaehlt = (endung) => anfragen.some((a) => a.befehl.startsWith("vorspann-") && a.befehl.endsWith(endung));
   return {
     attrappe,
+    ereignisse,
     freigeben,
     calleeGewaehlt: () => anfragen.some((a) => a.befehl.startsWith("vorspann-") && !a.befehl.endsWith(EL_BEIN_ENDUNG)),
     elGewaehlt: () => gewaehlt(EL_BEIN_ENDUNG),
@@ -64,7 +69,7 @@ async function anbieterMitHebel() {
   };
 }
 
-async function mitHaengenderWahl({ env, seed }, lauf) {
+async function mitHaengenderWahl(t, { env, seed }, lauf) {
   const anbieter = await anbieterMitHebel();
   const signer = makeTelnyxSigner();
   const srv = await starteHermesAufPglite({
@@ -81,15 +86,16 @@ async function mitHaengenderWahl({ env, seed }, lauf) {
     const ziel = neueAnrufNummer(0);
     const antwort = abrufMitFrist(
       `${srv.localUrl}/api/calls`,
-      { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ to: ziel, objective: "Termin am Donnerstag vereinbaren" }) },
-      { wartezeitMs: 2 * FRIST_MS },
+      { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ to: ziel, objective: "Termin am Donnerstag vereinbaren", opening_sentence: satzAusAuftrag("Termin am Donnerstag vereinbaren") }) },
+      { wartezeitMs: ZEITGRENZE_MS },
     );
-    await waitUntil(() => anbieter.calleeGewaehlt(), { timeoutMs: FRIST_MS });
+    const warteAuf = (bedingung) => srv.warteBis(t, bedingung, [anbieter.ereignisse]);
+    await warteAuf(() => anbieter.calleeGewaehlt());
     const { calls } = await srv.leseSpeicher();
     const callId = calls.find((call) => call.to === ziel).id;
     assert.equal((await hebeAb(srv, signer, callId)).status, HTTP_OK);
-    await waitUntil(() => anbieter.elGewaehlt(), { timeoutMs: FRIST_MS });
-    await lauf({ srv, anbieter, callId });
+    await warteAuf(() => anbieter.elGewaehlt());
+    await lauf({ srv, anbieter, callId, warteAuf });
     anbieter.freigeben();
     await antwort;
   } finally {
@@ -102,28 +108,31 @@ async function mitHaengenderWahl({ env, seed }, lauf) {
 const anrufIn = (stand, callId) => stand.calls.find((call) => call.id === callId);
 const aktuellerAnruf = async (srv, callId) => anrufIn(await srv.leseSpeicher(), callId);
 
-async function beendetVorAntwortDerWahl({ srv, anbieter, callId }, grund) {
-  const stand = await waitForStoreStatePg(srv, (aktuell) => anrufIn(aktuell, callId)?.status === "completed", FRIST_MS);
+async function beendetVorAntwortDerWahl({ srv, anbieter, callId, warteAuf }, grund) {
+  const stand = await warteAuf(async () => {
+    const aktuell = await srv.leseSpeicher();
+    return anrufIn(aktuell, callId)?.status === "completed" && aktuell;
+  });
   assert.equal(anrufIn(stand, callId).failureReason, grund);
-  await waitUntil(() => anbieter.aufgelegt(elVon(callId)) === 1, { timeoutMs: FRIST_MS });
+  await warteAuf(() => anbieter.aufgelegt(elVon(callId)) === 1);
   assert.equal(anbieter.aufgelegt(calleeVon(callId)), 0);
   anbieter.freigeben();
-  await waitUntil(() => anbieter.aufgelegt(calleeVon(callId)) === 1, { timeoutMs: FRIST_MS });
+  await warteAuf(() => anbieter.aufgelegt(calleeVon(callId)) === 1);
   assert.equal(anbieter.aufgelegt(elVon(callId)), 1);
   const anruf = await aktuellerAnruf(srv, callId);
   assert.equal(anruf.status, "completed");
   assert.equal(anruf.failureReason, grund);
 }
 
-test("6222 AK2: endet die Max-Dauer den Anruf, waehrend die Antwort der Anbieter-Wahl aussteht, ist das EL-Bein sofort und das Callee-Bein nach der Antwort aufgelegt", async () => {
-  await mitHaengenderWahl({ env: serverUhrUmgebung(MAX_DAUER_SPRUNG_MS) }, async (lauf) => {
+test("6222 AK2: endet die Max-Dauer den Anruf, waehrend die Antwort der Anbieter-Wahl aussteht, ist das EL-Bein sofort und das Callee-Bein nach der Antwort aufgelegt", { timeout: ZEITGRENZE_MS }, async (t) => {
+  await mitHaengenderWahl(t, { env: serverUhrUmgebung(MAX_DAUER_SPRUNG_MS) }, async (lauf) => {
     stelleServerUhrVor(lauf.srv);
     await beendetVorAntwortDerWahl(lauf, "max-duration-cap");
   });
 });
 
-test("6222 AK1: endet die Geld-Wache den Anruf mit budget-exhausted, waehrend die Antwort der Anbieter-Wahl aussteht, ist das EL-Bein sofort und das Callee-Bein nach der Antwort aufgelegt", async () => {
-  await mitHaengenderWahl({ env: { ...BUDGET_ENV, ...serverUhrUmgebung(GELD_SPRUNG_MS) }, seed: verbrauchSeed() }, async (lauf) => {
+test("6222 AK1: endet die Geld-Wache den Anruf mit budget-exhausted, waehrend die Antwort der Anbieter-Wahl aussteht, ist das EL-Bein sofort und das Callee-Bein nach der Antwort aufgelegt", { timeout: ZEITGRENZE_MS }, async (t) => {
+  await mitHaengenderWahl(t, { env: { ...BUDGET_ENV, ...serverUhrUmgebung(GELD_SPRUNG_MS) }, seed: verbrauchSeed() }, async (lauf) => {
     stelleServerUhrVor(lauf.srv);
     await beendetVorAntwortDerWahl(lauf, "budget-exhausted");
   });

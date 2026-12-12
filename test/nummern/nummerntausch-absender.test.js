@@ -100,7 +100,7 @@ function anrufen(ziel = ZIEL) {
   return hermes.anfrage("/api/calls", {
     method: "POST",
     headers: { ...JSON_KOPF, "x-internal-identity": LOGIN_SUB },
-    body: JSON.stringify({ to: ziel, objective: "Termin vereinbaren" }),
+    body: JSON.stringify({ to: ziel, objective: "Termin vereinbaren", opening_sentence: "Es geht um Folgendes: Termin vereinbaren." }),
   });
 }
 
@@ -154,7 +154,7 @@ test("Kriterium 6: ein Anruf ueber POST /api/calls geht nach dem Tausch von der 
   const antwort = await anrufen();
 
   assert.equal(antwort.status, HTTP_BAD_GATEWAY, "der Anrufstart scheitert erst beim Anbieter, nach resolve_outbound");
-  const anruf = store.load().calls.find((eintrag) => eintrag.to === ZIEL);
+  const anruf = (await store.anrufeDesMandanten(BETREIBER)).find((eintrag) => eintrag.to === ZIEL);
   assert.equal(anruf.from, ersatz.e164);
 });
 

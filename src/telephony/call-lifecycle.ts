@@ -56,6 +56,7 @@ type FristSchreiber = (frist: FristEintrag) => Promise<unknown>;
 interface Store extends Endespeicher {
   load: () => { calls: Call[] };
   getCall: (callId: string) => Call | null | undefined;
+  bewachteAnrufe?: () => Call[];
   leseCall?: (callId: string) => Promise<Call | null | undefined>;
   attachActiveCall: (callId: string, optionen?: { mandant: string }) => Promise<Call | null | undefined>;
   setzeHoechstdauerFrist?: FristSchreiber;
@@ -161,6 +162,7 @@ async function loescheOhneAuflegeweg(
 }
 
 function activeCallsOf(store: Store): Call[] {
+  if (store.bewachteAnrufe) return store.bewachteAnrufe();
   return store.load().calls.filter((call) => call.status === ANRUF_AKTIV);
 }
 

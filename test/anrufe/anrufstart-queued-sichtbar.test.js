@@ -10,10 +10,11 @@ import { registerTools } from "../../src/mcp-tools.js";
 import { seedState } from "../helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
-import { makePgTestStore, starteHermesAufPglite, waitForStoreStatePg } from "../pg-helpers.js";
+import { makePgTestStore, starteHermesAufPglite } from "../pg-helpers.js";
 import { makeTelnyxSigner, starteAttrappe, vorspannUmgebung } from "./el-bein-attrappe.js";
 
 const HTTP_OK = 200;
+const ZEITGRENZE_MS = 120_000;
 const KUNDEN = 4;
 const PLAETZE = 4;
 const WAHL_PFAD = "/v2/calls";
@@ -53,7 +54,7 @@ async function rufeAn(srv, index, ziel) {
   const res = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
     method: "POST",
     headers: kopf(index),
-    body: JSON.stringify({ to: ziel, objective: "Tisch fuer zwei reservieren (queued sichtbar)" }),
+    body: JSON.stringify({ to: ziel, objective: "Tisch fuer zwei reservieren (queued sichtbar)", opening_sentence: "Es geht um Folgendes: Tisch fuer zwei reservieren (queued sichtbar)." }),
   });
   assert.equal(res.status, HTTP_OK);
   return res.json();
@@ -65,7 +66,7 @@ const lies = async ({ srv, index, pfad, methode = "GET" }) => {
   return res.json();
 };
 
-async function mitVollerPlattform(lauf) {
+async function mitVollerPlattform(t, lauf) {
   const attrappe = await starteAttrappe();
   const kunden = Array.from({ length: KUNDEN }, (_, index) => kundeVon(index));
   const env = {
@@ -80,7 +81,7 @@ async function mitVollerPlattform(lauf) {
     const laufende = [];
     for (let nummer = 0; nummer < PLAETZE; nummer += 1) laufende.push((await rufeAn(srv, nummer, zielVon(nummer))).callId);
     const wartend = (await rufeAn(srv, KUNDEN - 1, zielVon(900))).callId;
-    await waitForStoreStatePg(srv, (s) => s.calls.length >= PLAETZE + 1);
+    await srv.warteBis(t, async () => (await srv.leseSpeicher()).calls.length >= PLAETZE + 1);
     const gewaehlt = () => attrappe.pfade.filter((pfad) => pfad === WAHL_PFAD).length;
     await lauf({ srv, laufende, wartend, gewaehlt });
   } finally {
@@ -89,8 +90,8 @@ async function mitVollerPlattform(lauf) {
   }
 }
 
-test("queued: ein wartender Anruf steht in der Anrufabfrage und in der Anrufliste als queued, ein laufender nicht", async () => {
-  await mitVollerPlattform(async ({ srv, laufende, wartend }) => {
+test("queued: ein wartender Anruf steht in der Anrufabfrage und in der Anrufliste als queued, ein laufender nicht", { timeout: ZEITGRENZE_MS }, async (t) => {
+  await mitVollerPlattform(t, async ({ srv, laufende, wartend }) => {
     const einzeln = await lies({ srv, index: KUNDEN - 1, pfad: `/api/calls/${wartend}` });
     assert.equal(einzeln.status, "active");
     assert.equal(einzeln.queued, true);
@@ -102,8 +103,8 @@ test("queued: ein wartender Anruf steht in der Anrufabfrage und in der Anruflist
   });
 });
 
-test("queued: cancel_call eines wartenden Anrufs beendet ihn als cancelled, ohne Wahl, und er steht danach nicht mehr als queued da", async () => {
-  await mitVollerPlattform(async ({ srv, wartend, gewaehlt }) => {
+test("queued: cancel_call eines wartenden Anrufs beendet ihn als cancelled, ohne Wahl, und er steht danach nicht mehr als queued da", { timeout: ZEITGRENZE_MS }, async (t) => {
+  await mitVollerPlattform(t, async ({ srv, wartend, gewaehlt }) => {
     assert.equal(gewaehlt(), PLAETZE);
     const reserveVon = async () => (await srv.sql(RESERVE_SQL, [wartend])).rows;
     const reserveFreigegeben = async () => (await reserveVon()).length === 0;

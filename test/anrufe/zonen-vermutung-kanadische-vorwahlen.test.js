@@ -1,10 +1,11 @@
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 
-import { TELNYX_TEST_OWNER_NUMBER, seedState, startServer } from "../helpers.js";
+import { TELNYX_TEST_OWNER_NUMBER, seedState } from "../helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
-import { initInhaltFuer, vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
+import { beinLegtAuf, initInhaltFuer, vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
+import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
 const HTTP_OK = 200;
 const AUFTRAGGEBER_ZONE = "Europe/Berlin";
@@ -48,13 +49,14 @@ const OHNE_ZONE_SATZ =
   '\nYou do not know which time zone the person you are calling is in, and you must not guess one. Never name an absolute time while the zone is unknown - no specific time, no clock time. Stay vague instead ("tomorrow morning") and let them name the exact time; then repeat it back together with the time zone they used.';
 
 const nummerMit = (vorwahl) => `+1${vorwahl}5550147`;
+const JUENGSTER_ANRUF_AN_SQL = "SELECT id FROM call WHERE to_e164 = $1 ORDER BY seq DESC LIMIT 1";
 
 async function zoneBeimAnrufstart({ srv, anbieter }, nummer) {
   const vorher = anbieter.starts().length;
   const res = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ to: nummer, objective: `Termin vereinbaren (P011 ${nummer})` }),
+    body: JSON.stringify({ to: nummer, objective: `Termin vereinbaren (P011 ${nummer})`, opening_sentence: satzAusAuftrag(`Termin vereinbaren (P011 ${nummer})`) }),
   });
   const antwort = await res.text();
   assert.equal(
@@ -64,16 +66,17 @@ async function zoneBeimAnrufstart({ srv, anbieter }, nummer) {
   );
   const starts = anbieter.starts();
   assert.equal(starts.length, vorher + 1, `Vorbedingung: genau ein Anrufstart fuer ${nummer}`);
-  const anruf = srv.readStore().calls.find((eintrag) => eintrag.to === nummer);
+  const {
+    rows: [anruf],
+  } = await srv.sql(JUENGSTER_ANRUF_AN_SQL, [nummer]);
   assert.ok(anruf, "Vorbedingung: gewaehlt wurde die Zielnummer");
   const daten = await initInhaltFuer(srv, { callId: anruf.id, agentId: EL_WEG.ELEVENLABS_AGENT_ID });
+  await beinLegtAuf(srv, anruf.id);
   return daten.dynamic_variables.callee_timezone;
 }
 
-const STARTS_JE_LAUF = 2;
-
-async function starteLauf() {
-  const srv = await startServer({
+async function starteAnrufweg() {
+  const srv = await starteHermesAufPglite({
     env: { ...EL_WEG, ...vorspannMandantenUmgebung([BOOTSTRAP_TENANT_ID]) },
     seed: seedState({
       tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active", timezone: AUFTRAGGEBER_ZONE }],
@@ -81,23 +84,9 @@ async function starteLauf() {
     ownerNumber: TELNYX_TEST_OWNER_NUMBER,
   });
   const anbieter = { starts: () => srv.vorspannAttrappe.waehlbefehle.filter((befehl) => !befehl.endsWith(EL_BEIN_ENDUNG)) };
-  return { srv, anbieter, stoppen: () => srv.stop() };
-}
-
-async function starteAnrufweg() {
-  let lauf = await starteLauf();
-  let starts = 0;
   return {
-    zone: async (nummer) => {
-      if (starts === STARTS_JE_LAUF) {
-        await lauf.stoppen();
-        lauf = await starteLauf();
-        starts = 0;
-      }
-      starts += 1;
-      return zoneBeimAnrufstart(lauf, nummer);
-    },
-    stoppen: () => lauf.stoppen(),
+    zone: (nummer) => zoneBeimAnrufstart({ srv, anbieter }, nummer),
+    stoppen: () => srv.stop(),
   };
 }
 

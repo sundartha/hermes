@@ -394,11 +394,25 @@ function istAktionsDatei(name) {
   return name.startsWith(".github/actions/");
 }
 
+function istVersionsZahl(stelle) {
+  return beginntMit(stelle, ZIFFERN);
+}
+
+function unlesbarSignatur(stellen) {
+  return signatur([...new Set(stellen.filter((stelle) => !istVersionsZahl(stelle)))]);
+}
+
+function neueJobStellen(alt, neu) {
+  const weg = new Set([...alt].filter(([name]) => !neu.has(name)).map(([, stellen]) => unlesbarSignatur(stellen)));
+  const dazu = [...neu].filter(([name]) => !alt.has(name)).map(([, stellen]) => stellen);
+  return dazu.map((stellen) => (weg.has(unlesbarSignatur(stellen)) ? stellen.filter(istVersionsZahl) : stellen));
+}
+
 function tragendeStellen(alt, neu, laufzeit) {
   const gleicherJob = [...alt].filter(([name, stellen]) => neu.has(name) && (hatLaufzeit(stellen, laufzeit) || istAktionsDatei(name)) && signatur(stellen) !== signatur(neu.get(name)));
   const verloren = [...alt].some(([name, stellen]) => hatLaufzeit(stellen, laufzeit) && !hatLaufzeit(neu.get(name) ?? [], laufzeit));
-  const neueJobs = verloren ? [...neu].filter(([name]) => !alt.has(name)) : [];
-  return [...gleicherJob.map(([name]) => neu.get(name)), ...neueJobs.map(([, stellen]) => stellen)].flatMap((stellen) => andereHaupt(stellen, laufzeit));
+  const neueJobs = verloren ? neueJobStellen(alt, neu) : [];
+  return [...gleicherJob.map(([name]) => neu.get(name)), ...neueJobs].flatMap((stellen) => andereHaupt(stellen, laufzeit));
 }
 
 function laufzeitStaende(karte, laufzeit) {
@@ -549,9 +563,8 @@ function kernBefunde({ pull, reviews, dateien, ziel, lesen = inhaltAn, allein })
 }
 
 function befundeMitStellung(lauf) {
-  const { pull, reviews, dateien, imQueue, basis, kopf, lesen } = lauf;
+  const { pull, reviews, dateien, basis, kopf, lesen } = lauf;
   const gefunden = [...kernBefunde(lauf), ...freigabeBefunde(pull, reviews, dateien)];
-  if (!imQueue) return gefunden;
   return [...gefunden, ...updateBefunde({ pull, reviews, dateien, basis, kopf, lesen })];
 }
 
@@ -592,11 +605,11 @@ function wartetageVon(paket) {
   return paket.oekosystem === "actions" ? ACTIONS_WARTE_TAGE : NPM_WARTE_TAGE.get(updateArtBestimmen({ pakete: [paket] }));
 }
 
-async function paketAlterBefund(paket, { quellen, jetzt }) {
+async function paketAlterBefund(paket, { quellen, jetzt, pfade }) {
   const tage = wartetageVon(paket);
   const zeiten = [];
   for (const stand of String(paket.neu).split(" ")) zeiten.push({ zeit: Date.parse(await quellen.veroeffentlicht(paket.oekosystem, paket.name, stand)), was: "Veröffentlichung" });
-  if (paket.oekosystem === "actions") zeiten.push({ zeit: Date.parse(await quellen.kopfGepusht()), was: "Push auf den Kopf" });
+  if (paket.oekosystem === "actions") zeiten.push({ zeit: Date.parse(await quellen.ersterPush(paket, pfade)), was: "erster Push dieser Fassung" });
   if (tage === undefined || zeiten.some(({ zeit }) => Number.isNaN(zeit))) return [`Update-PR: Alter von ${paket.name} ${paket.neu} nicht bestimmbar.`];
   const juengste = zeiten.reduce((spaeter, eintrag) => (eintrag.zeit > spaeter.zeit ? eintrag : spaeter));
   if (jetzt - juengste.zeit >= tage * TAG_MS || (await quellen.ersterFix(paket))) return [];
@@ -647,7 +660,7 @@ async function nodeBefunde({ roh, pull, reviews, umfeld }) {
 
 async function zweitesUpdateBefunde(pull, umfeld) {
   for (const { pr, sha } of await umfeld.quellen.queueEintraege()) {
-    if (pr !== pull.number && (await umfeld.quellen.liegtVor(sha)) && (await istUpdatePull(await umfeld.quellen.pull(pr), umfeld, true))) return [`Update-PR wartet: #${pr} ist noch in der Merge-Queue, höchstens ein Update zur Zeit.`];
+    if (pr !== pull.number && (!umfeld.imQueue || (await umfeld.quellen.liegtVor(sha))) && (await istUpdatePull(await umfeld.quellen.pull(pr), umfeld, true))) return [`Update-PR wartet: #${pr} ist noch in der Merge-Queue, höchstens ein Update zur Zeit.`];
   }
   return [];
 }
@@ -712,8 +725,8 @@ async function updateMergeBefunde({ pull, reviews, dateien, basis, kopf, lesen, 
 export async function laufBefunde({ pull, reviews, dateien, imQueue, basis, kopf, ziel, lesen = inhaltAn, quellen, jetzt = Date.now() }) {
   const allein = !imQueue || (kernPfade(dateien).length > 0 && zielHatAlteFassung(ziel, lesen) && (await stehtAllein(pull, quellen)));
   const gefunden = befundeMitStellung({ pull, reviews, dateien, imQueue, basis, kopf, ziel, lesen, allein });
-  if (!imQueue) return gefunden;
-  return [...gefunden, ...(await updateMergeBefunde({ pull, reviews, dateien, basis, kopf, lesen, umfeld: { quellen, jetzt, lesen } }))];
+  const pfade = dateien.filter(({ status }) => status !== "D").map(({ pfad }) => pfad).filter((pfad) => WORKFLOW_PFAD.test(pfad));
+  return [...gefunden, ...(await updateMergeBefunde({ pull, reviews, dateien, basis, kopf, lesen, umfeld: { quellen, jetzt, lesen, imQueue, pfade } }))];
 }
 
 async function npmZeit(name, version) {
@@ -776,15 +789,40 @@ async function ersterFix({ oekosystem, name, alt, neu }) {
   return (await gepruefteAdvisories(`${name}@${alt}`)).some((advisory) => behebtAdvisory(advisory, { name, alt, neu }));
 }
 
-async function kopfGepusht({ ref, sha }) {
-  const eintraege = await api(`/activity?ref=${encodeURIComponent(ref)}&per_page=${FREMD_SEITE}`);
-  return eintraege.find(({ after }) => after === sha)?.timestamp;
+const INHALT_FEHLT = /HTTP (?:404|422)\b/;
+
+async function dateiAn(pfad, stand) {
+  try {
+    const { content } = await api(`/contents/${pfad}?ref=${stand}`);
+    return Buffer.from(String(content ?? ""), "base64").toString("utf8");
+  } catch (fehler) {
+    if (INHALT_FEHLT.test(String(fehler?.message))) return "";
+    throw fehler;
+  }
+}
+
+async function enthaeltFassungen(paket, pfade, stand) {
+  const gesucht = String(paket.neu).split(" ");
+  const vorhanden = new Set();
+  for (const pfad of pfade) {
+    for (const fassung of (actionStaende(await dateiAn(pfad, stand)).get(paket.name) ?? "").split(" ")) vorhanden.add(fassung);
+  }
+  return gesucht.every((fassung) => vorhanden.has(fassung));
+}
+
+async function ersterPush(zweig, paket, pfade) {
+  const eintraege = (await alleSeiten(`/activity?ref=${encodeURIComponent(zweig)}`)).filter(({ after, timestamp }) => after && timestamp);
+  eintraege.sort((fruehere, spaetere) => Date.parse(fruehere.timestamp) - Date.parse(spaetere.timestamp));
+  for (const { after, timestamp } of eintraege) {
+    if (await enthaeltFassungen(paket, pfade, after)) return timestamp;
+  }
+  return undefined;
 }
 
 export function echteQuellen(pull, gruppenKopf) {
   return {
     veroeffentlicht: (oekosystem, name, stand) => (oekosystem === "actions" ? actionZeit(name, stand) : npmZeit(name, stand)),
-    kopfGepusht: () => kopfGepusht(pull.head),
+    ersterPush: (paket, pfade) => ersterPush(pull.head.ref, paket, pfade),
     ersterFix,
     nodeLtsSeit: async (haupt) => nodeLtsSeit(await nodeListeLesen(), haupt),
     queueEintraege: () => queueEintraege(pull.base.ref),

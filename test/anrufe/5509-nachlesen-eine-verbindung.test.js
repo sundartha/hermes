@@ -72,7 +72,7 @@ test("NACHLESEN-3: unbekannte callId liefert null und loescht nichts", async () 
   assert.equal(await b.leseCall(UNBEKANNT), null);
 });
 
-test("NACHLESEN-4: ein Lesefehler wird weitergereicht und der Spiegel bleibt leer", async () => {
+test("NACHLESEN-4: ein Lesefehler wird weitergereicht und die Zeile bleibt unabgerechnet", async () => {
   const { b, call, fehler } = await zweiInstanzen();
   fehler.an = true;
   const meldung = console.error;
@@ -83,7 +83,7 @@ test("NACHLESEN-4: ein Lesefehler wird weitergereicht und der Spiegel bleibt lee
     console.error = meldung;
   }
   fehler.an = false;
-  assert.equal(b.getCall(call.id) ?? null, null);
+  assert.equal((await b.leseCall(call.id)).billedAt ?? null, null);
 });
 
 test("NACHLESEN-5: eine haengende Nachlesung ueber den Client der Schlange bricht nach der Zugriffsfrist ab", async (t) => {

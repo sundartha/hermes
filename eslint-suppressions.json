@@ -478,7 +478,7 @@
       "count": 1
     },
     "id-length": {
-      "count": 11
+      "count": 10
     }
   },
   "src/store/portal.js": {
@@ -881,7 +881,7 @@
   },
   "test/gemeinsam/assistant-context-persist-pg.test.js": {
     "no-restricted-syntax": {
-      "count": 2
+      "count": 1
     }
   },
   "test/gemeinsam/b4a-model-prices.test.js": {
@@ -919,7 +919,7 @@
   },
   "test/gemeinsam/cq-p6-mandate-persist.test.js": {
     "no-restricted-syntax": {
-      "count": 2
+      "count": 1
     }
   },
   "test/gemeinsam/cq-p8-briefing-http.test.js": {
@@ -998,11 +998,6 @@
   "test/gemeinsam/tenant-erasure-pg.test.js": {
     "no-restricted-syntax": {
       "count": 7
-    }
-  },
-  "test/gemeinsam/tenant-settings-calendar-map.test.js": {
-    "no-restricted-syntax": {
-      "count": 1
     }
   },
   "test/gemeinsam/usage-correction-booking.test.js": {

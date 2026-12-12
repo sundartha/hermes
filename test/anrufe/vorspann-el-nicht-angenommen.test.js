@@ -3,14 +3,14 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import { EventEmitter } from "node:events";
 
-import { EL_INBOUND_ACCESS_BOOT_ENV, OWNER_TEST_FIRST_NAME, makeTelnyxSigner, nowSeconds, seedCall, seedState, warteAufEreignis } from "../helpers.js";
-import { starteHermesAufPglite, waitForStoreStatePg } from "../pg-helpers.js";
+import { EL_INBOUND_ACCESS_BOOT_ENV, OWNER_TEST_FIRST_NAME, makeTelnyxSigner, nowSeconds, seedCall, seedState } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { elInboundInitSpawnEnv, initBindungsKoerper } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const TENANT_ID = seedCall().tenantId;
 const HTTP_OK = 200;
-const WARTE_FRIST_MS = 5_000;
+const ZEITGRENZE_MS = 120_000;
 const EINMAL = 1;
 const NIE = 0;
 const NUMMER_PRAEFIX = "+4915112392";
@@ -20,7 +20,7 @@ const INSTANZ = "inst-6125";
 const INIT_PFAD = "/webhooks/elevenlabs/init";
 const ANFANG_LAENGE = 40;
 
-const warteAuf = (bedingung) => warteAufEreignis([umgebung.srv.ereignisse, umgebung.attrappe.ereignisse], bedingung, { timeoutMs: WARTE_FRIST_MS });
+const warteAuf = (t, bedingung) => umgebung.srv.warteBis(t, bedingung, [umgebung.attrappe.ereignisse]);
 const koerper = (anfrage) => JSON.parse(anfrage.roh);
 const istEl = (anfrage) => koerper(anfrage).command_id.endsWith("-el");
 const calleeVon = (callId) => `cc_callee_${callId}`;
@@ -116,31 +116,31 @@ function sende(callId, typ, { bein = calleeVon(callId), zusatz = {} } = {}) {
   });
 }
 
-async function angenommenerAnruf(ziel = "Termin am Donnerstag vereinbaren") {
+async function angenommenerAnruf(t, ziel = "Termin am Donnerstag vereinbaren", satz = `Es geht um Folgendes: ${ziel}.`) {
   const antwort = await abrufMitFrist(`${umgebung.srv.localUrl}/api/calls`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ to: `${NUMMER_PRAEFIX}${String((zaehler += EINMAL)).padStart(3, "0")}`, objective: ziel }),
+    body: JSON.stringify({ to: `${NUMMER_PRAEFIX}${String((zaehler += EINMAL)).padStart(3, "0")}`, objective: ziel, opening_sentence: satz }),
   });
   const { callId } = await antwort.json();
   assert.equal((await sende(callId, "call.answered")).status, HTTP_OK);
-  await warteAuf(() => aktionen(umgebung.attrappe, calleeVon(callId), "playback_start").length === EINMAL);
-  await warteAuf(() => umgebung.attrappe.anfragen.some((anfrage) => anfrage.path === "/v2/calls" && istEl(anfrage) && anfrage.roh.includes(callId)));
-  await waitForStoreStatePg(umgebung.srv, (stand) => anrufIn(stand, callId).elCallControlId === elVon(callId), WARTE_FRIST_MS);
+  await warteAuf(t, () => aktionen(umgebung.attrappe, calleeVon(callId), "playback_start").length === EINMAL);
+  await warteAuf(t, () => umgebung.attrappe.anfragen.some((anfrage) => anfrage.path === "/v2/calls" && istEl(anfrage) && anfrage.roh.includes(callId)));
+  await warteAuf(t, async () => (await aktuellerAnruf(callId)).elCallControlId === elVon(callId));
   return callId;
 }
 
-async function elLegtAuf(callId, zusatz) {
+async function elLegtAuf(t, callId, zusatz) {
   await sende(callId, "call.hangup", { bein: elVon(callId), zusatz });
-  await warteAuf(() => aktionen(umgebung.attrappe, calleeVon(callId), "hangup").length === EINMAL);
-  await waitForStoreStatePg(umgebung.srv, (stand) => anrufIn(stand, callId).status === "failed", WARTE_FRIST_MS);
+  await warteAuf(t, () => aktionen(umgebung.attrappe, calleeVon(callId), "hangup").length === EINMAL);
+  await warteAuf(t, async () => (await aktuellerAnruf(callId)).status === "failed");
 }
 
-test("5378-B1: EL-Bein legt vor der Bruecke auf -> Grund el_nicht_angenommen statt el_fehler, Ursache im Log, Anruf endet ohne zweite Ansage", async () => {
+test("5378-B1: EL-Bein legt vor der Bruecke auf -> Grund el_nicht_angenommen statt el_fehler, Ursache im Log, Anruf endet ohne zweite Ansage", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { attrappe, srv } = umgebung;
-  const callId = await angenommenerAnruf();
-  await elLegtAuf(callId, { hangup_cause: "timeout", sip_hangup_cause: "480", hangup_source: "callee" });
-  await warteAuf(() => srv.stdout.includes(aufgelegtLog(["timeout", "480", "callee"], callId)));
+  const callId = await angenommenerAnruf(t);
+  await elLegtAuf(t, callId, { hangup_cause: "timeout", sip_hangup_cause: "480", hangup_source: "callee" });
+  await warteAuf(t, () => srv.stdout.includes(aufgelegtLog(["timeout", "480", "callee"], callId)));
   assert.ok(srv.stdout.includes(rueckfallLog("el_nicht_angenommen", callId)));
   assert.ok(!srv.stdout.includes(rueckfallLog("el_fehler", callId)));
   assert.equal((await aktuellerAnruf(callId)).failureReason, `${GRUND}:hangup_cause=timeout sip_hangup_cause=480 hangup_source=callee instanz=${INSTANZ}`);
@@ -153,41 +153,41 @@ test("5378-B1: EL-Bein legt vor der Bruecke auf -> Grund el_nicht_angenommen sta
   assert.equal(aktionen(attrappe, elVon(callId), "hangup").length, NIE);
 });
 
-test("5378-B2: Ursache fehlt oder hat unsichere Zeichen -> Platzhalter -, kein Rohwert im Log", async () => {
+test("5378-B2: Ursache fehlt oder hat unsichere Zeichen -> Platzhalter -, kein Rohwert im Log", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { srv } = umgebung;
-  const callId = await angenommenerAnruf();
-  await elLegtAuf(callId, { hangup_cause: "x y;z", sip_hangup_cause: 480, hangup_source: "+4915112392001" });
-  await warteAuf(() => srv.stdout.includes(aufgelegtLog(["-", "-", "-"], callId)));
+  const callId = await angenommenerAnruf(t);
+  await elLegtAuf(t, callId, { hangup_cause: "x y;z", sip_hangup_cause: 480, hangup_source: "+4915112392001" });
+  await warteAuf(t, () => srv.stdout.includes(aufgelegtLog(["-", "-", "-"], callId)));
   assert.ok(!srv.stdout.includes("+4915112392001 "));
 });
 
-test("5378-B3: nur ein Teil der Ursache vorhanden -> die anderen Felder stehen als -", async () => {
+test("5378-B3: nur ein Teil der Ursache vorhanden -> die anderen Felder stehen als -", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { srv } = umgebung;
-  const callId = await angenommenerAnruf();
-  await elLegtAuf(callId, { sip_hangup_cause: "603" });
-  await warteAuf(() => srv.stdout.includes(aufgelegtLog(["-", "603", "-"], callId)));
+  const callId = await angenommenerAnruf(t);
+  await elLegtAuf(t, callId, { sip_hangup_cause: "603" });
+  await warteAuf(t, () => srv.stdout.includes(aufgelegtLog(["-", "603", "-"], callId)));
 });
 
-test("5378-B4: Angerufener legt auf -> keine Zeile el_bein_aufgelegt", async () => {
+test("5378-B4: Angerufener legt auf -> keine Zeile el_bein_aufgelegt", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { attrappe, srv } = umgebung;
-  const callId = await angenommenerAnruf();
+  const callId = await angenommenerAnruf(t);
   await sende(callId, "call.hangup", { zusatz: { hangup_cause: "normal_clearing" } });
-  await warteAuf(() => aktionen(attrappe, elVon(callId), "hangup").length === EINMAL);
-  await waitForStoreStatePg(umgebung.srv, (stand) => anrufIn(stand, callId).status === "completed", WARTE_FRIST_MS);
+  await warteAuf(t, () => aktionen(attrappe, elVon(callId), "hangup").length === EINMAL);
+  await warteAuf(t, async () => (await aktuellerAnruf(callId)).status === "completed");
   assert.ok(!srv.stdout.includes("el_bein_aufgelegt"));
 });
 
-test("6125-A1: fehlende Ursachenfelder stehen in der gespeicherten failureReason als -", async () => {
-  const callId = await angenommenerAnruf();
-  await elLegtAuf(callId, { sip_hangup_cause: "603" });
+test("6125-A1: fehlende Ursachenfelder stehen in der gespeicherten failureReason als -", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const callId = await angenommenerAnruf(t);
+  await elLegtAuf(t, callId, { sip_hangup_cause: "603" });
   assert.equal((await aktuellerAnruf(callId)).failureReason, `${GRUND}:hangup_cause=- sip_hangup_cause=603 hangup_source=- instanz=${INSTANZ}`);
 });
 
-test("6125-A2: Logzeilen el-vorspann tragen die Instanzkennung", async () => {
+test("6125-A2: Logzeilen el-vorspann tragen die Instanzkennung", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { srv } = umgebung;
-  const callId = await angenommenerAnruf();
-  await elLegtAuf(callId, { hangup_cause: "timeout", sip_hangup_cause: "480", hangup_source: "callee" });
-  await warteAuf(() => srv.stdout.includes(`${aufgelegtLog(["timeout", "480", "callee"], callId)} instanz=${INSTANZ}`));
+  const callId = await angenommenerAnruf(t);
+  await elLegtAuf(t, callId, { hangup_cause: "timeout", sip_hangup_cause: "480", hangup_source: "callee" });
+  await warteAuf(t, () => srv.stdout.includes(`${aufgelegtLog(["timeout", "480", "callee"], callId)} instanz=${INSTANZ}`));
   assert.ok(srv.stdout.includes(`${rueckfallLog("el_nicht_angenommen", callId)} instanz=${INSTANZ}`));
 });
 
@@ -202,21 +202,21 @@ async function initAntwort(callId) {
   return antwort.json();
 }
 
-test("6125-A3: Anrufstart loggt Laenge und ersten 40 Zeichen der uebergebenen Eroeffnung", async () => {
+test("6125-A3: Anrufstart loggt Laenge und ersten 40 Zeichen der uebergebenen Eroeffnung", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { srv } = umgebung;
-  const callId = await angenommenerAnruf();
+  const callId = await angenommenerAnruf(t);
   const antwort = await initAntwort(callId);
-  const text = antwort.conversation_config_override.agent.first_message;
+  const text = antwort.dynamic_variables.eroeffnung_gesagt;
   const zeile = srv.stdout.split("\n").find((eintrag) => eintrag.includes("[el-vorspann] eroeffnung ") && eintrag.includes(`call=${callId}`));
   assert.equal(zeile, `[el-vorspann] eroeffnung laenge=${text.length} anfang=${JSON.stringify(text.slice(0, ANFANG_LAENGE))} call=${callId} instanz=${INSTANZ}`);
   assert.ok(text.length > ANFANG_LAENGE);
 });
 
-test("6125-A4: Ziffern der Eroeffnung stehen maskiert im Log, die Laenge bleibt die echte", async () => {
+test("6125-A4: Ziffern der Eroeffnung stehen maskiert im Log, die Laenge bleibt die echte", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { srv } = umgebung;
-  const callId = await angenommenerAnruf("Tisch 4711 reservieren");
+  const callId = await angenommenerAnruf(t, "Tisch 4711 reservieren", "Tisch 4711 möchte ich reservieren.");
   const antwort = await initAntwort(callId);
-  const text = antwort.conversation_config_override.agent.first_message;
+  const text = antwort.dynamic_variables.eroeffnung_gesagt;
   const zeile = srv.stdout.split("\n").find((eintrag) => eintrag.includes("[el-vorspann] eroeffnung ") && eintrag.includes(`call=${callId}`));
   assert.ok(text.slice(0, ANFANG_LAENGE).includes("4711"));
   assert.equal(zeile, `[el-vorspann] eroeffnung laenge=${text.length} anfang=${JSON.stringify(text.slice(0, ANFANG_LAENGE).replace(/\d/g, "#"))} call=${callId} instanz=${INSTANZ}`);

@@ -1,9 +1,9 @@
-import { test } from "node:test";
+import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
 
 import { echtWarten } from "../echt-warten.js";
-import { startServer } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "./antwortfrist.mjs";
 
 const TELEFONNUMMER = "4915112345678";
@@ -20,7 +20,7 @@ const WARTE_FRIST_MS = 8000;
 const FREMDE_PFADE = 150;
 const KEINE_AUSFUHR_PRUEFFENSTER_MS = 80;
 
-function startEmpfaenger() {
+function startEmpfaenger(adresse = "127.0.0.1") {
   const empfangen = [];
   const wartende = [];
   const empfaenger = http.createServer((req, res) => {
@@ -34,8 +34,8 @@ function startEmpfaenger() {
     });
   });
   return new Promise((resolve) => {
-    empfaenger.listen(0, "127.0.0.1", () => {
-      const url = `http://127.0.0.1:${empfaenger.address().port}/otlp`;
+    empfaenger.listen(0, adresse, () => {
+      const url = `http://${adresse}:${empfaenger.address().port}/otlp`;
       resolve({ url, empfangen, wartende, stop: () => new Promise((fertig) => empfaenger.close(fertig)) });
     });
   });
@@ -57,23 +57,26 @@ function warteAufExport(empfaenger, pruefung) {
   });
 }
 
+const ANTWORTDAUER_METRIK = "hermes.http.server.duration";
 const punkteVon = (export_) =>
-  export_.resourceMetrics.flatMap((r) => r.scopeMetrics.flatMap((s) => s.metrics.flatMap((m) => m.histogram?.dataPoints ?? [])));
+  export_.resourceMetrics.flatMap((r) =>
+    r.scopeMetrics.flatMap((s) => s.metrics.filter((m) => m.name === ANTWORTDAUER_METRIK).flatMap((m) => m.histogram?.dataPoints ?? [])),
+  );
 const attribute = (punkt) => Object.fromEntries(punkt.attributes.map((a) => [a.key, a.value.stringValue]));
+
+const messUmgebung = (empfaenger, umgebung) => ({
+  METRIKEN_OTLP_URL: empfaenger.url,
+  METRIKEN_OTLP_BENUTZER: BENUTZER,
+  METRIKEN_OTLP_TOKEN: TOKEN,
+  METRIKEN_INTERVALL_MS: EXPORT_INTERVALL_MS,
+  RENDER_INSTANCE_ID: INSTANZ,
+  RENDER_GIT_COMMIT: COMMIT,
+  ...umgebung,
+});
 
 async function mitMessung(umgebung, lauf) {
   const empfaenger = await startEmpfaenger();
-  const srv = await startServer({
-    env: {
-      METRIKEN_OTLP_URL: empfaenger.url,
-      METRIKEN_OTLP_BENUTZER: BENUTZER,
-      METRIKEN_OTLP_TOKEN: TOKEN,
-      METRIKEN_INTERVALL_MS: EXPORT_INTERVALL_MS,
-      RENDER_INSTANCE_ID: INSTANZ,
-      RENDER_GIT_COMMIT: COMMIT,
-      ...umgebung,
-    },
-  });
+  const srv = await starteHermesAufPglite({ env: messUmgebung(empfaenger, umgebung) });
   try {
     return await lauf({ srv, empfaenger });
   } finally {
@@ -83,11 +86,44 @@ async function mitMessung(umgebung, lauf) {
 }
 
 const hatRoute = (route) => (export_) => punkteVon(export_).some((p) => attribute(p).route === route);
+const gemesseneAnfragen = (export_) => punkteVon(export_).reduce((summe, p) => summe + Number(p.count), 0);
+
+let geteilteMessung;
+
+async function starteGeteilteMessung() {
+  const empfaenger = await startEmpfaenger();
+  try {
+    const srv = await starteHermesAufPglite({ env: messUmgebung(empfaenger, {}) });
+    return { srv, empfaenger, gesendet: 0 };
+  } catch (fehler) {
+    await empfaenger.stop();
+    throw fehler;
+  }
+}
+
+async function mitGeteilterMessung(lauf) {
+  geteilteMessung ??= starteGeteilteMessung();
+  const messung = await geteilteMessung;
+  const abruf = (pfad, optionen) => {
+    messung.gesendet += 1;
+    return abrufMitFrist(`${messung.srv.localUrl}${pfad}`, optionen);
+  };
+  const warteAufEigenenExport = (pruefung) =>
+    warteAufExport(messung.empfaenger, (e) => gemesseneAnfragen(e) >= messung.gesendet && pruefung(e));
+  return lauf({ empfaenger: messung.empfaenger, abruf, warteAufEigenenExport });
+}
+
+after(async () => {
+  const messung = await geteilteMessung?.catch(() => null);
+  if (!messung) return;
+  await messung.srv.stop();
+  await messung.empfaenger.stop();
+});
 
 test("Messwerte: der Export kommt mit Anmeldung am Pfad /v1/metrics an und nennt Dienst, Instanz und Version", async () => {
-  await mitMessung({}, async ({ srv, empfaenger }) => {
-    await abrufMitFrist(`${srv.localUrl}/healthz`);
-    const export_ = await warteAufExport(empfaenger, hatRoute("/healthz"));
+  await mitGeteilterMessung(async ({ empfaenger, abruf, warteAufEigenenExport }) => {
+    await abruf("/healthz");
+    const export_ = await warteAufEigenenExport(hatRoute("/healthz"));
     const [anfrage] = empfaenger.empfangen;
     assert.equal(anfrage.url, "/otlp/v1/metrics");
     assert.equal(anfrage.anmeldung, `Basic ${Buffer.from(`${BENUTZER}:${TOKEN}`).toString("base64")}`);
@@ -100,11 +136,11 @@ test("Messwerte: der Export kommt mit Anmeldung am Pfad /v1/metrics an und nennt
 });
 
 test("Messwerte: nur erlaubte Labels, das Routenmuster steht statt des Pfads", async () => {
-  await mitMessung({}, async ({ srv, empfaenger }) => {
-    await abrufMitFrist(`${srv.localUrl}/healthz`);
-    await abrufMitFrist(`${srv.localUrl}/api/calls/call_geheim`);
-    await abrufMitFrist(`${srv.localUrl}/gibt-es-nicht`, { method: "POST" });
-    const export_ = await warteAufExport(empfaenger, (e) => ["/healthz", "/api/calls/:id", "/gibt-es-nicht"].every((r) => hatRoute(r)(e)));
+  await mitGeteilterMessung(async ({ abruf, warteAufEigenenExport }) => {
+    await abruf("/healthz");
+    await abruf("/api/calls/call_geheim");
+    await abruf("/gibt-es-nicht", { method: "POST" });
+    const export_ = await warteAufEigenenExport((e) => ["/healthz", "/api/calls/:id", "/gibt-es-nicht"].every((r) => hatRoute(r)(e)));
     const attributeAlle = punkteVon(export_).map(attribute);
     for (const eins of attributeAlle) assert.deepEqual(Object.keys(eins).sort(), ERLAUBTE_LABELS);
     const unbekannt = attributeAlle.find((a) => a.route === "/gibt-es-nicht");
@@ -123,19 +159,19 @@ test("Messwerte: eine unbekannte HTTP-Methode wird als andere gezaehlt", async (
 });
 
 test("Messwerte: eine Telefonnummer im Pfad erscheint nirgends im Export", async () => {
-  await mitMessung({}, async ({ srv, empfaenger }) => {
-    await abrufMitFrist(`${srv.localUrl}/voice/+${TELEFONNUMMER}/status`);
-    await abrufMitFrist(`${srv.localUrl}/api/calls/${TELEFONNUMMER}`);
-    await warteAufExport(empfaenger, hatRoute("/voice/:id/status"));
-    await warteAufExport(empfaenger, hatRoute("/api/calls/:id"));
+  await mitGeteilterMessung(async ({ empfaenger, abruf, warteAufEigenenExport }) => {
+    await abruf(`/voice/+${TELEFONNUMMER}/status`);
+    await abruf(`/api/calls/${TELEFONNUMMER}`);
+    await warteAufEigenenExport(hatRoute("/voice/:id/status"));
+    await warteAufEigenenExport(hatRoute("/api/calls/:id"));
     for (const eintrag of empfaenger.empfangen) assert.ok(!eintrag.text.includes(TELEFONNUMMER), "keine Nummer im Export");
   });
 });
 
 test("Messwerte: das Histogramm der Antwortdauer hat genau 10 Grenzen", async () => {
-  await mitMessung({}, async ({ srv, empfaenger }) => {
-    await abrufMitFrist(`${srv.localUrl}/healthz`);
-    const export_ = await warteAufExport(empfaenger, hatRoute("/healthz"));
+  await mitGeteilterMessung(async ({ abruf, warteAufEigenenExport }) => {
+    await abruf("/healthz");
+    const export_ = await warteAufEigenenExport(hatRoute("/healthz"));
     for (const punkt of punkteVon(export_)) assert.equal(punkt.explicitBounds.length, ERWARTETE_GRENZEN);
   });
 });
@@ -156,7 +192,7 @@ test("Messwerte: Serienzahl bei festem Testverkehr liegt unter dem Budget", asyn
 
 test("Messwerte: ohne Token oder ohne TLS-Adresse sendet der Server nichts", async () => {
   const empfaenger = await startEmpfaenger();
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: { METRIKEN_OTLP_URL: empfaenger.url, METRIKEN_OTLP_TOKEN: "", METRIKEN_INTERVALL_MS: EXPORT_INTERVALL_MS },
   });
   try {
@@ -214,10 +250,10 @@ test("[NIE1] mit Token, aber unverschluesselter Adresse ausserhalb von Loopback,
 });
 
 test("[NIE2] mit eingeschalteter Messung traegt jede Antwort ihre eigene Anfrage-Kennung und die Sicherheitskoepfe", async () => {
-  await mitMessung({}, async ({ srv }) => {
-    const bekannt = await abrufMitFrist(`${srv.localUrl}/healthz`);
-    const unbekannt = await abrufMitFrist(`${srv.localUrl}/gibt-es-nicht`, { method: "POST" });
-    const kaputterKoerper = await abrufMitFrist(`${srv.localUrl}/api/plans`, {
+  await mitGeteilterMessung(async ({ abruf }) => {
+    const bekannt = await abruf("/healthz");
+    const unbekannt = await abruf("/gibt-es-nicht", { method: "POST" });
+    const kaputterKoerper = await abruf("/api/plans", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: "{kein json",
@@ -233,11 +269,11 @@ test("[NIE2] mit eingeschalteter Messung traegt jede Antwort ihre eigene Anfrage
 });
 
 test("[NIE3] eine Telefonnummer in Pfad oder Anfrageparameter erscheint in keinem Export", async () => {
-  await mitMessung({}, async ({ srv, empfaenger }) => {
-    await abrufMitFrist(`${srv.localUrl}/api/calls/call_1?to=%2B${TELEFONNUMMER}`);
-    await abrufMitFrist(`${srv.localUrl}/voice/${TELEFONNUMMER}`, { method: "POST" });
-    await warteAufExport(empfaenger, hatRoute("/voice/:id"));
-    await warteAufExport(empfaenger, hatRoute("/api/calls/:id"));
+  await mitGeteilterMessung(async ({ empfaenger, abruf, warteAufEigenenExport }) => {
+    await abruf(`/api/calls/call_1?to=%2B${TELEFONNUMMER}`);
+    await abruf(`/voice/${TELEFONNUMMER}`, { method: "POST" });
+    await warteAufEigenenExport(hatRoute("/voice/:id"));
+    await warteAufEigenenExport(hatRoute("/api/calls/:id"));
     for (const eintrag of empfaenger.empfangen) {
       assert.ok(!eintrag.text.includes(TELEFONNUMMER), "keine Telefonnummer im Export");
     }
@@ -283,13 +319,13 @@ test("[NIE2] mit Messung steht vor der Webhook-Logzeile dieselbe Kennung wie in 
 });
 
 test("[NIE3] eine Telefonnummer in Anfragekoerper oder Kopfzeile erscheint in keinem Export", async () => {
-  await mitMessung({}, async ({ srv, empfaenger }) => {
-    await abrufMitFrist(`${srv.localUrl}/api/plans`, {
+  await mitGeteilterMessung(async ({ empfaenger, abruf, warteAufEigenenExport }) => {
+    await abruf("/api/plans", {
       method: "POST",
       headers: { "content-type": "application/json", referer: `https://beispiel.invalid/+${TELEFONNUMMER}` },
       body: JSON.stringify({ to: `+${TELEFONNUMMER}` }),
     });
-    await warteAufExport(empfaenger, (e) => punkteVon(e).some((p) => attribute(p).method === "POST"));
+    await warteAufEigenenExport((e) => punkteVon(e).some((p) => attribute(p).method === "POST"));
     for (const eintrag of empfaenger.empfangen) {
       assert.ok(!eintrag.text.includes(TELEFONNUMMER), "keine Telefonnummer aus Koerper oder Kopfzeile im Export");
     }
@@ -376,7 +412,7 @@ test("Messwerte: Loopback-Anfang mit anderem Host hinter der Benutzerangabe star
 test("Messwerte: eine unlesbare https-Adresse laesst den Server starten und /healthz antwortet", async () => {
   let srv;
   try {
-    srv = await startServer({
+    srv = await starteHermesAufPglite({
       env: {
         METRIKEN_OTLP_URL: "https://bei spiel.invalid/otlp",
         METRIKEN_OTLP_BENUTZER: BENUTZER,
@@ -405,10 +441,9 @@ test("[NIE1] eine https-Adresse und localhost ueber http, beide ohne Benutzerang
   } finally {
     await zaehler.stop();
   }
-  const lokal = await startEmpfaenger();
+  const lokal = await startEmpfaenger("localhost");
   try {
-    const ueberLocalhost = lokal.url.replace("127.0.0.1", "localhost");
-    await mitMessung({ METRIKEN_OTLP_URL: ueberLocalhost }, async ({ srv }) => {
+    await mitMessung({ METRIKEN_OTLP_URL: lokal.url }, async ({ srv }) => {
       await abrufMitFrist(`${srv.localUrl}/healthz`);
       await warteAufExport(lokal, hatRoute("/healthz"));
     });
@@ -444,10 +479,10 @@ test("[NIE3] eine Adresse ohne http- oder https-Anfang und eine externe http-Adr
 });
 
 test("[NIE4] die Telefonnummer steht nicht im Export, nachdem beide Routen exportiert sind", async () => {
-  await mitMessung({}, async ({ srv, empfaenger }) => {
-    await abrufMitFrist(`${srv.localUrl}/voice/+${TELEFONNUMMER}/status`);
-    await abrufMitFrist(`${srv.localUrl}/api/calls/${TELEFONNUMMER}`);
-    await warteAufExport(empfaenger, (e) => ["/api/calls/:id", "/voice/:id/status"].every((route) => hatRoute(route)(e)));
+  await mitGeteilterMessung(async ({ empfaenger, abruf, warteAufEigenenExport }) => {
+    await abruf(`/voice/+${TELEFONNUMMER}/status`);
+    await abruf(`/api/calls/${TELEFONNUMMER}`);
+    await warteAufEigenenExport((e) => ["/api/calls/:id", "/voice/:id/status"].every((route) => hatRoute(route)(e)));
     for (const eintrag of empfaenger.empfangen) {
       assert.ok(!eintrag.text.includes(TELEFONNUMMER), "keine Nummer im Export");
     }

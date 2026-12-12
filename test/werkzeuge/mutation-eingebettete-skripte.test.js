@@ -103,7 +103,7 @@ test("Ohne Teilangabe zählt der Lauf jeden Mutanten als ein einziger Teil", () 
     aendere(probe, "src/ui/eingebettet.js");
     const { text, gruen } = mutationsLauf(probe);
     assert.match(text, /### Mutation 1\/1 auf den geänderten Zeilen/);
-    assert.match(text, /0 von 1 Mutanten getötet, 1 von 1 übrigen ohne Begründung/);
+    assert.match(text, /0 von 1 Mutanten getötet, 1 nicht getötet\b/, "Die Zählzeile nennt getötete und nicht getötete Mutanten, keine Begründung");
     assert.doesNotMatch(text, /NaN/);
     assert.equal(gruen, false);
   });

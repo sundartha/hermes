@@ -35,6 +35,7 @@ const EINDEUTIGE_ANRUFWERTE = {
   bridgedAt: "2026-03-01T08:20:11.000Z", elCallControlId: "el-bein-eindeutig-60",
   instanz: "instanz-eindeutig-61",
   noSpeechStreak: 6201, lookups: 6302, consultPolledAtMs: 1760000000063,
+  recipientName: "empfaenger-eindeutig-64",
 };
 
 async function speichernUndNeuLaden() {
@@ -71,6 +72,7 @@ test("Anruf-Spalten: nach dem Neuladen gibt es keine Felder ausser den gepruefte
   assert.deepStrictEqual(
     Object.keys(geladen).sort(),
     [...Object.keys(EINDEUTIGE_ANRUFWERTE), "id", "streamToken", ...ANRUF_FELDER_OHNE_SPALTE].sort(),
+    "nach dem Neuladen traegt der Anruf genau die geprueften Felder, auch recipientName",
   );
 });
 
@@ -123,7 +125,7 @@ const ERWARTETE_SPEICHER_METHODEN = [
   "seedBootstrapNumber", "setBillingHold", "setCallEndedAt", "setCancellationMailPending",
   "setContractEndCleanupPending", "setKycLevel", "setNewsletterConsent", "setPrivateNumber", "setProfile",
   "setSuspendedAtIfAbsent", "setTenantBudget", "setTenantGeo", "setTenantStripe", "setTenantSubscription",
-  "setzeAnrufpause", "setzeZusammenfassung", "stammdatenSchreiben", "stampBudgetPeriod", "takeInboxEntries", "tenantActiveSubscriber", "tenantBudgetSnapshot",
+  "setzeAnrufpause", "setzeZusammenfassung", "stammdatenSchreiben", "stampBudgetPeriod", "takeInboxEntries", "takeLateOpeningAnswer", "tenantActiveSubscriber", "tenantBudgetSnapshot",
   "tenantContext", "tenantExists", "tenantGeo", "tenantIdpSubject", "tenantInactive",
   "tenantNewsletterConsent", "tenantNewsletterRecipients", "tenantPrivateNumber", "tenantPrivateNumberLesen", "tenantStripe",
   "tenantSubscription", "tenantSuspendedAt", "tenantTimezone", "tenantsPendingCancellationMail",
@@ -148,6 +150,8 @@ ERWARTETE_SPEICHER_METHODEN.push("offeneSprachminuten");
 ERWARTETE_SPEICHER_METHODEN.push("recordCallAssessment");
 ERWARTETE_SPEICHER_METHODEN.push("nummernWiederholen");
 ERWARTETE_SPEICHER_METHODEN.push("recordCallControlId", "recordElCallControlId");
+ERWARTETE_SPEICHER_METHODEN.push("bewachteAnrufe");
+ERWARTETE_SPEICHER_METHODEN.push("claimOpeningWait");
 ERWARTETE_SPEICHER_METHODEN.sort();
 
 test("Speicher-Methodenliste: der Teststore liefert genau diese Schluessel, keinen doppelt", async () => {

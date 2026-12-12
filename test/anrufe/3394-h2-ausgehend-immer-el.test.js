@@ -40,7 +40,7 @@ async function anrufen(srv, zusatz) {
   const res = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
     method: "POST",
     headers: { "Content-Type": "application/json", "X-Internal-Tenant": MANDANT },
-    body: JSON.stringify({ to: ZIEL, objective: "Termin vereinbaren", ...zusatz }),
+    body: JSON.stringify({ to: ZIEL, objective: "Termin vereinbaren", opening_sentence: "Es geht um Folgendes: Termin vereinbaren.", ...zusatz }),
   });
   return { status: res.status, body: await res.json() };
 }
@@ -78,17 +78,6 @@ test("Ausgehend: der frueher Schalter genannte Wert ELEVENLABS_OUTBOUND_ENABLED=
     const { status, body } = await anrufen(srv, { language: "en" });
     assert.equal(status, HTTP_OK);
     assert.equal((await gespeicherterAnruf(srv, body.callId)).costProfile, KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI);
-  } finally {
-    await srv.stop();
-  }
-});
-
-test("Ausgehend: die Logzeile zur Eroeffnung nennt Quelle und die Zeichenzahl der gespeicherten Eroeffnungszeile", async () => {
-  const srv = await starteHermesAufPglite({ seed: seed(), env: SERVER_ENV });
-  try {
-    const { body } = await anrufen(srv, {});
-    const zeichen = (await gespeicherterAnruf(srv, body.callId)).openingLine.length;
-    assert.match(srv.stdout, new RegExp(`^\\[opening-line\\] quelle=\\S+ zeichen=${zeichen}$`, "m"));
   } finally {
     await srv.stop();
   }

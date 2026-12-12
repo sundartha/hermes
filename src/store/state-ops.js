@@ -917,6 +917,55 @@ export function inCallConsults(call) {
   return call.consults.filter((consult) => isInCallConsult(call, consult));
 }
 
+export function istKlingelRueckfrage(consult, grenzeMs) {
+  return Date.parse(consult.askedAt) < grenzeMs;
+}
+
+export function zustellbareKlingelAntwort(call) {
+  const grenzeMs = Date.parse(call?.elBoundAt);
+  return (call?.consults ?? []).filter(
+    (consult) =>
+      istKlingelRueckfrage(consult, grenzeMs) &&
+      Date.parse(consult.answeredAt) >= grenzeMs &&
+      consult.answeredFacts > 0 &&
+      !consult.deliveredAt,
+  );
+}
+
+export function takeLateOpeningAnswer(state, callId) {
+  const call = getCall(state, callId);
+  const zustellbar = zustellbareKlingelAntwort(call);
+  const deliveredAt = jetztDatum().toISOString();
+  const facts = [];
+  for (const consult of zustellbar) {
+    const from = consult.answeredFactsFrom;
+    facts.push(...call.context.key_facts.slice(from, from + consult.answeredFacts));
+    consult.deliveredAt = deliveredAt;
+  }
+  return { call, changed: zustellbar.length > 0, facts };
+}
+
+function wartbareKlingelRueckfrage(call) {
+  const grenzeMs = Date.parse(call?.elBoundAt);
+  return (call?.consults ?? []).find(
+    (consult) =>
+      istKlingelRueckfrage(consult, grenzeMs) &&
+      consult.status === CONSULT_STATUS.OPEN &&
+      !consult.openingAwaitedAt,
+  );
+}
+
+export function klingelRueckfrageWartbar(call) {
+  return Boolean(wartbareKlingelRueckfrage(call));
+}
+
+export function claimOpeningWait(state, callId) {
+  const call = getCall(state, callId);
+  const consult = wartbareKlingelRueckfrage(call);
+  if (consult) consult.openingAwaitedAt = jetztDatum().toISOString();
+  return { call, changed: Boolean(consult), consultId: consult?.id ?? null };
+}
+
 export function consultQuotaUsed(call) {
   return inCallConsults(call).filter((consult) => !consult.orphanedAt).length;
 }

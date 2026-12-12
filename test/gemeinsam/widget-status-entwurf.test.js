@@ -3,11 +3,13 @@ import { test } from "node:test";
 import vm from "node:vm";
 
 import { widgetPins } from "../../src/ui/registry.ts";
+import { schluesselbestandAus } from "../helpers/widget-schluesselbestand.js";
 import { ausgelieferteWidgets, skriptbloecke } from "./hilfe-7235-widgets.js";
 
 const WIDGETS = await ausgelieferteWidgets();
+const WIDGET_SCHLUESSEL = schluesselbestandAus(WIDGETS["agent-status"]);
 const STATUS = WIDGETS["agent-status"];
-const NEUE_VERSION = 36;
+const NEUE_VERSION = 39;
 
 function stil(html) {
   return [...html.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)].map((m) => m[1]).join("\n");
@@ -130,21 +132,21 @@ test("widget-status-entwurf K6: Lichtszene, beide Themen, Drift 17/23/29 s und R
   assert.match(STATUS, /class="wing-canvas-mount" data-wing-canvas/);
 });
 
-test("widget-status-entwurf K7: Überschrift und Satz zur Nutzung stehen in en, de und fr im Wörterbuch", () => {
+test("widget-status-entwurf K7: Überschrift und Satz zur Nutzung stehen englisch im Markup und im Schlüsselbestand, ohne eingecheckte Übersetzung", () => {
   assert.match(STATUS, /<h1 class="rise"><span data-i18n="Hermes is">Hermes is<\/span> <em data-i18n="ready\.">ready\.<\/em><\/h1>/);
   assert.match(STATUS, /<span class="satz" data-i18n="of your monthly allowance is used\.">of your monthly allowance is used\.<\/span>/);
-  for (const text of ["Hermes ist", "bereit.", "deines Monatskontingents sind verbraucht.", "Inhaber"]) {
-    assert.ok(STATUS.includes(text), "de: " + text);
+  for (const schluessel of ["Hermes is", "ready.", "of your monthly allowance is used.", "Owner"]) {
+    assert.ok(WIDGET_SCHLUESSEL.includes(schluessel), "Schlüsselbestand: " + schluessel);
   }
-  for (const text of ["Hermes est", "prêt.", "de votre quota mensuel sont utilisés.", "Titulaire"]) {
-    assert.ok(STATUS.includes(text), "fr: " + text);
+  for (const text of ["deines Monatskontingents sind verbraucht.", "de votre quota mensuel sont utilisés."]) {
+    assert.ok(!STATUS.includes(text), "keine eingecheckte Übersetzung im Widget: " + text);
   }
 });
 
 test("widget-status-entwurf K8: agent-status hat eine neue Version, die alten Pins bleiben", () => {
   const pins = widgetPins();
-  assert.equal(Object.keys(pins.calls).length, 37);
-  assert.equal(Object.keys(pins.call).length, 55);
+  assert.equal(Object.keys(pins.calls).length, 40);
+  assert.equal(Object.keys(pins.call).length, 58);
   assert.equal(Object.keys(pins["agent-status"]).length, NEUE_VERSION);
   assert.match(pins["agent-status"][NEUE_VERSION], /^[0-9a-f]{64}$/);
   assert.equal(

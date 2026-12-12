@@ -1,10 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { waitUntil } from "../helpers.js";
+import { pgliteAenderungen } from "../gemeinsam/pglite-instanz.js";
 import { fristBootPgStarten } from "./frist-boot-pg-aufbau.mjs";
 
 const MANDANT = "t_geld_aus_boot";
-const FRIST_BIS_BEENDET_MS = 10_000;
+const ZEITGRENZE_MS = 120_000;
 const LANGE_HOECHSTDAUER_S = 1800;
 const KURZE_HOECHSTDAUER_S = 60;
 
@@ -12,6 +12,7 @@ const { store, db, aufgelegt, zeile } = await fristBootPgStarten({
   mandant: MANDANT,
   umgebung: { BUDGET_WATCHDOG_INTERVAL_MS: "0", DEFAULT_TENANT_BUDGET_CENTS: "100", VOICE_TARIFF_INBOUND_CENTS: "20" },
 });
+const { warteBis } = await import("../pg-helpers.js");
 
 async function aktiverAnruf(kennung, { laeuftSeitS, maxDurationS }) {
   const id = `call_geld_aus_boot_${kennung}`;
@@ -28,12 +29,12 @@ async function aktiverAnruf(kennung, { laeuftSeitS, maxDurationS }) {
 }
 
 const abgelaufenerAnruf = (kennung) => aktiverAnruf(kennung, { laeuftSeitS: 120, maxDurationS: KURZE_HOECHSTDAUER_S });
-const beendet = (id) => waitUntil(() => store.getCall(id)?.status === "completed", { timeoutMs: FRIST_BIS_BEENDET_MS });
+const beendet = (t, id) => warteBis(t, { quellen: [pgliteAenderungen] }, () => store.getCall(id)?.status === "completed");
 
-test("Kriterium 3: mit Postgres beendet der Boot-Takt bei abgeschalteter Geld-Wache (BUDGET_WATCHDOG_INTERVAL_MS=0) keinen Anruf wegen der Kostendecke, die Hoechstdauer gilt weiter", async () => {
+test("Kriterium 3: mit Postgres beendet der Boot-Takt bei abgeschalteter Geld-Wache (BUDGET_WATCHDOG_INTERVAL_MS=0) keinen Anruf wegen der Kostendecke, die Hoechstdauer gilt weiter", { timeout: ZEITGRENZE_MS }, async (t) => {
   const ueberDecke = await aktiverAnruf("aus", { laeuftSeitS: 600, maxDurationS: LANGE_HOECHSTDAUER_S });
-  await beendet(await abgelaufenerAnruf("abgelaufen"));
-  await beendet(await abgelaufenerAnruf("spaeter"));
+  await beendet(t, await abgelaufenerAnruf("abgelaufen"));
+  await beendet(t, await abgelaufenerAnruf("spaeter"));
   await store.drainFlushes();
   const ende = await zeile(ueberDecke);
   assert.equal(ende.status, "active");

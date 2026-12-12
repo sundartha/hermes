@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 import { mock, test } from "node:test";
 
 import { speicherBereiche } from "../../src/store.js";
+import { warteBis } from "../pg-helpers.js";
 
+const ZEITGRENZE_MS = 120_000;
 const FRIST_MS = 500;
 const ANRUF = "call_frist_1";
 
@@ -55,9 +58,10 @@ test("Transkript-Frist: ein rechtzeitiges Schreiben gibt sein Ergebnis zurueck u
   assert.equal(console.warn.mock.callCount(), 0);
 });
 
-test("Transkript-Frist: Fehler nach der Frist wird gemeldet", async (t) => {
+test("Transkript-Frist: Fehler nach der Frist wird gemeldet", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const aenderungen = new EventEmitter();
   t.mock.method(console, "warn", () => {});
-  t.mock.method(console, "error", () => {});
+  t.mock.method(console, "error", () => aenderungen.emit("aenderung"));
   mock.timers.enable({ apis: ["setTimeout"] });
   t.after(() => mock.timers.reset());
   let scheitern;
@@ -73,7 +77,7 @@ test("Transkript-Frist: Fehler nach der Frist wird gemeldet", async (t) => {
   await warten;
   assert.deepEqual(transkriptFehler(), []);
   scheitern(new Error("spaet kaputt"));
-  await new Promise((fertig) => setImmediate(fertig));
+  await warteBis(t, { quellen: [aenderungen] }, () => transkriptFehler().length > 0);
 
   assert.deepEqual(transkriptFehler(), ["[transkript] schreiben nach der Frist fehlgeschlagen call=call_frist_1: spaet kaputt"]);
 });
@@ -112,9 +116,10 @@ test("Transkript-Frist: nach einem rechtzeitigen Schreiben bleibt keine Frist of
   assert.equal(console.warn.mock.callCount(), 0);
 });
 
-test("Transkript-Frist: ein Fehler nach der Frist ohne Fehlerobjekt wird trotzdem gemeldet", async (t) => {
+test("Transkript-Frist: ein Fehler nach der Frist ohne Fehlerobjekt wird trotzdem gemeldet", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const aenderungen = new EventEmitter();
   t.mock.method(console, "warn", () => {});
-  t.mock.method(console, "error", () => {});
+  t.mock.method(console, "error", () => aenderungen.emit("aenderung"));
   mock.timers.enable({ apis: ["setTimeout"] });
   t.after(() => mock.timers.reset());
   let scheitern;
@@ -133,8 +138,9 @@ test("Transkript-Frist: ein Fehler nach der Frist ohne Fehlerobjekt wird trotzde
   mock.timers.tick(FRIST_MS);
   await warten;
   scheitern(undefined);
-  await new Promise((fertig) => setImmediate(fertig));
+  await warteBis(t, { quellen: [aenderungen] }, () => transkriptFehler().length > 0);
 
   assert.deepEqual(transkriptFehler(), ["[transkript] schreiben nach der Frist fehlgeschlagen call=call_frist_1: undefined"]);
+  await new Promise((fertig) => setImmediate(fertig));
   assert.deepEqual(unbehandelt, []);
 });

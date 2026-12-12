@@ -2,7 +2,7 @@ export { E164 } from "./rufnummern.ts";
 
 export const TEXT_LIMITS = {
   objective: 500,
-  briefing: 2000,
+  briefing: 5000,
   constraints: 2000,
   title: 200,
   agentName: 80,

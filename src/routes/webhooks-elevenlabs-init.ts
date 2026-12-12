@@ -1,3 +1,4 @@
+import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
 import { Router } from "express";
 import type { NextFunction, Request, Response } from "express";
 import { z } from "zod";
@@ -58,6 +59,7 @@ interface Bindung {
 interface Speicher extends InitiationsSpeicher {
   aktiveAnrufeAlle(): Promise<Anruf[]>;
   getCall(callId: string): Anruf | null | undefined;
+  leseCall?(callId: string): Promise<Anruf | null | undefined>;
   attachActiveCall(callId: string): Promise<Anruf | null | undefined>;
   numberRecordByE164(e164: string): NummernSatz;
   bindInboundElConversation(callId: string, bindung: { conversationId: unknown; nowIso: string; stand?: Anruf }): Bindung;
@@ -346,6 +348,17 @@ async function bindungUebernommen({
   return true;
 }
 
+async function leseOderAnhaengen(
+  store: Pick<Speicher, "getCall" | "attachActiveCall" | "leseCall">,
+  callId: string,
+): Promise<Anruf | null | undefined> {
+  if (store.leseCall) {
+    const gelesen = await store.leseCall(callId);
+    return gelesen?.status === ANRUF_AKTIV ? gelesen : null;
+  }
+  return store.getCall(callId) ?? (await store.attachActiveCall(callId));
+}
+
 async function handleInit({ req, res, deps }: { req: Request; res: Response; deps: Abhaengigkeiten }): Promise<unknown> {
   const eingangMs = jetztMs();
   const { store, config, bridges, now, outboundInitInhalt, vorspannText, speicherFristMs } = deps;
@@ -363,7 +376,8 @@ async function handleInit({ req, res, deps }: { req: Request; res: Response; dep
 
   const outboundAntwort = await outboundAntwortFuer({ outboundInitInhalt, vorspannText, call });
 
-  if (!(store.getCall(call.id) ?? (await store.attachActiveCall(call.id))))
+  const angehaengt = await leseOderAnhaengen(store, call.id);
+  if (!angehaengt)
     return keinAnruf({ res, body, grund: INIT_GRUND.KEIN_WARTENDER_ANRUF, callId: call.id });
 
   const bindung = store.bindInboundElConversation(call.id, {

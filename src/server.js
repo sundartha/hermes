@@ -3,6 +3,7 @@ import { config } from "./config.ts";
 import * as store from "./store.js";
 import { macheFruehwarnung } from "./routes/intern-anrufe-laufend.js";
 import { summarizeCall } from "./claude.js";
+import { texteFuer } from "./anrufe/texte-erzeugen.ts";
 import { qualifiesAsInboxEntry } from "./inbox-entry.ts";
 import { makeAblageBisFreigabe } from "./tts/ablage-bis-freigabe.ts";
 import { createTtsStore } from "./tts/store.ts";
@@ -139,6 +140,7 @@ const callFinishOhneUrteil = makeCallFinish({
   metrics,
   leitungsplaetze: store.leitungsplaetze,
   budgetReservierung: store.budgetReservierung,
+  fremdeTexte: texteFuer,
 });
 
 const abschluesse = zaehleAbschluesse();
@@ -151,8 +153,8 @@ const callFinish = {
 
 const nachbuchlauf = makeNachbuchlauf({ store, abrechnen: callFinish.settleBilling, now: Date.now });
 
-const endCarrierCall = (callId, gelesen) => {
-  const call = store.getCall(callId) ?? gelesen;
+const endCarrierCall = async (callId, gelesen) => {
+  const call = (await store.leseCall(callId)) ?? gelesen;
   const auflegen = call ? hangUpAction(voiceControl, call, call.twilioSid) : null;
   return auflegen?.();
 };

@@ -20,7 +20,7 @@ const postCall = (url, to, identity) =>
       "Content-Type": "application/json",
       ...(identity ? { "X-Internal-Identity": identity } : {}),
     },
-    body: JSON.stringify({ to, objective: "Test", language: "en" }),
+    body: JSON.stringify({ to, objective: "Test", opening_sentence: "Here's what I'm calling about: Test.", language: "en" }),
   });
 
 const outboundCalls = async (srv) => (await srv.leseSpeicher()).calls.filter((c) => c.direction === "outbound");

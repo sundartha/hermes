@@ -40,7 +40,7 @@ const postCall = (url, to, identity) =>
       "Content-Type": "application/json",
       ...(identity ? { "X-Internal-Identity": identity } : {}),
     },
-    body: JSON.stringify({ to, objective: "Test", language: "en" }),
+    body: JSON.stringify({ to, objective: "Test", opening_sentence: "Here's what I'm calling about: Test.", language: "en" }),
   });
 
 const subTenant = (id, idpSubject, extra = {}) => ({
@@ -78,6 +78,7 @@ test("(b) Identitaet nur vom localhost-Header, extern ignoriert (kein Spoof)", a
           body: JSON.stringify({
             to: TO_BODY,
             objective: "Test",
+            opening_sentence: "Es geht um Folgendes: Test.",
             requestedBy: "evil@x",
             email: "evil@x",
           }),
@@ -245,7 +246,7 @@ async function assertNoTenantPlaceCallStubbed(srv, token, { to, ownerMsg }) {
   const res = await mcpPost(
     `${srv.localUrl}/mcp`,
     token,
-    toolCall("place_call", { to, objective: "Termin" }),
+    toolCall("place_call", { to, objective: "Termin", opening_sentence: "Es geht um Folgendes: Termin.", language: "de" }),
   );
   assert.equal(res.status, HTTP_OK);
   assertReauthChallenge(await readToolResult(res));
@@ -285,7 +286,7 @@ test("e2e /mcp: JWT-Identitaet -> requestedBy im Audit (nicht spoof-/fail-open-b
   try {
     await ctx.test("place_call ueber MCP (JWT email+sub) -> Audit requestedBy=<email>", async () => {
       const token = await idp.sign({ sub: "alice-sub", email: "alice@team.test" });
-      const placeCallArgs = { to: TENANT_CALL_TO, objective: "Termin" };
+      const placeCallArgs = { to: TENANT_CALL_TO, objective: "Termin", opening_sentence: "Es geht um Folgendes: Termin.", language: "de" };
       const res = await mcpPost(`${srv.localUrl}/mcp`, token, toolCall("place_call", placeCallArgs));
       assert.notEqual(res.status, HTTP_UNAUTHORIZED);
       await waitForLog(
@@ -329,7 +330,7 @@ test("e2e /mcp: JWT-Identitaet -> requestedBy im Audit (nicht spoof-/fail-open-b
       "Profil per Tenant (Token-sub -> idpSubject) hebt die Allowlist auf -> place_call",
       async () => {
         const token = await idp.sign({ sub: "user_01PROD" });
-        const placeCallArgs = { to: "+4915123123126", objective: "Termin" };
+        const placeCallArgs = { to: "+4915123123126", objective: "Termin", opening_sentence: "Es geht um Folgendes: Termin.", language: "de" };
         const res = await mcpPost(`${srv.localUrl}/mcp`, token, toolCall("place_call", placeCallArgs));
         assert.notEqual(res.status, HTTP_UNAUTHORIZED);
         await waitForLog(

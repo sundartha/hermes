@@ -5,6 +5,8 @@ interface FailureBundle {
   phrases: Readonly<Record<string, string>>;
 }
 
+export const FEHLSCHLAG_ANFANG = "The call did not go through.";
+
 export const FAILURE_REASON_TEXTS = Object.freeze({
   de: Object.freeze({
     reasonLabel: "Grund:",
@@ -19,6 +21,8 @@ export const FAILURE_REASON_TEXTS = Object.freeze({
       "at-capacity": "Hermes war gerade ausgelastet, der Anruf wurde nicht gestartet",
       "max-duration-cap": "die maximale Gespraechsdauer war erreicht",
       "budget-exhausted": "das Budget war aufgebraucht",
+      "content-guardrail": "die Inhaltsprüfung des Sprachdienstes hat den Anruf beendet",
+      "provider-error": "der Sprachdienst hat den Anruf wegen eines Fehlers beendet",
     }),
   }),
   fr: Object.freeze({
@@ -34,6 +38,8 @@ export const FAILURE_REASON_TEXTS = Object.freeze({
       "at-capacity": "Hermes était saturé, l'appel n'a pas été lancé",
       "max-duration-cap": "la durée maximale d'appel était atteinte",
       "budget-exhausted": "le budget était épuisé",
+      "content-guardrail": "le contrôle de contenu du service vocal a interrompu l'appel",
+      "provider-error": "le service vocal a interrompu l'appel à cause d'une erreur",
     }),
   }),
   en: Object.freeze({
@@ -49,6 +55,8 @@ export const FAILURE_REASON_TEXTS = Object.freeze({
       "at-capacity": "Hermes was at capacity, the call was not started",
       "max-duration-cap": "the maximum call duration was reached",
       "budget-exhausted": "the budget was used up",
+      "content-guardrail": "the voice service's content check ended the call",
+      "provider-error": "the voice service ended the call because of an error",
     }),
   }),
 });

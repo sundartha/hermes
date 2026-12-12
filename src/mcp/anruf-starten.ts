@@ -1,4 +1,5 @@
 import { text, jsonText, errText } from "./ausgabe.ts";
+import { beschriftungenMeta } from "./widget-beschriftungen.ts";
 import { toolErrorText } from "./fehler.ts";
 import { requireFields } from "./gateway.ts";
 import {
@@ -13,8 +14,7 @@ import {
 import { TOOL_ANNOTATIONS } from "./metadaten.ts";
 import { callTimestamps } from "./anruf-lesen.ts";
 import { textePaketFuer } from "../i18n/texte-paket.ts";
-import { WIDGET_LOCALE_META_KEY, WIDGET_CONTENT_LOCALE_META_KEY } from "../ui/widget-i18n.js";
-import { STARTSPRACHE } from "../konfiguration/standardsprache.ts";
+import { WIDGET_LOCALE_META_KEY } from "../ui/widget-i18n.js";
 
 interface KontextEmpfangen {
   active?: unknown;
@@ -26,8 +26,9 @@ interface KontextEmpfangen {
 
 interface PlaceCallArgumente {
   to?: string;
-  language?: string;
+  language: string;
   recipient_name?: string;
+  opening_sentence: string;
 }
 
 interface Platziert {
@@ -94,8 +95,7 @@ export function registerPlaceCall({
       ...callWidgetUi,
     },
     async (args: PlaceCallArgumente) => {
-      const startsprache = args.language ?? STARTSPRACHE;
-      const loc = textePaketFuer({ language: startsprache });
+      const loc = textePaketFuer({ language: args.language });
       let placed: Platziert;
       try {
         placed = await placeCallHopCall(args);
@@ -130,7 +130,7 @@ export function registerPlaceCall({
       return {
         content: [{ type: "text", text: [started, ...hinweise].join("\n") }],
         structuredContent: data,
-        _meta: { [WIDGET_LOCALE_META_KEY]: startsprache, [WIDGET_CONTENT_LOCALE_META_KEY]: startsprache },
+        _meta: { [WIDGET_LOCALE_META_KEY]: args.language, ...(await beschriftungenMeta(args.language)) },
       };
     },
   );

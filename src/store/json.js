@@ -282,6 +282,10 @@ export function anrufHierBewacht(id) {
   return ops.getCall(load(), id)?.status === ANRUF_AKTIV;
 }
 
+export function bewachteAnrufe() {
+  return load().calls.filter((call) => call.status === ANRUF_AKTIV);
+}
+
 export async function leseCall(id) {
   return getCall(id);
 }
@@ -534,6 +538,18 @@ export function markConsultAnswerDelivered(callId) {
   const result = ops.markConsultAnswerDelivered(load(), callId);
   if (result.changed) save();
   return result;
+}
+
+export function takeLateOpeningAnswer(callId) {
+  const result = ops.takeLateOpeningAnswer(load(), callId);
+  if (result.changed) save();
+  return result;
+}
+
+export function claimOpeningWait(callId) {
+  const result = ops.claimOpeningWait(load(), callId);
+  if (result.changed) save();
+  return result.consultId;
 }
 
 export function markConsultAskDelivered(callId, eventId) {

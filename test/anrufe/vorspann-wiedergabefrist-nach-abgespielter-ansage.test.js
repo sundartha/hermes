@@ -1,23 +1,35 @@
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 import { afterEach, beforeEach, test } from "node:test";
 
-import { OWNER_TEST_FIRST_NAME, nowSeconds, seedCall, seedState, waitUntil } from "../helpers.js";
+import { OWNER_TEST_FIRST_NAME, nowSeconds, seedCall, seedState } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { serverUhrUmgebung, serverUhrVersatzMs, stelleServerUhrVor } from "../helpers/server-uhr.mjs";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { calleeVon, elVon, hebeAb, legeAnruf, makeTelnyxSigner, neueAnrufNummer, starteAttrappe, vorspannUmgebung } from "./el-bein-attrappe.js";
 
 const TENANT_ID = seedCall().tenantId;
-const WARTE_FRIST_MS = 10_000;
+const ZEITGRENZE_MS = 120_000;
+const GRENZE = { timeout: ZEITGRENZE_MS };
 const WIEDERGABE_FRIST_MS = 30_000;
 const EL_FRIST_MS = 60_000;
 const FRISTEN_TAKT_MS = 200;
 const MS_PRO_SEKUNDE = 1_000;
 
 const umgebung = {};
+const attrappeGeaendert = new EventEmitter();
+
+const meldendesAnhaengen = (liste) => (...eintraege) => {
+  const laenge = Array.prototype.push.apply(liste, eintraege);
+  attrappeGeaendert.emit("aenderung");
+  return laenge;
+};
 
 beforeEach(async () => {
   umgebung.attrappe = await starteAttrappe();
+  const { pfade, waehlbefehle } = umgebung.attrappe;
+  pfade.push = meldendesAnhaengen(pfade);
+  waehlbefehle.push = meldendesAnhaengen(waehlbefehle);
   umgebung.signer = makeTelnyxSigner();
   const env = {
     ...vorspannUmgebung({ attrappe: umgebung.attrappe, signer: umgebung.signer, publicUrl: "https://agent.test", kennung: "6174-wiedergabefrist" }),
@@ -30,14 +42,14 @@ beforeEach(async () => {
     tenants: [{ id: TENANT_ID, status: "active", ownerName: "Jonas Beispiel", firstName: OWNER_TEST_FIRST_NAME }],
   });
   umgebung.srv = await starteHermesAufPglite({ env, seed });
-});
+}, GRENZE);
 
 afterEach(async () => {
   await umgebung.srv.stop();
   await umgebung.attrappe.close();
-});
+}, GRENZE);
 
-const warteAuf = (bedingung) => waitUntil(bedingung, { timeoutMs: WARTE_FRIST_MS });
+const warteAuf = (t, bedingung) => umgebung.srv.warteBis(t, bedingung, [attrappeGeaendert]);
 function aktionen(bein, aktion) {
   const { pfade } = umgebung.attrappe;
   return pfade.filter((pfad) => pfad === `/v2/calls/${bein}/actions/${aktion}`).length;
@@ -55,23 +67,23 @@ function sende(callId, typ, payload) {
   });
 }
 
-async function abgehobenerAnruf(zaehler) {
+async function abgehobenerAnruf(t, zaehler) {
   const callId = await legeAnruf(umgebung.srv, neueAnrufNummer(zaehler));
   await hebeAb(umgebung.srv, umgebung.signer, callId);
-  await warteAuf(() => umgebung.attrappe.waehlbefehle.includes(`vorspann-${callId}-el`) && aktionen(calleeVon(callId), "playback_start") === 1);
+  await warteAuf(t, () => umgebung.attrappe.waehlbefehle.includes(`vorspann-${callId}-el`) && aktionen(calleeVon(callId), "playback_start") === 1);
   return callId;
 }
 
-test("vorspann-wiedergabefrist: nach abgespielter Ansage legt die Frist nicht auf, das später angenommene EL-Bein wird verbunden", async () => {
-  const abgespielt = await abgehobenerAnruf(0);
+test("vorspann-wiedergabefrist: nach abgespielter Ansage legt die Frist nicht auf, das später angenommene EL-Bein wird verbunden", GRENZE, async (t) => {
+  const abgespielt = await abgehobenerAnruf(t, 0);
   await sende(abgespielt, "call.playback.ended", { call_control_id: calleeVon(abgespielt), status: "completed" });
-  await warteAuf(() => umgebung.srv.stdout.includes(`[el-vorspann] offenlegung_abgespielt call=${abgespielt}`));
-  const ohneEnde = await abgehobenerAnruf(1);
+  await warteAuf(t, () => umgebung.srv.stdout.includes(`[el-vorspann] offenlegung_abgespielt call=${abgespielt}`));
+  const ohneEnde = await abgehobenerAnruf(t, 1);
 
   await stelleServerUhrVor(umgebung.srv);
-  await warteAuf(() => aufleger(ohneEnde).every((anzahl) => anzahl === 1));
+  await warteAuf(t, () => aufleger(ohneEnde).every((anzahl) => anzahl === 1));
   await sende(abgespielt, "call.answered", { call_control_id: elVon(abgespielt) });
-  await warteAuf(() => bruecken(abgespielt) > 0 || aufleger(abgespielt).some((anzahl) => anzahl > 0));
+  await warteAuf(t, () => bruecken(abgespielt) > 0 || aufleger(abgespielt).some((anzahl) => anzahl > 0));
 
   assert.equal(bruecken(abgespielt), 1);
   assert.deepEqual(aufleger(abgespielt), [0, 0]);

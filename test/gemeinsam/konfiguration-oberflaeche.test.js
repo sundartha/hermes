@@ -104,6 +104,8 @@ llm.llmProviderFallback
 llm.llmRequestTimeoutMs
 llm.modelPricesUsd
 llm.summaryTimeoutMs
+llm.texteFristMs
+llm.texteSperrfensterMs
 llm.usdToEur
 mail.brevoApiKey
 mail.mailFrom

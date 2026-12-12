@@ -115,39 +115,35 @@ test("Transkript-Rollen-Praefix folgt der Tenant-Sprache (ex MCP-06)", async () 
   }
 });
 
-function firstCallStartedAt(result) {
-  const { calls } = result.structuredContent;
-  return calls[0].startedAt;
-}
-
-test("list_calls formatiert startedAt nach dateLocale der Tenant-Sprache (ex FMT-03)", async () => {
-  const calls = [{ id: "c1", direction: "outbound", to: "+491511234", status: "completed", startedAt: "2026-06-26T09:59:50.000Z" }];
+test("list_calls formatiert startedAt nach dateLocale der Anrufsprache, nicht der Sitzungssprache (ex FMT-03)", async () => {
+  const calls = [
+    { id: "c1", direction: "outbound", to: "+491511234", status: "completed", language: "de", startedAt: "2026-06-26T09:59:50.000Z" },
+    { id: "c3", direction: "outbound", to: "+491511235", status: "completed", language: "en", startedAt: "2026-06-26T09:59:50.000Z" },
+  ];
   await withGateway({ calls }, async () => {
-    const handlersDe = captureTools({ identity: null, scopedTenant: "tenant-de", language: "de" });
-    const resultDe = await handlersDe.get("list_calls")();
-    const startedAtDe = firstCallStartedAt(resultDe);
-
-    const handlersEn = captureTools({ identity: null, scopedTenant: "tenant-en", language: "en" });
-    const resultEn = await handlersEn.get("list_calls")();
-    const startedAtEn = firstCallStartedAt(resultEn);
-
-    assert.match(startedAtDe, /\d{2}\.\d{2}\./, "de-DE-Format nutzt Punkt-Trenner");
-    assert.match(startedAtEn, /\d{2}\/\d{2}/, "en-GB-Format nutzt Schraegstrich-Trenner");
-    assert.notEqual(startedAtDe, startedAtEn, "unterschiedliche Sprachen formatieren unterschiedlich");
+    for (const sitzung of ["de", "en", "fr"]) {
+      const handlers = captureTools({ identity: null, scopedTenant: `tenant-${sitzung}`, language: sitzung });
+      const result = await handlers.get("list_calls")();
+      const [startedAtDe, startedAtEn] = result.structuredContent.calls.map((eintrag) => eintrag.startedAt);
+      assert.match(startedAtDe, /\d{2}\.\d{2}\./, `Sitzung ${sitzung}: der de-Anruf nutzt das de-DE-Format mit Punkt-Trenner`);
+      assert.match(startedAtEn, /\d{2}\/\d{2}/, `Sitzung ${sitzung}: der en-Anruf nutzt das en-GB-Format mit Schraegstrich-Trenner`);
+    }
   });
 });
 
-test("mcp-tools.js traegt kein hartes de-DE-Literal mehr (ex PROMPT-09)", async () => {
-  const calls = [{ id: "c2", direction: "inbound", to: "+491517654", status: "missed", startedAt: "2026-12-03T15:04:00.000Z" }];
+test("mcp-tools.js traegt kein hartes de-DE-Literal mehr: die Textzeile traegt das Datum in der Anrufsprache (ex PROMPT-09)", async () => {
+  const calls = [
+    { id: "c2", direction: "inbound", to: "+491517654", status: "missed", language: "de", startedAt: "2026-12-03T15:04:00.000Z" },
+    { id: "c4", direction: "inbound", to: "+491517655", status: "missed", language: "en", startedAt: "2026-12-03T15:04:00.000Z" },
+  ];
   await withGateway({ calls }, async () => {
-    const handlersDe = captureTools({ identity: null, scopedTenant: "tenant-de", language: "de" });
-    const handlersEn = captureTools({ identity: null, scopedTenant: "tenant-en", language: "en" });
-    const textDe = toolText(await handlersDe.get("list_calls")());
-    const textEn = toolText(await handlersEn.get("list_calls")());
-    assert.notEqual(textDe, textEn, "dieselbe Fixture liefert unter de/en unterschiedliche Texte");
-    assert.match(textDe, /\[c2\].*03\.12\./, "die Textzeile unter de traegt das de-DE-Datum");
-    assert.match(textEn, /\[c2\].*03\/12/, "die Textzeile unter en traegt das en-GB-Datum");
-    assert.doesNotMatch(textEn, /\d{2}\.\d{2}\./, "unter en steht kein de-DE-Datum im Text");
+    for (const sitzung of ["de", "en"]) {
+      const handlers = captureTools({ identity: null, scopedTenant: `tenant-${sitzung}`, language: sitzung });
+      const text = toolText(await handlers.get("list_calls")());
+      assert.match(text, /\[c2\].*03\.12\./, `Sitzung ${sitzung}: die Zeile des de-Anrufs traegt das de-DE-Datum`);
+      assert.match(text, /\[c4\].*03\/12/, `Sitzung ${sitzung}: die Zeile des en-Anrufs traegt das en-GB-Datum`);
+      assert.doesNotMatch(text, /\[c4\][^\n]*\d{2}\.\d{2}\./, `Sitzung ${sitzung}: in der Zeile des en-Anrufs steht kein de-DE-Datum`);
+    }
   });
 });
 

@@ -34,8 +34,8 @@ async function transcriptAusDb(store, db, callId) {
   return rows.rows.map((r) => `${r.role}:${r.text}`);
 }
 
-function schrumpfeSpiegel(store, callId) {
-  store.getCall(callId).transcript.pop();
+async function schrumpfeSpiegel(store, callId) {
+  (await store.leseCall(callId)).transcript.pop();
 }
 
 test("GQ-H1-PG-1: eine am Spiegel entfernte Zeile verschwindet auch aus der DB", async () => {
@@ -45,7 +45,7 @@ test("GQ-H1-PG-1: eine am Spiegel entfernte Zeile verschwindet auch aus der DB",
   store.addTranscript(call.id, "agent", "nie gesprochen");
   await persistiere(store);
 
-  schrumpfeSpiegel(store, call.id);
+  await schrumpfeSpiegel(store, call.id);
 
   assert.deepEqual(await transcriptAusDb(store, db, call.id), ["caller:Was wuerde ich das wissen?", "agent:nie gesprochen"]);
 });
@@ -56,7 +56,7 @@ test("GQ-H1-PG-2: nach einem Schrumpfen landen FOLGENDE Segmente weiterhin in de
   store.addTranscript(call.id, "caller", "Was wuerde ich das wissen?");
   store.addTranscript(call.id, "agent", "nie gesprochen");
   await persistiere(store);
-  schrumpfeSpiegel(store, call.id);
+  await schrumpfeSpiegel(store, call.id);
 
   store.addTranscript(call.id, "caller", "Was wuerde ich das wissen? Das musst Du wissen.");
   store.addTranscript(call.id, "agent", "die echte Antwort");
@@ -75,7 +75,7 @@ test("GQ-H1-PG-3: der Stand ueberlebt die Re-Hydrierung (Persistenz, nicht Spieg
   store.addTranscript(call.id, "caller", "Fragment");
   store.addTranscript(call.id, "agent", "nie gesprochen");
   await persistiere(store);
-  schrumpfeSpiegel(store, call.id);
+  await schrumpfeSpiegel(store, call.id);
   store.addTranscript(call.id, "agent", "die echte Antwort");
 
   await store.save();
@@ -94,7 +94,7 @@ test("GQ-H1-PG-6: die Entfernung trifft NUR den eigenen Call", async () => {
   store.addTranscript(anderer.id, "agent", "fremde Antwort");
   await persistiere(store);
 
-  schrumpfeSpiegel(store, einer.id);
+  await schrumpfeSpiegel(store, einer.id);
 
   assert.deepEqual(await transcriptAusDb(store, db, einer.id), ["agent:meine Antwort"]);
   assert.deepEqual(await transcriptAusDb(store, db, anderer.id), ["agent:fremde Antwort"]);

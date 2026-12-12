@@ -123,7 +123,7 @@ test("OUT-27 (Mechanismus, gruen) - der TeXML-Originationspfad reicht das gegate
       await abrufMitFrist(`http://127.0.0.1:${server.address().port}/api/calls`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ to, objective: "Test" }),
+        body: JSON.stringify({ to, objective: "Test", opening_sentence: "Es geht um Folgendes: Test." }),
       });
       assert.equal(originateCalls.length, 1, `${to}: genau ein Wahlversuch`);
       assert.equal(originateCalls[0].to, to, `${to} muss unveraendert an den Provider gehen`);

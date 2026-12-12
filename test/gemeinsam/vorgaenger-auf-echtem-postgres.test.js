@@ -4,14 +4,12 @@ import path from "node:path";
 import { test } from "node:test";
 
 import { ROOT } from "../helpers.js";
-import { probeZaehltAlsJsonNutzer } from "../helpers/json-nutzung-probe.js";
 import { anfrage } from "./zwei-prozesse.js";
 
 const HTTP_OK = 200;
 const ZEITGRENZE_MS = 180_000;
 const HILFE = "vorgaenger.js";
 const NEUE_FASSUNGEN = ["vorgaengerStartenAufPostgres", "neuStartenAufPostgres", "neuUndVorgaengerAufPostgres"];
-const ALTE_FASSUNGEN = ["vorgaengerStarten", "neuStarten", "neuUndVorgaenger"];
 const ANRUFPAUSE = "/intern/anrufpause";
 const COMMIT_KENNUNG = /^[0-9a-f]{40}$/;
 
@@ -74,11 +72,3 @@ test(
     assert.equal(fs.existsSync(vorgaenger.wurzel), false, "nach dem Test ist das Wurzelverzeichnis entfernt");
   },
 );
-
-test("Vorgaenger-Hilfe: die Fassungen auf Postgres zaehlen fuer die JSON-Ratsche nicht als Nutzung, die alten weiter", async () => {
-  await neueFassungen();
-  assert.equal(probeZaehltAlsJsonNutzer(HILFE, NEUE_FASSUNGEN), false, "nur neue Fassungen: kein JSON-Nutzer");
-  for (const name of ALTE_FASSUNGEN) {
-    assert.equal(probeZaehltAlsJsonNutzer(HILFE, [name]), true, `${name} zaehlt weiter als JSON-Nutzer`);
-  }
-});

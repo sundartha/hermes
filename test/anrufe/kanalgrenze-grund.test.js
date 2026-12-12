@@ -1,7 +1,7 @@
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { seedCall, seedState } from "../helpers.js";
-import { starteHermesAufPglite, waitForStoreStatePg } from "../pg-helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import {
   FAILURE_REASON_BASE_TOKENS,
@@ -150,7 +150,7 @@ test("[NIE5] mit Merkmal ist SIP 503 at-capacity:invite-503, gelesen aus reason 
 
 
 const HTTP_OK = 200;
-const WARTEZEIT_MS = 8000;
+const ZEITGRENZE_MS = 120_000;
 const SATZ_NICHT_AUFGEBAUT = {
   de: "der Anruf konnte auf unserer Seite nicht aufgebaut werden",
   en: "the call could not be placed on our side",
@@ -181,46 +181,45 @@ after(async () => {
   await telnyxServer?.stop();
 });
 
-async function meldeStatus(id, felder) {
+async function meldeStatus(t, id, felder) {
   const antwort = await abrufMitFrist(`${telnyxServer.localUrl}/voice/status?callId=${id}`, {
     method: "POST",
     body: new URLSearchParams({ CallStatus: "failed", ...felder }),
   });
   assert.equal(antwort.status, HTTP_OK);
-  const stand = await waitForStoreStatePg(
-    telnyxServer,
-    (st) => (st.notifications ?? []).some((eintrag) => eintrag.callId === id),
-    WARTEZEIT_MS,
-  );
+  const stand = await telnyxServer.warteBis(t, async () => {
+    const zustand = await telnyxServer.leseSpeicher();
+    return (zustand.notifications ?? []).some((eintrag) => eintrag.callId === id) && zustand;
+  });
   return {
     anruf: stand.calls.find((anruf) => anruf.id === id),
     benachrichtigung: stand.notifications.find((eintrag) => eintrag.callId === id),
   };
 }
 
-test("[NIE4] POST /voice/status mit SipHangupCause 403 und HangupCause channel_limit traegt at-capacity:invite-403", async () => {
-  const { anruf } = await meldeStatus("kg_403", { SipHangupCause: "403", HangupCause: "channel_limit" });
+test("[NIE4] POST /voice/status mit SipHangupCause 403 und HangupCause channel_limit traegt at-capacity:invite-403", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const { anruf } = await meldeStatus(t, "kg_403", { SipHangupCause: "403", HangupCause: "channel_limit" });
   assert.equal(anruf.failureReason, "at-capacity:invite-403");
 });
 
-test("[NIE4] POST /voice/status mit HangupCause channel_limit ohne SipHangupCause traegt at-capacity:invite", async () => {
-  const { anruf } = await meldeStatus("kg_ohne_sip", { HangupCause: "channel_limit" });
+test("[NIE4] POST /voice/status mit HangupCause channel_limit ohne SipHangupCause traegt at-capacity:invite", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const { anruf } = await meldeStatus(t, "kg_ohne_sip", { HangupCause: "channel_limit" });
   assert.equal(anruf.failureReason, "at-capacity:invite");
 });
 
-test("[NIE4] ein HangupCause mit Leerzeichen kommt nie an, der Anruf bleibt not-placed:invite-403", async () => {
-  const { anruf } = await meldeStatus("kg_leerzeichen", { SipHangupCause: "403", HangupCause: "channel limit" });
+test("[NIE4] ein HangupCause mit Leerzeichen kommt nie an, der Anruf bleibt not-placed:invite-403", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const { anruf } = await meldeStatus(t, "kg_leerzeichen", { SipHangupCause: "403", HangupCause: "channel limit" });
   assert.equal(anruf.failureReason, "not-placed:invite-403");
 });
 
-test("[NIE3] at-capacity hat in de, en und fr einen eigenen Satz in der Benachrichtigung", async () => {
+test("[NIE3] at-capacity hat in de, en und fr einen eigenen Satz in der Benachrichtigung", { timeout: ZEITGRENZE_MS }, async (t) => {
   const faelle = [
     ["de", "kg_de"],
     ["en", "kg_en"],
     ["fr", "kg_fr"],
   ];
   for (const [sprache, id] of faelle) {
-    const { anruf, benachrichtigung } = await meldeStatus(id, { SipHangupCause: "403", HangupCause: "channel_limit" });
+    const { anruf, benachrichtigung } = await meldeStatus(t, id, { SipHangupCause: "403", HangupCause: "channel_limit" });
     assert.equal(failureReasonBase(anruf.failureReason), AUSGELASTET, `${sprache}: ${anruf.failureReason}`);
     const satz = SATZ_IM_TEXT.exec(benachrichtigung.body)?.[1];
     assert.ok(satz, `${sprache}: kein Satz zum Grund in "${benachrichtigung.body}"`);

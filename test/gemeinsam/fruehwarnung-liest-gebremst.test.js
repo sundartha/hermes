@@ -30,6 +30,9 @@ const START = new Date("2026-12-08T10:00:00.000Z");
 const ANRUF_SQL = `INSERT INTO call (id, tenant_id, stream_token, direction, status, from_e164, to_e164, goal,
   started_at, answered_at, max_duration_s, provider)
   VALUES ($1, $2, $3, 'outbound', 'active', '+4930555000402', '+4915112345678', 'Testziel', $4, $4, ${LAUFZEIT_S}, 'telnyx')`;
+const ANDERSWO_BEENDEN_SQL = "UPDATE call SET status = 'completed', ended_at = $1 WHERE id = ANY($2)";
+const EIGENE_NUMMER = "+4930555000402";
+const ZIEL_NUMMER = "+4915112345678";
 const ALLE_BEENDEN_SQL = "UPDATE call SET status = 'completed', ended_at = $1 WHERE status = 'active'";
 
 Object.assign(process.env, BASE_ENV, {
@@ -181,16 +184,23 @@ function scheiterndeLesung() {
 }
 
 function eigenerAnruf(id, alterMinuten) {
-  const beginn = vorMinuten(alterMinuten);
-  return { id, tenantId: MANDANT, status: "active", direction: "outbound", maxDurationS: LAUFZEIT_S, startedAt: beginn, answeredAt: beginn };
+  return { id, alterMinuten };
 }
 
-function eigeneAnrufeImSpiegel(t, eigene) {
-  const spiegel = store.load().calls;
-  spiegel.push(...eigene);
-  t.after(() => {
-    for (const anruf of eigene) spiegel.splice(spiegel.indexOf(anruf), 1);
+async function eigeneAnrufeImSpiegel(t, eigene) {
+  for (const { id, alterMinuten } of eigene) {
+    mock.timers.setTime(uhr.jetztMs - alterMinuten * MS_PER_MINUTE);
+    store.createCall({ id, tenantId: MANDANT, direction: "outbound", from: EIGENE_NUMMER, to: ZIEL_NUMMER, maxDurationS: LAUFZEIT_S, provider: "telnyx" });
+    mock.timers.setTime(uhr.jetztMs);
+    await store.persistCall(id);
+  }
+  t.after(async () => {
+    for (const { id } of eigene) await store.endCallRecord(id);
   });
+}
+
+async function anderswoBeendet(eigene) {
+  await alsMandant(ANDERSWO_BEENDEN_SQL, [jetzt(), eigene.map(({ id }) => id)]);
 }
 
 async function abrufWaehrendLesungHaengt(abruf) {
@@ -223,7 +233,7 @@ async function rechtzeitigGelesen(nachher) {
 }
 
 test("Kriterium 3: ohne je gelungene Lesung meldet die Frühwarnung bei jedem Lesefehler den eigenen Spiegel", async (t) => {
-  eigeneAnrufeImSpiegel(t, [eigenerAnruf("call_db_lange_weg", 25)]);
+  await eigeneAnrufeImSpiegel(t, [eigenerAnruf("call_db_lange_weg", 25)]);
   scheiterndeLesung();
   assert.equal(await status(), 1, "ohne gelesenen Stand zählt der Spiegel mit einem Anruf über der Höchstdauer");
   vorspulen(NAECHSTE_LESUNG_FAELLIG_MS);
@@ -300,7 +310,7 @@ test("Kriterium 3: scheitert die Lesung und zeigt der eigene Spiegel mehr als de
   await neuerStand();
   await anrufNurInDerDatenbank("call_alter_stand", 25);
   assert.equal(await status(), 1, "gelesener Stand: ein Anruf über der Höchstdauer aus der Datenbank");
-  eigeneAnrufeImSpiegel(t, [eigenerAnruf("call_spiegel_eins", 25), eigenerAnruf("call_spiegel_zwei", 25)]);
+  await eigeneAnrufeImSpiegel(t, [eigenerAnruf("call_spiegel_eins", 25), eigenerAnruf("call_spiegel_zwei", 25)]);
   vorspulen(NAECHSTE_LESUNG_FAELLIG_MS);
   scheiterndeLesung();
   assert.equal(await status(), 2, "Maximum aus altem Stand 1 und Spiegel 2");
@@ -324,7 +334,9 @@ test("Kriterium 3: nach dem Rückfall zählt mit der nächsten gelungenen Lesung
   await neuerStand();
   await anrufNurInDerDatenbank("call_ende_rueckfall", 25);
   assert.equal(await status(), 1, "gelesener Stand: ein Anruf über der Höchstdauer aus der Datenbank");
-  eigeneAnrufeImSpiegel(t, [eigenerAnruf("call_ende_spiegel_eins", 25), eigenerAnruf("call_ende_spiegel_zwei", 25)]);
+  const spiegel = [eigenerAnruf("call_ende_spiegel_eins", 25), eigenerAnruf("call_ende_spiegel_zwei", 25)];
+  await eigeneAnrufeImSpiegel(t, spiegel);
+  await anderswoBeendet(spiegel);
   vorspulen(NAECHSTE_LESUNG_FAELLIG_MS);
   scheiterndeLesung();
   assert.equal(await status(), 2, "im Rückfall gilt das Maximum aus altem Stand 1 und Spiegel 2");
@@ -399,7 +411,7 @@ test("Kriterium 3 und 4: solange eine Lesung nach gerissener Frist hängt, begin
 
 test("Kriterium 6: ohne übergebene Frühwarnung zählt die Statusroute den eigenen Spiegel und liest die Datenbank nicht", async (t) => {
   const { makeInternStatusRoutes } = await import("../../src/routes/intern-status.js");
-  eigeneAnrufeImSpiegel(t, [eigenerAnruf("call_ohne_fabrik", 25)]);
+  await eigeneAnrufeImSpiegel(t, [eigenerAnruf("call_ohne_fabrik", 25)]);
   const vorher = lesung.begonnen;
   const { ergebnis } = await mitStatusroute({ speicher: store, makeInternStatusRoutes }, {}, (adresse) => abrufen(adresse));
   const koerper = JSON.parse(ergebnis.text);

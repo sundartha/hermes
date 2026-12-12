@@ -1,27 +1,14 @@
 import { test, before } from "node:test";
 import assert from "node:assert/strict";
-import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
 import { neuePglite } from "../pglite-helfer.js";
 
 const SEEN_AT = "2026-08-21T09:00:00.000Z";
 
-const LEGACY_ID = "call_legacy_ohne_marker";
-
-let makePgStore, jsonStore, BOOTSTRAP, dataDir;
+let makePgStore, BOOTSTRAP;
 
 before(async () => {
-  dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "hermes-inbox-parity-"));
-  process.env.DATA_DIR = dataDir;
-  const { seedState, seedCall } = await import("../helpers.js");
-  const legacy = seedCall({ id: LEGACY_ID, direction: "inbound", status: "completed" });
-  delete legacy.inboxEntryAt;
-  delete legacy.inboxSeenAt;
-  fs.writeFileSync(path.join(dataDir, "store.json"), JSON.stringify(seedState({ calls: [legacy] })));
   await import("../../src/config.ts");
   ({ makePgStore } = await import("../../src/store/pg.js"));
-  jsonStore = await import("../../src/store/json.js");
   ({ BOOTSTRAP_TENANT_ID: BOOTSTRAP } = await import("../../src/begriffe/mandant.ts"));
 });
 
@@ -67,6 +54,11 @@ test("INBOX-P1-S3 pg: inboxSeenAt ueberlebt den Reopen EIGENSTAENDIG (R-10)", as
   const { store, runner } = await makePgTestStore();
   const created = store.createCall(newCall());
   await store.save();
+  await store.persistCall(created.id);
+  await runner.withClient(async (client) => {
+    await client.query("SELECT set_config('app.current_tenant', $1, false)", [created.tenantId]);
+    await client.query("UPDATE call SET inbox_seen_at = $2 WHERE id = $1", [created.id, SEEN_AT]);
+  });
   store.getCall(created.id).inboxSeenAt = SEEN_AT;
   await store.save();
   const reopened = makePgStore(runner);
@@ -97,24 +89,6 @@ test("INBOX-P1-S5 pg: markInboxEntry ist set-once und bei qualifies=false ein No
   const erster = store.getCall(created.id).inboxEntryAt;
   store.markInboxEntry(created.id, true);
   assert.equal(store.getCall(created.id).inboxEntryAt, erster, "set-once: der erste Stempel gewinnt");
-});
-
-test("INBOX-P1-S6 json: beide Marker round-trippen ueber die Platte", () => {
-  const created = jsonStore.createCall(newCall());
-  jsonStore.markInboxEntry(created.id, true);
-  jsonStore.getCall(created.id).inboxSeenAt = SEEN_AT;
-  jsonStore.save();
-  const onDisk = JSON.parse(fs.readFileSync(path.join(dataDir, "store.json"), "utf8"));
-  const zeile = onDisk.calls.find((call) => call.id === created.id);
-  assert.ok(zeile.inboxEntryAt, "inboxEntryAt liegt auf Platte");
-  assert.equal(zeile.inboxSeenAt, SEEN_AT);
-});
-
-test("INBOX-P1-S7 json: Bestandszeile ohne die Felder hydriert auf null (CALL_FIELD_DEFAULTS)", () => {
-  const nachMigration = jsonStore.getCall(LEGACY_ID);
-  assert.ok(nachMigration, "Bestandszeile wurde geladen");
-  assert.equal(nachMigration.inboxEntryAt, null, "undefined waere json<->pg-Shape-Drift");
-  assert.equal(nachMigration.inboxSeenAt, null);
 });
 
 test("INBOX-P1-S8: publicCall strippt BEIDE Marker (kein API-Leak)", async () => {

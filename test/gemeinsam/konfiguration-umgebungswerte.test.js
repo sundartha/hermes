@@ -1488,7 +1488,6 @@ test("Rohwerte Sicherheit und Stimme: ohne Umgebung gelten die Standardwerte der
     bridgeStartDeadlineMs: 30000,
     apiKey: "",
     apiBase: EL_STANDARD_BASIS,
-    openingLineLlm: true,
     environment: "production",
     erwarteterMedienweg: "livekit",
   });
@@ -1539,7 +1538,6 @@ const SICHERHEIT_STIMME_GESETZT = {
   VORSPANN_KLINGEL_FRIST_MS: "250",
   ANRUFSTART_WARTEFRIST_MS: "500",
   EL_BRIDGE_START_DEADLINE_MS: "400",
-  ELEVENLABS_OPENING_LINE_LLM_ENABLED: "false",
   ELEVENLABS_ENVIRONMENT: "staging",
   ELEVENLABS_ERWARTETER_MEDIENWEG: " sipgo ",
   STT_SPEECH_TIMEOUT_SEC: "5",
@@ -1593,7 +1591,6 @@ test("Rohwerte Sicherheit und Stimme: gesetzte Werte werden gelesen, gekuerzt un
     bridgeStartDeadlineMs: 400,
     apiKey: "el-key",
     apiBase: "https://el.test",
-    openingLineLlm: false,
     environment: "staging",
     erwarteterMedienweg: "sipgo",
   });
@@ -1688,7 +1685,6 @@ test("Rohwerte Sicherheit und Stimme: ungueltige Schalter und Umgebungswahl meld
     "FAKE_ORIGINATE",
     "ELEVENLABS_PLAY_TTS_ENABLED",
     "ELEVENLABS_TENANT_TOKEN_REQUIRED",
-    "ELEVENLABS_OPENING_LINE_LLM_ENABLED",
     "THINKING_SIGNAL_ENABLED",
     "TOOL_FOLLOW_UP_ENABLED",
     "OWNER_SELF_CALL_ENABLED",
@@ -1706,7 +1702,6 @@ test("Rohwerte Sicherheit und Stimme: ungueltige Schalter und Umgebungswahl meld
   assert.equal(ist.safety.mcpOriginEnforce, true);
   assert.equal(ist.safety.skipTwilioSignatureCheck, false);
   assert.equal(ist.safety.fakeOriginate, false);
-  assert.equal(ist.voice.elevenLabsOutbound.openingLineLlm, true);
   assert.equal(ist.voice.elevenLabsOutbound.environment, "production");
   assert.equal(ist.voice.elevenLabsOutbound.erwarteterMedienweg, "");
 });

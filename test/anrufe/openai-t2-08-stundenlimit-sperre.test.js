@@ -73,7 +73,7 @@ function postDe(baseUrl, to, identity) {
         "Content-Type": "application/json",
         ...(identity ? { "X-Internal-Identity": identity } : {}),
       },
-      body: JSON.stringify({ to, objective: OBJECTIVE, language: "en" }),
+      body: JSON.stringify({ to, objective: OBJECTIVE, opening_sentence: "Here's what I'm calling about: Termin vereinbaren.", language: "en" }),
     },
     { wartezeitMs: LLM_MOCK_DELAY_MS },
   );
@@ -325,7 +325,7 @@ function postLocal(baseUrl, to, tenant) {
       "content-type": "application/json",
       ...(tenant ? { "x-test-tenant": tenant } : {}),
     },
-    body: JSON.stringify({ to, objective: OBJECTIVE }),
+    body: JSON.stringify({ to, objective: OBJECTIVE, opening_sentence: "Es geht um Folgendes: Termin vereinbaren." }),
   });
 }
 

@@ -5,6 +5,7 @@ import { findChrome } from "./widget-im-rahmen.js";
 import { abrufMitFrist } from "./antwortfrist.mjs";
 import * as attrappe from "./widget-anruffolge-attrappe.mjs";
 import { SZENARIEN, spieleAnruffolge, sprachHinweis, statusZu } from "./widget-anruffolge-attrappe.mjs";
+import { beschriftungenFuer } from "../helpers/widget-beschriftungen-de-fr.js";
 
 const SKIP = findChrome() ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
 const chrome = findChrome();
@@ -40,7 +41,7 @@ test("Server-Uhr der Attrappe zählt mit der Option erst ab dem Abheben", () => 
   assert.deepEqual(status("fehler_de", 40, "von-null"), ["failed", 0, "no_answer"]);
 });
 
-test("Szenarien nennen Sprache, Breite und Rückfallsprache der Karte", () => {
+test("Szenarien nennen Sprache, Breite und Kartensprache, die immer der Anrufsprache folgt", () => {
   const tabelle = Object.entries(SZENARIEN).map(([name, s]) => [name, s.locale, s.inhaltssprache, s.erwartet, s.breite]);
   assert.deepEqual(tabelle, [
     ["voll_de", "de", "de", "de", 420],
@@ -49,11 +50,11 @@ test("Szenarien nennen Sprache, Breite und Rückfallsprache der Karte", () => {
     ["fehler_de", "de", "de", "de", 420],
     ["lang_de_320", "de", "de", "de", 320],
     ["lang_fr_420", "fr", "fr", "fr", 420],
-    ["ohne_woerterbuch_es", "es", "es", "en", 420],
-    ["mismatch_de_en", "de", "en", "en", 420],
+    ["ohne_woerterbuch_es", "es", "es", "es", 420],
+    ["mismatch_de_en", "de", "en", "de", 420],
   ]);
-  assert.match(sprachHinweis(SZENARIEN.ohne_woerterbuch_es).hinweis, /es ohne Wörterbuch.*auf en zurück/);
-  assert.match(sprachHinweis(SZENARIEN.mismatch_de_en).hinweis, /en passt nicht zur Locale de.*auf en zurück/);
+  assert.match(sprachHinweis(SZENARIEN.ohne_woerterbuch_es).hinweis, /^Karte in es$/);
+  assert.match(sprachHinweis(SZENARIEN.mismatch_de_en).hinweis, /Inhalt en ändert die Anrufsprache de nicht: Karte in de/);
   assert.match(sprachHinweis(SZENARIEN.voll_de).hinweis, /^Karte in de$/);
 });
 
@@ -72,7 +73,11 @@ function assertProtokoll(lauf, name) {
   const pushes = host.filter((eintrag) => eintrag.methode === "ui/notifications/tool-result");
   assert.equal(pushes.length, 1, `${name}: genau ein tool-result vom Host`);
   assert.deepEqual(pushes[0].inhalt, { status: "dialing", duration_s: 0 }, `${name}: erster Push`);
-  assert.deepEqual(pushes[0].meta, { "hermes/content_locale": SZENARIEN[name].inhaltssprache }, `${name}: Inhaltssprache im ersten Push`);
+  assert.deepEqual(
+    pushes[0].meta,
+    { "hermes/locale": SZENARIEN[name].locale, "hermes/labels": beschriftungenFuer(SZENARIEN[name].locale), "hermes/content_locale": SZENARIEN[name].inhaltssprache },
+    `${name}: Sprache, Beschriftungen und Inhaltssprache im ersten Push`,
+  );
   const push = host.indexOf(pushes[0]);
   assert.equal(host[push - 1].methode, "ui/notifications/host-context-changed", `${name}: Locale vor dem Push`);
   const reihenfolge = lauf.protokoll.map((eintrag) => `${eintrag.von}:${eintrag.methode}`);

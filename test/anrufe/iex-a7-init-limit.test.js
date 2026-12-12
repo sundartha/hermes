@@ -16,11 +16,12 @@ import {
 } from "../../src/routes/webhooks-elevenlabs-init.ts";
 import { MS_PER_SECOND } from "../../src/utils/timer.ts";
 import { captureConsole } from "../helpers.js";
-import { starteHermesAufPglite, waitForStoreStatePg } from "../pg-helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { elInboundInitSpawnEnv, initBindungsKoerper, spawnSeedWartenderElCall } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const HTTP_OK = 200;
+const ZEITGRENZE_MS = 120_000;
 const HTTP_BAD_REQUEST = 400;
 const HTTP_FORBIDDEN = 403;
 const HTTP_NOT_FOUND = 404;
@@ -303,6 +304,11 @@ async function mitSpawnServer(env, run) {
 
 const spawnCall = (zustand) => zustand.calls.find((eintrag) => eintrag.id === SPAWN_CALL_ID);
 const istGebunden = (zustand) => spawnCall(zustand)?.elevenlabsConversationId === CONV;
+const gebundenerStand = (srv, t) =>
+  srv.warteBis(t, async () => {
+    const zustand = await srv.leseSpeicher();
+    return istGebunden(zustand) && zustand;
+  });
 
 async function getVonIp(baseUrl, ip) {
   const res = await abrufMitFrist(`${baseUrl}${ELEVENLABS_INIT_PATH}`, { headers: { "x-forwarded-for": ip } });
@@ -310,7 +316,7 @@ async function getVonIp(baseUrl, ip) {
   return res.status;
 }
 
-test("IEX-A7-9: am echten Server (app.js) - Schranke vor den Parsern und ausserhalb des globalen Limiters, die gedrosselte IP bindet trotzdem", async () => {
+test("IEX-A7-9: am echten Server (app.js) - Schranke vor den Parsern und ausserhalb des globalen Limiters, die gedrosselte IP bindet trotzdem", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitSpawnServer({ RATE_LIMIT_PER_MIN: String(GLOBALES_TESTLIMIT) }, async ({ srv, baseUrl }) => {
     const gueltige = await wiederholtePosts(baseUrl, { anzahl: GUELTIGE_ANFRAGEN_UEBER_LIMIT, token: SPAWN_INIT_TOKEN, ip: IP_X });
     assert.deepEqual(statusFolge(gueltige), gleicheStatus(GUELTIGE_ANFRAGEN_UEBER_LIMIT, HTTP_NOT_FOUND));
@@ -322,7 +328,7 @@ test("IEX-A7-9: am echten Server (app.js) - Schranke vor den Parsern und ausserh
 
     const bindung = await initPost(baseUrl, { token: SPAWN_INIT_TOKEN, ip: IP_X, rohKoerper: bindungsKoerper(SPAWN_BINDUNGS_TOKEN) });
     assert.equal(bindung.status, HTTP_OK, bindung.text);
-    assert.ok(istGebunden(await waitForStoreStatePg(srv, istGebunden)));
+    assert.ok(istGebunden(await gebundenerStand(srv, t)));
 
     const getStatus = [];
     for (let nummer = 0; nummer <= GLOBALES_TESTLIMIT; nummer += 1) getStatus.push(await getVonIp(baseUrl, IP_X));
@@ -336,7 +342,7 @@ test("IEX-A7-9: am echten Server (app.js) - Schranke vor den Parsern und ausserh
   });
 });
 
-test("IEX-A7-10: am echten Server erreicht die Pfadvariante den Handler nicht, die exakte Form bindet", async () => {
+test("IEX-A7-10: am echten Server erreicht die Pfadvariante den Handler nicht, die exakte Form bindet", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitSpawnServer({}, async ({ srv, baseUrl }) => {
     const variante = await initPost(baseUrl, {
       pfad: `${ELEVENLABS_INIT_PATH}/`,
@@ -349,6 +355,6 @@ test("IEX-A7-10: am echten Server erreicht die Pfadvariante den Handler nicht, d
 
     const exakt = await initPost(baseUrl, { token: SPAWN_INIT_TOKEN, rohKoerper: bindungsKoerper(SPAWN_BINDUNGS_TOKEN) });
     assert.equal(exakt.status, HTTP_OK, exakt.text);
-    assert.ok(istGebunden(await waitForStoreStatePg(srv, istGebunden)));
+    assert.ok(istGebunden(await gebundenerStand(srv, t)));
   });
 });

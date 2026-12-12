@@ -8,6 +8,8 @@ import {
   sendeAnrufstartKoerper,
 } from "../helpers/elevenlabs-anrufstart-attrappe.mjs";
 import { SPOKEN_TRANSLITERATION_STEMS } from "../umlaut-stems-helper.js";
+import { begruessungszeile } from "../helpers.js";
+import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
 process.env.CONSULT_ENABLED = "true";
 process.env.ASSISTANT_CONTEXT_ENABLED = "true";
@@ -54,12 +56,16 @@ const rumpfVon = (koerper) => koerper.conversation_initiation_client_data;
 const variablenVon = (koerper) => rumpfVon(koerper).dynamic_variables;
 const uebersteuerungVon = (koerper) => rumpfVon(koerper).conversation_config_override;
 
+function mitZeile(call) {
+  return { ...call, ...begruessungszeile(satzAusAuftrag(call.goal, call.language)) };
+}
+
 function fremdZiel(sprache = "de") {
-  return { ...pinCall(), to: ZIEL_JE_SPRACHE[sprache], language: sprache };
+  return mitZeile({ ...pinCall(), to: ZIEL_JE_SPRACHE[sprache], language: sprache });
 }
 
 function ownerZiel(sprache = "de", calleeIsOwner = true) {
-  return { ...pinCall(), to: ZIEL_JE_SPRACHE[sprache], language: sprache, calleeIsOwner };
+  return mitZeile({ ...pinCall(), to: ZIEL_JE_SPRACHE[sprache], language: sprache, calleeIsOwner });
 }
 
 describe("OC-P2-A: ein Fremd-Ziel sieht exakt den Bestands-Anfragekoerper", () => {
@@ -170,7 +176,7 @@ describe("OC-P2-C: jede unvollstaendige Lage faellt auf den Offenlegungs-Rahmen 
   };
 
   it("OC-P2-C1: calleeIsOwner fehlt (Bestands-Datensatz) -> keine Uebersteuerung, callee_relation leer", async () => {
-    const koerper = await koerperFuer({ call: { ...pinCall(), to: ZIEL_JE_SPRACHE.de } });
+    const koerper = await koerperFuer({ call: mitZeile({ ...pinCall(), to: ZIEL_JE_SPRACHE.de }) });
 
     ohneUebersteuerung(koerper);
     assert.equal(variablenVon(koerper).callee_relation, "");
@@ -349,14 +355,14 @@ const AUFTRAG_3488 = Object.freeze({
   fr: "Je voudrais prendre rendez-vous pour un contrôle des freins",
 });
 const ERWARTET_3488 = Object.freeze({
-  de: `Hallo, ich möchte einen Termin zur Bremsenprüfung vereinbaren – ich bin Hermes, der KI-Assistent von ${OWNER_NAME}, und ich fasse das Gespräch für ${FIRST_NAME} zusammen.`,
-  en: `Hello, I would like to arrange a brake inspection appointment – I am Hermes, the AI assistant of ${OWNER_NAME}, and I will summarise this conversation for ${FIRST_NAME}.`,
-  fr: `Bonjour, je voudrais prendre rendez-vous pour un contrôle des freins – je suis Hermes, l'assistant IA de ${OWNER_NAME}, et je résume cette conversation pour ${FIRST_NAME}.`,
+  de: `Hallo, hier ist Hermes. Ich möchte einen Termin zur Bremsenprüfung vereinbaren – ich bin der KI-Assistent von ${OWNER_NAME}, und ich fasse das Gespräch für ${FIRST_NAME} zusammen.`,
+  en: `Hello, this is Hermes. I would like to arrange a brake inspection appointment – I am the AI assistant of ${OWNER_NAME}, and I will summarise this conversation for ${FIRST_NAME}.`,
+  fr: `Bonjour, ici Hermes. Je voudrais prendre rendez-vous pour un contrôle des freins – je suis l'assistant IA de ${OWNER_NAME}, et je résume cette conversation pour ${FIRST_NAME}.`,
 });
 const KI_HINWEIS_3488 = Object.freeze({
-  de: `ich bin Hermes, der KI-Assistent von ${OWNER_NAME}`,
-  en: `I am Hermes, the AI assistant of ${OWNER_NAME}`,
-  fr: `je suis Hermes, l'assistant IA de ${OWNER_NAME}`,
+  de: `ich bin der KI-Assistent von ${OWNER_NAME}`,
+  en: `I am the AI assistant of ${OWNER_NAME}`,
+  fr: `je suis l'assistant IA de ${OWNER_NAME}`,
 });
 const ZUSAMMENFASSUNG_3488 = Object.freeze({
   de: `, und ich fasse das Gespräch für ${FIRST_NAME} zusammen.`,
@@ -365,13 +371,14 @@ const ZUSAMMENFASSUNG_3488 = Object.freeze({
 });
 const PLATZHALTER_3488 = /\{\{\s*([A-Za-z0-9_]+)\s*\}\}/g;
 
-const anrufIn3488 = (sprache, felder = {}) => ({
-  ...pinCall(),
-  to: ZIEL_JE_SPRACHE[sprache],
-  language: sprache,
-  goal: AUFTRAG_3488[sprache],
-  ...felder,
-});
+const anrufIn3488 = (sprache, felder = {}) =>
+  mitZeile({
+    ...pinCall(),
+    to: ZIEL_JE_SPRACHE[sprache],
+    language: sprache,
+    goal: AUFTRAG_3488[sprache],
+    ...felder,
+  });
 const namensStore3488 = (ownerName) => pinStore({ tenantContext: () => ({ ownerName, firstName: FIRST_NAME }) });
 const vorspann3488 = (call, store = pinStore()) => eroeffnungFuerAnruf({ store, config: pinConfig(), call });
 const zaehle3488 = (text, teil) => text.split(teil).length - 1;
@@ -408,16 +415,16 @@ describe("3488-H2: Anlass vor KI-Satz im selben ersten Redebeitrag", () => {
 
   it("E2: leerer Name -> Ersatzname, nie eine leere Stelle", async () => {
     const leer = namensStore3488("   ");
-    assert.ok(vorspann3488(anrufIn3488("de"), leer).text.includes("ich bin Hermes, der KI-Assistent von meinem Auftraggeber,"));
+    assert.ok(vorspann3488(anrufIn3488("de"), leer).text.includes("ich bin der KI-Assistent von meinem Auftraggeber,"));
     const karte = karteGesprochen3488(await koerperFuer({ call: anrufIn3488("de"), store: leer }), "de");
-    assert.ok(karte.includes("ich bin Hermes, der KI-Assistent von meinem Auftraggeber,"), karte);
+    assert.ok(karte.includes("ich bin der KI-Assistent von meinem Auftraggeber,"), karte);
   });
 
   it("G6: ein Name mit Satzzeichen steht im KI-Satz, auch ein Fragezeichen im Namen bricht den Waechter nicht", () => {
     const mitPunkt = vorspann3488(anrufIn3488("de"), namensStore3488("Dr. M. Müller")).text;
-    assert.ok(mitPunkt.includes("ich bin Hermes, der KI-Assistent von Dr. M. Müller,"), mitPunkt);
+    assert.ok(mitPunkt.includes("ich bin der KI-Assistent von Dr. M. Müller,"), mitPunkt);
     const mitFrage = vorspann3488(anrufIn3488("de"), namensStore3488("Max Wer?")).text;
-    assert.ok(mitFrage.includes("ich bin Hermes, der KI-Assistent von Max Wer?,"), mitFrage);
+    assert.ok(mitFrage.includes("ich bin der KI-Assistent von Max Wer?,"), mitFrage);
     waechterStart3488(mitFrage);
   });
 
@@ -425,9 +432,9 @@ describe("3488-H2: Anlass vor KI-Satz im selben ersten Redebeitrag", () => {
     for (const text of [
       `${ANLASS_3488} Das Gespräch wird für meinen Auftraggeber zusammengefasst.`,
       `${ANLASS_3488} ${KI_SATZ_3488} ${KI_SATZ_3488}`,
-      `${ANLASS_3488} ich bin Hermes, der KI-Assistent.`,
+      `${ANLASS_3488} ich bin der KI-Assistent.`,
       `Haben Sie kurz Zeit? ${ANLASS_3488} ${KI_SATZ_3488}`,
-      `${ANLASS_3488} ich bin Hermes, der KI-Assistent von `,
+      `${ANLASS_3488} ich bin der KI-Assistent von `,
     ]) {
       assert.throws(() => waechterStart3488(text), /agent\.first_message/, text);
     }
@@ -449,21 +456,24 @@ describe("3488-H2: Anlass vor KI-Satz im selben ersten Redebeitrag", () => {
     assert.ok(text.startsWith(pflichtsatz) && pflichtsatz.includes(KI_HINWEIS_3488.en), text);
   });
 
-  it("E7 G4: Anruf an die eigene Nummer bleibt byte-gleich mit Schlussfrage, auch die Voicemail eines Dritt-Anrufs", async () => {
-    const eigene = anrufIn3488("de", { calleeIsOwner: true, goal: "Termin vereinbaren" });
+  it("E7 G4: Anruf an die eigene Nummer spricht die gespeicherte Zeile unveraendert, auch die Voicemail eines Dritt-Anrufs traegt sie ohne angehaengte Frage", async () => {
+    const zeile = begruessungszeile(GESPEICHERTE_ZEILE_3488);
+    const eigene = { ...anrufIn3488("de", { calleeIsOwner: true, goal: "Termin vereinbaren" }), ...zeile };
     const { text } = vorspann3488(eigene);
-    assert.equal(text, "Hey, hier ist Hermes, dein KI-Assistent. Es geht um Folgendes: Termin vereinbaren.");
+    assert.equal(text, `Hey, hier ist Hermes, dein KI-Assistent. ${GESPEICHERTE_ZEILE_3488}`);
     const koerper = await koerperFuer({ call: eigene });
     assert.equal(uebersteuerungVon(koerper).agent.first_message, text);
-    const dritt = await koerperFuer({ call: anrufIn3488("de", { goal: "Termin vereinbaren" }) });
+    const dritt = await koerperFuer({ call: { ...anrufIn3488("de", { goal: "Termin vereinbaren" }), ...zeile } });
     const voicemail = variablenVon(dritt).voicemail_line;
     assert.ok(voicemail.startsWith(LOCALES.de.disclosure(OWNER_NAME)), voicemail);
-    assert.ok(voicemail.includes("Es geht um Folgendes: Termin vereinbaren. Wie sieht es damit aus?"), voicemail);
+    assert.ok(voicemail.includes(`${GESPEICHERTE_ZEILE_3488} Ich versuche es später noch einmal.`), voicemail);
+    assert.ok(!voicemail.includes("Wie sieht es damit aus?"), voicemail);
   });
 });
 
-const ANLASS_3488 = "Hallo, ich rufe an, um einen Termin zu vereinbaren –";
-const KI_SATZ_3488 = "ich bin Hermes, der KI-Assistent von Max, und ich fasse das Gespräch für Max zusammen.";
+const GESPEICHERTE_ZEILE_3488 = "Ich rufe an wegen der neuesten Nachrichten.";
+const ANLASS_3488 = "Hallo, hier ist Hermes. Ich rufe an, um einen Termin zu vereinbaren –";
+const KI_SATZ_3488 = "ich bin der KI-Assistent von Max, und ich fasse das Gespräch für Max zusammen.";
 
 function waechterStart3488(firstMessage) {
   const body = koerperMitUebersteuerung({ agent: { language: "en", first_message: firstMessage } });
@@ -484,16 +494,16 @@ describe("EROEFFNUNG-3735: Variable eroeffnung am Anrufstart", () => {
   const daten = rumpfVon(await koerperFuer({ call: fremdZiel("fr") }));
   assert.equal(
     daten.dynamic_variables.eroeffnung,
-    "Bonjour, voici l'objet de mon appel : Termin vereinbaren – je suis Hermes, l'assistant IA de Pin Testowner, et je résume cette conversation pour Pin.",
+    "Bonjour, ici Hermes. Voici l'objet de mon appel : Termin vereinbaren – je suis l'assistant IA de Pin Testowner, et je résume cette conversation pour Pin.",
   );
   assert.equal(daten.conversation_config_override.agent.first_message, undefined);
   });
 
   it("nur der Schlusspunkt des Anlasses faellt weg, Punkte mitten im Anlass bleiben", async () => {
-  const daten = rumpfVon(await koerperFuer({ call: { ...fremdZiel(), goal: "Termin am 3. Mai klären..." } }));
+  const daten = rumpfVon(await koerperFuer({ call: mitZeile({ ...fremdZiel(), goal: "Termin am 3. Mai klären..." }) }));
   assert.equal(
     daten.dynamic_variables.eroeffnung,
-    "Hallo, es geht um Folgendes: Termin am 3. Mai klären – ich bin Hermes, der KI-Assistent von Pin Testowner, und ich fasse das Gespräch für Pin zusammen.",
+    "Hallo, hier ist Hermes. Es geht um Folgendes: Termin am 3. Mai klären – ich bin der KI-Assistent von Pin Testowner, und ich fasse das Gespräch für Pin zusammen.",
   );
   });
 });

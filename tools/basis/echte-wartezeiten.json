@@ -1,6 +1,5 @@
 [
   "test/abrechnung/server-mit-testdatenbank.js",
-  "test/anrufe/hermes-mit-mail-neustart.js",
   "test/anrufe/hermes-mit-postgres.js",
   "test/anrufe/intern-anrufpause.test.js",
   "test/anrufe/zwei-instanzen-postgres.js",

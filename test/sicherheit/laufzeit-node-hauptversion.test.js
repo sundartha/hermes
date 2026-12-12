@@ -26,7 +26,7 @@ const BASIS_DATEIEN = { ".nvmrc": LAUFZEIT_NVMRC, [AKTION_PFAD]: ECHTE_AKTION };
 
 const ALLES_ALT = {
   veroeffentlicht: async () => new Date(JETZT - 400 * 86_400_000).toISOString(),
-  kopfGepusht: async () => new Date(JETZT - 400 * 86_400_000).toISOString(),
+  ersterPush: async () => new Date(JETZT - 400 * 86_400_000).toISOString(),
   ersterFix: async () => false,
   nodeLtsSeit: async () => "2025-01-01",
   queueEintraege: async () => [],

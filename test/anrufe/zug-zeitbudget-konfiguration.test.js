@@ -1,11 +1,9 @@
 import assert from "node:assert/strict";
 import { test, before } from "node:test";
-import { tempDataDir, seedState } from "../helpers.js";
 import { PROVIDER_WEBHOOK_HARDCUT_MS, turnBudgetMs } from "../../src/turn-budget.ts";
 
 let config;
 before(async () => {
-  process.env.DATA_DIR = tempDataDir(seedState({}));
   process.env.LLM_REQUEST_TIMEOUT_MS = "";
   process.env.LLM_MAX_RETRIES = "";
   process.env.LLM_BACKOFF_MS = "";

@@ -7,6 +7,7 @@ import { TELNYX_TEST_OWNER_NUMBER, seedState } from "../helpers.js";
 import { abrufOhnePool } from "../gemeinsam/abruf-ohne-pool.mjs";
 import { EL_R5_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
 import { initInhaltAufPglite } from "./init-inhalt-pglite.js";
+import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
 const HTTP_OK = 200;
 const AGENT_ID = "agent_r5_test";
@@ -85,7 +86,7 @@ async function rufe(srv, koerper) {
   const res = await abrufOhnePool(`${srv.localUrl}/api/calls`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ to: naechstesZiel(), ...koerper }),
+    body: JSON.stringify({ to: naechstesZiel(), opening_sentence: satzAusAuftrag(koerper.objective, koerper.language), ...koerper }),
   });
   return { status: res.status, body: await res.json() };
 }
@@ -128,7 +129,7 @@ const variablenVon = (start) => start.dynamic_variables;
 const ueberVon = (start) => start.conversation_config_override;
 const letzterAnruf = async (srv) => (await srv.leseSpeicher()).calls.at(-1);
 
-const DE_PFLICHT = "ich bin Hermes, der KI-Assistent von Jonas Beispiel, und ich fasse das Gespräch für Jonas zusammen.";
+const DE_PFLICHT = "ich bin der KI-Assistent von Jonas Beispiel, und ich fasse das Gespräch für Jonas zusammen.";
 
 test("3395-R5: Fremdziel gleicher Sprache - Eroeffnung, Offenlegung und Anrufbeantworter-Text exakt, keine first_message", async () => {
   await mitVorspann({}, async ({ srv }) => {
@@ -140,16 +141,16 @@ test("3395-R5: Fremdziel gleicher Sprache - Eroeffnung, Offenlegung und Anrufbea
     assert.equal(v.eroeffnung, "");
     assert.equal(
       v.eroeffnung_gesagt,
-      `Hallo, es geht um Folgendes: Termin zur Bremsenprüfung vereinbaren – ${DE_PFLICHT}`,
+      `Hallo, hier ist Hermes. Es geht um Folgendes: Termin zur Bremsenprüfung vereinbaren – ${DE_PFLICHT}`,
     );
     assert.equal(
       v.voicemail_line,
       "Guten Tag, hier spricht ein KI-Assistent im Auftrag von Jonas Beispiel. Das Gespräch wird für meinen Auftraggeber zusammengefasst. " +
         "Ich hinterlasse diese Nachricht, weil niemand abgehoben hat. Es geht um Folgendes: Termin zur Bremsenprüfung vereinbaren. " +
-        "Wie sieht es damit aus? Ich versuche es später noch einmal. Auf Wiederhören.",
+        "Ich versuche es später noch einmal. Auf Wiederhören.",
     );
     assert.equal(v.callee_relation, "");
-    assert.deepEqual(ueberVon(inhalt).agent, { language: "de", first_message: "Es geht um Folgendes: Termin zur Bremsenprüfung vereinbaren. Bitte sprechen Sie." });
+    assert.deepEqual(ueberVon(inhalt).agent, { language: "de", first_message: "" });
     assert.equal(ueberVon(inhalt).tts.voice_id, "cqPdIo76zSHFDcSZpFov");
   });
 });
@@ -157,16 +158,16 @@ test("3395-R5: Fremdziel gleicher Sprache - Eroeffnung, Offenlegung und Anrufbea
 test("3395-R5: franzoesisches Ziel bei deutschem Mandanten - Pflichtsatz und Gespraech deutsch", async () => {
   await mitVorspann({}, async ({ srv }) => {
     const inhalt = await vorspannInit(srv, { to: FR_ZIEL, objective: "Ist der Tisch frei?" });
-    const gesprochen = `Hallo, ich rufe an, um ein kurzes Anliegen zu klären – ${DE_PFLICHT}`;
+    const gesprochen = `Hallo, hier ist Hermes. Ich rufe an, um ein kurzes Anliegen zu klären – ${DE_PFLICHT}`;
     assert.equal(ueberVon(inhalt).agent.language, "de");
-    assert.equal(ueberVon(inhalt).agent.first_message, "Ich rufe an, um ein kurzes Anliegen zu klären. Bitte sprechen Sie.");
+    assert.equal(ueberVon(inhalt).agent.first_message, "", "nach dem Vorspann ist die erste Nachricht des Agenten leer");
     assert.equal(variablenVon(inhalt).eroeffnung_gesagt, gesprochen);
     assert.equal(variablenVon(inhalt).eroeffnung, "");
     assert.equal(variablenVon(inhalt).opening_line, "ich rufe an, um ein kurzes Anliegen zu klären.");
     assert.match(variablenVon(inhalt).callee_timezone, /Europe\/Paris/);
     assert.equal(
       variablenVon(inhalt).voicemail_line,
-      "Guten Tag, hier spricht ein KI-Assistent im Auftrag von Jonas Beispiel. Das Gespräch wird für meinen Auftraggeber zusammengefasst. Ich hinterlasse diese Nachricht, weil niemand abgehoben hat. Ich rufe an, um ein kurzes Anliegen zu klären. Wie sieht es damit aus? Ich versuche es später noch einmal. Auf Wiederhören.",
+      "Guten Tag, hier spricht ein KI-Assistent im Auftrag von Jonas Beispiel. Das Gespräch wird für meinen Auftraggeber zusammengefasst. Ich hinterlasse diese Nachricht, weil niemand abgehoben hat. Ich rufe an, um ein kurzes Anliegen zu klären. Ich versuche es später noch einmal. Auf Wiederhören.",
     );
   });
 });
@@ -176,7 +177,7 @@ test("3395-R5: Sprachwunsch und Mandantensprache bestimmen Gespraechssprache und
   const wunsch = await einAnruf({ sprache: "fr" }, { objective: "Book a table", language: "en" });
   assert.equal(ueberVon(mandant.start).agent.language, "fr");
   assert.equal(ueberVon(wunsch.start).agent.language, "en");
-  assert.equal(ueberVon(mandant.start).agent.first_message, "Voici l'objet de mon appel : Réserver une table. Je vous écoute.");
+  assert.equal(ueberVon(mandant.start).agent.first_message, "", "nach dem Vorspann ist die erste Nachricht des Agenten leer");
   assert.ok(variablenVon(mandant.start).eroeffnung_gesagt.startsWith("Bonjour"));
   assert.equal(ueberVon(mandant.start).tts.voice_id, ueberVon(wunsch.start).tts.voice_id);
   assert.equal(variablenVon(mandant.start).opening_line, "voici l'objet de mon appel : Réserver une table.");

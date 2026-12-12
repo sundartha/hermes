@@ -3,7 +3,7 @@ import test from "node:test";
 
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { nowSeconds } from "../helpers.js";
-import { postgresVorhanden, zeilenBis } from "./hermes-mit-postgres.js";
+import { postgresVorhanden } from "./hermes-mit-postgres.js";
 import { EL_BEIN, HTTP_OK, ZUSTAND_FEHLT, mitAnbieter, platziereUndHebeAb, zaehleMarke } from "./vorspann-zwei-instanzen-hilfen.js";
 
 const ZEITGRENZE_MS = 120_000;
@@ -24,9 +24,12 @@ function elBeinEreignis(signer, srv, { callId, art: eventType }) {
 test("Legt das EL-Bein vor der Bruecke auf einer Instanz auf, die den Anruf nicht aufgebaut hat, ist der Rueckfall in der Datenbank vermerkt und der Anruf beendet, ohne zustand_fehlt und ohne Fristumleitung", { timeout: ZEITGRENZE_MS }, async (t) => {
   if (!postgresVorhanden()) return;
   await mitAnbieter(t, async (srv) => {
-    const { callId } = await platziereUndHebeAb(srv);
+    const { callId } = await platziereUndHebeAb(t, srv);
     assert.equal((await elBeinEreignis(srv.signer, srv.b, { callId, art: "call.hangup" })).status, HTTP_OK);
-    const zeilen = await zeilenBis(async () => (await srv.sql(BINDUNG_SQL, [callId])).rows, (liste) => liste[0].status !== "active" && liste[0].failure_reason !== null && liste[0].el_fallback_at !== null);
+    const zeilen = await srv.warteBis(t, async () => {
+      const liste = (await srv.sql(BINDUNG_SQL, [callId])).rows;
+      return liste[0].status !== "active" && liste[0].failure_reason !== null && liste[0].el_fallback_at !== null ? liste : null;
+    });
     assert.ok(zeilen[0].failure_reason.startsWith("el_uebergabe_gescheitert"));
     assert.equal(zeilen[0].status, "failed");
     assert.equal(zaehleMarke([srv.a, srv.b], "[el-inbound] frist_abgelaufen"), 0);

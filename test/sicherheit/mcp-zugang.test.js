@@ -14,6 +14,7 @@ import {
   EL_OUTBOUND_BOOT_ENV,
 } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
+import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
 const HTTP_OK = 200;
 const HTTP_UNAUTHORIZED = 401;
@@ -70,8 +71,8 @@ before(async () => {
       profiles: { [TENANT_A]: planProfileFor("business"), [TENANT_B]: planProfileFor("business") },
       numbers: [ownNumber],
       calls: [
-        seedCall({ id: CALL_A, tenantId: TENANT_A, status: "completed", summary: SUMMARY_A }),
-        seedCall({ id: CALL_B, tenantId: TENANT_B, status: "completed", summary: SUMMARY_B }),
+        seedCall({ id: CALL_A, tenantId: TENANT_A, status: "completed", summary: SUMMARY_A, result: { outcome: "Termin bestaetigt", nextStep: null } }),
+        seedCall({ id: CALL_B, tenantId: TENANT_B, status: "completed", summary: SUMMARY_B, result: { outcome: "Termin bestaetigt", nextStep: null } }),
       ],
     }),
   });
@@ -123,7 +124,7 @@ test("SG-03 Token ohne verlangte Scopes wird an /mcp abgelehnt", async () => {
 
 test("SG-10 place_call ohne Anmeldung oder mit Sperrdaten im Anruf-Argument löst keinen Anruf aus", async () => {
   const tokenA = await hermes.idp.sign({ sub: SUB_A });
-  const request = { to: TARGET, objective: OBJECTIVE };
+  const request = { to: TARGET, objective: OBJECTIVE, opening_sentence: satzAusAuftrag(OBJECTIVE), language: "de" };
   const callsBefore = (await storedCalls()).length;
 
   const anonymous = await toMcp(null, toolCall("place_call", request));

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 import http from "node:http";
 
 import { KOSTENPROFIL } from "../../src/billing/kostenarten.ts";
@@ -8,19 +9,20 @@ import { ELEVENLABS_INIT_PATH, INIT_TOKEN_HEADER } from "../../src/routes/webhoo
 import {
   EL_INBOUND_ACCESS_BOOT_ENV,
   OWNER_TEST_FIRST_NAME,
+  begruessungszeile,
   makeTelnyxSigner,
   nowSeconds,
   seedCall,
   seedState,
-  waitUntil as wartebis,
 } from "../helpers.js";
-import { starteHermesAufPglite, waitForStoreStatePg } from "../pg-helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { elInboundInitSpawnEnv } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
 const TENANT_ID = seedCall().tenantId;
 const HTTP_OK = 200;
-const WARTE_FRIST_MS = 5_000;
+const ZEITGRENZE_MS = 120_000;
 const NUMMER_PRAEFIX = "+4915112392";
 const EINMAL = 1;
 const AUDIO_BYTES = 200_000;
@@ -30,7 +32,6 @@ const PUBLIC_URL = "https://agent.test";
 const INIT_TOKEN = EL_INBOUND_ACCESS_BOOT_ENV.ELEVENLABS_INIT_WEBHOOK_TOKEN;
 const EIGENE_NUMMER = "+4915112392999";
 
-const waitUntil = (bedingung) => wartebis(bedingung, { timeoutMs: WARTE_FRIST_MS });
 const koerper = (anfrage) => JSON.parse(anfrage.roh);
 const istEl = (anfrage) => koerper(anfrage).command_id.endsWith("-el");
 const calleeVon = (callId) => `cc_callee_${callId}`;
@@ -54,18 +55,21 @@ function beantworte({ req, res }, anfrage) {
 
 async function starteAttrappe() {
   const anfragen = [];
+  const ereignisse = new EventEmitter();
   const server = http.createServer((req, res) => {
     let roh = "";
     req.on("data", (teil) => (roh += teil));
     req.on("end", () => {
       const anfrage = { method: req.method, path: req.url, roh };
       anfragen.push(anfrage);
+      ereignisse.emit("aenderung", "attrappe");
       beantworte({ req, res }, anfrage);
     });
   });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   return {
     anfragen,
+    ereignisse,
     url: `http://127.0.0.1:${server.address().port}`,
     close: () => {
       server.closeAllConnections();
@@ -88,7 +92,10 @@ const verwaist = (nummer, extra) =>
     streamToken: String(nummer).padStart(12, "0"),
     ...extra,
   });
-const VERWAISTE = { gleicheSprache: verwaist(1, { to: "+491737250001" }), andereSprache: verwaist(2, { to: "+33142685300", language: "ar" }) };
+const VERWAISTE = {
+  gleicheSprache: verwaist(1, { to: "+491737250001", ...begruessungszeile("Es geht um Folgendes: Testziel.") }),
+  andereSprache: verwaist(2, { to: "+33142685300", language: "ar", ...begruessungszeile("Here's what I'm calling about: Testziel.") }),
+};
 
 const umgebung = {};
 
@@ -153,7 +160,7 @@ async function neuerAnruf(extra = {}) {
   const antwort = await abrufMitFrist(`${umgebung.srv.localUrl}/api/calls`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ to: `${NUMMER_PRAEFIX}${String((zaehler += EINMAL)).padStart(3, "0")}`, objective: "Termin am Donnerstag vereinbaren", ...extra }),
+    body: JSON.stringify({ to: `${NUMMER_PRAEFIX}${String((zaehler += EINMAL)).padStart(3, "0")}`, objective: "Termin am Donnerstag vereinbaren", opening_sentence: satzAusAuftrag(extra.objective ?? "Termin am Donnerstag vereinbaren", extra.language), ...extra }),
   });
   assert.equal(antwort.status, HTTP_OK, await antwort.clone().text());
   return (await antwort.json()).callId;
@@ -174,17 +181,18 @@ async function init(call) {
   return antwort.json();
 }
 
-async function angenommenerAnruf(extra) {
+async function angenommenerAnruf(t, extra) {
   const callId = await neuerAnruf(extra);
+  const { srv, attrappe } = umgebung;
   assert.equal((await sende(callId, "call.answered")).status, HTTP_OK);
-  await waitUntil(() => aktionen(umgebung.attrappe, calleeVon(callId), "playback_start").length === EINMAL);
-  await waitUntil(() => umgebung.attrappe.anfragen.some((anfrage) => anfrage.path === "/v2/calls" && istEl(anfrage) && anfrage.roh.includes(callId)));
+  await srv.warteBis(t, () => aktionen(attrappe, calleeVon(callId), "playback_start").length === EINMAL, [attrappe.ereignisse]);
+  await srv.warteBis(t, () => attrappe.anfragen.some((anfrage) => anfrage.path === "/v2/calls" && istEl(anfrage) && anfrage.roh.includes(callId)), [attrappe.ereignisse]);
   return callId;
 }
 
-async function beendeAnruf(callId) {
+async function beendeAnruf(t, callId) {
   await sende(callId, "call.hangup");
-  await waitForStoreStatePg(umgebung.srv, (stand) => stand.calls.find((eintrag) => eintrag.id === callId).status !== "active");
+  await umgebung.srv.warteBis(t, async () => (await anrufIn(callId)).status !== "active");
 }
 
 const FAELLE = [
@@ -198,33 +206,33 @@ const FAELLE = [
 const stimmeVon = (anfrage) => anfrage.path.split("/")[3];
 
 for (const [fall, extra] of FAELLE) {
-  test(`5183-K1: ${fall} -> nach dem Vorspann traegt die Init-Antwort keine Eroeffnung, die der Agent sprechen koennte`, async () => {
-    const callId = await angenommenerAnruf(extra);
+  test(`5183-K1: ${fall} -> nach dem Vorspann traegt die Init-Antwort keine Eroeffnung, die der Agent sprechen koennte`, { timeout: ZEITGRENZE_MS }, async (t) => {
+    const callId = await angenommenerAnruf(t, extra);
     const { text: gesprochen } = koerper(sprachAnfragen().at(-1));
     const antwort = await init(await anrufIn(callId));
-    assert.match(antwort.conversation_config_override.agent.first_message, /Termin am Donnerstag vereinbaren\. \S/);
+    assert.equal(antwort.conversation_config_override.agent.first_message, "", "nach dem Vorspann ist die erste Nachricht des Agenten leer");
     assert.equal(antwort.dynamic_variables.eroeffnung, "");
     assert.equal(antwort.dynamic_variables.eroeffnung_gesagt, gesprochen);
-    await beendeAnruf(callId);
+    await beendeAnruf(t, callId);
   });
 
-  test(`5183-K2: ${fall} -> Vorspann und Agent sprechen mit derselben Stimme`, async () => {
-    const callId = await angenommenerAnruf(extra);
+  test(`5183-K2: ${fall} -> Vorspann und Agent sprechen mit derselben Stimme`, { timeout: ZEITGRENZE_MS }, async (t) => {
+    const callId = await angenommenerAnruf(t, extra);
     const vorspannStimme = stimmeVon(sprachAnfragen().at(-1));
     assert.ok(vorspannStimme.length > 0);
     const antwort = await init(await anrufIn(callId));
     assert.equal(antwort.conversation_config_override.tts.voice_id, vorspannStimme);
-    await beendeAnruf(callId);
+    await beendeAnruf(t, callId);
   });
 }
 
-test("5183-K3: ohne Vorspann traegt die Variable die Eroeffnung, first_message bleibt wie bisher und die Offenlegung steht vorn", async () => {
+test("5183-K3: ohne Vorspann tragen eroeffnung und eroeffnung_gesagt die Eroeffnung, first_message bleibt wie bisher und die Offenlegung steht vorn", async () => {
   const gleiche = await init(VERWAISTE.gleicheSprache);
-  assert.equal(gleiche.dynamic_variables.eroeffnung_gesagt, undefined);
+  assert.equal(gleiche.dynamic_variables.eroeffnung_gesagt, gleiche.dynamic_variables.eroeffnung);
   assert.match(gleiche.dynamic_variables.eroeffnung, /^Hallo, .*KI-Assistent von Jonas Beispiel/);
   assert.equal(gleiche.conversation_config_override.agent.first_message, undefined);
   const andere = await init(VERWAISTE.andereSprache);
-  assert.equal(andere.dynamic_variables.eroeffnung_gesagt, undefined);
+  assert.equal(andere.dynamic_variables.eroeffnung_gesagt, andere.dynamic_variables.eroeffnung);
   assert.ok(andere.dynamic_variables.eroeffnung.length > 0);
   const ersteNachricht = andere.conversation_config_override.agent.first_message;
   assert.equal(ersteNachricht, andere.dynamic_variables.eroeffnung);

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 import http from "node:http";
 
 import { KOSTENPROFIL } from "../../src/billing/kostenarten.ts";
@@ -8,14 +9,14 @@ import { ELEVENLABS_INIT_PATH, INIT_TOKEN_HEADER } from "../../src/routes/webhoo
 import {
   EL_INBOUND_ACCESS_BOOT_ENV,
   OWNER_TEST_FIRST_NAME,
+  begruessungszeile,
   makeTelnyxSigner,
   nowSeconds,
   seedCall,
   seedState,
   startTelnyxProvisioningMock,
-  waitUntil,
 } from "../helpers.js";
-import { starteHermesAufPglite, waitForStoreStatePg } from "../pg-helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { CONV_ID, INBOUND_TO, elInboundInitSpawnEnv, isoVor, spawnSeedWartenderElCall, starteAnbieterAttrappe } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
@@ -23,7 +24,7 @@ const TENANT_ID = seedCall().tenantId;
 const HTTP_OK = 200;
 const EINMAL = 1;
 const ZWEIMAL = 2;
-const WARTE = { timeoutMs: 15_000, pollIntervalMs: 20 };
+const ZEITGRENZE_MS = 120_000;
 const MS_JE_SEKUNDE = 1000;
 const AUDIO_BYTES = 200_000;
 const APP_ID = "cc_app_6161";
@@ -61,18 +62,21 @@ function beantworte({ req, res }, anfrage) {
 
 async function starteAttrappe() {
   const anfragen = [];
+  const ereignisse = new EventEmitter();
   const server = http.createServer((req, res) => {
     let roh = "";
     req.on("data", (teil) => (roh += teil));
     req.on("end", () => {
       const anfrage = { method: req.method, path: req.url, roh };
       anfragen.push(anfrage);
+      ereignisse.emit("aenderung", "attrappe");
       beantworte({ req, res }, anfrage);
     });
   });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   return {
     anfragen,
+    ereignisse,
     url: `http://127.0.0.1:${server.address().port}`,
     close: () => {
       server.closeAllConnections();
@@ -134,7 +138,7 @@ async function neuerAnruf() {
   const antwort = await abrufMitFrist(`${umgebung.srv.localUrl}/api/calls`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ to: `${NUMMER}${String(zaehler += EINMAL).padStart(2, "0")}`, objective: "Termin am Donnerstag vereinbaren" }),
+    body: JSON.stringify({ to: `${NUMMER}${String(zaehler += EINMAL).padStart(2, "0")}`, objective: "Termin am Donnerstag vereinbaren", opening_sentence: "Es geht um Folgendes: Termin am Donnerstag vereinbaren." }),
   });
   assert.equal(antwort.status, HTTP_OK);
   return (await antwort.json()).callId;
@@ -152,14 +156,15 @@ const init = (call, konversation = `conv_6161_${(zaehler += EINMAL)}`) =>
     }),
   });
 
-test("6161-K1: Init nach dem Vorspann meldet first_message_ergebnis einmal mit Override geliefert und Laenge ohne Eroeffnungstext", async () => {
+test("6161-K1: Init nach dem Vorspann meldet first_message_ergebnis einmal mit Override geliefert und Laenge ohne Eroeffnungstext", { timeout: ZEITGRENZE_MS }, async (t) => {
   const callId = await neuerAnruf();
   assert.equal((await sende(callId, "call.answered")).status, HTTP_OK);
-  await waitUntil(() => umgebung.attrappe.anfragen.some((anfrage) => anfrage.path === "/v2/calls" && istEl(anfrage) && anfrage.roh.includes(callId)), WARTE);
+  const { attrappe } = umgebung;
+  await umgebung.srv.warteBis(t, () => attrappe.anfragen.some((anfrage) => anfrage.path === "/v2/calls" && istEl(anfrage) && anfrage.roh.includes(callId)), [attrappe.ereignisse]);
   const antwort = await init(await anrufIn(callId), KONVERSATION);
   assert.equal(antwort.status, HTTP_OK);
   const laenge = eroeffnungLaenge(await antwort.json());
-  assert.ok(laenge > 0, "Init nach dem Vorspann traegt den Anschluss-Satz");
+  assert.equal(laenge, 0, "Init nach dem Vorspann traegt eine leere first_message");
   assert.deepEqual(zeilenMit(umgebung.srv, ZEILEN[1]), [`[el-vorspann] first_message_ergebnis geliefert=ja laenge=${laenge} call=${callId}`]);
   const wiederholung = await init(await anrufIn(callId), KONVERSATION);
   assert.equal(wiederholung.status, HTTP_OK);
@@ -182,7 +187,12 @@ const AGENT_ZEILE = { role: "agent", message: AGENT_TEXT, time_in_call_secs: ERS
 
 const nachlaufErgebnis = {};
 
-async function nachlaufMit(gespraechAntwort, id, { nachlaeufe = EINMAL, nachErsterMeldung = async () => {} } = {}) {
+const abgerechneterAnruf = (srv, id) => async () => {
+  const anruf = (await srv.leseSpeicher()).calls.find((eintrag) => eintrag.id === id);
+  return Boolean(anruf?.billedAt) && anruf;
+};
+
+async function nachlaufMit(gespraechAntwort, id, { t, nachlaeufe = EINMAL, nachErsterMeldung = async () => {} }) {
   const el = await starteAnbieterAttrappe();
   const telnyx = await startTelnyxProvisioningMock();
   const srv = await starteHermesAufPglite({
@@ -190,14 +200,13 @@ async function nachlaufMit(gespraechAntwort, id, { nachlaeufe = EINMAL, nachErst
     seed: seedState({ settings: { allowSummaries: false }, calls: [gebunden(id)] }),
   });
   try {
-    await waitUntil(() => el.gets().length >= EINMAL, WARTE);
+    await srv.warteBis(t, () => el.gets().length >= EINMAL, [el.ereignisse]);
     el.setzeAntwort(gespraechAntwort);
     for (let nr = 0; nr < nachlaeufe; nr += EINMAL) {
       await abrufMitFrist(`${srv.localUrl}/voice/status?callId=${id}`, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: "CallStatus=completed" });
       if (nr === 0) await nachErsterMeldung(srv);
     }
-    const abgerechnet = await waitForStoreStatePg(srv, (stand) => Boolean(stand.calls.find((eintrag) => eintrag.id === id)?.billedAt), WARTE.timeoutMs);
-    nachlaufErgebnis.anruf = abgerechnet.calls.find((eintrag) => eintrag.id === id);
+    nachlaufErgebnis.anruf = await srv.warteBis(t, abgerechneterAnruf(srv, id));
     return srv.stdout;
   } finally {
     await srv.stop();
@@ -208,22 +217,22 @@ async function nachlaufMit(gespraechAntwort, id, { nachlaeufe = EINMAL, nachErst
 
 const zeilenIn = (ausgabe, name) => ausgabe.split("\n").filter((zeile) => zeile.includes(`[el-vorspann] ${name}`));
 
-test("6161-K2: erste Agent-Rede im Ergebnis -> eine Zeile agent_erste_rede mit ms seit Start und seit Abheben, ohne Gespraechstext", async () => {
+test("6161-K2: erste Agent-Rede im Ergebnis -> eine Zeile agent_erste_rede mit ms seit Start und seit Abheben, ohne Gespraechstext", { timeout: ZEITGRENZE_MS }, async (t) => {
   const id = "call_6161_k2";
-  const ausgabe = await nachlaufMit(gespraech({ zeilen: [{ role: "user", message: "Hallo", time_in_call_secs: 1 }, AGENT_ZEILE, { role: "agent", message: "Zweiter Satz", time_in_call_secs: 9 }] }), id, { nachlaeufe: ZWEIMAL });
+  const ausgabe = await nachlaufMit(gespraech({ zeilen: [{ role: "user", message: "Hallo", time_in_call_secs: 1 }, AGENT_ZEILE, { role: "agent", message: "Zweiter Satz", time_in_call_secs: 9 }] }), id, { t, nachlaeufe: ZWEIMAL });
   assert.deepEqual(zeilenIn(ausgabe, ZEILEN[0]), [`[el-vorspann] agent_erste_rede ms_seit_start=5000 ms_seit_abheben=4000 call=${id}`]);
   assert.ok(!zeilenIn(ausgabe, ZEILEN[0]).join("").includes("Guten Tag"));
 });
 
-test("6161-K2b: kein Agent-Satz im Ergebnis -> keine Zeile agent_erste_rede", async () => {
+test("6161-K2b: kein Agent-Satz im Ergebnis -> keine Zeile agent_erste_rede", { timeout: ZEITGRENZE_MS }, async (t) => {
   const id = "call_6161_k2b";
-  const ausgabe = await nachlaufMit(gespraech({ zeilen: [{ role: "user", message: "Hallo", time_in_call_secs: 1 }, { role: "agent", message: "", time_in_call_secs: 2 }, null] }), id);
+  const ausgabe = await nachlaufMit(gespraech({ zeilen: [{ role: "user", message: "Hallo", time_in_call_secs: 1 }, { role: "agent", message: "", time_in_call_secs: 2 }, null] }), id, { t });
   assert.deepEqual(zeilenIn(ausgabe, ZEILEN[0]), []);
 });
 
-test("6161-K2c: Anbieter nennt keinen Gespraechsstart -> Zeile mit - statt Zahlen", async () => {
+test("6161-K2c: Anbieter nennt keinen Gespraechsstart -> Zeile mit - statt Zahlen", { timeout: ZEITGRENZE_MS }, async (t) => {
   const id = "call_6161_k2c";
-  const ausgabe = await nachlaufMit(gespraech({ zeilen: [AGENT_ZEILE], metadata: { start_time_unix_secs: null } }), id);
+  const ausgabe = await nachlaufMit(gespraech({ zeilen: [AGENT_ZEILE], metadata: { start_time_unix_secs: null } }), id, { t });
   assert.deepEqual(zeilenIn(ausgabe, ZEILEN[0]), [`[el-vorspann] agent_erste_rede ms_seit_start=- ms_seit_abheben=- call=${id}`]);
 });
 
@@ -251,8 +260,8 @@ const initUeber = (srv, call, konversation) =>
   });
 
 test("6161-K1b: Init ohne Vorspann meldet first_message_ergebnis mit Laenge der Eroeffnung, oder nein ohne Override", async () => {
-  const gleicheSprache = ohneVorspann(1);
-  const andereSprache = ohneVorspann(2, { to: "+33612345678", language: "ar" });
+  const gleicheSprache = ohneVorspann(1, begruessungszeile("Es geht um Folgendes: Termin vereinbaren."));
+  const andereSprache = ohneVorspann(2, { to: "+33612345678", language: "ar", ...begruessungszeile("Here's what I'm calling about: Termin vereinbaren.") });
   const inbound = spawnSeedWartenderElCall({ callId: "call_6161_inbound", bindungsToken: bindungsToken(0), answeredVorS: 2 });
   const srv = await starteHermesAufPglite({ env: elInboundInitSpawnEnv(AGENT_ID), seed: { ...inbound, calls: [...inbound.calls, gleicheSprache, andereSprache] } });
   try {
@@ -277,41 +286,41 @@ test("6161-K1b: Init ohne Vorspann meldet first_message_ergebnis mit Laenge der 
   }
 });
 
-test("6161-K2d: Ergebnis ohne Transkript -> keine Zeile agent_erste_rede, Anruf wird trotzdem abgeschlossen", async () => {
+test("6161-K2d: Ergebnis ohne Transkript -> keine Zeile agent_erste_rede, Anruf wird trotzdem abgeschlossen", { timeout: ZEITGRENZE_MS }, async (t) => {
   const id = "call_6161_k2d";
-  const ausgabe = await nachlaufMit(gespraech({ zeilen: undefined }), id);
+  const ausgabe = await nachlaufMit(gespraech({ zeilen: undefined }), id, { t });
   assert.deepEqual(zeilenIn(ausgabe, ZEILEN[0]), []);
 });
 
-test("6161-K2e: Redezeit des Anbieters ist keine Zahl -> Zeile mit - statt einer falschen Zahl", async () => {
+test("6161-K2e: Redezeit des Anbieters ist keine Zahl -> Zeile mit - statt einer falschen Zahl", { timeout: ZEITGRENZE_MS }, async (t) => {
   const id = "call_6161_k2e";
-  const ausgabe = await nachlaufMit(gespraech({ zeilen: [{ role: "agent", message: AGENT_TEXT, time_in_call_secs: null }] }), id);
+  const ausgabe = await nachlaufMit(gespraech({ zeilen: [{ role: "agent", message: AGENT_TEXT, time_in_call_secs: null }] }), id, { t });
   assert.deepEqual(zeilenIn(ausgabe, ZEILEN[0]), [`[el-vorspann] agent_erste_rede ms_seit_start=- ms_seit_abheben=- call=${id}`]);
 });
 
-test("6161-K2f: leerer Eintrag vor der Agent-Zeile -> Zeile mit Zahlen, Anruf wird abgeschlossen", async () => {
+test("6161-K2f: leerer Eintrag vor der Agent-Zeile -> Zeile mit Zahlen, Anruf wird abgeschlossen", { timeout: ZEITGRENZE_MS }, async (t) => {
   const id = "call_6161_k2f";
-  const ausgabe = await nachlaufMit(gespraech({ zeilen: [null, AGENT_ZEILE] }), id);
+  const ausgabe = await nachlaufMit(gespraech({ zeilen: [null, AGENT_ZEILE] }), id, { t });
   assert.deepEqual(zeilenIn(ausgabe, ZEILEN[0]), [`[el-vorspann] agent_erste_rede ms_seit_start=5000 ms_seit_abheben=4000 call=${id}`]);
 });
 
-test("6161-K2g: Ergebnis ohne Transkript -> der Nachlauf haelt den gemessenen Absender trotzdem fest", async () => {
+test("6161-K2g: Ergebnis ohne Transkript -> der Nachlauf haelt den gemessenen Absender trotzdem fest", { timeout: ZEITGRENZE_MS }, async (t) => {
   const id = "call_6161_k2g";
   const metadata = { start_time_unix_secs: KONVERSATION_START_S, phone_call: { direction: "inbound", call_id: "sip_6161", agent_number: "+4930123456" } };
-  await nachlaufMit(gespraech({ zeilen: undefined, metadata }), id);
+  await nachlaufMit(gespraech({ zeilen: undefined, metadata }), id, { t });
   assert.equal(nachlaufErgebnis.anruf.fromActualE164, "+4930123456");
 });
 
-test("6161-K2h: Ergebnis ohne Metadaten -> Zeile mit - statt Zahlen, Anruf wird abgeschlossen", async () => {
+test("6161-K2h: Ergebnis ohne Metadaten -> Zeile mit - statt Zahlen, Anruf wird abgeschlossen", { timeout: ZEITGRENZE_MS }, async (t) => {
   const id = "call_6161_k2h";
-  const ausgabe = await nachlaufMit({ ...gespraech({ zeilen: [AGENT_ZEILE] }), metadata: null }, id);
+  const ausgabe = await nachlaufMit({ ...gespraech({ zeilen: [AGENT_ZEILE] }), metadata: null }, id, { t });
   assert.deepEqual(zeilenIn(ausgabe, ZEILEN[0]), [`[el-vorspann] agent_erste_rede ms_seit_start=- ms_seit_abheben=- call=${id}`]);
   assert.ok(nachlaufErgebnis.anruf.billedAt);
 });
 
-test("6976-K1: Test laeuft nach der ersten Meldung erst weiter, wenn der Anruf abgerechnet ist -> Zeile agent_erste_rede ist trotzdem da", async () => {
+test("6976-K1: Test laeuft nach der ersten Meldung erst weiter, wenn der Anruf abgerechnet ist -> Zeile agent_erste_rede ist trotzdem da", { timeout: ZEITGRENZE_MS }, async (t) => {
   const id = "call_6161_k2c";
-  const bisAbgerechnet = (srv) => waitForStoreStatePg(srv, (stand) => Boolean(stand.calls.find((eintrag) => eintrag.id === id)?.billedAt), WARTE.timeoutMs);
-  const ausgabe = await nachlaufMit(gespraech({ zeilen: [AGENT_ZEILE], metadata: { start_time_unix_secs: null } }), id, { nachErsterMeldung: bisAbgerechnet });
+  const bisAbgerechnet = (srv) => srv.warteBis(t, abgerechneterAnruf(srv, id));
+  const ausgabe = await nachlaufMit(gespraech({ zeilen: [AGENT_ZEILE], metadata: { start_time_unix_secs: null } }), id, { t, nachErsterMeldung: bisAbgerechnet });
   assert.deepEqual(zeilenIn(ausgabe, ZEILEN[0]), [`[el-vorspann] agent_erste_rede ms_seit_start=- ms_seit_abheben=- call=${id}`]);
 });

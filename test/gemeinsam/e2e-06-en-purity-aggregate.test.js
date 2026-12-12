@@ -1,12 +1,12 @@
 import { test, before } from "node:test";
 import assert from "node:assert/strict";
 import {
-  tempDataDir,
   seedState,
   seedCall,
-  startServer,
   postTelnyxIncoming,
 } from "../helpers.js";
+import { oeffneFassadeAufPglite, starteHermesAufPglite } from "../pg-helpers.js";
+import { saeeBestand } from "../gemeinsam/pglite-bestand.js";
 import { GERMAN_STOPWORDS } from "../gemeinsam/deutsch-erkennung.mjs";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { makeCallFinish } from "../../src/telephony/call-finish.ts";
@@ -28,7 +28,9 @@ before(async () => {
       { id: "num_en", e164: "+12025550188", tenantId: TENANT_EN, provider: "telnyx", status: "active", providerNumberId: null },
     ],
   });
-  process.env.DATA_DIR = tempDataDir(seed);
+  const { speicher, db } = await oeffneFassadeAufPglite();
+  await saeeBestand(db, seed);
+  await speicher.zustandNachladen();
   await import("../../src/config.ts");
   ({ systemPrompt, toolDefs } = await import("../../src/claude.js"));
 });
@@ -44,7 +46,7 @@ test("Sprachreinheit: germanLeakCount ueber sieben Kanaele ist 0 fuer einen EN-T
   leaksOf("systemPrompt", systemPrompt(callEn), leaks);
   leaksOf("toolDefs", JSON.stringify(toolDefs("en")), leaks);
 
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     seed: seedState({
       tenants: [
         { id: BOOTSTRAP_TENANT_ID, status: "active", ownerName: "Jonas Beispiel" },

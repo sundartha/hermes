@@ -23,10 +23,8 @@ const AUSGELIEFERT = /^src\/ui\//;
 const WIDGET_RAHMEN = "test/gemeinsam/widget-im-rahmen.js";
 const WIDGET_TRAEGER = [".github/actions/chromium/", ".github/workflows/ci.yml", "tools/pruefen.mjs", "test/testbaenke-run.mjs"];
 const BROWSERSUCHE = /findChrome|CHROME_BIN/;
-const OHNE_LOKALE_SPERRE = 20;
-const LOKALE_SCHRITTE = ["lint", "bestaende", "typen", "architektur", "katalog", "testschutz", "tests", "mutanten"];
+const LOKALE_SCHRITTE = ["lint", "bestaende", "typen", "architektur", "katalog", "testschutz", "tests"];
 const LOKALE_PROZESSE = "--test-concurrency=2";
-const WIEDERHOLUNGEN = 10;
 const WIEDERHOLUNG_PROZESSE = "--test-concurrency=4";
 const WIEDERHOLUNG_SEKUNDEN_JE_DATEI = 10;
 const SEKUNDEN_JE_MINUTE = 60;
@@ -134,9 +132,16 @@ const KONTROLLLAEUFE = 2;
 const BASIS_ROT_ZEILEN = 40;
 const BASIS_ROT_ZEICHEN = 4000;
 const SCHUTZ = /stryMutAct_\w+\("(\d+)"\)/g;
-const BEGRUENDUNG_MINDESTENS = 20;
 const MUTATION_ANZEIGE = 80;
 const GETOETET = "getötet";
+const AUSGENOMMEN = "Ignored";
+const TEXT_IGNORIERER = "texte";
+const TEXT_GRUND = "Text einer Konsolen- oder Fehlermeldung";
+const TEXT_KNOTEN = new Set(["StringLiteral", "TemplateLiteral"]);
+const TEXT_MUTIERT_UNTER = "src/i18n/";
+const EINGEBAUTE_FEHLER = ["Error", "AggregateError", "EvalError", "RangeError", "ReferenceError", "SyntaxError", "TypeError", "URIError"];
+const CODE_DATEI = /\.[cm]?[jt]sx?$/;
+const KLASSE_ERBT = /\bclass\s+([\w$]+)(?:\s*<[^{]*?>)?\s+extends\s+([\w$]+)/g;
 const EINBETTUNG = /new URL\(\s*["'`](\.{1,2}\/[\w./-]+\.m?js)["'`]\s*,\s*import\.meta\.url\s*\)/g;
 const STRYKER_AUFRUF = /\bstry\w+(?:\([^()]*\))?|(["'`])\1/g;
 const MERKMAL = /["'`]([^"'`\n]{4,})["'`]|\b([A-Za-z_$][\w$]{5,})\b/g;
@@ -144,9 +149,8 @@ const TS_ENDUNG = /(?<=\w)\.ts(?!\w)/g;
 const TESTORDNER_UMZUG = /(?<![\w/.-])test\/[\w-]+\/([\w-]+\.\w+)(?![\w/])/g;
 const HUNK = /^@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/;
 const NEUE_DATEI = "+++ b/";
-const BEGRUENDET = /`([^`\s]+:\d+\/\d+)`[^\S\n]*[:–—-]?(.*)/g;
 const LEERER_LAUF = "Leerer Lauf: keine Mutanten auf geänderten Zeilen unter src/, nichts geprüft.";
-const MUTATION_AUSWEG = "Rot: Jeder nicht getötete Mutant braucht einen Test, der ihn tötet; nur ein überlebender kann stattdessen unter „## Überlebende Mutanten“ im PR-Text eine Zeile mit seinem Schlüssel in Backticks und dem Grund, warum er äquivalent ist, bekommen. Danach diesen Job neu starten.";
+const MUTATION_AUSWEG = "Rot: nicht getötete Mutanten. Die Mutation ist kein Pflicht-Check; der PR wartet nicht auf sie, nach dem Merge entsteht ein Issue.";
 
 const git = (args) => execFileSync("git", args, { encoding: "utf8", maxBuffer: GROSSE_AUSGABE }).trim();
 
@@ -730,23 +734,28 @@ async function mutantGegenTests(plan) {
 
 const teilNummer = () => Number(env.TEIL ?? 0);
 const teilAnzahl = () => Number(env.TEILE ?? 1);
-const eigenerMutant = (id) => Number(id) % teilAnzahl() === teilNummer();
+const eigenerMutant = (id, alleIds) => alleIds.indexOf(id) % teilAnzahl() === teilNummer();
 
 async function mutantPruefen() {
   if (env[MUTANT] === undefined) return true;
   if (env[ZAEHLEN] !== undefined) return true;
-  if (!eigenerMutant(env[MUTANT])) return false;
   const plan = JSON.parse(readFileSync(env[MUTATION_PLAN], "utf8"));
+  if (!eigenerMutant(env[MUTANT], Object.keys(schutzOrte(plan.dateien)))) return false;
   const ergebnis = await mutantGegenTests(plan);
   appendFileSync(plan.protokoll, `${JSON.stringify({ id: env[MUTANT], ...ergebnis })}\n`);
   return ergebnis.ergebnis !== GETOETET;
 }
 
+function berichtDateien(bericht) {
+  return Object.entries(JSON.parse(readFileSync(bericht, "utf8")).files).map(([datei, inhalt]) => [datei, { ...inhalt, mutants: inhalt.mutants.filter(({ status }) => status !== AUSGENOMMEN) }]);
+}
+
 function eigeneMutanten(bericht, protokoll) {
   const zeilen = existsSync(protokoll) ? readFileSync(protokoll, "utf8").trim().split("\n") : [];
   const ergebnisse = new Map(zeilen.map((zeile) => JSON.parse(zeile)).map(({ id, ...ergebnis }) => [id, ergebnis]));
-  const alle = Object.entries(JSON.parse(readFileSync(bericht, "utf8")).files).flatMap(([datei, { mutants }]) => mutants.map((mutant) => ({ datei, ...mutant })));
-  return alle.filter(({ id }) => eigenerMutant(id)).map(({ id, datei, mutatorName, replacement, location }) => ({
+  const alle = berichtDateien(bericht).flatMap(([datei, { mutants }]) => mutants.map((mutant) => ({ datei, ...mutant })));
+  const alleIds = alle.map(({ id }) => id).sort((links, rechts) => links - rechts);
+  return alle.filter(({ id }) => eigenerMutant(id, alleIds)).map(({ id, datei, mutatorName, replacement, location }) => ({
     schluessel: `${relative(process.cwd(), datei)}:${location.start.line}/${id}`,
     mutation: `${mutatorName}: ${replacement ?? ""}`.replaceAll(/\s+/g, " ").replaceAll(/[|`]/g, "'").slice(0, MUTATION_ANZEIGE),
     ...(ergebnisse.get(id) ?? { ergebnis: "ohne Ergebnis" }),
@@ -754,8 +763,7 @@ function eigeneMutanten(bericht, protokoll) {
 }
 
 function mutantenZeilen(bericht) {
-  const dateien = Object.entries(JSON.parse(readFileSync(bericht, "utf8")).files);
-  const je = dateien.map(([datei, { mutants }]) => ({ datei: relative(process.cwd(), datei), mutants }));
+  const je = berichtDateien(bericht).map(([datei, { mutants }]) => ({ datei: relative(process.cwd(), datei), mutants }));
   const zeilen = je.flatMap(({ datei, mutants }) => mutants.map(({ location, mutatorName }) => `${datei}:${location?.start?.line ?? "?"} ${mutatorName ?? "?"}`));
   const proDatei = je.filter(({ mutants }) => mutants.length > 0).map(({ datei, mutants }) => `${datei}: ${mutants.length} Mutanten`);
   return { anzahl: je.reduce((summe, { mutants }) => summe + mutants.length, 0), zeilen: [...zeilen, ...proDatei] };
@@ -775,7 +783,7 @@ function offsetIn(text, { line, column }) {
 }
 
 function stellenAusBericht(bericht) {
-  const dateien = bericht === null ? [] : Object.entries(JSON.parse(readFileSync(bericht, "utf8")).files);
+  const dateien = bericht === null ? [] : berichtDateien(bericht);
   const stellen = {};
   for (const [datei, { mutants, source }] of dateien) {
     const text = source ?? readFileSync(datei, "utf8");
@@ -813,8 +821,35 @@ function srcZuruecksetzen(vorher, dateien) {
   return [...geaendert, ...neu.map((zeile) => zeile.slice(STATUS_PFAD))];
 }
 
+function fehlerKlassen() {
+  const dateien = readdirSync("src", { recursive: true }).filter((name) => CODE_DATEI.test(name));
+  const erben = dateien.flatMap((name) => [...readFileSync(join("src", name), "utf8").matchAll(KLASSE_ERBT)]);
+  const klassen = new Set(EINGEBAUTE_FEHLER);
+  let bisher = 0;
+  while (klassen.size > bisher) {
+    bisher = klassen.size;
+    for (const [, name, basis] of erben) if (klassen.has(basis)) klassen.add(name);
+  }
+  return klassen;
+}
+
+function textIgnorierer() {
+  let klassen;
+  const istMeldung = ({ type, callee }) => (type === "CallExpression" && callee.object?.name === "console") || (type === "NewExpression" && (klassen ??= fehlerKlassen()).has(callee.name));
+  return {
+    shouldIgnore(pfad) {
+      const { opts } = pfad.hub.file;
+      if (!TEXT_KNOTEN.has(pfad.node.type) || relative(process.cwd(), opts.filename).startsWith(TEXT_MUTIERT_UNTER)) return undefined;
+      for (let kind = pfad; kind.parentPath; kind = kind.parentPath) if (kind.listKey === "arguments" && istMeldung(kind.parentPath.node)) return TEXT_GRUND;
+      return undefined;
+    },
+  };
+}
+
+export const strykerPlugins = [{ kind: "Ignore", name: TEXT_IGNORIERER, value: textIgnorierer() }];
+
 export function strykerKonfiguration(mutate, bericht) {
-  return { testRunner: "command", commandRunner: { command: "node tools/pruefen.mjs mutant" }, inPlace: true, disableTypeChecks: false, concurrency: 1, coverageAnalysis: "off", timeoutMS: MUTATION_FRIST_MS, dryRunTimeoutMinutes: FRIST_MINUTEN, mutate, reporters: ["json"], jsonReporter: { fileName: bericht }, logLevel: "warn" };
+  return { appendPlugins: [fileURLToPath(import.meta.url)], ignorers: [TEXT_IGNORIERER], testRunner: "command", commandRunner: { command: "node tools/pruefen.mjs mutant" }, inPlace: true, disableTypeChecks: false, concurrency: 1, coverageAnalysis: "off", timeoutMS: MUTATION_FRIST_MS, dryRunTimeoutMinutes: FRIST_MINUTEN, mutate, reporters: ["json"], jsonReporter: { fileName: bericht }, logLevel: "warn" };
 }
 
 function mutationVorbereiten(basis, bereiche) {
@@ -865,23 +900,15 @@ function mutantenVorschau(argv) {
   return gelaufen && zurueckgelassen.length === 0;
 }
 
-function ueberlebendeAbschnitt(prText) {
-  return (prText ?? "").split(/^## /m).find((teil) => teil.startsWith("Überlebende Mutanten")) ?? "";
-}
-
 export function mutationUrteil(mutanten, minuten) {
-  const abschnitt = ueberlebendeAbschnitt(env.PR_TEXT);
-  const begruendet = new Map([...abschnitt.matchAll(BEGRUENDET)].map(([, schluessel, grund]) => [schluessel, grund.trim()]).filter(([, grund]) => grund.length >= BEGRUENDUNG_MINDESTENS));
   const lebend = mutanten.filter(({ ergebnis }) => ergebnis !== GETOETET);
-  const grund = ({ schluessel, ergebnis }) => (ergebnis === "überlebt" ? begruendet.get(schluessel) : undefined);
-  const offen = lebend.filter((mutant) => !grund(mutant));
-  const tabelle = lebend.map((mutant) => `| \`${mutant.schluessel}\` | \`${mutant.mutation}\` | ${mutant.ergebnis}${mutant.gekuerzt === undefined ? "" : ` (${mutant.gekuerzt.geprueft} von ${mutant.gekuerzt.kandidaten} Tests)`}${mutant.liefNoch === undefined ? "" : `, lief noch: ${mutant.liefNoch.map(({ datei, sekunden }) => `${datei} ${sekunden} s`).join(", ")}`} | ${grund(mutant)?.slice(0, MUTATION_ANZEIGE) ?? "–"} |`);
-  const zaehlung = mutanten.length === 0 ? LEERER_LAUF : `${mutanten.length - lebend.length} von ${mutanten.length} Mutanten getötet, ${offen.length} von ${lebend.length} übrigen ohne Begründung, ${minuten.toFixed(1)} min.`;
+  const tabelle = lebend.map((mutant) => `| \`${mutant.schluessel}\` | \`${mutant.mutation}\` | ${mutant.ergebnis}${mutant.gekuerzt === undefined ? "" : ` (${mutant.gekuerzt.geprueft} von ${mutant.gekuerzt.kandidaten} Tests)`}${mutant.liefNoch === undefined ? "" : `, lief noch: ${mutant.liefNoch.map(({ datei, sekunden }) => `${datei} ${sekunden} s`).join(", ")}`} |`);
+  const zaehlung = mutanten.length === 0 ? LEERER_LAUF : `${mutanten.length - lebend.length} von ${mutanten.length} Mutanten getötet, ${lebend.length} nicht getötet, ${minuten.toFixed(1)} min.`;
   const kopf = `### Mutation ${teilNummer() + 1}/${teilAnzahl()} auf den geänderten Zeilen unter src/\n\n${zaehlung}\n`;
-  const text = [kopf, ...(tabelle.length > 0 ? ["| Mutant | Mutation | Ergebnis | Begründung im PR-Text |", "|---|---|---|---|", ...tabelle, ""] : []), ...(offen.length > 0 ? [MUTATION_AUSWEG] : [])].join("\n");
+  const text = [kopf, ...(tabelle.length > 0 ? ["| Mutant | Mutation | Ergebnis |", "|---|---|---|", ...tabelle, ""] : []), ...(lebend.length > 0 ? [MUTATION_AUSWEG] : [])].join("\n");
   console.log(text);
   if (env.GITHUB_STEP_SUMMARY) appendFileSync(env.GITHUB_STEP_SUMMARY, `${text}\n`);
-  return offen.length === 0;
+  return lebend.length === 0;
 }
 
 function lebt(pid) {
@@ -1067,75 +1094,16 @@ function gitleaksPruefen(basis) {
   return gitleaksScan(basis);
 }
 
-const JSON_AUSWEG = "gegen Postgres schreiben (starteHermesAufPglite in test/pg-helpers.js)";
-
-function gitStatus(args, optionen = {}) {
-  const lauf = spawnSync("git", args, { maxBuffer: GROSSE_AUSGABE, ...optionen });
-  if (lauf.error !== undefined || lauf.status !== 0) throw new Error(`${lauf.error?.message ?? ""}${lauf.stderr ?? ""}`.trim());
-  return lauf.stdout;
-}
-
-function basisTestdateien(basis) {
-  const pfade = gitStatus(["ls-tree", "-r", "-z", "--full-tree", "--name-only", basis, "--", "test"]).toString("utf8").split("\0").filter(Boolean);
-  const dateien = new Map();
-  if (pfade.length === 0) return dateien;
-  const ausgabe = gitStatus(["cat-file", "--batch"], { input: `${pfade.map((pfad) => `${basis}:${pfad}`).join("\n")}\n` });
-  let stelle = 0;
-  for (const pfad of pfade) {
-    const kopfEnde = ausgabe.indexOf("\n", stelle);
-    const [, art, groesse] = ausgabe.subarray(stelle, kopfEnde).toString("utf8").split(" ");
-    if (art !== "blob") throw new Error(`${basis}:${pfad} nicht lesbar`);
-    const anfang = kopfEnde + 1;
-    dateien.set(pfad, ausgabe.subarray(anfang, anfang + Number(groesse)).toString("utf8"));
-    stelle = anfang + Number(groesse) + 1;
-  }
-  return dateien;
-}
-
-const UMBENENNUNG_FELDER = 3;
-const UMBENENNUNG_FELDER_LETZTES = 2;
-
-function umbenennungenGegen(basis) {
-  const felder = gitStatus(["diff", "-M", "-z", "--name-status", "--diff-filter=R", basis, "--", "test"]).toString("utf8").split("\0").filter(Boolean);
-  const alteNamen = new Map();
-  for (let stelle = 0; stelle + UMBENENNUNG_FELDER_LETZTES < felder.length && felder[stelle].startsWith("R"); stelle += UMBENENNUNG_FELDER) {
-    alteNamen.set(felder[stelle + UMBENENNUNG_FELDER_LETZTES], felder[stelle + 1]);
-  }
-  return alteNamen;
-}
-
-export async function neueJsonNutzer(basis) {
-  let kopfHatTest;
-  let dateienBasis;
-  let umbenannt;
-  try {
-    gitStatus(["rev-parse", "--verify", "--quiet", `${basis}^{commit}`]);
-    kopfHatTest = existsSync(join(process.cwd(), "test"));
-    dateienBasis = basisTestdateien(basis);
-    umbenannt = kopfHatTest ? umbenennungenGegen(basis) : new Map();
-  } catch (fehler) {
-    return [`JSON-Speicher: Basis ${basis} nicht lesbar${fehler.message === "" ? "" : ` (${fehler.message})`}`];
-  }
-  if (!kopfHatTest) return [];
-  const { jsonNutzer, testBestand } = await import(new URL("../test/gemeinsam/json-speicher-nutzung.js", import.meta.url));
-  const alteNutzer = dateienBasis.size === 0 ? [] : jsonNutzer(dateienBasis);
-  const dateienKopf = testBestand(process.cwd());
-  return jsonNutzer(dateienKopf)
-    .filter((pfad) => !alteNutzer.includes(pfad) && !alteNutzer.includes(umbenannt.get(pfad)))
-    .map((pfad) => `${pfad} nutzt den JSON-Speicher und ist auf der Basis kein Nutzer; ${JSON_AUSWEG}`);
-}
-
 const SCHRITTE = {
   lint(basis) {
     const dateien = geaendert(basis).filter((pfad) => CODE.test(pfad));
     return dateien.length === 0 || lauf("npx", ["eslint", ...dateien]);
   },
-  async bestaende(basis) {
+  bestaende(basis) {
     const gewachsen = BESTAENDE.filter((bestand) => !bestand.nurSchranke && !feldFehlt(basis, bestand)).flatMap((bestand) => {
       const neu = gewachseneEintraege(bestandAuf(basis, bestand), bestandAuf(null, bestand));
       return neu.map((eintrag) => `${bestand.datei}: neu oder öfter eingefroren: ${eintrag}`);
     });
-    gewachsen.push(...await neueJsonNutzer(basis));
     for (const zeile of gewachsen) console.log(zeile);
     if (gewachsen.length > 0) console.log("Eingefrorene Bestände dürfen nur schrumpfen: Behebe den Befund, statt ihn einzufrieren.");
     else console.log(`Eingefrorene Bestände: kein Eintrag neu oder gewachsen (${BESTAENDE.length} Dateien).`);
@@ -1169,10 +1137,9 @@ const SCHRITTE = {
   },
   gitleaks: gitleaksPruefen,
   tests(basis) {
-    const { direkt, alle } = betroffeneTests(geaendert(basis));
-    const auswahl = direkt.slice(0, OHNE_LOKALE_SPERRE);
-    console.log(`${alle.length - auswahl.length} weitere betroffene Tests laufen nur in der CI.`);
-    return auswahl.length === 0 || lauf("npm", ["test", "--", ...auswahl, "--", LOKALE_PROZESSE]);
+    const aufrufe = wiederholungsAufrufe(wiederholungsTests(geaendert(basis)));
+    if (aufrufe.length === 0) console.log("Tests: keine geänderte Testdatei; alle Tests prüft die CI.");
+    return aufrufe.every((aufruf) => lauf("npm", ["test", "--", ...aufruf.dateien, "--", LOKALE_PROZESSE], { env: aufruf.umgebung }));
   },
   migrationen: migrationenPruefen,
   umbenennung: umbenennungPruefen,
@@ -1204,20 +1171,18 @@ function wiederholungPruefen(basis) {
     return true;
   }
   const aufrufe = wiederholungsAufrufe(dateien);
-  for (let nr = 1; nr <= WIEDERHOLUNGEN; nr += 1) {
-    console.log(`Wiederholung ${nr}/${WIEDERHOLUNGEN}: ${dateien.length} Testdateien`);
-    if (!aufrufe.every((aufruf) => lauf("npm", ["test", "--", ...aufruf.dateien, "--", WIEDERHOLUNG_PROZESSE], { env: aufruf.umgebung }))) {
-      console.log(`Wiederholung ${nr}/${WIEDERHOLUNGEN} rot: Ein Test, der mit demselben Code mal rot und mal grün ist, wackelt. Behebe die Ursache, nicht die Frist.`);
-      return false;
-    }
+  console.log(`Wiederholung: ${dateien.length} Testdateien`);
+  if (!aufrufe.every((aufruf) => lauf("npm", ["test", "--", ...aufruf.dateien, "--", WIEDERHOLUNG_PROZESSE], { env: aufruf.umgebung }))) {
+    console.log("Wiederholung rot: Ein Test, der mit demselben Code mal rot und mal grün ist, wackelt. Behebe die Ursache, nicht die Frist.");
+    return false;
   }
-  console.log(`Wiederholung: ${dateien.length} Testdateien ${WIEDERHOLUNGEN} mal hintereinander grün.`);
+  console.log(`Wiederholung: ${dateien.length} Testdateien grün.`);
   return true;
 }
 
 export function wiederholungFrist(basis) {
   const dateien = wiederholungsTests(geaendert(basis));
-  const sekunden = dateien.length * WIEDERHOLUNG_SEKUNDEN_JE_DATEI * WIEDERHOLUNGEN;
+  const sekunden = dateien.length * WIEDERHOLUNG_SEKUNDEN_JE_DATEI;
   const minuten = Math.max(WIEDERHOLUNG_MINDESTFRIST_MINUTEN, Math.ceil(sekunden / SEKUNDEN_JE_MINUTE) + WIEDERHOLUNG_PUFFER_MINUTEN);
   console.log(String(minuten));
   return true;

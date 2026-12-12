@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { echteDatenbank } from "../gemeinsam/echtes-postgres.js";
 import { makeTelnyxSigner, nowSeconds } from "../helpers.js";
+import { warteBis } from "../pg-helpers.js";
 import { starteAttrappe } from "./attrappen-server.js";
 import { mitZweiHermesAufPostgres, zeilenBis } from "./hermes-mit-postgres.js";
 
@@ -47,6 +48,8 @@ export function starteAnbieter() {
   return server.then((attrappe) => ({ attrappe, aufrufe }));
 }
 
+export const wartenAuf = (quellen) => (t, bedingung) => warteBis(t, { quellen }, bedingung);
+
 export function ereignis(signer, srv, { callId, art: eventType, kennung }) {
   const rumpf = JSON.stringify({
     data: { id: `evt-${eventType}-${callId}-${kennung}`, event_type: eventType, payload: { call_control_id: CALLEE_BEIN, status: "ok" } },
@@ -74,31 +77,37 @@ export async function mitAnbieter(t, lauf, zusatzEnv = {}) {
     TELNYX_API_BASE: attrappe.url,
     ...zusatzEnv,
   };
-  await mitZweiHermesAufPostgres(t, { env }, (instanzen) => lauf({ ...instanzen, signer, aufrufe }));
+  await mitZweiHermesAufPostgres(t, { env, aenderungen: true }, (instanzen) => {
+    const quellen = [instanzen.aenderungen, instanzen.a.ereignisse, instanzen.b.ereignisse, attrappe.ereignisse];
+    return lauf({ ...instanzen, signer, aufrufe, warteBis: wartenAuf(quellen) });
+  });
 }
 
-export async function platziereUndHebeAb({ a, b, sql, signer, aufrufe }) {
+export async function platziereUndHebeAb(t, { a, b, sql, signer, aufrufe, warteBis: warten }) {
   const start = await abrufMitFrist(`${a.localUrl}/api/calls`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ to: ZIEL, objective: "Termin am Donnerstag vereinbaren" }),
+    body: JSON.stringify({
+      to: ZIEL,
+      objective: "Termin am Donnerstag vereinbaren",
+      opening_sentence: "Es geht um Folgendes: Termin am Donnerstag vereinbaren.",
+    }),
   });
   assert.equal(start.status, HTTP_OK);
   const { rows } = await sql("SELECT id FROM call WHERE to_e164 = $1", [ZIEL]);
   assert.equal(rows.length, 1);
   const callId = rows[0].id;
-  await zeilenBis(async () => (await sql(GEWAEHLT_SQL, [callId])).rows, (zeilen) => Boolean(zeilen[0]?.call_control_id));
+  await warten(t, async () => Boolean((await sql(GEWAEHLT_SQL, [callId])).rows[0]?.call_control_id));
   assert.equal((await ereignis(signer, b, { callId, art: "call.answered", kennung: "ab" })).status, HTTP_OK);
-  await zeilenBis(async () => aufrufe.wiedergaben, (liste) => liste.length === 1);
-  await zeilenBis(async () => (await sql(EL_BEIN_SQL, [callId])).rows, (zeilen) => zeilen[0]?.el_call_control_id === EL_BEIN);
+  await warten(t, () => aufrufe.wiedergaben.length === 1);
+  await warten(t, async () => (await sql(EL_BEIN_SQL, [callId])).rows[0]?.el_call_control_id === EL_BEIN);
   return { callId };
 }
 
 export const elAuflegen = (aufrufe) => aufrufe.auflegen.filter((url) => url.includes(EL_BEIN));
 
-export async function bisVerarbeitet(instanz, callId, name) {
-  await zeilenBis(async () => instanz.stdout, (text) => text.includes(`[vorspann] verarbeitet {"callId":"${callId}","ereignis":"${name}"}`));
-}
+export const istVerarbeitet = (instanz, callId, name) =>
+  instanz.stdout.includes(`[vorspann] verarbeitet {"callId":"${callId}","ereignis":"${name}"}`);
 
 export async function bisWartende(sql, mindestens) {
   await zeilenBis(async () => (await sql(WARTENDE_SQL)).rows[0].anzahl, (anzahl) => anzahl >= mindestens);

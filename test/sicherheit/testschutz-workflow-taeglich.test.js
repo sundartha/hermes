@@ -1,12 +1,15 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { parse } from "yaml";
 
-const WORKFLOW = fileURLToPath(new URL("../../.github/workflows/testschutz.yml", import.meta.url));
-const lies = () => `${readFileSync(WORKFLOW, "utf8")}\n`;
-const PR_EREIGNISSE = ["pull_request", "merge_group"];
+const WACKLER = fileURLToPath(new URL("../../.github/workflows/wackler.yml", import.meta.url));
+const ALTER_WORKFLOW = fileURLToPath(new URL("../../.github/workflows/testschutz.yml", import.meta.url));
+const CI = parse(readFileSync(fileURLToPath(new URL("../../.github/workflows/ci.yml", import.meta.url)), "utf8"));
+const lies = () => `${readFileSync(WACKLER, "utf8")}\n`;
 const ZEIT_EREIGNISSE = ["schedule", "workflow_dispatch"];
+const TAEGLICH_UM_4_41 = "41 4 * * *";
 
 function abschnitt(text, kopf, einrueckung) {
   const muster = new RegExp(`^${kopf}\\n((?: {${einrueckung}}.*\\n|\\n)+)`, "m");
@@ -15,26 +18,8 @@ function abschnitt(text, kopf, einrueckung) {
 
 function job(name) {
   const text = abschnitt(lies(), ` {2}${name}:`, 4);
-  assert.ok(text, `Job ${name} fehlt in testschutz.yml`);
+  assert.ok(text, `Job ${name} fehlt in wackler.yml`);
   return text;
-}
-
-function bedingung(jobText) {
-  const zeile = /^ {4}if: (.+)$/m.exec(jobText)?.[1];
-  assert.ok(zeile, "Der Job hat keine Bedingung if");
-  return zeile.trim().replace(/^\$\{\{\s*/, "").replace(/\s*\}\}$/, "");
-}
-
-function vergleich(teil, ereignis) {
-  const treffer = /^\(?\s*github\.event_name\s*(==|!=)\s*'([^']+)'\s*\)?$/.exec(teil.trim());
-  assert.ok(treffer, `Bedingung nicht lesbar: ${teil}`);
-  return treffer[1] === "==" ? ereignis === treffer[2] : ereignis !== treffer[2];
-}
-
-function laeuftBei(jobText, ereignis) {
-  return bedingung(jobText)
-    .split("||")
-    .some((oder) => oder.split("&&").every((und) => vergleich(und, ereignis)));
 }
 
 function rechte(jobText) {
@@ -42,27 +27,30 @@ function rechte(jobText) {
   return Object.fromEntries([...block.matchAll(/^ {6}([a-z-]+): (\S+)$/gm)].map(([, recht, stufe]) => [recht, stufe]));
 }
 
-test("Der Workflow startet zusätzlich täglich per cron und von Hand", () => {
-  const ausloeser = abschnitt(lies(), "on:", 2) ?? "";
-  const namen = [...ausloeser.matchAll(/^ {2}([a-z_]+):/gm)].map(([, name]) => name);
-  for (const ereignis of [...PR_EREIGNISSE, ...ZEIT_EREIGNISSE]) {
-    assert.ok(namen.includes(ereignis), `Auslöser ${ereignis} fehlt unter on:`);
-  }
-  const zeitplan = abschnitt(ausloeser, " {2}schedule:", 4) ?? "";
-  assert.match(zeitplan, /-\s*cron:\s*\S/, "schedule braucht mindestens einen cron-Eintrag");
+function laeuftTestschutz(github) {
+  const bedingung = CI.jobs.testschutz.if;
+  if (bedingung === undefined) return true;
+  const ohneKlammer = String(bedingung).trim().replace(/^\$\{\{([\s\S]*)\}\}$/, "$1");
+  const javaScript = ohneKlammer.split(/('[^']*')/).map((teil, index) => (index % 2 ? teil : teil.replace(/\.(?=[A-Za-z_])/g, "?."))).join("");
+  const funktionen = { always: () => true, success: () => true, contains: (liste, wert) => String(liste ?? "").includes(wert), startsWith: (text, anfang) => String(text ?? "").startsWith(anfang) };
+  return Boolean(new Function("github", ...Object.keys(funktionen), `return ${javaScript};`)(github, ...Object.values(funktionen)));
+}
+
+const pullRequest = (aktion) => ({ event_name: "pull_request", event: { action: aktion } });
+
+test("Den eigenen Workflow testschutz.yml gibt es nicht mehr", () => {
+  assert.equal(existsSync(ALTER_WORKFLOW), false, "testschutz.yml entfällt, damit der Testschutz in der Merge-Schlange nicht doppelt läuft");
 });
 
-test("Der Job wackler-schliessen läuft nur bei schedule und workflow_dispatch", () => {
-  const schliessen = job("wackler-schliessen");
-  for (const ereignis of ZEIT_EREIGNISSE) assert.equal(laeuftBei(schliessen, ereignis), true, `wackler-schliessen muss bei ${ereignis} laufen`);
-  for (const ereignis of PR_EREIGNISSE) assert.equal(laeuftBei(schliessen, ereignis), false, `wackler-schliessen darf bei ${ereignis} nicht laufen`);
+test("Der Workflow wackler.yml startet nur täglich um 4:41 UTC und von Hand", () => {
+  const ausloeser = parse(lies()).on;
+  assert.deepEqual(Object.keys(ausloeser).toSorted(), [...ZEIT_EREIGNISSE].toSorted(), "wackler.yml startet nur bei schedule und workflow_dispatch");
+  assert.deepEqual(ausloeser.schedule, [{ cron: TAEGLICH_UM_4_41 }], `wackler.yml startet täglich mit cron "${TAEGLICH_UM_4_41}"`);
 });
 
 test("Der Job wackler-schliessen darf nur Issues schreiben", () => {
   const vergeben = rechte(job("wackler-schliessen"));
-  assert.equal(vergeben.issues, "write", "wackler-schliessen braucht issues: write");
-  const schreibend = Object.entries(vergeben).filter(([, stufe]) => stufe === "write").map(([recht]) => recht);
-  assert.deepEqual(schreibend, ["issues"], "wackler-schliessen bekommt kein anderes Schreibrecht");
+  assert.deepEqual(vergeben, { contents: "read", issues: "write", actions: "read" }, "wackler-schliessen behält seine Rechte");
 });
 
 test("Der Job wackler-schliessen ruft --stabil mit GITHUB_TOKEN auf und behält keine Zugangsdaten im Checkout", () => {
@@ -72,12 +60,22 @@ test("Der Job wackler-schliessen ruft --stabil mit GITHUB_TOKEN auf und behält 
   assert.match(schliessen, /persist-credentials: false/, "der Checkout von wackler-schliessen setzt persist-credentials: false");
 });
 
-test("Der Pflicht-Check Testschutz läuft nur bei pull_request und merge_group und bleibt sonst gleich", () => {
-  const testschutz = job("testschutz");
-  for (const ereignis of PR_EREIGNISSE) assert.equal(laeuftBei(testschutz, ereignis), true, `testschutz muss bei ${ereignis} laufen`);
-  for (const ereignis of ZEIT_EREIGNISSE) assert.equal(laeuftBei(testschutz, ereignis), false, `testschutz darf bei ${ereignis} nicht laufen`);
-  assert.match(testschutz, /^ {4}name: Testschutz$/m);
-  assert.deepEqual(rechte(testschutz), { contents: "read", issues: "read", "pull-requests": "read" });
-  assert.match(testschutz, /fetch-depth: 0/);
-  assert.match(testschutz, /^\s+run: node tools\/testschutz\.mjs$/m);
+test("Der Job Testschutz in ci.yml läuft im PR bei opened, synchronize und reopened, sonst nicht", () => {
+  assert.ok(CI.jobs.testschutz, "ci.yml hat einen Job testschutz");
+  for (const aktion of ["opened", "synchronize", "reopened"]) assert.equal(laeuftTestschutz(pullRequest(aktion)), true, `testschutz läuft bei pull_request ${aktion}`);
+  assert.deepEqual(CI.on.pull_request.types, ["opened", "synchronize", "reopened"], "ci.yml startet im PR nur bei opened, synchronize und reopened, nicht bei geändertem Text");
+  for (const ereignis of ["merge_group", "push", "schedule"]) assert.equal(laeuftTestschutz({ event_name: ereignis, event: {} }), false, `testschutz läuft nicht bei ${ereignis}`);
+  const prAktionen = CI.on.pull_request.types;
+  for (const art of ["labeled", "unlabeled"]) assert.ok(!prAktionen.includes(art), `ci.yml startet nicht bei ${art}`);
+});
+
+test("Der Job Testschutz in ci.yml prüft mit vollem Checkout, Lese-Rechten und GITHUB_TOKEN", () => {
+  const testschutz = CI.jobs.testschutz;
+  assert.equal(testschutz?.name, "Testschutz");
+  assert.deepEqual(testschutz.permissions, { contents: "read", issues: "read", "pull-requests": "read" });
+  const checkout = testschutz.steps.find((schritt) => String(schritt.uses ?? "").startsWith("actions/checkout@"));
+  assert.equal(checkout?.with?.["fetch-depth"], 0, "Checkout in voller Tiefe");
+  const pruefung = testschutz.steps.find((schritt) => /^node tools\/testschutz\.mjs\s*$/.test(String(schritt.run ?? "")));
+  assert.ok(pruefung, "Ein Schritt führt node tools/testschutz.mjs ohne Argument aus");
+  assert.match(String(pruefung.env?.GITHUB_TOKEN), /^\$\{\{ (?:github\.token|secrets\.GITHUB_TOKEN) \}\}$/, "Der Testschutz bekommt GITHUB_TOKEN");
 });

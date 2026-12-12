@@ -1,3 +1,4 @@
+import { angehalteneZeit } from "../utils/zeitquelle.ts";
 import { MANDANTEN_SQL, imMandanten } from "./fristen-sql.js";
 
 const FEHLER = "[vorspann-fristen] faellige Fristen lesen fehlgeschlagen:";
@@ -9,13 +10,13 @@ const FRISTEN = Object.freeze({
 
 const holenSql = ({ at, lease, versuche }) => `WITH faellig AS (
   SELECT call_id FROM vorspann_zustand
-  WHERE tenant_id = $1 AND ${at} IS NOT NULL AND ${at} <= now()
-    AND (${lease} IS NULL OR ${lease} <= now())
+  WHERE tenant_id = $1 AND ${at} IS NOT NULL AND ${at} <= COALESCE($4::timestamptz, now())
+    AND (${lease} IS NULL OR ${lease} <= COALESCE($4::timestamptz, now()))
   ORDER BY ${at}, call_id
   LIMIT $2
   FOR UPDATE SKIP LOCKED)
 UPDATE vorspann_zustand v
-SET ${lease} = now() + $3::double precision * interval '1 millisecond',
+SET ${lease} = COALESCE($4::timestamptz, now()) + $3::double precision * interval '1 millisecond',
     ${versuche} = v.${versuche} + 1
 FROM faellig
 WHERE v.call_id = faellig.call_id AND v.tenant_id = $1
@@ -43,9 +44,10 @@ export function macheVorspannFristenSql({ runner }) {
         return await runner.withClient(async (client) => {
           const { rows: mandanten } = await client.query(MANDANTEN_SQL);
           const gefunden = [];
+          const angehalten = angehalteneZeit();
           for (const { id } of mandanten) {
             for (const [frist, spalten] of Object.entries(FRISTEN)) {
-              const zeilen = await imMandanten(client, id, [holenSql(spalten), [id, limitJeMandant, leaseMs]]);
+              const zeilen = await imMandanten(client, id, [holenSql(spalten), [id, limitJeMandant, leaseMs, angehalten]]);
               gefunden.push(...zeilen.map(alsTreffer(frist)));
             }
           }

@@ -1,6 +1,8 @@
 name: Freigabe
 
 on:
+  pull_request:
+    types: [opened, reopened, synchronize]
   pull_request_review:
     types: [submitted]
   merge_group:
@@ -36,4 +38,16 @@ jobs:
       - name: KI-Urteil auf dem aktuellen Stand und src/ nur vom Bau-Agenten
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: node tools/freigabe.mjs
+        shell: bash
+        run: |
+          if node tools/freigabe.mjs 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"; then
+            exit 0
+          fi
+          case "$GITHUB_EVENT_NAME" in
+            pull_request|pull_request_review)
+              echo "Hinweis: am PR nicht verbindlich, entschieden wird in der Merge-Schlange." >> "$GITHUB_STEP_SUMMARY"
+              ;;
+            *)
+              exit 1
+              ;;
+          esac

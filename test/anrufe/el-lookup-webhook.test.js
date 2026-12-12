@@ -1,12 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
-import { seedState, seedCall, waitForLog } from "../helpers.js";
+import { seedState, seedCall } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const HTTP_OK = 200;
+const ZEITGRENZE_MS = 120_000;
 const HTTP_FORBIDDEN = 403;
 const HTTP_NOT_FOUND = 404;
 
@@ -131,13 +132,13 @@ async function withLookupServer({ env = {}, seed = seedOwnAndForeign() } = {}, r
   }
 }
 
-async function logBarrier(srv) {
+async function logBarrier(t, srv) {
   const res = await abrufMitFrist(`${srv.localUrl}/voice/status`, { method: "POST" });
   assert.equal(res.status, HTTP_FORBIDDEN, "Log-Schranke: /voice/status ohne Signatur = 403");
-  await waitForLog(srv, /\[voice-signature\][^\n]*provider=unknown/);
+  await srv.warteBis(t, () => /\[voice-signature\][^\n]*provider=unknown/.test(srv.stdout));
 }
 
-test("EL-LOOKUP L1: fehlender/gefaelschter Token -> 403, kein Suchdienst-Aufruf, nichts aus der Nutzlast im Protokoll", async (ctx) => {
+test("EL-LOOKUP L1: fehlender/gefaelschter Token -> 403, kein Suchdienst-Aufruf, nichts aus der Nutzlast im Protokoll", { timeout: ZEITGRENZE_MS }, async (ctx) => {
   await withLookupServer({}, async ({ srv, exa }) => {
     const body = { conversation_id: OWN_CONVERSATION_ID, query: QUERY };
     const angriffe = {
@@ -174,8 +175,8 @@ test("EL-LOOKUP L1: fehlender/gefaelschter Token -> 403, kein Suchdienst-Aufruf,
       assert.equal(exa.requests.length, 0);
       assert.equal(await usageCostOf(srv, BOOTSTRAP_TENANT_ID), 0);
     });
-    await ctx.test("keine Protokollzeile traegt die Query (Regel 4)", async () => {
-      await logBarrier(srv);
+    await ctx.test("keine Protokollzeile traegt die Query (Regel 4)", { timeout: ZEITGRENZE_MS }, async (t) => {
+      await logBarrier(t, srv);
       assert.ok(!srv.stdout.includes(QUERY), `Query im Log:\n${srv.stdout}`);
     });
   });

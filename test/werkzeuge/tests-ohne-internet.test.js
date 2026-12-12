@@ -8,12 +8,16 @@ import {
   startServer,
   startServerExpectExit,
   placeCall,
-  seedState,
-  seedCall,
   waitUntil,
   anthropicAttrappe,
+  OWNER_TEST_FIRST_NAME,
+  OWNER_TEST_LAST_NAME,
+  OWNER_TEST_REGISTRIERUNG,
   TELNYX_TEST_OWNER_NUMBER,
 } from "../helpers.js";
+import { echteDatenbank, mitVerbindung } from "../gemeinsam/echtes-postgres.js";
+import { pgStartUmgebung } from "../gemeinsam/pg-start-umgebung.js";
+import { BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
 
 const HTTP_OK = 200;
 const ABRUF_FRIST_MS = 15000;
@@ -29,15 +33,41 @@ const EL_ANRUFWEG = Object.freeze({
   FRISTEN_TAKT_MS: "40",
 });
 
-const laufenderElAnruf = seedCall({
-  id: "call_ohne_internet",
-  status: "active",
-  direction: "outbound",
-  maxDurationS: 600,
-  answeredAt: new Date().toISOString(),
-  fristAbfrageAt: new Date().toISOString(),
-  elevenlabsConversationId: "conv_ohne_internet",
+const VORAB_BRIEFING_AN = Object.freeze({
+  PRECALL_BRIEFING_ENABLED: "true",
+  ASSISTANT_CONTEXT_ENABLED: "true",
 });
+
+const LAUFENDER_EL_ANRUF_SQL = `INSERT INTO call (id, tenant_id, stream_token, direction, status, from_e164,
+  to_e164, goal, language, started_at, answered_at, max_duration_s, provider, frist_abfrage_at,
+  elevenlabs_conversation_id)
+  VALUES ('call_ohne_internet', $1, 'tok_ohne_internet', 'outbound', 'active',
+  (SELECT e164 FROM number WHERE tenant_id = $1), '+4915112345678', 'Testziel', 'de',
+  now()::text, now()::text, 600, 'telnyx', now(), 'conv_ohne_internet')`;
+const INHABER_SQL = "UPDATE tenant SET owner_name = $2, first_name = $3 WHERE id = $1";
+const REGISTRIERUNG_SQL = "UPDATE number SET provider_agent_phone_number_id = $2 WHERE tenant_id = $1";
+const AUSGABE_TOKENS_SQL = "SELECT output_tokens FROM usage WHERE tenant_id = $1";
+
+async function datenbankMitLaufendemElAnruf(t) {
+  const db = await echteDatenbank(t);
+  if (!db) return null;
+  const inhaberNummer = { BOOTSTRAP_E164: TELNYX_TEST_OWNER_NUMBER.e164, BOOTSTRAP_PROVIDER: TELNYX_TEST_OWNER_NUMBER.provider };
+  await (await startServer({ env: pgStartUmgebung(db.adresse, inhaberNummer) })).stop();
+  await mitVerbindung(db.adresse, async (verbindung) => {
+    const inhaber = `${OWNER_TEST_FIRST_NAME} ${OWNER_TEST_LAST_NAME}`;
+    await verbindung.query(INHABER_SQL, [BOOTSTRAP_TENANT_ID, inhaber, OWNER_TEST_FIRST_NAME]);
+    await verbindung.query(REGISTRIERUNG_SQL, [BOOTSTRAP_TENANT_ID, OWNER_TEST_REGISTRIERUNG]);
+    await verbindung.query(LAUFENDER_EL_ANRUF_SQL, [BOOTSTRAP_TENANT_ID]);
+  });
+  return db;
+}
+
+async function gebuchteAusgabeTokens(db) {
+  const { rows } = await mitVerbindung(db.adresse, (verbindung) =>
+    verbindung.query(AUSGABE_TOKENS_SQL, [BOOTSTRAP_TENANT_ID]),
+  );
+  return Number(rows[0]?.output_tokens ?? 0);
+}
 
 function beobachterUmgebung() {
   const protokoll = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "netz-")), "netz.jsonl");
@@ -75,13 +105,13 @@ function pruefeNurLokal(eintraege) {
   );
 }
 
-test("Testserver aus startServer spricht beim Anruf ueber ElevenLabs nur Ziele auf diesem Rechner an", async () => {
+test("Testserver aus startServer spricht beim Anruf ueber ElevenLabs nur Ziele auf diesem Rechner an", async (t) => {
+  const db = await datenbankMitLaufendemElAnruf(t);
+  if (!db) return;
   const beobachter = beobachterUmgebung();
   const anfragenVorher = anthropicAttrappe.anfragen();
   const srv = await startServer({
-    env: { ...EL_ANRUFWEG, ...beobachter.env },
-    seed: seedState({ calls: [laufenderElAnruf] }),
-    ownerNumber: TELNYX_TEST_OWNER_NUMBER,
+    env: pgStartUmgebung(db.adresse, { ...EL_ANRUFWEG, ...VORAB_BRIEFING_AN, ...beobachter.env }),
   });
   try {
     const res = await placeCall(srv);
@@ -94,14 +124,15 @@ test("Testserver aus startServer spricht beim Anruf ueber ElevenLabs nur Ziele a
   assert.ok(abrufVersucht(eintraege), "Ergebnisabruf bei ElevenLabs nicht versucht");
   pruefeNurLokal(eintraege);
   assert.ok(anthropicAttrappe.anfragen() > anfragenVorher, "Anthropic-Attrappe nicht angefragt");
-  const { usage } = srv.readStore();
-  assert.equal(usage.owner.outputTokens, 0, "Ablehnung des Anbieters wurde gebucht");
+  assert.equal(await gebuchteAusgabeTokens(db), 0, "Ablehnung des Anbieters wurde gebucht");
 });
 
-test("Testserver aus startServerExpectExit liest keine .env und spricht nur Ziele auf diesem Rechner an", async () => {
+test("Testserver aus startServerExpectExit liest keine .env und spricht nur Ziele auf diesem Rechner an", async (t) => {
+  const db = await echteDatenbank(t);
+  if (!db) return;
   const beobachter = beobachterUmgebung();
   const { code } = await startServerExpectExit({
-    env: { LLM_PROVIDER: "unbekannt", ...beobachter.env },
+    env: pgStartUmgebung(db.adresse, { LLM_PROVIDER: "unbekannt", ...beobachter.env }),
   });
   assert.notEqual(code, 0);
   pruefeNurLokal(beobachter.eintraege());

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import http from "node:http";
 
 import { FAKE_FIRST_CHUNK, FAKE_REST_CHUNK } from "../helpers/fake-tts-stream.mjs";
-import { TELNYX_TEST_TENANT_NUMBER, seedWithTelnyxNumber, postTelnyxIncoming, postElRueckfall, waitForLog } from "../helpers.js";
+import { TELNYX_TEST_TENANT_NUMBER, seedWithTelnyxNumber, postTelnyxIncoming, postElRueckfall } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { playTtsEnv } from "../gemeinsam/play-tts-server.mjs";
@@ -12,6 +12,7 @@ const HTTP_OK = 200;
 const HTTP_NOT_FOUND = 404;
 const HTTP_SERVER_ERROR = 503;
 const DETAIL_GRENZE = 300;
+const ZEITGRENZE_MS = 120_000;
 const ERSTES_PAKET_FRIST_MS = "500";
 const AUSGABEFORMAT = "mp3_22050_32";
 const FAKE_MP3 = Buffer.concat([Buffer.from(FAKE_FIRST_CHUNK), Buffer.from(FAKE_REST_CHUNK)]);
@@ -79,6 +80,8 @@ const vollstaendig = (contentType) => (res) => {
   res.end(Buffer.from(FAKE_REST_CHUNK));
 };
 
+const logzeile = (t, srv, muster) => srv.warteBis(t, () => muster.test(srv.stdout));
+
 async function eingang(srv) {
   const res = await postTelnyxIncoming(srv, { callSid: "CAttsverhalten" });
   assert.equal(res.status, HTTP_OK);
@@ -135,7 +138,7 @@ test("Antwortet der Anbieter ohne Inhaltstyp, wird audio/mpeg ausgeliefert", asy
   });
 });
 
-test("Anbieter-Fehler: kein Play, Azure-Say bleibt, die Logzeile nennt Status und hoechstens 300 Zeichen Detail", async () => {
+test("Anbieter-Fehler: kein Play, Azure-Say bleibt, die Logzeile nennt Status und hoechstens 300 Zeichen Detail", { timeout: ZEITGRENZE_MS }, async (t) => {
   const lang = "a".repeat(DETAIL_GRENZE) + "RESTLICH";
   const antworte = (res) => {
     res.writeHead(HTTP_SERVER_ERROR);
@@ -145,56 +148,56 @@ test("Anbieter-Fehler: kein Play, Azure-Say bleibt, die Logzeile nennt Status un
     const texml = await eingang(srv);
     assert.ok(!texml.includes("<Play>"));
     assert.match(texml, /<Say /);
-    await waitForLog(srv, /\[play-tts\] Synth fehlgeschlagen \(http_503: a+\) -> Azure-Fallback/);
+    await logzeile(t, srv, /\[play-tts\] Synth fehlgeschlagen \(http_503: a+\) -> Azure-Fallback/);
     assert.ok(srv.stdout.includes(`http_503: ${"a".repeat(DETAIL_GRENZE)})`));
     assert.ok(!srv.stdout.includes("RESTLICH"));
   });
 });
 
-test("Anbieter-Fehler ohne Text: die Logzeile hat keinen Doppelpunkt-Zusatz", async () => {
+test("Anbieter-Fehler ohne Text: die Logzeile hat keinen Doppelpunkt-Zusatz", { timeout: ZEITGRENZE_MS }, async (t) => {
   const antworte = (res) => {
     res.writeHead(HTTP_SERVER_ERROR);
     res.end();
   };
   await mitSynthese({ antworte }, async (srv) => {
     await eingang(srv);
-    await waitForLog(srv, /\[play-tts\] Synth fehlgeschlagen \(http_503\) -> Azure-Fallback/);
+    await logzeile(t, srv, /\[play-tts\] Synth fehlgeschlagen \(http_503\) -> Azure-Fallback/);
   });
 });
 
-test("Leerer Strom: kein Play, Logzeile empty_stream", async () => {
+test("Leerer Strom: kein Play, Logzeile empty_stream", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitSynthese({ antworte: (res) => res.end() }, async (srv) => {
     const texml = await eingang(srv);
     assert.ok(!texml.includes("<Play>"));
-    await waitForLog(srv, /\[play-tts\] Synth fehlgeschlagen \(empty_stream\) -> Azure-Fallback/);
+    await logzeile(t, srv, /\[play-tts\] Synth fehlgeschlagen \(empty_stream\) -> Azure-Fallback/);
   });
 });
 
-test("Anbieter antwortet nicht rechtzeitig mit dem ersten Paket: kein Play, Logzeile timeout", async () => {
+test("Anbieter antwortet nicht rechtzeitig mit dem ersten Paket: kein Play, Logzeile timeout", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitSynthese(
     { antworte: () => {}, env: { ELEVENLABS_SYNTH_TIMEOUT_MS: ERSTES_PAKET_FRIST_MS } },
     async (srv) => {
       const texml = await eingang(srv);
       assert.ok(!texml.includes("<Play>"));
-      await waitForLog(srv, /\[play-tts\] Synth fehlgeschlagen \(timeout\) -> Azure-Fallback/);
+      await logzeile(t, srv, /\[play-tts\] Synth fehlgeschlagen \(timeout\) -> Azure-Fallback/);
     },
   );
 });
 
-test("Anbieter nicht erreichbar: kein Play, Logzeile error", async () => {
+test("Anbieter nicht erreichbar: kein Play, Logzeile error", { timeout: ZEITGRENZE_MS }, async (t) => {
   const srv = await starteMitDeutscherNummer(playTtsEnv("http://127.0.0.1:1"));
   try {
     const texml = await eingang(srv);
     assert.ok(!texml.includes("<Play>"));
-    await waitForLog(srv, /\[play-tts\] Synth fehlgeschlagen \(error\) -> Azure-Fallback/);
+    await logzeile(t, srv, /\[play-tts\] Synth fehlgeschlagen \(error\) -> Azure-Fallback/);
   } finally {
     await srv.stop();
   }
 });
 
-test("Vollstaendiger Strom: die Logzeile sagt vollstaendig", async () => {
+test("Vollstaendiger Strom: die Logzeile sagt vollstaendig", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitSynthese({ antworte: vollstaendig("audio/mpeg") }, async (srv) => {
     await eingang(srv);
-    await waitForLog(srv, /\[play-tts\] Synthese vollstaendig \(erstes Audio \d+ ms, Gesamt \d+ ms\)/);
+    await logzeile(t, srv, /\[play-tts\] Synthese vollstaendig \(erstes Audio \d+ ms, Gesamt \d+ ms\)/);
   });
 });

@@ -171,7 +171,7 @@ for (const [spalte, wert] of MARKEN_UND_KOSTEN) {
   });
 }
 
-test("H6c2-1c: beendet die Instanz den Anruf nur im Spiegel, schreibt ihr Speichern Status und Ende in die aktive Zeile", async () => {
+test("H6c2-1c: beendet die Instanz den Anruf nur im Spiegel, laesst ihr Speichern die Zeile aktiv und ohne Ende", async () => {
   const { db, a, call } = await zweiInstanzen();
   const eigener = a.getCall(call.id);
   eigener.status = "completed";
@@ -179,8 +179,8 @@ test("H6c2-1c: beendet die Instanz den Anruf nur im Spiegel, schreibt ihr Speich
   await a.save();
   await a.drainFlushes();
   const danach = await zeile(db, call.id);
-  assert.equal(danach.status, "completed");
-  assert.equal(danach.ended_at, "2030-01-02T03:04:05.000Z");
+  assert.equal(danach.status, "active", "das Speichern schreibt keinen Anruf: die Zeile bleibt active, beendet wird nur ueber den bestaetigten Ende-Schreiber");
+  assert.equal(danach.ended_at, null, "das Speichern schreibt kein Ende aus der Kopie in die Zeile");
 });
 
 test("H6c2-2: cancel mit Lesefehler der Datenbank antwortet 500 statt 404 und beendet den Anruf nicht", async () => {

@@ -5,9 +5,10 @@ import { EL_CALL_BINDING_SIP_HEADER } from "../../src/elevenlabs/inbound-sip-uri
 import { ELEVENLABS_INIT_PATH, INIT_TOKEN_HEADER } from "../../src/routes/webhooks-elevenlabs-init.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { makeTelnyxSigner, nowSeconds, EL_INBOUND_ACCESS_BOOT_ENV } from "../helpers.js";
-import { BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, warteBis } from "../pg-helpers.js";
 import { starteAttrappe } from "./attrappen-server.js";
-import { mitZweiHermesAufPostgres, postgresVorhanden, zeilenBis } from "./hermes-mit-postgres.js";
+import { mitZweiHermesAufPostgres, postgresVorhanden } from "./hermes-mit-postgres.js";
+import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
 const ZEITGRENZE_MS = 120_000;
 const HTTP_OK = 200;
@@ -69,7 +70,7 @@ const platziere = (srv) =>
   abrufMitFrist(`${srv.localUrl}/api/calls`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ to: ZIEL, objective: "Termin am Donnerstag vereinbaren" }),
+    body: JSON.stringify({ to: ZIEL, objective: "Termin am Donnerstag vereinbaren", opening_sentence: satzAusAuftrag("Termin am Donnerstag vereinbaren") }),
   });
 
 async function init(srv, sql, callId) {
@@ -99,7 +100,11 @@ async function mitAnbieter(t, verhalten, lauf) {
     ELEVENLABS_API_BASE: attrappe.url,
     TELNYX_API_BASE: attrappe.url,
   };
-  await mitZweiHermesAufPostgres(t, { env }, (instanzen) => lauf({ ...instanzen, signer, gesprochen, wiedergaben }));
+  await mitZweiHermesAufPostgres(t, { env, aenderungen: true }, (instanzen) => {
+    const quellen = [instanzen.aenderungen, attrappe.ereignisse, instanzen.a.ereignisse, instanzen.b.ereignisse];
+    const sobald = (bedingung) => warteBis(t, { quellen }, bedingung);
+    return lauf({ ...instanzen, signer, gesprochen, wiedergaben, sobald });
+  });
 }
 
 const callIdVon = async (sql) => {
@@ -110,12 +115,12 @@ const callIdVon = async (sql) => {
 
 test("Der gesprochene Vorspann eines auf Instanz A gewaehlten Anrufs steht beim Init auf Instanz B in der Eroeffnung; die Zeile geht beim Auflegen weg", { timeout: ZEITGRENZE_MS }, async (t) => {
   if (!postgresVorhanden()) return;
-  await mitAnbieter(t, {}, async ({ a, b, sql, signer, gesprochen, wiedergaben }) => {
+  await mitAnbieter(t, {}, async ({ a, b, sql, signer, gesprochen, wiedergaben, sobald }) => {
     await sql(ALTE_ZEILE_SQL);
     assert.equal((await platziere(a)).status, HTTP_OK);
     const callId = await callIdVon(sql);
     assert.equal((await ereignis(signer, a, { callId, art: "call.answered" })).status, HTTP_OK);
-    const [{ audio_url: audioUrl }] = await zeilenBis(async () => wiedergaben, (liste) => liste.length === 1);
+    const [{ audio_url: audioUrl }] = await sobald(() => wiedergaben.length === 1 && wiedergaben);
     const antwort = await init(b, sql, callId);
     assert.equal(antwort.status, HTTP_OK);
     assert.equal(antwort.json.dynamic_variables.eroeffnung_gesagt, gesprochen.at(-1));
@@ -130,24 +135,24 @@ test("Der gesprochene Vorspann eines auf Instanz A gewaehlten Anrufs steht beim 
     assert.equal(rows[0].token, audioUrl.split("/voice/tts/")[1]);
     assert.match(rows[0].token, TOKEN_FORMAT);
     assert.equal((await ereignis(signer, a, { callId, art: "call.hangup" })).status, HTTP_OK);
-    await zeilenBis(async () => (await sql(ANZAHL_SQL)).rows[0].anzahl, (anzahl) => anzahl === 0);
+    await sobald(async () => (await sql(ANZAHL_SQL)).rows[0].anzahl === 0);
   });
 });
 
 test("Ist die Zeile abgelaufen, liefert Instanz B beim Init keinen Vorspann-Text", { timeout: ZEITGRENZE_MS }, async (t) => {
   if (!postgresVorhanden()) return;
-  await mitAnbieter(t, {}, async ({ a, b, sql, signer, wiedergaben, gesprochen }) => {
+  await mitAnbieter(t, {}, async ({ a, b, sql, signer, wiedergaben, gesprochen, sobald }) => {
     assert.equal((await platziere(a)).status, HTTP_OK);
     const callId = await callIdVon(sql);
     assert.equal((await ereignis(signer, a, { callId, art: "call.answered" })).status, HTTP_OK);
-    await zeilenBis(async () => wiedergaben, (liste) => liste.length === 1);
+    await sobald(() => wiedergaben.length === 1);
     await sql("UPDATE vorspann_zustand SET expires_at = now() - interval '1 second' WHERE call_id = $1", [callId]);
     const eigene = await init(a, sql, callId);
-    assert.equal(eigene.json.dynamic_variables.eroeffnung_gesagt, undefined);
+    assert.equal(eigene.json.dynamic_variables.eroeffnung_gesagt, eigene.json.dynamic_variables.eroeffnung);
     assert.ok(gesprochen.at(-1));
     const antwort = await init(b, sql, callId);
     assert.equal(antwort.status, HTTP_OK);
-    assert.equal(antwort.json.dynamic_variables.eroeffnung_gesagt, undefined);
+    assert.equal(antwort.json.dynamic_variables.eroeffnung_gesagt, antwort.json.dynamic_variables.eroeffnung);
   });
 });
 
@@ -182,12 +187,12 @@ test("Wird der Anruf waehrend der Wahl abgebrochen, bleibt keine Zeile zurueck",
 
 test("Ist die Zeile beim Auflegen nicht lesbar, bleibt der Anruf aktiv und der Anbieter stellt neu zu", { timeout: ZEITGRENZE_MS }, async (t) => {
   if (!postgresVorhanden()) return;
-  await mitAnbieter(t, {}, async ({ a, sql, signer }) => {
+  await mitAnbieter(t, {}, async ({ a, sql, signer, sobald }) => {
     assert.equal((await platziere(a)).status, HTTP_OK);
     const callId = await callIdVon(sql);
     await sql("ALTER TABLE vorspann_zustand RENAME TO vorspann_zustand_weg");
     assert.equal((await ereignis(signer, a, { callId, art: "call.hangup" })).status, HTTP_NICHT_ERREICHBAR);
-    await zeilenBis(async () => a.stdout, (text) => text.includes(`[el-vorspann] ereignis fehlgeschlagen call=${callId}`));
+    await sobald(() => a.stdout.includes(`[el-vorspann] ereignis fehlgeschlagen call=${callId}`));
     assert.equal((await sql("SELECT status FROM call WHERE id = $1", [callId])).rows[0].status, "active");
   });
 });

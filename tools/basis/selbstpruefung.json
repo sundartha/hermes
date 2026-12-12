@@ -164,7 +164,6 @@
     "test/anrufe/el-fixtures-echte-antworten.test.js",
     "test/anrufe/el-geldpfad-s1.test.js",
     "test/anrufe/el-medienweg-wache.test.js",
-    "test/anrufe/el-sip-call-id-join.test.js",
     "test/anrufe/elevenlabs-anker-nachziehen.test.js",
     "test/anrufe/elevenlabs-anrufstart.test.js",
     "test/anrufe/elevenlabs-data-collection.test.js",
@@ -174,13 +173,8 @@
     "test/anrufe/elevenlabs-zeitkontext.test.js",
     "test/anrufe/fehlergrund-vor-der-buchung.test.js",
     "test/anrufe/frist-ende-bewertung.test.js",
-    "test/anrufe/fristen-abfrage-boot-json.test.js",
-    "test/anrufe/fristen-boot-json.test.js",
-    "test/anrufe/fristen-lesefehler-boot-json.test.js",
     "test/anrufe/fristen-lesefehler-nur-abgelaufene.test.js",
-    "test/anrufe/fristen-reserve-boot-json.test.js",
     "test/anrufe/fristen-uebergabe-ohne-takt-zuschlag.test.js",
-    "test/anrufe/geld-boot-json-aufbau.mjs",
     "test/anrufe/gespraechsverlauf-aufbewahrung.test.js",
     "test/anrufe/getcall-nur-eigene.test.js",
     "test/anrufe/hermes-mit-mail-neustart.js",
@@ -195,7 +189,6 @@
     "test/anrufe/iel-init-webhook.test.js",
     "test/anrufe/iep-p6-owner-ton.test.js",
     "test/anrufe/iex-a1-inbound-el-join.test.js",
-    "test/anrufe/iex-a8-beleg.test.js",
     "test/anrufe/intern-anrufe-laufend.test.js",
     "test/anrufe/intern-anrufpause.test.js",
     "test/anrufe/leitungsplaetze-elevenlabs-freigabe.test.js",
@@ -347,7 +340,6 @@
     "test/werkzeuge/nachtlauf-vorfall.test.js",
     "test/werkzeuge/sofort-pruefen-architektur.test.js",
     "test/werkzeuge/staging-deploy-vorfall.test.js",
-    "test/werkzeuge/tests-ohne-internet.test.js",
     "test/werkzeuge/vorfall-anbieterstatus.test.js"
   ]
 }

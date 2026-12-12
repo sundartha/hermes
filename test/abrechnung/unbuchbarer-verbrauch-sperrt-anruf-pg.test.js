@@ -38,7 +38,7 @@ test("Ausgehender Anruf eines Mandanten mit gespeichertem Verbrauch -0,004 Euro 
   const antwort = await hermes.anfrage("/api/calls", {
     method: "POST",
     headers: { "content-type": "application/json", "x-internal-identity": LOGIN_SUB },
-    body: JSON.stringify({ to: "+4917312345682", objective: "Termin vereinbaren" }),
+    body: JSON.stringify({ to: "+4917312345682", objective: "Termin vereinbaren", opening_sentence: "Es geht um Folgendes: Termin vereinbaren." }),
   });
   const { error } = await antwort.json();
 

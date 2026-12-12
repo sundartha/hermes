@@ -30,7 +30,7 @@ const rufeAn = (hermes, to) =>
   hermes.anfrage("/api/calls", {
     method: "POST",
     headers: { "content-type": "application/json", "x-internal-identity": LOGIN_SUB },
-    body: JSON.stringify({ to, objective: `Auftrag ${++zaehler}` }),
+    body: JSON.stringify({ to, objective: `Auftrag ${++zaehler}`, opening_sentence: `Es geht um Folgendes: Auftrag ${zaehler}.` }),
   });
 
 const setzeNummer = async (hermes, sessionCookie, privateNumber) => {

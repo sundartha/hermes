@@ -43,11 +43,19 @@ async function withVorspann(run) {
   }
 }
 
+const eroeffnungssatzFuer = (language) =>
+  language === "fr" ? `Voici l'objet de mon appel : ${OBJECTIVE}.` : `Es geht um Folgendes: ${OBJECTIVE}.`;
+
 function placeCall(srv, { to = TELNYX_TEST_PEER_NUMBER, language } = {}) {
   return abrufMitFrist(`${srv.localUrl}/api/calls`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ to, objective: OBJECTIVE, ...(language === undefined ? {} : { language }) }),
+    body: JSON.stringify({
+      to,
+      objective: OBJECTIVE,
+      opening_sentence: eroeffnungssatzFuer(language),
+      ...(language === undefined ? {} : { language }),
+    }),
   });
 }
 
@@ -78,7 +86,7 @@ describe("P4a-A: der Sprachwunsch ueber die echte HTTP-Route", () => {
     await withVorspann(async ({ srv }) => {
       const inhalt = await vorspannInit(srv, { language: "fr" });
       const eroeffnung = inhalt.dynamic_variables.eroeffnung_gesagt;
-      assert.match(inhalt.conversation_config_override.agent.first_message, /\. (Bitte sprechen Sie|Please go ahead|Je vous écoute)\.$/);
+      assert.equal(inhalt.conversation_config_override.agent.first_message, "", "nach dem Vorspann ist die erste Nachricht des Agenten leer");
       assert.equal(typeof eroeffnung, "string");
       assert.match(eroeffnung, /assistant IA/, `eroeffnung_gesagt nennt die KI nicht auf franzoesisch: ${JSON.stringify(eroeffnung)}`);
       assert.ok(!eroeffnung.includes("KI-Assistent"), "die Eroeffnung darf kein deutsches Offenlegungs-Fragment tragen");
@@ -115,7 +123,7 @@ describe("P4a-A: der Sprachwunsch ueber die echte HTTP-Route", () => {
     await withVorspann(async ({ srv }) => {
       const inhalt = await vorspannInit(srv);
       assert.equal(inhalt.conversation_config_override.agent.language, "de");
-      assert.match(inhalt.conversation_config_override.agent.first_message, /\. (Bitte sprechen Sie|Please go ahead|Je vous écoute)\.$/);
+      assert.equal(inhalt.conversation_config_override.agent.first_message, "", "nach dem Vorspann ist die erste Nachricht des Agenten leer");
       assert.equal(inhalt.dynamic_variables.eroeffnung, "", "nach dem Vorspann traegt die Eroeffnungsvariable keinen Satz");
     });
   });
@@ -124,7 +132,7 @@ describe("P4a-A: der Sprachwunsch ueber die echte HTTP-Route", () => {
     await withVorspann(async ({ srv }) => {
       const inhalt = await vorspannInit(srv, { to: FR_TARGET });
       assert.equal(inhalt.conversation_config_override.agent.language, "de", "die Gespraechssprache folgt dem Auftraggeber");
-      assert.match(inhalt.conversation_config_override.agent.first_message, /\. (Bitte sprechen Sie|Please go ahead|Je vous écoute)\.$/);
+      assert.equal(inhalt.conversation_config_override.agent.first_message, "", "nach dem Vorspann ist die erste Nachricht des Agenten leer");
       const eroeffnung = inhalt.dynamic_variables.eroeffnung_gesagt;
       assert.match(eroeffnung, /KI-Assistent/, `eroeffnung_gesagt traegt nicht den deutschen Pflichtsatz: ${JSON.stringify(eroeffnung)}`);
     });
@@ -235,7 +243,7 @@ describe("P4a-C: der Waechter erlaubt agent.first_message NUR bei nachgewiesener
 
 
 const KI_ERSTSATZ =
-  "Hallo, es geht um einen Termin – ich bin Hermes, der KI-Assistent von Jonas Beispiel, und ich fasse das Gespräch für Jonas zusammen.";
+  "Hallo, hier ist Hermes. Es geht um einen Termin – ich bin der KI-Assistent von Jonas Beispiel, und ich fasse das Gespräch für Jonas zusammen.";
 const GATE_MELDUNG = /dynamic_variables\.eroeffnung oder opening_line fehlt oder traegt nicht den KI-Satz vor der ersten Frage/;
 
 function gateStart(inhalt, extra = {}) {
@@ -263,7 +271,7 @@ describe("Eroeffnung-Gate: Abbruchmeldung und Randfaelle", () => {
 });
 
 const GATE_MELDUNG_C3 = /Anrufstart abgebrochen \(call=c3\): dynamic_variables\.eroeffnung oder opening_line fehlt/;
-const KI_ERSTSATZ_C3 = "Hallo, es geht um einen Termin – ich bin Hermes, der KI-Assistent von Jonas Beispiel, und ich fasse das Gespräch für Jonas zusammen.";
+const KI_ERSTSATZ_C3 = "Hallo, hier ist Hermes. Es geht um einen Termin – ich bin der KI-Assistent von Jonas Beispiel, und ich fasse das Gespräch für Jonas zusammen.";
 
 function gateStartOhneDaten(body, extra = {}) {
   return { lauf: pruefeStart({ body, callId: "c3", disclosureLanguage: "de", ...extra }) };
@@ -299,7 +307,7 @@ describe("Eroeffnung-Gate: Grenzen des Koerpers", () => {
 describe("Eroeffnung-Gate: KI-Hinweis in der Eroeffnung", () => {
   const faelle = [
     ["ohne KI-Hinweis", "Hallo, es geht um einen Termin."],
-    ["KI-Hinweis erst nach einer Frage", "Hallo, passt es gerade? Ich rufe an, ich bin Hermes, der KI-Assistent von Jonas Beispiel, und ich fasse das Gespräch für Jonas zusammen."],
+    ["KI-Hinweis erst nach einer Frage", "Hallo, passt es gerade? Ich rufe an, ich bin der KI-Assistent von Jonas Beispiel, und ich fasse das Gespräch für Jonas zusammen."],
   ];
   for (const [name, eroeffnung] of faelle) {
     it(`bricht ab: ${name}, auch mit gesetztem opening_line, ohne Netzaufruf`, async () => {

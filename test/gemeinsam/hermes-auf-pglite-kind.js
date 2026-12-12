@@ -5,8 +5,10 @@ import { poolAufPglite, serverImportieren } from "../abrechnung/server-mit-testd
 import { neueHermesDatenbank } from "../pg-helpers.js";
 import { starteElternwaechter } from "./elternwaechter.mjs";
 import { leseBestand, saeeBestand } from "./pglite-bestand.js";
+import { aenderungAnEltern, meldeNachSchreiben } from "../helpers/speicher-aenderung-melden.js";
 
 const ROLLE = "hermes_dienst";
+const POOL_GETEILT = process.env.HERMES_PGLITE_POOL_GETEILT === "1";
 
 async function rolleEinrichten(db) {
   await db.exec(`CREATE ROLE ${ROLLE} NOLOGIN NOSUPERUSER NOBYPASSRLS;
@@ -44,6 +46,11 @@ function alsDienst(db, { mandant, text, werte }) {
 }
 
 const beobachter = new Map();
+const melden = aenderungAnEltern(process);
+let bereitGemeldet = false;
+const nachBereitMelden = () => {
+  if (bereitGemeldet) melden();
+};
 
 function zaehlen(text, werte) {
   for (const eintrag of beobachter.values())
@@ -55,11 +62,12 @@ function anfragenBeobachten() {
   pg.Pool = class BeobachteterPool extends Unbeobachtet {
     async connect() {
       const verbindung = await super.connect();
+      const abfrage = meldeNachSchreiben((text, werte) => verbindung.query(text, werte), nachBereitMelden);
       return {
         ...verbindung,
         query: (text, werte) => {
           zaehlen(text, werte);
-          return verbindung.query(text, werte);
+          return abfrage(text, werte);
         },
       };
     }
@@ -116,15 +124,17 @@ function bediene(datenbank) {
 async function starten() {
   const bestellt = once(process, "message");
   process.send({ art: "wartet" });
-  const [{ bestand }] = await bestellt;
+  const [{ bestand, vorStart = [] }] = await bestellt;
   const db = await neueHermesDatenbank();
   await saeeBestand(db, bestand);
+  for (const { text, werte } of vorStart) await db.query(text, werte);
   await rolleEinrichten(db);
-  poolAufPglite(db);
+  poolAufPglite(db, { exklusiv: !POOL_GETEILT });
   const Unbeobachtet = anfragenBeobachten();
   const server = await serverImportieren();
   bediene({ db, pool: new Unbeobachtet() });
   process.send({ art: "bereit", port: server.address().port });
+  bereitGemeldet = true;
 }
 
 starteElternwaechter({ sanft: true });

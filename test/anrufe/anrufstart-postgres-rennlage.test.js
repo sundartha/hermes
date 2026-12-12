@@ -171,7 +171,7 @@ async function zeileLesen(runner, callId) {
 }
 
 test("POST /api/calls: Ein Flush nach dem Start loescht die vom Init gebundene Konversation in der Zeile call nicht", async (t) => {
-  const { store: instanzA, runner } = await makePgTestStore();
+  const { store: instanzA, runner, db } = await makePgTestStore();
   const gehalten = haltbarMachen(t, runner);
   const instanzB = makePgStore(runner);
   await instanzB.init();
@@ -181,15 +181,18 @@ test("POST /api/calls: Ein Flush nach dem Start loescht die vom Init gebundene K
     const antwortOffen = abrufMitFrist(`${anruf.url}/api/calls`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ to: ZIEL, objective: "Termin vereinbaren" }),
+      body: JSON.stringify({ to: ZIEL, objective: "Termin vereinbaren", opening_sentence: "Es geht um Folgendes: Termin vereinbaren." }),
     });
     await gehalten.begonnen;
-    const [{ id: callId }] = instanzA.load().calls;
-    assert.ok(instanzB.getCall(callId) ?? (await instanzB.attachActiveCall(callId)));
-    instanzB.getCall(callId).answeredAt = ANGENOMMEN_ISO;
+    const [{ id: callId }] = await instanzA.anrufeDesMandanten(TENANT);
+    const gelesenB = await instanzB.leseCall(callId);
+    assert.ok(gelesenB);
+    await db.query("SELECT set_config('app.current_tenant', $1, false)", [gelesenB.tenantId]);
+    await db.query("UPDATE call SET answered_at = $2 WHERE id = $1", [callId, ANGENOMMEN_ISO]);
+    gelesenB.answeredAt = ANGENOMMEN_ISO;
     await instanzB.persistCall(callId);
     await instanzB.save();
-    const bindungsToken = instanzB.getCall(callId).streamToken;
+    const bindungsToken = gelesenB.streamToken;
     const bindung = await abrufMitFrist(`${init.url}${ELEVENLABS_INIT_PATH}`, {
       method: "POST",
       headers: { "Content-Type": "application/json", [INIT_TOKEN_HEADER]: INIT_TOKEN },

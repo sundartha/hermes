@@ -5,15 +5,15 @@ import { EventEmitter } from "node:events";
 
 import { ELEVENLABS_INIT_PATH, INIT_TOKEN_HEADER } from "../../src/routes/webhooks-elevenlabs-init.ts";
 import { EL_CALL_BINDING_SIP_HEADER } from "../../src/elevenlabs/inbound-sip-uri.ts";
-import { EL_INBOUND_ACCESS_BOOT_ENV, OWNER_TEST_FIRST_NAME, makeTelnyxSigner, nowSeconds, seedCall, seedState, warteAufEreignis } from "../helpers.js";
-import { starteHermesAufPglite, waitForStoreStatePg } from "../pg-helpers.js";
+import { EL_INBOUND_ACCESS_BOOT_ENV, OWNER_TEST_FIRST_NAME, makeTelnyxSigner, nowSeconds, seedCall, seedState } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { elInboundInitSpawnEnv } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { CONVERSATION_DONE_WITH_ANALYSIS } from "../fixtures/elevenlabs-conversations.js";
 
 const TENANT_ID = seedCall().tenantId;
 const HTTP_OK = 200;
-const WARTE_FRIST_MS = 30_000;
+const ZEITGRENZE_MS = 120_000;
 const EINMAL = 1;
 const AGENT_ID = "agent_3603";
 const APP_ID = "cc_app_3603";
@@ -23,7 +23,8 @@ const EIGENE_NUMMER = "+491713920012";
 const GESPRAECHSZEILEN = CONVERSATION_DONE_WITH_ANALYSIS.transcript.length;
 const MIT_VORSPANN_ZEILE = GESPRAECHSZEILEN + EINMAL;
 
-const warteAuf = (bedingung) => warteAufEreignis([umgebung.srv.ereignisse, umgebung.attrappe.ereignisse], bedingung, { timeoutMs: WARTE_FRIST_MS });
+const warteAuf = (t, bedingung) => umgebung.srv.warteBis(t, bedingung, [umgebung.attrappe.ereignisse]);
+const warteAufAnruf = (t, callId, bedingung) => umgebung.srv.warteBis(t, async () => bedingung(anrufIn(await umgebung.srv.leseSpeicher(), callId) ?? {}));
 const koerper = (anfrage) => JSON.parse(anfrage.roh);
 const istEl = (anfrage) => koerper(anfrage).command_id.endsWith("-el");
 const calleeVon = (callId) => `cc_callee_${callId}`;
@@ -106,12 +107,12 @@ beforeEach(async () => {
   };
   const seed = seedState({ tenants: [{ id: TENANT_ID, status: "active", ownerName: "Jonas Beispiel", firstName: OWNER_TEST_FIRST_NAME, privateNumber: EIGENE_NUMMER }] });
   umgebung.srv = await starteHermesAufPglite({ env, seed });
-});
+}, { timeout: ZEITGRENZE_MS });
 
 afterEach(async () => {
   await umgebung.srv.stop();
   await umgebung.attrappe.close();
-});
+}, { timeout: ZEITGRENZE_MS });
 
 let zaehler = 0;
 const anrufIn = (stand, id) => stand.calls.find((eintrag) => eintrag.id === id);
@@ -146,25 +147,30 @@ async function binde(callId) {
   assert.equal(antwort.status, HTTP_OK, await antwort.text());
 }
 
-async function gebundenerAnruf() {
+async function gebundenerAnruf(t) {
   const antwort = await abrufMitFrist(`${umgebung.srv.localUrl}/api/calls`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ to: EIGENE_NUMMER, objective: "Termin am Donnerstag vereinbaren", diagnostic: true }),
+    body: JSON.stringify({
+      to: EIGENE_NUMMER,
+      objective: "Termin am Donnerstag vereinbaren",
+      opening_sentence: "Es geht um Folgendes: Termin am Donnerstag vereinbaren.",
+      diagnostic: true,
+    }),
   });
   const { callId } = await antwort.json();
   await sende(callId, "call.answered");
-  await warteAuf(() => aktionen(umgebung.attrappe, calleeVon(callId), "playback_start").length === EINMAL);
-  await warteAuf(() => elAnrufe().length > 0);
+  await warteAuf(t, () => aktionen(umgebung.attrappe, calleeVon(callId), "playback_start").length === EINMAL);
+  await warteAuf(t, () => elAnrufe().length > 0);
   await binde(callId);
   return callId;
 }
 
-async function gebrueckterAnruf() {
-  const callId = await gebundenerAnruf();
+async function gebrueckterAnruf(t) {
+  const callId = await gebundenerAnruf(t);
   await sende(callId, "call.playback.ended", { status: FERTIG });
   await sende(callId, "call.answered", { bein: elVon(callId) });
-  await waitForStoreStatePg(umgebung.srv, (stand) => anrufIn(stand, callId).bridgedAt, WARTE_FRIST_MS);
+  await warteAufAnruf(t, callId, (anruf) => anruf.bridgedAt);
   return callId;
 }
 
@@ -175,84 +181,85 @@ async function pruefeNachlauf(callId) {
   assert.equal(call.summary, CONVERSATION_DONE_WITH_ANALYSIS.analysis.transcript_summary);
 }
 
-async function wartenAufAbrechnung(callId) {
-  await waitForStoreStatePg(umgebung.srv, (stand) => anrufIn(stand, callId).billedAt, WARTE_FRIST_MS);
+async function wartenAufAbrechnung(t, callId) {
+  await warteAufAnruf(t, callId, (anruf) => anruf.billedAt);
   assert.equal((await aktuellerAnruf(callId)).transcript.length, MIT_VORSPANN_ZEILE);
 }
 
-test("3603-K1/K3: Angerufener legt nach der Bruecke auf -> Gespraechszeilen und Zusammenfassung stehen, bevor abgerechnet wird", async () => {
-  const callId = await gebrueckterAnruf();
+test("3603-K1/K3: Angerufener legt nach der Bruecke auf -> Gespraechszeilen und Zusammenfassung stehen, bevor abgerechnet wird", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const callId = await gebrueckterAnruf(t);
   await sende(callId, "call.hangup");
-  await wartenAufAbrechnung(callId);
+  await wartenAufAbrechnung(t, callId);
   await pruefeNachlauf(callId);
 });
 
-test("3603-K2: EL-Bein legt zuerst auf -> Gespraechszeilen und Zusammenfassung stehen, Anruf completed", async () => {
-  const callId = await gebrueckterAnruf();
+test("3603-K2: EL-Bein legt zuerst auf -> Gespraechszeilen und Zusammenfassung stehen, Anruf completed", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const callId = await gebrueckterAnruf(t);
   await sende(callId, "call.hangup", { bein: elVon(callId) });
-  await wartenAufAbrechnung(callId);
+  await wartenAufAbrechnung(t, callId);
   await pruefeNachlauf(callId);
 });
 
-test("3603-K4: Ergebnis beim Anbieter nicht abrufbar -> trotzdem abgerechnet, Logzeile nennt den Anruf", async () => {
+test("3603-K4: Ergebnis beim Anbieter nicht abrufbar -> trotzdem abgerechnet, Logzeile nennt den Anruf", { timeout: ZEITGRENZE_MS }, async (t) => {
   umgebung.attrappe.steuerung.ergebnis = "offen";
   try {
-    const callId = await gebrueckterAnruf();
+    const callId = await gebrueckterAnruf(t);
     await sende(callId, "call.hangup");
-    await waitForStoreStatePg(umgebung.srv, (stand) => anrufIn(stand, callId).billedAt, WARTE_FRIST_MS);
+    const logzeile = `[el-inbound] Ergebnis beim Beenden nicht abrufbar (call=${callId})`;
+    await warteAuf(t, () => umgebung.srv.stdout.includes(logzeile));
+    await warteAufAnruf(t, callId, (anruf) => anruf.billedAt);
     assert.equal((await aktuellerAnruf(callId)).status, "completed");
-    await warteAuf(() => umgebung.srv.stdout.includes(`[el-inbound] Ergebnis beim Beenden nicht abrufbar (call=${callId})`));
   } finally {
     umgebung.attrappe.steuerung.ergebnis = "fertig";
   }
 });
 
-test("3603-K5: Angerufener legt waehrend des Vorspanns auf -> trotzdem abgerechnet", async () => {
-  const callId = await gebundenerAnruf();
+test("3603-K5: Angerufener legt waehrend des Vorspanns auf -> trotzdem abgerechnet", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const callId = await gebundenerAnruf(t);
   await sende(callId, "call.hangup");
-  await waitForStoreStatePg(umgebung.srv, (stand) => anrufIn(stand, callId).billedAt, WARTE_FRIST_MS);
+  await warteAufAnruf(t, callId, (anruf) => anruf.billedAt);
   assert.equal((await aktuellerAnruf(callId)).status, "completed");
 });
 
-test("5137: Ende vor Bruecke mit ID speichert die Zeilen", async () => {
-  const callId = await gebundenerAnruf();
+test("5137: Ende vor Bruecke mit ID speichert die Zeilen", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const callId = await gebundenerAnruf(t);
   assert.equal((await aktuellerAnruf(callId)).bridgedAt ?? null, null);
   await sende(callId, "call.hangup");
-  await waitForStoreStatePg(umgebung.srv, (stand) => anrufIn(stand, callId).billedAt, WARTE_FRIST_MS);
-  await waitForStoreStatePg(umgebung.srv, (stand) => anrufIn(stand, callId).transcript?.length === GESPRAECHSZEILEN && anrufIn(stand, callId).summary, WARTE_FRIST_MS);
+  await warteAufAnruf(t, callId, (anruf) => anruf.billedAt);
+  await warteAufAnruf(t, callId, (anruf) => anruf.transcript?.length === GESPRAECHSZEILEN && anruf.summary);
   assert.equal((await aktuellerAnruf(callId)).transcript.length, GESPRAECHSZEILEN);
   assert.equal((await aktuellerAnruf(callId)).summary, CONVERSATION_DONE_WITH_ANALYSIS.analysis.transcript_summary);
 });
 
-test("5137: Ende nach der Bruecke ruft das Ergebnis genau einmal ab", async () => {
-  const callId = await gebrueckterAnruf();
+test("5137: Ende nach der Bruecke ruft das Ergebnis genau einmal ab", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const callId = await gebrueckterAnruf(t);
   await sende(callId, "call.hangup");
-  await wartenAufAbrechnung(callId);
+  await wartenAufAbrechnung(t, callId);
   await sende(callId, "call.hangup", { bein: elVon(callId) });
   assert.equal(abrufe().length, EINMAL);
 });
 
-test("5137: Ergebnis nach Ende vor der Bruecke nicht speicherbar -> Logzeile nennt den Anruf, trotzdem abgerechnet", async () => {
+test("5137: Ergebnis nach Ende vor der Bruecke nicht speicherbar -> Logzeile nennt den Anruf, trotzdem abgerechnet", { timeout: ZEITGRENZE_MS }, async (t) => {
   umgebung.attrappe.steuerung.ergebnis = "kaputt";
   try {
-    const callId = await gebundenerAnruf();
+    const callId = await gebundenerAnruf(t);
     await sende(callId, "call.hangup");
-    await waitForStoreStatePg(umgebung.srv, (stand) => anrufIn(stand, callId).billedAt, WARTE_FRIST_MS);
+    await warteAufAnruf(t, callId, (anruf) => anruf.billedAt);
     assert.equal((await aktuellerAnruf(callId)).status, "completed");
-    await warteAuf(() => umgebung.srv.stdout.includes(`[el-vorspann] nachlauf fehlgeschlagen call=${callId}`));
+    await warteAuf(t, () => umgebung.srv.stdout.includes(`[el-vorspann] nachlauf fehlgeschlagen call=${callId}`));
   } finally {
     umgebung.attrappe.steuerung.ergebnis = "fertig";
   }
 });
 
-test("3603-K6: Speichern des EL-Ergebnisses scheitert -> Logzeile nennt den Anruf, trotzdem abgerechnet", async () => {
+test("3603-K6: Speichern des EL-Ergebnisses scheitert -> Logzeile nennt den Anruf, trotzdem abgerechnet", { timeout: ZEITGRENZE_MS }, async (t) => {
   umgebung.attrappe.steuerung.ergebnis = "kaputt";
   try {
-    const callId = await gebrueckterAnruf();
+    const callId = await gebrueckterAnruf(t);
     await sende(callId, "call.hangup");
-    await waitForStoreStatePg(umgebung.srv, (stand) => anrufIn(stand, callId).billedAt, WARTE_FRIST_MS);
+    await warteAufAnruf(t, callId, (anruf) => anruf.billedAt);
     assert.equal((await aktuellerAnruf(callId)).status, "completed");
-    await warteAuf(() => umgebung.srv.stdout.includes(`[el-vorspann] nachlauf fehlgeschlagen call=${callId}`));
+    await warteAuf(t, () => umgebung.srv.stdout.includes(`[el-vorspann] nachlauf fehlgeschlagen call=${callId}`));
   } finally {
     umgebung.attrappe.steuerung.ergebnis = "fertig";
   }

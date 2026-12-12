@@ -164,7 +164,7 @@ function freigabeLauf(basisAktion, kopfAktion) {
   const staende = { basis: { ".nvmrc": "22.23.5\n", [AKTION_PFAD]: basisAktion }, kopf: { ".nvmrc": "22.23.5\n", [AKTION_PFAD]: kopfAktion } };
   const quellen = {
     veroeffentlicht: async () => LANGE_HER,
-    kopfGepusht: async () => LANGE_HER,
+    ersterPush: async () => LANGE_HER,
     ersterFix: async () => false,
     nodeLtsSeit: async () => "2025-01-01",
     queueEintraege: async () => [],

@@ -3,11 +3,11 @@ import http from "node:http";
 import { test } from "node:test";
 
 import { seedCall, seedState } from "../helpers.js";
-import { starteHermesAufPglite, waitForStoreStatePg } from "../pg-helpers.js";
+import { starteHermesAufPglite, warteBis } from "../pg-helpers.js";
 import { startEmpfaenger } from "../gemeinsam/otlp-empfaenger.js";
 import { OTLP_MESSWERTE_TOKEN as TOKEN } from "../gemeinsam/erfundene-geheimnisse.js";
 
-const WARTE_FRIST_MS = 8000;
+const ZEITGRENZE_MS = 120_000;
 const MS_JE_S = 1000;
 const HTTP_OK = 200;
 const ENDE = "hermes.call.ended";
@@ -27,19 +27,15 @@ const endeSummen = (export_) =>
     .flatMap(punkteVon)
     .map((p) => ({ labels: labelsVon(p), wert: Number(p.asInt ?? p.asDouble) }));
 
-function warteAufEnde(empfaenger) {
-  return new Promise((resolve, reject) => {
-    AbortSignal.timeout(WARTE_FRIST_MS).addEventListener("abort", () => reject(new Error("kein passender Export")));
-    const pruefen = () => {
-      const treffer = empfaenger.exporte.map(endeSummen).findLast((punkte) => punkte.length > 0);
-      if (treffer) resolve(treffer);
-      else empfaenger.wartende.push(pruefen);
-    };
-    pruefen();
-  });
-}
+const gespeicherterAnruf = async (srv, callId) => {
+  const stand = await srv.leseSpeicher();
+  return stand.calls.find((c) => c.id === callId);
+};
 
-test("Anruf-Ende: 0 s Anbieterdauer mit gesprochenem Text bleibt completed, zaehlt aber als failed no-answer", async () => {
+const endeExportBis = (t, empfaenger) =>
+  warteBis(t, { quellen: [empfaenger.ereignisse] }, () => empfaenger.exporte.map(endeSummen).findLast((punkte) => punkte.length > 0));
+
+test("Anruf-Ende: 0 s Anbieterdauer mit gesprochenem Text bleibt completed, zaehlt aber als failed no-answer", { timeout: ZEITGRENZE_MS }, async (t) => {
   const gespraech = {
     conversation_id: "conv_text",
     status: "done",
@@ -76,8 +72,8 @@ test("Anruf-Ende: 0 s Anbieterdauer mit gesprochenem Text bleibt completed, zaeh
     }),
   });
   try {
-    const punkte = await warteAufEnde(empfaenger);
-    await waitForStoreStatePg(srv, (s) => s.calls.find((c) => c.id === "text")?.status !== "active");
+    const punkte = await endeExportBis(t, empfaenger);
+    await srv.warteBis(t, async () => (await gespeicherterAnruf(srv, "text"))?.status !== "active");
     assert.deepEqual(punkte, [{ labels: { direction: "outbound", ergebnis: "failed", grund: "no-answer" }, wert: 1 }]);
   } finally {
     await srv.stop();

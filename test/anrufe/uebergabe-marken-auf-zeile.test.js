@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 import { test } from "node:test";
 
 import { starteHermesMitPglite } from "../abrechnung/server-mit-testdatenbank.js";
-import { OWNER_TEST_NUMBER, waitUntil } from "../helpers.js";
+import { OWNER_TEST_NUMBER } from "../helpers.js";
 
 const laufendesHermes = await starteHermesMitPglite({ alarmPostfach: "", vorspannWahlAbgelehnt: true });
 const { makePgStore, pgliteAlsRolleOhneSuperuser } = await import("../pg-helpers.js");
@@ -21,6 +22,7 @@ const ANSPRUCH_LOG = "nachlauf_anspruch grund=";
 const UEBERGABE_GESCHEITERT = "el_uebergabe_gescheitert";
 const FEHLERTEXT_RUECKFALL_MARKE = "rueckfall-marke gesperrt 6759";
 const GENAU_EINE_ZEILE = 1;
+const ZEITGRENZE_MS = 120_000;
 const LEERES_UPDATE_GESPERRT_SQL = `CREATE FUNCTION leeres_update_gesperrt() RETURNS trigger AS $$ BEGIN
   IF NOT EXISTS (SELECT 1 FROM geaendert) THEN RAISE EXCEPTION 'anspruch abgelehnt 6759'; END IF;
   RETURN NULL; END $$ LANGUAGE plpgsql;
@@ -177,9 +179,14 @@ async function fassadeMitEingehendemAnruf() {
   return { speicher, db, callId: call.id };
 }
 
+const zeilenGeschrieben = new EventEmitter();
+
 function zeilenVon(t, kanal) {
   const zeilen = [];
-  t.mock.method(console, kanal, (...teile) => zeilen.push(teile.map(String).join(" ")));
+  t.mock.method(console, kanal, (...teile) => {
+    zeilen.push(teile.map(String).join(" "));
+    zeilenGeschrieben.emit("aenderung");
+  });
   return zeilen;
 }
 
@@ -245,22 +252,11 @@ async function wartenderEingang(sid) {
   return { sid, callId: call.id };
 }
 
-async function warteAufGrund(callId, grund) {
-  const stand = { gelesen: null, liest: false };
-  const lesen = async () => {
-    stand.liest = true;
-    stand.gelesen = (await serverZeile("id", callId))?.failure_reason ?? null;
-    stand.liest = false;
-  };
-  await waitUntil(() => {
-    if (!stand.liest) void lesen();
-    return stand.gelesen === grund;
-  });
-}
+const grundAufZeile = (t, callId, grund) => laufendesHermes().warteBis(t, async () => (await serverZeile("id", callId))?.failure_reason === grund);
 
 const rueckfall = ({ sid, callId }) => formular(`/voice/el-rueckfall?callId=${callId}&quelle=dial`, { CallSid: sid });
 
-test("6759 K6: scheitert die Uebergabe an ElevenLabs und lehnt die Datenbank die Rueckfall-Marke ab, hoert der Anrufer denselben Fehlersatz, der Grund steht auf der Zeile, und genau eine Logzeile nennt Schritt und Fehlertext", async (t) => {
+test("6759 K6: scheitert die Uebergabe an ElevenLabs und lehnt die Datenbank die Rueckfall-Marke ab, hoert der Anrufer denselben Fehlersatz, der Grund steht auf der Zeile, und genau eine Logzeile nennt Schritt und Fehlertext", { timeout: ZEITGRENZE_MS }, async (t) => {
   const ueblich = await rueckfall(await wartenderEingang("v3:6759-marke-ueblich"));
   assert.equal(ueblich.status, HTTP_OK);
   const eingang = await wartenderEingang("v3:6759-marke-abgelehnt");
@@ -271,8 +267,8 @@ test("6759 K6: scheitert die Uebergabe an ElevenLabs und lehnt die Datenbank die
   const antwort = await rueckfall(eingang);
 
   assert.deepEqual(antwort, ueblich, "der Anrufer hoert denselben Fehlersatz wie ohne abgelehnte Rueckfall-Marke");
-  await warteAufGrund(eingang.callId, UEBERGABE_GESCHEITERT);
-  await waitUntil(() => fehlerzeilen.some((zeile) => zeile.includes(FEHLERTEXT_RUECKFALL_MARKE)));
+  await grundAufZeile(t, eingang.callId, UEBERGABE_GESCHEITERT);
+  await laufendesHermes().warteBis(t, () => fehlerzeilen.some((zeile) => zeile.includes(FEHLERTEXT_RUECKFALL_MARKE)), [zeilenGeschrieben]);
   const zeilenMitFehler = fehlerzeilen.filter((zeile) => zeile.includes(FEHLERTEXT_RUECKFALL_MARKE));
   assert.equal(zeilenMitFehler.length, GENAU_EINE_ZEILE, `genau eine Logzeile nennt die abgelehnte Rueckfall-Marke:\n${fehlerzeilen.join("\n")}`);
   assert.match(zeilenMitFehler[0], /vermerk/, "die Logzeile nennt den Schritt (vermerk) neben dem Fehlertext");

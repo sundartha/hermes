@@ -5,7 +5,7 @@ import { z } from "zod";
 import { pruefeAbfrage, pruefeKoerper } from "../utils/eingabe-pruefen.ts";
 import { STARTSPRACHE } from "../konfiguration/standardsprache.ts";
 import { normNum } from "../begriffe/rufnummern.ts";
-import { RECIPIENT_NAME_MAX_LENGTH } from "../begriffe/anrufe.ts";
+import { RECIPIENT_NAME_MAX_LENGTH, openingSentenceSchema } from "../begriffe/anrufe.ts";
 import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
 import { CONSULT_ANSWER, CONSULT_ANSWER_MODE } from "../begriffe/rueckfrage.ts";
 import { validateAssistantContext } from "../i18n/anruf-eingabe-texte.ts";
@@ -44,8 +44,6 @@ import { KOSTENPROFIL_FUER_WEG, meldeOutboundWeg, outboundWegFuer } from "../ele
 import { meldeVorspannBereit, meldeVorspannRueckfall } from "../elevenlabs/vorspann-erzeugen.ts";
 import { beginneAnrufstartMessung } from "../elevenlabs/anrufstart-messung.ts";
 import { beginneVorlauf, type Vorlauf } from "../telephony/anruf-vorlauf.ts";
-import { fetchOpeningLine } from "../elevenlabs/opening-line-llm.ts";
-import { textePaketFuer } from "../i18n/texte-paket.ts";
 import { sprachcodeOf } from "../i18n/sprachcode.ts";
 import { sprachwahlOf } from "../i18n/sprachwahl.ts";
 import { fetchPrecallBriefing } from "../precall-briefing.js";
@@ -81,13 +79,6 @@ const vorabBriefing: (args: {
   to: string;
   tenantId: string | undefined;
 }) => Promise<{ context: AnrufKontext; mandate: unknown } | null> = fetchPrecallBriefing;
-const anrufSprache = elevenlabsOutbound().callLocaleOf;
-const eroeffnungHolen: (args: {
-  objective: unknown;
-  tenantId: string | undefined;
-  locale: ReturnType<typeof textePaketFuer>;
-  calleeIsOwner: boolean;
-}) => Promise<{ line: string; source: string }> = fetchOpeningLine;
 const hatKlammerImSprechtext: (anfrage: {
   store: Speicher;
   tenantId: string;
@@ -174,6 +165,7 @@ interface Koerper {
   briefing?: unknown;
   constraints?: unknown;
   diagnostic?: unknown;
+  opening_sentence?: unknown;
   recipient_name?: string | null | undefined;
 }
 
@@ -359,6 +351,9 @@ const GEGENSTELLE_NAME = GEGENSTELLE_TEXT.transform((name) => name || null)
   .nullish()
   .catch(null);
 const ANRUF_KOERPER = z.object({ recipient_name: GEGENSTELLE_NAME }).passthrough().catch({});
+const OPENING_SENTENCE_KOERPER = z.object({ opening_sentence: openingSentenceSchema() });
+const OPENING_SENTENCE_MELDUNG =
+  "opening_sentence ungueltig: hoechstens 200 Zeichen, kein Fragezeichen, keine eckigen oder geschweiften Klammern";
 const PFAD_KENNUNG_MAX = 128;
 const PFAD_KENNUNG = z.object({ id: z.string().max(PFAD_KENNUNG_MAX) });
 function pfadKennung(res: Response, params: unknown): string | undefined {
@@ -880,6 +875,12 @@ export function makeCallRoutes({
     let objective = b.goal;
     if (b.objective) objective = b.objective;
     if (!to || !objective) return res.status(HTTP_BAD_REQUEST).json({ error: "to und objective sind Pflicht" });
+    const satzGeprueft = pruefeKoerper(
+      res,
+      { schema: OPENING_SENTENCE_KOERPER, meldung: OPENING_SENTENCE_MELDUNG },
+      { opening_sentence: b.opening_sentence },
+    );
+    if (satzGeprueft === undefined) return res;
     if (isTrunkZeroFormatError(to)) return res.status(HTTP_BAD_REQUEST).json({ error: E164_FORMAT_ERROR });
 
     const gewaehlt = b.language ? sprachcodeOf(b.language) : null;
@@ -912,36 +913,22 @@ export function makeCallRoutes({
         ctx,
       });
 
-      const { ownerName } = await bereiche.mandant.tenantContext(ctx.tenantId);
-      const callLocale = anrufSprache({
-        call: { language: requestedLanguage },
-        ownerName,
-      });
-      const [briefed, opening] = await vorlauf.briefingUndEroeffnung({
-        briefing: ctx.context
-          ? null
-          : () =>
-              vorabBriefing({
-                objective: ctx.objective,
-                ownerNotes: b.briefing,
-                constraints: b.constraints,
-                to: ctx.to,
-                tenantId: ctx.tenantId,
-              }),
-        eroeffnung: () =>
-          eroeffnungHolen({
-            objective: ctx.objective,
-            tenantId: ctx.tenantId,
-            locale: textePaketFuer({ language: callLocale.language }),
-            calleeIsOwner: calleeIsOwnerOfThisCall,
-          }),
-      });
+      const briefed = ctx.context
+        ? null
+        : await vorlauf.briefing(() =>
+            vorabBriefing({
+              objective: ctx.objective,
+              ownerNotes: b.briefing,
+              constraints: b.constraints,
+              to: ctx.to,
+              tenantId: ctx.tenantId,
+            }),
+          );
       if (briefed) {
         ctx.context = briefed.context;
         ctx.mandate = ctx.mandate ?? briefed.mandate;
       }
-      const openingLine = opening.line;
-      console.log(`[opening-line] quelle=${opening.source} zeichen=${String(openingLine.length)}`);
+      const openingLine = satzGeprueft.opening_sentence;
 
       const felder = {
         id: callId,

@@ -22,11 +22,20 @@ import {
   setzeReserveImSpiegel,
 } from "./store/fristen-sql.js";
 import { macheNachlaufAnspruch } from "./store/nachlauf-anspruch.js";
+import { macheWacheRegister } from "./store/wache-register.ts";
 import { makeAnrufstartMarker, makePostgresAnrufstartMarker } from "./store/anrufstart-marker.js";
 import { makePostgresLeitungsplaetze } from "./store/leitungsplaetze-pg.js";
+import { macheTexteFassade, makePostgresTexteErzeugt } from "./store/texte-erzeugt.ts";
 import { fristenEintraege, macheVorspannFristenSql, macheSpeicherVorspannFristen } from "./store/vorspann-fristen-sql.js";
 import { makePostgresVorspannZustand, makeSpeicherVorspannZustand } from "./store/vorspann-zustand.js";
 import { jetztMs } from "./utils/zeitquelle.ts";
+
+async function oeffnePgSpeicher(makePgStore, runner) {
+  const wache = macheWacheRegister();
+  const store = makePgStore(runner, { wache });
+  await store.init();
+  return { store, beanspruecheInboundElNachlauf: macheNachlaufAnspruch({ runner, store, wache }) };
+}
 
 async function createPgBackend() {
   const { createPgPoolRunner } = await import("./store/pg-runner.js");
@@ -48,8 +57,7 @@ async function createPgBackend() {
   const { makePostgresTtsAblage } = await import("./store/tts-ablage.js");
   const { makePostgresKonsultPlaetze } = await import("./store/konsult-plaetze-pg.js");
   const { runner, poolZustand } = await createPgPoolRunner(config.store.databaseUrl);
-  const store = makePgStore(runner);
-  await store.init();
+  const { store, beanspruecheInboundElNachlauf } = await oeffnePgSpeicher(makePgStore, runner);
   const pruefeVerbindung = () => runner.withClient((client) => client.query("SELECT 1"));
   const zustellungsSchluessel = leiteSchluesselAb(config.auth.webhookZustellungSecret);
   const webhookZustellung = zustellungsSchluessel
@@ -65,7 +73,6 @@ async function createPgBackend() {
   const mitStartSperre = (routine, arbeit) => startSperre.mitStartSperre(runner, routine, arbeit);
   const mitAnrufSperre = (tenantId, arbeit) => anrufSperre.mitAnrufSperre(runner, tenantId, arbeit);
   const nummernVorhanden = () => startSperre.nummernVorhanden(runner);
-  const besitzLage = () => besitzLageVon(runner);
   const uebernimmAnruf = (anfrage) => uebernimmAnrufVon(runner, anfrage);
   const starteInstanzTakt = async (optionen) => {
     const takt = makeInstanzTakt(runner, { ...optionen, nachschreiben: () => store.nummernWiederholen() });
@@ -80,10 +87,11 @@ async function createPgBackend() {
     poolZustand,
     pruefeVerbindung,
     webhookZustellung,
-    beanspruecheInboundElNachlauf: macheNachlaufAnspruch({ runner, store }),
+    beanspruecheInboundElNachlauf,
     stripeEreignisRegister: makeStripeEreignisRegister(runner),
     leitungsplaetze: makePostgresLeitungsplaetze(runner),
     anrufstartMarker: makePostgresAnrufstartMarker(runner),
+    texteErzeugt: makePostgresTexteErzeugt(runner),
     ttsAblage: makePostgresTtsAblage(runner, { ttlMs: config.voice.elevenLabsPlayTts.tokenTtlMs }),
     konsultPlaetze: makePostgresKonsultPlaetze(runner),
     vorspannZustand: makePostgresVorspannZustand(runner),
@@ -114,7 +122,7 @@ async function createPgBackend() {
     mitStartSperre,
     mitAnrufSperre,
     nummernVorhanden,
-    besitzLage,
+    besitzLage: () => besitzLageVon(runner),
     uebernimmAnruf,
     starteInstanzTakt,
     rolleVorhanden,
@@ -156,6 +164,8 @@ export const anrufstartMarker = {
   setze: (anfrage) => aktiverAnrufstartMarker().setze(anfrage),
   lies: (callId) => aktiverAnrufstartMarker().lies(callId),
 };
+
+export const texteErzeugt = macheTexteFassade(() => offenesBackend?.texteErzeugt);
 
 export { makeAnrufstartMarker, makePostgresAnrufstartMarker, makePostgresLeitungsplaetze };
 
@@ -384,6 +394,7 @@ export const {
   persistCall,
   getCall,
   anrufHierBewacht,
+  bewachteAnrufe,
   leseCall,
   leseCallUngebunden,
   leseCallAusDatenbank,
@@ -430,6 +441,8 @@ export const {
   answerConsult,
   markConsultAnswerDelivered,
   markConsultAskDelivered,
+  takeLateOpeningAnswer,
+  claimOpeningWait,
   ackConsult,
   timeOutStagedConsult,
   expireOpenConsults,

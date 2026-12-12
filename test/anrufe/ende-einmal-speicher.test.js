@@ -59,8 +59,8 @@ test("Beenden einmal: ohne Grund des Gewinners bleibt failure_reason leer, auch 
   assert.deepEqual(await zeile(db, call.id), { status: "completed", failure_reason: null });
 });
 
-const spiegel = (store, callId) => {
-  const { status, failureReason } = store.getCall(callId);
+const spiegel = async (store, callId) => {
+  const { status, failureReason } = await store.leseCall(callId);
   return { status, failureReason };
 };
 
@@ -69,7 +69,7 @@ test("Beenden einmal: der Gewinner traegt Status und Grund im Spiegel und in der
   const a = await instanz(runner);
   const call = await neuerAnruf(a);
   assert.equal(await a.beendeAnrufEinmal(call.id, "failed", "el_nicht_angenommen"), true);
-  assert.deepEqual(spiegel(a, call.id), { status: "failed", failureReason: "el_nicht_angenommen" });
+  assert.deepEqual(await spiegel(a, call.id), { status: "failed", failureReason: "el_nicht_angenommen" });
   assert.deepEqual(await zeile(db, call.id), { status: "failed", failure_reason: "el_nicht_angenommen" });
 });
 
@@ -78,9 +78,9 @@ test("Beenden einmal: ein Aufruf mit Grund nach dem Ende setzt keinen failureRea
   const a = await instanz(runner);
   const call = await neuerAnruf(a);
   assert.equal(await a.beendeAnrufEinmal(call.id, "completed", null), true);
-  assert.deepEqual(spiegel(a, call.id), { status: "completed", failureReason: null });
+  assert.deepEqual(await spiegel(a, call.id), { status: "completed", failureReason: null });
   assert.equal(await a.beendeAnrufEinmal(call.id, "failed", "zustand_fehlt"), false);
-  assert.deepEqual(spiegel(a, call.id), { status: "completed", failureReason: null });
+  assert.deepEqual(await spiegel(a, call.id), { status: "completed", failureReason: null });
 });
 
 test("Beenden einmal: ein vor dem Ende gesetzter failureReason bleibt beim Gewinner erhalten", async () => {
@@ -89,7 +89,7 @@ test("Beenden einmal: ein vor dem Ende gesetzter failureReason bleibt beim Gewin
   const call = await neuerAnruf(a);
   await a.recordFailureReason(call.id, "el_nicht_angenommen");
   assert.equal(await a.beendeAnrufEinmal(call.id, "failed", "zustand_fehlt"), true);
-  assert.deepEqual(spiegel(a, call.id), { status: "failed", failureReason: "el_nicht_angenommen" });
+  assert.deepEqual(await spiegel(a, call.id), { status: "failed", failureReason: "el_nicht_angenommen" });
   assert.deepEqual(await zeile(db, call.id), { status: "failed", failure_reason: "el_nicht_angenommen" });
 });
 
@@ -98,7 +98,7 @@ test("Beenden einmal: ein leerer Grund laesst failureReason im Spiegel und in de
   const a = await instanz(runner);
   const call = await neuerAnruf(a);
   assert.equal(await a.beendeAnrufEinmal(call.id, "completed", ""), true);
-  assert.deepEqual(spiegel(a, call.id), { status: "completed", failureReason: null });
+  assert.deepEqual(await spiegel(a, call.id), { status: "completed", failureReason: null });
   assert.deepEqual(await zeile(db, call.id), { status: "completed", failure_reason: null });
 });
 
@@ -111,5 +111,5 @@ test("Beenden einmal: lehnt die Datenbank das Ende ab, bleibt der Anruf im Spieg
   const call = await neuerAnruf(a);
   await db.exec(ENDE_SPERRE_SQL);
   await assert.rejects(a.beendeAnrufEinmal(call.id, "failed", "zustand_fehlt"), /ende gesperrt/);
-  assert.deepEqual(spiegel(a, call.id), { status: "active", failureReason: null });
+  assert.deepEqual(await spiegel(a, call.id), { status: "active", failureReason: null });
 });

@@ -136,7 +136,7 @@ test("28a: eine auf A gekaufte aktive Nummer nimmt auf B ohne Neustart an, auch 
   const ergebnis = await anrufAn(b, E164);
   assert.equal(angenommen(ergebnis), true, ergebnis.text);
   assert.deepEqual(b.load().numbers.map((nummer) => [nummer.id, nummer.tenantId, nummer.status]), [["num_eingang", MANDANT, "active"]]);
-  assert.equal(b.load().calls.some((anruf) => anruf.tenantId === MANDANT && anruf.to === E164), true);
+  assert.equal((await b.anrufeDesMandanten(MANDANT)).some((anruf) => anruf.tenantId === MANDANT && anruf.to === E164), true);
 });
 test("28a: kennt B den Mandanten noch nicht, wird er mit der Nummer geladen und der Anruf angenommen", async () => {
   const db = await pgliteAlsRolleOhneSuperuser();

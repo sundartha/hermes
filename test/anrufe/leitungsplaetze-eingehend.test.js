@@ -6,6 +6,7 @@ import { normalizeIncomingTexml, seedState } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
+import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
 const HTTP_OK = 200;
 const HTTP_TOO_MANY = 429;
@@ -46,7 +47,7 @@ async function rufeAn(srv, index, nummer) {
   const res = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
     method: "POST",
     headers: { "Content-Type": "application/json", "X-Internal-Tenant": kundeVon(index) },
-    body: JSON.stringify({ to: zielVon(nummer), objective: AUFTRAG }),
+    body: JSON.stringify({ to: zielVon(nummer), objective: AUFTRAG, opening_sentence: satzAusAuftrag(AUFTRAG) }),
   });
   return { status: res.status, body: await res.json() };
 }

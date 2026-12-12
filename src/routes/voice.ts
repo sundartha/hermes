@@ -378,7 +378,7 @@ async function wiederanbinden(
 }
 
 async function aktiverCallFuer(callId: string, deps: VoiceDeps): Promise<AnrufOderLeer> {
-  const call = deps.store.getCall(callId);
+  const call = await leseCall(deps.store, callId);
   return (await wiederanbinden(deps, call, callId)).call;
 }
 
@@ -543,16 +543,16 @@ const leseCallUngebundenBestEffort = async (store: Speicher, callId: string, log
   (await lesenMitFehler((id: string) => leseCallUngebunden(store, id), callId, logPrefix)).call;
 
 const statusCallFinden = (req: Aufruf, store: Speicher): Promise<{ call?: AnrufOderLeer; fehler?: true }> | { call: Anruf } => {
-  const gespiegelt = store.getCall(VOICE_KOERPER.parse(req.body).CallSid);
-  return gespiegelt ? { call: gespiegelt } : leseCallMitFehler(store, queryText(req.query.callId), STATUS_LOG_PREFIX);
+  const callId = queryText(req.query.callId);
+  const gespiegelt = !store.leseCall || callId === "" ? store.getCall(VOICE_KOERPER.parse(req.body).CallSid) : null;
+  return gespiegelt ? { call: gespiegelt } : leseCallMitFehler(store, callId, STATUS_LOG_PREFIX);
 };
 
 async function vermerkeElBein(req: Aufruf, res: Antwort, { store, inboundBridges, webhookEvents }: VoiceDeps): Promise<void> {
   if (!anfrageGeprueft(req, res, STATUS_KOERPER)) return;
   res.sendStatus(HTTP_OK);
   const callId = queryText(req.query.callId);
-  const gespiegelt = store.getCall(callId);
-  const call = gespiegelt ?? (await leseCallUngebundenBestEffort(store, callId, EL_BEIN_LOG_PREFIX));
+  const call = store.leseCallUngebunden ? await leseCallUngebundenBestEffort(store, callId, EL_BEIN_LOG_PREFIX) : store.getCall(callId);
   if (!call) return;
   const { status } = webhookEvents(call.provider).parseLifecycleEvent(req.body);
   const angenommen = beinAngenommen({ call, status });

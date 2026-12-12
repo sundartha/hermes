@@ -4,16 +4,18 @@ import http from "node:http";
 
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { seedCall, seedState } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
-import { bisEreignis } from "./hermes-mit-postgres.js";
+import { starteHermesAufPglite, warteBis } from "../pg-helpers.js";
 import { startEmpfaenger } from "../gemeinsam/otlp-empfaenger.js";
 import { OTLP_MESSWERTE_TOKEN } from "../gemeinsam/erfundene-geheimnisse.js";
 
-const bisSpeicherStand = (srv, genug, fristMs) =>
-  bisEreignis(() => srv.leseSpeicher(), genug, { signal: AbortSignal.timeout(fristMs) });
+const ZEITGRENZE_MS = 120_000;
 
-const FRIST_MS = 8000;
-const ABSCHLUSS_WARTEZEIT_MS = 15_000;
+const speicherStandBis = (t, srv, genug) =>
+  srv.warteBis(t, async () => {
+    const stand = await srv.leseSpeicher();
+    return genug(stand) && stand;
+  });
+
 const MS_JE_S = 1000;
 const HTTP_OK = 200;
 const LAUFZEIT_S = 50;
@@ -29,21 +31,10 @@ const annahmepunkte = (export_) =>
     .filter((m) => m.name === ANNAHME && m.histogram)
     .flatMap((m) => m.histogram.dataPoints);
 
-function warteAufAnnahme(empfaenger) {
-  return new Promise((resolve, reject) => {
-    AbortSignal.timeout(FRIST_MS).addEventListener("abort", () =>
-      reject(new Error("kein Export mit Annahmezeit")),
-    );
-    const pruefen = () => {
-      const punkte = empfaenger.exporte.map(annahmepunkte).findLast((p) => p.length > 0) ?? [];
-      if (punkte.length > 0) resolve(punkte);
-      else empfaenger.wartende.push(pruefen);
-    };
-    pruefen();
-  });
-}
+const annahmeBis = (t, empfaenger) =>
+  warteBis(t, { quellen: [empfaenger.ereignisse] }, () => empfaenger.exporte.map(annahmepunkte).findLast((p) => p.length > 0));
 
-test("EL-Ende S14b: Export mit Annahmezeit enthaelt weder Anruf-ID, Mandanten-ID, Nummern noch conversation_id des angelegten Anrufs", async () => {
+test("EL-Ende S14b: Export mit Annahmezeit enthaelt weder Anruf-ID, Mandanten-ID, Nummern noch conversation_id des angelegten Anrufs", { timeout: ZEITGRENZE_MS }, async (t) => {
   const anruf = seedCall({
     id: ANRUF_ID,
     provider: "telnyx",
@@ -80,12 +71,8 @@ test("EL-Ende S14b: Export mit Annahmezeit enthaelt weder Anruf-ID, Mandanten-ID
     seed: seedState({ calls: [anruf] }),
   });
   try {
-    await bisSpeicherStand(
-      srv,
-      (s) => s.calls.find((c) => c.id === ANRUF_ID)?.status !== "active",
-      ABSCHLUSS_WARTEZEIT_MS,
-    );
-    const annahme = await warteAufAnnahme(empfaenger);
+    await speicherStandBis(t, srv, (s) => s.calls.find((c) => c.id === ANRUF_ID)?.status !== "active");
+    const annahme = await annahmeBis(t, empfaenger);
     assert.equal(annahme.length, 1);
     assert.equal(Number(annahme[0].count), 1);
     const text = JSON.stringify(empfaenger.exporte);

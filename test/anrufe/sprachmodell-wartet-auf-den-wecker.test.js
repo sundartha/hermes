@@ -5,8 +5,7 @@ import { after, test } from "node:test";
 
 const HTTP_OK = 200;
 const HTTP_SERVICE_UNAVAILABLE = 503;
-const HOECHSTENS_WARTEN_MS = 20_000;
-const DATEI_FRIST = { timeout: 60_000 };
+const ZEITGRENZE_MS = 120_000;
 
 const GRUNDWARTEZEIT_MS = 2746;
 const ZUFALL = 0.5;
@@ -20,7 +19,7 @@ async function starteHaltendeAttrappe() {
     req.resume();
     req.on("end", () => {
       anfragen.push(res);
-      angekommen.emit("anfrage", res);
+      angekommen.emit("aenderung");
     });
   });
   server.listen(0, "127.0.0.1");
@@ -31,13 +30,10 @@ async function starteHaltendeAttrappe() {
   });
   return {
     url: `http://127.0.0.1:${server.address().port}`,
-    naechste: () =>
-      anfragen.length > 0
-        ? Promise.resolve(anfragen.shift())
-        : once(angekommen, "anfrage", { signal: AbortSignal.timeout(HOECHSTENS_WARTEN_MS) }).then(([res]) => {
-            anfragen.splice(anfragen.indexOf(res), 1);
-            return res;
-          }),
+    naechste: async (t) => {
+      await warteBis(t, { quellen: [angekommen] }, () => anfragen.length > 0);
+      return anfragen.shift();
+    },
   };
 }
 
@@ -70,12 +66,13 @@ Object.assign(process.env, {
   LLM_BACKOFF_MS: String(GRUNDWARTEZEIT_MS),
 });
 
-const { BASE_ENV, warteAufEreignis } = await import("../helpers.js");
+const { BASE_ENV } = await import("../helpers.js");
 BASE_ENV.ANTHROPIC_BASE_URL = modell.url;
 BASE_ENV.METRICS_ENABLED = "true";
 const { starteHermesMitPglite } = await import("../abrechnung/server-mit-testdatenbank.js");
 const laufendesHermes = await starteHermesMitPglite({ alarmPostfach: "", ohneStartanruf: true });
 const store = await import("../../src/store.js");
+const { warteBis } = await import("../pg-helpers.js");
 
 function protokollMitschreiben(t) {
   const zeilen = [];
@@ -102,7 +99,7 @@ async function beendeterAnruf(hermes) {
   return call.id;
 }
 
-test("sprachmodell-wartet-auf-den-wecker: nach einem voruebergehenden Fehler bei der Zusammenfassung stellt Hermes einen Wecker mit der Wartezeit 1373 ms (Zufall 0,5 mal Grundwartezeit 2746 ms) und fragt erst danach erneut", DATEI_FRIST, async (t) => {
+test("sprachmodell-wartet-auf-den-wecker: nach einem voruebergehenden Fehler bei der Zusammenfassung stellt Hermes einen Wecker mit der Wartezeit 1373 ms (Zufall 0,5 mal Grundwartezeit 2746 ms) und fragt erst danach erneut", { timeout: ZEITGRENZE_MS }, async (t) => {
   const hermes = laufendesHermes();
   const callId = await beendeterAnruf(hermes);
   const protokoll = protokollMitschreiben(t);
@@ -114,13 +111,13 @@ test("sprachmodell-wartet-auf-den-wecker: nach einem voruebergehenden Fehler bei
     headers: { "content-type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({ CallStatus: "completed" }).toString(),
   });
-  antworteVoruebergehendGestoert(await modell.naechste());
-  antworteAlsZusammenfassung(await modell.naechste());
+  antworteVoruebergehendGestoert(await modell.naechste(t));
+  antworteAlsZusammenfassung(await modell.naechste(t));
   const antwort = await ende;
   assert.equal(antwort.status, HTTP_OK);
   await antwort.arrayBuffer();
   const erfolg = (zeile) => /\[metrics\] llm \{.*"outcome":"success"/.test(zeile);
-  await warteAufEreignis([protokoll.neu], () => protokoll.zeilen.some(erfolg), { timeoutMs: HOECHSTENS_WARTEN_MS });
+  await warteBis(t, { quellen: [protokoll.neu] }, () => protokoll.zeilen.some(erfolg));
 
   const metrik = protokoll.zeilen.find(erfolg);
   assert.equal(JSON.parse(metrik.slice(metrik.indexOf("{"))).attempts, 2, "nach dem Wecker fragt Hermes das Sprachmodell genau einmal erneut");

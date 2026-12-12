@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import { after, before, test } from "node:test";
 
-import { startIdp, seedState, mcpPost, toolCall, readToolResult, waitForLog } from "../helpers.js";
+import { startIdp, seedState, mcpPost, toolCall, readToolResult } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { PROBE_ZUGANG_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
 import { registerTools } from "../../src/mcp-tools.js";
@@ -14,6 +14,8 @@ const vorherigeStandardsprache = DEFAULT_LANGUAGE;
 before(() => setWorldDefaultLanguageEnabled(true));
 after(() => setWorldDefaultLanguageEnabled(vorherigeStandardsprache === "en"));
 
+const ZEITGRENZE_MS = 120_000;
+const WIDGET_SPRACHE_META = "hermes/locale";
 const INHALTSSPRACHE_META = "hermes/content_locale";
 
 function captureTools(ctx) {
@@ -54,16 +56,18 @@ async function ergebnisVon(anruf) {
   });
 }
 
-test("get_call_result: ein Anruf mit language=fr bekommt die französische Platzhalter-Zusammenfassung und Inhaltssprache fr", async () => {
+test("get_call_result: ein Anruf mit language=fr bekommt die französische Platzhalter-Zusammenfassung und Widget-Sprache fr", async () => {
   const antwort = await ergebnisVon(abgeschlossen({ language: "fr" }));
   assert.equal(antwort.structuredContent.result_summary, localeFor("fr").mcp.awaitSummary);
-  assert.equal(antwort._meta[INHALTSSPRACHE_META], "fr");
+  assert.equal(antwort._meta[WIDGET_SPRACHE_META], "fr");
+  assert.equal(INHALTSSPRACHE_META in antwort._meta, false, "hermes/content_locale entfaellt");
 });
 
-test("get_call_result: ein Anruf ohne language bekommt die deutsche Platzhalter-Zusammenfassung und Inhaltssprache de", async () => {
+test("get_call_result: ein Anruf ohne language bekommt die deutsche Platzhalter-Zusammenfassung und Widget-Sprache de", async () => {
   const antwort = await ergebnisVon(abgeschlossen({}));
   assert.equal(antwort.structuredContent.result_summary, localeFor("de").mcp.awaitSummary);
-  assert.equal(antwort._meta[INHALTSSPRACHE_META], "de");
+  assert.equal(antwort._meta[WIDGET_SPRACHE_META], "de");
+  assert.equal(INHALTSSPRACHE_META in antwort._meta, false, "hermes/content_locale entfaellt");
 });
 
 test("get_call_result: fehlgeschlagener Anruf mit language=fr trägt den französischen Fehlertext, ohne language den deutschen", async () => {
@@ -94,18 +98,18 @@ test("get_call_status: Sprecherrollen der letzten Zeilen folgen der Startsprache
   assert.deepEqual(de.structuredContent.last_transcript_lines, [`${localeFor("de").mcp.roleCounterparty}: Hallo`]);
 });
 
-test("/mcp list_calls: Leerliste und Inhaltssprache ohne Anruf sind deutsch, auch bei Weltstandard en", async () => {
+test("/mcp list_calls: Leerliste und Widget-Sprache ohne Anruf sind deutsch, auch bei Weltstandard en", { timeout: ZEITGRENZE_MS }, async () => {
   const srv = await starteHermesAufPglite({ env: { MCP_AUTH: "token", MCP_AUTH_TOKEN: "t-startsprache-probe", MCP_UI_ENABLED: "true" } });
   try {
     const antwort = await readToolResult(await mcpPost(`${srv.localUrl}/mcp`, "t-startsprache-probe", toolCall("list_calls")));
     assert.equal(antwort.content[0].text, localeFor("de").mcp.emptyCalls);
-    assert.equal(antwort._meta[INHALTSSPRACHE_META], "de");
+    assert.equal(antwort._meta[WIDGET_SPRACHE_META], "de");
   } finally {
     await srv.stop();
   }
 });
 
-test("Probe-MCP list_calls: Leerliste ohne Anruf ist deutsch, auch bei Weltstandard en", async () => {
+test("Probe-MCP list_calls: Leerliste ohne Anruf ist deutsch, auch bei Weltstandard en", { timeout: ZEITGRENZE_MS }, async () => {
   const idp = await startIdp();
   const srv = await starteHermesAufPglite({
     env: { MCP_AUTH: "oauth", OAUTH_ISSUER_URL: idp.issuer, HERMES_PROBE_TOKEN: PROBE_ZUGANG_SCHLUESSEL },
@@ -130,12 +134,12 @@ async function postAnruf(srv, zusatz) {
   const antwort = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ to: FREMDES_ZIEL, objective: "Termin", ...zusatz }),
+    body: JSON.stringify({ to: FREMDES_ZIEL, objective: "Termin", opening_sentence: "Es geht um Folgendes: Termin.", ...zusatz }),
   });
   return { status: antwort.status, body: await antwort.json() };
 }
 
-test("Land-Gate ueber /api/calls: die Ablehnung folgt der Startsprache des Anrufs, ohne Startsprache deutsch", async () => {
+test("Land-Gate ueber /api/calls: die Ablehnung folgt der Startsprache des Anrufs, ohne Startsprache deutsch", { timeout: ZEITGRENZE_MS }, async (t) => {
   const srv = await starteHermesAufPglite({ env: { ALLOWED_COUNTRY_CODES: "+49", METRICS_ENABLED: "true" } });
   try {
     const fr = await postAnruf(srv, { language: "fr" });
@@ -144,8 +148,8 @@ test("Land-Gate ueber /api/calls: die Ablehnung folgt der Startsprache des Anruf
     assert.equal(ohne.status, 403);
     assert.equal(fr.body.error, localeFor("fr").gates.countryBlocked(FREMDES_ZIEL));
     assert.equal(ohne.body.error, localeFor("de").gates.countryBlocked(FREMDES_ZIEL));
-    await waitForLog(srv, /call_denied \{[^}]*"grund":"land"[^}]*"language":"fr"/);
-    await waitForLog(srv, /call_denied \{[^}]*"grund":"land"[^}]*"language":"de"/);
+    await srv.warteBis(t, () => /call_denied \{[^}]*"grund":"land"[^}]*"language":"fr"/.test(srv.stdout));
+    await srv.warteBis(t, () => /call_denied \{[^}]*"grund":"land"[^}]*"language":"de"/.test(srv.stdout));
     const frei = await postAnruf(srv, { to: ERLAUBTES_ZIEL, language: "fr" });
     assert.equal(frei.status, HTTP_ABBRUCH_VOR_WAHL, "ohne Sperrgrund passiert derselbe Aufbau alle Gates");
     assert.equal(frei.body.grund, "tts_fehler");

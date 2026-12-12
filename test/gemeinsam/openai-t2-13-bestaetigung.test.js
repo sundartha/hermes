@@ -24,7 +24,7 @@ test("(h) stdio (echter Kindprozess): place_call Rundlauf ueber einen echten too
     const before = (await gateway.leseSpeicher()).calls.length;
     const placed = await client.callTool({
       name: "place_call",
-      arguments: { to: TARGET, objective: OBJECTIVE },
+      arguments: { to: TARGET, objective: OBJECTIVE, opening_sentence: "Es geht um Folgendes: Termin vereinbaren.", language: "de" },
     });
     assert.notEqual(placed.isError, true, `place_call ueber stdio (stderr: ${stderr.text})`);
     assert.ok(placed.structuredContent.call_id, "call_id vorhanden");

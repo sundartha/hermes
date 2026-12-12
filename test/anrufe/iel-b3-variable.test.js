@@ -4,7 +4,7 @@ import test from "node:test";
 import { makeElevenLabsOutbound } from "../../src/elevenlabs/outbound.js";
 import { consultAllowedForCall } from "../../src/consult/gate.ts";
 import { LOCALES } from "../../src/i18n/locales.ts";
-import { pinCall, pinStore, sendeAnrufstart } from "../helpers/elevenlabs-anrufstart-attrappe.mjs";
+import { pinCall, pinCallMitZeile, pinStore, sendeAnrufstart } from "../helpers/elevenlabs-anrufstart-attrappe.mjs";
 
 const TEMPLATE_PATH = "elevenlabs/agent_configs/outbound-agent.template.json";
 const PLATZHALTER = "{{inbound_situation}}";
@@ -13,6 +13,7 @@ const LETZTER_SCHLUESSEL = "tenant_token";
 const SEKTIONS_TRENNER = "\n\n";
 const GENAU_EINMAL = 1;
 const BESTANDS_SCHLUESSEL = Object.freeze([
+  "eroeffnung_gesagt",
   "consult_available",
   "lookup_available",
   "opening_line",
@@ -45,7 +46,7 @@ function vorlagenPrompt() {
   return agent.prompt.prompt;
 }
 
-const gesendet = (call = pinCall()) =>
+const gesendet = (call = pinCallMitZeile()) =>
   sendeAnrufstart({ makeElevenLabsOutbound, consultAllowedForCall, store: pinStore(), call });
 const blockText = () => EN_PROMPT.inboundSituation({ owner: TEST_OWNER });
 const OWNER_FREMD_EROEFFNUNG = LOCALES.de.inboundEroeffnung(TEST_OWNER);
@@ -70,7 +71,7 @@ test("IEL-B3-2: Fremd-Ziel - inbound_situation ist der leere String", async () =
 });
 
 test("IEL-B3-3: Owner-Ziel - inbound_situation ist ebenfalls leer", async () => {
-  const variablen = await gesendet({ ...pinCall(), ...OWNER_ZIEL });
+  const variablen = await gesendet({ ...pinCallMitZeile(), ...OWNER_ZIEL });
 
   assert.equal(variablen[VARIABLE], "");
 });

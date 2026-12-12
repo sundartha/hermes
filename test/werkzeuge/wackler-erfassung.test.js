@@ -221,6 +221,7 @@ test("Die Eltern-Erkennung gilt je Testdatei", () => {
 const NOT_OK_LOG = `${LOG}\n`;
 const PR_TEXT_JOBS = [
   ["Rotprobe mit not-ok-Zeilen", { id: 11, name: "Rotprobe", conclusion: "failure" }],
+  ["Wiederholung 3/10 mit not-ok-Zeilen", { id: 11, name: "Wiederholung 3/10", conclusion: "failure" }],
   ["Mutation 3/14 mit not-ok-Zeilen", { id: 11, name: "Mutation 3/14", conclusion: "failure" }],
   ["Mutation 12/20 ohne Basis-rot-Zeile", { id: 11, name: "Mutation 12/20", conclusion: "failure" }],
 ];
@@ -241,6 +242,12 @@ test("Ein Job, dessen Name nur mit Rotprobe oder Mutation beginnt, wird weiter g
   const jobs = [{ id: 11, name: "Rotprobe extra", conclusion: "failure" }, { id: 12, name: "Mutation 1/2 x", conclusion: "failure" }];
   const ergebnis = auswerten({ versuche: [versuch(jobs)], logs: { 11: "x\n", 12: "y\n" } });
   assert.deepEqual(ergebnis.map(({ anlegen }) => anlegen.title), ["Wackelig: Rotprobe extra", "Wackelig: Mutation 1/2 x"]);
+});
+
+test("Ein Job Wiederholung extra wird weiter gewertet", () => {
+  const jobs = [{ id: 11, name: "Wiederholung extra", conclusion: "failure" }];
+  const ergebnis = auswerten({ versuche: [versuch(jobs)], logs: { 11: "x\n" } });
+  assert.deepEqual(ergebnis.map(({ anlegen }) => anlegen.title), ["Wackelig: Wiederholung extra"], "Nur Wiederholung <Nummer>/<Zahl> ist ausgenommen");
 });
 
 test("Tests n/12 mit not-ok-Zeilen bleibt Wackler-Quelle", () => {

@@ -41,7 +41,7 @@ function approve(body, user = ANTONIO, stand = KOPF) {
 
 const ALLES_ALT = {
   veroeffentlicht: async () => vorTagen(400),
-  kopfGepusht: async () => vorTagen(400),
+  ersterPush: async () => vorTagen(400),
   ersterFix: async () => false,
   nodeLtsSeit: async () => vorTagen(400).slice(0, 10),
   queueEintraege: async () => [],
@@ -272,6 +272,7 @@ function wirftWennGefragt() {
 
 const NIE_FRAGEN = {
   veroeffentlicht: wirftWennGefragt,
+  ersterPush: wirftWennGefragt,
   ersterFix: wirftWennGefragt,
   nodeLtsSeit: wirftWennGefragt,
   queueEintraege: wirftWennGefragt,
@@ -282,8 +283,55 @@ const NIE_FRAGEN = {
   notAus: wirftWennGefragt,
 };
 
-test("am PR außerhalb der Queue greift die Update-Regel nicht, nur das Urteil wird verlangt", async () => {
-  assert.deepEqual(await lauf(MAJOR, MIT_PASS, { imQueue: false, quellen: NIE_FRAGEN }), []);
+test("am PR außerhalb der Queue greift die Update-Regel wie in der Queue", async () => {
+  const imQueue = await lauf(MAJOR, MIT_PASS, { quellen: alter(13) });
+  assert.equal(imQueue.length, 2);
+  assert.deepEqual(await lauf(MAJOR, MIT_PASS, { imQueue: false, quellen: alter(13) }), imQueue, "erwartet: im PR-Lauf dieselben Befunde wie im Queue-Lauf");
+});
+
+const JEDE_UPDATE_REGEL = [
+  ["npm-Patch zu jung", PATCH, MIT_PASS, {}, alter(2)],
+  ["Action zu jung", ACTION, [approve(migration("actions/checkout"))], {}, { veroeffentlicht: async () => vorTagen(400), ersterPush: async () => vorTagen(5) }],
+  ["Action ohne ersten Push", ACTION, [approve(migration("actions/checkout"))], {}, { ersterPush: async () => undefined }],
+  ["Node ohne Antonios Ja", NODE, [NODE_PASS], { labels: [NODE_LABEL] }, {}],
+  ["Node ohne Label", NODE, [NODE_PASS, NODE_JA_REVIEW], {}, {}],
+  ["Node vor der LTS-Frist", NODE, [NODE_PASS, NODE_JA_REVIEW], { labels: [NODE_LABEL] }, { nodeLtsSeit: async () => vorTagen(3).slice(0, 10) }],
+  ["Not-Aus", PATCH, MIT_PASS, {}, { notAus: async () => [{ number: 5 }] }],
+  ["Überschneidung mit Fach-PR", PATCH, MIT_PASS, {}, { ...OFFEN_FACH, dateienVon: async () => ["package.json"] }],
+  ["Major ohne Migrationsprüfung", MAJOR, MIT_PASS, {}, {}],
+];
+
+test("jede Update-Regel ergibt im PR-Lauf dieselben Befunde mit demselben Wortlaut wie im Queue-Lauf", async () => {
+  for (const [regel, stand, reviews, optionen, quellen] of JEDE_UPDATE_REGEL) {
+    const imQueue = await lauf(stand, reviews, { ...optionen, quellen });
+    assert.ok(imQueue.length > 0, `${regel}: Queue-Lauf ohne Befund`);
+    assert.deepEqual(await lauf(stand, reviews, { ...optionen, imQueue: false, quellen }), imQueue, `erwartet: ${regel} im PR-Lauf wie im Queue-Lauf`);
+  }
+});
+
+const ANDERES_UPDATE = { pull: async () => ({ head: { ref: "dependabot/npm_and_yarn/y" }, labels: [] }) };
+const IN_DER_QUEUE = { queueEintraege: async () => [{ pr: 7, sha: "c".repeat(40) }] };
+
+test("im PR-Lauf wartet ein Update hinter jedem Update in der Merge-Queue, ohne die Lage zum Gruppenkopf zu fragen", async () => {
+  const quellen = { ...IN_DER_QUEUE, ...ANDERES_UPDATE, liegtVor: wirftWennGefragt };
+  assert.deepEqual(await lauf(PATCH, MIT_PASS, { imQueue: false, quellen }), ["Update-PR wartet: #7 ist noch in der Merge-Queue, höchstens ein Update zur Zeit."]);
+});
+
+test("im PR-Lauf hält ein Fach-PR oder der eigene Eintrag in der Merge-Queue das Update nicht auf", async () => {
+  const fach = { ...IN_DER_QUEUE, liegtVor: wirftWennGefragt };
+  assert.deepEqual(await lauf(PATCH, MIT_PASS, { imQueue: false, quellen: fach }), []);
+  const eigener = { queueEintraege: async () => [{ pr: NR, sha: "c".repeat(40) }], ...ANDERES_UPDATE, liegtVor: wirftWennGefragt };
+  assert.deepEqual(await lauf(PATCH, MIT_PASS, { imQueue: false, quellen: eigener }), []);
+});
+
+test("im Queue-Lauf zählt ein Update in der Merge-Queue weiter nur, wenn es vor der eigenen Gruppe liegt", async () => {
+  const quellen = { ...IN_DER_QUEUE, ...ANDERES_UPDATE, liegtVor: async () => false };
+  assert.deepEqual(await lauf(PATCH, MIT_PASS, { quellen }), []);
+});
+
+test("ein PR ohne Versionsänderung fragt auch im PR-Lauf keine Quelle und bekommt keinen Update-Befund", async () => {
+  const stand = { "docs/x.md": ["a", "b"] };
+  assert.deepEqual(await lauf(stand, MIT_PASS, { branch: "paket/fach", imQueue: false, quellen: NIE_FRAGEN }), []);
 });
 
 test("ein PR ohne Versionsänderung wird nicht als Update behandelt", async () => {

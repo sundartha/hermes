@@ -1,20 +1,22 @@
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 import test from "node:test";
+import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
 import express from "express";
 import { makeLeitungsplaetze } from "../../src/store.js";
 import { makeCallRoutes } from "../../src/routes/api-calls.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
-import { makePgTestStore, legeMandantAn, starteHermesAufPglite, waitForStoreStatePg } from "../pg-helpers.js";
-import { seedState, waitUntil, EL_OUTBOUND_BOOT_ENV, EL_OUTBOUND_CONFIG } from "../helpers.js";
-import { elVon } from "./el-bein-attrappe.js";
+import { makePgTestStore, legeMandantAn, starteHermesAufPglite } from "../pg-helpers.js";
+import { seedState, EL_OUTBOUND_BOOT_ENV, EL_OUTBOUND_CONFIG } from "../helpers.js";
+import { elVon, setzeVorAuflegenHaken } from "./el-bein-attrappe.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { vorspannDiAttrappe, vorspannKonfig, vorspannMandantenUmgebung, vorspannSeedNummer } from "../gemeinsam/vorspann-fahrzeug.js";
 import { initInhaltAufPglite } from "./init-inhalt-pglite.js";
 
 const HTTP_OK = 200;
 const HTTP_UNAVAILABLE = 503;
-const FREIGABE_FRIST_MS = 20000;
+const ZEITGRENZE_MS = 120_000;
 const AUFTRAG = "Tisch fuer zwei reservieren (EL-Freigabe)";
 const EL_PLAETZE_NUTZBAR = 4;
 const KUNDEN = EL_PLAETZE_NUTZBAR + 1;
@@ -84,7 +86,7 @@ async function rufeAn(srv, index, nummer) {
   const res = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
     method: "POST",
     headers: { "Content-Type": "application/json", "X-Internal-Tenant": kundeVon(index) },
-    body: JSON.stringify({ to: zielVon(nummer), objective: AUFTRAG }),
+    body: JSON.stringify({ to: zielVon(nummer), objective: AUFTRAG, opening_sentence: satzAusAuftrag(AUFTRAG) }),
   });
   return { status: res.status, body: await res.json() };
 }
@@ -108,10 +110,14 @@ async function assertWartet(srv, nummer) {
   return antwort.body.callId;
 }
 
-async function aufDemElWeg({ env = {}, seed }, lauf) {
+async function aufDemElWeg(t, { env = {}, seed }, lauf) {
   const kunden = Array.from({ length: KUNDEN }, (_, index) => kundeVon(index));
   const srv = await starteHermesAufPglite({ env: { ...EL_ENV, ...vorspannMandantenUmgebung(kunden), ...env }, seed });
+  const auflegen = new EventEmitter();
+  setzeVorAuflegenHaken(async () => auflegen.emit("aenderung", "auflegen"));
+  t.after(() => setzeVorAuflegenHaken(async () => {}));
   const anbieter = {
+    auflegen,
     beendetGespraech: (callId) => {
       assert.ok(callId, "ohne Anruf-ID laesst sich das Beenden keinem Anruf zuordnen");
       return srv.vorspannAttrappe.anfragen.some((a) => a.methode === "POST" && a.pfad === `/v2/calls/${elVon(callId)}/actions/hangup`);
@@ -124,8 +130,8 @@ async function aufDemElWeg({ env = {}, seed }, lauf) {
   }
 }
 
-test("S17: cancel_call bei einem ElevenLabs-Anruf mit laufendem Gespraech gibt den Platz nach dem Auflegen am Telnyx-Bein frei", async () => {
-  await aufDemElWeg({ env: { ELEVENLABS_RESULT_POLL_MS: "100" }, seed: seedKunden() }, async ({ srv }) => {
+test("S17: cancel_call bei einem ElevenLabs-Anruf mit laufendem Gespraech gibt den Platz nach dem Auflegen am Telnyx-Bein frei", { timeout: ZEITGRENZE_MS }, async (t) => {
+  await aufDemElWeg(t, { env: { ELEVENLABS_RESULT_POLL_MS: "100" }, seed: seedKunden() }, async ({ srv }) => {
     await fuelleElPlaetze(srv);
     const wartendeId = await assertWartet(srv, 900);
     const { calls } = await srv.leseSpeicher();
@@ -139,8 +145,14 @@ test("S17: cancel_call bei einem ElevenLabs-Anruf mit laufendem Gespraech gibt d
     const antwort = await abbruch.json();
     assert.equal(antwort.status, "cancelled");
     assert.equal("line_hangup_confirmed" in antwort, false);
-    await waitForStoreStatePg(srv, (s) => s.calls.find((call) => call.id === erster.id).status === "cancelled", FREIGABE_FRIST_MS);
-    const gewaehlt = await waitForStoreStatePg(srv, (s) => Boolean(s.calls.find((call) => call.id === wartendeId).callControlId), FREIGABE_FRIST_MS);
+    await srv.warteBis(t, async () => {
+      const { calls } = await srv.leseSpeicher();
+      return calls.find((call) => call.id === erster.id).status === "cancelled";
+    });
+    const gewaehlt = await srv.warteBis(t, async () => {
+      const stand = await srv.leseSpeicher();
+      return Boolean(stand.calls.find((call) => call.id === wartendeId).callControlId) && stand;
+    });
     assert.equal(gewaehlt.calls.find((call) => call.id === wartendeId).status, "active");
   });
 });
@@ -149,15 +161,15 @@ const WACHE_TAKT_MS = 200;
 const VERZOEGERUNG_VOR_ABHEBEN_MS = 500;
 const VERBRAUCH_UNTER_DECKE_CENT = 765;
 
-async function s22Lauf({ verzoegerungMs }) {
+async function s22Lauf(t, { verzoegerungMs }) {
   const env = { ...WACHE_ENV, BUDGET_WATCHDOG_INTERVAL_MS: String(WACHE_TAKT_MS), FRISTEN_TAKT_MS: "40" };
-  await aufDemElWeg({ env, seed: seedKunden({ 0: VERBRAUCH_UNTER_DECKE_CENT }) }, async ({ srv, anbieter }) => {
+  await aufDemElWeg(t, { env, seed: seedKunden({ 0: VERBRAUCH_UNTER_DECKE_CENT }) }, async ({ srv, anbieter }) => {
     assert.equal((await rufeAn(srv, 0, 1)).status, HTTP_OK);
     const { calls } = await srv.leseSpeicher();
     const erster = calls.find((call) => call.tenantId === kundeVon(0) && call.goal === AUFTRAG);
     const ersterAuftrag = (s) => s.calls.find((call) => call.id === erster.id);
     const platziertUm = Date.now();
-    await waitUntil(() => Date.now() - platziertUm >= verzoegerungMs, { timeoutMs: verzoegerungMs + 3000 });
+    await srv.warteBis(t, () => Date.now() - platziertUm >= verzoegerungMs);
     await initInhaltAufPglite(srv, { callId: erster.id, agentId: EL_ENV.ELEVENLABS_AGENT_ID });
     const stand = await srv.leseSpeicher();
     assert.equal(ersterAuftrag(stand).status, "active", "vor dem Ueberschreiten der Kostendecke laeuft der Anruf");
@@ -165,17 +177,22 @@ async function s22Lauf({ verzoegerungMs }) {
     for (let index = 1; index < EL_PLAETZE_NUTZBAR - 1; index += 1) {
       assert.equal((await rufeAn(srv, index, index + 2)).status, HTTP_OK);
     }
-    const beendet = ersterAuftrag(await waitForStoreStatePg(srv, (s) => ersterAuftrag(s).status !== "active", 6000));
+    const beendet = ersterAuftrag(
+      await srv.warteBis(t, async () => {
+        const gelesen = await srv.leseSpeicher();
+        return ersterAuftrag(gelesen).status !== "active" && gelesen;
+      }),
+    );
     assert.equal(beendet.failureReason, "budget-exhausted");
-    await waitUntil(() => anbieter.beendetGespraech(beendet.id), { timeoutMs: 3000 });
+    await srv.warteBis(t, () => anbieter.beendetGespraech(beendet.id), [anbieter.auflegen]);
     await assertWartet(srv, 902);
   });
 }
 
-test("S22: das Ende durch die Budget-Wache bei einem ElevenLabs-Anruf gibt den Platz nicht frei", () => s22Lauf({ verzoegerungMs: 0 }));
+test("S22: das Ende durch die Budget-Wache bei einem ElevenLabs-Anruf gibt den Platz nicht frei", { timeout: ZEITGRENZE_MS }, (t) => s22Lauf(t, { verzoegerungMs: 0 }));
 
-test("S22: das Ende durch die Budget-Wache kommt nie vor dem Abheben, auch wenn das Abheben laenger als ein Wache-Takt dauert", () =>
-  s22Lauf({ verzoegerungMs: VERZOEGERUNG_VOR_ABHEBEN_MS }));
+test("S22: das Ende durch die Budget-Wache kommt nie vor dem Abheben, auch wenn das Abheben laenger als ein Wache-Takt dauert", { timeout: ZEITGRENZE_MS }, (t) =>
+  s22Lauf(t, { verzoegerungMs: VERZOEGERUNG_VOR_ABHEBEN_MS }));
 
 const START_MS = 1_800_000_000_000;
 const SEKUNDE_MS = 1000;
@@ -264,7 +281,7 @@ async function starteElRoute(leitungsplaetze) {
     const res = await abrufMitFrist(url, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ to: `+49171123${String(4000 + nummer)}`, objective: AUFTRAG }),
+      body: JSON.stringify({ to: `+49171123${String(4000 + nummer)}`, objective: AUFTRAG, opening_sentence: satzAusAuftrag(AUFTRAG) }),
     });
     return res.status;
   };

@@ -3,8 +3,8 @@ import vm from "node:vm";
 import { test } from "node:test";
 
 import { ausgelieferteWidgets, skriptbloecke } from "./hilfe-7235-widgets.js";
+import { anrufMeta } from "../helpers/widget-beschriftungen-de-fr.js";
 
-const WIDGET_LOCALE_META_KEY = "hermes/locale";
 const KARTE = (await ausgelieferteWidgets()).call;
 const BLOECKE = skriptbloecke(KARTE);
 const I18N_BLOCK = BLOECKE.find((code) => code.includes("HermesI18n = {"));
@@ -105,7 +105,7 @@ test("queued: die Anrufkarte zeigt bei queued Beschriftung und HUD-Text, und der
 test("queued: die Anrufkarte zeigt queued auf Deutsch uebersetzt", () => {
   const doc = dokument();
   const sende = starteKarte(doc);
-  sende(ergebnis("queued"), { [WIDGET_LOCALE_META_KEY]: "de" });
+  sende(ergebnis("queued"), anrufMeta("de"));
   assert.equal(doc.nachSelektor.get("[data-status-label]").textContent, "Wartet auf eine Leitung");
   assert.equal(doc.nachSelektor.get("[data-hud-phase]").textContent, "Hermes wartet auf eine freie Leitung.");
 });
@@ -113,7 +113,7 @@ test("queued: die Anrufkarte zeigt queued auf Deutsch uebersetzt", () => {
 test("queued: die Anrufkarte zeigt queued auf Franzoesisch uebersetzt", () => {
   const doc = dokument();
   const sende = starteKarte(doc);
-  sende(ergebnis("queued"), { [WIDGET_LOCALE_META_KEY]: "fr" });
+  sende(ergebnis("queued"), anrufMeta("fr"));
   assert.equal(doc.nachSelektor.get("[data-status-label]").textContent, "En attente d'une ligne");
   assert.equal(doc.nachSelektor.get("[data-hud-phase]").textContent, "Hermes attend une ligne libre.");
 });

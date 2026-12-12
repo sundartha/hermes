@@ -17,16 +17,18 @@ import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { starteSchaltbarenAnbieter, vorspannSeedNummer } from "../gemeinsam/vorspann-fahrzeug.js";
 import {
   EL_INBOUND_ACCESS_BOOT_ENV,
+  begruessungszeile,
   seedCall,
   seedState,
-  waitForLog,
 } from "../helpers.js";
 import { starteHermesAufPgliteMitBudgets } from "./hilfe-7257-budget-saat.js";
+import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
 const HTTP_OK = 200;
 const HTTP_BAD_REQUEST = 400;
 const HTTP_NOT_FOUND = 404;
 const HTTP_SERVER_ERROR = 500;
+const ZEITGRENZE_MS = 120_000;
 const AUDIO_BYTES = 200_000;
 const KENNUNG = "klammer6184";
 const AGENT_ID = "agent_klammer6184";
@@ -147,12 +149,12 @@ async function legeAnruf(srv, tenantId, zusatz = {}) {
   const index = WAHL_MANDANTEN.findIndex(({ id }) => id === tenantId);
   const antwort = await postJson(srv, "/api/calls", {
     headers: { "x-internal-tenant": tenantId },
-    body: { to: ziel(index), objective: "Termin am Donnerstag vereinbaren", ...zusatz },
+    body: { to: ziel(index), objective: "Termin am Donnerstag vereinbaren", opening_sentence: satzAusAuftrag(zusatz.objective ?? "Termin am Donnerstag vereinbaren", zusatz.language), ...zusatz },
   });
   return { status: antwort.status, body: await antwort.json(), to: ziel(index) };
 }
 
-test("ausgehend: Klammer im Namen wird vor Budget-Reservierung und Anbieteraufruf mit klammer_im_sprechtext abgelehnt", async () => {
+test("ausgehend: Klammer im Namen wird vor Budget-Reservierung und Anbieteraufruf mit klammer_im_sprechtext abgelehnt", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitServer({ env: () => TARIFE, seed: wahlSeed() }, async ({ srv, anfragen }) => {
     for (const [tenantId, sprache] of [
       ["t_name", "de"],
@@ -162,10 +164,7 @@ test("ausgehend: Klammer im Namen wird vor Budget-Reservierung und Anbieteraufru
       const abgelehnt = await legeAnruf(srv, tenantId, { language: sprache });
       assert.deepEqual(abgelehnt.body, { error: ABLEHNUNG[sprache], reason: GRUND }, tenantId);
       assert.equal(abgelehnt.status, HTTP_BAD_REQUEST, tenantId);
-      await waitForLog(
-        srv,
-        new RegExp(`place_call_denied [^\n]*grund=${GRUND} tenant=${tenantId}\n`),
-      );
+      await srv.warteBis(t, () => new RegExp(`place_call_denied [^\n]*grund=${GRUND} tenant=${tenantId}\n`).test(srv.stdout));
     }
     assert.deepEqual(anfragen.filter(istAnrufAnfrage), []);
     assert.deepEqual((await srv.leseSpeicher()).calls, []);
@@ -192,6 +191,7 @@ const ausgehenderAnruf = (nummer, tenantId, extra = {}) =>
     answeredAt: isoVor(ANNAHME_VOR_S),
     costProfile: KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI,
     streamToken: token(nummer),
+    ...begruessungszeile(satzAusAuftrag(seedCall().goal)),
     ...extra,
   });
 
@@ -217,7 +217,7 @@ const INIT_FAELLE = Object.freeze({
   }),
 });
 
-test("ausgehend: der Init-Webhook gibt keine Klammer in Eroeffnung, Anlasszeile oder Mailbox-Nachricht an den Anbieter", async () => {
+test("ausgehend: der Init-Webhook gibt keine Klammer in Eroeffnung, Anlasszeile oder Mailbox-Nachricht an den Anbieter", { timeout: ZEITGRENZE_MS }, async (t) => {
   const sauber = ausgehenderAnruf(4, "t_sauber");
   const seed = { ...wahlSeed(), calls: [...Object.values(INIT_FAELLE), sauber] };
   await mitServer({ env: () => elInboundInitSpawnEnv(AGENT_ID), seed }, async ({ srv }) => {
@@ -225,7 +225,7 @@ test("ausgehend: der Init-Webhook gibt keine Klammer in Eroeffnung, Anlasszeile 
       const antwort = await init(srv, call, call.from);
       assert.deepEqual(antwort.body, { error: "intern" }, fall);
       assert.equal(antwort.status, HTTP_SERVER_ERROR, fall);
-      await waitForLog(srv, new RegExp(`antwort call=${call.id} status=${HTTP_SERVER_ERROR}`));
+      await srv.warteBis(t, () => new RegExp(`antwort call=${call.id} status=${HTTP_SERVER_ERROR}`).test(srv.stdout));
       assert.ok(!srv.stdout.includes(`gebunden call=${call.id}`), fall);
     }
     assert.equal(
@@ -259,7 +259,7 @@ async function rueckfall(srv, call) {
   return { status: antwort.status, xml: (await antwort.text()).replaceAll("&apos;", "'") };
 }
 
-test("eingehend: Klammer in der Begruessung bricht den Webhook nicht ab, es spricht der technische Abbruchsatz mit KI-Kennzeichnung zuerst", async () => {
+test("eingehend: Klammer in der Begruessung bricht den Webhook nicht ab, es spricht der technische Abbruchsatz mit KI-Kennzeichnung zuerst", { timeout: ZEITGRENZE_MS }, async (t) => {
   const calls = [eingehenderAnruf(5, "de"), eingehenderAnruf(6, "en")];
   const seed = {
     ...seedState({
@@ -277,7 +277,7 @@ test("eingehend: Klammer in der Begruessung bricht den Webhook nicht ab, es spri
       const antwort = await init(srv, call, call.to);
       assert.deepEqual(antwort.body, { error: "kein_laufender_anruf" }, call.language);
       assert.equal(antwort.status, HTTP_NOT_FOUND, call.language);
-      await waitForLog(srv, new RegExp(`abgelehnt grund=eroeffnung [^\n]*call=${call.id}`));
+      await srv.warteBis(t, () => new RegExp(`abgelehnt grund=eroeffnung [^\n]*call=${call.id}`).test(srv.stdout));
       const satz = await rueckfall(srv, call);
       assert.equal(satz.status, HTTP_OK);
       assert.ok(satz.xml.includes(`>${FEHLERSATZ[call.language]}`), satz.xml);

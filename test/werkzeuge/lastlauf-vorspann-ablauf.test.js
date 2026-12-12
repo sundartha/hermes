@@ -35,6 +35,8 @@ test(
     const gestartet = await rufeWerkzeugAuf(mcp, "place_call", {
       to: "+4915112340001",
       objective: "Lastlauf-Testanruf",
+      opening_sentence: "Es geht um Folgendes: Lastlauf-Testanruf.",
+      language: "de",
     });
     assert.equal(gestartet.isError, undefined, "place_call gelingt gegen die Lastlauf-Attrappe (keine abgelehnte Anmeldung)");
     const callId = gestartet.structuredContent?.call_id;

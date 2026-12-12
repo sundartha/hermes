@@ -41,7 +41,7 @@ async function ausgehenderAnruf({ sprache, nummer, auftrag, ziel = nummer }) {
     const res = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ to: ziel, objective: auftrag }),
+      body: JSON.stringify({ to: ziel, objective: auftrag, opening_sentence: `Es geht um Folgendes: ${auftrag}.` }),
     });
     const antwort = await res.text();
     assert.equal(res.status, HTTP_OK, antwort);

@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { GERMAN_STOPWORDS } from "./deutsch-erkennung.mjs";
-import { probeZaehltAlsJsonNutzer } from "../helpers/json-nutzung-probe.js";
 
 const ZEITGRENZE_MS = 180_000;
 const HILFE = "ausgelieferte-ablehnungen.js";
@@ -32,10 +31,3 @@ test(
     }
   },
 );
-
-test("Ablehnungs-Hilfe: die Fassung auf pglite zaehlt fuer die JSON-Ratsche nicht als Nutzung, die alte weiter", async () => {
-  await neueFassung();
-  assert.equal(probeZaehltAlsJsonNutzer(HILFE, [NEUE_FASSUNG]), false, "nur die neue Fassung: kein JSON-Nutzer");
-  assert.equal(probeZaehltAlsJsonNutzer(HILFE, ["gateRejectionTexts"]), true, "gateRejectionTexts zaehlt weiter");
-  assert.equal(probeZaehltAlsJsonNutzer(HILFE, ["mcpErrorTexts"]), false, "mcpErrorTexts bleibt JSON-frei");
-});

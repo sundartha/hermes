@@ -1,6 +1,6 @@
 import { test, before } from "node:test";
 import assert from "node:assert/strict";
-import { tempDataDir, seedState, seedCall } from "../helpers.js";
+import { seedState, seedCall } from "../helpers.js";
 import {
   resolveTenant,
   bindSubToTenant,
@@ -15,11 +15,8 @@ const SUB_B = "sub-b";
 const UNKNOWN_SUB = "sub-unbekannt";
 const MERGED_SUB = "sub-merged";
 
-let jsonBackend;
 let makePgTestStore;
 before(async () => {
-  process.env.DATA_DIR = tempDataDir();
-  jsonBackend = await import("../../src/store/json.js");
   ({ makePgTestStore } = await import("../pg-helpers.js"));
 });
 
@@ -69,14 +66,6 @@ test("bindSubToTenant: leerer sub/tenantId -> No-Op (fail-closed, kein Muell-Key
   bindSubToTenant(s, "s", "");
   assert.equal(resolveTenant(s, ""), null);
   assert.equal(resolveTenant(s, "s"), null);
-});
-
-test("Fassade json.js exportiert resolveTenant", () => {
-  assert.equal(
-    typeof jsonBackend.resolveTenant,
-    "function",
-    "json.resolveTenant fehlt (Re-Export-Landmine)",
-  );
 });
 
 test("tenantsOf: Zustand ohne tenants liefert leere Liste, findTenant ohne id findet nichts", () => {

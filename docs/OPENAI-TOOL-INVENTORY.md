@@ -275,7 +275,8 @@ The input schema is `src/mcp-tools.js#PLACE_CALL_REQUEST_SCHEMA`. Length limits 
 model in the field description, not a server-side check.
 
 - `to` - the number to dial; checked by the outbound gates before dialling.
-- `objective` - one sentence, read out to the called party right after the AI disclosure.
+- `objective` - one first-person sentence, the goal the agent works towards; it is not spoken as the greeting.
+- `opening_sentence` - the reason for the call as one declarative sentence written by the caller; Hermes speaks it unchanged inside its greeting (required, max. 200 characters, no `?`, no brackets or braces).
 - `briefing` - only the context this call needs, summarised, no secrets or payment data,
   sensitive details only as needed. It reaches the voice agent on both call paths
   (`src/claude.js`, `src/elevenlabs/outbound.js#backgroundText`).

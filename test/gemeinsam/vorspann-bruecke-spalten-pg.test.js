@@ -55,7 +55,7 @@ const neuerAnruf = () => ({
 test("K1+K3: bridgedAt und elCallControlId ueberleben Reopen und spaetere Flushes, Nachbarspalten verrutschen nicht", async () => {
   const { db, store } = await neueDatenbank();
   const call = store.createCall(neuerAnruf());
-  const stehend = store.getCall(call.id);
+  const stehend = await store.leseCall(call.id);
   stehend.bridgedAt = BRUECKE_ZEIT;
   stehend.elCallControlId = EL_BEIN;
   stehend.callerIsOwner = true;
@@ -89,7 +89,7 @@ test("K2: ohne Werte sind beide Felder null", async () => {
 test("K5: die Kundensicht der Anrufabfrage enthaelt keines der beiden Felder", async () => {
   const { store } = await neueDatenbank();
   const call = store.createCall(neuerAnruf());
-  const stehend = store.getCall(call.id);
+  const stehend = await store.leseCall(call.id);
   stehend.bridgedAt = BRUECKE_ZEIT;
   stehend.elCallControlId = EL_BEIN;
   const { makeReadRoutes } = await import("../../src/routes/api-read.ts");

@@ -1,11 +1,8 @@
-import test, { before, after } from "node:test";
+import test, { before } from "node:test";
 import assert from "node:assert/strict";
-import fs from "node:fs";
 import http from "node:http";
-import os from "node:os";
-import path from "node:path";
 import express from "express";
-import { startServer, seedState, seedCall, BASE_ENV } from "../helpers.js";
+import { seedState, seedCall, BASE_ENV } from "../helpers.js";
 import { withFetch } from "../helpers.js";
 import { importNachUmgebung } from "../gemeinsam/umgebung-import.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
@@ -15,6 +12,11 @@ const TENANT = "tenant_owner";
 const FOREIGN_TENANT = "tenant_fremd";
 const CALL_ID = "call_p13";
 const QUESTIONS = ["Wie heisst der Hund?", "Ab wann darf der Termin sein?"];
+const UMGEBUNG = Object.freeze({ CONSULT_ENABLED: "true", ASSISTANT_CONTEXT_ENABLED: "true" });
+
+await importNachUmgebung(UMGEBUNG);
+const { oeffneFassadeAufPglite, starteHermesAufPglite } = await import("../pg-helpers.js");
+const { db: datenbank } = await oeffneFassadeAufPglite();
 
 let ops;
 let defaults;
@@ -30,10 +32,8 @@ let mcpRoutes;
 let validateAssistantContext;
 let claude;
 let withConfigNamespaces;
-let dataDir;
 
 before(async () => {
-  dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "hermes-al-p13-"));
   [
     { withConfigNamespaces },
     ops,
@@ -47,7 +47,7 @@ before(async () => {
     { validateAssistantContext },
     claude,
   ] = await importNachUmgebung(
-    { DATA_DIR: dataDir, CONSULT_ENABLED: "true", ASSISTANT_CONTEXT_ENABLED: "true" },
+    UMGEBUNG,
     () => import("../config-namespaces-helper.js"),
     () => import("../../src/store/state-ops.js"),
     async () => ({
@@ -68,8 +68,6 @@ before(async () => {
   registerTools = mcpTools.registerTools;
   ({ captureToolHandlers, captureToolDescriptions } = await import("../gemeinsam/werkzeug-registrierung.js"));
 });
-
-after(() => fs.rmSync(dataDir, { recursive: true, force: true }));
 
 function stateWithCall(overrides = {}) {
   return {
@@ -506,8 +504,8 @@ test("AL-P13-19: eine praeparierte Antwort erreicht NUR den HINTERGRUND-Block", 
     goal: call.goal,
     mandate: JSON.stringify(call.mandate),
   };
-  store.emitConsult(call.id, ["Welche Uhrzeit?"]);
-  const r = store.answerConsult(call.id, { eventId: "c0", facts: [INJECTION] });
+  await store.emitConsult(call.id, ["Welche Uhrzeit?"]);
+  const r = await store.answerConsult(call.id, { eventId: "c0", facts: [INJECTION] });
   assert.equal(r.outcome, defaults.CONSULT_ANSWER.ACCEPTED);
 
   const after = claude.systemPrompt(store.getCall(call.id));
@@ -696,23 +694,6 @@ test("AL-P13-32: pruneOldData raeumt sie mit dem Call ab", () => {
   assert.equal(s.calls.length, 0, "der Call - und damit die Kette - ist weg");
 });
 
-test("AL-P13-33: json-Backend haelt dieselbe Form auf Platte", async () => {
-  const jsonStore = await import("../../src/store/json.js");
-  const call = jsonStore.createCall({
-    direction: "outbound",
-    from: "+4930111222333",
-    to: "+4915112345678",
-    tenantId: defaults.BOOTSTRAP_TENANT_ID,
-  });
-  assert.equal(call.consults, null, "createCall -> null (pg-Parity)");
-  jsonStore.emitConsult(call.id, QUESTIONS);
-  jsonStore.answerConsult(call.id, { eventId: "c0", facts: ["Bello"] });
-  const onDisk = JSON.parse(fs.readFileSync(path.join(dataDir, "store.json"), "utf8"));
-  const persisted = onDisk.calls.find((c) => c.id === call.id);
-  assert.equal(persisted.consults[0].status, defaults.CONSULT_STATUS.ANSWERED);
-  assert.deepEqual(persisted.context.key_facts, ["Bello"]);
-});
-
 const RUECKFRAGE_LANGE_OFFEN_MS = 3_600_000;
 
 async function speicherMitAnrufImGespraech() {
@@ -728,50 +709,65 @@ async function speicherMitAnrufImGespraech() {
   return { store, callId: call.id };
 }
 
-function rueckfragenAufPlatte(callId) {
-  const onDisk = JSON.parse(fs.readFileSync(path.join(dataDir, "store.json"), "utf8"));
-  return onDisk.calls.find((c) => c.id === callId).consults;
+async function rueckfragenInDerDatenbank(callId) {
+  const { rows } = await datenbank.query("SELECT consults FROM call WHERE id = $1", [callId]);
+  return rows[0].consults;
 }
 
-test("6759 K15: JSON-Speicher: expireOpenConsults mit Eingabe laesst die lebende Rueckfrage verfallen, markiert sie als verwaist und speichert das", async () => {
+async function datenbankInhalt() {
+  const { rows: tabellen } = await datenbank.query(
+    "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE' ORDER BY table_name",
+  );
+  const inhalt = {};
+  for (const { table_name: tabelle } of tabellen) {
+    const { rows } = await datenbank.query(`SELECT t::text AS zeile FROM "${tabelle.replaceAll('"', '""')}" t`);
+    inhalt[tabelle] = rows.map(({ zeile }) => zeile).sort();
+  }
+  return inhalt;
+}
+
+test("6759 K15: expireOpenConsults mit Eingabe laesst die lebende Rueckfrage verfallen, markiert sie als verwaist und speichert das", async () => {
   const { store, callId } = await speicherMitAnrufImGespraech();
 
   const ergebnis = await store.expireOpenConsults(callId, { nowMs: Date.now(), openMs: RUECKFRAGE_LANGE_OFFEN_MS });
 
   assert.equal(ergebnis?.orphaned, 1, "expireOpenConsults mit Eingabe zaehlt die lebende Rueckfrage als verwaist");
   assert.equal(ergebnis?.changed, true);
-  const [rueckfrage] = rueckfragenAufPlatte(callId);
-  assert.equal(rueckfrage.status, defaults.CONSULT_STATUS.EXPIRED, "die verfallene Rueckfrage steht in der Speicherdatei");
-  assert.ok(rueckfrage.orphanedAt, "die Marke orphanedAt steht in der Speicherdatei");
+  const [rueckfrage] = await rueckfragenInDerDatenbank(callId);
+  assert.equal(rueckfrage.status, defaults.CONSULT_STATUS.EXPIRED, "die verfallene Rueckfrage steht in der Datenbank");
+  assert.ok(rueckfrage.orphanedAt, "die Marke orphanedAt steht in der Datenbank");
 });
 
-test("6759 K15: JSON-Speicher: expireOpenConsults mit Eingabe speichert nicht, wenn keine Rueckfrage mehr offen ist", async () => {
+test("6759 K15: expireOpenConsults mit Eingabe speichert nicht, wenn keine Rueckfrage mehr offen ist", async () => {
   const { store, callId } = await speicherMitAnrufImGespraech();
   await store.expireOpenConsults(callId, { nowMs: Date.now(), openMs: RUECKFRAGE_LANGE_OFFEN_MS });
-  const dateiVorher = fs.statSync(path.join(dataDir, "store.json")).ino;
+  const datenbankVorher = await datenbankInhalt();
+  assert.ok(datenbankVorher.call.some((zeile) => zeile.includes(callId)), "der Abzug vorher enthaelt den angelegten Anruf");
 
   const ergebnis = await store.expireOpenConsults(callId, { nowMs: Date.now(), openMs: RUECKFRAGE_LANGE_OFFEN_MS });
 
   assert.deepEqual([ergebnis?.changed, ergebnis?.orphaned], [false, 0], "ohne offene Rueckfrage aendert expireOpenConsults mit Eingabe nichts und meldet keine verwaiste");
-  assert.equal(fs.statSync(path.join(dataDir, "store.json")).ino, dateiVorher, "ohne Aenderung schreibt der JSON-Speicher die Speicherdatei nicht neu");
+  assert.deepEqual(await datenbankInhalt(), datenbankVorher, "ohne Aenderung schreibt der Speicher nichts in die Datenbank");
 });
 
-test("6759 K15: JSON-Speicher: expireOpenConsults ohne Eingabe liefert den Anruf, laesst die offene Rueckfrage verfallen und markiert sie nicht als verwaist", async () => {
+test("6759 K15: expireOpenConsults ohne Eingabe liefert den Anruf, laesst die offene Rueckfrage verfallen und markiert sie nicht als verwaist", async () => {
   const { store, callId } = await speicherMitAnrufImGespraech();
 
   const anruf = await store.expireOpenConsults(callId);
 
   assert.equal(anruf?.id, callId, "expireOpenConsults ohne Eingabe liefert wie bisher den Anruf selbst");
-  const [rueckfrage] = rueckfragenAufPlatte(callId);
-  assert.equal(rueckfrage.status, defaults.CONSULT_STATUS.EXPIRED, "die verfallene Rueckfrage steht in der Speicherdatei");
+  const [rueckfrage] = await rueckfragenInDerDatenbank(callId);
+  assert.equal(rueckfrage.status, defaults.CONSULT_STATUS.EXPIRED, "die verfallene Rueckfrage steht in der Datenbank");
   assert.equal(rueckfrage.orphanedAt, undefined, "ohne Eingabe bekommt die Rueckfrage keine Marke orphanedAt");
 });
 
 test("AL-P13-34: Kanal aus -> Consult-Routen 404, Bestands-Routen unberuehrt", async () => {
-  const srv = await startServer({
-    seed: seedState({ calls: [seedCall({ id: CALL_ID })] }),
+  const srv = await starteHermesAufPglite({
+    env: { CONSULT_ENABLED: "false" },
+    seed: seedState({ calls: [seedCall({ id: CALL_ID, status: "completed", endedAt: new Date().toISOString() })] }),
   });
   try {
+    await abrufMitFrist(`${srv.localUrl}/api/calls/${CALL_ID}/cancel`, { method: "POST" });
     const poll = await abrufMitFrist(`${srv.localUrl}/api/calls/${CALL_ID}/consult`);
     assert.equal(poll.status, 404, "CONSULT_ENABLED=false (BASE_ENV) -> kein Kanal");
     const answer = await abrufMitFrist(`${srv.localUrl}/api/calls/${CALL_ID}/consult/answer`, {
@@ -973,11 +969,11 @@ test("AL-P13-43: der Berechtigungs-Hinweis haengt EINMAL am place_call-Ergebnis"
     async () => {
     const withConsult = await captureRegistrations({ consultAllowed: true, language: "en" })
       .get("place_call")
-      .handler({ to: "+4915112345678", objective: "Test", language: "en" });
+      .handler({ to: "+4915112345678", objective: "Test", opening_sentence: "Here's what I'm calling about: Test.", language: "en" });
     assert.ok(withConsult.content[0].text.includes(hint));
     const plain = await captureRegistrations({ language: "en" })
       .get("place_call")
-      .handler({ to: "+4915112345678", objective: "Test", language: "en" });
+      .handler({ to: "+4915112345678", objective: "Test", opening_sentence: "Here's what I'm calling about: Test.", language: "en" });
     assert.ok(!plain.content[0].text.includes(hint), "ohne Kanal byte-identisch zum Bestand");
   });
 });
@@ -1017,7 +1013,7 @@ async function mountRealStoreConsult() {
     to: "+4915112345678",
     tenantId: defaults.BOOTSTRAP_TENANT_ID,
   });
-  realStore.emitConsult(call.id, ["Wie heisst der Hund?"]);
+  await realStore.emitConsult(call.id, ["Wie heisst der Hund?"]);
   const srv = await mountCallRoutes(realStore);
   const post = (body) =>
     abrufMitFrist(`${srv.base}/api/calls/${call.id}/consult/answer`, {

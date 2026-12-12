@@ -52,7 +52,7 @@ function placeCall(srv, identity, body = {}) {
       "Content-Type": "application/json",
       ...(identity ? { "X-Internal-Identity": identity } : {}),
     },
-    body: JSON.stringify({ to: TO, objective: "Termin vereinbaren", ...body }),
+    body: JSON.stringify({ to: TO, objective: "Termin vereinbaren", opening_sentence: "Es geht um Folgendes: Termin vereinbaren.", ...body }),
   });
 }
 

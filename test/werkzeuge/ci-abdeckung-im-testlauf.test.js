@@ -64,15 +64,11 @@ function laeuft(name, github, needs = {}) {
 }
 
 const pr = (action, zusatz = {}) => ({ event_name: "pull_request", sha: SHA, event: { action, pull_request: { number: PR_NUMMER, head: { sha: SHA } }, ...zusatz } });
-const TEXTLAUF = pr("edited", { changes: { body: { from: "alt" } } });
-const TITELAENDERUNG = pr("edited", { changes: { title: { from: "alt" } } });
 
 const EREIGNISSE = [
   ["pull_request opened", pr("opened"), true],
   ["pull_request synchronize", pr("synchronize"), true],
   ["pull_request reopened", pr("reopened"), true],
-  ["pull_request edited mit geändertem Text", TEXTLAUF, true],
-  ["pull_request edited nur mit geändertem Titel", TITELAENDERUNG, false],
   ["merge_group", { event_name: "merge_group", sha: SHA, event: { action: "checks_requested" } }, false],
   ["push auf master", { event_name: "push", sha: SHA, ref: "refs/heads/master", event: {} }, false],
   ["schedule", { event_name: "schedule", sha: SHA, ref: "refs/heads/master", event: { schedule: "41 3 * * *" } }, false],
@@ -145,17 +141,14 @@ test("mutation braucht tests und mutanten, nicht mehr abdeckung, und nimmt die T
   assert.match(String(job("mutation").strategy?.matrix?.teil ?? ""), /fromJSON\(needs\.mutanten\.outputs\.teile\)/, "Die Teile der Mutation kommen von mutanten");
 });
 
-test("mutation läuft, wenn mutanten erfolgreich ist und tests fertig ist, grün oder rot; im Textlauf ohne tests", () => {
-  const fall = (tests, mutanten) => ({ verteilung: ergebnis("success"), tests: ergebnis(tests), mutanten: ergebnis(mutanten), rotprobe: ergebnis("success") });
+test("mutation läuft, wenn mutanten erfolgreich ist und tests fertig ist, grün oder rot", () => {
+  const fall = (tests, mutanten) => ({ verteilung: ergebnis("success"), tests: ergebnis(tests), mutanten: ergebnis(mutanten), wiederholung: ergebnis("success"), testschutz: ergebnis("success") });
   const nurNeeds = (alle) => Object.fromEntries([job("mutation").needs].flat().map((name) => [name, alle[name] ?? ergebnis("success")]));
   const FAELLE = [
     ["synchronize, alles grün", pr("synchronize"), fall("success", "success"), true],
     ["synchronize, tests rot", pr("synchronize"), fall("failure", "success"), true],
     ["synchronize, mutanten rot", pr("synchronize"), fall("success", "failure"), false],
     ["synchronize, mutanten ausgelassen", pr("synchronize"), fall("success", "skipped"), false],
-    ["Textlauf, tests ausgelassen", TEXTLAUF, fall("skipped", "success"), true],
-    ["Textlauf, mutanten rot", TEXTLAUF, fall("skipped", "failure"), false],
-    ["Titeländerung", TITELAENDERUNG, fall("skipped", "skipped"), false],
     ["merge_group", { event_name: "merge_group", sha: SHA, event: { action: "checks_requested" } }, fall("success", "skipped"), false],
   ];
   for (const [name, github, needs, erwartet] of FAELLE) {
@@ -179,21 +172,6 @@ test("mutation lädt die Artefakte testlauf-* dieses Laufs und die Stellen von m
   }
 });
 
-test("Im Textlauf holt mutation die Artefakte testlauf-* aus dem letzten Hauptlauf desselben Kopf-Commits und warnt, wenn sie fehlen", () => {
-  const laden = schritte("mutation").find((schritt) => schritt.with?.pattern === "testlauf-*");
-  const ordner = laden?.with?.path;
-  assert.ok(ordner, "mutation hat einen Ordner für die Artefakte testlauf-*");
-  const holen = schritte("mutation").filter((schritt) => /\bgh\b/.test(schritt.run ?? "") && (schritt.run ?? "").includes("testlauf-"));
-  assert.equal(holen.length, 1, "Genau ein Schritt holt im Textlauf die Artefakte testlauf-* mit gh");
-  const [schritt] = holen;
-  assert.match(schrittText(schritt), /edited/, "Der Schritt läuft nur im Textlauf");
-  assert.match(schrittText(schritt), /head\.sha|head_sha/, "Die Artefakte kommen aus einem Lauf desselben Kopf-Commits");
-  assert.ok((schritt.run ?? "").includes(ordner), "Die Artefakte landen im selben Ordner wie im Hauptlauf");
-  assert.ok(schritt["continue-on-error"] === true || /\|\|/.test(schritt.run ?? ""), "Fehlen die Artefakte, wird mutation deswegen nicht rot");
-  assert.match(jobSchrittText("mutation"), /::warning::/, "Fehlen die Artefakte, steht eine Warnung im Protokoll");
-  assert.equal(job("mutation").permissions?.actions, "read", "mutation darf die Artefakte eines anderen Laufs lesen");
-});
-
 test("Kein Job außer tests startet den Testbestand unter test/; mutanten misst keine Abdeckung", () => {
   const erlaubt = new Set(["tests", "webtests", "widget-browser"]);
   for (const [name, eintrag] of Object.entries(WORKFLOW.jobs)) {
@@ -205,25 +183,29 @@ test("Kein Job außer tests startet den Testbestand unter test/; mutanten misst 
   }
 });
 
-function pflichtJobsSchritt(needs, textlauf) {
+function pflichtJobsSchritt(needs) {
   const schritt = schritte("ci").find((eintrag) => eintrag.name === "Alle Pflicht-Jobs erfolgreich");
   assert.ok(schritt, "ci hat den Schritt Alle Pflicht-Jobs erfolgreich");
-  const lauf = spawnSync("bash", ["-c", schritt.run], { encoding: "utf8", timeout: PROZESS_FRIST_MS, env: { ...process.env, NEEDS: JSON.stringify(needs), TEXT_LAUF: String(textlauf) } });
+  const lauf = spawnSync("bash", ["-c", schritt.run], { encoding: "utf8", timeout: PROZESS_FRIST_MS, env: { ...process.env, NEEDS: JSON.stringify(needs) } });
   return { status: lauf.status, ausgabe: lauf.stdout + lauf.stderr };
 }
 
-test("ci braucht mutanten statt abdeckung; mutanten darf wie rotprobe und mutation ausgelassen sein, ein ausgelassener Job tests macht ci rot", () => {
+test("ci braucht weder mutanten noch mutation; ein roter oder ausgelassener Mutationsjob macht ci nicht rot, ein roter oder ausgelassener Job tests schon", () => {
   const needs = [job("ci").needs].flat();
-  assert.ok(needs.includes("mutanten"), "ci braucht mutanten");
+  assert.ok(!needs.includes("mutanten"), "ci braucht mutanten nicht, die Mutation hält den Pflicht-Check nicht auf");
+  assert.ok(!needs.includes("mutation"), "ci braucht mutation nicht, die Mutation hält den Pflicht-Check nicht auf");
   assert.ok(!needs.includes("abdeckung"), "ci braucht abdeckung nicht mehr");
   const alle = Object.fromEntries(needs.map((name) => [name, ergebnis("success")]));
-  const ohneMutation = { ...alle, mutanten: ergebnis("skipped"), mutation: ergebnis("skipped"), rotprobe: ergebnis("skipped"), lastlauf: ergebnis("skipped") };
-  const ausgelassen = pflichtJobsSchritt(ohneMutation, false);
-  assert.equal(ausgelassen.status, 0, `Ausgelassene mutanten, mutation, rotprobe und lastlauf machen ci nicht rot: ${ausgelassen.ausgabe}`);
-  const rot = pflichtJobsSchritt({ ...alle, mutanten: ergebnis("failure") }, false);
-  assert.equal(rot.status, 1, "Ein roter Job mutanten macht ci rot");
-  assert.match(rot.ausgabe, /mutanten: failure/, "ci nennt den roten Job mutanten");
-  const ohneTests = pflichtJobsSchritt({ ...alle, tests: ergebnis("skipped") }, false);
+  const ohneMutation = pflichtJobsSchritt(alle);
+  assert.equal(ohneMutation.status, 0, `Ohne Ergebnis von Mutanten zählen und Mutation ist ci grün: ${ohneMutation.ausgabe}`);
+  const ohneSchwere = pflichtJobsSchritt({ ...alle, wiederholung: ergebnis("skipped"), testschutz: ergebnis("skipped"), lastlauf: ergebnis("skipped") });
+  assert.equal(ohneSchwere.status, 0, `Ausgelassene wiederholung, testschutz und lastlauf machen ci nicht rot: ${ohneSchwere.ausgabe}`);
+  for (const pflicht of ["pruefungen", "tests"]) {
+    const rot = pflichtJobsSchritt({ ...alle, [pflicht]: ergebnis("failure") });
+    assert.equal(rot.status, 1, `Ein roter Job ${pflicht} macht ci rot`);
+    assert.match(rot.ausgabe, new RegExp(`${pflicht}: failure`), `ci nennt den roten Job ${pflicht}`);
+  }
+  const ohneTests = pflichtJobsSchritt({ ...alle, tests: ergebnis("skipped") });
   assert.equal(ohneTests.status, 1, "Ein ausgelassener Job tests, etwa nach einem roten Job verteilung, macht ci rot");
   assert.match(ohneTests.ausgabe, /tests: skipped/, "ci nennt den ausgelassenen Job tests");
 });

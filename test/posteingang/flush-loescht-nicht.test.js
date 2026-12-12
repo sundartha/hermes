@@ -212,7 +212,8 @@ test("Ein Aktionspunkt, dessen Anruf nur im Spiegel steht, loest kein Speichern 
   meldung.mock.restore();
   assert.equal(await store.addActionItem(call.id, "Rueckruf bei Meier", "todo"), null);
   abgelehnt = false;
-  await assert.rejects(() => store.drainFlushes(), /Anruf abgelehnt/);
+  await assert.rejects(() => store.persistCall(call.id), /Anruf abgelehnt/, "das abgelehnte Anlegen meldet persistCall");
+  await store.drainFlushes();
   assert.deepEqual(await punkte(db), []);
 });
 

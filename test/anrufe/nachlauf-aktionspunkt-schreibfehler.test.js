@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 import { test } from "node:test";
 
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { fristSignal } from "../gemeinsam/antwortfrist.mjs";
-import { waitUntil } from "../helpers.js";
 import { starteHermesMitPglite } from "../abrechnung/server-mit-testdatenbank.js";
 
 const HTTP_OK = 200;
@@ -11,9 +11,11 @@ const CONVERSATION_ID = "conv_nachlauf_schreibfehler_4739";
 const NEXT_STEP_TEXT = "Bring the vehicle registration to the appointment on March 3.";
 const KOSTENPROFIL_OUTBOUND_EL = "telnyx_outbound_el_convai";
 const MANDANT = BOOTSTRAP_TENANT_ID;
+const ZEITGRENZE_MS = 120_000;
 
 const laufendesHermes = await starteHermesMitPglite({ alarmPostfach: "postfach@kv2.invalid", eingang: true });
 const store = await import("../../src/store.js");
+const { warteBis } = await import("../pg-helpers.js");
 
 const CONVERSATION = {
   conversation_id: CONVERSATION_ID,
@@ -27,11 +29,10 @@ const CONVERSATION = {
   metadata: { call_duration_secs: 42, termination_reason: "Client disconnected: 1000", error: null },
 };
 
-test("Schreibfehler beim Anlegen des naechsten Schritts im ElevenLabs-Nachlauf wird beim Abbruch gemeldet statt als unbehandelte Ablehnung verloren", async () => {
+test("Schreibfehler beim Anlegen des naechsten Schritts im ElevenLabs-Nachlauf wird beim Abbruch gemeldet statt als unbehandelte Ablehnung verloren", { timeout: ZEITGRENZE_MS }, async (t) => {
   const hermes = laufendesHermes();
   const call = store.createCall({ direction: "outbound", from: "+10000000000", to: "+10000000001", tenantId: MANDANT });
-  const state = store.load();
-  const gespeichert = state.calls.find((eintrag) => eintrag.id === call.id);
+  const gespeichert = await store.leseCall(call.id);
   Object.assign(gespeichert, {
     status: "active",
     costProfile: KOSTENPROFIL_OUTBOUND_EL,
@@ -44,11 +45,15 @@ test("Schreibfehler beim Anlegen des naechsten Schritts im ElevenLabs-Nachlauf w
   await hermes.db.query("CREATE TRIGGER schreibfehler_4739 BEFORE INSERT ON action_item FOR EACH ROW EXECUTE FUNCTION schreibfehler_4739()");
 
   const zeilen = [];
+  const fehlerzeilen = new EventEmitter();
   const unbehandelt = [];
   const zaehler = (grund) => unbehandelt.push(String(grund));
   const fehlerOrig = console.error;
   const fetchOrig = globalThis.fetch;
-  console.error = (...a) => zeilen.push(a.map(String).join(" "));
+  console.error = (...a) => {
+    zeilen.push(a.map(String).join(" "));
+    fehlerzeilen.emit("aenderung");
+  };
   process.on("unhandledRejection", zaehler);
   globalThis.fetch = async (url, optionen) => {
     if (String(url).includes(`/v1/convai/conversations/${CONVERSATION_ID}`)) {
@@ -59,7 +64,7 @@ test("Schreibfehler beim Anlegen des naechsten Schritts im ElevenLabs-Nachlauf w
   let antwort;
   try {
     antwort = await hermes.anfrage(`/api/calls/${call.id}/cancel`, { method: "POST" });
-    await waitUntil(() => zeilen.some((z) => z.includes("[cancel]")));
+    await warteBis(t, { quellen: [fehlerzeilen] }, () => zeilen.some((z) => z.includes("[cancel]")));
   } finally {
     globalThis.fetch = fetchOrig;
     console.error = fehlerOrig;

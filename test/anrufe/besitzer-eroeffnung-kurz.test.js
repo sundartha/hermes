@@ -5,6 +5,7 @@ import { OWNER_TEST_FIRST_NAME, OWNER_TEST_LAST_NAME, seedState } from "../helpe
 import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { initInhaltAufPglite } from "./init-inhalt-pglite.js";
+import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
 const HTTP_OK = 200;
 const OWNER = `${OWNER_TEST_FIRST_NAME} ${OWNER_TEST_LAST_NAME}`;
@@ -36,7 +37,7 @@ async function ausgehenderAnruf({ sprache, nummer, auftrag }) {
     const res = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ to: nummer, objective: auftrag, language: sprache }),
+      body: JSON.stringify({ to: nummer, objective: auftrag, opening_sentence: satzAusAuftrag(auftrag, sprache), language: sprache }),
     });
     const antwort = await res.text();
     assert.equal(res.status, HTTP_OK, antwort);
@@ -51,7 +52,7 @@ for (const fall of FAELLE) {
   test(`4065-1: Anruf an den Besitzer beginnt mit Begruessung und einer einzigen Frage (${fall.sprache})`, async () => {
     const daten = await ausgehenderAnruf(fall);
     const erster = daten.dynamic_variables.eroeffnung_gesagt;
-    assert.match(daten.conversation_config_override.agent.first_message, /\. (Bitte sprechen Sie|Please go ahead|Je vous écoute)\.$/);
+    assert.equal(daten.conversation_config_override.agent.first_message, "", "nach dem Vorspann ist die erste Nachricht des Agenten leer");
     assert.equal(erster, fall.erwartet);
     assert.equal(erster.includes("?"), false);
     assert.equal(daten.dynamic_variables.eroeffnung, "");

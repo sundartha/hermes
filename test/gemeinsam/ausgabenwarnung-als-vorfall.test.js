@@ -1,14 +1,15 @@
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
 
-import { DOMESTIC_TEST_NUMBER, waitForLog } from "../helpers.js";
+import { DOMESTIC_TEST_NUMBER } from "../helpers.js";
 import { abrufMitFrist } from "./antwortfrist.mjs";
 import { starteBetterStackAttrappe, starteEingangOhneAnnahme } from "./better-stack-attrappe.mjs";
 import { starteHermesAufPglite, BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
 import { starteErfolgreicheAttrappe } from "./vorspann-fahrzeug.js";
 import { starteAttrappe } from "../anrufe/attrappen-server.js";
 
-const FRIST = { timeout: 60_000 };
+const ZEITGRENZE_MS = 120_000;
+const FRIST = { timeout: ZEITGRENZE_MS };
 const HTTP_OK = 200;
 const HTTP_PAYMENT_REQUIRED = 402;
 const GEHEIMER_PFAD = "geheimer-eingang-q7x9";
@@ -70,7 +71,7 @@ const rufAn = (srv, ziel) =>
   abrufMitFrist(`${srv.localUrl}/api/calls`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ to: ziel, objective: "Test" }),
+    body: JSON.stringify({ to: ziel, objective: "Test", opening_sentence: "Es geht um Folgendes: Test." }),
   });
 
 const auditZeilen = (srv) => [...srv.stdout.matchAll(AUDIT_ZEILE)].map(([, summe, monat]) => ({ summe, monat }));
@@ -116,25 +117,25 @@ test("A1/A2/A3/A6: die erste Ueberschreitung im Monat meldet genau einen alert-V
   }),
 );
 
-test("A4: lehnt der Eingang mit 500 ab, wird der Anruf trotzdem angenommen und die Adresse bleibt aus der Ausgabe", FRIST, () =>
+test("A4: lehnt der Eingang mit 500 ab, wird der Anruf trotzdem angenommen und die Adresse bleibt aus der Ausgabe", FRIST, (t) =>
   warnServer({ eingangOptionen: { antwortStatus: 500 } }, async ({ srv, eingang }) => {
     const antwort = await rufAn(srv, ZIELE[0]);
     assert.equal(antwort.status, HTTP_OK);
     await eingang.aufMeldungen(1);
-    await waitForLog(srv, /\[spend-warning\] Better-Stack-Meldung spend-warning:\d{4}-\d{2} nicht zugestellt: HTTP 500/);
+    await srv.warteBis(t, () => /\[spend-warning\] Better-Stack-Meldung spend-warning:\d{4}-\d{2} nicht zugestellt: HTTP 500/.test(srv.stdout));
     assert.ok(!srv.stdout.includes(GEHEIMER_PFAD), srv.stdout);
     assert.ok(!srv.stdout.includes(new URL(eingang.url).host), srv.stdout);
   }),
 );
 
-test("A5: ein Eingang ohne Listener laesst place_call durch, Ausgabe nennt weder Adresse noch Pfad", FRIST, async () => {
+test("A5: ein Eingang ohne Listener laesst place_call durch, Ausgabe nennt weder Adresse noch Pfad", FRIST, async (t) => {
   const stillgelegt = await starteEingangOhneAnnahme();
   geoeffnet.push(stillgelegt.close);
   const adresse = stillgelegt.url;
   const host = stillgelegt.host;
   await warnServer({ adresse }, async ({ srv }) => {
     assert.equal((await rufAn(srv, ZIELE[0])).status, HTTP_OK);
-    await waitForLog(srv, /\[spend-warning\] Better-Stack-Meldung spend-warning:\d{4}-\d{2} nicht zugestellt: /);
+    await srv.warteBis(t, () => /\[spend-warning\] Better-Stack-Meldung spend-warning:\d{4}-\d{2} nicht zugestellt: /.test(srv.stdout));
     assert.ok(!srv.stdout.includes(GEHEIMER_PFAD), srv.stdout);
     assert.ok(!srv.stdout.includes(host), srv.stdout);
     assert.equal(auditZeilen(srv).length, 1);

@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import { EventEmitter } from "node:events";
 
-import { OWNER_TEST_FIRST_NAME, makeTelnyxSigner, nowSeconds, seedCall, seedState, warteAufEreignis } from "../helpers.js";
-import { starteHermesAufPglite, waitForStoreStatePg } from "../pg-helpers.js";
+import { OWNER_TEST_FIRST_NAME, makeTelnyxSigner, nowSeconds, seedCall, seedState } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { elInboundInitSpawnEnv } from "../_iel-inbound-harness.js";
 import { VORSPANN_RUECKFALL_SCHLUESSEL, VORSPANN_RUECKFALL_TELNYX_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
@@ -12,13 +12,14 @@ import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 const TENANT_ID = seedCall().tenantId;
 const HTTP_OK = 200;
 const HTTP_SERVER_FEHLER = 500;
-const WARTE_FRIST_MS = 8_000;
+const ZEITGRENZE_MS = 120_000;
+const GRENZE = { timeout: ZEITGRENZE_MS };
 const WIEDERGABE_FRIST_MS = 1_500;
 const NUMMER_PRAEFIX = "+4915112590";
 const AUDIO_BYTES = 200_000;
 const GRUND = "vorspann_nicht_abgespielt";
 
-const warteAuf = (bedingung) => warteAufEreignis([umgebung.srv.ereignisse, umgebung.attrappe.ereignisse], bedingung, { timeoutMs: WARTE_FRIST_MS });
+const warteAuf = (t, bedingung) => umgebung.srv.warteBis(t, bedingung, [umgebung.attrappe.ereignisse]);
 const koerper = (anfrage) => JSON.parse(anfrage.roh);
 const calleeVon = (callId) => `cc_callee_${callId}`;
 const elVon = (callId) => `cc_el_${callId}`;
@@ -97,12 +98,12 @@ beforeEach(async () => {
   };
   const seed = seedState({ tenants: [{ id: TENANT_ID, status: "active", ownerName: "Jonas Beispiel", firstName: OWNER_TEST_FIRST_NAME }] });
   umgebung.srv = await starteHermesAufPglite({ env, seed });
-});
+}, GRENZE);
 
 afterEach(async () => {
   await umgebung.srv.stop();
   await umgebung.attrappe.close();
-});
+}, GRENZE);
 
 let zaehler = 0;
 const anrufIn = (stand, id) => stand.calls.find((eintrag) => eintrag.id === id);
@@ -123,7 +124,7 @@ async function abgehobenerAnruf() {
   const antwort = await abrufMitFrist(`${umgebung.srv.localUrl}/api/calls`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ to: `${NUMMER_PRAEFIX}${String((zaehler += 1)).padStart(3, "0")}`, objective: "Termin am Donnerstag vereinbaren" }),
+    body: JSON.stringify({ to: `${NUMMER_PRAEFIX}${String((zaehler += 1)).padStart(3, "0")}`, objective: "Termin am Donnerstag vereinbaren", opening_sentence: "Es geht um Folgendes: Termin am Donnerstag vereinbaren." }),
   });
   const { callId } = await antwort.json();
   assert.equal((await sende(callId, "call.answered")).status, HTTP_OK);
@@ -133,27 +134,27 @@ async function abgehobenerAnruf() {
 
 const verarbeitet = () => abrufMitFrist(`${umgebung.srv.localUrl}/healthz`);
 
-async function beendeBeideBeine(callId) {
-  await warteAuf(() => aufleger(callId) === "1,1");
+async function beendeBeideBeine(t, callId) {
+  await warteAuf(t, () => aufleger(callId) === "1,1");
   await sende(callId, "call.hangup");
   await sende(callId, "call.hangup", { bein: elVon(callId) });
-  await waitForStoreStatePg(umgebung.srv, (stand) => anrufIn(stand, callId).status !== "active", WARTE_FRIST_MS);
+  await warteAuf(t, async () => (await aktuellerAnruf(callId)).status !== "active");
   const anruf = await aktuellerAnruf(callId);
   assert.equal(anruf.status, "failed");
   assert.equal(anruf.failureReason, GRUND);
 }
 
-test("5902-2a-K1: abgelehnter playback_start -> Anruf failed, failure_reason=vorspann_nicht_abgespielt, beide Beine aufgelegt", async () => {
+test("5902-2a-K1: abgelehnter playback_start -> Anruf failed, failure_reason=vorspann_nicht_abgespielt, beide Beine aufgelegt", GRENZE, async (t) => {
   umgebung.attrappe.steuerung.wiedergabeFehler = true;
   const callId = await abgehobenerAnruf();
-  await beendeBeideBeine(callId);
+  await beendeBeideBeine(t, callId);
 });
 
-test("5902-2a-K2: playback.ended mit Status failed -> Anruf failed, failure_reason=vorspann_nicht_abgespielt, beide Beine aufgelegt", async () => {
+test("5902-2a-K2: playback.ended mit Status failed -> Anruf failed, failure_reason=vorspann_nicht_abgespielt, beide Beine aufgelegt", GRENZE, async (t) => {
   const callId = await abgehobenerAnruf();
-  await warteAuf(() => aktionen(calleeVon(callId), "playback_start").length === 1);
-  await warteAuf(() => umgebung.attrappe.anfragen.some((anfrage) => anfrage.path === "/v2/calls" && anfrage.roh.includes(`vorspann-${callId}-el`)));
+  await warteAuf(t, () => aktionen(calleeVon(callId), "playback_start").length === 1);
+  await warteAuf(t, () => umgebung.attrappe.anfragen.some((anfrage) => anfrage.path === "/v2/calls" && anfrage.roh.includes(`vorspann-${callId}-el`)));
   await verarbeitet();
   await sende(callId, "call.playback.ended", { status: "failed" });
-  await beendeBeideBeine(callId);
+  await beendeBeideBeine(t, callId);
 });

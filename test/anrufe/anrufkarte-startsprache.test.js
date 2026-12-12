@@ -5,6 +5,7 @@ import { planProfileFor } from "../../src/plans.ts";
 import { mcpPost, readToolResult, seedState, startIdp, toolCall } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
+import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
 const TENANT = "t_anrufkarte";
 const SUB = "sub-anrufkarte";
@@ -46,7 +47,7 @@ function seed() {
   return { ...bestand, settings: { [TENANT]: {} } };
 }
 
-async function anrufkarte(eingabeZusatz) {
+async function mitAnrufkarte(lauf) {
   const idp = await startIdp();
   let srv = null;
   try {
@@ -62,24 +63,35 @@ async function anrufkarte(eingabeZusatz) {
       seed: seed(),
     });
     await speichereMandantensprache(srv);
-    const body = toolCall("place_call", { to: PEER, objective: "Termin vereinbaren", ...eingabeZusatz });
-    const result = await readToolResult(await mcpPost(`${srv.localUrl}/mcp`, await idp.sign({ sub: SUB }), body));
-    assert.notEqual(result.isError, true, JSON.stringify(result));
-    return result;
+    const platziere = async (eingabeZusatz) => {
+      const body = toolCall("place_call", {
+        to: PEER,
+        objective: "Termin vereinbaren",
+        opening_sentence: satzAusAuftrag("Termin vereinbaren", eingabeZusatz.language),
+        ...eingabeZusatz,
+      });
+      return readToolResult(await mcpPost(`${srv.localUrl}/mcp`, await idp.sign({ sub: SUB }), body));
+    };
+    return await lauf({ srv, platziere });
   } finally {
     await srv?.stop();
     await idp.close();
   }
 }
 
-test("AK-1: place_call mit language=fr traegt Widget- und Inhaltssprache fr", async () => {
-  const result = await anrufkarte({ language: "fr" });
-  assert.equal(result._meta[WIDGET_SPRACHE], "fr");
-  assert.equal(result._meta[INHALTSSPRACHE], "fr");
+test("AK-1: place_call mit language=fr traegt die Widget-Sprache fr, eine eigene Inhaltssprache gibt es nicht mehr", async () => {
+  await mitAnrufkarte(async ({ platziere }) => {
+    const result = await platziere({ language: "fr" });
+    assert.notEqual(result.isError, true, JSON.stringify(result));
+    assert.equal(result._meta[WIDGET_SPRACHE], "fr");
+    assert.equal(INHALTSSPRACHE in result._meta, false, "hermes/content_locale entfaellt");
+  });
 });
 
-test("AK-2: place_call ohne language traegt Widget- und Inhaltssprache de, auch bei gespeicherter Mandantensprache", async () => {
-  const result = await anrufkarte({});
-  assert.equal(result._meta[WIDGET_SPRACHE], "de");
-  assert.equal(result._meta[INHALTSSPRACHE], "de");
+test("AK-2: place_call ohne language wird abgelehnt und legt keinen Anruf an, auch bei gespeicherter Mandantensprache", async () => {
+  await mitAnrufkarte(async ({ srv, platziere }) => {
+    const result = await platziere({});
+    assert.equal(result.isError, true, `place_call ohne language muss abgelehnt werden: ${JSON.stringify(result)}`);
+    assert.equal((await srv.leseSpeicher()).calls.length, 0, "kein Anruf angelegt");
+  });
 });

@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 import { sendFailSoftAlertSms, resolveBootstrapAlertSender, sendBootstrapAlertSms } from "../../src/telephony/alert-sms.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { NUMBER_STATUS } from "../../src/begriffe/nummern.ts";
@@ -7,7 +8,9 @@ import { mock } from "node:test";
 import { platformAlertSender, sendeVorfall } from "../../src/telephony/alert-sms.ts";
 import { PLATFORM_NUMBER_PURPOSE } from "../../src/begriffe/nummern-vergabe.ts";
 import { starteBetterStackAttrappe } from "../gemeinsam/better-stack-attrappe.mjs";
+import { warteBis } from "../pg-helpers.js";
 
+const ZEITGRENZE_MS = 120_000;
 const SENDER = { provider: "telnyx", e164: "+49111" };
 const TO = "+49999";
 const BODY = "[hermes] Test";
@@ -101,17 +104,21 @@ test("alert-sms: Wurf aus resolveSender wirft NICHT hoch", () => {
   assert.deepEqual(errors, ["store kaputt"]);
 });
 
-test("alert-sms: abgelehntes sendSms landet bei onError, kein unhandled rejection", async () => {
+test("alert-sms: abgelehntes sendSms landet bei onError, kein unhandled rejection", { timeout: ZEITGRENZE_MS }, async (t) => {
   const errors = [];
+  const ereignisse = new EventEmitter();
   const { messaging } = makeMessagingStub(async () => { throw new Error("versand kaputt"); });
   sendFailSoftAlertSms({
     messaging,
     to: TO,
     body: BODY,
     resolveSender: () => SENDER,
-    onError: (e) => errors.push(e.message),
+    onError: (e) => {
+      errors.push(e.message);
+      ereignisse.emit("aenderung");
+    },
   });
-  await new Promise((r) => setImmediate(r));
+  await warteBis(t, { quellen: [ereignisse] }, () => errors.length > 0);
   assert.deepEqual(errors, ["versand kaputt"]);
 });
 
@@ -161,21 +168,21 @@ test("resolveBootstrapAlertSender: leeres Ergebnis ist null, nicht undefined", (
 
 const BOOTSTRAP_SENDER = { tenantId: BOOTSTRAP_TENANT_ID, status: NUMBER_STATUS.ACTIVE, provider: "telnyx", e164: "+49111" };
 
-async function meldeUndWarte({ platformAlertSmsTo, numbers, prefix, detail, logTag }) {
+async function meldeUndWarte(t, { platformAlertSmsTo, numbers, prefix, detail, logTag }) {
   const attrappe = await starteBetterStackAttrappe();
   const { messaging, calls } = makeMessagingStub();
   const config = { billing: { platformAlertSmsTo, betterstackAlertUrl: attrappe.url } };
   try {
     sendBootstrapAlertSms({ messaging, config, store: makeStoreStub(numbers), prefix, detail, logTag, jetzt: () => new Date() });
-    const meldungen = await attrappe.aufMeldungen(1);
+    const meldungen = await warteBis(t, { quellen: [attrappe.ereignisse] }, () => attrappe.meldungen.length >= 1 && attrappe.meldungen);
     return { meldungen, smsCalls: calls };
   } finally {
     await attrappe.close();
   }
 }
 
-test("sendBootstrapAlertSms: Body = prefix+detail, Empfaenger aus config, Bootstrap-Nummer als Absender", async () => {
-  const { meldungen, smsCalls } = await meldeUndWarte({
+test("sendBootstrapAlertSms: Body = prefix+detail, Empfaenger aus config, Bootstrap-Nummer als Absender", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const { meldungen, smsCalls } = await meldeUndWarte(t, {
     platformAlertSmsTo: TO,
     numbers: [BOOTSTRAP_SENDER],
     prefix: "[Hermes] Warnung: ",
@@ -189,8 +196,8 @@ test("sendBootstrapAlertSms: Body = prefix+detail, Empfaenger aus config, Bootst
   assert.equal(smsCalls.length, 0, "keine SMS mehr");
 });
 
-test("sendBootstrapAlertSms: ohne konfigurierten Empfaenger KEIN Versand", async () => {
-  const { meldungen, smsCalls } = await meldeUndWarte({
+test("sendBootstrapAlertSms: ohne konfigurierten Empfaenger KEIN Versand", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const { meldungen, smsCalls } = await meldeUndWarte(t, {
     platformAlertSmsTo: "",
     numbers: [BOOTSTRAP_SENDER],
     prefix: "[Hermes] ",
@@ -201,8 +208,8 @@ test("sendBootstrapAlertSms: ohne konfigurierten Empfaenger KEIN Versand", async
   assert.equal(smsCalls.length, 0);
 });
 
-test("sendBootstrapAlertSms: ohne aktive Bootstrap-Nummer KEIN Versand", async () => {
-  const { meldungen, smsCalls } = await meldeUndWarte({
+test("sendBootstrapAlertSms: ohne aktive Bootstrap-Nummer KEIN Versand", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const { meldungen, smsCalls } = await meldeUndWarte(t, {
     platformAlertSmsTo: TO,
     numbers: [],
     prefix: "[Hermes] ",
@@ -293,11 +300,11 @@ test("alert-sms: sendeVorfall loggt den HTTP-Status einer Ablehnung", async () =
   }
 });
 
-test("alert-sms: sendBootstrapAlertSms meldet an die Adresse der Konfiguration", async () => {
+test("alert-sms: sendBootstrapAlertSms meldet an die Adresse der Konfiguration", { timeout: ZEITGRENZE_MS }, async (t) => {
   const attrappe = await starteBetterStackAttrappe();
   try {
     sendBootstrapAlertSms({ config: { billing: { betterstackAlertUrl: attrappe.url } }, prefix: "p ", detail: "d", logTag: "tag", jetzt: () => new Date() });
-    const meldungen = await attrappe.aufMeldungen(1);
+    const meldungen = await warteBis(t, { quellen: [attrappe.ereignisse] }, () => attrappe.meldungen.length >= 1 && attrappe.meldungen);
     assert.equal(meldungen[0].text, "p d");
     assert.match(meldungen[0].id, /^tag:/);
   } finally {

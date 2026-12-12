@@ -1,6 +1,5 @@
 import { test, before } from "node:test";
 import assert from "node:assert/strict";
-import { tempDataDir } from "../helpers.js";
 import { makePgTestStore } from "../pg-helpers.js";
 import { makePgStore } from "../../src/store/pg.js";
 import {
@@ -26,10 +25,7 @@ async function reopen(db) {
   return store;
 }
 
-let jsonBackend;
 before(async () => {
-  process.env.DATA_DIR = tempDataDir();
-  jsonBackend = await import("../../src/store/json.js");
   setWorldDefaultLanguageEnabled(true);
 });
 
@@ -81,15 +77,6 @@ test("tenantTimezone: fehlender Tenant/fehlendes Feld -> null", () => {
   registerTenant(s, A);
   assert.equal(tenantTimezone(s, A), null);
   assert.equal(tenantTimezone(s, "ghost"), null);
-});
-
-test("json-Fassade exportiert tenantTimezone (Re-Export-Landmine)", () => {
-  assert.equal(typeof jsonBackend.tenantTimezone, "function", "json.tenantTimezone fehlt");
-});
-
-test("json-Roundtrip: setTenantGeo({timezone}) via Fassade persistiert", () => {
-  jsonBackend.setTenantGeo("owner", { timezone: "Asia/Tokyo" });
-  assert.equal(jsonBackend.tenantTimezone("owner"), "Asia/Tokyo");
 });
 
 test("pg: setTenantGeo({timezone}) ueberlebt Flush + Re-Hydrierung", async () => {

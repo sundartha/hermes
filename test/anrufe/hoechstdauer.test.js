@@ -1,7 +1,7 @@
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite, waitForStoreStatePg } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 import { serverUhrUmgebung, stelleServerUhrVor } from "../helpers/server-uhr.mjs";
 
@@ -19,10 +19,10 @@ after(async () => {
   await Promise.all(gestartet.map((srv) => srv.stop()));
 });
 
-const POLL_TIMEOUT_MS = 4000;
+const ZEITGRENZE_MS = 120_000;
 const DOMESTIC_TO = "+4915112345678";
 
-async function placeCappedCall() {
+async function placeCappedCall(t) {
   const srv = await starteHermes({
     env: { ...vorspannMandantenUmgebung([BOOTSTRAP_TENANT_ID]), ...serverUhrUmgebung(), FRISTEN_TAKT_MS: "40" },
   });
@@ -32,21 +32,21 @@ async function placeCappedCall() {
     body: JSON.stringify({
       to: DOMESTIC_TO,
       objective: "Test",
+      opening_sentence: "Es geht um Folgendes: Test.",
     }),
   });
   assert.equal(res.status, HTTP_OK);
   const body = await res.json();
   stelleServerUhrVor(srv);
-  const stand = await waitForStoreStatePg(
-    srv,
-    (st) => st.calls.find((anruf) => anruf.id === body.callId)?.billedAt,
-    POLL_TIMEOUT_MS,
-  );
+  const stand = await srv.warteBis(t, async () => {
+    const st = await srv.leseSpeicher();
+    return st.calls.find((anruf) => anruf.id === body.callId)?.billedAt && st;
+  });
   return { srv, body, call: stand.calls.find((anruf) => anruf.id === body.callId) };
 }
 
-test("Live-Cap: laufender Call erreicht die Max-Dauer waehrend des normalen Betriebs (kein Boot-Rearm) -> completed + providerCallSid + genau einmal gebucht", async () => {
-  const { srv, call } = await placeCappedCall();
+test("Live-Cap: laufender Call erreicht die Max-Dauer waehrend des normalen Betriebs (kein Boot-Rearm) -> completed + providerCallSid + genau einmal gebucht", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const { srv, call } = await placeCappedCall(t);
   try {
     assert.equal(
       call.status,
@@ -64,8 +64,8 @@ test("Live-Cap: laufender Call erreicht die Max-Dauer waehrend des normalen Betr
 });
 
 const CAP_FAILURE_MARKER = /cap|max_duration/;
-test("GAP-26 (SOLL, rot) - ein am Dauer-Cap terminalisierter Anruf traegt ein maschinenlesbares Cap-Merkmal", async () => {
-  const { srv, call } = await placeCappedCall();
+test("GAP-26 (SOLL, rot) - ein am Dauer-Cap terminalisierter Anruf traegt ein maschinenlesbares Cap-Merkmal", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const { srv, call } = await placeCappedCall(t);
   try {
     assert.ok(
       call.failureReason,

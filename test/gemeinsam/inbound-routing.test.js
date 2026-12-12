@@ -1,8 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  startServer,
-  waitForLog,
   OWNER_TEST_NUMBER,
   seedState,
   TELNYX_TEST_SIGNATURE_HEADERS,
@@ -10,14 +8,31 @@ import {
 } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufPgliteMitSprachen } from "../helpers/sprachen-nachsaeen.js";
 
+const ZEITGRENZE_MS = 120_000;
 const UNKNOWN_TO = "+49999999999";
+const ANRUFE_SQL = "SELECT id FROM call";
+const anrufIds = async (srv) => (await srv.sql(ANRUFE_SQL)).rows.map((zeile) => zeile.id);
+const anrufAnzahl = async (srv) => (await anrufIds(srv)).length;
+const postElRueckfallFuerEinzigenAnruf = async (srv) => {
+  const [callId] = await anrufIds(srv);
+  return postElRueckfall(srv, { callId });
+};
 
 const FR_NUMBER = "+33111000222";
 const EN_NUMBER = "+44111000333";
-function geoSeed(extraSettings = {}) {
+function geoSeed(einstellungsSprache) {
+  return {
+    nummernSprachen: { [OWNER_TEST_NUMBER.e164]: "de", [FR_NUMBER]: "fr", [EN_NUMBER]: "en" },
+    einstellungsSprachen: einstellungsSprache ? { [BOOTSTRAP_TENANT_ID]: einstellungsSprache } : {},
+    seed: geoBestand(),
+  };
+}
+
+function geoBestand() {
   return seedState({
-    settings: extraSettings,
     tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active" }],
     numbers: [
       {
@@ -27,7 +42,6 @@ function geoSeed(extraSettings = {}) {
         provider: "telnyx",
         status: "active",
         country: "DE",
-        language: "de",
       },
       {
         id: "num_fr",
@@ -36,7 +50,6 @@ function geoSeed(extraSettings = {}) {
         provider: "telnyx",
         status: "active",
         country: "FR",
-        language: "fr",
       },
       {
         id: "num_en",
@@ -45,14 +58,13 @@ function geoSeed(extraSettings = {}) {
         provider: "telnyx",
         status: "active",
         country: "GB",
-        language: "en",
       },
     ],
   });
 }
 
-test("unbekannte To -> fail-closed Hangup + Audit, kein Stream, kein Call-Record", async () => {
-  const srv = await startServer();
+test("unbekannte To -> fail-closed Hangup + Audit, kein Stream, kein Call-Record", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const srv = await starteHermesAufPglite();
   try {
     const res = await abrufMitFrist(`${srv.localUrl}/voice/incoming`, {
       method: "POST",
@@ -62,15 +74,15 @@ test("unbekannte To -> fail-closed Hangup + Audit, kein Stream, kein Call-Record
     const twiml = await res.text();
     assert.match(twiml, /<Hangup/, "nicht-routbare Nummer wird hoeflich aufgelegt");
     assert.ok(!twiml.includes('name="stream_token"'), "kein Realtime-Stream fuer unbekannte To");
-    await waitForLog(srv, /\[audit\] inbound_unrouted/);
-    assert.equal(srv.readStore().calls.length, 0, "kein Geist-Call fuer unbekannte To");
+    await srv.warteBis(t, () => /\[audit\] inbound_unrouted/.test(srv.stdout));
+    assert.equal(await anrufAnzahl(srv), 0, "kein Geist-Call fuer unbekannte To");
   } finally {
     await srv.stop();
   }
 });
 
 test("Charakterisierung LANG-16 - Inbound-Ablehnung fuer unbekannte Zielnummer ist fest Deutsch", async () => {
-  const srv = await startServer();
+  const srv = await starteHermesAufPglite();
   try {
     const res = await abrufMitFrist(`${srv.localUrl}/voice/incoming`, {
       method: "POST",
@@ -81,14 +93,14 @@ test("Charakterisierung LANG-16 - Inbound-Ablehnung fuer unbekannte Zielnummer i
     const twiml = await res.text();
     assert.match(twiml, /Diese Nummer ist nicht erreichbar\. Auf Wiederhören\./);
     assert.match(twiml, /<Hangup/);
-    assert.equal(srv.readStore().calls.length, 0, "kein Call-Record fuer unbekannte To");
+    assert.equal(await anrufAnzahl(srv), 0, "kein Call-Record fuer unbekannte To");
   } finally {
     await srv.stop();
   }
 });
 
-test("fehlende To -> fail-closed Hangup + Audit, kein Call-Record", async () => {
-  const srv = await startServer();
+test("fehlende To -> fail-closed Hangup + Audit, kein Call-Record", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const srv = await starteHermesAufPglite();
   try {
     const res = await abrufMitFrist(`${srv.localUrl}/voice/incoming`, {
       method: "POST",
@@ -96,15 +108,15 @@ test("fehlende To -> fail-closed Hangup + Audit, kein Call-Record", async () => 
     });
     assert.equal(res.status, 200);
     assert.match(await res.text(), /<Hangup/);
-    await waitForLog(srv, /\[audit\] inbound_unrouted/);
-    assert.equal(srv.readStore().calls.length, 0);
+    await srv.warteBis(t, () => /\[audit\] inbound_unrouted/.test(srv.stdout));
+    assert.equal(await anrufAnzahl(srv), 0);
   } finally {
     await srv.stop();
   }
 });
 
 test("bekannte Owner-To -> Fehlersatz + Call-Record", async () => {
-  const srv = await startServer();
+  const srv = await starteHermesAufPglite();
   try {
     const res = await abrufMitFrist(`${srv.localUrl}/voice/incoming`, {
       method: "POST",
@@ -116,9 +128,9 @@ test("bekannte Owner-To -> Fehlersatz + Call-Record", async () => {
     });
     assert.equal(res.status, 200);
     assert.match(await res.text(), /<Dial/);
-    const rueckfall = await postElRueckfall(srv);
+    const rueckfall = await postElRueckfallFuerEinzigenAnruf(srv);
     assert.match(await rueckfall.text(), /<Say[^>]*>[^<]+<\/Say><Hangup\/>/, "Owner-Nummer ohne EL-Bedienung bekommt den Fehlersatz");
-    const calls = srv.readStore().calls;
+    const { calls } = await srv.leseSpeicher();
     assert.equal(calls.length, 1, "genau ein Call-Record fuer die Owner-Nummer");
     assert.equal(calls[0].to, OWNER_TEST_NUMBER.e164);
   } finally {
@@ -134,12 +146,13 @@ async function postIncoming(srv, to) {
   });
   assert.equal(res.status, 200);
   assert.match(await res.text(), /<Dial/);
-  const rueckfall = await postElRueckfall(srv);
-  return { twiml: await rueckfall.text(), call: srv.readStore().calls[0] };
+  const rueckfall = await postElRueckfallFuerEinzigenAnruf(srv);
+  const twiml = await rueckfall.text();
+  return { twiml, call: (await srv.leseSpeicher()).calls[0] };
 }
 
 test("DE-Nummer -> call.language=de + DE-Voice (Azure.de-DE-Katja/de-DE)", async () => {
-  const srv = await startServer({ seed: geoSeed() });
+  const srv = await starteHermesAufPgliteMitSprachen(geoSeed());
   try {
     const { twiml, call } = await postIncoming(srv, OWNER_TEST_NUMBER.e164);
     assert.equal(call.language, "de");
@@ -151,7 +164,7 @@ test("DE-Nummer -> call.language=de + DE-Voice (Azure.de-DE-Katja/de-DE)", async
 });
 
 test("FR-Nummer -> call.language=fr + FR-Voice (Azure.fr-FR-Denise/fr-FR)", async () => {
-  const srv = await startServer({ seed: geoSeed() });
+  const srv = await starteHermesAufPgliteMitSprachen(geoSeed());
   try {
     const { twiml, call } = await postIncoming(srv, FR_NUMBER);
     assert.equal(call.language, "de", "Inbound startet auf de, Nummernsprache (FR) zaehlt nicht");
@@ -163,7 +176,7 @@ test("FR-Nummer -> call.language=fr + FR-Voice (Azure.fr-FR-Denise/fr-FR)", asyn
 });
 
 test("EN-Nummer -> call.language=en + EN-Voice (Azure.en-GB-Sonia/en-GB)", async () => {
-  const srv = await startServer({ seed: geoSeed() });
+  const srv = await starteHermesAufPgliteMitSprachen(geoSeed());
   try {
     const { twiml, call } = await postIncoming(srv, EN_NUMBER);
     assert.equal(call.language, "de", "Inbound startet auf de, Nummernsprache (EN) zaehlt nicht");
@@ -175,7 +188,7 @@ test("EN-Nummer -> call.language=en + EN-Voice (Azure.en-GB-Sonia/en-GB)", async
 });
 
 test("Alte Sprachwerte an Einstellung und Nummer zaehlen nicht (FR-Nummer, Einstellung en -> call.language=de)", async () => {
-  const srv = await startServer({ seed: geoSeed({ language: "en" }) });
+  const srv = await starteHermesAufPgliteMitSprachen(geoSeed("en"));
   try {
     const { twiml, call } = await postIncoming(srv, FR_NUMBER);
     assert.equal(
@@ -190,14 +203,14 @@ test("Alte Sprachwerte an Einstellung und Nummer zaehlen nicht (FR-Nummer, Einst
 });
 
 test("Anti-Spoof: gespoofte To ohne gueltige Signatur -> 403, kein Routing/Call-Record", async () => {
-  const srv = await startServer({ env: { SKIP_TWILIO_SIGNATURE_CHECK: "false" } });
+  const srv = await starteHermesAufPglite({ env: { SKIP_TWILIO_SIGNATURE_CHECK: "false" } });
   try {
     const res = await abrufMitFrist(`${srv.localUrl}/voice/incoming`, {
       method: "POST",
       body: new URLSearchParams({ CallSid: "CAtest", From: "+4915112345678", To: UNKNOWN_TO }),
     });
     assert.equal(res.status, 403, "ohne gueltige Signatur kein Zugriff aufs Routing");
-    assert.equal(srv.readStore().calls.length, 0);
+    assert.equal(await anrufAnzahl(srv), 0);
     assert.equal(await res.text(), "invalid inbound signature");
   } finally {
     await srv.stop();

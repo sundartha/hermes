@@ -10,8 +10,10 @@ import { pathToFileURL } from "node:url";
 const WURZEL = resolve(import.meta.dirname, "../..");
 const PRUEFEN = join(WURZEL, "tools/pruefen.mjs");
 const DIREKTE_TESTS = 22;
-const LOKALE_HOECHSTZAHL = 20;
-const SCHNELLE_SCHRITTE = ["lint", "bestaende", "typen", "architektur", "katalog", "testschutz", "tests", "mutanten"];
+const MEHR_ALS_FRUEHER_ABGESCHNITTEN = 25;
+const DEPCRUISE_AUFRUFE_OHNE_TESTSCHRITT = 3;
+const WEB_ADRESSE = "https://gateway.example";
+const SCHNELLE_SCHRITTE = ["lint", "bestaende", "typen", "architektur", "katalog", "testschutz", "tests"];
 
 const LEERER_STRYKER_BERICHT = `[ "$1" = stryker ] && node -e 'const fs = require("node:fs"); fs.writeFileSync(JSON.parse(fs.readFileSync(process.argv[1], "utf8")).jsonReporter.fileName, JSON.stringify({ files: {} }))' "$3"`;
 
@@ -41,7 +43,7 @@ function aufruf(protokoll) {
   return existsSync(protokoll) ? readFileSync(protokoll, "utf8").trim().split("\n") : [];
 }
 
-function probe(arbeit) {
+function probe(arbeit, { basisDateien = {}, aenderungen = {}, loeschen = [] } = {}) {
   const testName = (nummer) => `test/t${String(nummer).padStart(2, "0")}.test.js`;
   const direkte = Array.from({ length: DIREKTE_TESTS }, (leer, index) => testName(index + 1));
   const module = [
@@ -52,11 +54,14 @@ function probe(arbeit) {
   const ordner = join(arbeit, "probe");
   mkdirSync(ordner);
   git(ordner, "init", "-q");
-  schreibe(ordner, { "src/a.js": "export const a = 1;\n", "tools/katalog-pruefen.mjs": "" });
+  schreibe(ordner, { "src/a.js": "export const a = 1;\n", "tools/katalog-pruefen.mjs": "", ...basisDateien });
   git(ordner, "add", "--", ".");
   git(ordner, "commit", "-q", "-m", "basis");
   const basis = git(ordner, "rev-parse", "HEAD");
   writeFileSync(join(ordner, "src/a.js"), "export const a = 2;\n");
+  schreibe(ordner, aenderungen);
+  for (const pfad of loeschen) rmSync(join(ordner, pfad));
+  git(ordner, "add", "-A", "--", ".");
   const protokolle = Object.fromEntries(["npm", "npx", "semgrep", "docker", "depcruise"].map((name) => [name, join(arbeit, `${name}.log`)]));
   const attrappen = join(arbeit, "attrappen");
   const kern = join(arbeit, "kern");
@@ -74,36 +79,77 @@ function probe(arbeit) {
 function pruefen(umgebung, args, mitSemgrep = false) {
   const { ordner, basis, protokolle, attrappen, kern } = umgebung;
   if (mitSemgrep) attrappe(join(attrappen, "semgrep"), protokolle.semgrep);
-  const ergebnis = spawnSync("node", [PRUEFEN, ...args, "--basis", basis], { cwd: ordner, env: { ...gitUmgebung(), PATH: `${attrappen}:${kern}` }, encoding: "utf8" });
+  const env = { ...gitUmgebung(), PATH: `${attrappen}:${kern}` };
+  delete env.PUBLIC_GATEWAY_URL;
+  const ergebnis = spawnSync("node", [PRUEFEN, ...args, "--basis", basis], { cwd: ordner, env, encoding: "utf8" });
   return { gruen: ergebnis.status === 0, text: ergebnis.stdout + ergebnis.stderr };
 }
 
-function inProbe(pruefung) {
+function inProbe(pruefung, aufbau) {
   const arbeit = mkdtempSync(join(tmpdir(), "pruefen-schnell-"));
   try {
-    return pruefung(probe(arbeit));
+    return pruefung(probe(arbeit, aufbau));
   } finally {
     rmSync(arbeit, { recursive: true, force: true });
   }
 }
 
-test("npm run pruefen ohne Schritt fährt nur den schnellen Teilsatz mit Architektur, aber ohne Semgrep", () => {
+test("npm run pruefen ohne Schritt fährt nur den schnellen Teilsatz bis tests, ohne Semgrep, ohne Stryker und ohne Graph im Schritt tests", () => {
   inProbe((umgebung) => {
     const ergebnis = pruefen(umgebung, [], true);
-    assert.deepEqual([...ergebnis.text.matchAll(/^# (\S+)$/gm)].map(([, schritt]) => schritt), SCHNELLE_SCHRITTE, "Erwartet: der Standardlauf endet mit dem Schritt mutanten nach tests");
-    assert.equal(ergebnis.gruen, true);
+    assert.deepEqual([...ergebnis.text.matchAll(/^# (\S+)$/gm)].map(([, schritt]) => schritt), SCHNELLE_SCHRITTE, "Erwartet: der Standardlauf endet mit dem Schritt tests, ohne mutanten");
+    assert.equal(ergebnis.gruen, true, ergebnis.text);
     assert.deepEqual(aufruf(umgebung.protokolle.semgrep), []);
-    assert.equal(aufruf(umgebung.protokolle.depcruise).length, 4);
+    assert.deepEqual(aufruf(umgebung.protokolle.npx).filter((zeile) => zeile.startsWith("npx stryker")), [], "Erwartet: der Standardlauf ruft Stryker nicht auf");
+    assert.equal(aufruf(umgebung.protokolle.depcruise).length, DEPCRUISE_AUFRUFE_OHNE_TESTSCHRITT, "Erwartet: der Schritt tests ruft depcruise nicht mehr auf");
   });
 });
 
-test("Der Schritt tests startet nur direkte Tests, höchstens 20, mit 2 Prozessen, und nennt die übrigen", () => {
+test("Der Schritt tests startet kein npm test, wenn nur src/a.js mit 22 direkten Nutzern geändert ist, meldet es und ist grün", () => {
   inProbe((umgebung) => {
-    const ergebnis = pruefen(umgebung, []);
-    const erwartet = `npm test -- ${umgebung.direkte.slice(0, LOKALE_HOECHSTZAHL).join(" ")} -- --test-concurrency=2`;
-    assert.deepEqual(aufruf(umgebung.protokolle.npm), [erwartet]);
-    assert.match(ergebnis.text, /3 weitere betroffene Tests laufen nur in der CI\./);
+    const ergebnis = pruefen(umgebung, ["tests"]);
+    assert.deepEqual(aufruf(umgebung.protokolle.npm), [], "Erwartet: ohne geänderte Testdatei startet der Schritt tests kein npm test");
+    assert.match(ergebnis.text, /^.*keine geänderte Testdatei.*CI.*$/im, "Erwartet: eine Zeile, dass keine Testdatei geändert ist und die CI alle Tests prüft");
+    assert.equal(ergebnis.gruen, true, ergebnis.text);
   });
+});
+
+test("Der Schritt tests startet alle 25 geänderten Testdateien in einem Aufruf mit 2 Prozessen, ohne Abschneiden", () => {
+  const geaenderte = Array.from({ length: MEHR_ALS_FRUEHER_ABGESCHNITTEN }, (leer, index) => `test/anrufe/n${String(index + 1).padStart(2, "0")}.test.js`);
+  const aenderungen = Object.fromEntries(geaenderte.map((pfad) => [pfad, 'import { test } from "node:test";\ntest("x", () => {});\n']));
+  inProbe(
+    (umgebung) => {
+      const ergebnis = pruefen(umgebung, ["tests"]);
+      assert.deepEqual(aufruf(umgebung.protokolle.npm), [`npm test -- ${geaenderte.join(" ")} -- --test-concurrency=2`], "Erwartet: genau die 25 geänderten Testdateien in einem Aufruf, keine direkten Nutzer von src/a.js");
+      assert.equal(ergebnis.gruen, true, ergebnis.text);
+    },
+    { aenderungen },
+  );
+});
+
+test("Eine geänderte Hilfsdatei ohne .test. und eine gelöschte Testdatei starten im Schritt tests nichts", () => {
+  inProbe(
+    (umgebung) => {
+      const ergebnis = pruefen(umgebung, ["tests"]);
+      assert.deepEqual(aufruf(umgebung.protokolle.npm), [], "Erwartet: Hilfsdatei und gelöschte Testdatei starten kein npm test");
+      assert.equal(ergebnis.gruen, true, ergebnis.text);
+    },
+    { basisDateien: { "test/anrufe/alt.test.js": "", "test/gemeinsam/x.js": "export const x = 1;\n" }, aenderungen: { "test/gemeinsam/x.js": "export const x = 2;\n" }, loeschen: ["test/anrufe/alt.test.js"] },
+  );
+});
+
+test("Der Schritt tests startet eine geänderte Web-Testdatei mit der Gateway-Adresse der Web-Tests", () => {
+  inProbe(
+    (umgebung) => {
+      const umgebungsLog = join(dirname(umgebung.protokolle.npm), "npm-umgebung.log");
+      attrappe(join(umgebung.attrappen, "npm"), umgebung.protokolle.npm, `echo "PUBLIC_GATEWAY_URL=$PUBLIC_GATEWAY_URL" >> "${umgebungsLog}"`);
+      const ergebnis = pruefen(umgebung, ["tests"]);
+      assert.deepEqual(aufruf(umgebung.protokolle.npm), ["npm test -- apps/web/test/a.test.js -- --test-concurrency=2"], "Erwartet: genau die geänderte Web-Testdatei mit 2 Prozessen");
+      assert.deepEqual(aufruf(umgebungsLog), [`PUBLIC_GATEWAY_URL=${WEB_ADRESSE}`], "Erwartet: Web-Tests laufen mit PUBLIC_GATEWAY_URL aus WEB_TEST_UMGEBUNG");
+      assert.equal(ergebnis.gruen, true, ergebnis.text);
+    },
+    { aenderungen: { "apps/web/test/a.test.js": 'import { test } from "node:test";\ntest("x", () => {});\n' } },
+  );
 });
 
 test("Semgrep ohne Binary wird übersprungen und startet kein Docker", () => {

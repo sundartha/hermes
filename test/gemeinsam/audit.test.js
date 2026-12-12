@@ -1,11 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { externalIp, seedState, seedCall, waitForLog } from "../helpers.js";
+import { externalIp, seedState, seedCall } from "../helpers.js";
 import { maskNumber } from "../../src/util.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
 import { starteAbbrechendeAttrappe } from "./vorspann-fahrzeug.js";
 
+const ZEITGRENZE_MS = 120_000;
 const EXTERNAL_IP = externalIp();
 const postJson = (url, body) =>
   abrufMitFrist(url, {
@@ -24,13 +25,14 @@ test("Audit-Zeilen fuer Call-Aktionen und Settings", async (t) => {
     seed: seedState({ calls: [seedCall({ id: "call_audit1", to: "+4915199999999" })] }),
   });
   try {
-    await t.test("place_call: genau eine Zeile mit Aktion + IP + Ziel", async () => {
+    await t.test("place_call: genau eine Zeile mit Aktion + IP + Ziel", { timeout: ZEITGRENZE_MS }, async (t) => {
       const res = await postJson(`${srv.localUrl}/api/calls`, {
         to: "+4915112345678",
         objective: "Termin",
+        opening_sentence: "Es geht um Folgendes: Termin.",
       });
       assert.equal(res.status, 500);
-      await waitForLog(srv, new RegExp(`\\[audit\\] place_call ip=\\S+ to=${sternImMuster(maskNumber("+4915112345678"))}`));
+      await srv.warteBis(t, () => new RegExp(`\\[audit\\] place_call ip=\\S+ to=${sternImMuster(maskNumber("+4915112345678"))}`).test(srv.stdout));
       assert.equal(
         countMatches(srv.stdout, `\\[audit\\] place_call ip=\\S+ to=${sternImMuster(maskNumber("+4915112345678"))}`),
         1,
@@ -38,16 +40,14 @@ test("Audit-Zeilen fuer Call-Aktionen und Settings", async (t) => {
       assert.equal(srv.stdout.includes("4915112345678"), false);
     });
 
-    await t.test("place_call_denied: Denylist-Ablehnung wird auditiert", async () => {
+    await t.test("place_call_denied: Denylist-Ablehnung wird auditiert", { timeout: ZEITGRENZE_MS }, async (t) => {
       const res = await postJson(`${srv.localUrl}/api/calls`, {
         to: "+4990012345678",
         objective: "Termin",
+        opening_sentence: "Es geht um Folgendes: Termin.",
       });
       assert.equal(res.status, 403);
-      await waitForLog(
-        srv,
-        new RegExp(`\\[audit\\] place_call_denied ip=\\S+ to=${sternImMuster(maskNumber("+4990012345678"))} grund=denylist`),
-      );
+      await srv.warteBis(t, () => new RegExp(`\\[audit\\] place_call_denied ip=\\S+ to=${sternImMuster(maskNumber("+4990012345678"))} grund=denylist`).test(srv.stdout));
       assert.equal(
         countMatches(
           srv.stdout,
@@ -58,10 +58,10 @@ test("Audit-Zeilen fuer Call-Aktionen und Settings", async (t) => {
       assert.equal(srv.stdout.includes("4990012345678"), false);
     });
 
-    await t.test("cancel_call: genau eine Zeile", async () => {
+    await t.test("cancel_call: genau eine Zeile", { timeout: ZEITGRENZE_MS }, async (t) => {
       const res = await postJson(`${srv.localUrl}/api/calls/call_audit1/cancel`, {});
       assert.equal(res.status, 200);
-      await waitForLog(srv, /\[audit\] cancel_call ip=\S+ call=call_audit1/);
+      await srv.warteBis(t, () => /\[audit\] cancel_call ip=\S+ call=call_audit1/.test(srv.stdout));
       assert.equal(countMatches(srv.stdout, "\\[audit\\] cancel_call ip=\\S+ call=call_audit1"), 1);
     });
 
@@ -78,11 +78,11 @@ test("Audit-Zeilen fuer fehlgeschlagene Auth-Versuche", async (t) => {
   try {
     await t.test(
       "abgelehnter externer Zugriff -> genau eine Audit-Zeile",
-      { skip: !EXTERNAL_IP && "keine externe Interface-IP" },
-      async () => {
+      { skip: !EXTERNAL_IP && "keine externe Interface-IP", timeout: ZEITGRENZE_MS },
+      async (t) => {
         const res = await abrufMitFrist(`${srv.externalUrl}/api/state`);
         assert.equal(res.status, 403);
-        await waitForLog(srv, /\[audit\] auth_failed ip=\S+ path=\/api\/state grund=not_local/);
+        await srv.warteBis(t, () => /\[audit\] auth_failed ip=\S+ path=\/api\/state grund=not_local/.test(srv.stdout));
         assert.equal(
           countMatches(srv.stdout, "\\[audit\\] auth_failed ip=\\S+ path=/api/state grund=not_local"),
           1,
@@ -90,13 +90,13 @@ test("Audit-Zeilen fuer fehlgeschlagene Auth-Versuche", async (t) => {
       },
     );
 
-    await t.test("MCP-Fehlversuch -> genau eine Zeile", async () => {
+    await t.test("MCP-Fehlversuch -> genau eine Zeile", { timeout: ZEITGRENZE_MS }, async (t) => {
       const res = await abrufMitFrist(`${srv.localUrl}/mcp`, {
         method: "POST",
         headers: { Authorization: "Bearer falsches-token" },
       });
       assert.equal(res.status, 401);
-      await waitForLog(srv, /\[audit\] auth_failed ip=\S+ path=\/mcp/);
+      await srv.warteBis(t, () => /\[audit\] auth_failed ip=\S+ path=\/mcp/.test(srv.stdout));
       assert.equal(countMatches(srv.stdout, "\\[audit\\] auth_failed ip=\\S+ path=/mcp"), 1);
     });
 

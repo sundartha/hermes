@@ -152,7 +152,7 @@ const anrufStarten = (zusatz = {}) =>
   abrufMitFrist(`${umgebung.srv.localUrl}/api/calls`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ to: `${NUMMER_PRAEFIX}${String((zaehler += EINMAL)).padStart(3, "0")}`, objective: OBJECTIVE, ...zusatz }),
+    body: JSON.stringify({ to: `${NUMMER_PRAEFIX}${String((zaehler += EINMAL)).padStart(3, "0")}`, objective: OBJECTIVE, opening_sentence: `Es geht um Folgendes: ${OBJECTIVE}.`, ...zusatz }),
   });
 const anrufAus = (stand, id) => stand.calls.find((eintrag) => eintrag.id === id);
 const anrufIn = async (id) => anrufAus(await umgebung.srv.leseSpeicher(), id);

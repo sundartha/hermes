@@ -2,14 +2,14 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import pg from "pg";
 
-import { BOOTSTRAP_TENANT_ID, makePgStore, makePgTestStore } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, makePgStore, makePgTestStore, warteBis } from "../pg-helpers.js";
 import { POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
-import { waitForLog } from "../helpers.js";
 import { starteAttrappe } from "./attrappen-server.js";
 import {
   anrufAnBis,
   mandantenAbruf,
+  postgresAenderungen,
   postgresVorhanden,
   seedeMandant,
   starteAnAnbieter,
@@ -20,7 +20,6 @@ import {
 const ZEITGRENZE_MS = 180_000;
 const HTTP_OK = 200;
 const HTTP_ABGEWIESEN = 401;
-const NACHLAUF_FRIST_MS = 30_000;
 const BEIDE_ZUSAMMENFASSUNGEN_GESCHEITERT = /\[summary\][\s\S]*\[summary\]/;
 const ZIEL = "+4915112340941";
 const ZIEL_B = "+4915112340942";
@@ -110,7 +109,7 @@ test(
     const db = await echteDatenbankMitRolle(t);
     const verwaltung = new pg.Client({ connectionString: adminAdresse(db.adresse) });
     await verwaltung.connect();
-    const anbieter = await starteAttrappeMitGespraechsende();
+    const anbieter = await starteAttrappeMitGespraechsende({ t });
     const sprachmodell = await starteSprachmodellMitSperre();
     const env = {
       ELEVENLABS_INBOUND_TENANT_IDS: [BOOTSTRAP_TENANT_ID, MANDANT_A.id, MANDANT_B.id].join(","),
@@ -127,24 +126,27 @@ test(
     try {
       await (await starte()).stop();
       for (const mandant of [MANDANT_A, MANDANT_B]) await seedeMandant(sql, mandant);
+      const aenderungen = await postgresAenderungen(t, db.adresse);
       const a = await starte();
       const b = await starte();
       assert.equal((await mandantenAbruf(a, MANDANT_A.sub).rufeAn(ZIEL)).status, HTTP_OK);
-      const angelegt = await anrufAnBis(sql, { ziel: ZIEL, genug: gestartet });
-      await transkriptSql(sql, angelegt, VORSPANN_ZEILEN);
+      const angelegt = await anrufAnBis(sql, { ziel: ZIEL, genug: gestartet, t, aenderungen });
+      await transkriptSql(sql, angelegt, { anzahl: VORSPANN_ZEILEN, t, aenderungen });
       const sperre = sprachmodell.halte();
       anbieter.beendeGespraech(angelegt.konversation, GESPRAECH);
       await sperre.angefragt;
-      const fertig = await anrufAnBis(sql, { ziel: ZIEL, genug: beendet });
-      await transkriptSql(sql, fertig, GESPRAECH.length + VORSPANN_ZEILEN);
+      const fertig = await anrufAnBis(sql, { ziel: ZIEL, genug: beendet, t, aenderungen });
+      await transkriptSql(sql, fertig, { anzahl: GESPRAECH.length + VORSPANN_ZEILEN, t, aenderungen });
 
       const entfernt = await loescheUeberDrittenSpeicher(db, MANDANT_A.id);
       assert.equal(entfernt.calls, 1);
       sperre.loese();
-      await waitForLog(a, BEIDE_ZUSAMMENFASSUNGEN_GESCHEITERT, NACHLAUF_FRIST_MS);
+      await warteBis(t, { quellen: [a.ereignisse], kind: a.child, ausgabe: () => a.stdout }, () =>
+        BEIDE_ZUSAMMENFASSUNGEN_GESCHEITERT.test(a.stdout),
+      );
 
       assert.equal((await mandantenAbruf(a, MANDANT_B.sub).rufeAn(ZIEL_B)).status, HTTP_OK);
-      await anrufAnBis(sql, { ziel: ZIEL_B, genug: gestartet });
+      await anrufAnBis(sql, { ziel: ZIEL_B, genug: gestartet, t, aenderungen });
 
       assert.deepEqual(await inDatenbank(sql, fertig.id), { anrufe: 0, zeilen: 0 });
       for (const prozess of [a, b]) {
@@ -174,8 +176,8 @@ async function gespeicherterAnruf() {
 }
 
 test("H7C3-BEENDET-NEU: ein Anruf, der schon vor seinem ersten Speichern beendet ist, wird in die Datenbank geschrieben", async () => {
-  const { store, anruf, zeilen } = await neuerAnruf();
-  anruf.status = "completed";
+  const { store, id, zeilen } = await neuerAnruf();
+  await store.endCallRecord(id, "completed");
   await store.save();
   assert.deepEqual(await zeilen(), [{ status: "completed", summary: null }]);
 });
@@ -196,17 +198,17 @@ test("H7C3-LAUFEND: fehlt die Zeile eines laufenden, schon geschriebenen Anrufs 
   assert.deepEqual(await zeilen(), []);
 });
 
-test("H7C3-VERWORFEN: fehlt die Zeile eines beendeten Anrufs, verwirft der Speicherlauf ihn samt Aktionspunkt und speichert die uebrigen Anrufe", async () => {
+test("H7C3-VERWORFEN: fehlt die Zeile eines beendeten Anrufs, legt kein Speicherlauf ihn samt Aktionspunkt wieder an, die Instanz haelt ihn nicht mehr, und die uebrigen Anrufe bleiben gespeichert", async () => {
   const { store, db, anruf, id } = await gespeicherterAnruf();
   const anderer = store.createCall({ direction: "outbound", from: MANDANT_B.e164, to: ZIEL_B, tenantId: BOOTSTRAP_TENANT_ID });
   await store.save();
   await db.query(`DELETE FROM call WHERE id = $1`, [id]);
-  anruf.status = "completed";
+  await store.endCallRecord(id, "completed");
   store.load().actionItems.push({ id: "ai_verworfen", callId: id, text: "Rueckruf", type: "todo", done: false, createdAt: anruf.startedAt });
   await store.setzeZusammenfassung(anderer.id, "Bleibt");
   await store.save();
   assert.deepEqual((await db.query(`SELECT id, summary FROM call`)).rows, [{ id: anderer.id, summary: "Bleibt" }]);
   assert.deepEqual((await db.query(`SELECT id FROM action_item`)).rows, []);
-  assert.equal(store.load().calls.some((eintrag) => eintrag.id === id), false);
+  assert.equal(await store.leseCall(id), null);
   assert.equal(store.anrufHierBewacht(id), false);
 });
