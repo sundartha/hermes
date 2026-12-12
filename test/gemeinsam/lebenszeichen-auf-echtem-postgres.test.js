@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { echteDatenbank } from "./echtes-postgres.js";
-import { MELDE_PFAD, antwortetMit, lebenszeichenZeilen, wirdWahr } from "./lebenszeichen-hilfe.mjs";
+import { MELDE_PFAD, antwortetMit, lebenszeichenZeilen, quellenVon, wirdWahr } from "./lebenszeichen-hilfe.mjs";
 
 const HTTP_OK = 200;
 const HTTP_FEHLER = 500;
@@ -33,7 +33,7 @@ test("Lebenszeichen auf echtem Postgres: die Attrappe antwortet 200, mindestens 
   await mitGemeldetemDienstAufPostgres(
     { antworte: antwortetMit(HTTP_OK), umgebung: { ...TAKT, DATABASE_URL: db.adresse } },
     async (dienst, empfaenger) => {
-      const gemeldet = await wirdWahr(() => empfaenger.meldungen.some(({ pfad }) => pfad === MELDE_PFAD));
+      const gemeldet = await wirdWahr(t, quellenVon(dienst, empfaenger.ereignisse), () => empfaenger.meldungen.some(({ pfad }) => pfad === MELDE_PFAD));
       assert.equal(gemeldet, true, "der Dienst auf Postgres meldet sich auf dem Meldepfad der Attrappe");
       assert.ok(await migrierteMigrationen(db) > 0, "Hermes hat die echte Datenbank aus DATABASE_URL migriert");
     },
@@ -47,7 +47,7 @@ test("Lebenszeichen auf echtem Postgres: die Attrappe antwortet 500, das Log ent
   await mitGemeldetemDienstAufPostgres(
     { antworte: antwortetMit(HTTP_FEHLER), umgebung: { ...TAKT, DATABASE_URL: db.adresse } },
     async (dienst) => {
-      const geloggt = await wirdWahr(() => lebenszeichenZeilen(dienst).some((zeile) => zeile.includes("HTTP 500")));
+      const geloggt = await wirdWahr(t, quellenVon(dienst), () => lebenszeichenZeilen(dienst).some((zeile) => zeile.includes("HTTP 500")));
       assert.equal(geloggt, true, "die gescheiterte Meldung steht als Lebenszeichen-Zeile mit HTTP 500 im Log");
     },
   );

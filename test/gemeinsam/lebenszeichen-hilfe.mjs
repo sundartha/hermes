@@ -1,4 +1,5 @@
 import { startServer, waitUntil } from "../helpers.js";
+import { warteBis } from "../pg-helpers.js";
 import { starteAnbieterServer } from "./anbieter-attrappe.mjs";
 import { starteHermesAufEchtemPostgres } from "../anrufe/hermes-mit-postgres.js";
 
@@ -15,13 +16,23 @@ export const antwortetMit = (status) => (antwort) => {
 
 export const antwortetNie = () => {};
 
-export async function wirdWahr(bedingung) {
+async function wirdWahrInFrist(bedingung) {
   try {
     await waitUntil(bedingung, { timeoutMs: WARTE_FRIST_MS });
     return true;
   } catch {
     return false;
   }
+}
+
+export function quellenVon(dienst, ...weitere) {
+  return { quellen: [dienst.ereignisse, ...weitere], kind: dienst.child, ausgabe: () => dienst.stdout };
+}
+
+export async function wirdWahr(t, quellen, bedingung) {
+  if (typeof t === "function") return wirdWahrInFrist(t);
+  await warteBis(t, quellen, bedingung);
+  return true;
 }
 
 export function lebenszeichenZeilen(dienst) {
@@ -47,12 +58,14 @@ export async function mitEmpfaenger(antworte, pruefung) {
   const attrappe = await starteAnbieterServer(({ req, res, vermerke }) => {
     vermerke({ pfad: req.url, zeitMs: performance.now() });
     res.once("close", () => {
-      if (!res.writableFinished) verbindungen.abgebrochen += 1;
+      if (res.writableFinished) return;
+      verbindungen.abgebrochen += 1;
+      attrappe.ereignisse.emit("aenderung");
     });
     antworte(res);
   });
   try {
-    await pruefung({ ...meldeZiel(attrappe.url), meldungen: attrappe.anfragen, verbindungen });
+    await pruefung({ ...meldeZiel(attrappe.url), meldungen: attrappe.anfragen, verbindungen, ereignisse: attrappe.ereignisse });
   } finally {
     await attrappe.close();
   }
