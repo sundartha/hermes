@@ -12,7 +12,6 @@ const MERGE = "test/sicherheit/update-merge-regel.test.js";
 const WARTEZEITEN = "test/sicherheit/abhaengigkeits-updates-wartezeiten.test.js";
 const PRUEFER = "test/werkzeuge/pruefer-eingabe.test.js";
 const MIGRATION = "test/sicherheit/update-pr-braucht-migrationspruefung.test.js";
-const NACHKONTROLLE = "test/werkzeuge/deploy-nachkontrolle.test.js";
 
 const ZEILEN = [
   {
@@ -72,15 +71,6 @@ const ZEILEN = [
     belege: [
       [MERGE, "ein zweites Update wartet hinter einem Update in der Merge-Queue"],
       [MERGE, "kein Update-Merge, solange ein offener PR dieselbe package.json ändert"],
-    ],
-  },
-  {
-    zeile: "Nachkontrolle und Revert-PR",
-    arten: [],
-    belege: [
-      [NACHKONTROLLE, "falscher Commit bis Fristende: genau ein Revert-PR mit dem Update-Token und ein Issue"],
-      [NACHKONTROLLE, "zweiter Lauf zum selben Commit: kein zweiter PR, das Issue wird ersetzt"],
-      [NACHKONTROLLE, "Token fehlt: rot, kein PR, Issue mit Hinweis auf den Handweg"],
     ],
   },
   {

@@ -75,7 +75,6 @@ const SCHRITTE = new Set([
   "healthz",
   "rollback",
   "anrufpause",
-  "revert_pr",
 ]);
 const EINSTELLUNGEN = new Set([
   "GITHUB_TOKEN",
@@ -98,7 +97,6 @@ const EINSTELLUNGEN = new Set([
   "RENDER_API_URL",
   "RENDER_SERVICE_ID",
   "HERMES_DEPLOY_TOKEN",
-  "UPDATE_WORKFLOW_TOKEN",
   "STAGING_STATUS_TOKEN",
   "STAGING_TELNYX_PRIVATE_KEY",
   "BETTER_STACK_ALERT_URL",
@@ -114,7 +112,7 @@ const EREIGNISSE = new Set(["workflow_run", "workflow_dispatch"]);
 const KATALOG = new Map([
   [
     "aufruf",
-    "Aufruf: node tools/deploy-weg.mjs staging --commit <sha> | hoertest --anlass nachtlauf|probe|staginglauf [--seit <zeit>] [--grund <grund>] --commit <sha> --teile <namen> | zurueckrollen --ziel vorher|<sha> | anrufpause --an ja|nein | nachkontrolle --commit <sha> | heartbeat --name nachtlauf|probe | pruefung",
+    "Aufruf: node tools/deploy-weg.mjs staging --commit <sha> | hoertest --anlass nachtlauf|probe|staginglauf [--seit <zeit>] [--grund <grund>] --commit <sha> --teile <namen> | zurueckrollen --ziel vorher|<sha> | anrufpause --an ja|nein | heartbeat --name nachtlauf|probe | pruefung",
   ],
   ["betterstack_adresse_verworfen", "{name} zeigt nicht auf Better Stack und gilt als fehlend"],
   ["einstellung_ungueltig", "Einstellung fehlt oder ist ungültig: {name}"],
@@ -227,22 +225,6 @@ const KATALOG = new Map([
   ["anrufpause_angefordert", "Anrufpause angefordert: HTTP {http}"],
   ["anrufpause_stand", "Anrufpause in Produktion: {an}"],
   ["rot_anrufpause_abweichend", "Rot: Produktion meldet die Anrufpause nicht wie verlangt"],
-  ["nachkontrolle_kein_update", "Kein Update-Deploy: keine Nachkontrolle nötig"],
-  ["nachkontrolle_gut", "Nachkontrolle: Produktion fährt {commit} und meldet ok"],
-  [
-    "nachkontrolle_fehlgeschlagen",
-    "Rot: Nachkontrolle: Produktion fährt den Commit {commit} nach {minuten} Minuten nicht",
-  ],
-  ["live_probe_gut", "Nachkontrolle: Webhooks auf Produktion weisen fremde Signatur ab"],
-  ["live_probe_abweichung", "Rot: Live-Probe: Webhook {teil} antwortet mit {http}"],
-  ["nachkontrolle_ersetzt", "Nachkontroll-Issue #{nummer}: Text ersetzt"],
-  ["nachkontrolle_angelegt", "Nachkontroll-Issue #{nummer} angelegt"],
-  [
-    "update_token_fehlt",
-    "Rot: UPDATE_WORKFLOW_TOKEN fehlt; Rücknahme von Hand über notfall/zurueckrollen",
-  ],
-  ["revert_pr_angelegt", "Revert-PR #{nummer} angelegt"],
-  ["revert_pr_vorhanden", "Revert-PR #{nummer} existiert schon"],
   ["revert_fehlgeschlagen", "Rot: der Revert-Branch ließ sich nicht bauen oder pushen"],
   ["anrufpause_probe", "Jetzt ein Versuch über place_call; er muss mit „pausiert“ scheitern."],
 ]);

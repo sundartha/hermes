@@ -5,13 +5,12 @@ import { join } from "node:path";
 import { env } from "node:process";
 import { promisify } from "node:util";
 
-import { Abbruch, COMMIT_MUSTER, DEPLOY_ID } from "./ausgabe.mjs";
+import { COMMIT_MUSTER, DEPLOY_ID } from "./ausgabe.mjs";
 import { produktionAbwarten, statusBeobachter } from "./deploy.mjs";
 import { notfallErlaubt } from "./herkunft.mjs";
-import { liveProbeMelden, nachkontrolleIssueSchreiben } from "./hoertest.mjs";
-import { githubZugang, hermesZugang, renderZugang } from "./netz.mjs";
+import { hermesZugang, renderZugang } from "./netz.mjs";
 import { abwarten, DEPLOY_TAKTE, ECHTE_UHR } from "./takt.mjs";
-import { fremdeWebhooksProbieren, skriptStarten } from "./staging.mjs";
+import { skriptStarten } from "./staging.mjs";
 
 const PROBE_PFAD = "scripts/probe-auth.sh";
 const ANRUFPAUSE_PFAD = "src/routes/intern-anrufpause.js";
@@ -50,7 +49,6 @@ const HTTP_OK = 200;
 const HTTP_ANGELEGT = 201;
 const HTTP_ABGELEHNT_AB = 400;
 const HTTP_NICHT_ANGEMELDET = 401;
-const HTTP_VERBOTEN = 403;
 const HTTP_SERVERFEHLER_AB = 500;
 const EXIT_OK = 0;
 const LIVE = "live";
@@ -273,183 +271,4 @@ export async function zurueckrollen({
   };
   const ok = await rollbackAblauf(kontext, ziel);
   return ok;
-}
-
-const UPDATE_AUTOR = "dependabot[bot]";
-const UPDATE_BRANCH_PRAEFIX = "dependabot/";
-const NODE_LABEL = "node-hauptversion";
-const BASIS_BRANCH = "master";
-const REVERT_PRAEFIX = "revert/";
-const KURZ_SHA = 7;
-const ELTERN_EINES_COMMITS = 2;
-const ELTERN_EINES_MERGES = 3;
-const GIT_KENNUNG = [
-  "-c",
-  "user.name=github-actions[bot]",
-  "-c",
-  "user.email=github-actions[bot]@users.noreply.github.com",
-];
-
-function istUpdatePr(pr) {
-  return (
-    pr.user?.login === UPDATE_AUTOR ||
-    pr.head?.ref?.startsWith(UPDATE_BRANCH_PRAEFIX) === true ||
-    (pr.labels ?? []).some((label) => label?.name === NODE_LABEL)
-  );
-}
-
-async function updateDeploy(github, commit) {
-  const { status, daten } = await github.lesen("/commits/" + commit + "/pulls");
-  if (status !== HTTP_OK || !Array.isArray(daten)) throw new Abbruch("pr", status);
-  return daten.some(
-    (pr) =>
-      Boolean(pr?.merged_at) &&
-      pr.merge_commit_sha === commit &&
-      pr.base?.ref === BASIS_BRANCH &&
-      istUpdatePr(pr),
-  );
-}
-
-async function produktionKontrollieren({ hermes, uhr, takte }, commit) {
-  const beobachtet = { commit: null };
-  const ergebnis = await abwarten({ uhr, ...takte.nachkontrolle }, async () => {
-    beobachtet.commit = await hermes.commit();
-    return beobachtet.commit === commit ? true : undefined;
-  });
-  if (!ergebnis.schutzgrenze) return { gut: true };
-  const was =
-    beobachtet.commit === null
-      ? "/healthz antwortet nicht mit ok"
-      : "Produktion fährt einen anderen Commit";
-  return {
-    gut: false,
-    minuten: ergebnis.minuten,
-    grund: "Nach " + ergebnis.minuten + " Minuten: " + was + ".",
-  };
-}
-
-export async function revertPushen({ commit, branch, repoDir, remote, kopfzeile = null }) {
-  const git = (argumente, zusatz = {}) =>
-    programmLesen("git", argumente, { cwd: repoDir, env: { PATH: env.PATH ?? "", ...zusatz } });
-  const { stdout } = await git(["rev-list", "--parents", "-n", "1", commit]);
-  const kennungen = stdout.trim().split(" ");
-  if (kennungen.length < ELTERN_EINES_COMMITS) throw new Error("kein Elternteil im Checkout");
-  const hauptlinie = kennungen.length >= ELTERN_EINES_MERGES ? ["-m", "1"] : [];
-  await git(["switch", "-c", branch]);
-  await git([...GIT_KENNUNG, "revert", "--no-edit", ...hauptlinie, commit]);
-  const anmeldung =
-    kopfzeile === null
-      ? {}
-      : {
-          GIT_CONFIG_COUNT: "1",
-          GIT_CONFIG_KEY_0: "http.extraHeader",
-          GIT_CONFIG_VALUE_0: kopfzeile,
-        };
-  await git(["push", remote, "HEAD:refs/heads/" + branch], anmeldung);
-}
-
-function remoteBauen({ serverUrl, repository }) {
-  return serverUrl + "/" + repository + ".git";
-}
-
-function kopfzeileBauen(updateToken) {
-  const zugang = Buffer.from("x-access-token:" + updateToken).toString("base64");
-  return { zugang, kopfzeile: "Authorization: Basic " + zugang };
-}
-
-async function offenerRevertPr(github, { branch, repository }) {
-  const filter = new URLSearchParams({
-    state: "open",
-    head: repository.split("/")[0] + ":" + branch,
-  });
-  const { status, daten } = await github.lesen("/pulls?" + filter.toString());
-  if (status !== HTTP_OK || !Array.isArray(daten)) throw new Abbruch("revert_pr", status);
-  return daten.find((pr) => pr?.head?.ref === branch && Number.isInteger(pr.number)) ?? null;
-}
-
-async function revertPrAnlegen(github, { branch, commit, ausgabe }) {
-  const koerper = {
-    title: "Rücknahme des Update-Deploys " + commit.slice(0, KURZ_SHA),
-    head: branch,
-    base: BASIS_BRANCH,
-    body:
-      "Die Nachkontrolle nach dem Deploy von " +
-      commit +
-      " war rot. Dieser PR nimmt den Commit zurück. Er geht durch die normalen Pflicht-Checks und die normale Freigabe und wird nie automatisch gemergt.",
-  };
-  const { status, daten } = await github.senden({ methode: "POST", pfad: "/pulls", koerper });
-  if (status !== HTTP_ANGELEGT || !Number.isInteger(daten?.number))
-    throw new Abbruch("revert_pr", status);
-  ausgabe.melde("revert_pr_angelegt", { nummer: daten.number });
-  return daten.html_url;
-}
-
-async function revertAnlegen(kontext, commit) {
-  const { einstellungen, ausgabe } = kontext;
-  const github = githubZugang({ ...einstellungen, githubToken: einstellungen.updateToken });
-  const branch = REVERT_PRAEFIX + commit.slice(0, KURZ_SHA);
-  const vorhanden = await offenerRevertPr(github, { branch, repository: einstellungen.repository });
-  if (vorhanden !== null) {
-    ausgabe.melde("revert_pr_vorhanden", { nummer: vorhanden.number });
-    return vorhanden.html_url;
-  }
-  const remote = remoteBauen(einstellungen);
-  const { zugang, kopfzeile } = kopfzeileBauen(einstellungen.updateToken);
-  ausgabe.maskiere([zugang]);
-  const gebaut = await kontext
-    .revertBauen({ commit, branch, repoDir: einstellungen.repoDir, remote, kopfzeile })
-    .then(
-      () => true,
-      () => false,
-    );
-  if (!gebaut) {
-    ausgabe.melde("revert_fehlgeschlagen");
-    return null;
-  }
-  return revertPrAnlegen(github, { branch, commit, ausgabe });
-}
-
-async function revertVersuchen(kontext, commit) {
-  if (kontext.einstellungen.updateToken !== null) return revertAnlegen(kontext, commit);
-  kontext.ausgabe.melde("update_token_fehlt");
-  return null;
-}
-
-async function liveProbe(kontext, commit) {
-  const { einstellungen, ausgabe, hermes, uhr } = kontext;
-  const ergebnisse = await fremdeWebhooksProbieren({ hermes, commit, ausgabe, uhr });
-  const abweichungen = ergebnisse.filter(({ http }) => http !== HTTP_VERBOTEN);
-  if (abweichungen.length === 0) {
-    ausgabe.melde("live_probe_gut");
-    return true;
-  }
-  for (const abweichung of abweichungen) ausgabe.melde("live_probe_abweichung", abweichung);
-  await liveProbeMelden({ einstellungen, abweichungen, ausgabe });
-  return false;
-}
-
-export async function updateNachkontrolle({
-  einstellungen,
-  commit,
-  ausgabe,
-  uhr = ECHTE_UHR,
-  takte = DEPLOY_TAKTE,
-  revertBauen = revertPushen,
-}) {
-  if (!(await updateDeploy(githubZugang(einstellungen), commit))) {
-    ausgabe.melde("nachkontrolle_kein_update");
-    return true;
-  }
-  const hermes = hermesZugang(einstellungen.produktionUrl);
-  const kontext = { einstellungen, ausgabe, hermes, uhr, takte, revertBauen };
-  const kontrolle = await produktionKontrollieren(kontext, commit);
-  if (kontrolle.gut) {
-    ausgabe.melde("nachkontrolle_gut", { commit });
-    return liveProbe(kontext, commit);
-  }
-  ausgabe.melde("nachkontrolle_fehlgeschlagen", { commit, minuten: kontrolle.minuten });
-  const revertUrl = await revertVersuchen(kontext, commit);
-  const grund = kontrolle.grund;
-  await nachkontrolleIssueSchreiben({ einstellungen, commit, grund, revertUrl, ausgabe });
-  return revertUrl !== null;
 }
