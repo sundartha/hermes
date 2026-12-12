@@ -1,4 +1,4 @@
-import { test } from "node:test";
+import { before, test } from "node:test";
 import assert from "node:assert/strict";
 
 import { inboundOwnerGreetingBannerLine } from "../../src/boot.js";
@@ -17,7 +17,7 @@ import {
   seedWithTelnyxNumber,
   storeOpsFacade,
 } from ".././helpers.js";
-import { starteHermesAufPglite } from ".././pg-helpers.js";
+import { oeffneFassadeAufPglite, starteHermesAufPglite } from ".././pg-helpers.js";
 
 const TENANT = BOOTSTRAP_TENANT_ID;
 const FREMDER_TENANT = "t_fremd";
@@ -33,6 +33,10 @@ const HTTP_OK = 200;
 const ZEITGRENZE_MS = 120_000;
 const NOW_TOKEN = "<HEUTE>";
 const freezeNow = (prompt) => prompt.replace(/Heute ist [^\n]+\./, `Heute ist ${NOW_TOKEN}.`);
+
+before(async () => {
+  await oeffneFassadeAufPglite();
+});
 
 const granted = (over = {}) =>
   callerIsOwnerGranted({
