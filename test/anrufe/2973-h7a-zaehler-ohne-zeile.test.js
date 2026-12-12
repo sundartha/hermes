@@ -5,6 +5,11 @@ import { makePgStore, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
 const MANDANT = "t_h7a_ohne_zeile";
 
+async function zeilenDesAnrufs(db, callId) {
+  const { rows } = await db.query("SELECT count(*)::int AS anzahl FROM call WHERE id = $1", [callId]);
+  return rows[0].anzahl;
+}
+
 async function instanzMitAnruf() {
   const db = await pgliteAlsRolleOhneSuperuser();
   const runner = {
@@ -24,18 +29,18 @@ async function instanzMitAnruf() {
   });
   await store.persistCall(call.id);
   await db.query("DELETE FROM call WHERE id = $1", [call.id]);
-  return { store, call };
+  return { store, call, db };
 }
 
-test("H7a-13: fehlt die Zeile in der Datenbank, zaehlt der Stille-Zaehler im Spiegel weiter statt zu werfen", async () => {
-  const { store, call } = await instanzMitAnruf();
-  assert.equal(await store.countNoSpeechTurn(call.id), 1);
-  assert.equal(await store.countNoSpeechTurn(call.id), 2);
-  assert.equal((await store.leseCall(call.id)).noSpeechStreak, 2);
+test("H7a-13: fehlt die Zeile in der Datenbank, zaehlt der Stille-Zaehler nichts, wirft nicht und legt keine Zeile an", async () => {
+  const { store, call, db } = await instanzMitAnruf();
+  assert.equal(await store.countNoSpeechTurn(call.id), 0, "ohne Zeile zaehlt der Stille-Zaehler nichts");
+  assert.equal(await store.countNoSpeechTurn(call.id), 0, "auch ein zweiter Aufruf zaehlt ohne Zeile nichts");
+  assert.equal(await zeilenDesAnrufs(db, call.id), 0, "der Zaehler legt keine Anrufzeile an");
 });
 
-test("H7a-14: fehlt die Zeile in der Datenbank, zaehlt der Recherche-Zaehler im Spiegel weiter statt zu werfen", async () => {
-  const { store, call } = await instanzMitAnruf();
-  assert.equal(await store.countCallLookup(call.id), 1);
-  assert.equal((await store.leseCall(call.id)).lookups, 1);
+test("H7a-14: fehlt die Zeile in der Datenbank, zaehlt der Recherche-Zaehler nichts, wirft nicht und legt keine Zeile an", async () => {
+  const { store, call, db } = await instanzMitAnruf();
+  assert.equal(await store.countCallLookup(call.id), 0, "ohne Zeile zaehlt der Recherche-Zaehler nichts");
+  assert.equal(await zeilenDesAnrufs(db, call.id), 0, "der Zaehler legt keine Anrufzeile an");
 });

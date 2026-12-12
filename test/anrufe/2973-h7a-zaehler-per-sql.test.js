@@ -5,6 +5,7 @@ import { makePgStore, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
 const KUNDE = "t_h7a_kunde";
 const FREMD = "t_h7a_fremd";
+const OHNE_MANDANTENZEILE = "t_h7a_ohne_mandantenzeile";
 const ZIEL = "+4915112349977";
 const ABSENDER = "+4930555000377";
 
@@ -86,7 +87,7 @@ test("H7a-2: clearNoSpeechStreak auf B setzt den Zaehler von A in der Datenbank 
   assert.equal((await zeile(db, KUNDE, call.id)).stille, 0);
   assert.equal(await a.countNoSpeechTurn(call.id), 1);
   await a.clearNoSpeechStreak(call.id);
-  assert.equal(a.getCall(call.id).noSpeechStreak, 0);
+  assert.equal((await a.leseCall(call.id)).noSpeechStreak, 0);
   assert.equal((await zeile(db, KUNDE, call.id)).stille, 0);
 });
 
@@ -96,7 +97,7 @@ test("H7a-3: Recherche-Zaehler zaehlt ueber beide Instanzen in einer Reihe", asy
   assert.equal(await a.countCallLookup(call.id), 1);
   assert.equal(await b.countCallLookup(call.id), 2);
   assert.equal(await a.countCallLookup(call.id), 3);
-  assert.equal(a.getCall(call.id).lookups, 3);
+  assert.equal((await a.leseCall(call.id)).lookups, 3);
   assert.equal((await zeile(db, KUNDE, call.id)).recherchen, 3);
 });
 
@@ -108,7 +109,7 @@ test("H7a-4: die Rueckfrage-Abfrage von A steht fuer B in consultPolledAtMs", as
   const nachher = Date.now();
   const gelesen = (await b.leseCallUngebunden(call.id)).consultPolledAtMs;
   assert.ok(gelesen >= vorher && gelesen <= nachher, String(gelesen));
-  assert.equal((await zeile(db, KUNDE, call.id)).abfrage, a.getCall(call.id).consultPolledAtMs);
+  assert.equal((await zeile(db, KUNDE, call.id)).abfrage, (await a.leseCall(call.id)).consultPolledAtMs);
 });
 
 test("H7a-5: ein Lesefehler beim Zaehlen wirft und zaehlt nichts, nie 0 oder 'nicht gefunden'", async () => {
@@ -125,22 +126,26 @@ test("H7a-5: ein Lesefehler beim Zaehlen wirft und zaehlt nichts, nie 0 oder 'ni
   assert.deepEqual(await zeile(db, KUNDE, call.id), { stille: 1, recherchen: 0, abfrage: 0 });
 });
 
-test("H7a-6: scheitert der Schreibvorgang auf der Zeile, bleibt der Spiegel unveraendert und der Aufruf wirft", async () => {
+test("H7a-6: scheitert der Schreibvorgang auf der Zeile, bleibt der Zaehler unveraendert und der Aufruf wirft", async () => {
   const { db, a } = await zweiInstanzen();
   const call = await angelegt(a);
   await a.countNoSpeechTurn(call.id);
   await db.exec("ALTER TABLE call RENAME COLUMN no_speech_streak TO no_speech_streak_weg");
   await ohneLog(() => assert.rejects(a.countNoSpeechTurn(call.id)));
-  assert.equal(a.getCall(call.id).noSpeechStreak, 1);
+  await db.exec("ALTER TABLE call RENAME COLUMN no_speech_streak_weg TO no_speech_streak");
+  assert.equal((await a.leseCall(call.id)).noSpeechStreak, 1);
+  assert.equal((await zeile(db, KUNDE, call.id)).stille, 1);
 });
 
-test("H7a-7: ein Fehler beim Notieren der Abfrage wirft nicht und der Spiegel bleibt gesetzt", async () => {
+test("H7a-7: ein Fehler beim Notieren der Abfrage wirft nicht, meldet den Fehler und laesst die Abfrage ungesetzt", async () => {
   const { db, a } = await zweiInstanzen();
   const call = await angelegt(a);
   await db.exec("ALTER TABLE call RENAME COLUMN consult_polled_at_ms TO consult_polled_at_ms_weg");
   await ohneLog(() => a.noteConsultPoll(call.id));
-  assert.ok(a.getCall(call.id).consultPolledAtMs > 0);
   assert.deepEqual(meldungen, ["[pg] Rueckfrage-Abfrage notieren fehlgeschlagen:"]);
+  await db.exec("ALTER TABLE call RENAME COLUMN consult_polled_at_ms_weg TO consult_polled_at_ms");
+  assert.equal((await zeile(db, KUNDE, call.id)).abfrage, 0);
+  assert.equal((await a.leseCall(call.id)).consultPolledAtMs, 0, "die abgelehnte Abfrage steht nicht im Anruf, nur die Datenbank zaehlt");
 });
 
 test("H7a-8: ein unbekannter Anruf zaehlt 0 und schreibt nichts", async () => {
@@ -154,18 +159,17 @@ test("H7a-8: ein unbekannter Anruf zaehlt 0 und schreibt nichts", async () => {
   assert.deepEqual(meldungen, []);
 });
 
-test("H7a-9: Anruf noch nicht in der Datenbank: der Spiegel zaehlt und das Speichern nimmt den Stand in die Zeile mit", async () => {
+test("H7a-9: Anruf noch nicht in der Datenbank: kein Zaehler zaehlt, und das abgelehnte Anlegen hinterlaesst keine Zeile", async () => {
   const { db, a } = await zweiInstanzen();
-  const call = anruf(a);
-  assert.equal(await a.countNoSpeechTurn(call.id), 1);
-  assert.equal(await a.countCallLookup(call.id), 1);
+  const call = anruf(a, OHNE_MANDANTENZEILE);
+  assert.equal(await a.countNoSpeechTurn(call.id), 0, "ohne Datenbankzeile zaehlt der Stille-Zaehler nichts");
+  assert.equal(await a.countCallLookup(call.id), 0, "ohne Datenbankzeile zaehlt der Recherche-Zaehler nichts");
   await a.noteConsultPoll(call.id);
-  await a.save();
-  assert.deepEqual(await zeile(db, KUNDE, call.id), {
-    stille: 1,
-    recherchen: 1,
-    abfrage: a.getCall(call.id).consultPolledAtMs,
-  });
+  await assert.rejects(a.persistCall(call.id));
+  assert.equal(await a.countNoSpeechTurn(call.id), 0, "nach dem abgelehnten Anlegen zaehlt der Stille-Zaehler weiter nichts");
+  await setzeKontext(db, OHNE_MANDANTENZEILE);
+  const { rows } = await db.query("SELECT id FROM call WHERE id = $1", [call.id]);
+  assert.deepEqual(rows, []);
 });
 
 test("H7a-10: das Speichern von A ueberschreibt die Zaehler, die B inzwischen gesetzt hat, nicht", async () => {
@@ -186,7 +190,7 @@ test("H7a-11: ein Zaehler eines Mandanten beruehrt den Anruf eines anderen nicht
   await a.countNoSpeechTurn(eigener.id);
   await a.countCallLookup(eigener.id);
   assert.deepEqual(await zeile(db, FREMD, fremder.id), { stille: 0, recherchen: 0, abfrage: 0 });
-  assert.equal(a.getCall(fremder.id).noSpeechStreak, 0);
+  assert.equal((await a.leseCall(fremder.id)).noSpeechStreak, 0);
 });
 
 test("H7a-12: eine neue Zeile steht mit allen drei Zaehlern auf 0", async () => {

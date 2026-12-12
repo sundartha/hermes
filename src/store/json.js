@@ -360,8 +360,8 @@ export function recordBridgedAt(callId, bridgedAtIso) {
   return call;
 }
 
-export async function endCallRecord(callId, status = "completed") {
-  const { call, changed } = ops.endCallRecord(load(), callId, status);
+export async function endCallRecord(callId, status = "completed", optionen) {
+  const { call, changed } = optionen?.grund ? ops.endCallRecordMitGrund(load(), callId, { status, grund: optionen.grund }) : ops.endCallRecord(load(), callId, status);
   if (changed) save();
   return call;
 }
@@ -372,8 +372,10 @@ export async function beendeAnrufEinmal(callId, status, grund) {
   return changed;
 }
 
-export async function setCallEndedAt(callId, status, endedAtIso) {
-  const { call, changed } = ops.setCallEndedAt(load(), callId, status, endedAtIso);
+export async function setCallEndedAt(callId, status, ende) {
+  const { endedAt, grund } = typeof ende === "string" ? { endedAt: ende } : ende;
+  const { call, changed } = ops.setCallEndedAt(load(), callId, status, endedAt);
+  if (changed && grund && !call.failureReason) call.failureReason = grund;
   if (changed) save();
   return call;
 }

@@ -41,9 +41,9 @@ test("INBOX-P1-S2 pg: inboxEntryAt ueberlebt den Reopen (Spalte + Flush + rowToC
   const { store, runner } = await makePgTestStore();
   const created = store.createCall(newCall());
   await store.save();
-  store.markInboxEntry(created.id, true);
-  const gesetzt = store.getCall(created.id).inboxEntryAt;
-  assert.ok(gesetzt, "Marker steht sofort im Spiegel");
+  await store.markInboxEntry(created.id, true);
+  const gesetzt = (await store.leseCall(created.id)).inboxEntryAt;
+  assert.ok(gesetzt, "Marker steht nach dem abgewarteten Schreiben am Anruf");
   await store.save();
   const reopened = makePgStore(runner);
   await reopened.init();

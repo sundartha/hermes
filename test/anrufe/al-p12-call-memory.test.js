@@ -194,19 +194,20 @@ async function seedPriorCall(outcome, facts) {
     to: TARGET,
     tenantId: BOOTSTRAP_TENANT_ID,
   });
-  const ref = fassade.getCall(call.id);
-  ref.result = {
-    outcome,
-    commitments: [],
-    counterpartyCommitments: [],
-    openPoints: [],
-    nextStep: null,
-    facts,
-  };
-  ref.status = "completed";
-  await fassade.save();
-  await fassade.drainFlushes();
-  return ref;
+  await fassade.persistCall(call.id);
+  await fassade.recordCallAssessment(call.id, {
+    objectiveAchieved: null,
+    result: {
+      outcome,
+      commitments: [],
+      counterpartyCommitments: [],
+      openPoints: [],
+      nextStep: null,
+      facts,
+    },
+  });
+  await fassade.endCallRecord(call.id, "completed");
+  return fassade.leseCall(call.id);
 }
 
 test("AL-P12-13 Byte-Identitaet: Setting AUS -> Prompt identisch zur Baseline ohne Vor-Anrufe", async () => {
@@ -261,15 +262,18 @@ test("AL-P12-16 Backend-Paritaet: pg-Store liefert fuer denselben Seed dieselbe 
     to: TARGET,
     tenantId: BOOTSTRAP_TENANT_ID,
   });
-  pgStore.getCall(pgCall.id).result = {
-    outcome: "Paritaets-Test",
-    commitments: [],
-    counterpartyCommitments: [],
-    openPoints: [],
-    nextStep: null,
-    facts: ["Paritaets-Fakt"],
-  };
-  await pgStore.save();
+  await pgStore.persistCall(pgCall.id);
+  await pgStore.recordCallAssessment(pgCall.id, {
+    objectiveAchieved: null,
+    result: {
+      outcome: "Paritaets-Test",
+      commitments: [],
+      counterpartyCommitments: [],
+      openPoints: [],
+      nextStep: null,
+      facts: ["Paritaets-Fakt"],
+    },
+  });
   const pgMemory = await pgStore.counterpartyMemoryGelesen(BOOTSTRAP_TENANT_ID, TARGET);
 
   const s = stateWithSettings({ allowCallMemory: true });

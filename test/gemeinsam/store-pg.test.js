@@ -144,14 +144,14 @@ test("toggleActionItem kippt done und persistiert", async () => {
 test("markAnswered + endCallRecord: Statusuebergaenge + Idempotenz", async () => {
   const { store, db } = await makePgTestStore();
   const call = store.createCall({ direction: "outbound", from: "+49", to: "+49", tenantId: BOOTSTRAP_TENANT_ID });
-  assert.equal(store.markAnswered(call.id).answeredAt !== null, true);
-  const firstAnswered = store.getCall(call.id).answeredAt;
-  store.markAnswered(call.id);
-  assert.equal(store.getCall(call.id).answeredAt, firstAnswered);
-  store.endCallRecord(call.id, "completed");
-  assert.equal(store.getCall(call.id).status, "completed");
-  store.endCallRecord(call.id, "failed");
-  assert.equal(store.getCall(call.id).status, "completed");
+  assert.equal((await store.markAnswered(call.id)).answeredAt !== null, true);
+  const firstAnswered = (await store.leseCall(call.id)).answeredAt;
+  await store.markAnswered(call.id);
+  assert.equal((await store.leseCall(call.id)).answeredAt, firstAnswered);
+  await store.endCallRecord(call.id, "completed");
+  assert.equal((await store.leseCall(call.id)).status, "completed");
+  await store.endCallRecord(call.id, "failed");
+  assert.equal((await store.leseCall(call.id)).status, "completed");
   await store.save();
   const reopened = await reopen(db);
   assert.equal((await reopened.leseCall(call.id)).status, "completed");
@@ -264,8 +264,7 @@ test("pruneOldData: Keep-Praedikate (aktiv/offen bleiben, alt+beendet weg)", asy
   const old = new Date(Date.now() - 40 * 24 * 3600 * 1000).toISOString();
   const active = store.createCall({ direction: "outbound", from: "+49", to: "+49", tenantId: BOOTSTRAP_TENANT_ID });
   const doneOld = store.createCall({ direction: "outbound", from: "+49", to: "+49", tenantId: BOOTSTRAP_TENANT_ID });
-  store.endCallRecord(doneOld.id, "completed");
-  store.getCall(doneOld.id).endedAt = old;
+  await store.setCallEndedAt(doneOld.id, "completed", old);
   const { item: openItem } = await store.addActionItem(doneOld.id, "offen");
   const { item: doneItem } = await store.addActionItem(doneOld.id, "erledigt");
   store.toggleActionItem(doneItem.id);

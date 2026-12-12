@@ -602,10 +602,10 @@ function nachlaufFristAbgelaufen(call, nowMs) {
   return nowMs - Date.parse(call.elNachlaufStartedAt) >= INBOUND_NACHLAUF_FRIST_MS;
 }
 
-export function endeSchreiberFuer({ store, callId, status, politik, nowMs }) {
+export function endeSchreiberFuer({ store, callId, status, politik, nowMs, grund = null }) {
   if (politik.endeAnker === ENDE_ANKER.CARRIER_ENDE)
-    return async () => endeSchreiben(callId, { endstatus: status, zeitpunkt: carrierEndeIso(await store.leseCall(callId), nowMs) }, store);
-  return () => endeSchreiben(callId, { endstatus: status }, store);
+    return async () => endeSchreiben(callId, { endstatus: status, zeitpunkt: carrierEndeIso(await store.leseCall(callId), nowMs), grund }, store);
+  return () => endeSchreiben(callId, { endstatus: status, grund }, store);
 }
 
 function endeOhneErgebnisIso({ call, nowMs, politik }) {
@@ -687,7 +687,7 @@ async function finishFromConversationOnce({ store, terminateAndBillCall, billThu
   }
   const vorlaeufig = ankerFuerPolitik(politik, answeredAnchorOutcome(new Date(nowMs).toISOString(), conversation));
   const { grund, status } = endeEntscheidung(call, vorlaeufig, conversation);
-  const endCall = endeSchreiberFuer({ store, callId, status, politik, nowMs });
+  const endCall = endeSchreiberFuer({ store, callId, status, politik, nowMs, grund });
   const ankerVorEnde = !vorlaeufig.answeredAtIso;
   if (ankerVorEnde) await applyAnsweredAnchor(store, callId, vorlaeufig);
   await vermerkeFehlergrund({ store, callId, reason: grund });
