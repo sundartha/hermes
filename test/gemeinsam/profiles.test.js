@@ -6,7 +6,6 @@ import {
   startIdp,
   mcpPost,
   toolCall,
-  waitForLog,
   MCP_AUDIENCE,
   readToolResult,
   assertReauthChallenge,
@@ -19,6 +18,8 @@ import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { starteAbbrechendeAttrappe, vorspannSeedNummer } from "./vorspann-fahrzeug.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
+
+const ZEITGRENZE_MS = 120_000;
 
 const hinweiseZu = (text, name) => text.split("\n").filter((zeile) => zeile.includes(name));
 
@@ -242,7 +243,7 @@ test("ohne PROFILES_JSON schreibt der Start keinen Hinweis dazu", async () => {
   }
 });
 
-async function assertNoTenantPlaceCallStubbed(srv, token, { to, ownerMsg }) {
+async function assertNoTenantPlaceCallStubbed(t, srv, { token, to, ownerMsg }) {
   const res = await mcpPost(
     `${srv.localUrl}/mcp`,
     token,
@@ -250,7 +251,7 @@ async function assertNoTenantPlaceCallStubbed(srv, token, { to, ownerMsg }) {
   );
   assert.equal(res.status, HTTP_OK);
   assertReauthChallenge(await readToolResult(res));
-  await waitForLog(srv, /\[audit\] auth_failed ip=\S+ path=\/mcp grund=kein_tenant/);
+  await srv.warteBis(t, () => /\[audit\] auth_failed ip=\S+ path=\/mcp grund=kein_tenant/.test(srv.stdout));
   assert.ok(!/requestedBy=owner/.test(srv.stdout), ownerMsg);
   assert.ok(
     srv.stdout.includes(`to=${maskNumber(TENANT_CALL_TO)}`),
@@ -284,20 +285,19 @@ test("e2e /mcp: JWT-Identitaet -> requestedBy im Audit (nicht spoof-/fail-open-b
     }),
   });
   try {
-    await ctx.test("place_call ueber MCP (JWT email+sub) -> Audit requestedBy=<email>", async () => {
+    await ctx.test("place_call ueber MCP (JWT email+sub) -> Audit requestedBy=<email>", { timeout: ZEITGRENZE_MS }, async (t) => {
       const token = await idp.sign({ sub: "alice-sub", email: "alice@team.test" });
       const placeCallArgs = { to: TENANT_CALL_TO, objective: "Termin", opening_sentence: "Es geht um Folgendes: Termin.", language: "de" };
       const res = await mcpPost(`${srv.localUrl}/mcp`, token, toolCall("place_call", placeCallArgs));
       assert.notEqual(res.status, HTTP_UNAUTHORIZED);
-      await waitForLog(
-        srv,
+      await srv.warteBis(t, () =>
         new RegExp(
           `\\[audit\\] place_call ip=\\S+ to=${sternImMuster(maskNumber(TENANT_CALL_TO))} .* requestedBy=${sternImMuster(`***@${hashEmail("alice@team.test")}`)}`,
-        ),
+        ).test(srv.stdout),
       );
       assert.equal(srv.stdout.includes("alice@team.test"), false);
       assert.equal(srv.stdout.includes(TENANT_CALL_TO.slice(1)), false);
-      await waitForLog(srv, new RegExp(`\\[mcp\\] ${hashEmail("alice@team.test")} tenant=t_alice`));
+      await srv.warteBis(t, () => new RegExp(`\\[mcp\\] ${hashEmail("alice@team.test")} tenant=t_alice`).test(srv.stdout));
       assert.ok(
         !/\[mcp\] alice@team\.test/.test(srv.stdout),
         "[mcp]-Log darf die Adresse nicht im Klartext zeigen",
@@ -306,9 +306,11 @@ test("e2e /mcp: JWT-Identitaet -> requestedBy im Audit (nicht spoof-/fail-open-b
 
     await ctx.test(
       "JWT OHNE email-Claim, unbekannter sub -> Tool-Fehler mit Re-Auth-Challenge, NICHT owner",
-      async () => {
+      { timeout: ZEITGRENZE_MS },
+      async (t) => {
         const token = await idp.sign({ sub: "subonly-9" });
-        await assertNoTenantPlaceCallStubbed(srv, token, {
+        await assertNoTenantPlaceCallStubbed(t, srv, {
+          token,
           to: "+4915123123124",
           ownerMsg: "Token ohne email darf NICHT zum Owner werden",
         });
@@ -317,9 +319,11 @@ test("e2e /mcp: JWT-Identitaet -> requestedBy im Audit (nicht spoof-/fail-open-b
 
     await ctx.test(
       "JWT OHNE email UND sub -> ANON, Tool-Fehler mit Re-Auth-Challenge, kein fail-open zum Owner",
-      async () => {
+      { timeout: ZEITGRENZE_MS },
+      async (t) => {
         const token = await idp.sign({}, { noSubject: true });
-        await assertNoTenantPlaceCallStubbed(srv, token, {
+        await assertNoTenantPlaceCallStubbed(t, srv, {
+          token,
           to: "+4915123123125",
           ownerMsg: "Token ohne Identitaet darf NICHT zum Owner werden",
         });
@@ -328,14 +332,14 @@ test("e2e /mcp: JWT-Identitaet -> requestedBy im Audit (nicht spoof-/fail-open-b
 
     await ctx.test(
       "Profil per Tenant (Token-sub -> idpSubject) hebt die Allowlist auf -> place_call",
-      async () => {
+      { timeout: ZEITGRENZE_MS },
+      async (t) => {
         const token = await idp.sign({ sub: "user_01PROD" });
         const placeCallArgs = { to: "+4915123123126", objective: "Termin", opening_sentence: "Es geht um Folgendes: Termin.", language: "de" };
         const res = await mcpPost(`${srv.localUrl}/mcp`, token, toolCall("place_call", placeCallArgs));
         assert.notEqual(res.status, HTTP_UNAUTHORIZED);
-        await waitForLog(
-          srv,
-          new RegExp(`\\[audit\\] place_call ip=\\S+ to=${sternImMuster(maskNumber("+4915123123126"))} .* requestedBy=user_01PROD`),
+        await srv.warteBis(t, () =>
+          new RegExp(`\\[audit\\] place_call ip=\\S+ to=${sternImMuster(maskNumber("+4915123123126"))} .* requestedBy=user_01PROD`).test(srv.stdout),
         );
         assert.equal(srv.stdout.includes("4915123123126"), false);
       },

@@ -2,10 +2,12 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { config, assertConfig } from "../../src/config.ts";
-import { makeConfigOverrides, CONFIG_REQUIRED_OK, waitForLog } from "../helpers.js";
+import { makeConfigOverrides, CONFIG_REQUIRED_OK } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { fehlerausgabeVon } from "./fehlerausgabe.js";
 import { pgSpeicherKonfiguration } from "./pg-start-umgebung.js";
+
+const ZEITGRENZE_MS = 120_000;
 
 const { withConfigOverrides } = makeConfigOverrides(config);
 
@@ -23,9 +25,9 @@ const PRODUKTIV_OK = {
 
 const GUELTIGE_URL = "https://in.logs.betterstack.com/geheimes-token-4711";
 
-async function hochgefahren(env) {
+async function hochgefahren(t, env) {
   const srv = await starteHermesAufPglite({ env });
-  await waitForLog(srv, /laeuft auf/);
+  await srv.warteBis(t, () => /laeuft auf/.test(srv.stdout));
   return srv;
 }
 
@@ -135,8 +137,8 @@ test("Nicht produktiv ohne Eingang: Start erlaubt", () => {
   assert.equal(ergebnis, true);
 });
 
-test("Start ohne Eingang (nicht produktiv): genau eine Konfig-Warnzeile nennt BETTERSTACK_ALERT_URL", async () => {
-  const srv = await hochgefahren({ BETTERSTACK_ALERT_URL: "" });
+test("Start ohne Eingang (nicht produktiv): genau eine Konfig-Warnzeile nennt BETTERSTACK_ALERT_URL", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const srv = await hochgefahren(t, { BETTERSTACK_ALERT_URL: "" });
   try {
     const treffer = srv.stdout
       .split("\n")
@@ -147,8 +149,8 @@ test("Start ohne Eingang (nicht produktiv): genau eine Konfig-Warnzeile nennt BE
   }
 });
 
-test("Start mit Eingang: keine Warnzeile, URL nicht im Log", async () => {
-  const srv = await hochgefahren({ BETTERSTACK_ALERT_URL: GUELTIGE_URL });
+test("Start mit Eingang: keine Warnzeile, URL nicht im Log", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const srv = await hochgefahren(t, { BETTERSTACK_ALERT_URL: GUELTIGE_URL });
   try {
     assert.doesNotMatch(srv.stdout, /BETTERSTACK_ALERT_URL/);
     assert.doesNotMatch(srv.stdout, /geheimes-token-4711/);
@@ -170,8 +172,8 @@ test("Produktiv mit ftp-Adresse: Meldung nennt 'keine https-Adresse', nicht 'ist
   assert.doesNotMatch(ausgabe, /ist leer/);
 });
 
-test("Start mit Eingang: keine Konfig-Warnzeile ohne Text", async () => {
-  const srv = await hochgefahren({ BETTERSTACK_ALERT_URL: GUELTIGE_URL });
+test("Start mit Eingang: keine Konfig-Warnzeile ohne Text", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const srv = await hochgefahren(t, { BETTERSTACK_ALERT_URL: GUELTIGE_URL });
   try {
     assert.doesNotMatch(srv.stdout, /Konfig-Warnung: undefined/);
   } finally {
