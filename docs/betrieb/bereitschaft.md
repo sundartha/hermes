@@ -10,8 +10,8 @@ Diese Handgriffe bei Dritten macht Antonio; sie gelten erst als erledigt, wenn d
 
 1. Beim Alarmdienst (Better Stack) einen Bereitschaftsplan mit Person, Telefonalarm und nächster Stufe für den Fall ohne Quittung anlegen.
 2. In Grafana den Kontaktpunkt `bereitschaft` anlegen und auf diesen Plan leiten.
-3. Beim Alarmdienst einen externen Check auf `/healthz` der Produktion anlegen (Adresse: `PRODUKTION_URL` in `.github/workflows/live.yml`), damit auch ein Ausfall ohne Messwerte alarmiert.
-4. Die Regeln einspielen: Job `grafana-einspielen` in `.github/workflows/live.yml`, Ablauf in `docs/betrieb/alarme/README.md`. Welche Regeldateien der Job einspielt, steht in seinen Schritten; eine dort fehlende Datei alarmiert nicht.
+3. Beim Alarmdienst einen externen Check auf `/healthz` der Produktion anlegen (Adresse: `PRODUKTION_URL` in `.github/workflows/notfall.yml`), damit auch ein Ausfall ohne Messwerte alarmiert.
+4. Die Regeln einspielen: Dashboard und Regeldateien aus `docs/betrieb/grafana/` von Hand in Grafana importieren (Import-Funktion von Grafana), Ablauf in `docs/betrieb/alarme/README.md`. Eine nicht importierte Datei alarmiert nicht.
 
 ## Probe
 

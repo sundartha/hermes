@@ -261,7 +261,6 @@ export async function zurueckrollen({
   anrufpauseImZiel = zielKenntAnrufpause,
 }) {
   if (!notfallErlaubt(einstellungen, ausgabe)) return false;
-  if (!einstellungen.inActions) ausgabe.melde("live_zuerst_abschalten");
   const kontext = {
     render: renderZugang(einstellungen),
     hermes: hermesZugang(einstellungen.produktionUrl),
@@ -273,7 +272,6 @@ export async function zurueckrollen({
     anrufpauseImZiel,
   };
   const ok = await rollbackAblauf(kontext, ziel);
-  ausgabe.melde("live_wieder_einschalten");
   return ok;
 }
 

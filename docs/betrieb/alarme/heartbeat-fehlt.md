@@ -8,7 +8,7 @@ Von Hermes kommen keine Messwerte mehr an: Der Dienst steht, hängt oder sein Me
 
 ## Prüfen
 
-1. `/healthz` der Produktion aufrufen (Adresse: `PRODUKTION_URL` in `.github/workflows/live.yml`).
+1. `/healthz` der Produktion aufrufen (Adresse: `PRODUKTION_URL` in `.github/workflows/notfall.yml`).
 2. Im Render-Dashboard Zustand, letzte Deploys und Logs des Dienstes ansehen.
 3. Antwortet der Dienst, in den Logs nach Exportfehlern suchen und prüfen, ob die `METRIKEN_OTLP_`-Werte gesetzt sind (Namen in `render.yaml` und `.env.example`).
 4. In Grafana prüfen, ob die Datenquelle selbst antwortet.

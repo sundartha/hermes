@@ -159,7 +159,7 @@ test("ein neuer Workflow mit node-version ist kein Update", () => {
 
 test("eine geänderte Action mit festem Commit gilt als unlesbar und braucht die Migrationsprüfung", () => {
   const workflow = (ref) => `steps:\n  - uses: actions/checkout@${ref}\n  - uses: ./.github/actions/lokal\n`;
-  const stand = { ".github/workflows/ci.yml": [workflow("3d3c42e5"), workflow("deadbeef")], ".github/workflows/live.yml": [workflow("3d3c42e5"), workflow("deadbeef")] };
+  const stand = { ".github/workflows/ci.yml": [workflow("3d3c42e5"), workflow("deadbeef")], ".github/workflows/notfall.yml": [workflow("3d3c42e5"), workflow("deadbeef")] };
   const befunde = lauf(stand, [approve("PASS")]);
   assert.equal(befunde.length, 1);
   assert.equal(befunde[0].match(/actions\/checkout/g).length, 1);
@@ -330,7 +330,7 @@ test("die Vorlage nennt verschachtelte Stände desselben Pakets einmal", () => {
 
 test("die Prüfer-Eingabe nennt eine Action aus mehreren Workflows einmal", () => {
   const workflow = (ref) => `steps:\n  - uses: actions/checkout@${ref}\n`;
-  const stand = { ".github/workflows/ci.yml": [workflow("3d3c42e5"), workflow("deadbeef")], ".github/workflows/live.yml": [workflow("3d3c42e5"), workflow("deadbeef")] };
+  const stand = { ".github/workflows/ci.yml": [workflow("3d3c42e5"), workflow("deadbeef")], ".github/workflows/notfall.yml": [workflow("3d3c42e5"), workflow("deadbeef")] };
   assert.equal(eingabeAusCli(stand, "system/update", "Update").match(/^### actions\/checkout .*->/gm).length, 1);
 });
 
