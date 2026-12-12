@@ -317,6 +317,7 @@ const KONFIG_SKRIPTE_MIT_BLATT = [
 const KONFIG_TABELLE = { datei: "src/config.ts", tabelle: "CONFIG_NAMESPACES" };
 const STATUS_MODUL = "src/utils/http.ts";
 const ZEIT_MODUL = "src/utils/timer.ts";
+const ZEITQUELLE_MODUL = "src/utils/zeitquelle.ts";
 const MONAT_MODUL = "src/utils/month.ts";
 const ERGEBNIS_MODUL = "src/utils/ergebnis.ts";
 const SPEICHER_FASSADE = {
@@ -419,6 +420,12 @@ const hermesBloecke = [
     files: [QUELL_DATEIEN],
     ignores: ["src/ui/wing-canvas-engine.js"],
     rules: { "hermes/zeiteinheiten-aus-timer": ["error", { quelle: ZEIT_MODUL }] },
+  },
+  {
+    name: "hermes-uhr-nur-aus-zeitquelle",
+    files: [QUELL_DATEIEN],
+    ignores: ["src/ui/wing-canvas-engine.js"],
+    rules: { "hermes/uhr-nur-aus-zeitquelle": ["error", { quelle: ZEITQUELLE_MODUL }] },
   },
   {
     name: "hermes-monatsrechnung-aus-month",
