@@ -139,7 +139,7 @@ test("IEP-P6-45: pg set-once - eine spaetere In-Memory-Aenderung ueberlebt KEINE
   const created = store.createCall(newInboundCallInput({ callerIsOwner: false }));
   await store.save();
 
-  store.getCall(created.id).callerIsOwner = true;
+  (await store.leseCall(created.id)).callerIsOwner = true;
   await store.save();
 
   const reopened = makePgStore(runner);
@@ -156,7 +156,7 @@ test("OC-P1-57: pg set-once - eine spaetere In-Memory-Aenderung ueberlebt KEINEN
   const created = store.createCall(newCallInput({ calleeIsOwner: false }));
   await store.save();
 
-  store.getCall(created.id).calleeIsOwner = true;
+  (await store.leseCall(created.id)).calleeIsOwner = true;
   await store.save();
 
   const reopened = makePgStore(runner);

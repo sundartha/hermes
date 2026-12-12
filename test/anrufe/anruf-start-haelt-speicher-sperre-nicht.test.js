@@ -262,6 +262,6 @@ test("Lehnt der Leitungsplatz ab, antwortet die Route mit dessen Ablehnung und l
     assert.notEqual(res.status, HTTP_OK);
     assert.equal(platz.log.belegt.length, 1);
     assert.deepEqual(platz.log.frei, []);
-    assert.equal(store.load().calls.some((call) => call.to === ziel(7)), false);
+    assert.equal((await store.anrufeDesMandanten(TENANT)).some((call) => call.to === ziel(7)), false);
   });
 });
