@@ -635,7 +635,8 @@ export function makeSelfServiceRoutes({
               tenantId: tenant,
             });
           } catch (e) {
-            console.error(`[cancellation-mail] Ausloesen fehlgeschlagen tenant=${tenant}: ${e instanceof Error ? e.name : typeof e}`);
+            const fehlerart = e instanceof Error ? e.name : typeof e;
+            console.error(`[cancellation-mail] Ausloesen fehlgeschlagen tenant=${tenant}: ${fehlerart}`);
           }
         }
         audit(
