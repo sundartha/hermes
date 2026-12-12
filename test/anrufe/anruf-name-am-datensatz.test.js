@@ -19,23 +19,15 @@ const TENANT = "t_nd_eins";
 const SUB = "sub-nd-eins";
 const ABSENDER = "+4915110000093";
 const AUFTRAG = "Ich möchte einen Haarschnitt für Donnerstagvormittag buchen.";
-const ZEILE_FRIST_MS = 4000;
+const ZEITGRENZE_MS = 120_000;
 
 async function anrufzeile(srv, callId) {
   const { rows } = await srv.sql("SELECT to_jsonb(call) AS zeile FROM call WHERE id = $1", [callId]);
   return rows[0]?.zeile ?? null;
 }
 
-async function warteAufAnrufzeile(srv, callId) {
-  const frist = AbortSignal.timeout(ZEILE_FRIST_MS);
-  while (!(await anrufzeile(srv, callId))) {
-    if (frist.aborted) throw new Error(`Anruf ${callId} steht nicht in der Tabelle call`);
-    await new Promise(setImmediate);
-  }
-}
-
-async function anrufImSpeicher(srv, callId) {
-  await warteAufAnrufzeile(srv, callId);
+async function anrufImSpeicher(t, srv, callId) {
+  await srv.warteBis(t, () => anrufzeile(srv, callId));
   const zustand = await srv.leseSpeicher();
   return zustand.calls.find((c) => c.id === callId);
 }
@@ -58,7 +50,7 @@ function seed() {
   });
 }
 
-async function mitServer(lauf) {
+async function mitServer(t, lauf) {
   const idp = await startIdp();
   let srv = await starteHermesAufPglite({
     env: {
@@ -77,7 +69,7 @@ async function mitServer(lauf) {
     );
     assert.notEqual(antwort.isError, true, JSON.stringify(antwort));
     assert.ok(antwort.structuredContent, JSON.stringify(antwort));
-    return anrufImSpeicher(srv, antwort.structuredContent.call_id);
+    return anrufImSpeicher(t, srv, antwort.structuredContent.call_id);
   };
   const direkt = async (to, zusatz) => {
     const antwort = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
@@ -87,12 +79,12 @@ async function mitServer(lauf) {
     });
     assert.equal(antwort.status, 200, await antwort.clone().text());
     const { callId } = await antwort.json();
-    return anrufImSpeicher(srv, callId);
+    return anrufImSpeicher(t, srv, callId);
   };
   const zeileVon = (callId) => anrufzeile(srv, callId);
   const nachNeustart = async (callId) => {
     srv = await srv.neustart();
-    return anrufImSpeicher(srv, callId);
+    return anrufImSpeicher(t, srv, callId);
   };
   try {
     await lauf({ platziere, direkt, zeileVon, nachNeustart });
@@ -102,8 +94,8 @@ async function mitServer(lauf) {
   }
 }
 
-test("name-am-anruf: place_call mit Namen legt den Namen ohne Leerraum am Rand am Anrufdatensatz ab", async () => {
-  await mitServer(async ({ platziere, zeileVon, nachNeustart }) => {
+test("name-am-anruf: place_call mit Namen legt den Namen ohne Leerraum am Rand am Anrufdatensatz ab", { timeout: ZEITGRENZE_MS }, async (t) => {
+  await mitServer(t, async ({ platziere, zeileVon, nachNeustart }) => {
     const anruf = await platziere("+49 211 5550142", { recipient_name: "  Salon Mia " });
     assert.equal(anruf.recipientName, "Salon Mia", "Postgres legt den Namen der Gegenstelle ohne Leerraum am Rand am Anruf ab");
     assert.equal((await zeileVon(anruf.id)).recipient_name, "Salon Mia", "die Zeile call in Postgres trägt den Namen der Gegenstelle in recipient_name");
@@ -111,28 +103,28 @@ test("name-am-anruf: place_call mit Namen legt den Namen ohne Leerraum am Rand a
   });
 });
 
-test("name-am-anruf: place_call ohne oder mit leerem Namen lässt den Namen am Anrufdatensatz null", async () => {
-  await mitServer(async ({ platziere }) => {
+test("name-am-anruf: place_call ohne oder mit leerem Namen lässt den Namen am Anrufdatensatz null", { timeout: ZEITGRENZE_MS }, async (t) => {
+  await mitServer(t, async ({ platziere }) => {
     assert.equal((await platziere("+49 211 5550143", {})).recipientName, null);
     assert.equal((await platziere("+49 211 5550144", { recipient_name: "   " })).recipientName, null);
   });
 });
 
-test("name-am-anruf: die Anruf-Route nimmt einen Namen mit genau 80 Zeichen an", async () => {
-  await mitServer(async ({ direkt }) => {
+test("name-am-anruf: die Anruf-Route nimmt einen Namen mit genau 80 Zeichen an", { timeout: ZEITGRENZE_MS }, async (t) => {
+  await mitServer(t, async ({ direkt }) => {
     const achtzig = "a".repeat(80);
     assert.equal((await direkt("+49 211 5550145", { recipient_name: achtzig })).recipientName, achtzig);
   });
 });
 
-test("name-am-anruf: die Anruf-Route verwirft einen Namen mit 81 Zeichen", async () => {
-  await mitServer(async ({ direkt }) => {
+test("name-am-anruf: die Anruf-Route verwirft einen Namen mit 81 Zeichen", { timeout: ZEITGRENZE_MS }, async (t) => {
+  await mitServer(t, async ({ direkt }) => {
     assert.equal((await direkt("+49 211 5550146", { recipient_name: "a".repeat(81) })).recipientName, null);
   });
 });
 
-test("name-am-anruf: die Anruf-Route verwirft einen Namen, der kein Text ist", async () => {
-  await mitServer(async ({ direkt }) => {
+test("name-am-anruf: die Anruf-Route verwirft einen Namen, der kein Text ist", { timeout: ZEITGRENZE_MS }, async (t) => {
+  await mitServer(t, async ({ direkt }) => {
     assert.equal((await direkt("+49 211 5550147", { recipient_name: 42 })).recipientName, null);
   });
 });

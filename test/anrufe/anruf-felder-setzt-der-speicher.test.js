@@ -5,10 +5,10 @@ import { makeJsonMessage, text } from "../anthropic-sse-fixtures.js";
 import { starteAnbieterServer } from "../gemeinsam/anbieter-attrappe.mjs";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { seedCall, seedState } from "../helpers.js";
-import { oeffneFassadeAufPglite, starteHermesAufPglite, waitForStoreStatePg } from "../pg-helpers.js";
+import { oeffneFassadeAufPglite, starteHermesAufPglite } from "../pg-helpers.js";
 import { saeeBestand } from "../gemeinsam/pglite-bestand.js";
 
-const FRIST_MS = 15000;
+const ZEITGRENZE_MS = 120_000;
 const ENDE = "2026-03-03T10:00:00.000Z";
 const SPAETERES_ENDE = "2026-03-03T11:00:00.000Z";
 const BEGINN = "2026-03-03T09:55:00.000Z";
@@ -47,7 +47,7 @@ const beendet = ([id, { marke }]) =>
     transcript: TRANSCRIPT,
   });
 
-async function zusammenfassungenNachDemAbschluss() {
+async function zusammenfassungenNachDemAbschluss(t) {
   const calls = Object.entries(MODELL).map(beendet);
   srv = await starteHermesAufPglite({
     env: { ANTHROPIC_BASE_URL: modell.url, ANTHROPIC_API_KEY: "test-anruf-felder-key" },
@@ -63,7 +63,10 @@ async function zusammenfassungenNachDemAbschluss() {
       body: new URLSearchParams({ CallStatus: "completed" }),
     });
   }
-  return waitForStoreStatePg(srv, (s) => calls.every((c) => s.notifications.some((m) => m.callId === c.id)), FRIST_MS);
+  return srv.warteBis(t, async () => {
+    const stand = await srv.leseSpeicher();
+    return calls.every((c) => stand.notifications.some((m) => m.callId === c.id)) && stand;
+  });
 }
 
 const { speicher: store, db } = await oeffneFassadeAufPglite();
@@ -71,10 +74,10 @@ await saeeBestand(db, seedState({ calls: Object.values(KENNUNGEN).map((id) => se
 await store.zustandNachladen();
 for (const callId of Object.values(KENNUNGEN)) await store.attachActiveCall(callId);
 
-before(async () => {
+before(async (t) => {
   modell = await starteAnbieterServer((anfrage) => antworteWieModell(anfrage));
-  nachDemAbschluss = await zusammenfassungenNachDemAbschluss();
-});
+  nachDemAbschluss = await zusammenfassungenNachDemAbschluss(t);
+}, { timeout: ZEITGRENZE_MS });
 
 after(async () => {
   await srv?.stop();

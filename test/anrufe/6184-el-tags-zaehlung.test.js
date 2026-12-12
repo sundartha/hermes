@@ -1,19 +1,21 @@
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 import { test } from "node:test";
 
 import { pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 import { oeffneSpeicherAn } from "../gemeinsam/speicher-oeffnen.js";
 
 Object.assign(process.env, pgSpeicherUmgebung("postgres://attrappe.invalid/hermes"));
-const { makePgStoreMitSperre, pgliteAlsRolleOhneSuperuser } = await import("../pg-helpers.js");
+const { makePgStoreMitSperre, pgliteAlsRolleOhneSuperuser, warteBis } = await import("../pg-helpers.js");
 const { poolAufPglite } = await import("../abrechnung/server-mit-testdatenbank.js");
 const { withConfigNamespaces } = await import("../config-namespaces-helper.js");
-const { waitUntil, withFetch } = await import("../helpers.js");
+const { withFetch } = await import("../helpers.js");
 const speicherDb = await pgliteAlsRolleOhneSuperuser();
 poolAufPglite(speicherDb);
 await import("../../src/store.js").then(oeffneSpeicherAn);
 const { elevenlabsOutbound } = await import("../../src/elevenlabs/registry.ts");
 
+const ZEITGRENZE_MS = 120_000;
 const HTTP_OK = 200;
 const MANDANT_PRAEFIX = "t_eltags_6184";
 let nummer = 0;
@@ -27,7 +29,7 @@ const terminateAndBillCall = async ({ persistEnd, bill }) => {
   await bill();
 };
 
-async function polle(transcript) {
+async function polle(t, transcript) {
   nummer += 1;
   const mandant = `${MANDANT_PRAEFIX}_${nummer}`;
   await speicherDb.query(`SELECT set_config('app.current_tenant', $1, false)`, [mandant]);
@@ -41,12 +43,14 @@ async function polle(transcript) {
   await store.markAnswered(call.id);
   const fixture = { conversation_id: call.elevenlabsConversationId, status: "done", transcript, metadata: { call_duration_secs: 5 }, analysis: null };
   let beendet = false;
+  const abrechnung = new EventEmitter();
   const el = elevenlabsOutbound().makeElevenLabsOutbound({
     store,
     config: withConfigNamespaces({ elevenLabsOutbound: { apiKey: "test-key", apiBase: "https://el.test", resultPollMs: 5 } }),
     terminateAndBillCall,
     billThunk: () => () => {
       beendet = true;
+      abrechnung.emit("aenderung");
     },
     finishCall: () => {},
   });
@@ -58,7 +62,7 @@ async function polle(transcript) {
       async () => ({ ok: true, status: HTTP_OK, json: async () => fixture }),
       async () => {
         await el.abfrageDurchLauf(call.id);
-        await waitUntil(() => beendet);
+        await warteBis(t, { quellen: [abrechnung] }, () => beendet);
       },
     );
   } finally {
@@ -67,8 +71,8 @@ async function polle(transcript) {
   return { zeilen: zeilen.filter((zeile) => zeile.startsWith("[el-tags]")), zaehlung: (await store.leseCall(call.id)).elDetectorCounts };
 }
 
-test("ein einziger gesprochener Klammer-Ausdruck des Agenten wird gezaehlt und als [el-tags]-Zeile gemeldet", async () => {
-  const { zeilen, zaehlung } = await polle([
+test("ein einziger gesprochener Klammer-Ausdruck des Agenten wird gezaehlt und als [el-tags]-Zeile gemeldet", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const { zeilen, zaehlung } = await polle(t, [
     { role: "agent", message: "Guten Tag. [calm] Ich rufe an." },
     { role: "user", message: "Ja bitte." },
   ]);
@@ -78,8 +82,8 @@ test("ein einziger gesprochener Klammer-Ausdruck des Agenten wird gezaehlt und a
   assert.equal(zaehlung.elTags, 1);
 });
 
-test("Klammern der Gegenseite und Gespraech ohne Klammern werden nicht gemeldet, der Zaehler bleibt 0", async () => {
-  const { zeilen, zaehlung } = await polle([
+test("Klammern der Gegenseite und Gespraech ohne Klammern werden nicht gemeldet, der Zaehler bleibt 0", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const { zeilen, zaehlung } = await polle(t, [
     { role: "agent", message: "Guten Tag, ich rufe an." },
     { role: "user", message: "[lacht] ja klar" },
   ]);
