@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 import { test } from "node:test";
 
 import { collectedFieldsOf, makeElevenLabsOutbound } from "../../src/elevenlabs/outbound.js";
@@ -11,13 +12,14 @@ import {
   recordProviderCollectedFields,
 } from "../../src/store/state-ops.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
-import { waitUntil, withFetch } from "../helpers.js";
+import { withFetch } from "../helpers.js";
 import { CONVERSATION_DONE_WITH_DATA_COLLECTION } from "../fixtures/elevenlabs-conversations.js";
-import { makePgTestStore } from "../pg-helpers.js";
+import { makePgTestStore, warteBis } from "../pg-helpers.js";
 import { makePgStore } from "../../src/store/pg.js";
 
 const ACCOUNT = { apiKey: "test-key", apiBase: "https://el.test" };
 const HTTP_OK = 200;
+const ZEITGRENZE_MS = 120_000;
 
 test("collectedFieldsOf: alle fuenf Angaben kommen woertlich an, amount als String (Anbieter liefert es als Zahl)", () => {
   const collected = collectedFieldsOf(CONVERSATION_DONE_WITH_DATA_COLLECTION);
@@ -217,19 +219,21 @@ function makeCapturingStore({ id, elevenlabsConversationId, answeredAt }) {
   return { call, store, captured };
 }
 
-async function pollFixtureConversation(fixture) {
+async function pollFixtureConversation(t, fixture) {
   const { call, store, captured } = makeCapturingStore({
     id: `call_${fixture.conversation_id}`,
     elevenlabsConversationId: fixture.conversation_id,
     answeredAt: new Date().toISOString(),
   });
   let billed = false;
+  const abrechnung = new EventEmitter();
   const el = makeElevenLabsOutbound({
     store,
     config: withConfigNamespaces({ elevenLabsOutbound: ACCOUNT }),
     terminateAndBillCall,
     billThunk: () => () => {
       billed = true;
+      abrechnung.emit("aenderung");
     },
     finishCall: () => {},
   });
@@ -238,14 +242,14 @@ async function pollFixtureConversation(fixture) {
       init.method === "GET" ? { ok: true, status: HTTP_OK, json: async () => fixture } : { ok: true, status: HTTP_OK },
     async () => {
       await el.abfrageDurchLauf(call.id);
-      await waitUntil(() => billed);
+      await warteBis(t, { quellen: [abrechnung] }, () => billed);
     },
   );
   return { call, captured };
 }
 
-test("Ende-zu-Ende: ein abgeschlossenes Gespraech mit Data-Collection-Ergebnis liefert die vier Angaben additiv NEBEN Transkript und Zusammenfassung, unveraendert", async () => {
-  const { captured } = await pollFixtureConversation(CONVERSATION_DONE_WITH_DATA_COLLECTION);
+test("Ende-zu-Ende: ein abgeschlossenes Gespraech mit Data-Collection-Ergebnis liefert die vier Angaben additiv NEBEN Transkript und Zusammenfassung, unveraendert", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const { captured } = await pollFixtureConversation(t, CONVERSATION_DONE_WITH_DATA_COLLECTION);
 
   assert.deepEqual(captured.transcript, [
     { role: "agent", message: "So March 3rd, 2:30 PM, sixty dollars. Thank you, goodbye." },
@@ -273,7 +277,7 @@ test("Ende-zu-Ende: ein abgeschlossenes Gespraech mit Data-Collection-Ergebnis l
   );
 });
 
-test("Ende-zu-Ende: KEIN Feld erhoben (kein Termin, kein Preis, keine bestaetigte Zone) - die vier Angaben bleiben null, und recordCalleeConfirmedTimezone wird gar nicht erst aufgerufen", async () => {
+test("Ende-zu-Ende: KEIN Feld erhoben (kein Termin, kein Preis, keine bestaetigte Zone) - die vier Angaben bleiben null, und recordCalleeConfirmedTimezone wird gar nicht erst aufgerufen", { timeout: ZEITGRENZE_MS }, async (t) => {
   const fixtureOhneDataCollection = {
     conversation_id: "conv_ohne_data_collection",
     status: "done",
@@ -285,7 +289,7 @@ test("Ende-zu-Ende: KEIN Feld erhoben (kein Termin, kein Preis, keine bestaetigt
     metadata: { call_duration_secs: 12, termination_reason: "Client disconnected: 1000", error: null },
   };
 
-  const { captured } = await pollFixtureConversation(fixtureOhneDataCollection);
+  const { captured } = await pollFixtureConversation(t, fixtureOhneDataCollection);
 
   assert.deepEqual(captured.collectedFields, {
     appointmentDate: null,

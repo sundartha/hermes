@@ -1,14 +1,16 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { waitUntil } from "../helpers.js";
+import { EventEmitter } from "node:events";
+import { pgliteAenderungen } from "../gemeinsam/pglite-instanz.js";
 import { fristBootPgStarten } from "./frist-boot-pg-aufbau.mjs";
 
 const MANDANT = "t_reserve_fehler_boot";
-const FRIST_MS = 10_000;
+const ZEITGRENZE_MS = 120_000;
 const RESERVE_CENTS = 40;
 const VERSUCHE_MIT_FEHLER = 3;
 
 const { store, zeile } = await fristBootPgStarten({ mandant: MANDANT });
+const { warteBis } = await import("../pg-helpers.js");
 
 function beendeterAnrufMitReserve(sid) {
   const call = store.createCall({
@@ -25,35 +27,24 @@ function beendeterAnrufMitReserve(sid) {
   return call;
 }
 
-async function warteAufLeereFrist(callId) {
-  let frist;
-  await waitUntil(
-    () => {
-      zeile(callId).then((gelesen) => {
-        frist = gelesen.frist_reserve_at;
-      });
-      return frist === null;
-    },
-    { timeoutMs: FRIST_MS },
-  );
-}
-
-test("Mit Postgres bleibt die Reserve-Frist gesetzt, solange die Freigabe der Reserve scheitert, und wird nach gelungener Freigabe geleert", async (t) => {
+test("Mit Postgres bleibt die Reserve-Frist gesetzt, solange die Freigabe der Reserve scheitert, und wird nach gelungener Freigabe geleert", { timeout: ZEITGRENZE_MS }, async (t) => {
   const echt = store.budgetReservierung.freigeben;
   let versuche = 0;
+  const freigaben = new EventEmitter();
   let scheitert = true;
   t.mock.method(console, "error", () => {});
   store.budgetReservierung.freigeben = async (anfrage) => {
     versuche += 1;
+    freigaben.emit("aenderung");
     if (scheitert) throw new Error("datenbank weg");
     return echt(anfrage);
   };
   const { id } = beendeterAnrufMitReserve("CA_reserve_fehler_boot");
   await store.setzeReserveFrist({ callId: id, tenantId: MANDANT, faelligAt: "2026-01-01T00:00:00.000Z" });
-  await waitUntil(() => versuche >= VERSUCHE_MIT_FEHLER, { timeoutMs: FRIST_MS });
+  await warteBis(t, { quellen: [freigaben] }, () => versuche >= VERSUCHE_MIT_FEHLER);
   assert.notEqual((await zeile(id)).frist_reserve_at, null);
   scheitert = false;
-  await warteAufLeereFrist(id);
+  await warteBis(t, { quellen: [pgliteAenderungen] }, async () => (await zeile(id)).frist_reserve_at === null);
   assert.ok(versuche > VERSUCHE_MIT_FEHLER);
   assert.equal(store.getCall(id).reserveReleased, true);
 });

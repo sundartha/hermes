@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 import { test } from "node:test";
 
 import { KOSTENPROFIL } from "../../src/billing/kostenarten.ts";
@@ -17,7 +18,8 @@ import {
 } from "../_iel-inbound-harness.js";
 import { fehlerausgabeVonAsync } from "../gemeinsam/fehlerausgabe.js";
 import { pinCallMitZeile, pinConfig, pinStore } from "../helpers/elevenlabs-anrufstart-attrappe.mjs";
-import { captureConsole, waitUntil, waitUntilMitLauf, withFetch } from "../helpers.js";
+import { captureConsole, withFetch } from "../helpers.js";
+import { warteBis } from "../pg-helpers.js";
 import { ERROR_ENVELOPES } from "../fixtures/elevenlabs-conversations.js";
 
 const LAUFZEIT_S = 60;
@@ -28,6 +30,7 @@ const ZWEITES_GESPRAECH = "conv_zweiter_anruf";
 const KOSTEN_USD = 0.1;
 const HTTP_ABGELEHNT = 422;
 const ABRUFE_BIS_AUFGABE = 3;
+const ZEITGRENZE_MS = 120_000;
 
 const fertigesGespraech = (felder = {}) => ({ conversation_id: CONV_ID, status: "done", transcript: [], metadata: { call_duration_secs: ANBIETER_DAUER_S }, analysis: {}, ...felder });
 const laufendesGespraech = (felder = {}) => ({ conversation_id: CONV_ID, status: "in-progress", transcript: [], metadata: {}, ...felder });
@@ -37,7 +40,12 @@ function aufbau({ eingehend = false } = {}) {
   const call = eingehend ? seedInboundElCall(state, { answeredVorS: LAUFZEIT_S }) : seedAusgehenderElCall(state, { answeredVorS: LAUFZEIT_S, mitGespraech: true });
   const { store } = baueHarness(state);
   const gespeichert = { ergebnisse: [], zaehlungen: [], anker: [], aufgaben: [], belege: [], fristen: [] };
-  const { recordProviderCallResult, addActionItem } = store;
+  const { recordProviderCallResult, addActionItem, endCallRecord, setCallEndedAt } = store;
+  const abfrage = new EventEmitter();
+  const melde = (ergebnis) => {
+    abfrage.emit("aenderung");
+    return ergebnis;
+  };
   Object.assign(store, {
     recordProviderCallResult: (id, ergebnis) => {
       gespeichert.ergebnisse.push(ergebnis);
@@ -50,9 +58,24 @@ function aufbau({ eingehend = false } = {}) {
     recordElDetectorCounts: (_id, zahlen) => gespeichert.zaehlungen.push(zahlen),
     trueUpAnsweredAt: (_id, iso) => gespeichert.anker.push(iso),
     recordCallCostEvidence: (beleg) => gespeichert.belege.push(beleg),
-    setzeAbfrageFrist: async (frist) => gespeichert.fristen.push(frist),
+    setzeAbfrageFrist: async (frist) => melde(gespeichert.fristen.push(frist)),
+    endCallRecord: (id, status) => melde(endCallRecord(id, status)),
+    setCallEndedAt: (id, status, iso) => melde(setCallEndedAt(id, status, iso)),
   });
-  return { state, call, store, gespeichert, el: baueElMitStore(store) };
+  return { state, call, store, gespeichert, abfrage, el: baueElMitStore(store) };
+}
+
+async function abfragenBis(t, { el, abfrage, callId }, bedingung) {
+  let angestossen = false;
+  const naechsterLauf = () => {
+    if (angestossen) return;
+    angestossen = true;
+    setImmediate(() => {
+      angestossen = false;
+      if (!bedingung()) void el.abfrageDurchLauf(callId);
+    });
+  };
+  await warteBis(t, { quellen: [abfrage] }, () => bedingung() || void naechsterLauf());
 }
 
 const zeilenDes = (call) => call.transcript.map(({ role, text }) => [role, text]);
@@ -203,21 +226,21 @@ test("Ein abgelehnter Ergebnisabruf nennt die Anbieter-Meldung und ein abgelehnt
   assert.deepEqual(meldungen, [`[el-outbound] Loeschversuch beim Anbieter fehlgeschlagen (call=${call.id}) status=422`]);
 });
 
-async function frageWiederholtAb(antwort) {
+async function frageWiederholtAb(t, antwort) {
   const aufbauten = aufbau();
-  const { abrufe } = await beimAnbieter({ gespraech: antwort }, () => waitUntilMitLauf(aufbauten.el, aufbauten.call.id, () => aufbauten.call.status !== "active" || aufbauten.gespeichert.fristen.length > ABRUFE_BIS_AUFGABE * 3));
+  const { abrufe } = await beimAnbieter({ gespraech: antwort }, () => abfragenBis(t, { ...aufbauten, callId: aufbauten.call.id }, () => aufbauten.call.status !== "active" || aufbauten.gespeichert.fristen.length > ABRUFE_BIS_AUFGABE * 3));
   return { ...aufbauten, abrufe };
 }
 
-test("Dauerhafte Abruf-Fehler beenden den Anruf mit dem Status des Anbieters im Fehlergrund", async () => {
-  const { call } = await frageWiederholtAb(() => fehlerAntwort(ERROR_ENVELOPES.notFound));
+test("Dauerhafte Abruf-Fehler beenden den Anruf mit dem Status des Anbieters im Fehlergrund", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const { call } = await frageWiederholtAb(t, () => fehlerAntwort(ERROR_ENVELOPES.notFound));
 
   assert.equal(call.failureReason, "result-unknown:poll-provider-404");
   assert.equal(call.status, "failed");
 });
 
-test("Abruf-Fehler ohne Anbieter-Status beenden den Anruf nicht", async () => {
-  const { abrufe, call, gespeichert } = await frageWiederholtAb(() => {
+test("Abruf-Fehler ohne Anbieter-Status beenden den Anruf nicht", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const { abrufe, call, gespeichert } = await frageWiederholtAb(t, () => {
     throw new Error("Netz weg");
   });
 
@@ -226,17 +249,18 @@ test("Abruf-Fehler ohne Anbieter-Status beenden den Anruf nicht", async () => {
   assert.deepEqual(gespeichert.anker, []);
 });
 
-test("Die Abfrage laesst ein laufendes Gespraech offen und beendet es erst mit dem fertigen Ergebnis", async () => {
-  const { call, el, gespeichert } = aufbau();
+test("Die Abfrage laesst ein laufendes Gespraech offen und beendet es erst mit dem fertigen Ergebnis", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const aufbauten = aufbau();
+  const { call, gespeichert } = aufbauten;
   let antwort = laufendesGespraech({ transcript: [{ role: "agent", message: "Guten Tag" }] });
 
   const { fehler } = await beimAnbieter({ gespraech: () => okAntwort(antwort) }, async () => {
-    await waitUntilMitLauf(el, call.id, () => gespeichert.fristen.length > ABRUFE_BIS_AUFGABE);
+    await abfragenBis(t, { ...aufbauten, callId: call.id }, () => gespeichert.fristen.length > ABRUFE_BIS_AUFGABE);
     assert.equal(call.status, "active");
     assert.deepEqual(gespeichert.ergebnisse, []);
     assert.deepEqual(zeilenDes(call), [["agent", "Guten Tag"]]);
     antwort = fertigesGespraech({ transcript: antwort.transcript });
-    await waitUntilMitLauf(el, call.id, () => call.status !== "active");
+    await abfragenBis(t, { ...aufbauten, callId: call.id }, () => call.status !== "active");
   });
 
   assert.equal(call.status, "completed");
@@ -244,15 +268,16 @@ test("Die Abfrage laesst ein laufendes Gespraech offen und beendet es erst mit d
   assert.deepEqual(fehler.filter((zeile) => zeile.includes("nicht gesichert")), []);
 });
 
-test("Ein beendeter Anruf wird nicht mehr beim Anbieter abgefragt", async () => {
-  const { state, call, el, store, gespeichert } = aufbau();
+test("Ein beendeter Anruf wird nicht mehr beim Anbieter abgefragt", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const aufbauten = aufbau();
+  const { state, call, el, store, gespeichert } = aufbauten;
   const zweiter = seedAusgehenderElCall(state, { answeredVorS: LAUFZEIT_S, mitGespraech: true });
   zweiter.elevenlabsConversationId = ZWEITES_GESPRAECH;
   store.endCallRecord(call.id, "completed");
 
   const { abrufe } = await beimAnbieter({ gespraech: laufendesGespraech() }, async () => {
     await el.abfrageDurchLauf(call.id);
-    await waitUntilMitLauf(el, zweiter.id, () => gespeichert.fristen.length > ABRUFE_BIS_AUFGABE);
+    await abfragenBis(t, { ...aufbauten, callId: zweiter.id }, () => gespeichert.fristen.length > ABRUFE_BIS_AUFGABE);
   });
   beendeAktiveCalls(state);
 
@@ -274,10 +299,10 @@ async function mitAbgelehnten(lauf) {
   }
 }
 
-test("Nur ein Fristabbruch beim Sichern haelt den Anruf offen, jeder andere Schreibfehler wird gemeldet", async () => {
+test("Nur ein Fristabbruch beim Sichern haelt den Anruf offen, jeder andere Schreibfehler wird gemeldet", { timeout: ZEITGRENZE_MS }, async (t) => {
   const analysis = { data_collection_results: { next_steps: { value: "Unterlagen mitbringen" } } };
   for (const frist of [true, false]) {
-    const { state, call, el, store } = aufbau();
+    const { state, call, el, store, abfrage } = aufbau();
     const schreibfehler = Object.assign(new Error("Schreiben abgebrochen"), { frist });
     store.addActionItem = () => {
       throw schreibfehler;
@@ -290,10 +315,11 @@ test("Nur ein Fristabbruch beim Sichern haelt den Anruf offen, jeder andere Schr
         console.error = (...teile) => {
           if (String(teile[0]).includes("[el-outbound] Ergebnisabruf unerwartet gescheitert")) abrufGescheitert = true;
           ausgabe(...teile);
+          abfrage.emit("aenderung");
         };
         try {
           await el.abfrageDurchLauf(call.id);
-          await waitUntil(() => abrufGescheitert || call.status !== "active");
+          await warteBis(t, { quellen: [abfrage] }, () => abrufGescheitert || call.status !== "active");
         } finally {
           console.error = ausgabe;
         }
