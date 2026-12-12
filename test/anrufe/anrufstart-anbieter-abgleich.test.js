@@ -90,6 +90,7 @@ test("Anrufstart-Abgleich: ein wartender Anruf mit gesetztem Marker fragt den An
     });
     assert.deepEqual(abgleich[1], { url: `/v1/convai/conversations/${KONVERSATION}`, schluessel: KONTO_SCHLUESSEL });
     assert.equal(attrappe.pfade.filter((pfad) => pfad === "/v2/calls").length, 0);
+    await warteBis(t, async () => (await sql(ANTWORT_SQL, [callId])).rows[0]?.answered_at);
     assert.ok((await sql(ANTWORT_SQL, [callId])).rows[0].answered_at);
     await warteBis(
       t,

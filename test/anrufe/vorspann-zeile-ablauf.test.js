@@ -4,8 +4,8 @@ import test from "node:test";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { vorspannZeileTtlMs } from "../../src/elevenlabs/vorspann-pruefung.ts";
 import { makeTelnyxSigner } from "../helpers.js";
-import { mitZweiHermesAufPostgres, postgresVorhanden, zeilenBis } from "./hermes-mit-postgres.js";
-import { HTTP_OK, ZIEL, ereignis, starteAnbieter } from "./vorspann-zwei-instanzen-hilfen.js";
+import { mitZweiHermesAufPostgres, postgresVorhanden } from "./hermes-mit-postgres.js";
+import { HTTP_OK, ZIEL, ereignis, starteAnbieter, wartenAuf } from "./vorspann-zwei-instanzen-hilfen.js";
 import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
 const ZEITGRENZE_MS = 120_000;
@@ -29,10 +29,13 @@ async function mitFristen(t, fristen, lauf) {
     TELNYX_API_BASE: attrappe.url,
     ...fristen,
   };
-  await mitZweiHermesAufPostgres(t, { env }, (instanzen) => lauf({ ...instanzen, signer, aufrufe }));
+  await mitZweiHermesAufPostgres(t, { env, aenderungen: true }, (instanzen) => {
+    const quellen = [instanzen.aenderungen, instanzen.a.ereignisse, instanzen.b.ereignisse, attrappe.ereignisse];
+    return lauf({ ...instanzen, signer, aufrufe, warteBis: wartenAuf(quellen) });
+  });
 }
 
-async function waehle({ a, sql }) {
+async function waehle(t, { a, sql, warteBis }) {
   const start = await abrufMitFrist(`${a.localUrl}/api/calls`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -41,7 +44,8 @@ async function waehle({ a, sql }) {
   assert.equal(start.status, HTTP_OK);
   const { rows } = await sql(ID_SQL, [ZIEL]);
   assert.equal(rows.length, 1);
-  await zeilenBis(async () => (await sql(ZEILE_SQL, [rows[0].id])).rows, (zeilen) => zeilen.length === 1);
+  const zeilen = async () => (await sql(ZEILE_SQL, [rows[0].id])).rows;
+  await warteBis(t, async () => (await zeilen()).length === 1);
   return rows[0].id;
 }
 
@@ -57,7 +61,7 @@ const GROSS = { VORSPANN_WIEDERGABE_FRIST_MS: "120000", EL_BRIDGE_START_DEADLINE
 test("Mit Fristen von 120 s lebt die Vorspann-Zeile nach dem Waehlen ueber Klingelfrist plus 120 s hinaus", { timeout: ZEITGRENZE_MS }, async (t) => {
   if (!postgresVorhanden()) return;
   await mitFristen(t, GROSS, async (srv) => {
-    const callId = await waehle(srv);
+    const callId = await waehle(t, srv);
     const rest = await restS(srv.sql, callId);
     assert.ok(rest > KLINGEL_S + 120, `Rest ${rest} s endet vor Klingelfrist plus Wiedergabefrist`);
     pruefeRest(rest, KLINGEL_S + 120 + PUFFER_S + TAKT_PUFFER_S);
@@ -67,9 +71,9 @@ test("Mit Fristen von 120 s lebt die Vorspann-Zeile nach dem Waehlen ueber Kling
 test("Nach call.answered liegt das Ablaufen der Zeile hinter dem spaetesten Fristende ab Abheben", { timeout: ZEITGRENZE_MS }, async (t) => {
   if (!postgresVorhanden()) return;
   await mitFristen(t, GROSS, async (srv) => {
-    const callId = await waehle(srv);
+    const callId = await waehle(t, srv);
     assert.equal((await ereignis(srv.signer, srv.b, { callId, art: "call.answered", kennung: "ab" })).status, HTTP_OK);
-    await zeilenBis(async () => srv.aufrufe.wiedergaben, (liste) => liste.length === 1);
+    await srv.warteBis(t, () => srv.aufrufe.wiedergaben.length === 1);
     const rest = await restS(srv.sql, callId);
     assert.ok(rest > 120 + PUFFER_S - TOLERANZ_S, `Rest ${rest} s endet vor dem Fristende ab Abheben`);
   });
@@ -78,7 +82,7 @@ test("Nach call.answered liegt das Ablaufen der Zeile hinter dem spaetesten Fris
 test("Mit Standardfristen (20 s und 30 s) lebt die Zeile Klingelfrist plus 30 s plus Puffer", { timeout: ZEITGRENZE_MS }, async (t) => {
   if (!postgresVorhanden()) return;
   await mitFristen(t, {}, async (srv) => {
-    const callId = await waehle(srv);
+    const callId = await waehle(t, srv);
     pruefeRest(await restS(srv.sql, callId), KLINGEL_S + 30 + PUFFER_S + TAKT_PUFFER_S);
   });
 });

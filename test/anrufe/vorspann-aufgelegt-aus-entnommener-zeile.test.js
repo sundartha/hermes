@@ -3,8 +3,8 @@ import test from "node:test";
 
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { nowSeconds } from "../helpers.js";
-import { postgresVorhanden, zeilenBis } from "./hermes-mit-postgres.js";
-import { CALLEE_BEIN, EL_BEIN, HTTP_OK, bisVerarbeitet, bisWartende, elAuflegen, mitAnbieter as mitAnbieterMitStandardfrist, mitFremdemWartenden, platziereUndHebeAb, zaehleMarke } from "./vorspann-zwei-instanzen-hilfen.js";
+import { postgresVorhanden } from "./hermes-mit-postgres.js";
+import { CALLEE_BEIN, EL_BEIN, HTTP_OK, bisWartende, elAuflegen, istVerarbeitet, mitAnbieter as mitAnbieterMitStandardfrist, mitFremdemWartenden, platziereUndHebeAb, zaehleMarke } from "./vorspann-zwei-instanzen-hilfen.js";
 
 const ZEITGRENZE_MS = 120_000;
 const ZUGRIFFSFRIST_MS = 10_000;
@@ -26,8 +26,8 @@ function hangup(signer, srv, { callId, bein }) {
   }, { wartezeitMs: ZUGRIFFSFRIST_MS });
 }
 
-async function hangupMitZwischenaenderung({ a, sql, signer, aufrufe }, { vorher, bein }) {
-  const { callId } = await platziereUndHebeAb({ a, b: a, sql, signer, aufrufe });
+async function hangupMitZwischenaenderung(t, { a, sql, signer, aufrufe, warteBis }, { vorher, bein }) {
+  const { callId } = await platziereUndHebeAb(t, { a, b: a, sql, signer, aufrufe, warteBis });
   await sql(AUFGELEGT_SETZEN_SQL, [callId, JSON.stringify([vorher])]);
   await sql("BEGIN");
   await sql(ZEILE_SPERREN_SQL, [callId]);
@@ -41,35 +41,35 @@ async function hangupMitZwischenaenderung({ a, sql, signer, aufrufe }, { vorher,
 test("Hangup des Callee-Beins legt das EL-Bein auf, auch wenn eine andere Instanz es nach dem Laden aus aufgelegt herausgenommen hat", { timeout: ZEITGRENZE_MS }, async (t) => {
   if (!postgresVorhanden()) return;
   await mitAnbieter(t, async (srv) => {
-    await hangupMitZwischenaenderung(srv, { vorher: EL_BEIN, bein: CALLEE_BEIN });
-    await zeilenBis(async () => srv.aufrufe, (aufrufe) => elAuflegen(aufrufe).length === 1);
+    await hangupMitZwischenaenderung(t, srv, { vorher: EL_BEIN, bein: CALLEE_BEIN });
+    await srv.warteBis(t, () => elAuflegen(srv.aufrufe).length === 1);
   });
 });
 
 test("Hangup des EL-Beins legt das Callee-Bein auf, auch wenn eine andere Instanz es nach dem Laden aus aufgelegt herausgenommen hat", { timeout: ZEITGRENZE_MS }, async (t) => {
   if (!postgresVorhanden()) return;
   await mitAnbieter(t, async (srv) => {
-    await hangupMitZwischenaenderung(srv, { vorher: CALLEE_BEIN, bein: EL_BEIN });
-    await zeilenBis(async () => srv.aufrufe, (aufrufe) => calleeAuflegen(aufrufe).length === 1);
+    await hangupMitZwischenaenderung(t, srv, { vorher: CALLEE_BEIN, bein: EL_BEIN });
+    await srv.warteBis(t, () => calleeAuflegen(srv.aufrufe).length === 1);
   });
 });
 
 test("Hangup eines Beins legt das andere Bein nicht noch einmal auf, wenn es wirklich schon aufgelegt ist", { timeout: ZEITGRENZE_MS }, async (t) => {
   if (!postgresVorhanden()) return;
-  await mitAnbieter(t, async ({ a, sql, signer, aufrufe }) => {
-    const { callId } = await platziereUndHebeAb({ a, b: a, sql, signer, aufrufe });
+  await mitAnbieter(t, async ({ a, sql, signer, aufrufe, warteBis }) => {
+    const { callId } = await platziereUndHebeAb(t, { a, b: a, sql, signer, aufrufe, warteBis });
     await sql(AUFGELEGT_SETZEN_SQL, [callId, JSON.stringify([EL_BEIN])]);
     assert.equal((await hangup(signer, a, { callId, bein: CALLEE_BEIN })).status, HTTP_OK);
-    await zeilenBis(async () => (await sql("SELECT count(*)::int AS anzahl FROM vorspann_zustand WHERE call_id = $1", [callId])).rows[0].anzahl, (anzahl) => anzahl === 0);
+    await warteBis(t, async () => (await sql("SELECT count(*)::int AS anzahl FROM vorspann_zustand WHERE call_id = $1", [callId])).rows[0].anzahl === 0);
     assert.deepEqual(elAuflegen(aufrufe), []);
   });
 });
 
 test("Hangup eines Beins, dessen Zeile eine andere Instanz inzwischen entnommen hat, legt kein Bein auf und endet ohne Fehler", { timeout: ZEITGRENZE_MS }, async (t) => {
   if (!postgresVorhanden()) return;
-  await mitFremdemWartenden(t, () => mitAnbieter(t, async ({ a, sql, signer, aufrufe }) => {
-    const { callId } = await platziereUndHebeAb({ a, b: a, sql, signer, aufrufe });
-    await bisVerarbeitet(a, callId, "abgehoben");
+  await mitFremdemWartenden(t, () => mitAnbieter(t, async ({ a, sql, signer, aufrufe, warteBis }) => {
+    const { callId } = await platziereUndHebeAb(t, { a, b: a, sql, signer, aufrufe, warteBis });
+    await warteBis(t, () => istVerarbeitet(a, callId, "abgehoben"));
     await sql("BEGIN");
     await sql(ZEILE_SPERREN_SQL, [callId]);
     const antwort = hangup(signer, a, { callId, bein: CALLEE_BEIN });
@@ -77,7 +77,7 @@ test("Hangup eines Beins, dessen Zeile eine andere Instanz inzwischen entnommen 
     await sql("DELETE FROM vorspann_zustand WHERE call_id = $1", [callId]);
     await sql("COMMIT");
     assert.equal((await antwort).status, HTTP_OK);
-    await zeilenBis(async () => a.stdout, (text) => text.includes(`[vorspann] verarbeitet {"callId":"${callId}","ereignis":"aufgelegt"}`));
+    await warteBis(t, () => a.stdout.includes(`[vorspann] verarbeitet {"callId":"${callId}","ereignis":"aufgelegt"}`));
     assert.equal(zaehleMarke([a], "ereignis fehlgeschlagen"), 0);
     assert.deepEqual(elAuflegen(aufrufe), []);
     assert.deepEqual(calleeAuflegen(aufrufe), []);
