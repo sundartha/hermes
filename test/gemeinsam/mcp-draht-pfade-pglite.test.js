@@ -90,7 +90,7 @@ test("pglite-Drahtpfad Token ohne Ressourcen-Option liefert nur Werkzeuge und le
 });
 
 for (const label of BESTEHENDE_LABELS) {
-  test(`pglite-Pfadliste hat dieselben Labels wie MCP_WIRE_PATHS und jeder Eintrag liefert tools und instructions (${label})`, async () => {
+  test(`pglite-Pfadliste hat dieselben Labels wie die bisherige Drahtpfadliste und jeder Eintrag liefert tools und instructions (${label})`, async () => {
     const pfade = neuerExport("MCP_WIRE_PATHS_PGLITE", MCP_WIRE_PATHS_PGLITE);
     assert.deepEqual(pfade.map((pfad) => pfad.label), BESTEHENDE_LABELS, "Labels der pglite-Pfadliste");
     const gemessen = await pfade.find((pfad) => pfad.label === label).snapshot();

@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
 import test from "node:test";
 import pg from "pg";
 
@@ -8,6 +10,12 @@ import {
   neueAnrufe,
   postgresVorhanden,
 } from "./hermes-mit-postgres.js";
+
+const SPEICHERDATEI = "store.json";
+
+function keineSpeicherdatei(srv) {
+  assert.equal(fs.existsSync(path.join(srv.dataDir, SPEICHERDATEI)), false, "im Datenordner entsteht keine store.json");
+}
 
 const HTTP_OK = 200;
 const HTTP_TOO_MANY = 429;
@@ -46,7 +54,7 @@ test("PG-RAHMEN: Hermes laeuft unter einer RLS-Rolle ohne Superuser, der Anruf s
     } finally {
       await alsRolle.end();
     }
-    assert.deepEqual(srv.readStore().calls, [], "store.json enthaelt keinen Anruf");
+    keineSpeicherdatei(srv);
   });
 });
 
@@ -61,7 +69,7 @@ test("PG-STUNDENLIMIT: der Anruf ueber dem Stundenlimit erreicht den ElevenLabs-
       await abgelehnt(await rufeAn(srv), "stundenlimit");
       assert.equal(anbieter.starts().length, 1);
       assert.equal((await anrufeSql(sql, 1)).length, 1);
-      assert.deepEqual(srv.readStore().calls, []);
+      keineSpeicherdatei(srv);
     },
   );
 });
@@ -80,7 +88,7 @@ test("PG-ZIEL-LIMIT: der Anruf ueber dem Limit je Ziel erreicht den ElevenLabs-S
       assert.equal(anbieter.starts().length, 2);
       const anrufe = await anrufeSql(sql, 2);
       assert.equal(anrufe.length, 2);
-      assert.deepEqual(srv.readStore().calls, []);
+      keineSpeicherdatei(srv);
     },
   );
 });

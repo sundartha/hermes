@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
 import test from "node:test";
 
 import {
@@ -7,6 +9,12 @@ import {
   neueAnrufe,
   postgresVorhanden,
 } from "./hermes-mit-postgres.js";
+
+const SPEICHERDATEI = "store.json";
+
+function keineSpeicherdatei(srv) {
+  assert.equal(fs.existsSync(path.join(srv.dataDir, SPEICHERDATEI)), false, "im Datenordner entsteht keine store.json");
+}
 
 const HTTP_OK = 200;
 const HTTP_TOO_MANY = 429;
@@ -28,7 +36,7 @@ test("PG-STUNDENLIMIT-NEUSTART: nach hartem Neustart gegen dieselbe Datenbank za
       assert.equal((await res.json()).reason, "stundenlimit");
       assert.equal(zweiter.anbieter.starts().length, 0);
       assert.equal((await anrufeSql(sql, 1)).length, 1);
-      assert.deepEqual(zweiter.srv.readStore().calls, []);
+      keineSpeicherdatei(zweiter.srv);
     },
   );
 });
@@ -46,7 +54,7 @@ test("PG-GLEICHZEITIG: zwei gleichzeitige Anrufe an verschiedene Ziele ergeben a
       assert.equal((await abgelehnt.json()).reason, "stundenlimit");
       assert.equal(anbieter.starts().length, 1);
       assert.equal((await anrufeSql(sql, 1)).length, 1);
-      assert.deepEqual(srv.readStore().calls, []);
+      keineSpeicherdatei(srv);
     },
   );
 });
