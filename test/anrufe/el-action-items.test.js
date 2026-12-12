@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 import http from "node:http";
 import { test } from "node:test";
 
@@ -8,8 +9,10 @@ import { terminateAndBillCall } from "../../src/telephony/call-termination.ts";
 import * as ops from "../../src/store/state-ops.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
-import { storeOpsFacade, waitUntil, withFetch } from "../helpers.js";
+import { storeOpsFacade, withFetch } from "../helpers.js";
+import { warteBis } from "../pg-helpers.js";
 
+const ZEITGRENZE_MS = 120_000;
 const ACCOUNT = { apiKey: "test-key", apiBase: "https://el.test" };
 const HTTP_OK = 200;
 
@@ -69,16 +72,18 @@ function makeStateStore() {
   return { state, call, store: storeOpsFacade(state) };
 }
 
-async function pollConversation(conversation) {
+async function pollConversation(t, conversation) {
   const { state, call, store } = makeStateStore();
   call.elevenlabsConversationId = conversation.conversation_id;
   let billed = false;
+  const abrechnung = new EventEmitter();
   const el = makeElevenLabsOutbound({
     store,
     config: withConfigNamespaces({ elevenLabsOutbound: ACCOUNT }),
     terminateAndBillCall,
     billThunk: () => () => {
       billed = true;
+      abrechnung.emit("aenderung", "abrechnung");
     },
     finishCall: () => {},
   });
@@ -89,14 +94,14 @@ async function pollConversation(conversation) {
         : { ok: true, status: HTTP_OK },
     async () => {
       await el.abfrageDurchLauf(call.id);
-      await waitUntil(() => billed);
+      await warteBis(t, { quellen: [abrechnung] }, () => billed);
     },
   );
   return { state, call, store };
 }
 
-test("EL-Ergebnisabruf: der vereinbarte naechste Schritt landet als Action Item am Store", async () => {
-  const { state, call } = await pollConversation(CONVERSATION_MIT_TERMIN);
+test("EL-Ergebnisabruf: der vereinbarte naechste Schritt landet als Action Item am Store", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const { state, call } = await pollConversation(t, CONVERSATION_MIT_TERMIN);
 
   assert.equal(state.actionItems.length, 1, "genau ein Action Item aus einem naechsten Schritt");
   assert.equal(state.actionItems[0].text, NEXT_STEP_TEXT, "der Wortlaut des Anbieters, unveraendert");
@@ -105,25 +110,25 @@ test("EL-Ergebnisabruf: der vereinbarte naechste Schritt landet als Action Item 
   assert.deepEqual(call.actionItemIds, [state.actionItems[0].id], "der Anruf kennt sein Item");
 });
 
-test("EL-Ergebnisabruf: hat dasselbe Gespraech einen Termin hergegeben, ist der naechste Schritt ein Termin", async () => {
-  const { state } = await pollConversation(CONVERSATION_MIT_TERMIN);
+test("EL-Ergebnisabruf: hat dasselbe Gespraech einen Termin hergegeben, ist der naechste Schritt ein Termin", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const { state } = await pollConversation(t, CONVERSATION_MIT_TERMIN);
   assert.equal(state.actionItems[0].type, "appointment");
 });
 
-test("EL-Ergebnisabruf: ohne Termin im Gespraech ist der naechste Schritt eine Aufgabe", async () => {
-  const { state } = await pollConversation(CONVERSATION_OHNE_TERMIN);
+test("EL-Ergebnisabruf: ohne Termin im Gespraech ist der naechste Schritt eine Aufgabe", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const { state } = await pollConversation(t, CONVERSATION_OHNE_TERMIN);
   assert.equal(state.actionItems.length, 1);
   assert.equal(state.actionItems[0].text, NEXT_STEP_WITHOUT_APPOINTMENT);
   assert.equal(state.actionItems[0].type, "todo");
 });
 
-test("EL-Ergebnisabruf: nennt das Gespraech keinen naechsten Schritt, entsteht KEIN Action Item - nichts wird erfunden", async () => {
-  const { state } = await pollConversation(CONVERSATION_OHNE_NAECHSTEN_SCHRITT);
+test("EL-Ergebnisabruf: nennt das Gespraech keinen naechsten Schritt, entsteht KEIN Action Item - nichts wird erfunden", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const { state } = await pollConversation(t, CONVERSATION_OHNE_NAECHSTEN_SCHRITT);
   assert.deepEqual(state.actionItems, []);
 });
 
-test("EL-Ergebnisabruf: ein zweiter Durchlauf derselben Antwort legt KEIN zweites Item an (Entdopplung des Bestands-Mutators)", async () => {
-  const { state, call, store } = await pollConversation(CONVERSATION_MIT_TERMIN);
+test("EL-Ergebnisabruf: ein zweiter Durchlauf derselben Antwort legt KEIN zweites Item an (Entdopplung des Bestands-Mutators)", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const { state, call, store } = await pollConversation(t, CONVERSATION_MIT_TERMIN);
   store.addActionItem(call.id, NEXT_STEP_TEXT, "appointment");
   assert.equal(state.actionItems.length, 1);
 });
@@ -156,8 +161,8 @@ async function listActionItemsFor(state) {
   }
 }
 
-test("list_action_items liefert nach einem ElevenLabs-Gespraech den vereinbarten naechsten Schritt statt Leertext", async () => {
-  const { state } = await pollConversation(CONVERSATION_MIT_TERMIN);
+test("list_action_items liefert nach einem ElevenLabs-Gespraech den vereinbarten naechsten Schritt statt Leertext", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const { state } = await pollConversation(t, CONVERSATION_MIT_TERMIN);
   const text = await listActionItemsFor(state);
 
   assert.notEqual(
@@ -169,7 +174,7 @@ test("list_action_items liefert nach einem ElevenLabs-Gespraech den vereinbarten
   assert.ok(text.includes(NEXT_STEP_TEXT), `der Wortlaut muss ankommen, war: ${text}`);
 });
 
-test("list_action_items: ohne naechsten Schritt im Gespraech bleibt der ehrliche Leertext stehen", async () => {
-  const { state } = await pollConversation(CONVERSATION_OHNE_NAECHSTEN_SCHRITT);
+test("list_action_items: ohne naechsten Schritt im Gespraech bleibt der ehrliche Leertext stehen", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const { state } = await pollConversation(t, CONVERSATION_OHNE_NAECHSTEN_SCHRITT);
   assert.equal(await listActionItemsFor(state), "Keine offenen Action Items.");
 });

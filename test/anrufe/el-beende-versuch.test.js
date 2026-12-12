@@ -1,3 +1,4 @@
+import { EventEmitter } from "node:events";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import express from "express";
@@ -21,7 +22,8 @@ import { cappedEndedAtMs, classifyCallTime } from "../../src/store/state-ops.js"
 import { VOICE_ENGINE } from "../../src/config.ts";
 import { MS_PER_SECOND } from "../../src/utils/timer.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
-import { waitUntil, waitUntilMitLauf, withFetch } from "../helpers.js";
+import { withFetch } from "../helpers.js";
+import { warteBis } from "../pg-helpers.js";
 import { CONVERSATION_DONE_WITH_ANALYSIS, ERROR_ENVELOPES } from "../fixtures/elevenlabs-conversations.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { vorspannDiAttrappe } from "../gemeinsam/vorspann-fahrzeug.js";
@@ -520,10 +522,24 @@ test("EL-Deckel: die Konstante fuer cancel_call ist an den besessenen Vorlagenwe
 });
 
 const WAIT_UNTIL_POLL_INTERVAL_MS = 5;
+const ZEITGRENZE_MS = 120_000;
+
+function fristenTaktAttrappe() {
+  const takt = { el: null, geplant: false };
+  takt.setzeAbfrageFrist = async ({ callId }) => {
+    if (takt.geplant) return;
+    takt.geplant = true;
+    setImmediate(() => {
+      takt.geplant = false;
+      void takt.el.abfrageDurchLauf(callId);
+    });
+  };
+  return takt;
+}
 
 const POLL_ZOMBIE_MARGIN_S = 60;
 
-test("Poll-Obergrenze: ein Call aelter als ELEVENLABS_PROVIDER_MAX_DURATION_S terminiert statt endlos weiter zu pollen (Anbieter bleibt unerreichbar)", async () => {
+test("Poll-Obergrenze: ein Call aelter als ELEVENLABS_PROVIDER_MAX_DURATION_S terminiert statt endlos weiter zu pollen (Anbieter bleibt unerreichbar)", { timeout: ZEITGRENZE_MS }, async (t) => {
   const laengstAbgelaufen = new Date(
     Date.now() - (ELEVENLABS_PROVIDER_MAX_DURATION_S + POLL_ZOMBIE_MARGIN_S) * MS_PER_SECOND,
   ).toISOString();
@@ -544,12 +560,14 @@ test("Poll-Obergrenze: ein Call aelter als ELEVENLABS_PROVIDER_MAX_DURATION_S te
     },
   };
   let billed = false;
+  const abrechnung = new EventEmitter();
   const el = makeElevenLabsOutbound({
     store,
     config: elConfig(),
     terminateAndBillCall,
     billThunk: () => () => {
       billed = true;
+      abrechnung.emit("aenderung", "abrechnung");
     },
     finishCall: () => {},
   });
@@ -557,7 +575,7 @@ test("Poll-Obergrenze: ein Call aelter als ELEVENLABS_PROVIDER_MAX_DURATION_S te
     async () => ({ ok: false, status: HTTP_UNPROCESSABLE }),
     async () => {
       await el.abfrageDurchLauf(call.id);
-      await waitUntil(() => billed);
+      await warteBis(t, { quellen: [abrechnung] }, () => billed);
     },
   );
   assert.equal(call.status, "failed", "terminiert statt endlos weiterzupollen");
@@ -570,7 +588,7 @@ const PERMANENT_ERROR_FAELLE = [
 ];
 
 for (const fall of PERMANENT_ERROR_FAELLE) {
-  test(`F2 (${fall.id}): DAUERHAFTER Fehler stoppt den Poll erst NACH PERMANENT_ERROR_STREAK_LIMIT Versuchen IN FOLGE, nicht beim ersten`, async () => {
+  test(`F2 (${fall.id}): DAUERHAFTER Fehler stoppt den Poll erst NACH PERMANENT_ERROR_STREAK_LIMIT Versuchen IN FOLGE, nicht beim ersten`, { timeout: ZEITGRENZE_MS }, async (t) => {
     const geradeErst = new Date().toISOString();
     const call = {
       id: `call_permanent_${fall.envelope.httpStatus}`,
@@ -594,14 +612,18 @@ for (const fall of PERMANENT_ERROR_FAELLE) {
       },
       recordAnsweredUnclearReason: (_id, reason) => reasons.push(reason),
     };
+    const takt = fristenTaktAttrappe();
+    store.setzeAbfrageFrist = takt.setzeAbfrageFrist;
     let billed = false;
+    const abrechnung = new EventEmitter();
     let pollAttempts = 0;
-    const el = makeElevenLabsOutbound({
+    takt.el = makeElevenLabsOutbound({
       store,
       config: elConfig(),
       terminateAndBillCall,
       billThunk: () => () => {
         billed = true;
+        abrechnung.emit("aenderung", "abrechnung");
       },
       finishCall: () => {},
     });
@@ -611,7 +633,8 @@ for (const fall of PERMANENT_ERROR_FAELLE) {
         return { ok: false, status: fall.envelope.httpStatus, json: async () => fall.envelope.body };
       },
       async () => {
-        await waitUntilMitLauf(el, call.id, () => billed);
+        await takt.el.abfrageDurchLauf(call.id);
+        await warteBis(t, { quellen: [abrechnung] }, () => billed);
       },
     );
     assert.equal(call.status, "failed", "DAUERHAFT stoppt den Poll, statt endlos weiterzupollen");
@@ -630,7 +653,7 @@ for (const fall of PERMANENT_ERROR_FAELLE) {
   });
 }
 
-test("F3: ein ungemessener Fehlerstatus (500) bleibt VORUEBERGEHEND - der Poll haelt durch, bis das echte Ergebnis da ist", async () => {
+test("F3: ein ungemessener Fehlerstatus (500) bleibt VORUEBERGEHEND - der Poll haelt durch, bis das echte Ergebnis da ist", { timeout: ZEITGRENZE_MS }, async (t) => {
   const geradeErst = new Date().toISOString();
   const call = {
     id: "call_transient_recovery",
@@ -653,10 +676,13 @@ test("F3: ein ungemessener Fehlerstatus (500) bleibt VORUEBERGEHEND - der Poll h
       return call;
     },
   };
+  const takt = fristenTaktAttrappe();
+  store.setzeAbfrageFrist = takt.setzeAbfrageFrist;
   let billed = false;
+  const abrechnung = new EventEmitter();
   let getAttempts = 0;
   const TRANSIENT_FAILURES_BEFORE_SUCCESS = 2;
-  const el = makeElevenLabsOutbound({
+  takt.el = makeElevenLabsOutbound({
     store,
     config: withConfigNamespaces({
       elevenLabsOutbound: { ...ACCOUNT, resultPollMs: WAIT_UNTIL_POLL_INTERVAL_MS },
@@ -664,6 +690,7 @@ test("F3: ein ungemessener Fehlerstatus (500) bleibt VORUEBERGEHEND - der Poll h
     terminateAndBillCall,
     billThunk: () => () => {
       billed = true;
+      abrechnung.emit("aenderung", "abrechnung");
     },
     finishCall: () => {},
   });
@@ -675,7 +702,8 @@ test("F3: ein ungemessener Fehlerstatus (500) bleibt VORUEBERGEHEND - der Poll h
       return { ok: true, status: HTTP_OK, json: async () => CONVERSATION_DONE_WITH_ANALYSIS };
     },
     async () => {
-      await waitUntilMitLauf(el, call.id, () => billed);
+      await takt.el.abfrageDurchLauf(call.id);
+      await warteBis(t, { quellen: [abrechnung] }, () => billed);
     },
   );
   assert.ok(
