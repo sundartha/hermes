@@ -61,50 +61,6 @@ export function macheVorspannFristenSql({ runner }) {
   };
 }
 
-export function macheSpeicherVorspannFristen({ zustand }) {
-  const eintraege = new Map();
-  const schluessel = ({ tenantId, callId }) => `${tenantId}/${callId}`;
-  const setzen = async ({ tenantId, callId, frist, faelligAt }) => {
-    if (!FRISTEN[frist] || !(await zustand.lade({ tenantId, callId }))) return;
-    const marken = eintraege.get(schluessel({ tenantId, callId })) ?? { tenantId, callId };
-    marken[frist] = { ...marken[frist], faelligAt, versuche: 0 };
-    eintraege.set(schluessel({ tenantId, callId }), marken);
-  };
-  return {
-    setze: setzen,
-    leere: ({ tenantId, callId, frist }) => setzen({ tenantId, callId, frist, faelligAt: null }),
-    faellige: async ({ limitJeMandant, leaseMs, jetztMs }) => {
-      const gefunden = [];
-      const jeMandant = new Map();
-      for (const frist of Object.keys(FRISTEN)) {
-        const reif = [...eintraege.values()]
-          .filter((marken) => {
-            const stand = marken[frist];
-            return stand?.faelligAt && Date.parse(stand.faelligAt) <= jetztMs && !(stand.leaseBis > jetztMs);
-          })
-          .sort((links, rechts) => Date.parse(links[frist].faelligAt) - Date.parse(rechts[frist].faelligAt) || links.callId.localeCompare(rechts.callId));
-        for (const marken of reif) {
-          if (!(await zustand.lade(marken))) continue;
-          const bisher = jeMandant.get(`${frist}/${marken.tenantId}`) ?? 0;
-          if (bisher >= limitJeMandant) continue;
-          jeMandant.set(`${frist}/${marken.tenantId}`, bisher + 1);
-          const stand = marken[frist];
-          stand.leaseBis = jetztMs + leaseMs;
-          stand.versuche += 1;
-          gefunden.push({
-            callId: marken.callId,
-            tenantId: marken.tenantId,
-            frist,
-            faelligAt: new Date(stand.faelligAt).toISOString(),
-            versuche: stand.versuche,
-          });
-        }
-      }
-      return gefunden;
-    },
-  };
-}
-
 export const fristenEintraege = ({ vorspann, uebrige }) => ({
   faelligeFristen: (anfrage) => (anfrage.art === "vorspann" ? vorspann.faellige(anfrage) : uebrige(anfrage)),
   setzeVorspannFrist: vorspann.setze,

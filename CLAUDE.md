@@ -1,7 +1,7 @@
 # Hermes
 
 Autonomer Telefon-KI-Agent: Telnyx und ElevenLabs für die Telefonie, Claude als Gesprächs-Gehirn, MCP-Server.
-Multi-Tenant, JSON- oder Postgres-Store, OAuth/OIDC-Auth.
+Multi-Tenant, Postgres-Store, OAuth/OIDC-Auth.
 Nimmt echte Anrufe an und löst echte Anrufe und SMS aus (Kosten!), speichert Gesprächs-Transkripte.
 Der Dienst läuft öffentlich erreichbar (Render) und telefoniert mit echten Menschen; Sicherheits- und Kosten-Gates haben Vorrang vor Features.
 Naming: **Hermes** ist Produkt und Agent, **Sundartha** die Firma (`sundartha.com`). Repo-Verzeichnis, Render-Service und einige Env-Namen heißen noch `vodafone-agent`; der Umzug ist nicht Teil normaler Aufgaben.

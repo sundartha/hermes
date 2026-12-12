@@ -13,12 +13,7 @@ const ZUSTELLUNG_SETZEN_SQL = `UPDATE call SET consults = (
     FROM jsonb_array_elements(consults) WITH ORDINALITY AS eintrag(value, ordinality))
   WHERE id = $1 AND jsonb_typeof(consults) = 'array'`;
 
-export function rueckfrageAusZustand(zustand, callId, afterEventId) {
-  const call = zustand.calls.find((eintrag) => eintrag.id === callId);
-  return { consult: pendingConsult(zustand, callId, afterEventId), status: call?.status ?? null };
-}
-
-export function zustellzeitAusZustand(zustand, callId, eventId) {
+function zustellzeitAusZustand(zustand, callId, eventId) {
   const call = zustand.calls.find((eintrag) => eintrag.id === callId);
   return call?.consults?.find((consult) => consult.id === eventId)?.askDeliveredAt ?? null;
 }
