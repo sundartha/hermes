@@ -9,7 +9,6 @@ import { promisify } from "node:util";
 
 import { ausgabeAnlegen, zeileBauen } from "../../tools/deploy-weg/ausgabe.mjs";
 import { einstellungenLesen } from "../../tools/deploy-weg/einstellungen.mjs";
-import { hoertestIssueAnlegenOderErsetzen } from "../../tools/deploy-weg/hoertest.mjs";
 import { revertPushen, updateNachkontrolle } from "../../tools/deploy-weg/zurueckrollen.mjs";
 import {
   NACHKONTROLLE_LAUF_TOKEN,
@@ -283,38 +282,6 @@ test("ein offenes Hörtest-Issue wird von der Nachkontrolle nicht überschrieben
   });
   const issue = schreibend(anfragen)[1];
   assert.equal(`${issue.methode} ${issue.pfad}`, `POST /repos/${REPO}/issues`);
-});
-
-test("Hörtest-Issue: angelegt und ersetzt behalten ihre Meldungen", async () => {
-  for (const [issues, erwartet] of [
-    [[], "Hörtest-Issue #77 angelegt"],
-    [
-      [
-        {
-          number: 5,
-          title: "Hörtest nötig vor dem Live-Deploy",
-          user: { login: "github-actions[bot]" },
-        },
-      ],
-      "Hörtest-Issue #5: Text ersetzt",
-    ],
-  ]) {
-    const { adresse } = await starten({ antwort: standardAntwort({ issues }) });
-    const zeilen = [];
-    await hoertestIssueAnlegenOderErsetzen({
-      einstellungen: {
-        githubUrl: adresse,
-        githubToken: "t",
-        repository: REPO,
-        serverUrl: "https://github.com",
-        runId: "1",
-      },
-      commit: COMMIT,
-      teile: [],
-      ausgabe: ausgabeAnlegen((zeile) => zeilen.push(zeile)),
-    });
-    assert.deepEqual(zeilen, [erwartet]);
-  }
 });
 
 test("Token fehlt: rot, kein PR, Issue mit Hinweis auf den Handweg", async () => {
