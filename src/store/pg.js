@@ -442,7 +442,40 @@ function macheAnrufSuche({ runner, requireState, wache, eigene }) {
       throw err;
     }
   };
-  return { attachActiveCallRow, attachActiveCallImMandanten, attachActiveCallByKey, leseAnruf, leseAnrufMitClient, leseAnrufUngebunden, leseAnrufAusDatenbank };
+  const leseAnrufFuerAnzeige = (id) => anzeigeAbgleich({ runner, eigene, lese: leseAnrufUngebunden, anrufLesen }, id);
+  return { attachActiveCallRow, attachActiveCallImMandanten, attachActiveCallByKey, leseAnruf, leseAnrufMitClient, leseAnrufUngebunden, leseAnrufAusDatenbank, leseAnrufFuerAnzeige };
+}
+
+async function anzeigeAbgleich({ runner, eigene, lese, anrufLesen }, id) {
+  const bekannt = await lese(id);
+  if (!bekannt || bekannt.elNachlaufStartedAt || !eigene.has(bekannt.id)) return bekannt;
+  try {
+    const gelesen = await mitZeitgrenze(runner, { arbeit: (frisch) => anrufLesen(frisch, id), nurFrist: true });
+    return anzeigeStand(bekannt, gelesen);
+  } catch (err) {
+    console.error("[pg] leseCall fehlgeschlagen:", err.message);
+    return bekannt;
+  }
+}
+
+function beendeteKopieStand(bekannt, gelesen) {
+  const stand = { ...bekannt, transcript: gelesen.transcript };
+  for (const feld of ["answeredAt", "endedAt", "summary", "failureReason"]) stand[feld] = bekannt[feld] || gelesen[feld];
+  return stand;
+}
+
+function abgebrochenStand(mitNachlauf, gelesen) {
+  return { ...mitNachlauf, status: "completed", endedAt: gelesen.endedAt || mitNachlauf.endedAt, failureReason: null };
+}
+
+function anzeigeStand(bekannt, gelesen) {
+  const mitNachlauf = gelesen?.elNachlaufStartedAt ? { ...bekannt, elNachlaufStartedAt: gelesen.elNachlaufStartedAt } : bekannt;
+  if (!gelesen || gelesen.status === ANRUF_AKTIV) return mitNachlauf;
+  if (bekannt.status === "failed" && gelesen.status === "cancelled") return abgebrochenStand(mitNachlauf, gelesen);
+  if (bekannt.status !== ANRUF_AKTIV && gelesen.transcript.length <= bekannt.transcript.length) return mitNachlauf;
+  if (bekannt.status !== ANRUF_AKTIV) return beendeteKopieStand(mitNachlauf, gelesen);
+  const { status, answeredAt, endedAt, summary, failureReason, transcript } = gelesen;
+  return { ...mitNachlauf, status, answeredAt, endedAt, summary, failureReason, transcript };
 }
 
 async function loesen(wache, callId, schreiben) {
@@ -518,7 +551,7 @@ function plattformBindungMethoden({ requireState, plattformNutzung }) {
   };
 }
 
-function anrufStatusMethoden({ requireState, save, wache, eigene, attachActiveCallRow, attachActiveCallImMandanten, attachActiveCallByKey, leseAnruf, leseAnrufUngebunden, leseAnrufAusDatenbank, anrufAnlegen, anlegenZuruecknehmen, anrufe, posteingang, posteingangAnrufe }) {
+function anrufStatusMethoden({ requireState, save, wache, eigene, attachActiveCallRow, attachActiveCallImMandanten, attachActiveCallByKey, leseAnruf, leseAnrufUngebunden, leseAnrufAusDatenbank, leseAnrufFuerAnzeige, anrufAnlegen, anlegenZuruecknehmen, anrufe, posteingang, posteingangAnrufe }) {
   return {
     createCall(input) {
       const call = ops.createCall(requireState(), { ...input, instanz: EIGENE_KENNUNG });
@@ -550,7 +583,7 @@ function anrufStatusMethoden({ requireState, save, wache, eigene, attachActiveCa
     bewachteAnrufe: () => wache.bewachte(),
     leseCall: leseAnruf,
     leseCallAusDatenbank: leseAnrufAusDatenbank,
-    leseCallUngebunden: leseAnrufUngebunden,
+    leseCallUngebunden: (id, { fuerAnzeige = false } = {}) => (fuerAnzeige ? leseAnrufFuerAnzeige(id) : leseAnrufUngebunden(id)),
     attachActiveCall(wert, { schluessel, mandant } = {}) {
       if (schluessel) return attachActiveCallByKey(SCHLUESSEL_ARTEN[schluessel], wert);
       return mandant ? attachActiveCallImMandanten(wert, mandant) : attachActiveCallRow(ACTIVE_CALL_BY_ID_SQL, wert);

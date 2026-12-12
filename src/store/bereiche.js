@@ -353,7 +353,7 @@ export function speicherBereiche(speicher) {
       numberRecordByE164: async (e164) => nummerSuchen(speicher, e164),
     },
     gespraech: {
-      getCall: async (callId) => (speicher.leseCall ? speicher.leseCall(callId) : speicher.getCall(callId)),
+      getCall: async (callId) => speicher.getCall(callId),
       countCallerTurn: async (callId) => speicher.countCallerTurn(callId),
     },
     kostenbelege: kostenbelegeBereich(speicher),
