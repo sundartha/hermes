@@ -25,6 +25,7 @@ const WIEDERGABE_FRIST_MS = UHR_SCHRITT_MS;
 const EL_FRIST_MS = 2 * UHR_SCHRITT_MS;
 const EL_FRIST_SCHRITTE = 2;
 const EINMAL = 1;
+const NIE = 0;
 const TARIF_CENTS = 7;
 const NUMMER_PRAEFIX = "+4915112395";
 const AUDIO_BYTES = 200_000;
@@ -97,6 +98,7 @@ const aufleger = (attrappe, callId) => [
   aktionen(attrappe, calleeVon(callId), "hangup").length,
   aktionen(attrappe, elVon(callId), "hangup").length,
 ];
+const bruecken = (attrappe, callId) => aktionen(attrappe, calleeVon(callId), "bridge").length;
 const vorkommen = (text, teil) => text.split(teil).length - EINMAL;
 
 function beantworte({ req, res }, anfrage) {
@@ -198,7 +200,10 @@ const anrufIn = async (id) => {
   const { calls } = await umgebung.srv.leseSpeicher();
   return calls.find((eintrag) => eintrag.id === id);
 };
+const rueckfallLog = (grund, callId) => `[el-vorspann] rueckfall grund=${grund} call=${callId}`;
 const logZeileMit = (callId, aktion) => `[el-vorspann] ${aktion} fehlgeschlagen call=${callId}:`;
+const abrechnungLog = (callId) =>
+  `[terminateAndBillCall] Settlement fehlgeschlagen (call=${callId}):`;
 const kostenCents = async () => {
   const { usage } = await umgebung.srv.leseSpeicher();
   return usage[TENANT_ID].costCents;
@@ -296,4 +301,31 @@ test("3365-F7a: scheitert das Speichern des Vermerks bei der EL-Frist, bleibt es
   await speicherBis(t, () => abgerechnet(callId));
   assert.equal((await kostenCents()) - vorher, TARIF_CENTS);
   assert.equal(vorkommen(srv.stdout, logZeileMit(callId, "vermerk")), EINMAL);
+});
+
+test("3365-F7: scheitert das Speichern des Endes nach der Wiedergabe-Frist, bleibt es beim Auflegen und einem Fehler ende im Log", async (t) => {
+  const { attrappe, srv } = umgebung;
+  const callId = await abgehobenerAnruf();
+  await wiedergabeFristAblaufen();
+  await warteAuf(() => gleich(attrappe, callId, [EINMAL, EINMAL]));
+  assert.equal(bruecken(attrappe, callId), NIE);
+  const vorher = await kostenCents();
+  let ende;
+  await mitGesperrtemSpeicher(async () => {
+    ende = sende(callId, "call.hangup");
+    await warteAuf(() => srv.stdout.includes(logZeileMit(callId, "ende")));
+    await warteAuf(() => srv.stdout.includes(abrechnungLog(callId)));
+  });
+  await ende;
+  assert.deepEqual(aufleger(attrappe, callId), [EINMAL, EINMAL]);
+  assert.equal(vorkommen(srv.stdout, logZeileMit(callId, "ende")), EINMAL);
+  assert.equal(vorkommen(srv.stdout, rueckfallLog("vorspann_nicht_abgespielt", callId)), EINMAL);
+  assert.equal(vorkommen(srv.stdout, abrechnungLog(callId)), EINMAL);
+  await abgehobenerAnruf();
+  await speicherBis(t, () => abgerechnet(callId));
+  const gebucht = await kostenCents();
+  assert.equal(gebucht - vorher, TARIF_CENTS);
+  umgebung.srv = await umgebung.srv.neustart();
+  await abgehobenerAnruf();
+  assert.equal(await kostenCents(), gebucht);
 });

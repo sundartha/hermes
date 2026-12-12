@@ -22,8 +22,8 @@ const REGISTRIERUNG = "phnum_pg_3553";
 const EL_SPALTE_SQL = "SELECT el_call_control_id FROM call WHERE id = $1";
 
 const ABGEHOBEN_SQL = "SELECT id FROM call WHERE answered_at IS NOT NULL";
-const ARBEITENDE_SITZUNGEN_SQL = `SELECT count(*)::int AS anzahl FROM pg_stat_activity
-  WHERE datname = current_database() AND pid <> pg_backend_pid() AND (state = 'active' OR state LIKE 'idle in transaction%')`;
+const SCHREIBENDE_SITZUNGEN_SQL = `SELECT count(*)::int AS anzahl FROM pg_stat_activity
+  WHERE datname = current_database() AND pid <> pg_backend_pid() AND backend_xid IS NOT NULL`;
 const RUHE = 0;
 
 function adminAdresse(rollenAdresse) {
@@ -44,7 +44,7 @@ async function mitHermesAufPostgres(t, lauf) {
     warteBis(t, { quellen: [quellen.aenderungen, ...gestartet.map((instanz) => instanz.ereignisse)] }, bedingung);
   const nachAbgehobenGespeichert = async () => {
     await bis(async () => (await sql(ABGEHOBEN_SQL)).rows.length > 0);
-    await bis(async () => (await sql(ARBEITENDE_SITZUNGEN_SQL)).rows[0].anzahl === RUHE);
+    await bis(async () => (await sql(SCHREIBENDE_SITZUNGEN_SQL)).rows[0].anzahl === RUHE);
   };
   const attrappe = await starteAttrappe(nachAbgehobenGespeichert);
   const signer = makeTelnyxSigner();
