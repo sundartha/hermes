@@ -2,11 +2,12 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { EL_INBOUND_ACCESS_BOOT_ENV, seedState, EL_OUTBOUND_BOOT_ENV } from "../helpers.js";
-import { starteHermesAufPglite, waitForStoreStatePg } from "../pg-helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 
 const HTTP_OK = 200;
+const ZEITGRENZE_MS = 120_000;
 const KUNDE = "t_el_ein";
 const ABSENDER = "+12025552100";
 const EL_PLAETZE = 6;
@@ -44,7 +45,7 @@ const nimmEingehendAn = (srv, nummer) =>
     body: new URLSearchParams({ CallSid: `CAelein${nummer}`, From: anruferVon(nummer), To: ABSENDER }),
   });
 
-test("Eingehend ElevenLabs: sechs ueber /voice/incoming angenommene ElevenLabs-Anrufe fuellen die ElevenLabs-Plaetze, der naechste ausgehende ElevenLabs-Anruf wartet mit dialing", async () => {
+test("Eingehend ElevenLabs: sechs ueber /voice/incoming angenommene ElevenLabs-Anrufe fuellen die ElevenLabs-Plaetze, der naechste ausgehende ElevenLabs-Anruf wartet mit dialing", { timeout: ZEITGRENZE_MS }, async (t) => {
   const srv = await starteHermesAufPglite({
     env: {
       ...EL_INBOUND_ACCESS_BOOT_ENV,
@@ -59,7 +60,10 @@ test("Eingehend ElevenLabs: sechs ueber /voice/incoming angenommene ElevenLabs-A
   try {
     assert.equal((await rufeAusgehendAn(srv, 0)).status, HTTP_OK);
     for (let nummer = 1; nummer <= EL_PLAETZE; nummer += 1) assert.equal((await nimmEingehendAn(srv, nummer)).status, HTTP_OK);
-    const stand = await waitForStoreStatePg(srv, (s) => s.calls.filter((call) => call.direction === "inbound").length >= EL_PLAETZE);
+    const stand = await srv.warteBis(t, async () => {
+      const zustand = await srv.leseSpeicher();
+      return zustand.calls.filter((call) => call.direction === "inbound").length >= EL_PLAETZE && zustand;
+    });
     assert.ok(stand.calls.filter((call) => call.direction === "inbound").every((call) => call.costProfile === "telnyx_inbound_el_convai"));
     const wartend = await rufeAusgehendAn(srv, 1);
     assert.equal(wartend.status, HTTP_OK);

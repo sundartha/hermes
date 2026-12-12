@@ -1,15 +1,15 @@
 import { test, before } from "node:test";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
+import { EventEmitter } from "node:events";
 import http from "node:http";
 import {
   EL_INBOUND_ACCESS_BOOT_ENV,
   TELNYX_TEST_TENANT_NUMBER,
   seedWithTelnyxNumber,
-  waitForLog,
 } from "../helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufPglite, warteBis } from "../pg-helpers.js";
 import { neuePglite } from "../pglite-helfer.js";
 import { ohne as ohneFeld } from "../gemeinsam/umgebung.mjs";
 
@@ -42,8 +42,7 @@ const ZAHL_STATT_STRING = 42;
 const KAPPUNG_UEBERHANG = 2;
 const MISCH_ANZAHL = 6;
 const ZEIT_ANZAHL = 6;
-const MAX_FLUSH_RUNDEN = 50;
-const E2E_TIMEOUT_MS = 10000;
+const ZEITGRENZE_MS = 120_000;
 const GEHEIMER_FEHLERTEXT = "GEHEIM-iex-a8-fehlertext";
 const FREMDE_DID = "+493000009999";
 const ZWEITE_NUMMER = 2;
@@ -491,9 +490,11 @@ test("IEX-A8-11: BELEGT setzt, ABWEICHUNG loescht, UNBEKANNT laesst stehen, nich
 function verzoegerterElRead() {
   const offen = { jetzt: 0, max: 0 };
   const zurueckgehalten = [];
+  const ereignisse = new EventEmitter();
   return {
     offen,
     zurueckgehalten,
+    ereignisse,
     fetchPhoneNumber: (phoneNumberId) =>
       new Promise((resolve) => {
         offen.jetzt += 1;
@@ -506,30 +507,28 @@ function verzoegerterElRead() {
           },
           freigegeben: false,
         });
+        ereignisse.emit("aenderung");
       }),
   };
 }
 
-async function eventLoopDurchlauf() {
-  await new Promise((resolve) => setImmediate(resolve));
-}
-
-test("IEX-A8-12: hoechstens SWEEP_PARALLEL GETs offen, Ergebniszeile erst nach dem LETZTEN GET", async () => {
+test("IEX-A8-12: hoechstens SWEEP_PARALLEL GETs offen, Ergebniszeile erst nach dem LETZTEN GET", { timeout: ZEITGRENZE_MS }, async (t) => {
   const letzteId = `phnum_a8_${ZEIT_ANZAHL}`;
   const numbers = Array.from({ length: ZEIT_ANZAHL }, (_leer, versatz) => nummer({ index: versatz + 1 }));
   const elRead = verzoegerterElRead();
   const { logger, laeuft } = lauf({ store: fakeStore(numbers), elRead });
-
-  for (let runde = 0; runde < MAX_FLUSH_RUNDEN; runde += 1) {
-    await eventLoopDurchlauf();
+  const ausserDerLetztenFreigeben = () => {
     for (const eintrag of elRead.zurueckgehalten.filter((kandidat) => !kandidat.freigegeben)) {
       if (eintrag.phoneNumberId === letzteId) continue;
       eintrag.freigegeben = true;
       eintrag.freigeben();
     }
-    if (elRead.zurueckgehalten.some((eintrag) => eintrag.phoneNumberId === letzteId)) break;
-  }
-  await eventLoopDurchlauf();
+  };
+
+  await warteBis(t, { quellen: [elRead.ereignisse] }, () => elRead.zurueckgehalten.length >= beleg.SWEEP_PARALLEL);
+  ausserDerLetztenFreigeben();
+  await warteBis(t, { quellen: [elRead.ereignisse] }, () => elRead.zurueckgehalten.length >= ZEIT_ANZAHL);
+  ausserDerLetztenFreigeben();
   assert.equal(elRead.offen.max, beleg.SWEEP_PARALLEL, "Positiv-Kontrolle: die Grenze wird ausgeschoepft, nie ueberschritten");
   assert.equal(elRead.zurueckgehalten.length, ZEIT_ANZAHL);
   assert.equal(logger.text().includes("sweep fertig"), false, "vor dem letzten GET keine Ergebniszeile");
@@ -586,10 +585,12 @@ test("IEX-A8-15: Log-Hygiene ueber einen Voll-Lauf - kein sipUser, kein Fingerab
 async function startFakeEl(body) {
   const zurueckgehalten = [];
   const empfangen = { anzahl: 0 };
+  const ereignisse = new EventEmitter();
   const server = http.createServer((req, res) => {
     if (req.method === "GET" && req.url === "/v1/convai/phone-numbers/phnum_a8") {
       empfangen.anzahl += 1;
       zurueckgehalten.push(res);
+      ereignisse.emit("aenderung");
       return;
     }
     res.writeHead(HTTP_NOT_FOUND).end();
@@ -598,6 +599,7 @@ async function startFakeEl(body) {
   return {
     basis: `http://127.0.0.1:${server.address().port}`,
     empfangen,
+    ereignisse,
     freigeben() {
       for (const res of zurueckgehalten.splice(0)) {
         res.writeHead(HTTP_OK, { "content-type": "application/json" }).end(JSON.stringify(body));
@@ -607,15 +609,7 @@ async function startFakeEl(body) {
   };
 }
 
-async function warteBis(pruefung, timeoutMs) {
-  const frist = Date.now() + timeoutMs;
-  while (!pruefung()) {
-    if (Date.now() > frist) throw new Error("Bedingung nicht erreicht");
-    await eventLoopDurchlauf();
-  }
-}
-
-test("IEX-A8-19: Spawn E2E - Dienst laeuft waehrend des GET, Ergebniszeile und Beleg danach", async () => {
+test("IEX-A8-19: Spawn E2E - Dienst laeuft waehrend des GET, Ergebniszeile und Beleg danach", { timeout: ZEITGRENZE_MS }, async (t) => {
   const sipUser = EL_INBOUND_ACCESS_BOOT_ENV.ELEVENLABS_INBOUND_SIP_USER;
   const fakeEl = await startFakeEl({
     phone_number: TELNYX_TEST_TENANT_NUMBER,
@@ -637,16 +631,14 @@ test("IEX-A8-19: Spawn E2E - Dienst laeuft waehrend des GET, Ergebniszeile und B
       },
       seed,
     });
-    await warteBis(() => fakeEl.empfangen.anzahl > 0, E2E_TIMEOUT_MS);
+    await srv.warteBis(t, () => fakeEl.empfangen.anzahl > 0, [fakeEl.ereignisse]);
     const health = await abrufMitFrist(`${srv.localUrl}/healthz`);
     assert.equal(health.status, HTTP_OK, "Dienst antwortet, waehrend der Anbieter-GET haengt");
     assert.equal(srv.stdout.includes("sweep fertig"), false);
 
     fakeEl.freigeben();
-    await waitForLog(
-      srv,
-      /\[el-trunk\] sweep fertig aktiv=1 belegt=1 repariert=0 abweichung=0 unbekannt=0 ohne_registrierung=0/,
-      E2E_TIMEOUT_MS,
+    await srv.warteBis(t, () =>
+      /\[el-trunk\] sweep fertig aktiv=1 belegt=1 repariert=0 abweichung=0 unbekannt=0 ohne_registrierung=0/.test(srv.stdout),
     );
     const gespeichert = (await srv.leseSpeicher()).numbers.find((eintrag) => eintrag.id === "num_telnyx");
     const fp = pfad.zugangsFingerabdruck(sipUser);
