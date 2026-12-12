@@ -117,7 +117,7 @@ test("6759 K6: lehnt die Datenbank den Grund ab, bekommt der Aufrufer den Fehler
   const { db, a, callId } = await mitAnruf();
   await db.exec(SPERRE_SQL);
   await assert.rejects(async () => a.recordFailureReason(callId, "max-duration"), /grund gesperrt/);
-  await a.endCallRecord(callId, "failed");
+  await a.endCallRecord(callId, "failed", { grund: "max-duration" });
   await a.drainFlushes();
   assert.deepEqual(await zeileVon(db, callId), { status: "failed", failure_reason: "max-duration" });
 });

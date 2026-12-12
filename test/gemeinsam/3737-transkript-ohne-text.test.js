@@ -9,7 +9,7 @@ await saeeBestand(db, seedState({ tenants: [{ id: "tenant-3737b", status: "activ
 await store.zustandNachladen();
 
 for (const fehlend of [undefined, null]) {
-  test(`Transkript speichert fehlenden Text (${fehlend}) als leeren Text`, () => {
+  test(`Transkript speichert fehlenden Text (${fehlend}) als leeren Text`, async () => {
     const call = store.createCall({
       direction: "outbound",
       from: "+4930123456",
@@ -17,8 +17,8 @@ for (const fehlend of [undefined, null]) {
       tenantId: "tenant-3737b",
       maxDurationS: 60,
     });
-    store.addTranscript(call.id, "agent", fehlend);
-    const eintrag = store.getCall(call.id).transcript[0];
+    await store.addTranscript(call.id, "agent", fehlend);
+    const eintrag = (await store.leseCall(call.id)).transcript[0];
     assert.equal(eintrag.text, "");
   });
 }

@@ -34,7 +34,7 @@ const newCall = (over = {}) => ({
 test("SEC-P1-9: webhookAnchors round-trippt ueber Re-Hydrierung (Spalte + flush + rowToCall)", async () => {
   const { store, runner } = await makePgTestStore();
   const created = store.createCall(newCall());
-  store.recordWebhookAnchors(created.id, ["t:aaaa", "e:bbbb"]);
+  await store.recordWebhookAnchors(created.id, ["t:aaaa", "e:bbbb"]);
   assert.deepEqual((await store.leseCall(created.id)).webhookAnchors, ["t:aaaa", "e:bbbb"]);
   await store.save();
   const reopened = makePgStore(runner);

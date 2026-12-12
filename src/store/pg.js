@@ -595,11 +595,13 @@ function anrufStatusMethoden({ requireState, save, wache, eigene, attachActiveCa
     recordAnsweredUnclearReason: (callId, reason) => anrufe.recordAnsweredUnclearReason(requireState(), callId, reason),
     recordElDetectorCounts: (callId, zaehlung) => anrufe.recordElDetectorCounts(requireState(), callId, zaehlung),
     recordBridgedAt: nachgefuehrt({ requireState, wache }, (callId, bridgedAtIso) => anrufe.recordBridgedAt(requireState(), callId, bridgedAtIso)),
-    endCallRecord: (callId, status = "completed") => loesen(wache, callId, anrufe.endCallRecord(requireState(), callId, status)),
+    endCallRecord: (callId, status = "completed", optionen) => loesen(wache, callId, anrufe.endCallRecord(requireState(), callId, status, optionen)),
     beendeAnrufEinmal: (callId, status, grund) =>
       loesen(wache, callId, anrufe.beendeAnrufEinmal(requireState(), callId, { status, grund })),
     setCallEndedAt: (callId, status, endedAtIso) =>
       loesen(wache, callId, anrufe.setCallEndedAt(requireState(), callId, status, endedAtIso)),
+    beendeAnrufMitGrund: (callId, status, ende) =>
+      loesen(wache, callId, anrufe.beendeAnrufMitGrund(requireState(), callId, status, ende)),
     markBilled: (callId) => anrufe.markBilled(requireState(), callId),
     recordWebhookAnchors: (callId, anchors) => anrufe.recordWebhookAnchors(requireState(), callId, anchors),
     markInboxEntry: (callId, qualifies) => anrufe.markInboxEntry(requireState(), callId, qualifies),

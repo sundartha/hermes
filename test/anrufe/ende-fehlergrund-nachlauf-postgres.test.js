@@ -175,7 +175,7 @@ test("Ende-Grund allein: ohne den Flush schreibt endCallRecord Status und Grund 
   const store = await mitKunden(db, anweisungen);
   const call = await legeAn(store);
   await grundAlleinAbgelehnt(store, db, call.id);
-  await store.endCallRecord(call.id, "failed");
+  await store.endCallRecord(call.id, "failed", { grund: BESETZT });
   await store.save();
   await store.drainFlushes();
   assert.deepEqual(
@@ -186,13 +186,13 @@ test("Ende-Grund allein: ohne den Flush schreibt endCallRecord Status und Grund 
   assert.deepEqual(await zeileDirekt(db, call.id), { status: "failed", failure_reason: "busy" });
 });
 
-test("Ende-Grund allein: ohne den Flush schreibt setCallEndedAt Status und Grund in einem Statement", async () => {
+test("Ende-Grund allein: ohne den Flush schreibt beendeAnrufMitGrund Status und Grund in einem Statement", async () => {
   const db = await pgliteAlsRolleOhneSuperuser();
   const anweisungen = [];
   const store = await mitKunden(db, anweisungen);
   const call = await legeAn(store);
   await grundAlleinAbgelehnt(store, db, call.id);
-  await store.setCallEndedAt(call.id, "failed", ENDE_ZEIT);
+  await store.beendeAnrufMitGrund(call.id, "failed", { endedAt: ENDE_ZEIT, grund: BESETZT });
   await store.save();
   await store.drainFlushes();
   assert.deepEqual(

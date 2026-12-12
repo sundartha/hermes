@@ -58,8 +58,8 @@ test("GQ-H1-PG-2: nach einem Schrumpfen landen FOLGENDE Segmente weiterhin in de
   await persistiere(store);
   await schrumpfeSpiegel(store, call.id);
 
-  store.addTranscript(call.id, "caller", "Was wuerde ich das wissen? Das musst Du wissen.");
-  store.addTranscript(call.id, "agent", "die echte Antwort");
+  await store.addTranscript(call.id, "caller", "Was wuerde ich das wissen? Das musst Du wissen.");
+  await store.addTranscript(call.id, "agent", "die echte Antwort");
 
   assert.deepEqual(await transcriptAusDb(store, db, call.id), [
     "caller:Was wuerde ich das wissen?",

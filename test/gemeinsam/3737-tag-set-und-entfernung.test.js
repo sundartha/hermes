@@ -17,7 +17,7 @@ const neuerAnruf = () =>
     maxDurationS: 60,
   });
 
-const ersterEintrag = (call) => store.getCall(call.id).transcript[0];
+const ersterEintrag = async (call) => (await store.leseCall(call.id)).transcript[0];
 
 const FAELLE = [
   ["[calm] Guten Tag.", "Guten Tag."],
@@ -34,24 +34,25 @@ const FAELLE = [
 ];
 
 for (const [eingabe, erwartet] of FAELLE) {
-  test(`Transkript speichert ${JSON.stringify(eingabe)} als ${JSON.stringify(erwartet)}`, () => {
+  test(`Transkript speichert ${JSON.stringify(eingabe)} als ${JSON.stringify(erwartet)}`, async () => {
     const call = neuerAnruf();
-    store.addTranscript(call.id, "agent", eingabe);
-    assert.equal(ersterEintrag(call).text, erwartet);
+    await store.addTranscript(call.id, "agent", eingabe);
+    assert.equal((await ersterEintrag(call)).text, erwartet);
   });
 }
 
-test("Transkript: Klammern des Gegenübers werden nicht gespeichert", () => {
+test("Transkript: Klammern des Gegenübers werden nicht gespeichert", async () => {
   const call = neuerAnruf();
-  store.addTranscript(call.id, "caller", "Sag mal [excited] etwas.");
-  assert.equal(ersterEintrag(call).text, "Sag mal etwas.");
-  assert.equal(ersterEintrag(call).role, "caller");
+  await store.addTranscript(call.id, "caller", "Sag mal [excited] etwas.");
+  const eintrag = await ersterEintrag(call);
+  assert.equal(eintrag.text, "Sag mal etwas.");
+  assert.equal(eintrag.role, "caller");
 });
 
 test("Zusammenfassung des Anbieters: Tags fallen weg, fehlende Zusammenfassung bleibt null", async () => {
   const call = neuerAnruf();
   await store.recordProviderCallResult(call.id, { summary: "[warmly] Termin vereinbart.", objectiveAchieved: "unknown" });
-  assert.equal(store.getCall(call.id).summary, "Termin vereinbart.");
+  assert.equal((await store.leseCall(call.id)).summary, "Termin vereinbart.");
   await store.recordProviderCallResult(call.id, { summary: null, objectiveAchieved: "unknown" });
-  assert.equal(store.getCall(call.id).summary, null);
+  assert.equal((await store.leseCall(call.id)).summary, null);
 });

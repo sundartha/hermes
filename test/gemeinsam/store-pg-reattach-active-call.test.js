@@ -56,7 +56,7 @@ test("F12 fail-closed: unbekannte id -> null, completed-Call -> null", async () 
   const store1 = makePgStore(runner);
   await store1.init();
   const done = store1.createCall(outboundCall());
-  store1.endCallRecord(done.id, "completed");
+  await store1.endCallRecord(done.id, "completed");
   await store1.save();
 
   assert.equal(await store2.attachActiveCall(done.id), null, "completed-Call -> null (nur status='active')");
