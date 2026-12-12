@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 import { test } from "node:test";
 import pg from "pg";
 
 import { starteHermesMitPglite } from "../abrechnung/server-mit-testdatenbank.js";
-import { OWNER_TEST_NUMBER, waitUntil } from "../helpers.js";
+import { OWNER_TEST_NUMBER } from "../helpers.js";
 
+const ZEITGRENZE_MS = 120_000;
 const ANRUFER = "+4915112346761";
 const KUNDE = "t_6759_h2_kunde";
 const HTTP_OK = 200;
@@ -27,7 +29,7 @@ const PROBE_SQL = `CREATE TABLE anlegen_probe (anweisung text, sperre text, mand
   CREATE TRIGGER anlegen_beobachten BEFORE INSERT ON call FOR EACH ROW EXECUTE FUNCTION anlegen_beobachten()`;
 
 const laufendesHermes = await starteHermesMitPglite({ alarmPostfach: "" });
-const { makePgStore, pgliteAlsRolleOhneSuperuser } = await import("../pg-helpers.js");
+const { makePgStore, pgliteAlsRolleOhneSuperuser, warteBis } = await import("../pg-helpers.js");
 
 const instanzAuf = async (db, optionen) => {
   const store = makePgStore({ withClient: (fn) => fn({ query: (text, werte) => db.query(text, werte), exec: (sql) => db.exec(sql) }) }, optionen);
@@ -60,10 +62,12 @@ function halteAbfragen(t, passt) {
   const { db } = laufendesHermes();
   const schranke = Promise.withResolvers();
   const gehalten = [];
+  const halteliste = new EventEmitter();
   t.mock.method(pg.Pool.prototype, "connect", async () => ({
     query: async (text, werte) => {
       if (passt(String(text), werte)) {
         gehalten.push(werte);
+        halteliste.emit("aenderung");
         await schranke.promise;
       }
       return werte === undefined ? ((await db.exec(text)).at(-1) ?? { rows: [] }) : db.query(text, werte);
@@ -71,7 +75,7 @@ function halteAbfragen(t, passt) {
     release() {},
   }));
   t.after(() => schranke.resolve());
-  return { gehalten, oeffnen: () => schranke.resolve() };
+  return { gehalten, halteliste, oeffnen: () => schranke.resolve() };
 }
 
 async function spaetereAnfragen(anzahl) {
@@ -97,14 +101,14 @@ test("6759 K4: lehnt die Datenbank das Anlegen ab, endet der Eingang mit der tec
   assert.deepEqual((await db.query("SELECT call_id FROM leitungsplatz")).rows, []);
 });
 
-test("6759 K4: der Eingang antwortet erst, wenn die Anrufzeile steht, und eine neu gestartete Instanz findet den laufenden Anruf", async (t) => {
+test("6759 K4: der Eingang antwortet erst, wenn die Anrufzeile steht, und eine neu gestartete Instanz findet den laufenden Anruf", { timeout: ZEITGRENZE_MS }, async (t) => {
   const sid = "v3:6759-h2-wartet";
   const halt = halteAbfragen(t, (text) => text.includes("INSERT INTO call"));
   let beantwortet = false;
   const antwort = eingang(sid).finally(() => {
     beantwortet = true;
   });
-  await waitUntil(() => halt.gehalten.length > 0);
+  await warteBis(t, { quellen: [halt.halteliste] }, () => halt.gehalten.length > 0);
   await spaetereAnfragen(GEGENPROBEN);
   assert.equal(beantwortet, false);
   halt.oeffnen();

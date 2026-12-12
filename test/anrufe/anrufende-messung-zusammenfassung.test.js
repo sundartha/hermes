@@ -4,13 +4,13 @@ import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
 
 import { TELNYX_TEST_SIGNATURE_HEADERS, TELNYX_TEST_TENANT_NUMBER, seedCall, seedState, seedWithTelnyxNumber } from "../helpers.js";
-import { starteHermesAufPglite, waitForStoreStatePg } from "../pg-helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { startEmpfaenger } from "../gemeinsam/otlp-empfaenger.js";
 import { OTLP_MESSWERTE_TOKEN as TOKEN } from "../gemeinsam/erfundene-geheimnisse.js";
 
 const MS_JE_S = 1000;
-const SPEICHER_WARTEGRENZE_MS = 20000;
+const ZEITGRENZE_MS = 120_000;
 const NUMMERNSPRACHE = "de";
 const NUMMERNSPRACHE_SQL = "UPDATE number SET language = $1 WHERE e164 = $2 RETURNING id";
 const EINE_ZEILE = 1;
@@ -71,7 +71,7 @@ const anrufMitTranskript = () =>
     ],
   });
 
-async function beendeAnruf(env) {
+async function beendeAnruf(t, env) {
   const empfaenger = await startEmpfaenger();
   const srv = await starteMitNummernsprache({
     seed: seedState({ ...seedWithTelnyxNumber(), calls: [anrufMitTranskript()] }),
@@ -84,7 +84,7 @@ async function beendeAnruf(env) {
   TELNYX_TEST_TENANT_NUMBER,
       body: new URLSearchParams({ CallSid: `CA${ID}`, CallStatus: "completed" }),
     });
-    await waitForStoreStatePg(srv, (store) => store.notifications.some((n) => n.callId === ID), SPEICHER_WARTEGRENZE_MS);
+    await srv.warteBis(t, async () => (await srv.leseSpeicher()).notifications.some((n) => n.callId === ID));
     const stand = await srv.leseSpeicher();
     return { antwort: antwort.status, call: stand.calls.find((c) => c.id === ID), meldungen: stand.notifications.filter((n) => n.callId === ID), log: srv.stdout };
   } finally {
@@ -93,9 +93,9 @@ async function beendeAnruf(env) {
   }
 }
 
-test("Anrufende-Messung Zusammenfassung: werfende Messung laesst Zusammenfassung und Meldung des Anrufs wie ohne Sonde", async () => {
-  const ohne = await beendeAnruf({});
-  const mit = await beendeAnruf(SONDE_ENV);
+test("Anrufende-Messung Zusammenfassung: werfende Messung laesst Zusammenfassung und Meldung des Anrufs wie ohne Sonde", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const ohne = await beendeAnruf(t, {});
+  const mit = await beendeAnruf(t, SONDE_ENV);
   assert.equal(ohne.meldungen.length, 1);
   assert.match(ohne.meldungen[0].body, new RegExp(ZUSAMMENFASSUNG));
   assert.doesNotMatch(ohne.log, /\[betriebsmessung\]/);

@@ -9,9 +9,8 @@ import {
   seedCall,
   seedState,
   seedWithTelnyxNumber,
-  waitForLog,
 } from "../helpers.js";
-import { starteHermesAufPglite, waitForStoreStatePg } from "../pg-helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { OTLP_MESSWERTE_TOKEN } from "../gemeinsam/erfundene-geheimnisse.js";
 
@@ -31,11 +30,15 @@ const SONDE = [
 ].join("\n");
 
 const ANRUF = "call_wirft";
-const LOG_FRIST_MS = 8000;
-const SPEICHER_WARTEGRENZE_MS = 20000;
+const ZEITGRENZE_MS = 120_000;
 const NUMMERNSPRACHE = "de";
 const NUMMERNSPRACHE_SQL = "UPDATE number SET language = $1 WHERE e164 = $2 RETURNING id";
 const EINE_ZEILE = 1;
+
+const gespeicherterAnruf = async (srv, callId) => {
+  const stand = await srv.leseSpeicher();
+  return stand.calls.find((c) => c.id === callId);
+};
 
 async function starteMitNummernsprache(optionen) {
   const srv = await starteHermesAufPglite(optionen);
@@ -49,7 +52,7 @@ async function starteMitNummernsprache(optionen) {
   return srv;
 }
 
-test("Anrufende-Messung S6b: werfende Messung aendert Status und Abrechnung nicht, Sonden-Zeile wird abgewartet", async () => {
+test("Anrufende-Messung S6b: werfende Messung aendert Status und Abrechnung nicht, Sonden-Zeile wird abgewartet", { timeout: ZEITGRENZE_MS }, async (t) => {
   const anruf = seedCall({
     id: ANRUF,
     direction: "outbound",
@@ -79,9 +82,9 @@ test("Anrufende-Messung S6b: werfende Messung aendert Status und Abrechnung nich
       body: new URLSearchParams({ CallSid: `CA${ANRUF}`, CallStatus: "completed" }),
     });
     assert.equal(antwort.status, 200);
-    await waitForStoreStatePg(srv, (store) => store.calls.find((c) => c.id === ANRUF)?.billedAt, SPEICHER_WARTEGRENZE_MS);
-    await waitForLog(srv, /\[meter-sonde\] messen wirft/, LOG_FRIST_MS);
-    await waitForLog(srv, /\[betriebsmessung\] anruf_ende fehlgeschlagen/, LOG_FRIST_MS);
+    await srv.warteBis(t, async () => (await gespeicherterAnruf(srv, ANRUF))?.billedAt);
+    await srv.warteBis(t, () => /\[meter-sonde\] messen wirft/.test(srv.stdout));
+    await srv.warteBis(t, () => /\[betriebsmessung\] anruf_ende fehlgeschlagen/.test(srv.stdout));
     const call = (await srv.leseSpeicher()).calls.find((c) => c.id === ANRUF);
     assert.equal(call.status, "completed");
     assert.ok(call.billedAt);
