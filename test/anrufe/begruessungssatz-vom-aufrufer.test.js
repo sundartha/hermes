@@ -2,12 +2,13 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import { after, before, test } from "node:test";
 
-import { OWNER_TEST_FIRST_NAME, OWNER_TEST_LAST_NAME, mcpPost, readRpcMessage, seedState, toolCall, waitForLog } from "../helpers.js";
+import { OWNER_TEST_FIRST_NAME, OWNER_TEST_LAST_NAME, mcpPost, readRpcMessage, seedState, toolCall } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { initInhaltAufPglite } from "./init-inhalt-pglite.js";
 
 const HTTP_OK = 200;
+const ZEITGRENZE_MS = 120_000;
 const HTTP_BAD_REQUEST = 400;
 const HOECHSTLAENGE = 200;
 const EIGENE_NUMMER = "+491713920012";
@@ -136,7 +137,7 @@ async function vorspannText(srv, callId) {
   return start.dynamic_variables.eroeffnung_gesagt;
 }
 
-test("Begrüßungssatz per POST /api/calls: der Vorspann an die eigene Nummer ist Kopf plus Satz des Aufrufers, ohne Modellaufruf", async () => {
+test("Begrüßungssatz per POST /api/calls: der Vorspann an die eigene Nummer ist Kopf plus Satz des Aufrufers, ohne Modellaufruf", { timeout: ZEITGRENZE_MS }, async () => {
   await mitHermes(async (srv) => {
     const anfragenVorher = modellAnfragenZurAnlasszeile().length;
     const antwort = await perHttp(srv, SATZ);
@@ -154,7 +155,7 @@ test("Begrüßungssatz per POST /api/calls: der Vorspann an die eigene Nummer is
   });
 });
 
-test("Begrüßungssatz per place_call (MCP): der Vorspann an die eigene Nummer ist Kopf plus Satz des Aufrufers, ohne Modellaufruf", async () => {
+test("Begrüßungssatz per place_call (MCP): der Vorspann an die eigene Nummer ist Kopf plus Satz des Aufrufers, ohne Modellaufruf", { timeout: ZEITGRENZE_MS }, async () => {
   await mitHermes(async (srv) => {
     const anfragenVorher = modellAnfragenZurAnlasszeile().length;
     const antwort = await perMcp(srv, SATZ);
@@ -173,7 +174,7 @@ test("Begrüßungssatz per place_call (MCP): der Vorspann an die eigene Nummer i
   });
 });
 
-test("Begrüßungssatz mit genau 200 Zeichen wird angenommen und unverändert gesprochen", async () => {
+test("Begrüßungssatz mit genau 200 Zeichen wird angenommen und unverändert gesprochen", { timeout: ZEITGRENZE_MS }, async () => {
   assert.equal(SATZ_HOECHSTLAENGE.length, HOECHSTLAENGE);
   await mitHermes(async (srv) => {
     const antwort = await perHttp(srv, SATZ_HOECHSTLAENGE);
@@ -186,7 +187,7 @@ test("Begrüßungssatz mit genau 200 Zeichen wird angenommen und unverändert ge
   });
 });
 
-test("Begrüßungssatz außerhalb der Formgrenze: HTTP 400 mit Hinweis auf opening_sentence, MCP mit Eingabefehler, kein Anruf", async () => {
+test("Begrüßungssatz außerhalb der Formgrenze: HTTP 400 mit Hinweis auf opening_sentence, MCP mit Eingabefehler, kein Anruf", { timeout: ZEITGRENZE_MS }, async () => {
   assert.equal(SATZ_ZU_LANG.length, HOECHSTLAENGE + 1);
   await mitHermes(async (srv) => {
     for (const [fall, satz] of UNGUELTIGE_SAETZE) {
@@ -206,7 +207,7 @@ test("Begrüßungssatz außerhalb der Formgrenze: HTTP 400 mit Hinweis auf openi
   });
 });
 
-test("Begrüßungssatz außerhalb der Formgrenze wird vor den Sicherheits-Gates abgelehnt: kein Gate protokolliert eine Ablehnung", async () => {
+test("Begrüßungssatz außerhalb der Formgrenze wird vor den Sicherheits-Gates abgelehnt: kein Gate protokolliert eine Ablehnung", { timeout: ZEITGRENZE_MS }, async (t) => {
   const fremdeNummer = "+4915112345678";
   const gateAblehnungen = (stdout) => stdout.match(/\[audit\] place_call_denied .*grund=frozen/g)?.length ?? 0;
   const srv = await starteHermesAufPglite({ env: { OUTBOUND_FROZEN: "true" } });
@@ -222,7 +223,7 @@ test("Begrüßungssatz außerhalb der Formgrenze wird vor den Sicherheits-Gates 
     assert.match(await ungueltig.text(), /opening_sentence/);
     const gesperrt = await post({ to: fremdeNummer, objective: AUFTRAG, opening_sentence: SATZ });
     assert.notEqual(gesperrt.status, HTTP_OK, "ein gültiger Satz läuft in die Ausgangssperre");
-    await waitForLog(srv, /\[audit\] place_call_denied .*grund=frozen/);
+    await srv.warteBis(t, () => /\[audit\] place_call_denied .*grund=frozen/.test(srv.stdout));
     assert.equal(
       gateAblehnungen(srv.stdout),
       1,
