@@ -13,7 +13,6 @@ const WEBHOOK_PREFIXES = ["/voice/", "/webhooks/"];
 const EXIT_OK = 0;
 const MAX_DISCOVERY_OUTPUT_BYTES = 16_777_216;
 const NODE_ENV_WITHOUT_DOTENV = "test";
-const PRODUCTION_STORE_BACKEND = "pg";
 const PROBE_PUBLIC_URL = "https://katalog-pruefen.invalid";
 const PROBE_SESSION_SECRET = "katalog-pruefen";
 const DEPENDENCY_NAMES = [
@@ -71,7 +70,6 @@ async function productionApp(root, scratch) {
   Object.assign(config.auth, { sessionSecret: PROBE_SESSION_SECRET });
   Object.assign(config.tenancy, { multiTenant: true, selfServiceEnabled: true });
   const { buildApp } = await quietly(() => import(moduleUrl(root, "src/app.js")));
-  config.store.storeBackend = PRODUCTION_STORE_BACKEND;
   const dependencies = {
     ...Object.fromEntries(DEPENDENCY_NAMES.map((name) => [name, standIn])),
     config,

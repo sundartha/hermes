@@ -125,8 +125,6 @@ provisioning.geoDbPath
 provisioning.geoEnabled
 provisioning.maxNumbers
 provisioning.maxNumbersPerTenant
-provisioning.ownerNumberProvider
-provisioning.ownerNumberSeed
 provisioning.provisioningCountry
 provisioning.provisioningEnabled
 provisioning.provisioningRedriveMaxAgeMs
@@ -173,7 +171,6 @@ server.webDistDir
 store.databaseUrl
 store.kennzahlenDatabaseUrl
 store.queueBackend
-store.storeBackend
 store.webhookZustellungLoeschtaktMs
 store.webhookZustellungZugriffFristMs
 telemetry.telemetryInstanceId
@@ -359,7 +356,6 @@ test("Flip-Regression: entfernte flache Keys werfen TypeError bei Read UND Write
     "platformSpendCapCents",
     "maxCallsPerHour",
     "mcpAuth",
-    "storeBackend",
     "telnyxElevenLabs",
     "telnyxAssistant",
     "elevenLabsPlayTts",

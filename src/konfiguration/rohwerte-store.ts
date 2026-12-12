@@ -8,7 +8,6 @@ const WEBHOOK_ZUSTELLUNG_ZUGRIFF_FRIST_MAX_MS = 10_000;
 
 export function rohwerteStore(
   env: {
-    STORE_BACKEND?: string | undefined;
     DATABASE_URL?: string | undefined;
     KENNZAHLEN_DATABASE_URL?: string | undefined;
     QUEUE_BACKEND?: string | undefined;
@@ -17,7 +16,6 @@ export function rohwerteStore(
   },
   { numEnv, textEnv }: Pick<ReturnType<typeof umgebungMit>, "numEnv" | "textEnv">,
 ): {
-  storeBackend: string;
   databaseUrl: string;
   kennzahlenDatabaseUrl: string;
   queueBackend: string;
@@ -25,7 +23,6 @@ export function rohwerteStore(
   webhookZustellungZugriffFristMs: number;
 } {
   return {
-    storeBackend: textEnv(env.STORE_BACKEND, "json").toLowerCase(),
     databaseUrl: env.DATABASE_URL ?? "",
     kennzahlenDatabaseUrl: env.KENNZAHLEN_DATABASE_URL ?? "",
     queueBackend: textEnv(env.QUEUE_BACKEND, "memory").toLowerCase(),

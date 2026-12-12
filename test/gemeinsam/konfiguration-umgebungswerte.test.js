@@ -739,7 +739,6 @@ test("Rohwerte kleine Namensraeume: ohne Umgebung gelten die Standardwerte", () 
   assert.deepEqual(ist.metrics, { metricsEnabled: false, logRequestId: false });
   assert.deepEqual(ist.werkzeug, { renderApiKey: "" });
   assert.deepEqual(ist.store, {
-    storeBackend: "json",
     databaseUrl: "",
     kennzahlenDatabaseUrl: "",
     queueBackend: "memory",
@@ -786,7 +785,6 @@ test("Rohwerte kleine Namensraeume: gesetzte Werte werden gelesen, gekuerzt und 
     METRICS_ENABLED: "true",
     LOG_REQUEST_ID: "true",
     RENDER_API_KEY: "  render-key ",
-    STORE_BACKEND: "Postgres",
     DATABASE_URL: "postgres://db.test/x",
     KENNZAHLEN_DATABASE_URL: "postgres://kennzahlen.test/x",
     QUEUE_BACKEND: "Redis",
@@ -827,7 +825,6 @@ test("Rohwerte kleine Namensraeume: gesetzte Werte werden gelesen, gekuerzt und 
   assert.deepEqual(ist.metrics, { metricsEnabled: true, logRequestId: true });
   assert.deepEqual(ist.werkzeug, { renderApiKey: "render-key" });
   assert.deepEqual(ist.store, {
-    storeBackend: "postgres",
     databaseUrl: "postgres://db.test/x",
     kennzahlenDatabaseUrl: "postgres://kennzahlen.test/x",
     queueBackend: "redis",
@@ -1025,8 +1022,6 @@ test("Rohwerte Telefonie, Mandanten, Nummernvergabe: ohne Umgebung gelten die St
     geoEnabled: false,
     geoDbPath: "",
     worldDefaultLanguageEnabled: false,
-    ownerNumberSeed: "",
-    ownerNumberProvider: "",
     bootstrapE164: "",
     bootstrapProvider: "",
   });
@@ -1064,8 +1059,6 @@ test("Rohwerte Telefonie, Mandanten, Nummernvergabe: gesetzte Werte werden geles
     GEO_ENABLED: "true",
     GEO_DB_PATH: "/geo.db",
     WORLD_DEFAULT_LANGUAGE_ENABLED: "true",
-    OWNER_NUMBER_SEED: "+4915100000001",
-    OWNER_NUMBER_PROVIDER: "TeLnYx",
     BOOTSTRAP_E164: "+4915100000002",
     BOOTSTRAP_PROVIDER: "telnyx",
   });
@@ -1104,8 +1097,6 @@ test("Rohwerte Telefonie, Mandanten, Nummernvergabe: gesetzte Werte werden geles
     geoEnabled: true,
     geoDbPath: "/geo.db",
     worldDefaultLanguageEnabled: true,
-    ownerNumberSeed: "+4915100000001",
-    ownerNumberProvider: "telnyx",
     bootstrapE164: "+4915100000002",
     bootstrapProvider: "telnyx",
   });
@@ -1893,10 +1884,9 @@ test("Rohwerte Abrechnung: ungueltiger Schalter und ungueltige Tarifkarte melden
   }
 });
 
-test("Rohwerte: leere Werte für EXA_API_BASE, STORE_BACKEND, QUEUE_BACKEND und TELNYX_API_BASE ergeben den Standardwert", () => {
-  const klein = ladeRohwerte({ EXA_API_BASE: "", STORE_BACKEND: "", QUEUE_BACKEND: "" });
+test("Rohwerte: leere Werte für EXA_API_BASE, QUEUE_BACKEND und TELNYX_API_BASE ergeben den Standardwert", () => {
+  const klein = ladeRohwerte({ EXA_API_BASE: "", QUEUE_BACKEND: "" });
   assert.equal(klein.research.exaApiBase, "https://api.exa.ai");
-  assert.equal(klein.store.storeBackend, "json");
   assert.equal(klein.store.queueBackend, "memory");
   const gross = ladeGrosseRohwerte({ TELNYX_API_BASE: "" });
   assert.equal(gross.telephony.telnyxApiBase, "https://api.telnyx.com");

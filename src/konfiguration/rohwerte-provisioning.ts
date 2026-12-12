@@ -3,8 +3,6 @@ import type { umgebungMit } from "./umgebung.ts";
 
 export function rohwerteProvisioning(
   env: {
-    OWNER_NUMBER_SEED?: string | undefined;
-    OWNER_NUMBER_PROVIDER?: string | undefined;
     BOOTSTRAP_E164?: string | undefined;
     BOOTSTRAP_PROVIDER?: string | undefined;
     MAX_NUMBERS?: string | undefined;
@@ -25,8 +23,6 @@ export function rohwerteProvisioning(
     textEnv,
   }: Pick<ReturnType<typeof umgebungMit>, "boolEnv" | "numEnv" | "textEnv">,
 ): {
-  ownerNumberSeed: string;
-  ownerNumberProvider: string;
   bootstrapE164: string;
   bootstrapProvider: string;
   maxNumbers: number | undefined;
@@ -42,8 +38,6 @@ export function rohwerteProvisioning(
   worldDefaultLanguageEnabled: boolean;
 } {
   return {
-    ownerNumberSeed: env.OWNER_NUMBER_SEED ?? "",
-    ownerNumberProvider: (env.OWNER_NUMBER_PROVIDER ?? "").toLowerCase(),
     bootstrapE164: env.BOOTSTRAP_E164 ?? "",
     bootstrapProvider: env.BOOTSTRAP_PROVIDER ?? "",
     maxNumbers: numEnv("MAX_NUMBERS", env.MAX_NUMBERS, { fallback: 5, min: 0 }),

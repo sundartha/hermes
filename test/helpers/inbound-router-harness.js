@@ -90,18 +90,4 @@ export async function startInboundHarness({ seed = {}, configureState } = {}) {
   });
 }
 
-export function ownerNumberSeed(number) {
-  return {
-    numbers: [
-      {
-        id: "num_owner_seed",
-        e164: number.e164,
-        tenantId: BOOTSTRAP_TENANT_ID,
-        provider: number.provider,
-        status: "active",
-      },
-    ],
-  };
-}
-
 export { BOOTSTRAP_TENANT_ID };
