@@ -6,12 +6,13 @@ import { searchParamsForCountry, holdAmountForCountry } from "../telephony/provi
 import { elevenlabsNummern } from "../elevenlabs/nummern-port.ts";
 import { ANRUFSTART_JOB } from "../begriffe/anrufe.ts";
 import type { Nummer, Zustand } from "./provisioning-abgleich.ts";
+import { loescheTakt, type stelleTakt } from "../utils/zeitquelle.ts";
 
 const ABGESCHALTET_MELDUNG = "Warteschlange gestoppt - Auftrag wird zurueckgestellt";
 const TAKT_INTERVALL_MS = 30_000;
 const ANRUFSTART_TAKT_MS = 2000;
 
-type Taktgeber = ReturnType<typeof setInterval>;
+type Taktgeber = ReturnType<typeof stelleTakt>;
 
 type JobDeps = Parameters<typeof HandleProvisionJob> extends [unknown, unknown, infer Deps] ? Deps : never;
 interface JobErgebnis {
@@ -178,7 +179,7 @@ interface TaktAbhaengigkeiten {
   queue: TaktWarteschlange;
   anrufstartHandler: ((job: WarteschlangenJob) => unknown) | null;
   runProvisioningDrainExclusive: () => Promise<void>;
-  starteTakt: typeof setInterval;
+  starteTakt: typeof stelleTakt;
   merkeStopp: () => void;
 }
 
@@ -233,11 +234,11 @@ export function makeProvisioningTakt({
   }
 
   async function stopQueue() {
-    clearInterval(anrufstartTakt);
+    loescheTakt(anrufstartTakt);
     anrufstartGestoppt = true;
     await runAnrufstartDrainExclusive();
     if (typeof queue.stop !== "function") return false;
-    clearInterval(takt);
+    loescheTakt(takt);
     merkeStopp();
     await runProvisioningDrainExclusive();
     await queue.stop();
