@@ -137,3 +137,4 @@ export const VERGLEICH_ELEVENLABS_SCHLUESSEL = "sk_vergleich_erfunden_0001";
 export const VERGLEICH_WERKZEUG_KOPFWERT = "vergleich-werkzeug-kopf-erfunden-01";
 export const TESTSCHUTZ_GITHUB_TOKEN = "testschutz-github-token-erfunden";
 export const KLINGEL_WERKZEUG_TOKEN = "klingel-erfundenes-werkzeug-token-7658";
+export const DEPLOY_WEG_GITHUB_TOKEN = "ghs_erfunden_deploy_weg_nicht_echt";
