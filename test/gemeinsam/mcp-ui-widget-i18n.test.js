@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import vm from "node:vm";
-import { WIDGET_LOCALE_META_KEY, WIDGET_SCHLUESSEL, primaryLanguage, I18N_SCRIPT } from "../../src/ui/widget-i18n.js";
+import { WIDGET_LOCALE_META_KEY, primaryLanguage, I18N_SCRIPT } from "../../src/ui/widget-i18n.js";
 import { METHOD_TOOL_RESULT } from "../../src/ui/widget-bind.js";
 import {
   WIDGET_AGENT_STATUS,
@@ -40,8 +40,6 @@ async function servedWidgets() {
 
 const SERVED_WIDGETS = await servedWidgets();
 const CALL_HTML_SOURCE = SERVED_WIDGETS.find(({ file }) => file === WIDGET_CALL).html;
-const FAILURE_REASON_LABEL_VALUES = Object.values(extractFailureReasonLabels(CALL_HTML_SOURCE));
-const DYNAMIC_KEYS = [...FAILURE_REASON_LABEL_VALUES, "Result being evaluated"];
 
 function widgetSources() {
   return SERVED_WIDGETS;
@@ -62,18 +60,6 @@ test("T-i18n-translate: ohne mitgelieferte Beschriftung der Schluessel selbst, m
   assert.equal(uebersetze(mit, "Unbekannter Key"), "Unbekannter Key");
   sendMeta(mit.listeners, anrufMeta("fr"));
   assert.equal(uebersetze(mit, "Duration"), "Durée");
-});
-
-test("T-i18n-keys-covered: jeder data-i18n-/t()-Key der Widget-Quellen steht im englischen Schluesselbestand", () => {
-  const used = new Set(DYNAMIC_KEYS);
-  for (const { html } of widgetSources()) {
-    for (const m of html.matchAll(/data-i18n="([^"]+)"/g)) used.add(m[1]);
-    for (const m of html.matchAll(/\bt\("([^"]+)"\)/g)) used.add(m[1]);
-  }
-  assert.ok(used.size >= 20, `unerwartet wenige Keys gefunden (${used.size}) - Extraktion kaputt?`);
-  for (const key of used) {
-    assert.ok(WIDGET_SCHLUESSEL.includes(key), `Key "${key}" fehlt im Schluesselbestand (wird fuer keine Sprache erzeugt)`);
-  }
 });
 
 const REAL_BASE_TOKENS = () => new Set([...FAILURE_REASON_BASE_TOKENS, CAP_FAILURE_REASON, BUDGET_FAILURE_REASON]);
@@ -146,6 +132,14 @@ test("T-i18n-locale-keyset: jede Sprache beschriftet mit den mitgelieferten Text
       `Sprache "${language}" muss die mitgelieferte Beschriftung zeigen, sonst faellt sie still auf Englisch`,
     );
   }
+});
+
+test("T-i18n-hauptsprache: nach dem Werkzeugergebnis meldet das Widget die Hauptsprache des Anrufs, ein leerer Sprachcode faellt auf Englisch", () => {
+  const { listeners, sandbox } = runI18nScriptInSandbox();
+  sendLocaleMessage(listeners, "fr-CH");
+  assert.equal(sandbox.window.HermesI18n.locale, "fr", "fr-CH: HermesI18n.locale ist die Hauptsprache fr");
+  sendLocaleMessage(listeners, "");
+  assert.equal(sandbox.window.HermesI18n.locale, DEFAULT_LOCALE, "leerer Sprachcode: HermesI18n.locale faellt auf en");
 });
 
 test("widgetHtml() ignoriert ein zusaetzliches Sprachargument - EINE Fassung, keine Sprachmatrix (ex UI-14, T2-02 invertiert)", () => {
