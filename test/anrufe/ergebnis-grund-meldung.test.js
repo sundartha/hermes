@@ -80,7 +80,7 @@ const FAELLE = {
   ...jeSprache("de"),
   ...jeSprache("fr"),
   ...jeSprache("en"),
-  fremdsprache: { sprache: "es", kopf: KOPF.en, transcript: NUR_AGENT, satz: SATZ.en.menue, zustand: NUR_MENUE },
+  fremdsprache: { sprache: "es", kopf: KOPF.en, transcript: NUR_AGENT, satz: null, zustand: NUR_MENUE },
   mailboxTrotzZusage: {
     transcript: ZUSAGE,
     modell: { ...ZUSAGE_MODELL, ...MAILBOX_MODELL },
