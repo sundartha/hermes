@@ -8,6 +8,7 @@ import { internalOnly } from "../utils/vertrauter-aufruf.ts";
 import { antworteFehler, HTTP_NOT_FOUND } from "../utils/http.ts";
 import { monthStart } from "../utils/month.ts";
 import { speicherBereiche } from "../store.js";
+import { jetztDatum } from "../utils/zeitquelle.ts";
 
 interface Speicher {
   load: () => Zustand;
@@ -112,7 +113,7 @@ async function zeigeZustand({
 }): Promise<void> {
   const ctx = await bereiche.mandant.tenantContext(tenantId);
   const auszug = await bereiche.zustandAnrufe.auszugFuerZustand(tenantId, STATE_CALLS);
-  const jetzt = new Date();
+  const jetzt = jetztDatum();
   const monatsanfang = monthStart(jetzt);
   const callsThisMonth = await bereiche.zustandAnrufe.anzahlSeit(tenantId, monatsanfang.toISOString());
   const s = store.load();

@@ -22,6 +22,7 @@ import { isHoldCapablePaymentMethodType } from "./billing/payment-method-eligibi
 import { TRUNK_BELEG } from "./elevenlabs/inbound-trunk-beleg.ts";
 import { assertKaufbareRufnummer, assertKaufbaresLand } from "./store.js";
 import { fehlerText } from "./utils/fehler-text.ts";
+import { jetztDatum } from "./utils/zeitquelle.ts";
 
 type OnboardingState = Parameters<typeof beginProvisioning>[0] &
   Parameters<typeof activateNumber>[0] &
@@ -246,7 +247,7 @@ async function schreibeInboundTrunkFailSoft(
     });
     if (beleg === TRUNK_BELEG.BELEGT)
       markNumberElInboundTrunkBelegt(state, number.id, {
-        nowIso: new Date().toISOString(),
+        nowIso: jetztDatum().toISOString(),
         zugangFp: inboundTrunkSchreiber.zugangFp,
       });
     logger.log(`[el-trunk] onboarding nummer_id=${number.id} beleg=${beleg}`);

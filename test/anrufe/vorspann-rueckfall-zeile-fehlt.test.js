@@ -103,6 +103,7 @@ test("Fehlt die Zeile in der Datenbank, endet der Anruf auf Instanz B mit zustan
     assert.equal((await ereignis(signer, b, { callId, art: "call.answered" })).status, HTTP_OK);
     await sobald(async () => (await sql(STATUS_SQL, [callId])).rows[0].status === "failed");
     assert.deepEqual((await sql(STATUS_SQL, [callId])).rows, [{ status: "failed", failure_reason: "zustand_fehlt" }]);
+    await sobald(() => zaehleMarke([a, b], `${ZUSTAND_FEHLT} call=${callId}`) >= 1);
     assert.equal(zaehleMarke([a, b], `${ZUSTAND_FEHLT} call=${callId}`), 1);
     await sobald(() => aufrufe.auflegen.some((url) => url.includes(CALLEE_BEIN)));
     assert.deepEqual(aufrufe.wiedergaben, []);

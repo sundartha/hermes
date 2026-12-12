@@ -1,4 +1,5 @@
 import { anfrage } from "./utils/anfrage.ts";
+import { fristSignal } from "./utils/zeitquelle.ts";
 const BREVO_API_BASE = "https://api.brevo.com/v3";
 const MAIL_SENDEN_FRIST_MS = 10_000;
 const KONTO_PRUEFEN_FRIST_MS = 5_000;
@@ -19,7 +20,7 @@ export function makeBrevoMailer(config, { _fetch = anfrage } = {}) {
           subject,
           textContent: text,
         }),
-        signal: AbortSignal.timeout(MAIL_SENDEN_FRIST_MS),
+        signal: fristSignal(MAIL_SENDEN_FRIST_MS),
         fristMs: MAIL_SENDEN_FRIST_MS,
       });
       if (!res.ok) {
@@ -34,7 +35,7 @@ export function makeBrevoMailer(config, { _fetch = anfrage } = {}) {
 export async function verifyBrevoAccount(config, { _fetch = anfrage } = {}) {
   const res = await _fetch(`${BREVO_API_BASE}/account`, {
     headers: { "api-key": config.mail.brevoApiKey, accept: "application/json" },
-    signal: AbortSignal.timeout(KONTO_PRUEFEN_FRIST_MS),
+    signal: fristSignal(KONTO_PRUEFEN_FRIST_MS),
     fristMs: KONTO_PRUEFEN_FRIST_MS,
   });
   if (!res.ok) {

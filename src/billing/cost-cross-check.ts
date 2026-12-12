@@ -5,6 +5,7 @@ import { providerMicroCentsToBucketCents } from "./cost-calibration.ts";
 import { belegSummeJeTraegerFuerMonat, summeUeberTraeger } from "./kosten-projektion.ts";
 import { TELNYX_SWEEP_TRAEGER } from "./sweep-kostenbeleg.ts";
 import { LEERE_LISTE } from "./kosten-abschluss.ts";
+import { jetztDatum } from "../utils/zeitquelle.ts";
 
 type Zustand = Parameters<typeof belegSummeJeTraegerFuerMonat>[0]["state"];
 
@@ -153,7 +154,7 @@ export function makeCostCrossCheck({ store, config, voiceControl }: CostCrossChe
   }
 
   async function runMonthlyCrossCheck(
-    nowIso = new Date().toISOString(),
+    nowIso = jetztDatum().toISOString(),
   ): Promise<{ skipped: boolean; monthKey?: string }> {
     const monthKey = await bereiche.kostenabgleich.querpruefungMonat(nowIso);
     if (monthKey === null) return { skipped: true };
