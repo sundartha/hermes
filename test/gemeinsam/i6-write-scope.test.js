@@ -1,10 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { seedState, seedCall, waitForLog } from "../helpers.js";
+import { seedState, seedCall } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
+const ZEITGRENZE_MS = 120_000;
 const TENANT_B = "B";
 const SUB_B = "sub-b";
 const SUB_UNKNOWN = "sub-unbekannt";
@@ -42,17 +43,17 @@ test("I6/L5 Flag AN: Cancel ist tenant-gescopt (fremd -> 404) + requestedBy im A
       );
     });
 
-    await t.test("Owner cancelt eigenen Call -> 200 + Audit requestedBy=owner", async () => {
+    await t.test("Owner cancelt eigenen Call -> 200 + Audit requestedBy=owner", { timeout: ZEITGRENZE_MS }, async (t) => {
       const res = await postJson(`${srv.localUrl}/api/calls/call_owner/cancel`, {});
       assert.equal(res.status, 200);
       assert.equal((await res.json()).status, "cancelled");
-      await waitForLog(srv, /cancel_call ip=\S+ call=call_owner requestedBy=owner/);
+      await srv.warteBis(t, () => /cancel_call ip=\S+ call=call_owner requestedBy=owner/.test(srv.stdout));
     });
 
-    await t.test("B cancelt eigenen Call -> 200 + Audit requestedBy=sub-b", async () => {
+    await t.test("B cancelt eigenen Call -> 200 + Audit requestedBy=sub-b", { timeout: ZEITGRENZE_MS }, async (t) => {
       const res = await postJson(`${srv.localUrl}/api/calls/call_b/cancel`, {}, asTenant(SUB_B));
       assert.equal(res.status, 200);
-      await waitForLog(srv, /cancel_call ip=\S+ call=call_b requestedBy=sub-b/);
+      await srv.warteBis(t, () => /cancel_call ip=\S+ call=call_b requestedBy=sub-b/.test(srv.stdout));
     });
   } finally {
     await srv.stop();
