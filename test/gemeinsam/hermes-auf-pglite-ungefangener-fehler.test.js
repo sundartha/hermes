@@ -1,18 +1,18 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
+import { EventEmitter } from "node:events";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufPglite, warteBis } from "../pg-helpers.js";
 import { aufraeumenVormerken, neuePglite } from "../pglite-helfer.js";
-import { warteAufEreignis } from "../helpers.js";
 import { abrufMitFrist } from "./antwortfrist.mjs";
 
 const HTTP_SERVICE_UNAVAILABLE = 503;
 const SCHADEN_NACH_UNGEFANGENEM_FEHLER = "fehler";
-const AUSGABE_FRIST_MS = 15_000;
+const ZEITGRENZE_MS = 120_000;
 const EXIT_TESTRAHMEN_UNGEFANGEN = 7;
 const GUARD_ZEILE = /\[guard\] uncaughtException:.*sonde wirft/;
 const TESTRAHMEN_MELDUNG = /# Subtest|^not ok |^TAP version|# fail \d|ERR_TEST_FAILURE|unhandled error was caught after test|\[ERR_TEST/m;
@@ -44,11 +44,15 @@ async function mitWerfenderSonde(aktion) {
 
 const exitCode = (hermes) => hermes.child.exitCode;
 
-test("Hermes auf pglite: ungefangener Fehler nach dem Start landet bei process-guards, das Kind laeuft weiter", async () => {
+function guardZeileOderEnde(t, hermes) {
+  const endeQuelle = new EventEmitter();
+  hermes.child.once("close", () => endeQuelle.emit("aenderung", "ende"));
+  return warteBis(t, { quellen: [hermes.ereignisse, endeQuelle] }, () => GUARD_ZEILE.test(hermes.stdout) || exitCode(hermes) !== null);
+}
+
+test("Hermes auf pglite: ungefangener Fehler nach dem Start landet bei process-guards, das Kind laeuft weiter", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitWerfenderSonde(async (hermes) => {
-    await warteAufEreignis([hermes.ereignisse], () => GUARD_ZEILE.test(hermes.stdout) || exitCode(hermes) !== null, {
-      timeoutMs: AUSGABE_FRIST_MS,
-    }).catch(() => {});
+    await guardZeileOderEnde(t, hermes);
     assert.notEqual(
       exitCode(hermes),
       EXIT_TESTRAHMEN_UNGEFANGEN,
@@ -71,12 +75,10 @@ test("Hermes auf pglite: ungefangener Fehler nach dem Start landet bei process-g
   });
 });
 
-test("Hermes auf pglite: nach stop() steht keine Meldung des Testrahmens in der Ausgabe des Kinds", async () => {
+test("Hermes auf pglite: nach stop() steht keine Meldung des Testrahmens in der Ausgabe des Kinds", { timeout: ZEITGRENZE_MS }, async (t) => {
   let ausgabe = "";
   await mitWerfenderSonde(async (hermes) => {
-    await warteAufEreignis([hermes.ereignisse], () => GUARD_ZEILE.test(hermes.stdout) || exitCode(hermes) !== null, {
-      timeoutMs: AUSGABE_FRIST_MS,
-    }).catch(() => {});
+    await guardZeileOderEnde(t, hermes);
     await hermes.stop();
     ausgabe = hermes.stdout;
   });

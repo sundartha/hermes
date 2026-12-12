@@ -2,16 +2,14 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import { KOSTENPROFIL } from "../../src/billing/kostenarten.ts";
-import { EL_OUTBOUND_BOOT_ENV, seedCall, seedState, startTelnyxProvisioningMock, waitUntil } from "../helpers.js";
-import { waitForStoreStatePg } from "../pg-helpers.js";
+import { EL_OUTBOUND_BOOT_ENV, seedCall, seedState, startTelnyxProvisioningMock } from "../helpers.js";
 import { starteHermesAufPgliteGesaet } from "./hilfe-7235-saat.js";
 import { CONV_ID, isoVor, starteAnbieterAttrappe } from "../_iel-inbound-harness.js";
 import { PLATFORM_ALERT_SMS_TO_BEISPIEL } from "./erfundene-geheimnisse.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const OUTBOUND_EL = KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI;
-const FRIST_MS = 15000;
-const WARTE = { timeoutMs: FRIST_MS, pollIntervalMs: 20 };
+const ZEITGRENZE_MS = 120_000;
 const LANGER_TAKT_MS = 60000;
 const MAX_DAUER_S = 3600;
 const FRISCH_S = 5;
@@ -66,51 +64,56 @@ async function mitServer({ calls, outageAlerts = [], env = {} }, run) {
 
 const anrufIn = (stand, id) => stand.calls.find((eintrag) => eintrag.id === id);
 const meldungenFuer = (stand, id) => stand.notifications.filter((meldung) => meldung.callId === id);
-const abgerechnet = (srv, id) => waitForStoreStatePg(srv, (stand) => Boolean(anrufIn(stand, id)?.billedAt), FRIST_MS);
+const speicherBis = (t, srv, erfuellt) =>
+  srv.warteBis(t, async () => {
+    const stand = await srv.leseSpeicher();
+    return erfuellt(stand) && stand;
+  });
+const abgerechnet = (t, srv, id) => speicherBis(t, srv, (stand) => Boolean(anrufIn(stand, id)?.billedAt));
 const post = (srv, pfad, felder = {}) =>
   abrufMitFrist(`${srv.localUrl}${pfad}`, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(felder).toString() });
 const postStatus = (srv, id, status) => post(srv, `/voice/status?callId=${id}`, { CallStatus: status });
 const postRueckfall = (srv, id) => post(srv, `/voice/el-rueckfall?${new URLSearchParams({ callId: id, quelle: "frist" })}`);
 const alarmeAmAudit = (srv) => srv.stdout.match(ALARM_AUDIT) ?? [];
 
-async function scheiternLassen(srv, id) {
+async function scheiternLassen(t, srv, id) {
   await postRueckfall(srv, id);
   await postStatus(srv, id, "completed");
-  return abgerechnet(srv, id);
+  return abgerechnet(t, srv, id);
 }
 
-test("3322-AK1: gescheiterte Uebergabe eines abgehobenen ausgehenden EL-Auftrags -> genau 1 Meldung, auch nach zweitem completed", async () => {
+test("3322-AK1: gescheiterte Uebergabe eines abgehobenen ausgehenden EL-Auftrags -> genau 1 Meldung, auch nach zweitem completed", { timeout: ZEITGRENZE_MS }, async (t) => {
   const id = "call_3322_ak1";
   await mitServer({ calls: [abgehoben(id)] }, async ({ srv }) => {
-    const stand = await scheiternLassen(srv, id);
-    await waitForStoreStatePg(srv, (s) => meldungenFuer(s, id).length > 0, FRIST_MS);
+    const stand = await scheiternLassen(t, srv, id);
+    await speicherBis(t, srv, (s) => meldungenFuer(s, id).length > 0);
     assert.equal(anrufIn(stand, id).status, "failed");
     const meldungen = meldungenFuer(await srv.leseSpeicher(), id);
     assert.equal(meldungen.length, EINMAL);
     assert.equal(meldungen[0].title, MELDUNG_TITEL);
 
     await postStatus(srv, id, "completed");
-    await waitUntil(() => srv.stdout.split("[voice/status]").length > ZWEIMAL, WARTE);
+    await srv.warteBis(t, () => srv.stdout.split("[voice/status]").length > ZWEIMAL);
     assert.equal(meldungenFuer(await srv.leseSpeicher(), id).length, EINMAL);
   });
 });
 
-test("3322-AK2: gehaeufte gescheiterte ausgehende EL-Uebergaben im Fenster -> genau 1 Betreiber-Alarm der Klasse outbound-el:uebergabe", async () => {
+test("3322-AK2: gehaeufte gescheiterte ausgehende EL-Uebergaben im Fenster -> genau 1 Betreiber-Alarm der Klasse outbound-el:uebergabe", { timeout: ZEITGRENZE_MS }, async (t) => {
   const id = "call_3322_ak2";
   const calls = [frueherGescheitert("call_3322_ak2_a"), frueherGescheitert("call_3322_ak2_b"), abgehoben(id)];
   await mitServer({ calls, outageAlerts: [offenerMarker()], env: SCHWELLEN_ENV }, async ({ srv }) => {
-    await scheiternLassen(srv, id);
-    await waitUntil(() => alarmeAmAudit(srv).length > NIE, WARTE);
+    await scheiternLassen(t, srv, id);
+    await srv.warteBis(t, () => alarmeAmAudit(srv).length > NIE);
     assert.equal(alarmeAmAudit(srv).length, EINMAL, srv.stdout);
   });
 });
 
-test("3322-AK3: im selben Fenster enden ueberwiegend gebundene ausgehende EL-Anrufe -> 0 Alarme der Klasse outbound-el:uebergabe", async () => {
+test("3322-AK3: im selben Fenster enden ueberwiegend gebundene ausgehende EL-Anrufe -> 0 Alarme der Klasse outbound-el:uebergabe", { timeout: ZEITGRENZE_MS }, async (t) => {
   const id = "call_3322_ak3";
   const gebundene = ["a", "b", "c", "d", "e"].map((suffix) => frueherGebunden(`call_3322_ak3_${suffix}`));
   await mitServer({ calls: [...gebundene, abgehoben(id)], outageAlerts: [offenerMarker()], env: { ...SCHWELLEN_ENV, OUTAGE_ALERT_MIN_FAILURES: "1" } }, async ({ srv }) => {
-    await scheiternLassen(srv, id);
-    await waitForStoreStatePg(srv, (s) => meldungenFuer(s, id).length > 0, FRIST_MS);
+    await scheiternLassen(t, srv, id);
+    await speicherBis(t, srv, (s) => meldungenFuer(s, id).length > 0);
     assert.equal(alarmeAmAudit(srv).length, NIE, srv.stdout);
   });
 });

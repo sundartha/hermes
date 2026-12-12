@@ -2,16 +2,15 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import { KOSTENPROFIL } from "../../src/billing/kostenarten.ts";
-import { EL_OUTBOUND_BOOT_ENV, seedCall, seedState, startTelnyxProvisioningMock, waitUntil } from "../helpers.js";
-import { starteHermesAufPglite, waitForStoreStatePg } from "../pg-helpers.js";
+import { EL_OUTBOUND_BOOT_ENV, seedCall, seedState, startTelnyxProvisioningMock } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { isoVor, starteAnbieterAttrappe } from "../_iel-inbound-harness.js";
 import { PLATFORM_ALERT_SMS_TO_BEISPIEL } from "./erfundene-geheimnisse.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const OUTBOUND_EL = KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI;
 const INBOUND_EL = KOSTENPROFIL.TELNYX_INBOUND_EL_CONVAI;
-const FRIST_MS = 15000;
-const WARTE = { timeoutMs: FRIST_MS, pollIntervalMs: 20 };
+const ZEITGRENZE_MS = 120_000;
 const LANGER_TAKT_MS = 60000;
 const MAX_DAUER_S = 3600;
 const FRISCH_S = 5;
@@ -90,30 +89,29 @@ const post = (srv, pfad, felder = {}) =>
   abrufMitFrist(`${srv.localUrl}${pfad}`, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(felder).toString() });
 const postRueckfall = (srv, id) => post(srv, `/voice/el-rueckfall?${new URLSearchParams({ callId: id, quelle: "frist" })}`);
 const markerCodes = async (srv) => (await srv.leseSpeicher()).outageAlerts.map((marker) => marker.code);
-const abwarten = (bedingung) => bedingung().catch(() => undefined);
-const meldungErschienen = (srv) => abwarten(() => waitUntil(() => meldezeilen(srv.stdout).length > NIE, WARTE));
-const markerAngelegt = (srv) => abwarten(() => waitForStoreStatePg(srv, (stand) => stand.outageAlerts.length > NIE, FRIST_MS));
+const meldungErschienen = (t, srv) => srv.warteBis(t, () => meldezeilen(srv.stdout).length > NIE);
+const markerAngelegt = (t, srv) => srv.warteBis(t, async () => (await srv.leseSpeicher()).outageAlerts.length > NIE);
 
-test("3330-AK1: eingehende EL-Rueckfaelle und ein nicht zustande gekommener ausgehender EL-Anruf im Fenster zaehlen nicht zur Klasse outbound-el:uebergabe", async () => {
+test("3330-AK1: eingehende EL-Rueckfaelle und ein nicht zustande gekommener ausgehender EL-Anruf im Fenster zaehlen nicht zur Klasse outbound-el:uebergabe", { timeout: ZEITGRENZE_MS }, async (t) => {
   const id = "call_3330_ak1";
   const eingehende = Array.from({ length: EINGEHENDE_RUECKFAELLE }, (_, i) => eingehenderRueckfall(`call_3330_ak1_in${i}`));
   const calls = [...eingehende, frueherNichtZustandeGekommen("call_3330_ak1_np"), abgehobenerElAuftrag(id)];
   await mitServer({ calls }, async ({ srv }) => {
     await postRueckfall(srv, id);
     await post(srv, `/voice/status?callId=${id}`, { CallStatus: "completed" });
-    await meldungErschienen(srv);
-    await markerAngelegt(srv);
+    await meldungErschienen(t, srv);
+    await markerAngelegt(t, srv);
     assert.deepEqual(meldezeilen(srv.stdout), [ZEILE_UEBERGABE], srv.stdout);
     assert.deepEqual(await markerCodes(srv), [UEBERGABE_EIMER]);
   });
 });
 
-test("3330-AK2: ein nicht abgehobener ausgehender EL-Anruf endet im Eimer der not-placed-Klasse, nicht in outbound-el:uebergabe", async () => {
+test("3330-AK2: ein nicht abgehobener ausgehender EL-Anruf endet im Eimer der not-placed-Klasse, nicht in outbound-el:uebergabe", { timeout: ZEITGRENZE_MS }, async (t) => {
   const id = "call_3330_ak2";
   await mitServer({ calls: [nichtAbgehobenerElAnruf(id)] }, async ({ srv }) => {
     await post(srv, `/voice/status?callId=${id}`, { CallStatus: "failed", SipHangupCause: SIP_VERBOTEN });
-    await meldungErschienen(srv);
-    await markerAngelegt(srv);
+    await meldungErschienen(t, srv);
+    await markerAngelegt(t, srv);
     assert.deepEqual(meldezeilen(srv.stdout), [ZEILE_NOT_PLACED], srv.stdout);
     assert.equal(zeilenMit(srv.stdout, KLASSE_UEBERGABE).length, NIE, srv.stdout);
     assert.deepEqual(await markerCodes(srv), [NOT_PLACED_EIMER]);
