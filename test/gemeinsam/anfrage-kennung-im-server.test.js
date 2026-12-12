@@ -2,11 +2,13 @@ import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 
-import { makeTelnyxSigner, placeCall, postTelnyxIncoming, seedState, seedWithTelnyxNumber, stdioServerTransport, TELNYX_TEST_TENANT_NUMBER, waitForLog } from "../helpers.js";
+import { makeTelnyxSigner, placeCall, postTelnyxIncoming, seedState, seedWithTelnyxNumber, stdioServerTransport, TELNYX_TEST_TENANT_NUMBER } from "../helpers.js";
 import { starteJsonAttrappe } from "../anrufe/attrappen-server.js";
 import { abrufMitFrist } from "./antwortfrist.mjs";
 import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
 import { starteHermesAufPgliteMitSprachen } from "../helpers/sprachen-nachsaeen.js";
+
+const ZEITGRENZE_MS = 120_000;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const KENNUNG_HEADER = "x-request-id";
@@ -69,40 +71,40 @@ test("Anfrage-ID: eine vom Aufrufer mitgeschickte X-Request-Id wird nicht uebern
   });
 });
 
-test("Anfrage-ID: mit Schalter steht dieselbe ID vor der Antwortzeile des Webhooks", async () => {
+test("Anfrage-ID: mit Schalter steht dieselbe ID vor der Antwortzeile des Webhooks", { timeout: ZEITGRENZE_MS }, async (t) => {
   const optionen = { ...DEUTSCHE_NUMMER, env: MIT_KENNUNG_IN_LOGS };
   await mitServer(optionen, async (srv) => {
     const antwort = await postTelnyxIncoming(srv, { callSid: "CAkennung" });
     const kennung = antwort.headers.get(KENNUNG_HEADER);
-    await waitForLog(srv, /^rid=\S+ \[voice-antwort\] weg=\/voice\/incoming ms=\d+ status=\d+ ende=beendet$/m);
+    await srv.warteBis(t, () => /^rid=\S+ \[voice-antwort\] weg=\/voice\/incoming ms=\d+ status=\d+ ende=beendet$/m.test(srv.stdout));
     const zeile = srv.stdout.match(/^rid=(\S+) \[voice-antwort\] weg=\/voice\/incoming/m);
     assert.match(kennung, UUID);
     assert.equal(zeile[1], kennung);
   });
 });
 
-test("Anfrage-ID: mit Schalter tragen Logzeilen waehrend der Anfrage die ID, die Startzeilen nicht", async () => {
+test("Anfrage-ID: mit Schalter tragen Logzeilen waehrend der Anfrage die ID, die Startzeilen nicht", { timeout: ZEITGRENZE_MS }, async (t) => {
   const optionen = { ...DEUTSCHE_NUMMER, env: MIT_KENNUNG_IN_LOGS };
   await mitServer(optionen, async (srv) => {
     await postTelnyxIncoming(srv, { callSid: "CAstart" });
-    await waitForLog(srv, /^rid=[0-9a-f-]{36} \[voice-antwort\]/m);
+    await srv.warteBis(t, () => /^rid=[0-9a-f-]{36} \[voice-antwort\]/m.test(srv.stdout));
     const startZeilen = srv.stdout.split("\n").filter((zeile) => zeile.includes("laeuft auf http"));
     assert.equal(startZeilen.length, 1);
     assert.ok(!startZeilen[0].startsWith("rid="));
   });
 });
 
-test("Anfrage-ID: ohne Schalter bleiben alle Logzeilen unveraendert", async () => {
+test("Anfrage-ID: ohne Schalter bleiben alle Logzeilen unveraendert", { timeout: ZEITGRENZE_MS }, async (t) => {
   const optionen = { ...DEUTSCHE_NUMMER };
   await mitServer(optionen, async (srv) => {
     const antwort = await postTelnyxIncoming(srv, { callSid: "CAohneschalter" });
     assert.match(antwort.headers.get(KENNUNG_HEADER), UUID);
-    await waitForLog(srv, /^\[voice-antwort\] weg=\/voice\/incoming/m);
+    await srv.warteBis(t, () => /^\[voice-antwort\] weg=\/voice\/incoming/m.test(srv.stdout));
     assert.ok(!srv.stdout.includes("rid="));
   });
 });
 
-test("Anfrage-ID: maschinenlesbare [metrics]-Zeilen bleiben auch mit Schalter unveraendert", async () => {
+test("Anfrage-ID: maschinenlesbare [metrics]-Zeilen bleiben auch mit Schalter unveraendert", { timeout: ZEITGRENZE_MS }, async (t) => {
   const seed = seedState({
     tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active", firstName: "Jonas", ownerName: "Jonas Beispiel", country: "DE" }],
   });
@@ -110,7 +112,7 @@ test("Anfrage-ID: maschinenlesbare [metrics]-Zeilen bleiben auch mit Schalter un
   await mitServer({ env, seed }, async (srv) => {
     const antwort = await placeCall(srv, "+12025550143");
     assert.equal(antwort.status, 403);
-    await waitForLog(srv, /^\[metrics\] call_denied \{.*\}$/m);
+    await srv.warteBis(t, () => /^\[metrics\] call_denied \{.*\}$/m.test(srv.stdout));
     assert.ok(!srv.stdout.split("\n").some((zeile) => zeile.includes("[metrics]") && zeile.includes("rid=")));
   });
 });
@@ -138,13 +140,13 @@ function sammleNurStdout(srv) {
   return nurStdout;
 }
 
-test("Anfrage-ID: mit Schalter traegt auch die normale stdout-Ausgabe waehrend einer Anfrage die ID", async () => {
+test("Anfrage-ID: mit Schalter traegt auch die normale stdout-Ausgabe waehrend einer Anfrage die ID", { timeout: ZEITGRENZE_MS }, async (t) => {
   const optionen = { ...DEUTSCHE_NUMMER, env: MIT_KENNUNG_IN_LOGS };
   await mitServer(optionen, async (srv) => {
     const nurStdout = sammleNurStdout(srv);
     const antwort = await postTelnyxIncoming(srv, { callSid: "CAnurstdout" });
     const kennung = antwort.headers.get(KENNUNG_HEADER);
-    await waitForLog(srv, /\[voice-antwort\] weg=\/voice\/incoming ms=\d+ status=\d+ ende=beendet$/m);
+    await srv.warteBis(t, () => /\[voice-antwort\] weg=\/voice\/incoming ms=\d+ status=\d+ ende=beendet$/m.test(srv.stdout));
     const erwartet = new RegExp(`^rid=${kennung} \\[voice-antwort\\] weg=\\/voice\\/incoming`, "m");
     assert.match(nurStdout.text, erwartet, `Log-Pattern ${erwartet} fehlt auf stdout:\n${nurStdout.text}`);
   });
@@ -153,12 +155,12 @@ test("Anfrage-ID: mit Schalter traegt auch die normale stdout-Ausgabe waehrend e
 const UNBEKANNTE_ZIELNUMMER = "+491709876543";
 const MASKIERTE_STDOUT_ZEILE = /^(rid=[0-9a-f-]{36} )?\[audit\] inbound_unrouted ip=\S+ to=\*\*\*6543#[0-9a-f]{6}$/m;
 
-test("[NIE1] mit Schalter bleibt eine Nummer in einer Logzeile waehrend der Anfrage maskiert", async () => {
+test("[NIE1] mit Schalter bleibt eine Nummer in einer Logzeile waehrend der Anfrage maskiert", { timeout: ZEITGRENZE_MS }, async (t) => {
   const optionen = { ...DEUTSCHE_NUMMER, env: MIT_KENNUNG_IN_LOGS };
   await mitServer(optionen, async (srv) => {
     const nurStdout = sammleNurStdout(srv);
     await postTelnyxIncoming(srv, { callSid: "CAunbekannt", to: UNBEKANNTE_ZIELNUMMER });
-    await waitForLog(srv, /\[audit\] inbound_unrouted/);
+    await srv.warteBis(t, () => /\[audit\] inbound_unrouted/.test(srv.stdout));
     assert.ok(!nurStdout.text.includes(UNBEKANNTE_ZIELNUMMER), `die Zielnummer steht unmaskiert auf stdout:\n${nurStdout.text}`);
     assert.match(nurStdout.text, MASKIERTE_STDOUT_ZEILE);
   });
