@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 
 import { KOSTENPROFIL } from "../../src/billing/kostenarten.ts";
 import {
@@ -20,11 +21,11 @@ import {
   seedCall,
   seedState,
   storeOpsFacade,
-  waitForLog,
 } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufPglite, warteBis } from "../pg-helpers.js";
 import { CONV_ID, INBOUND_FROM, INBOUND_TO, TRAEGER_SID, seedWartenderElCall } from "../_iel-inbound-harness.js";
 
+const ZEITGRENZE_MS = 120_000;
 const OFFSET_MS = 5000;
 const FRISTEN_TAKT_MS = 40;
 const FRISCH_BEANTWORTET_S = 1;
@@ -60,15 +61,19 @@ function baueBruecken(state, { nowMs } = {}) {
   const timer = fakeTimer();
   const umleitungen = [];
   const fristen = [];
+  const ereignisse = new EventEmitter();
   const bridges = makeInboundBridges({
     store: {
       ...storeOpsFacade(state),
-      setzeUebergabeFrist: async (frist) => fristen.push(frist.faelligAt),
+      setzeUebergabeFrist: async (frist) => {
+        fristen.push(frist.faelligAt);
+        ereignisse.emit("aenderung", "frist");
+      },
     },
     umleiten: (auftrag) => umleitungen.push(auftrag),
     now: () => nowMs,
   });
-  return { bridges, timer, umleitungen, fristen };
+  return { bridges, timer, umleitungen, fristen, ereignisse };
 }
 
 function wartenderZustand({ answeredVorS = FRISCH_BEANTWORTET_S } = {}) {
@@ -79,11 +84,11 @@ function wartenderZustand({ answeredVorS = FRISCH_BEANTWORTET_S } = {}) {
 
 const rueckfallUrlFuer = (callId) => `/voice/el-rueckfall?callId=${callId}&quelle=frist`;
 
-test("IEL-B6-20: armDeadlines schreibt die Restfrist ab answeredAt; der Lauf leitet genau einmal mit quelle=frist um", async () => {
+test("IEL-B6-20: armDeadlines schreibt die Restfrist ab answeredAt; der Lauf leitet genau einmal mit quelle=frist um", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { state, call, nowMs } = wartenderZustand();
-  const { bridges, umleitungen, fristen } = baueBruecken(state, { nowMs });
+  const { bridges, umleitungen, fristen, ereignisse } = baueBruecken(state, { nowMs });
   bridges.armDeadlines(call.id);
-  await naechsterTakt();
+  await warteBis(t, { quellen: [ereignisse] }, () => fristen.length >= 1);
   assert.deepEqual(fristen, [new Date(nowMs + EL_BRIDGE_START_DEADLINE_MS - OFFSET_MS).toISOString()]);
   assert.deepEqual(umleitungen, []);
   await bridges.uebergabeDurchLauf(call.id);
@@ -92,12 +97,12 @@ test("IEL-B6-20: armDeadlines schreibt die Restfrist ab answeredAt; der Lauf lei
   assert.equal(umleitungen[0].rueckfallUrl, rueckfallUrlFuer(call.id));
 });
 
-test("IEL-B6-21: aeussere und innere Frist stehen beide als Frist an der Zeile, die innere ueberschreibt die aeussere, ohne Umleitung vor dem Lauf", async () => {
+test("IEL-B6-21: aeussere und innere Frist stehen beide als Frist an der Zeile, die innere ueberschreibt die aeussere, ohne Umleitung vor dem Lauf", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { state, call, nowMs } = wartenderZustand();
-  const { bridges, umleitungen, fristen } = baueBruecken(state, { nowMs });
+  const { bridges, umleitungen, fristen, ereignisse } = baueBruecken(state, { nowMs });
   bridges.armDeadlines(call.id);
   bridges.armBindingDeadline(call.id);
-  await naechsterTakt();
+  await warteBis(t, { quellen: [ereignisse] }, () => fristen.length >= BEIDE_FRISTEN);
   assert.equal(fristen.length, BEIDE_FRISTEN);
   assert.deepEqual(fristen, [
     new Date(nowMs + EL_BRIDGE_START_DEADLINE_MS - OFFSET_MS).toISOString(),
@@ -106,13 +111,13 @@ test("IEL-B6-21: aeussere und innere Frist stehen beide als Frist an der Zeile, 
   assert.deepEqual(umleitungen, []);
 });
 
-test("IEL-B6-22: clearDeadlines leert die Frist an der Zeile; ohne Lauf-Aufruf keine Umleitung und kein Timer im Prozess", async () => {
+test("IEL-B6-22: clearDeadlines leert die Frist an der Zeile; ohne Lauf-Aufruf keine Umleitung und kein Timer im Prozess", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { state, call, nowMs } = wartenderZustand();
-  const { bridges, timer, umleitungen, fristen } = baueBruecken(state, { nowMs });
+  const { bridges, timer, umleitungen, fristen, ereignisse } = baueBruecken(state, { nowMs });
   bridges.armDeadlines(call.id);
   bridges.armBindingDeadline(call.id);
   bridges.clearDeadlines(call.id);
-  await naechsterTakt();
+  await warteBis(t, { quellen: [ereignisse] }, () => fristen.length >= BEIDE_FRISTEN + 1);
   assert.equal(fristen.length, BEIDE_FRISTEN + 1);
   assert.equal(fristen.at(-1), null);
   assert.deepEqual(timer.aktive(), []);
@@ -180,13 +185,13 @@ test("IEL-B6-24b: Neustart nach abgelaufener Frist -> der Fristen-Lauf leitet so
   assert.deepEqual(umleitungen.map((auftrag) => auftrag.rueckfallUrl), [rueckfallUrlFuer(call.id)]);
 });
 
-test("IEL-B6-25: unlesbares answeredAt -> Restfrist 0 (sofort faellig, nie Stille)", async () => {
+test("IEL-B6-25: unlesbares answeredAt -> Restfrist 0 (sofort faellig, nie Stille)", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { state, call, nowMs } = wartenderZustand();
   call.answeredAt = UNLESBAR;
   assert.equal(aeussereRestfristMs(call, nowMs), 0);
-  const { bridges, fristen } = baueBruecken(state, { nowMs });
+  const { bridges, fristen, ereignisse } = baueBruecken(state, { nowMs });
   bridges.armDeadlines(call.id);
-  await naechsterTakt();
+  await warteBis(t, { quellen: [ereignisse] }, () => fristen.length >= 1);
   assert.deepEqual(fristen, [new Date(nowMs).toISOString()]);
 });
 
@@ -243,7 +248,6 @@ test("IEL-B6-27c: auch ein werfendes Auflegen laesst die Wirkung erfuellen und w
 const SPAWN_CALL_ID = "call_iel_b6_frist";
 const PUFFER_MS = 5000;
 const SPAWN_MAX_DAUER_S = 600;
-const LOG_FRIST_MS = 8000;
 
 const FRIST_UEBERGABE_SETZEN_SQL = "UPDATE call SET frist_uebergabe_at = $1 WHERE id = $2";
 
@@ -269,7 +273,7 @@ function abgelaufenerSeed(answeredAt) {
   });
 }
 
-test("IEL-B6-28: der Fristen-Lauf des Boots leitet die abgelaufene aeussere Frist um und die Wirkung laeuft ueber server.js", async () => {
+test("IEL-B6-28: der Fristen-Lauf des Boots leitet die abgelaufene aeussere Frist um und die Wirkung laeuft ueber server.js", { timeout: ZEITGRENZE_MS }, async (t) => {
   const answeredAt = abgelaufenSeit();
   const srv = await starteHermesAufPglite({
     env: {
@@ -283,7 +287,8 @@ test("IEL-B6-28: der Fristen-Lauf des Boots leitet die abgelaufene aeussere Fris
   });
   try {
     await srv.sql(FRIST_UEBERGABE_SETZEN_SQL, [answeredAt, SPAWN_CALL_ID]);
-    await waitForLog(srv, new RegExp(`\\[el-inbound\\] (umgeleitet|umleitung_fehlgeschlagen) call=${SPAWN_CALL_ID}`), LOG_FRIST_MS);
+    const umleitungZeile = new RegExp(`\\[el-inbound\\] (umgeleitet|umleitung_fehlgeschlagen) call=${SPAWN_CALL_ID}`);
+    await srv.warteBis(t, () => umleitungZeile.test(srv.stdout));
   } finally {
     await srv.stop();
   }
@@ -346,17 +351,21 @@ const FRISCH_ABLAGE_S = 1;
 function baueBrueckenMitAblage({ lesen, state }) {
   const fristen = [];
   const umleitungen = [];
+  const ereignisse = new EventEmitter();
   const bridges = makeInboundBridges({
     store: {
       getCall: () => null,
       leseCallUngebunden: lesen,
       load: () => state,
-      setzeUebergabeFrist: async (frist) => fristen.push(frist.faelligAt),
+      setzeUebergabeFrist: async (frist) => {
+        fristen.push(frist.faelligAt);
+        ereignisse.emit("aenderung", "frist");
+      },
     },
     umleiten: (auftrag) => umleitungen.push(auftrag),
     now: () => Date.parse(state.calls[0].answeredAt) + OFFSET_MS,
   });
-  return { bridges, fristen, umleitungen };
+  return { bridges, fristen, umleitungen, ereignisse };
 }
 
 function ablageZustand() {
@@ -367,11 +376,11 @@ function ablageZustand() {
 
 const naechsterTakt = () => new Promise((fertig) => setImmediate(fertig));
 
-test("Ablage-Lesung 1: armDeadlines liest den Anruf aus der Ablage, auch wenn getCall ihn nicht kennt", async () => {
+test("Ablage-Lesung 1: armDeadlines liest den Anruf aus der Ablage, auch wenn getCall ihn nicht kennt", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { state, call } = ablageZustand();
-  const { bridges, fristen } = baueBrueckenMitAblage({ state, lesen: async (id) => (id === call.id ? call : null) });
+  const { bridges, fristen, ereignisse } = baueBrueckenMitAblage({ state, lesen: async (id) => (id === call.id ? call : null) });
   bridges.armDeadlines(call.id);
-  await naechsterTakt();
+  await warteBis(t, { quellen: [ereignisse] }, () => fristen.length >= 1);
   assert.deepEqual(fristen, [new Date(Date.parse(call.answeredAt) + OFFSET_MS + EL_BRIDGE_START_DEADLINE_MS - OFFSET_MS).toISOString()]);
 });
 
@@ -431,13 +440,14 @@ function ubAnruf(zusatz = {}) {
 }
 
 function ubBaue({ anruf = ubAnruf(), mitUngebunden = false, schreibenScheitert = false } = {}) {
-  const betrieb = { frist: [], umgeleitet: [], lesen: 0 };
+  const betrieb = { frist: [], umgeleitet: [], lesen: 0, ereignisse: new EventEmitter() };
   const store = {
     getCall: () => anruf,
     load: () => ({ calls: [anruf] }),
     setzeUebergabeFrist: async (frist) => {
       if (schreibenScheitert) throw new Error("db weg");
       betrieb.frist.push(frist);
+      betrieb.ereignisse.emit("aenderung", "frist");
     },
   };
   if (mitUngebunden)
@@ -456,18 +466,18 @@ function ubBaue({ anruf = ubAnruf(), mitUngebunden = false, schreibenScheitert =
 
 const ubTick = () => new Promise((erfuellen) => setImmediate(erfuellen));
 
-test("Uebergabe-Frist schreiben: die aeussere Frist steht als Frist an der Anrufzeile, aeussere Restfrist plus Uebernahmezeit", async () => {
+test("Uebergabe-Frist schreiben: die aeussere Frist steht als Frist an der Anrufzeile, aeussere Restfrist plus Uebernahmezeit", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { betrieb, bruecken } = ubBaue();
   bruecken.armDeadlines("call_ub");
-  await ubTick();
+  await warteBis(t, { quellen: [betrieb.ereignisse] }, () => betrieb.frist.length >= 1);
   const erwartet = UB_JETZT - UB_ANGENOMMEN_VOR_MS + EL_BRIDGE_START_DEADLINE_MS + UB_UEBERNAHME_MS;
   assert.deepEqual(betrieb.frist, [{ callId: "call_ub", tenantId: UB_MANDANT, faelligAt: new Date(erwartet).toISOString() }]);
 });
 
-test("Uebergabe-Frist schreiben: die innere Frist nach Annahme steht als Frist an der Anrufzeile, jetzt plus Bindungsfrist plus Uebernahmezeit", async () => {
+test("Uebergabe-Frist schreiben: die innere Frist nach Annahme steht als Frist an der Anrufzeile, jetzt plus Bindungsfrist plus Uebernahmezeit", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { betrieb, bruecken } = ubBaue();
   bruecken.armBindingDeadline("call_ub");
-  await ubTick();
+  await warteBis(t, { quellen: [betrieb.ereignisse] }, () => betrieb.frist.length >= 1);
   const erwartet = UB_JETZT + EL_BINDING_AFTER_ANSWER_MS + UB_UEBERNAHME_MS;
   assert.deepEqual(betrieb.frist, [{ callId: "call_ub", tenantId: UB_MANDANT, faelligAt: new Date(erwartet).toISOString() }]);
 });
@@ -480,24 +490,33 @@ test("Uebergabe-Frist schreiben: die Frist wird sofort geschrieben und kein Time
   assert.equal(setzen.mock.callCount(), 0);
 });
 
-test("Uebergabe-Frist schreiben: ohne Uebernahmezeit steht die Frist auf dem Fristzeitpunkt", async () => {
+test("Uebergabe-Frist schreiben: ohne Uebernahmezeit steht die Frist auf dem Fristzeitpunkt", { timeout: ZEITGRENZE_MS }, async (t) => {
   const betrieb = { frist: [] };
+  const ereignisse = new EventEmitter();
+  const setzeUebergabeFrist = async (frist) => {
+    betrieb.frist.push(frist);
+    ereignisse.emit("aenderung", "frist");
+  };
   const bruecken = makeInboundBridges({
-    store: { getCall: () => ubAnruf(), load: () => ({ calls: [] }), setzeUebergabeFrist: async (frist) => betrieb.frist.push(frist) },
+    store: { getCall: () => ubAnruf(), load: () => ({ calls: [] }), setzeUebergabeFrist },
     umleiten: () => {},
     now: () => UB_JETZT,
   });
   bruecken.armBindingDeadline("call_ub");
-  await ubTick();
+  await warteBis(t, { quellen: [ereignisse] }, () => betrieb.frist.length >= 1);
   assert.equal(betrieb.frist[0].faelligAt, new Date(UB_JETZT + EL_BINDING_AFTER_ANSWER_MS).toISOString());
 });
 
-test("Uebergabe-Frist schreiben: scheitert das Schreiben, steht der Fehler mit Anruf-ID im Log", async (t) => {
+test("Uebergabe-Frist schreiben: scheitert das Schreiben, steht der Fehler mit Anruf-ID im Log", { timeout: ZEITGRENZE_MS }, async (t) => {
   const zeilen = [];
-  t.mock.method(console, "error", (...teile) => zeilen.push(teile.join(" ")));
+  const ereignisse = new EventEmitter();
+  t.mock.method(console, "error", (...teile) => {
+    zeilen.push(teile.join(" "));
+    ereignisse.emit("aenderung", "log");
+  });
   const { bruecken } = ubBaue({ schreibenScheitert: true });
   bruecken.armBindingDeadline("call_ub");
-  await ubTick();
+  await warteBis(t, { quellen: [ereignisse] }, () => zeilen.length >= 1);
   assert.deepEqual(zeilen, ["[fristen] Uebergabe-Frist schreiben fehlgeschlagen: call_ub Error: db weg"]);
 });
 
