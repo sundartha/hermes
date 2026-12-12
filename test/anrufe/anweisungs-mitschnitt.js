@@ -38,7 +38,7 @@ function neuerLeser() {
       puffer = puffer.subarray(laenge + 1);
     }
   };
-  return { lies, anweisungen };
+  return { lies, anweisungen, geschlossen: false };
 }
 
 export async function starteAnweisungsMitschnitt(datenbankAdresse) {
@@ -57,6 +57,10 @@ export async function starteAnweisungsMitschnitt(datenbankAdresse) {
       datenbank.write(stueck);
     });
     datenbank.on("data", (stueck) => kunde.write(stueck));
+    kunde.on("close", () => {
+      zustand.geschlossen = true;
+      ereignisse.emit("aenderung", "geschlossen");
+    });
     for (const [a, b] of [[kunde, datenbank], [datenbank, kunde]]) a.on("error", () => b.destroy()).on("close", () => b.destroy());
   });
   server.listen(BELIEBIGER_PORT, RELAIS_HOST);
@@ -67,6 +71,7 @@ export async function starteAnweisungsMitschnitt(datenbankAdresse) {
   return {
     adresse: adresse.href,
     verbindungen: () => verbindungen.map((zustand) => [...zustand.anweisungen]),
+    geschlossen: () => verbindungen.map((zustand) => zustand.geschlossen),
     warteBis(t, bedingung) {
       return warteBis(t, { quellen: [ereignisse] }, bedingung).catch((fehler) => {
         const zuletzt = verbindungen.map((zustand) => zustand.anweisungen.slice(-LETZTE_ANWEISUNGEN).map((text) => text.slice(0, ANWEISUNG_ZEICHEN)));

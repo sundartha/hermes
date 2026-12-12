@@ -7,7 +7,7 @@ import { POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
 import { makeTelnyxSigner, nowSeconds } from "../helpers.js";
 import { starteAnrufstartAttrappe } from "./elevenlabs-anrufstart-attrappe.js";
-import { anweisungenBisZurueck, anspruchsabschnitteErkannt } from "./anspruchsverbindung-abschnitt.js";
+import { anweisungenBisZurueck, anspruchsabschnitteErkannt, transaktionenBeendet } from "./anspruchsverbindung-abschnitt.js";
 import { starteAnweisungsMitschnitt } from "./anweisungs-mitschnitt.js";
 import { starteDatenbankRelais } from "./datenbank-relais.js";
 import { postgresAenderungen, postgresVorhanden, starteHermesAufEchtemPostgres } from "./hermes-mit-postgres.js";
@@ -341,79 +341,69 @@ async function pruefeOhneGehaltenesBegin({ warten, sql, signer, a, mitschnitt, v
   );
 }
 
+const schritt = (t, name) => t.diagnostic(`Schritt: ${name}`);
+
+async function nachFristEingeordnet(t, { sql, signer, relais, warten }, pruefe) {
+  const mitschnitt = await starteAnweisungsMitschnitt(relais.adresse);
+  const anbieter = await starteAnrufstartAttrappe({ t });
+  const umgebung = {
+    ...EL_UMGEBUNG,
+    ELEVENLABS_API_BASE: anbieter.url,
+    SKIP_TWILIO_SIGNATURE_CHECK: "false",
+    TELNYX_PUBLIC_KEY: signer.publicKeyBase64,
+    WEBHOOK_ZUSTELLUNG_SECRET,
+  };
+  schritt(t, "Start");
+  const a = await starteHermesAufEchtemPostgres(mitschnitt.adresse, umgebung);
+  try {
+    schritt(t, "Vorwärmen");
+    await poolVorwaermen({ warten, sql, signer }, a);
+    schritt(t, "Warmanruf");
+    await waermeAnruf(t, signer, a);
+    relais.anhalten();
+    assert.equal(await senden(a, signierterEndstatus(signer, "a")), HTTP_OK);
+    schritt(t, "Nachlauf im Log");
+    await nachlaufImLog(t, [a]);
+    assert.ok(a.stdout.includes(GRUND_FRIST), a.stdout);
+    const vorher = mitschnitt.verbindungen().map((anweisungen) => anweisungen.length);
+    const gehalten = gehalteneBeginne(mitschnitt);
+    schritt(t, "Fortsetzen/Abwarten");
+    relais.fortsetzen();
+    await relais.abwarten();
+    schritt(t, "Einordnen");
+    const beanspruchend = await anspruchsabschnitteErkannt(t, mitschnitt, { vorher, gehalten });
+    if (beanspruchend.length === 0) return await pruefeOhneGehaltenesBegin({ warten, sql, signer, a, mitschnitt, vorher });
+    return await pruefe({ mitschnitt, vorher, beanspruchend });
+  } finally {
+    schritt(t, "Aufräumen");
+    relais.fortsetzen();
+    await a.stop();
+    await mitschnitt.schliessen();
+    await anbieter.schliessen();
+  }
+}
+
 test("Nach Ablauf der Frist sendet die Anspruchsverbindung nach dem Fortsetzen nur noch ROLLBACK", { timeout: ZEITGRENZE_MS }, async (t) => {
-  await mitGebundenemAnruf(t, { ueberRelais: true }, async ({ sql, signer, relais, warten }) => {
-    const mitschnitt = await starteAnweisungsMitschnitt(relais.adresse);
-    const anbieter = await starteAnrufstartAttrappe({ t });
-    const umgebung = {
-      ...EL_UMGEBUNG,
-      ELEVENLABS_API_BASE: anbieter.url,
-      SKIP_TWILIO_SIGNATURE_CHECK: "false",
-      TELNYX_PUBLIC_KEY: signer.publicKeyBase64,
-      WEBHOOK_ZUSTELLUNG_SECRET,
-    };
-    const a = await starteHermesAufEchtemPostgres(mitschnitt.adresse, umgebung);
-    try {
-      await poolVorwaermen({ warten, sql, signer }, a);
-      await waermeAnruf(t, signer, a);
-      relais.anhalten();
-      assert.equal(await senden(a, signierterEndstatus(signer, "a")), HTTP_OK);
-      await nachlaufImLog(t, [a]);
-      assert.ok(a.stdout.includes(GRUND_FRIST), a.stdout);
-      const vorher = mitschnitt.verbindungen().map((anweisungen) => anweisungen.length);
-      const gehalten = gehalteneBeginne(mitschnitt);
-      relais.fortsetzen();
-      await relais.abwarten();
-      const beanspruchend = await anspruchsabschnitteErkannt(t, mitschnitt, { vorher, gehalten });
-      if (beanspruchend.length === 0) return await pruefeOhneGehaltenesBegin({ warten, sql, signer, a, mitschnitt, vorher });
+  await mitGebundenemAnruf(t, { ueberRelais: true }, (umgebung) =>
+    nachFristEingeordnet(t, umgebung, async ({ mitschnitt, vorher, beanspruchend }) => {
       const spaeter = beanspruchend.flatMap((nr) => anweisungenBisZurueck(mitschnitt, nr, vorher));
       assert.ok(beanspruchend.length >= EINMAL);
       assert.deepEqual(spaeter.filter((text) => text !== ZURUECK), []);
-    } finally {
-      relais.fortsetzen();
-      await a.stop();
-      await mitschnitt.schliessen();
-      await anbieter.schliessen();
-    }
-  });
+    }),
+  );
 });
 
 test("Nach Ablauf der Frist kommt auf der wartenden Anspruchsverbindung nach dem Fortsetzen das ROLLBACK des Anspruchs an", { timeout: ZEITGRENZE_MS }, async (t) => {
-  await mitGebundenemAnruf(t, { ueberRelais: true }, async ({ sql, signer, relais, warten }) => {
-    const mitschnitt = await starteAnweisungsMitschnitt(relais.adresse);
-    const anbieter = await starteAnrufstartAttrappe({ t });
-    const umgebung = {
-      ...EL_UMGEBUNG,
-      ELEVENLABS_API_BASE: anbieter.url,
-      SKIP_TWILIO_SIGNATURE_CHECK: "false",
-      TELNYX_PUBLIC_KEY: signer.publicKeyBase64,
-      WEBHOOK_ZUSTELLUNG_SECRET,
-    };
-    const a = await starteHermesAufEchtemPostgres(mitschnitt.adresse, umgebung);
-    try {
-      await poolVorwaermen({ warten, sql, signer }, a);
-      await waermeAnruf(t, signer, a);
-      relais.anhalten();
-      assert.equal(await senden(a, signierterEndstatus(signer, "a")), HTTP_OK);
-      await nachlaufImLog(t, [a]);
-      assert.ok(a.stdout.includes(GRUND_FRIST), a.stdout);
-      const vorher = mitschnitt.verbindungen().map((anweisungen) => anweisungen.length);
-      const gehalten = gehalteneBeginne(mitschnitt);
-      relais.fortsetzen();
-      await relais.abwarten();
-      const beanspruchend = await anspruchsabschnitteErkannt(t, mitschnitt, { vorher, gehalten });
-      if (beanspruchend.length === 0) return await pruefeOhneGehaltenesBegin({ warten, sql, signer, a, mitschnitt, vorher });
-      await mitschnitt.warteBis(t, () => beanspruchend.some((nr) => anweisungenBisZurueck(mitschnitt, nr, vorher).includes(ZURUECK)));
+  await mitGebundenemAnruf(t, { ueberRelais: true }, (umgebung) =>
+    nachFristEingeordnet(t, umgebung, async ({ mitschnitt, vorher, beanspruchend }) => {
+      schritt(t, "ROLLBACK");
+      await transaktionenBeendet(t, mitschnitt, { vorher, nummern: beanspruchend });
       assert.ok(beanspruchend.length >= EINMAL);
       for (const nr of beanspruchend) {
         const spaeter = anweisungenBisZurueck(mitschnitt, nr, vorher);
-        assert.ok(spaeter.includes(ZURUECK), JSON.stringify(spaeter));
+        assert.ok(spaeter.includes(ZURUECK), `auf der Anspruchsverbindung ${nr} muss nach dem Fortsetzen das ROLLBACK ankommen: ${JSON.stringify(spaeter)}`);
+        assert.deepEqual(spaeter.filter((text) => text.includes(ANSPRUCH_ANWEISUNG)), [], `nach Fristablauf setzt die Anspruchsverbindung ${nr} keinen Anspruch mehr ab`);
       }
-    } finally {
-      relais.fortsetzen();
-      await a.stop();
-      await mitschnitt.schliessen();
-      await anbieter.schliessen();
-    }
-  });
+    }),
+  );
 });
