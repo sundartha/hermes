@@ -82,7 +82,6 @@ const REGELN = new Map([
   ["HERMES_DEPLOY_TOKEN", muster(/^\S{32,512}$/)],
   ["STAGING_STATUS_TOKEN", muster(/^\S{32,512}$/)],
   ["STAGING_TELNYX_PRIVATE_KEY", muster(SCHLUESSEL_PEM)],
-  ["UPDATE_WORKFLOW_TOKEN", muster(/^\S{1,1024}$/)],
   ["BETTER_STACK_ALERT_URL", betterStackAdresse],
   ["SLACK_ALERT_URL", httpsOderLoopback],
   [HEARTBEAT_NACHTLAUF, httpsOderLoopback],
@@ -97,7 +96,6 @@ const GEHEIM = [
   "GITHUB_TOKEN",
   "RENDER_API_KEY",
   "HERMES_DEPLOY_TOKEN",
-  "UPDATE_WORKFLOW_TOKEN",
   "STAGING_STATUS_TOKEN",
   "STAGING_TELNYX_PRIVATE_KEY",
   "BETTER_STACK_ALERT_URL",
@@ -160,18 +158,6 @@ const BEFEHLE = new Map([
     },
   ],
   [
-    "nachkontrolle",
-    {
-      pflicht: [...GITHUB_PFLICHT, "GITHUB_RUN_ID", "PRODUKTION_URL"],
-      freiwillig: [
-        "GITHUB_API_URL",
-        "GITHUB_SERVER_URL",
-        "GITHUB_WORKSPACE",
-        "UPDATE_WORKFLOW_TOKEN",
-      ],
-    },
-  ],
-  [
     "anrufpause",
     {
       pflicht: ["HERMES_DEPLOY_TOKEN", "PRODUKTION_URL"],
@@ -230,7 +216,6 @@ function werteBauen(umgebung) {
     renderSchluessel: umgebung.RENDER_API_KEY,
     serviceId: umgebung.RENDER_SERVICE_ID,
     deployToken: umgebung.HERMES_DEPLOY_TOKEN,
-    updateToken: umgebung.UPDATE_WORKFLOW_TOKEN || null,
     statusToken: umgebung.STAGING_STATUS_TOKEN,
     telnyxSchluessel: umgebung.STAGING_TELNYX_PRIVATE_KEY,
     vorfallUrl: gueltigOderNull("BETTER_STACK_ALERT_URL", umgebung),

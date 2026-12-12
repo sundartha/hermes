@@ -17,7 +17,7 @@ import {
   monatspruefung,
 } from "./deploy-weg/hoertest.mjs";
 import { staging, stagingAutodeploy, stagingBauenAusloesen, stagingEntscheiden } from "./deploy-weg/staging.mjs";
-import { updateNachkontrolle, VORHER, zurueckrollen } from "./deploy-weg/zurueckrollen.mjs";
+import { VORHER, zurueckrollen } from "./deploy-weg/zurueckrollen.mjs";
 
 const EXIT_OK = 0;
 const EXIT_ROT = 1;
@@ -154,14 +154,6 @@ const BEFEHLE = new Map([
       argumente: ["--ziel"],
       ausfuehren: ({ einstellungen, werte, ausgabe }) =>
         zurueckrollen({ einstellungen, ziel: werte.get("--ziel"), ausgabe }),
-    },
-  ],
-  [
-    "nachkontrolle",
-    {
-      argumente: ["--commit"],
-      ausfuehren: ({ einstellungen, werte, ausgabe }) =>
-        updateNachkontrolle({ einstellungen, commit: werte.get("--commit"), ausgabe }),
     },
   ],
   ["alarmprobe", { argumente: [], ausfuehren: alarmprobe }],

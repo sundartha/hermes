@@ -7,7 +7,6 @@ import { anbieterStoerungen, anfrage, githubZugang } from "./netz.mjs";
 import { absichtlichRotMelden, fruehwarnungOk } from "./staging.mjs";
 import { ECHTE_UHR } from "./takt.mjs";
 
-export const NACHKONTROLLE_TITEL = "Nachkontrolle: Update-Deploy zurückgenommen";
 const NACHTLAUF_TITEL = "Staging-Nachtlauf rot";
 const STAGINGLAUF_TITEL = "Staging-Deploy rot";
 const PROBE_TITEL = "Staging-Anrufprobe rot";
@@ -20,30 +19,11 @@ const STAGINGLAUF_MELDUNGEN = Object.freeze({
   angelegt: "staginglauf_angelegt",
 });
 const PROBE_MELDUNGEN = Object.freeze({ ersetzt: "probe_ersetzt", angelegt: "probe_angelegt" });
-const NACHKONTROLLE_MELDUNGEN = Object.freeze({
-  ersetzt: "nachkontrolle_ersetzt",
-  angelegt: "nachkontrolle_angelegt",
-});
 const HTTP_OK = 200;
 const HTTP_ANGELEGT = 201;
 const HTTP_NICHT_OK_AB = 300;
 const SEITE = 100;
 const HEARTBEAT_FRIST_MS = 5000;
-
-function nachkontrolleText({ commit, grund, laufUrl, revertUrl }) {
-  const weg =
-    revertUrl === null
-      ? "Kein Revert-PR: Rücknahme von Hand über notfall/zurueckrollen."
-      : "Revert-PR: " + revertUrl;
-  return [
-    "Der Update-Deploy mit Commit " + commit + " wurde nachkontrolliert.",
-    "Grund: " + grund,
-    "",
-    weg,
-    "Lauf: " + laufUrl,
-    "",
-  ].join("\n");
-}
 
 function nachtlaufText({ commit, laufUrl }) {
   return [
@@ -193,21 +173,6 @@ async function vorfallMelden({ einstellungen, vorfall, vorher, ausgabe }) {
   }
 }
 
-export async function liveProbeMelden({ einstellungen, abweichungen, ausgabe }) {
-  if (einstellungen.slackUrl === null) {
-    ausgabe.melde("slack_uebersprungen");
-    return;
-  }
-  const gestoert = await anbieterStoerungen(einstellungen.anbieterStatus);
-  const text = [
-    ...abweichungen.map(({ teil, http }) => "Live-Probe: Webhook " + teil + " antwortet mit " + http),
-    "Umgebung: Produktion.",
-    ...gestoert.map((name) => "Anbieter meldet gerade Störung: " + name),
-    "Lauf: " + laufAdresse(einstellungen),
-  ].join("\n");
-  await vorfallSenden({ adresse: einstellungen.slackUrl, koerper: { text }, vorsilbe: "slack", ausgabe });
-}
-
 export async function alarmprobe({ einstellungen, ausgabe }) {
   if (einstellungen.slackUrl === null) {
     ausgabe.melde("slack_uebersprungen");
@@ -292,23 +257,6 @@ export async function hoertestIssueAnlegenOderErsetzen({
   if (vorfallId === undefined) return;
   const vorfall = { id: vorfallId, titel, commit, seit, grund };
   await vorfallMelden({ einstellungen, vorfall, vorher, ausgabe });
-}
-
-export async function nachkontrolleIssueSchreiben({
-  einstellungen,
-  commit,
-  grund,
-  revertUrl,
-  ausgabe,
-}) {
-  const body = nachkontrolleText({ commit, grund, laufUrl: laufAdresse(einstellungen), revertUrl });
-  await issueSchreiben({
-    einstellungen,
-    titel: NACHKONTROLLE_TITEL,
-    body,
-    meldungen: NACHKONTROLLE_MELDUNGEN,
-    ausgabe,
-  });
 }
 
 const MONATSERSTER = 1;
