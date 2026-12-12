@@ -73,7 +73,7 @@ function abschlussAuf(store) {
     metrics: { logCallCapacity: () => {} },
   });
   const finishCall = elevenlabsOutbound().mitAuftragsurteil({ finishCall: abschluss.finishCall, summarizeCall: bewerte });
-  return { zaehler, finishCall };
+  return { zaehler, finishCall, abschluss };
 }
 
 const meldungenZu = (store, callId) => store.load().notifications.filter((meldung) => meldung.callId === callId);
@@ -135,4 +135,33 @@ test("Lesefehler: ist die Anrufzeile nicht lesbar, gibt der Reserve-Lauf nichts 
     zeilen.some((zeile) => zeile.startsWith(`[fristen] Reserve freigeben fehlgeschlagen: ${callId}`)),
     `erwartet eine Protokollzeile zum Lesefehler, bekommen: ${JSON.stringify(zeilen)}`,
   );
+});
+
+const ABGESCHLOSSENE_ANRUFE_HOECHSTENS_LAUT_PLAN = 10_000;
+const UNBEKANNTER_ZUSTAND = "zustand-unbekannt";
+
+async function abschlussNachWeiterenAnrufen(t, weitereAnrufe) {
+  t.mock.method(console, "error", () => {});
+  const { db, callId } = await beendeterElAnrufVonA();
+  const b = await frischGestarteteInstanz(db);
+  const { zaehler, abschluss } = abschlussAuf(b);
+  const anrufA = await b.leseCallUngebunden(callId);
+  await abschluss.finishCall(anrufA);
+  for (let nummer = 0; nummer < weitereAnrufe; nummer += 1) {
+    await abschluss.finishCall({ id: `weiterer-anruf-${nummer}`, status: UNBEKANNTER_ZUSTAND });
+  }
+  await abschluss.finishCall(anrufA);
+  return { zaehler, meldungen: meldungenZu(b, callId).length };
+}
+
+test("Dedup-Obergrenze: nach 10 000 weiteren abgeschlossenen Kennungen ist der aelteste Anruf verdraengt und wird erneut abgeschlossen", async (t) => {
+  const { meldungen } = await abschlussNachWeiterenAnrufen(t, ABGESCHLOSSENE_ANRUFE_HOECHSTENS_LAUT_PLAN);
+
+  assert.equal(meldungen, 2, "ist die Menge mit 10 000 Kennungen voll, verdraengt die naechste den aeltesten Anruf, der dann erneut abgeschlossen wird");
+});
+
+test("Dedup-Obergrenze: nach nur 9 999 weiteren abgeschlossenen Kennungen schliesst ein erneuter Ausloeser denselben Anruf nicht noch einmal ab", async (t) => {
+  const { meldungen } = await abschlussNachWeiterenAnrufen(t, ABGESCHLOSSENE_ANRUFE_HOECHSTENS_LAUT_PLAN - 1);
+
+  assert.equal(meldungen, 1, "solange die Menge die Obergrenze von 10 000 nicht erreicht, bleibt jeder abgeschlossene Anruf gemerkt");
 });
