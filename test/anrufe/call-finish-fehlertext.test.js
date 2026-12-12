@@ -22,7 +22,7 @@ async function baue({ speicher = {}, metering, summarizeCall, anruf = {} } = {})
     metrics: { logCallCapacity: () => {} },
   });
   const call = store.createCall({ direction: "outbound", from: "+15005550006", to: "+4915112345678", tenantId: BOOTSTRAP_TENANT_ID });
-  Object.assign(call, { language: "de", status: "completed", transcript: GESPRAECH, ...anruf });
+  Object.assign(call, { language: "de", status: "completed", endedAt: BEENDET, transcript: GESPRAECH, ...anruf });
   return { abschluss, call };
 }
 
