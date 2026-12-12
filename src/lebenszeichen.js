@@ -1,8 +1,9 @@
-import { createHistogram, performance } from "node:perf_hooks";
+import { createHistogram } from "node:perf_hooks";
 import pg from "pg";
 import { config } from "./config.ts";
 import { fehlerart, verzugUeberGrenze } from "./lebenszeichen-regeln.js";
 import { anfrage } from "./utils/anfrage.ts";
+import { monotonMs, stelleTakt } from "./utils/zeitquelle.ts";
 
 const MESSTAKT_MS = 10;
 const NS_JE_MS = 1e6;
@@ -22,12 +23,12 @@ async function meldeHerzschlag(adresse, fristMs) {
 }
 
 async function pruefeDatenbank(adresse, fristMs) {
-  const beginn = performance.now();
+  const beginn = monotonMs();
   const client = new pg.Client({ connectionString: adresse, connectionTimeoutMillis: fristMs });
   client.on("error", () => {});
   try {
     await client.connect();
-    const restMs = Math.floor(fristMs - (performance.now() - beginn));
+    const restMs = Math.floor(fristMs - (monotonMs() - beginn));
     await client.query({ text: "SELECT 1", query_timeout: Math.max(KUERZESTE_FRIST_MS, restMs) });
   } finally {
     client.end().catch(() => {});
@@ -35,8 +36,8 @@ async function pruefeDatenbank(adresse, fristMs) {
 }
 
 const ECHTE_ZEIT = {
-  jetzt: () => performance.now(),
-  planeTakt: (aufgabe, abstandMs) => setInterval(aufgabe, abstandMs).unref(),
+  jetzt: monotonMs,
+  planeTakt: (aufgabe, abstandMs) => stelleTakt(aufgabe, abstandMs).unref(),
 };
 
 export function starteLebenszeichen(

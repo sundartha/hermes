@@ -22,11 +22,9 @@
   "uhrBestand": [],
   "uhrQuellenBestand": [
     "src/consult/in-call.ts",
-    "src/queue/adapters/pgboss/queue.ts",
     "src/routes/intern-status.js",
     "src/store/state-ops.js",
-    "src/store/tts-ablage.js",
-    "src/worker/provisioning-orchestrator.ts"
+    "src/store/tts-ablage.js"
   ],
   "uhrTestsBestand": [
     "test/_iel-inbound-harness.js",
