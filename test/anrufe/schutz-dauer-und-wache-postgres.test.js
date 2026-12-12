@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { waitUntil } from "../helpers.js";
+import { warteBis } from "../pg-helpers.js";
 import {
   anrufAnBis,
   hoechstdauerFaellig,
@@ -15,14 +15,11 @@ import {
   seedeLaufendenAnruf,
   seedeVerbrauch,
   vorspannAbgespielt,
-  zeilenBis,
 } from "./hermes-mit-postgres.js";
 
+const ZEITGRENZE_MS = 120_000;
 const HTTP_OK = 200;
 const HTTP_PAYMENT_REQUIRED = 402;
-const ENDE_FRIST_MS = 30_000;
-const NEUSTART_ENDE_FRIST_MS = 30_000;
-const AUFLEGEN_FRIST_MS = 3_000;
 
 const KOSTENDECKE_CENT = 1000;
 const RESTBUDGET_UNTER_DEN_LAUFENDEN_KOSTEN_CENT = 210;
@@ -56,132 +53,131 @@ function laufenderAnrufBeiVerbrauch(ziel, verbraucht) {
   };
 }
 
-async function aufgelegt(anbieter, anruf) {
-  await waitUntil(() => anbieter.beendetAnruf(anruf.id), {
-    timeoutMs: AUFLEGEN_FRIST_MS,
-  });
+async function aufgelegt(t, anbieter, anruf) {
+  await warteBis(t, { quellen: [anbieter.ereignisse] }, () => anbieter.beendetAnruf(anruf.id));
 }
 
 async function startet(srv, auftrag) {
   assert.equal((await rufeAnMit(srv, auftrag)).status, HTTP_OK);
 }
 
-async function endeMitBudget({ srv, anbieter, sql }, ziel) {
+async function endeMitBudget(t, { srv, anbieter, sql, aenderungen }, ziel) {
   await startet(srv, { to: ziel });
-  const anruf = await anrufAnBis(sql, { ziel, genug: beendet, fristMs: ENDE_FRIST_MS });
+  const anruf = await anrufAnBis(sql, { ziel, genug: beendet, t, aenderungen });
   assert.equal(anruf.failure_reason, "budget-exhausted");
-  await aufgelegt(anbieter, anruf);
+  await aufgelegt(t, anbieter, anruf);
 }
 
-test("PG-MAXDAUER: ein EL-Anruf endet per SQL nach seiner Max-Dauer, ein zugleich gestarteter laengerer laeuft weiter", async (t) => {
+test("PG-MAXDAUER: ein EL-Anruf endet per SQL nach seiner Max-Dauer, ein zugleich gestarteter laengerer laeuft weiter", { timeout: ZEITGRENZE_MS }, async (t) => {
   if (!postgresVorhanden()) return t.skip("kein Postgres");
   const { ziel } = neueAnrufe();
-  await mitHermesAufPostgres(t, { env: FRISTEN_ENV }, async ({ srv, anbieter, sql }) => {
+  await mitHermesAufPostgres(t, { env: FRISTEN_ENV, aenderungen: true }, async ({ srv, anbieter, sql, aenderungen }) => {
+    const warten = { t, aenderungen };
     const [lang, kurz] = [ziel(), ziel()];
     await startet(srv, { to: lang });
     await startet(srv, { to: kurz });
-    await hoechstdauerFaellig(sql, kurz);
-    const anruf = await anrufAnBis(sql, { ziel: kurz, genug: beendet, fristMs: ENDE_FRIST_MS });
+    await hoechstdauerFaellig(sql, kurz, warten);
+    const anruf = await anrufAnBis(sql, { ziel: kurz, genug: beendet, ...warten });
     assert.equal(anruf.status, "completed");
     assert.equal(anruf.failure_reason, "max-duration-cap");
-    await aufgelegt(anbieter, anruf);
-    const langer = await anrufAnBis(sql, { ziel: lang, genug: gestartet });
+    await aufgelegt(t, anbieter, anruf);
+    const langer = await anrufAnBis(sql, { ziel: lang, genug: gestartet, ...warten });
     assert.equal(langer.status, "active");
     assert.equal(anbieter.beendetGespraech(langer.konversation), false);
     assert.deepEqual(srv.readStore().calls, []);
   });
 });
 
-test("PG-MAXDAUER-NEUSTART: nach hartem Neustart beendet der zweite Lauf den laufenden Anruf mit seiner Max-Dauer", async (t) => {
+test("PG-MAXDAUER-NEUSTART: nach hartem Neustart beendet der zweite Lauf den laufenden Anruf mit seiner Max-Dauer", { timeout: ZEITGRENZE_MS }, async (t) => {
   if (!postgresVorhanden()) return t.skip("kein Postgres");
   const { ziel } = neueAnrufe();
-  await mitHermesAufPostgresHartNeustartbar(t, { env: FRISTEN_ENV }, async ({ srv, anbieter, sql, neustartHart }) => {
+  const optionen = { env: FRISTEN_ENV, aenderungen: true };
+  await mitHermesAufPostgresHartNeustartbar(t, optionen, async ({ srv, anbieter, sql, neustartHart, aenderungen }) => {
+    const warten = { t, aenderungen };
     const to = ziel();
     await startet(srv, { to });
-    const laufend = await anrufAnBis(sql, { ziel: to, genug: gestartet });
+    const laufend = await anrufAnBis(sql, { ziel: to, genug: gestartet, ...warten });
     assert.equal(laufend.status, "active");
-    await hoechstdauerGespeichert(sql, to);
-    await vorspannAbgespielt(sql, to);
+    await hoechstdauerGespeichert(sql, to, warten);
+    await vorspannAbgespielt(sql, to, warten);
     const zweiter = await neustartHart();
-    await hoechstdauerFaellig(sql, to);
-    const anruf = await anrufAnBis(sql, {
-      ziel: to,
-      genug: beendet,
-      fristMs: NEUSTART_ENDE_FRIST_MS,
-    });
+    await hoechstdauerFaellig(sql, to, warten);
+    const anruf = await anrufAnBis(sql, { ziel: to, genug: beendet, ...warten });
     assert.equal(anruf.failure_reason, "max-duration-cap");
-    await aufgelegt(zweiter.anbieter, anruf);
+    await aufgelegt(t, zweiter.anbieter, anruf);
     assert.equal(anbieter.beendetGespraech(anruf.konversation), false);
     assert.deepEqual(zweiter.srv.readStore().calls, []);
   });
 });
 
-test("PG-GELD-WACHE: reisst ein laufender Anruf die Kostendecke, beendet die Geld-Wache einen neuen EL-Anruf mit budget-exhausted", async (t) => {
+test("PG-GELD-WACHE: reisst ein laufender Anruf die Kostendecke, beendet die Geld-Wache einen neuen EL-Anruf mit budget-exhausted", { timeout: ZEITGRENZE_MS }, async (t) => {
   if (!postgresVorhanden()) return t.skip("kein Postgres");
   const { ziel } = neueAnrufe();
   const seed = laufenderAnrufBeiVerbrauch(
     ziel(),
     KOSTENDECKE_CENT - RESTBUDGET_UNTER_DEN_LAUFENDEN_KOSTEN_CENT,
   );
-  await mitHermesAufPostgresGeseedet(t, { env: WACHE_ENV, seed }, async (lauf) => {
-    await endeMitBudget(lauf, ziel());
+  await mitHermesAufPostgresGeseedet(t, { env: WACHE_ENV, seed, aenderungen: true }, async (lauf) => {
+    await endeMitBudget(t, lauf, ziel());
     assert.deepEqual(lauf.srv.readStore().calls, []);
   });
 });
 
-test("PG-GELD-WACHE Kontrolle: unter der Kostendecke endet der EL-Anruf an seiner Max-Dauer, nicht an der Geld-Wache", async (t) => {
+test("PG-GELD-WACHE Kontrolle: unter der Kostendecke endet der EL-Anruf an seiner Max-Dauer, nicht an der Geld-Wache", { timeout: ZEITGRENZE_MS }, async (t) => {
   if (!postgresVorhanden()) return t.skip("kein Postgres");
   const { ziel } = neueAnrufe();
   const seed = laufenderAnrufBeiVerbrauch(
     ziel(),
     KOSTENDECKE_CENT - RESTBUDGET_UEBER_DEN_LAUFENDEN_KOSTEN_CENT,
   );
-  await mitHermesAufPostgresGeseedet(t, { env: WACHE_ENV, seed }, async ({ srv, sql }) => {
+  await mitHermesAufPostgresGeseedet(t, { env: WACHE_ENV, seed, aenderungen: true }, async ({ srv, sql, aenderungen }) => {
+    const warten = { t, aenderungen };
     const to = ziel();
     await startet(srv, { to });
-    await hoechstdauerFaellig(sql, to);
-    const anruf = await anrufAnBis(sql, { ziel: to, genug: beendet, fristMs: ENDE_FRIST_MS });
+    await hoechstdauerFaellig(sql, to, warten);
+    const anruf = await anrufAnBis(sql, { ziel: to, genug: beendet, ...warten });
     assert.equal(anruf.failure_reason, "max-duration-cap");
     assert.deepEqual(srv.readStore().calls, []);
   });
 });
 
-test("PG-GELD-WACHE-NEUSTART: reisst der Verbrauch die Decke, waehrend Hermes steht, beendet der zweite Lauf den laufenden Anruf mit budget-exhausted", async (t) => {
+test("PG-GELD-WACHE-NEUSTART: reisst der Verbrauch die Decke, waehrend Hermes steht, beendet der zweite Lauf den laufenden Anruf mit budget-exhausted", { timeout: ZEITGRENZE_MS }, async (t) => {
   if (!postgresVorhanden()) return t.skip("kein Postgres");
   const { ziel } = neueAnrufe();
   const seed = async () => {};
   await mitHermesAufPostgresGeseedet(
     t,
-    { env: WACHE_ENV, seed },
-    async ({ srv, sql, neustartHartNach }) => {
+    { env: WACHE_ENV, seed, aenderungen: true },
+    async ({ srv, sql, neustartHartNach, aenderungen }) => {
+      const warten = { t, aenderungen };
       const to = ziel();
       await startet(srv, { to });
-      assert.equal((await anrufAnBis(sql, { ziel: to, genug: gestartet })).status, "active");
-      await vorspannAbgespielt(sql, to);
+      assert.equal((await anrufAnBis(sql, { ziel: to, genug: gestartet, ...warten })).status, "active");
+      await vorspannAbgespielt(sql, to, warten);
       const zweiter = await neustartHartNach((verwaltung) =>
         seedeVerbrauch(verwaltung, KOSTENDECKE_CENT),
       );
-      const anruf = await anrufAnBis(sql, { ziel: to, genug: beendet, fristMs: ENDE_FRIST_MS });
+      const anruf = await anrufAnBis(sql, { ziel: to, genug: beendet, ...warten });
       assert.equal(anruf.failure_reason, "budget-exhausted");
-      await aufgelegt(zweiter.anbieter, anruf);
+      await aufgelegt(t, zweiter.anbieter, anruf);
       assert.deepEqual(zweiter.srv.readStore().calls, []);
     },
   );
 });
 
-test("PG-KOSTENDECKE-NEUSTART: nach einem Ende mit budget-exhausted und hartem Neustart lehnt Hermes den naechsten Anruf mit 402 ab", async (t) => {
+test("PG-KOSTENDECKE-NEUSTART: nach einem Ende mit budget-exhausted und hartem Neustart lehnt Hermes den naechsten Anruf mit 402 ab", { timeout: ZEITGRENZE_MS }, async (t) => {
   if (!postgresVorhanden()) return t.skip("kein Postgres");
   const { ziel } = neueAnrufe();
   const seed = laufenderAnrufBeiVerbrauch(
     ziel(),
     KOSTENDECKE_CENT - RESTBUDGET_UNTER_DEN_LAUFENDEN_KOSTEN_CENT,
   );
-  await mitHermesAufPostgresGeseedet(t, { env: WACHE_ENV, seed }, async (lauf) => {
-    await endeMitBudget(lauf, ziel());
-    await zeilenBis(
-      async () => (await lauf.sql(VERBRAUCH_SQL)).rows,
-      ([verbrauch]) => Number(verbrauch?.cent) >= KOSTENDECKE_CENT,
-    );
+  await mitHermesAufPostgresGeseedet(t, { env: WACHE_ENV, seed, aenderungen: true }, async (lauf) => {
+    await endeMitBudget(t, lauf, ziel());
+    await warteBis(t, { quellen: [lauf.aenderungen] }, async () => {
+      const [verbrauch] = (await lauf.sql(VERBRAUCH_SQL)).rows;
+      return Number(verbrauch?.cent) >= KOSTENDECKE_CENT;
+    });
     const zweiter = await lauf.neustartHartNach(async () => {});
     assert.equal((await rufeAnMit(zweiter.srv, { to: ziel() })).status, HTTP_PAYMENT_REQUIRED);
     assert.equal(zweiter.anbieter.starts().length, 0);
