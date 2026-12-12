@@ -1013,7 +1013,8 @@ const uhrNurAusZeitquelle = {
       },
       ImportDeclaration(node) {
         pruefeModul(node);
-        const name = UHR_MODULE_NAMEN[String(node.source.value).replace(/^node:/, "")];
+        const modul = String(node.source.value).replace(/^node:/, "");
+        const name = UHR_MODULE_NAMEN[modul];
         for (const spec of node.specifiers) {
           if (!name) break;
           if (spec.type !== "ImportSpecifier" || spec.imported.name === name) melde(spec);
