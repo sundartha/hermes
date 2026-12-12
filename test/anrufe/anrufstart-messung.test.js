@@ -18,7 +18,7 @@ import { OTLP_MESSWERTE_TOKEN as TOKEN } from "../gemeinsam/erfundene-geheimniss
 
 const HTTP_OK = 200;
 const HTTP_FORBIDDEN = 403;
-const WARTE_FRIST_MS = 8000;
+const ZEITGRENZE_MS = 120_000;
 const GESTARTET = "hermes.call.started";
 const ABGELEHNT = "hermes.call.denied";
 const ERLAUBT = "+4930000000002";
@@ -44,17 +44,8 @@ const summenVon = (export_, name) =>
     .flatMap((m) => m.sum.dataPoints)
     .map(zaehlerPunkt);
 
-function warteAufZaehler(empfaenger, name) {
-  return new Promise((resolve, reject) => {
-    AbortSignal.timeout(WARTE_FRIST_MS).addEventListener("abort", () => reject(new Error(`kein Export mit ${name}`)));
-    const pruefen = () => {
-      const treffer = empfaenger.exporte.map((e) => summenVon(e, name)).findLast((punkte) => punkte.length > 0);
-      if (treffer) resolve(treffer);
-      else empfaenger.wartende.push(pruefen);
-    };
-    pruefen();
-  });
-}
+const zaehlerExportiert = (t, { srv, empfaenger }, name) =>
+  srv.warteBis(t, () => empfaenger.exporte.map((e) => summenVon(e, name)).findLast((punkte) => punkte.length > 0), [empfaenger.ereignisse]);
 
 async function mitServer({ nummernsprache, ...optionen }, lauf) {
   const empfaenger = await startEmpfaenger();
@@ -74,42 +65,42 @@ const AUSGEHEND_ENV = vorspannMandantenUmgebung([BOOTSTRAP_TENANT_ID]);
 
 const keinZaehler = (empfaenger, name) => empfaenger.exporte.every((e) => summenVon(e, name).length === 0);
 
-test("Anrufstart-Messung S1: ein ausgehender Anruf zaehlt hermes.call.started mit direction outbound", async () => {
+test("Anrufstart-Messung S1: ein ausgehender Anruf zaehlt hermes.call.started mit direction outbound", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitServer({ seed: seedWithTelnyxNumber(), env: AUSGEHEND_ENV }, async ({ srv, empfaenger }) => {
     const res = await placeCall(srv, ERLAUBT);
     assert.equal(res.status, HTTP_OK);
     assert.equal((await res.json()).deduplicated, false);
-    const punkte = await warteAufZaehler(empfaenger, GESTARTET);
+    const punkte = await zaehlerExportiert(t, { srv, empfaenger }, GESTARTET);
     assert.deepEqual(punkte, [{ labels: { direction: "outbound" }, wert: 1 }]);
   });
 });
 
-test("Anrufstart-Messung S2: ein eingehender Anruf zaehlt hermes.call.started mit direction inbound", async () => {
+test("Anrufstart-Messung S2: ein eingehender Anruf zaehlt hermes.call.started mit direction inbound", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitServer({ seed: seedWithTelnyxNumber() }, async ({ srv, empfaenger }) => {
     const res = await postTelnyxIncoming(srv, { from: ANRUFER, to: TELNYX_TEST_TENANT_NUMBER });
     assert.equal(res.status, HTTP_OK);
     assert.match(await res.text(), /<Dial/);
-    const punkte = await warteAufZaehler(empfaenger, GESTARTET);
+    const punkte = await zaehlerExportiert(t, { srv, empfaenger }, GESTARTET);
     assert.deepEqual(punkte, [{ labels: { direction: "inbound" }, wert: 1 }]);
   });
 });
 
-test("Anrufstart-Messung S3/B3: die Sperrliste zaehlt hermes.call.denied mit grund denylist, antwortet wie bisher und startet nichts", async () => {
+test("Anrufstart-Messung S3/B3: die Sperrliste zaehlt hermes.call.denied mit grund denylist, antwortet wie bisher und startet nichts", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitServer({ seed: seedWithTelnyxNumber() }, async ({ srv, empfaenger }) => {
     const res = await placeCall(srv, SPERRLISTE);
     assert.equal(res.status, HTTP_FORBIDDEN);
     assert.equal((await res.json()).reason, "denylist");
-    const punkte = await warteAufZaehler(empfaenger, ABGELEHNT);
+    const punkte = await zaehlerExportiert(t, { srv, empfaenger }, ABGELEHNT);
     assert.deepEqual(punkte, [{ labels: { grund: "denylist" }, wert: 1 }]);
     assert.ok(keinZaehler(empfaenger, GESTARTET));
   });
 });
 
-test("Anrufstart-Messung S4: erreichte Kostendecke bei eingehendem Anruf zaehlt hermes.call.denied mit grund budget_tenant", async () => {
+test("Anrufstart-Messung S4: erreichte Kostendecke bei eingehendem Anruf zaehlt hermes.call.denied mit grund budget_tenant", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitServer({ seed: seedWithTelnyxNumber(), nummernsprache: "de", env: { MAX_BUDGET_EUR: "0" } }, async ({ srv, empfaenger }) => {
     const res = await postTelnyxIncoming(srv, { from: ANRUFER });
     assert.match(await res.text(), /<Hangup\/>/);
-    const punkte = await warteAufZaehler(empfaenger, ABGELEHNT);
+    const punkte = await zaehlerExportiert(t, { srv, empfaenger }, ABGELEHNT);
     assert.deepEqual(punkte, [{ labels: { grund: "budget_tenant" }, wert: 1 }]);
     assert.ok(keinZaehler(empfaenger, GESTARTET));
   });
