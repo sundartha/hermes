@@ -98,7 +98,17 @@ interface Abschluss {
 type Audit = Parameters<typeof reportSystematicOutage>[0]["audit"];
 type Texte = ReturnType<typeof textePaketFuer>["postCall"];
 
-const finishedCalls = new WeakSet<Anruf>();
+const ABGESCHLOSSENE_ANRUFE_HOECHSTENS = 10_000;
+
+function merkeAbgeschlossen(abgeschlossen: Set<string>, callId: string): void {
+  if (abgeschlossen.size >= ABGESCHLOSSENE_ANRUFE_HOECHSTENS) {
+    for (const aeltester of abgeschlossen) {
+      abgeschlossen.delete(aeltester);
+      break;
+    }
+  }
+  abgeschlossen.add(callId);
+}
 
 const ANBIETER_ENDE_GRUENDE = new Set<string | null>(["failed", "busy", "no-answer"]);
 
@@ -319,6 +329,8 @@ export function makeCallFinish({
   budgetReservierung?: BudgetReservierung | null;
   fremdeTexte?: FremdeTexte;
 }): Abschluss {
+  const finishedCalls = new Set<string>();
+
   function releaseReserve(call: Anruf, { wirfBeiFehler = false } = {}): Promise<unknown> {
     const freigabe = store
       .withStoreLock(() => store.releaseOutboundReserve(call))
@@ -361,8 +373,8 @@ export function makeCallFinish({
   }
 
   async function finishCall(call: Anruf | null | undefined): Promise<void> {
-    if (!call || finishedCalls.has(call)) return;
-    finishedCalls.add(call);
+    if (!call || finishedCalls.has(call.id)) return;
+    merkeAbgeschlossen(finishedCalls, call.id);
     if (lehneUnbekanntenZustandAb(call)) return;
     messeEnde(call);
     if (endeSteht(call)) leitungsplaetze?.freigeben(call.id);

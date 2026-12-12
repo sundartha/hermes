@@ -153,8 +153,8 @@ const callFinish = {
 
 const nachbuchlauf = makeNachbuchlauf({ store, abrechnen: callFinish.settleBilling, now: Date.now });
 
-const endCarrierCall = (callId, gelesen) => {
-  const call = store.getCall(callId) ?? gelesen;
+const endCarrierCall = async (callId, gelesen) => {
+  const call = (await store.leseCall(callId)) ?? gelesen;
   const auflegen = call ? hangUpAction(voiceControl, call, call.twilioSid) : null;
   return auflegen?.();
 };
