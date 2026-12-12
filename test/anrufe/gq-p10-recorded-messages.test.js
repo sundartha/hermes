@@ -64,7 +64,7 @@ test("GQ-P10-3: notierte Nachrichten stehen wortgetreu im Prompt", async () => {
   await store.addActionItem(call.id, FIRST, "todo");
   await store.addActionItem(call.id, REPHRASED, "todo");
 
-  const prompt = claude.systemPrompt(call);
+  const prompt = claude.systemPrompt(call, undefined, await store.callActionItems(call.id));
 
   assert.ok(prompt.includes(heading()));
   assert.ok(prompt.includes(`- ${FIRST}`));
@@ -83,10 +83,22 @@ test("GQ-P10-5: der Block rendert auch INBOUND - dort entstehen Nachrichten haup
   assert.equal(call.direction, "inbound", "Vorbedingung des Tests");
   await store.addActionItem(call.id, FIRST, "todo");
 
-  const prompt = claude.systemPrompt(call);
+  const prompt = claude.systemPrompt(call, undefined, await store.callActionItems(call.id));
 
   assert.ok(prompt.includes(heading()), "Inbound-Prompt muss den Block tragen");
   assert.ok(prompt.includes(`- ${FIRST}`));
+});
+
+test("6759 K17: am pg-Speicher ohne dritten Parameter kein Block", async () => {
+  const call = nextCall();
+  await store.addActionItem(call.id, FIRST, "todo");
+
+  const prompt = claude.systemPrompt(call);
+
+  assert.ok(
+    !prompt.includes(heading()),
+    "ohne die vom Aufrufer gelesene Liste darf der Prompt die Aktionspunkte nicht aus einer Kopie lesen",
+  );
 });
 
 test("GQ-P10-6: jede unterstuetzte Sprache traegt Ueberschrift und Guardrail", () => {

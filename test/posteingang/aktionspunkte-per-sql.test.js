@@ -175,26 +175,26 @@ test("Die Aufbewahrung loescht erledigte abgelaufene Aktionspunkte, auch fremde,
   assert.equal((await db.query(`SELECT id FROM action_item`)).rows.length, 2);
 });
 
-test("Zweimal derselbe Text auf derselben Instanz: das Duplikat wird ohne Datenbankzugriff gemeldet und der erste Eintrag bleibt", async () => {
+test("Zweimal derselbe Text auf derselben Instanz: das Duplikat wird ohne zweites Schreiben gemeldet und der erste Eintrag bleibt", async () => {
   const { a, db, callId } = await zweiInstanzen();
   let kaputt = false;
-  const b = makePgStore(runnerFuer(db, [], () => kaputt));
+  const b = makePgStore(runnerFuer(db, [], (text) => kaputt && /INSERT INTO action_item/.test(text)));
   await b.init();
   const erster = await b.addActionItem(callId, "Rueckruf bei Meier", "todo");
   kaputt = true;
   const zweiter = await b.addActionItem(callId, "Rueckruf bei Meier", "todo");
   assert.equal(zweiter.duplicate, true);
   assert.equal(zweiter.item.id, erster.item.id);
-  assert.deepEqual(b.load().actionItems.map((punkt) => punkt.text), ["Rueckruf bei Meier"]);
+  assert.deepEqual((await b.callActionItems(callId)).map((punkt) => punkt.text), ["Rueckruf bei Meier"]);
   assert.equal((await zeilen(db, callId)).length, 1);
   assert.equal((await a.callActionItems(callId)).length, 1);
 });
 
-test("Der Prompt liest die Aktionspunkte des Anrufs synchron aus dem Spiegel des pg-Speichers", async () => {
+test("Die Aktionspunkte des Anrufs kommen am pg-Speicher nur abgewartet aus der Datenbank, einen synchronen Leser gibt es nicht", async () => {
   const { a, callId } = await zweiInstanzen();
   await a.addActionItem(callId, "Fahrzeugschein mitbringen", "todo");
-  const gelesen = a.callActionItemsGespiegelt(callId);
-  assert.equal(Array.isArray(gelesen), true);
+  assert.equal(a.callActionItemsGespiegelt, undefined, "der pg-Speicher darf die Aktionspunkte nicht synchron aus einer Kopie liefern");
+  const gelesen = await a.callActionItems(callId);
   assert.deepEqual(gelesen.map((punkt) => punkt.text), ["Fahrzeugschein mitbringen"]);
 });
 

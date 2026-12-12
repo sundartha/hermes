@@ -125,7 +125,7 @@ test("GQ-P14-4: der Block haengt an der ZUSAMMENFASSUNG, nicht am Gespraechs-Sys
   const call = store.getCall("call_gqp14_split");
   await store.addActionItem(call.id, FIRST, "todo");
 
-  const prompt = claude.systemPrompt(call);
+  const prompt = claude.systemPrompt(call, undefined, await store.callActionItems(call.id));
   await claude.summarizeCall(call);
 
   assert.ok(prompt.includes(rec().guardrail), "Gespraechs-Guardrail fehlt im Systemprompt");
@@ -162,7 +162,7 @@ test("GQ-P14-6: Gespraech und Zusammenfassung zeigen DIESELBE Liste in derselben
   await store.addActionItem(call.id, FIRST, "todo");
   await store.addActionItem(call.id, REPHRASED, "todo");
 
-  const prompt = claude.systemPrompt(call);
+  const prompt = claude.systemPrompt(call, undefined, await store.callActionItems(call.id));
   await claude.summarizeCall(call);
 
   const lines = `- ${FIRST}\n- ${REPHRASED}`;
