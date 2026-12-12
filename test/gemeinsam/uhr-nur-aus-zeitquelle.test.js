@@ -53,6 +53,17 @@ const VERSTOESSE = [
     'import { setTimeout as warte } from "node:timers/promises";\nexport const a = warte;\n',
   ],
   ["ein Import aus node:timers", 'import { setImmediate as gleich } from "node:timers";\nexport const a = gleich;\n'],
+  ["globalThis.Date.now()", "export const a = () => globalThis.Date.now();\n"],
+  ["globalThis.performance.now()", "export const a = () => globalThis.performance.now();\n"],
+  ["now aus Date zerlegt", "const { now } = Date;\nexport const a = () => now();\n"],
+  ["hrtime aus node:process", 'import { hrtime } from "node:process";\nexport const a = hrtime;\n'],
+  ["performance aus node:perf_hooks", 'import { performance as p } from "node:perf_hooks";\nexport const a = p;\n'],
+  ['Date["now"]()', 'export const a = () => Date["now"]();\n'],
+  ["Date() ohne new", "export const a = () => Date();\n"],
+  [
+    "steuereTestUhr weiter exportiert",
+    'export { steuereTestUhr } from "./utils/zeitquelle.ts";\n',
+  ],
 ];
 
 for (const [name, quelltext] of VERSTOESSE)
@@ -87,6 +98,9 @@ for (const [name, quelltext] of TEST_UHR_AUFRUFE)
 const ERLAUBT = [
   ["new Date(wert)", "export const a = (wert) => new Date(wert);\n"],
   ["Date.parse(…)", "export const a = (text) => Date.parse(text);\n"],
+  ["new Date(5)", "export const a = () => new Date(5);\n"],
+  ['Date.parse("a")', 'export const a = () => Date.parse("a");\n'],
+  ["eine Zerlegung ohne Uhr", "export const a = (obj) => {\n  const { a } = obj;\n  return a;\n};\n"],
   [
     "eine Funktion der Zeitquelle",
     'import { jetztMs, stelleWecker } from "./utils/zeitquelle.ts";\nexport const a = (f) => stelleWecker(f, jetztMs());\n',
