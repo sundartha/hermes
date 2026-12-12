@@ -953,11 +953,25 @@ function namensStelle({ parent }, node) {
     && parent.key === node && !parent.computed && !parent.shorthand;
 }
 
-function istUhrMember({ object, property }) {
-  if (object.type !== "Identifier" || property.type !== "Identifier") return false;
-  return UHR_MEMBER[object.name] === property.name
-    || (UHR_GLOBALE.has(object.name) && UHR_WECKER.has(property.name));
+function uhrObjekt(object) {
+  if (object.type === "Identifier") return object.name;
+  const global = object.type === "MemberExpression" && !object.computed
+    && object.object.type === "Identifier" && UHR_GLOBALE.has(object.object.name);
+  return global && object.property.type === "Identifier" ? object.property.name : null;
 }
+
+function memberName({ property, computed }) {
+  if (!computed) return property.type === "Identifier" ? property.name : null;
+  return property.type === "Literal" ? property.value : null;
+}
+
+function istUhrMember(node) {
+  const name = memberName(node);
+  if (UHR_MEMBER[uhrObjekt(node.object)] === name) return true;
+  return node.object.type === "Identifier" && UHR_GLOBALE.has(node.object.name) && UHR_WECKER.has(name);
+}
+
+const UHR_MODULE_NAMEN = { "node:process": "hrtime", "node:perf_hooks": "performance" };
 
 const uhrNurAusZeitquelle = {
   meta: { type: "problem", schema: [QUELLE_SCHEMA], messages: { uhr: UHR_MELDUNG } },
@@ -972,6 +986,15 @@ const uhrNurAusZeitquelle = {
       MemberExpression(node) {
         if (istUhrMember(node) || (!node.computed && node.property.name === UHR_TEST_NAME)) melde(node);
       },
+      VariableDeclarator(node) {
+        if (node.id.type === "ObjectPattern" && node.init && uhrObjekt(node.init) in UHR_MEMBER) melde(node);
+      },
+      CallExpression(node) {
+        if (node.callee.type === "Identifier" && node.callee.name === "Date") melde(node);
+      },
+      ExportSpecifier(node) {
+        if (node.local.name === UHR_TEST_NAME) melde(node);
+      },
       NewExpression(node) {
         if (node.callee.type === "Identifier" && node.callee.name === "Date" && node.arguments.length === 0) melde(node);
       },
@@ -979,7 +1002,12 @@ const uhrNurAusZeitquelle = {
         if (namensStelle(node, node)) return;
         if (UHR_WECKER.has(node.name) || node.name === UHR_TEST_NAME) melde(node);
       },
-      ImportDeclaration: pruefeModul,
+      ImportDeclaration(node) {
+        pruefeModul(node);
+        const name = UHR_MODULE_NAMEN[node.source.value];
+        for (const spec of node.specifiers)
+          if (name && spec.type === "ImportSpecifier" && spec.imported.name === name) melde(spec);
+      },
       ImportExpression: pruefeModul,
     };
   },
