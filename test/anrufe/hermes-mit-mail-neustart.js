@@ -1,18 +1,16 @@
 import assert from "node:assert/strict";
 import pg from "pg";
 
-import { echtWarten } from "../echt-warten.js";
 import { startServer } from "../helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
 import { pgStartUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
-import { seedeMandant, zeilenBis } from "./hermes-mit-postgres.js";
+import { seedeMandant } from "./hermes-mit-postgres.js";
 import { starteMailAttrappe } from "./mail-attrappe.js";
 
 const HTTP_OK = 200;
 const SESSION_SECRET = "mail-neustart-session-secret-mindestens-32-zeichen";
-const NACHLAUF_MS = 1_500;
 const ABGELEHNTER_ANBIETER_CODE = "403";
 const ANRUF_SPRACHE = "de";
 const ANRUF_ZIEL = "+4915112340101";
@@ -96,23 +94,4 @@ export async function meldeNichtZustandeGekommen(srv, callId) {
     }),
   });
   assert.equal(antwort.status, HTTP_OK);
-}
-
-export function mailsBis(mail, adresse, anzahl) {
-  return zeilenBis(
-    async () => mail.an(adresse),
-    (mails) => mails.length >= anzahl,
-  );
-}
-
-export function benachrichtigungenBis(sql, callId, anzahl) {
-  return zeilenBis(
-    async () => (await sql("SELECT id FROM notification WHERE call_id = $1", [callId])).rows,
-    (zeilen) => zeilen.length >= anzahl,
-  );
-}
-
-export async function wartePruefendAufEnde(sql, callId, benachrichtigungen) {
-  await benachrichtigungenBis(sql, callId, benachrichtigungen);
-  await echtWarten(NACHLAUF_MS);
 }
