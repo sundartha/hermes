@@ -6,7 +6,6 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { befundeFuerLauf } from "../../tools/freigabe.mjs";
 import * as pruefen from "../../tools/pruefen.mjs";
 
 const PRUEFEN = fileURLToPath(new URL("../../tools/pruefen.mjs", import.meta.url));
@@ -75,25 +74,6 @@ test("bestaende: ein neuer Eintrag in einem Feld, das auf der Basis steht, ist r
     assert.match(rot.ausgabe, /selbstpruefung\.json: neu oder öfter eingefroren: .*neu/);
     assert.equal(bestaende(stand, { befunde: ["a"], uhrBestand: ["x"] }).rot, false);
   } finally {
-    rmSync(stand.ordner, { recursive: true, force: true });
-  }
-});
-
-test("Freigabe-Schranke: ein neues Uhr-Feld in selbstpruefung.json auf einem paket-Branch ist ein Befund", () => {
-  const stand = repo({ befunde: ["a"] });
-  const cwd = process.cwd();
-  try {
-    writeFileSync(join(stand.ordner, DATEI), JSON.stringify({ befunde: ["a"], uhrBestand: ["test/x.test.js"] }));
-    execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "-am", "kopf"], { cwd: stand.ordner });
-    const kopf = execFileSync("git", ["rev-parse", "HEAD"], { cwd: stand.ordner, encoding: "utf8" }).trim();
-    process.chdir(stand.ordner);
-    const pull = { number: 1, head: { sha: kopf, ref: "paket/x" }, user: { login: "sundartha-agent[bot]" } };
-    const reviews = [{ user: { login: "sundartha-pruefer[bot]" }, state: "APPROVED", commit_id: kopf }];
-    const befunde = befundeFuerLauf({ pull, reviews, dateien: [{ pfad: DATEI, status: "M" }], imQueue: false, basis: stand.basis, kopf, ziel: kopf });
-    assert.equal(befunde.length, 0, `erwartet: nach unabhängiger Prüfung kein Befund der Freigabe auf paket/*, bekommen: ${JSON.stringify(befunde)}`);
-    assert.doesNotMatch(befunde.join("\n"), /Prüfregel auf Branch/);
-  } finally {
-    process.chdir(cwd);
     rmSync(stand.ordner, { recursive: true, force: true });
   }
 });

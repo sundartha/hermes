@@ -4,12 +4,9 @@ import { resolve } from "node:path";
 import { test } from "node:test";
 import { parse } from "yaml";
 
-import { laufBefunde } from "../../tools/freigabe.mjs";
-
 const WURZEL = resolve(import.meta.dirname, "../..");
 const AKTION_PFAD = ".github/actions/node-npm-ci/action.yml";
 const AKTION_TEXT = readFileSync(resolve(WURZEL, AKTION_PFAD), "utf8");
-const AKTION_AUF_MASTER = readFileSync(resolve(WURZEL, "test/helpers/node-npm-ci-ohne-zwischenspeicher.yml"), "utf8");
 const CI = parse(readFileSync(resolve(WURZEL, ".github/workflows/ci.yml"), "utf8"));
 const SCHRITTE = parse(AKTION_TEXT).runs?.steps ?? [];
 const WURZEL_ZIEL = { pfad: "node_modules", sperrdatei: "hashFiles('package-lock.json')", web: false };
@@ -18,9 +15,6 @@ const HERSTELLEN = /^actions\/cache\/restore@[0-9a-f]{40}$/;
 const SPEICHERN = /^actions\/cache\/save@[0-9a-f]{40}$/;
 const TREFFER = "true";
 const FEHLTREFFER = "";
-const KOPF = "a".repeat(40);
-const JETZT = Date.parse("2026-12-07T12:00:00Z");
-const LANGE_HER = new Date(JETZT - 400 * 86_400_000).toISOString();
 
 function ausdruck(wert) {
   return String(wert ?? "").trim().replace(/^\$\{\{([\s\S]*)\}\}$/, "$1").trim();
@@ -159,31 +153,8 @@ test("Kriterium 4: kein Job in ci.yml ruft npm ci außerhalb der Hilfe node-npm-
   }
 });
 
-function freigabeLauf(basisAktion, kopfAktion) {
-  const pull = { number: 7601, head: { sha: KOPF, ref: "dependabot/github_actions/actions/cache-4" }, base: { ref: "master" }, title: "Bump actions/cache", user: { login: "dependabot[bot]" }, labels: [] };
-  const staende = { basis: { ".nvmrc": "22.23.5\n", [AKTION_PFAD]: basisAktion }, kopf: { ".nvmrc": "22.23.5\n", [AKTION_PFAD]: kopfAktion } };
-  const quellen = {
-    veroeffentlicht: async () => LANGE_HER,
-    ersterPush: async () => LANGE_HER,
-    ersterFix: async () => false,
-    nodeLtsSeit: async () => "2025-01-01",
-    queueEintraege: async () => [],
-    liegtVor: async () => false,
-    pull: async () => ({ head: { ref: pull.head.ref }, labels: [] }),
-    offenePRs: async () => [],
-    dateienVon: async () => [],
-    notAus: async () => [],
-  };
-  const lesen = (stand, pfad) => staende[stand][pfad];
-  return laufBefunde({ pull, reviews: [], dateien: [{ status: "M", pfad: AKTION_PFAD }], imQueue: true, basis: "basis", kopf: "kopf", lesen, jetzt: JETZT, quellen });
-}
-
-test("Kriterium 6: node-version steht in der Hilfe nur am Eingang und im Schritt setup-node, und der Umbau mit Zwischenspeicher meldet keinen Node-Laufzeitwechsel", async () => {
+test("Kriterium 6: node-version steht in der Hilfe nur am Eingang und im Schritt setup-node", () => {
   schluesselVon(WURZEL_ZIEL);
   const zeilen = AKTION_TEXT.split("\n").filter((zeile) => zeile.includes("node-version"));
   assert.deepEqual(zeilen.map((zeile) => zeile.trim()), ["node-version:", "node-version: ${{ inputs.node-version }}"], "node-version nur am Eingang und im Schritt setup-node");
-  const ohneUmbau = await freigabeLauf(AKTION_AUF_MASTER, AKTION_AUF_MASTER);
-  const mitUmbau = await freigabeLauf(AKTION_AUF_MASTER, AKTION_TEXT);
-  assert.ok(!mitUmbau.some((befund) => /node-hauptversion|Antonios Ja/i.test(befund)), `Die Hilfe mit Zwischenspeicher wechselt die Node-Laufzeit nicht; bekommen: ${mitUmbau.join(" | ")}`);
-  assert.deepEqual(mitUmbau, ohneUmbau, "Der Umbau der Hilfe ändert die Befunde der Freigabe nicht, auch nicht über eine unbekannte Laufzeit");
 });

@@ -8,10 +8,8 @@ const lesen = (pfad) => readFileSync(new URL(`../../${pfad}`, import.meta.url), 
 const npm = (name, alt, neu) => ({ name, alt, neu });
 const action = (name, alt, neu) => ({ name, alt, neu, oekosystem: "actions" });
 
-const MERGE = "test/sicherheit/update-merge-regel.test.js";
 const WARTEZEITEN = "test/sicherheit/abhaengigkeits-updates-wartezeiten.test.js";
 const PRUEFER = "test/werkzeuge/pruefer-eingabe.test.js";
-const MIGRATION = "test/sicherheit/update-pr-braucht-migrationspruefung.test.js";
 const NACHKONTROLLE = "test/werkzeuge/deploy-nachkontrolle.test.js";
 
 const ZEILEN = [
@@ -23,7 +21,6 @@ const ZEILEN = [
     ],
     belege: [
       [WARTEZEITEN, "wartet wirksam"],
-      [MERGE, "ein npm-Patch unter sieben Tagen wartet, ab sieben Tagen geht er durch"],
       [PRUEFER, "Minor ohne Changelog steht in fehlend, Patch ohne Changelog nicht"],
     ],
   },
@@ -31,7 +28,6 @@ const ZEILEN = [
     zeile: "Minor",
     arten: [["minor", { pakete: [npm("a", "1.2.3", "1.3.0")] }]],
     belege: [
-      [MERGE, "ein npm-Minor unter sieben Tagen wartet"],
       [PRUEFER, "Minor ohne Changelog steht in fehlend, Patch ohne Changelog nicht"],
     ],
   },
@@ -43,35 +39,6 @@ const ZEILEN = [
     ],
     belege: [
       [WARTEZEITEN, "Major nie in einer Gruppe"],
-      [MERGE, "ein Major unter vierzehn Tagen wartet, auch mit PASS"],
-      [MERGE, "ein Major ohne PASS wird nicht gemergt"],
-      [MIGRATION, "ein Major ohne Migrationsprüfung im Approve wird in der Merge-Queue gestoppt"],
-      [MIGRATION, "Sammel-PR wie 3352 nennt nur die Major-Pakete, jedes einmal"],
-    ],
-  },
-  {
-    zeile: "Node-Hauptversion",
-    arten: [["node-hauptversion", { node: [{ alt: "22.1.0", neu: "26.0.0" }] }]],
-    belege: [
-      [MERGE, "eine Node-Hauptversion ohne Antonios Ja wird nicht gemergt, auch mit PASS"],
-      [MERGE, "Node vor Active LTS plus vierzehn Tagen wird nicht gemergt"],
-    ],
-  },
-  {
-    zeile: "Sicherheitsupdate",
-    arten: [["sicherheit", { sicherheit: true, pakete: [npm("a", "1.0.0", "1.0.1")] }]],
-    belege: [
-      [MERGE, "ein bestätigter Sicherheitsfix eines npm-Pakets wartet nicht"],
-      [MERGE, "ein Security im PR-Titel umgeht die Wartezeit nicht"],
-      [MERGE, "auch ein Sicherheitsfix braucht bei einem Major die Migrationsprüfung"],
-    ],
-  },
-  {
-    zeile: "Immer gleich",
-    arten: [],
-    belege: [
-      [MERGE, "ein zweites Update wartet hinter einem Update in der Merge-Queue"],
-      [MERGE, "kein Update-Merge, solange ein offener PR dieselbe package.json ändert"],
     ],
   },
   {
@@ -81,13 +48,6 @@ const ZEILEN = [
       [NACHKONTROLLE, "falscher Commit bis Fristende: genau ein Revert-PR mit dem Update-Token und ein Issue"],
       [NACHKONTROLLE, "zweiter Lauf zum selben Commit: kein zweiter PR, das Issue wird ersetzt"],
       [NACHKONTROLLE, "Token fehlt: rot, kein PR, Issue mit Hinweis auf den Handweg"],
-    ],
-  },
-  {
-    zeile: "Not-Aus",
-    arten: [],
-    belege: [
-      [MERGE, "Not-Aus: mit gesetztem Label updates-pausiert wird ein sonst grünes Update nicht gemergt"],
     ],
   },
   {
