@@ -5,7 +5,7 @@ import { startServer } from "../helpers.js";
 import { starteTelemetrie } from "../../src/utils/telemetrie.ts";
 import { echteDatenbank } from "./echtes-postgres.js";
 import { pgStartUmgebung } from "./pg-start-umgebung.js";
-import { messwerte, startEmpfaenger, warteAufExport, wert } from "./otlp-empfaenger.js";
+import { startEmpfaenger, warteAufExport, wert } from "./otlp-empfaenger.js";
 
 import { OTLP_MESSWERTE_TOKEN as TOKEN } from "./erfundene-geheimnisse.js";
 const EXPORT_INTERVALL_MS = "50";
@@ -30,8 +30,10 @@ async function mitMessung(umgebung, lauf) {
   }
 }
 
-test("Ressourcenmessung S17: Event-Loop-Verzoegerung p99 und Hoechstwert in Millisekunden", async () => {
-  await mitMessung({}, async ({ empfaenger }) => {
+test("Ressourcenmessung S17: Event-Loop-Verzoegerung p99 und Hoechstwert in Millisekunden", async (t) => {
+  const datenbank = await echteDatenbank(t);
+  if (!datenbank) return;
+  await mitMessung(pgStartUmgebung(datenbank.adresse), async ({ empfaenger }) => {
     const werte = await warteAufExport(empfaenger, (m) => m["hermes.eventloop.delay.p99"] && m["hermes.eventloop.delay.max"]);
     const p99 = werte["hermes.eventloop.delay.p99"];
     const hoechst = werte["hermes.eventloop.delay.max"];
@@ -41,15 +43,6 @@ test("Ressourcenmessung S17: Event-Loop-Verzoegerung p99 und Hoechstwert in Mill
     assert.ok(wert(hoechst.punkte) <= MAX_EVENTLOOP_MS);
     assert.ok(wert(hoechst.punkte) >= wert(p99.punkte));
     assert.deepEqual(p99.punkte[0].attributes, []);
-  });
-});
-
-test("Ressourcenmessung S19: beim JSON-Speicher gibt es keine Pool-Messwerte", async () => {
-  await mitMessung({}, async ({ empfaenger }) => {
-    await warteAufExport(empfaenger, (m) => m["hermes.eventloop.delay.p99"]);
-    const alle = empfaenger.exporte.flatMap((e) => Object.keys(messwerte(e)));
-    assert.ok(!alle.includes("hermes.db.pool.open"));
-    assert.ok(!alle.includes("hermes.db.pool.waiting"));
   });
 });
 

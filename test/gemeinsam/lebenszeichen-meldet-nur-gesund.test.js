@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { abrufMitFrist } from "./antwortfrist.mjs";
+import { echteDatenbank } from "./echtes-postgres.js";
 import {
   MELDE_PFAD,
   MELDE_TOKEN,
@@ -8,8 +9,8 @@ import {
   antwortetNie,
   lebenszeichenZeilen,
   mitEmpfaenger,
-  mitGemeldetemDienst,
-  mitLebenszeichenDienst,
+  mitGemeldetemDienstAufPostgres,
+  mitLebenszeichenDienstAufPostgres,
   meldeZielOhneLauscher,
   wirdWahr,
 } from "./lebenszeichen-hilfe.mjs";
@@ -26,7 +27,7 @@ const NACHLAUF_MINDESTABSTAND_MS = NACHLAUF_TAKT_MS / 2;
 const ERSTER_TAKT_MS = 600;
 const TAKT_LAENGER_ALS_NACHLAUF = { HERZSCHLAG_TAKT_MS: String(NACHLAUF_TAKT_MS) };
 const TAKT_LAENGER_ALS_FRIST = "300";
-const FRIST_KUERZER_ALS_TAKT = "20";
+const FRIST_KUERZER_ALS_TAKT = "150";
 const MELDUNGEN_OHNE_AUFHALTEN = 3;
 
 const GESUND_MELDUNGEN = 5;
@@ -48,6 +49,11 @@ const JEDE_ZEILE = "";
 const FREMDER_HOST = "herzschlag.example.test";
 const IN_ANFUEHRUNGSZEICHEN = `"https://${FREMDER_HOST}${MELDE_PFAD}"`;
 const OHNE_SCHEMA_MIT_LEERZEICHEN = ` ${FREMDER_HOST}${MELDE_PFAD} `;
+
+async function datenbankUmgebung(t) {
+  const datenbank = await echteDatenbank(t);
+  return datenbank && { DATABASE_URL: datenbank.adresse };
+}
 
 function assertOhneAdresse(dienst, adressTeile) {
   for (const teil of adressTeile) assert.equal(dienst.stdout.includes(teil), false, ADRESSE_IM_LOG);
@@ -71,9 +77,11 @@ async function assertDienstUnberuehrt(dienst) {
   }
 }
 
-test("Lebenszeichen: ein gesunder Dienst mit JSON-Speicher meldet je Takt genau einmal an die hinterlegte Adresse", async () => {
-  await mitGemeldetemDienst(
-    { antworte: antwortetMit(HTTP_OK), umgebung: { HERZSCHLAG_TAKT_MS: String(MESS_TAKT_MS) } },
+test("Lebenszeichen: ein gesunder Dienst meldet je Takt genau einmal an die hinterlegte Adresse", async (t) => {
+  const datenbank = await datenbankUmgebung(t);
+  if (!datenbank) return;
+  await mitGemeldetemDienstAufPostgres(
+    { antworte: antwortetMit(HTTP_OK), umgebung: { HERZSCHLAG_TAKT_MS: String(MESS_TAKT_MS), ...datenbank } },
     async (dienst, empfaenger) => {
       const genug = await wirdWahr(() => empfaenger.meldungen.length >= GESUND_MELDUNGEN);
       assert.equal(genug, true, MELDET_NICHT);
@@ -90,9 +98,11 @@ test("Lebenszeichen: ein gesunder Dienst mit JSON-Speicher meldet je Takt genau 
   );
 });
 
-test("Lebenszeichen: eine Antwort 204 ohne Inhalt gilt als gelungen und ergibt keine Warnung", async () => {
-  await mitGemeldetemDienst(
-    { antworte: antwortetMit(HTTP_OHNE_INHALT), umgebung: SCHNELLER_TAKT },
+test("Lebenszeichen: eine Antwort 204 ohne Inhalt gilt als gelungen und ergibt keine Warnung", async (t) => {
+  const datenbank = await datenbankUmgebung(t);
+  if (!datenbank) return;
+  await mitGemeldetemDienstAufPostgres(
+    { antworte: antwortetMit(HTTP_OHNE_INHALT), umgebung: { ...SCHNELLER_TAKT, ...datenbank } },
     async (dienst, empfaenger) => {
       const genug = await wirdWahr(() => empfaenger.meldungen.length >= GESUND_MELDUNGEN);
       assert.equal(genug, true, MELDET_NICHT);
@@ -101,9 +111,11 @@ test("Lebenszeichen: eine Antwort 204 ohne Inhalt gilt als gelungen und ergibt k
   );
 });
 
-test("Lebenszeichen: Antwort 500 ergibt je Meldung einen Logeintrag ohne Adresse, keine Wiederholung, der Takt läuft weiter", async () => {
-  await mitGemeldetemDienst(
-    { antworte: antwortetMit(HTTP_FEHLER), umgebung: TAKT_LAENGER_ALS_NACHLAUF },
+test("Lebenszeichen: Antwort 500 ergibt je Meldung einen Logeintrag ohne Adresse, keine Wiederholung, der Takt läuft weiter", async (t) => {
+  const datenbank = await datenbankUmgebung(t);
+  if (!datenbank) return;
+  await mitGemeldetemDienstAufPostgres(
+    { antworte: antwortetMit(HTTP_FEHLER), umgebung: { ...TAKT_LAENGER_ALS_NACHLAUF, ...datenbank } },
     async (dienst, empfaenger) => {
       await assertZeilen(dienst, "HTTP 500", 2);
       assert.equal(
@@ -122,21 +134,26 @@ test("Lebenszeichen: Antwort 500 ergibt je Meldung einen Logeintrag ohne Adresse
   );
 });
 
-test("Lebenszeichen: eine unerreichbare Adresse nennt die Fehlerart des Netzes ohne Adresse, der Takt läuft weiter", async () => {
+test("Lebenszeichen: eine unerreichbare Adresse nennt die Fehlerart des Netzes ohne Adresse, der Takt läuft weiter", async (t) => {
+  const datenbank = await datenbankUmgebung(t);
+  if (!datenbank) return;
   const { adresse, adressTeile } = meldeZielOhneLauscher();
-  await mitLebenszeichenDienst({ HERZSCHLAG_URL: adresse, ...SCHNELLER_TAKT }, async (dienst) => {
+  await mitLebenszeichenDienstAufPostgres({ HERZSCHLAG_URL: adresse, ...SCHNELLER_TAKT, ...datenbank }, async (dienst) => {
     await assertZeilen(dienst, "ECONNREFUSED", 2);
     assertOhneAdresse(dienst, adressTeile);
   });
 });
 
-test("Lebenszeichen: eine nie beantwortete Meldung wird nach der Frist abgebrochen und nennt TimeoutError ohne Adresse", async () => {
-  await mitGemeldetemDienst(
+test("Lebenszeichen: eine nie beantwortete Meldung wird nach der Frist abgebrochen und nennt TimeoutError ohne Adresse", async (t) => {
+  const datenbank = await datenbankUmgebung(t);
+  if (!datenbank) return;
+  await mitGemeldetemDienstAufPostgres(
     {
       antworte: antwortetNie,
       umgebung: {
         HERZSCHLAG_TAKT_MS: TAKT_LAENGER_ALS_FRIST,
         HERZSCHLAG_FRIST_MS: FRIST_KUERZER_ALS_TAKT,
+        ...datenbank,
       },
     },
     async (dienst, empfaenger) => {
@@ -155,20 +172,24 @@ test("Lebenszeichen: eine nie beantwortete Meldung wird nach der Frist abgebroch
   );
 });
 
-test("[NIE1] eine ungültige Adresse mit erfundenem Token steht in keiner Form im Log", async () => {
+test("[NIE1] eine ungültige Adresse mit erfundenem Token steht in keiner Form im Log", async (t) => {
+  const datenbank = await datenbankUmgebung(t);
+  if (!datenbank) return;
   for (const adresse of [IN_ANFUEHRUNGSZEICHEN, OHNE_SCHEMA_MIT_LEERZEICHEN]) {
-    await mitLebenszeichenDienst({ HERZSCHLAG_URL: adresse, ...SCHNELLER_TAKT }, async (dienst) => {
+    await mitLebenszeichenDienstAufPostgres({ HERZSCHLAG_URL: adresse, ...SCHNELLER_TAKT, ...datenbank }, async (dienst) => {
       await assertZeilen(dienst, JEDE_ZEILE);
       assertOhneAdresse(dienst, [adresse, adresse.trim(), MELDE_TOKEN, FREMDER_HOST]);
     });
   }
 });
 
-test("[NIE2] eine leere Adresse und eine aus lauter Leerzeichen schalten den Takt aus", async () => {
+test("[NIE2] eine leere Adresse und eine aus lauter Leerzeichen schalten den Takt aus", async (t) => {
+  const datenbank = await datenbankUmgebung(t);
+  if (!datenbank) return;
   for (const adresse of ["", "   "]) {
-    await mitLebenszeichenDienst({ HERZSCHLAG_URL: adresse, ...SCHNELLER_TAKT }, async (dienst) => {
-      const kontrolle = { HERZSCHLAG_URL: IN_ANFUEHRUNGSZEICHEN, ...SCHNELLER_TAKT };
-      await mitLebenszeichenDienst(kontrolle, (taktgeber) =>
+    await mitLebenszeichenDienstAufPostgres({ HERZSCHLAG_URL: adresse, ...SCHNELLER_TAKT, ...datenbank }, async (dienst) => {
+      const kontrolle = { HERZSCHLAG_URL: IN_ANFUEHRUNGSZEICHEN, ...SCHNELLER_TAKT, ...datenbank };
+      await mitLebenszeichenDienstAufPostgres(kontrolle, (taktgeber) =>
         assertZeilen(taktgeber, JEDE_ZEILE, MELDUNGEN_OHNE_AUFHALTEN),
       );
       assert.equal(
@@ -180,9 +201,11 @@ test("[NIE2] eine leere Adresse und eine aus lauter Leerzeichen schalten den Tak
   }
 });
 
-test("[NIE3] bei Antwort 500 läuft der Dienst unverändert weiter", async () => {
-  await mitGemeldetemDienst(
-    { antworte: antwortetMit(HTTP_FEHLER), umgebung: SCHNELLER_TAKT },
+test("[NIE3] bei Antwort 500 läuft der Dienst unverändert weiter", async (t) => {
+  const datenbank = await datenbankUmgebung(t);
+  if (!datenbank) return;
+  await mitGemeldetemDienstAufPostgres(
+    { antworte: antwortetMit(HTTP_FEHLER), umgebung: { ...SCHNELLER_TAKT, ...datenbank } },
     async (dienst) => {
       await assertZeilen(dienst, "HTTP 500", 2);
       await assertDienstUnberuehrt(dienst);
@@ -190,9 +213,11 @@ test("[NIE3] bei Antwort 500 läuft der Dienst unverändert weiter", async () =>
   );
 });
 
-test("[NIE3] bei einer ungültigen Adresse läuft der Dienst unverändert weiter", async () => {
-  await mitLebenszeichenDienst(
-    { HERZSCHLAG_URL: IN_ANFUEHRUNGSZEICHEN, ...SCHNELLER_TAKT },
+test("[NIE3] bei einer ungültigen Adresse läuft der Dienst unverändert weiter", async (t) => {
+  const datenbank = await datenbankUmgebung(t);
+  if (!datenbank) return;
+  await mitLebenszeichenDienstAufPostgres(
+    { HERZSCHLAG_URL: IN_ANFUEHRUNGSZEICHEN, ...SCHNELLER_TAKT, ...datenbank },
     async (dienst) => {
       await assertZeilen(dienst, JEDE_ZEILE, 2);
       await assertDienstUnberuehrt(dienst);
@@ -200,14 +225,17 @@ test("[NIE3] bei einer ungültigen Adresse läuft der Dienst unverändert weiter
   );
 });
 
-test("[NIE4] eine nie beantwortete Meldung hält den nächsten Takt nicht auf", async () => {
+test("[NIE4] eine nie beantwortete Meldung hält den nächsten Takt nicht auf", async (t) => {
+  const datenbank = await datenbankUmgebung(t);
+  if (!datenbank) return;
   await mitEmpfaenger(antwortetNie, async (empfaenger) => {
     const umgebung = {
       HERZSCHLAG_URL: empfaenger.adresse,
       HERZSCHLAG_FRIST_MS: LANGE_FRIST_MS,
       ...SCHNELLER_TAKT,
+      ...datenbank,
     };
-    await mitLebenszeichenDienst(umgebung, async () => {
+    await mitLebenszeichenDienstAufPostgres(umgebung, async () => {
       const weitere = await wirdWahr(() => empfaenger.meldungen.length >= MELDUNGEN_OHNE_AUFHALTEN);
       assert.equal(weitere, true, "Lebenszeichen: der Takt wartet auf die offene Meldung");
       assert.equal(
@@ -219,13 +247,15 @@ test("[NIE4] eine nie beantwortete Meldung hält den nächsten Takt nicht auf", 
   });
 });
 
-test("[NIE5] mit dem Standardtakt geht beim Start keine Meldung hinaus, mit kurzem Takt an dieselbe Adresse schon", async () => {
+test("[NIE5] mit dem Standardtakt geht beim Start keine Meldung hinaus, mit kurzem Takt an dieselbe Adresse schon", async (t) => {
+  const datenbank = await datenbankUmgebung(t);
+  if (!datenbank) return;
   await mitEmpfaenger(antwortetMit(HTTP_OK), async (empfaenger) => {
-    const adresse = { HERZSCHLAG_URL: empfaenger.adresse };
+    const adresse = { HERZSCHLAG_URL: empfaenger.adresse, ...datenbank };
     await mitEmpfaenger(antwortetMit(HTTP_OK), async (taktgeber) => {
-      await mitLebenszeichenDienst(adresse, async (dienst) => {
-        const schnell = { HERZSCHLAG_URL: taktgeber.adresse, ...SCHNELLER_TAKT };
-        await mitLebenszeichenDienst(schnell, async () => {
+      await mitLebenszeichenDienstAufPostgres(adresse, async (dienst) => {
+        const schnell = { HERZSCHLAG_URL: taktgeber.adresse, ...SCHNELLER_TAKT, ...datenbank };
+        await mitLebenszeichenDienstAufPostgres(schnell, async () => {
           const getaktet = await wirdWahr(() => taktgeber.meldungen.length >= MELDUNGEN_OHNE_AUFHALTEN);
           assert.equal(getaktet, true, STILLE_OHNE_BELEG);
         });
@@ -233,16 +263,18 @@ test("[NIE5] mit dem Standardtakt geht beim Start keine Meldung hinaus, mit kurz
         assert.equal(lebenszeichenZeilen(dienst).length, 0, "Lebenszeichen: Meldeversuch beim Start");
       });
     });
-    await mitLebenszeichenDienst({ ...adresse, ...SCHNELLER_TAKT }, async () => {
+    await mitLebenszeichenDienstAufPostgres({ ...adresse, ...SCHNELLER_TAKT }, async () => {
       const gemeldet = await wirdWahr(() => empfaenger.meldungen.length >= 1);
       assert.equal(gemeldet, true, STILLE_OHNE_BELEG);
     });
   });
 });
 
-test("[NIE5] die erste Meldung kommt nach einem vollen Takt", async () => {
-  await mitGemeldetemDienst(
-    { antworte: antwortetMit(HTTP_OK), umgebung: { HERZSCHLAG_TAKT_MS: String(ERSTER_TAKT_MS) } },
+test("[NIE5] die erste Meldung kommt nach einem vollen Takt", async (t) => {
+  const datenbank = await datenbankUmgebung(t);
+  if (!datenbank) return;
+  await mitGemeldetemDienstAufPostgres(
+    { antworte: antwortetMit(HTTP_OK), umgebung: { HERZSCHLAG_TAKT_MS: String(ERSTER_TAKT_MS), ...datenbank } },
     async (_dienst, empfaenger) => {
       const dienstBereitMs = performance.now();
       const gemeldet = await wirdWahr(() => empfaenger.meldungen.length >= 1);

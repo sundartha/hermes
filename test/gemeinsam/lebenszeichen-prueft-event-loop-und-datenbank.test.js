@@ -8,6 +8,7 @@ import {
   antwortetMit,
   lebenszeichenZeilen,
   mitGemeldetemDienst,
+  mitGemeldetemDienstAufPostgres,
   wirdWahr,
 } from "./lebenszeichen-hilfe.mjs";
 import { pgStartUmgebung } from "./pg-start-umgebung.js";
@@ -40,11 +41,9 @@ const WEITERE_TAKTE = 10;
 const GEHALTENE_PRUEFVERBINDUNGEN_JE_TAKT = 1;
 const VERSUCHE_OHNE_MELDUNG = 5;
 
-const UNGEDACHTE_ADRESSE = "postgres://127.0.0.1:1/ohne-datenbank";
 const PRUEF_ABFRAGE = "SELECT 1";
 const GRUND_ZEILE = /\[lebenszeichen\] [^:]+: \S+$/;
 const TREIBER_GRUND_ZEILE = /\[lebenszeichen\] [^:]+: Error$/;
-const DB_PRUEFUNG_ZEILE = /\[lebenszeichen\] Datenbankprüfung gescheitert:/;
 
 const DURCHLASSEN = "durchlassen";
 const SCHWEIGEN = "schweigen";
@@ -241,9 +240,15 @@ async function anzahlBis(verwaltung, anfrage, erreicht) {
   return anzahl;
 }
 
-async function nachTakten(anzahl) {
-  await mitGemeldetemDienst(
-    { antworte: antwortetMit(HTTP_OK), umgebung: KURZER_TAKT },
+async function datenbankUmgebung(t) {
+  const datenbank = await echteDatenbank(t);
+  return datenbank && { DATABASE_URL: datenbank.adresse };
+}
+
+async function nachTakten(t, anzahl) {
+  const datenbank = await datenbankUmgebung(t);
+  await mitGemeldetemDienstAufPostgres(
+    { antworte: antwortetMit(HTTP_OK), umgebung: { ...KURZER_TAKT, ...datenbank } },
     (_dienst, empfaenger) => assertGesundGemeldet(empfaenger, anzahl),
   );
 }
@@ -307,7 +312,7 @@ test("Lebenszeichen: eine hängende Datenbank meldet nicht gesund und löst je P
     weiche.stelleAuf(SCHWEIGEN);
     const versucht = await wirdWahr(() => weiche.schweigend > 0);
     assert.equal(versucht, true, "Lebenszeichen: Dienst prüft die hängende Datenbank nicht");
-    await nachTakten(TAKTE_BEI_HAENGENDER_PRUEFUNG);
+    await nachTakten(t, TAKTE_BEI_HAENGENDER_PRUEFUNG);
     assert.equal(
       weiche.schweigend,
       GEHALTENE_PRUEFVERBINDUNGEN_JE_TAKT,
@@ -386,12 +391,15 @@ test("Lebenszeichen: eine langsame, aber antwortende Datenbank innerhalb der Fri
   });
 });
 
-test("Lebenszeichen: ein Verzug nur im Messtakt, ohne späten Herzschlag-Takt, verhindert die nächste Meldung", async () => {
+test("Lebenszeichen: ein Verzug nur im Messtakt, ohne späten Herzschlag-Takt, verhindert die nächste Meldung", async (t) => {
+  const datenbank = await datenbankUmgebung(t);
+  if (!datenbank) return;
   const umgebung = {
     HERZSCHLAG_TAKT_MS: String(LANGER_TAKT_FUER_ANHALTEN_MS),
     HERZSCHLAG_VERZUG_GRENZE_MS: HOEHERER_VERZUG_ALS_GRENZE_MS,
+    ...datenbank,
   };
-  await mitGemeldetemDienst(
+  await mitGemeldetemDienstAufPostgres(
     { antworte: antwortetMit(HTTP_OK), umgebung },
     async (dienst, empfaenger) => {
       await assertGesundGemeldet(empfaenger, GESUNDE_MELDUNGEN);
@@ -471,9 +479,11 @@ test("Lebenszeichen: jede Prüfung stellt der Datenbank eine Anfrage", async (t)
   });
 });
 
-test("Lebenszeichen: ein Event-Loop-Verzug über der Grenze verhindert die Meldung, danach kommt die nächste", async () => {
-  const umgebung = { ...KURZER_TAKT, HERZSCHLAG_VERZUG_GRENZE_MS: KLEINE_VERZUGSGRENZE_MS };
-  await mitGemeldetemDienst(
+test("Lebenszeichen: ein Event-Loop-Verzug über der Grenze verhindert die Meldung, danach kommt die nächste", async (t) => {
+  const datenbank = await datenbankUmgebung(t);
+  if (!datenbank) return;
+  const umgebung = { ...KURZER_TAKT, HERZSCHLAG_VERZUG_GRENZE_MS: KLEINE_VERZUGSGRENZE_MS, ...datenbank };
+  await mitGemeldetemDienstAufPostgres(
     { antworte: antwortetMit(HTTP_OK), umgebung },
     async (dienst, empfaenger) => {
       await assertGesundGemeldet(empfaenger, GESUNDE_MELDUNGEN);
@@ -497,30 +507,18 @@ test("Lebenszeichen: ein Event-Loop-Verzug über der Grenze verhindert die Meldu
   );
 });
 
-test("Lebenszeichen: ein gesunder Dienst mit Verzugsgrenze unter dem Takt meldet weiter", async () => {
+test("Lebenszeichen: ein gesunder Dienst mit Verzugsgrenze unter dem Takt meldet weiter", async (t) => {
+  const datenbank = await datenbankUmgebung(t);
+  if (!datenbank) return;
   const umgebung = {
     HERZSCHLAG_TAKT_MS: LANGER_TAKT_MS,
     HERZSCHLAG_VERZUG_GRENZE_MS: VERZUG_GRENZE_UNTER_TAKT_MS,
+    ...datenbank,
   };
-  await mitGemeldetemDienst(
+  await mitGemeldetemDienstAufPostgres(
     { antworte: antwortetMit(HTTP_OK), umgebung },
     async (_dienst, empfaenger) => {
       await assertGesundGemeldet(empfaenger, GESUNDE_MELDUNGEN);
-    },
-  );
-});
-
-test("Lebenszeichen: ein Dienst mit JSON-Speicher meldet ohne Datenbankprüfung", async () => {
-  const umgebung = {
-    ...KURZER_TAKT,
-    DATABASE_URL: UNGEDACHTE_ADRESSE,
-    HERZSCHLAG_FRIST_MS: KURZE_FRIST_MS,
-  };
-  await mitGemeldetemDienst(
-    { antworte: antwortetMit(HTTP_OK), umgebung },
-    async (dienst, empfaenger) => {
-      await assertGesundGemeldet(empfaenger, GESUNDE_MELDUNGEN);
-      assert.deepEqual(lebenszeichenZeilen(dienst).filter((zeile) => DB_PRUEFUNG_ZEILE.test(zeile)), [], "Lebenszeichen: JSON-Speicher prüft DB");
     },
   );
 });
