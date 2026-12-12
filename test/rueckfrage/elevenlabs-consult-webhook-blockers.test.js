@@ -128,7 +128,7 @@ test("EL-CONSULT BL-1c: eine zweite ElevenLabs-Kennung aendert im pg-Store weder
   const created = store.createCall(newCall());
   store.recordElevenlabsConversationId(created.id, "conv_el_pg_erste");
   store.recordElevenlabsConversationId(created.id, "conv_el_pg_zweite");
-  assert.equal(store.getCall(created.id).elevenlabsConversationId, "conv_el_pg_erste");
+  assert.equal((await store.leseCall(created.id)).elevenlabsConversationId, "conv_el_pg_erste");
   await store.save();
 
   const reopened = makePgStore(runner);

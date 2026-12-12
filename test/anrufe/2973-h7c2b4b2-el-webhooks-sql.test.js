@@ -371,7 +371,7 @@ test("H7c2b4b2-13: ein Anruf, den Instanz B beendet hat, wird auf A bei Consult,
   });
   assert.equal((await b.attachActiveCall(call.id)).id, call.id);
   await b.endCallRecord(call.id);
-  assert.equal(a.getCall(call.id).status, "active");
+  assert.equal(a.anrufHierBewacht(call.id), true);
   const gefragt = [];
   await mitExaZaehler(async (anfragen) => {
     await mitServer(werkzeugRouter(a, gefragt), async (url) => {
