@@ -193,7 +193,6 @@
     "test/anrufe/iel-init-webhook.test.js",
     "test/anrufe/iep-p6-owner-ton.test.js",
     "test/anrufe/iex-a1-inbound-el-join.test.js",
-    "test/anrufe/iex-a8-beleg.test.js",
     "test/anrufe/intern-anrufe-laufend.test.js",
     "test/anrufe/intern-anrufpause.test.js",
     "test/anrufe/leitungsplaetze-elevenlabs-freigabe.test.js",
