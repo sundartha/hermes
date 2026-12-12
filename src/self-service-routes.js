@@ -61,6 +61,7 @@ import {
   HTTP_SERVER_ERROR,
   HTTP_SERVICE_UNAVAILABLE,
 } from "./utils/http.ts";
+import { jetztDatum, jetztMs } from "./utils/zeitquelle.ts";
 
 const NEXT_SETUP_CHECKOUT = "setup-checkout";
 
@@ -157,7 +158,7 @@ async function checkoutVoraussetzungen({ store, bereiche, config, tenant, planSl
   if (hasActiveSubscription(store, tenant)) return { fehler: { status: HTTP_CONFLICT, error: "already_subscribed" } };
   if (!zugestimmt) return { fehler: { status: HTTP_BAD_REQUEST, error: "consent_required" } };
   const { beginn } = await bereiche.widerruf.erfassen(tenant, {
-    nowMs: Date.now(),
+    nowMs: jetztMs(),
     version: WIDERRUF_BEGINN_VERSION,
   });
   return { priceId, widerrufBeginn: beginn };
@@ -429,7 +430,7 @@ export function makeSelfServiceRoutes({
     const result = token
       ? await bereiche.newsletter.confirmNewsletterRecipientByToken(
           hashNewsletterToken(token),
-          new Date().toISOString(),
+          jetztDatum().toISOString(),
         )
       : null;
     const t = localeFor(STARTSPRACHE).newsletter;
@@ -623,7 +624,7 @@ export function makeSelfServiceRoutes({
           try {
             store.setCancellationMailPending(tenant, {
               pending: true,
-              receivedAt: new Date().toISOString(),
+              receivedAt: jetztDatum().toISOString(),
             });
             await attemptCancellationMailConfirm({
               store,
@@ -634,7 +635,7 @@ export function makeSelfServiceRoutes({
               tenantId: tenant,
             });
           } catch (e) {
-            console.error(`[cancellation-mail] Ausloesen fehlgeschlagen tenant=${tenant}: ${e.message}`);
+            console.error(`[cancellation-mail] Ausloesen fehlgeschlagen tenant=${tenant}: ${e instanceof Error ? e.name : typeof e}`);
           }
         }
         audit(

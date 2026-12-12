@@ -14,6 +14,7 @@ import { createRateLimiter } from "../middleware.ts";
 import { internalOnly } from "../wiring/internal-only.ts";
 import { pruefeAbfrage } from "../utils/eingabe-pruefen.ts";
 import { HTTP_FORBIDDEN, HTTP_SERVER_ERROR, antworteFehler } from "../utils/http.ts";
+import { jetztDatum, jetztMs } from "../utils/zeitquelle.ts";
 
 const CARD_ON_FILE_STATUS = "card_on_file";
 const KARTENABLAUF_ABRUFE_PRO_MINUTE = 10;
@@ -101,7 +102,7 @@ async function zeigePlattformkosten({
   bereiche: Bereiche;
   res: Response;
 }): Promise<void> {
-  const nowIso = new Date().toISOString();
+  const nowIso = jetztDatum().toISOString();
   const activeNumbers = (await bereiche.nummern.aktiveNummern()).length;
   const elevenLabsUsdCents = config.billing.platformFixedCostUsdCentsPerMonth;
   const elevenLabsCents =
@@ -211,7 +212,7 @@ export function makeBillingRoutes({
   const zeigeKostenDeckung = async (res: Response): Promise<void> => {
     const state = await bereiche.kostenabgleich.abgleichZustand();
     res.json(kostenBuchBericht({
-      state, billing: config.billing, nowMs: Date.now(),
+      state, billing: config.billing, nowMs: jetztMs(),
       deckungFensterMs: PROVIDER_COST_RECORD_WINDOW_MS,
     }));
   };

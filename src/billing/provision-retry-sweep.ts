@@ -3,6 +3,7 @@ import * as ops from "../store/state-ops.js";
 import { NUMBER_DISPLAY_STATUS, numberStatusFor } from "../store/views.ts";
 import { PM_TYPE_OUTCOME, fillPaymentMethodType } from "./payment-method-type-reconcile.ts";
 import { PROVISION_RETRY_OUTCOME, retriggerFailedProvisioning } from "./provision-retry.ts";
+import { jetztMs } from "../utils/zeitquelle.ts";
 
 const FRIST_BUCKET_PREFIX = "provision-retry:";
 const SWEEP_EVENT = "provision_retry_sweep";
@@ -147,7 +148,7 @@ export async function runProvisionRetrySweep({
   provision,
   audit,
   billing = null,
-  nowMs = Date.now(),
+  nowMs = jetztMs(),
 }: SweepDeps & { nowMs?: number }): Promise<void> {
   try {
     const minIntervalMs = config.provisioning.provisioningRetryMinIntervalMs;

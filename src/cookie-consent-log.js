@@ -2,6 +2,7 @@ import { HTTP_BAD_REQUEST, HTTP_NO_CONTENT, HTTP_SERVER_ERROR } from "./utils/ht
 import express from "express";
 import { z } from "zod";
 import { MS_PER_DAY } from "./utils/timer.ts";
+import { stelleTakt } from "./utils/zeitquelle.ts";
 
 export const COOKIE_CONSENT_PATH = "/api/cookie-consent";
 
@@ -88,7 +89,7 @@ export function scheduleCookieConsentRetention(consentLog) {
         console.error("[cookie-consent] Aufbewahrungs-Sweep fehlgeschlagen:", err.message),
       );
   run();
-  setInterval(run, RETENTION_SWEEP_INTERVAL_MS).unref();
+  stelleTakt(run, RETENTION_SWEEP_INTERVAL_MS).unref();
 }
 
 export function makeCookieConsentRoutes({ consentLog }) {
