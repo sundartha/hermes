@@ -175,7 +175,7 @@ test("Ende-Grund allein: ohne den Flush schreibt endCallRecord Status und Grund 
   const store = await mitKunden(db, anweisungen);
   const call = await legeAn(store);
   await grundAlleinAbgelehnt(store, db, call.id);
-  await store.endCallRecord(call.id, "failed");
+  await store.endCallRecord(call.id, "failed", { grund: BESETZT });
   await store.save();
   await store.drainFlushes();
   assert.deepEqual(
@@ -192,7 +192,7 @@ test("Ende-Grund allein: ohne den Flush schreibt setCallEndedAt Status und Grund
   const store = await mitKunden(db, anweisungen);
   const call = await legeAn(store);
   await grundAlleinAbgelehnt(store, db, call.id);
-  await store.setCallEndedAt(call.id, "failed", ENDE_ZEIT);
+  await store.setCallEndedAt(call.id, "failed", ENDE_ZEIT, { grund: BESETZT });
   await store.save();
   await store.drainFlushes();
   assert.deepEqual(
