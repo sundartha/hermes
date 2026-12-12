@@ -70,7 +70,7 @@ test("SCHLUESSEL-1: ein Anruf von Instanz A wird bei Instanz B ueber Stream-Toke
   const nachSid = await c.attachActiveCall(SID, NACH_SID);
   assert.equal(nachSid.id, call.id);
   assert.equal(nachSid.streamToken, call.streamToken);
-  assert.equal(c.getCall(call.id).id, call.id);
+  assert.equal((await c.leseCall(call.id)).id, call.id);
 });
 
 test("SCHLUESSEL-2: die Suche setzt den Mandanten-Kontext genau einmal und geht nicht alle Mandanten durch", async () => {

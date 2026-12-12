@@ -370,5 +370,5 @@ test("B14: eine haengende Messung haelt die Abrechnung nach einem gescheiterten 
   assert.deepEqual(ergebnis.koerper, { status: "cancelled" });
   assert.ok(ergebnis.dauerMs < GRENZE_ABBRUCH_MS, `dauerte ${ergebnis.dauerMs} ms`);
   assert.deepEqual(abgerechnet, [ANRUF_FUER("b14")]);
-  assert.equal(store.getCall(ANRUF_FUER("b14")).status, "cancelled");
+  assert.equal((await store.leseCall(ANRUF_FUER("b14"))).status, "cancelled");
 });

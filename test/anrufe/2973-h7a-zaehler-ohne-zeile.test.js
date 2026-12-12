@@ -31,11 +31,11 @@ test("H7a-13: fehlt die Zeile in der Datenbank, zaehlt der Stille-Zaehler im Spi
   const { store, call } = await instanzMitAnruf();
   assert.equal(await store.countNoSpeechTurn(call.id), 1);
   assert.equal(await store.countNoSpeechTurn(call.id), 2);
-  assert.equal(store.getCall(call.id).noSpeechStreak, 2);
+  assert.equal((await store.leseCall(call.id)).noSpeechStreak, 2);
 });
 
 test("H7a-14: fehlt die Zeile in der Datenbank, zaehlt der Recherche-Zaehler im Spiegel weiter statt zu werfen", async () => {
   const { store, call } = await instanzMitAnruf();
   assert.equal(await store.countCallLookup(call.id), 1);
-  assert.equal(store.getCall(call.id).lookups, 1);
+  assert.equal((await store.leseCall(call.id)).lookups, 1);
 });

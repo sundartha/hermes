@@ -143,7 +143,7 @@ async function rufeAn(store, ziel, optionen = {}) {
       body: JSON.stringify({ to: ziel, objective: AUFTRAG, opening_sentence: `Es geht um Folgendes: ${AUFTRAG}.`, diagnostic: true }),
     });
     const body = await antwort.json();
-    return { status: antwort.status, call: store.getCall(body.callId), meldungen };
+    return { status: antwort.status, call: await store.leseCall(body.callId), meldungen };
   } finally {
     server.closeAllConnections();
     await new Promise((fertig) => server.close(fertig));
