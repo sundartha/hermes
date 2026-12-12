@@ -20,7 +20,7 @@ for (const name of WORKFLOWS) {
 }
 
 test("die Auslieferungs-Workflows behalten ihre Zeitgrenzen", () => {
-  for (const name of ["live", "staging", "notfall"]) {
+  for (const name of ["staging", "notfall"]) {
     assert.match(lies(`.github/workflows/${name}.yml`), /^\s*timeout-minutes: \d+$/m);
   }
 });

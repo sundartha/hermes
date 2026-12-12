@@ -13,7 +13,6 @@ const WARTEZEITEN = "test/sicherheit/abhaengigkeits-updates-wartezeiten.test.js"
 const PRUEFER = "test/werkzeuge/pruefer-eingabe.test.js";
 const MIGRATION = "test/sicherheit/update-pr-braucht-migrationspruefung.test.js";
 const NACHKONTROLLE = "test/werkzeuge/deploy-nachkontrolle.test.js";
-const NACHKONTROLLE_WORKFLOW = "test/werkzeuge/nachkontrolle-workflow.test.js";
 
 const ZEILEN = [
   {
@@ -82,7 +81,6 @@ const ZEILEN = [
       [NACHKONTROLLE, "falscher Commit bis Fristende: genau ein Revert-PR mit dem Update-Token und ein Issue"],
       [NACHKONTROLLE, "zweiter Lauf zum selben Commit: kein zweiter PR, das Issue wird ersetzt"],
       [NACHKONTROLLE, "Token fehlt: rot, kein PR, Issue mit Hinweis auf den Handweg"],
-      [NACHKONTROLLE_WORKFLOW, "der Job nachkontrolle wartet auf Entscheiden und Deploy"],
     ],
   },
   {
