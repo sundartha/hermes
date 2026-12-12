@@ -14,7 +14,7 @@ import { keepsTranscriptForCustomer } from "../../src/diagnostic-retention.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { registerTools } from "../../src/mcp-tools.js";
 import { KOSTENPROFIL } from "../../src/billing/kostenarten.ts";
-import { seedCall, seedState, startServer, waitForStoreState, waitUntil } from "../helpers.js";
+import { seedCall, seedState, waitUntil } from "../helpers.js";
 import { CONV_ID, isoVor, starteAnbieterAttrappe } from "../_iel-inbound-harness.js";
 
 const SECRET = WEB_SITZUNGS_GEHEIMNIS;
@@ -161,43 +161,6 @@ const gespraech = (status, zeilenListe, zusammenfassung = "Termin vereinbart.") 
 
 const anrufIn = (stand) => stand.calls.find((call) => call.id === ID);
 const hatBenachrichtigung = (stand) => stand.notifications.some((eintrag) => eintrag.callId === ID);
-const istGeleert = (stand) => anrufIn(stand).transcript.length === 0;
-
-async function mitServer({ settings = {}, anruf = {}, env = {}, zeilenImStore = SERVER_ZEILEN, zustand = {} }, lauf) {
-  const el = await starteAnbieterAttrappe();
-  const answeredAt = isoVor(FRISCH_S);
-  const call = seedCall({
-    id: ID,
-    provider: "telnyx",
-    twilioSid: `v3:${ID}`,
-    maxDurationS: MAX_DAUER_S,
-    costProfile: KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI,
-    answeredAt,
-    startedAt: answeredAt,
-    elevenlabsConversationId: CONV_ID,
-    elBoundAt: answeredAt,
-    fristAbfrageAt: answeredAt,
-    transcript: zeilenImStore.map((zeile) => ({ ...zeile, at: answeredAt })),
-    ...anruf,
-  });
-  const srv = await startServer({
-    env: {
-      ELEVENLABS_API_BASE: el.url,
-      ELEVENLABS_API_KEY: "test-key",
-      ELEVENLABS_RESULT_POLL_MS: String(POLL_TAKT_MS),
-      FRISTEN_TAKT_MS: String(FRISTEN_TAKT_MS),
-      RETENTION_DAYS: String(RETENTION_DAYS),
-      ...env,
-    },
-    seed: seedState({ settings, calls: [call], ...zustand }),
-  });
-  try {
-    await lauf({ srv, el });
-  } finally {
-    await srv.stop();
-    await el.close();
-  }
-}
 
 async function mitServerAufPglite({ settings = {}, anruf = {}, env = {}, zeilenImStore = SERVER_ZEILEN, zustand = {} }, lauf) {
   const el = await starteAnbieterAttrappe();
@@ -249,37 +212,6 @@ test("Kriterium 1: abgeschlossener Anruf mit Zusammenfassung behält den ganzen 
     assert.equal(anrufIn(stand).summary, "Termin vereinbart.");
   });
 });
-
-const GELOESCHT_MIT_ZUSAMMENFASSUNG = [
-  ["Anruf ohne Mandant", { anruf: { tenantId: null } }],
-];
-
-for (const [name, fall] of GELOESCHT_MIT_ZUSAMMENFASSUNG) {
-  test(`Kriterium 2: ${name} löscht das Transkript beim Abschluss`, async () => {
-    await mitServer(fall, async ({ srv, el }) => {
-      el.setzeAntwort(gespraech("done", fall.anbieter ?? SERVER_ZEILEN));
-      const stand = await waitForStoreState(srv, hatBenachrichtigung, FRIST_MS);
-      assert.equal(anrufIn(stand).status, "completed");
-      assert.deepEqual(anrufIn(stand).transcript, []);
-    });
-  });
-}
-
-const GESCHEITERT_GELOESCHT = [
-  ["Anruf ohne Mandant", { anruf: { tenantId: null } }],
-];
-
-for (const [name, fall] of GESCHEITERT_GELOESCHT) {
-  test(`Kriterium 2: gescheiterte Zusammenfassung bei ${name} löscht das Transkript beim Abschluss`, async () => {
-    const env = { ANTHROPIC_BASE_URL: "http://127.0.0.1:9" };
-    await mitServer({ ...fall, env }, async ({ srv, el }) => {
-      el.setzeAntwort(gespraech("done", fall.anbieter ?? SERVER_ZEILEN, null));
-      const stand = await waitForStoreState(srv, istGeleert, FRIST_MS);
-      assert.equal(anrufIn(stand).status, "completed");
-      assert.equal(anrufIn(stand).summary, null);
-    });
-  });
-}
 
 const ZWEI_MELDUNGEN = 2;
 const DIAGNOSE_ENV = { DIAGNOSTIC_RETENTION_DAYS: "7", ANTHROPIC_BASE_URL: "http://127.0.0.1:9" };

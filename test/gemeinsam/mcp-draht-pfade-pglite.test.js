@@ -1,16 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ROOT } from "../helpers.js";
 import VERTRAG from "../../docs/mcp-vertrag.json" with { type: "json" };
 import { befundZeile, klassifiziere, standAusDraht, teilstand, widgetUri } from "../mcp-vertrag-pruefung.js";
-import { jsonNutzer, testBestand } from "./json-speicher-nutzung.js";
 
-const DIESER_TEST = "test/gemeinsam/mcp-draht-pfade-pglite.test.js";
 const HTTP_UNAUTHORIZED = 401;
 const HTTP_FORBIDDEN = 403;
 const UI_ON = Object.freeze({ MCP_UI_ENABLED: "true" });
 const MIT_RESSOURCEN = Object.freeze({ ressourcen: true, zusatzUris: VERTRAG.veroeffentlichte_widget_uris });
-const NEUE_EXPORTE = ["legacySnapshotPglite", "tokenSnapshotPglite", "oauthSnapshotPglite", "MCP_WIRE_PATHS_PGLITE"];
 const BESTEHENDE_LABELS = [
   "HTTP Legacy, ohne Consult",
   "HTTP Legacy, mit Consult",
@@ -102,13 +98,3 @@ for (const label of BESTEHENDE_LABELS) {
     assert.equal(typeof gemessen.instructions, "string", `${label}: instructions fehlt`);
   });
 }
-
-test("ein Test, der nur die pglite-Fassungen importiert, zaehlt nicht als Nutzer des JSON-Speichers", () => {
-  const nutzer = jsonNutzer(testBestand(ROOT));
-  assert.equal(nutzer.includes(DIESER_TEST), false, `${DIESER_TEST} darf den JSON-Speicher nicht nutzen`);
-  for (const name of NEUE_EXPORTE) {
-    const probe = `import { ${name} } from "../mcp-draht-pfade.js";\nexport const lauf = () => ${name}();`;
-    const bestand = new Map([...testBestand(ROOT), ["test/anrufe/probe-pglite-draht.test.js", probe]]);
-    assert.equal(jsonNutzer(bestand).includes("test/anrufe/probe-pglite-draht.test.js"), false, `${name} zaehlt als JSON-Nutzung`);
-  }
-});

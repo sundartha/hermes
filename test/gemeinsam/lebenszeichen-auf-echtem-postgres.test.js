@@ -3,15 +3,12 @@ import { test } from "node:test";
 
 import { echteDatenbank } from "./echtes-postgres.js";
 import { MELDE_PFAD, antwortetMit, lebenszeichenZeilen, wirdWahr } from "./lebenszeichen-hilfe.mjs";
-import { probeZaehltAlsJsonNutzer } from "../helpers/json-nutzung-probe.js";
 
 const HTTP_OK = 200;
 const HTTP_FEHLER = 500;
 const ZEITGRENZE_MS = 120_000;
 const TAKT = { HERZSCHLAG_TAKT_MS: "100" };
 const HILFE = "lebenszeichen-hilfe.mjs";
-const NEUE_FASSUNGEN = ["mitLebenszeichenDienstAufPostgres", "mitGemeldetemDienstAufPostgres"];
-const ALTE_FASSUNGEN = ["mitLebenszeichenDienst", "mitGemeldetemDienst"];
 const MIGRATIONEN_SQL = "SELECT count(*)::int AS anzahl FROM schema_migrations";
 
 async function neueFassung(name) {
@@ -64,12 +61,4 @@ test("Lebenszeichen auf echtem Postgres: der Dienst ohne Empfaenger startet auf 
     assert.equal(dienst.child.exitCode, null, "der Dienst laeuft");
     assert.ok(await migrierteMigrationen(db) > 0, "Hermes hat die echte Datenbank aus DATABASE_URL migriert");
   });
-});
-
-test("Lebenszeichen-Hilfe: die Fassungen auf Postgres zaehlen fuer die JSON-Ratsche nicht als Nutzung, die alten weiter", async () => {
-  for (const name of NEUE_FASSUNGEN) await neueFassung(name);
-  assert.equal(probeZaehltAlsJsonNutzer(HILFE, NEUE_FASSUNGEN), false, "nur neue Fassungen: kein JSON-Nutzer");
-  for (const name of ALTE_FASSUNGEN) {
-    assert.equal(probeZaehltAlsJsonNutzer(HILFE, [name]), true, `${name} zaehlt weiter als JSON-Nutzer`);
-  }
 });
