@@ -4,10 +4,11 @@ import anfrageMitFrist from "./anfrage-mit-frist.mjs";
 import { test } from "node:test";
 import { errorHandler } from "../../src/middleware.ts";
 import { fehlerausgabeVon } from "./fehlerausgabe.js";
-import { seedState, seedCall, waitForLog } from "../helpers.js";
+import { seedState, seedCall } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 
 const HTTP_OK = 200;
+const ZEITGRENZE_MS = 120_000;
 const HTTP_SERVER_ERROR = 500;
 
 function antwort({ headersSent, writableEnded }) {
@@ -85,7 +86,7 @@ function anfrage(agent, url) {
   });
 }
 
-test("/voice/status bei Altdaten-Provider: Verbindung bleibt nach dem 200 bestehen", async () => {
+test("/voice/status bei Altdaten-Provider: Verbindung bleibt nach dem 200 bestehen", { timeout: ZEITGRENZE_MS }, async (t) => {
   const srv = await starteHermesAufPglite({
     seed: seedState({
       calls: [seedCall({ id: "st_alt", provider: "altanbieter", status: "active" })],
@@ -96,7 +97,7 @@ test("/voice/status bei Altdaten-Provider: Verbindung bleibt nach dem 200 besteh
     const url = `${srv.localUrl}/voice/status?callId=st_alt`;
     const erste = await anfrage(agent, url);
     assert.equal(erste.status, HTTP_OK);
-    await waitForLog(srv, /\[error\] Error: Provider 'altanbieter'/);
+    await srv.warteBis(t, () => /\[error\] Error: Provider 'altanbieter'/.test(srv.stdout));
     assert.equal(erste.socket.destroyed, false);
     const zweite = await anfrage(agent, url);
     assert.equal(zweite.status, HTTP_OK);

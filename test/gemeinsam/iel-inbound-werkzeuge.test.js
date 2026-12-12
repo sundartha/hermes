@@ -4,10 +4,11 @@ import assert from "node:assert/strict";
 import { KOSTENPROFIL } from "../../src/billing/kostenarten.ts";
 import { tenantToolToken } from "../../src/elevenlabs/tenant-tool-token.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
-import { seedCall, seedState, waitForLog } from "../helpers.js";
+import { seedCall, seedState } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
+const ZEITGRENZE_MS = 120_000;
 const HTTP_BAD_REQUEST = 400;
 const HTTP_NOT_FOUND = 404;
 
@@ -75,13 +76,13 @@ const werkzeugAufruf = (srv, pfad, body) =>
     body: JSON.stringify(body),
   });
 
-async function assertInboundGesperrt(srv, logGrund) {
+async function assertInboundGesperrt(t, srv, logGrund) {
   const consult = await werkzeugAufruf(srv, CONSULT_PATH, { conversation_id: INBOUND_CONV_ID, question: QUESTION, tenant_token: "" });
   const lookup = await werkzeugAufruf(srv, LOOKUP_PATH, { conversation_id: INBOUND_CONV_ID, query: QUERY, tenant_token: "" });
   assert.equal(consult.status, HTTP_NOT_FOUND);
   assert.equal(lookup.status, HTTP_NOT_FOUND);
-  await waitForLog(srv, new RegExp(`\\[el-consult\\] abgelehnt grund=${logGrund} call=${INBOUND_CALL_ID}`));
-  await waitForLog(srv, new RegExp(`\\[el-lookup\\] abgelehnt grund=${logGrund} call=${INBOUND_CALL_ID}`));
+  await srv.warteBis(t, () => new RegExp(`\\[el-consult\\] abgelehnt grund=${logGrund} call=${INBOUND_CALL_ID}`).test(srv.stdout));
+  await srv.warteBis(t, () => new RegExp(`\\[el-lookup\\] abgelehnt grund=${logGrund} call=${INBOUND_CALL_ID}`).test(srv.stdout));
 }
 
 async function assertOutboundErreichtNutzlast(srv) {
@@ -93,16 +94,16 @@ async function assertOutboundErreichtNutzlast(srv) {
   assert.deepEqual(await lookup.json(), { error: "keine_anfrage" });
 }
 
-test("IEL-B6-30: scharfer Schalter - Inbound mit tenant_token \"\" -> 404 an Stufe 2 (mandant_fehlt); Positiv-Kontrolle 400", async () => {
+test("IEL-B6-30: scharfer Schalter - Inbound mit tenant_token \"\" -> 404 an Stufe 2 (mandant_fehlt); Positiv-Kontrolle 400", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitWerkzeugServer(true, async (srv) => {
-    await assertInboundGesperrt(srv, "mandant_fehlt");
+    await assertInboundGesperrt(t, srv, "mandant_fehlt");
     await assertOutboundErreichtNutzlast(srv);
   });
 });
 
-test("IEL-B6-31: Uebergangs-Schalter - Inbound mit tenant_token \"\" -> 404 an der Richtung (kanal_nicht_freigegeben); Positiv-Kontrolle 400", async () => {
+test("IEL-B6-31: Uebergangs-Schalter - Inbound mit tenant_token \"\" -> 404 an der Richtung (kanal_nicht_freigegeben); Positiv-Kontrolle 400", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitWerkzeugServer(false, async (srv) => {
-    await assertInboundGesperrt(srv, "kanal_nicht_freigegeben");
+    await assertInboundGesperrt(t, srv, "kanal_nicht_freigegeben");
     await assertOutboundErreichtNutzlast(srv);
   });
 });

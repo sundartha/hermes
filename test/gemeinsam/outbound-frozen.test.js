@@ -1,11 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { waitForLog } from "../helpers.js";
 import { starteHermesAufPglite, BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
 import { starteAbbrechendeAttrappe } from "./vorspann-fahrzeug.js";
 import { maskNumber } from "../../src/util.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
+const ZEITGRENZE_MS = 120_000;
 const TO = "+4915112345678";
 const sternImMuster = (text) => text.replace(/\*/g, "\\*");
 const post = (url, to = TO) =>
@@ -16,14 +16,14 @@ const post = (url, to = TO) =>
   });
 const outbound = async (srv) => (await srv.leseSpeicher()).calls.filter((c) => c.direction === "outbound");
 
-test("OUTBOUND_FROZEN=true sperrt jeden Outbound sofort (403, kein Originate)", async () => {
+test("OUTBOUND_FROZEN=true sperrt jeden Outbound sofort (403, kein Originate)", { timeout: ZEITGRENZE_MS }, async (t) => {
   const srv = await starteHermesAufPglite({ env: { OUTBOUND_FROZEN: "true" } });
   try {
     const res = await post(srv.localUrl);
     assert.equal(res.status, 403);
     assert.match((await res.json()).error, /gesperrt|OUTBOUND_FROZEN/);
     assert.equal((await outbound(srv)).length, 0, "Kill-Switch VOR createCall -> kein Call");
-    await waitForLog(srv, new RegExp(`\\[audit\\] place_call_denied ip=\\S+ to=${sternImMuster(maskNumber(TO))} grund=frozen`));
+    await srv.warteBis(t, () => new RegExp(`\\[audit\\] place_call_denied ip=\\S+ to=${sternImMuster(maskNumber(TO))} grund=frozen`).test(srv.stdout));
     assert.equal(srv.stdout.includes(TO.slice(1)), false);
   } finally {
     await srv.stop();

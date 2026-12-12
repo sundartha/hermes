@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { starteHermesAufPglite, starteHermesAufPgliteBisAbbruch } from "../pg-helpers.js";
-import { waitForLog } from "../helpers.js";
 import { abrufMitFrist } from "./antwortfrist.mjs";
 
 const PRODUKTION = {
@@ -12,11 +11,12 @@ const PRODUKTION = {
 };
 const GUELTIG = "https://in.logs.betterstack.com/geheimes-token-4711";
 const HTTP_OK = 200;
+const ZEITGRENZE_MS = 120_000;
 
-async function startetMitHealthz(env) {
+async function startetMitHealthz(t, env) {
   const srv = await starteHermesAufPglite({ env: { ...PRODUKTION, ...env } });
   try {
-    await waitForLog(srv, /laeuft auf/);
+    await srv.warteBis(t, () => /laeuft auf/.test(srv.stdout));
     const antwort = await abrufMitFrist(`http://127.0.0.1:${srv.port}/healthz`);
     return { status: antwort.status, stdout: srv.stdout };
   } finally {
@@ -25,8 +25,8 @@ async function startetMitHealthz(env) {
 }
 
 for (const adresse of ["", "http://x", "https://evilbetterstack.com/x"]) {
-  test(`Staging ohne nutzbare Better-Stack-Adresse (${adresse || "leer"}): startet, healthz 200, Warnung im Log`, async () => {
-    const { status, stdout } = await startetMitHealthz({
+  test(`Staging ohne nutzbare Better-Stack-Adresse (${adresse || "leer"}): startet, healthz 200, Warnung im Log`, { timeout: ZEITGRENZE_MS }, async (t) => {
+    const { status, stdout } = await startetMitHealthz(t, {
       ELEVENLABS_ENVIRONMENT: "staging",
       BETTERSTACK_ALERT_URL: adresse,
     });
@@ -35,8 +35,8 @@ for (const adresse of ["", "http://x", "https://evilbetterstack.com/x"]) {
   });
 }
 
-test("Staging mit gueltiger Adresse: startet ohne Warnung, Adresse nicht im Log", async () => {
-  const { status, stdout } = await startetMitHealthz({
+test("Staging mit gueltiger Adresse: startet ohne Warnung, Adresse nicht im Log", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const { status, stdout } = await startetMitHealthz(t, {
     ELEVENLABS_ENVIRONMENT: "staging",
     BETTERSTACK_ALERT_URL: GUELTIG,
   });

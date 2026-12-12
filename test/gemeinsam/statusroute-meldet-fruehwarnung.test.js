@@ -4,10 +4,10 @@ import { test } from "node:test";
 import { seedCall } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "./antwortfrist.mjs";
-import { logBis } from "./log-bis.mjs";
 import { bearer, SCHLUESSEL, STATUS_PATH } from "./statusroute-hilfe.mjs";
 
 const HTTP_OK = 200;
+const ZEITGRENZE_MS = 120_000;
 const MS_PER_MINUTE = 60_000;
 const LAUFZEIT_S = 1800;
 const ENV = { HERMES_STATUS_TOKEN: SCHLUESSEL, SKIP_TWILIO_SIGNATURE_CHECK: "false" };
@@ -82,19 +82,19 @@ test("Healthz bleibt bei 0 und 0 unveraendert", () =>
     assert.equal(server.stdout.includes("[fruehwarnung]"), false);
   }));
 
-test("Healthz nennt abgewiesene Webhooks und loggt die Fruehwarnung", () =>
+test("Healthz nennt abgewiesene Webhooks und loggt die Fruehwarnung", { timeout: ZEITGRENZE_MS }, (t) =>
   mitServer({}, async (server) => {
     await fremderWebhook(server);
     const koerper = await healthz(server);
     assert.equal(koerper.webhooksAbgewiesen, 1);
     assert.equal("anrufeUeberHoechstdauer" in koerper, false);
-    await logBis(server, "[fruehwarnung] webhooksAbgewiesen=1 anrufeUeberHoechstdauer=0");
+    await server.warteBis(t, () => server.stdout.includes("[fruehwarnung] webhooksAbgewiesen=1 anrufeUeberHoechstdauer=0"));
   }));
 
-test("Healthz nennt Anrufe ueber der Hoechstdauer und loggt die Fruehwarnung", () =>
+test("Healthz nennt Anrufe ueber der Hoechstdauer und loggt die Fruehwarnung", { timeout: ZEITGRENZE_MS }, (t) =>
   mitServer({ seed: { calls: [aktiverAnruf("call_alt", 21)] } }, async (server) => {
     const koerper = await healthz(server);
     assert.equal(koerper.anrufeUeberHoechstdauer, 1);
     assert.equal("webhooksAbgewiesen" in koerper, false);
-    await logBis(server, "[fruehwarnung] webhooksAbgewiesen=0 anrufeUeberHoechstdauer=1");
+    await server.warteBis(t, () => server.stdout.includes("[fruehwarnung] webhooksAbgewiesen=0 anrufeUeberHoechstdauer=1"));
   }));

@@ -7,9 +7,9 @@ import { registerPublicRoutes } from "../../src/app.js";
 import { mitRoutenServer } from "../anrufe/routen-server.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "./antwortfrist.mjs";
-import { logBis } from "./log-bis.mjs";
 
 const HTTP_OK = 200;
+const ZEITGRENZE_MS = 120_000;
 const ENV = { SKIP_TWILIO_SIGNATURE_CHECK: "false" };
 const ZEILE_EINS = "[fruehwarnung] webhooksAbgewiesen=1 anrufeUeberHoechstdauer=0";
 const ZEILE_ZWEI = "[fruehwarnung] webhooksAbgewiesen=2 anrufeUeberHoechstdauer=0";
@@ -41,14 +41,14 @@ async function mitServer(optionen, arbeit) {
   }
 }
 
-test("Zwei Healthz nach einem 403 loggen die Fruehwarnung genau einmal, ein weiterer 403 eine zweite Zeile", () =>
+test("Zwei Healthz nach einem 403 loggen die Fruehwarnung genau einmal, ein weiterer 403 eine zweite Zeile", { timeout: ZEITGRENZE_MS }, (t) =>
   mitServer({}, async (server) => {
     await fremderWebhook(server);
     assert.equal((await healthz(server)).webhooksAbgewiesen, 1);
     assert.equal((await healthz(server)).webhooksAbgewiesen, 1);
     await fremderWebhook(server);
     assert.equal((await healthz(server)).webhooksAbgewiesen, 2);
-    await logBis(server, ZEILE_ZWEI);
+    await server.warteBis(t, () => server.stdout.includes(ZEILE_ZWEI));
     assert.equal(zeilen(server, ZEILE_EINS), 1);
     assert.equal(zeilen(server, ZEILE_ZWEI), 1);
   }));
