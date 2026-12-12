@@ -158,7 +158,7 @@ async function anrufeFuerBericht(speicher) {
   return (await speicher.exportTenantDataGelesen(null, { bericht: true })).calls;
 }
 
-async function kandidatenImSpiegel(speicher, istKandidat) {
+async function kandidatenGebunden(speicher, istKandidat) {
   const kandidaten = (await anrufeFuerBericht(speicher)).filter(istKandidat);
   if (!speicher.leseCall) return kandidaten;
   const gebunden = [];
@@ -177,7 +177,7 @@ function kostenabgleichBereich(speicher) {
   };
   return {
     abgleichZustand: async () => kostenabgleich.abgleichZustand(await zustandMitAnrufen()),
-    sweepKandidaten: (istKandidat) => kandidatenImSpiegel(speicher, istKandidat),
+    sweepKandidaten: (istKandidat) => kandidatenGebunden(speicher, istKandidat),
     querpruefungMonat: async (nowIso) => kostenabgleich.querpruefungMonat(await speicher.costCrossCheckZustand(), nowIso),
     querpruefungSummen: async (eingabe) => kostenabgleich.querpruefungSummen(await zustandMitAnrufen(), eingabe),
   };

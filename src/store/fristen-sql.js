@@ -1,6 +1,5 @@
 import { MAX_CALL_DURATION_CAP_S } from "../begriffe/anrufe.ts";
 import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
-import { MS_PER_SECOND } from "../utils/timer.ts";
 
 const ERSTER_PLATZ_NACH_LEASE = 4;
 const FEHLER ="[fristen] faellige Fristen lesen fehlgeschlagen:";
@@ -177,65 +176,3 @@ export function macheFristenSql({ runner, einreihen, besitzLage }) {
   };
 }
 
-const alsMs = (iso) => Date.parse(iso);
-
-export function faelligeAusSpiegel(state, { art, jetztMs, limitJeMandant, leaseMs }) {
-  const { feld, dauerS, leaseFeld, versucheFeld, offen } = frist(art);
-  const faelligMs = (call) => (call[feld] ? alsMs(call[feld]) : alsMs(call.answeredAt) + dauerS(call) * MS_PER_SECOND);
-  const frei = (call) => offen(call) && faelligMs(call) <= jetztMs && !(alsMs(call[leaseFeld]) > jetztMs);
-  const faellig = state.calls
-    .filter(frei)
-    .sort((links, rechts) => faelligMs(links) - faelligMs(rechts) || links.id.localeCompare(rechts.id));
-  const jeMandant = new Map();
-  const gefunden = [];
-  for (const call of faellig) {
-    const bisher = jeMandant.get(call.tenantId) ?? 0;
-    if (bisher >= limitJeMandant) continue;
-    jeMandant.set(call.tenantId, bisher + 1);
-    call[leaseFeld] = new Date(jetztMs + leaseMs).toISOString();
-    call[versucheFeld] = (call[versucheFeld] ?? 0) + 1;
-    gefunden.push(treffer({ callId: call.id, tenantId: call.tenantId, faelligUm: faelligMs(call), versuche: call[versucheFeld] }));
-  }
-  return gefunden;
-}
-
-export function setzeHoechstdauerImSpiegel(state, { callId, faelligAt }) {
-  const call = state.calls.find((eintrag) => eintrag.id === callId);
-  if (call?.status === ANRUF_AKTIV) call.fristHoechstdauerAt = faelligAt;
-}
-
-export function setzeGeldImSpiegel(state, { callId, faelligAt }) {
-  const call = state.calls.find((eintrag) => eintrag.id === callId);
-  if (call?.status !== ANRUF_AKTIV) return;
-  call.fristGeldAt = faelligAt;
-  call.fristGeldVersuche = 0;
-}
-
-export function setzeReserveImSpiegel(state, { callId, faelligAt }) {
-  const call = state.calls.find((eintrag) => eintrag.id === callId);
-  if (!call) return;
-  call.fristReserveAt = faelligAt;
-  call.fristReserveVersuche = 0;
-}
-
-export function setzeAbfrageImSpiegel(state, { callId, faelligAt }) {
-  const call = state.calls.find((eintrag) => eintrag.id === callId);
-  if (call?.status !== ANRUF_AKTIV) return;
-  call.fristAbfrageAt = faelligAt;
-  call.fristAbfrageVersuche = 0;
-}
-
-export function fortschreibeFehlerserieImSpiegel(state, { callId, permanent }) {
-  const call = state.calls.find((eintrag) => eintrag.id === callId);
-  if (call?.status !== ANRUF_AKTIV) return undefined;
-  call.permanentFehlerSerie = permanent ? (call.permanentFehlerSerie ?? 0) + 1 : 0;
-  return call.permanentFehlerSerie;
-}
-
-export function setzeUebergabeImSpiegel(state, { callId, faelligAt }) {
-  const call = state.calls.find((eintrag) => eintrag.id === callId);
-  if (call?.status !== ANRUF_AKTIV) return;
-  const bleibt = alsMs(call.fristUebergabeAt) < alsMs(faelligAt);
-  if (!bleibt) call.fristUebergabeAt = faelligAt;
-  call.fristUebergabeVersuche = 0;
-}
