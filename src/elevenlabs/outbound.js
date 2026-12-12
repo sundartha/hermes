@@ -320,11 +320,23 @@ function meldeZusammenfassungsfehler(err) {
   console.error("[summary]", Reflect.get(Object(err), "message"));
 }
 
+const BEWERTETE_ANRUFE_HOECHSTENS = 10_000;
+
+function merkeBewertet(bewertet, callId) {
+  if (bewertet.size >= BEWERTETE_ANRUFE_HOECHSTENS) {
+    for (const aeltester of bewertet) {
+      bewertet.delete(aeltester);
+      break;
+    }
+  }
+  bewertet.add(callId);
+}
+
 export function mitAuftragsurteil({ finishCall, summarizeCall }) {
-  const bewertet = new WeakSet();
+  const bewertet = new Set();
   return async (call) => {
-    if (istOutboundElProfil(call) && call.status === CALL_COMPLETED && !bewertet.has(call)) {
-      bewertet.add(call);
+    if (istOutboundElProfil(call) && call.status === CALL_COMPLETED && !bewertet.has(call.id)) {
+      merkeBewertet(bewertet, call.id);
       await summarizeCall(call).catch(meldeZusammenfassungsfehler);
     }
     return finishCall(call);

@@ -1,3 +1,4 @@
+import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
 import { Router } from "express";
 import type { NextFunction, Request, Response } from "express";
 import { z } from "zod";
@@ -94,6 +95,7 @@ interface Anruf {
 interface Speicher {
   aktiveAnrufeAlle(): Promise<Anruf[]>;
   getCall(callId: string): Anruf | null | undefined;
+  leseCall?(callId: string): Promise<Anruf | null | undefined>;
   attachActiveCall(callId: string): Promise<Anruf | null | undefined>;
   resolveProfile: (tenantId: string | undefined) => unknown;
   recordCallLookup(callId: string, query: string): Promise<number | null> | number | null;
@@ -295,6 +297,17 @@ async function klingelWegBedient(
   return (await lieferKlingelAntwort(umfeld)) || (await wartetAufKlingelRueckfrage(umfeld));
 }
 
+async function leseOderAnhaengen(
+  store: Pick<Speicher, "getCall" | "attachActiveCall" | "leseCall">,
+  callId: string,
+): Promise<Anruf | null | undefined> {
+  if (store.leseCall) {
+    const gelesen = await store.leseCall(callId);
+    return gelesen?.status === ANRUF_AKTIV ? gelesen : null;
+  }
+  return store.getCall(callId) ?? (await store.attachActiveCall(callId));
+}
+
 async function boundCallFor({
   store,
   config,
@@ -315,7 +328,7 @@ async function boundCallFor({
     urteil === TENANT_TOKEN_VERDICT.PASSEND ||
     (urteil === TENANT_TOKEN_VERDICT.FEHLT && config.voice.elevenLabsTenantTokenRequired !== true);
   if (!zugelassen) return { call: null, logGrund: `mandant_${urteil}`, callId: call.id };
-  const angehaengt = store.getCall(call.id) ?? (await store.attachActiveCall(call.id));
+  const angehaengt = await leseOderAnhaengen(store, call.id);
   if (!angehaengt) return { call: null, logGrund: "kein_laufender_anruf", callId: call.id };
   return { call: angehaengt, logGrund: null, callId: call.id };
 }
