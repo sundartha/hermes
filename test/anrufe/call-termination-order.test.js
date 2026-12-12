@@ -1,5 +1,6 @@
 import { test, before } from "node:test";
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 import express from "express";
 import { terminateAndBillCall, billThunk, hangUpAction } from "../../src/telephony/call-termination.ts";
 import {
@@ -9,13 +10,13 @@ import {
   seedCall,
   seedState,
   voiceAttrappenOhneSignatur,
-  waitUntil,
 } from "../helpers.js";
-import { oeffneFassadeAufPglite } from "../pg-helpers.js";
+import { oeffneFassadeAufPglite, warteBis } from "../pg-helpers.js";
 import { saeeBestand } from "../gemeinsam/pglite-bestand.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { vorspannDiAttrappe, vorspannKonfig, vorspannSeedNummer } from "../gemeinsam/vorspann-fahrzeug.js";
 
+const ZEITGRENZE_MS = 120_000;
 const AKTIV_STATUS = "aktiv_status";
 const AKTIV_STATUS_ABGEHEND = "aktiv_status_abgehend";
 const AKTIV_ABBRUCH = "aktiv_abbruch";
@@ -91,11 +92,15 @@ test("bill wird NICHT awaited (fire-and-forget): terminateAndBillCall loest auf,
   assert.deepEqual(order, ["hangUp", "bill-start"]);
 });
 
-test("bill-Rejection wird abgefangen (kein Crash) und secret-frei mit callId-Kontext geloggt", async () => {
+test("bill-Rejection wird abgefangen (kein Crash) und secret-frei mit callId-Kontext geloggt", { timeout: ZEITGRENZE_MS }, async (t) => {
   const order = [];
   const logs = [];
+  const ereignisse = new EventEmitter();
   const origError = console.error;
-  console.error = (...args) => logs.push(args.map(String).join(" "));
+  console.error = (...args) => {
+    logs.push(args.map(String).join(" "));
+    ereignisse.emit("aenderung");
+  };
   try {
     await terminateAndBillCall({
       persistEnd: () => order.push("persistEnd"),
@@ -106,7 +111,7 @@ test("bill-Rejection wird abgefangen (kein Crash) und secret-frei mit callId-Kon
       callId: "call-obs-1",
     });
     assert.deepEqual(order, ["persistEnd", "hangUp"]);
-    await new Promise((resolve) => setImmediate(resolve));
+    await warteBis(t, { quellen: [ereignisse] }, () => logs.length > 0);
   } finally {
     console.error = origError;
   }
@@ -212,10 +217,12 @@ function endpfadBank() {
   const ablauf = [];
   const abrechnungen = [];
   const gewaehlt = [];
+  const ereignisse = new EventEmitter();
   const finishCall = async (call) => {
     const status = call?.status;
     ablauf.push(`abrechnen:${call?.id}`);
     abrechnungen.push({ call, status, gelesen: call ? await store.leseCall(call.id) : null });
+    ereignisse.emit("aenderung");
     throw new Error(ABRECHNUNG_SCHEITERT);
   };
   const config = withConfigNamespaces({
@@ -294,7 +301,7 @@ function endpfadBank() {
       finishCall,
     }),
   );
-  return { app, ablauf, abrechnungen, gewaehlt };
+  return { app, ablauf, abrechnungen, gewaehlt, ereignisse };
 }
 
 async function mitEndpfadBank(run) {
@@ -304,7 +311,10 @@ async function mitEndpfadBank(run) {
   });
   const fehlerZeilen = [];
   const originalError = console.error;
-  console.error = (...teile) => fehlerZeilen.push(teile.map(String).join(" "));
+  console.error = (...teile) => {
+    fehlerZeilen.push(teile.map(String).join(" "));
+    bank.ereignisse.emit("aenderung");
+  };
   try {
     await run({ ...bank, url: `http://127.0.0.1:${server.address().port}`, fehlerLog: () => fehlerZeilen.join("\n") });
   } finally {
@@ -327,7 +337,7 @@ function pruefeEineAbrechnungUeberDasGateway({ abrechnungen, fehlerLog }, callId
   );
 }
 
-test("Status-Callback beendet den Call und rechnet genau einmal ueber das Gateway ab, mit CallSid wie mit callId", async () => {
+test("Status-Callback beendet den Call und rechnet genau einmal ueber das Gateway ab, mit CallSid wie mit callId", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitEndpfadBank(async (bank) => {
     const meldungen = [
       ["", { CallSid: "CA_status", CallStatus: "completed" }],
@@ -342,7 +352,11 @@ test("Status-Callback beendet den Call und rechnet genau einmal ueber das Gatewa
       assert.equal(antwort.status, HTTP_OK);
       await antwort.text();
     }
-    await waitUntil(() => bank.abrechnungen.length >= meldungen.length && bank.fehlerLog().split("Settlement").length > meldungen.length);
+    await warteBis(
+      t,
+      { quellen: [bank.ereignisse] },
+      () => bank.abrechnungen.length >= meldungen.length && bank.fehlerLog().split("Settlement").length > meldungen.length,
+    );
     for (const callId of [AKTIV_STATUS, AKTIV_STATUS_ABGEHEND]) {
       pruefeEineAbrechnungUeberDasGateway(bank, callId);
       assert.equal((await store.leseCall(callId)).status, "completed");
@@ -356,7 +370,7 @@ test("Status-Callback beendet den Call und rechnet genau einmal ueber das Gatewa
   });
 });
 
-test("Fehlschlag beim Waehlen (place_call) beendet den Call als failed und rechnet genau einmal ueber das Gateway ab", async () => {
+test("Fehlschlag beim Waehlen (place_call) beendet den Call als failed und rechnet genau einmal ueber das Gateway ab", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitEndpfadBank(async (bank) => {
     const antwort = await abrufMitFrist(`${bank.url}/api/calls`, {
       method: "POST",
@@ -365,7 +379,7 @@ test("Fehlschlag beim Waehlen (place_call) beendet den Call als failed und rechn
     });
     assert.equal(antwort.status, HTTP_BAD_GATEWAY, "die Ablehnung des Carriers wird als 502 gemeldet");
     await antwort.json();
-    await waitUntil(() => bank.abrechnungen.length > 0 && /Settlement/.test(bank.fehlerLog()));
+    await warteBis(t, { quellen: [bank.ereignisse] }, () => bank.abrechnungen.length > 0 && /Settlement/.test(bank.fehlerLog()));
     const [callId] = bank.gewaehlt;
     assert.deepEqual(bank.ablauf, ["waehlen", `abrechnen:${callId}`], "der Waehlfehler legt nicht selbst auf");
     pruefeEineAbrechnungUeberDasGateway(bank, callId);
@@ -374,11 +388,11 @@ test("Fehlschlag beim Waehlen (place_call) beendet den Call als failed und rechn
   });
 });
 
-test("cancel_call legt zuerst vollstaendig auf und rechnet danach genau einmal ueber das Gateway ab", async () => {
+test("cancel_call legt zuerst vollstaendig auf und rechnet danach genau einmal ueber das Gateway ab", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitEndpfadBank(async (bank) => {
     const antwort = await abrufMitFrist(`${bank.url}/api/calls/${AKTIV_ABBRUCH}/cancel`, { method: "POST" });
     assert.deepEqual(await antwort.json(), { status: "cancelled" });
-    await waitUntil(() => bank.abrechnungen.length > 0 && /Settlement/.test(bank.fehlerLog()));
+    await warteBis(t, { quellen: [bank.ereignisse] }, () => bank.abrechnungen.length > 0 && /Settlement/.test(bank.fehlerLog()));
     assert.deepEqual(bank.ablauf, [`auflegen:${TRAEGER_SID}`, `abrechnen:${AKTIV_ABBRUCH}`]);
     pruefeEineAbrechnungUeberDasGateway(bank, AKTIV_ABBRUCH);
   });
@@ -386,9 +400,13 @@ test("cancel_call legt zuerst vollstaendig auf und rechnet danach genau einmal u
 
 function faengtConsoleError(lauf) {
   const zeilen = [];
+  const ereignisse = new EventEmitter();
   const original = console.error;
-  console.error = (...teile) => zeilen.push(teile);
-  return lauf().then(
+  console.error = (...teile) => {
+    zeilen.push(teile);
+    ereignisse.emit("aenderung");
+  };
+  return lauf({ zeilen, ereignisse }).then(
     () => ({ zeilen, rest: () => (console.error = original) }),
     (fehler) => {
       console.error = original;
@@ -425,26 +443,26 @@ test("Auflegen scheitert mit Fehlerbehandlung: sie bekommt genau den Fehler", as
   assert.deepEqual(gemeldet, [fehler]);
 });
 
-test("Abrechnung scheitert: Logzeile nennt Anruf und Fehlertext", async () => {
-  const { zeilen, rest } = await faengtConsoleError(async () => {
+test("Abrechnung scheitert: Logzeile nennt Anruf und Fehlertext", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const { zeilen, rest } = await faengtConsoleError(async (fang) => {
     await terminateAndBillCall({
       persistEnd: () => undefined,
       bill: () => Promise.reject(new Error("kasse zu")),
       callId: "call-77",
     });
-    await new Promise((fertig) => setImmediate(fertig));
+    await warteBis(t, { quellen: [fang.ereignisse] }, () => fang.zeilen.length > 0);
   });
   rest();
   assert.deepEqual(zeilen, [["[terminateAndBillCall] Settlement fehlgeschlagen (call=call-77):", "kasse zu"]]);
 });
 
-test("Abrechnung scheitert ohne Anrufnummer: Logzeile sagt unbekannt", async () => {
-  const { zeilen, rest } = await faengtConsoleError(async () => {
+test("Abrechnung scheitert ohne Anrufnummer: Logzeile sagt unbekannt", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const { zeilen, rest } = await faengtConsoleError(async (fang) => {
     await terminateAndBillCall({
       persistEnd: () => undefined,
       bill: () => Promise.reject(new Error("kasse zu")),
     });
-    await new Promise((fertig) => setImmediate(fertig));
+    await warteBis(t, { quellen: [fang.ereignisse] }, () => fang.zeilen.length > 0);
   });
   rest();
   assert.equal(zeilen[0][0], "[terminateAndBillCall] Settlement fehlgeschlagen (call=unbekannt):");
