@@ -79,14 +79,14 @@ async function statusEreignis(t, anbinden, erwarteteFehler) {
   return { aufrufe, fehler, angenommen };
 }
 
-test("Status mit Spiegeltreffer: genau ein Aufruf der Wiederanbindung, kein Verwerfen im Log", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Status mit gelesener Zeile: genau ein Aufruf der Wiederanbindung, kein Verwerfen im Log", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { aufrufe, fehler, angenommen } = await statusEreignis(t, async () => ({ call: null, fehlgeschlagen: true }), 0);
   assert.deepEqual(aufrufe, [FREMD]);
   assert.deepEqual(angenommen, [FREMD]);
   assert.deepEqual(fehler, []);
 });
 
-test("Status mit Spiegeltreffer: abgelehnte Wiederanbindung wird mit Praefix und callId protokolliert", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Status mit gelesener Zeile: abgelehnte Wiederanbindung wird mit Praefix und callId protokolliert", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { aufrufe, fehler, angenommen } = await statusEreignis(t, () => Promise.reject(new Error("Datenbank haengt")), 1);
   assert.deepEqual(aufrufe, [FREMD]);
   assert.deepEqual(angenommen, [FREMD]);
