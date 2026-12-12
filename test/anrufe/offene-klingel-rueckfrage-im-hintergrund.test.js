@@ -22,6 +22,8 @@ const SPAETERE_FRAGE = "Darf ich auch das Wetter nennen?";
 const KLINGEL_ANTWORT = "Meldung A";
 const ZUSAMMENFASSUNG = "Der Auftraggeber moechte die Nachrichten des Tages hoeren.";
 const GET_CONSULT = "get_consult";
+const NUR_LEERZEICHEN = "   ";
+const OFFENE_FRAGE_EINLEITUNG = "still unanswered: ";
 const TOKEN_BREITE = 32;
 const ABGEHOBEN_VOR_S = 2;
 const DYNAMIC_VARIABLES_KEYS = "background call_limit_s callee callee_relation callee_timezone constraints consult_available eroeffnung eroeffnung_gesagt inbound_situation lookup_available mandate objective opening_line owner_name owner_timezone tenant_token today voicemail_line".split(" ");
@@ -83,6 +85,8 @@ const ANRUFE = {
   ohneFragezeit: ausgehenderAnruf(9, { consults: [offeneRueckfrage({ questions: [SPAETERE_FRAGE], askedAt: null })] }),
   ohneKontext: ausgehenderAnruf(10, { context: {} }),
   ohneFragenfeld: ausgehenderAnruf(11, { consults: [{ ...offeneRueckfrage(), questions: undefined }] }),
+  nurLeerzeichen: ausgehenderAnruf(12, { consults: [offeneRueckfrage({ questions: [NUR_LEERZEICHEN] })] }),
+  leerzeichenUndFrage: ausgehenderAnruf(13, { consults: [offeneRueckfrage({ questions: [NUR_LEERZEICHEN, KLINGEL_FRAGE] })] }),
 };
 
 const ANRUFE_GESPERRT = {
@@ -168,6 +172,19 @@ test("K8: offene Klingel-Rueckfrage im background der Init-Antwort, Rueckfrage o
       assert.equal((await init(srv, ANRUFE.beantwortet)).background, (await init(srv, ANRUFE.zwillingBeantwortet)).background, "eine beantwortete Klingel-Rueckfrage aendert background nicht");
       assert.equal((await init(srv, ANRUFE.ohneKontext)).background, "");
       assert.equal((await init(srv, ANRUFE.ohneFragenfeld)).background, ohneRueckfrage.background, "eine offene Klingel-Rueckfrage ohne Feld questions fuegt keine Zeile hinzu");
+    });
+
+    await ctx.test("offene Klingel-Rueckfrage nur aus Leerzeichen: background ist Zeichen fuer Zeichen wie beim Anruf ohne Rueckfrage", async () => {
+      const ohneRueckfrage = await init(srv, ANRUFE.ohneRueckfrage);
+      const variablen = await init(srv, ANRUFE.nurLeerzeichen);
+      assert.equal(variablen.consult_available, "available", "Vorbedingung: die Rueckfrage ist fuer den Mandanten offen");
+      assert.equal(variablen.background, ohneRueckfrage.background, "eine Frage nur aus Leerzeichen ist keine lesbare offene Frage und fuegt keine Zeile mit get_consult hinzu");
+    });
+
+    await ctx.test("offene Klingel-Rueckfrage aus Leerzeichen und echter Frage: background nennt nur die echte Frage", async () => {
+      const variablen = await init(srv, ANRUFE.leerzeichenUndFrage);
+      assertNenntOffeneFrageMitAbruf(variablen);
+      assert.ok(variablen.background.includes(`${OFFENE_FRAGE_EINLEITUNG}${KLINGEL_FRAGE}`), `die Fragenliste beginnt direkt mit der echten Frage, ohne leeren Eintrag: ${JSON.stringify(variablen.background)}`);
     });
   });
 });
