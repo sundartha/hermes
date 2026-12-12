@@ -25,7 +25,7 @@ const KOSTEN_CENT = 100;
 const FRIST_MS = 30_000;
 const GUTFALL_ANTWORT = { status: 200, text: "OK" };
 const SCHREIBFEHLER_LOG = "[pg] nutzungsereignisse fehlgeschlagen: Datenbank weg";
-const ABRECHNUNG_LOG = "[billing] settle: Nutzungsereignis nicht gespeichert";
+const abrechnungLog = (callId) => `[terminateAndBillCall] Settlement fehlgeschlagen (call=${callId}): Nutzungsereignis nicht gespeichert`;
 const BEREIT = /laeuft auf http:\/\/localhost:(\d+)/;
 const KIND_SKRIPT = "test/abrechnung/hermes-aus-datenbankabzug-kind.js";
 const DATENBANK_ADRESSE = "postgres://sprachminute.invalid/hermes";
@@ -217,7 +217,7 @@ test("Scheitert das Schreiben des Ereignisses, ist die Kostendecke gebucht und d
   const { text } = lauf.hermes.ausgabe;
   const logzeilen = text.split("\n");
   assert.ok(logzeilen.includes(SCHREIBFEHLER_LOG), text);
-  assert.ok(logzeilen.includes(ABRECHNUNG_LOG), text);
+  assert.ok(logzeilen.includes(abrechnungLog(lauf.callId)), text);
 });
 
 test("Der zweite Abschluss nach hartem Neustart holt das Ereignis nach, ohne die Kostendecke erneut zu buchen", async (t) => {

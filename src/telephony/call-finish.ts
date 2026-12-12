@@ -12,7 +12,7 @@ import { elevenlabsOutbound } from "../elevenlabs/registry.ts";
 import { messeAnrufEnde } from "../utils/betriebsmessung.ts";
 import { MS_PER_SECOND } from "../utils/timer.ts";
 import { maskiereLogText } from "../log-maske.ts";
-import { anrufZustandVon } from "../begriffe/anruf-zustand.ts";
+import { ANRUF_AKTIV, anrufZustandVon } from "../begriffe/anruf-zustand.ts";
 import type { AlarmConfig } from "./outage-report.ts";
 
 export { warteAufOffeneAbrechnungen } from "./call-termination.ts";
@@ -128,6 +128,8 @@ const nieEineLeitung = (call: Anruf): boolean =>
   !call.callControlId &&
   !call.elevenlabsConversationId &&
   failureReasonBase(call.failureReason) !== RESULT_UNKNOWN;
+
+const endeGespeichert = (call: Anruf): boolean => call.status !== ANRUF_AKTIV && Boolean(call.endedAt);
 
 const endeSteht = (call: Anruf): boolean => anbieterMeldetEnde(call) || nieEineLeitung(call);
 
@@ -315,6 +317,7 @@ export function makeCallFinish({
   leitungsplaetze,
   budgetReservierung,
   fremdeTexte = () => Promise.resolve(null),
+  nachholliste,
 }: {
   store: Speicher;
   config: Konfiguration;
@@ -328,6 +331,7 @@ export function makeCallFinish({
   leitungsplaetze?: Leitungsplaetze | null;
   budgetReservierung?: BudgetReservierung | null;
   fremdeTexte?: FremdeTexte;
+  nachholliste?: { merke: (vermerk: { callId: string }) => void };
 }): Abschluss {
   const finishedCalls = new Set<string>();
 
@@ -343,6 +347,7 @@ export function makeCallFinish({
 
   async function settleBilling(call: Anruf, nachbuchung?: Nachbuchung): Promise<void> {
     if (call.billedAt) return;
+    if (call.answeredAt && !endeGespeichert(call)) throw new Error("Ende nicht gespeichert");
     const meldet = config.billing.paymentEnabled && !nachbuchung?.ereignisVorhanden;
     const ereignis = meldet ? metering.recordVoiceMinuteMeter(call, nachbuchung?.occurredAt) : null;
     await Promise.all([ereignis, metering.reconcileVoiceBudget(call)]);
@@ -379,9 +384,13 @@ export function makeCallFinish({
     messeEnde(call);
     if (endeSteht(call)) leitungsplaetze?.freigeben(call.id);
     const texts = textePaketFuer(call).postCall;
-    await settleBilling(call).catch((err: unknown) => {
-      console.error("[billing] settle:", fehlerText(err));
-    });
+    const abrechnungsfehler = await settleBilling(call).then(() => null, (grund: unknown) => ({ grund }));
+    if (abrechnungsfehler) nachholliste?.merke({ callId: call.id });
+    await schliesseAb(call, texts);
+    if (abrechnungsfehler) throw abrechnungsfehler.grund;
+  }
+
+  async function schliesseAb(call: Anruf, texts: Texte): Promise<void> {
     await store.save();
     await releaseReserve(call);
     store.save();

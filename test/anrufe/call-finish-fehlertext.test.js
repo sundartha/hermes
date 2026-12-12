@@ -22,7 +22,7 @@ async function baue({ speicher = {}, metering, summarizeCall, anruf = {} } = {})
     metrics: { logCallCapacity: () => {} },
   });
   const call = store.createCall({ direction: "outbound", from: "+15005550006", to: "+4915112345678", tenantId: BOOTSTRAP_TENANT_ID });
-  Object.assign(call, { language: "de", status: "completed", transcript: GESPRAECH, ...anruf });
+  Object.assign(call, { language: "de", status: "completed", endedAt: BEENDET, transcript: GESPRAECH, ...anruf });
   return { abschluss, call };
 }
 
@@ -56,7 +56,7 @@ test("Freigabe der Reserve scheitert mit einem Error: das Betreiber-Log nennt de
   assert.deepEqual(aufrufe(fehler), [["[reserve] release:", "Sperre defekt"]]);
 });
 
-test("Abrechnung scheitert mit einem Text: das Betreiber-Log nennt den Text und der Anruf wird trotzdem abgeschlossen", async (t) => {
+test("Abrechnung scheitert mit einem Text: finishCall lehnt mit dem Text ab, ohne eigene Logzeile, und der Anruf wird trotzdem abgeschlossen", async (t) => {
   const fehler = fange(t, "error");
   const abgeschlossen = [];
   const speicher = { markInboxEntry: async (id) => abgeschlossen.push(id) };
@@ -67,12 +67,12 @@ test("Abrechnung scheitert mit einem Text: das Betreiber-Log nennt den Text und 
     },
   };
   const { abschluss, call } = await baue({ speicher, metering });
-  await abschluss.finishCall(call);
-  assert.deepEqual(aufrufe(fehler), [["[billing] settle:", "Abrechnung kaputt"]]);
+  await assert.rejects(abschluss.finishCall(call), (grund) => grund === "Abrechnung kaputt");
+  assert.deepEqual(aufrufe(fehler), [], "keine Logzeile [billing] settle: mehr, der Fehler steht einmal beim Aufrufer");
   assert.deepEqual(abgeschlossen, [call.id]);
 });
 
-test("Abrechnung scheitert mit einem Error: das Betreiber-Log nennt dessen Meldung", async (t) => {
+test("Abrechnung scheitert mit einem Error: finishCall lehnt mit genau diesem Error ab, ohne eigene Logzeile", async (t) => {
   const fehler = fange(t, "error");
   const metering = {
     recordVoiceMinuteMeter: () => {},
@@ -81,8 +81,8 @@ test("Abrechnung scheitert mit einem Error: das Betreiber-Log nennt dessen Meldu
     },
   };
   const { abschluss, call } = await baue({ metering });
-  await abschluss.finishCall(call);
-  assert.deepEqual(aufrufe(fehler), [["[billing] settle:", "Abrechnung defekt"]]);
+  await assert.rejects(abschluss.finishCall(call), { message: "Abrechnung defekt" });
+  assert.deepEqual(aufrufe(fehler), [], "keine Logzeile [billing] settle: mehr, der Fehler steht einmal beim Aufrufer");
 });
 
 test("Zusammenfassung scheitert mit einem Text: das Betreiber-Log nennt den Text und das Transkript wird gelöscht", async (t) => {

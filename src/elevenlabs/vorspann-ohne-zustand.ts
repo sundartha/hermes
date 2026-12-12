@@ -36,18 +36,20 @@ type Speicher = Endespeicher &
 type Abrechnung = Parameters<typeof beendeAnruf> extends [unknown, unknown, infer Wege] ? Wege : never;
 
 type Aufbau = Omit<Abrechnung, "store"> & {
+  beiEndefehler?: Parameters<typeof beanspruchtesEnde>[0]["beiEndefehler"];
   voiceControl: Parameters<typeof hangUpAction>[0];
   store: Speicher;
   logFehler: LogFehler;
   call: Anruf;
 };
 
-function beendeAufbau({ voiceControl, store, terminateAndBillCall, billThunk, finishCall, logFehler, call }: Aufbau): Promise<void> {
+function beendeAufbau({ voiceControl, store, terminateAndBillCall, billThunk, finishCall, beiEndefehler, logFehler, call }: Aufbau): Promise<void> {
   const anspruch = beanspruchtesEnde({
     store,
     callId: call.id,
     endstatus: "failed",
     nurEinmal: true,
+    beiEndefehler,
     grund: VORSPANN_WAHL_GRUND.ZUSTAND_FEHLT,
     auflegen: hangUpAction(voiceControl, call, null),
     beiGewonnen: () => {

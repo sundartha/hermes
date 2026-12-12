@@ -67,6 +67,7 @@ interface FristenLaufAbhaengigkeiten {
   abfrage?: AbfrageAbhaengigkeiten;
   uebergabe?: UebergabeAbhaengigkeiten;
   vorspann?: VorspannAbhaengigkeiten;
+  nachholen?: () => Promise<unknown>;
   abgelaufeneHier?: () => Anruf[];
   limitJeMandant: number;
   leaseMs: number;
@@ -254,12 +255,13 @@ async function alleRunden(lauf: {
   abfrageTakt: () => Promise<unknown>;
   uebergabeTakt: () => Promise<unknown>;
   vorspannTakt: () => Promise<unknown>;
+  nachholenTakt: () => Promise<unknown>;
 }): Promise<void> {
   const abfrage = (): Promise<void> => {
     starteAbfrageRunde(lauf.abfrageTakt);
     return Promise.resolve();
   };
-  const runden = [lauf.takt, lauf.geldTakt, lauf.reserveTakt, abfrage, lauf.uebergabeTakt, lauf.vorspannTakt];
+  const runden = [lauf.takt, lauf.geldTakt, lauf.reserveTakt, abfrage, lauf.uebergabeTakt, lauf.vorspannTakt, lauf.nachholenTakt];
   const fehler: unknown[] = [];
   for (const runde of runden) {
     try {
@@ -281,7 +283,7 @@ export function starteFristenTakt<Takt extends { unref: () => unknown }>({
   const takt = uhr.setzeTakt(() => {
     if (laeuft) return;
     laeuft = true;
-    alleRunden(lauf)
+    alleRunden({ ...lauf, nachholenTakt: async () => abhaengigkeiten.nachholen?.() })
       .catch((fehler: unknown) => {
         console.error(`[fristen] Takt abgebrochen: ${String(fehler)}`);
       })

@@ -16,7 +16,7 @@ import {
 } from "./nachbuchlauf-hilfen.js";
 
 const HTTP_OK = 200;
-const SETTLE_LOG = "[billing] settle: Nutzungsereignis nicht gespeichert";
+const abrechnungLog = (callId) => `[terminateAndBillCall] Settlement fehlgeschlagen (call=${callId}): Nutzungsereignis nicht gespeichert`;
 const SCHREIBFEHLER_LOG = "[billing] nachbuchen: Nutzungsereignis nicht gespeichert";
 const LESEFEHLER_LOG = "[billing] nachbuchen: Datenbank weg";
 const INNERHALB_STUNDEN = 71;
@@ -57,7 +57,7 @@ test("Nach hartem Neustart bucht der Start das fehlende Minuten-Ereignis zum Anr
     body: new URLSearchParams({ CallStatus: "completed" }).toString(),
   });
   assert.equal(antwort.status, HTTP_OK);
-  await wartetAufZeile(alt, SETTLE_LOG);
+  await wartetAufZeile(alt, abrechnungLog(anruf.callId));
   await warteBis(async () => (await alt.anrufZeile(anruf)).kosten === KOSTEN_CENT, alt.ausgabe);
   await unberuehrt(alt, anruf);
   const { ended_at: ende } = await alt.anrufZeile(anruf);

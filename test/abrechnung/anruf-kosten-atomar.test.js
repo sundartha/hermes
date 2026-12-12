@@ -7,7 +7,7 @@ const MANDANT_SETZEN_SQL = "SELECT set_config('app.current_tenant', $1, false)";
 const NUTZUNG_ANLEGEN_SQL = "INSERT INTO usage (tenant_id) VALUES ($1) ON CONFLICT (tenant_id) DO NOTHING";
 const USAGE_STOERUNG = "CREATE TRIGGER usage_weg BEFORE UPDATE ON usage FOR EACH ROW EXECUTE FUNCTION schreiben_weg()";
 const USAGE_HEILUNG = "DROP TRIGGER usage_weg ON usage";
-const SETTLE_LOG = "[billing] settle:";
+const abrechnungLog = (callId) => `[terminateAndBillCall] Settlement fehlgeschlagen (call=${callId}):`;
 
 async function aufbau({ speicher, db }) {
   const a = await offenerAnruf(speicher, { mandant: MANDANT_A, kosten: null, beendet: false, endeVorStunden: 0 });
@@ -57,7 +57,7 @@ test("Scheitert das Schreiben der Nutzung, bleibt die Anrufzeile leer; nach hart
   const erste = await instanz(t, lauf);
 
   await abschliessen(erste, a);
-  await warteBis(() => erste.ausgabe().includes(SETTLE_LOG), erste.ausgabe);
+  await warteBis(() => erste.ausgabe().includes(abrechnungLog(a.callId)), erste.ausgabe);
 
   assert.deepEqual(await stand(erste, a), { kosten: null, abgerechnet: false, nutzung: 0 });
 
