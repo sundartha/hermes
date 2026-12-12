@@ -372,8 +372,13 @@ export async function beendeAnrufEinmal(callId, status, grund) {
   return changed;
 }
 
-export async function setCallEndedAt(callId, status, ende) {
-  const { endedAt, grund } = typeof ende === "string" ? { endedAt: ende } : ende;
+export async function setCallEndedAt(callId, status, endedAtIso) {
+  const { call, changed } = ops.setCallEndedAt(load(), callId, status, endedAtIso);
+  if (changed) save();
+  return call;
+}
+
+export async function beendeAnrufMitGrund(callId, status, { endedAt, grund }) {
   const { call, changed } = ops.setCallEndedAt(load(), callId, status, endedAt);
   if (changed && grund && !call.failureReason) call.failureReason = grund;
   if (changed) save();

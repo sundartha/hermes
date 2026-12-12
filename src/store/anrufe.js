@@ -101,6 +101,13 @@ const LEBENSLAUF = {
     sql: ENDE_SQL,
     werte: ENDE_WERTE,
     aendern: ops.setCallEndedAt,
+  },
+  endeMitGrund: {
+    felder: ENDE_FELDER,
+    sql: ENDE_SQL,
+    werte: ENDE_WERTE,
+    aendern: ops.setCallEndedAt,
+    argumente: ([status, { endedAt }]) => [status, endedAt],
     mitGrund: true,
   },
 };
@@ -183,18 +190,18 @@ async function rechne({ state, callId, lese, art, args }) {
   const gelesen = kopie ?? (await lese(callId));
   if (!gelesen) return null;
   const bestand = art.sofortSichtbar && kopie ? state : { calls: [structuredClone(gelesen)] };
-  const ergebnis = art.aendern(bestand, callId, ...args);
+  const ergebnis = art.aendern(bestand, callId, ...(art.argumente ? art.argumente(args) : args));
   if (art.mitGrund) grundSetzen(ergebnis, grundDerOptionen(args));
   return ergebnis;
 }
 
-export function macheAnrufeSql({ runner, einreihen, lese, zeileFehlt }) {
+export function macheAnrufeSql({ runner, einreihen, lese, anhaengen, zeileFehlt }) {
   const schreibe = (tabelle, art) => async (state, callId, ...args) => {
     const { felder, sql, werte } = tabelle[art];
     const ergebnis = await rechne({ state, callId, lese, art: tabelle[art], args });
     if (!ergebnis) return { call: null, geschrieben: false };
     const { call, changed } = ergebnis;
-    if (!changed) return { call: ops.getCall(state, callId) ?? call, geschrieben: false };
+    if (!changed) return { call, geschrieben: false };
     const { geschrieben, vorhanden } = await einreihen(async (client) => {
       await client.query(KONTEXT_SQL, [call.tenantId]);
       const { rows } = await client.query(sql, [call.tenantId, callId, ...werte(call)]);
@@ -224,6 +231,7 @@ export function macheAnrufeSql({ runner, einreihen, lese, zeileFehlt }) {
     endCallRecord: lebenslauf("endeStandard"),
     beendeAnrufEinmal: async (...args) => (await schreibe(LEBENSLAUF, "endeEinmal")(...args)).geschrieben,
     setCallEndedAt: lebenslauf("ende"),
+    beendeAnrufMitGrund: lebenslauf("endeMitGrund"),
     transkriptAnhaengen: async (state, callId, { role, text }) => {
       const call = await lese(callId);
       if (!call) return undefined;
@@ -237,15 +245,14 @@ export function macheAnrufeSql({ runner, einreihen, lese, zeileFehlt }) {
       ops.getCall(state, callId)?.transcript.push(segment);
       return segment;
     },
-    transkriptLoeschen: async (state, callId) => {
-      const call = await lese(callId);
-      if (!call) return;
-      await einreihen(async (client) => {
+    transkriptLoeschen: (state, callId) =>
+      einreihen(async (client) => {
+        const call = ops.getCall(state, callId) ?? (await anhaengen(callId, client));
+        if (!call) return;
         await client.query(KONTEXT_SQL, [call.tenantId]);
         await client.query(TRANSKRIPT_LOESCHEN_SQL, [call.tenantId, callId]);
-      });
-      ops.purgeTranscript(state, callId);
-    },
+        ops.purgeTranscript(state, callId);
+      }),
     mandantLoeschen: (tenantId) =>
       einreihen(async (client) => {
         await client.query(KONTEXT_SQL, [tenantId]);

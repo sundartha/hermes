@@ -31,7 +31,8 @@ interface Abschlussgrund {
 
 export interface Endespeicher<Beendet = unknown> {
   endCallRecord: (callId: string, status: AnrufZustand, optionen?: Endeoptionen) => Beendet;
-  setCallEndedAt: (callId: string, status: AnrufZustand, ende: string | { endedAt: string; grund: string }) => Beendet;
+  setCallEndedAt: (callId: string, status: AnrufZustand, zeitpunkt: string) => Beendet;
+  beendeAnrufMitGrund?: (callId: string, status: AnrufZustand, ende: { endedAt: string; grund: string }) => Beendet;
   recordFailureReason: (callId: string, grund: string | null) => unknown;
 }
 
@@ -61,7 +62,8 @@ export interface Abschlusswege<Fertig, Speicher> {
 
 export function endeSchreiben<Beendet>(callId: string, { endstatus, zeitpunkt, grund }: Ende, store: Endespeicher<Beendet>): Beendet {
   if (zeitpunkt === undefined) return grund ? store.endCallRecord(callId, endstatus, { grund }) : store.endCallRecord(callId, endstatus);
-  return store.setCallEndedAt(callId, endstatus, grund ? { endedAt: zeitpunkt, grund } : zeitpunkt);
+  if (grund && store.beendeAnrufMitGrund) return store.beendeAnrufMitGrund(callId, endstatus, { endedAt: zeitpunkt, grund });
+  return store.setCallEndedAt(callId, endstatus, zeitpunkt);
 }
 
 export function ergebnisSchreiben(callId: string, ergebnis: Anrufergebnis, store: Ergebnisspeicher): unknown {

@@ -407,6 +407,7 @@ export const {
   endCallRecord,
   beendeAnrufEinmal,
   setCallEndedAt,
+  beendeAnrufMitGrund,
   markBilled,
   recordWebhookAnchors,
   markInboxEntry,
