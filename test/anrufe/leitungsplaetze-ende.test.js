@@ -7,7 +7,7 @@ import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { beinLegtAuf, vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 import { initInhaltAufPglite } from "./init-inhalt-pglite.js";
-import { anrufBis, anrufVonKundeBis } from "./anrufzeile-pglite.js";
+import { anrufErreicht, anrufVonKundeErreicht } from "./anrufzeile-pglite.js";
 import { calleeVon, elVon, makeTelnyxSigner, vorspannUmgebung } from "./el-bein-attrappe.js";
 import { CONVERSATION_DONE_WITH_ANALYSIS, CONVERSATION_IN_PROGRESS } from "../fixtures/elevenlabs-conversations.js";
 import { starteAttrappe } from "./attrappen-server.js";
@@ -20,6 +20,7 @@ const TTS_PFAD = "/v1/text-to-speech/";
 const WAHL_PFAD = "/v2/calls";
 const AUDIO_BYTES = 200_000;
 const AGENT_KENNUNG = "le";
+const ZEITGRENZE_MS = 120_000;
 
 const kundeVon = (index) => `t_le_${index}`;
 const absenderVon = (index) => `+1202555${String(2000 + index).padStart(4, "0")}`;
@@ -100,7 +101,7 @@ function starteElAnbieter() {
   }).then((attrappe) => ({ ...attrappe, melde: (id) => fertig.add(id) }));
 }
 
-test("Ende: ein abgeholtes ElevenLabs-Ergebnis gibt den Platz frei, ein noch laufendes Gespraech nicht", async () => {
+test("Ende: ein abgeholtes ElevenLabs-Ergebnis gibt den Platz frei, ein noch laufendes Gespraech nicht", { timeout: ZEITGRENZE_MS }, async (t) => {
   const anbieter = await starteElAnbieter();
   const srv = await starteHermesAufPglite({
     env: {
@@ -111,6 +112,7 @@ test("Ende: ein abgeholtes ElevenLabs-Ergebnis gibt den Platz frei, ein noch lau
     },
     seed: seedKunden(EL_PLAETZE_NUTZBAR + 1),
   });
+  const warten = { t, srv, quellen: [anbieter.ereignisse] };
   try {
     await startePlaetze(srv, EL_PLAETZE_NUTZBAR, (nummer) => nummer - 1);
     const erstesWarten = await rufeAn(srv, EL_PLAETZE_NUTZBAR, zielVon(900));
@@ -118,17 +120,17 @@ test("Ende: ein abgeholtes ElevenLabs-Ergebnis gibt den Platz frei, ein noch lau
     assert.equal(erstesWarten.body.status, "dialing");
     const gewaehlt = (zustand, callId) => Boolean(zustand.calls.find((call) => call.id === callId).callControlId);
     assert.equal(gewaehlt(await srv.leseSpeicher(), erstesWarten.body.callId), false, "bei belegten Plaetzen wird nicht gewaehlt");
-    const ersterAnruf = await anrufVonKundeBis(srv, kundeVon(0), () => true);
+    const ersterAnruf = await anrufVonKundeErreicht(warten, kundeVon(0), () => true);
     await initInhaltAufPglite(srv, { callId: ersterAnruf.id, agentId: `agent_${AGENT_KENNUNG}` });
-    const gebunden = await anrufBis(srv, ersterAnruf.id, (anruf) => Boolean(anruf.elevenlabsConversationId));
+    const gebunden = await anrufErreicht(warten, ersterAnruf.id, (anruf) => Boolean(anruf.elevenlabsConversationId));
     const callId = gebunden.id;
     await meldeBein(srv, callId, { typ: "call.playback.ended", status: "completed" });
     await meldeBein(srv, callId, { typ: "call.answered", bein: elVon(callId) });
-    await anrufBis(srv, callId, (anruf) => Boolean(anruf.bridgedAt));
+    await anrufErreicht(warten, callId, (anruf) => Boolean(anruf.bridgedAt));
     anbieter.melde(gebunden.elevenlabsConversationId);
     await beinLegtAuf(srv, callId);
-    await anrufBis(srv, callId, (anruf) => anruf.status === "completed" && Boolean(anruf.billedAt) && Boolean(anruf.summary));
-    await anrufBis(srv, erstesWarten.body.callId, (anruf) => Boolean(anruf.callControlId));
+    await anrufErreicht(warten, callId, (anruf) => anruf.status === "completed" && Boolean(anruf.billedAt) && Boolean(anruf.summary));
+    await anrufErreicht(warten, erstesWarten.body.callId, (anruf) => Boolean(anruf.callControlId));
     const zweitesWarten = await rufeAn(srv, EL_PLAETZE_NUTZBAR, zielVon(901));
     assert.equal(zweitesWarten.status, HTTP_OK);
     assert.equal(zweitesWarten.body.status, "dialing");

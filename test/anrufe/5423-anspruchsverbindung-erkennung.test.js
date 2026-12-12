@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { warteAufAnspruchsverbindung } from "./anspruchsverbindung.js";
+import { anspruchsverbindungenErkannt } from "./anspruchsverbindung.js";
 
 const BEGINN = "BEGIN";
 const KONTEXT = "SELECT set_config('app.current_tenant', $1, true)";
@@ -19,7 +19,7 @@ const MIT_UPDATE = [BEGINN, ZEITGRENZE, ANSPRUCH, ABSCHLUSS];
 
 const mitschnittAus = (verbindungen) => ({
   verbindungen: () => verbindungen,
-  bisBedingung: async (bedingung) => assert.ok(bedingung(), JSON.stringify(verbindungen)),
+  warteBis: async (_t, bedingung) => assert.ok(bedingung(), JSON.stringify(verbindungen)),
 });
 
 const FAELLE = [
@@ -32,7 +32,7 @@ const FAELLE = [
 ];
 
 for (const { name, verbindungen, erwartet } of FAELLE) {
-  test(name, async () => {
-    assert.deepEqual(await warteAufAnspruchsverbindung(mitschnittAus(verbindungen), VORHER, GEHALTEN), erwartet);
+  test(name, async (t) => {
+    assert.deepEqual(await anspruchsverbindungenErkannt(t, mitschnittAus(verbindungen), { vorher: VORHER, gehalten: GEHALTEN }), erwartet);
   });
 }

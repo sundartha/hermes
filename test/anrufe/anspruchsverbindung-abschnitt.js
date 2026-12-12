@@ -15,12 +15,12 @@ export function anweisungenBisZurueck(mitschnitt, nr, vorher) {
   return ende === NICHT_GEFUNDEN ? seit : seit.slice(0, ende + EINS);
 }
 
-export async function warteAufAnspruchsabschnitt(mitschnitt, vorher, gehalten) {
+export async function anspruchsabschnitteErkannt(t, mitschnitt, { vorher, gehalten }) {
   const enthaelt = (nr, merkmale) => anweisungenBisZurueck(mitschnitt, nr, vorher).some((text) => merkmale.some((merkmal) => text.includes(merkmal)));
   const istKontextOhneZeitgrenze = (nr) => enthaelt(nr, [TAKT_KONTEXT]) && !enthaelt(nr, [ZEITGRENZE_ANWEISUNG]);
   const istTakt = (nr) => enthaelt(nr, TAKT_MERKMALE) || istKontextOhneZeitgrenze(nr);
   const istFremd = (nr) => !istTakt(nr) && enthaelt(nr, [ZEITGRENZE_ANWEISUNG]) && !enthaelt(nr, [ANSPRUCH_ANWEISUNG]);
   const istAnspruch = (nr) => !istTakt(nr) && !istFremd(nr) && enthaelt(nr, ANSPRUCH_MERKMALE);
-  await mitschnitt.bisBedingung(() => gehalten.every((nr) => istTakt(nr) || istFremd(nr) || istAnspruch(nr)));
+  await mitschnitt.warteBis(t, () => gehalten.every((nr) => istTakt(nr) || istFremd(nr) || istAnspruch(nr)));
   return gehalten.filter(istAnspruch);
 }
