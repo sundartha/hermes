@@ -52,7 +52,7 @@ function zeileZuSperre(zeile) {
   };
 }
 
-export function sperreAusZustand(zustand, tenantId) {
+function sperreAusZustand(zustand, tenantId) {
   return {
     kycReached: (minLevel) => kycReached(zustand, tenantId, minLevel),
     inactive: () => tenantInactive(zustand, tenantId),
