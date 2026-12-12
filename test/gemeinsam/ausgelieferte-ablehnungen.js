@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { seedState, startServer, withFetch } from "../helpers.js";
+import { seedState, withFetch } from "../helpers.js";
 import { abrufMitFrist } from "./antwortfrist.mjs";
 import { captureToolHandlers } from "./werkzeug-registrierung.js";
 import { vorspannMandantenUmgebung } from "./vorspann-fahrzeug.js";
@@ -124,30 +124,6 @@ const earlierCallRows = (fall, index) =>
 const budgetCases = (faelle) =>
   faelle.map((fall, index) => [fall, index]).filter(([fall]) => fall.cap !== undefined);
 
-function gateSeed(faelle) {
-  return {
-    ...seedState({
-      tenants: faelle.map(tenantRow),
-      numbers: faelle.map(numberRow),
-      profiles: Object.fromEntries(
-        faelle.map((fall, index) => [
-          tenantIdOf(index),
-          { maxCallsPerHour: MAX_CALLS_PER_HOUR, ...fall.profile },
-        ]),
-      ),
-      calls: faelle.flatMap(earlierCallRows),
-    }),
-    usage: Object.fromEntries(
-      budgetCases(faelle).map(([fall, index]) => [tenantIdOf(index), { costCents: fall.spent }]),
-    ),
-    tenantBudgets: budgetCases(faelle).map(([fall, index]) => ({
-      tenantId: tenantIdOf(index),
-      budgetCents: fall.cap,
-      hardCapCents: fall.cap,
-    })),
-  };
-}
-
 async function placeCallAs(srv, tenantId, to) {
   const res = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
     method: "POST",
@@ -170,27 +146,12 @@ async function gateRejection(srv, fall, index) {
   return body.error;
 }
 
-export async function gateRejectionTexts() {
-  const mandanten = GATE_CASES.map((_, index) => tenantIdOf(index));
-  const srv = await startServer({
-    seed: gateSeed(GATE_CASES),
-    env: { ...GATE_SERVER_ENV, ...vorspannMandantenUmgebung(mandanten) },
-  });
-  try {
-    const texts = [];
-    for (const [index, fall] of GATE_CASES.entries()) {
-      texts.push(await gateRejection(srv, fall, index));
-    }
-    return texts;
-  } finally {
-    await srv.stop();
-  }
-}
-
 const BUDGET_SQL =
   "INSERT INTO tenant_budget (tenant_id, budget_cents, hard_cap_cents) VALUES ($1, $2, $2)";
 const VERBRAUCH_SQL = `INSERT INTO usage (tenant_id, cost_eur, spend_month_key, spend_month_cost_cents)
   VALUES ($1, $2, $3, $4)`;
+const UNLESBARER_VERBRAUCH_SQL = "INSERT INTO usage (tenant_id, cost_eur) VALUES ($1, $2)";
+const UNLESBARER_VERBRAUCH_EUR = -0.004;
 const CENT_JE_EURO = 100;
 const MONAT_ZEICHEN = 7;
 
@@ -210,26 +171,30 @@ const pgGateSeed = (faelle) =>
     calls: faelle.flatMap(earlierCallRows),
   });
 
-async function verbrauchUndDeckenSaeen(srv, faelle) {
+async function verbrauchUndDeckenSaeen(srv, faelle, mitUnlesbaremVerbrauch) {
   const monat = new Date().toISOString().slice(0, MONAT_ZEICHEN);
   for (const [fall, index] of budgetCases(faelle)) {
     await srv.sql(BUDGET_SQL, [tenantIdOf(index), fall.cap]);
+    if (mitUnlesbaremVerbrauch && fall.spent === UNREADABLE_SPENT_CENTS) {
+      await srv.sql(UNLESBARER_VERBRAUCH_SQL, [tenantIdOf(index), UNLESBARER_VERBRAUCH_EUR]);
+      continue;
+    }
     await srv.sql(VERBRAUCH_SQL, [tenantIdOf(index), fall.spent / CENT_JE_EURO, monat, fall.spent]);
   }
   return srv.neustart();
 }
 
-export async function gateRejectionTextsAufPglite() {
+export async function gateRejectionTextsAufPglite({ mitUnlesbaremVerbrauch = false } = {}) {
   const mandanten = GATE_CASES.map((_, index) => tenantIdOf(index));
   let srv = await starteHermesAufPglite({
     seed: pgGateSeed(GATE_CASES),
     env: { ...GATE_SERVER_ENV, ...vorspannMandantenUmgebung(mandanten) },
   });
   try {
-    srv = await verbrauchUndDeckenSaeen(srv, GATE_CASES);
+    srv = await verbrauchUndDeckenSaeen(srv, GATE_CASES, mitUnlesbaremVerbrauch);
     const texts = [];
     for (const [index, fall] of GATE_CASES.entries()) {
-      if (fall.spent === UNREADABLE_SPENT_CENTS) continue;
+      if (!mitUnlesbaremVerbrauch && fall.spent === UNREADABLE_SPENT_CENTS) continue;
       texts.push(await gateRejection(srv, fall, index));
     }
     return texts;
