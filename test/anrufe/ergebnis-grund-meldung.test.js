@@ -128,7 +128,8 @@ let stand;
 
 before(async () => {
   modell = await starteAnbieterServer(({ body, res, vermerke }) => {
-    vermerke(String(JSON.parse(body).system));
+    const anfrage = JSON.parse(body);
+    if (!anfrage.tools) vermerke(String(anfrage.system));
     const name = Object.keys(FAELLE).find((key) => body.includes(marke(key)));
     const fall = FAELLE[name] ?? {};
     const summary = fall.summary === null ? {} : { summary: fall.summary ?? SUMME };
