@@ -3,9 +3,9 @@ import { test, before } from "node:test";
 import express from "express";
 
 import { LEITUNGSPLATZ_ENTSCHEIDUNG } from "../../src/store.js";
-import { schalteNebenkanaeleAb, EL_OUTBOUND_CONFIG } from "../helpers.js";
+import { schalteNebenkanaeleAb, EL_OUTBOUND_CONFIG, seedCall, seedState } from "../helpers.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
-import { makePgStore, makePgStoreMitSperre, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
+import { makePgStore, makePgStoreMitSperre, pgliteAlsRolleOhneSuperuser, starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { mitSperreGelesen } from "../gemeinsam/sperre-gelesen-attrappe.js";
 import { vorspannDiAttrappe, vorspannKonfig, vorspannSeedNummer } from "../gemeinsam/vorspann-fahrzeug.js";
@@ -218,4 +218,37 @@ test("Ende-Grund: POST /api/calls bricht ohne Anbieter mit 503 ab und das Grund-
   assert.deepEqual(ergebnis.abgerechnet, [callId]);
   assert.deepEqual(await zeileVon(db, callId), { status: "failed", failure_reason: "not-placed:warteschlange" });
   assert.ok(fehlerzeilen.includes(`${GRUND_LOG}${callId}: grund gesperrt`), fehlerzeilen.join("\n"));
+});
+
+const HOECHSTDAUER_S = 2;
+const KAPPUNG_ZEITGRENZE_MS = 120_000;
+const KAPPUNGSGRUND = "max-duration-cap";
+const GEKAPPTER_ANRUF = "call_ende_grund_kappung";
+const ANGENOMMEN_AM = "2026-01-01T00:00:00.000Z";
+const GEKAPPT_AM = "2026-01-01T00:00:02.000Z";
+const GRUND_GESPERRT_ANWEISUNGEN = GRUND_GESPERRT_SQL.split(/;\s*(?=CREATE TRIGGER)/).map((text) => ({ text, werte: [] }));
+
+test("Ende-Grund: der Fristen-Lauf kappt einen angenommenen Anruf an der Hoechstdauer und das Grund-Schreiben wird abgelehnt, die Zeile endet mit der gekappten Endezeit und max-duration-cap", { timeout: KAPPUNG_ZEITGRENZE_MS }, async (t) => {
+  const srv = await starteHermesAufPglite({
+    env: { FRISTEN_TAKT_MS: "40" },
+    seed: seedState({ calls: [seedCall({ id: GEKAPPTER_ANRUF, answeredAt: ANGENOMMEN_AM, maxDurationS: HOECHSTDAUER_S })] }),
+    vorStart: GRUND_GESPERRT_ANWEISUNGEN,
+  });
+  t.after(() => srv.stop());
+  const zeile = await srv.warteBis(t, async () => {
+    const { rows } = await srv.sql("SELECT status, failure_reason, ended_at FROM call WHERE id = $1", [GEKAPPTER_ANRUF]);
+    return rows[0]?.status !== "active" && rows[0];
+  });
+  assert.notEqual(zeile.status, "active");
+  assert.ok(srv.stdout.includes(`${GRUND_LOG}${GEKAPPTER_ANRUF}: grund gesperrt`), "das einzelne Schreiben des Kappungsgrunds wurde abgelehnt");
+  assert.equal(
+    new Date(zeile.ended_at).toISOString(),
+    GEKAPPT_AM,
+    "die Zeile endet mit der gekappten Endezeit, nicht mit der Uhrzeit des Schreibens",
+  );
+  assert.equal(
+    zeile.failure_reason,
+    KAPPUNGSGRUND,
+    "der Kappungsgrund steht im selben Statement wie das Ende mit Endezeit auf der Zeile, auch wenn sein einzelnes Schreiben abgelehnt wurde",
+  );
 });
