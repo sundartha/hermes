@@ -2,6 +2,7 @@ import { monitorEventLoopDelay } from "node:perf_hooks";
 import type { Observable } from "@opentelemetry/api";
 import { addiereZeitanteil } from "./anfrage-zeitanteile.ts";
 import { MS_PER_SECOND } from "./timer.ts";
+import { monotonMs } from "./zeitquelle.ts";
 
 type Attribute = Readonly<Record<string, string>>;
 type Messgroesse = Observable;
@@ -234,14 +235,14 @@ function speichernMessung(meter: Meter): Beenden {
 }
 
 export async function messeSpeichern<T>(arbeit: () => Promise<T>): Promise<T> {
-  const beginn = performance.now();
+  const beginn = monotonMs();
   let fehlgeschlagen = true;
   try {
     const ergebnis = await arbeit();
     fehlgeschlagen = false;
     return ergebnis;
   } finally {
-    const dauerMs = performance.now() - beginn;
+    const dauerMs = monotonMs() - beginn;
     addiereZeitanteil("datenbankMs", dauerMs);
     fangeFehler("speichern", () => {
       speichernZaehler?.dauer.record(dauerMs / MS_PER_SECOND);

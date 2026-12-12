@@ -74,7 +74,7 @@ import { starteAufbewahrung, starteSweepTakt, starteFristenTakt } from "./zeitst
 import { NACHBUCHEN_LOG } from "./billing/sprachminute-nachbuchen.ts";
 import { loeschtaktBefund } from "./queue/takt-pruefung.ts";
 import { starteLebenszeichen } from "./lebenszeichen.js";
-import { jetztMs } from "./utils/zeitquelle.ts";
+import { jetztDatum, jetztMs } from "./utils/zeitquelle.ts";
 
 export { makeGracefulShutdown, zaehleAbschluesse } from "./abschalten.js";
 export { runSweepTick, starteSweepTakt, starteFristenTakt } from "./zeitsteuerung.js";
@@ -620,14 +620,14 @@ async function heileUnterSperre({ config, store, messaging }) {
     prefix: BOOTSTRAP_HEAL_SMS_PREFIX,
     detail: "leerer Store beim Boot aus den Deploy-Parametern geheilt",
     logTag: "bootstrap-heal",
-    jetzt: () => new Date(),
+    jetzt: jetztDatum,
   });
   return true;
 }
 
 async function warteAufHeilungDerAnderenInstanz(store, sperreBelegt) {
-  const frist = Date.now() + HEILUNG_WARTE_FRIST_MS;
-  while (sperreBelegt && !(await store.nummernVorhanden()) && Date.now() < frist) await sleep(HEILUNG_WARTE_TAKT_MS);
+  const frist = jetztMs() + HEILUNG_WARTE_FRIST_MS;
+  while (sperreBelegt && !(await store.nummernVorhanden()) && jetztMs() < frist) await sleep(HEILUNG_WARTE_TAKT_MS);
   await store.zustandNachladen();
 }
 

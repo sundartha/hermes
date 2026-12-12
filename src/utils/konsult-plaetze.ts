@@ -1,3 +1,5 @@
+import { jetztMs as zeitquelleJetztMs } from "./zeitquelle.ts";
+
 interface Platz {
   callId: string;
   tenantId: string;
@@ -26,7 +28,7 @@ export const konsultPlatzFrei = (
   zeilen.filter((zeile) => zeile.callId === callId).length < jeAnruf &&
   zeilen.filter((zeile) => zeile.tenantId === tenantId).length < jeMandant;
 
-export function makeKonsultPlaetze({ jetztMs = Date.now }: { jetztMs?: () => number } = {}): KonsultPlaetze {
+export function makeKonsultPlaetze({ jetztMs = zeitquelleJetztMs }: { jetztMs?: () => number } = {}): KonsultPlaetze {
   const plaetze = new Map<number, Platz>();
   let zaehler = 0;
 
