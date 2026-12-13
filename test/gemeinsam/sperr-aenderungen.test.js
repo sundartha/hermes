@@ -124,9 +124,10 @@ test("Eine wartende Sitzung in einer anderen Datenbank loest bei der Quelle nich
   const quelle = await sperrAenderungen(t, db.adresse);
   const meldungen = mitschreiben(quelle);
   const fremdeQuelle = await sperrAenderungen(t, fremd.db.adresse);
+  const fremdeMeldungen = mitschreiben(fremdeQuelle);
   await fremd.halter.query(SPERRE_NEHMEN_SQL, [SPERRE]);
   const fremdWartet = fremd.wartender.query(SPERRE_NEHMEN_SQL, [SPERRE]);
-  await warteBis(t, { quellen: [fremdeQuelle] }, async () => (await anzahl(fremd.leser, WARTENDE_SQL)) === 1);
+  await warteBis(t, { quellen: [fremdeQuelle] }, () => fremdeMeldungen.some((abbild) => wartetIn(abbild, fremd.wartender.processID)));
   await halter.query(SPERRE_NEHMEN_SQL, [SPERRE]);
   const wartet = wartender.query(SPERRE_NEHMEN_SQL, [SPERRE]);
   await warteBis(t, { quellen: [quelle] }, () => meldungen.some((abbild) => wartetIn(abbild, wartender.processID)));
