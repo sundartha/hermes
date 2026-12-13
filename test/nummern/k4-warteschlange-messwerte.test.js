@@ -20,6 +20,7 @@ const EXPORT_INTERVALL_MS = 50;
 const SEKUNDE_MS = 1000;
 const AELTESTER_ALTER_S = 90;
 const ZWEITER_ALTER_S = 30;
+const ZEITGRENZE_MS = 120_000;
 
 const auftrag = (nummer) => ({
   kind: KIND,
@@ -49,7 +50,7 @@ async function mitMessung(optionen, lauf) {
 const punkt = (werte, name) => werte[name].punkte[0];
 const labels = (p) => Object.fromEntries(p.attributes.map((a) => [a.key, a.value.stringValue]));
 
-test("K4-1: Länge und Alter des ältesten wartenden Auftrags stehen genau in der Telemetrie", async (t) => {
+test("K4-1: Länge und Alter des ältesten wartenden Auftrags stehen genau in der Telemetrie", { timeout: ZEITGRENZE_MS }, async (t) => {
   const uhr = neueUhr();
   const umgebung = await pgBossUmgebung(t, { clock: uhr });
   const start = uhr.now();
@@ -58,7 +59,7 @@ test("K4-1: Länge und Alter des ältesten wartenden Auftrags stehen genau in de
   await umgebung.queue.enqueue(auftrag(2));
   await uhr.setTime(start + AELTESTER_ALTER_S * SEKUNDE_MS);
   await mitMessung({ warteschlangeZustand: umgebung.queue.warteschlangeZustand }, async ({ empfaenger }) => {
-    const werte = await warteAufExport(empfaenger, (m) => m[LAENGE] && m[ALTER]);
+    const werte = await warteAufExport(empfaenger, (m) => m[LAENGE] && m[ALTER], { t });
     assert.equal(wert(werte[LAENGE].punkte), 2);
     assert.equal(wert(werte[ALTER].punkte), AELTESTER_ALTER_S);
     assert.equal(werte[ALTER].einheit, "s");
@@ -69,23 +70,23 @@ test("K4-1: Länge und Alter des ältesten wartenden Auftrags stehen genau in de
   });
 });
 
-test("K4-2: eine leere Warteschlange meldet Länge 0 und Alter 0", async (t) => {
+test("K4-2: eine leere Warteschlange meldet Länge 0 und Alter 0", { timeout: ZEITGRENZE_MS }, async (t) => {
   const uhr = neueUhr();
   const umgebung = await pgBossUmgebung(t, { clock: uhr });
   await umgebung.queue.enqueue(auftrag(3));
   await uhr.setTime(uhr.now() + AELTESTER_ALTER_S * SEKUNDE_MS);
   await umgebung.queue.drain(async () => undefined);
   await mitMessung({ warteschlangeZustand: umgebung.queue.warteschlangeZustand }, async ({ empfaenger }) => {
-    const werte = await warteAufExport(empfaenger, (m) => m[LAENGE] && m[ALTER]);
+    const werte = await warteAufExport(empfaenger, (m) => m[LAENGE] && m[ALTER], { t });
     assert.equal(wert(werte[LAENGE].punkte), 0);
     assert.equal(wert(werte[ALTER].punkte), 0);
   });
 });
 
-test("K4-3: fällt die Datenbankabfrage aus, wird geloggt und geschluckt, die übrigen Messwerte kommen weiter", async (t) => {
+test("K4-3: fällt die Datenbankabfrage aus, wird geloggt und geschluckt, die übrigen Messwerte kommen weiter", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { queue } = await wackeligeWarteschlange(t);
   await mitMessung({ warteschlangeZustand: queue.warteschlangeZustand }, async ({ empfaenger, meldungen }) => {
-    const werte = await warteAufExport(empfaenger, (m) => m[POOL]);
+    const werte = await warteAufExport(empfaenger, (m) => m[POOL], { t });
     assert.equal(werte[LAENGE], undefined);
     assert.ok(meldungen().some((m) => m.includes("warteschlange") && m.includes("Datenbank nicht erreichbar")));
   });
@@ -103,9 +104,9 @@ test("K4-4: ohne Telemetrie wird die Datenbank nicht gefragt", async () => {
   assert.equal(aufrufe, 0);
 });
 
-test("K4-5: eine Warteschlange ohne Messmöglichkeit liefert keine Warteschlangen-Messwerte", async () => {
+test("K4-5: eine Warteschlange ohne Messmöglichkeit liefert keine Warteschlangen-Messwerte", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitMessung({ warteschlangeZustand: async () => null }, async ({ empfaenger }) => {
-    const werte = await warteAufExport(empfaenger, (m) => m[POOL]);
+    const werte = await warteAufExport(empfaenger, (m) => m[POOL], { t });
     assert.deepEqual(Object.keys(werte).filter((n) => n.startsWith("hermes.queue.")), []);
     assert.equal(messwerte(empfaenger.exporte[0])[LAENGE], undefined);
   });
@@ -120,7 +121,7 @@ test("K4-6: mehr wartende Aufträge als eine Seite fasst werden vollständig gez
   assert.equal(zustand.laenge, SEITE_PLUS_EINS);
 });
 
-test("K4-3b: wirft die Abfrage ohne Fehlerobjekt, steht die Warnung im Log", async () => {
+test("K4-3b: wirft die Abfrage ohne Fehlerobjekt, steht die Warnung im Log", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitMessung(
     {
       warteschlangeZustand: async () => {
@@ -128,19 +129,19 @@ test("K4-3b: wirft die Abfrage ohne Fehlerobjekt, steht die Warnung im Log", asy
       },
     },
     async ({ empfaenger, meldungen }) => {
-      await warteAufExport(empfaenger, (m) => m[POOL]);
+      await warteAufExport(empfaenger, (m) => m[POOL], { t });
       assert.ok(meldungen().includes("[betriebsmessung] warteschlange fehlgeschlagen: undefined"));
     },
   );
 });
 
-test("K4-5b: ohne Messmöglichkeit wird für die Warteschlange nichts beobachtet", async () => {
+test("K4-5b: ohne Messmöglichkeit wird für die Warteschlange nichts beobachtet", { timeout: ZEITGRENZE_MS }, async (t) => {
   const meldungen = [];
   const sammle = (m) => meldungen.push(m);
   diag.setLogger({ debug: sammle, info: sammle, warn: sammle, error: sammle, verbose: sammle }, DiagLogLevel.ALL);
   try {
     await mitMessung({ warteschlangeZustand: async () => null }, async ({ empfaenger }) => {
-      await warteAufExport(empfaenger, (m) => m[POOL]);
+      await warteAufExport(empfaenger, (m) => m[POOL], { t });
     });
   } finally {
     diag.disable();

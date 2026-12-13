@@ -1,5 +1,6 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 import { BASE_ENV } from "../helpers.js";
 import { aufraeumenVormerken, vorlage } from "../pglite-helfer.js";
 import { poolAufPglite, serverImportieren } from "../abrechnung/server-mit-testdatenbank.js";
@@ -12,7 +13,7 @@ const AUFTRAG_ID = "job_kauf_takt";
 const BESITZER = "ausgefallen-host:00000000-0000-4000-8000-0000000000d4";
 const TELNYX_BASIS = "https://telnyx.kauf-takt.invalid";
 const ERSATZ = "+12025550192";
-const WARTE_FRIST_MS = 40_000;
+const ZEITGRENZE_MS = 120_000;
 const EINMAL = 1;
 
 function umgebungSetzen() {
@@ -39,6 +40,8 @@ async function datenbankAnlegen(storeHolen) {
 
 const alsJson = (koerper) => new Response(JSON.stringify(koerper), { status: 200 });
 
+const abgefangen = new EventEmitter();
+
 function aussenweltAbfangen() {
   const bestellungen = [];
   globalThis.fetch = async (url, optionen = {}) => {
@@ -48,6 +51,7 @@ function aussenweltAbfangen() {
       return alsJson({ data: [{ phone_number: ERSATZ }] });
     if (ziel.origin === TELNYX_BASIS && methode === "POST" && ziel.pathname === "/v2/number_orders") {
       bestellungen.push(ziel.pathname);
+      abgefangen.emit("aenderung", "bestellung");
       throw new Error("Testaufbau: Bestellung nicht fortgefuehrt");
     }
     throw new Error(`Testaufbau: Zugriff nach außen gesperrt (${methode} ${ziel.origin}${ziel.pathname})`);
@@ -84,18 +88,11 @@ function protokollMitschreiben() {
     const original = console[stufe].bind(console);
     console[stufe] = (...teile) => {
       zeilen.push(teile.map(String).join(" "));
+      abgefangen.emit("aenderung", "protokoll");
       original(...teile);
     };
   }
   return zeilen;
-}
-
-async function bisErfuellt(pruefung, was) {
-  const frist = AbortSignal.timeout(WARTE_FRIST_MS);
-  while (!(await pruefung())) {
-    assert.ok(!frist.aborted, `nicht erreicht: ${was}`);
-    await new Promise((fertig) => setImmediate(fertig));
-  }
 }
 
 let store = null;
@@ -113,11 +110,12 @@ after(() => {
   server.close();
 });
 
-test("Nummernkauf im Takt: der Start laesst den Auftrag der lebenden Instanz liegen, nach deren Ausfall bestellt der Takt einmal und traegt die eigene Kennung ein", async () => {
-  await bisErfuellt(() => protokoll.includes(`[provision-reconcile] fremd job=${AUFTRAG_ID}`), "der Start erkennt den fremden Auftrag");
+test("Nummernkauf im Takt: der Start laesst den Auftrag der lebenden Instanz liegen, nach deren Ausfall bestellt der Takt einmal und traegt die eigene Kennung ein", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const { warteBis } = await import("../pg-helpers.js");
+  await warteBis(t, { quellen: [abgefangen] }, () => protokoll.includes(`[provision-reconcile] fremd job=${AUFTRAG_ID}`));
   assert.deepEqual(bestellungen, []);
   await db.query("DELETE FROM instanz_lebenszeichen WHERE kennung = $1", [BESITZER]);
-  await bisErfuellt(() => bestellungen.length >= EINMAL, "der Takt bestellt die Nummer des ausgefallenen Besitzers");
+  await warteBis(t, { quellen: [abgefangen] }, () => bestellungen.length >= EINMAL);
   await db.query("SELECT set_config('app.current_tenant', $1, false)", [MANDANT]);
   const { rows } = await db.query("SELECT instanz FROM provisioning_job WHERE id = $1", [AUFTRAG_ID]);
   const lage = await store.besitzLage();

@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -8,7 +9,6 @@ import {
   startServer,
   startServerExpectExit,
   placeCall,
-  waitUntil,
   anthropicAttrappe,
   OWNER_TEST_FIRST_NAME,
   OWNER_TEST_LAST_NAME,
@@ -17,10 +17,10 @@ import {
 } from "../helpers.js";
 import { echteDatenbank, mitVerbindung } from "../gemeinsam/echtes-postgres.js";
 import { pgStartUmgebung } from "../gemeinsam/pg-start-umgebung.js";
-import { BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, warteBis } from "../pg-helpers.js";
 
 const HTTP_OK = 200;
-const ABRUF_FRIST_MS = 15000;
+const ZEITGRENZE_MS = 120_000;
 const BEOBACHTER = fileURLToPath(new URL("../helpers/netz-beobachter.cjs", import.meta.url));
 const EL_ERGEBNISABRUF = "/v1/convai/conversations/conv_ohne_internet";
 
@@ -70,12 +70,20 @@ async function gebuchteAusgabeTokens(db) {
 }
 
 function beobachterUmgebung() {
-  const protokoll = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "netz-")), "netz.jsonl");
+  const ordner = fs.mkdtempSync(path.join(os.tmpdir(), "netz-"));
+  const protokoll = path.join(ordner, "netz.jsonl");
   const env = {
     NODE_OPTIONS: `--require "${BEOBACHTER}"`,
     NETZ_BEOBACHTER_LOG: protokoll,
   };
-  return { env, eintraege: () => leseProtokoll(protokoll) };
+  return { env, ordner, eintraege: () => leseProtokoll(protokoll) };
+}
+
+function protokollWache(t, ordner) {
+  const ereignisse = new EventEmitter();
+  const wache = fs.watch(ordner, () => ereignisse.emit("aenderung", "protokoll"));
+  t.after(() => wache.close());
+  return ereignisse;
 }
 
 function leseProtokoll(protokoll) {
@@ -105,10 +113,11 @@ function pruefeNurLokal(eintraege) {
   );
 }
 
-test("Testserver aus startServer spricht beim Anruf ueber ElevenLabs nur Ziele auf diesem Rechner an", async (t) => {
+test("Testserver aus startServer spricht beim Anruf ueber ElevenLabs nur Ziele auf diesem Rechner an", { timeout: ZEITGRENZE_MS }, async (t) => {
   const db = await datenbankMitLaufendemElAnruf(t);
   if (!db) return;
   const beobachter = beobachterUmgebung();
+  const wache = protokollWache(t, beobachter.ordner);
   const anfragenVorher = anthropicAttrappe.anfragen();
   const srv = await startServer({
     env: pgStartUmgebung(db.adresse, { ...EL_ANRUFWEG, ...VORAB_BRIEFING_AN, ...beobachter.env }),
@@ -116,7 +125,7 @@ test("Testserver aus startServer spricht beim Anruf ueber ElevenLabs nur Ziele a
   try {
     const res = await placeCall(srv);
     assert.equal(res.status, HTTP_OK);
-    await waitUntil(() => abrufVersucht(beobachter.eintraege()), { timeoutMs: ABRUF_FRIST_MS }).catch(() => {});
+    await warteBis(t, { quellen: [wache], kind: srv.child, ausgabe: () => srv.stdout }, () => abrufVersucht(beobachter.eintraege()));
   } finally {
     await srv.stop();
   }

@@ -6,8 +6,9 @@ import { config } from "../../src/config.ts";
 import { wireWebLogin } from "../../src/wiring/web-login.js";
 import { SESSION_COOKIE_NAME } from "../../src/web-auth.js";
 import { starteTelemetrie } from "../../src/utils/telemetrie.ts";
-import { makePgTestStore } from "../pg-helpers.js";
-import { makeStripeStub, waitUntil } from "../helpers.js";
+import { makePgTestStore, warteBis } from "../pg-helpers.js";
+import { makeStripeStub } from "../helpers.js";
+import { pgliteAenderungen } from "../gemeinsam/pglite-instanz.js";
 import { webLoginBasisKonfiguration } from "../gemeinsam/web-login-konfiguration.js";
 import { abrufMitFrist, fristSignal } from "../gemeinsam/antwortfrist.mjs";
 import {
@@ -30,6 +31,7 @@ const FEHLERTEXT_MIT_429 = "interner Fehler 429 fuer empfaenger@example.test";
 const TENANT = "t_dev-user";
 const WORKOS_NUTZER = "user_messung";
 const KUNDE = "cus_messung";
+const ZEITGRENZE_MS = 120_000;
 
 const echtesFetch = globalThis.fetch;
 const attrappe = { brevo: null, stripe: null, workos: null };
@@ -313,7 +315,7 @@ test("S8: ein WorkOS-Fehler mit 429 im Text zaehlt fehler, die Antwort an den Br
   assert.equal(ergebnis.headers.get("location"), ohne.headers.get("location"));
 });
 
-async function vertragsendeMitWorkos(loeschen) {
+async function vertragsendeMitWorkos(t, loeschen) {
   attrappe.workos = workosAntwort({ loeschen });
   const { store, runner } = await makePgTestStore();
   const erster = await starteServer({ store, runner });
@@ -325,16 +327,16 @@ async function vertragsendeMitWorkos(loeschen) {
   const konfiguration = { ...KONFIGURATION, auth: { ...KONFIGURATION.auth, workosManagementApiKey: "wm-messung" } };
   const zweiter = await starteServer({ store, runner, config: konfiguration });
   await zweiter.zeitplaeneAnmelden();
-  await waitUntil(() => "workosDeletePending" in tenant);
+  await warteBis(t, { quellen: [pgliteAenderungen] }, () => "workosDeletePending" in tenant);
   await zweiter.close();
 }
 
-test("Das Loeschen des WorkOS-Nutzers zaehlt workos/nutzer-loeschen: ok bei 200, fehler bei 429 (nur im Text)", async () => {
-  const ok = await gemessen(() => vertragsendeMitWorkos(HTTP_OK));
+test("Das Loeschen des WorkOS-Nutzers zaehlt workos/nutzer-loeschen: ok bei 200, fehler bei 429 (nur im Text)", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const ok = await gemessen(() => vertragsendeMitWorkos(t, HTTP_OK));
   assert.deepEqual(zaehlerPunkte(ok.exporte).filter((p) => p.anbieter === "workos"), [
     { anbieter: "workos", vorgang: "nutzer-loeschen", ergebnis: "ok", wert: 1 },
   ]);
-  const gedrosselt = await gemessen(() => vertragsendeMitWorkos(HTTP_ZU_VIELE));
+  const gedrosselt = await gemessen(() => vertragsendeMitWorkos(t, HTTP_ZU_VIELE));
   assert.deepEqual(zaehlerPunkte(gedrosselt.exporte).filter((p) => p.anbieter === "workos"), [
     { anbieter: "workos", vorgang: "nutzer-loeschen", ergebnis: "fehler", wert: 1 },
   ]);
