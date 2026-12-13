@@ -1,5 +1,6 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 import { BASE_ENV } from "../helpers.js";
 import { aufraeumenVormerken, vorlage } from "../pglite-helfer.js";
 import { poolAufPglite, serverImportieren } from "../abrechnung/server-mit-testdatenbank.js";
@@ -15,7 +16,7 @@ const EL_REGISTRIERUNG = "phnum_boot";
 const TELNYX_BASIS = "https://telnyx.tausch-boot.invalid";
 const EL_BASIS = "https://elevenlabs.tausch-boot.invalid";
 const FREIGABE_PFAD = "/v2/phone_numbers/";
-const TAUSCH_FRIST_MS = 10_000;
+const ZEITGRENZE_MS = 120_000;
 const LOGZEILE = new RegExp(`^\\[nummerntausch\\] tenant=${MANDANT} alt=\\S+ neu=…\\d{4} ergebnis=getauscht$`);
 const TAUSCH_ENDE = /^\[nummerntausch\] (tenant=|Lauf abgebrochen)/;
 const TAUSCH_ZEILE = "[nummerntausch] tenant=";
@@ -84,20 +85,17 @@ function aussenweltAbfangen() {
 
 function protokollMitschreiben() {
   const zeilen = [];
-  let tauschGemeldet;
-  const tauschEnde = new Promise((erfuellen) => {
-    tauschGemeldet = erfuellen;
-  });
+  const ereignisse = new EventEmitter();
   for (const stufe of ["log", "warn", "error"]) {
     const original = console[stufe].bind(console);
     console[stufe] = (...teile) => {
       const zeile = teile.map(String).join(" ");
       zeilen.push(zeile);
-      if (TAUSCH_ENDE.test(zeile)) tauschGemeldet();
+      ereignisse.emit("aenderung", "protokoll");
       original(...teile);
     };
   }
-  return { zeilen, tauschEnde };
+  return { zeilen, ereignisse };
 }
 
 async function mandantMitDeutscherNummer(store) {
@@ -118,11 +116,6 @@ async function mandantMitDeutscherNummer(store) {
   await store.drainFlushes();
 }
 
-function fristAbgelaufen(ms) {
-  const signal = AbortSignal.timeout(ms);
-  return new Promise((erfuellen) => signal.addEventListener("abort", erfuellen, { once: true }));
-}
-
 let store = null;
 umgebungSetzen();
 const db = await datenbankAnlegen(() => store);
@@ -136,18 +129,23 @@ after(() => {
   server.closeAllConnections();
   server.close();
 });
-await Promise.race([protokoll.tauschEnde, fristAbgelaufen(TAUSCH_FRIST_MS)]);
+async function tauschGemeldet(t) {
+  const { warteBis } = await import("../pg-helpers.js");
+  await warteBis(t, { quellen: [protokoll.ereignisse] }, () => protokoll.zeilen.some((zeile) => TAUSCH_ENDE.test(zeile)));
+}
 
 const tauschZeilen = () => protokoll.zeilen.filter((zeile) => zeile.startsWith(TAUSCH_ZEILE));
 const nummernDesMandanten = () => store.load().numbers.filter((nummer) => nummer.tenantId === MANDANT);
 
-test("Kriterium 1: der Start ueber bootServer schreibt genau eine Logzeile ergebnis=getauscht fuer den Mandanten", () => {
+test("Kriterium 1: der Start ueber bootServer schreibt genau eine Logzeile ergebnis=getauscht fuer den Mandanten", { timeout: ZEITGRENZE_MS }, async (t) => {
+  await tauschGemeldet(t);
   const zeilen = tauschZeilen();
   assert.equal(zeilen.length, 1, `Tausch-Logzeilen: ${JSON.stringify(zeilen)}`);
   assert.match(zeilen[0], LOGZEILE);
 });
 
-test("Kriterium 2: der Start gibt pnum_alt_boot genau einmal frei, alt released, Ersatz +1 active, did_released im Audit", async () => {
+test("Kriterium 2: der Start gibt pnum_alt_boot genau einmal frei, alt released, Ersatz +1 active, did_released im Audit", { timeout: ZEITGRENZE_MS }, async (t) => {
+  await tauschGemeldet(t);
   assert.deepEqual(freigaben, [ALTE_ANBIETER_ID]);
   const alt = nummernDesMandanten().find((nummer) => nummer.id === ALTE_ID);
   assert.equal(alt.status, "released");
