@@ -194,7 +194,8 @@ test("Kriterium 8: A schaltet das Anrufgedaechtnis ab, B nutzt es beim naechsten
   await a.drainFlushes();
   const b = await instanz(runner);
   const frueher = b.createCall({ direction: "outbound", from: BOOT_NUMMER, to: ANRUFER, tenantId: BOOTSTRAP_TENANT_ID });
-  (await b.leseCall(frueher.id)).result = { outcome: "Termin vereinbart", facts: [] };
+  await b.persistCall(frueher.id);
+  await b.recordCallAssessment(frueher.id, { objectiveAchieved: null, result: { outcome: "Termin vereinbart", facts: [] } });
   await b.save();
   assert.equal((await b.counterpartyMemoryGelesen(BOOTSTRAP_TENANT_ID, ANRUFER)).length, 1, "B erinnert sich");
 

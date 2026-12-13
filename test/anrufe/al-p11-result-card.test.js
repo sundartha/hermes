@@ -298,8 +298,9 @@ test("AL-P11-11: pg-Durchstich - result ueberlebt die Re-Hydrierung UND einen zw
   const { makePgTestStore } = await import("../pg-helpers.js");
   const { store: pgStore, db } = await makePgTestStore();
   const call = pgStore.createCall({ direction: "outbound", from: "+49", to: "+49", tenantId: BOOTSTRAP_TENANT_ID });
-  const ref = await pgStore.leseCall(call.id);
-  ref.result = { outcome: "Termin fest.", commitments: [], counterpartyCommitments: [], openPoints: [], nextStep: null, facts: [] };
+  await pgStore.persistCall(call.id);
+  const result = { outcome: "Termin fest.", commitments: [], counterpartyCommitments: [], openPoints: [], nextStep: null, facts: [] };
+  await pgStore.recordCallAssessment(call.id, { objectiveAchieved: null, result });
   await pgStore.save();
 
   const runner1 = { withClient: (fn) => fn({ query: (t, p) => db.query(t, p), exec: (sql) => db.exec(sql) }) };
@@ -308,7 +309,8 @@ test("AL-P11-11: pg-Durchstich - result ueberlebt die Re-Hydrierung UND einen zw
   await reopened1.init();
   assert.equal((await reopened1.leseCall(call.id)).result.outcome, "Termin fest.", "result ueberlebt die erste Re-Hydrierung");
 
-  (await reopened1.leseCall(call.id)).twilioSid = "CA-al-p11";
+  await db.query("SELECT set_config('app.current_tenant', $1, false)", [BOOTSTRAP_TENANT_ID]);
+  await db.query("UPDATE call SET twilio_sid = $2 WHERE id = $1", [call.id, "CA-al-p11"]);
   await reopened1.save();
 
   const runner2 = { withClient: (fn) => fn({ query: (t, p) => db.query(t, p), exec: (sql) => db.exec(sql) }) };
