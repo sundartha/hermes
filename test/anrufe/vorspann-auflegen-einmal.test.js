@@ -44,9 +44,9 @@ test("Haben beide Instanzen beim Auflegen den Anruf als aktiv gelesen, legt gena
     try {
       await srv.sql(ZEILE_SPERREN_SQL, [callId]);
       antworten.push(ereignis(srv.signer, srv.a, { callId, art: "call.hangup", kennung: "a" }));
-      await bisWartende(srv.sql, 1);
+      await bisWartende(t, srv, 1);
       antworten.push(ereignis(srv.signer, srv.b, { callId, art: "call.hangup", kennung: "b" }));
-      await bisWartende(srv.sql, ZWEI_INSTANZEN);
+      await bisWartende(t, srv, ZWEI_INSTANZEN);
     } finally {
       await srv.sql("COMMIT");
     }
@@ -94,7 +94,7 @@ test("Verliert die Instanz ohne Zustandszeile das Beenden, meldet sie keinen Rue
     try {
       await srv.sql(FREMD_BEENDEN_SQL, [callId]);
       antwort = ereignis(srv.signer, srv.b, { callId, art: "call.hangup", kennung: "b" });
-      await bisWartende(srv.sql, 1);
+      await bisWartende(t, srv, 1);
     } finally {
       await srv.sql("COMMIT");
     }

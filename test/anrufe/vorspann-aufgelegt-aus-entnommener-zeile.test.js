@@ -26,13 +26,13 @@ function hangup(signer, srv, { callId, bein }) {
   }, { wartezeitMs: ZUGRIFFSFRIST_MS });
 }
 
-async function hangupMitZwischenaenderung(t, { a, sql, signer, aufrufe, warteBis }, { vorher, bein }) {
+async function hangupMitZwischenaenderung(t, { a, sql, sperren, signer, aufrufe, warteBis }, { vorher, bein }) {
   const { callId } = await platziereUndHebeAb(t, { a, b: a, sql, signer, aufrufe, warteBis });
   await sql(AUFGELEGT_SETZEN_SQL, [callId, JSON.stringify([vorher])]);
   await sql("BEGIN");
   await sql(ZEILE_SPERREN_SQL, [callId]);
   const antwort = hangup(signer, a, { callId, bein });
-  await bisWartende(sql, 1);
+  await bisWartende(t, { sql, sperren }, 1);
   await sql(AUFGELEGT_SETZEN_SQL, [callId, "[]"]);
   await sql("COMMIT");
   assert.equal((await antwort).status, HTTP_OK);
@@ -67,13 +67,13 @@ test("Hangup eines Beins legt das andere Bein nicht noch einmal auf, wenn es wir
 
 test("Hangup eines Beins, dessen Zeile eine andere Instanz inzwischen entnommen hat, legt kein Bein auf und endet ohne Fehler", { timeout: ZEITGRENZE_MS }, async (t) => {
   if (!postgresVorhanden()) return;
-  await mitFremdemWartenden(t, () => mitAnbieter(t, async ({ a, sql, signer, aufrufe, warteBis }) => {
+  await mitFremdemWartenden(t, () => mitAnbieter(t, async ({ a, sql, sperren, signer, aufrufe, warteBis }) => {
     const { callId } = await platziereUndHebeAb(t, { a, b: a, sql, signer, aufrufe, warteBis });
     await warteBis(t, () => istVerarbeitet(a, callId, "abgehoben"));
     await sql("BEGIN");
     await sql(ZEILE_SPERREN_SQL, [callId]);
     const antwort = hangup(signer, a, { callId, bein: CALLEE_BEIN });
-    await bisWartende(sql, 1);
+    await bisWartende(t, { sql, sperren }, 1);
     await sql("DELETE FROM vorspann_zustand WHERE call_id = $1", [callId]);
     await sql("COMMIT");
     assert.equal((await antwort).status, HTTP_OK);

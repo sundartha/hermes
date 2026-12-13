@@ -6,6 +6,7 @@ import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { makeTelnyxSigner, nowSeconds } from "../helpers.js";
 import { starteAttrappe } from "./attrappen-server.js";
 import { mitZweiHermesAufPostgres, postgresVorhanden } from "./hermes-mit-postgres.js";
+import { sperrAenderungen } from "../gemeinsam/sperr-aenderungen.js";
 import { bisWartende, wartenAuf } from "./vorspann-zwei-instanzen-hilfen.js";
 
 const ZEITGRENZE_MS = 120_000;
@@ -89,9 +90,10 @@ async function mitAnbieter(t, verhalten, lauf) {
     ELEVENLABS_API_BASE: attrappe.url,
     TELNYX_API_BASE: attrappe.url,
   };
-  await mitZweiHermesAufPostgres(t, { env, aenderungen: true }, (instanzen) => {
+  await mitZweiHermesAufPostgres(t, { env, aenderungen: true }, async (instanzen) => {
     const quellen = [instanzen.aenderungen, instanzen.a.ereignisse, instanzen.b.ereignisse, attrappe.ereignisse, aufrufQuelle];
-    return lauf({ ...instanzen, signer, aufrufe, warteBis: wartenAuf(quellen) });
+    const sperren = await sperrAenderungen(t, instanzen.db.adresse);
+    return lauf({ ...instanzen, sperren, signer, aufrufe, warteBis: wartenAuf(quellen) });
   });
 }
 
@@ -120,7 +122,7 @@ test("Abnahme 1: Speichert Instanz A am Ereignisende mit veralteter Kopie, nachd
     return true;
   };
   t.after(() => elFreigeben());
-  await mitAnbieter(t, { elAuflegen }, async ({ a, b, sql, signer, aufrufe, warteBis }) => {
+  await mitAnbieter(t, { elAuflegen }, async ({ a, b, sql, sperren, signer, aufrufe, warteBis }) => {
     await sql(PROTOKOLL_SQL);
     const { callId, abbruch } = await bisAbgebrochen(t, { a, sql, signer, aufrufe, warteBis }, "call.playback.ended");
     assert.equal((await abbruch(b)).status, HTTP_OK);
@@ -133,9 +135,9 @@ test("Abnahme 1: Speichert Instanz A am Ereignisende mit veralteter Kopie, nachd
     await sql("BEGIN");
     await sql("SELECT 1 FROM vorspann_zustand WHERE call_id = $1 FOR UPDATE", [callId]);
     elFreigeben();
-    await bisWartende(sql, 1);
+    await bisWartende(t, { sql, sperren }, 1);
     const veraltet = ereignis(signer, a, { callId, art: "call.playback.ended", bein: EL, kennung: "a" });
-    await bisWartende(sql, 2);
+    await bisWartende(t, { sql, sperren }, 2);
     await sql("COMMIT");
     assert.equal((await veraltet).status, HTTP_OK);
     await warteBis(t, () => verarbeitet([a, b]) === 2);
@@ -177,12 +179,12 @@ test("6759 K11: wirft das Schreiben von aufgelegt, wird je Bein trotzdem aufgele
 
 test("6759: steht ein Bein beim Auflegen schon als aufgelegt in der Zeile, legt diese Instanz es nicht noch einmal auf", { timeout: ZEITGRENZE_MS }, async (t) => {
   if (!postgresVorhanden()) return;
-  await mitAnbieter(t, { elAuflegen: async () => false }, async ({ a, sql, signer, aufrufe, warteBis }) => {
+  await mitAnbieter(t, { elAuflegen: async () => false }, async ({ a, sql, sperren, signer, aufrufe, warteBis }) => {
     const { callId, abbruch } = await bisAbgebrochen(t, { a, sql, signer, aufrufe, warteBis }, "call.playback.ended");
     await sql("BEGIN");
     await sql("UPDATE vorspann_zustand SET aufgelegt = $2::jsonb WHERE call_id = $1", [callId, JSON.stringify([CALLEE, EL])]);
     const antwort = abbruch(a);
-    await bisWartende(sql, 1);
+    await bisWartende(t, { sql, sperren }, 1);
     await sql("COMMIT");
     assert.equal((await antwort).status, HTTP_OK);
     await warteBis(t, () => verarbeitet([a]) === 1);

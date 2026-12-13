@@ -2,10 +2,11 @@ import assert from "node:assert/strict";
 
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { echteDatenbank } from "../gemeinsam/echtes-postgres.js";
+import { sperrAenderungen } from "../gemeinsam/sperr-aenderungen.js";
 import { makeTelnyxSigner, nowSeconds } from "../helpers.js";
 import { warteBis } from "../pg-helpers.js";
 import { starteAttrappe } from "./attrappen-server.js";
-import { mitZweiHermesAufPostgres, zeilenBis } from "./hermes-mit-postgres.js";
+import { mitZweiHermesAufPostgres } from "./hermes-mit-postgres.js";
 
 export const HTTP_OK = 200;
 export const AUDIO = Buffer.alloc(200_000, 0xab);
@@ -77,9 +78,10 @@ export async function mitAnbieter(t, lauf, zusatzEnv = {}) {
     TELNYX_API_BASE: attrappe.url,
     ...zusatzEnv,
   };
-  await mitZweiHermesAufPostgres(t, { env, aenderungen: true }, (instanzen) => {
+  await mitZweiHermesAufPostgres(t, { env, aenderungen: true }, async (instanzen) => {
     const quellen = [instanzen.aenderungen, instanzen.a.ereignisse, instanzen.b.ereignisse, attrappe.ereignisse];
-    return lauf({ ...instanzen, signer, aufrufe, warteBis: wartenAuf(quellen) });
+    const sperren = await sperrAenderungen(t, instanzen.db.adresse);
+    return lauf({ ...instanzen, sperren, signer, aufrufe, warteBis: wartenAuf(quellen) });
   });
 }
 
@@ -109,8 +111,8 @@ export const elAuflegen = (aufrufe) => aufrufe.auflegen.filter((url) => url.incl
 export const istVerarbeitet = (instanz, callId, name) =>
   instanz.stdout.includes(`[vorspann] verarbeitet {"callId":"${callId}","ereignis":"${name}"}`);
 
-export async function bisWartende(sql, mindestens) {
-  await zeilenBis(async () => (await sql(WARTENDE_SQL)).rows[0].anzahl, (anzahl) => anzahl >= mindestens);
+export async function bisWartende(t, { sql, sperren }, mindestens) {
+  await warteBis(t, { quellen: [sperren] }, async () => (await sql(WARTENDE_SQL)).rows[0].anzahl >= mindestens);
 }
 
 export async function mitFremdemWartenden(t, lauf) {
@@ -119,12 +121,13 @@ export async function mitFremdemWartenden(t, lauf) {
   const wartender = await fremd.verbinden();
   await halter.query(SPERRE_NEHMEN_SQL, [FREMDE_SPERRE]);
   const wartet = wartender.query(SPERRE_NEHMEN_SQL, [FREMDE_SPERRE]);
+  const sperren = await sperrAenderungen(t, fremd.adresse);
   const fremdeWartende = async () => {
     const { rows } = await halter.query(WARTET_AUF_SPERRE_SQL, [wartender.processID]);
     return rows[0].anzahl;
   };
   try {
-    await zeilenBis(fremdeWartende, (anzahl) => anzahl === 1);
+    await warteBis(t, { quellen: [sperren] }, async () => (await fremdeWartende()) === 1);
     await lauf();
   } finally {
     await halter.query(SPERRE_GEBEN_SQL, [FREMDE_SPERRE]);
