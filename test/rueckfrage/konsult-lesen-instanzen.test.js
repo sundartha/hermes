@@ -5,8 +5,8 @@ import test from "node:test";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
-import { postgresVorhanden, seedeMandant, starteHermesAufEchtemPostgres, zeilenBis } from "../anrufe/hermes-mit-postgres.js";
-import { waitUntil } from "../helpers.js";
+import { postgresAenderungen, postgresVorhanden, seedeMandant, starteHermesAufEchtemPostgres, zeilenBis } from "../anrufe/hermes-mit-postgres.js";
+import { warteBis } from "../pg-helpers.js";
 
 const ZEITGRENZE_MS = 240_000;
 const ABRUF_FRIST_MS = 40_000;
@@ -66,6 +66,7 @@ async function mitInstanzen(t, { anrufId, mitA }, lauf) {
   const holeOhneMandant = async (instanz) =>
     abrufMitFrist(`${instanz.localUrl}/api/calls/${anrufId}/consult`, {}, { wartezeitMs: ABRUF_FRIST_MS });
   const offene = [];
+  let aenderungen;
   const frageAuf = (instanz) => {
     const abbruch = new AbortController();
     offene.push(abbruch);
@@ -78,15 +79,17 @@ async function mitInstanzen(t, { anrufId, mitA }, lauf) {
   };
   try {
     await (await starte()).stop();
+    aenderungen = await postgresAenderungen(t, db.adresse);
     await seedeMandant(sql, MANDANT);
     await seedeMandant(sql, FREMDER);
     const b = await starte(mitA ? {} : SCHNELLER_TAKT);
     await sql(ANRUF_SQL, [anrufId, MANDANT.id]);
     const a = mitA ? await starte(SCHNELLER_TAKT) : null;
-    return await lauf({ a, b, sql, hole, holeRoh, holeAlsFremder, holeOhneMandant, frageAuf });
+    return await lauf({ a, b, sql, aenderungen, hole, holeRoh, holeAlsFremder, holeOhneMandant, frageAuf });
   } finally {
     for (const abbruch of offene) abbruch.abort();
     await Promise.all(gestartet.map((instanz) => instanz.stop()));
+    await aenderungen?.schliessen();
     await verwaltung.end();
   }
 }
@@ -110,21 +113,32 @@ const keineOffenenTransaktionen = (sql) =>
     (anzahl) => anzahl === 0,
   );
 
-const fragenBis = (sql, anrufId) =>
-  zeilenBis(
-    async () => (await sql(FRAGEN_SQL, [anrufId])).rows[0].consults,
-    (fragen) => Array.isArray(fragen) && fragen.length === 1,
+const bisAusgabe = (t, instanz, meldung) =>
+  warteBis(
+    t,
+    { quellen: [instanz.ereignisse], kind: instanz.child, ausgabe: () => instanz.stdout },
+    () => instanz.stdout.includes(meldung),
   );
+
+const fragenBis = (t, { sql, aenderungen, anrufId }, genug) =>
+  warteBis(t, { quellen: [aenderungen] }, async () => {
+    const fragen = (await sql(FRAGEN_SQL, [anrufId])).rows[0].consults;
+    return genug(fragen) ? fragen : false;
+  });
 
 test(
   "Eine Rueckfrage von Instanz A liefert der Abruf auf Instanz B mit gleicher eventId und gleichen Fragen, nach der Antwort auf A kein zweites Mal",
   { timeout: ZEITGRENZE_MS },
   async (t) => {
     if (!postgresVorhanden()) return;
-    await mitZweiInstanzen(t, "call_kl_1", async ({ a, b, sql, hole, frageAuf }) => {
-      await waitUntil(() => a.stdout.includes(ABFRAGE_MELDUNG), { timeoutMs: ABRUF_FRIST_MS });
+    await mitZweiInstanzen(t, "call_kl_1", async ({ a, b, sql, aenderungen, hole, frageAuf }) => {
+      await bisAusgabe(t, a, ABFRAGE_MELDUNG);
       const frage = frageAuf(a);
-      const [gestellt] = await fragenBis(sql, "call_kl_1");
+      const [gestellt] = await fragenBis(
+        t,
+        { sql, aenderungen, anrufId: "call_kl_1" },
+        (fragen) => Array.isArray(fragen) && fragen.length === 1,
+      );
       const ereignis = await hole(b);
       assert.equal(ereignis.event, "consult");
       assert.equal(ereignis.eventId, gestellt.id);
@@ -137,10 +151,7 @@ test(
       });
       assert.equal(antwort.status, 200);
       await frage;
-      await zeilenBis(
-        async () => (await sql(FRAGEN_SQL, ["call_kl_1"])).rows[0].consults,
-        (fragen) => fragen[0].status !== "open",
-      );
+      await fragenBis(t, { sql, aenderungen, anrufId: "call_kl_1" }, (fragen) => fragen[0].status !== "open");
       assert.deepEqual(await hole(b), KEIN_EREIGNIS);
     });
   },

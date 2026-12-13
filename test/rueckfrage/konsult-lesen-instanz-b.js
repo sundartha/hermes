@@ -3,7 +3,7 @@ import pg from "pg";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
-import { seedeMandant, starteHermesAufEchtemPostgres } from "../anrufe/hermes-mit-postgres.js";
+import { postgresAenderungen, seedeMandant, starteHermesAufEchtemPostgres } from "../anrufe/hermes-mit-postgres.js";
 
 export const ZEITGRENZE_MS = 240_000;
 const ABRUF_FRIST_MS = 60_000;
@@ -29,6 +29,7 @@ export async function mitInstanzB(t, { anrufId, status }, lauf) {
   await verwaltung.connect();
   const sql = (text, parameter) => verwaltung.query(text, parameter);
   const gestartet = [];
+  let aenderungen;
   const starte = async () => {
     const instanz = await starteHermesAufEchtemPostgres(db.adresse, UMGEBUNG);
     gestartet.push(instanz);
@@ -36,6 +37,7 @@ export async function mitInstanzB(t, { anrufId, status }, lauf) {
   };
   try {
     await (await starte()).stop();
+    aenderungen = await postgresAenderungen(t, db.adresse);
     await seedeMandant(sql, MANDANT);
     await seedeMandant(sql, FREMDER);
     const b = await starte();
@@ -47,9 +49,10 @@ export async function mitInstanzB(t, { anrufId, status }, lauf) {
       }, { wartezeitMs: ABRUF_FRIST_MS });
       return antwort.json();
     };
-    return await lauf({ sql, hole });
+    return await lauf({ sql, hole, b, aenderungen });
   } finally {
     await Promise.all(gestartet.map((instanz) => instanz.stop()));
+    await aenderungen?.schliessen();
     await verwaltung.end();
   }
 }
