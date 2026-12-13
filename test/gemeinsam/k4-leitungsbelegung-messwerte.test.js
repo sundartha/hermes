@@ -5,8 +5,7 @@ import { config } from "../../src/config.ts";
 import { leitungsplaetze, makeLeitungsplaetze, oeffneSpeicher } from "../../src/store.js";
 import { mitVerbindung } from ".././gemeinsam/echtes-postgres.js";
 import { echteDatenbankMitRolle } from ".././gemeinsam/test-rolle.js";
-import { messwerte, startEmpfaenger } from ".././gemeinsam/otlp-empfaenger.js";
-import { warteBis } from "../pg-helpers.js";
+import { startEmpfaenger, warteAufExport } from ".././gemeinsam/otlp-empfaenger.js";
 import { pgSpeicherKonfiguration } from ".././gemeinsam/pg-start-umgebung.js";
 
 const TOKEN = "t".repeat(20);
@@ -19,9 +18,6 @@ const TELNYX_KAPAZITAET = 100;
 const ELEVENLABS_KAPAZITAET = 6;
 const ABLAUF_S = 600;
 const ZEITGRENZE_MS = 120_000;
-
-const exportMit = (t, empfaenger, pruefung) =>
-  warteBis(t, { quellen: [empfaenger.ereignisse] }, () => empfaenger.exporte.map(messwerte).findLast(pruefung));
 
 const anruf = (nummer, weg) => ({ callId: `call_geheim_${nummer}`, tenantId: "tenant_geheim", weg, maxDauerS: ABLAUF_S });
 
@@ -77,7 +73,7 @@ const gefuellt = async (plaetze) => {
 
 async function pruefeBelegung(t, belegung, erwartetBelegt) {
   await mitMessung({ leitungsplaetzeBelegung: belegung }, async ({ empfaenger }) => {
-    const werte = await exportMit(t, empfaenger, (m) => m[BELEGT] && m[KAPAZITAET]);
+    const werte = await warteAufExport(empfaenger, (m) => m[BELEGT] && m[KAPAZITAET], { t });
     assert.deepEqual(jeAnbieter(werte[BELEGT].punkte), erwartetBelegt);
     assert.deepEqual(jeAnbieter(werte[KAPAZITAET].punkte), {
       telnyx: TELNYX_KAPAZITAET,
@@ -120,7 +116,7 @@ test("K4-H2-5: fällt die Datenbank aus, wird geloggt und geschluckt, die übrig
     throw new Error("Datenbank nicht erreichbar");
   };
   await mitMessung({ leitungsplaetzeBelegung: belegung }, async ({ empfaenger, meldungen }) => {
-    const werte = await exportMit(t, empfaenger, (m) => m[POOL]);
+    const werte = await warteAufExport(empfaenger, (m) => m[POOL], { t });
     assert.equal(werte[BELEGT], undefined);
     assert.ok(meldungen().includes("[betriebsmessung] leitungen fehlgeschlagen: Datenbank nicht erreichbar"));
   });
@@ -128,7 +124,7 @@ test("K4-H2-5: fällt die Datenbank aus, wird geloggt und geschluckt, die übrig
 
 test("K4-H2-6: ohne Messmöglichkeit gibt es keine Leitungs-Messwerte", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitMessung({}, async ({ empfaenger, meldungen }) => {
-    const werte = await exportMit(t, empfaenger, (m) => m[POOL]);
+    const werte = await warteAufExport(empfaenger, (m) => m[POOL], { t });
     assert.deepEqual(meldungen().filter((m) => String(m).includes("leitungen")), []);
     assert.equal(werte[BELEGT], undefined);
     assert.equal(werte[KAPAZITAET], undefined);

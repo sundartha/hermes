@@ -6,24 +6,16 @@ import { warteBis } from "../pg-helpers.js";
 import { starteTelemetrie } from "../../src/utils/telemetrie.ts";
 import { echteDatenbank } from "./echtes-postgres.js";
 import { pgStartUmgebung } from "./pg-start-umgebung.js";
-import { messwerte, startEmpfaenger, wert } from "./otlp-empfaenger.js";
+import { messwerte, startEmpfaenger, warteAufExport, wert } from "./otlp-empfaenger.js";
 
 import { OTLP_MESSWERTE_TOKEN as TOKEN } from "./erfundene-geheimnisse.js";
 const EXPORT_INTERVALL_MS = "50";
 const MAX_EVENTLOOP_MS = 1000;
 const ZEITGRENZE_MS = 120_000;
 
-function passenderExport(exporte, pruefung) {
-  const alleWerte = exporte.map(messwerte);
-  return alleWerte.findLast(pruefung);
-}
-
-const exportMit = (t, empfaenger, pruefung) =>
-  warteBis(t, { quellen: [empfaenger.ereignisse] }, () => passenderExport(empfaenger.exporte, pruefung));
-
 const exportVomServer = (t, { srv, empfaenger }, pruefung) =>
   warteBis(t, { quellen: [empfaenger.ereignisse, srv.ereignisse], kind: srv.child, ausgabe: () => srv.stdout }, () =>
-    passenderExport(empfaenger.exporte, pruefung),
+    empfaenger.exporte.map(messwerte).findLast(pruefung),
   );
 
 async function mitMessung(umgebung, lauf) {
@@ -85,7 +77,7 @@ test("Ressourcenmessung B4: ein werfender Pool-Zustand laesst die Event-Loop-Mes
     },
   });
   try {
-    const werte = await exportMit(t, empfaenger, (m) => m["hermes.eventloop.delay.p99"]);
+    const werte = await warteAufExport(empfaenger, (m) => m["hermes.eventloop.delay.p99"], { t });
     assert.ok(aufrufe > 1);
     assert.ok(wert(werte["hermes.eventloop.delay.p99"].punkte) >= 0);
   } finally {
@@ -106,7 +98,7 @@ test("Ressourcenmessung B5: ein schon beim ersten Aufruf werfender Pool-Zustand 
         throw new Error("Pool kaputt");
       },
     });
-    const werte = await exportMit(t, empfaenger, (m) => m["hermes.eventloop.delay.p99"]);
+    const werte = await warteAufExport(empfaenger, (m) => m["hermes.eventloop.delay.p99"], { t });
     assert.equal(werte["hermes.eventloop.delay.p99"].einheit, "ms");
   } finally {
     await telemetrie?.stoppe();

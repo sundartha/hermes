@@ -4,8 +4,7 @@ import perfHooks from "node:perf_hooks";
 import { syncBuiltinESMExports } from "node:module";
 
 import { starteTelemetrie } from "../../src/utils/telemetrie.ts";
-import { warteBis } from "../pg-helpers.js";
-import { messwerte, startEmpfaenger, wert } from "./otlp-empfaenger.js";
+import { messwerte, startEmpfaenger, warteAufExport, wert } from "./otlp-empfaenger.js";
 
 import { OTLP_MESSWERTE_TOKEN as TOKEN } from "./erfundene-geheimnisse.js";
 const EXPORT_INTERVALL_MS = 50;
@@ -20,14 +19,6 @@ const NAMEN = {
 const ECHTES = perfHooks.monitorEventLoopDelay;
 const POOL = () => ({ offen: 3, wartend: 2 });
 const ZEITGRENZE_MS = 120_000;
-
-function passenderExport(exporte, pruefung) {
-  const alleWerte = exporte.map(messwerte);
-  return alleWerte.findLast(pruefung);
-}
-
-const exportMit = (t, empfaenger, pruefung) =>
-  warteBis(t, { quellen: [empfaenger.ereignisse] }, () => passenderExport(empfaenger.exporte, pruefung));
 
 function falschesHistogramm({ count = 3, percentile = () => P99_NS } = {}) {
   const aufrufe = { enable: 0, disable: 0, reset: 0 };
@@ -72,7 +63,7 @@ test("Ressourcenmessung S17: Werte, Einheiten und Namen der Messpunkte stimmen g
   const histogramm = falschesHistogramm();
   ersetzeZaehler(() => histogramm);
   await mitMessung({ poolZustand: POOL }, async ({ empfaenger, telemetrie, meldungen }) => {
-    const werte = await exportMit(t, empfaenger, (m) => m[NAMEN.p99] && m[NAMEN.max] && m[NAMEN.offen] && m[NAMEN.wartend]);
+    const werte = await warteAufExport(empfaenger, (m) => m[NAMEN.p99] && m[NAMEN.max] && m[NAMEN.offen] && m[NAMEN.wartend], { t });
     assert.equal(wert(werte[NAMEN.p99].punkte), P99_NS / 1e6);
     assert.equal(wert(werte[NAMEN.max].punkte), MAX_NS / 1e6);
     assert.equal(werte[NAMEN.p99].einheit, "ms");
@@ -91,7 +82,7 @@ test("Ressourcenmessung S17: Werte, Einheiten und Namen der Messpunkte stimmen g
 test("Ressourcenmessung S17: ohne Messungen im Intervall gibt es keinen Event-Loop-Wert", { timeout: ZEITGRENZE_MS }, async (t) => {
   ersetzeZaehler(() => falschesHistogramm({ count: 0 }));
   await mitMessung({ poolZustand: POOL }, async ({ empfaenger }) => {
-    await exportMit(t, empfaenger, (m) => m[NAMEN.offen]);
+    await warteAufExport(empfaenger, (m) => m[NAMEN.offen], { t });
     const namen = alleNamen(empfaenger);
     assert.ok(!namen.has(NAMEN.p99));
     assert.ok(!namen.has(NAMEN.max));
@@ -101,8 +92,8 @@ test("Ressourcenmessung S17: ohne Messungen im Intervall gibt es keinen Event-Lo
 test("Ressourcenmessung S19: ohne Pool-Zustand gibt es keine Pool-Messwerte und keine Warnung", { timeout: ZEITGRENZE_MS }, async (t) => {
   ersetzeZaehler(() => falschesHistogramm());
   await mitMessung({}, async ({ empfaenger, meldungen }) => {
-    await exportMit(t, empfaenger, (m) => m[NAMEN.p99]);
-    await exportMit(t, empfaenger, (m) => m[NAMEN.p99], empfaenger.exporte.length);
+    await warteAufExport(empfaenger, (m) => m[NAMEN.p99], { t });
+    await warteAufExport(empfaenger, (m) => m[NAMEN.p99], { ab: empfaenger.exporte.length, t });
     const namen = alleNamen(empfaenger);
     assert.ok(!namen.has(NAMEN.offen));
     assert.ok(!namen.has(NAMEN.wartend));
@@ -125,7 +116,7 @@ for (const [name, geworfen, text] of POOL_AUSFAELLE) {
       throw geworfen;
     };
     await mitMessung({ poolZustand: werfend }, async ({ empfaenger, meldungen }) => {
-      const werte = await exportMit(t, empfaenger, (m) => m[NAMEN.p99]);
+      const werte = await warteAufExport(empfaenger, (m) => m[NAMEN.p99], { t });
       assert.equal(wert(werte[NAMEN.p99].punkte), P99_NS / 1e6);
       assert.ok(meldungen().includes(`[betriebsmessung] pool fehlgeschlagen: ${text}`));
     });
@@ -141,7 +132,7 @@ test("Ressourcenmessung B4: scheitert die Event-Loop-Messung, steht die Warnung 
     }),
   );
   await mitMessung({ poolZustand: POOL }, async ({ empfaenger, meldungen }) => {
-    const werte = await exportMit(t, empfaenger, (m) => m[NAMEN.offen]);
+    const werte = await warteAufExport(empfaenger, (m) => m[NAMEN.offen], { t });
     assert.equal(wert(werte[NAMEN.offen].punkte), 3);
     assert.ok(meldungen().includes("[betriebsmessung] eventloop fehlgeschlagen: Messung kaputt"));
   });
