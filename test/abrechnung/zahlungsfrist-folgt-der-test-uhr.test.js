@@ -3,7 +3,7 @@ import crypto from "node:crypto";
 import { test } from "node:test";
 
 import { DOMESTIC_TEST_NUMBER, PLAN_PRICE_BOOT_ENV, seedCall, seedState } from "../helpers.js";
-import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite, waitForStoreStatePg } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { STRIPE_LESEN_SCHLUESSEL, STRIPE_ROUTEN_GEHEIMNIS, WEB_SITZUNGS_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
 import { uhrAnhalten, uhrVorstellen } from "../helpers/test-uhr.js";
@@ -13,8 +13,7 @@ const MS_JE_SEKUNDE = 1000;
 const MS_JE_STUNDE = 60 * 60 * MS_JE_SEKUNDE;
 const ZAHLUNGSFRIST_STUNDEN = 72;
 const VORGESTELLT_MS = 123_456;
-const KIND_FRIST = { timeout: 60_000 };
-const HOECHSTENS_AUF_HINWEIS_WARTEN_MS = 20_000;
+const ZEITGRENZE_MS = 120_000;
 
 const KUNDE = "cus_zahlungsfrist_test_uhr";
 const ANRUF_FUER_DEN_STARTWERT = "call_zahlungsfrist_startwert";
@@ -38,17 +37,16 @@ const bestand = () =>
     calls: [seedCall({ id: ANRUF_FUER_DEN_STARTWERT, from: DOMESTIC_TEST_NUMBER.e164, to: "+4915112345678" })],
   });
 
-async function zeitpunktEinesHinweises(srv) {
+async function zeitpunktEinesHinweises(t, srv) {
   const antwort = await abrufMitFrist(`${srv.localUrl}/voice/status?callId=${ANRUF_FUER_DEN_STARTWERT}`, {
     method: "POST",
     body: new URLSearchParams({ CallStatus: "busy" }),
   });
   assert.equal(antwort.status, HTTP_OK);
-  const stand = await waitForStoreStatePg(
-    srv,
-    (zustand) => (zustand.notifications ?? []).some((eintrag) => eintrag.callId === ANRUF_FUER_DEN_STARTWERT),
-    HOECHSTENS_AUF_HINWEIS_WARTEN_MS,
-  );
+  const stand = await srv.warteBis(t, async () => {
+    const zustand = await srv.leseSpeicher();
+    return (zustand.notifications ?? []).some((eintrag) => eintrag.callId === ANRUF_FUER_DEN_STARTWERT) && zustand;
+  });
   return Date.parse(stand.notifications.find((eintrag) => eintrag.callId === ANRUF_FUER_DEN_STARTWERT).at);
 }
 
@@ -67,11 +65,11 @@ async function sendeZahlungOffen(srv, signiertUmMs) {
   });
 }
 
-test("zahlungsfrist-folgt-der-test-uhr: offene Zahlung bei angehaltener und vorgestellter Uhr, die Frist endet genau 72 Stunden nach der Zeit der Test-Uhr", KIND_FRIST, async () => {
+test("zahlungsfrist-folgt-der-test-uhr: offene Zahlung bei angehaltener und vorgestellter Uhr, die Frist endet genau 72 Stunden nach der Zeit der Test-Uhr", { timeout: ZEITGRENZE_MS }, async (t) => {
   const srv = await starteHermesAufPglite({ env: ZAHLUNG_ENV, seed: bestand() });
   try {
     await uhrAnhalten(srv);
-    const angehaltenUm = await zeitpunktEinesHinweises(srv);
+    const angehaltenUm = await zeitpunktEinesHinweises(t, srv);
     await uhrVorstellen(srv, VORGESTELLT_MS);
 
     const antwort = await sendeZahlungOffen(srv, angehaltenUm + VORGESTELLT_MS);

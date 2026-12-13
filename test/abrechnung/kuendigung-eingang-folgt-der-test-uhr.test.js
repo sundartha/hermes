@@ -4,7 +4,7 @@ import { test } from "node:test";
 
 import { SESSION_COOKIE_NAME, signValue } from "../../src/web-auth.js";
 import { DOMESTIC_TEST_NUMBER, PLAN_PRICE_BOOT_ENV, seedCall, seedState } from "../helpers.js";
-import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite, waitForStoreStatePg } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { STRIPE_LESEN_SCHLUESSEL, STRIPE_ROUTEN_GEHEIMNIS, WEB_SITZUNGS_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
 import { uhrAnhalten, uhrVorstellen } from "../helpers/test-uhr.js";
@@ -12,8 +12,7 @@ import { uhrAnhalten, uhrVorstellen } from "../helpers/test-uhr.js";
 const HTTP_OK = 200;
 const HTTP_NOT_FOUND = 404;
 const VORGESTELLT_MS = 123_456;
-const KIND_FRIST = { timeout: 60_000 };
-const HOECHSTENS_AUF_HINWEIS_WARTEN_MS = 20_000;
+const ZEITGRENZE_MS = 120_000;
 const SITZUNG_GUELTIG_SEKUNDEN = 3600;
 const PERIODENENDE_S = 1_896_134_400;
 
@@ -89,27 +88,26 @@ async function meldeAn(srv) {
   return `${SESSION_COOKIE_NAME}=${encodeURIComponent(signValue(SITZUNG, WEB_SITZUNGS_GEHEIMNIS))}`;
 }
 
-async function zeitpunktEinesHinweises(srv) {
+async function zeitpunktEinesHinweises(t, srv) {
   const antwort = await abrufMitFrist(`${srv.localUrl}/voice/status?callId=${ANRUF_FUER_DEN_STARTWERT}`, {
     method: "POST",
     body: new URLSearchParams({ CallStatus: "busy" }),
   });
   assert.equal(antwort.status, HTTP_OK);
-  const stand = await waitForStoreStatePg(
-    srv,
-    (zustand) => (zustand.notifications ?? []).some((eintrag) => eintrag.callId === ANRUF_FUER_DEN_STARTWERT),
-    HOECHSTENS_AUF_HINWEIS_WARTEN_MS,
-  );
+  const stand = await srv.warteBis(t, async () => {
+    const zustand = await srv.leseSpeicher();
+    return (zustand.notifications ?? []).some((eintrag) => eintrag.callId === ANRUF_FUER_DEN_STARTWERT) && zustand;
+  });
   return Date.parse(stand.notifications.find((eintrag) => eintrag.callId === ANRUF_FUER_DEN_STARTWERT).at);
 }
 
-test("kuendigung-eingang-folgt-der-test-uhr: Kündigung bei angehaltener und um 123456 ms vorgestellter Uhr, der Eingang trägt genau die Zeit der Test-Uhr", KIND_FRIST, async () => {
+test("kuendigung-eingang-folgt-der-test-uhr: Kündigung bei angehaltener und um 123456 ms vorgestellter Uhr, der Eingang trägt genau die Zeit der Test-Uhr", { timeout: ZEITGRENZE_MS }, async (t) => {
   const stripe = await starteStripeAttrappe();
   const srv = await starteHermesAufPglite({ env: umgebung(stripe.url), seed: bestand() });
   try {
     const cookie = await meldeAn(srv);
     await uhrAnhalten(srv);
-    const angehaltenUm = await zeitpunktEinesHinweises(srv);
+    const angehaltenUm = await zeitpunktEinesHinweises(t, srv);
     await uhrVorstellen(srv, VORGESTELLT_MS);
 
     const antwort = await abrufMitFrist(`${srv.localUrl}/api/self-service/billing/cancel`, {

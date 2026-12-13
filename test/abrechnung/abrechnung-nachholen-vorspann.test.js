@@ -10,7 +10,6 @@ import {
   nowSeconds,
   seedCall,
   seedState,
-  warteBisEreignis,
 } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { elInboundInitSpawnEnv } from "../_iel-inbound-harness.js";
@@ -38,6 +37,7 @@ const FEHLVERSUCHE_IM_TAKT = 3;
 const TAKTE_BIS_NACHGEHOLT = 10;
 
 const TAKT_MS = 200;
+const ZEITGRENZE_MS = 120_000;
 const TAKT_MELDUNG = "[test-takt] lauf=";
 const TAKT_VORLADEN = [
   "const echt = globalThis.setInterval;",
@@ -105,8 +105,6 @@ const SPERRFUNKTION_ENTFERNEN = "DROP FUNCTION IF EXISTS test_speicher_gesperrt(
 const SPERRE_ALLES = [SPERRE_ALLES_ANLEGEN, SPERRE_ALLES_ANHAENGEN];
 const SPERRE_ABRECHNUNG = [SPERRE_ABRECHNUNG_ANLEGEN, SPERRE_ABRECHNUNG_ANHAENGEN];
 
-const warteAuf = (bedingung) =>
-  warteBisEreignis([umgebung.srv.ereignisse, umgebung.attrappe.ereignisse], bedingung);
 const serverUhrVorstellen = () => stelleServerUhrVor(umgebung.srv);
 const koerper = (anfrage) => JSON.parse(anfrage.roh);
 const istEl = (anfrage) => koerper(anfrage).command_id.endsWith("-el");
@@ -286,35 +284,35 @@ function anrufAnfragen() {
   });
 }
 
-async function gewaehlterAnruf() {
+async function gewaehlterAnruf(t) {
   const antwort = await anrufAnfragen();
   assert.ok(HTTP_ANGENOMMEN.has(antwort.status), `Anruf angenommen, Status ${antwort.status}`);
   const { callId } = await antwort.json();
   const { attrappe } = umgebung;
-  await warteAuf(() =>
+  await speicherBis(t, () =>
     attrappe.anfragen.some((anfrage) => anfrage.path === "/v2/calls" && !istEl(anfrage) && anfrage.roh.includes(callId)),
   );
   return callId;
 }
 
-async function abgehobenerAnruf() {
-  const callId = await gewaehlterAnruf();
+async function abgehobenerAnruf(t) {
+  const callId = await gewaehlterAnruf(t);
   assert.equal((await sende(callId, "call.answered")).status, HTTP_OK);
   const { attrappe } = umgebung;
-  await warteAuf(() =>
+  await speicherBis(t, () =>
     attrappe.anfragen.some(
       (anfrage) => anfrage.path === "/v2/calls" && istEl(anfrage) && anfrage.roh.includes(callId),
     ),
   );
-  await warteAuf(() => aktionen(attrappe, calleeVon(callId), "playback_start").length === EINMAL);
+  await speicherBis(t, () => aktionen(attrappe, calleeVon(callId), "playback_start").length === EINMAL);
   return callId;
 }
 
-async function nachWiedergabeFrist() {
+async function nachWiedergabeFrist(t) {
   const { attrappe } = umgebung;
-  const callId = await abgehobenerAnruf();
+  const callId = await abgehobenerAnruf(t);
   await serverUhrVorstellen();
-  await warteAuf(() => aufleger(attrappe, callId).join() === [EINMAL, EINMAL].join());
+  await speicherBis(t, () => aufleger(attrappe, callId).join() === [EINMAL, EINMAL].join());
   return callId;
 }
 
@@ -336,15 +334,15 @@ async function mitSperre(anweisungen, run) {
   }
 }
 
-test("7775-K1/K2/K7/K3: scheitern Ende und Abrechnung beim Auflegen am gesperrten Speicher, wird der Anruf nach dem Entsperren im Fristen-Takt genau einmal mit Endstatus und Endzeit des Auflegens abgerechnet", async (t) => {
+test("7775-K1/K2/K7/K3: scheitern Ende und Abrechnung beim Auflegen am gesperrten Speicher, wird der Anruf nach dem Entsperren im Fristen-Takt genau einmal mit Endstatus und Endzeit des Auflegens abgerechnet", { timeout: ZEITGRENZE_MS }, async (t) => {
   await starteHermes();
   const { srv } = umgebung;
-  const callId = await nachWiedergabeFrist();
+  const callId = await nachWiedergabeFrist(t);
   const vorher = await kostenCents();
   await mitSperre(SPERRE_ALLES, async () => {
     const auflegen = sende(callId, "call.hangup");
-    await warteAuf(() => srv.stdout.includes(logZeileMit(callId, "ende")));
-    await warteAuf(() => abrechnungGescheitert(callId));
+    await speicherBis(t, () => srv.stdout.includes(logZeileMit(callId, "ende")));
+    await speicherBis(t, () => abrechnungGescheitert(callId));
     await auflegen;
     await umgebung.srv.abschlussAbwarten();
     await serverUhrVorstellen();
@@ -378,25 +376,25 @@ test("7775-K1/K2/K7/K3: scheitern Ende und Abrechnung beim Auflegen am gesperrte
   );
 
   const gebucht = await kostenCents();
-  await abgehobenerAnruf();
+  await abgehobenerAnruf(t);
   umgebung.srv = await srv.neustart();
-  await abgehobenerAnruf();
+  await abgehobenerAnruf(t);
   assert.equal(await kostenCents(), gebucht, "nach dem Neustart wird der nachgeholte Anruf nicht ein zweites Mal gebucht");
 });
 
-test("7775-K6: erst die nachgeholten 7 Cent erreichen die Kostendecke; danach lehnt POST /api/calls wie bei erreichter Kostendecke ab", async (t) => {
+test("7775-K6: erst die nachgeholten 7 Cent erreichen die Kostendecke; danach lehnt POST /api/calls wie bei erreichter Kostendecke ab", { timeout: ZEITGRENZE_MS }, async (t) => {
   await starteHermes({ DEFAULT_TENANT_BUDGET_CENTS: String(DECKE_CENTS) });
   const { srv } = umgebung;
-  const callId = await nachWiedergabeFrist();
+  const callId = await nachWiedergabeFrist(t);
   const nachgeholt = [callId];
   await mitSperre(SPERRE_ABRECHNUNG, async () => {
     await sende(callId, "call.hangup");
-    await warteAuf(() => abrechnungGescheitert(callId));
+    await speicherBis(t, () => abrechnungGescheitert(callId));
     await srv.abschlussAbwarten();
-    const vorNachholen = await abgehobenerAnruf();
+    const vorNachholen = await abgehobenerAnruf(t);
     await sende(vorNachholen, "call.hangup");
     await speicherBis(t, async () => (await anrufIn(vorNachholen)).status !== "active");
-    await warteAuf(() => abrechnungGescheitert(vorNachholen));
+    await speicherBis(t, () => abrechnungGescheitert(vorNachholen));
     await srv.abschlussAbwarten();
     nachgeholt.push(vorNachholen);
   });

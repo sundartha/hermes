@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
-import { seedState, seedCall, warteAufEreignis } from "../helpers.js";
+import { seedState, seedCall } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abschlussFuerAnruf } from "../../src/billing/kosten-abschluss.ts";
 
@@ -15,11 +15,11 @@ const MITSCHNITT_SEKUNDEN = 60;
 const LEG_ID = "cc_herkunft_1";
 const SWEEP_TAKT_MS = 61_000;
 const KURZER_TAKT_MS = 50;
-const ABGLEICH_FRIST_MS = 10_000;
+const ZEITGRENZE_MS = 120_000;
 const SWEEP_MIT_KANDIDAT = /\[cost-truing\] sweep trigger=\S+ kandidaten=[1-9]/;
 
-async function nachErstemSweep(srv, auswahl) {
-  await warteAufEreignis([srv.ereignisse], () => SWEEP_MIT_KANDIDAT.test(srv.stdout), { timeoutMs: ABGLEICH_FRIST_MS });
+async function nachErstemSweep(t, srv, auswahl) {
+  await srv.warteBis(t, () => SWEEP_MIT_KANDIDAT.test(srv.stdout));
   const gefunden = auswahl(await srv.leseSpeicher());
   assert.ok(gefunden, "Zustand nach dem Sweep fehlt");
   return gefunden;
@@ -76,7 +76,7 @@ function beendeterAnruf({ schaetzung = SCHAETZUNG_CENT, minutenHer = IN_FRIST_MI
   });
 }
 
-async function gespeicherteHerkunftNachAbgleich({ anruf, records }) {
+async function gespeicherteHerkunftNachAbgleich(t, { anruf, records }) {
   return mitAnbieterAttrappe(records, async (anbieterUrl) => {
     const srv = await starteHermesAufPglite({
       seed: seedState({ calls: [anruf] }),
@@ -93,31 +93,31 @@ async function gespeicherteHerkunftNachAbgleich({ anruf, records }) {
       },
     });
     try {
-      return await nachErstemSweep(srv, (stand) => stand.calls.find((call) => call.id === anruf.id));
+      return await nachErstemSweep(t, srv, (stand) => stand.calls.find((call) => call.id === anruf.id));
     } finally {
       await srv.stop();
     }
   });
 }
 
-test("Kostenabgleich: fehlt dem Anruf ein Pflicht-Belegtyp, steht die Herkunft 'incomplete' im Store", async () => {
-  const gespeichert = await gespeicherteHerkunftNachAbgleich({
+test("Kostenabgleich: fehlt dem Anruf ein Pflicht-Belegtyp, steht die Herkunft 'incomplete' im Store", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const gespeichert = await gespeicherteHerkunftNachAbgleich(t, {
     anruf: beendeterAnruf({ costProfile: "telnyx_budget" }),
     records: [sipRecord],
   });
   assert.equal(gespeichert.costTruedSource, TEXT_UNVOLLSTAENDIG);
 });
 
-test("Kostenabgleich: ein voll belegter Anruf ohne Schaetzung speichert die Herkunft 'no_estimate'", async () => {
-  const gespeichert = await gespeicherteHerkunftNachAbgleich({
+test("Kostenabgleich: ein voll belegter Anruf ohne Schaetzung speichert die Herkunft 'no_estimate'", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const gespeichert = await gespeicherteHerkunftNachAbgleich(t, {
     anruf: beendeterAnruf({ costProfile: "telnyx_budget", schaetzung: null }),
     records: [sipRecord, callControlRecord],
   });
   assert.equal(gespeichert.costTruedSource, TEXT_OHNE_SCHAETZUNG);
 });
 
-test("Kostenabgleich: nach Fristablauf mit fehlendem Traeger speichert die Herkunft 'kostenbuch_teilbeleg'", async () => {
-  const gespeichert = await gespeicherteHerkunftNachAbgleich({
+test("Kostenabgleich: nach Fristablauf mit fehlendem Traeger speichert die Herkunft 'kostenbuch_teilbeleg'", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const gespeichert = await gespeicherteHerkunftNachAbgleich(t, {
     anruf: beendeterAnruf({ costProfile: "telnyx_inbound_el_convai", minutenHer: NACH_FRIST_MINUTEN_HER }),
     records: [sipRecord, callControlRecord],
   });
@@ -202,7 +202,7 @@ function elBelegZeile(anruf) {
   };
 }
 
-test("Kostenabgleich: der Sweep ruft den ElevenLabs-Gespraechsabruf mit Konto und Schluessel und belegt die Zeile", async () => {
+test("Kostenabgleich: der Sweep ruft den ElevenLabs-Gespraechsabruf mit Konto und Schluessel und belegt die Zeile", { timeout: ZEITGRENZE_MS }, async (t) => {
   const anruf = {
     ...beendeterAnruf({ costProfile: "el_convai_sip" }),
     elevenlabsConversationId: EL_CONV_ID,
@@ -226,7 +226,7 @@ test("Kostenabgleich: der Sweep ruft den ElevenLabs-Gespraechsabruf mit Konto un
       },
     });
     try {
-      const zeile = await nachErstemSweep(srv, (stand) =>
+      const zeile = await nachErstemSweep(t, srv, (stand) =>
         stand.callCostEvidence.find((eintrag) => eintrag.traeger === "elevenlabs_convai"),
       );
       assert.equal(zeile.betragMikroCents, EL_NEU_MIKRO_CENTS);

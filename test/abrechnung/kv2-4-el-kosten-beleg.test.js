@@ -1,4 +1,5 @@
 import { test } from "node:test";
+import { EventEmitter } from "node:events";
 import assert from "node:assert/strict";
 
 import {
@@ -21,7 +22,8 @@ import {
   CONVERSATION_FAILED_INVALID_DESTINATION,
 } from "../fixtures/elevenlabs-conversations.js";
 import { mitRegistrierterDid } from "../helpers/elevenlabs-anrufstart-attrappe.mjs";
-import { BOOTSTRAP_TENANT_ID as BOOTSTRAP, legeMandantAn, makePgStore, makePgTestStore } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID as BOOTSTRAP, legeMandantAn, makePgStore, makePgTestStore, warteBis } from "../pg-helpers.js";
+import { pgliteAenderungen } from "../gemeinsam/pglite-instanz.js";
 
 const B2_ANRUF_1_MIKRO_CENTS = 10_420_301;
 const ZWEI_ZEILEN = 2;
@@ -299,8 +301,7 @@ async function ladeOutbound() {
 }
 
 const POLL_MS = 5;
-const WARTE_MS = 4000;
-const WARTE_TAKT_MS = 10;
+const ZEITGRENZE_MS = 120_000;
 
 function testConfig() {
   return {
@@ -357,29 +358,20 @@ const neuerAnruf = () =>
     tenantId: BOOTSTRAP,
   });
 
-async function warteBis(pruefung) {
-  const grenze = Date.now() + WARTE_MS;
-  while (Date.now() < grenze) {
-    if (await pruefung()) return true;
-    await new Promise((weiter) => setTimeout(weiter, WARTE_TAKT_MS));
-  }
-  return false;
-}
-
 async function bindeGespraech(outbound, callId, conversationId) {
   speicher.recordElevenlabsConversationId(callId, conversationId);
   await speicher.markAnswered(callId);
   await outbound.abfrageDurchLauf(callId);
 }
 
-test("KV2-4 (c): das regulaere Ende markiert nachreifbar=true, reife=vorlaeufig", async () => {
+test("KV2-4 (c): das regulaere Ende markiert nachreifbar=true, reife=vorlaeufig", { timeout: ZEITGRENZE_MS }, async (t) => {
   const call = neuerAnruf();
   const outbound = await outboundFactory(speicher);
   await mitAttrappe(
     { gespraech: CONVERSATION_DONE_MIT_KOSTEN },
     async () => {
       await bindeGespraech(outbound, call.id, CONVERSATION_DONE_MIT_KOSTEN.conversation_id);
-      return warteBis(() =>
+      return warteBis(t, { quellen: [pgliteAenderungen] }, () =>
         speicher
           .callCostEvidence(call.id)
           .some((zeile) => zeile.traeger === KOSTENART.ELEVENLABS_CONVAI),
@@ -395,14 +387,14 @@ test("KV2-4 (c): das regulaere Ende markiert nachreifbar=true, reife=vorlaeufig"
   assert.equal(zeile.betragMikroCents, B2_ANRUF_1_MIKRO_CENTS);
 });
 
-test("KV2-4 (c): der Abbruchweg markiert nachreifbar=false, reife bleibt vorlaeufig (nicht beleg_strukturell_unbeschaffbar)", async () => {
+test("KV2-4 (c): der Abbruchweg markiert nachreifbar=false, reife bleibt vorlaeufig (nicht beleg_strukturell_unbeschaffbar)", { timeout: ZEITGRENZE_MS }, async (t) => {
   const call = neuerAnruf();
   const outbound = await outboundFactory(speicher);
   await mitAttrappe(
     { gespraech: CONVERSATION_DONE_MIT_KOSTEN },
     () => bindeGespraech(outbound, call.id, CONVERSATION_DONE_MIT_KOSTEN.conversation_id),
   );
-  await warteBis(async () => Boolean((await speicher.leseCall(call.id))?.elevenlabsConversationId));
+  await warteBis(t, { quellen: [pgliteAenderungen] }, async () => Boolean((await speicher.leseCall(call.id))?.elevenlabsConversationId));
   await mitAttrappe(
     { gespraech: CONVERSATION_DONE_MIT_KOSTEN },
     () => outbound.endActiveCall(call.id),
@@ -420,7 +412,7 @@ test("KV2-4 (c): der Abbruchweg markiert nachreifbar=false, reife bleibt vorlaeu
   assert.equal(zeile.betragMikroCents, B2_ANRUF_1_MIKRO_CENTS);
 });
 
-test("KV2-4 (e): der Belegweg beruehrt weder Gate-Achse noch Erloes-Buch", async () => {
+test("KV2-4 (e): der Belegweg beruehrt weder Gate-Achse noch Erloes-Buch", { timeout: ZEITGRENZE_MS }, async (t) => {
   const call = neuerAnruf();
   const vorherUsage = JSON.parse(JSON.stringify(speicher.usageOf(BOOTSTRAP)));
   const outbound = await outboundFactory(speicher);
@@ -428,7 +420,7 @@ test("KV2-4 (e): der Belegweg beruehrt weder Gate-Achse noch Erloes-Buch", async
     { gespraech: CONVERSATION_DONE_MIT_KOSTEN },
     async () => {
       await bindeGespraech(outbound, call.id, CONVERSATION_DONE_MIT_KOSTEN.conversation_id);
-      return warteBis(() =>
+      return warteBis(t, { quellen: [pgliteAenderungen] }, () =>
         speicher
           .callCostEvidence(call.id)
           .some((zeile) => zeile.traeger === KOSTENART.ELEVENLABS_CONVAI),
@@ -439,9 +431,10 @@ test("KV2-4 (e): der Belegweg beruehrt weder Gate-Achse noch Erloes-Buch", async
   assert.deepStrictEqual(nachherUsage, vorherUsage, "der Belegweg bucht auf KEINE Gate-/Erloes-Achse");
 });
 
-test("KV2-4: Fail-soft - ein Store-Fehler im Belegweg haelt Terminierung/Abrechnung nicht auf", async () => {
+test("KV2-4: Fail-soft - ein Store-Fehler im Belegweg haelt Terminierung/Abrechnung nicht auf", { timeout: ZEITGRENZE_MS }, async (t) => {
   const call = neuerAnruf();
   let billGerufen = false;
+  const billMeldungen = new EventEmitter();
   const werfendeStore = {
     ...speicher,
     recordCallCostEvidence: () => {
@@ -451,6 +444,7 @@ test("KV2-4: Fail-soft - ein Store-Fehler im Belegweg haelt Terminierung/Abrechn
   const outbound = await outboundFactory(werfendeStore, async ({ persistEnd, bill }) => {
     await persistEnd?.();
     billGerufen = true;
+    billMeldungen.emit("aenderung", "bill");
     await bill?.();
   });
   const zeilen = [];
@@ -461,7 +455,7 @@ test("KV2-4: Fail-soft - ein Store-Fehler im Belegweg haelt Terminierung/Abrechn
       { gespraech: CONVERSATION_DONE_MIT_KOSTEN },
       async () => {
         await bindeGespraech(outbound, call.id, CONVERSATION_FAILED_INVALID_DESTINATION.conversation_id);
-        return warteBis(() => billGerufen);
+        return warteBis(t, { quellen: [billMeldungen] }, () => billGerufen);
       },
     );
   } finally {
