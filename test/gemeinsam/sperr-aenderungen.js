@@ -49,9 +49,7 @@ async function beobachten(lauf, anfang) {
     const jetzt = await abbildLesen(lauf.hoerer, "SELECT pg_temp.sperr_warten($1, $2) AS abbild", [lauf.datenbank, zuletzt]);
     if (!lauf.offen) return;
     zuletzt = jetzt;
-    const { quelle } = lauf;
-    quelle.abbild = JSON.parse(zuletzt);
-    quelle.emit("aenderung", "sperren", quelle.abbild);
+    lauf.quelle.emit("aenderung", "sperren", JSON.parse(zuletzt));
   }
 }
 
@@ -84,7 +82,6 @@ export async function sperrAenderungen(t, adresse) {
   quelle.pid = lauf.pid;
   await hoerer.query(FUNKTIONEN_SQL);
   const anfang = await abbildLesen(hoerer, "SELECT pg_temp.sperr_abbild($1) AS abbild", [lauf.datenbank]);
-  quelle.abbild = JSON.parse(anfang);
   void beobachten(lauf, anfang).catch(() => (lauf.offen = false));
   return quelle;
 }
