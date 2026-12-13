@@ -5,16 +5,16 @@ import { POSTGRES_VARIABLE, mitVerbindung } from "./echtes-postgres.js";
 
 export const SPERR_QUELLE_NAME = "sperr-aenderungen";
 const BEENDEN_FRIST_MS = 5_000;
+const ABGEBROCHENE_ABFRAGE = "57014";
 
-const FUNKTIONEN_SQL = `CREATE FUNCTION pg_temp.sperr_abbild(datenbank text) RETURNS text LANGUAGE sql AS $f$
-  SELECT json_build_object(
+const ABBILD_SQL = `SELECT json_build_object(
     'sitzungen', coalesce((SELECT json_agg(json_build_object(
         'pid', pid,
         'wartet', coalesce(wait_event_type = 'Lock', false),
         'offen', coalesce(state LIKE 'idle in transaction%', false),
         'schreibt', backend_xid IS NOT NULL) ORDER BY pid)
       FROM pg_stat_activity
-      WHERE datname = datenbank
+      WHERE datname = $1
         AND (wait_event_type = 'Lock' OR state LIKE 'idle in transaction%' OR backend_xid IS NOT NULL)), '[]'::json),
     'sperren', coalesce((SELECT json_agg(json_build_object(
         'pid', l.pid, 'locktype', l.locktype, 'relation', l.relation,
@@ -22,8 +22,11 @@ const FUNKTIONEN_SQL = `CREATE FUNCTION pg_temp.sperr_abbild(datenbank text) RET
         ORDER BY l.pid, l.locktype, l.relation, l.classid, l.objid, l.objsubid)
       FROM pg_locks l
       WHERE NOT l.granted
-        AND (l.database = (SELECT oid FROM pg_database WHERE datname = datenbank)
-          OR l.pid IN (SELECT pid FROM pg_stat_activity WHERE datname = datenbank))), '[]'::json))::text
+        AND (l.database = (SELECT oid FROM pg_database WHERE datname = $1)
+          OR l.pid IN (SELECT pid FROM pg_stat_activity WHERE datname = $1))), '[]'::json))::text AS abbild`;
+
+const FUNKTIONEN_SQL = `CREATE FUNCTION pg_temp.sperr_abbild(datenbank text) RETURNS text LANGUAGE sql AS $f$
+  ${ABBILD_SQL}
 $f$;
 CREATE FUNCTION pg_temp.sperr_warten(datenbank text, zuletzt text) RETURNS text LANGUAGE plpgsql AS $f$
 DECLARE jetzt text;
@@ -43,14 +46,23 @@ async function abbildLesen(hoerer, sql, werte) {
   return rows[0].abbild;
 }
 
-async function beobachten(lauf, anfang) {
-  let zuletzt = anfang;
+async function naechstesAbbild(lauf) {
+  try {
+    return await abbildLesen(lauf.hoerer, "SELECT pg_temp.sperr_warten($1, $2) AS abbild", [lauf.datenbank, lauf.zuletzt]);
+  } catch (fehler) {
+    if (fehler.code === ABGEBROCHENE_ABFRAGE && lauf.offen) return null;
+    throw fehler;
+  }
+}
+
+async function beobachten(lauf) {
   while (lauf.offen) {
-    const jetzt = await abbildLesen(lauf.hoerer, "SELECT pg_temp.sperr_warten($1, $2) AS abbild", [lauf.datenbank, zuletzt]);
+    const jetzt = await naechstesAbbild(lauf);
     if (!lauf.offen) return;
-    zuletzt = jetzt;
+    if (jetzt === null) continue;
+    lauf.merken(jetzt);
     const { quelle } = lauf;
-    quelle.abbild = JSON.parse(zuletzt);
+    quelle.abbild = JSON.parse(jetzt);
     quelle.emit("aenderung", "sperren", quelle.abbild);
   }
 }
@@ -59,7 +71,17 @@ async function beenden(lauf) {
   if (lauf.pid !== undefined) {
     await mitVerbindung(lauf.verwaltung, (kurz) => kurz.query("SELECT pg_terminate_backend($1, $2)", [lauf.pid, BEENDEN_FRIST_MS]));
   }
-  await lauf.hoerer.end().catch(() => {});
+  await Promise.all([lauf.hoerer.end().catch(() => {}), lauf.leser.end().catch(() => {})]);
+}
+
+async function frischLesen(lauf) {
+  const { rows } = await lauf.leser.query(ABBILD_SQL, [lauf.datenbank]);
+  const gelesen = rows[0].abbild;
+  if (gelesen !== lauf.zuletzt && lauf.offen) {
+    lauf.merken(gelesen);
+    await lauf.leser.query("SELECT pg_cancel_backend($1)", [lauf.pid]);
+  }
+  return JSON.parse(gelesen);
 }
 
 async function eigenePid(hoerer) {
@@ -74,7 +96,11 @@ export async function sperrAenderungen(t, adresse) {
   const verwaltung = process.env[POSTGRES_VARIABLE];
   const quelle = new EventEmitter();
   const hoerer = new pg.Client({ connectionString: verwaltung, application_name: SPERR_QUELLE_NAME });
-  const lauf = { quelle, hoerer, verwaltung, datenbank: datenbankAus(adresse), offen: true, pid: undefined, beendet: null, fehler: null };
+  const leser = new pg.Client({ connectionString: verwaltung, application_name: SPERR_QUELLE_NAME });
+  const lauf = { quelle, hoerer, leser, verwaltung, datenbank: datenbankAus(adresse), offen: true, pid: undefined, zuletzt: undefined, beendet: null, fehler: null };
+  lauf.merken = (abbild) => {
+    lauf.zuletzt = abbild;
+  };
   const abbruchMelden = (ursache) => {
     if (!lauf.offen) return;
     lauf.offen = false;
@@ -83,9 +109,12 @@ export async function sperrAenderungen(t, adresse) {
   };
   hoerer.on("error", (fehler) => abbruchMelden(fehler));
   hoerer.on("end", () => abbruchMelden("Verbindung unerwartet beendet"));
-  quelle.lesen = () => {
+  leser.on("error", (fehler) => abbruchMelden(fehler));
+  quelle.lesen = async () => {
     if (lauf.fehler) throw lauf.fehler;
-    return quelle.abbild;
+    const abbild = await frischLesen(lauf);
+    if (lauf.fehler) throw lauf.fehler;
+    return abbild;
   };
   quelle.schliessen = () => {
     lauf.offen = false;
@@ -93,12 +122,12 @@ export async function sperrAenderungen(t, adresse) {
     return lauf.beendet;
   };
   t.after(quelle.schliessen);
-  await hoerer.connect();
+  await Promise.all([hoerer.connect(), leser.connect()]);
   lauf.pid = await eigenePid(hoerer);
   quelle.pid = lauf.pid;
   await hoerer.query(FUNKTIONEN_SQL);
-  const anfang = await abbildLesen(hoerer, "SELECT pg_temp.sperr_abbild($1) AS abbild", [lauf.datenbank]);
-  quelle.abbild = JSON.parse(anfang);
-  void beobachten(lauf, anfang).catch((fehler) => abbruchMelden(fehler));
+  lauf.merken(await abbildLesen(hoerer, "SELECT pg_temp.sperr_abbild($1) AS abbild", [lauf.datenbank]));
+  quelle.abbild = JSON.parse(lauf.zuletzt);
+  void beobachten(lauf).catch((fehler) => abbruchMelden(fehler));
   return quelle;
 }

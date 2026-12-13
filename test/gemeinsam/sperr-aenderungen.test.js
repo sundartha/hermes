@@ -11,10 +11,11 @@ const ZEITGRENZE_MS = 120_000;
 const SPERRE = 7619;
 const LESUNGEN = 100;
 const LESUNGEN_IN_OFFENER_TRANSAKTION = 300;
+const WECHSEL_DER_WARTENDEN = 30;
 const SPERRE_NEHMEN_SQL = "SELECT pg_advisory_lock($1)";
 const SPERRE_GEBEN_SQL = "SELECT pg_advisory_unlock($1)";
 const WARTENDE_SQL = "SELECT count(*)::int AS anzahl FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'";
-const SITZUNGEN_SQL = "SELECT count(*)::int AS anzahl FROM pg_stat_activity WHERE datname = current_database()";
+const SITZUNGEN_SQL = "SELECT count(*)::int AS anzahl FROM pg_stat_activity WHERE datname = current_database() AND backend_type = 'client backend'";
 const QUELLEN_SITZUNGEN_SQL = "SELECT count(*)::int AS anzahl FROM pg_stat_activity WHERE datname = current_database() AND application_name = $1";
 const OBJEKTE_SQL = "SELECT (SELECT count(*) FROM pg_class)::int + (SELECT count(*) FROM pg_proc)::int + (SELECT count(*) FROM pg_namespace)::int AS anzahl";
 const SITZUNG_DA_SQL = "SELECT count(*)::int AS anzahl FROM pg_stat_activity WHERE pid = $1";
@@ -133,10 +134,37 @@ test("Liest der Test die Wartenden 300-mal ueber die feste Verbindung, die in of
     await bisWartende(t, { sql, sperren: quelle }, 0);
   }
   const wartet = wartender.query("SELECT id FROM eintrag WHERE id = 1 FOR UPDATE");
+  await warteBis(t, { quellen: [quelle] }, () => meldungen.length > 0);
   await bisWartende(t, { sql, sperren: quelle }, 1);
   assert.ok(nenntIn(meldungen[0], wartender.processID), "die Lesungen ueber die sperrende Verbindung loesen keine Meldung aus, die erste Meldung enthaelt schon den Wartenden");
   await halter.query("COMMIT");
   await wartet;
+});
+
+async function nachDemVerlassen(t, { quelle, leser }, { halter, wartender }) {
+  const wartet = wartender.query(SPERRE_NEHMEN_SQL, [SPERRE]);
+  await bisWartende(t, { sperren: quelle }, 1);
+  await halter.query(SPERRE_GEBEN_SQL, [SPERRE]);
+  await wartet;
+  let wiederWartend = false;
+  const geendet = bisWartende(t, { sperren: quelle }, 1).then(() => wiederWartend);
+  assert.equal(await anzahl(leser, WARTENDE_SQL), 0, "nach dem Verlassen wartet niemand");
+  wiederWartend = true;
+  const neuWartet = halter.query(SPERRE_NEHMEN_SQL, [SPERRE]);
+  assert.equal(await geendet, true, "bisWartende endet nach dem Verlassen nicht aus dem alten Stand, sondern erst, wenn wieder jemand wartet");
+  await wartender.query(SPERRE_GEBEN_SQL, [SPERRE]);
+  await neuWartet;
+}
+
+test("Hat ein Wartender die Sperre gerade verlassen, endet bisWartende auf einen Wartenden erst, wenn wieder jemand wartet", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const umgebung = await mitSperrDatenbank(t);
+  if (!umgebung) return;
+  const { db, halter, wartender, leser } = umgebung;
+  const quelle = await sperrAenderungen(t, db.adresse);
+  await halter.query(SPERRE_NEHMEN_SQL, [SPERRE]);
+  for (let wechsel = 0; wechsel < WECHSEL_DER_WARTENDEN; wechsel += 1) {
+    await nachDemVerlassen(t, { quelle, leser }, { halter, wartender });
+  }
 });
 
 test("Eine wartende Sitzung in einer anderen Datenbank loest bei der Quelle nichts aus", { timeout: ZEITGRENZE_MS }, async (t) => {
@@ -192,5 +220,5 @@ test("Bricht die Beobachtung der Quelle ab, meldet sie das, und die Bedingung vo
   await mitVerbindung(process.env[POSTGRES_VARIABLE], (verwaltung) => verwaltung.query("SELECT pg_terminate_backend($1)", [quelle.pid]));
   await abgebrochen;
   assert.ok(meldungen.at(-1) instanceof Error, "die Quelle meldet den Abbruch als Aenderung");
-  assert.throws(() => quelle.lesen(), /abgebrochen/, "jede weitere Lesung wirft den Abbruch");
+  await assert.rejects(quelle.lesen(), /abgebrochen/, "jede weitere Lesung wirft den Abbruch");
 });
