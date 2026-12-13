@@ -62,9 +62,10 @@ test("Ein Flush zwischen dem Schreiben und der Bestaetigung der Konversation set
   const gebremst = runnerMitGehaltenerBestaetigung(runner);
   const store = makePgStore(gebremst.runner);
   await store.init();
-  assert.ok(await store.attachActiveCall(callId));
+  const stand = await store.attachActiveCall(callId);
+  assert.ok(stand);
   gebremst.haltenAb();
-  const bindung = store.bindInboundElConversation(callId, { conversationId: KONVERSATION, nowIso: JETZT_ISO });
+  const bindung = store.bindInboundElConversation(callId, { conversationId: KONVERSATION, nowIso: JETZT_ISO, stand });
   store.save();
   await store.drainFlushes();
   gebremst.freigeben();
@@ -90,8 +91,9 @@ test("Ein Flush mit veraltetem Spiegel ersetzt eine gebundene Konversation und i
   assert.ok(await veraltet.attachActiveCall(callId));
   const bindende = makePgStore(runner);
   await bindende.init();
-  assert.ok(await bindende.attachActiveCall(callId));
-  assert.equal(await bindende.bindInboundElConversation(callId, { conversationId: KONVERSATION, nowIso: JETZT_ISO }).dauerhaft, true);
+  const stand = await bindende.attachActiveCall(callId);
+  assert.ok(stand);
+  assert.equal(await bindende.bindInboundElConversation(callId, { conversationId: KONVERSATION, nowIso: JETZT_ISO, stand }).dauerhaft, true);
   veraltet.recordElevenlabsConversationId(callId, "conv_6303_fremde");
   await veraltet.drainFlushes();
   assert.deepEqual(await zeileLesen(runner, callId), { konversation: KONVERSATION, gebunden: JETZT_ISO });

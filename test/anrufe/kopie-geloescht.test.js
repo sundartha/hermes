@@ -3,6 +3,7 @@ import { mock, test } from "node:test";
 
 import express from "express";
 
+import { KOSTENPROFIL } from "../../src/billing/kostenarten.ts";
 import { config } from "../../src/config.ts";
 import { makeFristenLauf } from "../../src/telephony/fristen-lauf.ts";
 import { wireWebLogin } from "../../src/wiring/web-login.js";
@@ -26,6 +27,9 @@ const ABGESCHLOSSEN_AM = "2020-01-02T03:04:05.000Z";
 const HALT_GRUND = "active_call_on_number";
 const AUDIT_ABGEBROCHEN = "did_release_aborted";
 const ANLEGEN_ABGELEHNT = /INSERT INTO call\s*\(/;
+const ANRUFER = "+4915799990083";
+const KONVERSATION = "conv_kopie_geloescht";
+const GEBUNDEN_AM = "2026-01-01T00:00:00.000Z";
 
 function runnerMitAbgelehntemAnlegen(runner) {
   return {
@@ -202,4 +206,42 @@ test("Kopie gelöscht (5): eraseTenantData trägt nur die Anrufe des gelöschten
   await store.eraseTenantData(MANDANT);
   assert.equal(store.anrufHierBewacht(geloescht.id), false, "der Anruf des gelöschten Mandanten ist nicht mehr bewacht");
   assert.equal(store.anrufHierBewacht(bleibt.id), true, "der Anruf eines anderen Mandanten bleibt bewacht");
+});
+
+async function bindungInZeile(runner, callId) {
+  return runner.withClient(async (client) => {
+    await client.query(`SELECT set_config('app.current_tenant', $1, false)`, [BOOTSTRAP_TENANT_ID]);
+    const { rows } = await client.query("SELECT elevenlabs_conversation_id, el_bound_at, stream_token FROM call WHERE id = $1", [callId]);
+    return { konversation: rows[0].elevenlabs_conversation_id, gebunden: rows[0].el_bound_at?.toISOString() ?? null, streamToken: rows[0].stream_token };
+  });
+}
+
+async function wartenderEingehenderElAnruf(store) {
+  const call = store.createCall({ direction: "inbound", from: ANRUFER, to: NUMMER, tenantId: BOOTSTRAP_TENANT_ID, provider: "telnyx" });
+  await store.persistCall(call.id);
+  await store.recordCostProfile(call.id, KOSTENPROFIL.TELNYX_INBOUND_EL_CONVAI);
+  await store.markAnswered(call.id);
+  return call.id;
+}
+
+test("Kopie gelöscht (6): eine frisch gestartete Instanz bindet den wartenden EL-Anruf einer anderen Instanz auf dem übergebenen Stand aus der Datenbank; ohne Stand bindet sie nicht", async () => {
+  const { store: a, runner } = await makePgTestStore();
+  const callId = await wartenderEingehenderElAnruf(a);
+  const b = makePgStore(runner);
+  await b.init();
+
+  const ohneStand = b.bindInboundElConversation(callId, { conversationId: KONVERSATION, nowIso: GEBUNDEN_AM });
+  assert.equal(ohneStand.bound, false, "ohne übergebenen Stand bindet der pg-Speicher nicht");
+  assert.equal(ohneStand.changed, false, "ohne übergebenen Stand ändert der pg-Speicher nichts");
+  assert.equal((await bindungInZeile(runner, callId)).konversation, null, "ohne übergebenen Stand bleibt die Zeile ohne Konversation");
+
+  const stand = await b.leseCallUngebunden(callId);
+  const bindung = b.bindInboundElConversation(callId, { conversationId: KONVERSATION, nowIso: GEBUNDEN_AM, stand });
+  assert.equal(bindung.bound, true, "mit dem Stand aus der Datenbank bindet auch eine Instanz ohne Kopie die Konversation");
+  assert.equal(bindung.changed, true, "die erste Bindung ändert den Anruf");
+  assert.equal(await bindung.dauerhaft, true, "die Bindung steht dauerhaft in der Zeile");
+  const zeile = await bindungInZeile(runner, callId);
+  assert.deepEqual({ konversation: zeile.konversation, gebunden: zeile.gebunden }, { konversation: KONVERSATION, gebunden: GEBUNDEN_AM });
+  assert.deepEqual({ id: bindung.call.id, streamToken: bindung.call.streamToken }, { id: callId, streamToken: zeile.streamToken }, "die Bindung liefert den vollständigen Anruf der Zeile");
+  assert.equal(stand.elevenlabsConversationId, null, "der übergebene Stand des Aufrufers wird nicht verändert");
 });

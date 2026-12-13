@@ -336,7 +336,7 @@ test("Wache-Register (8): das Register führt Kostenprofil, Bindung, Brücke, Na
   const call = await bestaetigterEigenerAnruf();
   const konversation = "conv_wache_nachgefuehrt";
   await store.recordCostProfile(call.id, EL_EINGANG_PROFIL);
-  const bindung = store.bindInboundElConversation(call.id, { conversationId: konversation, nowIso: GEBUNDEN_AM });
+  const bindung = store.bindInboundElConversation(call.id, { conversationId: konversation, nowIso: GEBUNDEN_AM, stand: await store.leseCall(call.id) });
   assert.equal(bindung.changed, true);
   await bindung.dauerhaft;
   const eintragNachBindung = () => store.bewachteAnrufe().find((eintrag) => eintrag.id === call.id);
