@@ -10,7 +10,6 @@ import {
   nowSeconds,
   seedCall,
   seedState,
-  warteBisEreignis,
 } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { elInboundInitSpawnEnv } from "../_iel-inbound-harness.js";
@@ -18,6 +17,7 @@ import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { serverUhrUmgebung, serverUhrVersatzMs, stelleServerUhrVor } from "../helpers/server-uhr.mjs";
 
 const TENANT_ID = seedCall().tenantId;
+const ZEITGRENZE_MS = 120_000;
 const HTTP_OK = 200;
 const UHR_SCHRITT_MS = 30_000;
 const MS_PRO_SEKUNDE = 1_000;
@@ -55,8 +55,7 @@ const uhrUndTaktUmgebung = () => {
   };
 };
 
-const warteAuf = (bedingung) =>
-  warteBisEreignis([umgebung.srv.ereignisse, umgebung.attrappe.ereignisse], bedingung);
+const warteAuf = (t, bedingung) => umgebung.srv.warteBis(t, bedingung, [umgebung.attrappe.ereignisse]);
 const wiedergabeFristAblaufen = () => stelleServerUhrVor(umgebung.srv);
 const elFristAblaufen = async () => {
   for (let schritt = 0; schritt < EL_FRIST_SCHRITTE; schritt += 1) {
@@ -177,8 +176,6 @@ const anrufIn = async (id) => {
 };
 const rueckfallLog = (grund, callId) => `[el-vorspann] rueckfall grund=${grund} call=${callId}`;
 const abgerechnet = async (callId) => Boolean((await anrufIn(callId)).billedAt);
-const speicherBis = (t, bedingung) =>
-  umgebung.srv.warteBis(t, bedingung, [umgebung.attrappe.ereignisse]);
 
 
 function sende(callId, typ, { bein = calleeVon(callId), status = "completed" } = {}) {
@@ -202,7 +199,7 @@ function sende(callId, typ, { bein = calleeVon(callId), status = "completed" } =
   });
 }
 
-async function abgehobenerAnruf() {
+async function abgehobenerAnruf(t) {
   const antwort = await abrufMitFrist(`${umgebung.srv.localUrl}/api/calls`, {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -215,79 +212,79 @@ async function abgehobenerAnruf() {
   const { callId } = await antwort.json();
   assert.equal((await sende(callId, "call.answered")).status, HTTP_OK);
   const { attrappe } = umgebung;
-  await warteAuf(() =>
+  await warteAuf(t, () =>
     attrappe.anfragen.some(
       (anfrage) => anfrage.path === "/v2/calls" && istEl(anfrage) && anfrage.roh.includes(callId),
     ),
   );
-  await warteAuf(() => aktionen(attrappe, calleeVon(callId), "playback_start").length === EINMAL);
+  await warteAuf(t, () => aktionen(attrappe, calleeVon(callId), "playback_start").length === EINMAL);
   return callId;
 }
 
 async function nachElFrist(t) {
-  const callId = await abgehobenerAnruf();
+  const callId = await abgehobenerAnruf(t);
   await sende(callId, "call.playback.ended");
   await elFristAblaufen();
-  await speicherBis(t, async () => (await anrufIn(callId)).failureReason === "el_frist");
+  await warteAuf(t, async () => (await anrufIn(callId)).failureReason === "el_frist");
 }
 
-async function nachWiedergabeFrist() {
-  const callId = await abgehobenerAnruf();
+async function nachWiedergabeFrist(t) {
+  const callId = await abgehobenerAnruf(t);
   await wiedergabeFristAblaufen();
-  await warteAuf(() => gleich(umgebung.attrappe, callId, [EINMAL, EINMAL]));
+  await warteAuf(t, () => gleich(umgebung.attrappe, callId, [EINMAL, EINMAL]));
 }
 
-const elAngenommenGemeldet = (callId) =>
-  warteAuf(() =>
+const elAngenommenGemeldet = (t, callId) =>
+  warteAuf(t, () =>
     new RegExp(`el_angenommen ms_seit_abheben=\\d+ call=${callId}`).test(umgebung.srv.stdout),
   );
 
 const gleich = (attrappe, callId, soll) => aufleger(attrappe, callId).join() === soll.join();
 
-test("3365-F11c: nach der EL-Frist bleibt el_frist der Grund und der Anruf failed", async (t) => {
-  const callId = await abgehobenerAnruf();
+test("3365-F11c: nach der EL-Frist bleibt el_frist der Grund und der Anruf failed", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const callId = await abgehobenerAnruf(t);
   await sende(callId, "call.playback.ended");
   await elFristAblaufen();
-  await speicherBis(t, async () => (await anrufIn(callId)).failureReason === "el_frist");
+  await warteAuf(t, async () => (await anrufIn(callId)).failureReason === "el_frist");
   await sende(callId, "call.hangup");
-  await speicherBis(t, () => abgerechnet(callId));
+  await warteAuf(t, () => abgerechnet(callId));
   assert.equal((await anrufIn(callId)).status, "failed");
   assert.equal((await anrufIn(callId)).failureReason, "el_frist");
 });
 
-test("3365-F5: EL-Annahme vor der EL-Frist fuehrt zur Bruecke, nach der Frist passiert nichts", async (t) => {
+test("3365-F5: EL-Annahme vor der EL-Frist fuehrt zur Bruecke, nach der Frist passiert nichts", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { attrappe } = umgebung;
-  const callId = await abgehobenerAnruf();
+  const callId = await abgehobenerAnruf(t);
   await sende(callId, "call.answered", { bein: elVon(callId) });
   await sende(callId, "call.playback.ended");
-  await warteAuf(() => bruecken(attrappe, callId) === EINMAL);
+  await warteAuf(t, () => bruecken(attrappe, callId) === EINMAL);
   await nachElFrist(t);
   assert.deepEqual(aufleger(attrappe, callId), [NIE, NIE]);
   assert.notEqual((await anrufIn(callId)).failureReason, "el_frist");
 });
 
-test("3365-F6: ohne EL-Annahme wird el_frist vermerkt und es werden beide Beine aufgelegt", async () => {
+test("3365-F6: ohne EL-Annahme wird el_frist vermerkt und es werden beide Beine aufgelegt", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { attrappe, srv } = umgebung;
-  const callId = await abgehobenerAnruf();
+  const callId = await abgehobenerAnruf(t);
   await sende(callId, "call.playback.ended");
-  await nachWiedergabeFrist();
+  await nachWiedergabeFrist(t);
   assert.deepEqual(aufleger(attrappe, callId), [NIE, NIE]);
   await stelleServerUhrVor(umgebung.srv);
-  await warteAuf(() => gleich(attrappe, callId, [EINMAL, EINMAL]));
+  await warteAuf(t, () => gleich(attrappe, callId, [EINMAL, EINMAL]));
   assert.equal((await anrufIn(callId)).failureReason, "el_frist");
   assert.equal(vorkommen(srv.stdout, rueckfallLog("el_frist", callId)), EINMAL);
   assert.equal(bruecken(attrappe, callId), NIE);
 });
 
 
-test("3365-F6a: spaete EL-Annahme nach der EL-Frist ergibt keine Bruecke, auch wenn der Satz abgespielt ist", async () => {
+test("3365-F6a: spaete EL-Annahme nach der EL-Frist ergibt keine Bruecke, auch wenn der Satz abgespielt ist", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { attrappe } = umgebung;
-  const callId = await abgehobenerAnruf();
+  const callId = await abgehobenerAnruf(t);
   await sende(callId, "call.playback.ended");
   await elFristAblaufen();
-  await warteAuf(() => gleich(attrappe, callId, [EINMAL, EINMAL]));
+  await warteAuf(t, () => gleich(attrappe, callId, [EINMAL, EINMAL]));
   await sende(callId, "call.answered", { bein: elVon(callId) });
-  await elAngenommenGemeldet(callId);
+  await elAngenommenGemeldet(t, callId);
   assert.equal(bruecken(attrappe, callId), NIE);
 });
 
