@@ -14,6 +14,7 @@ import {
 } from "./hermes-mit-postgres.js";
 
 const HTTP_OK = 200;
+const ZEITGRENZE_MS = 120_000;
 const HTTP_INTERNAL = 500;
 const ZUSTAND_ANRUFE = 30;
 const MANDANT_A = Object.freeze({ id: "tenant_zst_a", sub: "sub-zst-a", e164: "+4930555000301" });
@@ -92,11 +93,11 @@ test("ZUSTAND-SQL-MANDANT: /api/state von B enthaelt weder Anruf noch Transkript
   });
 });
 
-test("ZUSTAND-SQL-LESEFEHLER: bei gesperrter Datenbank antwortet /api/state mit 500 und ohne calls", async (t) => {
+test("ZUSTAND-SQL-LESEFEHLER: bei gesperrter Datenbank antwortet /api/state mit 500 und ohne calls", { timeout: ZEITGRENZE_MS }, async (t) => {
   if (!postgresVorhanden()) return t.skip("kein Postgres");
-  await mitHermesAufPostgres(t, {}, async ({ srv, db, sql }) => {
+  await mitHermesAufPostgres(t, { aenderungen: true }, async ({ srv, db, sql, aenderungen }) => {
     await neueAnrufe().rufeAn(srv);
-    assert.equal((await anrufeSql(sql, 1)).length, 1);
+    assert.equal((await anrufeSql(sql, 1, { t, aenderungen })).length, 1);
     await sperreDatenbank(sql, db);
     try {
       const antwort = await abrufMitFrist(`${srv.localUrl}/api/state`);
