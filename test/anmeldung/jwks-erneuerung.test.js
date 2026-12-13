@@ -21,8 +21,8 @@ const FEHLER_ZEILE = "[audit] jwks_erneuerung_fehlgeschlagen ip=system grund=ERR
 
 const runde = () => new Promise((r) => setImmediate(r));
 
-async function runden(anzahl, bis = () => false) {
-  for (let i = 0; i < anzahl && !bis(); i += 1) await runde();
+async function runden(anzahl) {
+  for (let i = 0; i < anzahl; i += 1) await runde();
 }
 
 async function neuerSchluessel(kid) {

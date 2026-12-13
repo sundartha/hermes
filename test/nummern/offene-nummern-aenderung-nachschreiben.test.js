@@ -5,6 +5,7 @@ import { mock, test } from "node:test";
 import { makeGracefulShutdown } from "../../src/abschalten.js";
 import { LEBENSZEICHEN_TAKT_MS } from "../../src/begriffe/speicher.ts";
 import {
+  anweisungGehalten,
   auftrag,
   db,
   gehalteneAnweisungen,
@@ -21,7 +22,6 @@ import { pgliteAenderungen } from "../gemeinsam/pglite-instanz.js";
 const { warteBis } = await import("../pg-helpers.js");
 
 const ZEITGRENZE_MS = 120_000;
-const RUNDEN_HOECHSTENS = 10_000;
 const RUNDEN_BEOBACHTET = 100;
 const GESAMTFRIST_MS = 10_000;
 const TAKT_LOG = "[instanz] Nachschreiben offener Nummern fehlgeschlagen:";
@@ -32,15 +32,7 @@ const FLUSH_FEHLER = "[shutdown] Finaler Store-Flush FEHLGESCHLAGEN - Datenverlu
 const runde = () => new Promise((fertig) => setImmediate(fertig));
 const aenderungen = new EventEmitter();
 
-async function bis(bedingung, beschreibung) {
-  for (let versuch = 0; versuch < RUNDEN_HOECHSTENS; versuch += 1) {
-    if (await bedingung()) return;
-    await runde();
-  }
-  assert.fail(beschreibung);
-}
-
-const warte = (t, bedingung) => warteBis(t, { quellen: [aenderungen, pgliteAenderungen] }, bedingung);
+const warte = (t, bedingung) => warteBis(t, { quellen: [aenderungen, anweisungGehalten, pgliteAenderungen] }, bedingung);
 
 const mandantZeilen = async (tenantId) =>
   (await db.query("SELECT id FROM tenant WHERE id = $1", [tenantId])).rows.length;
@@ -216,7 +208,7 @@ test("K5: ein haengendes Nachschreiben wird nicht ein zweites Mal gestartet, und
   halteNaechste(/^UPDATE number/);
 
   mock.timers.tick(LEBENSZEICHEN_TAKT_MS);
-  await bis(() => gehalteneAnweisungen() === 1, "das Nachschreiben haengt");
+  await warte(t, () => gehalteneAnweisungen() === 1);
   mock.timers.tick(LEBENSZEICHEN_TAKT_MS);
   let gestoppt = false;
   const stopp = takt.stoppen().then(() => {
