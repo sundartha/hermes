@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import test from "node:test";
 
-import { postgresVorhanden, zeilenBis } from "../anrufe/hermes-mit-postgres.js";
+import { postgresVorhanden } from "../anrufe/hermes-mit-postgres.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import {
   OIDC_KAUF_ECHT_GEHEIMNIS,
@@ -13,6 +13,7 @@ import {
 } from "../gemeinsam/erfundene-geheimnisse.js";
 import { kaufAufbau } from "../gemeinsam/kauf-zwei-instanzen-aufbau.js";
 import { PLAN_PRICE_BOOT_ENV } from "../helpers.js";
+import { warteBis } from "../pg-helpers.js";
 
 const ZEITGRENZE_MS = 240_000;
 const HTTP_OK = 200;
@@ -120,7 +121,8 @@ test(
   { timeout: ZEITGRENZE_MS },
   async (t) => {
     if (!postgresVorhanden()) return;
-    const { telnyx, sql, a, b, diagnose } = await aufbau(t);
+    const { telnyx, sql, aenderungen, a, b, diagnose } = await aufbau(t);
+    const quellen = [aenderungen, a.ereignisse, b.ereignisse];
     const zeit = await serverSekunden(a);
     const antworten = await Promise.all([
       senden(a, ereignis({ id: "evt_kauf_echt_1", abo: ABO, zeit }), zeit),
@@ -128,10 +130,7 @@ test(
     ]);
     for (const antwort of antworten) assert.equal(antwort.status, HTTP_OK);
     await diagnose(async () => {
-      await zeilenBis(
-        async () => (await sql(ANZAHL_SQL, [MANDANT]))[0],
-        (zeile) => zeile.erledigt === 1,
-      );
+      await warteBis(t, { quellen }, async () => (await sql(ANZAHL_SQL, [MANDANT]))[0].erledigt === 1);
     });
     assert.deepEqual((await sql(ANZAHL_SQL, [MANDANT]))[0], {
       nummern: 1,

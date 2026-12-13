@@ -167,12 +167,15 @@ function starteNebenher(t, adresse, zusatz) {
     stdio: [STDIN_FUER_ELTERNWAECHTER, "pipe", "pipe"],
   });
   const ausgabe = { text: "" };
+  const ereignisse = new EventEmitter();
   const beendet = new Promise((fertig) => kind.once("exit", fertig));
+  kind.once("close", () => ereignisse.emit("aenderung", "ende"));
   const bereit = new Promise((fertig) => {
     for (const strom of [kind.stdout, kind.stderr]) {
       strom.on("data", (teil) => {
         ausgabe.text += teil;
         if (LAEUFT_AUF.test(ausgabe.text)) fertig(true);
+        ereignisse.emit("aenderung", "ausgabe");
       });
     }
     void beendet.then(() => fertig(false));
@@ -185,6 +188,8 @@ function starteNebenher(t, adresse, zusatz) {
     await beendet;
   });
   return {
+    child: kind,
+    ereignisse,
     ausgabe: () => ausgabe.text,
     bereit,
     anhalten: () => kind.kill("SIGSTOP"),
@@ -194,6 +199,23 @@ function starteNebenher(t, adresse, zusatz) {
 
 export const starteHermesNebenher = (t, adresse, umgebungen) =>
   umgebungen.map((zusatz) => starteNebenher(t, adresse, zusatz));
+
+const nebenherBeendet = (instanz) => instanz.child.exitCode !== null || instanz.child.signalCode !== null;
+
+function nebenherEndeFehler({ child, ausgabe }) {
+  return new Error(
+    `Instanz beendet (code ${child.exitCode}, Signal ${child.signalCode}), bevor die Bedingung erfuellt war. Letzte Ausgabe:\n${ausgabe()}`,
+  );
+}
+
+export function nebenherBis(t, { instanzen, quellen = [] }, bedingung) {
+  const alleQuellen = [...quellen, ...instanzen.map((instanz) => instanz.ereignisse)];
+  return warteBis(t, { quellen: alleQuellen }, async () => {
+    const beendet = instanzen.find(nebenherBeendet);
+    if (beendet) throw nebenherEndeFehler(beendet);
+    return bedingung();
+  });
+}
 
 export async function leseAnrufBis(lies, callId, fristMs = SQL_FRIST_MS) {
   const start = Date.now();
