@@ -41,9 +41,8 @@ const EINDEUTIGE_ANRUFWERTE = {
 async function speichernUndNeuLaden() {
   const { store } = await makePgTestStore();
   const angelegt = store.createCall({ direction: "outbound", from: "+49", to: "+49", tenantId: BOOTSTRAP_TENANT_ID });
-  const imSpeicher = Object.assign(store.getCall(angelegt.id), EINDEUTIGE_ANRUFWERTE);
-  await store.save();
-  await store.drainFlushes();
+  const imSpeicher = Object.assign(angelegt, EINDEUTIGE_ANRUFWERTE);
+  await store.persistCall(angelegt.id);
   await store.init();
   const geladen = await store.leseCall(angelegt.id);
   assert.notEqual(geladen, imSpeicher, "init baut ein neues Objekt aus den Zeilen auf");
@@ -100,7 +99,7 @@ const ERWARTETE_SPEICHER_METHODEN = [
   "dailyNewsletterConfirmMailCount", "deleteProfile", "drainFlushes", "emitConsult",
   "endCallRecord", "ensureTenant", "eraseTenantData", "ersatzNummerAnfordern", "expireOpenConsults", "exportTenantData", "exportTenantDataGelesen", "findConflict",
   "findTenantByCustomer", "findTenantByNumber", "findTenantBySubscription", "finishCallLookup", "getCalendar",
-  "getCall", "init", "kycReached",
+  "init", "kycReached",
   "leseCall",
   "leseCallAusDatenbank",
   "leseCallUngebunden",
@@ -178,9 +177,8 @@ test("Anruf-Spalten: der von createCall vergebene streamToken kommt nach Speiche
 test("Anruf-Spalten: diagnostic, calleeIsOwner und callerIsOwner kommen mit umgekehrten Wahrheitswerten nach Speichern und Neuladen auf ihr eigenes Feld zurueck", async () => {
   const { store } = await makePgTestStore();
   const angelegt = store.createCall({ direction: "outbound", from: "+49", to: "+49", tenantId: BOOTSTRAP_TENANT_ID });
-  Object.assign(store.getCall(angelegt.id), { diagnostic: true, calleeIsOwner: false, callerIsOwner: true });
-  await store.save();
-  await store.drainFlushes();
+  Object.assign(angelegt, { diagnostic: true, calleeIsOwner: false, callerIsOwner: true });
+  await store.persistCall(angelegt.id);
   await store.init();
   const geladen = await store.leseCall(angelegt.id);
 

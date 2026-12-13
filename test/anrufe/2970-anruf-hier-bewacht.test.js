@@ -111,7 +111,6 @@ test("BEWACHT-9: pruneOldData loest die Bewachung eines abgelaufenen Anrufs, den
   const eigener = await legeAn(a);
   await db.query(`SELECT set_config('app.current_tenant', $1, false)`, [KUNDE]);
   await db.query(`UPDATE call SET status = 'completed', ended_at = $1 WHERE id = $2`, [ALT, call.id]);
-  Object.assign(a.getCall(call.id), { status: "completed", endedAt: ALT });
   const entfernt = await a.pruneOldData(30, 7, 7);
   assert.equal(entfernt.calls, 1);
   assert.equal(a.anrufHierBewacht(call.id), false);
