@@ -1,9 +1,10 @@
-import { mandantenAbruf, starteHermesAufEchtemPostgres, zeilenBis } from "../anrufe/hermes-mit-postgres.js";
+import { mandantenAbruf, postgresAenderungen, starteHermesAufEchtemPostgres } from "../anrufe/hermes-mit-postgres.js";
 import { starteAnbieterServer } from "./anbieter-attrappe.mjs";
 import { mitVerbindung, POSTGRES_VARIABLE } from "./echtes-postgres.js";
 import { echteDatenbankMitRolle } from "./test-rolle.js";
 import { gemeinsameUmgebung } from "./zwei-prozesse.js";
 import { startTelnyxProvisioningMock } from "../helpers.js";
+import { warteBis } from "../pg-helpers.js";
 
 const HTTP_OK = 200;
 const EXPORT_PFAD = "/api/tenant-data/export";
@@ -45,6 +46,7 @@ export async function kaufAufbau(t, { umgebung, stripeAntwort, mandant, sub, see
   };
   await (await starten()).stop();
   gestartet.length = 0;
+  const aenderungen = await postgresAenderungen(t, db.adresse);
   const sql = (text, parameter) =>
     mitVerbindung(verwaltungsAdresse(db.adresse), async (verbindung) => (await verbindung.query(text, parameter)).rows);
   await seede(sql);
@@ -53,12 +55,13 @@ export async function kaufAufbau(t, { umgebung, stripeAntwort, mandant, sub, see
   await diagnose(() =>
     Promise.all(
       [instanzen.a, instanzen.b].map((prozess) =>
-        zeilenBis(
-          () => sichtbarerMandant(prozess, sub),
-          (sichtbar) => sichtbar === mandant,
+        warteBis(
+          t,
+          { quellen: [aenderungen, prozess.ereignisse], kind: prozess.child, ausgabe: () => prozess.stdout },
+          async () => (await sichtbarerMandant(prozess, sub)) === mandant,
         ),
       ),
     ),
   );
-  return { telnyx, sql, diagnose, a: instanzen.a, b: instanzen.b };
+  return { telnyx, sql, diagnose, aenderungen, a: instanzen.a, b: instanzen.b };
 }
