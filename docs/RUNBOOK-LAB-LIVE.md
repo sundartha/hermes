@@ -48,8 +48,8 @@ ohne die Var bricht der Build ab).
 1. **Arbeiten:** eigener Branch, Pull Request auf `master`. Website-Arbeit
    lokal mit `npm --prefix apps/web run dev`. Gemergt wird nur, wenn alle
    Pflicht-Checks aus dem Regelsatz fuer `master` gruen sind. Ein Approve
-   oder Label ist derzeit nicht noetig ("Freigabe-Pruefung" und
-   "Testschutz" sind voruebergehend keine Pflicht-Checks).
+   oder Label ist derzeit nicht noetig ("Testschutz" ist
+   voruebergehend kein Pflicht-Check).
 2. **Merge auf `master`:** Der Workflow `staging` baut `hermes-staging`
    und das Website-Labor (Punkt 3). Sichtpruefung der Website im Labor:
    https://hermes-web-staging.onrender.com — Desktop, mobil,
@@ -126,37 +126,16 @@ einem PR gewinnt die hoechste Art; ein Sammel-PR mit einem Major gilt als
 
 | Art | Wartezeit (Quelle) | Urteil und Merge |
 |---|---|---|
-| `patch` | `.github/dependabot.yml` (`cooldown`), Mindestalter in `tools/freigabe.mjs` | automatisch bei Gruen |
+| `patch` | `.github/dependabot.yml` (`cooldown`), Mindestalter in `tools/lockfile-alter.mjs` | automatisch bei Gruen |
 | `minor` | wie `patch` | Prueferurteil mit Changelog-Auszug, dann automatisch bei Gruen |
 | `major` | wie `patch`, ein PR je Major | Prueferurteil mit Migrationspruefung muss PASS sein, dann automatisch bei Gruen |
-| `actions` | `.github/dependabot.yml` (`github-actions`), Mindestalter `ACTIONS_WARTE_TAGE` in `tools/freigabe.mjs` | wie `patch`; ein Sprung der Hauptversion zaehlt als `major` |
-| `node-hauptversion` | erst ab Active LTS plus Frist, `tools/freigabe.mjs` und `tools/mutation-laeufe.mjs`; als Node-Hauptversion zählt nur ein Wechsel der Laufzeit (`.nvmrc`, `.node-version`, `engines`, `NODE_VERSION` in `render.yaml`, ein Job oder eine Action, die von der Laufzeit-Hauptversion weggeht, auch über die Vorgabe von `node-npm-ci`), Probe-Läufe mit anderen Versionen zählen nicht; bei einer Datei mit Anker, Alias, Tag, Job-Id in Anführungszeichen oder `---` verlangt jede Änderung außerhalb von Kommentaren und Blocktexten das Ja (Quelle: `tools/freigabe.mjs`) | PASS und das Ja von Antonio20045 am PR mit dem Text aus `NODE_JA_TEXT` (`tools/mutation-laeufe.mjs`), Label `node-hauptversion` |
-| `sicherheit` | keine Wartezeit in der Merge-Queue (`ersterFix` in `tools/freigabe.mjs`, nur npm); das Mindestalter aus `tools/lockfile-alter.mjs` (SG-19) gilt trotzdem, fuer einen juengeren npm-Fix geht nur ein Eintrag in `tools/basis/lieferkette-ausnahmen.json`; Actions-Fixe warten wie `actions` | Prueferurteil, bei einem Major mit Migrationspruefung, dann automatisch bei Gruen |
+| `actions` | `.github/dependabot.yml` (`github-actions`), Wartezeit nur dort | wie `patch`; ein Sprung der Hauptversion zaehlt als `major` |
 
-**Sicherheitsfix vor Ablauf des Mindestalters.** Ein bestaetigter npm-Fix, der
-juenger ist als das Mindestalter, braucht einen eigenen PR mit dem Eintrag
-`{ "name", "version" }` in `tools/basis/lieferkette-ausnahmen.json`. Die
-Advisory-Nummer (GHSA oder CVE) steht im PR-Text; der PR geht durch die normale
-Pflicht-CI und das Urteil, es gibt keinen Schalter. Ein Folge-PR entfernt den
-Eintrag, sobald das Mindestalter erreicht ist. Fuer Actions gibt es keinen
-Ausnahmeweg; sie bleiben bei `ACTIONS_WARTE_TAGE` in `tools/freigabe.mjs`.
-
-Die Werte der Wartezeiten stehen nur in ihren Quellen. Gleichzeitig laeuft
-hoechstens ein Update-PR in der Merge-Queue, und solange ein offener PR
-dieselbe `package.json` aendert, wird kein Update gemergt.
-
-**Not-Aus.** Das Label `updates-pausiert` auf einem offenen Issue oder PR des
-Repos stoppt Auto-Merge sofort, auch fuer
-Sicherheitsupdates und Node mit Ja. Ist das Label nicht abfragbar, gilt ein
-Update nicht als frei. Eine reine Versions-Ruecknahme (jedes geaenderte
-Paket auf eine kleinere Version, keine Erhoehung, keine Node-Aenderung) ist
-ausgenommen; die Regel steht in `tools/freigabe.mjs` (`istReineRuecknahme`),
-erkannt wird sie nur am Diff, nie an Zweigname oder Titel. Zwei Grenzen: Dependabot oeffnet trotz Label weiter
-PRs und verbraucht CI. Ein Update, dessen Freigabe-Pruefung vor dem Setzen des
-Labels gruen war, kann noch aus der Queue landen. Dependabot stoppt ein PR, der
-in allen drei Bloecken von `.github/dependabot.yml` (npm `/`, npm `/apps/web`,
-`github-actions`) `open-pull-requests-limit: 0` setzt. Wieder frei: Label
-entfernen.
+Die Werte der Wartezeiten stehen nur in ihren Quellen
+(`.github/dependabot.yml`, `tools/lockfile-alter.mjs`). Ein npm-Fix, der juenger
+ist als das Mindestalter, braucht einen eigenen PR mit dem Eintrag
+`{ "name", "version" }` in `tools/basis/lieferkette-ausnahmen.json` (Advisory-Nummer
+im PR-Text); es gibt keinen Schalter.
 
 **Sperrliste.** Ein Paket mit bekannter Unvertraeglichkeit steht in
 `.github/dependabot.yml` unter `ignore`, mit `Grund:` und `Ablauf:` im

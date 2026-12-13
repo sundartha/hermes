@@ -307,7 +307,6 @@
     "test/rueckfrage/zusammenfassung-wartefrist.test.js",
     "test/sicherheit/abhaengigkeits-updates-wartezeiten.test.js",
     "test/sicherheit/ci-lockfile-alter.test.js",
-    "test/sicherheit/freigabe-queue-ruft-update-regel.test.js",
     "test/start/heilung-und-sweep-einmal.test.js",
     "test/start/rueckfrage-zwei-instanzen.test.js",
     "test/testbaenke-run.mjs",

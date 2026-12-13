@@ -135,35 +135,17 @@ const SCHRANKE = [
   ["gitleaks.toml", "dependabot/npm/x", false],
   ["tools/andere.mjs", "paket/1-x", false],
   ["docs/x.md", "paket/1-x", false],
+  ["tools/github.mjs", "paket/1-x", false],
 ];
 
 for (const [pfad, zweig, gemeldet] of SCHRANKE) {
   test(`Freigabe-Schranke: ${pfad} auf ${zweig} ${gemeldet ? "wird gemeldet" : "bleibt still"}`, () => {
     const ordner = arbeitsbaum({ [pfad]: "x\n" }, { zweig });
     const lauf = hook(ordner, pfad);
-    if (!gemeldet) return still(lauf, pfad);
+    if (!gemeldet) return still(lauf, `${pfad} auf ${zweig} bleibt still, eine Freigabe-Schranke gibt es nicht mehr`);
     assert.equal(lauf.status, VERSTOSS_EXIT);
     assert.match(lauf.stderr, new RegExp(`^${pfad.replaceAll(".", "\\.")}:1 {2}freigabe-schranke {2}[^\\n]*Prüfregel[^\\n]*${zweig.replace("/", "\\/")}`, "m"));
     assert.match(lauf.stderr, WEG);
     assert.match(lauf.stderr, /nie umbenennen/);
   });
-}
-
-const KERN_DATEIEN = ["tools/freigabe.mjs", ".github/workflows/freigabe.yml", "tools/github.mjs"];
-const ZWEIGE = ["paket/1-x", "system/3477-x", "dependabot/npm/x"];
-
-for (const pfad of KERN_DATEIEN) {
-  for (const zweig of ZWEIGE) {
-    test(`Freigabe-Kern: ${pfad} auf ${zweig} wird mit dem Hinweis auf Antonios Approve gemeldet`, () => {
-      const ordner = arbeitsbaum({ [pfad]: "x\n" }, { zweig });
-      const lauf = hook(ordner, pfad);
-      assert.equal(lauf.status, VERSTOSS_EXIT, `erwartet: Änderung an der Freigabe-Prüfung selbst wird auf ${zweig} gemeldet`);
-      const zeile = lauf.stderr.split("\n").find((text) => text.startsWith(`${pfad}:1  `)) ?? "";
-      assert.match(zeile, /Antonio/, "erwartet: der Hinweis nennt Antonios Approve");
-      assert.match(zeile, /Plan/, "erwartet: der Hinweis sagt, die Datei nur nach Plan zu ändern");
-      assert.match(zeile, /nie umbenenn/, "erwartet: der Hinweis sagt, den Zweig nie umzubenennen");
-      assert.match(zeile, WEG);
-      assert.doesNotMatch(zeile, /system\/\*/, "erwartet: kein Umzug auf system/* mehr im Hinweis");
-    });
-  }
 }
