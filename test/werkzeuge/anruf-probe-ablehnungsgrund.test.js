@@ -8,7 +8,6 @@ import {
   OWNER_TEST_NUMBER,
   OWNER_TEST_REGISTRIERUNG,
   seedState,
-  waitForLog,
 } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { PROBE_ZUGANG_SCHLUESSEL as TOKEN } from "../gemeinsam/erfundene-geheimnisse.js";
@@ -20,6 +19,7 @@ import { anruferBauen } from "../../scripts/anruf-probe/anrufer.mjs";
 const MODUL = fileURLToPath(new URL("../helpers/anruf-probe-anrufer-lokal.mjs", import.meta.url));
 const STAGING = "https://hermes-staging-erpv.onrender.com";
 const ZIEL = OWNER_TEST_NUMBER.e164;
+const ZEITGRENZE_MS = 120_000;
 const ERSTER_SCHLUESSEL = Object.freeze({ allowlist: "abo", reserve_erschoepft: "budget_tenant" });
 
 function ohneAuftraggeberName() {
@@ -99,12 +99,12 @@ async function festeTextePruefen(tabelle) {
   }
 }
 
-test("Probe: ohne Auftraggeber-Namen des Mandanten endet sie mit grund keine_identitaet, ohne Meldungstext, Token oder Nummer", async () => {
+test("Probe: ohne Auftraggeber-Namen des Mandanten endet sie mit grund keine_identitaet, ohne Meldungstext, Token oder Nummer", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitStaging({}, async (srv) => {
     const { code, ausgabe } = await probeStarten(srv.localUrl);
     assert.equal(code, 1);
     assert.match(ausgabe, /^Probe rot: messung grund=mcp_place_call_fehlgeschlagen:keine_identitaet$/m);
-    await waitForLog(srv, /place_call_denied .*grund=keine_identitaet tenant=owner requestedBy=probe/);
+    await srv.warteBis(t, () => /place_call_denied .*grund=keine_identitaet tenant=owner requestedBy=probe/.test(srv.stdout));
     const sichtbar = ausgabe
       .split("\n")
       .filter((zeile) => !zeile.startsWith("::add-mask::"))
