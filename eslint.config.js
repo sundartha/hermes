@@ -338,7 +338,6 @@ const WACKEL_MUSTER_ZUSATZ = {
   "test/anrufe/el-lookup-webhook.test.js": { "feste-wartezeit": 1 },
   "test/conversation-driver-contract.js": { "feste-wartezeit": 3 },
   "test/rueckfrage/el-consult-neustart.test.js": { "feste-wartezeit": 3 },
-  "test/sicherheit/fehler-log.test.js": { "feste-wartezeit": 1 },
 };
 const WANDUHR_OBERGRENZE_AUSNAHMEN = {
   "test/ausfallproben/ausfallprobe-deploy-bei-anruf-meldet-gruen-oder-rot.test.js": 1,
