@@ -76,7 +76,6 @@ test("ZAEHLUNG-4S: ein Datenbankfehler beim Anlegen oder Zaehlen wirft, statt 0 
   const call = store.createCall({ direction: "outbound", from: "+4930555000300", to: ZIEL, goal: "Test", tenantId: KUNDE });
   await db.exec("ALTER TABLE call RENAME TO call_versteckt");
   await assert.rejects(store.persistCall(call.id));
-  assert.equal(store.getCall(call.id), null);
   await assert.rejects(store.countOutboundCallsSince(SEIT_FRUEH, { tenantId: KUNDE }));
 });
 

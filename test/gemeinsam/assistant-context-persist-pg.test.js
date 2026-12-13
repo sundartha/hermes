@@ -37,7 +37,8 @@ const newCall = (over = {}) => ({
 test("PG1: context round-trippt ueber Re-Hydrierung (JSONB-Spalte + rowToCall)", async () => {
   const { store, runner } = await makePgTestStore();
   const created = store.createCall(newCall({ context: CTX }));
-  assert.deepEqual(store.load().calls[0].context, CTX, "im Spiegel sofort sichtbar");
+  await store.persistCall(created.id);
+  assert.deepEqual((await store.leseCall(created.id)).context, CTX, "nach dem Anlegen in der Zeile sichtbar");
   await store.save();
   const reopened = makePgStore(runner);
   await reopened.init();

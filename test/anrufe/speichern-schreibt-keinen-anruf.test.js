@@ -146,30 +146,28 @@ async function zeileLoeschen(db, callId) {
   await db.query(ZEILE_LOESCHEN_SQL, [callId]);
 }
 
-test("Speichern H5-5: ein Schreiber aus anrufe.js findet die Zeile eines bestaetigt angelegten eigenen Anrufs fehlend: kein Fehler, die Kopie ist verworfen und das Speichern legt die Zeile nicht wieder an", async () => {
+test("Speichern H5-5: ein Schreiber aus anrufe.js findet die Zeile eines bestaetigt angelegten eigenen Anrufs fehlend: kein Fehler, der Anruf ist nicht mehr bewacht und das Speichern legt die Zeile nicht wieder an", async () => {
   const { a, db, callId } = await mitEigenemAnruf();
   await zeileLoeschen(db, callId);
 
   await a.markAnswered(callId);
 
-  assert.equal(a.getCall(callId), null, "die Kopie eines Anrufs, dessen Zeile fehlt, ist nach dem Schreiben verworfen");
   assert.equal(a.anrufHierBewacht(callId), false, "der Anruf ist nach dem Schreiben auf die fehlende Zeile nicht mehr bewacht");
   await speichern(a);
   assert.equal(await zeileLesen(db, callId), null, "das Speichern legt die fehlende Anrufzeile nicht wieder an");
 });
 
-test("Speichern H5-5: ein Schreiben auf eine unbekannte Kennung ohne Kopie laesst die Kopie eines anderen eigenen Anrufs stehen", async () => {
+test("Speichern H5-5: ein Schreiben auf eine unbekannte Kennung laesst einen anderen eigenen Anruf bewacht und seine Zeile unveraendert", async () => {
   const { a, db, callId } = await mitEigenemAnruf();
   const vorher = await zeileLesen(db, callId);
 
   assert.equal(await a.setzeZusammenfassung(UNBEKANNTE_KENNUNG, "niemand"), null);
 
-  assert.equal(a.getCall(callId)?.id, callId, "die Kopie des eigenen Anrufs bleibt, wenn ein Schreiben auf eine andere, unbekannte Kennung keine Zeile findet");
   assert.equal(a.anrufHierBewacht(callId), true, "der eigene Anruf bleibt bewacht");
   assert.deepEqual(await zeileLesen(db, callId), vorher);
 });
 
-test("Speichern H5-6: die Zeile ist da, aber das Ende trifft sie nicht, weil eine andere Instanz den Anruf schon beendet hat: die Kopie bleibt und die Zeile ist unveraendert", async () => {
+test("Speichern H5-6: die Zeile ist da, aber das Ende trifft sie nicht, weil eine andere Instanz den Anruf schon beendet hat: die Zeile ist unveraendert", async () => {
   const { a, db, callId } = await mitEigenemAnruf();
   await db.query(MANDANT_SETZEN_SQL, [MANDANT]);
   await db.query(FREMDES_ENDE_SQL, [callId, FREMDES_ENDE_AT]);
@@ -177,11 +175,10 @@ test("Speichern H5-6: die Zeile ist da, aber das Ende trifft sie nicht, weil ein
 
   await a.endCallRecord(callId, "failed");
 
-  assert.equal(a.getCall(callId)?.id, callId, "trifft das Schreiben eine vorhandene Zeile nicht, bleibt die Kopie lesbar");
   assert.deepEqual(await zeileLesen(db, callId), vorher, "die von der anderen Instanz beendete Zeile bleibt unveraendert");
 });
 
-test("Speichern H5-7: ist das Anlegen gescheitert, verwerfen Schreiber aus anrufe.js, das Anbieter-Ergebnis und die Kennung die Kopie nicht und legen keine Zeile an", async () => {
+test("Speichern H5-7: ist das Anlegen gescheitert, legen Schreiber aus anrufe.js, das Anbieter-Ergebnis und die Kennung keine Zeile an", async () => {
   const { store, db, runner } = await makePgTestStore();
   await legeMandantAn(store, MANDANT);
   const a = await instanzAuf(runner);
@@ -191,29 +188,25 @@ test("Speichern H5-7: ist das Anlegen gescheitert, verwerfen Schreiber aus anruf
   await a.drainFlushes();
 
   await a.markAnswered(call.id);
-  assert.equal(a.getCall(call.id)?.id, call.id, "nach gescheitertem Anlegen bleibt die Kopie nach einem Schreiber aus anrufe.js");
   await a.recordProviderCallResult(call.id, ANBIETER_ERGEBNIS);
-  assert.equal(a.getCall(call.id)?.id, call.id, "nach gescheitertem Anlegen bleibt die Kopie nach dem Anbieter-Ergebnis");
   await a.recordCallControlId(call.id, AUFLEGE_KENNUNG);
-  assert.equal(a.getCall(call.id)?.id, call.id, "nach gescheitertem Anlegen bleibt die Kopie nach der Kennung");
 
   await assert.rejects(a.persistCall(call.id), ANLEGEN_GESPERRT);
   await speichern(a);
   assert.equal(await zeileLesen(db, call.id), null, "es entsteht keine Anrufzeile");
 });
 
-test("Speichern H5-8: die Kennung auf einen bestaetigt angelegten Anruf mit fehlender Zeile verwirft die Kopie; dieselbe, schon gesetzte Kennung bei vorhandener Zeile laesst sie stehen", async () => {
+test("Speichern H5-8: die Kennung steht in der Zeile; auf einen bestaetigt angelegten Anruf mit fehlender Zeile ist er danach nicht mehr bewacht", async () => {
   const { a, db, callId } = await mitEigenemAnruf();
   await a.recordCallControlId(callId, AUFLEGE_KENNUNG);
-  assert.equal(a.getCall(callId)?.callControlId, AUFLEGE_KENNUNG);
+  assert.equal((await a.leseCall(callId))?.callControlId, AUFLEGE_KENNUNG);
 
   await a.recordCallControlId(callId, AUFLEGE_KENNUNG);
-  assert.equal(a.getCall(callId)?.id, callId, "dieselbe, schon gesetzte Kennung schreibt nichts und laesst die Kopie stehen");
+  assert.equal(a.anrufHierBewacht(callId), true, "dieselbe, schon gesetzte Kennung bei vorhandener Zeile laesst den Anruf bewacht");
 
   const zweite = await legeAnrufAn(a);
   await zeileLoeschen(db, zweite);
   await a.recordCallControlId(zweite, AUFLEGE_KENNUNG);
-  assert.equal(a.getCall(zweite), null, "die Kennung auf einen bestaetigt angelegten Anruf mit fehlender Zeile verwirft die Kopie");
   assert.equal(a.anrufHierBewacht(zweite), false);
 });
 

@@ -876,11 +876,6 @@
       "count": 5
     }
   },
-  "test/gemeinsam/assistant-context-persist-pg.test.js": {
-    "no-restricted-syntax": {
-      "count": 1
-    }
-  },
   "test/gemeinsam/b4a-model-prices.test.js": {
     "no-restricted-syntax": {
       "count": 2
@@ -910,11 +905,6 @@
     }
   },
   "test/gemeinsam/config-shape.test.js": {
-    "no-restricted-syntax": {
-      "count": 1
-    }
-  },
-  "test/gemeinsam/cq-p6-mandate-persist.test.js": {
     "no-restricted-syntax": {
       "count": 1
     }
@@ -994,7 +984,7 @@
   },
   "test/gemeinsam/tenant-erasure-pg.test.js": {
     "no-restricted-syntax": {
-      "count": 7
+      "count": 6
     }
   },
   "test/gemeinsam/usage-correction-booking.test.js": {

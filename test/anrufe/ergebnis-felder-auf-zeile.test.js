@@ -124,6 +124,10 @@ function traegtWerte(anruf, eigenschaften, meldung) {
   for (const [eigenschaft, wert] of Object.entries(eigenschaften)) assert.equal(anruf[eigenschaft], wert, `${meldung}: ${eigenschaft}`);
 }
 
+function felderVon(anruf, eigenschaften) {
+  return Object.fromEntries(["id", "tenantId", ...Object.keys(eigenschaften)].map((eigenschaft) => [eigenschaft, anruf?.[eigenschaft]]));
+}
+
 function traegtKeinenWert(anruf, eigenschaften, meldung) {
   for (const eigenschaft of Object.keys(eigenschaften)) assert.equal(anruf[eigenschaft] ?? null, null, `${meldung}: ${eigenschaft}`);
 }
@@ -180,9 +184,10 @@ for (const { name, schreibe, erwartet, eigenschaften } of SCHREIBER) {
     const b = await neueInstanz(db);
     await b.attachActiveCall(callId);
     const geliefert = await schreibe(a, callId);
-    assert.equal(geliefert, a.getCall(callId), `${name} liefert der schreibenden Instanz ihren Anruf selbst`);
+    const gelesen = await a.leseCall(callId);
+    assert.deepEqual(felderVon(geliefert, eigenschaften), felderVon(gelesen, eigenschaften), `${name} liefert der schreibenden Instanz ihren Anruf mit den Werten der Zeile`);
     traegtWerte(geliefert, eigenschaften, `${name} liefert den Anruf mit dem geschriebenen Wert`);
-    traegtWerte(await a.leseCall(callId), eigenschaften, `nach ${name} liest A den Wert an seinem Anruf`);
+    traegtWerte(gelesen, eigenschaften, `nach ${name} liest A den Wert an seinem Anruf`);
     await a.drainFlushes();
     await b.save();
     await b.drainFlushes();
@@ -206,7 +211,7 @@ for (const { name, schreibe, erwartet, eigenschaften } of SCHREIBER) {
     const fehler = await fehlerVon(() => schreibe(a, callId));
     assert.match(String(fehler?.message), /ergebnis gesperrt/, `${name} meldet die Ablehnung der Datenbank an den Aufrufer`);
     assert.deepEqual(await zeileVon(db, callId), LEER);
-    traegtKeinenWert(a.getCall(callId), eigenschaften, `nach dem abgelehnten ${name} traegt der Anruf von A den Wert nicht`);
+    traegtKeinenWert(await a.leseCall(callId), eigenschaften, `nach dem abgelehnten ${name} traegt der Anruf von A den Wert nicht`);
     await a.setCallEndedAt(callId, "completed", ENDE);
     assert.equal(await statusVon(db, callId), "completed", `nach dem abgelehnten ${name} endet der Anruf trotzdem`);
   });
@@ -226,20 +231,19 @@ for (const { name, schreibe, erwartet, eigenschaften } of SCHREIBER) {
   test(`6759 K1: ${name}: zu einer unbekannten Kennung liefert der Schreiber null, und der eigene Anruf von A bleibt bei A und bewacht`, async () => {
     const { db, a, callId } = await mitAnruf();
     hatSchreiber(a, name);
-    const eigener = a.getCall(callId);
+    const eigener = await a.leseCall(callId);
     assert.equal(await schreibe(a, UNBEKANNTE_KENNUNG), null, `${name} zu einer unbekannten Kennung liefert null`);
-    assert.equal(a.getCall(callId), eigener, `${name} zu einer unbekannten Kennung nimmt A seinen eigenen Anruf nicht weg`);
+    assert.deepEqual(await a.leseCall(callId), eigener, `${name} zu einer unbekannten Kennung laesst den eigenen Anruf von A unveraendert`);
     assert.equal(a.anrufHierBewacht(callId), true, `${name} zu einer unbekannten Kennung loest die Bewachung des eigenen Anrufs nicht`);
     assert.deepEqual(await zeileVon(db, callId), LEER, `${name} zu einer unbekannten Kennung aendert keinen anderen Anruf`);
     assert.equal(await zeilenZahl(db, UNBEKANNTE_KENNUNG), 0, `${name} zu einer unbekannten Kennung legt keine Zeile an`);
   });
 
-  test(`6759 K3: ${name}: fehlt die Zeile eines Anrufs von A, liefert der Schreiber null, und A haelt schon vor dem naechsten Speichern keine Kopie mehr`, async () => {
+  test(`6759 K3: ${name}: fehlt die Zeile eines Anrufs von A, liefert der Schreiber null, und A bewacht ihn schon vor dem naechsten Speichern nicht mehr`, async () => {
     const { db, a, callId } = await mitAnruf();
     hatSchreiber(a, name);
     await loescheZeile(db, callId);
     assert.equal(await schreibe(a, callId), null, `${name} zu einer geloeschten Zeile liefert null, auch wenn A den Anruf angelegt hat`);
-    assert.equal(a.getCall(callId), null, `nach ${name} zu einer geloeschten Zeile liefert A den Anruf schon vor dem Speichern nicht mehr aus einer Kopie`);
     assert.equal(a.anrufHierBewacht(callId), false, `nach ${name} zu einer geloeschten Zeile bewacht A den Anruf schon vor dem Speichern nicht mehr`);
     await a.save();
     await a.drainFlushes();
