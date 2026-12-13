@@ -6,6 +6,7 @@ import pg from "pg";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
 import { TELNYX_GAP10_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
+import { sperrAenderungen } from "../gemeinsam/sperr-aenderungen.js";
 import { nowSeconds } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID, warteBis } from "../pg-helpers.js";
 import { starteAttrappe } from "../anrufe/attrappen-server.js";
@@ -82,11 +83,15 @@ const abrechnungLog = (callId) => `[terminateAndBillCall] Settlement fehlgeschla
 const ALTER_ABRECHNUNG_LOG = "[billing] settle:";
 const vorkommen = (text, teil) => text.split(teil).length - EINMAL;
 
-async function eigeneVerbindung(sql) {
+async function eigeneAdresse(sql) {
   const { name } = (await sql("SELECT current_database() AS name")).rows[0];
   const adresse = new URL(process.env[POSTGRES_VARIABLE]);
   adresse.pathname = `/${name}`;
-  const verbindung = new pg.Client({ connectionString: adresse.href });
+  return adresse.href;
+}
+
+async function eigeneVerbindung(sql) {
+  const verbindung = new pg.Client({ connectionString: await eigeneAdresse(sql) });
   await verbindung.connect();
   return verbindung;
 }
@@ -141,6 +146,7 @@ async function mitNachholAufbau(t, lauf) {
   await mitDatenbankVorDemStart(t, { anrufe: [ANRUF], env, aenderungen: true }, async ({ sql, signer, starte, aenderungen }) => {
     await gebrueckterAnruf(sql, ANRUF);
     const erste = async (text, werte) => (await sql(text, werte)).rows[0];
+    const sperren = await sperrAenderungen(t, await eigeneAdresse(sql));
     const lage = {
       sql,
       starte,
@@ -152,7 +158,7 @@ async function mitNachholAufbau(t, lauf) {
         return (await abrufMitFrist(`${instanz.localUrl}${pfad}`, optionen)).status;
       },
       warte: (instanzen, bedingung) =>
-        warteBis(t, { quellen: [aenderungen, telnyx.ereignisse, ...instanzen.map((instanz) => instanz.ereignisse)] }, bedingung),
+        warteBis(t, { quellen: [aenderungen, sperren, telnyx.ereignisse, ...instanzen.map((instanz) => instanz.ereignisse)] }, bedingung),
     };
     await lauf(lage);
   });

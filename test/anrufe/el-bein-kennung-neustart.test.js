@@ -6,6 +6,7 @@ import pg from "pg";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
 import { POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
+import { sperrAenderungen } from "../gemeinsam/sperr-aenderungen.js";
 import { BOOTSTRAP_TENANT_ID, warteBis } from "../pg-helpers.js";
 import { postgresAenderungen, starteHermesAufEchtemPostgres } from "./hermes-mit-postgres.js";
 import { calleeVon, elVon, hebeAb, legeAnruf, makeTelnyxSigner, neueAnrufNummer, setzeVorAuflegenHaken, starteAttrappe, vorspannUmgebung } from "./el-bein-attrappe.js";
@@ -39,9 +40,9 @@ async function mitHermesAufPostgres(t, lauf) {
   await verwaltung.connect();
   const sql = (text, parameter) => verwaltung.query(text, parameter);
   const gestartet = [];
-  const quellen = { aenderungen: null };
+  const quellen = { aenderungen: null, sperren: null };
   const bis = (bedingung) =>
-    warteBis(t, { quellen: [quellen.aenderungen, ...gestartet.map((instanz) => instanz.ereignisse)] }, bedingung);
+    warteBis(t, { quellen: [quellen.aenderungen, quellen.sperren, ...gestartet.map((instanz) => instanz.ereignisse)] }, bedingung);
   const nachAbgehobenGespeichert = async () => {
     await bis(async () => (await sql(ABGEHOBEN_SQL)).rows.length > 0);
     await bis(async () => (await sql(SCHREIBENDE_SITZUNGEN_SQL)).rows[0].anzahl === RUHE);
@@ -59,6 +60,7 @@ async function mitHermesAufPostgres(t, lauf) {
     await verwaltung.query("UPDATE tenant SET owner_name = $2, first_name = $3 WHERE id = $1", [BOOTSTRAP_TENANT_ID, EIGENER_NAME, EIGENER_VORNAME]);
     await verwaltung.query("UPDATE number SET provider_agent_phone_number_id = $2 WHERE tenant_id = $1", [BOOTSTRAP_TENANT_ID, REGISTRIERUNG]);
     quellen.aenderungen = await postgresAenderungen(t, db.adresse);
+    quellen.sperren = await sperrAenderungen(t, db.adresse);
     await lauf({ starte, attrappe, signer, sql, bis });
   } finally {
     await Promise.all(gestartet.map((instanz) => instanz.stop().catch(() => {})));
