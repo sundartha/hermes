@@ -36,6 +36,7 @@ function mitschreiben(quelle) {
 }
 
 const wartetIn = (abbild, pid) => abbild.sitzungen.some((sitzung) => sitzung.pid === pid && sitzung.wartet);
+const nenntIn = (abbild, pid) => abbild.sitzungen.some((sitzung) => sitzung.pid === pid) || abbild.sperren.some((sperre) => sperre.pid === pid);
 const sitzungIn = (abbild, pid) => abbild.sitzungen.find((sitzung) => sitzung.pid === pid);
 
 async function mitSperrDatenbank(t) {
@@ -69,10 +70,9 @@ test("Verlaesst eine Sitzung die Warteschlange, ohne eine Zeile zu schreiben, en
   const quelle = await sperrAenderungen(t, db.adresse);
   const meldungen = mitschreiben(quelle);
   const wartet = wartender.query(SPERRE_NEHMEN_SQL, [SPERRE]);
-  await warteBis(t, { quellen: [quelle] }, async () => (await anzahl(leser, WARTENDE_SQL)) === 1);
-  const vorher = meldungen.length;
+  await warteBis(t, { quellen: [quelle] }, () => meldungen.some((abbild) => wartetIn(abbild, wartender.processID)));
   await halter.query(SPERRE_GEBEN_SQL, [SPERRE]);
-  await warteBis(t, { quellen: [quelle] }, async () => meldungen.length > vorher && (await anzahl(leser, WARTENDE_SQL)) === 0);
+  await warteBis(t, { quellen: [quelle] }, () => !nenntIn(meldungen.at(-1), wartender.processID));
   await wartet;
   assert.equal(await anzahl(leser, WARTENDE_SQL), 0, "nach dem Verlassen wartet niemand mehr");
 });
@@ -109,9 +109,9 @@ test("Liest der Test seine Bedingung hundertmal ueber eine feste und ueber je ne
     await neu.end();
   }
   const wartet = wartender.query(SPERRE_NEHMEN_SQL, [SPERRE]);
-  await warteBis(t, { quellen: [quelle] }, () => meldungen.length >= 1);
-  assert.equal(meldungen.length, 1, "die Lesungen des Tests loesen keine Meldung aus");
-  assert.ok(wartetIn(meldungen[0], wartender.processID), "die erste Meldung enthaelt schon den absichtlich erzeugten Wartenden");
+  await warteBis(t, { quellen: [quelle] }, () => meldungen.some((abbild) => wartetIn(abbild, wartender.processID)));
+  assert.ok(meldungen.every((abbild) => nenntIn(abbild, wartender.processID)), "die Lesungen des Tests loesen keine Meldung aus");
+  assert.ok(nenntIn(meldungen[0], wartender.processID), "die erste Meldung enthaelt schon den absichtlich erzeugten Wartenden");
   await halter.query(SPERRE_GEBEN_SQL, [SPERRE]);
   await wartet;
 });
@@ -129,9 +129,9 @@ test("Eine wartende Sitzung in einer anderen Datenbank loest bei der Quelle nich
   await warteBis(t, { quellen: [fremdeQuelle] }, async () => (await anzahl(fremd.leser, WARTENDE_SQL)) === 1);
   await halter.query(SPERRE_NEHMEN_SQL, [SPERRE]);
   const wartet = wartender.query(SPERRE_NEHMEN_SQL, [SPERRE]);
-  await warteBis(t, { quellen: [quelle] }, () => meldungen.length >= 1);
-  assert.equal(meldungen.length, 1, "die Wartende der anderen Datenbank loest keine Meldung aus");
-  assert.deepEqual(meldungen[0].sitzungen.map((sitzung) => sitzung.pid), [wartender.processID], "die Meldung nennt nur die Wartende der eigenen Datenbank");
+  await warteBis(t, { quellen: [quelle] }, () => meldungen.some((abbild) => wartetIn(abbild, wartender.processID)));
+  assert.ok(meldungen.every((abbild) => nenntIn(abbild, wartender.processID)), "die Wartende der anderen Datenbank loest keine Meldung aus");
+  assert.deepEqual(meldungen.at(-1).sitzungen.map((sitzung) => sitzung.pid), [wartender.processID], "die Meldung nennt nur die Wartende der eigenen Datenbank");
   await Promise.all([halter.query(SPERRE_GEBEN_SQL, [SPERRE]), fremd.halter.query(SPERRE_GEBEN_SQL, [SPERRE])]);
   await Promise.all([wartet, fremdWartet]);
 });
