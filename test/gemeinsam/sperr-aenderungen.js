@@ -15,6 +15,7 @@ const ABBILD_SQL = `SELECT json_build_object(
         'schreibt', backend_xid IS NOT NULL) ORDER BY pid)
       FROM pg_stat_activity
       WHERE datname = $1
+        AND backend_type = 'client backend'
         AND (wait_event_type = 'Lock' OR state LIKE 'idle in transaction%' OR backend_xid IS NOT NULL)), '[]'::json),
     'sperren', coalesce((SELECT json_agg(json_build_object(
         'pid', l.pid, 'locktype', l.locktype, 'relation', l.relation,
@@ -22,8 +23,7 @@ const ABBILD_SQL = `SELECT json_build_object(
         ORDER BY l.pid, l.locktype, l.relation, l.classid, l.objid, l.objsubid)
       FROM pg_locks l
       WHERE NOT l.granted
-        AND (l.database = (SELECT oid FROM pg_database WHERE datname = $1)
-          OR l.pid IN (SELECT pid FROM pg_stat_activity WHERE datname = $1))), '[]'::json))::text AS abbild`;
+        AND l.pid IN (SELECT pid FROM pg_stat_activity WHERE datname = $1 AND backend_type = 'client backend')), '[]'::json))::text AS abbild`;
 
 const FUNKTIONEN_SQL = `CREATE FUNCTION pg_temp.sperr_abbild(datenbank text) RETURNS text LANGUAGE sql AS $f$
   ${ABBILD_SQL}

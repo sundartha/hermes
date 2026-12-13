@@ -10,7 +10,7 @@ import { SPERR_QUELLE_NAME, sperrAenderungen } from "./sperr-aenderungen.js";
 const ZEITGRENZE_MS = 120_000;
 const SPERRE = 7619;
 const LESUNGEN = 100;
-const LESUNGEN_IN_OFFENER_TRANSAKTION = 300;
+const LESUNGEN_WAEHREND_ZEILENSPERRE = 300;
 const WECHSEL_DER_WARTENDEN = 30;
 const SPERRE_NEHMEN_SQL = "SELECT pg_advisory_lock($1)";
 const SPERRE_GEBEN_SQL = "SELECT pg_advisory_unlock($1)";
@@ -119,7 +119,7 @@ test("Liest der Test seine Bedingung hundertmal ueber eine feste und ueber je ne
   await wartet;
 });
 
-test("Liest der Test die Wartenden 300-mal ueber die feste Verbindung, die in offener Transaktion eine Zeile gesperrt haelt, meldet die Quelle nichts, und die erste Meldung danach enthaelt schon den Wartenden", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Wartet bisWartende 300-mal, waehrend eine Verbindung in offener Transaktion eine Zeile gesperrt haelt, meldet die Quelle nichts, und die erste Meldung danach enthaelt schon den Wartenden", { timeout: ZEITGRENZE_MS }, async (t) => {
   const umgebung = await mitSperrDatenbank(t);
   if (!umgebung) return;
   const { db, halter, wartender } = umgebung;
@@ -129,16 +129,41 @@ test("Liest der Test die Wartenden 300-mal ueber die feste Verbindung, die in of
   await halter.query("SELECT id FROM eintrag WHERE id = 1 FOR UPDATE");
   const quelle = await sperrAenderungen(t, db.adresse);
   const meldungen = mitschreiben(quelle);
-  const sql = (abfrage, werte) => halter.query(abfrage, werte);
-  for (let lesung = 0; lesung < LESUNGEN_IN_OFFENER_TRANSAKTION; lesung += 1) {
-    await bisWartende(t, { sql, sperren: quelle }, 0);
+  for (let lesung = 0; lesung < LESUNGEN_WAEHREND_ZEILENSPERRE; lesung += 1) {
+    await bisWartende(t, { sperren: quelle }, 0);
   }
   const wartet = wartender.query("SELECT id FROM eintrag WHERE id = 1 FOR UPDATE");
   await warteBis(t, { quellen: [quelle] }, () => meldungen.length > 0);
-  await bisWartende(t, { sql, sperren: quelle }, 1);
-  assert.ok(nenntIn(meldungen[0], wartender.processID), "die Lesungen ueber die sperrende Verbindung loesen keine Meldung aus, die erste Meldung enthaelt schon den Wartenden");
+  await bisWartende(t, { sperren: quelle }, 1);
+  assert.ok(nenntIn(meldungen[0], wartender.processID), "die Lesungen von bisWartende loesen keine Meldung aus, die erste Meldung enthaelt schon den Wartenden");
   await halter.query("COMMIT");
   await wartet;
+});
+
+async function eintrittNachEigenerLesung(t, { quelle, meldungen }, { halter, wartender }) {
+  await halter.query(SPERRE_NEHMEN_SQL, [SPERRE]);
+  const bisher = meldungen.length;
+  const wartet = wartender.query(SPERRE_NEHMEN_SQL, [SPERRE]);
+  let gelesen = await quelle.lesen();
+  while (!wartetIn(gelesen, wartender.processID)) gelesen = await quelle.lesen();
+  const eintrittGemeldet = () => meldungen.slice(bisher).some((abbild) => wartetIn(abbild, wartender.processID));
+  await warteBis(t, { quellen: [quelle] }, eintrittGemeldet);
+  assert.ok(eintrittGemeldet(), "der Hoerer bekommt den Eintritt gemeldet, den lesen schon gesehen hat");
+  await halter.query(SPERRE_GEBEN_SQL, [SPERRE]);
+  await wartet;
+  await warteBis(t, { quellen: [quelle] }, () => !nenntIn(meldungen.at(-1), wartender.processID));
+  await wartender.query(SPERRE_GEBEN_SQL, [SPERRE]);
+}
+
+test("Hat lesen den Eintritt in die Warteschlange schon gesehen, bekommt ihn ein weiterer Hoerer derselben Quelle trotzdem gemeldet", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const umgebung = await mitSperrDatenbank(t);
+  if (!umgebung) return;
+  const { db, halter, wartender } = umgebung;
+  const quelle = await sperrAenderungen(t, db.adresse);
+  const meldungen = mitschreiben(quelle);
+  for (let wechsel = 0; wechsel < WECHSEL_DER_WARTENDEN; wechsel += 1) {
+    await eintrittNachEigenerLesung(t, { quelle, meldungen }, { halter, wartender });
+  }
 });
 
 async function nachDemVerlassen(t, { quelle, leser }, { halter, wartender }) {
