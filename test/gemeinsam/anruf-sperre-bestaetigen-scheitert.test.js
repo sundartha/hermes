@@ -203,7 +203,7 @@ test(
       await sql("SELECT pg_advisory_lock($1, hashtext($2))", SPERRE);
       const erste = antwort(kunde.rufeAn(ZIEL));
       try {
-        await warteBis(t, { quellen: [sperren] }, async () => (await sql(SPERRE_WARTET_SQL)).rows[0].anzahl >= 1);
+        await warteBis(t, { quellen: [sperren] }, async () => (await sperren.lesen(), await sql(SPERRE_WARTET_SQL)).rows[0].anzahl >= 1);
         relais.brichtZaehlung(true);
       } finally {
         await sql("SELECT pg_advisory_unlock($1, hashtext($2))", SPERRE);

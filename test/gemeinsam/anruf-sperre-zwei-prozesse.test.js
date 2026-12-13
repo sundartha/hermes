@@ -91,7 +91,7 @@ const wartendeBis = ({ t, sperren }, genug) =>
   warteBis(t, { quellen: [sperren] }, async () => genug(await wartendeImAbbild(sperren)));
 
 const mandantWartendeBis = ({ t, sql, sperren }, mandant, anzahl) =>
-  warteBis(t, { quellen: [sperren] }, async () => (await wartendeAufMandantSperre(sql, mandant)) === anzahl);
+  warteBis(t, { quellen: [sperren] }, async () => (await sperren.lesen(), await wartendeAufMandantSperre(sql, mandant)) === anzahl);
 
 async function mitTabellensperre(sql, arbeit) {
   await sql("BEGIN");
