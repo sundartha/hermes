@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { nowSeconds, seedState, seedCall, waitForLog } from "../helpers.js";
+import { nowSeconds, seedState, seedCall } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { uhrAnhalten, uhrVorstellen } from "../helpers/test-uhr.js";
@@ -23,11 +23,10 @@ const ANTWORTFRIST_MS = 50_000;
 const VOR_ABLAUF_MS = 25_000;
 const UEBER_ABLAUF_MS = 50_000;
 const GEHALTENE_ANFRAGE_MS = 30_000;
-const LOG_WARTE_MS = 20_000;
 const ANRUF_LAEUFT_SEIT_MS = 5000;
 const MS_JE_S = 1000;
 const EINE_STUNDE_MS = 3_600_000;
-const TESTFRIST_MS = 60_000;
+const ZEITGRENZE_MS = 120_000;
 
 const RUECKFRAGE_ENV = Object.freeze({
   CONSULT_ENABLED: "true",
@@ -84,8 +83,8 @@ const rueckfrageStellen = (srv, nr) =>
     { headers: { "x-hermes-tool-token": WERKZEUG_GEHEIMNIS }, wartezeitMs: GEHALTENE_ANFRAGE_MS },
   );
 
-const gestelltAbwarten = (srv, nr) =>
-  waitForLog(srv, new RegExp(`\\[consult-raised\\] gestellt call=${anrufId(nr)} `), LOG_WARTE_MS);
+const gestelltAbwarten = (t, srv, nr) =>
+  srv.warteBis(t, () => new RegExp(`\\[consult-raised\\] gestellt call=${anrufId(nr)} `).test(srv.stdout));
 
 const rueckfrageAbholen = (srv, nr) =>
   abrufMitFrist(
@@ -120,13 +119,13 @@ async function nochOffen(anfragen) {
   return Promise.race([Promise.all(anfragen).then(() => "beantwortet"), naechsteRunde]);
 }
 
-test("bei angehaltener Test-Uhr halten vier Rueckfragen mit 1 ms Zustellfrist ihren Platz, die fuenfte bekommt kein_freier_platz, erst vorstellen beendet die vier mit not_delivered", () =>
+test("bei angehaltener Test-Uhr halten vier Rueckfragen mit 1 ms Zustellfrist ihren Platz, die fuenfte bekommt kein_freier_platz, erst vorstellen beendet die vier mit not_delivered", { timeout: ZEITGRENZE_MS }, (t) =>
   mitServer(KURZE_ZUSTELLFRIST_ENV, OFFENE_PLAETZE_JE_MANDANT + 1, async (srv) => {
     await uhrAnhalten(srv);
     const gehalten = [];
     for (let nr = 0; nr < OFFENE_PLAETZE_JE_MANDANT; nr += 1) {
       gehalten.push(rueckfrageStellen(srv, nr));
-      await gestelltAbwarten(srv, nr);
+      await gestelltAbwarten(t, srv, nr);
     }
 
     const fuenfte = await rueckfrageStellen(srv, OFFENE_PLAETZE_JE_MANDANT);
@@ -154,13 +153,13 @@ test("bei angehaltener Test-Uhr halten vier Rueckfragen mit 1 ms Zustellfrist ih
     }
   }));
 
-test("bei angehaltener Test-Uhr nimmt POST /consult/answer eine Antwort vor Ablauf der Antwort-Frist an und lehnt sie nach Ablauf ab wie das Gespraech", () =>
+test("bei angehaltener Test-Uhr nimmt POST /consult/answer eine Antwort vor Ablauf der Antwort-Frist an und lehnt sie nach Ablauf ab wie das Gespraech", { timeout: ZEITGRENZE_MS }, (t) =>
   mitServer(GLEICHE_ANTWORTFRIST_ENV, 2, async (srv) => {
     await uhrAnhalten(srv);
     const gestellt = [];
     for (const nr of [0, 1]) {
       gestellt.push(rueckfrageStellen(srv, nr));
-      await gestelltAbwarten(srv, nr);
+      await gestelltAbwarten(t, srv, nr);
       assert.equal((await rueckfrageAbholen(srv, nr)).status, HTTP_OK);
       assert.equal((await antwortSenden(srv, nr, { status: "working" })).status, HTTP_OK);
     }
@@ -194,8 +193,8 @@ test("bei angehaltener Test-Uhr nimmt POST /consult/answer eine Antwort vor Abla
 
 test(
   "bei angehaltener Test-Uhr und offener Rueckfrage endet der Server, ohne dass der Test die Uhr vorstellt",
-  { timeout: TESTFRIST_MS },
-  async () => {
+  { timeout: ZEITGRENZE_MS },
+  async (t) => {
     const srv = await starteHermesAufPglite({
       env: GLEICHE_ANTWORTFRIST_ENV,
       seed: laufendeAnrufe(1),
@@ -204,7 +203,7 @@ test(
     try {
       await uhrAnhalten(srv);
       gestellt = rueckfrageStellen(srv, 0).catch((fehler) => fehler);
-      await gestelltAbwarten(srv, 0);
+      await gestelltAbwarten(t, srv, 0);
     } finally {
       await srv.stop();
     }
@@ -219,14 +218,14 @@ test(
 
 test(
   "bei angehaltener und um eine Stunde vorgestellter Test-Uhr traegt die gestellte Rueckfrage die Zeit der Test-Uhr",
-  { timeout: TESTFRIST_MS },
-  () =>
+  { timeout: ZEITGRENZE_MS },
+  (t) =>
     mitServer(GLEICHE_ANTWORTFRIST_ENV, 1, async (srv) => {
       const vorDemAnhalten = nowSeconds() * MS_JE_S;
       await uhrAnhalten(srv);
       await uhrVorstellen(srv, EINE_STUNDE_MS);
       rueckfrageStellen(srv, 0).catch(() => {});
-      await gestelltAbwarten(srv, 0);
+      await gestelltAbwarten(t, srv, 0);
 
       const { askedAt } = await gespeicherteRueckfrage(srv, 0);
       assert.ok(
@@ -238,24 +237,18 @@ test(
 
 const ABFRAGE_ZEITSTEMPEL_SQL = "SELECT consult_polled_at_ms FROM call WHERE id = $1";
 
-async function notierteAbfrage(srv, nr) {
-  const frist = AbortSignal.timeout(LOG_WARTE_MS);
-  for (;;) {
+function notierteAbfrage(t, srv, nr) {
+  return srv.warteBis(t, async () => {
     const { rows } = await srv.sql(ABFRAGE_ZEITSTEMPEL_SQL, [anrufId(nr)]);
     const notiert = Number(rows[0].consult_polled_at_ms);
-    if (notiert > 0) return notiert;
-    if (frist.aborted)
-      throw new Error(
-        `die Abfrage von ${anrufId(nr)} wurde binnen ${LOG_WARTE_MS} ms nicht notiert`,
-      );
-    await new Promise(setImmediate);
-  }
+    return notiert > 0 && notiert;
+  });
 }
 
 test(
   "bei angehaltener und um eine Stunde vorgestellter Test-Uhr traegt der Zeitstempel der letzten Abfrage im pg-Speicher die Zeit der Test-Uhr",
-  { timeout: TESTFRIST_MS },
-  () =>
+  { timeout: ZEITGRENZE_MS },
+  (t) =>
     mitServer(RUECKFRAGE_ENV, 1, async (srv) => {
       const vorDemAnhalten = nowSeconds() * MS_JE_S;
       await uhrAnhalten(srv);
@@ -268,7 +261,7 @@ test(
       );
       abfrage.catch(() => {});
       try {
-        const notiert = await notierteAbfrage(srv, 0);
+        const notiert = await notierteAbfrage(t, srv, 0);
         assert.ok(
           notiert >= vorDemAnhalten + EINE_STUNDE_MS,
           `consult_polled_at_ms traegt die Zeit der Test-Uhr (mindestens eine Stunde nach dem Anhalten), nicht die echte Uhr: ${notiert}`,

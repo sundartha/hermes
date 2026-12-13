@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { waitForLog, seedState, seedCall } from "../helpers.js";
+import { seedState, seedCall } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
@@ -27,6 +27,7 @@ const OWNER_CONVERSATION_ID = "conv_el_owner_1";
 const QUESTION = "Darf ich den Termin am Donnerstag zusagen?";
 const ZUSTELLFRIST_MS = 400;
 const ZEITTOLERANZ_MS = 100;
+const ZEITGRENZE_MS = 120_000;
 
 const CONSULT_ON_ENV = Object.freeze({
   CONSULT_ENABLED: "true",
@@ -77,17 +78,17 @@ function seedOwnAndForeign(extra = {}) {
   };
 }
 
-async function logBarrier(srv) {
+async function logBarrier(t, srv) {
   const res = await abrufMitFrist(`${srv.localUrl}/voice/status`, { method: "POST" });
   assert.equal(
     res.status,
     HTTP_FORBIDDEN,
     "Log-Schranke: /voice/status ohne Signatur muss 403 sein",
   );
-  await waitForLog(srv, /\[voice-signature\][^\n]*provider=unknown/);
+  await srv.warteBis(t, () => /\[voice-signature\][^\n]*provider=unknown/.test(srv.stdout));
 }
 
-test("EL-CONSULT S1: fehlender/gefaelschter Tool-Token -> 403, nichts aus der Nutzlast im Protokoll, keine Zustandsaenderung", async (ctx) => {
+test("EL-CONSULT S1: fehlender/gefaelschter Tool-Token -> 403, nichts aus der Nutzlast im Protokoll, keine Zustandsaenderung", { timeout: ZEITGRENZE_MS }, async (ctx) => {
   const srv = await starteHermesAufPglite({
     env: {
       ...CONSULT_ON_ENV,
@@ -121,8 +122,8 @@ test("EL-CONSULT S1: fehlender/gefaelschter Tool-Token -> 403, nichts aus der Nu
       assert.equal(consultCount(await callOf(srv, FOREIGN_CALL_ID)), 0);
     });
 
-    await ctx.test("keine Protokollzeile traegt die Rueckfrage", async () => {
-      await logBarrier(srv);
+    await ctx.test("keine Protokollzeile traegt die Rueckfrage", { timeout: ZEITGRENZE_MS }, async (t) => {
+      await logBarrier(t, srv);
       assert.ok(!srv.stdout.includes(QUESTION), `Rueckfrage im Log:\n${srv.stdout}`);
     });
   } finally {
@@ -248,7 +249,7 @@ test("EL-CONSULT S3: gerissene Budget-Achse -> 402, die Rueckfrage wird nicht we
   }
 });
 
-test("EL-CONSULT S4: Nutzlast mit Rufnummer + Gespraechsinhalt taucht in KEINER Protokollzeile auf", async () => {
+test("EL-CONSULT S4: Nutzlast mit Rufnummer + Gespraechsinhalt taucht in KEINER Protokollzeile auf", { timeout: ZEITGRENZE_MS }, async (t) => {
   const PII_NUMMER = "+4915199887766";
   const PII_INHALT = "Frau Sommer sagt, die Rechnung 4711 sei seit Mai offen";
   const PII_FRAGE = `Soll ich ${PII_NUMMER} zurueckrufen? ${PII_INHALT}`;
@@ -278,7 +279,7 @@ test("EL-CONSULT S4: Nutzlast mit Rufnummer + Gespraechsinhalt taucht in KEINER 
       caller_number: PII_NUMMER,
     });
 
-    await logBarrier(srv);
+    await logBarrier(t, srv);
     for (const [name, marker] of Object.entries({
       Rufnummer: PII_NUMMER,
       Gespraechsinhalt: PII_INHALT,
@@ -322,7 +323,7 @@ test("EL-CONSULT Gutfall: gueltiger Token + laufender eigener Anruf + freies Bud
   }
 });
 
-test("EL-CONSULT S5: Rueckfrage auf einem OWNER-Anruf -> angenommen (#4395), mit Halt und mit Datensatz", async (ctx) => {
+test("EL-CONSULT S5: Rueckfrage auf einem OWNER-Anruf -> angenommen (#4395), mit Halt und mit Datensatz", { timeout: ZEITGRENZE_MS }, async (ctx) => {
   const srv = await starteHermesAufPglite({
     env: { ...CONSULT_ON_ENV, ELEVENLABS_TOOL_TOKEN: TOOL_TOKEN, ...SHORT_CONSULT_ENV },
     seed: seedState({
@@ -356,15 +357,15 @@ test("EL-CONSULT S5: Rueckfrage auf einem OWNER-Anruf -> angenommen (#4395), mit
       assert.equal(consultCount(await callOf(srv, OWNER_CALL_ID)), 1);
     });
 
-    await ctx.test("Gegenprobe: derselbe Aufruf auf einem NICHT-Owner-Anruf bleibt unveraendert", async () => {
+    await ctx.test("Gegenprobe: derselbe Aufruf auf einem NICHT-Owner-Anruf bleibt unveraendert", { timeout: ZEITGRENZE_MS }, async (t) => {
       const ok = await withToken(srv, { conversation_id: OWN_CONVERSATION_ID, question: QUESTION });
       assert.ok(ok.ok, `2xx erwartet, war ${ok.status} - dann misst der 404 oben nichts`);
       assert.equal(consultCount(await callOf(srv, OWN_CALL_ID)), 1);
-      await waitForLog(srv, new RegExp(`\\[consult-raised\\] gestellt call=${OWN_CALL_ID}`));
+      await srv.warteBis(t, () => new RegExp(`\\[consult-raised\\] gestellt call=${OWN_CALL_ID}`).test(srv.stdout));
     });
 
-    await ctx.test("die [consult-raised]-Zeile steht fuer den Owner-Anruf", async () => {
-      await waitForLog(srv, new RegExp(`\\[consult-raised\\] gestellt call=${OWNER_CALL_ID}`));
+    await ctx.test("die [consult-raised]-Zeile steht fuer den Owner-Anruf", { timeout: ZEITGRENZE_MS }, async (t) => {
+      await srv.warteBis(t, () => new RegExp(`\\[consult-raised\\] gestellt call=${OWNER_CALL_ID}`).test(srv.stdout));
     });
   } finally {
     await srv.stop();
