@@ -69,8 +69,25 @@ export { macheSpeicherSperre } from "./sperre.js";
 const ACTIVE_CALL_BY_ID_SQL = `SELECT * FROM call WHERE id = $1 AND status = $2`;
 const SCHLUESSEL_SUCHEN_SQL = `SELECT call_id, tenant_id FROM anruf_schluessel WHERE art = $1 AND wert_hash = $2`;
 const CALL_ZEILE_SQL = `SELECT * FROM call WHERE id = $1`;
+const LESEFRIST_SQL = `SELECT set_config('statement_timeout', $1, true), set_config('lock_timeout', $1, true)`;
+const LESEFRIST_ANTEIL = 0.8;
 const SCHLUESSEL_MANDANT_SQL = `SELECT tenant_id FROM anruf_schluessel WHERE call_id = $1 LIMIT 1`;
 const SCHLUESSEL_ARTEN = { streamToken: "stream_token", twilioSid: "twilio_sid" };
+
+async function inLesefrist(client, lesen) {
+  await client.query("BEGIN");
+  try {
+    await client.query(LESEFRIST_SQL, [String(Math.floor(config.store.webhookZustellungZugriffFristMs * LESEFRIST_ANTEIL))]);
+    const gelesen = await lesen();
+    await client.query("COMMIT");
+    return gelesen;
+  } catch (err) {
+    await client.query("ROLLBACK").catch(() => {});
+    throw err;
+  }
+}
+
+const leseArbeit = (client, lesen) => (client ? lesen : (frisch) => inLesefrist(frisch, () => lesen(frisch)));
 const schluesselHash = (wert) => createHash("sha256").update(String(wert)).digest("hex");
 
 async function schluesselZu(client, id) {
@@ -438,7 +455,7 @@ function macheAnrufSuche({ runner, requireState, wache, eigene, anrufAnlegen }) 
     try {
       const lesen = client ? { withClient: (fn) => fn(client) } : runner;
       if (!client) await aufAnlegenWarten(anrufAnlegen, id);
-      const gelesen = await mitZeitgrenze(lesen, { arbeit: (frisch) => anrufLesen(frisch, id), nurFrist: true });
+      const gelesen = await mitZeitgrenze(lesen, { arbeit: leseArbeit(client, (frisch) => anrufLesen(frisch, id)), nurFrist: true });
       if (!gelesen) {
         wache.austragenWennBestaetigt(id);
         return null;
@@ -863,6 +880,8 @@ function kostenBudgetMethoden({ requireState, save, wache, runner, kostenverglei
       if (!call?.id || !call.tenantId) return false;
       const cents = await reserveZeileFreigeben(runner, { callId: call.id, tenantId: call.tenantId });
       ops.releaseOutboundReserve(requireState(), call, () => true);
+      const kopie = ops.getCall(requireState(), call.id);
+      if (kopie) kopie.reserveReleased = true;
       return cents > 0 && reserveSpiegelFreigeben(requireState(), call.tenantId, cents);
     },
     releaseOutboundReserveCents: (tenantId, cents) => reserveSpiegelFreigeben(requireState(), tenantId, cents),
