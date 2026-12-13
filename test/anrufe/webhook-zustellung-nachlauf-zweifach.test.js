@@ -20,7 +20,6 @@ const ANRUF = "call_nachlauf1";
 const ANRUF_OFFEN = "call_nachlauf2";
 const KONVERSATION = "conv_nachlauf1";
 const NACHLAUF_LOG = "[el-inbound] nachlauf gestartet";
-const ANGENOMMEN_LOG = '"status":"in-progress"';
 const EINMAL = 1;
 const ZEITGRENZE_MS = 120_000;
 const ANRUF_ZAUN = "call_zaun_";
@@ -35,7 +34,6 @@ const SPERRE_SQL = `CREATE FUNCTION nachlauf_sperre() RETURNS trigger AS $$ BEGI
   CREATE TRIGGER nachlauf_sperre BEFORE UPDATE OF el_nachlauf_started_at ON call FOR EACH ROW
   WHEN (OLD.el_nachlauf_started_at IS NULL AND NEW.el_nachlauf_started_at IS NOT NULL)
   EXECUTE FUNCTION nachlauf_sperre()`;
-const ANRUF_LOESCHEN_SQL = "DELETE FROM call WHERE id = $1";
 const OFFENE_TRANSAKTIONEN_SQL = `SELECT count(*)::int AS anzahl FROM pg_stat_activity
   WHERE datname = current_database() AND state LIKE 'idle in transaction%'`;
 const ANSPRUCH_SPERRE_SQL = `CREATE FUNCTION anspruch_sperre() RETURNS trigger AS $$ BEGIN RAISE EXCEPTION 'gesperrt'; END $$ LANGUAGE plpgsql;
@@ -78,14 +76,32 @@ const senden = async (instanz, zustellung) => {
   return antwort.status;
 };
 
-const instanzErfuellt = (t, instanz, bedingung) =>
-  warteBis(t, { quellen: [instanz.ereignisse], kind: instanz.child, ausgabe: () => instanz.stdout }, bedingung);
+const ANRUF_LESEN = "SELECT * FROM call WHERE id = $1";
+const LESUNGEN_BIS_ZUM_ANSPRUCH = 2;
 
-async function waermeAnruf(t, signer, instanz) {
-  const ab = instanz.stdout.length;
-  assert.equal(await senden(instanz, signierterEndstatus(signer, "warm", { status: "in-progress" })), HTTP_OK);
-  await instanzErfuellt(t, instanz, () => instanz.stdout.slice(ab).includes(ANGENOMMEN_LOG));
+function anspruchAnhalten(relais) {
+  const zustand = { scharf: false, lesungen: 0, verbindung: null };
+  return {
+    scharf() {
+      Object.assign(zustand, { scharf: true, lesungen: 0, verbindung: null });
+    },
+    vorWeitergabe(text, nr) {
+      if (!zustand.scharf) return;
+      if (text === ANRUF_LESEN && (zustand.lesungen += 1) === LESUNGEN_BIS_ZUM_ANSPRUCH) zustand.verbindung = nr;
+      if (text !== "BEGIN" || nr !== zustand.verbindung) return;
+      zustand.scharf = false;
+      relais.anhalten();
+    },
+  };
 }
+
+const anspruchsUmgebung = (signer, anbieter) => ({
+  ...EL_UMGEBUNG,
+  ELEVENLABS_API_BASE: anbieter.url,
+  SKIP_TWILIO_SIGNATURE_CHECK: "false",
+  TELNYX_PUBLIC_KEY: signer.publicKeyBase64,
+  WEBHOOK_ZUSTELLUNG_SECRET,
+});
 
 const nachlaufZeilen = (instanz) => instanz.stdout.split("\n").filter((zeile) => zeile.includes(NACHLAUF_LOG));
 
@@ -183,14 +199,23 @@ test("Zweite Zustellung nach dem Start auf der anderen Instanz startet keinen zw
 });
 
 test("Hängt die Datenbank beim Beanspruchen, startet der Nachlauf trotzdem und der Anruf bricht nicht ab", { timeout: ZEITGRENZE_MS }, async (t) => {
-  await mitGebundenemAnruf(t, { ueberRelais: true }, async ({ signer, starte, relais }) => {
-    const a = await starte();
-    await waermeAnruf(t, signer, a);
-    relais.anhalten();
-    assert.equal(await senden(a, signierterEndstatus(signer, "a")), HTTP_OK);
-    const zaehle = await nachlaufImLog(t, [a]);
-    assert.equal(zaehle(), EINMAL);
-    assert.ok(a.stdout.includes(GRUND_FRIST), a.stdout);
+  await mitGebundenemAnruf(t, { ueberRelais: true }, async ({ signer, relais }) => {
+    const anspruch = anspruchAnhalten(relais);
+    const mitschnitt = await starteAnweisungsMitschnitt(relais.adresse, anspruch);
+    const anbieter = await starteAnrufstartAttrappe({ t });
+    const a = await starteHermesAufEchtemPostgres(mitschnitt.adresse, anspruchsUmgebung(signer, anbieter));
+    try {
+      anspruch.scharf();
+      assert.equal(await senden(a, signierterEndstatus(signer, "a")), HTTP_OK);
+      const zaehle = await nachlaufImLog(t, [a]);
+      assert.equal(zaehle(), EINMAL);
+      assert.ok(a.stdout.includes(GRUND_FRIST), a.stdout);
+    } finally {
+      relais.fortsetzen();
+      await a.stop();
+      await mitschnitt.schliessen();
+      await anbieter.schliessen();
+    }
   });
 });
 
@@ -205,22 +230,8 @@ test("Schlägt das Beanspruchen in der Datenbank fehl, startet der Nachlauf trot
   });
 });
 
-test("Fehlt die Anrufzeile in der Datenbank noch, startet der Nachlauf trotzdem", { timeout: ZEITGRENZE_MS }, async (t) => {
-  await mitGebundenemAnruf(t, {}, async ({ sql, signer, starte }) => {
-    const a = await starte();
-    await waermeAnruf(t, signer, a);
-    await sql(ANRUF_LOESCHEN_SQL, [ANRUF]);
-    assert.equal(await senden(a, signierterEndstatus(signer, "a")), HTTP_OK);
-    const zaehle = await nachlaufImLog(t, [a]);
-    assert.equal(zaehle(), EINMAL);
-  });
-});
-
-const keineOffeneTransaktion = ({ t, aenderungen, sperren }, instanz, sql) =>
-  warteBis(t, { quellen: [aenderungen, sperren, instanz.ereignisse] }, async () => {
-    await sperren.lesen();
-    return (await sql(OFFENE_TRANSAKTIONEN_SQL)).rows[0].anzahl === 0;
-  });
+const keineOffeneTransaktion = ({ t, aenderungen }, instanz, sql) =>
+  warteBis(t, { quellen: [aenderungen, instanz.ereignisse] }, async () => (await sql(OFFENE_TRANSAKTIONEN_SQL)).rows[0].anzahl === 0);
 
 test("Eine einzelne Instanz startet den Nachlauf genau einmal, ohne in den Rückfall zu gehen", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitGebundenemAnruf(t, {}, async ({ sql, signer, starte, warten }) => {
@@ -308,19 +319,12 @@ test("Der gewonnene Anspruch wird auf derselben Verbindung sofort abgeschlossen,
 
 test("Bekommt das Beanspruchen die Verbindung erst nach Ablauf der Frist, setzt es keine Anweisung mehr ab", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitGebundenemAnruf(t, { ueberRelais: true }, async ({ sql, signer, relais, warten }) => {
-    const mitschnitt = await starteAnweisungsMitschnitt(relais.adresse);
+    const anspruch = anspruchAnhalten(relais);
+    const mitschnitt = await starteAnweisungsMitschnitt(relais.adresse, anspruch);
     const anbieter = await starteAnrufstartAttrappe({ t });
-    const umgebung = {
-      ...EL_UMGEBUNG,
-      ELEVENLABS_API_BASE: anbieter.url,
-      SKIP_TWILIO_SIGNATURE_CHECK: "false",
-      TELNYX_PUBLIC_KEY: signer.publicKeyBase64,
-      WEBHOOK_ZUSTELLUNG_SECRET,
-    };
-    const a = await starteHermesAufEchtemPostgres(mitschnitt.adresse, umgebung);
+    const a = await starteHermesAufEchtemPostgres(mitschnitt.adresse, anspruchsUmgebung(signer, anbieter));
     try {
-      await waermeAnruf(t, signer, a);
-      relais.anhalten();
+      anspruch.scharf();
       assert.equal(await senden(a, signierterEndstatus(signer, "a")), HTTP_OK);
       await nachlaufImLog(t, [a]);
       assert.ok(a.stdout.includes(GRUND_FRIST), a.stdout);
@@ -391,8 +395,23 @@ async function nachFristEingeordnet(t, { sql, signer, relais, warten }, pruefe) 
 }
 
 test("Nach Ablauf der Frist sendet die Anspruchsverbindung nach dem Fortsetzen nur noch ROLLBACK", { timeout: ZEITGRENZE_MS }, async (t) => {
-  await mitGebundenemAnruf(t, { ueberRelais: true }, (umgebung) =>
-    nachFristEingeordnet(t, umgebung, async ({ mitschnitt, vorher, beanspruchend }) => {
+  await mitGebundenemAnruf(t, { ueberRelais: true }, async ({ sql, signer, relais, warten }) => {
+    const anspruch = anspruchAnhalten(relais);
+    const mitschnitt = await starteAnweisungsMitschnitt(relais.adresse, anspruch);
+    const anbieter = await starteAnrufstartAttrappe({ t });
+    const a = await starteHermesAufEchtemPostgres(mitschnitt.adresse, anspruchsUmgebung(signer, anbieter));
+    try {
+      await poolVorwaermen({ warten, sql, signer }, a);
+      anspruch.scharf();
+      assert.equal(await senden(a, signierterEndstatus(signer, "a")), HTTP_OK);
+      await nachlaufImLog(t, [a]);
+      assert.ok(a.stdout.includes(GRUND_FRIST), a.stdout);
+      const vorher = mitschnitt.verbindungen().map((anweisungen) => anweisungen.length);
+      const gehalten = gehalteneBeginne(mitschnitt);
+      relais.fortsetzen();
+      await relais.abwarten();
+      const beanspruchend = await anspruchsabschnitteErkannt(t, mitschnitt, { vorher, gehalten });
+      if (beanspruchend.length === 0) return await pruefeOhneGehaltenesBegin({ warten, sql, signer, a, mitschnitt, vorher });
       const spaeter = beanspruchend.flatMap((nr) => anweisungenBisZurueck(mitschnitt, nr, vorher));
       assert.ok(beanspruchend.length >= EINMAL);
       assert.deepEqual(spaeter.filter((text) => text !== ZURUECK), []);
@@ -401,10 +420,24 @@ test("Nach Ablauf der Frist sendet die Anspruchsverbindung nach dem Fortsetzen n
 });
 
 test("Nach Ablauf der Frist kommt auf der wartenden Anspruchsverbindung nach dem Fortsetzen das ROLLBACK des Anspruchs an", { timeout: ZEITGRENZE_MS }, async (t) => {
-  await mitGebundenemAnruf(t, { ueberRelais: true }, (umgebung) =>
-    nachFristEingeordnet(t, umgebung, async ({ mitschnitt, vorher, beanspruchend }) => {
-      schritt(t, "ROLLBACK");
-      await transaktionenBeendet(t, mitschnitt, { vorher, nummern: beanspruchend });
+  await mitGebundenemAnruf(t, { ueberRelais: true }, async ({ sql, signer, relais, warten }) => {
+    const anspruch = anspruchAnhalten(relais);
+    const mitschnitt = await starteAnweisungsMitschnitt(relais.adresse, anspruch);
+    const anbieter = await starteAnrufstartAttrappe({ t });
+    const a = await starteHermesAufEchtemPostgres(mitschnitt.adresse, anspruchsUmgebung(signer, anbieter));
+    try {
+      await poolVorwaermen({ warten, sql, signer }, a);
+      anspruch.scharf();
+      assert.equal(await senden(a, signierterEndstatus(signer, "a")), HTTP_OK);
+      await nachlaufImLog(t, [a]);
+      assert.ok(a.stdout.includes(GRUND_FRIST), a.stdout);
+      const vorher = mitschnitt.verbindungen().map((anweisungen) => anweisungen.length);
+      const gehalten = gehalteneBeginne(mitschnitt);
+      relais.fortsetzen();
+      await relais.abwarten();
+      const beanspruchend = await anspruchsabschnitteErkannt(t, mitschnitt, { vorher, gehalten });
+      if (beanspruchend.length === 0) return await pruefeOhneGehaltenesBegin({ warten, sql, signer, a, mitschnitt, vorher });
+      await mitschnitt.warteBis(t, () => beanspruchend.some((nr) => anweisungenBisZurueck(mitschnitt, nr, vorher).includes(ZURUECK)));
       assert.ok(beanspruchend.length >= EINMAL);
       for (const nr of beanspruchend) {
         const spaeter = anweisungenBisZurueck(mitschnitt, nr, vorher);

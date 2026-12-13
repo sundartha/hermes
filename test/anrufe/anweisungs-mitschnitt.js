@@ -41,7 +41,7 @@ function neuerLeser() {
   return { lies, anweisungen, geschlossen: false };
 }
 
-export async function starteAnweisungsMitschnitt(datenbankAdresse) {
+export async function starteAnweisungsMitschnitt(datenbankAdresse, { vorWeitergabe = () => {} } = {}) {
   const ziel = new URL(datenbankAdresse);
   const verbindungen = [];
   const sockets = new Set();
@@ -51,8 +51,11 @@ export async function starteAnweisungsMitschnitt(datenbankAdresse) {
     verbindungen.push(zustand);
     const datenbank = net.connect({ host: ziel.hostname, port: Number(ziel.port) });
     sockets.add(kunde).add(datenbank);
+    const nr = verbindungen.length - 1;
     kunde.on("data", (stueck) => {
+      const bisher = zustand.anweisungen.length;
       zustand.lies(stueck);
+      for (const text of zustand.anweisungen.slice(bisher)) vorWeitergabe(text, nr);
       ereignisse.emit("aenderung", "mitschnitt");
       datenbank.write(stueck);
     });

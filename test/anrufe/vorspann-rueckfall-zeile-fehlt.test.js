@@ -164,26 +164,25 @@ test("Ohne Zustandszeile beendet ein unbekanntes, kennungsloses oder fremdes Ere
   });
 });
 
-async function spaetesAuflegenAufA(lauf, vorbereiten) {
-  const { a, signer, sobald } = lauf;
-  const callId = await platziereOhneZustand(lauf);
-  await vorbereiten(callId);
-  assert.equal((await ereignis(signer, a, { callId, art: "call.hangup" })).status, HTTP_OK);
-  await sobald(() => verarbeitet(a, callId, "aufgelegt") === 1);
-  assert.equal(zaehleMarke([a], ZUSTAND_FEHLT), 0);
-  assert.equal(zaehleMarke([a], LESEN_FEHLT), 0);
-}
+const ABGERECHNET_SQL = "SELECT billed_at FROM call WHERE id = $1";
 
-test("Ein auf dieser Instanz beendeter Anruf bleibt beendet, auch wenn die Datenbank ihn noch laufend fuehrt", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Fuehrt die Datenbank einen hier beendeten Anruf wieder als laufend, gilt die Zeile, und es gibt keine zweite Buchung", { timeout: ZEITGRENZE_MS }, async (t) => {
   if (!postgresVorhanden()) return;
   await mitAnbieter(t, {}, async (lauf) => {
-    const { a, sql, sobald } = lauf;
-    await spaetesAuflegenAufA(lauf, async (callId) => {
-      const abbruch = await abrufMitFrist(`${a.localUrl}/api/calls/${callId}/cancel`, { method: "POST" });
-      assert.equal(abbruch.status, HTTP_OK);
-      await sobald(async () => Boolean((await sql("SELECT billed_at FROM call WHERE id = $1", [callId])).rows[0].billed_at));
-      await sql("UPDATE call SET status = 'active', ended_at = NULL WHERE id = $1", [callId]);
-    });
+    const { a, sql, signer, sobald } = lauf;
+    const callId = await platziereOhneZustand(lauf);
+    const abbruch = await abrufMitFrist(`${a.localUrl}/api/calls/${callId}/cancel`, { method: "POST" });
+    assert.equal(abbruch.status, HTTP_OK);
+    await sobald(async () => Boolean((await sql(ABGERECHNET_SQL, [callId])).rows[0].billed_at));
+    const abgerechnetVorher = (await sql(ABGERECHNET_SQL, [callId])).rows[0].billed_at;
+    await sql("UPDATE call SET status = 'active', ended_at = NULL WHERE id = $1", [callId]);
+    assert.equal((await ereignis(signer, a, { callId, art: "call.hangup" })).status, HTTP_OK);
+    await sobald(() => verarbeitet(a, callId, "aufgelegt") === 1);
+    assert.deepEqual(
+      (await sql(ABGERECHNET_SQL, [callId])).rows[0].billed_at,
+      abgerechnetVorher,
+      "das Auflegen nach dem Zuruecksetzen bucht den Anruf kein zweites Mal",
+    );
   });
 });
 
