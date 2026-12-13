@@ -4,7 +4,8 @@ import { test } from "node:test";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { mitVerbindung, POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
-import { waitUntil } from "../helpers.js";
+import { sperrAenderungen } from "../gemeinsam/sperr-aenderungen.js";
+import { warteBis } from "../pg-helpers.js";
 import { zweiProzesseAnAdresse } from "../gemeinsam/zwei-prozesse-an-adresse.js";
 
 const ZEITGRENZE_MS = 120_000;
@@ -47,7 +48,7 @@ async function mitSitzung(t, arbeit) {
   const meldungen = { text: "" };
   const { stderr } = prozesse.a.child;
   stderr.on("data", (stueck) => (meldungen.text += stueck.toString()));
-  await arbeit({ adresse: rolle.adresse, a: prozesse.a, meldungen });
+  await arbeit({ adresse: rolle.adresse, a: prozesse.a, meldungen, wartendeBis: wartendeBisIn(t, prozesse.a) });
 }
 
 async function sperreSetzen(adresse) {
@@ -76,20 +77,15 @@ function wartendeZaehlungen(adresse) {
   });
 }
 
-async function wartendeBis(adresse, ziel) {
+const wartendeBisIn = (t, prozess) => async (adresse, ziel) => {
+  const sperren = await sperrAenderungen(t, adresse);
   let gelesen = -1;
-  let laeuft = true;
-  const leser = (async () => {
-    while (laeuft && gelesen !== ziel) gelesen = await wartendeZaehlungen(adresse);
-  })();
-  try {
-    await waitUntil(() => gelesen === ziel, { timeoutMs: ZEITGRENZE_MS / 2 });
-  } finally {
-    laeuft = false;
-    await leser;
-  }
+  await warteBis(t, { quellen: [sperren], kind: prozess.child, ausgabe: () => prozess.stdout }, async () => {
+    gelesen = await wartendeZaehlungen(adresse);
+    return gelesen === ziel;
+  });
   return gelesen;
-}
+};
 
 function sofortigeAntworten(anfragen, anzahl) {
   const frueh = [];
@@ -129,7 +125,7 @@ test(
   "Login-Bremse: bei gesperrter Tabelle zählen 4 von 60 gleichzeitigen Anfragen auf Verbindungen, 32 warten und 24 bekommen sofort 503",
   { timeout: ZEITGRENZE_MS },
   (t) =>
-    mitSitzung(t, async ({ adresse, a, meldungen }) => {
+    mitSitzung(t, async ({ adresse, a, meldungen, wartendeBis }) => {
       const sperre = await sperreSetzen(adresse);
       const anfragen = Array.from({ length: GLEICHZEITIG }, () => abruf(a, ABSENDER));
       const abgewiesen = await sofortigeAntworten(anfragen, SOFORT_ABGEWIESEN);

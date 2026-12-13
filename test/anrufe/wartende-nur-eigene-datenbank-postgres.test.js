@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { echteDatenbank } from "../gemeinsam/echtes-postgres.js";
-import { zeilenBis } from "./hermes-mit-postgres.js";
+import { sperrAenderungen } from "../gemeinsam/sperr-aenderungen.js";
+import { warteBis } from "../pg-helpers.js";
 import { ABLAGE_TABELLE, sitzungenBeschrieben, wartendeAufAblage } from "./wartende-auf-ablage.js";
 
 const ANLEGEN_SQL = `CREATE TABLE ${ABLAGE_TABELLE} (anker text)`;
@@ -33,11 +34,15 @@ test("WARTENDE-DB: eine Sitzung, die in Datenbank B auf die Ablage wartet, zähl
   const leseB = await datenbankB.verbinden();
   const beobachter = await datenbankB.verbinden();
   const wartendePid = await pidVon(leseB);
+  const sperrenB = await sperrAenderungen(t, datenbankB.adresse);
   await sperreB.query("BEGIN");
   try {
     await sperreB.query(SPERRE_SQL);
     const wartend = leseB.query(LESEN_SQL).catch((fehler) => fehler);
-    const inB = await zeilenBis(() => wartendeAufAblage(sqlAuf(beobachter)), (zeilen) => zeilen.length >= 1);
+    const inB = await warteBis(t, { quellen: [sperrenB] }, async () => {
+      const zeilen = await wartendeAufAblage(sqlAuf(beobachter));
+      return zeilen.length >= 1 && zeilen;
+    });
     assert.equal(inB.length, 1, `Positiv-Kontrolle: B sieht genau eine Wartende; Sitzungen in B: ${await sitzungenBeschrieben(sqlAuf(beobachter))}`);
     assert.equal(inB[0].pid, wartendePid, "die Wartende in B ist die Lese-Sitzung");
     assert.deepEqual(await wartendeAufAblage(sqlAuf(leseA)), [], "A sieht die Wartende aus B nicht");

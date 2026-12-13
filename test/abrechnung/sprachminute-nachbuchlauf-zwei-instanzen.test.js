@@ -4,8 +4,9 @@ import { pathToFileURL } from "node:url";
 import pg from "pg";
 
 import { starteAnrufstartAttrappe } from "../anrufe/elevenlabs-anrufstart-attrappe.js";
-import { postgresAenderungen, starteAnAnbieter, zeilenBis } from "../anrufe/hermes-mit-postgres.js";
+import { postgresAenderungen, starteAnAnbieter } from "../anrufe/hermes-mit-postgres.js";
 import { POSTGRES_VARIABLE, mitVerbindung } from "../gemeinsam/echtes-postgres.js";
+import { sperrAenderungen } from "../gemeinsam/sperr-aenderungen.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
 import { BOOTSTRAP_TENANT_ID, warteBis } from "../pg-helpers.js";
 import { JETZT, KOSTEN_CENT, MINUTEN, MS_JE_MINUTE, minutenEreignis, zahlungsUmgebung } from "./nachbuchlauf-hilfen.js";
@@ -44,12 +45,12 @@ async function offenenAnrufAnlegen(verwaltung) {
 async function datenbankMitAnbieter(t) {
   const db = await echteDatenbankMitRolle(t);
   if (!db) return null;
-  const anbieter = await starteAnrufstartAttrappe();
+  const anbieter = await starteAnrufstartAttrappe({ t });
   t.after(() => anbieter.schliessen());
-  return { starte: (umgebung) => starteAnAnbieter(db, anbieter, umgebung), adresse: db.adresse };
+  return { starte: (umgebung) => starteAnAnbieter({ ...db, t }, anbieter, umgebung), adresse: db.adresse };
 }
 
-async function gleichzeitigNachbuchen({ t, aenderungen, starte, verwaltung, sperre }) {
+async function gleichzeitigNachbuchen({ t, aenderungen, sperren, starte, verwaltung, sperre }) {
   await sperre.query("BEGIN; LOCK TABLE usage_event IN SHARE MODE");
   const instanzen = await Promise.all([starte(), starte()]);
   const ersteZeile = async (sql, werte) => {
@@ -58,11 +59,11 @@ async function gleichzeitigNachbuchen({ t, aenderungen, starte, verwaltung, sper
   };
   const wartende = async () => (await ersteZeile(WARTENDE_SQL)).anzahl;
   try {
-    await zeilenBis(wartende, (anzahl) => anzahl === instanzen.length);
+    await warteBis(t, { quellen: [sperren] }, async () => (await wartende()) === instanzen.length);
     await sperre.query("COMMIT");
     const abgerechnet = async () => (await ersteZeile(STAND_SQL, [CALL_ID])).abgerechnet;
     await warteBis(t, { quellen: [aenderungen] }, abgerechnet);
-    await zeilenBis(wartende, (anzahl) => anzahl === 0);
+    await warteBis(t, { quellen: [sperren] }, async () => (await wartende()) === 0);
   } finally {
     await sperre.query("ROLLBACK");
     await Promise.all(instanzen.map((instanz) => instanz.stop()));
@@ -82,11 +83,12 @@ test(
     await mitVerbindung(adminAdresse(aufbau.adresse), async (verwaltung) => {
       const anruf = await offenenAnrufAnlegen(verwaltung);
       const aenderungen = await postgresAenderungen(t, aufbau.adresse);
+      const sperren = await sperrAenderungen(t, aufbau.adresse);
       const sperre = new pg.Client({ connectionString: adminAdresse(aufbau.adresse) });
       await sperre.connect();
       let ausgaben;
       try {
-        ausgaben = await gleichzeitigNachbuchen({ t, aenderungen, starte, verwaltung, sperre });
+        ausgaben = await gleichzeitigNachbuchen({ t, aenderungen, sperren, starte, verwaltung, sperre });
       } finally {
         await sperre.end();
       }

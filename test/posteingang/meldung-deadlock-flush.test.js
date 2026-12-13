@@ -6,7 +6,9 @@ import { POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
 import { pgSpeicherKonfiguration } from "../gemeinsam/pg-start-umgebung.js";
 import { importNachKonfiguration } from "../gemeinsam/umgebung-import.js";
-import { postgresVorhanden, starteHermesAufEchtemPostgres, zeilenBis } from "../anrufe/hermes-mit-postgres.js";
+import { postgresVorhanden, starteHermesAufEchtemPostgres } from "../anrufe/hermes-mit-postgres.js";
+import { sperrAenderungen } from "../gemeinsam/sperr-aenderungen.js";
+import { warteBis } from "../pg-helpers.js";
 
 const ZEITGRENZE_MS = 240_000;
 const MANDANT = "t_meldung_sperre";
@@ -35,6 +37,7 @@ test("Die Abbruch-Meldung wartet auf den Flush einer anderen Instanz, statt mit 
   await (await starteHermesAufEchtemPostgres(db.adresse)).stop();
   const verwaltung = await verbinde(db.adresse, t);
   const flush = await verbinde(db.adresse, t);
+  const sperren = await sperrAenderungen(t, db.adresse);
   const [{ addNotification, createCall, oeffneSpeicher, persistCall }] = await importNachKonfiguration(
     {},
     { store: pgSpeicherKonfiguration(db.adresse) },
@@ -51,10 +54,7 @@ test("Die Abbruch-Meldung wartet auf den Flush einer anderen Instanz, statt mit 
   await flush.query(MANDANT_SPERREN_SQL, [MANDANT]);
   const meldung = addNotification("Anruf abgebrochen", "Der Anruf wurde abgebrochen.", call.id);
   const meldungGeschrieben = meldung.then(() => null, (fehler) => fehler);
-  await zeilenBis(
-    () => anzahlVon(verwaltung, WARTENDE_SQL),
-    (anzahl) => anzahl >= 1,
-  );
+  await warteBis(t, { quellen: [sperren] }, async () => (await anzahlVon(verwaltung, WARTENDE_SQL)) >= 1);
   let flushFehler = null;
   try {
     await flush.query(ANRUF_SCHREIBEN_SQL, [call.id]);
