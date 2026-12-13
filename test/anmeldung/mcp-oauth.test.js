@@ -1,8 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { waitForLog, startIdp, mcpPost as post, MCP_AUDIENCE as AUDIENCE, externalIp } from "../helpers.js";
+import { startIdp, mcpPost as post, MCP_AUDIENCE as AUDIENCE, externalIp } from "../helpers.js";
 import { starteHermesAufPglite, starteHermesAufPgliteBisAbbruch } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+
+const ZEITGRENZE_MS = 120_000;
 
 const HTTP_OK = 200;
 const HTTP_UNAUTHORIZED = 401;
@@ -10,7 +12,7 @@ const ALICE_EMAIL_HASH = "37774a9c";
 const RESOURCE_METADATA_HINWEIS = /resource_metadata="https:\/\/agent\.test\/\.well-known\/oauth-protected-resource"/;
 const EXTERNAL_IP = externalIp();
 
-test("MCP_AUTH=oauth: Resource Server prueft Tokens", async (ctx) => {
+test("MCP_AUTH=oauth: Resource Server prueft Tokens", { timeout: ZEITGRENZE_MS }, async (ctx) => {
   const idp = await startIdp();
   const srv = await starteHermesAufPglite({
     env: {
@@ -86,11 +88,11 @@ test("MCP_AUTH=oauth: Resource Server prueft Tokens", async (ctx) => {
       assert.equal(res.status, HTTP_UNAUTHORIZED);
     });
 
-    await ctx.test("gueltiges Token -> kein 401, req.auth.email gehasht im Log", async () => {
+    await ctx.test("gueltiges Token -> kein 401, req.auth.email gehasht im Log", { timeout: ZEITGRENZE_MS }, async (t) => {
       const token = await idp.sign({ email: "alice@team.test" });
       const res = await post(`${srv.localUrl}/mcp`, token);
       assert.notEqual(res.status, HTTP_UNAUTHORIZED);
-      await waitForLog(srv, new RegExp(`\\[mcp\\] ${ALICE_EMAIL_HASH} tenant=`));
+      await srv.warteBis(t, () => new RegExp(`\\[mcp\\] ${ALICE_EMAIL_HASH} tenant=`).test(srv.stdout));
     });
   } finally {
     await srv.stop();

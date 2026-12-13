@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { mcpPost, readToolResult, seedState, waitForLog, EL_OUTBOUND_BOOT_ENV } from "../helpers.js";
+import { mcpPost, readToolResult, seedState, EL_OUTBOUND_BOOT_ENV } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { probeAgentFuerDatei } from "../helpers/probe-agent-attrappe.mjs";
 import {
@@ -9,6 +9,8 @@ import {
   PROBE_ZUGANG_SCHLUESSEL_ABWEICHEND as ABWEICHEND,
   PROBE_ZUGANG_SCHLUESSEL_ZU_KURZ as ZU_KURZ,
 } from "../gemeinsam/erfundene-geheimnisse.js";
+
+const ZEITGRENZE_MS = 120_000;
 
 const PROBE_AGENT = await probeAgentFuerDatei();
 const PFAD = "/intern/probe/mcp";
@@ -152,7 +154,7 @@ const AUSSERHALB = [
   anfrage({ ...SOLL, vorname: ["Anna"] }),
 ];
 
-test("Vorab: ein Körper außerhalb des Schemas wird mit 400 abgewiesen, ohne Serverfehler", async () => {
+test("Vorab: ein Körper außerhalb des Schemas wird mit 400 abgewiesen, ohne Serverfehler", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitMandant({}, async ({ srv, senden }) => {
     for (const koerper of AUSSERHALB) {
       const antwort = await senden(koerper);
@@ -164,7 +166,7 @@ test("Vorab: ein Körper außerhalb des Schemas wird mit 400 abgewiesen, ohne Se
       "vorname_weicht_ab",
     ]);
     await senden(anfrage(), ABWEICHEND);
-    await waitForLog(srv, /auth_failed.*grund=probe_token/);
+    await srv.warteBis(t, () => /auth_failed.*grund=probe_token/.test(srv.stdout));
     assert.doesNotMatch(srv.stdout, /\[error\]/);
   });
 });

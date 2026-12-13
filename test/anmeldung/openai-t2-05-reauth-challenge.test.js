@@ -8,7 +8,6 @@ import {
   mcpPost,
   toolCall,
   readToolResult,
-  waitForLog,
   assertReauthChallenge,
   TOOL_COUNT_WITHOUT_CONSULT,
   stdioServerTransport,
@@ -18,6 +17,8 @@ import { registerTools } from "../../src/mcp-tools.js";
 import { registerNoTenantStubs, buildNoTenantResult, _noTenantFacade } from "../../src/mcp-no-tenant.js";
 import { localeFor } from "../../src/i18n/locales.ts";
 import { TOOL_SECURITY_SCHEMES } from "../../src/mcp-security-schemes.js";
+
+const ZEITGRENZE_MS = 120_000;
 
 const HTTP_OK = 200;
 const HTTP_UNAUTHORIZED = 401;
@@ -193,7 +194,7 @@ async function callAsUrl(srv, token, { name, args = {} }) {
   return readToolResult(res);
 }
 
-test("T05-1 (unbekannter sub, localhost): initialize/tools/list unveraendert, place_call -> Challenge, Spion 0, kein Anruf im Store", async () => {
+test("T05-1 (unbekannter sub, localhost): initialize/tools/list unveraendert, place_call -> Challenge, Spion 0, kein Anruf im Store", { timeout: ZEITGRENZE_MS }, async (t) => {
   await withOauthFixture(async ({ idp, spy, srv }) => {
     const ghostToken = await idp.sign({ sub: "sub-unbekannt-t05" });
     const realToken = await idp.sign({ sub: SUB_C });
@@ -234,7 +235,7 @@ test("T05-1 (unbekannter sub, localhost): initialize/tools/list unveraendert, pl
 
     assert.equal(spy.count, 0, "der Stub ruft NIE den internen REST-Hop");
     assert.equal((await srv.leseSpeicher()).calls.length, 0, "kein neuer Anruf im Store");
-    await waitForLog(srv, /\[audit\] auth_failed .*path=\/mcp grund=kein_tenant/);
+    await srv.warteBis(t, () => /\[audit\] auth_failed .*path=\/mcp grund=kein_tenant/.test(srv.stdout));
     assert.ok(!/requestedBy=owner/.test(srv.stdout));
   });
 });

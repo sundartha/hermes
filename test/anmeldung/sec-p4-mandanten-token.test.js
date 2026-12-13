@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
 
-import { seedState, seedCall, waitForLog } from "../helpers.js";
+import { seedState, seedCall } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import {
@@ -11,6 +11,8 @@ import {
   tenantTokenVerdict,
 } from "../../src/elevenlabs/tenant-tool-token.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+
+const ZEITGRENZE_MS = 120_000;
 
 const HTTP_OK = 200;
 const HTTP_FORBIDDEN = 403;
@@ -145,10 +147,10 @@ const consultBody = (conversationId, tenantToken) => ({
 
 const antwortVon = async (res) => ({ status: res.status, body: await res.json() });
 
-async function logSchranke(srv) {
+async function logSchranke(t, srv) {
   const res = await abrufMitFrist(`${srv.localUrl}/voice/status`, { method: "POST" });
   assert.equal(res.status, HTTP_FORBIDDEN, "Log-Schranke: /voice/status ohne Signatur = 403");
-  await waitForLog(srv, /\[voice-signature\][^\n]*provider=unknown/);
+  await srv.warteBis(t, () => /\[voice-signature\][^\n]*provider=unknown/.test(srv.stdout));
 }
 
 test("SEC-P4-1: erfundene Kennung und GEBUNDENER fremder Anruf sind in Status UND Rumpf ununterscheidbar", async () => {
@@ -177,7 +179,7 @@ test("SEC-P4-2: die HEUTIGE Anbieter-Form ohne tenant_token laeuft am berechtigt
   });
 });
 
-test("SEC-P4-3: mit Riegel scheitert der Aufruf fuer Mandant A am Anruf des FAEHIGEN Mandanten B - an der Bindung, nicht an dessen Konfiguration", async () => {
+test("SEC-P4-3: mit Riegel scheitert der Aufruf fuer Mandant A am Anruf des FAEHIGEN Mandanten B - an der Bindung, nicht an dessen Konfiguration", { timeout: ZEITGRENZE_MS }, async (t) => {
   await withP4Server({ env: SCHARF }, async ({ srv, exa }) => {
     const res = await werkzeugAufruf(
       srv,
@@ -188,7 +190,7 @@ test("SEC-P4-3: mit Riegel scheitert der Aufruf fuer Mandant A am Anruf des FAEH
     assert.deepEqual(await res.json(), { error: "kein_laufender_anruf" });
     assert.equal(exa.requests.length, 0, "die Query hat den Server NIE verlassen");
 
-    await waitForLog(srv, /\[el-lookup\] abgelehnt grund=mandant_fremd/);
+    await srv.warteBis(t, () => /\[el-lookup\] abgelehnt grund=mandant_fremd/.test(srv.stdout));
     assert.ok(
       !srv.stdout.includes("grund=kanal_nicht_freigegeben"),
       "der Aufruf ist an der BINDUNG gescheitert, nicht an der Faehigkeit des Opfers",
@@ -217,13 +219,13 @@ test("SEC-P4-4: mit Riegel laeuft der Aufruf am EIGENEN Anruf des Mandanten durc
   });
 });
 
-test("SEC-P4-5: mit Riegel wird ein Aufruf GANZ OHNE tenant_token abgelehnt (fail-closed)", async () => {
+test("SEC-P4-5: mit Riegel wird ein Aufruf GANZ OHNE tenant_token abgelehnt (fail-closed)", { timeout: ZEITGRENZE_MS }, async (t) => {
   await withP4Server({ env: SCHARF }, async ({ srv, exa }) => {
     const res = await werkzeugAufruf(srv, LOOKUP_PATH, lookupBody(OWN_CONVERSATION_ID));
     assert.equal(res.status, HTTP_NOT_FOUND);
     assert.deepEqual(await res.json(), { error: "kein_laufender_anruf" });
     assert.equal(exa.requests.length, 0);
-    await waitForLog(srv, /\[el-lookup\] abgelehnt grund=mandant_fehlt/);
+    await srv.warteBis(t, () => /\[el-lookup\] abgelehnt grund=mandant_fehlt/.test(srv.stdout));
   });
 });
 
@@ -240,9 +242,9 @@ test("SEC-P4-6: ein VORGELEGTER falscher Wert wird auch bei AUSgeschaltetem Rieg
   });
 });
 
-test("SEC-P4-7: der Rueckfrage-Webhook bindet ueber dieselbe Funktion - gleiche Ergebnisse", async (ctx) => {
+test("SEC-P4-7: der Rueckfrage-Webhook bindet ueber dieselbe Funktion - gleiche Ergebnisse", { timeout: ZEITGRENZE_MS }, async (ctx) => {
   await withP4Server({ env: SCHARF }, async ({ srv }) => {
-    await ctx.test("fremder Anruf mit dem Token von Mandant A -> 404 uniform", async () => {
+    await ctx.test("fremder Anruf mit dem Token von Mandant A -> 404 uniform", { timeout: ZEITGRENZE_MS }, async (t) => {
       const res = await werkzeugAufruf(
         srv,
         CONSULT_PATH,
@@ -250,7 +252,7 @@ test("SEC-P4-7: der Rueckfrage-Webhook bindet ueber dieselbe Funktion - gleiche 
       );
       assert.equal(res.status, HTTP_NOT_FOUND);
       assert.deepEqual(await res.json(), { error: "kein_laufender_anruf" });
-      await waitForLog(srv, /\[el-consult\] abgelehnt grund=mandant_fremd/);
+      await srv.warteBis(t, () => /\[el-consult\] abgelehnt grund=mandant_fremd/.test(srv.stdout));
     });
 
     await ctx.test("erfundene Kennung -> derselbe Rumpf", async () => {
@@ -263,18 +265,18 @@ test("SEC-P4-7: der Rueckfrage-Webhook bindet ueber dieselbe Funktion - gleiche 
       assert.deepEqual(await res.json(), { error: "kein_laufender_anruf" });
     });
 
-    await ctx.test("eigener Anruf mit eigenem Token passiert die Bindung", async () => {
+    await ctx.test("eigener Anruf mit eigenem Token passiert die Bindung", { timeout: ZEITGRENZE_MS }, async (t) => {
       const res = await werkzeugAufruf(
         srv,
         CONSULT_PATH,
         consultBody(OWN_CONVERSATION_ID, OWN_TENANT_TOKEN),
       );
       assert.notEqual(res.status, HTTP_NOT_FOUND);
-      await waitForLog(srv, new RegExp(`\\[el-consult\\] call=${OWN_CALL_ID} ergebnis=`));
+      await srv.warteBis(t, () => new RegExp(`\\[el-consult\\] call=${OWN_CALL_ID} ergebnis=`).test(srv.stdout));
     });
 
-    await ctx.test("keine Protokollzeile traegt den abgeleiteten Wert oder das Geheimnis", async () => {
-      await logSchranke(srv);
+    await ctx.test("keine Protokollzeile traegt den abgeleiteten Wert oder das Geheimnis", { timeout: ZEITGRENZE_MS }, async (t) => {
+      await logSchranke(t, srv);
       assert.ok(!srv.stdout.includes(OWN_TENANT_TOKEN), "abgeleiteter Token im Log");
       assert.ok(!srv.stdout.includes(TOOL_TOKEN), "Plattform-Geheimnis im Log");
     });
