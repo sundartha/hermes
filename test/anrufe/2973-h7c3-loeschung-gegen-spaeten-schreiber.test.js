@@ -118,7 +118,7 @@ test(
     };
     const prozesse = [];
     const starte = async () => {
-      const prozess = await starteAnAnbieter(db, anbieter, env);
+      const prozess = await starteAnAnbieter({ ...db, t }, anbieter, env);
       prozesse.push(prozess);
       return prozess;
     };

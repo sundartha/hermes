@@ -85,7 +85,7 @@ async function mitZweiProzessen(t, lauf) {
   };
   const gestartetProzesse = [];
   const starte = async () => {
-    const prozess = await starteAnAnbieter(db, anbieter, env);
+    const prozess = await starteAnAnbieter({ ...db, t }, anbieter, env);
     gestartetProzesse.push(prozess);
     return prozess;
   };

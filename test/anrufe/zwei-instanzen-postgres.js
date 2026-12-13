@@ -1,7 +1,6 @@
 import pg from "pg";
 
 import { startCountingAnthropicMock } from "../_outbound-harness.js";
-import { echtWarten } from "../echt-warten.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
 import { pgStartUmgebung } from "../gemeinsam/pg-start-umgebung.js";
@@ -13,8 +12,6 @@ import { starteDatenbankRelais } from "./datenbank-relais.js";
 import { postgresAenderungen, postgresVorhanden } from "./hermes-mit-postgres.js";
 
 export const WEBHOOK_ZUSTELLUNG_SECRET = "webhook-zustellung-testschluessel-mindestens-32-zeichen";
-const SQL_FRIST_MS = 5_000;
-const SQL_TAKT_MS = 50;
 const ANRUF_SEKUNDEN = 600;
 const ANRUF_ZIEL = "+4915112345678";
 const NIE_SCHEITERN = 0;
@@ -79,16 +76,6 @@ async function seedeAnrufe(sql, ids) {
   for (const id of ids) {
     await sql(ANRUF_SQL, [id, BOOTSTRAP_TENANT_ID, `tok_${id}`, ANRUF_ZIEL, beginn, ANRUF_SEKUNDEN]);
   }
-}
-
-export async function zeilenBis(lies, genug) {
-  const ende = Date.now() + SQL_FRIST_MS;
-  let zeilen = await lies();
-  while (!genug(zeilen) && Date.now() < ende) {
-    await echtWarten(SQL_TAKT_MS);
-    zeilen = await lies();
-  }
-  return zeilen;
 }
 
 async function starteInstanzen(anzahl, env) {
