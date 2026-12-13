@@ -64,6 +64,7 @@ interface Speicher extends Ergebnisspeicher {
   markBilled: (callId: string) => Promise<unknown>;
   markInboxEntry: (callId: string, wuerdig: boolean) => Promise<unknown>;
   getCall?: (callId: string) => Anruf | null | undefined;
+  leseCallUngebunden?: (callId: string) => Promise<Anruf | null | undefined>;
   save: () => unknown;
 }
 
@@ -217,6 +218,11 @@ function keepsForCustomer({ store, config, call, summaryCreated }: {
   });
 }
 
+async function gespeicherteSummary(store: Speicher, callId: string): Promise<string | null | undefined> {
+  if (store.leseCallUngebunden) return (await store.leseCallUngebunden(callId))?.summary;
+  return store.getCall?.(callId)?.summary;
+}
+
 async function summaryOf({ store, config, summarizeCall, call }: {
   store: Speicher;
   config: Konfiguration;
@@ -224,7 +230,7 @@ async function summaryOf({ store, config, summarizeCall, call }: {
   call: Anruf;
 }): Promise<Zusammenfassung | null> {
   try {
-    const summary = call.summary ?? store.getCall?.(call.id)?.summary;
+    const summary = call.summary ?? (await gespeicherteSummary(store, call.id));
     return summary
       ? { summary, actionItems: await storedActionItemTexts(store, call.id) }
       : await summarizeCall(call);

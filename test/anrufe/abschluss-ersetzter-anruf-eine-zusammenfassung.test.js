@@ -8,11 +8,16 @@ import { makeCallFinish } from "../../src/telephony/call-finish.ts";
 import { makePgTestStore } from "../pg-helpers.js";
 
 const ANGENOMMEN = "2026-01-01T10:00:07.000Z";
+const BEENDET = "2026-01-01T10:01:07.000Z";
 const GESPRAECH = [{ role: "agent", text: "Hallo", at: ANGENOMMEN }];
 const AUFGABEN = ["Angebot schicken", "Rueckruf am Montag"];
 
-async function aufbau() {
-  const { store } = await makePgTestStore();
+const ZEILE_BEENDEN_SQL = "UPDATE call SET language = $2, status = 'completed', ended_at = $3, cost_profile = $4 WHERE id = $1";
+const GESPRAECH_EINTRAGEN_SQL = "INSERT INTO transcript_segment (call_id, tenant_id, role, text, at) VALUES ($1, $2, $3, $4, $5)";
+const ZUSAMMENFASSUNG_SETZEN_SQL = "UPDATE call SET summary = $2 WHERE id = $1";
+
+async function aufbau(speicherFuer = (store) => store) {
+  const { store, db } = await makePgTestStore();
   const modell = { aufrufe: 0, ergebnis: () => ({ summary: "Termin vereinbart", actionItems: AUFGABEN }) };
   const summarizeCall = async (call) => {
     modell.aufrufe += 1;
@@ -21,7 +26,7 @@ async function aufbau() {
     return parsed;
   };
   const abschluss = makeCallFinish({
-    store,
+    store: speicherFuer(store),
     config: { billing: { paymentEnabled: false }, privacy: {} },
     metering: { recordVoiceMinuteMeter: () => {}, reconcileVoiceBudget: async () => {} },
     messaging: () => ({ sendSms: async () => {} }),
@@ -31,21 +36,16 @@ async function aufbau() {
   });
   const finishCall = elevenlabsOutbound().mitAuftragsurteil({ finishCall: abschluss.finishCall, summarizeCall });
   const ohneUrteil = abschluss.finishCall;
-  const call = store.createCall({ direction: "outbound", from: "+15005550006", to: "+4915112345678", tenantId: BOOTSTRAP_TENANT_ID });
-  Object.assign(call, {
-    language: "de",
-    status: "completed",
-    transcript: GESPRAECH,
-    costProfile: KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI,
-  });
-  return { store, modell, finishCall, ohneUrteil, call };
-}
-
-function ersetze(store, call, felder = {}) {
-  const calls = store.load().calls;
-  const neu = { ...call, ...felder };
-  calls.splice(calls.indexOf(call), 1, neu);
-  return neu;
+  const angelegt = store.createCall({ direction: "outbound", from: "+15005550006", to: "+4915112345678", tenantId: BOOTSTRAP_TENANT_ID });
+  await store.persistCall(angelegt.id);
+  const costProfile = KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI;
+  await db.query(ZEILE_BEENDEN_SQL, [angelegt.id, "de", BEENDET, costProfile]);
+  for (const { role, text, at } of GESPRAECH) {
+    await db.query(GESPRAECH_EINTRAGEN_SQL, [angelegt.id, BOOTSTRAP_TENANT_ID, role, text, at]);
+  }
+  const call = { ...angelegt, language: "de", status: "completed", transcript: GESPRAECH, costProfile };
+  const zusammenfassungInZeile = (summary) => db.query(ZUSAMMENFASSUNG_SETZEN_SQL, [call.id, summary]);
+  return { store, modell, finishCall, ohneUrteil, call, zusammenfassungInZeile };
 }
 
 const meldungen = (store, callId) => store.load().notifications.filter((n) => n.callId === callId);
@@ -55,23 +55,23 @@ function aufgabenTexte(store, callId) {
 }
 
 test("Wird der Anruf waehrend der Zusammenfassung ersetzt, gibt es einen Modellaufruf und je Aufgabe einen Eintrag", async () => {
-  const { store, modell, finishCall, call } = await aufbau();
+  const { store, modell, finishCall, call, zusammenfassungInZeile } = await aufbau();
   modell.beimAufruf = async (alt, parsed) => {
-    const neu = ersetze(store, alt, { summary: parsed.summary });
-    for (const text of parsed.actionItems) await store.addActionItem(neu.id, text, "todo");
+    await zusammenfassungInZeile(parsed.summary);
+    for (const text of parsed.actionItems) await store.addActionItem(alt.id, text, "todo");
   };
   await finishCall(call);
-  assert.equal(modell.aufrufe, 1);
+  assert.equal(modell.aufrufe, 1, "die Zusammenfassung in der Zeile ersetzt den zweiten Modellaufruf");
   assert.deepEqual(aufgabenTexte(store, call.id).sort(), [...AUFGABEN].sort());
   assert.equal(meldungen(store, call.id).length, 1);
 });
 
 test("Hat der Speicherstand schon eine Zusammenfassung, ruft der Abschluss das Modell nicht auf und liefert sie samt Aufgaben", async () => {
-  const { store, modell, ohneUrteil, call } = await aufbau();
+  const { store, modell, ohneUrteil, call, zusammenfassungInZeile } = await aufbau();
   for (const text of AUFGABEN) await store.addActionItem(call.id, text, "todo");
-  ersetze(store, call, { summary: "Schon im Speicher" });
+  await zusammenfassungInZeile("Schon im Speicher");
   await ohneUrteil(call);
-  assert.equal(modell.aufrufe, 0);
+  assert.equal(modell.aufrufe, 0, "steht die Zusammenfassung in der Zeile, ruft der Abschluss das Modell nicht");
   const [meldung] = meldungen(store, call.id);
   assert.match(meldung.body, /Schon im Speicher/);
   assert.deepEqual(aufgabenTexte(store, call.id).sort(), [...AUFGABEN].sort());
@@ -81,17 +81,36 @@ test("Fehlt der Datensatz im Speicherstand, zaehlt die Zusammenfassung am gehalt
   const { store, modell, ohneUrteil, call } = await aufbau();
   call.summary = "Am Objekt";
   modell.beimAufruf = () => {};
-  const calls = store.load().calls;
-  calls.splice(calls.indexOf(call), 1);
   await ohneUrteil(call);
   assert.equal(modell.aufrufe, 0);
   assert.match(meldungen(store, call.id)[0].body, /Am Objekt/);
 });
 
 test("Fehlt der Datensatz und das Objekt hat keine Zusammenfassung, gibt es genau einen Modellaufruf im Abschluss", async () => {
-  const { store, modell, ohneUrteil, call } = await aufbau();
-  const calls = store.load().calls;
-  calls.splice(calls.indexOf(call), 1);
+  const { modell, ohneUrteil, call } = await aufbau();
   await ohneUrteil(call);
   assert.equal(modell.aufrufe, 1);
+});
+
+test("Ist die Zeile beim Abschluss nicht lesbar, ruft er das Modell nicht auf, protokolliert [summary] und markiert den Posteingang", async (t) => {
+  const markiert = [];
+  const protokoll = [];
+  t.mock.method(console, "error", (...teile) => protokoll.push(teile.join(" ")));
+  const { store, modell, ohneUrteil, call, zusammenfassungInZeile } = await aufbau((pgSpeicher) => {
+    const speicher = Object.create(pgSpeicher);
+    speicher.leseCallUngebunden = async () => {
+      throw new Error("Zeile nicht lesbar");
+    };
+    speicher.markInboxEntry = async (callId, wuerdig) => {
+      markiert.push(callId);
+      return pgSpeicher.markInboxEntry(callId, wuerdig);
+    };
+    return speicher;
+  });
+  await zusammenfassungInZeile("Schon im Speicher");
+  await ohneUrteil(call);
+  assert.equal(modell.aufrufe, 0, "ein Lesefehler beim Abschluss fuehrt nie zu einem Modellaufruf");
+  assert.equal(meldungen(store, call.id).length, 0);
+  assert.equal(protokoll.filter((zeile) => zeile.startsWith("[summary]")).length, 1);
+  assert.deepEqual(markiert, [call.id]);
 });
