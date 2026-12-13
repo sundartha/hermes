@@ -32,7 +32,7 @@ async function hangupMitZwischenaenderung(t, { a, sql, sperren, signer, aufrufe,
   await sql("BEGIN");
   await sql(ZEILE_SPERREN_SQL, [callId]);
   const antwort = hangup(signer, a, { callId, bein });
-  await bisWartende(t, { sql, sperren }, 1);
+  await bisWartende(t, { sperren }, 1);
   await sql(AUFGELEGT_SETZEN_SQL, [callId, "[]"]);
   await sql("COMMIT");
   assert.equal((await antwort).status, HTTP_OK);
@@ -73,7 +73,7 @@ test("Hangup eines Beins, dessen Zeile eine andere Instanz inzwischen entnommen 
     await sql("BEGIN");
     await sql(ZEILE_SPERREN_SQL, [callId]);
     const antwort = hangup(signer, a, { callId, bein: CALLEE_BEIN });
-    await bisWartende(t, { sql, sperren }, 1);
+    await bisWartende(t, { sperren }, 1);
     await sql("DELETE FROM vorspann_zustand WHERE call_id = $1", [callId]);
     await sql("COMMIT");
     assert.equal((await antwort).status, HTTP_OK);

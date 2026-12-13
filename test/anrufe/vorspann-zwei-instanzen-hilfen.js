@@ -19,7 +19,6 @@ export const GEWAEHLT_SQL = "SELECT call_control_id FROM call WHERE id = $1";
 export const ABRECHNUNG_SQL = "SELECT billed_at FROM call WHERE id = $1";
 export const SCHLUESSEL_SPERRE_SQL = "LOCK TABLE anruf_schluessel IN ACCESS EXCLUSIVE MODE";
 export const NUTZUNG_SQL = "SELECT * FROM usage";
-const WARTENDE_SQL = "SELECT count(*)::int AS anzahl FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock' AND pid <> pg_backend_pid()";
 const FREMDE_SPERRE = 6374;
 const SPERRE_NEHMEN_SQL = "SELECT pg_advisory_lock($1)";
 const SPERRE_GEBEN_SQL = "SELECT pg_advisory_unlock($1)";
@@ -111,8 +110,10 @@ export const elAuflegen = (aufrufe) => aufrufe.auflegen.filter((url) => url.incl
 export const istVerarbeitet = (instanz, callId, name) =>
   instanz.stdout.includes(`[vorspann] verarbeitet {"callId":"${callId}","ereignis":"${name}"}`);
 
-export async function bisWartende(t, { sql, sperren }, mindestens) {
-  await warteBis(t, { quellen: [sperren] }, async () => (await sql(WARTENDE_SQL)).rows[0].anzahl >= mindestens);
+const wartende = ({ abbild }) => abbild.sitzungen.filter((sitzung) => sitzung.wartet);
+
+export async function bisWartende(t, { sperren }, mindestens) {
+  await warteBis(t, { quellen: [sperren] }, () => wartende(sperren).length >= mindestens);
 }
 
 export async function mitFremdemWartenden(t, lauf) {

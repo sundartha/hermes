@@ -135,9 +135,9 @@ test("Abnahme 1: Speichert Instanz A am Ereignisende mit veralteter Kopie, nachd
     await sql("BEGIN");
     await sql("SELECT 1 FROM vorspann_zustand WHERE call_id = $1 FOR UPDATE", [callId]);
     elFreigeben();
-    await bisWartende(t, { sql, sperren }, 1);
+    await bisWartende(t, { sperren }, 1);
     const veraltet = ereignis(signer, a, { callId, art: "call.playback.ended", bein: EL, kennung: "a" });
-    await bisWartende(t, { sql, sperren }, 2);
+    await bisWartende(t, { sperren }, 2);
     await sql("COMMIT");
     assert.equal((await veraltet).status, HTTP_OK);
     await warteBis(t, () => verarbeitet([a, b]) === 2);
@@ -184,7 +184,7 @@ test("6759: steht ein Bein beim Auflegen schon als aufgelegt in der Zeile, legt 
     await sql("BEGIN");
     await sql("UPDATE vorspann_zustand SET aufgelegt = $2::jsonb WHERE call_id = $1", [callId, JSON.stringify([CALLEE, EL])]);
     const antwort = abbruch(a);
-    await bisWartende(t, { sql, sperren }, 1);
+    await bisWartende(t, { sperren }, 1);
     await sql("COMMIT");
     assert.equal((await antwort).status, HTTP_OK);
     await warteBis(t, () => verarbeitet([a]) === 1);
