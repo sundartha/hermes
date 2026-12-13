@@ -69,18 +69,28 @@ export { macheSpeicherSperre } from "./sperre.js";
 const ACTIVE_CALL_BY_ID_SQL = `SELECT * FROM call WHERE id = $1 AND status = $2`;
 const SCHLUESSEL_SUCHEN_SQL = `SELECT call_id, tenant_id FROM anruf_schluessel WHERE art = $1 AND wert_hash = $2`;
 const CALL_ZEILE_SQL = `SELECT * FROM call WHERE id = $1`;
-const FRISTEN_SETZEN_SQL = `SELECT set_config('statement_timeout', $1, true), set_config('lock_timeout', $1, true)`;
+const FRISTEN_LESEN_SQL = `SELECT current_setting('statement_timeout') AS statement_timeout, current_setting('lock_timeout') AS lock_timeout`;
+const FRISTEN_SETZEN_SQL = `SELECT set_config('statement_timeout', $1, false), set_config('lock_timeout', $2, false)`;
 const LESEFRIST_ANTEIL = 0.8;
 const SCHLUESSEL_MANDANT_SQL = `SELECT tenant_id FROM anruf_schluessel WHERE call_id = $1 LIMIT 1`;
 const SCHLUESSEL_ARTEN = { streamToken: "stream_token", twilioSid: "twilio_sid" };
 
-async function inLesefrist(client, lesen) {
+function mitLesefrist(runner) {
   const frist = String(Math.floor(config.store.webhookZustellungZugriffFristMs * LESEFRIST_ANTEIL));
-  await client.query(FRISTEN_SETZEN_SQL, [frist]);
-  return lesen();
+  return {
+    withClient: (fn) =>
+      runner.withClient(async (client) => {
+        const { rows } = await client.query(FRISTEN_LESEN_SQL);
+        await client.query(FRISTEN_SETZEN_SQL, [frist, frist]);
+        try {
+          return await fn(client);
+        } finally {
+          await client.query(FRISTEN_SETZEN_SQL, [rows[0].statement_timeout, rows[0].lock_timeout]);
+        }
+      }),
+  };
 }
 
-const leseArbeit = (lesen) => (frisch) => inLesefrist(frisch, () => lesen(frisch));
 const schluesselHash = (wert) => createHash("sha256").update(String(wert)).digest("hex");
 
 async function schluesselZu(client, id) {
@@ -321,7 +331,7 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
     ...mandantBudgetMethoden(kontext),
     ...aboAbrechnungMethoden(kontext),
     ...mandantEinstellungenMethoden(kontext),
-    ...verwaltungMethoden(kontext),
+    ...verwaltungMethoden({ ...kontext, anrufAnlegen }),
     ...nummerMethoden({ requireState, runner, nummernSql, anleger }),
     ...plattformBindungMethoden(kontext),
   };
@@ -446,9 +456,9 @@ function macheAnrufSuche({ runner, requireState, wache, eigene, anrufAnlegen }) 
   async function leseAusDatenbank(id, uebernehmen, client) {
     const state = requireState();
     try {
-      const lesen = client ? { withClient: (fn) => fn(client) } : runner;
+      const lesen = client ? { withClient: (fn) => fn(client) } : mitLesefrist(runner);
       if (!client) await aufAnlegenWarten(anrufAnlegen, id);
-      const gelesen = await mitZeitgrenze(lesen, client ? { arbeit: (frisch) => anrufLesen(frisch, id), nurFrist: true } : { arbeit: leseArbeit((frisch) => anrufLesen(frisch, id)) });
+      const gelesen = await mitZeitgrenze(lesen, { arbeit: (frisch) => anrufLesen(frisch, id), nurFrist: true });
       if (!gelesen) {
         wache.austragenWennBestaetigt(id);
         return null;
@@ -586,7 +596,7 @@ function anrufStatusMethoden({ requireState, save, wache, eigene, attachActiveCa
       if (schluessel) return attachActiveCallByKey(SCHLUESSEL_ARTEN[schluessel], wert);
       return mandant ? attachActiveCallImMandanten(wert, mandant) : attachActiveCallRow(ACTIVE_CALL_BY_ID_SQL, wert);
     },
-    addTranscript: (callId, role, text) => anrufe.transkriptAnhaengen(requireState(), callId, { role, text }),
+    addTranscript: (callId, role, text) => anrufAnlegen.schreibend(anrufe.transkriptAnhaengen(requireState(), callId, { role, text })),
     purgeTranscript: (callId) => anrufe.transkriptLoeschen(requireState(), callId),
     markAnswered: nachgefuehrt({ requireState, wache }, (callId) => anrufe.markAnswered(requireState(), callId)),
     trueUpAnsweredAt: nachgefuehrt({ requireState, wache }, (callId, answeredAtIso) => anrufe.trueUpAnsweredAt(requireState(), callId, answeredAtIso)),
@@ -1164,7 +1174,7 @@ function mandantEinstellungenMethoden({ requireState, save, nummernSichern, post
   };
 }
 
-function verwaltungMethoden({ requireState, save, wache, eigene, runner, einstellungen, profil, anrufe, anrufExport, posteingang, mandant, anleger }) {
+function verwaltungMethoden({ requireState, save, wache, eigene, anrufAnlegen, runner, einstellungen, profil, anrufe, anrufExport, posteingang, mandant, anleger }) {
   return {
     offeneSprachminuten: macheOffeneSprachminutenSql({ runner, zeileZuAnruf: (zeile) => rowToCall(zeile, new Map(), new Map()) }),
     async pruneOldData(
@@ -1187,6 +1197,7 @@ function verwaltungMethoden({ requireState, save, wache, eigene, runner, einstel
 
     async eraseTenantData(tenantId) {
       const state = requireState();
+      await anrufAnlegen.schreibendeAbwarten();
       const geloescht = await anrufe.mandantLoeschen(tenantId);
       const removed = { ...ops.eraseTenantData(state, tenantId), ...geloescht };
       entbindeEntfernte(wache, eigene, state);
