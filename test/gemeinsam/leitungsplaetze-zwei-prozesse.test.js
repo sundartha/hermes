@@ -5,9 +5,8 @@ import test from "node:test";
 import { abrufMitFrist } from "./antwortfrist.mjs";
 import { POSTGRES_VARIABLE } from "./echtes-postgres.js";
 import { echteDatenbankMitRolle } from "./test-rolle.js";
+import { sperrAenderungen } from "./sperr-aenderungen.js";
 import {
-  bisEreignis,
-  postgresAenderungen,
   postgresVorhanden,
   seedeMandant,
   starteAnAnbieter,
@@ -46,6 +45,9 @@ const konversationBis = (sql, { t, aenderungen }) =>
   warteBis(t, { quellen: [aenderungen] }, async () =>
     (await sql(KONVERSATION_SQL)).rows.find((zeile) => zeile.id !== null)?.id,
   );
+const GEBRUECKT_SQL = "SELECT bridged_at FROM call WHERE elevenlabs_conversation_id = $1";
+const aufgebautBis = (sql, konversation, { t, aenderungen }) =>
+  warteBis(t, { quellen: [aenderungen] }, async () => Boolean((await sql(GEBRUECKT_SQL, [konversation])).rows[0]?.bridged_at));
 const PLATZ_ZEILEN_SQL = "SELECT count(*)::int AS anzahl FROM leitungsplatz WHERE anbieter = 'elevenlabs'";
 const GESPRAECH_ENDE = [{ role: "agent", message: "Auf Wiederhoeren." }];
 const SPERRE_NEHMEN_SQL = "SELECT pg_advisory_lock(2665, 1)";
@@ -72,10 +74,10 @@ async function mitZweiProzessen(t, lauf, { abholTaktMs = "60000" } = {}) {
   const db = await echteDatenbankMitRolle(t);
   const verwaltung = new pg.Client({ connectionString: adminAdresse(db.adresse) });
   await verwaltung.connect();
-  const anbieter = await starteAttrappeMitGespraechsende();
+  const anbieter = await starteAttrappeMitGespraechsende({ t });
   const gestartet = [];
   const starte = async () => {
-    const instanz = await starteAnAnbieter(db, anbieter, { ...EL_WEG, ELEVENLABS_RESULT_POLL_MS: abholTaktMs });
+    const instanz = await starteAnAnbieter({ ...db, t }, anbieter, { ...EL_WEG, ELEVENLABS_RESULT_POLL_MS: abholTaktMs });
     gestartet.push(instanz);
     return instanz;
   };
@@ -84,10 +86,11 @@ async function mitZweiProzessen(t, lauf, { abholTaktMs = "60000" } = {}) {
   try {
     await (await starte()).stop();
     for (const mandant of MANDANTEN) await seedeMandant(sql, mandant);
-    aenderungen = await postgresAenderungen(t, db.adresse);
+    const sperren = await sperrAenderungen(t, db.adresse);
     const a = await starte();
     const b = await starte();
-    return await lauf({ a, b, anbieter, sql, aenderungen });
+    aenderungen = a.aenderungen;
+    return await lauf({ a, b, anbieter, sql, aenderungen, sperren });
   } finally {
     await Promise.all(gestartet.map((instanz) => instanz.stop()));
     await anbieter.schliessen();
@@ -201,6 +204,7 @@ test("S5: ein beendetes ElevenLabs-Gespraech gibt seinen Platz in der Tabelle fr
       assert.equal(await gewaehltSeit(sql, wartend.body.callId), null);
       assert.equal(anbieter.starts().length, ELEVENLABS_PLAETZE);
       const id = await konversationBis(sql, { t, aenderungen });
+      await aufgebautBis(sql, id, { t, aenderungen });
       anbieter.beendeGespraech(id, GESPRAECH_ENDE);
       await gewaehltBis(sql, wartend.body.callId, { t, aenderungen });
       assert.equal((await sql(PLATZ_ZEILEN_SQL)).rows[0].anzahl, ELEVENLABS_PLAETZE, "der frei gewordene Platz gehoert dem Wartenden");
@@ -214,14 +218,14 @@ test("S5: ein beendetes ElevenLabs-Gespraech gibt seinen Platz in der Tabelle fr
 
 test("S5: das Belegen wartet auf die Sperre eines anderen Prozesses und geht danach durch", { timeout: ZEITGRENZE_MS }, async (t) => {
   if (!postgresVorhanden()) return;
-  await mitZweiProzessen(t, async ({ a, sql }) => {
+  await mitZweiProzessen(t, async ({ a, sql, sperren }) => {
     await sql(SPERRE_NEHMEN_SQL);
     const wartend = rufeAn(a, MANDANTEN[0]);
-    await bisEreignis(
-      async () => (await sql(WARTENDE_SPERREN_SQL)).rows[0].anzahl,
-      (anzahl) => anzahl === 1,
-      { signal: t.signal },
-    );
+    await warteBis(t, { quellen: [sperren] }, async () => {
+      await sperren.lesen();
+      const { rows } = await sql(WARTENDE_SPERREN_SQL);
+      return rows[0].anzahl === 1;
+    });
     await sql(SPERRE_GEBEN_SQL);
     assert.equal((await wartend).status, HTTP_OK);
   });
@@ -231,16 +235,17 @@ test("S5: scheitert das Freigeben in der Datenbank, bleibt der Platz bis zum Abl
   if (!postgresVorhanden()) return;
   await mitZweiProzessen(
     t,
-    async ({ a, anbieter, sql, aenderungen }) => {
+    async ({ a, b, anbieter, sql, aenderungen }) => {
       assert.equal((await rufeAn(a, MANDANTEN[0])).status, HTTP_OK);
       await startsBis(t, anbieter, 1);
       const id = await konversationBis(sql, { t, aenderungen });
+      await aufgebautBis(sql, id, { t, aenderungen });
       await sql("BEGIN");
       await sql("LOCK TABLE leitungsplatz IN ACCESS EXCLUSIVE MODE");
       try {
         anbieter.beendeGespraech(id, GESPRAECH_ENDE);
-        await warteBis(t, { quellen: [a.ereignisse], kind: a.child, ausgabe: () => a.stdout }, () =>
-          /\[leitungsplaetze\] Platz nicht freigegeben, bleibt bis zum Ablauf belegt:/.test(a.stdout),
+        await warteBis(t, { quellen: [a.ereignisse, b.ereignisse], kind: a.child, ausgabe: () => a.stdout }, () =>
+          [a, b].some((instanz) => /\[leitungsplaetze\] Platz nicht freigegeben, bleibt bis zum Ablauf belegt:/.test(instanz.stdout)),
         );
       } finally {
         await sql("COMMIT");
