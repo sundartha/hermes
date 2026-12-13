@@ -67,12 +67,26 @@ async function eigenePid(hoerer) {
   return rows[0].pid;
 }
 
+const abbruchFehler = (datenbank, ursache) =>
+  new Error(`Sperr-Quelle fuer Datenbank ${datenbank} hat ihre Beobachtung abgebrochen: ${ursache instanceof Error ? ursache.message : String(ursache)}`, { cause: ursache });
+
 export async function sperrAenderungen(t, adresse) {
   const verwaltung = process.env[POSTGRES_VARIABLE];
   const quelle = new EventEmitter();
   const hoerer = new pg.Client({ connectionString: verwaltung, application_name: SPERR_QUELLE_NAME });
-  const lauf = { quelle, hoerer, verwaltung, datenbank: datenbankAus(adresse), offen: true, pid: undefined, beendet: null };
-  hoerer.on("error", () => (lauf.offen = false));
+  const lauf = { quelle, hoerer, verwaltung, datenbank: datenbankAus(adresse), offen: true, pid: undefined, beendet: null, fehler: null };
+  const abbruchMelden = (ursache) => {
+    if (!lauf.offen) return;
+    lauf.offen = false;
+    lauf.fehler = abbruchFehler(lauf.datenbank, ursache);
+    quelle.emit("aenderung", "sperren-fehler", lauf.fehler);
+  };
+  hoerer.on("error", (fehler) => abbruchMelden(fehler));
+  hoerer.on("end", () => abbruchMelden("Verbindung unerwartet beendet"));
+  quelle.lesen = () => {
+    if (lauf.fehler) throw lauf.fehler;
+    return quelle.abbild;
+  };
   quelle.schliessen = () => {
     lauf.offen = false;
     lauf.beendet ??= beenden(lauf);
@@ -85,6 +99,6 @@ export async function sperrAenderungen(t, adresse) {
   await hoerer.query(FUNKTIONEN_SQL);
   const anfang = await abbildLesen(hoerer, "SELECT pg_temp.sperr_abbild($1) AS abbild", [lauf.datenbank]);
   quelle.abbild = JSON.parse(anfang);
-  void beobachten(lauf, anfang).catch(() => (lauf.offen = false));
+  void beobachten(lauf, anfang).catch((fehler) => abbruchMelden(fehler));
   return quelle;
 }

@@ -4,7 +4,7 @@ import pg from "pg";
 
 import { bisWartende } from "../anrufe/vorspann-zwei-instanzen-hilfen.js";
 import { warteBis } from "../pg-helpers.js";
-import { echteDatenbank } from "./echtes-postgres.js";
+import { POSTGRES_VARIABLE, echteDatenbank, mitVerbindung } from "./echtes-postgres.js";
 import { SPERR_QUELLE_NAME, sperrAenderungen } from "./sperr-aenderungen.js";
 
 const ZEITGRENZE_MS = 120_000;
@@ -181,4 +181,16 @@ test("Nach schliessen steht die Sitzung der Quelle nicht mehr in pg_stat_activit
   assert.equal(await anzahl(leser, SITZUNG_DA_SQL, [quelle.pid]), 1, "vor schliessen laeuft die Sitzung der Quelle");
   await quelle.schliessen();
   assert.equal(await anzahl(leser, SITZUNG_DA_SQL, [quelle.pid]), 0, "nach schliessen ist die Sitzung der Quelle beendet");
+});
+
+test("Bricht die Beobachtung der Quelle ab, meldet sie das, und die Bedingung von bisWartende wirft sofort mit der Ursache", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const umgebung = await mitSperrDatenbank(t);
+  if (!umgebung) return;
+  const quelle = await sperrAenderungen(t, umgebung.db.adresse);
+  const meldungen = mitschreiben(quelle);
+  const abgebrochen = assert.rejects(bisWartende(t, { sperren: quelle }, 1), /Sperr-Quelle fuer Datenbank .* hat ihre Beobachtung abgebrochen/, "ein Abbruch der Beobachtung beendet das Warten mit der Ursache");
+  await mitVerbindung(process.env[POSTGRES_VARIABLE], (verwaltung) => verwaltung.query("SELECT pg_terminate_backend($1)", [quelle.pid]));
+  await abgebrochen;
+  assert.ok(meldungen.at(-1) instanceof Error, "die Quelle meldet den Abbruch als Aenderung");
+  assert.throws(() => quelle.lesen(), /abgebrochen/, "jede weitere Lesung wirft den Abbruch");
 });

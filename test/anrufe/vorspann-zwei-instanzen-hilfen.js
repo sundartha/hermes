@@ -110,7 +110,7 @@ export const elAuflegen = (aufrufe) => aufrufe.auflegen.filter((url) => url.incl
 export const istVerarbeitet = (instanz, callId, name) =>
   instanz.stdout.includes(`[vorspann] verarbeitet {"callId":"${callId}","ereignis":"${name}"}`);
 
-const wartende = ({ abbild }) => abbild.sitzungen.filter((sitzung) => sitzung.wartet);
+const wartende = (sperren) => sperren.lesen().sitzungen.filter((sitzung) => sitzung.wartet);
 
 export async function bisWartende(t, { sperren }, mindestens) {
   await warteBis(t, { quellen: [sperren] }, () => wartende(sperren).length >= mindestens);
@@ -128,7 +128,7 @@ export async function mitFremdemWartenden(t, lauf) {
     return rows[0].anzahl;
   };
   try {
-    await warteBis(t, { quellen: [sperren] }, async () => (await fremdeWartende()) === 1);
+    await warteBis(t, { quellen: [sperren] }, async () => sperren.lesen() && (await fremdeWartende()) === 1);
     await lauf();
   } finally {
     await halter.query(SPERRE_GEBEN_SQL, [FREMDE_SPERRE]);
