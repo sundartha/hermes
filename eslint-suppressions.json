@@ -748,9 +748,6 @@
     }
   },
   "test/abrechnung/prov01-boot-reconcile.test.js": {
-    "max-params": {
-      "count": 2
-    },
     "no-restricted-syntax": {
       "count": 5
     }
