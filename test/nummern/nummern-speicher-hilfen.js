@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 import pg from "pg";
 
 import { poolAufPglite } from "../abrechnung/server-mit-testdatenbank.js";
@@ -10,6 +11,7 @@ const ADRESSE = "postgres://postgres@127.0.0.1:1/postgres";
 const ANGELEGT_AM = "2026-11-30T10:00:00.000Z";
 
 export const db = await neuePglite();
+export const anweisungGehalten = new EventEmitter();
 const gehalten = [];
 let haltBei = null;
 
@@ -24,6 +26,7 @@ pg.Pool = class HaltenderPool extends PoolAufPglite {
         haltBei = null;
         return new Promise((erfuellen, ablehnen) => {
           gehalten.push(() => client.query(text, params).then(erfuellen, ablehnen));
+          anweisungGehalten.emit("aenderung");
         });
       },
       release: (fehler) => client.release(fehler),

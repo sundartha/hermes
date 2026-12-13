@@ -1,10 +1,12 @@
 import { test, mock } from "node:test";
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 import express from "express";
 import { wireWebLogin } from "../../src/wiring/web-login.js";
-import { makePgTestStore } from "../pg-helpers.js";
+import { makePgTestStore, warteBis } from "../pg-helpers.js";
 import { webLoginBasisKonfiguration } from "../gemeinsam/web-login-konfiguration.js";
 
+const ZEITGRENZE_MS = 120_000;
 const ABGELAUFEN_NACH_TAGEN = 30;
 const SECHS_STUNDEN_MS = 6 * 60 * 60 * 1000;
 const FEHLER_ZEILE = ["[retention] Session-Aufraeumen fehlgeschlagen:", "verbindung weg"];
@@ -80,11 +82,17 @@ test("Fehler im periodischen Lauf wird ueber beiFehler geloggt", async () => {
   }
 });
 
-test("Start-Lauf bei Boot loggt den Fehler einmal und wirft nicht ungefangen", async () => {
+test("Start-Lauf bei Boot loggt den Fehler einmal und wirft nicht ungefangen", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { store, runner } = await makePgTestStore();
-  const fehler = mock.method(console, "error", () => {});
+  const gemeldet = new EventEmitter();
+  let zeilen = 0;
+  const fehler = mock.method(console, "error", () => {
+    zeilen += 1;
+    gemeldet.emit("aenderung");
+  });
   try {
     await hochfahren(ausfallRunner(runner), store);
+    await warteBis(t, { quellen: [gemeldet] }, () => zeilen > 0);
     assert.deepEqual(retentionZeilen(fehler), [FEHLER_ZEILE]);
   } finally {
     fehler.mock.restore();

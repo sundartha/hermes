@@ -1,26 +1,28 @@
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 import http from "node:http";
 import { test } from "node:test";
 import { SignJWT, exportJWK, generateKeyPair } from "jose";
 import { config } from "../../src/config.ts";
 import { _resetJwksCache, makeMcpAuth, OAUTH_SCOPES } from "../../src/auth.js";
+import { warteBis } from "../pg-helpers.js";
 
 const ERLAUBT = () => ({ allowed: true, retryAfterS: 0 });
 const mcpAuth = makeMcpAuth({ ablehnungsDrossel: ERLAUBT, ipSperre: ERLAUBT });
+const ZEITGRENZE_MS = 120_000;
 const AUDIENCE = "https://agent.test/mcp";
 const START_MS = Date.parse("2031-01-01T00:00:00.000Z");
 const MINUTE_MS = 60_000;
 const SEKUNDE_MS = 1_000;
 const TAG_S = 24 * 60 * 60;
-const ABRUF_RUNDEN = 2_000;
 const NACHLAUF_RUNDEN = 300;
 const FEHLER_LOG = "jwks_erneuerung_fehlgeschlagen";
 const FEHLER_ZEILE = "[audit] jwks_erneuerung_fehlgeschlagen ip=system grund=ERR_JOSE_GENERIC";
 
 const runde = () => new Promise((r) => setImmediate(r));
 
-async function runden(anzahl, bis = () => false) {
-  for (let i = 0; i < anzahl && !bis(); i += 1) await runde();
+async function runden(anzahl) {
+  for (let i = 0; i < anzahl; i += 1) await runde();
 }
 
 async function neuerSchluessel(kid) {
@@ -29,7 +31,8 @@ async function neuerSchluessel(kid) {
 }
 
 async function startAnbieter() {
-  const zustand = { abrufe: 0, schluessel: [], antwort: 200, warte: null };
+  const zustand = { abrufe: 0, schluessel: [], antwort: 200 };
+  const ereignisse = new EventEmitter();
   const server = http.createServer((req, res) => {
     const kopf = { "content-type": "application/json" };
     if (req.url === "/.well-known/openid-configuration") {
@@ -41,16 +44,15 @@ async function startAnbieter() {
       return res.end("{}");
     }
     zustand.abrufe += 1;
-    const warte = zustand.warte;
-    zustand.warte = null;
     res.writeHead(zustand.antwort, kopf);
     res.end(JSON.stringify({ keys: zustand.schluessel.map((s) => s.jwk) }));
-    warte?.();
+    ereignisse.emit("aenderung");
   });
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
   const issuer = `http://127.0.0.1:${server.address().port}`;
   return {
     issuer,
+    ereignisse,
     zaehler: () => zustand.abrufe,
     setzeSchluessel: (liste) => {
       zustand.schluessel = liste;
@@ -58,7 +60,6 @@ async function startAnbieter() {
     setzeAntwort: (status) => {
       zustand.antwort = status;
     },
-    naechsterAbruf: () => new Promise((r) => (zustand.warte = r)),
     close: () => new Promise((r) => server.close(r)),
   };
 }
@@ -125,31 +126,28 @@ async function mitAnbieter(t, lauf) {
   }
 }
 
-async function erneuereImHintergrund(anbieter, uhr, ms) {
-  let kam = false;
-  anbieter.naechsterAbruf().then(() => {
-    kam = true;
-  });
+async function erneuereImHintergrund(t, { anbieter, uhr }, ms) {
+  const vorher = anbieter.zaehler();
   uhr.vor(ms);
-  await runden(ABRUF_RUNDEN, () => kam);
+  const kam = await warteBis(t, { quellen: [anbieter.ereignisse] }, () => anbieter.zaehler() > vorher);
   assert.equal(kam, true, "Hintergrundabruf der Schluessel blieb aus");
   await runden(NACHLAUF_RUNDEN);
 }
 
-test("jwks K1+K2: Schluessel werden im Hintergrund genau einmal je 5 Minuten geholt, die Anfrage nach 10 Minuten holt nichts", async (t) => {
+test("jwks K1+K2: Schluessel werden im Hintergrund genau einmal je 5 Minuten geholt, die Anfrage nach 10 Minuten holt nichts", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitAnbieter(t, async ({ anbieter, schluessel, uhr }) => {
     assert.equal(await frage(await signiere(anbieter, uhr, schluessel)), 200);
     assert.equal(anbieter.zaehler(), 1);
-    await erneuereImHintergrund(anbieter, uhr, 5 * MINUTE_MS);
+    await erneuereImHintergrund(t, { anbieter, uhr }, 5 * MINUTE_MS);
     assert.equal(anbieter.zaehler(), 2);
-    await erneuereImHintergrund(anbieter, uhr, 5 * MINUTE_MS + SEKUNDE_MS);
+    await erneuereImHintergrund(t, { anbieter, uhr }, 5 * MINUTE_MS + SEKUNDE_MS);
     assert.equal(anbieter.zaehler(), 3);
     assert.equal(await frage(await signiere(anbieter, uhr, schluessel)), 200);
     assert.equal(anbieter.zaehler(), 3);
   });
 });
 
-test("jwks K3: unbekannte kid holt einmal nach, weitere unbekannte kid in der 30-s-Sperre nicht", async (t) => {
+test("jwks K3: unbekannte kid holt einmal nach, weitere unbekannte kid in der 30-s-Sperre nicht", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitAnbieter(t, async ({ anbieter, schluessel, uhr }) => {
     assert.equal(await frage(await signiere(anbieter, uhr, schluessel)), 200);
     const zweiter = await neuerSchluessel("kid-zwei");
@@ -163,15 +161,15 @@ test("jwks K3: unbekannte kid holt einmal nach, weitere unbekannte kid in der 30
   });
 });
 
-test("jwks K4: scheitert die Hintergrunderneuerung, bleibt 200 mit der bekannten kid, der Fehler steht einmal im Log ohne Schluessel", async (t) => {
+test("jwks K4: scheitert die Hintergrunderneuerung, bleibt 200 mit der bekannten kid, der Fehler steht einmal im Log ohne Schluessel", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitAnbieter(t, async ({ anbieter, schluessel, uhr }) => {
     const token = await signiere(anbieter, uhr, schluessel);
     assert.equal(await frage(token), 200);
     const zeilen = [];
     t.mock.method(console, "log", (...teile) => zeilen.push(teile.join(" ")));
     anbieter.setzeAntwort(500);
-    await erneuereImHintergrund(anbieter, uhr, 5 * MINUTE_MS);
-    await erneuereImHintergrund(anbieter, uhr, 5 * MINUTE_MS);
+    await erneuereImHintergrund(t, { anbieter, uhr }, 5 * MINUTE_MS);
+    await erneuereImHintergrund(t, { anbieter, uhr }, 5 * MINUTE_MS);
     assert.equal(await frage(token), 200);
     const fehler = zeilen.filter((z) => z.includes(FEHLER_LOG));
     assert.equal(fehler.length, 1);
@@ -181,22 +179,22 @@ test("jwks K4: scheitert die Hintergrunderneuerung, bleibt 200 mit der bekannten
   });
 });
 
-test("jwks K4: nach gelungener Erneuerung wird ein neuer Fehler wieder gemeldet", async (t) => {
+test("jwks K4: nach gelungener Erneuerung wird ein neuer Fehler wieder gemeldet", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitAnbieter(t, async ({ anbieter, schluessel, uhr }) => {
     assert.equal(await frage(await signiere(anbieter, uhr, schluessel)), 200);
     const zeilen = [];
     t.mock.method(console, "log", (...teile) => zeilen.push(teile.join(" ")));
     anbieter.setzeAntwort(500);
-    await erneuereImHintergrund(anbieter, uhr, 5 * MINUTE_MS);
+    await erneuereImHintergrund(t, { anbieter, uhr }, 5 * MINUTE_MS);
     anbieter.setzeAntwort(200);
-    await erneuereImHintergrund(anbieter, uhr, 5 * MINUTE_MS);
+    await erneuereImHintergrund(t, { anbieter, uhr }, 5 * MINUTE_MS);
     anbieter.setzeAntwort(500);
-    await erneuereImHintergrund(anbieter, uhr, 5 * MINUTE_MS);
+    await erneuereImHintergrund(t, { anbieter, uhr }, 5 * MINUTE_MS);
     assert.equal(zeilen.filter((z) => z.includes(FEHLER_LOG)).length, 2);
   });
 });
 
-test("jwks K4: der erste Fehler eines frisch geladenen Moduls wird gemeldet", async (t) => {
+test("jwks K4: der erste Fehler eines frisch geladenen Moduls wird gemeldet", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitAnbieter(t, async ({ anbieter, schluessel, uhr }) => {
     const frisch = await import("../../src/auth.js?frisch");
     const frischAuth = frisch.makeMcpAuth({ ablehnungsDrossel: ERLAUBT, ipSperre: ERLAUBT });
@@ -205,7 +203,7 @@ test("jwks K4: der erste Fehler eines frisch geladenen Moduls wird gemeldet", as
       const zeilen = [];
       t.mock.method(console, "log", (...teile) => zeilen.push(teile.join(" ")));
       anbieter.setzeAntwort(500);
-      await erneuereImHintergrund(anbieter, uhr, 5 * MINUTE_MS);
+      await erneuereImHintergrund(t, { anbieter, uhr }, 5 * MINUTE_MS);
       assert.equal(zeilen.filter((z) => z.includes(FEHLER_LOG)).length, 1);
     } finally {
       frisch._resetJwksCache();
@@ -213,7 +211,7 @@ test("jwks K4: der erste Fehler eines frisch geladenen Moduls wird gemeldet", as
   });
 });
 
-test("jwks K5: falsche Signatur ergibt weiter 401", async (t) => {
+test("jwks K5: falsche Signatur ergibt weiter 401", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitAnbieter(t, async ({ anbieter, schluessel, uhr }) => {
     assert.equal(await frage(await signiere(anbieter, uhr, schluessel)), 200);
     const fremd = await neuerSchluessel(schluessel.kid);

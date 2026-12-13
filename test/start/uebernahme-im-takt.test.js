@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 import { mock, test } from "node:test";
 
 import { mitVerbindung, POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
@@ -8,7 +9,6 @@ import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 
 const ZEITGRENZE_MS = 120_000;
 const TAKT_MS = 10_000;
-const TAKT_FRIST_MS = 30_000;
 const MANDANT = BOOTSTRAP_TENANT_ID;
 const ANDERER_MANDANT = "t_ohne_anruf";
 const ALT = "alt-host:00000000-0000-4000-8000-000000000011";
@@ -18,21 +18,15 @@ async function mitOffenemSpeicher(t, lauf) {
   const db = await echteDatenbankMitRolle(t);
   if (!db) return;
   Object.assign(process.env, gemeinsameUmgebung(db.adresse, {}));
-  const { schemaMitStartdatenAnlegen, oeffneSpeicherAufGesetzterUmgebung } = await import("../pg-helpers.js");
+  const { schemaMitStartdatenAnlegen, oeffneSpeicherAufGesetzterUmgebung, warteBis } = await import("../pg-helpers.js");
   await mitVerbindung(db.adresse, (verbindung) => schemaMitStartdatenAnlegen({ query: (text, werte) => verbindung.query(text, werte), exec: (text) => verbindung.query(text) }));
   const speicher = await oeffneSpeicherAufGesetzterUmgebung();
   const verwaltung = new URL(process.env[POSTGRES_VARIABLE]);
   verwaltung.pathname = new URL(db.adresse).pathname;
-  await mitVerbindung(verwaltung.href, (sql) => lauf({ sql, speicher }));
+  await mitVerbindung(verwaltung.href, (sql) => lauf({ sql, speicher, warteBis }));
 }
 
-async function bisAufrufe(zaehler, erwartet) {
-  const frist = AbortSignal.timeout(TAKT_FRIST_MS);
-  while (zaehler() < erwartet) {
-    assert.ok(!frist.aborted, `Aufrufe ${zaehler()} statt ${erwartet}`);
-    await new Promise((fertig) => setImmediate(fertig));
-  }
-}
+const uebernahmeLaufFertig = () => new Promise((fertig) => setImmediate(fertig));
 
 async function aktiverAnruf(sql, { id, besitzer, status = "active" }) {
   await sql.query(
@@ -53,7 +47,7 @@ async function eintragen(speicher, { callId, tenantId = MANDANT, alt }) {
 }
 
 test("Uebernahme im Takt: Eintragung des Besitzers und Aufruf im Takt", { timeout: ZEITGRENZE_MS }, (haupt) =>
-  mitOffenemSpeicher(haupt, async ({ sql, speicher }) => {
+  mitOffenemSpeicher(haupt, async ({ sql, speicher, warteBis }) => {
     await haupt.test("Eintragung: ein aktiver Anruf wechselt nur beim erwarteten Besitzer und nur einmal zur eigenen Kennung", async () => {
       await aktiverAnruf(sql, { id: "call_eintragung", besitzer: ALT });
       const falsch = await eintragen(speicher, { callId: "call_eintragung", alt: FREMDER });
@@ -91,23 +85,27 @@ test("Uebernahme im Takt: Eintragung des Besitzers und Aufruf im Takt", { timeou
       await sql.query(`DROP TRIGGER sperre_instanz ON call`);
       assert.equal((await eintragen(speicher, { callId: "call_fehler", alt: ALT })).gewonnen, true);
     });
-    await haupt.test("Takt: der Start meldet ohne Uebernahme, jeder Takt danach ruft die Uebernahme genau einmal, und ein Fehler darin steht im Log und haelt den Takt nicht an", async (t) => {
+    await haupt.test("Takt: der Start meldet ohne Uebernahme, jeder Takt danach ruft die Uebernahme genau einmal, und ein Fehler darin steht im Log und haelt den Takt nicht an", { timeout: ZEITGRENZE_MS }, async (t) => {
       const meldungen = mock.method(console, "error", () => {});
       t.after(() => meldungen.mock.restore());
       mock.timers.enable({ apis: ["setInterval"] });
       t.after(() => mock.timers.reset());
       let aufrufe = 0;
+      const aufrufeGemeldet = new EventEmitter();
       const takt = await speicher.starteInstanzTakt({
         nachMeldung: async () => {
           aufrufe += 1;
+          aufrufeGemeldet.emit("aenderung");
           throw new Error("Lesen kaputt");
         },
       });
+      const bisAufrufe = (erwartet) => warteBis(t, { quellen: [aufrufeGemeldet] }, () => aufrufe >= erwartet);
       assert.equal(aufrufe, 0, "der Start ruft die Uebernahme nicht");
       mock.timers.tick(TAKT_MS);
-      await bisAufrufe(() => aufrufe, 1);
+      await bisAufrufe(1);
+      await uebernahmeLaufFertig();
       mock.timers.tick(TAKT_MS);
-      await bisAufrufe(() => aufrufe, 2);
+      await bisAufrufe(2);
       await takt.stoppen();
       const texte = meldungen.mock.calls.map((aufruf) => aufruf.arguments.join(" "));
       assert.ok(texte.includes("[instanz] Uebernahme verwaister Arbeit fehlgeschlagen: Lesen kaputt"), texte.join("|"));

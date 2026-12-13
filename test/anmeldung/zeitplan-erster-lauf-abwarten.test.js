@@ -1,11 +1,15 @@
 import { test, mock } from "node:test";
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 import express from "express";
-import { makePgTestStore } from "../pg-helpers.js";
+import { makePgTestStore, warteBis } from "../pg-helpers.js";
 import { wireWebLogin } from "../../src/wiring/web-login.js";
 import { webLoginBasisKonfiguration } from "../gemeinsam/web-login-konfiguration.js";
 
-test("Zeitplan-Erster-Lauf: haengt der erste Vertragsende-Lauf, werden die weiteren Zeitplaene trotzdem angemeldet", async () => {
+const ZEITGRENZE_MS = 120_000;
+const ZEITPLAENE = 4;
+
+test("Zeitplan-Erster-Lauf: haengt der erste Vertragsende-Lauf, werden die weiteren Zeitplaene trotzdem angemeldet", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { store, runner } = await makePgTestStore();
   let vertragsendeLaeuft = false;
   const nachladen = store.plattformBindungenNachladen;
@@ -15,6 +19,7 @@ test("Zeitplan-Erster-Lauf: haengt der erste Vertragsende-Lauf, werden die weite
   };
   store.plattformBindungenNachladen = () => (vertragsendeLaeuft ? new Promise(() => {}) : nachladen.call(store));
   const namen = [];
+  const angemeldet = new EventEmitter();
   const stumm = [mock.method(console, "log", () => {}), mock.method(console, "error", () => {}), mock.method(console, "warn", () => {})];
   try {
     const ergebnis = await wireWebLogin({
@@ -23,14 +28,18 @@ test("Zeitplan-Erster-Lauf: haengt der erste Vertragsende-Lauf, werden die weite
       store,
       audit: () => {},
       provision: async () => ({}),
-      zeitplan: { plane: async (name) => namen.push(name) },
+      zeitplan: {
+        plane: async (name) => {
+          namen.push(name);
+          angemeldet.emit("aenderung");
+        },
+      },
       createPortalRunner: () => runner,
       stripeWebhookPath: "/webhooks/stripe",
       appPath: "/app",
     });
     void ergebnis.zeitplaeneAnmelden();
-    await new Promise((fertig) => setImmediate(fertig));
-    await new Promise((fertig) => setImmediate(fertig));
+    await warteBis(t, { quellen: [angemeldet] }, () => namen.length >= ZEITPLAENE);
     assert.deepEqual(namen.sort(), ["cancellation-mail", "contract-end", "did-release", "session-aufbewahrung"]);
   } finally {
     for (const m of stumm) m.mock.restore();

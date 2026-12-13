@@ -1,3 +1,4 @@
+import { EventEmitter } from "node:events";
 import { mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { makeMemoryQueue } from "../../src/queue/adapters/memory/queue.ts";
@@ -12,6 +13,11 @@ import { NUMBER_STATUS, PROVISIONING_JOB_STATUS } from "../../src/begriffe/numme
 import { PROVIDER, PROVISION_NUMBER_JOB } from "../../src/begriffe/nummern-vergabe.ts";
 import { config } from "../../src/config.ts";
 import { OHNE_EL_ZUGANG, withConfigNamespaces } from "../config-namespaces-helper.js";
+import { warteBis } from "../pg-helpers.js";
+
+const ZEITGRENZE_MS = 120_000;
+const aenderungen = new EventEmitter();
+let gemeldeteFehler = 0;
 
 function makeFakeStore(state, { failSaveOnce = false } = {}) {
   let failNextSave = failSaveOnce;
@@ -21,6 +27,7 @@ function makeFakeStore(state, { failSaveOnce = false } = {}) {
     load: () => state,
     save() {
       saves.push(state.provisioningJobs.map((job) => job.status));
+      aenderungen.emit("aenderung");
       if (failNextSave) {
         failNextSave = false;
         throw new Error("EACCES: save fehlgeschlagen");
@@ -88,8 +95,14 @@ function withNumbers(...numbers) {
 }
 
 function silenceErrors(t) {
-  return t.mock.method(console, "error", () => {}).mock;
+  gemeldeteFehler = 0;
+  return t.mock.method(console, "error", () => {
+    gemeldeteFehler += 1;
+    aenderungen.emit("aenderung");
+  }).mock;
 }
+
+const bisFehlerGemeldet = (t) => warteBis(t, { quellen: [aenderungen] }, () => gemeldeteFehler > 0);
 
 function loggedErrors(errorMock) {
   return errorMock.calls.map((call) => call.arguments.join(" "));
@@ -434,14 +447,14 @@ function abwarten() {
   return new Promise((resolve) => setImmediate(resolve));
 }
 
-test("K1-22: beim Start wird ein verwaister Nummernauftrag erneut eingereiht und gekauft", async () => {
+test("K1-22: beim Start wird ein verwaister Nummernauftrag erneut eingereiht und gekauft", { timeout: ZEITGRENZE_MS }, async (t) => {
   const s = withNumbers(makeNumber("num1", "t1"));
   const store = makeFakeStore(s);
   const verwaist = { id: "job1", numberId: "num1", tenantId: "t1", idempotencyKey: "provision_num1" };
   const { orchestrator } = makeOrchestrator(store, { konfig: REDRIVE_KONFIG, redrive: [verwaist] });
 
   orchestrator.reconcileOrphanedProvisioning();
-  await abwarten();
+  await warteBis(t, { quellen: [aenderungen] }, () => findNumber(s, "num1").status === NUMBER_STATUS.ACTIVE);
   await orchestrator.runProvisioningDrainExclusive();
 
   assert.equal(findNumber(s, "num1").status, NUMBER_STATUS.ACTIVE);
@@ -458,7 +471,7 @@ test("K1-23: ohne verwaiste Nummernaufträge wird beim Start nichts abgearbeitet
   assert.equal(abfluss.mock.callCount(), 0);
 });
 
-test("K1-24: scheitert das erneute Einreihen beim Start, wird es gemeldet und nichts abgearbeitet", async (t) => {
+test("K1-24: scheitert das erneute Einreihen beim Start, wird es gemeldet und nichts abgearbeitet", { timeout: ZEITGRENZE_MS }, async (t) => {
   const errors = silenceErrors(t);
   const store = makeFakeStore(withNumbers(makeNumber("num1", "t1")));
   const verwaist = { id: "job1", numberId: "num1", tenantId: "t1", idempotencyKey: "provision_num1" };
@@ -469,7 +482,7 @@ test("K1-24: scheitert das erneute Einreihen beim Start, wird es gemeldet und ni
   const abfluss = t.mock.method(queue, "drain");
 
   orchestrator.reconcileOrphanedProvisioning();
-  await abwarten();
+  await bisFehlerGemeldet(t);
 
   assert.deepEqual(loggedErrors(errors), ["[provision-redrive] Warteschlange nicht erreichbar"]);
   assert.equal(abfluss.mock.callCount(), 0);
@@ -494,7 +507,7 @@ test("K1-25: scheitert das Einreihen eines neuen Nummernauftrags, meldet queuePr
   assert.equal(spur.idempotencyKey, "provision_num1");
 });
 
-test("Ist die Warteschlange beim Abarbeiten nach dem Einreihen nicht erreichbar, wird der Fehler mit [provision-drain] geloggt und der Kauf bleibt eingereiht", async (t) => {
+test("Ist die Warteschlange beim Abarbeiten nach dem Einreihen nicht erreichbar, wird der Fehler mit [provision-drain] geloggt und der Kauf bleibt eingereiht", { timeout: ZEITGRENZE_MS }, async (t) => {
   const errors = silenceErrors(t);
   const s = withNumbers(makeNumber("num1", "t1"));
   const store = makeFakeStore(s);
@@ -525,7 +538,7 @@ test("Ist die Warteschlange beim Abarbeiten nach dem Einreihen nicht erreichbar,
   });
 
   const res = await orchestrator.triggerTenantProvisioning("t1");
-  await abwarten();
+  await bisFehlerGemeldet(t);
 
   assert.equal(res.ok, true);
   assert.equal(res.wert.reason, "queued");
@@ -554,14 +567,14 @@ function makeOrchestratorMitSchliessen(store, erledigt) {
   return { orchestrator };
 }
 
-test("Scheitert das Abschliessen erledigter Nummernauftraege beim Start, wird die Meldung mit [provision-reconcile] close: geloggt", async (t) => {
+test("Scheitert das Abschliessen erledigter Nummernauftraege beim Start, wird die Meldung mit [provision-reconcile] close: geloggt", { timeout: ZEITGRENZE_MS }, async (t) => {
   const errors = silenceErrors(t);
   const store = makeFakeStore(withNumbers(makeNumber("num1", "t1")));
   const erledigt = { id: "job1", numberId: "num1", tenantId: "t1", idempotencyKey: "provision_num1" };
   const { orchestrator } = makeOrchestratorMitSchliessen(store, erledigt);
 
   orchestrator.reconcileOrphanedProvisioning();
-  await abwarten();
+  await bisFehlerGemeldet(t);
 
   assert.deepEqual(loggedErrors(errors), ["[provision-reconcile] close: Store nicht schreibbar"]);
 });
