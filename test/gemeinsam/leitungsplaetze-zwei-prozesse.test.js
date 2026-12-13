@@ -227,7 +227,7 @@ test("S5: scheitert das Freigeben in der Datenbank, bleibt der Platz bis zum Abl
   if (!postgresVorhanden()) return;
   await mitZweiProzessen(
     t,
-    async ({ a, anbieter, sql, aenderungen }) => {
+    async ({ a, b, anbieter, sql, aenderungen }) => {
       assert.equal((await rufeAn(a, MANDANTEN[0])).status, HTTP_OK);
       await startsBis(t, anbieter, 1);
       const id = await konversationBis(sql, { t, aenderungen });
@@ -235,8 +235,8 @@ test("S5: scheitert das Freigeben in der Datenbank, bleibt der Platz bis zum Abl
       await sql("LOCK TABLE leitungsplatz IN ACCESS EXCLUSIVE MODE");
       try {
         anbieter.beendeGespraech(id, GESPRAECH_ENDE);
-        await warteBis(t, { quellen: [a.ereignisse], kind: a.child, ausgabe: () => a.stdout }, () =>
-          /\[leitungsplaetze\] Platz nicht freigegeben, bleibt bis zum Ablauf belegt:/.test(a.stdout),
+        await warteBis(t, { quellen: [a.ereignisse, b.ereignisse], kind: a.child, ausgabe: () => a.stdout }, () =>
+          [a, b].some((instanz) => /\[leitungsplaetze\] Platz nicht freigegeben, bleibt bis zum Ablauf belegt:/.test(instanz.stdout)),
         );
       } finally {
         await sql("COMMIT");
