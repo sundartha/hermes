@@ -9,12 +9,13 @@ import {
   mcpPost,
   toolCall,
   readToolResult,
-  waitForLog,
   captureConsole,
   assertGateAbsent,
 } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+
+const ZEITGRENZE_MS = 120_000;
 
 const SECRET = "auth-p5-web-secret-0123456789";
 const SESSION_TTL_MS = 3600_000;
@@ -53,14 +54,14 @@ const ROUTEN = [
   { methode: "GET", pfad: "/api/tenant-data/export" },
 ];
 
-test("AUTH-P5-1: die sieben internalOnly-Routen weisen den externen Aufrufer ab (403), auditieren genau einmal und loesen keinen Seiteneffekt aus", async (testContext) => {
+test("AUTH-P5-1: die sieben internalOnly-Routen weisen den externen Aufrufer ab (403), auditieren genau einmal und loesen keinen Seiteneffekt aus", { timeout: ZEITGRENZE_MS }, async (testContext) => {
   const srv = await starteHermesAufPglite({
     env: { MULTI_TENANT: "true" },
     seed: seedState({ calls: [seedCall({ id: "call_p5", status: "active" })] }),
   });
   try {
     for (const { methode, pfad, body } of ROUTEN) {
-      await testContext.test(`${methode} ${pfad}`, async () => {
+      await testContext.test(`${methode} ${pfad}`, { timeout: ZEITGRENZE_MS }, async (t) => {
         const res = await abrufMitFrist(`${srv.localUrl}${pfad}`, {
           method: methode,
           headers: {
@@ -76,7 +77,7 @@ test("AUTH-P5-1: die sieben internalOnly-Routen weisen den externen Aufrufer ab 
         assert.ok(json.error, "403-Body traegt eine Fehlermeldung");
 
         const auditRegex = `\\[audit\\] auth_failed ip=\\S+ path=${escapeForRegex(pfad)} grund=not_local`;
-        await waitForLog(srv, new RegExp(auditRegex));
+        await srv.warteBis(t, () => new RegExp(auditRegex).test(srv.stdout));
         assert.equal(countMatches(srv.stdout, auditRegex), 1, `Audit-Zeile fuer ${pfad} fehlt oder kommt mehrfach vor`);
 
         const store = await srv.leseSpeicher();
@@ -119,7 +120,7 @@ test("AUTH-P5-2: der In-Process-MCP-Pfad ueber Loopback (ohne XFF) bleibt unvera
   }
 });
 
-test("AUTH-P5-3 (W9): der Audit-Eintrag von internalOnly traegt NIE den Query-String", async () => {
+test("AUTH-P5-3 (W9): der Audit-Eintrag von internalOnly traegt NIE den Query-String", { timeout: ZEITGRENZE_MS }, async (t) => {
   const srv = await starteHermesAufPglite({
     env: { MULTI_TENANT: "true" },
     seed: seedState({ calls: [seedCall({ id: "call_p5", status: "active" })] }),
@@ -129,7 +130,7 @@ test("AUTH-P5-3 (W9): der Audit-Eintrag von internalOnly traegt NIE den Query-St
       headers: { "X-Forwarded-For": "203.0.113.9" },
     });
     assert.equal(res.status, HTTP_FORBIDDEN);
-    await waitForLog(srv, /\[audit\] auth_failed ip=\S+ path=\/api\/state grund=not_local/);
+    await srv.warteBis(t, () => /\[audit\] auth_failed ip=\S+ path=\/api\/state grund=not_local/.test(srv.stdout));
     assert.ok(!srv.stdout.includes("XYZ"), "OAuth-code darf nie im Log landen");
     assert.ok(!srv.stdout.includes("ABC"), "Stripe-session_id darf nie im Log landen");
     assert.ok(!srv.stdout.includes("session_id"), "auch der Query-Feldname selbst darf nicht im Log stehen");

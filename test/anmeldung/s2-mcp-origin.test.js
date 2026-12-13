@@ -5,7 +5,6 @@ import {
   startIdp,
   mcpPost as post,
   MCP_AUDIENCE,
-  waitForLog,
 } from "../helpers.js";
 import {
   normalisierterOrigin,
@@ -17,6 +16,8 @@ import {
 import { angekuendigterOriginFindings, kanonischeAudience } from "../../src/boot-guard.ts";
 import { starteHermesAufPglite, starteHermesAufPgliteBisAbbruch } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+
+const ZEITGRENZE_MS = 120_000;
 
 const HTTP_OK = 200;
 const HTTP_UNAUTHORIZED = 401;
@@ -314,14 +315,14 @@ describe("E5-H (Methoden, Pfad, Forensik, Formel-Pin)", () => {
     assert.equal(res.status, HTTP_FORBIDDEN);
   });
 
-  it("H11: Forensik - genau eine Zeile je Ablehnung, unlesbarer Origin wird als solcher geloggt", async () => {
+  it("H11: Forensik - genau eine Zeile je Ablehnung, unlesbarer Origin wird als solcher geloggt", { timeout: ZEITGRENZE_MS }, async (t) => {
     const vorher = srv.stdout.length;
     const res = await mcpPostMitOrigin(`${srv.localUrl}/mcp`, {
       origin: "https://evil.example",
       token: gueltigesToken,
     });
     assert.equal(res.status, HTTP_FORBIDDEN);
-    await waitForLog(srv, /grund=mcp_cross_origin origin=evil\.example/);
+    await srv.warteBis(t, () => /grund=mcp_cross_origin origin=evil\.example/.test(srv.stdout));
     const neu = srv.stdout.slice(vorher);
     const treffer = neu.match(/grund=mcp_cross_origin origin=evil\.example/g) || [];
     assert.equal(treffer.length, 1);
@@ -331,7 +332,7 @@ describe("E5-H (Methoden, Pfad, Forensik, Formel-Pin)", () => {
       token: gueltigesToken,
     });
     assert.equal(nullRes.status, HTTP_FORBIDDEN);
-    await waitForLog(srv, /grund=mcp_cross_origin origin=unlesbar/);
+    await srv.warteBis(t, () => /grund=mcp_cross_origin origin=unlesbar/.test(srv.stdout));
   });
 
   it("H12: Pfadbindung - Routen ausserhalb /mcp bleiben mit fremdem Origin unberuehrt", async () => {

@@ -10,7 +10,6 @@ import {
   seedState,
   startIdp,
   toolCall,
-  waitForLog,
   OWNER_TEST_NUMBER,
 } from "../helpers.js";
 import {
@@ -22,6 +21,8 @@ import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 import { planProfileFor } from "../../src/plans.ts";
 import { starteHermesAufPglite, starteHermesAufPgliteBisAbbruch } from "../pg-helpers.js";
 import { starteHermesAufPgliteMitBudgets } from "../anrufe/hilfe-7257-budget-saat.js";
+
+const ZEITGRENZE_MS = 120_000;
 
 const ENDE = "2026-11-23T10:00:00.000Z";
 const PFAD = "/intern/probe/mcp";
@@ -105,7 +106,7 @@ test("Probe-Zugang: get_agent_number mit dem richtigen Wert liefert die Nummer d
   });
 });
 
-test("Probe-Zugang: fehlender, falscher und um ein Zeichen abweichender Wert wird mit 401 abgewiesen, ohne Werkzeug", async () => {
+test("Probe-Zugang: fehlender, falscher und um ein Zeichen abweichender Wert wird mit 401 abgewiesen, ohne Werkzeug", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitServer({}, async ({ srv, probe }) => {
     for (const token of [undefined, "falsch", ABWEICHEND, TOKEN.slice(0, -1), `${TOKEN}x`]) {
       const res = await probe(token, toolCall("get_agent_number"));
@@ -113,7 +114,7 @@ test("Probe-Zugang: fehlender, falscher und um ein Zeichen abweichender Wert wir
       assert.deepEqual(await res.json(), ABGELEHNT);
       assert.equal(res.headers.get("cache-control"), "no-store");
     }
-    await waitForLog(srv, /auth_failed.*grund=probe_token/);
+    await srv.warteBis(t, () => /auth_failed.*grund=probe_token/.test(srv.stdout));
   });
 });
 
@@ -201,7 +202,7 @@ test("Probe-Zugang: Anrufe eines zweiten Mandanten sind weder abrufbar noch abbr
   });
 });
 
-test("Probe-Zugang: place_call läuft für den Betreiber-Mandanten und bleibt bei OUTBOUND_FROZEN gesperrt", async () => {
+test("Probe-Zugang: place_call läuft für den Betreiber-Mandanten und bleibt bei OUTBOUND_FROZEN gesperrt", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitServer({}, async ({ srv, werkzeug }) => {
     const ergebnis = await werkzeug("place_call", { to: ZIEL, objective: "Probe", opening_sentence: "Es geht um Folgendes: Probe.", language: "de" });
     assert.notEqual(ergebnis.isError, true, JSON.stringify(ergebnis));
@@ -214,12 +215,12 @@ test("Probe-Zugang: place_call läuft für den Betreiber-Mandanten und bleibt be
     const vorher = await anrufZahl(srv);
     const ergebnis = await werkzeug("place_call", { to: ZIEL_ZWEI, objective: "Probe", opening_sentence: "Es geht um Folgendes: Probe.", language: "de" });
     assert.equal(ergebnis.isError, true);
-    await waitForLog(srv, /place_call_denied .*grund=frozen/);
+    await srv.warteBis(t, () => /place_call_denied .*grund=frozen/.test(srv.stdout));
     assert.equal(await anrufZahl(srv), vorher);
   });
 });
 
-test("Probe-Zugang: die Kostendecke des Betreiber-Mandanten sperrt place_call", async () => {
+test("Probe-Zugang: die Kostendecke des Betreiber-Mandanten sperrt place_call", { timeout: ZEITGRENZE_MS }, async (t) => {
   const zustand = { ...seed(), tenantBudgets: [{ tenantId: "owner", budgetCents: 0, hardCapCents: 0 }] };
   await mitServer(
     {},
@@ -227,7 +228,7 @@ test("Probe-Zugang: die Kostendecke des Betreiber-Mandanten sperrt place_call", 
       const vorher = await anrufZahl(srv);
       const ergebnis = await werkzeug("place_call", { to: ZIEL_DREI, objective: "Probe", opening_sentence: "Es geht um Folgendes: Probe.", language: "de" });
       assert.equal(ergebnis.isError, true);
-      await waitForLog(srv, /place_call_denied .*tenant=owner/);
+      await srv.warteBis(t, () => /place_call_denied .*tenant=owner/.test(srv.stdout));
       assert.equal(await anrufZahl(srv), vorher);
     },
     zustand,
