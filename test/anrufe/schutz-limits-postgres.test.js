@@ -18,6 +18,7 @@ function keineSpeicherdatei(srv) {
 }
 
 const HTTP_OK = 200;
+const ZEITGRENZE_MS = 120_000;
 const HTTP_TOO_MANY = 429;
 
 async function abgelehnt(res, grund) {
@@ -25,13 +26,13 @@ async function abgelehnt(res, grund) {
   assert.equal((await res.json()).reason, grund);
 }
 
-test("PG-RAHMEN: Hermes laeuft unter einer RLS-Rolle ohne Superuser, der Anruf steht per SQL in call und nicht in store.json", async (t) => {
+test("PG-RAHMEN: Hermes laeuft unter einer RLS-Rolle ohne Superuser, der Anruf steht per SQL in call und nicht in store.json", { timeout: ZEITGRENZE_MS }, async (t) => {
   if (!postgresVorhanden()) return t.skip("kein Postgres");
   const { rufeAn } = neueAnrufe();
-  await mitHermesAufPostgres(t, {}, async ({ srv, anbieter, db, sql }) => {
+  await mitHermesAufPostgres(t, { aenderungen: true }, async ({ srv, anbieter, db, sql, aenderungen }) => {
     assert.equal((await rufeAn(srv)).status, HTTP_OK);
     assert.equal(anbieter.starts().length, 1);
-    const [anruf] = await anrufeSql(sql, 1);
+    const [anruf] = await anrufeSql(sql, 1, { t, aenderungen });
     assert.equal(anruf.status, "active");
     const rolle = await sql("SELECT rolsuper, rolbypassrls FROM pg_roles WHERE rolname = $1", [
       db.rolle,
@@ -58,35 +59,35 @@ test("PG-RAHMEN: Hermes laeuft unter einer RLS-Rolle ohne Superuser, der Anruf s
   });
 });
 
-test("PG-STUNDENLIMIT: der Anruf ueber dem Stundenlimit erreicht den ElevenLabs-Start nie, per SQL steht ein Anruf", async (t) => {
+test("PG-STUNDENLIMIT: der Anruf ueber dem Stundenlimit erreicht den ElevenLabs-Start nie, per SQL steht ein Anruf", { timeout: ZEITGRENZE_MS }, async (t) => {
   if (!postgresVorhanden()) return t.skip("kein Postgres");
   const { rufeAn } = neueAnrufe();
   await mitHermesAufPostgres(
     t,
-    { env: { MAX_CALLS_PER_HOUR: "1" } },
-    async ({ srv, anbieter, sql }) => {
+    { env: { MAX_CALLS_PER_HOUR: "1" }, aenderungen: true },
+    async ({ srv, anbieter, sql, aenderungen }) => {
       assert.equal((await rufeAn(srv)).status, HTTP_OK);
       await abgelehnt(await rufeAn(srv), "stundenlimit");
       assert.equal(anbieter.starts().length, 1);
-      assert.equal((await anrufeSql(sql, 1)).length, 1);
+      assert.equal((await anrufeSql(sql, 1, { t, aenderungen })).length, 1);
       keineSpeicherdatei(srv);
     },
   );
 });
 
-test("PG-ZIEL-LIMIT: der Anruf ueber dem Limit je Ziel erreicht den ElevenLabs-Start nie, ein drittes Ziel schon", async (t) => {
+test("PG-ZIEL-LIMIT: der Anruf ueber dem Limit je Ziel erreicht den ElevenLabs-Start nie, ein drittes Ziel schon", { timeout: ZEITGRENZE_MS }, async (t) => {
   if (!postgresVorhanden()) return t.skip("kein Postgres");
   const { ziel, rufeAn } = neueAnrufe();
   await mitHermesAufPostgres(
     t,
-    { env: { PER_TARGET_CALL_CAP: "1" } },
-    async ({ srv, anbieter, sql }) => {
+    { env: { PER_TARGET_CALL_CAP: "1" }, aenderungen: true },
+    async ({ srv, anbieter, sql, aenderungen }) => {
       const erstes = ziel();
       assert.equal((await rufeAn(srv, { to: erstes })).status, HTTP_OK);
       await abgelehnt(await rufeAn(srv, { to: erstes }), "ziel_limit");
       assert.equal((await rufeAn(srv)).status, HTTP_OK);
       assert.equal(anbieter.starts().length, 2);
-      const anrufe = await anrufeSql(sql, 2);
+      const anrufe = await anrufeSql(sql, 2, { t, aenderungen });
       assert.equal(anrufe.length, 2);
       keineSpeicherdatei(srv);
     },

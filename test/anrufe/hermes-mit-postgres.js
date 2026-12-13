@@ -102,8 +102,24 @@ const mitQuelle = (aenderungen, aktuell) =>
 
 const quelleWennGewuenscht = (t, db, gewuenscht) => (gewuenscht ? postgresAenderungen(t, db.adresse) : undefined);
 
-export function starteAnAnbieter(db, anbieter, env) {
-  return starteMitWarten({ db, anbieter, env });
+const anbieterQuellen = new Map();
+
+function anbieterQuelle(t, db) {
+  if (!anbieterQuellen.has(db.adresse)) {
+    const quelle = postgresAenderungen(t, db.adresse);
+    anbieterQuellen.set(db.adresse, quelle);
+    t.after(() => anbieterQuellen.delete(db.adresse));
+  }
+  return anbieterQuellen.get(db.adresse);
+}
+
+export async function starteAnAnbieter(db, anbieter, env) {
+  if (!db.t) return starteMitWarten({ db, anbieter, env });
+  const warten = { t: db.t };
+  const srv = await starteMitWarten({ db, anbieter, env, warten });
+  warten.aenderungen = await anbieterQuelle(db.t, db);
+  srv.aenderungen = warten.aenderungen;
+  return srv;
 }
 
 async function starteMitWarten({ db, anbieter, env, warten }) {
