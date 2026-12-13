@@ -10,7 +10,6 @@ import {
   nowSeconds,
   seedCall,
   seedState,
-  warteBisEreignis,
 } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { elInboundInitSpawnEnv } from "../_iel-inbound-harness.js";
@@ -18,6 +17,7 @@ import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { serverUhrUmgebung, serverUhrVersatzMs, stelleServerUhrVor } from "../helpers/server-uhr.mjs";
 
 const TENANT_ID = seedCall().tenantId;
+const ZEITGRENZE_MS = 120_000;
 const HTTP_OK = 200;
 const HTTP_SERVER_FEHLER = 500;
 const UHR_SCHRITT_MS = 30_000;
@@ -55,8 +55,7 @@ const uhrUndTaktUmgebung = () => {
   };
 };
 
-const warteAuf = (bedingung) =>
-  warteBisEreignis([umgebung.srv.ereignisse, umgebung.attrappe.ereignisse], bedingung);
+const warteAuf = (t, bedingung) => umgebung.srv.warteBis(t, bedingung, [umgebung.attrappe.ereignisse]);
 const wiedergabeFristAblaufen = () => stelleServerUhrVor(umgebung.srv);
 const elFristAblaufen = async () => {
   for (let schritt = 0; schritt < EL_FRIST_SCHRITTE; schritt += 1) {
@@ -182,8 +181,6 @@ const anrufIn = async (id) => {
 const rueckfallLog = (grund, callId) => `[el-vorspann] rueckfall grund=${grund} call=${callId}`;
 const logZeileMit = (callId, aktion) => `[el-vorspann] ${aktion} fehlgeschlagen call=${callId}:`;
 const abgerechnet = async (callId) => Boolean((await anrufIn(callId)).billedAt);
-const speicherBis = (t, bedingung) =>
-  umgebung.srv.warteBis(t, bedingung, [umgebung.attrappe.ereignisse]);
 
 
 function sende(callId, typ, { bein = calleeVon(callId), status = "completed" } = {}) {
@@ -207,7 +204,7 @@ function sende(callId, typ, { bein = calleeVon(callId), status = "completed" } =
   });
 }
 
-async function abgehobenerAnruf() {
+async function abgehobenerAnruf(t) {
   const antwort = await abrufMitFrist(`${umgebung.srv.localUrl}/api/calls`, {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -220,38 +217,39 @@ async function abgehobenerAnruf() {
   const { callId } = await antwort.json();
   assert.equal((await sende(callId, "call.answered")).status, HTTP_OK);
   const { attrappe } = umgebung;
-  await warteAuf(() =>
+  await warteAuf(t, () =>
     attrappe.anfragen.some(
       (anfrage) => anfrage.path === "/v2/calls" && istEl(anfrage) && anfrage.roh.includes(callId),
     ),
   );
-  await warteAuf(() => aktionen(attrappe, calleeVon(callId), "playback_start").length === EINMAL);
+  await warteAuf(t, () => aktionen(attrappe, calleeVon(callId), "playback_start").length === EINMAL);
   return callId;
 }
 
 async function nachElFrist(t) {
-  const callId = await abgehobenerAnruf();
+  const callId = await abgehobenerAnruf(t);
   await sende(callId, "call.playback.ended");
   await elFristAblaufen();
-  await speicherBis(t, async () => (await anrufIn(callId)).failureReason === "el_frist");
+  await warteAuf(t, async () => (await anrufIn(callId)).failureReason === "el_frist");
 }
 
-const elAngenommenGemeldet = (callId) =>
-  warteAuf(() =>
+const elAngenommenGemeldet = (t, callId) =>
+  warteAuf(t, () =>
     new RegExp(`el_angenommen ms_seit_abheben=\\d+ call=${callId}`).test(umgebung.srv.stdout),
   );
 
 const gleich = (attrappe, callId, soll) => aufleger(attrappe, callId).join() === soll.join();
-const beideAuflegenGescheitert = (callId) =>
+const beideAuflegenGescheitert = (t, callId) =>
   warteAuf(
+    t,
     () => vorkommen(umgebung.srv.stdout, logZeileMit(callId, "auflegen")) === EINMAL + EINMAL,
   );
 
-test("3365-F2: ohne Wiedergabe-Rueckmeldung werden beide Beine nach der Frist aufgelegt, keine Bruecke", async (t) => {
+test("3365-F2: ohne Wiedergabe-Rueckmeldung werden beide Beine nach der Frist aufgelegt, keine Bruecke", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { attrappe, srv } = umgebung;
-  const callId = await abgehobenerAnruf();
+  const callId = await abgehobenerAnruf(t);
   await wiedergabeFristAblaufen();
-  await warteAuf(() => gleich(attrappe, callId, [EINMAL, EINMAL]));
+  await warteAuf(t, () => gleich(attrappe, callId, [EINMAL, EINMAL]));
   assert.equal(vorkommen(srv.stdout, rueckfallLog("vorspann_nicht_abgespielt", callId)), EINMAL);
   assert.equal(bruecken(attrappe, callId), NIE);
   await nachElFrist(t);
@@ -259,145 +257,145 @@ test("3365-F2: ohne Wiedergabe-Rueckmeldung werden beide Beine nach der Frist au
   assert.notEqual((await anrufIn(callId)).failureReason, "el_frist");
 });
 
-test("3365-F2b: nicht vollstaendiges Wiedergabe-Ende nach dem Fristabbruch legt nicht noch einmal auf und meldet den Rueckfall nicht doppelt", async (t) => {
+test("3365-F2b: nicht vollstaendiges Wiedergabe-Ende nach dem Fristabbruch legt nicht noch einmal auf und meldet den Rueckfall nicht doppelt", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { attrappe, srv } = umgebung;
-  const callId = await abgehobenerAnruf();
+  const callId = await abgehobenerAnruf(t);
   await wiedergabeFristAblaufen();
-  await warteAuf(() => gleich(attrappe, callId, [EINMAL, EINMAL]));
+  await warteAuf(t, () => gleich(attrappe, callId, [EINMAL, EINMAL]));
   await sende(callId, "call.playback.ended", { status: "failed" });
   await sende(callId, "call.hangup");
-  await speicherBis(t, () => abgerechnet(callId));
+  await warteAuf(t, () => abgerechnet(callId));
   assert.deepEqual(aufleger(attrappe, callId), [EINMAL, EINMAL]);
   assert.equal(vorkommen(srv.stdout, rueckfallLog("vorspann_nicht_abgespielt", callId)), EINMAL);
 });
 
-test("3365-F9: Auflegen des Anbieters nach dem Fristabbruch legt kein Bein noch einmal auf und beendet den Anruf", async (t) => {
+test("3365-F9: Auflegen des Anbieters nach dem Fristabbruch legt kein Bein noch einmal auf und beendet den Anruf", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { attrappe } = umgebung;
-  const callId = await abgehobenerAnruf();
+  const callId = await abgehobenerAnruf(t);
   await wiedergabeFristAblaufen();
-  await warteAuf(() => gleich(attrappe, callId, [EINMAL, EINMAL]));
+  await warteAuf(t, () => gleich(attrappe, callId, [EINMAL, EINMAL]));
   await sende(callId, "call.hangup");
-  await speicherBis(t, async () => (await anrufIn(callId)).status === "failed");
-  await speicherBis(t, () => abgerechnet(callId));
+  await warteAuf(t, async () => (await anrufIn(callId)).status === "failed");
+  await warteAuf(t, () => abgerechnet(callId));
   assert.deepEqual(aufleger(attrappe, callId), [EINMAL, EINMAL]);
 });
 
-test("3365-F9b: Auflegen des EL-Beins nach dem Fristabbruch legt das Callee-Bein nicht noch einmal auf", async (t) => {
+test("3365-F9b: Auflegen des EL-Beins nach dem Fristabbruch legt das Callee-Bein nicht noch einmal auf", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { attrappe } = umgebung;
-  const callId = await abgehobenerAnruf();
+  const callId = await abgehobenerAnruf(t);
   await wiedergabeFristAblaufen();
-  await warteAuf(() => gleich(attrappe, callId, [EINMAL, EINMAL]));
+  await warteAuf(t, () => gleich(attrappe, callId, [EINMAL, EINMAL]));
   await sende(callId, "call.hangup", { bein: elVon(callId) });
-  await speicherBis(t, async () => (await anrufIn(callId)).status === "failed");
-  await speicherBis(t, () => abgerechnet(callId));
+  await warteAuf(t, async () => (await anrufIn(callId)).status === "failed");
+  await warteAuf(t, () => abgerechnet(callId));
   assert.deepEqual(aufleger(attrappe, callId), [EINMAL, EINMAL]);
 });
 
-test("3365-F10: scheitert das Auflegen eines Beins beim Fristabbruch, wird es nach dem Auflegen des anderen Beins noch einmal versucht", async (t) => {
+test("3365-F10: scheitert das Auflegen eines Beins beim Fristabbruch, wird es nach dem Auflegen des anderen Beins noch einmal versucht", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { attrappe } = umgebung;
   umgebung.hangupFehler = true;
   let callId;
   try {
-    callId = await abgehobenerAnruf();
+    callId = await abgehobenerAnruf(t);
     await wiedergabeFristAblaufen();
-    await warteAuf(() => gleich(attrappe, callId, [EINMAL, EINMAL]));
-    await beideAuflegenGescheitert(callId);
+    await warteAuf(t, () => gleich(attrappe, callId, [EINMAL, EINMAL]));
+    await beideAuflegenGescheitert(t, callId);
   } finally {
     umgebung.hangupFehler = false;
   }
   await sende(callId, "call.hangup");
-  await speicherBis(t, async () => (await anrufIn(callId)).status === "failed");
-  await speicherBis(t, () => abgerechnet(callId));
+  await warteAuf(t, async () => (await anrufIn(callId)).status === "failed");
+  await warteAuf(t, () => abgerechnet(callId));
   assert.deepEqual(aufleger(attrappe, callId), [EINMAL, EINMAL + EINMAL]);
 });
 
-test("3365-F10b: nach dem nachgeholten Auflegen steht der Anruf auf failed mit vorspann_nicht_abgespielt", async (t) => {
+test("3365-F10b: nach dem nachgeholten Auflegen steht der Anruf auf failed mit vorspann_nicht_abgespielt", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { attrappe } = umgebung;
   umgebung.hangupFehler = true;
   let callId;
   try {
-    callId = await abgehobenerAnruf();
+    callId = await abgehobenerAnruf(t);
     await wiedergabeFristAblaufen();
-    await warteAuf(() => gleich(attrappe, callId, [EINMAL, EINMAL]));
-    await beideAuflegenGescheitert(callId);
+    await warteAuf(t, () => gleich(attrappe, callId, [EINMAL, EINMAL]));
+    await beideAuflegenGescheitert(t, callId);
   } finally {
     umgebung.hangupFehler = false;
   }
   await sende(callId, "call.hangup");
-  await speicherBis(t, async () => (await anrufIn(callId)).status === "failed");
-  await speicherBis(t, () => abgerechnet(callId));
+  await warteAuf(t, async () => (await anrufIn(callId)).status === "failed");
+  await warteAuf(t, () => abgerechnet(callId));
   assert.equal((await anrufIn(callId)).failureReason, "vorspann_nicht_abgespielt");
 });
 
-test("3365-F11: Auflegen nach der Wiedergabe-Frist beendet den Anruf als failed mit vorspann_nicht_abgespielt und bucht einmal", async (t) => {
+test("3365-F11: Auflegen nach der Wiedergabe-Frist beendet den Anruf als failed mit vorspann_nicht_abgespielt und bucht einmal", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { attrappe } = umgebung;
-  const callId = await abgehobenerAnruf();
+  const callId = await abgehobenerAnruf(t);
   await wiedergabeFristAblaufen();
-  await warteAuf(() => gleich(attrappe, callId, [EINMAL, EINMAL]));
+  await warteAuf(t, () => gleich(attrappe, callId, [EINMAL, EINMAL]));
   await sende(callId, "call.hangup");
-  await speicherBis(t, () => abgerechnet(callId));
+  await warteAuf(t, () => abgerechnet(callId));
   assert.equal((await anrufIn(callId)).status, "failed");
   assert.equal((await anrufIn(callId)).failureReason, "vorspann_nicht_abgespielt");
 });
 
-test("3365-F11b: Auflegen des EL-Beins nach der Wiedergabe-Frist ergibt failed mit vorspann_nicht_abgespielt", async (t) => {
+test("3365-F11b: Auflegen des EL-Beins nach der Wiedergabe-Frist ergibt failed mit vorspann_nicht_abgespielt", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { attrappe } = umgebung;
-  const callId = await abgehobenerAnruf();
+  const callId = await abgehobenerAnruf(t);
   await wiedergabeFristAblaufen();
-  await warteAuf(() => gleich(attrappe, callId, [EINMAL, EINMAL]));
+  await warteAuf(t, () => gleich(attrappe, callId, [EINMAL, EINMAL]));
   await sende(callId, "call.hangup", { bein: elVon(callId) });
-  await speicherBis(t, () => abgerechnet(callId));
+  await warteAuf(t, () => abgerechnet(callId));
   assert.equal((await anrufIn(callId)).status, "failed");
   assert.equal((await anrufIn(callId)).failureReason, "vorspann_nicht_abgespielt");
 });
 
-test("3365-F11a: Auflegen vor der Wiedergabe-Frist bleibt completed ohne failureReason", async (t) => {
-  const callId = await abgehobenerAnruf();
+test("3365-F11a: Auflegen vor der Wiedergabe-Frist bleibt completed ohne failureReason", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const callId = await abgehobenerAnruf(t);
   await sende(callId, "call.hangup");
-  await speicherBis(t, () => abgerechnet(callId));
+  await warteAuf(t, () => abgerechnet(callId));
   assert.equal((await anrufIn(callId)).status, "completed");
   assert.equal((await anrufIn(callId)).failureReason ?? null, null);
 });
 
-test("3365-F2a: vor der Wiedergabe-Frist wird noch nichts aufgelegt", async () => {
+test("3365-F2a: vor der Wiedergabe-Frist wird noch nichts aufgelegt", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { attrappe } = umgebung;
-  const callId = await abgehobenerAnruf();
-  await warteAuf(() => umgebung.srv.stdout.includes(`${TAKT_MELDUNG}${TAKT_LAEUFE_VOR_PRUEFUNG}`));
+  const callId = await abgehobenerAnruf(t);
+  await warteAuf(t, () => umgebung.srv.stdout.includes(`${TAKT_MELDUNG}${TAKT_LAEUFE_VOR_PRUEFUNG}`));
   assert.deepEqual(aufleger(attrappe, callId), [NIE, NIE]);
   await wiedergabeFristAblaufen();
-  await warteAuf(() => gleich(attrappe, callId, [EINMAL, EINMAL]));
+  await warteAuf(t, () => gleich(attrappe, callId, [EINMAL, EINMAL]));
 });
 
-test("3365-F1: Rueckmeldung vor der Frist fuehrt zur Bruecke, nach der Frist wird nicht aufgelegt", async (t) => {
+test("3365-F1: Rueckmeldung vor der Frist fuehrt zur Bruecke, nach der Frist wird nicht aufgelegt", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { attrappe } = umgebung;
-  const callId = await abgehobenerAnruf();
+  const callId = await abgehobenerAnruf(t);
   await sende(callId, "call.playback.ended");
   await sende(callId, "call.answered", { bein: elVon(callId) });
-  await warteAuf(() => bruecken(attrappe, callId) === EINMAL);
+  await warteAuf(t, () => bruecken(attrappe, callId) === EINMAL);
   await nachElFrist(t);
   assert.deepEqual(aufleger(attrappe, callId), [NIE, NIE]);
 });
 
-test("3365-F3: spaetes completed nach der Frist ergibt keine Bruecke und kein zweites Auflegen", async (t) => {
+test("3365-F3: spaetes completed nach der Frist ergibt keine Bruecke und kein zweites Auflegen", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { attrappe } = umgebung;
-  const callId = await abgehobenerAnruf();
+  const callId = await abgehobenerAnruf(t);
   await wiedergabeFristAblaufen();
-  await warteAuf(() => gleich(attrappe, callId, [EINMAL, EINMAL]));
+  await warteAuf(t, () => gleich(attrappe, callId, [EINMAL, EINMAL]));
   await sende(callId, "call.playback.ended");
   await sende(callId, "call.answered", { bein: elVon(callId) });
-  await elAngenommenGemeldet(callId);
+  await elAngenommenGemeldet(t, callId);
   await nachElFrist(t);
   assert.equal(bruecken(attrappe, callId), NIE);
   assert.deepEqual(aufleger(attrappe, callId), [EINMAL, EINMAL]);
 });
 
-test("3365-F4: schon aufgelegter Anruf wird bei Fristablauf nicht noch einmal aufgelegt", async (t) => {
+test("3365-F4: schon aufgelegter Anruf wird bei Fristablauf nicht noch einmal aufgelegt", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { attrappe } = umgebung;
-  const callId = await abgehobenerAnruf();
+  const callId = await abgehobenerAnruf(t);
   await sende(callId, "call.hangup");
-  await warteAuf(() => aktionen(attrappe, elVon(callId), "hangup").length === EINMAL);
-  await speicherBis(t, async () => (await anrufIn(callId)).status === "completed");
-  await speicherBis(t, () => abgerechnet(callId));
+  await warteAuf(t, () => aktionen(attrappe, elVon(callId), "hangup").length === EINMAL);
+  await warteAuf(t, async () => (await anrufIn(callId)).status === "completed");
+  await warteAuf(t, () => abgerechnet(callId));
   const gebucht = (await anrufIn(callId)).billedAt;
   await nachElFrist(t);
   assert.deepEqual(aufleger(attrappe, callId), [NIE, EINMAL]);
