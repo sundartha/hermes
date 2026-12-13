@@ -115,10 +115,9 @@ after(() => {
 
 test("Kriterium 3: ein vom Boot-Takt gefundener Anruf, dessen Mandant die Kostendecke erreicht hat und den dieser Prozess nie gesehen hat, endet mit dem Budget-Grund, einmal aufgelegt, einmal abgerechnet", { timeout: ZEITGRENZE_MS }, async (t) => {
   await fremderAnruf(db, {});
-  assert.equal(store.getCall(ANRUF), null);
   await warteBis(t, { quellen: [pgliteAenderungen] }, async () => {
     const gelesen = await zeile(db);
-    return store.getCall(ANRUF)?.status === "completed" && gelesen.billed_at !== null;
+    return (await store.leseCallUngebunden(ANRUF))?.status === "completed" && gelesen.billed_at !== null;
   });
   await store.drainFlushes();
   const ende = await zeile(db);
@@ -131,7 +130,6 @@ test("Kriterium 3: ein vom Boot-Takt gefundener Anruf, dessen Mandant die Kosten
 test("Kriterium 3: ein fremder Anruf unter der Kostendecke bleibt nach der Pruefung im Spiegel dieses Prozesses ungebunden, und endet sein Besitzer ihn, zaehlt er hier nicht mehr", { timeout: ZEITGRENZE_MS }, async (t) => {
   await fremderAnruf(db, { id: ANRUF_ZWEI, carrierId: "CA_geld_boot_zwei", mandant: MANDANT_ZWEI, laeuftSeitS: 10 });
   await warteBis(t, { quellen: [pgliteAenderungen] }, async () => (await zeile(db, ANRUF_ZWEI, MANDANT_ZWEI)).frist_geld_at !== null);
-  assert.equal(store.getCall(ANRUF_ZWEI), null);
   await db.transaction(async (tx) => {
     await tx.query("SELECT set_config('app.current_tenant', $1, true)", [MANDANT_ZWEI]);
     await tx.query("UPDATE call SET status = 'completed' WHERE id = $1", [ANRUF_ZWEI]);

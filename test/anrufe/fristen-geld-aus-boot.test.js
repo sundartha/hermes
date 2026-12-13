@@ -29,7 +29,7 @@ async function aktiverAnruf(kennung, { laeuftSeitS, maxDurationS }) {
 }
 
 const abgelaufenerAnruf = (kennung) => aktiverAnruf(kennung, { laeuftSeitS: 120, maxDurationS: KURZE_HOECHSTDAUER_S });
-const beendet = (t, id) => warteBis(t, { quellen: [pgliteAenderungen] }, () => store.getCall(id)?.status === "completed");
+const beendet = (t, id) => warteBis(t, { quellen: [pgliteAenderungen] }, async () => (await store.leseCallUngebunden(id))?.status === "completed");
 
 test("Kriterium 3: mit Postgres beendet der Boot-Takt bei abgeschalteter Geld-Wache (BUDGET_WATCHDOG_INTERVAL_MS=0) keinen Anruf wegen der Kostendecke, die Hoechstdauer gilt weiter", { timeout: ZEITGRENZE_MS }, async (t) => {
   const ueberDecke = await aktiverAnruf("aus", { laeuftSeitS: 600, maxDurationS: LANGE_HOECHSTDAUER_S });

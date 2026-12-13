@@ -59,7 +59,6 @@ test("BEENDEN-2: ein beendeter Anruf liefert null, und ein Anruf im falschen Man
   const [besitzer, pruefer] = [await neueInstanz(db), await neueInstanz(db)];
   const call = await legeAn(besitzer, "t_ende_b");
   assert.equal(await pruefer.attachActiveCall(call.id, { mandant: "t_ende_a" }), null);
-  assert.equal(pruefer.getCall(call.id), null);
   await pruefer.attachActiveCall(call.id, { mandant: "t_ende_b" });
   await pruefer.setCallEndedAt(call.id, "completed", ENDE_ZEIT);
   assert.equal(await pruefer.attachActiveCall(call.id, { mandant: "t_ende_b" }), null);

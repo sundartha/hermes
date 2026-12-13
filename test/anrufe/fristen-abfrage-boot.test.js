@@ -134,7 +134,6 @@ after(() => {
 
 test("Kriterium 5: der Boot-Takt fragt die Abfrage eines Anrufs, den dieser Prozess nie gesehen hat, ohne Neuaufbau an; die Frist steht beim Abruf schon in der Zukunft, danach auf jetzt plus Abruf-Frist plus Uebernahmezeit, und es folgt keine zweite Abfrage", { timeout: ZEITGRENZE_MS }, async (t) => {
   await fremderAnruf(db, ANRUF);
-  assert.equal(store.getCall(ANRUF), null);
   await abgerufen(t, () => abrufe.includes(`conv_${ANRUF}`));
   await einenTaktAbwarten(t, "sonde_a");
   await einenTaktAbwarten(t, "sonde_b");

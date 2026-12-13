@@ -39,7 +39,7 @@ async function zweiInstanzen() {
   const call = a.createCall({ direction: "outbound", from: ABSENDER, to: ZIEL, goal: "Test", tenantId: KUNDE, provider: "telnyx" });
   await a.emitConsult(call.id, ["Passt Donnerstag?"]);
   await a.persistCall(call.id);
-  const { consults } = a.getCall(call.id);
+  const { consults } = await a.leseCall(call.id);
   const eventId = consults[0].id;
   return { db, a, b, call, eventId };
 }
@@ -124,7 +124,6 @@ test("H6c2-1b: der naechste Speichervorgang der Instanz A setzt den auf B abgebr
   });
   const beendetAm = (await zeile(db, call.id)).ended_at;
   assert.ok(beendetAm);
-  assert.equal(a.getCall(call.id).status, "active");
   await a.save();
   await a.drainFlushes();
   const danach = await zeile(db, call.id);
@@ -170,18 +169,6 @@ for (const [spalte, wert] of MARKEN_UND_KOSTEN) {
     assert.notEqual(rows[0].wert, null);
   });
 }
-
-test("H6c2-1c: beendet die Instanz den Anruf nur im Spiegel, laesst ihr Speichern die Zeile aktiv und ohne Ende", async () => {
-  const { db, a, call } = await zweiInstanzen();
-  const eigener = a.getCall(call.id);
-  eigener.status = "completed";
-  eigener.endedAt = "2030-01-02T03:04:05.000Z";
-  await a.save();
-  await a.drainFlushes();
-  const danach = await zeile(db, call.id);
-  assert.equal(danach.status, "active", "das Speichern schreibt keinen Anruf: die Zeile bleibt active, beendet wird nur ueber den bestaetigten Ende-Schreiber");
-  assert.equal(danach.ended_at, null, "das Speichern schreibt kein Ende aus der Kopie in die Zeile");
-});
 
 test("H6c2-2: cancel mit Lesefehler der Datenbank antwortet 500 statt 404 und beendet den Anruf nicht", async () => {
   const { db, b, call } = await zweiInstanzen();
