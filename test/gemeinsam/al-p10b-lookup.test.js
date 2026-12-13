@@ -124,7 +124,7 @@ after(async () => {
 });
 
 test("AL-P10b-5: jeder einzelne Faktor ist fail-closed (Secret, Tenant-Recht, Kontext-Kanal)", async () => {
-  const call = store.getCall("call_alp10b_5");
+  const call = await store.leseCall("call_alp10b_5");
   await withConfig("exaApiKey", "", async () => {
     assert.equal(inCall.lookupAvailableFor(call), false, "ohne Secret aktiv");
   });
@@ -155,7 +155,7 @@ test("AL-P10c-3: die Suchgebuehr deckt die Exa-Preisliste fuer die tatsaechlich 
 });
 
 test("AL-P10b-6: lookupProviderFor liefert nur mit lookupEnabled und Kontext-Kanal einen Provider", async () => {
-  const call = store.getCall("call_alp10b_6");
+  const call = await store.leseCall("call_alp10b_6");
   assert.equal(call.direction, "outbound");
   assert.equal(call.status, "active");
   assert.notEqual(inCall.lookupProviderFor(call), null, "alle Faktoren an");
@@ -171,7 +171,7 @@ test("AL-P10b-6: lookupProviderFor liefert nur mit lookupEnabled und Kontext-Kan
 });
 
 test("AL-P10b-7: lookupProviderFor sperrt je Schalter einzeln, obwohl alles andere passt", async () => {
-  const call = store.getCall("call_alp10b_6");
+  const call = await store.leseCall("call_alp10b_6");
   assert.equal(call.direction, "outbound");
   assert.equal(call.status, "active");
   assert.equal(config.research.lookupEnabled, true);

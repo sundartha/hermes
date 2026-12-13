@@ -36,14 +36,14 @@ claude = await import("../../src/claude.js");
 
 function nextCall(prefix = "call_gqp10_") {
   callSeq += 1;
-  return store.getCall(`${prefix}${callSeq}`);
+  return store.leseCall(`${prefix}${callSeq}`);
 }
 
 const heading = () => LOCALES.de.prompt.recorded.heading;
 
 test("GQ-P10-1: callActionItems liefert die Notizen DIESES Calls in Gespraechs-Reihenfolge", async () => {
-  const call = nextCall();
-  const other = nextCall();
+  const call = await nextCall();
+  const other = await nextCall();
   await store.addActionItem(call.id, FIRST, "todo");
   await store.addActionItem(other.id, "Fremde Notiz aus einem anderen Gespraech", "todo");
   await store.addActionItem(call.id, REPHRASED, "todo");
@@ -53,14 +53,14 @@ test("GQ-P10-1: callActionItems liefert die Notizen DIESES Calls in Gespraechs-R
   assert.deepEqual(items, [FIRST, REPHRASED], "aelteste zuerst - der Store haelt neueste zuerst");
 });
 
-test("GQ-P10-2: nichts notiert -> KEIN Block, der Bestandsprompt bleibt unberuehrt", () => {
-  const call = nextCall();
+test("GQ-P10-2: nichts notiert -> KEIN Block, der Bestandsprompt bleibt unberuehrt", async () => {
+  const call = await nextCall();
   const prompt = claude.systemPrompt(call);
   assert.ok(!prompt.includes(heading()), "ohne Notizen darf der Prompt nicht driften");
 });
 
 test("GQ-P10-3: notierte Nachrichten stehen wortgetreu im Prompt", async () => {
-  const call = nextCall();
+  const call = await nextCall();
   await store.addActionItem(call.id, FIRST, "todo");
   await store.addActionItem(call.id, REPHRASED, "todo");
 
@@ -79,7 +79,7 @@ test("GQ-P10-4: die Guardrail verbietet die Doppel-Aufnahme AUSDRUECKLICH, auch 
 });
 
 test("GQ-P10-5: der Block rendert auch INBOUND - dort entstehen Nachrichten hauptsaechlich", async () => {
-  const call = store.getCall("call_gqp10_in_1");
+  const call = await store.leseCall("call_gqp10_in_1");
   assert.equal(call.direction, "inbound", "Vorbedingung des Tests");
   await store.addActionItem(call.id, FIRST, "todo");
 
@@ -90,7 +90,7 @@ test("GQ-P10-5: der Block rendert auch INBOUND - dort entstehen Nachrichten haup
 });
 
 test("6759 K17: am pg-Speicher ohne dritten Parameter kein Block", async () => {
-  const call = nextCall();
+  const call = await nextCall();
   await store.addActionItem(call.id, FIRST, "todo");
 
   const prompt = claude.systemPrompt(call);

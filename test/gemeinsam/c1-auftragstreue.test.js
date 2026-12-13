@@ -70,8 +70,8 @@ after(async () => {
   await new Promise((r) => server.close(r));
 });
 
-test("systemPrompt outbound de fuehrt Auftrag-zuerst + hoeflichen Abschluss", () => {
-  const prompt = systemPrompt(store.getCall(CALL_ID));
+test("systemPrompt outbound de fuehrt Auftrag-zuerst + hoeflichen Abschluss", async () => {
+  const prompt = systemPrompt(await store.leseCall(CALL_ID));
   assert.ok(prompt.includes("Erledige zuerst den AUFTRAG"), "Auftrag-zuerst fehlt");
   assert.ok(prompt.includes("schließe höflich ab"), "hoeflicher Abschluss fehlt");
   assert.ok(
@@ -80,8 +80,8 @@ test("systemPrompt outbound de fuehrt Auftrag-zuerst + hoeflichen Abschluss", ()
   );
 });
 
-test("systemPrompt outbound de lockert den Scope-Guard, behaelt aber die Wait-Sicherung", () => {
-  const prompt = systemPrompt(store.getCall(CALL_ID));
+test("systemPrompt outbound de lockert den Scope-Guard, behaelt aber die Wait-Sicherung", async () => {
+  const prompt = systemPrompt(await store.leseCall(CALL_ID));
   assert.ok(
     !prompt.includes("Sage nichts zu, was ausserhalb deines Auftrags liegt"),
     "harter Scope-Guard darf nicht mehr im Prompt stehen",
@@ -93,13 +93,13 @@ test("systemPrompt outbound de lockert den Scope-Guard, behaelt aber die Wait-Si
 });
 
 test("summarizeCall mappt objective_achieved trotz abgebrochenem Folge-Subdialog auf true", async () => {
-  const call = store.getCall(CALL_ID);
+  const call = await store.leseCall(CALL_ID);
   await summarizeCall(call);
   assert.equal(call.objectiveAchieved, true);
 });
 
 test("summarizeCall sendet den auftrags-gebundenen Summary-Prompt ans Modell", async () => {
-  await summarizeCall(store.getCall(CALL_ID));
+  await summarizeCall(await store.leseCall(CALL_ID));
   assert.ok(lastRequest.system.includes("AUSSCHLIESSLICH"), "Auftrags-Bindung fehlt im Prompt");
   assert.ok(lastRequest.system.includes("IRRELEVANT"), "Nebenthema-Regel fehlt im Prompt");
 });
@@ -150,7 +150,7 @@ const NAECHSTE_SCHRITTE_PHRASEN = {
 
 for (const lang of ["de", "en", "fr"]) {
   test(`summarizeCall (${lang}) verlangt next_steps nur mit Beleg und ohne Kalendereintrag`, async () => {
-    const call = store.getCall(CALL_ID);
+    const call = await store.leseCall(CALL_ID);
     call.language = lang;
     try {
       await summarizeCall(call);
@@ -173,7 +173,7 @@ test("summarizeCall legt next_steps der Modell-Antwort strukturiert in die Ergeb
     at: "2026-11-20T10:00",
   };
   Object.assign(MOCK_DECISION, { outcome: "Termin am 20.11. 10:00.", next_steps: [schritt] });
-  const call = store.getCall(CALL_ID);
+  const call = await store.leseCall(CALL_ID);
   try {
     await summarizeCall(call);
   } finally {
@@ -185,7 +185,7 @@ test("summarizeCall legt next_steps der Modell-Antwort strukturiert in die Ergeb
 
 test("summarizeCall ohne next_steps in der Modell-Antwort ergibt eine leere Liste", async () => {
   Object.assign(MOCK_DECISION, { outcome: "Auskunft erhalten." });
-  const call = store.getCall(CALL_ID);
+  const call = await store.leseCall(CALL_ID);
   try {
     await summarizeCall(call);
   } finally {

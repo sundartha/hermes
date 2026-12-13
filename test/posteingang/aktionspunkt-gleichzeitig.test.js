@@ -59,7 +59,7 @@ test("Scheitert das Schreiben des einzigen Punkts, ist der Spiegel danach leer",
   const { store, callId } = await speicherMit([], () => kaputt);
   await assert.rejects(store.addActionItem(callId, "Einziger", "todo"), /Schreibfehler/);
   assert.deepEqual(store.load().actionItems, []);
-  assert.deepEqual(store.getCall(callId).actionItemIds, []);
+  assert.deepEqual((await store.leseCall(callId)).actionItemIds, []);
   kaputt = false;
 });
 
