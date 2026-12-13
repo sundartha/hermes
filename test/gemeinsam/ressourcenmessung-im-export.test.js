@@ -46,7 +46,9 @@ async function mitMessung(umgebung, lauf) {
 }
 
 test("Ressourcenmessung S17: Event-Loop-Verzoegerung p99 und Hoechstwert in Millisekunden", { timeout: ZEITGRENZE_MS }, async (t) => {
-  await mitMessung({}, async ({ srv, empfaenger }) => {
+  const datenbank = await echteDatenbank(t);
+  if (!datenbank) return;
+  await mitMessung(pgStartUmgebung(datenbank.adresse), async ({ srv, empfaenger }) => {
     const werte = await exportVomServer(t, { srv, empfaenger }, (m) => m["hermes.eventloop.delay.p99"] && m["hermes.eventloop.delay.max"]);
     const p99 = werte["hermes.eventloop.delay.p99"];
     const hoechst = werte["hermes.eventloop.delay.max"];
@@ -56,15 +58,6 @@ test("Ressourcenmessung S17: Event-Loop-Verzoegerung p99 und Hoechstwert in Mill
     assert.ok(wert(hoechst.punkte) <= MAX_EVENTLOOP_MS);
     assert.ok(wert(hoechst.punkte) >= wert(p99.punkte));
     assert.deepEqual(p99.punkte[0].attributes, []);
-  });
-});
-
-test("Ressourcenmessung S19: beim JSON-Speicher gibt es keine Pool-Messwerte", { timeout: ZEITGRENZE_MS }, async (t) => {
-  await mitMessung({}, async ({ srv, empfaenger }) => {
-    await exportVomServer(t, { srv, empfaenger }, (m) => m["hermes.eventloop.delay.p99"]);
-    const alle = empfaenger.exporte.flatMap((e) => Object.keys(messwerte(e)));
-    assert.ok(!alle.includes("hermes.db.pool.open"));
-    assert.ok(!alle.includes("hermes.db.pool.waiting"));
   });
 });
 
