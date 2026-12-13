@@ -217,11 +217,7 @@ test("S5: das Belegen wartet auf die Sperre eines anderen Prozesses und geht dan
   await mitZweiProzessen(t, async ({ a, sql, sperren }) => {
     await sql(SPERRE_NEHMEN_SQL);
     const wartend = rufeAn(a, MANDANTEN[0]);
-    await warteBis(t, { quellen: [sperren] }, async () => {
-      await sperren.lesen();
-      const { rows } = await sql(WARTENDE_SPERREN_SQL);
-      return rows[0].anzahl === 1;
-    });
+    await warteBis(t, { quellen: [sperren] }, async () => (await sql(WARTENDE_SPERREN_SQL)).rows[0].anzahl === 1);
     await sql(SPERRE_GEBEN_SQL);
     assert.equal((await wartend).status, HTTP_OK);
   });
