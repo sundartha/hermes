@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { once } from "node:events";
+import { EventEmitter, on, once } from "node:events";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -11,7 +11,7 @@ import { STRIPE_LESEN_SCHLUESSEL, STRIPE_ROUTEN_GEHEIMNIS } from "../gemeinsam/e
 import { kindUmgebung } from "../gemeinsam/kind-umgebung.mjs";
 import { pgStartUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 import { BASE_ENV, OWNER_TEST_NUMBER, ROOT, elFakeFuerStart } from "../helpers.js";
-import { BOOTSTRAP_TENANT_ID, makePgStoreMitSperre } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, makePgStoreMitSperre, warteBis } from "../pg-helpers.js";
 import { neuePglite } from "../pglite-helfer.js";
 
 export const MANDANT_A = "tenant_nachbuch_a";
@@ -109,20 +109,46 @@ async function beende(kind, signal) {
   await beendet;
 }
 
-async function auftragAn(kind, auftrag) {
-  const antwort = once(kind, "message", { signal: AbortSignal.timeout(FRIST_MS) });
+const istAntwort = (nachricht) => Object.hasOwn(nachricht ?? {}, "ergebnis") || Object.hasOwn(nachricht ?? {}, "fehler");
+
+async function auftragAn(kind, auftrag, fristMs) {
+  const nachrichten = on(kind, "message", { signal: AbortSignal.timeout(fristMs) });
   kind.send(auftrag);
-  const [{ ergebnis, fehler }] = await antwort;
-  assert.equal(fehler, undefined);
-  return ergebnis;
+  for await (const [nachricht] of nachrichten) {
+    if (!istAntwort(nachricht)) continue;
+    assert.equal(nachricht.fehler, undefined);
+    return nachricht.ergebnis;
+  }
 }
 
-export async function warteBis(pruefung, ausgabe) {
-  const frist = AbortSignal.timeout(FRIST_MS);
-  while (!(await pruefung())) {
-    assert.equal(frist.aborted, false, `Erwartung nicht eingetreten:\n${ausgabe()}`);
-    await new Promise((weiter) => setImmediate(weiter));
-  }
+export function liesAlsMandant(db, { mandant, text, werte }) {
+  return db.transaction(async (transaktion) => {
+    await transaktion.query("SELECT set_config('app.current_tenant', $1, true)", [mandant]);
+    return (await transaktion.query(text, werte)).rows;
+  });
+}
+
+export function kindAnbinden(kind, { auftragFristMs = FRIST_MS } = {}) {
+  const aenderungen = new EventEmitter();
+  let text = "";
+  const sammeln = (teil) => {
+    text += teil;
+    aenderungen.emit("aenderung", "log");
+  };
+  kind.stdout.on("data", sammeln);
+  kind.stderr.on("data", sammeln);
+  kind.on("message", (nachricht) => {
+    if (nachricht?.art === "aenderung") aenderungen.emit("aenderung", nachricht.quelle);
+  });
+  const ausgabe = () => text;
+  const warteBisKind = (t, bedingung) => warteBis(t, { quellen: [aenderungen], kind, ausgabe }, bedingung);
+  return {
+    ausgabe,
+    aenderungen,
+    warteBis: warteBisKind,
+    auftrag: (auftrag) => auftragAn(kind, auftrag, auftragFristMs),
+    port: async (t) => (await warteBisKind(t, () => BEREIT.exec(text)))[1],
+  };
 }
 
 export async function instanz(t, { ordner, abzug }) {
@@ -134,28 +160,20 @@ export async function instanz(t, { ordner, abzug }) {
     stdio: [STDIN_FUER_ELTERNWAECHTER, "pipe", "pipe", "ipc"],
   });
   t.after(() => beende(kind, "SIGTERM"));
-  let text = "";
-  const sammeln = (teil) => {
-    text += teil;
-  };
-  kind.stdout.on("data", sammeln);
-  kind.stderr.on("data", sammeln);
-  const ausgabe = () => text;
-  const lies = (mandant, sql, werte) => auftragAn(kind, { art: "lies", mandant, text: sql, werte });
-  await warteBis(() => {
-    assert.equal(kind.exitCode, null, text);
-    return BEREIT.test(text);
-  }, ausgabe);
-  const basis = `http://127.0.0.1:${BEREIT.exec(text)[1]}`;
+  const anbindung = kindAnbinden(kind);
+  const lies = (mandant, sql, werte) => anbindung.auftrag({ art: "lies", mandant, text: sql, werte });
+  const basis = `http://127.0.0.1:${await anbindung.port(t)}`;
   const anrufZeile = async ({ mandant, callId }) => (await lies(mandant, ANRUF_SQL, [mandant, callId]))[0];
   return {
-    ausgabe,
+    ausgabe: anbindung.ausgabe,
+    aenderungen: anbindung.aenderungen,
+    warteBis: anbindung.warteBis,
     anrufZeile,
     ereignisse: ({ mandant, callId }) => lies(mandant, EREIGNISSE_SQL, [mandant, callId]),
     nutzung: async (mandant) => (await lies(mandant, NUTZUNG_SQL, [mandant]))[0].cent,
-    abgerechnet: (anruf) => warteBis(async () => (await anrufZeile(anruf)).abgerechnet, ausgabe),
-    fuehreAus: (sql) => auftragAn(kind, { art: "fuehreAus", text: sql }),
-    zieheAb: () => auftragAn(kind, { art: "zieheAb", ziel: abzug }),
+    abgerechnet: (kontext, anruf) => anbindung.warteBis(kontext, async () => (await anrufZeile(anruf)).abgerechnet),
+    fuehreAus: (sql) => anbindung.auftrag({ art: "fuehreAus", text: sql }),
+    zieheAb: () => anbindung.auftrag({ art: "zieheAb", ziel: abzug }),
     takt: () => kind.kill("SIGUSR2"),
     ruf: (pfad, optionen) => abrufMitFrist(`${basis}${pfad}`, optionen),
     hartBeenden: () => beende(kind, "SIGKILL"),

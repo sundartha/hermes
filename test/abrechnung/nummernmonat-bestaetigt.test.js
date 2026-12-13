@@ -15,7 +15,7 @@ import { kindUmgebung } from "../gemeinsam/kind-umgebung.mjs";
 import { pgStartUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 import { BASE_ENV, ROOT, elFakeFuerStart, makeConfigOverrides } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID, makePgTestStore } from "../pg-helpers.js";
-import { EREIGNIS_HEILUNG, JETZT, MANDANT_A, MS_JE_MINUTE, abzugMit, ereignisStoerung, warteBis, zahlungsUmgebung } from "./nachbuchlauf-hilfen.js";
+import { EREIGNIS_HEILUNG, JETZT, MANDANT_A, MS_JE_MINUTE, abzugMit, ereignisStoerung, kindAnbinden, zahlungsUmgebung } from "./nachbuchlauf-hilfen.js";
 
 const { withConfigOverrides } = makeConfigOverrides(basisKonfiguration);
 
@@ -23,7 +23,7 @@ const MONAT = "2027-03";
 const EIN_TAKT_SPAETER = new Date(Date.parse(JETZT) + MS_JE_MINUTE).toISOString();
 const MIETE_CENT = 92;
 const NEUE_E164 = "+14155550123";
-const BEREIT = /laeuft auf http:\/\/localhost:(\d+)/;
+const ZEITGRENZE_MS = 120_000;
 const NICHT_GESPEICHERT = "Nutzungsereignis nicht gespeichert";
 const TAKT_ABGELEHNT = `[number-month] ${NICHT_GESPEICHERT}`;
 const LAUF_ABGELEHNT = `[provision-worker] Monatsbeleg fehlgeschlagen: ${NICHT_GESPEICHERT}`;
@@ -127,14 +127,6 @@ async function beende(kind, signal) {
   await beendet;
 }
 
-async function bestelle(kind, nachricht) {
-  const antwort = once(kind, "message", { signal: AbortSignal.timeout(MS_JE_MINUTE) });
-  kind.send(nachricht);
-  const [{ ergebnis, fehler }] = await antwort;
-  assert.equal(fehler, undefined);
-  return ergebnis;
-}
-
 async function hermes(t, { ordner, abzug }, zusatz = {}) {
   const umgebung = zahlungsUmgebung({ DATA_DIR: ordner, COST_TRUING_SWEEP_INTERVAL_MS: String(MS_JE_MINUTE), NACHBUCHLAUF_JETZT: JETZT, ...zusatz });
   const kind = spawn(process.execPath, ["test/abrechnung/nachbuchlauf-kind.js", abzug], {
@@ -143,39 +135,35 @@ async function hermes(t, { ordner, abzug }, zusatz = {}) {
     stdio: [STDIN_FUER_ELTERNWAECHTER, "pipe", "pipe", "ipc"],
   });
   t.after(() => beende(kind, "SIGTERM"));
-  let text = "";
-  const sammeln = (teil) => {
-    text += teil;
+  const anbindung = kindAnbinden(kind, { auftragFristMs: MS_JE_MINUTE });
+  await anbindung.port(t);
+  const anzahl = (zeile) => {
+    const zeilen = anbindung.ausgabe().split("\n");
+    return zeilen.filter((eine) => eine === zeile).length;
   };
-  kind.stdout.on("data", sammeln);
-  kind.stderr.on("data", sammeln);
-  const ausgabe = () => text;
-  await warteBis(() => {
-    assert.equal(kind.exitCode, null, text);
-    return BEREIT.test(text);
-  }, ausgabe);
-  const anzahl = (zeile) => text.split("\n").filter((eine) => eine === zeile).length;
-  const warteAuf = (zeile, mindestens = 1) => warteBis(() => anzahl(zeile) >= mindestens, ausgabe);
-  const lies = (sql, werte) => bestelle(kind, { art: "lies", mandant: MANDANT_A, text: sql, werte });
+  const warteAuf = (zeile, mindestens = 1) => anbindung.warteBis(t, () => anzahl(zeile) >= mindestens);
+  const bestelle = (nachricht) => anbindung.auftrag(nachricht);
+  const lies = (sql, werte) => bestelle({ art: "lies", mandant: MANDANT_A, text: sql, werte });
   return {
+    warteBis: anbindung.warteBis,
     warteAuf,
     mieten: () => lies(MIETEN_SQL, [MANDANT_A]),
     nummer: async (id) => (await lies(NUMMER_SQL, [MANDANT_A, id]))[0],
-    fuehreAus: (sql) => bestelle(kind, { art: "fuehreAus", text: sql }),
+    fuehreAus: (sql) => bestelle({ art: "fuehreAus", text: sql }),
     async takt(erwartet) {
       const vorher = anzahl(erwartet);
       kind.kill("SIGUSR2");
       await warteAuf(erwartet, vorher + 1);
     },
     async neustart(naechsterZusatz) {
-      await bestelle(kind, { art: "zieheAb", ziel: abzug });
+      await bestelle({ art: "zieheAb", ziel: abzug });
       await beende(kind, "SIGKILL");
       return hermes(t, { ordner, abzug }, naechsterZusatz);
     },
   };
 }
 
-test("Scheitert der Monatsbeleg im Takt, bekommt der Aufrufer den Fehler und derselbe Takt danach schreibt genau einen Beleg", async (t) => {
+test("Scheitert der Monatsbeleg im Takt, bekommt der Aufrufer den Fehler und derselbe Takt danach schreibt genau einen Beleg", { timeout: ZEITGRENZE_MS }, async (t) => {
   const dienst = await hermes(t, await abzugMit(mitMietnummer, { stoerung: ereignisStoerung(MANDANT_A) }));
 
   await dienst.takt(TAKT_ABGELEHNT);
@@ -190,7 +178,7 @@ test("Scheitert der Monatsbeleg im Takt, bekommt der Aufrufer den Fehler und der
   assert.deepEqual(await dienst.mieten(), [miete("num_miete", EIN_TAKT_SPAETER)]);
 });
 
-test("Zwei Instanzen und ein harter Neustart ergeben je Nummer und Monat genau einen Beleg", async (t) => {
+test("Zwei Instanzen und ein harter Neustart ergeben je Nummer und Monat genau einen Beleg", { timeout: ZEITGRENZE_MS }, async (t) => {
   const dienst = await hermes(t, await abzugMit(mitMietnummer));
   await dienst.fuehreAus(`SELECT set_config('app.current_tenant', '${MANDANT_A}', false);
     INSERT INTO usage_event (id, tenant_id, number_id, kind, quantity, cost_cents, occurred_at, stripe_meter_sent)
@@ -205,7 +193,7 @@ test("Zwei Instanzen und ein harter Neustart ergeben je Nummer und Monat genau e
   assert.deepEqual(await neu.mieten(), [miete("num_miete")]);
 });
 
-test("Eine neu vergebene Nummer: scheitert der Monatsbeleg, meldet der Lauf den Fehler und nach hartem Neustart schreibt der Takt genau einen Beleg", async (t) => {
+test("Eine neu vergebene Nummer: scheitert der Monatsbeleg, meldet der Lauf den Fehler und nach hartem Neustart schreibt der Takt genau einen Beleg", { timeout: ZEITGRENZE_MS }, async (t) => {
   const zusatz = await anbieter(t);
   const dienst = await hermes(t, await abzugMit(mitBestellterNummer, { stoerung: ereignisStoerung(MANDANT_A) }), zusatz);
 
@@ -219,16 +207,16 @@ test("Eine neu vergebene Nummer: scheitert der Monatsbeleg, meldet der Lauf den 
   assert.deepEqual(await neu.mieten(), [miete("num_neu", EIN_TAKT_SPAETER)]);
 });
 
-test("Der Beleg der Neu-Vergabe und der Takt im selben Monat ergeben einen Beleg", async (t) => {
+test("Der Beleg der Neu-Vergabe und der Takt im selben Monat ergeben einen Beleg", { timeout: ZEITGRENZE_MS }, async (t) => {
   const dienst = await hermes(t, await abzugMit(mitBestellterNummer), await anbieter(t));
 
-  await warteBis(async () => (await dienst.mieten()).length === 1, () => "kein Monatsbeleg der neuen Nummer");
+  await dienst.warteBis(t, async () => (await dienst.mieten()).length === 1);
   await dienst.takt(NUR_OHNE_PREIS);
 
   assert.deepEqual(await dienst.mieten(), [miete("num_neu")]);
 });
 
-test("Ohne gelernten Preis entsteht kein Beleg, und die Ersatznummer im selben Platz und Monat bucht nicht doppelt", async (t) => {
+test("Ohne gelernten Preis entsteht kein Beleg, und die Ersatznummer im selben Platz und Monat bucht nicht doppelt", { timeout: ZEITGRENZE_MS }, async (t) => {
   const dienst = await hermes(t, await abzugMit(mitErsatznummer));
 
   await dienst.takt(NUR_OHNE_PREIS);

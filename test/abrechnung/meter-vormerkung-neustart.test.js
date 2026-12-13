@@ -9,11 +9,10 @@ import { STDIN_FUER_ELTERNWAECHTER } from "../gemeinsam/elternwaechter.mjs";
 import { kindUmgebung } from "../gemeinsam/kind-umgebung.mjs";
 import { pgStartUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 import { BASE_ENV, ROOT, elFakeFuerStart } from "../helpers.js";
-import { MANDANT_A, abzugMit, warteBis, zahlungsUmgebung } from "./nachbuchlauf-hilfen.js";
+import { MANDANT_A, abzugMit, kindAnbinden, zahlungsUmgebung } from "./nachbuchlauf-hilfen.js";
 
 const HTTP_OK = 200;
-const FRIST_MS = 30_000;
-const BEREIT = /laeuft auf http:\/\/localhost:(\d+)/;
+const ZEITGRENZE_MS = 120_000;
 const KIND_SKRIPT = "test/abrechnung/hermes-aus-datenbankabzug-kind.js";
 const BETREIBER = "betreiber@vormerkung.invalid";
 const MARKE_STOERUNG_SQL = `CREATE TRIGGER marke_weg BEFORE UPDATE ON usage_event
@@ -63,14 +62,6 @@ async function beende(kind) {
   await beendet;
 }
 
-async function auftragAn(kind, auftrag) {
-  const antwort = once(kind, "message", { signal: AbortSignal.timeout(FRIST_MS) });
-  kind.send(auftrag);
-  const [{ ergebnis, fehler }] = await antwort;
-  assert.equal(fehler, undefined);
-  return ergebnis;
-}
-
 const cookiesAus = (antwort) => antwort.headers.getSetCookie().map((zeile) => zeile.split(";")[0]);
 
 async function anmelden(basis) {
@@ -102,19 +93,10 @@ async function instanz(t, { ordner, abzug }) {
     stdio: [STDIN_FUER_ELTERNWAECHTER, "pipe", "pipe", "ipc"],
   });
   t.after(() => beende(kind));
-  let text = "";
-  const sammeln = (teil) => {
-    text += teil;
-  };
-  kind.stdout.on("data", sammeln);
-  kind.stderr.on("data", sammeln);
-  await warteBis(() => {
-    assert.equal(kind.exitCode, null, text);
-    return BEREIT.test(text);
-  }, () => text);
-  const basis = `http://127.0.0.1:${BEREIT.exec(text)[1]}`;
+  const anbindung = kindAnbinden(kind);
+  const basis = `http://127.0.0.1:${await anbindung.port(t)}`;
   const sitzung = await anmelden(basis);
-  await auftragAn(kind, { art: "fuehreAus", text: KONTO_FREIGEBEN_SQL });
+  await anbindung.auftrag({ art: "fuehreAus", text: KONTO_FREIGEBEN_SQL });
   return {
     lauf: async () => {
       meterAnfragen.length = 0;
@@ -122,14 +104,14 @@ async function instanz(t, { ordner, abzug }) {
       assert.equal(antwort.status, HTTP_OK);
       return antwort.json();
     },
-    zeilen: () => auftragAn(kind, { art: "lies", mandant: MANDANT_A, text: ZEILEN_SQL, werte: [MANDANT_A] }),
-    fuehreAus: (sql) => auftragAn(kind, { art: "fuehreAus", text: sql }),
-    zieheAb: () => auftragAn(kind, { art: "zieheAb", ziel: abzug }),
+    zeilen: () => anbindung.auftrag({ art: "lies", mandant: MANDANT_A, text: ZEILEN_SQL, werte: [MANDANT_A] }),
+    fuehreAus: (sql) => anbindung.auftrag({ art: "fuehreAus", text: sql }),
+    zieheAb: () => anbindung.auftrag({ art: "zieheAb", ziel: abzug }),
     hartBeenden: () => beende(kind),
   };
 }
 
-test("Nach gescheiterter Gesendet-Marke und hartem Neustart geht das alte Bündel mit gleichem Schlüssel und gleicher Menge raus, das neue Ereignis getrennt", async (t) => {
+test("Nach gescheiterter Gesendet-Marke und hartem Neustart geht das alte Bündel mit gleichem Schlüssel und gleicher Menge raus, das neue Ereignis getrennt", { timeout: ZEITGRENZE_MS }, async (t) => {
   const abzug = await abzugMit(({ speicher }) => {
     speicher.recordUsageEvent(ereignis(ALTES, 2));
   }, { stoerung: MARKE_STOERUNG_SQL });

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { EventEmitter, once } from "node:events";
+import { once } from "node:events";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -14,6 +14,7 @@ import { pgStartUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 import { BASE_ENV, OWNER_TEST_NUMBER, ROOT, elFakeFuerStart } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID, legeMandantAn, makePgStoreMitSperre, makePgTestStore } from "../pg-helpers.js";
 import { neuePglite } from "../pglite-helfer.js";
+import { kindAnbinden } from "./nachbuchlauf-hilfen.js";
 
 const MANDANT = "tenant_sprachminute";
 const ZIEL = "+4915199999999";
@@ -22,11 +23,10 @@ const ANGENOMMEN = "2026-09-15T07:55:00.000Z";
 const BEENDET = "2026-09-15T08:00:00.000Z";
 const MINUTEN = 5;
 const KOSTEN_CENT = 100;
-const FRIST_MS = 30_000;
+const ZEITGRENZE_MS = 120_000;
 const GUTFALL_ANTWORT = { status: 200, text: "OK" };
 const SCHREIBFEHLER_LOG = "[pg] nutzungsereignisse fehlgeschlagen: Datenbank weg";
 const abrechnungLog = (callId) => `[terminateAndBillCall] Settlement fehlgeschlagen (call=${callId}): Nutzungsereignis nicht gespeichert`;
-const BEREIT = /laeuft auf http:\/\/localhost:(\d+)/;
 const KIND_SKRIPT = "test/abrechnung/hermes-aus-datenbankabzug-kind.js";
 const DATENBANK_ADRESSE = "postgres://sprachminute.invalid/hermes";
 const GESPERRTE_ADRESSE = "http://127.0.0.1:9";
@@ -85,33 +85,11 @@ async function abzugMitAnruf({ angenommen = ANGENOMMEN } = {}) {
   return { ordner, abzug, callId };
 }
 
-function ausgabeSammeln(kind) {
-  const ausgabe = { text: "" };
-  const ereignisse = new EventEmitter();
-  const anhaengen = (teil) => {
-    ausgabe.text += teil;
-    ereignisse.emit("neu");
-  };
-  kind.stdout.on("data", anhaengen);
-  kind.stderr.on("data", anhaengen);
-  kind.once("exit", () => ereignisse.emit("neu"));
-  return { ausgabe, ereignisse };
-}
-
 async function beende(kind, signal) {
   if (kind.exitCode !== null || kind.signalCode !== null) return;
   const beendet = once(kind, "exit");
   kind.kill(signal);
   await beendet;
-}
-
-async function wartePort(kind, { ausgabe, ereignisse }) {
-  const signal = AbortSignal.timeout(FRIST_MS);
-  while (!BEREIT.test(ausgabe.text)) {
-    assert.equal(kind.exitCode, null, ausgabe.text);
-    await once(ereignisse, "neu", { signal });
-  }
-  return BEREIT.exec(ausgabe.text)[1];
 }
 
 async function instanz(t, { ordner, abzug }, { zahlung = "true" } = {}) {
@@ -135,24 +113,26 @@ async function instanz(t, { ordner, abzug }, { zahlung = "true" } = {}) {
     stdio: [STDIN_FUER_ELTERNWAECHTER, "pipe", "pipe", "ipc"],
   });
   t.after(() => beende(kind, "SIGTERM"));
-  const sammlung = ausgabeSammeln(kind);
-  const port = await wartePort(kind, sammlung);
-  return { port, ausgabe: sammlung.ausgabe, auftrag: (auftrag) => auftragAn(kind, auftrag), hartBeenden: () => beende(kind, "SIGKILL") };
-}
-
-async function auftragAn(kind, auftrag) {
-  const antwort = once(kind, "message", { signal: AbortSignal.timeout(FRIST_MS) });
-  kind.send(auftrag);
-  const [{ ergebnis, fehler }] = await antwort;
-  assert.equal(fehler, undefined);
-  return ergebnis;
+  const anbindung = kindAnbinden(kind);
+  const port = await anbindung.port(t);
+  return {
+    port,
+    ausgabe: {
+      get text() {
+        return anbindung.ausgabe();
+      },
+    },
+    warteBis: anbindung.warteBis,
+    auftrag: anbindung.auftrag,
+    hartBeenden: () => beende(kind, "SIGKILL"),
+  };
 }
 
 const lese = (hermes, text, werte) => hermes.auftrag({ art: "lies", mandant: MANDANT, text, werte });
 
 const meldungen = async (hermes, callId) => (await lese(hermes, MELDUNGEN_SQL, [MANDANT, callId]))[0].anzahl;
 
-async function abschliessen(hermes, callId) {
+async function abschliessen(t, hermes, callId) {
   const vorher = await meldungen(hermes, callId);
   const antwort = await abrufMitFrist(`http://127.0.0.1:${hermes.port}/voice/status?callId=${callId}`, {
     method: "POST",
@@ -160,10 +140,7 @@ async function abschliessen(hermes, callId) {
     body: new URLSearchParams({ CallStatus: "completed" }).toString(),
   });
   const gelesen = { status: antwort.status, text: await antwort.text() };
-  const frist = AbortSignal.timeout(FRIST_MS);
-  while ((await meldungen(hermes, callId)) === vorher) {
-    assert.equal(frist.aborted, false, `Abschluss nicht beendet:\n${hermes.ausgabe.text}`);
-  }
+  await hermes.warteBis(t, async () => (await meldungen(hermes, callId)) !== vorher);
   return gelesen;
 }
 
@@ -185,7 +162,7 @@ async function ersterAbschluss(t, { stoerung, zahlung, angenommen } = {}) {
   const lauf = await abzugMitAnruf({ angenommen });
   const hermes = await instanz(t, lauf, { zahlung });
   if (stoerung) await hermes.auftrag({ art: "fuehreAus", text: stoerung.an });
-  const antwort = await abschliessen(hermes, lauf.callId);
+  const antwort = await abschliessen(t, hermes, lauf.callId);
   return { ...lauf, hermes, antwort };
 }
 
@@ -194,11 +171,11 @@ async function zweiterAbschluss(t, lauf, stoerung) {
   await lauf.hermes.hartBeenden();
   const neu = await instanz(t, lauf);
   await neu.auftrag({ art: "fuehreAus", text: stoerung.aus });
-  const antwort = await abschliessen(neu, lauf.callId);
+  const antwort = await abschliessen(t, neu, lauf.callId);
   return { ...lauf, hermes: neu, antwort };
 }
 
-test("Gutfall: das Minuten-Ereignis steht unter fester Id in der Tabelle und der Anruf ist abgerechnet", async (t) => {
+test("Gutfall: das Minuten-Ereignis steht unter fester Id in der Tabelle und der Anruf ist abgerechnet", { timeout: ZEITGRENZE_MS }, async (t) => {
   const lauf = await ersterAbschluss(t);
 
   assert.deepEqual(lauf.antwort, GUTFALL_ANTWORT);
@@ -207,7 +184,7 @@ test("Gutfall: das Minuten-Ereignis steht unter fester Id in der Tabelle und der
   assert.equal(await gebucht(lauf), KOSTEN_CENT);
 });
 
-test("Scheitert das Schreiben des Ereignisses, ist die Kostendecke gebucht und der Anruf nicht abgerechnet", async (t) => {
+test("Scheitert das Schreiben des Ereignisses, ist die Kostendecke gebucht und der Anruf nicht abgerechnet", { timeout: ZEITGRENZE_MS }, async (t) => {
   const lauf = await ersterAbschluss(t, { stoerung: STOERUNG.ereignis });
 
   assert.deepEqual(lauf.antwort, GUTFALL_ANTWORT);
@@ -220,7 +197,7 @@ test("Scheitert das Schreiben des Ereignisses, ist die Kostendecke gebucht und d
   assert.ok(logzeilen.includes(abrechnungLog(lauf.callId)), text);
 });
 
-test("Der zweite Abschluss nach hartem Neustart holt das Ereignis nach, ohne die Kostendecke erneut zu buchen", async (t) => {
+test("Der zweite Abschluss nach hartem Neustart holt das Ereignis nach, ohne die Kostendecke erneut zu buchen", { timeout: ZEITGRENZE_MS }, async (t) => {
   const lauf = await ersterAbschluss(t, { stoerung: STOERUNG.ereignis });
 
   const danach = await zweiterAbschluss(t, lauf, STOERUNG.ereignis);
@@ -231,7 +208,7 @@ test("Der zweite Abschluss nach hartem Neustart holt das Ereignis nach, ohne die
   assert.equal(await gebucht(danach), KOSTEN_CENT);
 });
 
-test("Scheitert nur billed_at, legt der zweite Abschluss kein zweites Ereignis an und bucht nichts nach", async (t) => {
+test("Scheitert nur billed_at, legt der zweite Abschluss kein zweites Ereignis an und bucht nichts nach", { timeout: ZEITGRENZE_MS }, async (t) => {
   const lauf = await ersterAbschluss(t, { stoerung: STOERUNG.abgerechnet });
   assert.deepEqual(await zeilen(lauf), [minutenZeile(lauf)]);
   assert.deepEqual(await anrufZeile(lauf), abgerechnet(false));
@@ -243,7 +220,7 @@ test("Scheitert nur billed_at, legt der zweite Abschluss kein zweites Ereignis a
   assert.equal(await gebucht(danach), KOSTEN_CENT);
 });
 
-test("Bei abgeschalteter Zahlung entsteht kein Ereignis, die Kostendecke ist gebucht und der Anruf abgerechnet", async (t) => {
+test("Bei abgeschalteter Zahlung entsteht kein Ereignis, die Kostendecke ist gebucht und der Anruf abgerechnet", { timeout: ZEITGRENZE_MS }, async (t) => {
   const lauf = await ersterAbschluss(t, { zahlung: "false" });
 
   assert.deepEqual(await zeilen(lauf), []);
@@ -251,7 +228,7 @@ test("Bei abgeschalteter Zahlung entsteht kein Ereignis, die Kostendecke ist geb
   assert.equal(await gebucht(lauf), KOSTEN_CENT);
 });
 
-test("Ein Gespräch ohne Dauer erzeugt kein Ereignis und keine Buchung und gilt als abgerechnet", async (t) => {
+test("Ein Gespräch ohne Dauer erzeugt kein Ereignis und keine Buchung und gilt als abgerechnet", { timeout: ZEITGRENZE_MS }, async (t) => {
   const lauf = await ersterAbschluss(t, { angenommen: BEENDET });
 
   assert.deepEqual(await zeilen(lauf), []);

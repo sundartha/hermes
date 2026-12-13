@@ -12,6 +12,7 @@ const ZUSAMMENFASSUNG = "Termin am Dienstag bestätigt.";
 const VERLOREN_LOG = "[billing] ki-token-ereignis verloren:";
 const METER_EREIGNIS = "ai_tokens";
 const HTTP_OK = 200;
+const ZEITGRENZE_MS = 120_000;
 
 const LLM_ANTWORT = Object.freeze({
   id: "msg_ki_token",
@@ -69,7 +70,6 @@ const { BASE_ENV } = await import("../helpers.js");
 BASE_ENV.ANTHROPIC_BASE_URL = llmAdresse;
 const { starteHermesMitPglite } = await import("./server-mit-testdatenbank.js");
 const laufendesHermes = await starteHermesMitPglite({ alarmPostfach: "postfach@kv2.invalid", ohneStartanruf: true });
-const { warteBis } = await import("./nachbuchlauf-hilfen.js");
 const store = await import("../../src/store.js");
 
 const STOERUNG_SQL = `CREATE TABLE ki_ausfall (an boolean);
@@ -130,7 +130,7 @@ async function aufbau(t, { ausfall }) {
     });
     assert.equal(antwort.status, HTTP_OK);
     await antwort.arrayBuffer();
-    await warteBis(async () => (await lies(MELDUNGEN_SQL, call.id))[0].anzahl > 0, () => "keine Zusammenfassung gemeldet");
+    await hermes.warteBis(t, async () => (await lies(MELDUNGEN_SQL, call.id))[0].anzahl > 0);
     await store.drainFlushes();
     return call.id;
   }
@@ -153,7 +153,7 @@ async function aufbau(t, { ausfall }) {
 
 const zeileVon = (zeilen, callId) => zeilen.filter((zeile) => zeile.call_id === callId);
 
-test("Bei gesunder Datenbank steht genau eine ai_token-Zeile in usage_event, und der Zählerlauf meldet sie", async (t) => {
+test("Bei gesunder Datenbank steht genau eine ai_token-Zeile in usage_event, und der Zählerlauf meldet sie", { timeout: ZEITGRENZE_MS }, async (t) => {
   const lauf = await aufbau(t, { ausfall: false });
 
   const callId = await lauf.anrufAbschliessen();
@@ -165,7 +165,7 @@ test("Bei gesunder Datenbank steht genau eine ai_token-Zeile in usage_event, und
   assert.deepEqual(lauf.verloren(), []);
 });
 
-test("Scheitert das Schreiben, läuft der Abschluss weiter, die Nutzung ist gebucht und genau eine Logzeile nennt den Verlust", async (t) => {
+test("Scheitert das Schreiben, läuft der Abschluss weiter, die Nutzung ist gebucht und genau eine Logzeile nennt den Verlust", { timeout: ZEITGRENZE_MS }, async (t) => {
   const gut = await aufbau(t, { ausfall: false });
   const gutAnruf = await gut.anrufAbschliessen();
   const [{ cent }] = zeileVon(await gut.ereignisse(), gutAnruf);
@@ -184,7 +184,7 @@ test("Scheitert das Schreiben, läuft der Abschluss weiter, die Nutzung ist gebu
   ]);
 });
 
-test("Das verlorene Ereignis wird nach der Heilung nicht nachgeschrieben, die neue Buchung steht genau einmal da", async (t) => {
+test("Das verlorene Ereignis wird nach der Heilung nicht nachgeschrieben, die neue Buchung steht genau einmal da", { timeout: ZEITGRENZE_MS }, async (t) => {
   const lauf = await aufbau(t, { ausfall: true });
   const verlorenerAnruf = await lauf.anrufAbschliessen();
   await lauf.heilen();
@@ -199,7 +199,7 @@ test("Das verlorene Ereignis wird nach der Heilung nicht nachgeschrieben, die ne
   assert.deepEqual(lauf.ausstehend().map((ereignis) => ereignis.callId), [neuerAnruf]);
 });
 
-test("Der Zählerlauf meldet das verlorene Ereignis weder an Stripe noch schreibt er es nachträglich", async (t) => {
+test("Der Zählerlauf meldet das verlorene Ereignis weder an Stripe noch schreibt er es nachträglich", { timeout: ZEITGRENZE_MS }, async (t) => {
   const lauf = await aufbau(t, { ausfall: true });
   const callId = await lauf.anrufAbschliessen();
 
