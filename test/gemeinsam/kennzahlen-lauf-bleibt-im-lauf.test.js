@@ -107,7 +107,7 @@ test("S15: hängt die Abfrage zwölf Minuten lang, hält der Lauf höchstens ein
     const takt = store.kennzahlenTakt();
     await abfrageDesTaktsGestellt(t, vorher);
     hoechstens = Math.max(hoechstens, verhalten.offen());
-    await minuteVergeht();
+    await minuteVergeht(t, verhalten, { offeneVerbindungen: 0 });
     await takt;
   }
   zeitgeberAus();

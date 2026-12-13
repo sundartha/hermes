@@ -1,5 +1,6 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -15,15 +16,14 @@ import {
 } from "../../src/routes/intern-anrufpause.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { mitRoutenServer } from "./routen-server.js";
-import { echtWarten } from "../echt-warten.js";
-import { oeffneFassadeAufPglite, starteHermesAufPglite } from "../pg-helpers.js";
+import { oeffneFassadeAufPglite, starteHermesAufPglite, warteBis } from "../pg-helpers.js";
 
 const HTTP_OK = 200;
 const HTTP_BAD_REQUEST = 400;
 const HTTP_UNAUTHORIZED = 401;
 const HTTP_SERVICE_UNAVAILABLE = 503;
 const ANTWORT_FRIST_MS = 2000;
-const FRIST_VOR_FREIGABE_MS = 100;
+const ZEITGRENZE_MS = 120_000;
 const PAUSEN_TABELLE = "platform_anrufpause";
 const PAUSEN_TABELLE_VERSTECKT = "platform_anrufpause_versteckt";
 const GESPEICHERTE_PAUSE_SQL = `SELECT an FROM ${PAUSEN_TABELLE} WHERE id = 1`;
@@ -92,12 +92,13 @@ async function mitMitschnitt(arbeit) {
 }
 
 function attrappenSpeicher({ wirft = false } = {}) {
-  const attrappe = { an: false, aufrufe: [], freigeben: null };
+  const attrappe = { an: false, aufrufe: [], freigeben: null, ereignisse: new EventEmitter() };
   attrappe.anrufpauseAktiv = () => attrappe.an;
   attrappe.setzeAnrufpause = (an) => {
     attrappe.aufrufe.push(an);
     return new Promise((fertig, scheitern) => {
       attrappe.freigeben = () => (wirft ? scheitern(new Error(FEHLERDETAIL)) : fertig(an));
+      attrappe.ereignisse.emit("aenderung", "setzen");
     }).then(() => {
       attrappe.an = an;
     });
@@ -161,18 +162,23 @@ function setzen(store, koerper, authorization) {
   );
 }
 
-async function setzenUndFreigeben(store, koerper) {
+async function setzenUndFreigeben(t, store, koerper) {
   return mitMitschnitt(() =>
     mitRoutenServer(routen(store), async (basis) => {
       let vorFreigabe;
       const laeuft = aufruf(basis, { method: "POST", koerper }).then(pausenAntwort);
       laeuft.then((antwort) => {
         vorFreigabe = antwort;
+        store.ereignisse.emit("aenderung", "antwort");
       });
-      while (store.freigeben === null && vorFreigabe === undefined)
-        await new Promise((weiter) => setImmediate(weiter));
-      const frueheAntwort =
-        vorFreigabe ?? (await Promise.race([laeuft, echtWarten(FRIST_VOR_FREIGABE_MS)]));
+      await warteBis(
+        t,
+        { quellen: [store.ereignisse] },
+        () => store.freigeben !== null || vorFreigabe !== undefined,
+      );
+      const zweiteAnfrage = await aufruf(basis, { method: "GET" }).then(pausenAntwort);
+      assert.equal(zweiteAnfrage.status, HTTP_OK, "die zweite Anfrage ist vollstaendig beantwortet");
+      const frueheAntwort = vorFreigabe;
       store.freigeben?.();
       return { antwort: await laeuft, vorFreigabe: frueheAntwort };
     }),
@@ -237,10 +243,10 @@ test("Anrufpause: GET mit falschem Token gibt 401 mit no-store", async () => {
   assert.equal(antwort.kopf, KEIN_ZWISCHENSPEICHER);
 });
 
-test("Anrufpause: gueltiges POST antwortet erst nach dem Setzen mit genau {an} und schreibt eine Audit-Zeile", async () => {
+test("Anrufpause: gueltiges POST antwortet erst nach dem Setzen mit genau {an} und schreibt eine Audit-Zeile", { timeout: ZEITGRENZE_MS }, async (t) => {
   for (const an of [true, false]) {
     const store = attrappenSpeicher();
-    const { ergebnis, zeilen } = await setzenUndFreigeben(store, { an });
+    const { ergebnis, zeilen } = await setzenUndFreigeben(t, store, { an });
     assert.equal(ergebnis.vorFreigabe, undefined);
     assert.deepEqual(store.aufrufe, [an]);
     assert.equal(ergebnis.antwort.status, HTTP_OK);
@@ -252,9 +258,9 @@ test("Anrufpause: gueltiges POST antwortet erst nach dem Setzen mit genau {an} u
   }
 });
 
-test("Anrufpause: scheitert das Setzen, antwortet POST mit 503 persist_failed ohne Fehlerdetails", async () => {
+test("Anrufpause: scheitert das Setzen, antwortet POST mit 503 persist_failed ohne Fehlerdetails", { timeout: ZEITGRENZE_MS }, async (t) => {
   const store = attrappenSpeicher({ wirft: true });
-  const { ergebnis, zeilen } = await setzenUndFreigeben(store, { an: true });
+  const { ergebnis, zeilen } = await setzenUndFreigeben(t, store, { an: true });
   assert.equal(ergebnis.vorFreigabe, undefined);
   assert.equal(ergebnis.antwort.status, HTTP_SERVICE_UNAVAILABLE);
   assert.deepEqual(ergebnis.antwort.koerper, NICHT_GESPEICHERT);

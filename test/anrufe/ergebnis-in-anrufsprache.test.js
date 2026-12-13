@@ -9,9 +9,8 @@ import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { ausgelieferteWidgets, skriptbloecke } from "../gemeinsam/hilfe-7235-widgets.js";
 import { mcpPost, readToolResult, seedCall, seedState, toolCall } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
-import { bisEreignis } from "./hermes-mit-postgres.js";
 
-const FRIST_MS = 15000;
+const ZEITGRENZE_MS = 120_000;
 const HTTP_OK = 200;
 const ANRUFSPRACHE = "es";
 const TENANT = seedCall().tenantId;
@@ -179,7 +178,7 @@ const abgeschlossen = ([name, fall]) =>
     transcript: fall.transcript.map((zeile) => ({ ...zeile, at: ANGENOMMEN_UM })),
   });
 
-before(async () => {
+before(async (t) => {
   modell = await starteAnbieterServer((anfrage) => antworteWieModell(anfrage));
   const calls = [...Object.entries(FAELLE), ...Object.entries(MUTANTEN_FAELLE)].map(abgeschlossen);
   const vorlaeufig = seedCall({
@@ -224,12 +223,11 @@ before(async () => {
     });
     assert.equal(antwort.status, HTTP_OK);
   }
-  stand = await bisEreignis(
-    () => srv.leseSpeicher(),
-    (s) => calls.every((c) => s.notifications.some((m) => m.callId === c.id)),
-    { signal: AbortSignal.timeout(FRIST_MS) },
-  );
-});
+  stand = await srv.warteBis(t, async () => {
+    const gelesen = await srv.leseSpeicher();
+    return calls.every((c) => gelesen.notifications.some((m) => m.callId === c.id)) && gelesen;
+  });
+}, { timeout: ZEITGRENZE_MS });
 
 after(async () => {
   await srv?.stop();

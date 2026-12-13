@@ -336,7 +336,7 @@ const ECHT_WARTEN_BESTAND = "tools/basis/echte-wartezeiten.json";
 const WACKEL_MUSTER_BESTAND = "tools/basis/wackel-muster.json";
 const WACKEL_MUSTER_ZUSATZ = {
   "test/anrufe/el-lookup-webhook.test.js": { "feste-wartezeit": 1 },
-  "test/conversation-driver-contract.js": { "feste-wartezeit": 3 },
+  "test/conversation-driver-contract.js": { "feste-wartezeit": 2 },
   "test/rueckfrage/el-consult-neustart.test.js": { "feste-wartezeit": 3 },
 };
 const WANDUHR_OBERGRENZE_AUSNAHMEN = {

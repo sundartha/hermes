@@ -21,14 +21,12 @@ export async function initInhaltAufPglite(srv, { callId, agentId = `agent_${KENN
     body: JSON.stringify(ereignis),
   });
   assert.equal(angenommen.status, HTTP_OK);
-  let stand = await anruf();
-  while (!stand?.answeredAt) {
+  const { streamToken, from } = await srv.warteBis({ signal }, async () => {
+    const stand = await anruf();
+    if (stand?.answeredAt) return stand;
     assert.equal(stand?.status, "active", `Anruf ${callId} ist beendet, bevor er abgehoben wurde (${stand?.failureReason ?? "ohne Grund"})`);
-    signal.throwIfAborted();
-    await new Promise(setImmediate);
-    stand = await anruf();
-  }
-  const { streamToken, from } = stand;
+    return null;
+  });
   const koerper = { ...initBindungsKoerper({ bindung: streamToken, agentId, conversationId: `conv_${callId}` }), called_number: from };
   const antwort = await abrufMitFrist(`${srv.localUrl}${INIT_PFAD}`, {
     method: "POST",

@@ -31,30 +31,30 @@ test("Vertrag: startConversation liefert bei Erfolg ok:true", () =>
   startSucceedsCase(makeMockConversationDriver));
 test("Vertrag: startConversation scheitert sauber - ok:false mit einem Grund", () =>
   startFailsCleanlyCase(makeMockConversationDriver));
-test("Vertrag: ein stummer Start ist am Ergebnis allein nicht von einem gefuehrten Gespraech zu unterscheiden", { timeout: ZEITGRENZE_MS }, () =>
-  silentIndistinguishableFromConductedCase(makeMockConversationDriver));
+test("Vertrag: ein stummer Start ist am Ergebnis allein nicht von einem gefuehrten Gespraech zu unterscheiden", { timeout: ZEITGRENZE_MS }, (t) =>
+  silentIndistinguishableFromConductedCase(makeMockConversationDriver, t));
 test("Vertrag: endConversation ist idempotent - ein zweiter, nacheinander gestellter Aufruf ist kein Fehler", () =>
   endIsIdempotentCase(makeMockConversationDriver));
 test("Vertrag: gleichzeitige endConversation-Aufrufe auf demselben Anruf sind sicher (Ueberschneidung, s. EndConversationParams)", () =>
   endConcurrentCallsAreSafeCase(makeMockConversationDriver));
-test("Vertrag: eine Rueckfrage haelt offen, und die Antwort kommt im Gespraech an", { timeout: ZEITGRENZE_MS }, () =>
-  consultAnswerArrivesCase(makeMockConversationDriver));
-test("Vertrag: eine unbeantwortete Rueckfrage (Zeitablauf) ist ein gueltiger Ausgang, kein Absturz", { timeout: ZEITGRENZE_MS }, () =>
-  consultTimeoutIsValidOutcomeCase(makeMockConversationDriver));
-test("Vertrag: eine vom Gate/der Sanitisierung abgelehnte Rueckfrage ist ein EIGENER Ausgang, kein Zeitablauf (Befund 5, G26)", { timeout: ZEITGRENZE_MS }, () =>
-  consultRejectedIsValidOutcomeCase(makeMockConversationDriver));
-test("Vertrag: zwei NACHEINANDER gestellte Rueckfragen tragen unterscheidbare Kennungen, keine ueberschreibt die andere", { timeout: ZEITGRENZE_MS }, () =>
-  sequentialConsultAnswersAreCorrectlyPairedCase(makeMockConversationDriver));
-test("Vertrag: zwei GLEICHZEITIG offene, AUSSER DER REIHE beantwortete Rueckfragen werden ueber requestId zugeordnet, nicht ueber Ankunftsreihenfolge (Befund 1, Blocker)", { timeout: ZEITGRENZE_MS }, () =>
-  concurrentConsultAnswersMatchByRequestIdCase(makeMockConversationDriver));
-test("Vertrag: die Rueckfrage-Anfrage liefert den bisherigen Gespraechsverlauf mit (Befund 4, Blocker)", { timeout: ZEITGRENZE_MS }, () =>
-  consultRequestCarriesTranscriptCase(makeMockConversationDriver));
-test("Vertrag: 'nie verbunden' ist ein eigenes Signal, getrennt von einem gefuehrten, aber ergebnislosen Gespraech (Befund 2, Blocker)", { timeout: ZEITGRENZE_MS }, () =>
-  neverConnectedIsDistinctSignalCase(makeMockConversationDriver));
-test("Vertrag: endConversation schliesst eine offen haengende Rueckfrage als unbeantwortet ab, mit erkennbarem Grund (Befund 3, Blocker)", { timeout: ZEITGRENZE_MS }, () =>
-  endResolvesOpenConsultCase(makeMockConversationDriver));
-test("Vertrag: ein geliefertes Ergebnis schliesst das Gespraech ab", { timeout: ZEITGRENZE_MS }, () =>
-  outcomeClosesConversationCase(makeMockConversationDriver));
+test("Vertrag: eine Rueckfrage haelt offen, und die Antwort kommt im Gespraech an", { timeout: ZEITGRENZE_MS }, (t) =>
+  consultAnswerArrivesCase(makeMockConversationDriver, t));
+test("Vertrag: eine unbeantwortete Rueckfrage (Zeitablauf) ist ein gueltiger Ausgang, kein Absturz", { timeout: ZEITGRENZE_MS }, (t) =>
+  consultTimeoutIsValidOutcomeCase(makeMockConversationDriver, t));
+test("Vertrag: eine vom Gate/der Sanitisierung abgelehnte Rueckfrage ist ein EIGENER Ausgang, kein Zeitablauf (Befund 5, G26)", { timeout: ZEITGRENZE_MS }, (t) =>
+  consultRejectedIsValidOutcomeCase(makeMockConversationDriver, t));
+test("Vertrag: zwei NACHEINANDER gestellte Rueckfragen tragen unterscheidbare Kennungen, keine ueberschreibt die andere", { timeout: ZEITGRENZE_MS }, (t) =>
+  sequentialConsultAnswersAreCorrectlyPairedCase(makeMockConversationDriver, t));
+test("Vertrag: zwei GLEICHZEITIG offene, AUSSER DER REIHE beantwortete Rueckfragen werden ueber requestId zugeordnet, nicht ueber Ankunftsreihenfolge (Befund 1, Blocker)", { timeout: ZEITGRENZE_MS }, (t) =>
+  concurrentConsultAnswersMatchByRequestIdCase(makeMockConversationDriver, t));
+test("Vertrag: die Rueckfrage-Anfrage liefert den bisherigen Gespraechsverlauf mit (Befund 4, Blocker)", { timeout: ZEITGRENZE_MS }, (t) =>
+  consultRequestCarriesTranscriptCase(makeMockConversationDriver, t));
+test("Vertrag: 'nie verbunden' ist ein eigenes Signal, getrennt von einem gefuehrten, aber ergebnislosen Gespraech (Befund 2, Blocker)", { timeout: ZEITGRENZE_MS }, (t) =>
+  neverConnectedIsDistinctSignalCase(makeMockConversationDriver, t));
+test("Vertrag: endConversation schliesst eine offen haengende Rueckfrage als unbeantwortet ab, mit erkennbarem Grund (Befund 3, Blocker)", { timeout: ZEITGRENZE_MS }, (t) =>
+  endResolvesOpenConsultCase(makeMockConversationDriver, t));
+test("Vertrag: ein geliefertes Ergebnis schliesst das Gespraech ab", { timeout: ZEITGRENZE_MS }, (t) =>
+  outcomeClosesConversationCase(makeMockConversationDriver, t));
 test("Vertrag: verstummt das Laufwerk, beendet Hermes selbst mit Grund - der Port hat dafuer bewusst keine Lebenszeichen-Methode", () =>
   endsWithoutHeartbeatCase(makeMockConversationDriver));
 

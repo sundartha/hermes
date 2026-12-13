@@ -83,7 +83,7 @@ test("S16: hält ein anderer Prozess die Sperre, liest und meldet dieser Prozess
     assert.equal(sperrAnfragen[0][0], 1_212_369_235);
     assert.equal(sperrAnfragen[0][1], 3);
 
-    await minuteVergeht();
+    await minuteVergeht(t, verhalten, { offeneVerbindungen: 1 });
     await store.kennzahlenTakt();
     assert.equal(sichtLesungen, 0, "auch der nächste Takt liest nicht, solange der andere hält");
     assert.equal(verhalten.offen(), 1, "höchstens eine Verbindung, auch ohne Sperre");

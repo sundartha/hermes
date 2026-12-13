@@ -6,7 +6,7 @@ import { ART_WERT, VORLAGE_REL, wertAnPfad } from "../../scripts/lib/elevenlabs-
 import { KOSTENPROFIL } from "../../src/billing/kostenarten.ts";
 import { EL_CALL_BINDING_SIP_HEADER } from "../../src/elevenlabs/inbound-sip-uri.ts";
 import { ELEVENLABS_INIT_PATH, INIT_TOKEN_HEADER } from "../../src/routes/webhooks-elevenlabs-init.ts";
-import { EL_INBOUND_ACCESS_BOOT_ENV, begruessungszeile, mcpPost, readRpcMessage, seedCall, seedState, toolCall, waitForLog } from "../helpers.js";
+import { EL_INBOUND_ACCESS_BOOT_ENV, begruessungszeile, mcpPost, readRpcMessage, seedCall, seedState, toolCall } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
 import { elInboundInitSpawnEnv } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
@@ -15,6 +15,7 @@ import { initInhaltAufPglite } from "./init-inhalt-pglite.js";
 const vorlage = JSON.parse(readFileSync(new URL(`../../${VORLAGE_REL}`, import.meta.url), "utf8"));
 const agentKonfiguration = vorlage.agent.conversation_config.agent;
 const prompt = agentKonfiguration.prompt.prompt;
+const ZEITGRENZE_MS = 120_000;
 const WARTEZEIT_PFAD = "agent.conversation_config.turn.initial_wait_time";
 
 const ABSCHNITT_BEGRUESSUNG =
@@ -121,12 +122,12 @@ describe("Init im Vorspann-Weg", () => {
     await srv.stop();
   });
 
-  test("Anruf an die eigene Nummer mit Vorspann: eroeffnung_gesagt ist der gesprochene Vorspann-Text", async () => {
+  test("Anruf an die eigene Nummer mit Vorspann: eroeffnung_gesagt ist der gesprochene Vorspann-Text", { timeout: ZEITGRENZE_MS }, async (t) => {
     const koerper = { to: EIGENE_NUMMER, objective: "Nachrichten vortragen", language: "de", opening_sentence: SATZ_EIGENE_NUMMER };
     const rpc = await readRpcMessage(await mcpPost(`${srv.localUrl}/mcp`, null, toolCall("place_call", koerper)));
     const callId = rpc.result?.structuredContent?.call_id;
     assert.ok(!rpc.error && rpc.result?.isError !== true && callId, `place_call nimmt den Satz an: ${JSON.stringify(rpc)}`);
-    const start = await initInhaltAufPglite(srv, { callId });
+    const start = await initInhaltAufPglite(srv, { callId, signal: t.signal });
     assert.equal(start.dynamic_variables.eroeffnung_gesagt, RAHMEN.eigen.de(SATZ_EIGENE_NUMMER));
   });
 });
@@ -141,7 +142,6 @@ const BINDUNG_OHNE_NAMEN = "4".padStart(32, "0");
 const MANDANT_OHNE_NAMEN = "tenant_ohne_namen";
 const AUFTRAGGEBER_ERSATZ_IM_KI_HINWEIS = "meinem Auftraggeber";
 const AUFTRAGGEBER_ERSATZ = "meinen Auftraggeber";
-const LOGZEILE_FRIST_MS = 5_000;
 
 const gesaeterAnruf = ({ id, tenantId = BOOTSTRAP_TENANT_ID, to, bindung, extra = {} }) =>
   seedCall({
@@ -208,13 +208,13 @@ describe("Init im Weg ohne Vorspann", () => {
     assert.equal(variablen.eroeffnung_gesagt, ersteNachricht, "auch ohne Vorspann kennt der Agent die gesprochene Begrüßung über eroeffnung_gesagt");
   });
 
-  test("Anruf an die eigene Nummer eines Mandanten ohne Namen: gesprochen wird der Rahmen an Dritte, und die Logzeile meldet rahmen=dritt", async () => {
+  test("Anruf an die eigene Nummer eines Mandanten ohne Namen: gesprochen wird der Rahmen an Dritte, und die Logzeile meldet rahmen=dritt", { timeout: ZEITGRENZE_MS }, async (t) => {
     const { dynamic_variables: variablen } = await init(ANRUF_EIGENE_NUMMER_OHNE_NAMEN);
     const ersteNachricht = RAHMEN.dritt.de(SATZ_DRITTE.replace(/\.$/, ""), AUFTRAGGEBER_ERSATZ_IM_KI_HINWEIS, AUFTRAGGEBER_ERSATZ);
     assert.equal(variablen.eroeffnung, ersteNachricht);
     const callId = ANRUF_EIGENE_NUMMER_OHNE_NAMEN.id;
     const muster = new RegExp(`\\[begruessung\\] call=${callId} [^\\n]*`);
-    await waitForLog(srv, muster, LOGZEILE_FRIST_MS);
+    await srv.warteBis(t, () => muster.test(srv.stdout));
     const [zeile] = srv.stdout.match(muster);
     assert.ok(zeile.includes("weg=agent rahmen=dritt "), `die Logzeile nennt den tatsächlich gesprochenen Rahmen: ${zeile}`);
   });
