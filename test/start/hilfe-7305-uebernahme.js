@@ -1,15 +1,15 @@
-import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 import { createServer } from "node:http";
 
-import { starteHermesAufEchtemPostgres } from "../anrufe/hermes-mit-postgres.js";
+import { postgresAenderungen, starteHermesAufEchtemPostgres } from "../anrufe/hermes-mit-postgres.js";
 import { mitVerbindung, POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
 import { TELNYX_MESSZEILE_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
 import { gemeinsameUmgebung } from "../gemeinsam/zwei-prozesse.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
 import { seedCall } from "../helpers.js";
+import { warteBis } from "../pg-helpers.js";
 
 export const ZEITGRENZE_MS = 180_000;
-const WARTE_FRIST_MS = 45_000;
 export const HTTP_OK = 200;
 export const EINMAL = 1;
 const MANDANT = seedCall().tenantId;
@@ -26,8 +26,10 @@ export async function mitDatenbank(t, lauf) {
 
 export async function starteTelnyxAttrappe(t) {
   const aufrufe = [];
+  const ereignisse = new EventEmitter();
   const server = createServer((anfrage, antwort) => {
     aufrufe.push(`${anfrage.method} ${anfrage.url}`);
+    ereignisse.emit("aenderung", "telnyx");
     anfrage.resume();
     antwort.writeHead(HTTP_OK, { "content-type": "application/json" });
     antwort.end("{}");
@@ -39,6 +41,7 @@ export async function starteTelnyxAttrappe(t) {
   });
   return {
     url: `http://127.0.0.1:${server.address().port}`,
+    ereignisse,
     auflegen: (kennung) => aufrufe.filter((aufruf) => aufruf.startsWith("POST") && aufruf.includes(`/Calls/${kennung}`)).length,
   };
 }
@@ -63,6 +66,7 @@ async function starteInstanz(t, { db, attrappe, env = {} }) {
 export async function schemaAnlegen(t, { db, attrappe }) {
   const erste = await starteInstanz(t, { db, attrappe });
   await erste.stop();
+  return postgresAenderungen(t, db.adresse);
 }
 
 async function kennungen(sql) {
@@ -70,22 +74,19 @@ async function kennungen(sql) {
   return rows.map((zeile) => zeile.kennung);
 }
 
-export async function bisErfuellt(pruefung, was) {
-  const frist = AbortSignal.timeout(WARTE_FRIST_MS);
-  let stand = await pruefung();
-  while (!stand) {
-    assert.ok(!frist.aborted, `nicht erreicht: ${was}`);
-    await new Promise((fertig) => setImmediate(fertig));
-    stand = await pruefung();
-  }
-  return stand;
-}
+export const beobachtung = ({ aenderungen, attrappe }, instanz) => ({
+  quellen: [aenderungen, attrappe.ereignisse, instanz.ereignisse],
+  kind: instanz.child,
+  ausgabe: () => instanz.stdout,
+});
 
-export async function neueInstanzMitKennung(t, { db, sql, attrappe, env }) {
+export async function neueInstanzMitKennung(t, { db, sql, attrappe, env, aenderungen }) {
   const vorher = await kennungen(sql);
   const instanz = await starteInstanz(t, { db, attrappe, env });
   const bekannt = new Set(vorher);
-  const kennung = (await bisErfuellt(async () => (await kennungen(sql)).find((eintrag) => !bekannt.has(eintrag)), "die Instanz meldet sich"));
+  const kennung = await warteBis(t, beobachtung({ aenderungen, attrappe }, instanz), async () =>
+    (await kennungen(sql)).find((eintrag) => !bekannt.has(eintrag)),
+  );
   return { instanz, kennung };
 }
 
