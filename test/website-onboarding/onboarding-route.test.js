@@ -1,6 +1,5 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { EventEmitter } from "node:events";
 import express from "express";
 import { makeOnboardRoutes } from "../../src/routes/api-onboard.js";
 import { operatorAuthPassThrough } from "../operator-route-app.js";
@@ -9,9 +8,6 @@ import { makeDefaultState } from "../../src/store/state-ops.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { OWNER_TEST_NUMBER } from "../helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { warteBis } from "../pg-helpers.js";
-
-const ZEITGRENZE_MS = 120_000;
 
 const postJson = (app, path, body) =>
   abrufMitFrist(`${app.base}${path}`, {
@@ -48,17 +44,14 @@ function onboardConfig(overrides = {}) {
 
 function fakeProvisioning() {
   const calls = { queueProvisioning: [], drainRuns: 0 };
-  const ereignisse = new EventEmitter();
   return {
     calls,
-    ereignisse,
     queueProvisioning: async (numberId, tenantId) => {
       calls.queueProvisioning.push({ numberId, tenantId });
       return { ok: true, wert: { jobId: "job_test1" } };
     },
     runProvisioningDrainExclusive: async () => {
       calls.drainRuns++;
-      ereignisse.emit("aenderung", "drain");
     },
   };
 }
@@ -91,8 +84,13 @@ async function startOnboardApp({ state = baseState(), config = onboardConfig(), 
   };
 }
 
-const waitForDrainRun = (t, app) =>
-  warteBis(t, { quellen: [app.provisioning.ereignisse] }, () => app.provisioning.calls.drainRuns >= 1);
+async function waitForDrainRun(app, timeoutMs = 1000) {
+  const deadline = Date.now() + timeoutMs;
+  while (app.provisioning.calls.drainRuns < 1) {
+    if (Date.now() > deadline) throw new Error("runProvisioningDrainExclusive wurde nicht angestossen");
+    await new Promise((r) => setTimeout(r, 5));
+  }
+}
 
 test("Dry-Run (Default): onboard registriert + fragt an, Nummer bleibt 'requested', KEIN Geld", async () => {
   const app = await startOnboardApp();
@@ -190,7 +188,7 @@ test("S1-9b: gueltige privateNumber -> 200 (Dry-Run), Nummer wird am Tenant pers
   }
 });
 
-test("PROVISIONING_ENABLED: Route antwortet SOFORT 'queued', queueProvisioning bekommt numberId+tenantId, Drain angestossen", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("PROVISIONING_ENABLED: Route antwortet SOFORT 'queued', queueProvisioning bekommt numberId+tenantId, Drain angestossen", async () => {
   const app = await startOnboardApp({ config: onboardConfig({ provisioningEnabled: true, maxNumbers: 10 }) });
   try {
     const res = await postJson(app, "/api/onboard", { tenantId: "t_user1" });
@@ -203,7 +201,7 @@ test("PROVISIONING_ENABLED: Route antwortet SOFORT 'queued', queueProvisioning b
     assert.deepEqual(app.provisioning.calls.queueProvisioning, [
       { numberId: json.numberId, tenantId: "t_user1" },
     ]);
-    await waitForDrainRun(t, app);
+    await waitForDrainRun(app);
   } finally {
     await app.close();
   }
