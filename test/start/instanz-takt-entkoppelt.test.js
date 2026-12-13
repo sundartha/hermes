@@ -47,10 +47,9 @@ test("Lebenszeichen: eine haengende Uebernahme haelt das Lebenszeichen nicht auf
     await bis(async () => (await gemeldet())[0] !== zweiter);
     assert.equal(aufrufe, 1, "solange die Uebernahme laeuft, startet kein Takt eine zweite");
     freigeben();
-    await bis(() => {
-      mock.timers.tick(TAKT_MS);
-      return aufrufe === 2;
-    });
+    await new Promise((fertig) => setImmediate(fertig));
+    mock.timers.tick(TAKT_MS);
+    await bis(() => aufrufe === 2);
     freigeben();
     await takt.stoppen();
     await takt.abmelden();
