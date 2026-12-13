@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import { EventEmitter } from "node:events";
 
-import { OWNER_TEST_FIRST_NAME, VORSPANN_MESS_UHR_SCHRITT_MS, makeTelnyxSigner, nowSeconds, seedCall, seedState, vorspannMessUhrUmgebung, warteBisEreignis } from "../helpers.js";
-import { starteHermesAufPglite, waitForStoreStatePg } from "../pg-helpers.js";
+import { OWNER_TEST_FIRST_NAME, VORSPANN_MESS_UHR_SCHRITT_MS, makeTelnyxSigner, nowSeconds, seedCall, seedState, vorspannMessUhrUmgebung } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { elInboundInitSpawnEnv } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
@@ -14,8 +14,10 @@ const MESSWERTE_HOECHSTENS = 20;
 const EINMAL = 1;
 const AUDIO_BYTES = 200_000;
 const FERTIG = "completed";
+const ZEITGRENZE_MS = 120_000;
 
-const warteAuf = (bedingung) => warteBisEreignis([umgebung.srv.ereignisse, umgebung.attrappe.ereignisse], bedingung);
+const warteAuf = (t, bedingung) => umgebung.srv.warteBis(t, bedingung, [umgebung.attrappe.ereignisse]);
+const warteAufSpeicher = (t, pruefe) => warteAuf(t, async () => pruefe(await umgebung.srv.leseSpeicher()));
 const koerper = (anfrage) => JSON.parse(anfrage.roh);
 const istEl = (anfrage) => koerper(anfrage).command_id.endsWith("-el");
 const calleeVon = (callId) => `cc_callee_${callId}`;
@@ -125,21 +127,21 @@ async function waehleAnruf() {
   return (await antwort.json()).callId;
 }
 
-async function angenommenerAnruf() {
+async function angenommenerAnruf(t) {
   const callId = await waehleAnruf();
   assert.equal((await sende(callId, "call.answered")).status, HTTP_OK);
-  await warteAuf(() => aktionen(umgebung.attrappe, calleeVon(callId), "playback_start").length === EINMAL);
-  await warteAuf(() => umgebung.attrappe.anfragen.some((anfrage) => anfrage.path === "/v2/calls" && koerper(anfrage).command_id === `vorspann-${callId}-el`));
+  await warteAuf(t, () => aktionen(umgebung.attrappe, calleeVon(callId), "playback_start").length === EINMAL);
+  await warteAuf(t, () => umgebung.attrappe.anfragen.some((anfrage) => anfrage.path === "/v2/calls" && koerper(anfrage).command_id === `vorspann-${callId}-el`));
   return callId;
 }
 
-test("3365-K22: Messzeilen mit Abstand seit Abheben und seit Vorspann-Ende, je Anruf mit Kennung", async () => {
-  const callId = await angenommenerAnruf();
-  await warteAuf(() => log(`[el-vorspann] playback_start ms_seit_abheben=`));
+test("3365-K22: Messzeilen mit Abstand seit Abheben und seit Vorspann-Ende, je Anruf mit Kennung", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const callId = await angenommenerAnruf(t);
+  await warteAuf(t, () => log(`[el-vorspann] playback_start ms_seit_abheben=`));
   await wiedergabeEnde(callId);
   await elAngenommen(callId);
-  await warteAuf(() => bruecken(umgebung.attrappe, callId).length === EINMAL);
-  await warteAuf(() => new RegExp(`bridge ms_seit_vorspann_ende=\\d+ call=${callId}`).test(server().stdout));
+  await warteAuf(t, () => bruecken(umgebung.attrappe, callId).length === EINMAL);
+  await warteAuf(t, () => new RegExp(`bridge ms_seit_vorspann_ende=\\d+ call=${callId}`).test(server().stdout));
   const werte = [...server().stdout.matchAll(new RegExp(`\\[el-vorspann\\] (playback_start|el_angenommen|bridge) ms_seit_\\w+=(\\d+) call=${callId}`, "g"))];
   assert.deepEqual(werte.map((treffer) => treffer[1]).sort(), ["bridge", "el_angenommen", "playback_start"]);
   for (const treffer of werte) {
@@ -149,49 +151,49 @@ test("3365-K22: Messzeilen mit Abstand seit Abheben und seit Vorspann-Ende, je A
   assert.match(server().stdout, new RegExp(`el_angenommen ms_seit_abheben=\\d+ call=${callId}`));
 });
 
-test("3365-K22: zweites call.answered des EL-Beins -> el_angenommen wird nur einmal gemessen", async () => {
-  const callId = await angenommenerAnruf();
+test("3365-K22: zweites call.answered des EL-Beins -> el_angenommen wird nur einmal gemessen", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const callId = await angenommenerAnruf(t);
   await elAngenommen(callId);
-  await warteAuf(() => log(`[el-vorspann] el_angenommen ms_seit_abheben=`));
+  await warteAuf(t, () => log(`[el-vorspann] el_angenommen ms_seit_abheben=`));
   await elAngenommen(callId);
-  await angenommenerAnruf();
+  await angenommenerAnruf(t);
   const messungen = server().stdout.split("\n").filter((zeile) => zeile.includes("el_angenommen ms_seit_abheben=") && zeile.endsWith(` call=${callId}`));
   assert.equal(messungen.length, EINMAL);
 });
 
-test("3365-K15: abgespielter Vorspann steht als erste Agent-Zeile im Transkript, Logzeile offenlegung_abgespielt", async () => {
+test("3365-K15: abgespielter Vorspann steht als erste Agent-Zeile im Transkript, Logzeile offenlegung_abgespielt", { timeout: ZEITGRENZE_MS }, async (t) => {
   const davor = anfragenDerAttrappe().length;
-  const callId = await angenommenerAnruf();
+  const callId = await angenommenerAnruf(t);
   assert.equal((await anrufIn(callId)).transcript.length, 0);
   assert.ok(!log(`offenlegung_abgespielt call=${callId}`));
   await wiedergabeEnde(callId);
-  await waitForStoreStatePg(server(), (stand) => anrufAus(stand, callId).transcript.length === EINMAL);
+  await warteAufSpeicher(t, (stand) => anrufAus(stand, callId).transcript.length === EINMAL);
   const [zeile] = (await anrufIn(callId)).transcript;
   assert.equal(zeile.role, "agent");
   const gesprochen = sprachAnfragen(davor);
   assert.equal(gesprochen.length, EINMAL);
   assert.ok(zeile.text.length > 0);
   assert.equal(zeile.text, koerper(gesprochen[0]).text);
-  await warteAuf(() => log(`[el-vorspann] offenlegung_abgespielt call=${callId}`));
+  await warteAuf(t, () => log(`[el-vorspann] offenlegung_abgespielt call=${callId}`));
   await wiedergabeEnde(callId);
-  await angenommenerAnruf();
+  await angenommenerAnruf(t);
   assert.equal((await anrufIn(callId)).transcript.length, EINMAL);
 });
 
-test("3365-K15: nicht vollstaendig abgespielter Vorspann steht nicht im Transkript", async () => {
-  const callId = await angenommenerAnruf();
+test("3365-K15: nicht vollstaendig abgespielter Vorspann steht nicht im Transkript", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const callId = await angenommenerAnruf(t);
   await wiedergabeEnde(callId, "file_not_found");
-  await warteAuf(() => aufleger(umgebung.attrappe, callId).join() === "1,1");
+  await warteAuf(t, () => aufleger(umgebung.attrappe, callId).join() === "1,1");
   assert.equal((await anrufIn(callId)).transcript.length, 0);
   assert.ok(!log(`offenlegung_abgespielt call=${callId}`));
 });
 
-test("3365-K15: Wiedergabe-Ende nach dem Abbruch -> weder Transkriptzeile noch Logzeile offenlegung_abgespielt", async () => {
-  const callId = await angenommenerAnruf();
+test("3365-K15: Wiedergabe-Ende nach dem Abbruch -> weder Transkriptzeile noch Logzeile offenlegung_abgespielt", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const callId = await angenommenerAnruf(t);
   await wiedergabeEnde(callId, "file_not_found");
-  await warteAuf(() => aufleger(umgebung.attrappe, callId).join() === "1,1");
+  await warteAuf(t, () => aufleger(umgebung.attrappe, callId).join() === "1,1");
   await wiedergabeEnde(callId);
-  await angenommenerAnruf();
+  await angenommenerAnruf(t);
   assert.equal((await anrufIn(callId)).transcript.length, 0);
   assert.ok(!log(`offenlegung_abgespielt call=${callId}`));
 });
