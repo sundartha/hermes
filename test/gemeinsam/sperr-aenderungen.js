@@ -76,12 +76,7 @@ async function beenden(lauf) {
 
 async function frischLesen(lauf) {
   const { rows } = await lauf.leser.query(ABBILD_SQL, [lauf.datenbank]);
-  const gelesen = rows[0].abbild;
-  if (gelesen !== lauf.zuletzt && lauf.offen) {
-    lauf.merken(gelesen);
-    await lauf.leser.query("SELECT pg_cancel_backend($1)", [lauf.pid]);
-  }
-  return JSON.parse(gelesen);
+  return JSON.parse(rows[0].abbild);
 }
 
 async function eigenePid(hoerer) {
