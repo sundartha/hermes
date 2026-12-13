@@ -39,19 +39,21 @@ test("LESEN-1: Instanz B findet einen Anruf von Instanz A ueber leseCall aus der
   const a = await mitKunden(db);
   const b = await neueInstanz(db);
   const call = await legeAn(a);
-  assert.equal(b.getCall(call.id), null);
   const gelesen = await b.leseCall(call.id);
   assert.equal(gelesen.id, call.id);
   assert.equal(gelesen.tenantId, KUNDE);
   assert.equal(gelesen.to, ZIEL);
-  assert.equal(b.getCall(call.id), gelesen);
 });
 
-test("LESEN-2: Instanz A bekommt fuer einen eigenen Anruf dasselbe Objekt wie getCall", async () => {
+test("LESEN-2: Instanz A bekommt fuer einen eigenen Anruf die Werte der Zeile", async () => {
   const db = await pgliteAlsRolleOhneSuperuser();
   const a = await mitKunden(db);
   const call = await legeAn(a);
-  assert.equal(await a.leseCall(call.id), a.getCall(call.id));
+  const gelesen = await a.leseCall(call.id);
+  assert.deepEqual(
+    { id: gelesen.id, status: gelesen.status, tenantId: gelesen.tenantId },
+    { id: call.id, status: "active", tenantId: KUNDE },
+  );
 });
 
 test("LESEN-3: ein unbekannter Anruf liefert null, auch auf einer Verbindung mit fremdem Mandanten-Kontext", async () => {
@@ -71,5 +73,4 @@ test("LESEN-4: ein Lesefehler der Datenbank wirft und gilt nicht als nicht gefun
   const call = await legeAn(a);
   await db.exec("ALTER TABLE anruf_schluessel RENAME TO anruf_schluessel_versteckt");
   await assert.rejects(b.leseCall(call.id));
-  assert.equal(b.getCall(call.id), null);
 });

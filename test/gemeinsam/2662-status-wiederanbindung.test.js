@@ -86,7 +86,6 @@ async function aktiverAnrufDerAnderenInstanz() {
   andereInstanz.markAnswered(anruf.id);
   await andereInstanz.save();
   await andereInstanz.drainFlushes();
-  assert.equal(store.getCall(anruf.id), null, "der Anruf steht nur in der Datenbank, nicht im Spiegel dieser Instanz");
   return anruf.id;
 }
 
@@ -111,6 +110,9 @@ function neueZeilen() {
 
 const warteBisZustand = (t, bedingung) => warteBis(t, { quellen: [aenderungen] }, bedingung);
 
+const ZEILE_SQL = "SELECT status, ended_at FROM call WHERE id = $1";
+const zeileVon = async (callId) => (await pglite.query(ZEILE_SQL, [callId])).rows[0] ?? null;
+
 const ruhe = async () => {
   for (let i = 0; i < RUHE_DURCHLAEUFE; i += 1) await new Promise((resolve) => setImmediate(resolve));
 };
@@ -120,8 +122,8 @@ test("2662 Kriterium 1: Pool weist einmal ab, dann gelingt es -> 200 und Anruf i
   poolWeistAb(EINMAL);
   const antwort = await postStatus(callId, "completed");
   assert.equal(antwort.status, HTTP_OK);
-  await warteBisZustand(t, () => store.getCall(callId)?.status === "completed");
-  assert.ok(store.getCall(callId).endedAt, "endedAt gesetzt");
+  await warteBisZustand(t, async () => (await zeileVon(callId))?.status === "completed");
+  assert.ok((await zeileVon(callId)).ended_at, "endedAt gesetzt");
 });
 
 test("2662 Kriterium 2: genau eine Fehlschlag-Zeile mit versuch=1, kein Verwerfen", { timeout: ZEITGRENZE_MS }, async (t) => {
@@ -129,7 +131,7 @@ test("2662 Kriterium 2: genau eine Fehlschlag-Zeile mit versuch=1, kein Verwerfe
   const zeilen = neueZeilen();
   poolWeistAb(ZWEIMAL);
   await postStatus(callId, "completed");
-  await warteBisZustand(t, () => store.getCall(callId)?.status === "completed");
+  await warteBisZustand(t, async () => (await zeileVon(callId))?.status === "completed");
   const fehlschlaege = zeilen(FEHLGESCHLAGEN_LOG);
   assert.equal(fehlschlaege.length, EINMAL);
   assert.match(fehlschlaege[0], new RegExp(`callId=${callId}, versuch=1/3`));
@@ -151,7 +153,7 @@ test("2662 Kriterium 3: Pool weist immer ab -> 200, genau 3 Versuche, genau eine
   assert.equal(zeilen(ANBINDEN_FEHLER_LOG).length, DREIMAL);
   assert.equal(zeilen(FEHLGESCHLAGEN_LOG).length, DREIMAL);
   assert.deepEqual(zeilen(VERWORFEN_LOG), [`${VERWORFEN_LOG} (callId=${callId})`]);
-  assert.equal(store.getCall(callId), null, "der Anruf wurde nicht angebunden");
+  assert.equal(store.anrufHierBewacht(callId), false, "der Anruf wurde nicht angebunden");
 });
 
 test("2662 Kriterium 4: unbekannte callId bei gesundem Pool -> genau 1 Versuch, keine Wiederholung", { timeout: ZEITGRENZE_MS }, async (t) => {

@@ -52,7 +52,7 @@ test("frischer pg-Zustand == frischer json-Zustand (Defaults)", async () => {
   assert.deepEqual(await store.getCalendar(BOOTSTRAP_TENANT_ID), demoCalendar());
 });
 
-test("createCall + getCall: Shape inkl. streamToken, leeres transcript/actionItemIds", async () => {
+test("createCall + leseCall: Shape inkl. streamToken, leeres transcript/actionItemIds", async () => {
   const { store } = await makePgTestStore();
   const call = store.createCall({
     direction: "outbound",
@@ -68,7 +68,7 @@ test("createCall + getCall: Shape inkl. streamToken, leeres transcript/actionIte
   assert.deepEqual(call.transcript, []);
   assert.deepEqual(call.actionItemIds, []);
   assert.equal(store.load().usage[BOOTSTRAP_TENANT_ID].calls, 1);
-  assert.equal(store.getCall(call.id).id, call.id);
+  assert.equal((await store.leseCall(call.id)).id, call.id);
 });
 
 test("createCall persistiert ueber Re-Hydrierung (inkl. usage.calls)", async () => {
@@ -123,7 +123,7 @@ test("addActionItem haengt id an call.actionItemIds + persistiert", async () => 
   const { store, db } = await makePgTestStore();
   const call = store.createCall({ direction: "outbound", from: "+49", to: "+49", tenantId: BOOTSTRAP_TENANT_ID });
   const { item } = await store.addActionItem(call.id, "Rueckruf", "todo");
-  assert.deepEqual(store.getCall(call.id).actionItemIds, [item.id]);
+  assert.deepEqual((await store.callActionItems(call.id)).map((punkt) => punkt.id), [item.id]);
   await store.save();
   const reopened = await reopen(db);
   assert.deepEqual((await reopened.leseCall(call.id)).actionItemIds, [item.id]);
@@ -281,9 +281,8 @@ test("pruneOldData: Keep-Praedikate (aktiv/offen bleiben, alt+beendet weg)", asy
     diagnosticTranscripts: 0,
     resultEvidence: 0,
   });
-  const ids = store.load().calls.map((c) => c.id);
-  assert.ok(ids.includes(active.id), "aktiver Call bleibt");
-  assert.ok(!ids.includes(doneOld.id), "alter beendeter Call weg");
+  assert.ok(await store.leseCall(active.id), "aktiver Call bleibt");
+  assert.equal(await store.leseCall(doneOld.id), null, "alter beendeter Call weg");
   assert.ok(
     store.load().actionItems.some((a) => a.id === openItem.id),
     "offenes Item bleibt",
@@ -307,19 +306,16 @@ test("pruneOldData() ohne Argument nutzt config.privacy.retentionDays (Produktio
 
   const removed = await store.pruneOldData();
   assert.equal(removed.calls, 1, "alter beendeter Call wird ueber den Default-Pfad geprunt");
-  const ids = store.load().calls.map((c) => c.id);
-  assert.ok(!ids.includes(doneOld.id), "alter beendeter Call weg");
-  assert.ok(ids.includes(freshDone.id), "frischer beendeter Call bleibt");
+  assert.equal(await store.leseCall(doneOld.id), null, "alter beendeter Call weg");
+  assert.ok(await store.leseCall(freshDone.id), "frischer beendeter Call bleibt");
 });
 
-test("mutate-then-save()-Vertrag: getCall-Referenz mutieren + save persistiert", async () => {
+test("Anbieter-Kennung in der Zeile und bestaetigte Schreiber ueberleben save und Re-Hydrierung", async () => {
   const { store, db } = await makePgTestStore();
   const call = store.createCall({ direction: "outbound", from: "+49", to: "+49", tenantId: BOOTSTRAP_TENANT_ID });
   await store.save();
   await store.persistCall(call.id);
-  const ref = store.getCall(call.id);
   await db.query("UPDATE call SET twilio_sid = $2 WHERE id = $1", [call.id, "CA-test-sid"]);
-  ref.twilioSid = "CA-test-sid";
   await store.recordProviderCallResult(call.id, { summary: "Gespraech zusammengefasst", objectiveAchieved: true });
   await store.recordFailureReason(call.id, "no-answer");
   store.save();
@@ -469,8 +465,8 @@ test("purgeTranscript loescht NUR die Segmente des Ziel-Calls; Summary + anderer
   store.addTranscript(c1.id, "agent", "Hallo");
   store.addTranscript(c1.id, "caller", "Geheim");
   store.addTranscript(c2.id, "caller", "Bleibt");
-  store.getCall(c1.id).summary = "Zusammenfassung 1";
-  store.getCall(c1.id).objectiveAchieved = true;
+  await store.persistCall(c1.id);
+  await store.recordProviderCallResult(c1.id, { summary: "Zusammenfassung 1", objectiveAchieved: true });
   await store.save();
 
   const r1 = await reopen(db);

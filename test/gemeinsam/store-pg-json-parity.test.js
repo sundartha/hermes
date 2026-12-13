@@ -31,8 +31,8 @@ const newCall = (over = {}) => ({
 async function pgObjectiveRoundtrip(value) {
   const { store, runner } = await makePgTestStore();
   const created = store.createCall(newCall());
-  store.getCall(created.id).objectiveAchieved = value;
-  await store.save();
+  await store.persistCall(created.id);
+  await store.recordCallAssessment(created.id, { objectiveAchieved: value, result: null });
   const reopened = makePgStore(runner);
   await reopened.init();
   return (await reopened.leseCall(created.id)).objectiveAchieved;
@@ -104,7 +104,7 @@ test("costProfile: pg-Roundtrip erhaelt den Wert", async () => {
 test("costProfile: eine Altzeile ohne das Feld hydriert auf null", async () => {
   const { store } = await makePgTestStore();
   const pgCreated = store.createCall(newCall());
-  assert.equal(store.getCall(pgCreated.id).costProfile, null, "pg: nie gesetzt -> null");
+  assert.equal((await store.leseCall(pgCreated.id)).costProfile, null, "pg: nie gesetzt -> null");
 });
 
 const EVIDENCE_FIXTURE = Object.freeze({

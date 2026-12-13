@@ -36,7 +36,8 @@ const newCall = (over = {}) => ({
 test("PM1: mandate round-trippt ueber Re-Hydrierung (JSONB-Spalte + rowToCall)", async () => {
   const { store, runner } = await makePgTestStore();
   const created = store.createCall(newCall({ mandate: MANDATE }));
-  assert.deepEqual(store.load().calls[0].mandate, MANDATE, "im Spiegel sofort sichtbar");
+  await store.persistCall(created.id);
+  assert.deepEqual((await store.leseCall(created.id)).mandate, MANDATE, "nach dem Anlegen in der Zeile sichtbar");
   await store.save();
   const reopened = makePgStore(runner);
   await reopened.init();

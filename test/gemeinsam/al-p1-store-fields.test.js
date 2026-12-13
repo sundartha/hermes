@@ -33,7 +33,7 @@ test("AL-P1-1: callerTurns round-trippt ueber Re-Hydrierung (Spalte + flush + ro
   await store.countCallerTurn(created.id);
   await store.countCallerTurn(created.id);
   await store.countCallerTurn(created.id);
-  assert.equal(store.getCall(created.id).callerTurns, 3, "im Spiegel sofort sichtbar");
+  assert.equal((await store.leseCall(created.id)).callerTurns, 3, "nach dem Schreiben in der Zeile sichtbar");
   const reopened = makePgStore(runner);
   await reopened.init();
   assert.equal(
@@ -46,8 +46,10 @@ test("AL-P1-1: callerTurns round-trippt ueber Re-Hydrierung (Spalte + flush + ro
 test("AL-P1-2: telnyxConversationId round-trippt (Altbestand-Spalte)", async () => {
   const { store, runner } = await makePgTestStore();
   const created = store.createCall(newCall());
-  store.getCall(created.id).telnyxConversationId = "conv-first";
-  await store.save();
+  await store.persistCall(created.id);
+  await runner.withClient((client) =>
+    client.query("UPDATE call SET telnyx_conversation_id = $1 WHERE id = $2", ["conv-first", created.id]),
+  );
   const reopened = makePgStore(runner);
   await reopened.init();
   assert.equal(

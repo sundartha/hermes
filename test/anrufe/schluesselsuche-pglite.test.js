@@ -107,7 +107,6 @@ test("SCHLUESSEL-4: ein Schluesseleintrag, der auf einen fremden Mandanten zeigt
   const call = await legeAn(a, FREMD);
   await db.query(`UPDATE anruf_schluessel SET tenant_id = $1 WHERE call_id = $2`, [KUNDE, call.id]);
   assert.equal(await b.attachActiveCall(call.streamToken, NACH_TOKEN), null);
-  assert.equal(b.getCall(call.id), null);
 });
 
 test("SCHLUESSEL-5: ein beendeter Anruf und ein unbekannter Schluessel liefern null", async () => {
@@ -135,7 +134,6 @@ test("SCHLUESSEL-6: ein Lesefehler der Datenbank wirft und gilt nie als nicht ge
   const { calls } = fehlerlog.mock;
   const [meldung] = calls[0].arguments;
   assert.match(meldung, /^\[pg\] attachActiveCall nach Schluessel fehlgeschlagen:$/);
-  assert.equal(b.getCall(call.id), null);
 });
 
 test("SCHLUESSEL-7: eine spaeter gesetzte Anbieter-Kennung wird gefunden, die alte nicht mehr", async () => {
