@@ -18,7 +18,7 @@ const ABBILD_SQL = `SELECT json_build_object(
         AND (wait_event_type = 'Lock' OR state LIKE 'idle in transaction%' OR backend_xid IS NOT NULL)), '[]'::json),
     'sperren', coalesce((SELECT json_agg(json_build_object(
         'pid', l.pid, 'locktype', l.locktype, 'relation', l.relation,
-        'classid', l.classid, 'objid', l.objid, 'objsubid', l.objsubid)
+        'classid', l.classid, 'objid', l.objid, 'objsubid', l.objsubid, 'waitstart', l.waitstart)
         ORDER BY l.pid, l.locktype, l.relation, l.classid, l.objid, l.objsubid)
       FROM pg_locks l
       WHERE NOT l.granted
