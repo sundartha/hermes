@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, warteBis } from "../pg-helpers.js";
 import { abrufMitFrist } from "./antwortfrist.mjs";
 import { echteDatenbank } from "./echtes-postgres.js";
-import { ANRUF_SPERREN_SQL, mitZweiHermesAufPostgres, postgresVorhanden, rufeAnMit, zeilenBis } from "../anrufe/hermes-mit-postgres.js";
+import { sperrAenderungen } from "./sperr-aenderungen.js";
+import { ANRUF_SPERREN_SQL, mitZweiHermesAufPostgres, postgresVorhanden, rufeAnMit } from "../anrufe/hermes-mit-postgres.js";
 
 const ZEITGRENZE_MS = 240_000;
 const SPERRZEIT_MS = 30_000;
@@ -19,7 +20,6 @@ const SPERRE_ART = Object.freeze({
   schreiben: "LOCK TABLE call IN SHARE ROW EXCLUSIVE MODE",
   lesen: "LOCK TABLE call IN ACCESS EXCLUSIVE MODE",
 });
-const WARTENDE_SQL = "SELECT count(*)::int AS anzahl FROM pg_locks WHERE NOT granted AND pid IN (SELECT pid FROM pg_stat_activity WHERE datname = current_database())";
 const EIGENE_DATENBANK_SQL = "database = (SELECT oid FROM pg_database WHERE datname = current_database())";
 const EIGENE_SPERREN_SQL = `SELECT count(*)::int AS anzahl FROM pg_locks WHERE locktype = 'advisory' AND ${EIGENE_DATENBANK_SQL}`;
 const SPERRE_WARTET_SQL = `SELECT count(*)::int AS anzahl FROM pg_locks WHERE locktype = 'advisory' AND NOT granted AND ${EIGENE_DATENBANK_SQL}`;
@@ -46,15 +46,12 @@ const antwort = async (aufruf) => {
   return { status: res.status, body: await res.json() };
 };
 
-async function gleichzeitig(sql, auftraege, art = "schreiben") {
+async function gleichzeitig({ t, sql, sperren }, auftraege, art = "schreiben") {
   await sql("BEGIN");
   await sql(SPERRE_ART[art]);
   try {
     const antworten = Promise.all(auftraege.map((auftrag) => antwort(auftrag())));
-    await zeilenBis(
-      async () => (await sql(WARTENDE_SQL)).rows[0].anzahl,
-      (wartende) => wartende >= auftraege.length,
-    );
+    await warteBis(t, { quellen: [sperren] }, async () => (await sperren.lesen()).sperren.length >= auftraege.length);
     await sql("COMMIT");
     return await antworten;
   } catch (fehler) {
@@ -72,8 +69,9 @@ test(
   { timeout: ZEITGRENZE_MS },
   async (t) => {
     if (!postgresVorhanden()) return;
-    await mitZweiHermesAufPostgres(t, { env: { MAX_CALLS_PER_HOUR: "1" } }, async ({ a, b, anbieter, sql }) => {
-      const antworten = await gleichzeitig(sql, [() => rufeAnUnterSperre(a, { to: ZIEL_A }), () => rufeAnUnterSperre(b, { to: ZIEL_B })]);
+    await mitZweiHermesAufPostgres(t, { env: { MAX_CALLS_PER_HOUR: "1" } }, async ({ a, b, anbieter, db, sql }) => {
+      const sperren = await sperrAenderungen(t, db.adresse);
+      const antworten = await gleichzeitig({ t, sql, sperren }, [() => rufeAnUnterSperre(a, { to: ZIEL_A }), () => rufeAnUnterSperre(b, { to: ZIEL_B })]);
       assert.deepEqual(antworten.map((a1) => a1.status).sort(), [HTTP_OK, HTTP_TOO_MANY]);
       assert.equal(antworten.find((a1) => a1.status === HTTP_TOO_MANY).body.reason, "stundenlimit");
       assert.equal((await sql(ANRUFE_SQL)).rows.length, 1);
@@ -89,9 +87,10 @@ test(
   async (t) => {
     if (!postgresVorhanden()) return;
     const env = { MAX_CALLS_PER_HOUR: "50", PER_TARGET_CALL_CAP: "1" };
-    await mitZweiHermesAufPostgres(t, { env }, async ({ a, b, anbieter, sql }) => {
+    await mitZweiHermesAufPostgres(t, { env }, async ({ a, b, anbieter, db, sql }) => {
       await sql(ALTANRUF_SQL, [BOOTSTRAP_TENANT_ID, ZIEL_A]);
-      const antworten = await gleichzeitig(sql, [() => rufeAnUnterSperre(a, { to: ZIEL_A }), () => rufeAnUnterSperre(b, { to: ZIEL_A })], "lesen");
+      const sperren = await sperrAenderungen(t, db.adresse);
+      const antworten = await gleichzeitig({ t, sql, sperren }, [() => rufeAnUnterSperre(a, { to: ZIEL_A }), () => rufeAnUnterSperre(b, { to: ZIEL_A })], "lesen");
       assert.deepEqual(antworten.map((a1) => [a1.status, a1.body.reason]), [
         [HTTP_TOO_MANY, "ziel_limit"],
         [HTTP_TOO_MANY, "ziel_limit"],
@@ -154,17 +153,15 @@ test(
   { timeout: ZEITGRENZE_MS },
   async (t) => {
     if (!postgresVorhanden()) return;
-    await mitZweiHermesAufPostgres(t, {}, async ({ a, b, anbieter, sql }) => {
+    await mitZweiHermesAufPostgres(t, {}, async ({ a, b, anbieter, db, sql }) => {
+      const sperren = await sperrAenderungen(t, db.adresse);
       const rolle = await rolleDerAnwendung(sql);
       const spalten = (await sql(SPALTEN_SQL)).rows.map((zeile) => zeile.column_name);
       const schluessel = [ANRUF_SPERRE_NAMENSRAUM, BOOTSTRAP_TENANT_ID];
       await sql("SELECT pg_advisory_lock($1, hashtext($2))", schluessel);
       const antwortet = antwort(rufeAnMit(a, { to: ZIEL_A }));
       try {
-        await zeilenBis(
-          async () => (await sql(SPERRE_WARTET_SQL)).rows[0].anzahl,
-          (wartende) => wartende >= 1,
-        );
+        await warteBis(t, { quellen: [sperren] }, async () => (await sql(SPERRE_WARTET_SQL)).rows[0].anzahl >= 1);
         await sql(`REVOKE SELECT ON call FROM ${rolle}`);
         await sql(`GRANT SELECT (${spalten.filter((name) => name !== "goal").join(", ")}) ON call TO ${rolle}`);
       } finally {

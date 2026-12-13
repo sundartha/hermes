@@ -5,9 +5,8 @@ import test from "node:test";
 import { abrufMitFrist } from "./antwortfrist.mjs";
 import { POSTGRES_VARIABLE } from "./echtes-postgres.js";
 import { echteDatenbankMitRolle } from "./test-rolle.js";
+import { sperrAenderungen } from "./sperr-aenderungen.js";
 import {
-  bisEreignis,
-  postgresAenderungen,
   postgresVorhanden,
   seedeMandant,
   starteAnAnbieter,
@@ -64,21 +63,22 @@ test("Reserve von Anruf A bleibt, bis seine Kosten in usage stehen; Anruf B uebe
   await verwaltung.connect();
   const sperre = new pg.Client({ connectionString: adminAdresse(db.adresse) });
   await sperre.connect();
-  const anbieter = await starteAttrappeMitGespraechsende();
+  const anbieter = await starteAttrappeMitGespraechsende({ t });
   const sql = (text, p) => verwaltung.query(text, p);
   const gestartet = [];
   let aenderungen;
   const starte = async () => {
-    const i = await starteAnAnbieter(db, anbieter, { ...ENV, ELEVENLABS_INBOUND_TENANT_IDS: MANDANT.id });
+    const i = await starteAnAnbieter({ ...db, t }, anbieter, { ...ENV, ELEVENLABS_INBOUND_TENANT_IDS: MANDANT.id });
     gestartet.push(i);
     return i;
   };
   try {
     await (await starte()).stop();
     await seedeMandant(sql, MANDANT);
-    aenderungen = await postgresAenderungen(t, db.adresse);
+    const sperren = await sperrAenderungen(t, db.adresse);
     const a = await starte();
     const b = await starte();
+    aenderungen = a.aenderungen;
 
     const erste = await rufeAn(a);
     assert.equal(erste.status, 200, await erste.text());
@@ -94,7 +94,7 @@ test("Reserve von Anruf A bleibt, bis seine Kosten in usage stehen; Anruf B uebe
 
     anbieter.beendeGespraech(id, [{ role: "agent", message: "Auf Wiederhoeren." }]);
 
-    await bisEreignis(async () => (await sql(SCHREIBER_WARTET_SQL)).rows, (z) => z.length > 0, { signal: t.signal });
+    await warteBis(t, { quellen: [sperren] }, async () => (await sql(SCHREIBER_WARTET_SQL)).rows.length > 0);
         const zweite = rufeAn(b);
     const antwortB = await zweite;
     assert.equal((await sql(RESERVEN_SQL)).rows.length, 1, "nur die Reserve von A darf stehen");

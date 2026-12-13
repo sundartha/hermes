@@ -6,8 +6,10 @@ import pg from "pg";
 
 import { ANRUF_SPERRE_NAMENSRAUM } from "../../src/begriffe/speicher.ts";
 import { starteAnrufstartAttrappe } from "../anrufe/elevenlabs-anrufstart-attrappe.js";
-import { mandantenAbruf, postgresVorhanden, seedeMandant, starteAnAnbieter, zeilenBis } from "../anrufe/hermes-mit-postgres.js";
+import { mandantenAbruf, postgresVorhanden, seedeMandant, starteAnAnbieter } from "../anrufe/hermes-mit-postgres.js";
+import { warteBis } from "../pg-helpers.js";
 import { POSTGRES_VARIABLE } from "./echtes-postgres.js";
+import { sperrAenderungen } from "./sperr-aenderungen.js";
 import { echteDatenbankMitRolle } from "./test-rolle.js";
 
 const ZEITGRENZE_MS = 240_000;
@@ -106,15 +108,16 @@ async function mitKundeHinterRelais(t, lauf) {
   const relais = await starteAnlegenRelais(db.adresse);
   const verwaltung = new pg.Client({ connectionString: verwaltungsAdresse(db.adresse) });
   await verwaltung.connect();
-  const anbieter = await starteAnrufstartAttrappe();
+  const anbieter = await starteAnrufstartAttrappe({ t });
   const env = { ELEVENLABS_INBOUND_TENANT_IDS: KUNDE.id };
   const sql = (text, parameter) => verwaltung.query(text, parameter);
-  let srv = await starteAnAnbieter({ adresse: relais.adresse }, anbieter, env);
+  let srv = await starteAnAnbieter({ adresse: relais.adresse, t }, anbieter, env);
   try {
     await srv.stop();
     await seedeMandant(sql, KUNDE);
-    srv = await starteAnAnbieter({ adresse: relais.adresse }, anbieter, env);
-    return await lauf({ srv, kunde: mandantenAbruf(srv, KUNDE.sub), anbieter, relais, sql });
+    const sperren = await sperrAenderungen(t, db.adresse);
+    srv = await starteAnAnbieter({ adresse: relais.adresse, t }, anbieter, env);
+    return await lauf({ srv, kunde: mandantenAbruf(srv, KUNDE.sub), anbieter, relais, sql, sperren });
   } finally {
     await srv.stop();
     await relais.schliessen();
@@ -196,14 +199,11 @@ test(
   { timeout: ZEITGRENZE_MS },
   async (t) => {
     if (!postgresVorhanden()) return;
-    await mitKundeHinterRelais(t, async ({ kunde, anbieter, relais, sql }) => {
+    await mitKundeHinterRelais(t, async ({ kunde, anbieter, relais, sql, sperren }) => {
       await sql("SELECT pg_advisory_lock($1, hashtext($2))", SPERRE);
       const erste = antwort(kunde.rufeAn(ZIEL));
       try {
-        await zeilenBis(
-          async () => (await sql(SPERRE_WARTET_SQL)).rows[0].anzahl,
-          (wartende) => wartende >= 1,
-        );
+        await warteBis(t, { quellen: [sperren] }, async () => (await sql(SPERRE_WARTET_SQL)).rows[0].anzahl >= 1);
         relais.brichtZaehlung(true);
       } finally {
         await sql("SELECT pg_advisory_unlock($1, hashtext($2))", SPERRE);
