@@ -26,6 +26,7 @@ async function runnerMitOffenemCommit() {
           zustand.ereignisse.emit("aenderung", "commit");
         });
       }
+      if (text === FREIGEBEN) zustand.ereignisse.emit("aenderung", "freigabe");
       return echt.query(text, parameter);
     },
   });
@@ -41,8 +42,12 @@ async function spaeterCommit(t, aktion) {
   t.mock.method(console, "error", () => {});
   const antwort = await lauf;
   zustand.commitFertig({ rows: [] });
-  await weiter();
-  await weiter();
+  if (aktion === "belegenAusgehend") {
+    await warteBis(t, { quellen: [zustand.ereignisse] }, () => aufrufe.some((a) => a.text === FREIGEBEN));
+  } else {
+    await weiter();
+    await weiter();
+  }
   return { antwort, loeschungen: aufrufe.filter((a) => a.text === FREIGEBEN) };
 }
 

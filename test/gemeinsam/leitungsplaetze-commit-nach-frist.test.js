@@ -26,6 +26,7 @@ async function runnerMitOffenemCommit({ freigabeFehler = false } = {}) {
           zustand.ereignisse.emit("aenderung", "commit");
         });
       }
+      if (text === FREIGEBEN) zustand.ereignisse.emit("aenderung", "freigabe");
       if (text === FREIGEBEN && freigabeFehler) return Promise.reject(new Error("Freigabe kaputt"));
       return echt.query(text, parameter);
     },
@@ -50,8 +51,12 @@ for (const [name, aktion] of [["belegenAusgehend", "belegenAusgehend"], ["belege
     if (aktion === "belegenAusgehend") assert.deepEqual(antwort, { entscheidung: "anbieter_voll" });
     assert.equal(freigaben(aufrufe).length, 0);
     zustand.commitFertig({ rows: [] });
-    await weiter();
-    await weiter();
+    if (aktion === "belegenAusgehend") {
+      await warteBis(t, { quellen: [zustand.ereignisse] }, () => freigaben(aufrufe).length > 0);
+    } else {
+      await weiter();
+      await weiter();
+    }
     assert.deepEqual(freigaben(aufrufe).map((a) => a.parameter), aktion === "belegenAusgehend" ? [[CALL_ID]] : []);
   });
 }
@@ -68,15 +73,19 @@ test("COMMIT rechtzeitig: nichts wird freigegeben, Entscheidung frei", { timeout
 
 test("Freigabe nach spaetem COMMIT scheitert: Antwort bleibt anbieter_voll, Fehler ohne Wurf protokolliert", { timeout: ZEITGRENZE_MS }, async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
-  const protokoll = t.mock.method(console, "error", () => {});
+  const meldungGeschrieben = new EventEmitter();
+  let meldungenGeschrieben = 0;
+  const protokoll = t.mock.method(console, "error", () => {
+    meldungenGeschrieben += 1;
+    meldungGeschrieben.emit("aenderung", "meldung");
+  });
   const { runner, aufrufe, zustand } = await runnerMitOffenemCommit({ freigabeFehler: true });
   const lauf = makePostgresLeitungsplaetze(runner).belegenAusgehend(BELEGEN);
   await bisCommitOffen(t, zustand);
   t.mock.timers.tick(LEITUNGSPLATZ_DB_FRIST_MS);
   assert.deepEqual(await lauf, { entscheidung: "anbieter_voll" });
   zustand.commitFertig({ rows: [] });
-  await weiter();
-  await weiter();
+  await warteBis(t, { quellen: [zustand.ereignisse, meldungGeschrieben] }, () => freigaben(aufrufe).length > 0 && meldungenGeschrieben > 0);
   assert.equal(freigaben(aufrufe).length, 1);
   const meldungen = protokoll.mock.calls.map((c) => c.arguments.join(" "));
   assert.ok(meldungen.some((m) => m.includes("Freigabe kaputt") && m.includes("[leitungsplaetze]")));

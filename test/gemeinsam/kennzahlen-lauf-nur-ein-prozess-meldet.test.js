@@ -36,10 +36,19 @@ async function gehalteneSperren() {
   return rows[0].anzahl;
 }
 
+const sperreBeantwortet = new EventEmitter();
+
 const anrufeHeute = (momentaufnahme) => wertVon(momentaufnahme, "anrufe_heute", WERT);
 
 test("S16: schon der erste Lauf nach dem Start nimmt die Sperre, bevor er die Sicht liest", { timeout: ZEITGRENZE_MS }, async (t) => {
-  await laufendesHermes().warteBis(t, async () => (await gehalteneSperren()) > 0);
+  const client = laufClients.at(-1);
+  const echteAbfrage = client.query.bind(client);
+  client.query = async (...argumente) => {
+    const ergebnis = await echteAbfrage(...argumente);
+    if (String(argumente[0]).includes(SPERRE_ABFRAGE)) sperreBeantwortet.emit("aenderung", "sperre");
+    return ergebnis;
+  };
+  await laufendesHermes().warteBis(t, async () => (await gehalteneSperren()) > 0, [sperreBeantwortet]);
   const { rows } = await laufendesHermes().db.query(SPERREN_ABFRAGE);
   assert.equal(rows[0].anzahl, 1);
 });
