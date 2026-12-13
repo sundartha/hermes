@@ -110,10 +110,10 @@ export const elAuflegen = (aufrufe) => aufrufe.auflegen.filter((url) => url.incl
 export const istVerarbeitet = (instanz, callId, name) =>
   instanz.stdout.includes(`[vorspann] verarbeitet {"callId":"${callId}","ereignis":"${name}"}`);
 
-const wartende = ({ sitzungen }) => sitzungen.filter((sitzung) => sitzung.wartet);
+const wartende = ({ abbild }) => abbild.sitzungen.filter((sitzung) => sitzung.wartet);
 
 export async function bisWartende(t, { sperren }, mindestens) {
-  await warteBis(t, { quellen: [sperren] }, async () => wartende(await sperren.lesen()).length >= mindestens);
+  await warteBis(t, { quellen: [sperren] }, () => wartende(sperren).length >= mindestens);
 }
 
 export async function mitFremdemWartenden(t, lauf) {

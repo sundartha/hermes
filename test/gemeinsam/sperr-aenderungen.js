@@ -72,21 +72,11 @@ export async function sperrAenderungen(t, adresse) {
   const quelle = new EventEmitter();
   const hoerer = new pg.Client({ connectionString: verwaltung, application_name: SPERR_QUELLE_NAME });
   const lauf = { quelle, hoerer, verwaltung, datenbank: datenbankAus(adresse), offen: true, pid: undefined, beendet: null };
-  const melden = (fehler) => {
-    if (!lauf.offen) return;
-    lauf.offen = false;
-    lauf.fehler = fehler;
-    quelle.emit("aenderung", "sperren-fehler", fehler);
-  };
-  hoerer.on("error", melden);
+  hoerer.on("error", () => (lauf.offen = false));
   quelle.schliessen = () => {
     lauf.offen = false;
     lauf.beendet ??= beenden(lauf);
     return lauf.beendet;
-  };
-  quelle.lesen = async () => {
-    if (lauf.fehler) throw lauf.fehler;
-    return quelle.abbild;
   };
   t.after(quelle.schliessen);
   await hoerer.connect();
@@ -95,6 +85,6 @@ export async function sperrAenderungen(t, adresse) {
   await hoerer.query(FUNKTIONEN_SQL);
   const anfang = await abbildLesen(hoerer, "SELECT pg_temp.sperr_abbild($1) AS abbild", [lauf.datenbank]);
   quelle.abbild = JSON.parse(anfang);
-  void beobachten(lauf, anfang).catch(melden);
+  void beobachten(lauf, anfang).catch(() => (lauf.offen = false));
   return quelle;
 }
