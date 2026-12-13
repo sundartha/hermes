@@ -1,9 +1,8 @@
-import { startServer, waitUntil } from "../helpers.js";
+import { startServer } from "../helpers.js";
 import { warteBis } from "../pg-helpers.js";
 import { starteAnbieterServer } from "./anbieter-attrappe.mjs";
 import { starteHermesAufEchtemPostgres } from "../anrufe/hermes-mit-postgres.js";
 
-const WARTE_FRIST_MS = 3000;
 const LOG_VORSILBE = "[lebenszeichen]";
 
 export const MELDE_TOKEN = "erfundenes-lebenszeichen-token";
@@ -16,21 +15,11 @@ export const antwortetMit = (status) => (antwort) => {
 
 export const antwortetNie = () => {};
 
-async function wirdWahrInFrist(bedingung) {
-  try {
-    await waitUntil(bedingung, { timeoutMs: WARTE_FRIST_MS });
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 export function quellenVon(dienst, ...weitere) {
   return { quellen: [dienst.ereignisse, ...weitere], kind: dienst.child, ausgabe: () => dienst.stdout };
 }
 
 export async function wirdWahr(t, quellen, bedingung) {
-  if (typeof t === "function") return wirdWahrInFrist(t);
   await warteBis(t, quellen, bedingung);
   return true;
 }
