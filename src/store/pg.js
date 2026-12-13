@@ -69,21 +69,20 @@ export { macheSpeicherSperre } from "./sperre.js";
 const ACTIVE_CALL_BY_ID_SQL = `SELECT * FROM call WHERE id = $1 AND status = $2`;
 const SCHLUESSEL_SUCHEN_SQL = `SELECT call_id, tenant_id FROM anruf_schluessel WHERE art = $1 AND wert_hash = $2`;
 const CALL_ZEILE_SQL = `SELECT * FROM call WHERE id = $1`;
-const LESEFRIST_SQL = `SELECT set_config('statement_timeout', $1, true), set_config('lock_timeout', $1, true)`;
+const FRISTEN_LESEN_SQL = `SELECT current_setting('statement_timeout') AS statement_timeout, current_setting('lock_timeout') AS lock_timeout`;
+const FRISTEN_SETZEN_SQL = `SELECT set_config('statement_timeout', $1, false), set_config('lock_timeout', $2, false)`;
 const LESEFRIST_ANTEIL = 0.8;
 const SCHLUESSEL_MANDANT_SQL = `SELECT tenant_id FROM anruf_schluessel WHERE call_id = $1 LIMIT 1`;
 const SCHLUESSEL_ARTEN = { streamToken: "stream_token", twilioSid: "twilio_sid" };
 
 async function inLesefrist(client, lesen) {
-  await client.query("BEGIN");
+  const { rows } = await client.query(FRISTEN_LESEN_SQL);
+  const frist = String(Math.floor(config.store.webhookZustellungZugriffFristMs * LESEFRIST_ANTEIL));
+  await client.query(FRISTEN_SETZEN_SQL, [frist, frist]);
   try {
-    await client.query(LESEFRIST_SQL, [String(Math.floor(config.store.webhookZustellungZugriffFristMs * LESEFRIST_ANTEIL))]);
-    const gelesen = await lesen();
-    await client.query("COMMIT");
-    return gelesen;
-  } catch (err) {
-    await client.query("ROLLBACK").catch(() => {});
-    throw err;
+    return await lesen();
+  } finally {
+    await client.query(FRISTEN_SETZEN_SQL, [rows[0].statement_timeout, rows[0].lock_timeout]).catch(() => {});
   }
 }
 
