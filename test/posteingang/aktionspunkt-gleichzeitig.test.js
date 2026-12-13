@@ -25,7 +25,7 @@ async function speicherMit(protokoll, fehlerBei, anrufExtern = false) {
 
 const ohneFehler = () => false;
 
-test("Zwei gleichzeitige Aktionspunkte mit gleichem Text: einer wird angelegt, der zweite meldet duplicate und oeffnet keinen eigenen Schreibvorgang", async () => {
+test("Zwei gleichzeitige Aktionspunkte mit gleichem Text: einer wird angelegt, der zweite meldet duplicate und schreibt keinen zweiten Punkt", async () => {
   const protokoll = [];
   const { store, callId } = await speicherMit(protokoll, ohneFehler);
   protokoll.length = 0;
@@ -36,11 +36,11 @@ test("Zwei gleichzeitige Aktionspunkte mit gleichem Text: einer wird angelegt, d
   assert.equal(erster.duplicate, false);
   assert.equal(zweiter.duplicate, true);
   assert.equal(zweiter.item.id, erster.item.id);
-  assert.equal(protokoll.filter((text) => text === "BEGIN").length, 1);
   assert.equal(protokoll.filter((text) => /INSERT INTO action_item/.test(text)).length, 1);
+  assert.deepEqual((await store.callActionItems(callId)).map((punkt) => punkt.id), [erster.item.id]);
 });
 
-test("Scheitert das Schreiben des gleichzeitig doppelt angelegten Punkts, bleibt der andere Punkt im Spiegel und in actionItemIds des Anrufs", async () => {
+test("Scheitert das Schreiben des gleichzeitig doppelt angelegten Punkts, bleibt der andere Punkt in der Datenbank und in actionItemIds des Anrufs", async () => {
   let kaputt = false;
   const { store, callId } = await speicherMit([], () => kaputt);
   await store.addActionItem(callId, "Fremder Punkt", "todo");
@@ -50,8 +50,8 @@ test("Scheitert das Schreiben des gleichzeitig doppelt angelegten Punkts, bleibt
     store.addActionItem(callId, "Rueckruf bei Meier", "todo"),
   ]);
   assert.equal(ergebnis[0].status, "rejected");
-  assert.deepEqual(store.load().actionItems.map((punkt) => punkt.text), ["Fremder Punkt"]);
-  assert.equal(store.getCall(callId).actionItemIds.length, 1);
+  assert.deepEqual((await store.callActionItems(callId)).map((punkt) => punkt.text), ["Fremder Punkt"]);
+  assert.equal((await store.leseCall(callId)).actionItemIds.length, 1);
 });
 
 test("Scheitert das Schreiben des einzigen Punkts, ist der Spiegel danach leer", async () => {

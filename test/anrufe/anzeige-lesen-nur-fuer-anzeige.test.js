@@ -60,7 +60,7 @@ async function abfrage(store, callId) {
   });
   try {
     const antwort = await abrufMitFrist(`http://127.0.0.1:${http.address().port}/api/calls/${callId}`);
-    return { status: antwort.status, body: await antwort.json() };
+    return { status: antwort.status, body: antwort.headers.get("content-type")?.includes("json") ? await antwort.json() : {} };
   } finally {
     await new Promise((closed) => http.close(closed));
   }
@@ -84,7 +84,7 @@ test("Anzeige: Nachlauf der anderen Instanz zeigt completed", async () => {
   assert.equal((await abfrage(a, id)).body.status, "completed");
 });
 
-test("Anzeige: Lesefehler der Datenbank liefert den Spiegelstand und eine Zeile mit Präfix", async () => {
+test("Anzeige: Lesefehler der Datenbank ergibt auf der Instanz mit Kopie 500 und eine Zeile mit Präfix, nie den Spiegelstand", async () => {
   const { a, zustand, id } = await zweiInstanzen();
   const log = mock.method(console, "error", () => {});
   zustand.fehler = true;
@@ -92,18 +92,18 @@ test("Anzeige: Lesefehler der Datenbank liefert den Spiegelstand und eine Zeile 
   zustand.fehler = false;
   const zeilen = log.mock.calls.map((aufruf) => String(aufruf.arguments[0]));
   log.mock.restore();
-  assert.equal(antwort.status, 200);
-  assert.equal(antwort.body.status, "active");
+  assert.equal(antwort.status, 500, "ein Lesefehler darf nicht den Stand der Kopie zeigen");
+  assert.equal(antwort.body.status, undefined);
   assert.ok(zeilen.includes("[pg] leseCall fehlgeschlagen:"), zeilen.join("|"));
 });
 
-test("leseCallUngebunden liest für einen eigenen Anruf keine Datenbankzeile", async () => {
+test("leseCallUngebunden liest auch für einen eigenen Anruf die Datenbankzeile", async () => {
   const { a, zustand, id } = await zweiInstanzen();
   zustand.abfragen = 0;
   const call = await a.leseCallUngebunden(id);
-  assert.equal(zustand.abfragen, 0);
+  assert.ok(zustand.abfragen > 0, "auch ein eigener Anruf wird aus der Datenbank gelesen");
   assert.equal(call.id, id);
-  assert.equal(call.elNachlaufStartedAt, null);
+  assert.equal(call.elNachlaufStartedAt, JETZT, "der Nachlauf der anderen Instanz steht auf der Zeile");
 });
 
 test("leseCallUngebunden liest einen fremden Anruf aus der Datenbank", async () => {
@@ -119,17 +119,18 @@ test("leseCallUngebunden liest einen fremden Anruf aus der Datenbank", async () 
   assert.ok(zustand.abfragen > 0);
 });
 
-test("Anzeige: trägt der Spiegel den Nachlauf schon, braucht die Route die Datenbank nicht", async () => {
+test("Anzeige: trägt der Spiegel den Nachlauf schon, liest die Route trotzdem die Datenbank und antwortet bei Lesefehler mit 500", async () => {
   const { a, zustand, id } = await zweiInstanzen();
   await a.markInboundElNachlaufStarted(id, JETZT);
   const log = mock.method(console, "error", () => {});
   zustand.fehler = true;
   const antwort = await abfrage(a, id);
   zustand.fehler = false;
-  const zeilen = log.mock.calls.length;
+  const zeilen = log.mock.calls.map((aufruf) => String(aufruf.arguments[0]));
   log.mock.restore();
-  assert.equal(antwort.body.status, "completed");
-  assert.equal(zeilen, 0);
+  assert.equal(antwort.status, 500, "auch mit Nachlauf in der Kopie zeigt die Route nur die Zeile");
+  assert.equal(antwort.body.status, undefined);
+  assert.ok(zeilen.includes("[pg] leseCall fehlgeschlagen:"), zeilen.join("|"));
 });
 
 test("Anzeige: unbekannter Anruf ergibt 404", async () => {
@@ -173,12 +174,12 @@ for (const status of ["completed", "failed"]) {
   });
 }
 
-test("Anzeige: ohne fuerAnzeige bleibt die Kopie active und die Datenbank wird nicht gefragt", async () => {
+test("Anzeige: leseCallUngebunden liefert auf der Instanz mit Kopie den Stand der Zeile", async () => {
   const { a, zustand, id } = await beendetVonAnderer("completed");
   zustand.abfragen = 0;
   const call = await a.leseCallUngebunden(id);
-  assert.equal(call.status, "active");
-  assert.equal(zustand.abfragen, 0);
+  assert.equal(call.status, "completed", "die Zeile gilt, nicht der Status der Kopie");
+  assert.ok(zustand.abfragen > 0);
 });
 
 test("Anzeige: Kopie und Zeile active -> Spiegelstand", async () => {
@@ -192,7 +193,7 @@ test("Anzeige: Kopie und Zeile active -> Spiegelstand", async () => {
   assert.equal(antwort.body.endedAt ?? null, null);
 });
 
-test("Anzeige: Kopie schon beendet -> die Route zeigt die eigene Kopie, nicht die abweichende Zeile", async () => {
+test("Anzeige: Kopie schon beendet -> die Route zeigt die abweichende Zeile, nicht die eigene Kopie", async () => {
   const db = await pgliteAlsRolleOhneSuperuser();
   await anrufAnlegen(db);
   const a = await neueInstanz(db);
@@ -206,25 +207,27 @@ test("Anzeige: Kopie schon beendet -> die Route zeigt die eigene Kopie, nicht di
   await db.query(`UPDATE call SET summary = 'Fremde Zusammenfassung' WHERE id = $1`, [call.id]);
   const { body } = await abfrage(a, call.id);
   assert.equal(body.status, "completed");
-  assert.equal(body.summary, "Eigene Zusammenfassung");
+  assert.equal(body.summary, "Fremde Zusammenfassung", "die Zeile gilt, nicht die Zusammenfassung der Kopie");
 });
 
-test("Anzeige: Zeile fehlt -> Spiegelstand ohne Fehlerzeile", async () => {
+test("Anzeige: Zeile fehlt -> 404 ohne Fehlerzeile, nie der Spiegelstand", async () => {
   const db = await pgliteAlsRolleOhneSuperuser();
   await anrufAnlegen(db);
   const a = await neueInstanz(db);
   const call = a.createCall({ direction: "outbound", from: "+4930555000322", to: ZIEL, goal: "Test", tenantId: KUNDE });
   await a.persistCall(call.id);
-  await db.query(`DELETE FROM call WHERE id = $1`, [call.id]);
+  await db.query(`SELECT set_config('app.current_tenant', $1, false)`, [KUNDE]);
+  assert.equal((await db.query(`DELETE FROM call WHERE id = $1 RETURNING id`, [call.id])).rows.length, 1);
   const log = mock.method(console, "error", () => {});
   const antwort = await abfrage(a, call.id);
   const zeilen = log.mock.calls.length;
   log.mock.restore();
-  assert.equal(antwort.body.status, "active");
+  assert.equal(antwort.status, 404, "ohne Zeile zeigt die Route keinen Stand der Kopie");
+  assert.equal(antwort.body.status, undefined);
   assert.equal(zeilen, 0);
 });
 
-test("Anzeige: Kopie und Zeile active mit abweichenden Werten -> die Route zeigt die Werte der Kopie", async () => {
+test("Anzeige: Kopie und Zeile active mit abweichenden Werten -> die Route zeigt die Werte der Zeile", async () => {
   const db = await pgliteAlsRolleOhneSuperuser();
   await anrufAnlegen(db);
   const a = await neueInstanz(db);
@@ -239,14 +242,13 @@ test("Anzeige: Kopie und Zeile active mit abweichenden Werten -> die Route zeigt
   const zeilen = log.mock.calls.length;
   log.mock.restore();
   assert.equal(body.status, "active");
-  assert.equal(body.summary, "Eigene Zusammenfassung");
-  assert.equal(body.transcript.length, 1);
-  assert.equal(body.transcript[0].text, "Eigener Satz");
-  assert.notEqual(body.answeredAt, "2026-11-22T18:59:00.000Z");
+  assert.equal(body.summary, "Fremde Zusammenfassung", "die Zeile gilt, nicht die Zusammenfassung der Kopie");
+  assert.equal(body.transcript.length, 0);
+  assert.equal(body.answeredAt, "2026-11-22T18:59:00.000Z");
   assert.equal(zeilen, 0);
 });
 
-test("Anzeige: Kopie schon beendet und Zeile mit gleich vielen Transkriptzeilen -> die Route zeigt die Zusammenfassung der eigenen Kopie", async () => {
+test("Anzeige: Kopie schon beendet und Zeile mit gleich vielen Transkriptzeilen -> die Route zeigt die Zusammenfassung der Zeile", async () => {
   const db = await pgliteAlsRolleOhneSuperuser();
   await anrufAnlegen(db);
   const a = await neueInstanz(db);
@@ -261,7 +263,7 @@ test("Anzeige: Kopie schon beendet und Zeile mit gleich vielen Transkriptzeilen 
   const { body } = await abfrage(a, call.id);
   assert.equal(body.status, "completed");
   assert.equal(body.transcript.length, 1);
-  assert.equal(body.summary, "Eigene Zusammenfassung");
+  assert.equal(body.summary, "Fremde Zusammenfassung", "die Zeile gilt, nicht die Zusammenfassung der Kopie");
 });
 
 async function eigenerGespeicherterAnruf() {
@@ -288,16 +290,16 @@ test("Anzeige: Kopie active, Zeile completed mit gleich vielen Transkriptzeilen 
   assert.equal(body.summary, "Termin vereinbart");
 });
 
-test("Anzeige: Kopie schon beendet, Zeile mit gleich vielen Transkriptzeilen -> eine nur in der Zeile stehende Zusammenfassung erscheint nicht", async () => {
+test("Anzeige: Kopie schon beendet, Zeile mit gleich vielen Transkriptzeilen -> eine nur in der Zeile stehende Zusammenfassung erscheint", async () => {
   const { db, a, call } = await eigenerGespeicherterAnruf();
   await a.endCallRecord(call.id, "completed");
   await genauEineZeileAendern(db, call.id, "summary = 'Fremde Zusammenfassung'");
   const { body } = await abfrage(a, call.id);
   assert.equal(body.status, "completed");
-  assert.equal(body.summary ?? null, null);
+  assert.equal(body.summary, "Fremde Zusammenfassung", "die Zeile gilt, auch wenn die Kopie keine Zusammenfassung hat");
 });
 
-test("Anzeige: Kopie schon beendet, Zeile mit mehr Transkriptzeilen -> Endstand und Zusammenfassung der Kopie, Transkript und fehlender Grund aus der Zeile", async () => {
+test("Anzeige: Kopie schon beendet, Zeile mit mehr Transkriptzeilen -> Endstand, Zusammenfassung, Transkript und Grund aus der Zeile", async () => {
   const { db, a, call } = await eigenerGespeicherterAnruf();
   const b = await neueInstanz(db);
   await b.leseCall(call.id);
@@ -307,8 +309,8 @@ test("Anzeige: Kopie schon beendet, Zeile mit mehr Transkriptzeilen -> Endstand 
   await a.endCallRecord(call.id, "cancelled");
   await genauEineZeileAendern(db, call.id, "status = 'completed', summary = 'Fremde Zusammenfassung', failure_reason = 'el_uebergabe_gescheitert'");
   const { body } = await abfrage(a, call.id);
-  assert.equal(body.status, "cancelled");
-  assert.equal(body.summary, "Eigene Zusammenfassung");
+  assert.equal(body.status, "completed", "die Zeile gilt, nicht der Endstand der Kopie");
+  assert.equal(body.summary, "Fremde Zusammenfassung");
   assert.equal(body.failureReason, "el_uebergabe_gescheitert");
   assert.deepEqual(body.transcript.map((zeile) => zeile.text), ["Guten Tag"]);
 });

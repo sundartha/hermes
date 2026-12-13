@@ -243,6 +243,8 @@ const backend = new Proxy(
 export const zustellungSchreiben = async (...argumente) =>
   geoeffnetesBackend().zustellungSchreiben?.(...argumente);
 
+export const callActionItemsGespiegelt = (callId) => geoeffnetesBackend().callActionItemsGespiegelt?.(callId);
+
 export const nummernSichern = async (...argumente) =>
   geoeffnetesBackend().nummernSichern(...argumente);
 
@@ -368,7 +370,6 @@ export const {
   numberRecordByE164,
   addActionItem,
   callActionItems,
-  callActionItemsGespiegelt,
   toggleActionItem,
   getCalendar,
   addCalendarEvent,

@@ -32,13 +32,10 @@ const CONVERSATION = {
 test("Schreibfehler beim Anlegen des naechsten Schritts im ElevenLabs-Nachlauf wird beim Abbruch gemeldet statt als unbehandelte Ablehnung verloren", { timeout: ZEITGRENZE_MS }, async (t) => {
   const hermes = laufendesHermes();
   const call = store.createCall({ direction: "outbound", from: "+10000000000", to: "+10000000001", tenantId: MANDANT });
-  const gespeichert = await store.leseCall(call.id);
-  Object.assign(gespeichert, {
-    status: "active",
-    costProfile: KOSTENPROFIL_OUTBOUND_EL,
-    answeredAt: new Date().toISOString(),
-    elevenlabsConversationId: CONVERSATION_ID,
-  });
+  await store.persistCall(call.id);
+  await store.recordCostProfile(call.id, KOSTENPROFIL_OUTBOUND_EL);
+  await store.markAnswered(call.id);
+  await store.recordElevenlabsConversationId(call.id, CONVERSATION_ID);
   store.save();
   await store.drainFlushes();
   await hermes.db.query("CREATE FUNCTION schreibfehler_4739() RETURNS trigger AS $$ BEGIN RAISE EXCEPTION 'db weg 4739'; END $$ LANGUAGE plpgsql");

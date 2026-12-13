@@ -53,11 +53,8 @@ async function laufenderAnruf({ kunde, sql, warten }, to) {
   return anruf;
 }
 
-async function angezeigterStatus(kunde, callId) {
-  const antwort = await kunde.hole(`/api/calls/${callId}`);
-  assert.equal(antwort.status, HTTP_OK);
-  return (await antwort.json()).status;
-}
+const ZWEITER_HOECHSTDAUER_TAKT = 2;
+const grundAblehnungen = (srv, callId) => srv.stdout.split(grundAbgelehnt(callId)).length - 1;
 
 async function endeErstDurchDasSpeichern(t, { waehrenddessen = async () => {} } = {}) {
   const { ziel } = neueAnrufe();
@@ -71,8 +68,7 @@ async function endeErstDurchDasSpeichern(t, { waehrenddessen = async () => {} } 
     await sql(NUR_GANZE_ZEILE_SQL);
     await sql(ENDE_ZURUECKHALTEN_SQL);
     await hoechstdauerFaellig(sql, endet, warten);
-    await warteBis(t, async () => (await angezeigterStatus(kunde, anruf.id)) !== "active");
-    await warteBis(t, () => srv.stdout.includes(grundAbgelehnt(anruf.id)));
+    await warteBis(t, () => grundAblehnungen(srv, anruf.id) >= ZWEITER_HOECHSTDAUER_TAKT);
     await waehrenddessen(sql, endet);
     await sql(ENDE_FREIGEBEN_SQL);
     await laufenderAnruf({ kunde: anderer, sql, warten }, ausloeser);

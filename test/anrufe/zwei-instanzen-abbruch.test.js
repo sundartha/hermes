@@ -24,6 +24,11 @@ const vorspannGesprochen = (t, hermes, callId) => anzahlBis(t, hermes, { abfrage
 const endeVerarbeitet = (t, hermes, { callId, mindestens }) =>
   anzahlBis(t, hermes, { abfrage: BENACHRICHTIGUNG_SQL, callId, mindestens });
 
+const aufgelegtVerarbeitet = (t, { instanz, aenderungen }, callId) =>
+  warteBis(t, { quellen: [aenderungen, instanz.ereignisse] }, () =>
+    instanz.stdout.includes(`[vorspann] verarbeitet ${JSON.stringify({ callId, ereignis: "aufgelegt" })}`),
+  );
+
 async function zeile(sql, callId) {
   return (await sql(STATUS_SQL, [callId])).rows[0];
 }
@@ -38,9 +43,15 @@ test("T9 Abbruch auf B, danach Ende auf A: der Anruf bleibt abgebrochen und A ue
     assert.equal((await abbruch.json()).status, "cancelled");
     const nachAbbruch = await zeile(sql, callId);
     assert.equal(nachAbbruch.status, "cancelled");
+    await endeVerarbeitet(t, { sql, aenderungen }, { callId, mindestens: 1 });
     beendeGespraech(`conv_${callId}`, GESPRAECH);
     await sendeEnde(a, callId);
-    await endeVerarbeitet(t, { sql, aenderungen }, { callId, mindestens: 2 });
+    await aufgelegtVerarbeitet(t, { instanz: a, aenderungen }, callId);
+    assert.equal(
+      (await sql(BENACHRICHTIGUNG_SQL, [callId])).rows[0].anzahl,
+      1,
+      "der abgebrochene Anruf wird genau einmal gemeldet, auch nachdem A sein Ende verarbeitet hat",
+    );
     assert.deepEqual(await zeile(sql, callId), nachAbbruch);
   });
 });

@@ -192,7 +192,7 @@ test("Mit includeSeen bleibt ein selbst markierter Anruf ungesehen und kommt dan
   const mitSeen = await store.takeInboxEntries(BOOTSTRAP_TENANT_ID, { limit: 5, includeSeen: true });
   assert.deepEqual(mitSeen.entries.map((e) => e.call_id), [call.id]);
   assert.equal(mitSeen.marked, 0);
-  assert.equal(store.getCall(call.id).inboxSeenAt ?? null, null);
+  assert.equal((await store.leseCall(call.id)).inboxSeenAt ?? null, null);
   const ohneSeen = await store.takeInboxEntries(BOOTSTRAP_TENANT_ID, { limit: 5, includeSeen: false });
   assert.deepEqual(ohneSeen.entries.map((e) => e.call_id), [call.id]);
   assert.equal(ohneSeen.marked, 1);

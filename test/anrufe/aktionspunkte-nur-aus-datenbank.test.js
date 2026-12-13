@@ -70,7 +70,6 @@ test("6759 H3d K3: zu einem nie geschriebenen Anruf entsteht kein Aktionspunkt, 
   const { db, a, nie } = await mitNieGeschriebenemAnruf(t);
   assert.equal(await a.addActionItem(nie.id, "Rueckruf klaeren"), null);
   assert.deepEqual(await a.callActionItems(nie.id), []);
-  assert.deepEqual(a.callActionItemsGespiegelt(nie.id), []);
   assert.deepEqual(nie.actionItemIds, []);
   assert.deepEqual(a.load().actionItems, []);
   await db.exec(SPERRE_WEG_SQL);

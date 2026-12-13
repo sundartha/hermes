@@ -45,16 +45,16 @@ test("Ein spätes zweites Auflegen auf einer Instanz, die den Anrufstatus nicht 
     await srv.warteBis(t, async () => (await ersteZeile(srv, ABRECHNUNG_SQL, callId)).billed_at !== null);
     await srv.warteBis(t, () => elAuflegen(srv.aufrufe).length === 1);
     const nutzungVorher = (await srv.sql(NUTZUNG_SQL)).rows;
-    const marke = `[vorspann] verarbeitet ${JSON.stringify({ callId, ereignis: "aufgelegt" })}`;
+    const lesefehler = `[vorspann] Anruf lesen fehlgeschlagen (callId=${callId})`;
     await srv.sql("BEGIN");
     try {
       await srv.sql(SCHLUESSEL_SPERRE_SQL);
       assert.equal((await ereignis(srv.signer, srv.b, { callId, art: "call.hangup", kennung: "b" })).status, HTTP_OK);
-      await srv.warteBis(t, () => zaehleMarke([srv.b], marke) === 1);
+      await srv.warteBis(t, () => zaehleMarke([srv.b], lesefehler) === 1);
     } finally {
       await srv.sql("ROLLBACK");
     }
-    assert.equal(zaehleMarke([srv.b], `lesen fehlgeschlagen call=${callId}`), 1);
+    assert.equal(zaehleMarke([srv.b], lesefehler), 1, "die Instanz B protokolliert den Lesefehler genau einmal");
     assert.equal(zaehleMarke([srv.a, srv.b], ZUSTAND_FEHLT), 0);
     assert.equal(elAuflegen(srv.aufrufe).length, 1);
     assert.deepEqual((await srv.sql(NUTZUNG_SQL)).rows, nutzungVorher);

@@ -92,6 +92,7 @@ async function mitProfilLeser(resolveProfile, run) {
   const store = {
     ...speicher,
     getCall: () => call,
+    leseCall: async () => call,
     resolveProfile,
   };
   const app = express();

@@ -47,19 +47,19 @@ async function abbruchAufBVorRueckfallAufA(rueckfallStatus, endeAufB = "cancelle
   return { a, b, id: call.id, db };
 }
 
-test("Anzeige: Instanz B bricht ab, bevor der Rueckfall auf A failed setzt -> A zeigt den Anruf als beendet statt failed und ohne Fehlergrund", async () => {
+test("Anzeige: Instanz B bricht ab, bevor der Rueckfall auf A failed setzt -> A zeigt den Stand der Zeile: cancelled mit dem Grund der Zeile", async () => {
   const { a, b, id, db } = await abbruchAufBVorRueckfallAufA("failed");
-  const zeile = await db.query(`SELECT status FROM call WHERE id = $1`, [id]);
+  const zeile = await db.query(`SELECT status, failure_reason FROM call WHERE id = $1`, [id]);
   assert.equal(zeile.rows[0].status, "cancelled");
   const body = await abfrage(a, id);
-  assert.equal(body.status, "completed");
+  assert.equal(body.status, "cancelled", "die Route zeigt den Status der Zeile, nicht den der Kopie");
   assert.equal(body.endedAt, (await b.leseCallUngebunden(id)).endedAt);
-  assert.equal(body.failureReason ?? null, null);
+  assert.equal(body.failureReason ?? null, zeile.rows[0].failure_reason, "die Route zeigt den Grund der Zeile");
 });
 
-test("Anzeige: Zeile cancelled, Kopie completed -> die Route zeigt completed", async () => {
+test("Anzeige: Zeile cancelled, Kopie completed -> die Route zeigt cancelled wie die Zeile", async () => {
   const { a, id } = await abbruchAufBVorRueckfallAufA("completed");
-  assert.equal((await abfrage(a, id)).status, "completed");
+  assert.equal((await abfrage(a, id)).status, "cancelled", "die Route zeigt den Status der Zeile, nicht den der Kopie");
 });
 
 test("Anzeige: Zeile failed, Kopie failed -> die Route zeigt failed mit dem Fehlergrund", async () => {

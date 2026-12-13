@@ -50,16 +50,25 @@ const angenommen = {
   metadata: { call_duration_secs: 30, error: null },
 };
 
+const VORBEDINGUNG_SQL = `UPDATE call SET cost_profile = $2, started_at = $3, answered_at = $3, elevenlabs_conversation_id = $4
+  WHERE id = $1`;
+
+async function setzeVorbedingung({ callId, tenantId }) {
+  const verbindung = await new pg.Pool().connect();
+  try {
+    await verbindung.query("SELECT set_config('app.current_tenant', $1, false)", [tenantId]);
+    await verbindung.query(VORBEDINGUNG_SQL, [callId, KOSTENPROFIL.EL_CONVAI_SIP, ANRUF_BEGINN, KONVERSATION]);
+  } finally {
+    verbindung.release();
+  }
+}
+
 async function laufenderAnruf(hermes, ziel) {
   await hermes.anmelden();
   const tenantId = await hermes.betreiberDarfAnrufen();
   const call = speicher.createCall({ direction: "outbound", from: "+4930555006792", to: ziel, tenantId, provider: "telnyx" });
-  Object.assign(await speicher.leseCall(call.id), {
-    costProfile: KOSTENPROFIL.EL_CONVAI_SIP,
-    startedAt: ANRUF_BEGINN,
-    answeredAt: ANRUF_BEGINN,
-    elevenlabsConversationId: KONVERSATION,
-  });
+  await speicher.persistCall(call.id);
+  await setzeVorbedingung({ callId: call.id, tenantId });
   speicher.save();
   await speicher.drainFlushes();
   await speicher.setzeAbfrageFrist({ callId: call.id, tenantId, faelligAt: FRIST_FAELLIG });

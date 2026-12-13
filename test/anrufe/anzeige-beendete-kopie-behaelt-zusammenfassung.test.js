@@ -60,7 +60,7 @@ async function abfrage(store, callId) {
   });
   try {
     const antwort = await abrufMitFrist(`http://127.0.0.1:${http.address().port}/api/calls/${callId}`);
-    return { status: antwort.status, body: await antwort.json() };
+    return { status: antwort.status, body: antwort.headers.get("content-type")?.includes("json") ? await antwort.json() : {} };
   } finally {
     await new Promise((closed) => http.close(closed));
   }
@@ -84,10 +84,10 @@ async function beendeteKopie({ eigen, zeile }) {
   return { a, id: call.id };
 }
 
-test("Anzeige: beendete Kopie behält die eigene Zusammenfassung und zeigt alle Transkriptzeilen der Zeile", async () => {
+test("Anzeige: auf der Instanz mit beendeter Kopie zeigt die Route die Zusammenfassung und alle Transkriptzeilen der Zeile", async () => {
   const { a, id } = await beendeteKopie({ eigen: { summary: "Eigene Zusammenfassung" }, zeile: { summary: "Alte Zusammenfassung" } });
   const { body } = await abfrage(a, id);
-  assert.equal(body.summary, "Eigene Zusammenfassung");
+  assert.equal(body.summary, "Alte Zusammenfassung", "die Zeile gilt, nicht die Zusammenfassung der Kopie");
   assert.deepEqual(body.transcript.map((zeile) => zeile.text), ["Erste Zeile", "Zweite Zeile"]);
 });
 
@@ -96,22 +96,22 @@ test("Anzeige: beendete Kopie ohne Zusammenfassung nimmt die der Zeile", async (
   assert.equal((await abfrage(a, id)).body.summary, "Zeilen-Zusammenfassung");
 });
 
-test("Anzeige: beendete Kopie behält den eigenen Fehlergrund, ein leerer kommt aus der Zeile", async () => {
+test("Anzeige: auf der Instanz mit beendeter Kopie zeigt die Route den Fehlergrund der Zeile", async () => {
   const mitWert = await beendeteKopie({ eigen: { failureReason: "y" }, zeile: { failureReason: "x" } });
-  assert.equal((await abfrage(mitWert.a, mitWert.id)).body.failureReason, "y");
+  assert.equal((await abfrage(mitWert.a, mitWert.id)).body.failureReason, "x", "die Zeile gilt, nicht der Fehlergrund der Kopie");
   const leer = await beendeteKopie({ eigen: { failureReason: null }, zeile: { failureReason: "x" } });
   assert.equal((await abfrage(leer.a, leer.id)).body.failureReason, "x");
 });
 
-test("Anzeige: beendete Kopie behält Status und Zeiten, leere Zeiten kommen aus der Zeile", async () => {
+test("Anzeige: auf der Instanz mit beendeter Kopie zeigt die Route Status und Zeiten der Zeile", async () => {
   const gesetzt = await beendeteKopie({
     eigen: { answeredAt: "2026-11-22T18:51:00.000Z", endedAt: "2026-11-22T19:00:00.000Z" },
     zeile: { answeredAt: "2026-11-22T18:52:00.000Z", endedAt: "2026-11-22T19:30:00.000Z" },
   });
   const { body } = await abfrage(gesetzt.a, gesetzt.id);
-  assert.equal(body.status, "completed");
-  assert.equal(body.answeredAt, "2026-11-22T18:51:00.000Z");
-  assert.equal(body.endedAt, "2026-11-22T19:00:00.000Z");
+  assert.equal(body.status, "failed", "die Zeile gilt, nicht der Status der Kopie");
+  assert.equal(body.answeredAt, "2026-11-22T18:52:00.000Z");
+  assert.equal(body.endedAt, "2026-11-22T19:30:00.000Z");
   const leer = await beendeteKopie({ eigen: { answeredAt: null, endedAt: null }, zeile: { answeredAt: "2026-11-22T18:52:00.000Z", endedAt: "2026-11-22T19:30:00.000Z" } });
   const leerBody = (await abfrage(leer.a, leer.id)).body;
   assert.equal(leerBody.answeredAt, "2026-11-22T18:52:00.000Z");

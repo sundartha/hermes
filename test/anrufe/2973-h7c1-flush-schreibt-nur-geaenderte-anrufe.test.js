@@ -7,9 +7,17 @@ const KUNDE = "t_h7c1_kunde";
 const ZIEL = "+4915112349966";
 const ABSENDER = "+4930555000366";
 
-const runnerFuer = (db) => ({
-  withClient: (fn) => fn({ query: (text, params) => db.query(text, params), exec: (sql) => db.exec(sql) }),
-});
+const runnerFuer = (db) => {
+  const sitzung = { query: (text, params) => db.query(text, params), exec: (sql) => db.exec(sql) };
+  let vorige = Promise.resolve();
+  return {
+    withClient: (fn) => {
+      const lauf = vorige.then(() => fn(sitzung));
+      vorige = lauf.catch(() => {});
+      return lauf;
+    },
+  };
+};
 
 const setzeKontext = (db, tenantId) => db.query(`SELECT set_config('app.current_tenant', $1, false)`, [tenantId]);
 
