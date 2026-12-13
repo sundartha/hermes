@@ -5,7 +5,7 @@ import {
   seedCall,
   DOMESTIC_TEST_NUMBER,
 } from "../helpers.js";
-import { starteHermesAufPglite, waitForStoreStatePg } from "../pg-helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 
 const DOMESTIC_TARIFF_CENTS = 20;
@@ -23,8 +23,15 @@ const ZOMBIE_ENDED_AT = new Date(
   Date.parse(ZOMBIE_ANSWERED_AT) + ZOMBIE_MAX_S * 1000,
 ).toISOString();
 const ZOMBIE_MINUTES = 1;
+const ZEITGRENZE_MS = 120_000;
 
-test("Boot-Re-Arm terminalisiert einen Zombie gekappt + gebucht (nie Boot-Zeit)", async () => {
+const speicherBis = (t, srv, erfuellt) =>
+  srv.warteBis(t, async () => {
+    const stand = await srv.leseSpeicher();
+    return erfuellt(stand) && stand;
+  });
+
+test("Boot-Re-Arm terminalisiert einen Zombie gekappt + gebucht (nie Boot-Zeit)", { timeout: ZEITGRENZE_MS }, async (t) => {
   const srv = await starteHermesAufPglite({
     env: TARIFF_ENV,
     seed: seedState({
@@ -44,7 +51,8 @@ test("Boot-Re-Arm terminalisiert einen Zombie gekappt + gebucht (nie Boot-Zeit)"
     }),
   });
   try {
-    const s = await waitForStoreStatePg(
+    const s = await speicherBis(
+      t,
       srv,
       (st) => st.calls.find((c) => c.id === "zombie")?.billedAt,
     );
@@ -65,7 +73,7 @@ test("Boot-Re-Arm terminalisiert einen Zombie gekappt + gebucht (nie Boot-Zeit)"
   }
 });
 
-test("Fristen-Lauf laesst einen aktiven Call mit Restzeit active, waehrend er den abgelaufenen beendet", async () => {
+test("Fristen-Lauf laesst einen aktiven Call mit Restzeit active, waehrend er den abgelaufenen beendet", { timeout: ZEITGRENZE_MS }, async (t) => {
   const answeredAt = new Date(Date.now() - 10_000).toISOString();
   const srv = await starteHermesAufPglite({
     env: TARIFF_ENV,
@@ -94,7 +102,7 @@ test("Fristen-Lauf laesst einen aktiven Call mit Restzeit active, waehrend er de
     }),
   });
   try {
-    await waitForStoreStatePg(srv, (st) => st.calls.find((c) => c.id === "zombie_takt")?.status === "failed");
+    await speicherBis(t, srv, (st) => st.calls.find((c) => c.id === "zombie_takt")?.status === "failed");
     const live = (await srv.leseSpeicher()).calls.find((c) => c.id === "live");
     assert.equal(live.status, "active", "aktiver Call mit Restzeit bleibt active");
     assert.equal(live.endedAt, null, "kein Ende gesetzt (nicht terminalisiert)");

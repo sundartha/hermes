@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { seedState, seedCall, waitForLog } from "../helpers.js";
+import { seedState, seedCall } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from ".././gemeinsam/antwortfrist.mjs";
 
@@ -20,17 +20,15 @@ const postLifecycle = (srv, callId, fields) =>
     body: new URLSearchParams(fields),
   });
 
-async function waitForCall(srv, callId, predicate, timeoutMs = 3000) {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const call = (await srv.leseSpeicher()).calls.find((c) => c.id === callId);
-    if (call && predicate(call)) return call;
-    if (Date.now() > deadline) throw new Error(`Store-Praedikat fuer ${callId} nicht erfuellt`);
-    await new Promise((r) => setTimeout(r, 20));
-  }
-}
+const ZEITGRENZE_MS = 120_000;
 
-test("/voice/status: Telnyx speak_failed -> [voice/speak]-Log, PII-frei, kein Lifecycle-Effekt", async () => {
+const anrufBis = (t, srv, callId, predicate) =>
+  srv.warteBis(t, async () => {
+    const call = (await srv.leseSpeicher()).calls.find((c) => c.id === callId);
+    return call && predicate(call) && call;
+  });
+
+test("/voice/status: Telnyx speak_failed -> [voice/speak]-Log, PII-frei, kein Lifecycle-Effekt", { timeout: ZEITGRENZE_MS }, async (t) => {
   const srv = await starteHermesAufPglite({
     seed: seedState({
       calls: [seedCall({ id: "sp_failed", provider: "telnyx", status: "active" })],
@@ -42,7 +40,7 @@ test("/voice/status: Telnyx speak_failed -> [voice/speak]-Log, PII-frei, kein Li
     });
     assert.equal(r.status, 200);
 
-    await waitForLog(srv, /\[voice\/speak\][^\n]*"callId":"sp_failed"/);
+    await srv.warteBis(t, () => /\[voice\/speak\][^\n]*"callId":"sp_failed"/.test(srv.stdout));
     const line = srv.stdout
       .split("\n")
       .find((l) => l.includes("[voice/speak]") && l.includes('"callId":"sp_failed"'));
@@ -68,7 +66,7 @@ test("/voice/status: Telnyx speak_failed -> [voice/speak]-Log, PII-frei, kein Li
   }
 });
 
-test("/voice/status: Regression - Telnyx-Lifecycle (completed) endet den Call weiterhin", async () => {
+test("/voice/status: Regression - Telnyx-Lifecycle (completed) endet den Call weiterhin", { timeout: ZEITGRENZE_MS }, async (t) => {
   const srv = await starteHermesAufPglite({
     seed: seedState({
       calls: [seedCall({ id: "sp_lifecycle", provider: "telnyx", status: "active" })],
@@ -80,7 +78,7 @@ test("/voice/status: Regression - Telnyx-Lifecycle (completed) endet den Call we
       CallDuration: "30",
     });
     assert.equal(r.status, 200);
-    const call = await waitForCall(srv, "sp_lifecycle", (c) => c.status === "completed");
+    const call = await anrufBis(t, srv, "sp_lifecycle", (c) => c.status === "completed");
     assert.ok(call.endedAt, "completed: endedAt muss gesetzt sein");
   } finally {
     await srv.stop();

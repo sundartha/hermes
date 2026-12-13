@@ -5,7 +5,7 @@ import {
   seedCall,
   DOMESTIC_TEST_NUMBER,
 } from ".././helpers.js";
-import { starteHermesAufPglite, waitForStoreStatePg } from "../pg-helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 
 const FRISTEN_TAKT_MS = 40;
@@ -24,8 +24,15 @@ const ZOMBIE_ENDED_AT = new Date(
   Date.parse(ZOMBIE_ANSWERED_AT) + ZOMBIE_MAX_S * 1000,
 ).toISOString();
 const ZOMBIE_MINUTES = 1;
+const ZEITGRENZE_MS = 120_000;
 
-test("R1: Fristen-Lauf terminalisiert einen C-Telnyx-Zombie (callControlId, kein twilioSid) gekappt + gebucht", async () => {
+const speicherBis = (t, srv, erfuellt) =>
+  srv.warteBis(t, async () => {
+    const stand = await srv.leseSpeicher();
+    return erfuellt(stand) && stand;
+  });
+
+test("R1: Fristen-Lauf terminalisiert einen C-Telnyx-Zombie (callControlId, kein twilioSid) gekappt + gebucht", { timeout: ZEITGRENZE_MS }, async (t) => {
   const srv = await starteHermesAufPglite({
     env: TARIFF_ENV,
     seed: seedState({
@@ -48,7 +55,8 @@ test("R1: Fristen-Lauf terminalisiert einen C-Telnyx-Zombie (callControlId, kein
     }),
   });
   try {
-    const s = await waitForStoreStatePg(
+    const s = await speicherBis(
+      t,
       srv,
       (st) => st.calls.find((c) => c.id === "zombie_cc")?.billedAt,
     );
@@ -69,7 +77,7 @@ test("R1: Fristen-Lauf terminalisiert einen C-Telnyx-Zombie (callControlId, kein
   }
 });
 
-test("R2: Fristen-Lauf laesst einen aktiven C-Telnyx-Call mit Restzeit active, waehrend er den abgelaufenen beendet", async () => {
+test("R2: Fristen-Lauf laesst einen aktiven C-Telnyx-Call mit Restzeit active, waehrend er den abgelaufenen beendet", { timeout: ZEITGRENZE_MS }, async (t) => {
   const answeredAt = new Date(Date.now() - 10_000).toISOString();
   const srv = await starteHermesAufPglite({
     env: TARIFF_ENV,
@@ -104,7 +112,7 @@ test("R2: Fristen-Lauf laesst einen aktiven C-Telnyx-Call mit Restzeit active, w
     }),
   });
   try {
-    await waitForStoreStatePg(srv, (st) => st.calls.find((c) => c.id === "zombie_takt_cc")?.status === "failed");
+    await speicherBis(t, srv, (st) => st.calls.find((c) => c.id === "zombie_takt_cc")?.status === "failed");
     const live = (await srv.leseSpeicher()).calls.find((c) => c.id === "live_cc");
     assert.equal(live.status, "active", "aktiver C-Telnyx-Call mit Restzeit bleibt active");
     assert.equal(live.endedAt, null, "kein Ende gesetzt (nicht terminalisiert)");

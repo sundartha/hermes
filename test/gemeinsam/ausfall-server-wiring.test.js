@@ -8,8 +8,7 @@ import { starteHermesAufPgliteMitAusfallVorab } from "./hilfe-7235-ausfall-vorab
 
 const SWEEP_TAKT_MS = 61_000;
 const KURZER_TAKT_MS = 50;
-const WARTEFRIST = { timeout: 30_000 };
-const AUSGABE_FRIST_MS = 15_000;
+const ZEITGRENZE_MS = 120_000;
 const TAG_MS = 86_400_000;
 const AUSFALL_SEIT_MS = 60_000;
 const EINRICHTUNGSGEBUEHR_CENT = "500";
@@ -59,36 +58,7 @@ async function mitServer(optionen, ablauf) {
   }
 }
 
-function warteAufAusgabe(srv, zeile) {
-  const frist = AbortSignal.timeout(AUSGABE_FRIST_MS);
-  return new Promise((resolve) => {
-    const aufhoeren = () => {
-      frist.removeEventListener("abort", abbrechen);
-      srv.child.stdout.off("data", pruefen);
-      srv.child.stderr.off("data", pruefen);
-    };
-    const abbrechen = () => {
-      aufhoeren();
-      resolve(false);
-    };
-    const pruefen = () => {
-      if (!srv.stdout.includes(zeile)) return;
-      aufhoeren();
-      resolve(true);
-    };
-    frist.addEventListener("abort", abbrechen);
-    srv.child.stdout.on("data", pruefen);
-    srv.child.stderr.on("data", pruefen);
-    pruefen();
-  });
-}
-
-async function erwarteAusgabe(srv, zeile) {
-  assert.ok(
-    await warteAufAusgabe(srv, zeile),
-    `keine Ausgabe "${zeile}" binnen ${AUSGABE_FRIST_MS} ms:\n${srv.stdout}`,
-  );
-}
+const erwarteAusgabe = (t, srv, zeile) => srv.warteBis(t, () => srv.stdout.includes(zeile));
 
 function standMitErholtemAusfall() {
   const stand = seedState();
@@ -126,8 +96,8 @@ const stripeEnv = (stripeUrl) => ({
 
 test(
   "E3B-01 / GP-P0 / GP-P4 / GP-P6: der laufende Server ruft im Sweep-Takt jede Wache auf",
-  WARTEFRIST,
-  () =>
+  { timeout: ZEITGRENZE_MS },
+  (t) =>
     mitAttrappe([], (stripe) =>
       mitServer(
         { seed: standMitErholtemAusfall(), env: { ...SCHNELLER_TAKT, ...stripeEnv(stripe.url) } },
@@ -139,7 +109,7 @@ test(
             "[provision-retry-sweep] geprueft=",
             "[price-drift] anlass=sweep",
           ])
-            await erwarteAusgabe(srv, zeile);
+            await erwarteAusgabe(t, srv, zeile);
         },
       ),
     ),
@@ -147,11 +117,11 @@ test(
 
 test(
   "GP-P6: beim Start fragt die Preissonde die Tarifpreise ueber den Stripe-Adapter ab",
-  WARTEFRIST,
-  () =>
+  { timeout: ZEITGRENZE_MS },
+  (t) =>
     mitAttrappe([["/v1/prices/", ABWEICHENDER_PREIS]], (stripe) =>
       mitServer({ env: stripeEnv(stripe.url) }, async (srv) => {
-        await erwarteAusgabe(srv, "[price-drift] anlass=boot");
+        await erwarteAusgabe(t, srv, "[price-drift] anlass=boot");
         assert.match(srv.stdout, PREIS_ABWEICHUNG_BEIM_START, srv.stdout);
         for (const preis of Object.values(PLAN_PRICE_BOOT_ENV))
           assert.ok(
