@@ -9,6 +9,7 @@ import { POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
 import { sperrAenderungen } from "../gemeinsam/sperr-aenderungen.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
 import { EL_INBOUND_ACCESS_BOOT_ENV } from "../helpers.js";
+import { START_ROUTINE, START_SPERRE_NAMENSRAUM } from "../../src/begriffe/speicher.ts";
 
 const ZEITGRENZE_MS = 120_000;
 const HTTP_OK = 200;
@@ -77,14 +78,19 @@ async function gleichstandHerstellen(db) {
 async function wartendeAufGleichstand(verbindung) {
   const { rows } = await verbindung.query(
     `SELECT count(*)::int AS anzahl FROM pg_locks
-      WHERE relation = $1::regclass AND NOT granted`,
+      WHERE relation = $1::regclass AND NOT granted
+        AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`,
     [GLEICHSTAND_TABELLE],
   );
   return rows[0].anzahl;
 }
 
 async function gleichstandFreigeben(t, { gleichstand, leser, sperren, instanzen }) {
-  await nebenherBis(t, { instanzen, quellen: [sperren] }, async () => (await wartendeAufGleichstand(leser)) >= BEIDE);
+  await nebenherBis(
+    t,
+    { instanzen, quellen: [sperren] },
+    async () => Boolean(await sperren.lesen()) && (await wartendeAufGleichstand(leser)) >= BEIDE,
+  );
   const wartende = await wartendeAufGleichstand(leser);
   await gleichstand.query("COMMIT");
   return wartende;
@@ -174,26 +180,18 @@ async function nummerEinfuegenAnhalten(verbindung) {
     FOR EACH ROW EXECUTE FUNCTION start_sperre_test_verzoegern()`);
 }
 
-async function zaehleSperren(verbindung, bedingung, parameter = []) {
-  const { rows } = await verbindung.query(
-    `SELECT count(*)::int AS anzahl FROM pg_locks WHERE locktype = 'advisory' AND ${bedingung}`,
-    parameter,
-  );
-  return rows[0].anzahl;
-}
-
-function bisHeilungDieSperreFreigibt(t, { verbindung, sperren, instanz }) {
-  return nebenherBis(
-    t,
-    { instanzen: [instanz], quellen: [sperren] },
-    async () =>
-      instanz.ausgabe().includes(HEILUNG_FERTIG) &&
-      (await zaehleSperren(verbindung, `objsubid = ${ZWEI_SCHLUESSEL_FORM} AND granted`)) === 0,
-  );
+async function bisHeilungDieSperreFreigibt(t, { verbindung, instanz }) {
+  await nebenherBis(t, { instanzen: [instanz] }, () => instanz.ausgabe().includes(HEILUNG_FERTIG));
+  await verbindung.query("SELECT pg_advisory_lock($1, $2)", [START_SPERRE_NAMENSRAUM, START_ROUTINE.HEILUNG]);
+  await verbindung.query("SELECT pg_advisory_unlock($1, $2)", [START_SPERRE_NAMENSRAUM, START_ROUTINE.HEILUNG]);
 }
 
 function bisAmGleichstand(t, { leser, sperren, instanz }) {
-  return nebenherBis(t, { instanzen: [instanz], quellen: [sperren] }, async () => (await wartendeAufGleichstand(leser)) > 0);
+  return nebenherBis(
+    t,
+    { instanzen: [instanz], quellen: [sperren] },
+    async () => Boolean(await sperren.lesen()) && (await wartendeAufGleichstand(leser)) > 0,
+  );
 }
 
 function heilUmgebung(sms, vorfaelle) {
@@ -256,7 +254,7 @@ test(
       b.anhalten();
       await gleichstand.query("COMMIT");
       const [a] = starteHermesNebenher(t, db.adresse, [umgebung]);
-      await bisHeilungDieSperreFreigibt(t, { verbindung: verwaltung, sperren, instanz: a });
+      await bisHeilungDieSperreFreigibt(t, { verbindung: verwaltung, instanz: a });
       b.fortsetzen();
       await Promise.all([a.bereit, b.bereit]);
       await vorfaelle.schranke();

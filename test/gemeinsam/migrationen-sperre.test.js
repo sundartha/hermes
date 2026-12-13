@@ -97,8 +97,11 @@ test(
     const sperren = await sperrAenderungen(t, db.adresse);
 
     const [instanz] = starteHermesNebenher(t, db.adresse, [TOKEN]);
-    const quellen = [sperren];
-    await nebenherBis(t, { instanzen: [instanz], quellen }, () => sperreGehalten(beobachter));
+    await nebenherBis(
+      t,
+      { instanzen: [instanz], quellen: [sperren] },
+      async () => Boolean(await sperren.lesen()) && (await sperreGehalten(beobachter)),
+    );
     assert.equal(await sperreGehalten(beobachter), true);
     assert.ok(!PORT_ZEILE.test(instanz.ausgabe()), "der Lauf ist noch nicht fertig");
 
@@ -106,7 +109,8 @@ test(
     assert.equal(await instanz.bereit, true, instanz.ausgabe());
     await nebenherBis(t, { instanzen: [instanz] }, () => PORT_ZEILE.test(instanz.ausgabe()));
     assert.equal(await healthzStatus(instanz), HTTP_OK);
-    await nebenherBis(t, { instanzen: [instanz], quellen }, async () => !(await sperreGehalten(beobachter)));
+    await bremse.query("SELECT pg_advisory_lock($1, $2)", [SPERRE_KLASSE, SPERRE_OBJEKT]);
+    await bremse.query("SELECT pg_advisory_unlock($1, $2)", [SPERRE_KLASSE, SPERRE_OBJEKT]);
     assert.equal(await sperreGehalten(beobachter), false);
   },
 );
@@ -133,7 +137,7 @@ test(
 
     const lauf = store.init();
     const gemeldet = () => log.mock.calls.some((aufruf) => aufruf.arguments[0] === WARTEMELDUNG);
-    await warteBis(t, { quellen: [sperren] }, gemeldet);
+    await warteBis(t, { quellen: [sperren] }, async () => Boolean(await sperren.lesen()) && gemeldet());
     assert.ok(gemeldet());
 
     await halter.query("SELECT pg_advisory_unlock($1, $2)", [SPERRE_KLASSE, SPERRE_OBJEKT]);
