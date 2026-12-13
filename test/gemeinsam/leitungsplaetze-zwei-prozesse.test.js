@@ -45,6 +45,9 @@ const konversationBis = (sql, { t, aenderungen }) =>
   warteBis(t, { quellen: [aenderungen] }, async () =>
     (await sql(KONVERSATION_SQL)).rows.find((zeile) => zeile.id !== null)?.id,
   );
+const GEBRUECKT_SQL = "SELECT bridged_at FROM call WHERE elevenlabs_conversation_id = $1";
+const aufgebautBis = (sql, konversation, { t, aenderungen }) =>
+  warteBis(t, { quellen: [aenderungen] }, async () => Boolean((await sql(GEBRUECKT_SQL, [konversation])).rows[0]?.bridged_at));
 const PLATZ_ZEILEN_SQL = "SELECT count(*)::int AS anzahl FROM leitungsplatz WHERE anbieter = 'elevenlabs'";
 const GESPRAECH_ENDE = [{ role: "agent", message: "Auf Wiederhoeren." }];
 const SPERRE_NEHMEN_SQL = "SELECT pg_advisory_lock(2665, 1)";
@@ -201,6 +204,7 @@ test("S5: ein beendetes ElevenLabs-Gespraech gibt seinen Platz in der Tabelle fr
       assert.equal(await gewaehltSeit(sql, wartend.body.callId), null);
       assert.equal(anbieter.starts().length, ELEVENLABS_PLAETZE);
       const id = await konversationBis(sql, { t, aenderungen });
+      await aufgebautBis(sql, id, { t, aenderungen });
       anbieter.beendeGespraech(id, GESPRAECH_ENDE);
       await gewaehltBis(sql, wartend.body.callId, { t, aenderungen });
       assert.equal((await sql(PLATZ_ZEILEN_SQL)).rows[0].anzahl, ELEVENLABS_PLAETZE, "der frei gewordene Platz gehoert dem Wartenden");
@@ -217,7 +221,11 @@ test("S5: das Belegen wartet auf die Sperre eines anderen Prozesses und geht dan
   await mitZweiProzessen(t, async ({ a, sql, sperren }) => {
     await sql(SPERRE_NEHMEN_SQL);
     const wartend = rufeAn(a, MANDANTEN[0]);
-    await warteBis(t, { quellen: [sperren] }, async () => (await sql(WARTENDE_SPERREN_SQL)).rows[0].anzahl === 1);
+    await warteBis(t, { quellen: [sperren] }, async () => {
+      await sperren.lesen();
+      const { rows } = await sql(WARTENDE_SPERREN_SQL);
+      return rows[0].anzahl === 1;
+    });
     await sql(SPERRE_GEBEN_SQL);
     assert.equal((await wartend).status, HTTP_OK);
   });
@@ -231,6 +239,7 @@ test("S5: scheitert das Freigeben in der Datenbank, bleibt der Platz bis zum Abl
       assert.equal((await rufeAn(a, MANDANTEN[0])).status, HTTP_OK);
       await startsBis(t, anbieter, 1);
       const id = await konversationBis(sql, { t, aenderungen });
+      await aufgebautBis(sql, id, { t, aenderungen });
       await sql("BEGIN");
       await sql("LOCK TABLE leitungsplatz IN ACCESS EXCLUSIVE MODE");
       try {

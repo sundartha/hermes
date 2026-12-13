@@ -161,7 +161,11 @@ test(
       await sql("SELECT pg_advisory_lock($1, hashtext($2))", schluessel);
       const antwortet = antwort(rufeAnMit(a, { to: ZIEL_A }));
       try {
-        await warteBis(t, { quellen: [sperren] }, async () => (await sql(SPERRE_WARTET_SQL)).rows[0].anzahl >= 1);
+        await warteBis(t, { quellen: [sperren] }, async () => {
+          await sperren.lesen();
+          const { rows } = await sql(SPERRE_WARTET_SQL);
+          return rows[0].anzahl >= 1;
+        });
         await sql(`REVOKE SELECT ON call FROM ${rolle}`);
         await sql(`GRANT SELECT (${spalten.filter((name) => name !== "goal").join(", ")}) ON call TO ${rolle}`);
       } finally {

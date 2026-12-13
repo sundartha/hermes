@@ -28,7 +28,7 @@ const ENV = Object.freeze({
 const KONVERSATION_SQL =
   "SELECT elevenlabs_conversation_id AS id FROM call WHERE elevenlabs_conversation_id IS NOT NULL ORDER BY seq LIMIT 1";
 const RESERVEN_SQL = "SELECT call_id, cents::int AS cents FROM budget_reservierung ORDER BY angelegt_um";
-const SCHREIBER_WARTET_SQL = "SELECT pid FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND query ILIKE '%usage%'";
+const SCHREIBER_WARTET_SQL = "SELECT pid FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock' AND query ILIKE '%usage%'";
 const VERBRAUCH_SQL = "SELECT round(cost_eur * 100)::int AS cent FROM usage WHERE tenant_id = $1";
 
 function adminAdresse(rollenAdresse) {
@@ -94,8 +94,12 @@ test("Reserve von Anruf A bleibt, bis seine Kosten in usage stehen; Anruf B uebe
 
     anbieter.beendeGespraech(id, [{ role: "agent", message: "Auf Wiederhoeren." }]);
 
-    await warteBis(t, { quellen: [sperren] }, async () => (await sql(SCHREIBER_WARTET_SQL)).rows.length > 0);
-        const zweite = rufeAn(b);
+    await warteBis(t, { quellen: [sperren] }, async () => {
+      await sperren.lesen();
+      const { rows } = await sql(SCHREIBER_WARTET_SQL);
+      return rows.length > 0;
+    });
+    const zweite = rufeAn(b);
     const antwortB = await zweite;
     assert.equal((await sql(RESERVEN_SQL)).rows.length, 1, "nur die Reserve von A darf stehen");
     await sperre.query("COMMIT");
