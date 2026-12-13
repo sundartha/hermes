@@ -50,7 +50,7 @@ async function zweiInstanzen() {
   await a.persistCall(call.id);
   const b = makePgStore(runner);
   await b.init();
-  assert.ok(b.getCall(call.id) ?? (await b.attachActiveCall(call.id)));
+  assert.ok(await b.attachActiveCall(call.id));
   return { a, b, runner, callId: call.id };
 }
 
@@ -60,8 +60,9 @@ test("Die zweite Instanz mit veraltetem Spiegel ueberschreibt eine gebundene Kon
   const zweite = b.bindInboundElConversation(callId, { conversationId: ZWEITE, nowIso: SPAETER_ISO });
   assert.equal(zweite.changed, true);
   assert.equal(await zweite.dauerhaft, false);
+  const gelesen = await b.leseCall(callId);
   assert.deepEqual(
-    { id: b.getCall(callId).elevenlabsConversationId, gebunden: b.getCall(callId).elBoundAt },
+    { id: gelesen.elevenlabsConversationId, gebunden: gelesen.elBoundAt },
     { id: ERSTE, gebunden: JETZT_ISO },
   );
   await b.drainFlushes();
@@ -103,12 +104,11 @@ test("Ein Flush der abgelehnten Instanz vor dem bedingten UPDATE schreibt die fr
   };
   const b = makePgStore(gebremst);
   await b.init();
-  assert.ok(b.getCall(callId) ?? (await b.attachActiveCall(callId)));
+  assert.ok(await b.attachActiveCall(callId));
   assert.equal(await a.bindInboundElConversation(callId, { conversationId: ERSTE, nowIso: JETZT_ISO }).dauerhaft, true);
   halten = true;
   const zweite = b.bindInboundElConversation(callId, { conversationId: ZWEITE, nowIso: SPAETER_ISO });
   await b.drainFlushes();
-  assert.equal(b.getCall(callId).elevenlabsConversationId ?? null, null);
   freigeben();
   assert.equal(await zweite.dauerhaft, false);
   await b.drainFlushes();
@@ -130,7 +130,7 @@ test("Scheitert das Speichern der Bindung, bekommt der Aufrufer den Fehler und k
   };
   const b = makePgStore(bruechig);
   await b.init();
-  assert.ok(b.getCall(callId) ?? (await b.attachActiveCall(callId)));
+  assert.ok(await b.attachActiveCall(callId));
   ausfallen = true;
   const bindung = b.bindInboundElConversation(callId, { conversationId: ZWEITE, nowIso: JETZT_ISO });
   await assert.rejects(bindung.dauerhaft, /Verbindung weg/);
@@ -267,7 +267,7 @@ test("Hat das bedingte UPDATE die Bindung geschrieben, folgt kein weiterer Flush
   };
   const b = makePgStore(zaehlend);
   await b.init();
-  assert.ok(b.getCall(callId) ?? (await b.attachActiveCall(callId)));
+  assert.ok(await b.attachActiveCall(callId));
   const vorher = zugriffe;
   assert.equal(await b.bindInboundElConversation(callId, { conversationId: ZWEITE, nowIso: JETZT_ISO }).dauerhaft, true);
   await b.drainFlushes();

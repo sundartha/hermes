@@ -62,7 +62,7 @@ test("Ein Flush zwischen dem Schreiben und der Bestaetigung der Konversation set
   const gebremst = runnerMitGehaltenerBestaetigung(runner);
   const store = makePgStore(gebremst.runner);
   await store.init();
-  assert.ok(store.getCall(callId) ?? (await store.attachActiveCall(callId)));
+  assert.ok(await store.attachActiveCall(callId));
   gebremst.haltenAb();
   const bindung = store.bindInboundElConversation(callId, { conversationId: KONVERSATION, nowIso: JETZT_ISO });
   store.save();
@@ -77,7 +77,7 @@ test("Eine im Speicher gesetzte Konversation kommt beim naechsten Flush in die l
   const { runner, callId } = await wartenderAnruf();
   const store = makePgStore(runner);
   await store.init();
-  assert.ok(store.getCall(callId) ?? (await store.attachActiveCall(callId)));
+  assert.ok(await store.attachActiveCall(callId));
   store.recordElevenlabsConversationId(callId, KONVERSATION);
   await store.drainFlushes();
   assert.equal((await zeileLesen(runner, callId)).konversation, KONVERSATION);
@@ -87,10 +87,10 @@ test("Ein Flush mit veraltetem Spiegel ersetzt eine gebundene Konversation und i
   const { runner, callId } = await wartenderAnruf();
   const veraltet = makePgStore(runner);
   await veraltet.init();
-  assert.ok(veraltet.getCall(callId) ?? (await veraltet.attachActiveCall(callId)));
+  assert.ok(await veraltet.attachActiveCall(callId));
   const bindende = makePgStore(runner);
   await bindende.init();
-  assert.ok(bindende.getCall(callId) ?? (await bindende.attachActiveCall(callId)));
+  assert.ok(await bindende.attachActiveCall(callId));
   assert.equal(await bindende.bindInboundElConversation(callId, { conversationId: KONVERSATION, nowIso: JETZT_ISO }).dauerhaft, true);
   veraltet.recordElevenlabsConversationId(callId, "conv_6303_fremde");
   await veraltet.drainFlushes();

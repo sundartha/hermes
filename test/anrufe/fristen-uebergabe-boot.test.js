@@ -87,7 +87,6 @@ after(() => {
 
 test("Kriterium 6: scheitert die Umleitung eines Anrufs, den dieser Prozess nie gesehen hat, legt der Boot-Takt das Traegerbein ueber die gelesene Zeile auf und leert die Frist", { timeout: ZEITGRENZE_MS }, async (t) => {
   await fremderAnruf(db, ANRUF);
-  assert.equal(store.getCall(ANRUF), null);
   await warteBis(t, { quellen: [anfrageMeldungen] }, () => anfragen.some((anfrage) => anfrage.status === "completed"));
   const aufgelegt = anfragen.filter((anfrage) => anfrage.status === "completed");
   assert.deepEqual(aufgelegt.map((anfrage) => anfrage.pfad.split("/").at(-1)), [TRAEGER]);

@@ -39,7 +39,7 @@ test("abgehobener Anruf, der noch als laufend gilt, aber schon eine Endzeit trä
     { message: "Ende nicht gespeichert" },
     "ein noch laufender Anruf gilt trotz Endzeit nicht als beendet, finishCall lehnt mit „Ende nicht gespeichert“ ab",
   );
-  assert.equal(store.getCall(call.id).billedAt ?? null, null, "der Anruf trägt danach kein billedAt");
+  assert.equal((await store.leseCall(call.id)).billedAt ?? null, null, "der Anruf trägt danach kein billedAt");
   assert.deepEqual(gemeldeteMinuten, [], "kein Ereignis voice_minute");
   assert.deepEqual(kostenBuchungen, [], "keine Kostenbuchung");
 });

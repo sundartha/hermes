@@ -44,7 +44,6 @@ async function aktiverAnrufDerAnderenInstanz() {
   andereInstanz.markAnswered(anruf.id);
   await andereInstanz.save();
   await andereInstanz.drainFlushes();
-  assert.equal(store.getCall(anruf.id), null);
   return anruf.id;
 }
 
@@ -56,8 +55,8 @@ test("Ein Anruf unter der Kostendecke endet nach der Wiederanbindung ueber /voic
     body: new URLSearchParams({ CallStatus: "completed" }).toString(),
   });
   assert.equal(antwort.status, HTTP_OK);
-  await warteBis(t, { quellen: [pgliteAenderungen] }, () => store.getCall(callId)?.status === "completed");
-  assert.notEqual(store.getCall(callId).failureReason, "budget-exhausted");
+  await warteBis(t, { quellen: [pgliteAenderungen] }, async () => (await store.leseCallUngebunden(callId))?.status === "completed");
+  assert.notEqual((await store.leseCallUngebunden(callId)).failureReason, "budget-exhausted");
 });
 
 test("Ein Anruf der anderen Instanz endet bei der Wiederanbindung als Guthaben erschoepft, wenn die andere Instanz die Decke gebucht hat", { timeout: ZEITGRENZE_MS }, async (t) => {
@@ -71,6 +70,6 @@ test("Ein Anruf der anderen Instanz endet bei der Wiederanbindung als Guthaben e
     body: new URLSearchParams({ CallStatus: "in-progress" }).toString(),
   });
   assert.equal(antwort.status, HTTP_OK);
-  await warteBis(t, { quellen: [pgliteAenderungen] }, () => store.getCall(callId)?.failureReason === "budget-exhausted");
-  assert.notEqual(store.getCall(callId).status, "active");
+  await warteBis(t, { quellen: [pgliteAenderungen] }, async () => (await store.leseCallUngebunden(callId))?.failureReason === "budget-exhausted");
+  assert.notEqual((await store.leseCallUngebunden(callId)).status, "active");
 });

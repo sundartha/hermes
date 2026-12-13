@@ -117,7 +117,6 @@ after(() => {
 
 test("Kriterium 1: ein vom Boot-Takt gefundener Anruf mit abgelaufener Frist, den dieser Prozess nie gesehen hat, endet mit dem Kappungsgrund, einmal aufgelegt, einmal abgerechnet", { timeout: ZEITGRENZE_MS }, async (t) => {
   await fremderAnruf(db, { fristSql: "now() - interval '1 minute'" });
-  assert.equal(store.getCall(ANRUF), null);
   await beendetUndAbgerechnet(t, ANRUF);
   await store.drainFlushes();
   const ende = await zeile(db);

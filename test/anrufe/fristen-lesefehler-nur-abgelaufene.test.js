@@ -45,13 +45,13 @@ test("Kriterium 7: bei nicht lesbarer Frist endet nur der abgelaufene Anruf, ein
   };
   const abgelaufen = await neu(CARRIER_ID, 2 * MINUTE_MS);
   const laeuft = await neu("CA_laeuft_noch", 1000);
-  const beendetUndAbgerechnet = () => {
-    const call = store.getCall(abgelaufen.id);
+  const beendetUndAbgerechnet = async () => {
+    const call = await store.leseCallUngebunden(abgelaufen.id);
     return call?.status === "completed" && Boolean(call.billedAt);
   };
   await warteBis(t, { quellen: [pgliteAenderungen] }, beendetUndAbgerechnet);
   const lesefehlerBisEnde = fehlerzeilen.filter((eintrag) => eintrag === LESEFEHLER_ZEILE).length;
-  assert.equal(store.getCall(laeuft.id).status, "active");
+  assert.equal((await store.leseCallUngebunden(laeuft.id)).status, "active");
   assert.deepEqual(aufgelegt, [CARRIER_ID]);
   await store.drainFlushes();
   const ende = await zeile(abgelaufen.id);
