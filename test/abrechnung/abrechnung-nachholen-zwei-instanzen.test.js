@@ -158,7 +158,10 @@ async function mitNachholAufbau(t, lauf) {
         return (await abrufMitFrist(`${instanz.localUrl}${pfad}`, optionen)).status;
       },
       warte: (instanzen, bedingung) =>
-        warteBis(t, { quellen: [aenderungen, sperren, telnyx.ereignisse, ...instanzen.map((instanz) => instanz.ereignisse)] }, bedingung),
+        warteBis(t, { quellen: [aenderungen, sperren, telnyx.ereignisse, ...instanzen.map((instanz) => instanz.ereignisse)] }, async () => {
+          await sperren.lesen();
+          return bedingung();
+        }),
     };
     await lauf(lage);
   });

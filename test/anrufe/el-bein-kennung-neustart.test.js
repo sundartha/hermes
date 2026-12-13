@@ -42,7 +42,10 @@ async function mitHermesAufPostgres(t, lauf) {
   const gestartet = [];
   const quellen = { aenderungen: null, sperren: null };
   const bis = (bedingung) =>
-    warteBis(t, { quellen: [quellen.aenderungen, quellen.sperren, ...gestartet.map((instanz) => instanz.ereignisse)] }, bedingung);
+    warteBis(t, { quellen: [quellen.aenderungen, quellen.sperren, ...gestartet.map((instanz) => instanz.ereignisse)] }, async () => {
+      await quellen.sperren.lesen();
+      return bedingung();
+    });
   const nachAbgehobenGespeichert = async () => {
     await bis(async () => (await sql(ABGEHOBEN_SQL)).rows.length > 0);
     await bis(async () => (await sql(SCHREIBENDE_SITZUNGEN_SQL)).rows[0].anzahl === RUHE);

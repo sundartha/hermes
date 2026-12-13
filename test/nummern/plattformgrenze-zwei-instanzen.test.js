@@ -160,6 +160,7 @@ function schrankeVorDemEinfuegen(t, beobachter, sperren) {
   const gezaehlt = [false, false];
   const gezaehltQuelle = new EventEmitter();
   const andereGezaehltOderWartend = async (nummer) => {
+    await sperren.lesen();
     if (gezaehlt[1 - nummer]) return true;
     const { rows } = await beobachter.query(WARTENDE_SPERREN);
     return rows[0].anzahl > 0;

@@ -217,7 +217,10 @@ test("Fehlt die Anrufzeile in der Datenbank noch, startet der Nachlauf trotzdem"
 });
 
 const keineOffeneTransaktion = ({ t, aenderungen, sperren }, instanz, sql) =>
-  warteBis(t, { quellen: [aenderungen, sperren, instanz.ereignisse] }, async () => (await sql(OFFENE_TRANSAKTIONEN_SQL)).rows[0].anzahl === 0);
+  warteBis(t, { quellen: [aenderungen, sperren, instanz.ereignisse] }, async () => {
+    await sperren.lesen();
+    return (await sql(OFFENE_TRANSAKTIONEN_SQL)).rows[0].anzahl === 0;
+  });
 
 test("Eine einzelne Instanz startet den Nachlauf genau einmal, ohne in den Rückfall zu gehen", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitGebundenemAnruf(t, {}, async ({ sql, signer, starte, warten }) => {
