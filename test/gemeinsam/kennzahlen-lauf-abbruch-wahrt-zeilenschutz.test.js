@@ -1,10 +1,19 @@
+import { EventEmitter } from "node:events";
 import { mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { LOGIN_SUB, laufClients, starteHermesMitPglite } from "../abrechnung/server-mit-testdatenbank.js";
 import { zeitpunkt } from "./kennzahlen-anrufe.js";
-import { clientVerhalten, FRIST_MS, haengt, rundenWarten, zeitgeberAn, zeitgeberAus } from "./kennzahlen-lauf-hilfen.js";
+import { clientVerhalten, FRIST_MS, haengt, zeitgeberAn, zeitgeberAus } from "./kennzahlen-lauf-hilfen.js";
 
 const ROLLE = "kennzahlen_leser";
+const ZEITGRENZE_MS = 120_000;
+
+const abfrageGestellt = Object.assign(new EventEmitter(), { anzahl: 0 });
+const meldetGestellt = (abfrage) => (...argumente) => {
+  abfrageGestellt.anzahl += 1;
+  abfrageGestellt.emit("aenderung", "abfrage");
+  return abfrage(...argumente);
+};
 
 const laufendesHermes = await starteHermesMitPglite({
   alarmPostfach: "",
@@ -29,7 +38,7 @@ async function anrufFuer(db, tenantId, kennung) {
   });
 }
 
-test("B2: nach einem durch die Frist abgebrochenen Lauf enthält der Portal-Status von Kunde A nur den Anruf von Kunde A", async () => {
+test("B2: nach einem durch die Frist abgebrochenen Lauf enthält der Portal-Status von Kunde A nur den Anruf von Kunde A", { timeout: ZEITGRENZE_MS }, async (t) => {
   const hermes = laufendesHermes();
   const { sessionCookie } = await hermes.anmelden();
   const store = await import("../../src/store.js");
@@ -40,11 +49,12 @@ test("B2: nach einem durch die Frist abgebrochenen Lauf enthält der Portal-Stat
   await anrufFuer(hermes.db, "tenant_kunde_b", "call_kunde_b");
 
   laufClients.at(-1).emit("error", new Error("neu beginnen"));
-  const verhalten = clientVerhalten(haengt);
+  const verhalten = clientVerhalten(meldetGestellt(haengt));
   mock.method(console, "error", () => {});
   zeitgeberAn(["setTimeout"]);
+  const vorher = abfrageGestellt.anzahl;
   const takt = store.kennzahlenTakt();
-  await rundenWarten();
+  await hermes.warteBis(t, () => abfrageGestellt.anzahl > vorher, [abfrageGestellt]);
   mock.timers.tick(FRIST_MS);
   await takt;
   zeitgeberAus();
