@@ -4,6 +4,7 @@ import pg from "pg";
 
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
+import { sperrAenderungen } from "../gemeinsam/sperr-aenderungen.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
 import { makeTelnyxSigner, nowSeconds } from "../helpers.js";
 import { starteAnrufstartAttrappe } from "./elevenlabs-anrufstart-attrappe.js";
@@ -128,20 +129,23 @@ async function mitGebundenemAnruf(t, { ueberRelais = false }, lauf) {
     return instanz;
   };
   let aenderungen;
+  let sperren;
   try {
     await (await starte()).stop();
     aenderungen = await postgresAenderungen(t, db.adresse);
+    sperren = await sperrAenderungen(t, db.adresse);
     const beginn = new Date().toISOString();
     for (const [id, angenommen] of [[ANRUF, beginn], [ANRUF_OFFEN, null], [`${ANRUF_ZAUN}0`, null], [`${ANRUF_ZAUN}1`, null]]) {
       await sql(SEED_SQL, [id, BOOTSTRAP_TENANT_ID, `tok_${id}`, beginn, ANRUF_SEKUNDEN, `${KONVERSATION}_${id}`, new Date(), angenommen]);
     }
-    return await lauf({ sql, signer, starte, relais, warten: { t, aenderungen } });
+    return await lauf({ sql, signer, starte, relais, warten: { t, aenderungen, sperren } });
   } finally {
     relais?.fortsetzen();
     await Promise.all(gestartet.map((instanz) => instanz.stop()));
     await relais?.schliessen();
     await anbieter.schliessen();
     await aenderungen?.schliessen();
+    await sperren?.schliessen();
     await verwaltung.end();
   }
 }
@@ -212,8 +216,11 @@ test("Fehlt die Anrufzeile in der Datenbank noch, startet der Nachlauf trotzdem"
   });
 });
 
-const keineOffeneTransaktion = ({ t, aenderungen }, instanz, sql) =>
-  warteBis(t, { quellen: [aenderungen, instanz.ereignisse] }, async () => (await sql(OFFENE_TRANSAKTIONEN_SQL)).rows[0].anzahl === 0);
+const keineOffeneTransaktion = ({ t, aenderungen, sperren }, instanz, sql) =>
+  warteBis(t, { quellen: [aenderungen, sperren, instanz.ereignisse] }, async () => {
+    await sperren.lesen();
+    return (await sql(OFFENE_TRANSAKTIONEN_SQL)).rows[0].anzahl === 0;
+  });
 
 test("Eine einzelne Instanz startet den Nachlauf genau einmal, ohne in den Rückfall zu gehen", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitGebundenemAnruf(t, {}, async ({ sql, signer, starte, warten }) => {

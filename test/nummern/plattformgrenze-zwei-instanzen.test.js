@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { EventEmitter } from "node:events";
 import test from "node:test";
 import pg from "pg";
 
@@ -9,9 +10,10 @@ import { makeProvisioningOrchestrator } from "../../src/worker/provisioning-orch
 import { speicherBereiche } from "../../src/store.js";
 import { handleProvisionJob } from "../../src/worker/provisioning.ts";
 import { OHNE_EL_ZUGANG, withConfigNamespaces } from "../config-namespaces-helper.js";
+import { sperrAenderungen } from "../gemeinsam/sperr-aenderungen.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
 import { makeConfigOverrides } from "../helpers.js";
-import { makePgStoreMitSperre } from "../pg-helpers.js";
+import { makePgStoreMitSperre, warteBis } from "../pg-helpers.js";
 
 const { withConfigOverrides } = makeConfigOverrides(basisKonfiguration);
 const ZEITGRENZE_MS = 120_000;
@@ -153,22 +155,24 @@ async function ausloesenUndAbarbeiten(instanz, mandant) {
 
 const ABGELEHNT = { ok: false, fehler: "already_provisioned" };
 const WARTENDE_SPERREN = "SELECT count(*)::int AS anzahl FROM pg_locks WHERE NOT granted AND locktype = 'advisory' AND classid = 5787 AND objid = 1 AND database = (SELECT oid FROM pg_database WHERE datname = current_database())";
-const SCHRANKE_VERSUCHE = 20_000;
 
-function schrankeVorDemEinfuegen(beobachter) {
+function schrankeVorDemEinfuegen(t, beobachter, sperren) {
   const gezaehlt = [false, false];
+  const gezaehltQuelle = new EventEmitter();
+  const andereGezaehltOderWartend = async (nummer) => {
+    await sperren.lesen();
+    if (gezaehlt[1 - nummer]) return true;
+    const { rows } = await beobachter.query(WARTENDE_SPERREN);
+    return rows[0].anzahl > 0;
+  };
   const instanzMit = (nummer) => async (text) => {
     if (text.includes("nummern_lebend_gesamt")) {
       gezaehlt[nummer] = true;
+      gezaehltQuelle.emit("aenderung", "gezaehlt", nummer);
       return;
     }
     if (!text.startsWith("INSERT INTO number")) return;
-    for (let versuch = 0; versuch < SCHRANKE_VERSUCHE; versuch += 1) {
-      if (gezaehlt[1 - nummer]) return;
-      const { rows } = await beobachter.query(WARTENDE_SPERREN);
-      if (rows[0].anzahl > 0) return;
-    }
-    throw new Error("Schranke vor dem Einfuegen lief ab");
+    await warteBis(t, { quellen: [sperren, gezaehltQuelle] }, () => andereGezaehltOderWartend(nummer));
   };
   return [instanzMit(0), instanzMit(1)];
 }
@@ -180,7 +184,8 @@ test("Zwei Mandanten auf zwei Instanzen kaufen bei Plattformgrenze 1 genau eine 
   beobachter.on("error", () => {});
   await beobachter.connect();
   t.after(() => beobachter.end());
-  const [vorA, vorB] = schrankeVorDemEinfuegen(beobachter);
+  const sperren = await sperrAenderungen(t, umgebung.db.adresse);
+  const [vorA, vorB] = schrankeVorDemEinfuegen(t, beobachter, sperren);
   const [a, b] = [await umgebung.instanz(konfig(), vorA), await umgebung.instanz(konfig(), vorB)];
   const ergebnisse = await Promise.all([ausloesenUndAbarbeiten(a, A), ausloesenUndAbarbeiten(b, B)]);
   assert.deepEqual(ergebnisse.map((e) => e.ok).sort(), [false, true]);
