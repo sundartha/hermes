@@ -2,13 +2,13 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { DOMESTIC_TEST_NUMBER, seedCall, seedState } from "../helpers.js";
-import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite, waitForStoreStatePg } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { uhrAnhalten, uhrVorstellen } from "../helpers/test-uhr.js";
 
 const HTTP_OK = 200;
 const EINE_STUNDE_MS = 60 * 60 * 1000;
-const HOECHSTENS_AUF_HINWEIS_WARTEN_MS = 20_000;
+const ZEITGRENZE_MS = 120_000;
 const VOR_DEM_VORSTELLEN = "zeit_speicher_vorher";
 const NACH_DEM_VORSTELLEN = "zeit_speicher_nachher";
 const ZIEL = "+4915112345678";
@@ -42,13 +42,12 @@ const meldeBesetzt = (srv, anrufId) =>
     body: new URLSearchParams({ CallStatus: "busy" }),
   });
 
-async function hinweisNachBesetzt(srv, anrufId) {
+async function hinweisNachBesetzt(t, srv, anrufId) {
   assert.equal((await meldeBesetzt(srv, anrufId)).status, HTTP_OK);
-  const stand = await waitForStoreStatePg(
-    srv,
-    (zustand) => (zustand.notifications ?? []).some((eintrag) => eintrag.callId === anrufId),
-    HOECHSTENS_AUF_HINWEIS_WARTEN_MS,
-  );
+  const stand = await srv.warteBis(t, async () => {
+    const zustand = await srv.leseSpeicher();
+    return (zustand.notifications ?? []).some((eintrag) => eintrag.callId === anrufId) && zustand;
+  });
   return stand.notifications.find((eintrag) => eintrag.callId === anrufId);
 }
 
@@ -57,13 +56,13 @@ async function datenbankUhrMs(srv) {
   return rows[0].ms;
 }
 
-test("zeitstempel-des-speichers: angehalten und um eine Stunde vorgestellt, liegt der Hinweis des Speichers genau eine Stunde nach dem Hinweis davor", async () => {
+test("zeitstempel-des-speichers: angehalten und um eine Stunde vorgestellt, liegt der Hinweis des Speichers genau eine Stunde nach dem Hinweis davor", { timeout: ZEITGRENZE_MS }, async (t) => {
   const srv = await starteHermesAufPglite({ seed: zweiAnrufe() });
   try {
     await uhrAnhalten(srv);
-    const vorher = await hinweisNachBesetzt(srv, VOR_DEM_VORSTELLEN);
+    const vorher = await hinweisNachBesetzt(t, srv, VOR_DEM_VORSTELLEN);
     await uhrVorstellen(srv, EINE_STUNDE_MS);
-    const nachher = await hinweisNachBesetzt(srv, NACH_DEM_VORSTELLEN);
+    const nachher = await hinweisNachBesetzt(t, srv, NACH_DEM_VORSTELLEN);
     assert.equal(
       Date.parse(nachher.at) - Date.parse(vorher.at),
       EINE_STUNDE_MS,

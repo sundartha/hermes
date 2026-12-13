@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import { seedState, seedCall, anthropicAttrappe } from "../helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
-import { bisEreignis } from "../anrufe/hermes-mit-postgres.js";
 import { starteErfolgreicheAttrappe } from "../gemeinsam/vorspann-fahrzeug.js";
 import { captureToolHandlers } from "../gemeinsam/werkzeug-registrierung.js";
 import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
@@ -20,6 +19,7 @@ const HTTP_BAD_REQUEST = 400;
 const HTTP_OK = 200;
 const WERKZEUG_GEHEIMNIS = "leere-antwort-werkzeug-geheimnis";
 const OFFEN_MS = 20000;
+const ZEITGRENZE_MS = 120_000;
 
 const RUECKFRAGE_AN = Object.freeze({
   CONSULT_ENABLED: "true",
@@ -69,7 +69,7 @@ const gespeicherterAnruf = async (id) => anrufIn(await srv.leseSpeicher(), id);
 const statusIn = (stand, id) => anrufIn(stand, id)?.consults?.[0]?.status;
 const rueckfrageStatus = async (id) => statusIn(await srv.leseSpeicher(), id);
 
-async function stelleRueckfrage(id) {
+async function stelleRueckfrage(t, id) {
   const webhook = abrufMitFrist(
     `${srv.localUrl}/webhooks/elevenlabs/consult`,
     {
@@ -80,13 +80,13 @@ async function stelleRueckfrage(id) {
     { wartezeitMs: OFFEN_MS },
   );
   offeneWebhooks.push(webhook.catch(() => null));
-  await bisEreignis(() => srv.leseSpeicher(), (stand) => statusIn(stand, id) === OFFEN, { signal: AbortSignal.timeout(OFFEN_MS) });
+  await srv.warteBis(t, async () => statusIn(await srv.leseSpeicher(), id) === OFFEN);
 }
 
 const answerConsult = () => captureToolHandlers({ consultAllowed: true, language: "de" }).get("answer_consult");
 
-test("answer_consult mit leerer Liste wird abgewiesen, die Rückfrage bleibt offen und nimmt danach die echte Antwort an", async () => {
-  await stelleRueckfrage(ANRUF_LEER);
+test("answer_consult mit leerer Liste wird abgewiesen, die Rückfrage bleibt offen und nimmt danach die echte Antwort an", { timeout: ZEITGRENZE_MS }, async (t) => {
+  await stelleRueckfrage(t, ANRUF_LEER);
   const leer = await answerConsult()({ call_id: ANRUF_LEER, event_id: RUECKFRAGE, answers: [] });
   assert.equal(leer.structuredContent.accepted, false, LEERE_ANTWORT_SCHLIESST);
   assert.equal(await rueckfrageStatus(ANRUF_LEER), OFFEN, LEERE_ANTWORT_SCHLIESST);
@@ -96,8 +96,8 @@ test("answer_consult mit leerer Liste wird abgewiesen, die Rückfrage bleibt off
   assert.ok((await gespeicherterAnruf(ANRUF_LEER)).context.key_facts.includes(ECHTE_ANTWORT));
 });
 
-test("die leere Liste bekommt am Eingang dieselbe 400-Meldung wie ein fehlendes answers", async () => {
-  await stelleRueckfrage(ANRUF_ROUTE);
+test("die leere Liste bekommt am Eingang dieselbe 400-Meldung wie ein fehlendes answers", { timeout: ZEITGRENZE_MS }, async (t) => {
+  await stelleRueckfrage(t, ANRUF_ROUTE);
   const antwort = await abrufMitFrist(`${srv.localUrl}/api/calls/${ANRUF_ROUTE}/consult/answer`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -108,8 +108,8 @@ test("die leere Liste bekommt am Eingang dieselbe 400-Meldung wie ein fehlendes 
   assert.equal(await rueckfrageStatus(ANRUF_ROUTE), OFFEN);
 });
 
-test("answer_consult mit status working ohne answers quittiert weiter und lässt die Rückfrage offen", async () => {
-  await stelleRueckfrage(ANRUF_ARBEITET);
+test("answer_consult mit status working ohne answers quittiert weiter und lässt die Rückfrage offen", { timeout: ZEITGRENZE_MS }, async (t) => {
+  await stelleRueckfrage(t, ANRUF_ARBEITET);
   const quittung = await answerConsult()({ call_id: ANRUF_ARBEITET, event_id: RUECKFRAGE, status: "working" });
   assert.equal(quittung.structuredContent.accepted, true);
   assert.equal(await rueckfrageStatus(ANRUF_ARBEITET), OFFEN);
@@ -187,8 +187,8 @@ test("consult/answer: jeder Körper ohne gültige Felder antwortet 400 mit dem T
   }
 });
 
-test("consult/answer: status working quittiert, danach nimmt answers die Antwort an", async () => {
-  await stelleRueckfrage(ANRUF_QUITTUNG);
+test("consult/answer: status working quittiert, danach nimmt answers die Antwort an", { timeout: ZEITGRENZE_MS }, async (t) => {
+  await stelleRueckfrage(t, ANRUF_QUITTUNG);
   const quittung = await sendeAnJson(QUITTUNG_PFAD, JSON.stringify({ event_id: RUECKFRAGE, status: "working" }));
   assert.equal(quittung.status, HTTP_OK);
   assert.deepEqual(await quittung.json(), { accepted: true, merged_facts: 0 });

@@ -3,15 +3,14 @@ import { test } from "node:test";
 
 import { SESSION_COOKIE_NAME, signValue } from "../../src/web-auth.js";
 import { DOMESTIC_TEST_NUMBER, seedCall, seedState } from "../helpers.js";
-import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite, waitForStoreStatePg } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { WEB_SITZUNGS_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
 import { uhrAnhalten, uhrVorstellen } from "../helpers/test-uhr.js";
 
 const HTTP_OK = 200;
 const HTTP_UNAUTHORIZED = 401;
-const KIND_FRIST = { timeout: 60_000 };
-const HOECHSTENS_AUF_HINWEIS_WARTEN_MS = 20_000;
+const ZEITGRENZE_MS = 120_000;
 const SITZUNG_GUELTIG_MS = 3_600_000;
 
 const LOGIN_SUB = "sub-sitzung-test-uhr";
@@ -32,17 +31,16 @@ const umgebung = () => ({
   WORKOS_API_BASE: "https://workos.sitzung.invalid",
 });
 
-async function zeitpunktEinesHinweises(srv) {
+async function zeitpunktEinesHinweises(t, srv) {
   const antwort = await abrufMitFrist(`${srv.localUrl}/voice/status?callId=${ANRUF_FUER_DEN_STARTWERT}`, {
     method: "POST",
     body: new URLSearchParams({ CallStatus: "busy" }),
   });
   assert.equal(antwort.status, HTTP_OK);
-  const stand = await waitForStoreStatePg(
-    srv,
-    (zustand) => (zustand.notifications ?? []).some((eintrag) => eintrag.callId === ANRUF_FUER_DEN_STARTWERT),
-    HOECHSTENS_AUF_HINWEIS_WARTEN_MS,
-  );
+  const stand = await srv.warteBis(t, async () => {
+    const zustand = await srv.leseSpeicher();
+    return (zustand.notifications ?? []).some((eintrag) => eintrag.callId === ANRUF_FUER_DEN_STARTWERT) && zustand;
+  });
   return Date.parse(stand.notifications.find((eintrag) => eintrag.callId === ANRUF_FUER_DEN_STARTWERT).at);
 }
 
@@ -64,11 +62,11 @@ async function meldeAnBis(srv, ablaufMs) {
 const rufeGeschuetzteRouteAuf = (srv, cookie) =>
   abrufMitFrist(`${srv.localUrl}${GESCHUETZTE_ROUTE}`, { headers: { cookie } });
 
-test("sitzung-ablauf-folgt-der-test-uhr: bei angehaltener Uhr gilt die Sitzung 1 ms vor ihrem Ablauf noch und ist genau am Ablauf abgewiesen", KIND_FRIST, async () => {
+test("sitzung-ablauf-folgt-der-test-uhr: bei angehaltener Uhr gilt die Sitzung 1 ms vor ihrem Ablauf noch und ist genau am Ablauf abgewiesen", { timeout: ZEITGRENZE_MS }, async (t) => {
   const srv = await starteHermesAufPglite({ env: umgebung(), seed: bestand() });
   try {
     await uhrAnhalten(srv);
-    const angehaltenUm = await zeitpunktEinesHinweises(srv);
+    const angehaltenUm = await zeitpunktEinesHinweises(t, srv);
     const cookie = await meldeAnBis(srv, angehaltenUm + SITZUNG_GUELTIG_MS);
 
     await uhrVorstellen(srv, SITZUNG_GUELTIG_MS - 1);
