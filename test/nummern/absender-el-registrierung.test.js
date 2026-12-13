@@ -6,7 +6,6 @@ import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import {
   TELNYX_TEST_PEER_NUMBER,
   seedState,
-  waitForLog,
 } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { CONVERSATION_DONE_WITH_ANALYSIS } from "../fixtures/elevenlabs-conversations.js";
@@ -21,6 +20,7 @@ const CONVERSATION_PATH = "/v1/convai/conversations/";
 const PHONE_NUMBERS_PATH = "/v1/convai/phone-numbers";
 const NACHGEHOLTE_REGISTRIERUNG = "phnum_nachgeholt_b";
 const HTTP_CONFLICT = 409;
+const ZEITGRENZE_MS = 120_000;
 
 const AGENT_ID = "agent_el_test_1";
 const RUECKFALL_AGENT_PHONE_NUMBER_ID = "phnum_global_test";
@@ -243,13 +243,13 @@ test("ANR: fehlende Registrierung wird zur Anrufzeit NICHT nachgeholt - der Anru
   }, REGISTRIERUNG_NACHHOLEN_ENV);
 });
 
-test("ANR: Boot meldet woertlich, ob die Nummernregistrierung eingehaengt ist", async () => {
+test("ANR: Boot meldet woertlich, ob die Nummernregistrierung eingehaengt ist", { timeout: ZEITGRENZE_MS }, async (t) => {
   await withElevenLabs(async ({ srv }) => {
-    await waitForLog(srv, /\[boot\] Konfig-Warnung: ElevenLabs-Nummernregistrierung NICHT eingehaengt/);
+    await srv.warteBis(t, () => /\[boot\] Konfig-Warnung: ElevenLabs-Nummernregistrierung NICHT eingehaengt/.test(srv.stdout));
     assert.match(srv.stdout, /\[boot\] Konfig-Warnung: ElevenLabs-Nummernregistrierung NICHT eingehaengt/);
   });
   await withElevenLabs(async ({ srv }) => {
-    await waitForLog(srv, /\[boot\] ElevenLabs-Nummernregistrierung: eingehaengt/);
+    await srv.warteBis(t, () => /\[boot\] ElevenLabs-Nummernregistrierung: eingehaengt/.test(srv.stdout));
     assert.match(srv.stdout, /\[boot\] ElevenLabs-Nummernregistrierung: eingehaengt/);
   }, REGISTRIERUNG_NACHHOLEN_ENV);
 });
@@ -260,9 +260,9 @@ function stdoutZeile(srv, muster) {
   return srv.stdout.split("\n").find((zeile) => muster.test(zeile));
 }
 
-test("ANR: Boot nennt bei nicht eingehaengter Registrierung die drei Schalter und die Folge fuer ausgehende Anrufe", async () => {
+test("ANR: Boot nennt bei nicht eingehaengter Registrierung die drei Schalter und die Folge fuer ausgehende Anrufe", { timeout: ZEITGRENZE_MS }, async (t) => {
   await withElevenLabs(async ({ srv }) => {
-    await waitForLog(srv, /ElevenLabs-Nummernregistrierung NICHT eingehaengt/);
+    await srv.warteBis(t, () => /ElevenLabs-Nummernregistrierung NICHT eingehaengt/.test(srv.stdout));
     const zeile = stdoutZeile(srv, /ElevenLabs-Nummernregistrierung NICHT eingehaengt/);
     assert.ok(zeile, "keine Boot-Warnung");
     for (const schalter of ["PROVISIONING_ENABLED"]) {
