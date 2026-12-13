@@ -4,8 +4,9 @@ import { pathToFileURL } from "node:url";
 import pg from "pg";
 
 import { starteAnrufstartAttrappe } from "../anrufe/elevenlabs-anrufstart-attrappe.js";
-import { postgresAenderungen, starteAnAnbieter, zeilenBis } from "../anrufe/hermes-mit-postgres.js";
+import { postgresAenderungen, starteAnAnbieter } from "../anrufe/hermes-mit-postgres.js";
 import { POSTGRES_VARIABLE, mitVerbindung } from "../gemeinsam/echtes-postgres.js";
+import { sperrAenderungen } from "../gemeinsam/sperr-aenderungen.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
 import { BOOTSTRAP_TENANT_ID, warteBis } from "../pg-helpers.js";
 import {
@@ -128,17 +129,17 @@ test("Scheitert die Buchung für einen Mandanten, bleibt dessen usage unverände
   assert.equal(await hermes.nutzung(MANDANT_B), KOSTEN_CENT);
 });
 
-async function gleichzeitigNachbuchen({ t, aenderungen, starte, verwaltung, sperre }) {
+async function gleichzeitigNachbuchen({ t, aenderungen, sperren, starte, verwaltung, sperre }) {
   await sperre.query("BEGIN; LOCK TABLE usage_event IN SHARE MODE");
   const instanzen = await Promise.all([starte(), starte()]);
   const ersteZeile = async (sql, werte) => (await verwaltung.query(sql, werte)).rows[0];
   const wartende = async () => (await ersteZeile(WARTENDE_SQL)).anzahl;
   try {
-    await zeilenBis(wartende, (anzahl) => anzahl >= 1);
+    await warteBis(t, { quellen: [sperren] }, async () => Boolean(await sperren.lesen()) && (await wartende()) >= 1);
     await sperre.query("COMMIT");
     const abgerechnet = async () => (await ersteZeile(STAND_SQL, [CALL_ID])).abgerechnet;
     await warteBis(t, { quellen: [aenderungen] }, abgerechnet);
-    await zeilenBis(wartende, (anzahl) => anzahl === 0);
+    await warteBis(t, { quellen: [sperren] }, async () => Boolean(await sperren.lesen()) && (await wartende()) === 0);
   } finally {
     await sperre.query("ROLLBACK");
     await Promise.all(instanzen.map((eine) => eine.stop()));
@@ -152,10 +153,10 @@ test(
   async (t) => {
     const db = await echteDatenbankMitRolle(t);
     if (!db) return;
-    const anbieter = await starteAnrufstartAttrappe();
+    const anbieter = await starteAnrufstartAttrappe({ t });
     t.after(() => anbieter.schliessen());
     const umgebung = zahlungsUmgebung({ NODE_OPTIONS: `--import=${UHR}`, NACHBUCHLAUF_JETZT: JETZT });
-    const starte = () => starteAnAnbieter(db, anbieter, umgebung);
+    const starte = () => starteAnAnbieter({ ...db, t }, anbieter, umgebung);
     await (await starte()).stop();
     const url = new URL(process.env[POSTGRES_VARIABLE]);
     url.pathname = new URL(db.adresse).pathname;
@@ -164,11 +165,12 @@ test(
       await verwaltung.query(NUTZUNG_SQL, [BOOTSTRAP_TENANT_ID]);
       await verwaltung.query(ANRUF_SQL, [CALL_ID, BOOTSTRAP_TENANT_ID, beginn, JETZT]);
       const aenderungen = await postgresAenderungen(t, db.adresse);
+      const sperren = await sperrAenderungen(t, db.adresse);
       const sperre = new pg.Client({ connectionString: url.href });
       await sperre.connect();
       let ausgaben;
       try {
-        ausgaben = await gleichzeitigNachbuchen({ t, aenderungen, starte, verwaltung, sperre });
+        ausgaben = await gleichzeitigNachbuchen({ t, aenderungen, sperren, starte, verwaltung, sperre });
       } finally {
         await sperre.end();
       }

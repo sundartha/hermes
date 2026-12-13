@@ -3,9 +3,10 @@ import pg from "pg";
 import test from "node:test";
 
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
+import { mitVerbindung, POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
+import { sperrAenderungen } from "../gemeinsam/sperr-aenderungen.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
-import { postgresAenderungen, postgresVorhanden, seedeMandant, starteHermesAufEchtemPostgres, zeilenBis } from "../anrufe/hermes-mit-postgres.js";
+import { postgresAenderungen, postgresVorhanden, seedeMandant, starteHermesAufEchtemPostgres } from "../anrufe/hermes-mit-postgres.js";
 import { warteBis } from "../pg-helpers.js";
 
 const ZEITGRENZE_MS = 240_000;
@@ -27,7 +28,7 @@ const ANRUF_SQL = `INSERT INTO call (id, tenant_id, stream_token, direction, sta
   VALUES ($1, $2, $1 || '_token', 'outbound', 'active', (SELECT e164 FROM number WHERE tenant_id = $2), '+4915112340000', 'Test', now()::text,
     'conv_' || $1, 300, now()::text, now() - interval '1 minute')`;
 const OFFENE_TRANSAKTIONEN_SQL = `SELECT count(*)::int AS anzahl FROM pg_stat_activity
-  WHERE datname = current_database() AND pid <> pg_backend_pid() AND state LIKE 'idle in transaction%'`;
+  WHERE datname = current_database() AND pid <> $1 AND state LIKE 'idle in transaction%'`;
 const FRAGEN_SQL = "SELECT consults FROM call WHERE id = $1";
 const BEENDEN_SQL = "UPDATE call SET status = 'completed' WHERE id = $1";
 const ENDE_EREIGNIS = Object.freeze({ event: "done", eventId: null, questions: [] });
@@ -49,6 +50,7 @@ async function mitInstanzen(t, { anrufId, mitA }, lauf) {
   const verwaltung = new pg.Client({ connectionString: adminAdresse(db.adresse) });
   await verwaltung.connect();
   await verwaltung.query(MELDUNGSSPRACHE_SQL);
+  const sperren = await sperrAenderungen(t, db.adresse);
   const gestartet = [];
   const starte = async (takt = {}) => {
     const instanz = await starteHermesAufEchtemPostgres(db.adresse, { ...UMGEBUNG, ...takt });
@@ -65,6 +67,14 @@ async function mitInstanzen(t, { anrufId, mitA }, lauf) {
   const holeAlsFremder = holeVon(FREMDER.sub);
   const holeOhneMandant = async (instanz) =>
     abrufMitFrist(`${instanz.localUrl}/api/calls/${anrufId}/consult`, {}, { wartezeitMs: ABRUF_FRIST_MS });
+  const offeneTransaktionen = async () => {
+    const { rows } = await mitVerbindung(adminAdresse(db.adresse), (beobachter) =>
+      beobachter.query(OFFENE_TRANSAKTIONEN_SQL, [verwaltung.processID]),
+    );
+    return rows[0].anzahl;
+  };
+  const keineOffenenTransaktionen = () =>
+    warteBis(t, { quellen: [sperren] }, async () => Boolean(await sperren.lesen()) && (await offeneTransaktionen()) === 0);
   const offene = [];
   let aenderungen;
   const frageAuf = (instanz) => {
@@ -85,7 +95,7 @@ async function mitInstanzen(t, { anrufId, mitA }, lauf) {
     const b = await starte(mitA ? {} : SCHNELLER_TAKT);
     await sql(ANRUF_SQL, [anrufId, MANDANT.id]);
     const a = mitA ? await starte(SCHNELLER_TAKT) : null;
-    return await lauf({ a, b, sql, aenderungen, hole, holeRoh, holeAlsFremder, holeOhneMandant, frageAuf });
+    return await lauf({ a, b, sql, aenderungen, hole, holeRoh, holeAlsFremder, holeOhneMandant, frageAuf, keineOffenenTransaktionen });
   } finally {
     for (const abbruch of offene) abbruch.abort();
     await Promise.all(gestartet.map((instanz) => instanz.stop()));
@@ -106,12 +116,6 @@ const unterSperre = async (sql, arbeit) => {
     await sql("COMMIT");
   }
 };
-
-const keineOffenenTransaktionen = (sql) =>
-  zeilenBis(
-    async () => (await sql(OFFENE_TRANSAKTIONEN_SQL)).rows[0].anzahl,
-    (anzahl) => anzahl === 0,
-  );
 
 const bisAusgabe = (t, instanz, meldung) =>
   warteBis(
@@ -174,12 +178,12 @@ test(
   { timeout: ZEITGRENZE_MS },
   async (t) => {
     if (!postgresVorhanden()) return;
-    await mitInstanzB(t, "call_kl_3", async ({ b, sql, hole, holeRoh }) => {
+    await mitInstanzB(t, "call_kl_3", async ({ b, sql, hole, holeRoh, keineOffenenTransaktionen }) => {
       await sql(BEENDEN_SQL, ["call_kl_3"]);
       assert.deepEqual(await hole(b), ENDE_EREIGNIS);
       const antwort = await unterSperre(sql, async () => {
         const roh = await holeRoh(b);
-        await keineOffenenTransaktionen(sql);
+        await keineOffenenTransaktionen();
         return roh;
       });
       assert.equal(antwort.status, HTTP_SERVER_ERROR);
@@ -207,11 +211,11 @@ test(
   { timeout: ZEITGRENZE_MS },
   async (t) => {
     if (!postgresVorhanden()) return;
-    await mitInstanzB(t, "call_kl_4", async ({ b, sql, holeRoh, holeAlsFremder, holeOhneMandant }) => {
+    await mitInstanzB(t, "call_kl_4", async ({ b, holeRoh, holeAlsFremder, holeOhneMandant, keineOffenenTransaktionen }) => {
       assert.equal((await holeAlsFremder(b)).status, 404);
       assert.equal((await holeOhneMandant(b)).status, 404);
       assert.equal((await holeRoh(b, "call_kl_unbekannt")).status, 404);
-      await keineOffenenTransaktionen(sql);
+      await keineOffenenTransaktionen();
       assert.equal((await holeRoh(b)).status, 200);
     });
   },

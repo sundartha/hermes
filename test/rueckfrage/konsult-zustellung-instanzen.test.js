@@ -5,7 +5,8 @@ import test from "node:test";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
-import { postgresAenderungen, postgresVorhanden, seedeMandant, starteHermesAufEchtemPostgres, zeilenBis } from "../anrufe/hermes-mit-postgres.js";
+import { sperrAenderungen } from "../gemeinsam/sperr-aenderungen.js";
+import { postgresAenderungen, postgresVorhanden, seedeMandant, starteHermesAufEchtemPostgres } from "../anrufe/hermes-mit-postgres.js";
 import { warteBis } from "../pg-helpers.js";
 
 const ZEITGRENZE_MS = 240_000;
@@ -37,8 +38,8 @@ const FREMDER_ANRUF_SQL = `INSERT INTO call (id, tenant_id, stream_token, direct
     max_duration_s, consults)
   VALUES ($1, $2, $1 || '_token', 'outbound', 'active', (SELECT e164 FROM number WHERE tenant_id = $2), '+4915112340000', 'Test', now()::text,
     300, $3::jsonb)`;
-const ABGELAUFEN_SQL = `SELECT consults->0 AS frage,
-  now() - (consults->0->>'askedAt')::timestamptz > $2 * interval '1 millisecond' AS abgelaufen FROM call WHERE id = $1`;
+const SCHLAF_BIS_ABGELAUFEN_SQL = `SELECT pg_sleep_until((consults->0->>'askedAt')::timestamptz + $2 * interval '1 millisecond') FROM call WHERE id = $1`;
+const ERSTE_FRAGE_SQL = "SELECT consults->0 AS frage FROM call WHERE id = $1";
 const FRAGEN_SQL = "SELECT consults FROM call WHERE id = $1";
 const MELDUNGSSPRACHE_SQL = `DO $$ BEGIN
   EXECUTE format('ALTER DATABASE %I SET lc_messages = ''C''', current_database());
@@ -55,6 +56,7 @@ async function mitInstanzen(t, anrufId, lauf) {
   const verwaltung = new pg.Client({ connectionString: adminAdresse(db.adresse) });
   await verwaltung.connect();
   await verwaltung.query(MELDUNGSSPRACHE_SQL);
+  const sperren = await sperrAenderungen(t, db.adresse);
   const gestartet = [];
   const starte = async (takt = {}) => {
     const instanz = await starteHermesAufEchtemPostgres(db.adresse, { ...UMGEBUNG, ...takt });
@@ -107,13 +109,10 @@ async function mitInstanzen(t, anrufId, lauf) {
     const gestellt = async () => (await fragenBis((fragen) => Array.isArray(fragen) && fragen.length === 1))[0];
     const nichtMehrOffen = async () => (await fragenBis((fragen) => fragen[0].status !== "open"))[0];
     const nachZustellfrist = async () => {
-      const zeile = await zeilenBis(
-        async () => (await sql(ABGELAUFEN_SQL, [anrufId, ZUSTELLFRIST_MS + NACH_ZUSTELLFRIST_MS])).rows[0],
-        (gelesen) => gelesen.abgelaufen,
-      );
-      return zeile.frage;
+      await sql(SCHLAF_BIS_ABGELAUFEN_SQL, [anrufId, ZUSTELLFRIST_MS + NACH_ZUSTELLFRIST_MS]);
+      return (await sql(ERSTE_FRAGE_SQL, [anrufId])).rows[0].frage;
     };
-    return await lauf({ a, b, sql, hole, frageAuf, antworteAuf, gestellt, nichtMehrOffen, nachZustellfrist });
+    return await lauf({ a, b, sql, sperren, hole, frageAuf, antworteAuf, gestellt, nichtMehrOffen, nachZustellfrist });
   } finally {
     for (const abbruch of offene) abbruch.abort();
     await Promise.all(gestartet.map((instanz) => instanz.stop()));
@@ -211,8 +210,11 @@ const TORWAECHTER_SQL = `CREATE FUNCTION zustellung_tor() RETURNS trigger LANGUA
 const TOR_ZU_SQL = `SELECT pg_advisory_lock(${TORWAECHTER_SCHLUESSEL})`;
 const TOR_AUF_SQL = `SELECT pg_advisory_unlock(${TORWAECHTER_SCHLUESSEL})`;
 const WARTENDE_ZUSTELLUNG_SQL = `SELECT count(*)::int AS anzahl FROM pg_stat_activity
-  WHERE wait_event_type = 'Lock' AND query LIKE 'UPDATE call SET consults = (%'`;
+  WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE 'UPDATE call SET consults = (%'`;
 const STATUS_SETZEN_SQL = `UPDATE call SET consults = jsonb_set(consults, '{0,status}', to_jsonb($2::text)) WHERE id = $1`;
+
+const wartendBis = (t, { sql, sperren }, abfrage) =>
+  warteBis(t, { quellen: [sperren] }, async () => Boolean(await sperren.lesen()) && (await sql(abfrage)).rows[0].anzahl > 0);
 
 const ZUSTELLUNG_NACH_STATUSWECHSEL = [
   ["answered", "beantwortet"],
@@ -243,16 +245,13 @@ for (const [status, bezeichnung] of ZUSTELLUNG_NACH_STATUSWECHSEL) {
     async (t) => {
       if (!postgresVorhanden()) return;
       const anrufId = `call_kz_${status}`;
-      await mitInstanzen(t, anrufId, async ({ a, b, sql, hole, frageAuf, gestellt }) => {
+      await mitInstanzen(t, anrufId, async ({ a, b, sql, sperren, hole, frageAuf, gestellt }) => {
         const frage = frageAuf(a);
         await gestellt();
         await sql(TORWAECHTER_SQL);
         await sql(TOR_ZU_SQL);
         const abruf = hole(b);
-        await zeilenBis(
-          async () => (await sql(WARTENDE_ZUSTELLUNG_SQL)).rows[0].anzahl,
-          (anzahl) => anzahl > 0,
-        );
+        await wartendBis(t, { sql, sperren }, WARTENDE_ZUSTELLUNG_SQL);
         await sql(STATUS_SETZEN_SQL, [anrufId, status]);
         await sql(TOR_AUF_SQL);
         assert.equal((await abruf).event, "consult");
@@ -270,16 +269,13 @@ test(
   { timeout: ZEITGRENZE_MS },
   async (t) => {
     if (!postgresVorhanden()) return;
-    await mitInstanzen(t, "call_kz_open_tor", async ({ a, b, sql, hole, frageAuf, antworteAuf, gestellt }) => {
+    await mitInstanzen(t, "call_kz_open_tor", async ({ a, b, sql, sperren, hole, frageAuf, antworteAuf, gestellt }) => {
       const frage = frageAuf(a);
       const gestelltFrage = await gestellt();
       await sql(TORWAECHTER_SQL);
       await sql(TOR_ZU_SQL);
       const abruf = hole(b);
-      await zeilenBis(
-        async () => (await sql(WARTENDE_ZUSTELLUNG_SQL)).rows[0].anzahl,
-        (anzahl) => anzahl > 0,
-      );
+      await wartendBis(t, { sql, sperren }, WARTENDE_ZUSTELLUNG_SQL);
       await sql(TOR_AUF_SQL);
       assert.equal((await abruf).event, "consult");
       const [danach] = (await sql(FRAGEN_SQL, ["call_kz_open_tor"])).rows[0].consults;
@@ -303,15 +299,14 @@ const SCHREIBER_TOR_SQL = `CREATE FUNCTION schreiber_tor() RETURNS trigger LANGU
 const SCHREIBER_ZU_SQL = `SELECT pg_advisory_lock(${SCHREIBER_SCHLUESSEL})`;
 const SCHREIBER_AUF_SQL = `SELECT pg_advisory_unlock(${SCHREIBER_SCHLUESSEL})`;
 const ANGEHALTENER_SCHREIBER_SQL = `SELECT count(*)::int AS anzahl FROM pg_stat_activity
-  WHERE wait_event_type = 'Lock' AND wait_event = 'advisory' AND query ~ 'consults\\s*=\\s*\\$'`;
+  WHERE datname = current_database() AND wait_event_type = 'Lock' AND wait_event = 'advisory' AND query ~ 'consults\\s*=\\s*\\$'`;
 const WARTEND_AUF_DIE_ZEILE_SQL = `SELECT count(*)::int AS anzahl FROM pg_stat_activity
-  WHERE wait_event_type = 'Lock' AND wait_event <> 'advisory'`;
-const OFFENE_TRANSAKTIONEN_SQL = `SELECT count(*)::int AS anzahl FROM pg_stat_activity
-  WHERE datname = current_database() AND pid <> pg_backend_pid() AND xact_start IS NOT NULL`;
+  WHERE datname = current_database() AND wait_event_type = 'Lock' AND wait_event <> 'advisory'`;
+const SCHREIBER_AN_CALL_FERTIG_SQL = "BEGIN; LOCK TABLE call IN ACCESS EXCLUSIVE MODE; COMMIT";
 const ERSTE_ZUSTELLZEIT = "2020-01-01T00:00:00.000Z";
 const ZUSTELLZEIT_SETZEN_SQL = `UPDATE call SET consults = jsonb_set(consults, '{0,askDeliveredAt}', to_jsonb($2::text)) WHERE id = $1`;
 
-function fluss(a, sql, anrufId) {
+function fluss({ t, a, sql, sperren }, anrufId) {
   const bestaetige = (eventId, status, answers) =>
     abrufMitFrist(`${a.localUrl}/api/calls/${anrufId}/consult/answer`, {
       method: "POST",
@@ -322,19 +317,14 @@ function fluss(a, sql, anrufId) {
     await sql(SCHREIBER_TOR_SQL);
     await sql(SCHREIBER_ZU_SQL);
   };
-  const anzahlBis = (abfrage) =>
-    zeilenBis(
-      async () => (await sql(abfrage)).rows[0].anzahl,
-      (anzahl) => anzahl > 0,
-    );
-  const angehaltenerSchreiber = () => anzahlBis(ANGEHALTENER_SCHREIBER_SQL).then(() => true, () => false);
-  const wartendAufDieZeile = () => anzahlBis(WARTEND_AUF_DIE_ZEILE_SQL);
+  const angehaltenerSchreiber = async () => {
+    await wartendBis(t, { sql, sperren }, ANGEHALTENER_SCHREIBER_SQL);
+    return true;
+  };
+  const wartendAufDieZeile = () => wartendBis(t, { sql, sperren }, WARTEND_AUF_DIE_ZEILE_SQL);
   const freigeben = async () => {
     await sql(SCHREIBER_AUF_SQL);
-    await zeilenBis(
-      async () => (await sql(OFFENE_TRANSAKTIONEN_SQL)).rows[0].anzahl,
-      (anzahl) => anzahl === 0,
-    );
+    await sql(SCHREIBER_AN_CALL_FERTIG_SQL);
   };
   return { bestaetige, toranlage, angehaltenerSchreiber, wartendAufDieZeile, freigeben };
 }
@@ -344,8 +334,8 @@ test(
   { timeout: ZEITGRENZE_MS },
   async (t) => {
     if (!postgresVorhanden()) return;
-    await mitInstanzen(t, "call_kz_flush_1", async ({ a, b, sql, hole, frageAuf, antworteAuf, gestellt, nachZustellfrist }) => {
-      const werkzeug = fluss(a, sql, "call_kz_flush_1");
+    await mitInstanzen(t, "call_kz_flush_1", async ({ a, b, sql, sperren, hole, frageAuf, antworteAuf, gestellt, nachZustellfrist }) => {
+      const werkzeug = fluss({ t, a, sql, sperren }, "call_kz_flush_1");
       const frage = frageAuf(a);
       const gestelltFrage = await gestellt();
       await werkzeug.toranlage();
@@ -373,18 +363,15 @@ test(
   { timeout: ZEITGRENZE_MS },
   async (t) => {
     if (!postgresVorhanden()) return;
-    await mitInstanzen(t, "call_kz_flush_2", async ({ a, sql, hole, frageAuf, antworteAuf, gestellt }) => {
-      const werkzeug = fluss(a, sql, "call_kz_flush_2");
+    await mitInstanzen(t, "call_kz_flush_2", async ({ a, sql, sperren, hole, frageAuf, antworteAuf, gestellt }) => {
+      const werkzeug = fluss({ t, a, sql, sperren }, "call_kz_flush_2");
       const frage = frageAuf(a);
       const gestelltFrage = await gestellt();
       assert.equal((await hole(a)).event, "consult");
       const [vonA] = (await sql(FRAGEN_SQL, ["call_kz_flush_2"])).rows[0].consults;
       assert.match(vonA.askDeliveredAt, /^\d{4}-\d{2}-\d{2}T/);
       assert.notEqual(vonA.askDeliveredAt, ERSTE_ZUSTELLZEIT);
-      await zeilenBis(
-        async () => (await sql(OFFENE_TRANSAKTIONEN_SQL)).rows[0].anzahl,
-        (anzahl) => anzahl === 0,
-      );
+      await sql(SCHREIBER_AN_CALL_FERTIG_SQL);
       await sql(ZUSTELLZEIT_SETZEN_SQL, ["call_kz_flush_2", ERSTE_ZUSTELLZEIT]);
       assert.equal((await werkzeug.bestaetige(gestelltFrage.id, "working")).status, 200);
       const [danach] = (await sql(FRAGEN_SQL, ["call_kz_flush_2"])).rows[0].consults;
@@ -400,8 +387,8 @@ test(
   { timeout: ZEITGRENZE_MS },
   async (t) => {
     if (!postgresVorhanden()) return;
-    await mitInstanzen(t, "call_kz_flush_3", async ({ a, sql, frageAuf, gestellt, nichtMehrOffen }) => {
-      const werkzeug = fluss(a, sql, "call_kz_flush_3");
+    await mitInstanzen(t, "call_kz_flush_3", async ({ a, sql, sperren, frageAuf, gestellt, nichtMehrOffen }) => {
+      const werkzeug = fluss({ t, a, sql, sperren }, "call_kz_flush_3");
       const frage = frageAuf(a);
       const gestelltFrage = await gestellt();
       assert.equal((await werkzeug.bestaetige(gestelltFrage.id, "working")).status, 200);
@@ -419,8 +406,8 @@ test(
   { timeout: ZEITGRENZE_MS },
   async (t) => {
     if (!postgresVorhanden()) return;
-    await mitInstanzen(t, "call_kz_flush_4", async ({ a, b, sql, hole, frageAuf, gestellt }) => {
-      const werkzeug = fluss(a, sql, "call_kz_flush_4");
+    await mitInstanzen(t, "call_kz_flush_4", async ({ a, b, sql, sperren, hole, frageAuf, gestellt }) => {
+      const werkzeug = fluss({ t, a, sql, sperren }, "call_kz_flush_4");
       const frage = frageAuf(a);
       const gestelltFrage = await gestellt();
       assert.equal((await hole(b)).event, "consult");
