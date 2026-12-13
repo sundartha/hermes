@@ -5,8 +5,16 @@ import test from "node:test";
 import { abrufMitFrist } from "./antwortfrist.mjs";
 import { POSTGRES_VARIABLE } from "./echtes-postgres.js";
 import { echteDatenbankMitRolle } from "./test-rolle.js";
-import { bisEreignis, logBis, postgresVorhanden, seedeMandant, starteAnAnbieter, starteAttrappeMitGespraechsende } from "../anrufe/hermes-mit-postgres.js";
+import {
+  bisEreignis,
+  postgresAenderungen,
+  postgresVorhanden,
+  seedeMandant,
+  starteAnAnbieter,
+  starteAttrappeMitGespraechsende,
+} from "../anrufe/hermes-mit-postgres.js";
 import { EL_OUTBOUND_BOOT_ENV } from "../helpers.js";
+import { warteBis } from "../pg-helpers.js";
 
 const ZEITGRENZE_MS = 240_000;
 const HTTP_OK = 200;
@@ -34,14 +42,10 @@ const ALT_EINTRAG_SQL = `INSERT INTO leitungsplatz (call_id, anbieter, tenant_id
   VALUES ($1, 'elevenlabs', $2, now() + $3::interval)`;
 const ALT_ZEILEN_SQL = "SELECT count(*)::int AS anzahl FROM leitungsplatz WHERE call_id LIKE 'alt_%'";
 const KONVERSATION_SQL = "SELECT elevenlabs_conversation_id AS id FROM call ORDER BY seq";
-const konversationBis = async (sql, signal) =>
-  (
-    await bisEreignis(
-      async () => (await sql(KONVERSATION_SQL)).rows,
-      (zeilen) => zeilen.some((zeile) => zeile.id !== null),
-      { signal },
-    )
-  ).find((zeile) => zeile.id !== null).id;
+const konversationBis = (sql, { t, aenderungen }) =>
+  warteBis(t, { quellen: [aenderungen] }, async () =>
+    (await sql(KONVERSATION_SQL)).rows.find((zeile) => zeile.id !== null)?.id,
+  );
 const PLATZ_ZEILEN_SQL = "SELECT count(*)::int AS anzahl FROM leitungsplatz WHERE anbieter = 'elevenlabs'";
 const GESPRAECH_ENDE = [{ role: "agent", message: "Auf Wiederhoeren." }];
 const SPERRE_NEHMEN_SQL = "SELECT pg_advisory_lock(2665, 1)";
@@ -53,18 +57,10 @@ const GEWAEHLT_SQL = "SELECT call_control_id FROM call WHERE id = $1";
 const ANRUFE_GEWAEHLT_SQL = "SELECT count(*)::int AS gesamt, count(call_control_id)::int AS gewaehlt FROM call";
 
 const gewaehltSeit = async (sql, callId) => (await sql(GEWAEHLT_SQL, [callId])).rows[0].call_control_id;
-const gewaehltBis = (sql, callId, signal) =>
-  bisEreignis(
-    () => gewaehltSeit(sql, callId),
-    (kennung) => kennung !== null,
-    { signal },
-  );
-const startsBis = (anbieter, anzahl, signal) =>
-  bisEreignis(
-    async () => anbieter.starts().length,
-    (gezaehlt) => gezaehlt === anzahl,
-    { signal },
-  );
+const gewaehltBis = (sql, callId, { t, aenderungen }) =>
+  warteBis(t, { quellen: [aenderungen] }, async () => (await gewaehltSeit(sql, callId)) !== null);
+const startsBis = (t, anbieter, anzahl) =>
+  warteBis(t, { quellen: [anbieter.ereignisse] }, () => anbieter.starts().length === anzahl);
 
 function adminAdresse(rollenAdresse) {
   const url = new URL(process.env[POSTGRES_VARIABLE]);
@@ -84,15 +80,18 @@ async function mitZweiProzessen(t, lauf, { abholTaktMs = "60000" } = {}) {
     return instanz;
   };
   const sql = (text, parameter) => verwaltung.query(text, parameter);
+  let aenderungen;
   try {
     await (await starte()).stop();
     for (const mandant of MANDANTEN) await seedeMandant(sql, mandant);
+    aenderungen = await postgresAenderungen(t, db.adresse);
     const a = await starte();
     const b = await starte();
-    return await lauf({ a, b, anbieter, sql });
+    return await lauf({ a, b, anbieter, sql, aenderungen });
   } finally {
     await Promise.all(gestartet.map((instanz) => instanz.stop()));
     await anbieter.schliessen();
+    await aenderungen?.schliessen();
     await verwaltung.end();
   }
 }
@@ -118,7 +117,7 @@ test(
   { timeout: ZEITGRENZE_MS },
   async (t) => {
     if (!postgresVorhanden()) return;
-    await mitZweiProzessen(t, async ({ a, b, anbieter, sql }) => {
+    await mitZweiProzessen(t, async ({ a, b, anbieter, sql, aenderungen }) => {
       const versuche = MANDANTEN.flatMap((mandant, index) =>
         [0, 1].map((nummer) => rufeAn((index + nummer) % 2 === 0 ? a : b, mandant)),
       );
@@ -131,11 +130,10 @@ test(
         { anbieter: "telnyx", anzahl: ELEVENLABS_PLAETZE },
         { anbieter: "warteschlange", anzahl: 6 - ELEVENLABS_PLAETZE },
       ]);
-      const anrufe = await bisEreignis(
-        async () => (await sql(ANRUFE_GEWAEHLT_SQL)).rows[0],
-        (zeile) => zeile.gesamt === 6 && zeile.gewaehlt === ELEVENLABS_PLAETZE,
-        { signal: t.signal },
-      );
+      const anrufe = await warteBis(t, { quellen: [aenderungen] }, async () => {
+        const zeile = (await sql(ANRUFE_GEWAEHLT_SQL)).rows[0];
+        return zeile.gesamt === 6 && zeile.gewaehlt === ELEVENLABS_PLAETZE && zeile;
+      });
       assert.deepEqual(anrufe, { gesamt: 6, gewaehlt: ELEVENLABS_PLAETZE }, "die zwei Wartenden sind angelegt und nie gewaehlt");
     });
   },
@@ -176,7 +174,7 @@ async function fuelleMitAlten(sql, restzeit) {
 
 test("S5: abgelaufene Plaetze zaehlen nicht und werden entfernt, unabgelaufene Plaetze eines anderen Prozesses halten den Anruf in der Warteschlange", { timeout: ZEITGRENZE_MS }, async (t) => {
   if (!postgresVorhanden()) return;
-  await mitZweiProzessen(t, async ({ a, b, anbieter, sql }) => {
+  await mitZweiProzessen(t, async ({ a, b, anbieter, sql, aenderungen }) => {
     await fuelleMitAlten(sql, "1 hour");
     const voll = await rufeAn(b, MANDANTEN[0]);
     assert.equal(voll.status, HTTP_OK);
@@ -184,9 +182,9 @@ test("S5: abgelaufene Plaetze zaehlen nicht und werden entfernt, unabgelaufene P
     assert.equal(await gewaehltSeit(sql, voll.body.callId), null);
     assert.equal(anbieter.starts().length, 0);
     await sql("UPDATE leitungsplatz SET ablauf_um = now() - interval '1 minute'");
-    await gewaehltBis(sql, voll.body.callId, t.signal);
+    await gewaehltBis(sql, voll.body.callId, { t, aenderungen });
     assert.equal((await rufeAn(a, MANDANTEN[0])).status, HTTP_OK);
-    await startsBis(anbieter, 2, t.signal);
+    await startsBis(t, anbieter, 2);
     assert.equal((await sql(ALT_ZEILEN_SQL)).rows[0].anzahl, 0, "abgelaufene Zeilen sind geloescht");
   });
 });
@@ -195,16 +193,16 @@ test("S5: ein beendetes ElevenLabs-Gespraech gibt seinen Platz in der Tabelle fr
   if (!postgresVorhanden()) return;
   await mitZweiProzessen(
     t,
-    async ({ a, b, anbieter, sql }) => {
+    async ({ a, b, anbieter, sql, aenderungen }) => {
       for (const [index, mandant] of [MANDANTEN[0], MANDANTEN[0], MANDANTEN[1], MANDANTEN[1]].entries())
         assert.equal((await rufeAn(index % 2 === 0 ? a : b, mandant)).status, HTTP_OK);
       const wartend = await rufeAn(a, MANDANTEN[2]);
       assert.equal(wartend.status, HTTP_OK);
       assert.equal(await gewaehltSeit(sql, wartend.body.callId), null);
       assert.equal(anbieter.starts().length, ELEVENLABS_PLAETZE);
-      const id = await konversationBis(sql, t.signal);
+      const id = await konversationBis(sql, { t, aenderungen });
       anbieter.beendeGespraech(id, GESPRAECH_ENDE);
-      await gewaehltBis(sql, wartend.body.callId, t.signal);
+      await gewaehltBis(sql, wartend.body.callId, { t, aenderungen });
       assert.equal((await sql(PLATZ_ZEILEN_SQL)).rows[0].anzahl, ELEVENLABS_PLAETZE, "der frei gewordene Platz gehoert dem Wartenden");
       const zweiterWartender = await rufeAn(b, MANDANTEN[2]);
       assert.equal(zweiterWartender.status, HTTP_OK);
@@ -233,15 +231,17 @@ test("S5: scheitert das Freigeben in der Datenbank, bleibt der Platz bis zum Abl
   if (!postgresVorhanden()) return;
   await mitZweiProzessen(
     t,
-    async ({ a, anbieter, sql }) => {
+    async ({ a, anbieter, sql, aenderungen }) => {
       assert.equal((await rufeAn(a, MANDANTEN[0])).status, HTTP_OK);
-      await startsBis(anbieter, 1, t.signal);
-      const id = await konversationBis(sql, t.signal);
+      await startsBis(t, anbieter, 1);
+      const id = await konversationBis(sql, { t, aenderungen });
       await sql("BEGIN");
       await sql("LOCK TABLE leitungsplatz IN ACCESS EXCLUSIVE MODE");
       try {
         anbieter.beendeGespraech(id, GESPRAECH_ENDE);
-        await logBis(a, /\[leitungsplaetze\] Platz nicht freigegeben, bleibt bis zum Ablauf belegt:/, { signal: t.signal });
+        await warteBis(t, { quellen: [a.ereignisse], kind: a.child, ausgabe: () => a.stdout }, () =>
+          /\[leitungsplaetze\] Platz nicht freigegeben, bleibt bis zum Ablauf belegt:/.test(a.stdout),
+        );
       } finally {
         await sql("COMMIT");
       }

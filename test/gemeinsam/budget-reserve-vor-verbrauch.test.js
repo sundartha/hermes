@@ -5,7 +5,15 @@ import test from "node:test";
 import { abrufMitFrist } from "./antwortfrist.mjs";
 import { POSTGRES_VARIABLE } from "./echtes-postgres.js";
 import { echteDatenbankMitRolle } from "./test-rolle.js";
-import { bisEreignis, postgresVorhanden, seedeMandant, starteAnAnbieter, starteAttrappeMitGespraechsende } from "../anrufe/hermes-mit-postgres.js";
+import {
+  bisEreignis,
+  postgresAenderungen,
+  postgresVorhanden,
+  seedeMandant,
+  starteAnAnbieter,
+  starteAttrappeMitGespraechsende,
+} from "../anrufe/hermes-mit-postgres.js";
+import { warteBis } from "../pg-helpers.js";
 
 const MANDANT = { id: "tenant_pruef", sub: "sub-pruef", e164: "+4930555000399" };
 const ENV = Object.freeze({
@@ -59,6 +67,7 @@ test("Reserve von Anruf A bleibt, bis seine Kosten in usage stehen; Anruf B uebe
   const anbieter = await starteAttrappeMitGespraechsende();
   const sql = (text, p) => verwaltung.query(text, p);
   const gestartet = [];
+  let aenderungen;
   const starte = async () => {
     const i = await starteAnAnbieter(db, anbieter, { ...ENV, ELEVENLABS_INBOUND_TENANT_IDS: MANDANT.id });
     gestartet.push(i);
@@ -67,33 +76,40 @@ test("Reserve von Anruf A bleibt, bis seine Kosten in usage stehen; Anruf B uebe
   try {
     await (await starte()).stop();
     await seedeMandant(sql, MANDANT);
+    aenderungen = await postgresAenderungen(t, db.adresse);
     const a = await starte();
     const b = await starte();
 
     const erste = await rufeAn(a);
     assert.equal(erste.status, 200, await erste.text());
-    const id = (await bisEreignis(async () => (await sql(KONVERSATION_SQL)).rows, (z) => z.length === 1))[0].id;
+    const id = (
+      await warteBis(t, { quellen: [aenderungen] }, async () => {
+        const zeilen = (await sql(KONVERSATION_SQL)).rows;
+        return zeilen.length === 1 && zeilen;
+      })
+    )[0].id;
 
     await sperre.query("BEGIN");
     await sperre.query("LOCK TABLE usage IN EXCLUSIVE MODE");
 
     anbieter.beendeGespraech(id, [{ role: "agent", message: "Auf Wiederhoeren." }]);
 
-    await bisEreignis(async () => (await sql(SCHREIBER_WARTET_SQL)).rows, (z) => z.length > 0);
+    await bisEreignis(async () => (await sql(SCHREIBER_WARTET_SQL)).rows, (z) => z.length > 0, { signal: t.signal });
         const zweite = rufeAn(b);
     const antwortB = await zweite;
     assert.equal((await sql(RESERVEN_SQL)).rows.length, 1, "nur die Reserve von A darf stehen");
     await sperre.query("COMMIT");
 
-    await bisEreignis(
-      async () => (await sql(VERBRAUCH_SQL, [MANDANT.id])).rows,
-      (z) => z.length === 1 && z[0].cent > 0,
-    );
+    await warteBis(t, { quellen: [aenderungen] }, async () => {
+      const zeilen = (await sql(VERBRAUCH_SQL, [MANDANT.id])).rows;
+      return zeilen.length === 1 && zeilen[0].cent > 0 && zeilen;
+    });
     assert.equal(antwortB.status, 402, "B haette abgelehnt werden muessen: Kosten von A + neue Reserve > Decke");
   } finally {
     await sperre.end().catch(() => {});
     await Promise.all(gestartet.map((i) => i.stop()));
     await anbieter.schliessen();
+    await aenderungen?.schliessen();
     await verwaltung.end();
   }
 });
