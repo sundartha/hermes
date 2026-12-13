@@ -153,11 +153,12 @@ test("telefonie-folgt-der-test-uhr: die Ziel-Sperre greift innerhalb des Zeitfen
   });
 });
 
-function beobachteWecker(t, abstandMs) {
+function beobachteWecker(t, abstandMs, { lesefristMs } = {}) {
   const gestellt = [];
   const wartende = [];
   let gelesen = 0;
   t.mock.method(globalThis, "setTimeout", (rueckruf, ms, ...argumente) => {
+    if (lesefristMs !== undefined && ms === lesefristMs) return { ms };
     const wecker = { ms, ausloesen: () => rueckruf(...argumente) };
     assert.equal(ms, abstandMs, "auf diesem Weg stellt Hermes nur den Wecker des Abfrageabstands");
     gestellt.push(wecker);
@@ -198,6 +199,12 @@ const NUMMER_ID = "num_test_uhr";
 const NACHSCHLAGEN = ({ adresse, methode }) => methode === "GET" && adresse.includes("/v2/phone_numbers?");
 const IN_PROZESS = { timeout: 30_000 };
 
+function mitLesefrist(t) {
+  const vorher = { ...config.store };
+  Object.assign(config.store, { webhookZustellungZugriffFristMs: LESEFRIST_MS });
+  t.after(() => Object.assign(config.store, vorher));
+}
+
 function mitTelnyxKonfig(t) {
   const vorher = { ...config.telephony };
   Object.assign(config.telephony, { telnyxApiKey: TELNYX_MESSZEILE_SCHLUESSEL, telnyxApiBase: "https://telnyx.test" });
@@ -227,6 +234,7 @@ test("telefonie-folgt-der-test-uhr: eine Nummer, die bei Telnyx noch nicht auffi
 });
 
 const ABFRAGEABSTAND_ERGEBNIS_MS = 2500;
+const LESEFRIST_MS = 45_000;
 const VERSUCHE_BIS_AUFGABE = 3;
 const KONVERSATION = "conv_test_uhr_eingehend";
 const ERGEBNISABRUF = ({ adresse }) => adresse.includes(KONVERSATION);
@@ -250,8 +258,9 @@ async function eingehenderElAnruf() {
 }
 
 test("telefonie-folgt-der-test-uhr: ist das Ergebnis eines eingehenden ElevenLabs-Anrufs nie fertig, wartet Hermes zwischen den Versuchen den Abfrageabstand und gibt nach dem letzten Versuch ohne weiteres Warten auf", IN_PROZESS, async (t) => {
+  mitLesefrist(t);
   const { el, callId } = await eingehenderElAnruf();
-  const wecker = beobachteWecker(t, ABFRAGEABSTAND_ERGEBNIS_MS);
+  const wecker = beobachteWecker(t, ABFRAGEABSTAND_ERGEBNIS_MS, { lesefristMs: LESEFRIST_MS });
   const anbieter = beobachteAbrufe(t, () => ({ json: { conversation_id: KONVERSATION, status: "in-progress", transcript: [], metadata: {} } }));
   t.mock.method(console, "warn", () => {});
 

@@ -59,7 +59,7 @@ test("INBOX-P1-S3 pg: inboxSeenAt ueberlebt den Reopen EIGENSTAENDIG (R-10)", as
     await client.query("SELECT set_config('app.current_tenant', $1, false)", [created.tenantId]);
     await client.query("UPDATE call SET inbox_seen_at = $2 WHERE id = $1", [created.id, SEEN_AT]);
   });
-  store.getCall(created.id).inboxSeenAt = SEEN_AT;
+  (await store.leseCall(created.id)).inboxSeenAt = SEEN_AT;
   await store.save();
   const reopened = makePgStore(runner);
   await reopened.init();
@@ -83,12 +83,13 @@ test("INBOX-P1-S4 pg: nicht gesetzte Marker hydrieren als null, NICHT als undefi
 test("INBOX-P1-S5 pg: markInboxEntry ist set-once und bei qualifies=false ein No-op", async () => {
   const { store } = await makePgTestStore();
   const created = store.createCall(newCall());
-  store.markInboxEntry(created.id, false);
-  assert.equal(store.getCall(created.id).inboxEntryAt, null, "false -> kein Marker");
-  store.markInboxEntry(created.id, true);
-  const erster = store.getCall(created.id).inboxEntryAt;
-  store.markInboxEntry(created.id, true);
-  assert.equal(store.getCall(created.id).inboxEntryAt, erster, "set-once: der erste Stempel gewinnt");
+  await store.persistCall(created.id);
+  await store.markInboxEntry(created.id, false);
+  assert.equal((await store.leseCall(created.id)).inboxEntryAt, null, "false -> kein Marker");
+  await store.markInboxEntry(created.id, true);
+  const erster = (await store.leseCall(created.id)).inboxEntryAt;
+  await store.markInboxEntry(created.id, true);
+  assert.equal((await store.leseCall(created.id)).inboxEntryAt, erster, "set-once: der erste Stempel gewinnt");
 });
 
 test("INBOX-P1-S8: publicCall strippt BEIDE Marker (kein API-Leak)", async () => {
@@ -105,7 +106,7 @@ test("INBOX-P2-S9 pg: Poll liefert den qualifizierten Call und setzt inbox_seen_
   assert.equal(marked, 1, "genau ein Call wurde als gesehen markiert");
   assert.equal(entries.length, 1);
   assert.equal(entries[0].call_id, created.id);
-  assert.equal(store.getCall(created.id).inboxSeenAt, null, "die Kopie wird nicht nachgezogen");
+  assert.ok((await store.leseCall(created.id)).inboxSeenAt, "die Zeile traegt den Stempel, und der Speicher liest ihn aus der Zeile");
   const reopened = makePgStore(runner);
   await reopened.init();
   assert.ok((await reopened.leseCall(created.id)).inboxSeenAt, "inbox_seen_at ueberlebt den Reopen (Flush lief)");

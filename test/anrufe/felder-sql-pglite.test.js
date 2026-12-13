@@ -140,7 +140,7 @@ test("FELDER-7: eine zweite Instanz sieht die Felder sofort, und Mandant Fremd s
   assert.equal((await b.attachActiveCall(call.id)).billedAt, ergebnis.billedAt);
 });
 
-test("FELDER-8: ein Schreibfehler wirft und stellt jedes Feld im Spiegel wieder her", async () => {
+test("FELDER-8: ein Schreibfehler wirft und laesst jedes Feld der Zeile leer", async () => {
   const db = await pgliteAlsRolleOhneSuperuser();
   const a = await mitKunden(db);
   const call = await legeAn(a);
@@ -151,6 +151,7 @@ test("FELDER-8: ein Schreibfehler wirft und stellt jedes Feld im Spiegel wieder 
   await assert.rejects(a.recordCallEstimatedCostCents(call.id, { costCents: 5, chargeAnchors: { spendMonthKey: "m", periodKey: "p" } }));
   await assert.rejects(a.recordCallCostTruingResult(call.id, { source: "incomplete", actualCostMicroCents: 7, closedAt: "2030-01-02T03:04:05.000Z" }));
   await assert.rejects(a.recordElDetectorCounts(call.id, { elTags: 1, elB1: 1 }));
+  await db.exec("ALTER TABLE call_versteckt RENAME TO call");
   const danach = await a.leseCall(call.id);
   assert.deepEqual(
     [
