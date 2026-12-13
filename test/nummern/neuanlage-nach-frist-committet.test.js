@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 import { test } from "node:test";
 import pg from "pg";
 
@@ -14,10 +15,11 @@ const PRUEFUNG_KAPUTT = "Testaufbau: Pruefung nicht lesbar";
 const COMMIT = /^COMMIT/;
 const PRUEFUNG = /FROM number\b.*ANY/s;
 const ABFOLGE_PRUEFUNG = ["ROLLBACK", "BEGIN", "SELECT", "SELECT", "SELECT", "COMMIT"];
-const RUNDEN_HOECHSTENS = 10_000;
+const ZEITGRENZE_MS = 120_000;
 
 const db = await neuePglite();
 const haengende = [];
+const haengt = new EventEmitter();
 let plan = { haengtCommit: "nie", pruefungKaputt: false };
 let nummerAngelegt = false;
 const gesendet = [];
@@ -45,7 +47,10 @@ pg.Pool = class HaengenderPool extends PoolAufPglite {
           const vorher = plan.haengtCommit;
           plan = { ...plan, haengtCommit: "nie" };
           if (vorher === "danach") await client.query(text, params);
-          return new Promise((_erfuellen, ablehnen) => haengende.push(ablehnen));
+          return new Promise((_erfuellen, ablehnen) => {
+            haengende.push(ablehnen);
+            haengt.emit("aenderung");
+          });
         }
         return client.query(text, params);
       },
@@ -61,8 +66,7 @@ pg.Pool = class HaengenderPool extends PoolAufPglite {
 Object.assign(process.env, pgSpeicherUmgebung(ADRESSE));
 const speicher = await import("../../src/store.js").then(oeffneSpeicherAn);
 await speicher.drainFlushes();
-
-const runde = () => new Promise((fertig) => setImmediate(fertig));
+const { warteBis } = await import("../pg-helpers.js");
 
 function mandantNummerNeu(tenantId, numberId) {
   const zustand = speicher.load();
@@ -96,7 +100,7 @@ async function mitAbgelaufenerFrist(t, tenantId) {
     () => "gelungen",
     (fehler) => fehler.message,
   );
-  for (let nummer = 0; haengende.length === 0 && nummer < RUNDEN_HOECHSTENS; nummer += 1) await runde();
+  await warteBis(t, { quellen: [haengt] }, () => haengende.length > 0);
   assert.equal(haengende.length, 1);
   t.mock.timers.tick(POOL_GRENZEN.flushStatementTimeoutMs);
   return ergebnis;
@@ -110,7 +114,7 @@ const imSpeicher = (liste, tenantId) => {
 const inDatenbank = async (tenantId, tabelle) =>
   (await db.query(`SELECT id FROM ${tabelle} WHERE tenant_id = $1 ORDER BY id`, [tenantId])).rows.map(({ id }) => id);
 
-test("K1: laeuft die Frist nach gesendetem COMMIT ab, bleiben Nummer und Auftrag im Speicherstand und genau einmal in der Datenbank, ein zweiter Aufruf legt nichts daneben an", async (t) => {
+test("K1: laeuft die Frist nach gesendetem COMMIT ab, bleiben Nummer und Auftrag im Speicherstand und genau einmal in der Datenbank, ein zweiter Aufruf legt nichts daneben an", { timeout: ZEITGRENZE_MS }, async (t) => {
   const tenantId = "t_k1_committet";
   const fremd = "t_k1_fremd";
   await mandantMitNeuerNummer(tenantId, "num_k1");
@@ -136,7 +140,7 @@ test("K1: laeuft die Frist nach gesendetem COMMIT ab, bleiben Nummer und Auftrag
   assert.deepEqual(imSpeicher("numbers", tenantId), ["num_k1"]);
 });
 
-test("K2: laeuft die Frist ab, bevor das COMMIT angekommen ist, wird die Neuanlage zurueckgenommen und ein zweiter Versuch legt neu an", async (t) => {
+test("K2: laeuft die Frist ab, bevor das COMMIT angekommen ist, wird die Neuanlage zurueckgenommen und ein zweiter Versuch legt neu an", { timeout: ZEITGRENZE_MS }, async (t) => {
   const tenantId = "t_k2_nicht_committet";
   await mandantMitNeuerNummer(tenantId, "num_k2");
   plan = { haengtCommit: "davor", pruefungKaputt: false };
@@ -154,7 +158,7 @@ test("K2: laeuft die Frist ab, bevor das COMMIT angekommen ist, wird die Neuanla
   assert.equal((await inDatenbank(tenantId, "provisioning_job")).length, 1);
 });
 
-test("K3: scheitert die Pruefung, ob committet wurde, bleibt die Zeile im Speicherstand, der Fehler wird gemeldet und die Datenbank zaehlt die Nummer einmal", async (t) => {
+test("K3: scheitert die Pruefung, ob committet wurde, bleibt die Zeile im Speicherstand, der Fehler wird gemeldet und die Datenbank zaehlt die Nummer einmal", { timeout: ZEITGRENZE_MS }, async (t) => {
   const tenantId = "t_k3_pruefung";
   await mandantMitNeuerNummer(tenantId, "num_k3");
   plan = { haengtCommit: "danach", pruefungKaputt: true };
@@ -167,7 +171,7 @@ test("K3: scheitert die Pruefung, ob committet wurde, bleibt die Zeile im Speich
   assert.deepEqual(await inDatenbank(tenantId, "number"), ["num_k3"]);
 });
 
-test("K4: eine bestehende Zeile desselben Mandanten und die Zeile eines fremden Mandanten bleiben in allen Faellen unberuehrt", async (t) => {
+test("K4: eine bestehende Zeile desselben Mandanten und die Zeile eines fremden Mandanten bleiben in allen Faellen unberuehrt", { timeout: ZEITGRENZE_MS }, async (t) => {
   const tenantId = "t_k4_bestehend";
   const fremd = "t_k4_fremd";
   await mandantMitNeuerNummer(tenantId, "num_k4_alt");

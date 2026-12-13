@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 import { test } from "node:test";
 
 import { speicherBereiche } from "../../src/store.js";
 import { POOL_GRENZEN } from "../../src/utils/pg-pool.ts";
-import { legeMandantAn, makePgStore, makePgTestStore } from "../pg-helpers.js";
+import { legeMandantAn, makePgStore, makePgTestStore, warteBis } from "../pg-helpers.js";
 
+const ZEITGRENZE_MS = 120_000;
 const ANGELEGT_AM = "2026-11-30T10:00:00.000Z";
 const FRIST_MELDUNG = "[pg] gezieltes Schreiben der Nummern: Frist abgelaufen";
 const ALT = "alt-host:00000000-0000-4000-8000-0000000000a1";
@@ -334,16 +336,18 @@ test("K7: ein in der Datenbank angelegter Auftrag gilt als gelesen und setzt den
   assert.deepEqual(kurz(await auftraegeIn(tenantId)), [["job_num_k7_e", "done"]]);
 });
 
-test("K3: ohne verwerfbare Verbindung bricht das Schreiben nach der Frist trotzdem ab", async (t) => {
+test("K3: ohne verwerfbare Verbindung bricht das Schreiben nach der Frist trotzdem ab", { timeout: ZEITGRENZE_MS }, async (t) => {
   const tenantId = "t_k3_gehalten";
   await legeMandantAn(store, tenantId);
   let haengt = false;
+  const aenderungen = new EventEmitter();
   const andere = makePgStore({
     withClient: (fn) =>
       fn({
         query: (text, params) => {
           if (!text.startsWith("INSERT INTO number")) return db.query(text, params);
           haengt = true;
+          aenderungen.emit("aenderung");
           return new Promise(() => {});
         },
         exec: (sql) => db.exec(sql),
@@ -356,16 +360,17 @@ test("K3: ohne verwerfbare Verbindung bricht das Schreiben nach der Frist trotzd
   andere.nummernSichern(tenantId).then(
     () => {
       stand = "geschrieben";
+      aenderungen.emit("aenderung");
     },
     (fehler) => {
       stand = fehler.message;
+      aenderungen.emit("aenderung");
     },
   );
-  const runde = () => new Promise((fertig) => setImmediate(fertig));
-  while (!haengt && stand === "offen") await runde();
+  await warteBis(t, { quellen: [aenderungen] }, () => haengt || stand !== "offen");
 
   t.mock.timers.tick(POOL_GRENZEN.flushStatementTimeoutMs);
-  await runde();
+  await warteBis(t, { quellen: [aenderungen] }, () => stand !== "offen");
 
   assert.equal(stand, FRIST_MELDUNG);
   await db.exec("ROLLBACK");

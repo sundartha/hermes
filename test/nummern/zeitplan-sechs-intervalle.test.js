@@ -1,8 +1,9 @@
 import { test, mock } from "node:test";
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 import express from "express";
 import { neueUhr, pgBossUmgebung } from "../gemeinsam/pgboss-umgebung.js";
-import { makePgTestStore } from "../pg-helpers.js";
+import { makePgTestStore, warteBis } from "../pg-helpers.js";
 import { wireWebLogin } from "../../src/wiring/web-login.js";
 import { createQueue } from "../../src/queue/registry.ts";
 import { config } from "../../src/config.ts";
@@ -15,6 +16,7 @@ import { webLoginBasisKonfiguration } from "../gemeinsam/web-login-konfiguration
 
 const { withConfigOverrides } = makeConfigOverrides(config);
 
+const ZEITGRENZE_MS = 120_000;
 const MINUTE_MS = 60_000;
 const STUNDE_MS = 60 * MINUTE_MS;
 const SECHS_STUNDEN_MS = 6 * STUNDE_MS;
@@ -91,14 +93,19 @@ test("Sechs-Intervalle-3: scheitert ein Sweep, nennt der Zeitplan ihn mit seinem
   }
 });
 
-test("Sechs-Intervalle-9: ein scheiternder memory-Lauf mit beiFehler wird gemeldet, nicht als unbehandelte Ablehnung", async (t) => {
+test("Sechs-Intervalle-9: ein scheiternder memory-Lauf mit beiFehler wird gemeldet, nicht als unbehandelte Ablehnung", { timeout: ZEITGRENZE_MS }, async (t) => {
   t.mock.timers.enable({ apis: ["setInterval"] });
   const queue = withConfigOverrides({ queueBackend: "memory" }, () => createQueue());
   const gemeldet = [];
+  const meldung = new EventEmitter();
   const fehler = new Error("memory-kaputt");
-  await queue.plane("did-release", SECHS_STUNDEN_MS, { lauf: async () => Promise.reject(fehler), beiFehler: (f) => gemeldet.push(f) });
+  const beiFehler = (f) => {
+    gemeldet.push(f);
+    meldung.emit("aenderung");
+  };
+  await queue.plane("did-release", SECHS_STUNDEN_MS, { lauf: async () => Promise.reject(fehler), beiFehler });
   t.mock.timers.tick(SECHS_STUNDEN_MS);
-  await new Promise((fertig) => setImmediate(fertig));
+  await warteBis(t, { quellen: [meldung] }, () => gemeldet.length >= 1);
   assert.deepEqual(gemeldet, [fehler]);
 });
 
@@ -117,7 +124,6 @@ test("Sechs-Intervalle-10: ein scheiternder pg-boss-Lauf wird mit beiFehler geme
   assert.deepEqual(await queue.ueberfaellige(), []);
 });
 
-const ZEITGRENZE_MS = 60_000;
 const HTTP_OK = 200;
 
 test(

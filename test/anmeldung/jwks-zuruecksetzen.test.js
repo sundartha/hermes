@@ -1,12 +1,15 @@
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 import http from "node:http";
 import { test } from "node:test";
 import { SignJWT, exportJWK, generateKeyPair } from "jose";
 import { config } from "../../src/config.ts";
 import { _resetJwksCache, makeMcpAuth, OAUTH_SCOPES } from "../../src/auth.js";
+import { warteBis } from "../pg-helpers.js";
 
 const ERLAUBT = () => ({ allowed: true, retryAfterS: 0 });
 const mcpAuth = makeMcpAuth({ ablehnungsDrossel: ERLAUBT, ipSperre: ERLAUBT });
+const ZEITGRENZE_MS = 120_000;
 const AUDIENCE = "https://agent.test/mcp";
 const START_MS = Date.parse("2031-01-01T00:00:00.000Z");
 const MINUTE_MS = 60_000;
@@ -25,11 +28,12 @@ async function frage(token) {
   return weiter;
 }
 
-test("jwks Reset: nach dem Zuruecksetzen laeuft nur ein Erneuerungstakt, nicht der alte dazu", async (t) => {
+test("jwks Reset: nach dem Zuruecksetzen laeuft nur ein Erneuerungstakt, nicht der alte dazu", { timeout: ZEITGRENZE_MS }, async (t) => {
   t.mock.timers.enable({ apis: ["Date", "setInterval"], now: START_MS });
   const { publicKey, privateKey } = await generateKeyPair("RS256");
   const jwk = { ...(await exportJWK(publicKey)), kid: "kid-reset", alg: "RS256", use: "sig" };
   let abrufe = 0;
+  const abrufGemeldet = new EventEmitter();
   const server = http.createServer((req, res) => {
     res.writeHead(200, { "content-type": "application/json" });
     if (req.url === "/.well-known/openid-configuration") {
@@ -37,6 +41,7 @@ test("jwks Reset: nach dem Zuruecksetzen laeuft nur ein Erneuerungstakt, nicht d
     }
     abrufe += 1;
     res.end(JSON.stringify({ keys: [jwk] }));
+    abrufGemeldet.emit("aenderung");
   });
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
   const issuer = `http://127.0.0.1:${server.address().port}`;
@@ -57,6 +62,7 @@ test("jwks Reset: nach dem Zuruecksetzen laeuft nur ein Erneuerungstakt, nicht d
     assert.equal(await frage(token), true);
     assert.equal(abrufe, 2);
     t.mock.timers.tick(5 * MINUTE_MS);
+    await warteBis(t, { quellen: [abrufGemeldet] }, () => abrufe >= 3);
     for (let i = 0; i < RUNDEN; i += 1) await runde();
     assert.equal(abrufe, 3);
   } finally {

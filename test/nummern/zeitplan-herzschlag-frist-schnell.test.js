@@ -1,7 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 import { haengendeWarteschlange } from "../gemeinsam/pgboss-umgebung.js";
+import { warteBis } from "../pg-helpers.js";
 
+const ZEITGRENZE_MS = 120_000;
 const FRIST_MS = 2000;
 const NAMEN = ["aufbewahrung", "abgleich"];
 
@@ -13,18 +16,20 @@ async function bisTimerSteht() {
   for (let i = 0; i < 20; i++) await new Promise((fertig) => setImmediate(fertig));
 }
 
-test("Herzschlag-Frist schnell: nach Ablauf der Frist ist die Antwort sofort da", async (t) => {
+test("Herzschlag-Frist schnell: nach Ablauf der Frist ist die Antwort sofort da", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { queue, zustand } = await haengendeWarteschlange(t);
   for (const name of NAMEN) await queue.plane(name, 900_000, async () => undefined);
   zustand.haengt = true;
   t.mock.timers.enable({ apis: ["setTimeout"] });
   let ergebnis = null;
+  const beantwortet = new EventEmitter();
   queue.ueberfaellige().then((namen) => {
     ergebnis = namen;
+    beantwortet.emit("aenderung");
   });
   await bisTimerSteht();
   t.mock.timers.tick(FRIST_MS);
-  await bisTimerSteht();
+  await warteBis(t, { quellen: [beantwortet] }, () => ergebnis !== null);
   t.mock.timers.reset();
   zustand.haengt = false;
   assert.deepEqual(ergebnis, NAMEN);

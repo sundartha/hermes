@@ -1,7 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 import { neueUhr, verzoegerteWarteschlange } from "../gemeinsam/pgboss-umgebung.js";
+import { warteBis } from "../pg-helpers.js";
 
+const ZEITGRENZE_MS = 120_000;
 const MINUTE_MS = 60_000;
 const TAKT_MS = 15 * MINUTE_MS;
 const FRIST_MS = TAKT_MS + 15 * MINUTE_MS;
@@ -14,7 +17,7 @@ async function bisTimerSteht() {
   for (let i = 0; i < 50; i++) await new Promise((fertig) => setImmediate(fertig));
 }
 
-test("Herzschlag-Parallel: 16 Zeitplaene mit je 1 s Abfragedauer antworten vor der Frist und nennen nur die ueberfaelligen", async (t) => {
+test("Herzschlag-Parallel: 16 Zeitplaene mit je 1 s Abfragedauer antworten vor der Frist und nennen nur die ueberfaelligen", { timeout: ZEITGRENZE_MS }, async (t) => {
   const clock = neueUhr();
   const { queue, zustand } = await verzoegerteWarteschlange(t, { clock });
   await clock.setTime(START_MS);
@@ -30,8 +33,10 @@ test("Herzschlag-Parallel: 16 Zeitplaene mit je 1 s Abfragedauer antworten vor d
   zustand.verzoegert = true;
   t.mock.timers.enable({ apis: ["setTimeout"] });
   let ergebnis = null;
+  const beantwortet = new EventEmitter();
   const antwort = queue.ueberfaellige().then((liste) => {
     ergebnis = liste;
+    beantwortet.emit("aenderung");
   });
   try {
     await bisTimerSteht();
@@ -39,7 +44,7 @@ test("Herzschlag-Parallel: 16 Zeitplaene mit je 1 s Abfragedauer antworten vor d
     zustand.freigeben();
     await bisTimerSteht();
     t.mock.timers.tick(ABFRAGE_FRIST_MS - ABFRAGE_DAUER_MS - 1);
-    await bisTimerSteht();
+    await warteBis(t, { quellen: [beantwortet] }, () => ergebnis !== null);
     assert.deepEqual(ergebnis, gescheitert);
   } finally {
     zustand.verzoegert = false;

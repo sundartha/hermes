@@ -1,15 +1,18 @@
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 import { mock, test } from "node:test";
 
 import { pgBossUmgebung } from "../gemeinsam/pgboss-umgebung.js";
 import { OHNE_EL_ZUGANG, withConfigNamespaces } from "../config-namespaces-helper.js";
 import { makeConfigOverrides } from "../helpers.js";
+import { warteBis } from "../pg-helpers.js";
 import { config } from "../../src/config.ts";
 import { createQueue } from "../../src/queue/registry.ts";
 import { makeProvisioningOrchestrator } from "../../src/worker/provisioning-orchestrator.ts";
 
 const { withConfigOverrides } = makeConfigOverrides(config);
 
+const ZEITGRENZE_MS = 120_000;
 const PROVISION = "provision_number";
 const ANRUFSTART = "anrufstart";
 const ANRUFSTART_TAKT_MS = 2000;
@@ -111,14 +114,18 @@ test("K5b-1-c: ein Abruf je Art arbeitet nur Aufträge dieser Art ab (memory)", 
   assert.deepEqual(gesehen, [ANRUFSTART, PROVISION]);
 });
 
-test("K5b-1-d: der Anrufstart-Takt startet den Auftrag nach 2 s, auch ohne Provisioning, und der Nummernkauf bekommt ihn nicht", async (t) => {
+test("K5b-1-d: der Anrufstart-Takt startet den Auftrag nach 2 s, auch ohne Provisioning, und der Nummernkauf bekommt ihn nicht", { timeout: ZEITGRENZE_MS }, async (t) => {
   const queue = withConfigOverrides({ queueBackend: "memory" }, () => createQueue());
   takteSimulieren(t);
   const anrufe = [];
   const kaeufe = [];
+  const gestartet = new EventEmitter();
   const orchestrator = baueOrchestrator({
     queue,
-    anrufstartHandler: (job) => anrufe.push(job.payload.callId),
+    anrufstartHandler: (job) => {
+      anrufe.push(job.payload.callId);
+      gestartet.emit("aenderung");
+    },
     provisioningEnabled: false,
     gesehen: kaeufe,
   });
@@ -129,7 +136,7 @@ test("K5b-1-d: der Anrufstart-Takt startet den Auftrag nach 2 s, auch ohne Provi
   await naechsterZug();
   assert.deepEqual(anrufe, []);
   mock.timers.tick(1);
-  await naechsterZug();
+  await warteBis(t, { quellen: [gestartet] }, () => anrufe.length >= 1);
   assert.deepEqual(anrufe, ["call_k5b_1"]);
   assert.deepEqual(kaeufe, []);
   assert.equal(queue.jobStatus(queue.enqueue(provisionAuftrag())), "queued");
@@ -160,7 +167,7 @@ test("K5b-1-e: der Nummernkauf-Takt arbeitet nur Nummernaufträge ab, der Anrufa
   assert.deepEqual(anrufe, []);
 });
 
-test("K5b-1-f: Abschalten wartet auf einen laufenden Anrufstart und startet danach keinen mehr", async (t) => {
+test("K5b-1-f: Abschalten wartet auf einen laufenden Anrufstart und startet danach keinen mehr", { timeout: ZEITGRENZE_MS }, async (t) => {
   const queue = withConfigOverrides({ queueBackend: "memory" }, () => createQueue());
   takteSimulieren(t);
   let freigeben;
@@ -168,11 +175,13 @@ test("K5b-1-f: Abschalten wartet auf einen laufenden Anrufstart und startet dana
     freigeben = fertig;
   });
   let hatBegonnen = false;
+  const begonnen = new EventEmitter();
   const anrufe = [];
   const orchestrator = baueOrchestrator({
     queue,
     anrufstartHandler: async (job) => {
       hatBegonnen = true;
+      begonnen.emit("aenderung");
       await blockiert;
       anrufe.push(job.payload.callId);
     },
@@ -180,7 +189,7 @@ test("K5b-1-f: Abschalten wartet auf einen laufenden Anrufstart und startet dana
   await orchestrator.startQueue();
   queue.enqueue(anrufAuftrag());
   mock.timers.tick(ANRUFSTART_TAKT_MS);
-  await naechsterZug();
+  await warteBis(t, { quellen: [begonnen] }, () => hatBegonnen);
   assert.equal(hatBegonnen, true);
   let abgeschaltet = false;
   const stopp = orchestrator.stopQueue().then(() => {
@@ -207,7 +216,7 @@ test("K5b-1-g: ohne Anrufstart-Handler bleibt ein Anrufauftrag beim Abschalten u
   assert.equal(queue.jobStatus(id), "queued");
 });
 
-test("K5b-1-h: ein fehlgeschlagener Abruf wird mit dem Namen seines Takts gemeldet", async (t) => {
+test("K5b-1-h: ein fehlgeschlagener Abruf wird mit dem Namen seines Takts gemeldet", { timeout: ZEITGRENZE_MS }, async (t) => {
   const speicher = withConfigOverrides({ queueBackend: "memory" }, () => createQueue());
   const queue = {
     ...speicher,
@@ -218,7 +227,11 @@ test("K5b-1-h: ein fehlgeschlagener Abruf wird mit dem Namen seines Takts gemeld
   };
   takteSimulieren(t);
   const meldungen = [];
-  mock.method(console, "error", (...teile) => meldungen.push(teile.join(" ")));
+  const gemeldet = new EventEmitter();
+  mock.method(console, "error", (...teile) => {
+    meldungen.push(teile.join(" "));
+    gemeldet.emit("aenderung");
+  });
   t.after(() => mock.restoreAll());
   const orchestrator = baueOrchestrator({
     queue,
@@ -229,7 +242,7 @@ test("K5b-1-h: ein fehlgeschlagener Abruf wird mit dem Namen seines Takts gemeld
   mock.timers.tick(ANRUFSTART_TAKT_MS);
   await naechsterZug();
   mock.timers.tick(PROVISION_TAKT_MS);
-  await naechsterZug();
+  await warteBis(t, { quellen: [gemeldet] }, () => meldungen.includes("[anrufstart-takt] abruf kaputt") && meldungen.includes("[provision-takt] abruf kaputt"));
   assert.ok(meldungen.includes("[anrufstart-takt] abruf kaputt"));
   assert.ok(meldungen.includes("[provision-takt] abruf kaputt"));
 });
