@@ -2,7 +2,6 @@ import * as ops from "./state-ops.js";
 import { MAX_NOTIFICATIONS } from "../begriffe/speicher.ts";
 import { BOOTSTRAP_TENANT_ID } from "../begriffe/mandant.ts";
 import { inMandantTransaktion } from "./nutzung-pg.js";
-import { jetztDatum } from "../utils/zeitquelle.ts";
 
 const KONTEXT_SQL = `SELECT set_config('app.current_tenant', $1, false)`;
 const SPERRE_SQL = `SELECT pg_advisory_xact_lock(hashtext($1))`;
@@ -70,6 +69,14 @@ async function imVorgang(client, arbeit) {
   }
 }
 
+function ausSpiegelEntfernen(state, item) {
+  const stelle = state.actionItems.indexOf(item);
+  if (stelle >= 0) state.actionItems.splice(stelle, 1);
+  const ids = ops.getCall(state, item.callId)?.actionItemIds;
+  const idStelle = ids?.indexOf(item.id) ?? -1;
+  if (idStelle >= 0) ids.splice(idStelle, 1);
+}
+
 async function einfuegen(client, anruf, item) {
   await client.query(KONTEXT_SQL, [anruf.tenantId]);
   await client.query(SPERRE_SQL, [anruf.callId]);
@@ -114,12 +121,23 @@ export function macheAktionspunkteSql({ runner, einreihen, schluesselZu }) {
           await client.query(KONTEXT_SQL, [anruf.tenantId]);
           await client.query(ERLEDIGT_SQL, [item.done, item.id, anruf.tenantId]);
         })),
-    anlegen: async (callId, { text, type }) => {
-      const item = { id: ops.newId("ai"), callId, text, type, done: false, createdAt: jetztDatum().toISOString() };
-      const ergebnis = await einreihen((client) =>
-        amAnruf(client, callId, (anruf) => imVorgang(client, () => einfuegen(client, anruf, item))));
-      if (ergebnis?.zeile) return { item: ergebnis.zeile, duplicate: true };
-      return ergebnis?.angelegt ? { item, duplicate: false } : null;
+    anlegen: async (state, callId, { text, type }) => {
+      const spiegel = ops.addActionItem(state, callId, text, type);
+      if (spiegel.duplicate) return spiegel;
+      try {
+        const ergebnis = await einreihen((client) =>
+          amAnruf(client, callId, (anruf) => imVorgang(client, () => einfuegen(client, anruf, spiegel.item))));
+        if (ergebnis?.zeile) {
+          Object.assign(spiegel.item, ergebnis.zeile);
+          return { item: spiegel.item, duplicate: true };
+        }
+        if (ergebnis?.angelegt) return spiegel;
+        ausSpiegelEntfernen(state, spiegel.item);
+        return null;
+      } catch (err) {
+        ausSpiegelEntfernen(state, spiegel.item);
+        throw err;
+      }
     },
     mandantLesen: (tenantId) =>
       runner.withClient(async (client) => {

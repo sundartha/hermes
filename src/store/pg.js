@@ -61,7 +61,7 @@ import {
   macheEinstellungenSchreiber,
   rowToSettings,
 } from "./einstellungen-sql.js";
-import { jetztDatum } from "../utils/zeitquelle.ts";
+import { jetztDatum, loescheWecker, stelleWecker } from "../utils/zeitquelle.ts";
 
 export { BOOTSTRAP_TENANT_ID };
 export { macheSpeicherSperre } from "./sperre.js";
@@ -273,10 +273,10 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
   const profil = macheProfilSql({ ...optionen, innerhalbFrist });
   const ausfallSql = macheAusfallSql(optionen);
   const nummernSql = macheNummernSql({ ...optionen, zeileZuNummer: rowToNumber, kennung });
-  const anrufZeileAendern = macheAnrufZeileAendern({ einreihen, schluesselZu, anrufAusZeile });
   const { nummernSichern, nummernWiederholen } = macheNummernSichern({ ...optionen, anleger, nummernSchreiber, auftraegeSchreiber });
   const anlegenGescheitert = new Set();
   const anrufAnlegen = anlegenMitMerkmal({ einreihen, anlegenGescheitert });
+  const anrufZeileAendern = gemerkteAenderung(anrufAnlegen, macheAnrufZeileAendern({ einreihen, schluesselZu, anrufAusZeile }));
 
   async function drainFlushes() {
     let ref = flushChain;
@@ -288,7 +288,7 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
     if (lastFlushError) throw lastFlushError;
   }
 
-  const suche = macheAnrufSuche({ runner, requireState, wache, eigene });
+  const suche = macheAnrufSuche({ runner, requireState, wache, eigene, anrufAnlegen });
 
   const kontext = { requireState, save, runner, wache, eigene, anleger, kostenvergleich: macheKostenvergleichSql({ einreihen }), ttsZaehler: macheTtsZaehlerSql({ einreihen, runner }), plattformNutzung: machePlattformNutzungSql({ einreihen, runner }), kalender: macheKalenderSql({ einreihen }), tenantBudget: macheTenantBudgetSql({ einreihen }), kostenbelege: macheKostenbelegeSql({ einreihen }), nutzungsereignisse: macheNutzungsereignisSql({ einreihen }), ...suche, einstellungen, profil, mandant, einreihen, anrufe: macheAnrufeSql({ runner, einreihen, lese: suche.leseAnrufUngebunden, anhaengen: suche.leseAnrufMitClient, zeileFehlt: (callId) => kopieVerwerfen({ requireState, wache, anlegenGescheitert }, callId) }), anrufExport: macheAnrufExport({ runner, zeilenZuAnrufen }), aktiveAnrufe: macheAktiveAnrufeSql({ runner, zeilenZuAnrufen, wache }), anrufNummern: macheAnrufNummernSql({ runner }), anrufSuche: macheAnrufSucheSql({ runner, zeilenZuAnrufen, geschrieben: () => flushChain }), posteingangAnrufe: macheAnrufePosteingangSql({ runner, zeilenZuAnrufen }), posteingang: macheAktionspunkteSql({ runner, einreihen, schluesselZu }) };
   Object.assign(kontext, { nummernSichern, anlegenGescheitert });
@@ -348,7 +348,17 @@ async function anrufAnhaengen({ client, state, eigene }, row) {
 }
 
 
-function macheAnrufSuche({ runner, requireState, wache, eigene }) {
+async function aufAnlegenWarten(anrufAnlegen, id) {
+  const frist = Promise.withResolvers();
+  const zeitgeber = stelleWecker(() => frist.reject(Object.assign(new Error("anruf: Lesefrist beim Anlegen abgelaufen"), { frist: true })), config.store.webhookZustellungZugriffFristMs);
+  try {
+    await Promise.race([anrufAnlegen.abwarten(id), frist.promise]);
+  } finally {
+    loescheWecker(zeitgeber);
+  }
+}
+
+function macheAnrufSuche({ runner, requireState, wache, eigene, anrufAnlegen }) {
   async function uebernehmen(client, state, row) {
     const call = await anrufAnhaengen({ client, state, eigene }, row);
     wache.eintragen(call, true);
@@ -427,6 +437,7 @@ function macheAnrufSuche({ runner, requireState, wache, eigene }) {
     const state = requireState();
     try {
       const lesen = client ? { withClient: (fn) => fn(client) } : runner;
+      if (!client) await aufAnlegenWarten(anrufAnlegen, id);
       const gelesen = await mitZeitgrenze(lesen, { arbeit: (frisch) => anrufLesen(frisch, id), nurFrist: true });
       if (!gelesen) {
         wache.austragenWennBestaetigt(id);
@@ -443,15 +454,16 @@ function macheAnrufSuche({ runner, requireState, wache, eigene }) {
   const leseAnrufMitClient = (id, client) => leseAusDatenbank(id, (state, gelesen) => anrufUebernehmen({ state, eigene }, gelesen), client);
   const leseAnruf = (id) => leseAnrufMitClient(id);
   const leseAnrufUngebunden = (id) => leseAusDatenbank(id, (_state, gelesen) => gelesen);
+  const leseAnrufOhneMeldung = (id) => mitZeitgrenze(runner, { arbeit: (frisch) => anrufLesen(frisch, id), nurFrist: true });
   const leseAnrufAusDatenbank = async (id) => {
     try {
-      return await mitZeitgrenze(runner, { arbeit: (frisch) => anrufLesen(frisch, id), nurFrist: true });
+      return await leseAnrufOhneMeldung(id);
     } catch (err) {
       console.error("[pg] leseCall fehlgeschlagen:", err.message);
       throw err;
     }
   };
-  return { attachActiveCallRow, attachActiveCallImMandanten, attachActiveCallByKey, leseAnruf, leseAnrufMitClient, leseAnrufUngebunden, leseAnrufAusDatenbank };
+  return { attachActiveCallRow, attachActiveCallImMandanten, attachActiveCallByKey, leseAnruf, leseAnrufMitClient, leseAnrufUngebunden, leseAnrufAusDatenbank, leseAnrufOhneMeldung };
 }
 
 async function loesen(wache, callId, schreiben) {
@@ -642,7 +654,7 @@ async function kennungAufZeile({ requireState, wache, anlegenGescheitert, anrufZ
   return call;
 }
 
-function anrufBelegMethoden({ requireState, save, wache, nummernSichern, runner, anlegenGescheitert, kostenbelege, leseAnrufUngebunden, anrufZeileAendern }) {
+function anrufBelegMethoden({ requireState, save, wache, nummernSichern, runner, anlegenGescheitert, kostenbelege, leseAnrufUngebunden, leseAnrufOhneMeldung, anrufZeileAendern }) {
   const kennung = { requireState, wache, anlegenGescheitert, anrufZeileAendern };
   const ergebnis = { requireState, wache, anlegenGescheitert, anrufZeileAendern };
   return {
@@ -674,7 +686,7 @@ function anrufBelegMethoden({ requireState, save, wache, nummernSichern, runner,
     },
     async callCostEvidenceNachladen(callId) {
       const state = requireState();
-      const call = await leseAnrufUngebunden(callId).catch((err) => {
+      const call = await leseAnrufOhneMeldung(callId).catch((err) => {
         console.error("[pg] kostenbelege fehlgeschlagen:", err.message);
         return null;
       });
@@ -787,7 +799,7 @@ function rueckfrageRechercheMethoden({ requireState, anrufe, anrufZeileAendern }
 
 function aktionKalenderMethoden({ requireState, save, posteingang, kalender }) {
   return {
-    addActionItem: async (callId, text, type = "todo") => posteingang.anlegen(callId, { text, type }),
+    addActionItem: async (callId, text, type = "todo") => posteingang.anlegen(requireState(), callId, { text, type }),
     callActionItems: (callId) => posteingang.lesen(callId),
     toggleActionItem(id) {
       const state = requireState();
@@ -1900,6 +1912,14 @@ function callRowValues(call, tenantId) {
     call.languageExplicit === true,
     call.recipientName ?? null,
   ];
+}
+
+function gemerkteAenderung(anrufAnlegen, aendern) {
+  return (aenderung) => {
+    const lauf = aendern(aenderung);
+    anrufAnlegen.merke(aenderung.callId, lauf);
+    return lauf;
+  };
 }
 
 function anlegenMitMerkmal({ einreihen, anlegenGescheitert }) {
