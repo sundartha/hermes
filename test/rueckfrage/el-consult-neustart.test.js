@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 import pg from "pg";
-import { waitForLog } from "../helpers.js";
 import { CONSULT_POLL_HOLD_MS } from "../../src/consult/delivery.ts";
 import { CONSULT_STATUS } from "../../src/begriffe/rueckfrage.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
@@ -9,7 +9,10 @@ import { LEBENSZEICHEN_FRIST_S } from "../../src/begriffe/speicher.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
-import { postgresVorhanden, starteHermesAufEchtemPostgres } from "../anrufe/hermes-mit-postgres.js";
+import { postgresAenderungen, postgresVorhanden, starteHermesAufEchtemPostgres } from "../anrufe/hermes-mit-postgres.js";
+import { warteBis } from "../pg-helpers.js";
+
+const ZEITGRENZE_MS = 120_000;
 
 const CONSULT_PATH = "/webhooks/elevenlabs/consult";
 const TOOL_TOKEN_HEADER = "x-hermes-tool-token";
@@ -20,7 +23,6 @@ const HTTP_NOT_FOUND = 404;
 const GATE_ABGELEHNT = "kein_laufender_anruf";
 
 const CONSULT_RAISED_LOG = /\[consult-raised\] gestellt/;
-const LOG_WARTE_MS = 5000;
 
 const CALL_ID = "call_el_neustart";
 const CONVERSATION_ID = "conv_el_neustart_1";
@@ -34,12 +36,9 @@ const ANSWER_FACT = "Donnerstag ab 15 Uhr passt.";
 const OPEN_MS = 20000;
 const DRAIN_TIMEOUT_MS = 4000;
 const DRAIN_ANTWORT_MAX_MS = 8000;
-const POLL_ANKUNFT_MS = 300;
 
 const KURZ_OFFEN_MS = 1500;
 const ABLEHNUNG_MAX_MS = 3000;
-const RUECKFRAGE_WARTE_MS = 4000;
-const RUECKFRAGE_TAKT_MS = 50;
 
 const MAX_DURATION_S = 600;
 const ZIEL_E164 = "+4915112345678";
@@ -80,6 +79,7 @@ const LAUFENDER_ANRUF_SQL = `INSERT INTO call (id, tenant_id, stream_token, dire
   VALUES ($1, $2, $1 || '_token', 'outbound', 'active', (SELECT e164 FROM number WHERE tenant_id = $2), $3,
     'Testziel', $4, $4, $5, $6)`;
 const ANRUF_SQL = "SELECT status, consults, instanz FROM call WHERE id = $1";
+const ABFRAGE_NOTIERT_SQL = "SELECT consult_polled_at_ms > 0 AS notiert FROM call WHERE id = $1";
 const LEBENSZEICHEN_SQL = `SELECT kennung, gemeldet_um > now() - make_interval(secs => $2) AS lebt
   FROM instanz_lebenszeichen WHERE kennung = $1`;
 const ZURUECKDATIEREN_SQL = `UPDATE instanz_lebenszeichen SET gemeldet_um = now() - make_interval(secs => $2)
@@ -107,6 +107,7 @@ async function mitDatenbank(t, anrufe, lauf) {
   const verwaltung = new pg.Client({ connectionString: verwaltungsAdresse(db.adresse) });
   await verwaltung.connect();
   const sql = (text, parameter) => verwaltung.query(text, parameter);
+  const aenderungen = await postgresAenderungen(t, db.adresse);
   try {
     const beantwortetAm = new Date().toISOString();
     for (const anruf of anrufe) {
@@ -119,8 +120,9 @@ async function mitDatenbank(t, anrufe, lauf) {
         MAX_DURATION_S,
       ]);
     }
-    await lauf({ sql, starte: (env) => starteHermesAufEchtemPostgres(db.adresse, env) });
+    await lauf({ sql, aenderungen, starte: (env) => starteHermesAufEchtemPostgres(db.adresse, env) });
   } finally {
+    await aenderungen.schliessen();
     await verwaltung.end();
   }
 }
@@ -193,17 +195,24 @@ function sendAnswer(srv, eventId, callId = CALL_ID) {
   });
 }
 
-async function startWithOpenConsult(db) {
+const rueckfrageGestellt = (t, srv) =>
+  warteBis(
+    t,
+    { quellen: [srv.ereignisse], kind: srv.child, ausgabe: () => srv.stdout },
+    () => CONSULT_RAISED_LOG.test(srv.stdout),
+  );
+
+async function startWithOpenConsult(t, db) {
   const srv = await db.starte(CONSULT_ON_ENV);
   const webhook = raiseConsult(srv);
-  await waitForLog(srv, CONSULT_RAISED_LOG, LOG_WARTE_MS);
+  await rueckfrageGestellt(t, srv);
   return { srv, webhook };
 }
 
-async function startWithExpiredConsult(db) {
+async function startWithExpiredConsult(t, db) {
   const srv = await db.starte(KURZE_FRIST_ENV);
   const webhook = raiseConsult(srv);
-  await waitForLog(srv, CONSULT_RAISED_LOG, LOG_WARTE_MS);
+  await rueckfrageGestellt(t, srv);
   return { srv, abgelaufen: await webhook };
 }
 
@@ -266,20 +275,29 @@ async function pruefeAblaufOhneAntwort(ctx, abgelaufen) {
   });
 }
 
-async function warteAufRueckfrage(db, eventId) {
-  const deadline = Date.now() + RUECKFRAGE_WARTE_MS;
-  for (;;) {
-    const kette = (await persistedCall(db))?.consults ?? [];
-    const consult = kette.find((eintrag) => eintrag.id === eventId);
-    if (consult) return consult;
-    if (Date.now() >= deadline) return null;
-    await sleep(RUECKFRAGE_TAKT_MS);
-  }
+async function rueckfrageOderAbsage(t, db, { srv, versuch }) {
+  const antwort = Object.assign(new EventEmitter(), { da: false });
+  const melden = () => {
+    antwort.da = true;
+    antwort.emit("aenderung");
+  };
+  versuch.then(melden, melden);
+  const { datensatz } = await warteBis(
+    t,
+    { quellen: [db.aenderungen, antwort], kind: srv.child, ausgabe: () => srv.stdout },
+    async () => {
+      const beantwortet = antwort.da;
+      const kette = (await persistedCall(db))?.consults ?? [];
+      const consult = kette.find((eintrag) => eintrag.id === ZWEITES_EVENT_ID);
+      return consult || beantwortet ? { datensatz: consult ?? null } : false;
+    },
+  );
+  return datensatz;
 }
 
-test("EL-NEUSTART 1 (Positiv-Kontrolle): ohne Neustart kommt die Rueckfrage durch und wird beantwortet", (ctx) =>
+test("EL-NEUSTART 1 (Positiv-Kontrolle): ohne Neustart kommt die Rueckfrage durch und wird beantwortet", { timeout: ZEITGRENZE_MS }, (ctx) =>
   mitDatenbank(ctx, seed(), async (db) => {
-    const { srv, webhook } = await startWithOpenConsult(db);
+    const { srv, webhook } = await startWithOpenConsult(ctx, db);
     try {
       const angenommen = await sendAnswer(srv, EVENT_ID);
 
@@ -307,9 +325,9 @@ test("EL-NEUSTART 1 (Positiv-Kontrolle): ohne Neustart kommt die Rueckfrage durc
     }
   }));
 
-test("EL-NEUSTART 2: faehrt der Dienst herunter, bekommt der wartende Anbieter-Aufruf eine Absage statt einer haengenden Verbindung", (ctx) =>
+test("EL-NEUSTART 2: faehrt der Dienst herunter, bekommt der wartende Anbieter-Aufruf eine Absage statt einer haengenden Verbindung", { timeout: ZEITGRENZE_MS }, (ctx) =>
   mitDatenbank(ctx, seed(), async (db) => {
-    const { srv, webhook } = await startWithOpenConsult(db);
+    const { srv, webhook } = await startWithOpenConsult(ctx, db);
     try {
       const { sentAt, exited } = shutdown(srv);
       const result = await webhook;
@@ -341,14 +359,21 @@ test("EL-NEUSTART 2: faehrt der Dienst herunter, bekommt der wartende Anbieter-A
     }
   }));
 
-test("EL-NEUSTART 3: faehrt der Dienst herunter, wird der wartende Auftraggeber-Long-Poll freigegeben", (ctx) =>
+test("EL-NEUSTART 3: faehrt der Dienst herunter, wird der wartende Auftraggeber-Long-Poll freigegeben", { timeout: ZEITGRENZE_MS }, (ctx) =>
   mitDatenbank(ctx, seed(), async (db) => {
     const srv = await db.starte(CONSULT_ON_ENV);
     const poll = pollAfterOpenConsult(srv);
     const webhook = raiseConsult(srv);
     try {
-      await waitForLog(srv, CONSULT_RAISED_LOG, LOG_WARTE_MS);
-      await sleep(POLL_ANKUNFT_MS);
+      await rueckfrageGestellt(ctx, srv);
+      await warteBis(
+        ctx,
+        { quellen: [db.aenderungen, srv.ereignisse], kind: srv.child, ausgabe: () => srv.stdout },
+        async () => {
+          const { rows } = await db.sql(ABFRAGE_NOTIERT_SQL, [CALL_ID]);
+          return rows[0].notiert;
+        },
+      );
       const { sentAt } = shutdown(srv);
       const result = await poll;
       const antwortNachMs = Date.now() - sentAt;
@@ -375,9 +400,9 @@ test("EL-NEUSTART 3: faehrt der Dienst herunter, wird der wartende Auftraggeber-
     }
   }));
 
-test("EL-NEUSTART 4: nach dem Neustart steht die verwaiste Rueckfrage nicht mehr als offen im Store", (ctx) =>
+test("EL-NEUSTART 4: nach dem Neustart steht die verwaiste Rueckfrage nicht mehr als offen im Store", { timeout: ZEITGRENZE_MS }, (ctx) =>
   mitDatenbank(ctx, seed(), async (db) => {
-    const { srv, webhook } = await startWithOpenConsult(db);
+    const { srv, webhook } = await startWithOpenConsult(ctx, db);
     let neu = null;
     try {
       const { exited } = shutdown(srv);
@@ -419,9 +444,9 @@ test("EL-NEUSTART 4: nach dem Neustart steht die verwaiste Rueckfrage nicht mehr
     }
   }));
 
-test("EL-NEUSTART 5: nach einem HARTEN Abbruch schliesst der Neustart die verwaiste Rueckfrage, ohne den laufenden Anruf oder den Kanal zu beschaedigen", (ctx) =>
+test("EL-NEUSTART 5: nach einem HARTEN Abbruch schliesst der Neustart die verwaiste Rueckfrage, ohne den laufenden Anruf oder den Kanal zu beschaedigen", { timeout: ZEITGRENZE_MS }, (ctx) =>
   mitDatenbank(ctx, seedMitZweitemAnruf(), async (db) => {
-    const { srv, webhook } = await startWithOpenConsult(db);
+    const { srv, webhook } = await startWithOpenConsult(ctx, db);
     let neu = null;
     try {
       const ende = await hardKill(srv);
@@ -481,7 +506,7 @@ test("EL-NEUSTART 5: nach einem HARTEN Abbruch schliesst der Neustart die verwai
       });
 
       const frischeFrage = raiseConsult(neu, CONVERSATION_ID_ZWEI);
-      await waitForLog(neu, CONSULT_RAISED_LOG, LOG_WARTE_MS);
+      await rueckfrageGestellt(ctx, neu);
       const vorgelegt = await pollNextConsult(neu, CALL_ID_ZWEI);
 
       await ctx.test("die frische Rueckfrage wird normal vorgelegt", async () => {
@@ -532,9 +557,9 @@ test("EL-NEUSTART 5: nach einem HARTEN Abbruch schliesst der Neustart die verwai
     }
   }));
 
-test("EL-NEUSTART 6: nach einem HARTEN Abbruch darf DERSELBE Anruf wieder rueckfragen - die verwaiste Rueckfrage verbrennt sein Kontingent nicht", (ctx) =>
+test("EL-NEUSTART 6: nach einem HARTEN Abbruch darf DERSELBE Anruf wieder rueckfragen - die verwaiste Rueckfrage verbrennt sein Kontingent nicht", { timeout: ZEITGRENZE_MS }, (ctx) =>
   mitDatenbank(ctx, seed(), async (db) => {
-    const { srv, webhook } = await startWithOpenConsult(db);
+    const { srv, webhook } = await startWithOpenConsult(ctx, db);
     let neu = null;
     let zweite = null;
     try {
@@ -579,7 +604,7 @@ test("EL-NEUSTART 6: nach einem HARTEN Abbruch darf DERSELBE Anruf wieder rueckf
       );
 
       zweite = raiseConsult(neu);
-      const datensatz = await warteAufRueckfrage(db, ZWEITES_EVENT_ID);
+      const datensatz = await rueckfrageOderAbsage(ctx, db, { srv: neu, versuch: zweite });
       const absage = datensatz
         ? null
         : await Promise.race([zweite, sleep(ABLEHNUNG_MAX_MS).then(() => HAELT_OFFEN)]);
@@ -617,9 +642,9 @@ test("EL-NEUSTART 6: nach einem HARTEN Abbruch darf DERSELBE Anruf wieder rueckf
     }
   }));
 
-test("EL-NEUSTART 7 (Positiv-Kontrolle): eine Rueckfrage, die ABLIEF, weil niemand geantwortet hat, verbraucht das Kontingent ihres Anrufs", (ctx) =>
+test("EL-NEUSTART 7 (Positiv-Kontrolle): eine Rueckfrage, die ABLIEF, weil niemand geantwortet hat, verbraucht das Kontingent ihres Anrufs", { timeout: ZEITGRENZE_MS }, (ctx) =>
   mitDatenbank(ctx, seed(), async (db) => {
-    const { srv, abgelaufen } = await startWithExpiredConsult(db);
+    const { srv, abgelaufen } = await startWithExpiredConsult(ctx, db);
     let zweite = null;
     try {
       await pruefeAblaufOhneAntwort(ctx, abgelaufen);
@@ -631,9 +656,9 @@ test("EL-NEUSTART 7 (Positiv-Kontrolle): eine Rueckfrage, die ABLIEF, weil niema
     }
   }));
 
-test("EL-NEUSTART 8 (Positiv-Kontrolle): eine BEANTWORTETE Rueckfrage verbraucht das Kontingent ihres Anrufs", (ctx) =>
+test("EL-NEUSTART 8 (Positiv-Kontrolle): eine BEANTWORTETE Rueckfrage verbraucht das Kontingent ihres Anrufs", { timeout: ZEITGRENZE_MS }, (ctx) =>
   mitDatenbank(ctx, seed(), async (db) => {
-    const { srv, webhook } = await startWithOpenConsult(db);
+    const { srv, webhook } = await startWithOpenConsult(ctx, db);
     let zweite = null;
     try {
       const angenommen = await sendAnswer(srv, EVENT_ID);
@@ -657,9 +682,9 @@ test("EL-NEUSTART 8 (Positiv-Kontrolle): eine BEANTWORTETE Rueckfrage verbraucht
     }
   }));
 
-test("EL-NEUSTART 9: nach einem GEORDNETEN Herunterfahren darf DERSELBE Anruf wieder rueckfragen - die beim Drain geschlossene Rueckfrage verbrennt sein Kontingent nicht", (ctx) =>
+test("EL-NEUSTART 9: nach einem GEORDNETEN Herunterfahren darf DERSELBE Anruf wieder rueckfragen - die beim Drain geschlossene Rueckfrage verbrennt sein Kontingent nicht", { timeout: ZEITGRENZE_MS }, (ctx) =>
   mitDatenbank(ctx, seed(), async (db) => {
-    const { srv, webhook } = await startWithOpenConsult(db);
+    const { srv, webhook } = await startWithOpenConsult(ctx, db);
     let neu = null;
     let zweite = null;
     try {
@@ -713,7 +738,7 @@ test("EL-NEUSTART 9: nach einem GEORDNETEN Herunterfahren darf DERSELBE Anruf wi
       });
 
       zweite = raiseConsult(neu);
-      const datensatz = await warteAufRueckfrage(db, ZWEITES_EVENT_ID);
+      const datensatz = await rueckfrageOderAbsage(ctx, db, { srv: neu, versuch: zweite });
       const absage = datensatz
         ? null
         : await Promise.race([zweite, sleep(ABLEHNUNG_MAX_MS).then(() => HAELT_OFFEN)]);
@@ -752,9 +777,9 @@ test("EL-NEUSTART 9: nach einem GEORDNETEN Herunterfahren darf DERSELBE Anruf wi
     }
   }));
 
-test("EL-NEUSTART 10 (Positiv-Kontrolle): eine Rueckfrage, die VOR dem geordneten Herunterfahren ABLIEF, bleibt auch nach dem Neustart verbraucht", (ctx) =>
+test("EL-NEUSTART 10 (Positiv-Kontrolle): eine Rueckfrage, die VOR dem geordneten Herunterfahren ABLIEF, bleibt auch nach dem Neustart verbraucht", { timeout: ZEITGRENZE_MS }, (ctx) =>
   mitDatenbank(ctx, seed(), async (db) => {
-    const { srv, abgelaufen } = await startWithExpiredConsult(db);
+    const { srv, abgelaufen } = await startWithExpiredConsult(ctx, db);
     let neu = null;
     let zweite = null;
     try {
@@ -780,9 +805,9 @@ test("EL-NEUSTART 10 (Positiv-Kontrolle): eine Rueckfrage, die VOR dem geordnete
     }
   }));
 
-test("EL-NEUSTART 11: after-Abfrage-Parameter als Liste gilt als fehlend, die offene Rueckfrage wird vorgelegt", (ctx) =>
+test("EL-NEUSTART 11: after-Abfrage-Parameter als Liste gilt als fehlend, die offene Rueckfrage wird vorgelegt", { timeout: ZEITGRENZE_MS }, (ctx) =>
   mitDatenbank(ctx, seed(), async (db) => {
-    const { srv, webhook } = await startWithOpenConsult(db);
+    const { srv, webhook } = await startWithOpenConsult(ctx, db);
     try {
       const fehlend = await pollNextConsult(srv);
       const liste = await mitDauer(() =>

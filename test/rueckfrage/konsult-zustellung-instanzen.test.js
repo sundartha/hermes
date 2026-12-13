@@ -5,8 +5,8 @@ import test from "node:test";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
-import { postgresVorhanden, seedeMandant, starteHermesAufEchtemPostgres, zeilenBis } from "../anrufe/hermes-mit-postgres.js";
-import { waitUntil } from "../helpers.js";
+import { postgresAenderungen, postgresVorhanden, seedeMandant, starteHermesAufEchtemPostgres, zeilenBis } from "../anrufe/hermes-mit-postgres.js";
+import { warteBis } from "../pg-helpers.js";
 
 const ZEITGRENZE_MS = 240_000;
 const ABRUF_FRIST_MS = 40_000;
@@ -69,6 +69,7 @@ async function mitInstanzen(t, anrufId, lauf) {
       }, { wartezeitMs: ABRUF_FRIST_MS })
     ).json();
   const offene = [];
+  let aenderungen;
   const frageAuf = (instanz) => {
     const abbruch = new AbortController();
     offene.push(abbruch);
@@ -87,21 +88,24 @@ async function mitInstanzen(t, anrufId, lauf) {
     });
   try {
     await (await starte()).stop();
+    aenderungen = await postgresAenderungen(t, db.adresse);
     await seedeMandant(sql, MANDANT);
     await seedeMandant(sql, FREMDER);
     const b = await starte();
     await sql(ANRUF_SQL, [anrufId, MANDANT.id]);
     const a = await starte(SCHNELLER_TAKT);
-    await waitUntil(() => a.stdout.includes(abfrageMeldung(anrufId)), {
-      timeoutMs: ABRUF_FRIST_MS,
-    });
-    const gestellt = async () => {
-      const [frage] = await zeilenBis(
-        async () => (await sql(FRAGEN_SQL, [anrufId])).rows[0].consults,
-        (fragen) => Array.isArray(fragen) && fragen.length === 1,
-      );
-      return frage;
-    };
+    await warteBis(
+      t,
+      { quellen: [a.ereignisse], kind: a.child, ausgabe: () => a.stdout },
+      () => a.stdout.includes(abfrageMeldung(anrufId)),
+    );
+    const fragenBis = (genug) =>
+      warteBis(t, { quellen: [aenderungen] }, async () => {
+        const fragen = (await sql(FRAGEN_SQL, [anrufId])).rows[0].consults;
+        return genug(fragen) ? fragen : false;
+      });
+    const gestellt = async () => (await fragenBis((fragen) => Array.isArray(fragen) && fragen.length === 1))[0];
+    const nichtMehrOffen = async () => (await fragenBis((fragen) => fragen[0].status !== "open"))[0];
     const nachZustellfrist = async () => {
       const zeile = await zeilenBis(
         async () => (await sql(ABGELAUFEN_SQL, [anrufId, ZUSTELLFRIST_MS + NACH_ZUSTELLFRIST_MS])).rows[0],
@@ -109,10 +113,11 @@ async function mitInstanzen(t, anrufId, lauf) {
       );
       return zeile.frage;
     };
-    return await lauf({ a, b, sql, hole, frageAuf, antworteAuf, gestellt, nachZustellfrist });
+    return await lauf({ a, b, sql, hole, frageAuf, antworteAuf, gestellt, nichtMehrOffen, nachZustellfrist });
   } finally {
     for (const abbruch of offene) abbruch.abort();
     await Promise.all(gestartet.map((instanz) => instanz.stop()));
+    await aenderungen?.schliessen();
     await verwaltung.end();
   }
 }
@@ -145,13 +150,10 @@ test(
   { timeout: ZEITGRENZE_MS },
   async (t) => {
     if (!postgresVorhanden()) return;
-    await mitInstanzen(t, "call_kz_2", async ({ a, sql, frageAuf, gestellt }) => {
+    await mitInstanzen(t, "call_kz_2", async ({ a, frageAuf, gestellt, nichtMehrOffen }) => {
       const frage = frageAuf(a);
       const gestelltFrage = await gestellt();
-      const [abgebrochen] = await zeilenBis(
-        async () => (await sql(FRAGEN_SQL, ["call_kz_2"])).rows[0].consults,
-        (fragen) => fragen[0].status !== "open",
-      );
+      const abgebrochen = await nichtMehrOffen();
       assert.equal(abgebrochen.id, gestelltFrage.id);
       assert.equal(abgebrochen.status, "timed_out");
       assert.equal(abgebrochen.timeoutReason, "not_delivered");
@@ -398,15 +400,12 @@ test(
   { timeout: ZEITGRENZE_MS },
   async (t) => {
     if (!postgresVorhanden()) return;
-    await mitInstanzen(t, "call_kz_flush_3", async ({ a, sql, frageAuf, gestellt }) => {
+    await mitInstanzen(t, "call_kz_flush_3", async ({ a, sql, frageAuf, gestellt, nichtMehrOffen }) => {
       const werkzeug = fluss(a, sql, "call_kz_flush_3");
       const frage = frageAuf(a);
       const gestelltFrage = await gestellt();
       assert.equal((await werkzeug.bestaetige(gestelltFrage.id, "working")).status, 200);
-      const [abgebrochen] = await zeilenBis(
-        async () => (await sql(FRAGEN_SQL, ["call_kz_flush_3"])).rows[0].consults,
-        (fragen) => fragen[0].status !== "open",
-      );
+      const abgebrochen = await nichtMehrOffen();
       assert.equal(abgebrochen.status, "timed_out");
       assert.equal(abgebrochen.timeoutReason, "not_delivered");
       assert.equal(abgebrochen.askDeliveredAt, undefined);
