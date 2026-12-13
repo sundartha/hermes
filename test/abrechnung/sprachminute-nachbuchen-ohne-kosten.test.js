@@ -135,11 +135,11 @@ async function gleichzeitigNachbuchen({ t, aenderungen, sperren, starte, verwalt
   const ersteZeile = async (sql, werte) => (await verwaltung.query(sql, werte)).rows[0];
   const wartende = async () => (await ersteZeile(WARTENDE_SQL)).anzahl;
   try {
-    await warteBis(t, { quellen: [sperren] }, async () => (await wartende()) >= 1);
+    await warteBis(t, { quellen: [sperren] }, async () => Boolean(await sperren.lesen()) && (await wartende()) >= 1);
     await sperre.query("COMMIT");
     const abgerechnet = async () => (await ersteZeile(STAND_SQL, [CALL_ID])).abgerechnet;
     await warteBis(t, { quellen: [aenderungen] }, abgerechnet);
-    await warteBis(t, { quellen: [sperren] }, async () => (await wartende()) === 0);
+    await warteBis(t, { quellen: [sperren] }, async () => Boolean(await sperren.lesen()) && (await wartende()) === 0);
   } finally {
     await sperre.query("ROLLBACK");
     await Promise.all(instanzen.map((eine) => eine.stop()));

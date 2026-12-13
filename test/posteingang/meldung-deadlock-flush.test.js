@@ -54,7 +54,7 @@ test("Die Abbruch-Meldung wartet auf den Flush einer anderen Instanz, statt mit 
   await flush.query(MANDANT_SPERREN_SQL, [MANDANT]);
   const meldung = addNotification("Anruf abgebrochen", "Der Anruf wurde abgebrochen.", call.id);
   const meldungGeschrieben = meldung.then(() => null, (fehler) => fehler);
-  await warteBis(t, { quellen: [sperren] }, async () => (await anzahlVon(verwaltung, WARTENDE_SQL)) >= 1);
+  await warteBis(t, { quellen: [sperren] }, async () => Boolean(await sperren.lesen()) && (await anzahlVon(verwaltung, WARTENDE_SQL)) >= 1);
   let flushFehler = null;
   try {
     await flush.query(ANRUF_SCHREIBEN_SQL, [call.id]);

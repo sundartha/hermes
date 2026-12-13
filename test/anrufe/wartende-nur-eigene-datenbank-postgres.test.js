@@ -40,6 +40,7 @@ test("WARTENDE-DB: eine Sitzung, die in Datenbank B auf die Ablage wartet, zähl
     await sperreB.query(SPERRE_SQL);
     const wartend = leseB.query(LESEN_SQL).catch((fehler) => fehler);
     const inB = await warteBis(t, { quellen: [sperrenB] }, async () => {
+      await sperrenB.lesen();
       const zeilen = await wartendeAufAblage(sqlAuf(beobachter));
       return zeilen.length >= 1 && zeilen;
     });

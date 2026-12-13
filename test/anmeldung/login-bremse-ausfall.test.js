@@ -71,7 +71,7 @@ async function sperreSetzen(adresse) {
 function wartendeZaehlungen(adresse) {
   return mitVerbindung(adresse, async (verbindung) => {
     const { rows } = await verbindung.query(
-      "SELECT count(*)::int AS n FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND query LIKE '%login_bremse%'",
+      "SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE '%login_bremse%'",
     );
     return rows[0].n;
   });
@@ -81,6 +81,7 @@ const wartendeBisIn = (t, prozess) => async (adresse, ziel) => {
   const sperren = await sperrAenderungen(t, adresse);
   let gelesen = -1;
   await warteBis(t, { quellen: [sperren], kind: prozess.child, ausgabe: () => prozess.stdout }, async () => {
+    await sperren.lesen();
     gelesen = await wartendeZaehlungen(adresse);
     return gelesen === ziel;
   });

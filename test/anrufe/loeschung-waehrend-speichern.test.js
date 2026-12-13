@@ -82,11 +82,11 @@ const bestand = async (sql, callId) => (await sql(BESTAND_SQL, [callId])).rows[0
 const trageZusammenfassungNach = async (speicher, callId, summary) => speicher.recordProviderCallResult(callId, { summary });
 
 async function haeltAn(t, { sql, sperren }) {
-  await warteBis(t, { quellen: [sperren] }, async () => (await anzahl(sql, AM_HALTEPUNKT_SQL)) === 1);
+  await warteBis(t, { quellen: [sperren] }, async () => Boolean(await sperren.lesen()) && (await anzahl(sql, AM_HALTEPUNKT_SQL)) === 1);
 }
 
 async function fertigOderBlockiert(t, { sql, sperren }, lauf) {
-  await warteBis(t, { quellen: [sperren, lauf.ereignisse] }, async () => lauf.fertig || (await anzahl(sql, AN_ZEILENSPERRE_SQL)) > 0);
+  await warteBis(t, { quellen: [sperren, lauf.ereignisse] }, async () => Boolean(await sperren.lesen()) && (lauf.fertig || (await anzahl(sql, AN_ZEILENSPERRE_SQL)) > 0));
 }
 
 async function mitBeendetemAnruf(t, lauf) {
