@@ -1,4 +1,5 @@
 import { test } from "node:test";
+import { EventEmitter } from "node:events";
 import assert from "node:assert/strict";
 import {
   makeDefaultState,
@@ -16,8 +17,10 @@ import { runSweepTick } from "../../src/boot.js";
 import { makeStubStore, fakeConfig, fakeVoiceControl } from "../cost-truing-harness.js";
 import { captureConsole } from "../helpers.js";
 import { fehlerausgabeVonAsync } from "../gemeinsam/fehlerausgabe.js";
+import { warteBis } from "../pg-helpers.js";
 
 const NON_TELNYX_PROVIDER = "altanbieter";
+const ZEITGRENZE_MS = 120_000;
 
 const NOW_ISO = "2026-08-15T12:00:00.000Z";
 const DUE_MONTH_KEY = "2026-07";
@@ -320,10 +323,12 @@ const laufSchluessel = ({ zweig, methode }) => `${zweig}.${methode}`;
 function baueSweepAttrappen() {
   const gerufen = {};
   const zweige = {};
+  const meldungen = new EventEmitter();
   const attrappe = (eintrag, rumpf) => {
     zweige[eintrag.zweig] = zweige[eintrag.zweig] || {};
     zweige[eintrag.zweig][eintrag.methode] = async () => {
       gerufen[laufSchluessel(eintrag)] = true;
+      meldungen.emit("aenderung", "attrappe");
       return rumpf();
     };
   };
@@ -332,15 +337,29 @@ function baueSweepAttrappen() {
     attrappe(eintrag, () => {
       throw new Error(eintrag.fehler);
     });
-  return { zweige, gerufen };
+  return { zweige, gerufen, meldungen };
 }
 
-test("KV-M4-8 Sweep-Isolation: ein werfender Zweig haelt keinen der uebrigen auf (Test gegen die boot.js-Verdrahtung selbst)", async () => {
-  const { zweige, gerufen } = baueSweepAttrappen();
+function fehlerzeilenZaehlen(meldungen) {
+  const umgeleitet = console.error;
+  const stand = { zeilen: 0 };
+  console.error = (...teile) => {
+    umgeleitet(...teile);
+    stand.zeilen += 1;
+    meldungen.emit("aenderung", "fehlerausgabe");
+  };
+  return stand;
+}
+
+const alleZweigeGerufen = (gerufen) => [...STILLE_ZWEIGE, ...WERFENDE_ZWEIGE].every((eintrag) => gerufen[laufSchluessel(eintrag)] === true);
+
+test("KV-M4-8 Sweep-Isolation: ein werfender Zweig haelt keinen der uebrigen auf (Test gegen die boot.js-Verdrahtung selbst)", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const { zweige, gerufen, meldungen } = baueSweepAttrappen();
 
   const errorLogs = await fehlerausgabeVonAsync(async () => {
+    const fehlerzeilen = fehlerzeilenZaehlen(meldungen);
     assert.doesNotThrow(() => runSweepTick(zweige));
-    await new Promise((resolve) => setImmediate(resolve));
+    await warteBis(t, { quellen: [meldungen] }, () => alleZweigeGerufen(gerufen) && fehlerzeilen.zeilen >= WERFENDE_ZWEIGE.length);
   });
 
   for (const eintrag of STILLE_ZWEIGE)

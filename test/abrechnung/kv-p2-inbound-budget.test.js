@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { seedState, seedCall, waitForLog, DOMESTIC_TEST_NUMBER } from "../helpers.js";
+import { seedState, seedCall, DOMESTIC_TEST_NUMBER } from "../helpers.js";
 import { importNachUmgebung } from "../gemeinsam/umgebung-import.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import {
@@ -145,27 +145,18 @@ function abschlussMeldungen(store, callId) {
   return store.notifications.filter((notification) => notification.callId === callId).length;
 }
 
-const ABSCHLUSS_FRIST_MS = 30000;
+const ZEITGRENZE_MS = 120_000;
 
-async function warteBisSpeicherzustand(srv, predicate, timeoutMs) {
-  const frist = AbortSignal.timeout(timeoutMs);
-  let store = await srv.leseSpeicher();
-  while (!predicate(store)) {
-    if (frist.aborted) throw new Error(`Store-Zustand nicht erreicht:\n${JSON.stringify(store.calls)}`);
-    store = await srv.leseSpeicher();
-  }
-  return store;
-}
-
-async function completeCall(srv, callId) {
+async function completeCall(t, srv, callId) {
   const meldungenVorher = abschlussMeldungen(await srv.leseSpeicher(), callId);
   await postCompleted(srv, callId);
-  await warteBisSpeicherzustand(srv, (store) => abschlussMeldungen(store, callId) > meldungenVorher, ABSCHLUSS_FRIST_MS);
+  await srv.warteBis(t, async () => abschlussMeldungen(await srv.leseSpeicher(), callId) > meldungenVorher);
 }
 
-async function repeatCompletedInSameProcess(srv, callId) {
+async function repeatCompletedInSameProcess(t, srv, callId) {
   await postCompleted(srv, callId);
-  await waitForLog(srv, new RegExp(`\\[voice/status\\][^\\n]*"callId":"${callId}"`));
+  const statusZeile = new RegExp(`\\[voice/status\\][^\\n]*"callId":"${callId}"`);
+  await srv.warteBis(t, () => statusZeile.test(srv.stdout));
 }
 
 async function ownerCostCents(srv) {
@@ -173,7 +164,7 @@ async function ownerCostCents(srv) {
   return usage[BOOTSTRAP_TENANT_ID].costCents;
 }
 
-test("KV-P2-4: genau EINE Buchung je Inbound-Call, auch ueber einen Prozess-Neustart hinweg", async () => {
+test("KV-P2-4: genau EINE Buchung je Inbound-Call, auch ueber einen Prozess-Neustart hinweg", { timeout: ZEITGRENZE_MS }, async (t) => {
   const seed = seedState({
     calls: [
       seedCall({
@@ -191,17 +182,17 @@ test("KV-P2-4: genau EINE Buchung je Inbound-Call, auch ueber einen Prozess-Neus
   const expectedCostCents = BILLED_MINUTES * INBOUND_CENTS;
   let laufend = srv1;
   try {
-    await completeCall(srv1, CALL_ID);
+    await completeCall(t, srv1, CALL_ID);
     assert.equal(await ownerCostCents(srv1), expectedCostCents, "erste Buchung: Minuten x Inbound-Satz");
 
-    await repeatCompletedInSameProcess(srv1, CALL_ID);
+    await repeatCompletedInSameProcess(t, srv1, CALL_ID);
     assert.equal(await ownerCostCents(srv1), expectedCostCents, "zweiter Callback im selben Prozess bucht nicht erneut");
 
     const persisted = (await srv1.leseSpeicher()).calls.find((call) => call.id === CALL_ID);
     assert.equal(persisted.billedAt !== null && persisted.billedAt !== undefined, true, "billedAt ist persistiert");
     const srv2 = await srv1.neustart();
     laufend = srv2;
-    await completeCall(srv2, CALL_ID);
+    await completeCall(t, srv2, CALL_ID);
     assert.equal(
       await ownerCostCents(srv2),
       expectedCostCents,
@@ -215,7 +206,7 @@ test("KV-P2-4: genau EINE Buchung je Inbound-Call, auch ueber einen Prozess-Neus
 });
 
 const CODE_FALLBACK_INBOUND_CENTS = 6;
-test("FAIL-RICHTUNG: VOICE_TARIFF_INBOUND_CENTS unset/leer bucht mit dem Code-Fallback 6, nie 0", async () => {
+test("FAIL-RICHTUNG: VOICE_TARIFF_INBOUND_CENTS unset/leer bucht mit dem Code-Fallback 6, nie 0", { timeout: ZEITGRENZE_MS }, async (t) => {
   const seed = seedState({
     calls: [
       seedCall({
@@ -230,7 +221,7 @@ test("FAIL-RICHTUNG: VOICE_TARIFF_INBOUND_CENTS unset/leer bucht mit dem Code-Fa
   });
   const srv = await starteHermesAufPglite({ env: { VOICE_TARIFF_INBOUND_CENTS: "" }, seed });
   try {
-    await completeCall(srv, "kv_p2_fallback");
+    await completeCall(t, srv, "kv_p2_fallback");
     assert.equal(
       await ownerCostCents(srv),
       BILLED_MINUTES * CODE_FALLBACK_INBOUND_CENTS,
