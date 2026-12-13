@@ -71,10 +71,10 @@ const ANNAHME_UND_FRAGE_AUF_ZEILE_SQL = `UPDATE call SET answered_at = $2,
 async function rueckfrageGestellt(call, askedAt) {
   await store.emitConsult(call.id, [QUESTION]);
   await store.drainFlushes();
-  const stored = store.getCall(call.id);
-  if (askedAt) stored.consults[0].askedAt = askedAt;
-  await db.query(ANNAHME_UND_FRAGE_AUF_ZEILE_SQL, [call.id, stored.answeredAt ?? null, stored.consults[0].askedAt]);
-  return stored;
+  const gelesen = await store.leseCall(call.id);
+  const askedAtDerZeile = askedAt ?? gelesen.consults[0].askedAt;
+  await db.query(ANNAHME_UND_FRAGE_AUF_ZEILE_SQL, [call.id, call.answeredAt ?? null, askedAtDerZeile]);
+  return store.leseCall(call.id);
 }
 
 function endCall(call) {
@@ -92,7 +92,7 @@ test("GQ-P2-1: eine Antwort nach ~10 s wird angenommen und landet im HINTERGRUND
   });
   assert.equal(outcome, defaults.CONSULT_ANSWER.ACCEPTED);
   assert.ok(mergedFacts >= 1);
-  assert.match(claude.systemPrompt(store.getCall(call.id)), /Freitag passt auch/);
+  assert.match(claude.systemPrompt(await store.leseCall(call.id)), /Freitag passt auch/);
 
   const call2 = inCallReadyCall();
   const stored2 = await rueckfrageGestellt(call2, new Date(Date.now() - inCall.CONSULT_OPEN_MS - 1).toISOString());
@@ -101,9 +101,9 @@ test("GQ-P2-1: eine Antwort nach ~10 s wird angenommen und landet im HINTERGRUND
   const rejected = await inCall.acceptConsultAnswer(stored2, { eventId: eventId2, facts: ["Zu spaet"] });
   assert.equal(rejected.outcome, defaults.CONSULT_ANSWER.DEADLINE_PASSED);
   assert.equal(rejected.mergedFacts, 0);
-  assert.equal(JSON.stringify(store.getCall(call2.id).context?.key_facts || []), before);
-  endCall(store.getCall(call.id));
-  endCall(store.getCall(call2.id));
+  assert.equal(JSON.stringify((await store.leseCall(call2.id)).context?.key_facts || []), before);
+  endCall(call);
+  endCall(call2);
 });
 
 test("GQ-P2-2: nach Ablauf der Offen-Frist bleibt die Antwort draussen (fail-closed)", async () => {
@@ -136,9 +136,9 @@ test("GQ-P2-2: nach Ablauf der Offen-Frist bleibt die Antwort draussen (fail-clo
     openMs: 1,
   });
   assert.equal(res3.outcome, defaults.CONSULT_ANSWER.ACCEPTED);
-  endCall(store.getCall(call.id));
-  endCall(store.getCall(call2.id));
-  endCall(store.getCall(call3.id));
+  endCall(call);
+  endCall(call2);
+  endCall(call3);
 });
 
 const FALSE_CAPABILITY_DENYLIST =
@@ -243,7 +243,7 @@ const abgelehnt = () => {
   return { accepted: false, toolResult: turnControl.consultDeclined };
 };
 
-const gestellteRueckfragen = (call) => (store.getCall(call.id).consults ?? []).length;
+const gestellteRueckfragen = async (call) => ((await store.leseCall(call.id)).consults ?? []).length;
 
 const FRAGE_AUFRUF = () => ({ name: inCall.GET_CONSULT_TOOL_NAME, input: { question: QUESTION } });
 
@@ -251,7 +251,7 @@ test("6585: ein einzelner Rueckfrage-Aufruf wird angenommen und mit dem Fuelltex
   const call = pollendeCall(1000);
   const entscheid = await inCall.decideConsultRequest(call, [FRAGE_AUFRUF()]);
   assert.deepEqual(entscheid, { accepted: true, speech: LOCALES.de.consultFillerSpeech });
-  assert.equal(gestellteRueckfragen(call), 1);
+  assert.equal(await gestellteRueckfragen(call), 1);
   endCall(call);
 });
 
@@ -259,7 +259,7 @@ test("6585: zwei Werkzeugaufrufe gleichzeitig werden abgelehnt, ohne dass eine R
   const call = pollendeCall(1000);
   const entscheid = await inCall.decideConsultRequest(call, [FRAGE_AUFRUF(), { name: "look_up", input: {} }]);
   assert.deepEqual(entscheid, abgelehnt());
-  assert.equal(gestellteRueckfragen(call), 0);
+  assert.equal(await gestellteRueckfragen(call), 0);
   endCall(call);
 });
 
@@ -267,7 +267,7 @@ test("6585: eine Rueckfrage ausserhalb der Abrechnungsminute wird abgelehnt", as
   const call = pollendeCall(60_000 - inCall.CONSULT_WAIT_MS / 2);
   const entscheid = await inCall.decideConsultRequest(call, [FRAGE_AUFRUF()]);
   assert.deepEqual(entscheid, abgelehnt());
-  assert.equal(gestellteRueckfragen(call), 0);
+  assert.equal(await gestellteRueckfragen(call), 0);
   endCall(call);
 });
 

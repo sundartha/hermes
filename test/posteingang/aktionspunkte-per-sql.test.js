@@ -204,8 +204,7 @@ test("Anrufende mit pg-Speicher und vorhandener Zusammenfassung meldet die Zusam
   const call = pg.createCall({ direction: "outbound", from: "+49", to: "+4915112345", tenantId: BOOTSTRAP_TENANT_ID });
   await pg.persistCall(call.id);
   await pg.addActionItem(call.id, "Rueckruf bei Meier", "todo");
-  const live = pg.getCall(call.id);
-  Object.assign(live, { status: "completed", summary: "Alles geklaert", transcript: [{ role: "caller", text: "Hallo", at: "2026-01-01T00:00:00Z" }] });
+  const live = Object.assign(await pg.leseCall(call.id), { status: "completed", summary: "Alles geklaert", transcript: [{ role: "caller", text: "Hallo", at: "2026-01-01T00:00:00Z" }] });
   const harness = baueHarness(pg.load());
   const meldungen = [];
   harness.store.addNotification = (titel, text) => meldungen.push(text);

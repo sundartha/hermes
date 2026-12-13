@@ -274,21 +274,31 @@ test("Ein Spiegel-Anruf ohne Posteingangs-Marke taucht in keinem Abruf auf", asy
 });
 
 test("Ein nur im Spiegel markierter und dort gesehener Anruf wird ohne includeSeen weder geliefert noch gezaehlt", async () => {
-  const { b, callId } = await markierterAnruf();
+  const { b, db, callId } = await markierterAnruf();
   const gesehen = spiegelAnruf(b, "2001-01-01T00:00:00.000Z");
-  gesehen.inboxSeenAt = "2001-01-02T00:00:00.000Z";
+  await b.persistCall(gesehen.id);
+  await b.drainFlushes();
+  await db.query(`UPDATE call SET inbox_seen_at = '2001-01-02T00:00:00.000Z' WHERE id = $1`, [gesehen.id]);
   const seite = await b.takeInboxEntries(BOOTSTRAP_TENANT_ID, { limit: 1, includeSeen: false });
   assert.deepEqual(seite.entries.map((e) => e.call_id), [callId]);
   assert.equal(seite.remaining, 0);
   assert.equal(seite.marked, 1);
 });
 
-test("Setzt der Spiegel die Marke waehrend des Markierens selbst, bleibt sein Zeitstempel erhalten", async () => {
+test("Setzt eine andere Stelle die Marke waehrend des Markierens, bleibt ihr Zeitstempel in der Zeile erhalten", async () => {
+  const GESETZTE_MARKE = "2001-01-02T00:00:00.000Z";
   let eingriff = null;
   const { db } = await makePgTestStore();
-  const eigener = makePgStore(runnerFuer(db, (text) => {
-    if (/UPDATE call SET inbox_seen_at/.test(text)) eingriff?.();
-  }));
+  const eigener = makePgStore({
+    withClient: (fn) =>
+      fn({
+        query: async (text, params) => {
+          if (/UPDATE call SET inbox_seen_at/.test(text)) await eingriff?.();
+          return db.query(text, params);
+        },
+        exec: (sql) => db.exec(sql),
+      }),
+  });
   await eigener.init();
   const call = eigener.createCall({ direction: "inbound", from: "+4915112345678", to: "+49", tenantId: BOOTSTRAP_TENANT_ID });
   await eigener.persistCall(call.id);
@@ -296,11 +306,15 @@ test("Setzt der Spiegel die Marke waehrend des Markierens selbst, bleibt sein Ze
   await eigener.drainFlushes();
   eingriff = () => {
     eingriff = null;
-    eigener.getCall(call.id).inboxSeenAt = "2001-01-02T00:00:00.000Z";
+    return db.query(`UPDATE call SET inbox_seen_at = $2 WHERE id = $1`, [call.id, GESETZTE_MARKE]);
   };
   const seite = await eigener.takeInboxEntries(BOOTSTRAP_TENANT_ID, { limit: 5, includeSeen: false });
-  assert.equal(seite.marked, 1);
-  assert.equal(eigener.getCall(call.id).inboxSeenAt, "2001-01-02T00:00:00.000Z");
+  assert.equal(seite.marked, 0, "ein schon von anderer Stelle markierter Anruf zaehlt nicht als vom Abruf markiert");
+  assert.equal(
+    new Date(await markeVon(db, call.id)).toISOString(),
+    GESETZTE_MARKE,
+    "der Abruf ueberschreibt die gleichzeitig gesetzte Marke nicht",
+  );
 });
 
 test("Ein nur im Spiegel markierter Anruf wird weder geliefert noch an das Markieren in der Datenbank gegeben", async () => {
@@ -340,11 +354,10 @@ test("Ein in der Datenbank markierter Anruf bleibt im Spiegel ungesehen, die Mar
   const call = store.createCall({ direction: "inbound", from: "+4915112345678", to: "+49", tenantId: BOOTSTRAP_TENANT_ID });
   await store.persistCall(call.id);
   await db.query(`UPDATE call SET inbox_entry_at = '2001-01-01T00:00:00.000Z' WHERE id = $1`, [call.id]);
-  assert.equal(store.getCall(call.id).inboxSeenAt ?? null, null);
+  assert.equal((await store.leseCall(call.id)).inboxSeenAt ?? null, null);
   const seite = await store.takeInboxEntries(BOOTSTRAP_TENANT_ID, { limit: 5, includeSeen: false });
   assert.deepEqual(seite.entries.map((e) => e.call_id), [call.id]);
   assert.equal(seite.marked, 1);
-  assert.equal(store.getCall(call.id).inboxSeenAt ?? null, null);
   await store.save();
   assert.match(await markeVon(db, call.id), /^\d{4}-\d\d-\d\dT/);
 });

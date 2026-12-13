@@ -87,14 +87,14 @@ after(async () => {
 
 test("FIX1-1: summarizeCall ueberlebt eine Antwort, die den Sprechpfad-Timeout reisst", async () => {
   mode = "fast";
-  const r = await summarizeCall(store.getCall(CALL_ID));
+  const r = await summarizeCall(await store.leseCall(CALL_ID));
   assert.equal(r.summary, MOCK_DECISION.summary);
 });
 
 test("FIX1-2: der eigene Timeout ist ARMIERT - jenseits von summaryTimeoutMs bricht der Aufruf ab", async () => {
   mode = "slow";
   await assert.rejects(
-    () => summarizeCall(store.getCall(CALL_ID)),
+    async () => summarizeCall(await store.leseCall(CALL_ID)),
     (e) => e instanceof LlmUnavailableError && e.reason === "retries-exhausted",
   );
 });

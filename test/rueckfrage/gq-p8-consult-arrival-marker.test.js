@@ -90,7 +90,7 @@ test("GQ-P8-1: eingetroffene Antwort -> advanceInCallConsult meldet ANSWERED (st
     openMs: 300_000,
   });
   assert.equal(wait, defaults.CONSULT_WAIT.ANSWERED);
-  assert.equal(store.getCall(call.id).consults[0].deliveredAt, undefined);
+  assert.equal((await store.leseCall(call.id)).consults[0].deliveredAt, undefined);
 });
 
 test("GQ-P8-2: bereits ausgelieferte Antwort meldet KEIN ANSWERED mehr", async () => {

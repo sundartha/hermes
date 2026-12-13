@@ -508,14 +508,15 @@ test("AL-P13-19: eine praeparierte Antwort erreicht NUR den HINTERGRUND-Block", 
   const r = await store.answerConsult(call.id, { eventId: "c0", facts: [INJECTION] });
   assert.equal(r.outcome, defaults.CONSULT_ANSWER.ACCEPTED);
 
-  const after = claude.systemPrompt(store.getCall(call.id));
+  const gelesen = await store.leseCall(call.id);
+  const after = claude.systemPrompt(gelesen);
   assert.ok(after.includes(INJECTION), "der Text steht im Prompt (als HINTERGRUND)");
   const background = after.slice(after.indexOf(INJECTION) - 400, after.indexOf(INJECTION));
   assert.match(background, /HINTERGRUND/, "und zwar ausschliesslich in dieser Sektion");
-  assert.equal(claude.disclosureSentence(store.getCall(call.id)), before.disclosure);
-  assert.equal(store.getCall(call.id).to, before.to);
-  assert.equal(store.getCall(call.id).goal, before.goal);
-  assert.equal(JSON.stringify(store.getCall(call.id).mandate), before.mandate);
+  assert.equal(claude.disclosureSentence(gelesen), before.disclosure);
+  assert.equal(gelesen.to, before.to);
+  assert.equal(gelesen.goal, before.goal);
+  assert.equal(JSON.stringify(gelesen.mandate), before.mandate);
   assert.ok(after.startsWith(before.prompt.split("\n")[0]));
 });
 
@@ -1021,7 +1022,7 @@ async function mountRealStoreConsult() {
       headers: { "Content-Type": "application/json", "x-test-tenant": defaults.BOOTSTRAP_TENANT_ID },
       body: JSON.stringify(body),
     });
-  const reload = () => realStore.getCall(call.id);
+  const reload = () => realStore.leseCall(call.id);
   return { srv, post, reload };
 }
 
@@ -1031,8 +1032,8 @@ test("AL-P13-52: fehlende answers -> 400 mit 'answers ist Pflicht', Rueckfrage b
     const res = await post({ event_id: "c0" });
     assert.equal(res.status, HTTP_BAD_REQUEST);
     assert.deepEqual(await res.json(), { error: "answers ist Pflicht" }, "Meldung bei fehlendem answers");
-    assert.equal(reload().consults[0].status, defaults.CONSULT_STATUS.OPEN);
-    assert.equal(reload().context, null, "nichts erreicht den Systemprompt");
+    assert.equal((await reload()).consults[0].status, defaults.CONSULT_STATUS.OPEN);
+    assert.equal((await reload()).context, null, "nichts erreicht den Systemprompt");
   } finally {
     await srv.stop();
   }
@@ -1046,7 +1047,7 @@ test("AL-P13-53: uebergrosse Antwort -> 400 traegt die Meldung der Validierung, 
     const res = await post({ event_id: "c0", answers: [tooLong] });
     assert.equal(res.status, HTTP_BAD_REQUEST);
     assert.deepEqual(await res.json(), { error: expected }, "Meldung der Validierung");
-    assert.equal(reload().consults[0].status, defaults.CONSULT_STATUS.OPEN);
+    assert.equal((await reload()).consults[0].status, defaults.CONSULT_STATUS.OPEN);
   } finally {
     await srv.stop();
   }
