@@ -17,6 +17,7 @@ import { ANTWORT } from "../helpers/uebersetzungsmodell-attrappe.js";
 const ABRUFE_KURZ_NACH_DEM_FEHLSCHLAG = 5;
 const SPERRFENSTER_SICHER_VORBEI_MS = 30 * 60 * 1000;
 const HTTP_OK = 200;
+const ZEITGRENZE_MS = 120_000;
 
 let zielZaehler = 0;
 async function gespeicherteAnrufe(srv) {
@@ -79,7 +80,7 @@ const UNBRAUCHBARE_ANTWORTEN = [
   { art: ANTWORT.SCHWEIGT, sprache: "ko", wie: "das Modell antwortet nicht in der Frist" },
 ];
 
-test("Kriterium 10: ohne Platzhalter, mit leerem Text, mit Fehler oder ohne Antwort in der Frist laeuft der Anruf ohne hermes/labels, und der naechste Abruf fragt im Sperrfenster nicht erneut", async () => {
+test("Kriterium 10: ohne Platzhalter, mit leerem Text, mit Fehler oder ohne Antwort in der Frist laeuft der Anruf ohne hermes/labels, und der naechste Abruf fragt im Sperrfenster nicht erneut", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitBeschriftungsServer([], async (umgebung) => {
     const { modell, werkzeug } = umgebung;
     for (const { art, sprache, wie } of UNBRAUCHBARE_ANTWORTEN) {
@@ -92,7 +93,7 @@ test("Kriterium 10: ohne Platzhalter, mit leerem Text, mit Fehler oder ohne Antw
       const status = await werkzeug("get_call_status", { call_id: callId });
       assert.ok(ohneBeschriftungen(status), `${wie}: nichts gespeichert, get_call_status liefert kein hermes/labels`);
       assert.equal(modell.anfragen(), nachFehlschlag, `${wie}: im Sperrfenster keine weitere Anfrage fuer ${sprache}`);
-      await anrufBeenden(umgebung.lage.srv, callId);
+      await anrufBeenden(t, umgebung.lage.srv, callId);
     }
   });
 });

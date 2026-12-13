@@ -64,17 +64,15 @@ const ANNAHME_WARTEZEIT_MS = 60_000;
 
 const ANRUFZEILE_SQL = "SELECT status, answered_at, failure_reason, stream_token, from_e164 FROM call WHERE id = $1";
 
-async function angenommeneAnrufzeile(srv, callId, signal) {
-  for (;;) {
+const angenommeneAnrufzeile = (srv, callId, signal) =>
+  srv.warteBis({ signal }, async () => {
     const {
       rows: [zeile],
     } = await srv.sql(ANRUFZEILE_SQL, [callId]);
     if (zeile?.answered_at) return zeile;
     if (zeile) assert.equal(zeile.status, "active", `Anruf ${callId} ist beendet, bevor er abgehoben wurde (${zeile.failure_reason ?? "ohne Grund"})`);
-    signal.throwIfAborted();
-    await new Promise(setImmediate);
-  }
-}
+    return null;
+  });
 
 export async function initInhaltFuer(srv, { callId, agentId = `agent_${KENNUNG}`, signal = AbortSignal.timeout(ANNAHME_WARTEZEIT_MS) }) {
   const { EL_INBOUND_ACCESS_BOOT_ENV } = await import("../helpers.js");

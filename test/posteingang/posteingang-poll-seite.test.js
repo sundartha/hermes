@@ -25,8 +25,7 @@ const UNGUELTIGE_ONBOARD_KOERPER = Object.freeze([
   ],
   ["idpSubject als Zahl", { idpSubject: 42, tenantId: GUELTIGER_BODY_TENANT }, SUBJECT_FEHLER],
 ]);
-const ONBOARD_FRIST_MS = 5000;
-const ONBOARD_TAKT_MS = 20;
+const ZEITGRENZE_MS = 120_000;
 
 async function tenantZeilen(hermes, tenantId) {
   const { rows } = await hermes.db.query("SELECT id FROM tenant WHERE id = $1", [tenantId]);
@@ -41,19 +40,10 @@ function nummernZeilen(hermes, tenantId) {
   });
 }
 
-async function warteAufNummer(hermes, tenantId) {
-  const { echtWarten } = await import("../echt-warten.js");
-  const frist = Date.now() + ONBOARD_FRIST_MS;
-  while ((await nummernZeilen(hermes, tenantId)) === 0) {
-    if (Date.now() > frist)
-      throw new Error(
-        `Testaufbau: Kontroll-Onboarding von ${tenantId} kam nicht in der Datenbank an`,
-      );
-    await echtWarten(ONBOARD_TAKT_MS);
-  }
-}
+const warteAufNummer = (t, hermes, tenantId) =>
+  hermes.warteBis(t, async () => (await nummernZeilen(hermes, tenantId)) > 0);
 
-test("[NIE3] POST /api/onboard mit ungültiger idpSubject oder tenantId antwortet 400 mit bisherigem Text und legt weder Tenant noch Nummer an", async () => {
+test("[NIE3] POST /api/onboard mit ungültiger idpSubject oder tenantId antwortet 400 mit bisherigem Text und legt weder Tenant noch Nummer an", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { starteHermesMitPglite, LOGIN_SUB } =
     await import("../abrechnung/server-mit-testdatenbank.js");
   const hermes = (await starteHermesMitPglite({ alarmPostfach: "postfach@nie3.invalid" }))();
@@ -77,7 +67,7 @@ test("[NIE3] POST /api/onboard mit ungültiger idpSubject oder tenantId antworte
 
   const kontrolle = await onboard({ tenantId: KONTROLL_TENANT });
   assert.equal(kontrolle.status, HTTP_OK);
-  await warteAufNummer(hermes, KONTROLL_TENANT);
+  await warteAufNummer(t, hermes, KONTROLL_TENANT);
   assert.equal(await tenantZeilen(hermes, KONTROLL_TENANT), 1);
 
   for (const tenantId of [GUELTIGER_BODY_TENANT, LEERZEICHEN_TENANT, ZU_LANGER_TENANT, ""]) {

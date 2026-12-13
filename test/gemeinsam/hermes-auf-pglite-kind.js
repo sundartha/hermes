@@ -47,14 +47,16 @@ function alsDienst(db, { mandant, text, werte }) {
 
 const beobachter = new Map();
 const melden = aenderungAnEltern(process);
+const gezaehlteAnfrageMelden = aenderungAnEltern(process, Object.freeze({ art: "aenderung", quelle: "anfragen" }));
 let bereitGemeldet = false;
 const nachBereitMelden = () => {
   if (bereitGemeldet) melden();
 };
 
 function zaehlen(text, werte) {
-  for (const eintrag of beobachter.values())
-    if (eintrag.muster.test(String(text)) && (werte ?? []).includes(eintrag.wert)) eintrag.anzahl += 1;
+  const treffer = [...beobachter.values()].filter(({ muster, wert }) => muster.test(String(text)) && (werte ?? []).includes(wert));
+  for (const eintrag of treffer) eintrag.anzahl += 1;
+  if (treffer.length > 0) gezaehlteAnfrageMelden();
 }
 
 function anfragenBeobachten() {

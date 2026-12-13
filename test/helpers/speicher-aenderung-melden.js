@@ -10,10 +10,10 @@ function anfrageText(anfrage) {
 
 export const istSchreibend = (anfrage) => SCHREIBEND.test(anfrageText(anfrage).replace(ZEILENSPERRE, ""));
 
-export function aenderungAnEltern(prozess) {
+export function aenderungAnEltern(prozess, meldung = MELDUNG_SPEICHER_AENDERUNG) {
   return () => {
     if (!prozess.connected) return;
-    prozess.send(MELDUNG_SPEICHER_AENDERUNG, () => {});
+    prozess.send(meldung, () => {});
   };
 }
 

@@ -11,7 +11,7 @@ const LISTE = JSON.parse(readFileSync(resolve(WURZEL, "tools/basis/echte-warteze
 const eslint = new ESLint({ cwd: WURZEL });
 const REGEL = "hermes-tests/kein-echt-warten";
 const NEUE_DATEI = "test/anrufe/neu-ohne-liste.test.js";
-const GELISTET = "test/posteingang/posteingang-poll-seite.test.js";
+const GELISTET = "test/gemeinsam/lebenszeichen-prueft-event-loop-und-datenbank.test.js";
 
 async function meldungen(datei, quelltext) {
   const [ergebnis] = await eslint.lintText(quelltext, { filePath: resolve(WURZEL, datei) });

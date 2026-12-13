@@ -15,7 +15,6 @@ export const DEPLOY_TOKEN = "beschriftung-deploy-token-mindestens-32-zeichen";
 
 const SENDER = "+4915110000095";
 const LAUFENDE_ANRUFE = new Set(["queued", "dialing", "ringing", "active"]);
-const FRIST_BIS_ANRUF_BEENDET_MS = 20000;
 const WARTEZEIT_UEBER_DIE_FRIST_DER_ERZEUGUNG_MS = 15000;
 const ANRUFE_JE_STUNDE = 100;
 const VORSPANN_ENV = Object.freeze({
@@ -143,14 +142,11 @@ export function pruefeBeschriftungen(ergebnis, modell, wo) {
 
 export const ohneBeschriftungen = (ergebnis) => ergebnis._meta?.[BESCHRIFTUNGEN] === undefined;
 
-export async function anrufBeenden(srv, callId) {
+export async function anrufBeenden(t, srv, callId) {
   await beinLegtAuf(srv, callId);
-  const signal = AbortSignal.timeout(FRIST_BIS_ANRUF_BEENDET_MS);
-  for (;;) {
+  await srv.warteBis(t, async () => {
     const { calls } = await srv.leseSpeicher();
     const status = calls.find((call) => call.id === callId)?.status;
-    if (!LAUFENDE_ANRUFE.has(status)) return;
-    assert.ok(!signal.aborted, `Anruf ${callId} ist nach dem Auflegen noch ${String(status)}`);
-    await new Promise(setImmediate);
-  }
+    return !LAUFENDE_ANRUFE.has(status);
+  });
 }

@@ -1,4 +1,7 @@
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
+
+import { warteBis } from "./pg-helpers.js";
 
 const DISCLOSURE_SENTENCE =
   "Dieser Anruf wird automatisiert im Auftrag von Testkonto gefuehrt und aufgezeichnet.";
@@ -14,7 +17,6 @@ export const MOCK_OBJECTIVE = Object.freeze({
   NEVER_CONNECTED: "mock:never-connected",
 });
 
-const POLL_STEP_MS = 5;
 const POLL_TIMEOUT_MS = 500;
 const SILENCE_GRACE_MS = 30;
 const NEVER_CONNECTED_REASONS = Object.freeze(["no-answer", "busy", "canceled"]);
@@ -25,14 +27,8 @@ function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-export async function waitUntil(predicate) {
-  const deadline = Date.now() + POLL_TIMEOUT_MS;
-  while (!predicate()) {
-    if (Date.now() >= deadline)
-      throw new Error("Vertragspruefung: Warten auf ein Callback-Ereignis lief in die Frist");
-    await sleep(POLL_STEP_MS);
-  }
-}
+const bisRueckfrage = (t, spy) => warteBis(t, { quellen: [spy.ereignisse] }, () => spy.consults.length > 0);
+const bisErgebnis = (t, spy) => warteBis(t, { quellen: [spy.ereignisse] }, () => spy.outcomes.length > 0);
 
 export function baseStartParams(callId, objective) {
   return { callId, objective, disclosureSentence: DISCLOSURE_SENTENCE, language: LANGUAGE };
@@ -41,18 +37,21 @@ export function baseStartParams(callId, objective) {
 export function makeCallbackSpy(overrides = {}) {
   const consults = [];
   const outcomes = [];
+  const ereignisse = new EventEmitter();
   const callbacks = {
     async onConsultRaised(request) {
       consults.push(request);
+      ereignisse.emit("aenderung", "rueckfrage");
       if (overrides.onConsultRaised) return overrides.onConsultRaised(request);
       return { kind: "timeout", facts: [], reason: "kein_override_definiert" };
     },
     async onOutcomeDelivered(outcome) {
       outcomes.push(outcome);
+      ereignisse.emit("aenderung", "ergebnis");
       if (overrides.onOutcomeDelivered) await overrides.onOutcomeDelivered(outcome);
     },
   };
-  return { callbacks, consults, outcomes };
+  return { callbacks, consults, outcomes, ereignisse };
 }
 
 export async function startSucceedsCase(makeDriver) {
@@ -73,7 +72,7 @@ export async function startFailsCleanlyCase(makeDriver) {
   assert.equal(spy.outcomes.length, 0, "eine Ablehnung liefert kein Ergebnis");
 }
 
-export async function silentIndistinguishableFromConductedCase(makeDriver) {
+export async function silentIndistinguishableFromConductedCase(makeDriver, t) {
   const silent = makeCallbackSpy();
   const silentDriver = makeDriver({ callbacks: silent.callbacks });
   const silentResult = await silentDriver.startConversation(
@@ -92,7 +91,7 @@ export async function silentIndistinguishableFromConductedCase(makeDriver) {
     "StartConversationResult ist in beiden Faellen ok:true ohne Zusatzfeld - ok:true heisst NUR angenommen",
   );
 
-  await waitUntil(() => talking.outcomes.length > 0);
+  await bisErgebnis(t, talking);
   await sleep(SILENCE_GRACE_MS);
   assert.equal(silent.consults.length, 0, "das stumme Laufwerk meldet nie eine Rueckfrage");
   assert.equal(silent.outcomes.length, 0, "das stumme Laufwerk liefert nie ein Ergebnis");
@@ -130,14 +129,14 @@ export async function endConcurrentCallsAreSafeCase(makeDriver) {
   );
 }
 
-export async function consultAnswerArrivesCase(makeDriver) {
+export async function consultAnswerArrivesCase(makeDriver, t) {
   const callId = "cdc-consult-answered";
   const spy = makeCallbackSpy({
     onConsultRaised: async () => ({ kind: "answered", facts: ["Rueckruf um 15 Uhr ist in Ordnung"] }),
   });
   const driver = makeDriver({ callbacks: spy.callbacks });
   await driver.startConversation(baseStartParams(callId, MOCK_OBJECTIVE.CONSULT));
-  await waitUntil(() => spy.outcomes.length > 0);
+  await bisErgebnis(t, spy);
 
   assert.equal(spy.consults.length, 1, "genau eine Rueckfrage wird gemeldet");
   const [raised] = spy.consults;
@@ -155,7 +154,7 @@ export async function consultAnswerArrivesCase(makeDriver) {
   );
 }
 
-export async function consultTimeoutIsValidOutcomeCase(makeDriver) {
+export async function consultTimeoutIsValidOutcomeCase(makeDriver, t) {
   const callId = "cdc-consult-timeout";
   const answer = { kind: "timeout", facts: [], reason: "zeitablauf" };
   assert.ok(Array.isArray(answer.facts), "facts ist ein Array, auch bei Zeitablauf (kleiner Befund)");
@@ -165,7 +164,7 @@ export async function consultTimeoutIsValidOutcomeCase(makeDriver) {
     () => driver.startConversation(baseStartParams(callId, MOCK_OBJECTIVE.CONSULT)),
     "ein Fensterablauf darf den Start nicht scheitern lassen",
   );
-  await waitUntil(() => spy.outcomes.length > 0);
+  await bisErgebnis(t, spy);
 
   const [outcome] = spy.outcomes;
   assert.equal(outcome.connected, true, "eine gestellte, aber unbeantwortete Rueckfrage ist trotzdem ein verbundenes Gespraech");
@@ -176,14 +175,14 @@ export async function consultTimeoutIsValidOutcomeCase(makeDriver) {
   );
 }
 
-export async function consultRejectedIsValidOutcomeCase(makeDriver) {
+export async function consultRejectedIsValidOutcomeCase(makeDriver, t) {
   const callId = "cdc-consult-rejected";
   const answer = { kind: "rejected", facts: [], reason: "gate" };
   assert.ok(Array.isArray(answer.facts), "facts ist ein Array, auch bei Ablehnung (kleiner Befund)");
   const spy = makeCallbackSpy({ onConsultRaised: async () => answer });
   const driver = makeDriver({ callbacks: spy.callbacks });
   await driver.startConversation(baseStartParams(callId, MOCK_OBJECTIVE.CONSULT));
-  await waitUntil(() => spy.outcomes.length > 0);
+  await bisErgebnis(t, spy);
 
   const [outcome] = spy.outcomes;
   assert.equal(outcome.connected, true, "eine abgelehnte Rueckfrage aendert nichts daran, dass ein Gespraech lief");
@@ -196,7 +195,7 @@ export async function consultRejectedIsValidOutcomeCase(makeDriver) {
   );
 }
 
-export async function sequentialConsultAnswersAreCorrectlyPairedCase(makeDriver) {
+export async function sequentialConsultAnswersAreCorrectlyPairedCase(makeDriver, t) {
   const callId = "cdc-consult-twice";
   const answersGiven = [];
   const spy = makeCallbackSpy({
@@ -208,7 +207,7 @@ export async function sequentialConsultAnswersAreCorrectlyPairedCase(makeDriver)
   });
   const driver = makeDriver({ callbacks: spy.callbacks });
   await driver.startConversation(baseStartParams(callId, MOCK_OBJECTIVE.CONSULT_TWICE));
-  await waitUntil(() => spy.outcomes.length > 0);
+  await bisErgebnis(t, spy);
 
   assert.equal(
     spy.consults.length,
@@ -236,7 +235,7 @@ export async function sequentialConsultAnswersAreCorrectlyPairedCase(makeDriver)
   );
 }
 
-export async function concurrentConsultAnswersMatchByRequestIdCase(makeDriver) {
+export async function concurrentConsultAnswersMatchByRequestIdCase(makeDriver, t) {
   const callId = "cdc-consult-concurrent";
   const spy = makeCallbackSpy({
     onConsultRaised: () => {
@@ -247,7 +246,7 @@ export async function concurrentConsultAnswersMatchByRequestIdCase(makeDriver) {
   });
   const driver = makeDriver({ callbacks: spy.callbacks });
   await driver.startConversation(baseStartParams(callId, MOCK_OBJECTIVE.CONSULT_CONCURRENT));
-  await waitUntil(() => spy.outcomes.length > 0);
+  await bisErgebnis(t, spy);
 
   assert.equal(spy.consults.length, PAIRED_CONSULT_COUNT, "zwei gleichzeitig offene Rueckfragen werden gemeldet");
   const [first, second] = spy.consults;
@@ -271,14 +270,14 @@ export async function concurrentConsultAnswersMatchByRequestIdCase(makeDriver) {
   );
 }
 
-export async function consultRequestCarriesTranscriptCase(makeDriver) {
+export async function consultRequestCarriesTranscriptCase(makeDriver, t) {
   const callId = "cdc-consult-transcript";
   const spy = makeCallbackSpy({
     onConsultRaised: async () => ({ kind: "timeout", facts: [], reason: "zeitablauf" }),
   });
   const driver = makeDriver({ callbacks: spy.callbacks });
   await driver.startConversation(baseStartParams(callId, MOCK_OBJECTIVE.CONSULT));
-  await waitUntil(() => spy.consults.length > 0);
+  await bisRueckfrage(t, spy);
 
   const [request] = spy.consults;
   assert.ok(
@@ -301,12 +300,12 @@ export async function consultRequestCarriesTranscriptCase(makeDriver) {
   );
 }
 
-export async function neverConnectedIsDistinctSignalCase(makeDriver) {
+export async function neverConnectedIsDistinctSignalCase(makeDriver, t) {
   const callId = "cdc-never-connected";
   const spy = makeCallbackSpy();
   const driver = makeDriver({ callbacks: spy.callbacks });
   await driver.startConversation(baseStartParams(callId, MOCK_OBJECTIVE.NEVER_CONNECTED));
-  await waitUntil(() => spy.outcomes.length > 0);
+  await bisErgebnis(t, spy);
 
   assert.equal(spy.consults.length, 0, "es kam nie zu einem Gespraech - also auch keine Rueckfrage");
   const [outcome] = spy.outcomes;
@@ -323,14 +322,14 @@ export async function neverConnectedIsDistinctSignalCase(makeDriver) {
   assert.equal(outcome.achieved, null, "ohne Gespraech ist der Auftrag nicht auswertbar - NIE false");
 }
 
-export async function endResolvesOpenConsultCase(makeDriver) {
+export async function endResolvesOpenConsultCase(makeDriver, t) {
   const callId = "cdc-end-mid-consult";
   const spy = makeCallbackSpy({
     onConsultRaised: () => new Promise(() => undefined),
   });
   const driver = makeDriver({ callbacks: spy.callbacks });
   await driver.startConversation(baseStartParams(callId, MOCK_OBJECTIVE.CONSULT));
-  await waitUntil(() => spy.consults.length > 0);
+  await bisRueckfrage(t, spy);
 
   const startedAt = Date.now();
   await assert.doesNotReject(
@@ -342,7 +341,7 @@ export async function endResolvesOpenConsultCase(makeDriver) {
     "endConversation kehrt zuegig zurueck, obwohl die Rueckfrage nie beantwortet wird",
   );
 
-  await waitUntil(() => spy.outcomes.length > 0);
+  await bisErgebnis(t, spy);
   const [outcome] = spy.outcomes;
   assert.equal(outcome.connected, true, "das Gespraech WAR verbunden - es wurde nur waehrenddessen beendet");
   assert.equal(outcome.achieved, null, "eine durch Beenden abgebrochene Rueckfrage ist nicht auswertbar");
@@ -352,12 +351,12 @@ export async function endResolvesOpenConsultCase(makeDriver) {
   );
 }
 
-export async function outcomeClosesConversationCase(makeDriver) {
+export async function outcomeClosesConversationCase(makeDriver, t) {
   const callId = "cdc-outcome";
   const spy = makeCallbackSpy();
   const driver = makeDriver({ callbacks: spy.callbacks });
   await driver.startConversation(baseStartParams(callId, MOCK_OBJECTIVE.OUTCOME));
-  await waitUntil(() => spy.outcomes.length > 0);
+  await bisErgebnis(t, spy);
 
   const [outcome] = spy.outcomes;
   assert.equal(outcome.callId, callId);

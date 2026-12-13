@@ -11,9 +11,8 @@ const HALTEFRIST_DER_LANGEN_ABFRAGE_MS = 22_000;
 const WARTEZEIT_AUF_ZUSAMMENFASSUNG_MS = 15_000;
 const ANRUF = "call_lange_abfrage";
 const LESEN_DER_RUECKFRAGEN = /\bconsults\b/;
-const RUNDEN_WARTE_MS = 20_000;
 const GEHALTENE_ANFRAGE_MS = 60_000;
-const TESTFRIST_MS = 90_000;
+const ZEITGRENZE_MS = 120_000;
 const RUNDEN_BIS_FRIST_BERECHNET = 2;
 const RUNDEN_BIS_WARTEZEIT_BERECHNET = 3;
 const LETZTE_MILLISEKUNDE = 1;
@@ -64,18 +63,17 @@ function langeAbfrageStarten(srv) {
   return abfrage;
 }
 
-async function rundenAbwarten(srv, runden, { mindestens, abbruch = new AbortController().signal }) {
-  const frist = AbortSignal.timeout(RUNDEN_WARTE_MS);
-  for (;;) {
-    const gedreht = await srv.anfragen.gezaehlt(runden);
-    if (gedreht >= mindestens) return gedreht;
-    if (abbruch.aborted) return gedreht;
-    if (frist.aborted)
-      throw new Error(
-        `die lange Abfrage hat binnen ${RUNDEN_WARTE_MS} ms nicht ${mindestens} Runden gedreht (${gedreht})`,
-      );
-    await new Promise(setImmediate);
-  }
+async function rundenZaehlen(t, srv) {
+  const kennung = await srv.anfragen.zaehlen(LESEN_DER_RUECKFRAGEN, ANRUF);
+  const gezaehlt = () => srv.anfragen.gezaehlt(kennung);
+  return {
+    gezaehlt,
+    abwarten: ({ mindestens, abbruch = t.signal }) =>
+      srv.warteBis(
+        { signal: AbortSignal.any([t.signal, abbruch]) },
+        async () => (await gezaehlt()) >= mindestens,
+      ),
+  };
 }
 
 async function nochOffen(abfrage) {
@@ -85,39 +83,39 @@ async function nochOffen(abfrage) {
 
 async function bleibtNachVorstellenOffen(srv, { runden, abfrage, ms }) {
   await uhrVorstellen(srv, ms);
-  const nachDemVorstellen = await srv.anfragen.gezaehlt(runden);
-  await rundenAbwarten(srv, runden, {
-    mindestens: nachDemVorstellen + ZWEI_RUNDEN_NACH_DEM_VORSTELLEN,
-  });
+  const nachDemVorstellen = await runden.gezaehlt();
+  await runden.abwarten({ mindestens: nachDemVorstellen + ZWEI_RUNDEN_NACH_DEM_VORSTELLEN });
   return nochOffen(abfrage);
 }
 
 async function endetNachVorstellen(srv, { runden, abfrage, ms }) {
   await uhrVorstellen(srv, ms);
-  const nachDemVorstellen = await srv.anfragen.gezaehlt(runden);
-  const weiterGedreht = new AbortController();
+  const nachDemVorstellen = await runden.gezaehlt();
+  const beantwortet = new AbortController();
   try {
     return await Promise.race([
       abfrage.then(() => "beantwortet"),
-      rundenAbwarten(srv, runden, {
-        mindestens: nachDemVorstellen + ZWEI_RUNDEN_NACH_DEM_VORSTELLEN,
-        abbruch: weiterGedreht.signal,
-      }).then(() => "weitere Runde nach Ablauf"),
+      runden
+        .abwarten({
+          mindestens: nachDemVorstellen + ZWEI_RUNDEN_NACH_DEM_VORSTELLEN,
+          abbruch: beantwortet.signal,
+        })
+        .then(() => "weitere Runde nach Ablauf"),
     ]);
   } finally {
-    weiterGedreht.abort();
+    beantwortet.abort();
   }
 }
 
 test(
   "bei angehaltener Test-Uhr bleibt die lange Abfrage bis eine Millisekunde vor der Haltefrist offen und endet genau an ihr mit none",
-  { timeout: TESTFRIST_MS },
-  () =>
+  { timeout: ZEITGRENZE_MS },
+  (t) =>
     mitServer(laufenderAnruf(), async (srv) => {
       await uhrAnhalten(srv);
-      const runden = await srv.anfragen.zaehlen(LESEN_DER_RUECKFRAGEN, ANRUF);
+      const runden = await rundenZaehlen(t, srv);
       const abfrage = langeAbfrageStarten(srv);
-      await rundenAbwarten(srv, runden, { mindestens: RUNDEN_BIS_FRIST_BERECHNET });
+      await runden.abwarten({ mindestens: RUNDEN_BIS_FRIST_BERECHNET });
 
       assert.equal(
         await bleibtNachVorstellenOffen(srv, {
@@ -141,13 +139,13 @@ test(
 
 test(
   "bei angehaltener Test-Uhr meldet die lange Abfrage eines beendeten Anrufs ohne Zusammenfassung done genau nach der Wartezeit auf die Zusammenfassung",
-  { timeout: TESTFRIST_MS },
-  () =>
+  { timeout: ZEITGRENZE_MS },
+  (t) =>
     mitServer(beendeterAnrufOhneZusammenfassung(), async (srv) => {
       await uhrAnhalten(srv);
-      const runden = await srv.anfragen.zaehlen(LESEN_DER_RUECKFRAGEN, ANRUF);
+      const runden = await rundenZaehlen(t, srv);
       const abfrage = langeAbfrageStarten(srv);
-      await rundenAbwarten(srv, runden, { mindestens: RUNDEN_BIS_WARTEZEIT_BERECHNET });
+      await runden.abwarten({ mindestens: RUNDEN_BIS_WARTEZEIT_BERECHNET });
 
       assert.equal(
         await bleibtNachVorstellenOffen(srv, {
