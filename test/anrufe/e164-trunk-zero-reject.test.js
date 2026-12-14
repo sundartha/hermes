@@ -177,7 +177,7 @@ test("POST /api/calls: Grenzfaelle der Rufnummern-Form", async (t) => {
 
     for (const to of [undefined, null, 12345]) {
       await t.test(`to als ${to} -> 400, der Dienst laeuft weiter`, async () => {
-        assert.deepEqual(await starteAnruf(to), { status: 400, error: "to und objective sind Pflicht" });
+        assert.deepEqual(await starteAnruf(to), { status: 400, error: "to_and_objective_required" }, "to fehlt oder ist kein Text: 400 mit der Kennung to_and_objective_required");
         assert.equal((await abrufMitFrist(`${srv.localUrl}/healthz`)).status, 200);
       });
     }
