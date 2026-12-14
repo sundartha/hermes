@@ -218,17 +218,16 @@ export function resolveDialTarget({ store, tenantId, to }: { store: Speicher; te
 }
 
 export function leitungsplatzAblehnung({ ctx, entscheidung }: { ctx: AblehnungsKontext; entscheidung: unknown }): OffeneAblehnung {
-  const gates = SPERRTEXTE;
   const zusatz = ` tenant=${String(ctx.tenantId)} requestedBy=${String(ctx.requestedBy)}`;
   if (entscheidung === LEITUNGSPLATZ_ENTSCHEIDUNG.KUNDE_VOLL)
     return {
       status: HTTP_TOO_MANY_REQUESTS,
-      body: { error: gates.concurrentLimit },
+      body: { error: "gleichzeitig_limit" },
       audit: denialAudit("gleichzeitig_limit", ctx, zusatz),
     };
   return {
     status: HTTP_SERVICE_UNAVAILABLE,
-    body: { error: gates.atCapacity },
+    body: { error: "ausgelastet" },
     audit: denialAudit("ausgelastet", ctx, zusatz),
   };
 }
@@ -255,18 +254,6 @@ export async function runOutboundGates<K extends { to: string }>({
 }
 
 export const SPERRTEXTE = Object.freeze({
-  deniedNumber: (to: string) =>
-    `Number ${to} is blocked (emergency/premium/service number). Call refused.`,
-  countryBlocked: (to: string) =>
-    `Country code of ${to} is not allowed. Call refused.`,
-  hourLimit: "Hourly limit for outbound calls reached. Please try again later.",
-  perTargetLimit: "Repeat limit for this destination reached. Please try again later.",
-  atCapacity: "Hermes is at capacity right now. Please try again in a few minutes.",
-  queueUnavailable: "The call could not be created. No call was dialled and you will not be charged.",
-  klammerImSprechtext:
-    "The stored name contains square brackets, which cannot be spoken. No call was dialled and you will not be charged.",
-  concurrentLimit:
-    "This Hermes account already has as many calls running at once as allowed. Please wait until a running call ends.",
   budgetCapReached: (spentEur: string, capEur: string) =>
     `Your budget limit is reached: ${spentEur} of ${capEur} EUR used.`,
   budgetUnreadable:
@@ -280,7 +267,7 @@ export const SPERRTEXTE = Object.freeze({
 export function klammerImSprechtextAblehnung({ ctx, tenantId }: { ctx: AblehnungsKontext; tenantId: string }): OffeneAblehnung {
   return {
     status: HTTP_BAD_REQUEST,
-    body: { error: SPERRTEXTE.klammerImSprechtext },
+    body: { error: "klammer_im_sprechtext" },
     audit: denialAudit("klammer_im_sprechtext", ctx, ` tenant=${tenantId}`),
   };
 }
@@ -417,9 +404,9 @@ export function makeOutboundGates({
   async function callQuotaError(to: string, caller: Aufrufer): Promise<Fehlschlag | null> {
     const { profile, tenantId } = caller;
     if (await tenantHourReached(profile, tenantId))
-      return { status: 429, grund: "stundenlimit", message: SPERRTEXTE.hourLimit };
+      return { status: 429, grund: "stundenlimit", message: "stundenlimit" };
     if (await perTargetCapReached(tenantId, to))
-      return { status: 429, grund: "ziel_limit", message: SPERRTEXTE.perTargetLimit };
+      return { status: 429, grund: "ziel_limit", message: "ziel_limit" };
     return null;
   }
 
@@ -436,14 +423,14 @@ export function makeOutboundGates({
         status: 403,
         grund: "denylist",
         praefix: denied,
-        message: SPERRTEXTE.deniedNumber(to),
+        message: "denylist",
       };
     if (!E164.test(to)) return { status: 400, grund: "format", message: E164_FORMAT_ERROR };
     if (!countryGateAllowed(to, profile))
       return {
         status: 403,
         grund: "land",
-        message: SPERRTEXTE.countryBlocked(to),
+        message: "land",
       };
     return (await callQuotaError(to, caller)) ?? (await allowlistError(to, caller));
   }
