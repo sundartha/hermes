@@ -3,6 +3,7 @@ import { EventEmitter } from "node:events";
 import { test } from "node:test";
 import pg from "pg";
 
+import { LOCALES } from "../../src/i18n/locales.ts";
 import { starteHermesMitPglite } from "../abrechnung/server-mit-testdatenbank.js";
 import { OWNER_TEST_NUMBER } from "../helpers.js";
 
@@ -14,7 +15,8 @@ const HTTP_SERVER_ERROR = 500;
 const GEGENPROBEN = 5;
 const KOSTENPROFIL_EINGANG = "telnyx_inbound_el_convai";
 const JETZT = "2026-11-30T09:00:00.000Z";
-const TECHNISCHES_ENDE = /<Say [^>]*>[^<]*technisches Problem[^<]*<\/Say><Hangup\/><\/Response>$/;
+const TECHNISCHE_ANSAGE = LOCALES.en.turnErrorSpeech.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const TECHNISCHES_ENDE = new RegExp(`<Say [^>]*>${TECHNISCHE_ANSAGE}</Say><Hangup/></Response>$`);
 const ABGELEHNT = /anlegen gesperrt/;
 
 const SPERRE_SQL = `CREATE OR REPLACE FUNCTION anlegen_gesperrt() RETURNS trigger AS $$ BEGIN

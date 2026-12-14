@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { test } from "node:test";
 import express from "express";
 
+import { LOCALES } from "../../src/i18n/locales.ts";
 import { makeVoiceRoutes } from "../../src/routes/voice.ts";
 import { webhookEvents } from "../../src/telephony/registry.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
@@ -15,7 +16,8 @@ const E164 = "+12025550191";
 const NEU = "+12025550192";
 const UNBEKANNT = "+12025550199";
 const ABSENDER = "+4930555000330";
-const UNERREICHBAR = /Diese Nummer ist nicht erreichbar\. Auf Wiederhören\./;
+const UNERREICHBAR = LOCALES.en.nummerNichtErreichbar;
+const istUnerreichbar = (text) => text.includes(UNERREICHBAR);
 const KURZE_FRIST_MS = 60;
 const GROSSZUEGIGE_FRIST_MS = 60_000;
 const hash = (wert) => createHash("sha256").update(wert, "utf8").digest("hex");
@@ -124,7 +126,7 @@ async function ohneLog(arbeit) {
   return zeilen;
 }
 
-const angenommen = (ergebnis) => !UNERREICHBAR.test(ergebnis.text) && !ergebnis.audits.includes("inbound_unrouted");
+const angenommen = (ergebnis) => !istUnerreichbar(ergebnis.text) && !ergebnis.audits.includes("inbound_unrouted");
 const schluessel = async (db) => (await db.query("SELECT e164_hash, tenant_id FROM nummer_schluessel ORDER BY e164_hash")).rows;
 
 test("28a: eine auf A gekaufte aktive Nummer nimmt auf B ohne Neustart an, auch wenn B den Mandanten kennt", async () => {
@@ -154,7 +156,7 @@ test("28c: eine unbekannte Nummer bekommt weiter die Ansage und den Audit-Vermer
   const b = await instanz(db);
   await nummerKaufenAufA(db);
   const ergebnis = await anrufAn(b, UNBEKANNT);
-  assert.match(ergebnis.text, UNERREICHBAR);
+  assert.ok(istUnerreichbar(ergebnis.text), `englische Ansage fuer eine unbekannte Nummer: ${ergebnis.text}`);
   assert.deepEqual(ergebnis.audits, ["inbound_unrouted"]);
 });
 
@@ -163,7 +165,7 @@ test("28c: eine Nummer, die noch nicht aktiv ist, wird auf B nicht angenommen", 
   const b = await instanz(db);
   await nummerKaufenAufA(db, { status: "requested" });
   const ergebnis = await anrufAn(b, E164);
-  assert.match(ergebnis.text, UNERREICHBAR);
+  assert.ok(istUnerreichbar(ergebnis.text), `englische Ansage fuer eine unbekannte Nummer: ${ergebnis.text}`);
   assert.deepEqual(b.load().numbers.filter((nummer) => nummer.status === "active"), []);
 });
 
@@ -177,7 +179,7 @@ test("28c: scheitert das Nachladen, bleibt die Ansage und der Fehler steht im Pr
   const zeilen = await ohneLog(async () => {
     ergebnis = await anrufAn(b, E164);
   });
-  assert.match(ergebnis.text, UNERREICHBAR);
+  assert.ok(istUnerreichbar(ergebnis.text), `englische Ansage fuer eine unbekannte Nummer: ${ergebnis.text}`);
   assert.deepEqual(ergebnis.audits, ["inbound_unrouted"]);
   assert.ok(zeilen.some((zeile) => zeile.includes("[pg] nummer nachladen fehlgeschlagen: Schluesselausfall")), zeilen.join("|"));
   assert.deepEqual(b.load().numbers, []);
@@ -198,7 +200,7 @@ test("28c: haengt das Nachladen laenger als die Frist, bleibt die Ansage", async
     ergebnis = await anrufAn(b, E164);
   });
   freigeben();
-  assert.match(ergebnis.text, UNERREICHBAR);
+  assert.ok(istUnerreichbar(ergebnis.text), `englische Ansage fuer eine unbekannte Nummer: ${ergebnis.text}`);
   assert.ok(zeilen.some((zeile) => zeile.includes("[pg] nummer nachladen fehlgeschlagen: Frist abgelaufen")), zeilen.join("|"));
 });
 
@@ -281,7 +283,7 @@ test("28c: scheitert das Lesen der Nummernzeile, wird die Transaktion zurueckgen
   const zeilen = await ohneLog(async () => {
     ergebnis = await anrufAn(b, E164);
   });
-  assert.match(ergebnis.text, UNERREICHBAR);
+  assert.ok(istUnerreichbar(ergebnis.text), `englische Ansage fuer eine unbekannte Nummer: ${ergebnis.text}`);
   assert.ok(zeilen.some((zeile) => zeile.includes("[pg] nummer nachladen fehlgeschlagen: Zeilenausfall")), zeilen.join("|"));
   assert.equal(befehle.filter((text) => text === "ROLLBACK").length, 1);
   assert.equal(befehle.includes("COMMIT"), false);

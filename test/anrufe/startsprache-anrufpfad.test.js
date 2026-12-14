@@ -139,7 +139,7 @@ const eingehendConfig = {
   telnyx: { telnyxElevenLabs: { voiceId: "" } },
 };
 
-test("SA-4: eingehender Anruf startet auf Deutsch, egal was fuer Mandant, Einstellungen und Nummer gespeichert ist", async () => {
+test("SA-4: eingehender Anruf startet auf Englisch, egal was fuer Mandant, Einstellungen und Nummer gespeichert ist", async () => {
   const { call, store } = baueInitZustand();
   const state = store.load();
   state.tenants[0].ownerName = OWNER_NAME;
@@ -159,9 +159,9 @@ test("SA-4: eingehender Anruf startet auf Deutsch, egal was fuer Mandant, Einste
     });
     assert.equal(res.status, HTTP_OK);
     const agent = JSON.parse(await res.text()).conversation_config_override.agent;
-    assert.equal(agent.language, "de");
-    assert.equal(agent.first_message, LOCALES.de.inboundEroeffnung(OWNER_NAME));
-    assert.notEqual(agent.first_message, LOCALES.fr.inboundEroeffnung(OWNER_NAME));
+    assert.equal(agent.language, "en", "eingehender Anruf ohne Sprache startet auf Englisch");
+    assert.equal(agent.first_message, LOCALES.en.inboundEroeffnung(OWNER_NAME), "englische Eroeffnung");
+    assert.notEqual(agent.first_message, LOCALES[GESPEICHERT].inboundEroeffnung(OWNER_NAME));
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }

@@ -7,6 +7,7 @@ import {
   postElRueckfall,
 } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
+import { LOCALES } from "../../src/i18n/locales.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { starteHermesAufPgliteMitSprachen } from "../helpers/sprachen-nachsaeen.js";
@@ -23,9 +24,11 @@ const postElRueckfallFuerEinzigenAnruf = async (srv) => {
 
 const FR_NUMBER = "+33111000222";
 const EN_NUMBER = "+44111000333";
+const GB_NUMMER_GESPEICHERTE_SPRACHE = "de";
+const ENGLISCHE_AZURE_STIMME = "Azure.en-GB-SoniaNeural";
 function geoSeed(einstellungsSprache) {
   return {
-    nummernSprachen: { [OWNER_TEST_NUMBER.e164]: "de", [FR_NUMBER]: "fr", [EN_NUMBER]: "en" },
+    nummernSprachen: { [OWNER_TEST_NUMBER.e164]: "de", [FR_NUMBER]: "fr", [EN_NUMBER]: GB_NUMMER_GESPEICHERTE_SPRACHE },
     einstellungsSprachen: einstellungsSprache ? { [BOOTSTRAP_TENANT_ID]: einstellungsSprache } : {},
     seed: geoBestand(),
   };
@@ -81,7 +84,7 @@ test("unbekannte To -> fail-closed Hangup + Audit, kein Stream, kein Call-Record
   }
 });
 
-test("Charakterisierung LANG-16 - Inbound-Ablehnung fuer unbekannte Zielnummer ist fest Deutsch", async () => {
+test("Charakterisierung LANG-16 - Inbound-Ablehnung fuer unbekannte Zielnummer ist englisch", async () => {
   const srv = await starteHermesAufPglite();
   try {
     const res = await abrufMitFrist(`${srv.localUrl}/voice/incoming`, {
@@ -91,7 +94,7 @@ test("Charakterisierung LANG-16 - Inbound-Ablehnung fuer unbekannte Zielnummer i
     });
     assert.equal(res.status, 200);
     const twiml = await res.text();
-    assert.match(twiml, /Diese Nummer ist nicht erreichbar\. Auf Wiederhören\./);
+    assert.ok(twiml.includes(LOCALES.en.nummerNichtErreichbar), `englische Ansage fuer eine unbekannte Nummer: ${twiml}`);
     assert.match(twiml, /<Hangup/);
     assert.equal(await anrufAnzahl(srv), 0, "kein Call-Record fuer unbekannte To");
   } finally {
@@ -138,6 +141,11 @@ test("bekannte Owner-To -> Fehlersatz + Call-Record", async () => {
   }
 });
 
+function pruefeEnglischeAnsage(twiml) {
+  assert.match(twiml, new RegExp(`language="${LOCALES.en.sttLocale}"`), `EN-STT-Locale: ${twiml}`);
+  assert.ok(twiml.includes(`voice="${ENGLISCHE_AZURE_STIMME}"`), `EN-Voice: ${twiml}`);
+}
+
 async function postIncoming(srv, to) {
   const res = await abrufMitFrist(`${srv.localUrl}/voice/incoming`, {
     method: "POST",
@@ -151,52 +159,49 @@ async function postIncoming(srv, to) {
   return { twiml, call: (await srv.leseSpeicher()).calls[0] };
 }
 
-test("DE-Nummer -> call.language=de + DE-Voice (Azure.de-DE-Katja/de-DE)", async () => {
+test("DE-Nummer -> call.language=en + EN-Voice (Azure.en-GB-Sonia/en-GB)", async () => {
   const srv = await starteHermesAufPgliteMitSprachen(geoSeed());
   try {
     const { twiml, call } = await postIncoming(srv, OWNER_TEST_NUMBER.e164);
-    assert.equal(call.language, "de");
-    assert.match(twiml, /language="de-DE"/, "DE-STT-Locale");
-    assert.match(twiml, /voice="Azure\.de-DE-KatjaNeural"/, "DE-Voice");
+    assert.equal(call.language, "en", "Inbound startet auf en, Nummernsprache (DE) zaehlt nicht");
+    pruefeEnglischeAnsage(twiml);
   } finally {
     await srv.stop();
   }
 });
 
-test("FR-Nummer -> call.language=fr + FR-Voice (Azure.fr-FR-Denise/fr-FR)", async () => {
+test("FR-Nummer -> call.language=en + EN-Voice (Azure.en-GB-Sonia/en-GB)", async () => {
   const srv = await starteHermesAufPgliteMitSprachen(geoSeed());
   try {
     const { twiml, call } = await postIncoming(srv, FR_NUMBER);
-    assert.equal(call.language, "de", "Inbound startet auf de, Nummernsprache (FR) zaehlt nicht");
-    assert.match(twiml, /language="de-DE"/, "DE-STT-Locale");
-    assert.match(twiml, /voice="Azure\.de-DE-KatjaNeural"/, "DE-Voice");
+    assert.equal(call.language, "en", "Inbound startet auf en, Nummernsprache (FR) zaehlt nicht");
+    pruefeEnglischeAnsage(twiml);
   } finally {
     await srv.stop();
   }
 });
 
-test("EN-Nummer -> call.language=en + EN-Voice (Azure.en-GB-Sonia/en-GB)", async () => {
+test("GB-Nummer mit gespeicherter Sprache de -> call.language=en + EN-Voice (Azure.en-GB-Sonia/en-GB)", async () => {
   const srv = await starteHermesAufPgliteMitSprachen(geoSeed());
   try {
     const { twiml, call } = await postIncoming(srv, EN_NUMBER);
-    assert.equal(call.language, "de", "Inbound startet auf de, Nummernsprache (EN) zaehlt nicht");
-    assert.match(twiml, /language="de-DE"/, "DE-STT-Locale");
-    assert.match(twiml, /voice="Azure\.de-DE-KatjaNeural"/, "DE-Voice");
+    assert.equal(call.language, "en", `Inbound startet auf en, Nummernsprache (${GB_NUMMER_GESPEICHERTE_SPRACHE}) zaehlt nicht`);
+    pruefeEnglischeAnsage(twiml);
   } finally {
     await srv.stop();
   }
 });
 
-test("Alte Sprachwerte an Einstellung und Nummer zaehlen nicht (FR-Nummer, Einstellung en -> call.language=de)", async () => {
-  const srv = await starteHermesAufPgliteMitSprachen(geoSeed("en"));
+test("Alte Sprachwerte an Einstellung und Nummer zaehlen nicht (FR-Nummer, Einstellung de -> call.language=en)", async () => {
+  const srv = await starteHermesAufPgliteMitSprachen(geoSeed("de"));
   try {
     const { twiml, call } = await postIncoming(srv, FR_NUMBER);
     assert.equal(
       call.language,
-      "de",
-      "Inbound startet auf de, weder Owner-Override (en) noch FR-Nummer zaehlen",
+      "en",
+      "Inbound startet auf en, weder Owner-Override (de) noch FR-Nummer zaehlen",
     );
-    assert.match(twiml, /language="de-DE"/, "Voice folgt der Startsprache");
+    assert.match(twiml, new RegExp(`language="${LOCALES.en.sttLocale}"`), "Voice folgt der Eingangssprache en");
   } finally {
     await srv.stop();
   }

@@ -59,14 +59,14 @@ async function agentNachVoiceEingang(nummerSprache) {
   }
 }
 
-test("5789: Anruf ueber /voice, Konto de, Nummer ohne Sprache -> agent.language de", async () => {
+test("5789: Anruf ueber /voice, Konto de, Nummer ohne Sprache -> agent.language en", async () => {
   const agent = await agentNachVoiceEingang(undefined);
-  assert.equal(agent.language, "de");
-  assert.equal(agent.first_message, LOCALES.de.inboundEroeffnung(OWNER_NAME));
+  assert.equal(agent.language, "en", "eingehender Anruf startet auf Englisch");
+  assert.equal(agent.first_message, LOCALES.en.inboundEroeffnung(OWNER_NAME), "englische Eroeffnung");
 });
 
-test("5789: Anruf ueber /voice, Konto de, Nummer ausdruecklich fr -> agent.language fr", async () => {
+test("5789: Anruf ueber /voice, Konto de, Nummer ausdruecklich fr -> agent.language en", async () => {
   const agent = await agentNachVoiceEingang("fr");
-  assert.equal(agent.language, "de");
-  assert.equal(agent.first_message, LOCALES.de.inboundEroeffnung(OWNER_NAME));
+  assert.equal(agent.language, "en", "eingehender Anruf startet auf Englisch, Nummernsprache fr zaehlt nicht");
+  assert.equal(agent.first_message, LOCALES.en.inboundEroeffnung(OWNER_NAME), "englische Eroeffnung");
 });

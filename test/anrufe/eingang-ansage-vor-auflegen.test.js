@@ -12,6 +12,8 @@ import {
   seedWithTelnyxNumber,
 } from "../helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { gesprocheneSaetze, inhaberVon } from "../helpers/gesprochene-saetze.js";
+import { LOCALES } from "../../src/i18n/locales.ts";
 
 const HTTP_OK = 200;
 
@@ -63,9 +65,15 @@ async function mitSynthese({ ende, env, gesamtfristMs = KURZE_GESAMTFRIST_MS }, 
   }
 }
 
-function pruefeSayDannHangup(texml) {
+async function pruefeSayDannHangup(srv, texml) {
   assert.ok(!texml.includes("<Play>"), `kein Play bei unvollstaendiger Synthese: ${texml}`);
-  assert.match(texml, /<Say [^>]*>[^<]*technischer Fehler[^<]*<\/Say><Hangup\/><\/Response>$/);
+  assert.match(texml, /<Say [^>]*>[^<]*<\/Say><Hangup\/><\/Response>$/);
+  const inhaber = await inhaberVon(srv, BOOTSTRAP_TENANT_ID);
+  assert.deepEqual(
+    gesprocheneSaetze(texml),
+    [LOCALES.en.inboundFehlersatz(inhaber)],
+    `der Rueckfall spricht den englischen Fehlersatz: ${texml}`,
+  );
 }
 
 async function incomingAntwort(srv, callSid, wartezeitMs) {
@@ -91,6 +99,6 @@ test("Rueckfall nach gescheiterter Uebergabe: Synthese haengt -> Say und Hangup"
       body: new URLSearchParams({}),
     });
     assert.equal(res.status, HTTP_OK);
-    pruefeSayDannHangup(await res.text());
+    await pruefeSayDannHangup(srv, await res.text());
   });
 });

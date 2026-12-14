@@ -8,6 +8,7 @@ import {
 } from "../helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { starteHermesAufPglite } from "../pg-helpers.js";
+import { stimmeDerAnsage } from "../helpers/gesprochene-saetze.js";
 
 async function postElRueckfallDerLetztenAnrufs(srv) {
   const { calls } = await srv.leseSpeicher();
@@ -20,6 +21,7 @@ async function postElRueckfallDerLetztenAnrufs(srv) {
 }
 
 const TENANT_B = "B";
+const ENGLISCHE_AZURE_STIMME = "Azure.en-GB-SoniaNeural";
 const B_NUMBER = "+4915255555555";
 
 const NUMMERNSPRACHE_SQL = "UPDATE number SET language = $2 WHERE e164 = $1 RETURNING id";
@@ -102,7 +104,7 @@ test("Ohne ElevenLabs-Env: Telnyx-Inbound bleibt byte-identisch auf dem Azure-Be
   const srv = await starteMitNummernsprache({ seed: seedWithB() }, { nummer: B_NUMBER, sprache: "de" });
   try {
     const xml = await inbound(srv, { callSid: "CAel3" });
-    assert.match(xml, /voice="Azure\.de-DE-KatjaNeural"/, "Azure-Default unveraendert");
+    assert.equal(stimmeDerAnsage(xml), ENGLISCHE_AZURE_STIMME, `Azure-Stimme der Eingangssprache en: ${xml}`);
     assert.doesNotMatch(xml, /ElevenLabs/, "Gate aus -> kein ElevenLabs-Attribut");
   } finally {
     await srv.stop();

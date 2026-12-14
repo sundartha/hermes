@@ -52,7 +52,7 @@ test("P1-U3: Abgrenzung - der LLM-Prompt bleibt transliteriert (nicht mitfixen)"
   assert.match(LOCALES.de.summarySystem(OWNER_NAME), /fuer/);
 });
 
-test("P1-U4: S8 - Unerreichbar-Hangup spricht Umlaute und geht als UTF-8 byte-korrekt raus", async () => {
+test("P1-U4: S8 - Unerreichbar-Hangup spricht den englischen Eintrag und geht als UTF-8 byte-korrekt raus", async () => {
   const srv = await starteHermesAufPglite();
   try {
     const res = await abrufMitFrist(`${srv.localUrl}/voice/incoming`, {
@@ -61,10 +61,9 @@ test("P1-U4: S8 - Unerreichbar-Hangup spricht Umlaute und geht als UTF-8 byte-ko
     });
     assert.equal(res.status, 200);
     const body = await res.text();
-    assert.match(body, /Auf Wiederhören/);
+    assert.ok(body.includes(LOCALES.en.nummerNichtErreichbar), `unbekannte Nummer spricht LOCALES.en: ${body}`);
     assert.doesNotMatch(body, TRANSLITERATION_STEMS);
     assert.match(res.headers.get("content-type"), /charset=utf-8/i);
-    assert.ok(Buffer.byteLength(body, "utf8") > body.length, "Umlaute -> Bytes > Zeichen");
     assert.equal(Number(res.headers.get("content-length")), Buffer.byteLength(body, "utf8"));
   } finally {
     await srv.stop();
