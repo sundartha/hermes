@@ -142,7 +142,7 @@ const GATE_FAELLE = [
     id: "KOSTENDECKE",
     was: "pro-Tenant-Kostendecke",
     status: HTTP_PAYMENT_REQUIRED,
-    fehler: /budget limit/,
+    fehler: /^budget_tenant$/,
     scharf: { env: MULTI, seed: seedTenantAWithSpend(SPEND_OVER_CAP_EUR), identity: SUBJECT_A },
     entschaerft: { env: MULTI, seed: seedTenantAWithSpend(SPEND_NONE_EUR), identity: SUBJECT_A },
   },

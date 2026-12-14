@@ -110,7 +110,7 @@ test("erschoepfte Plan-Minuten blocken den Outbound (402 grund=minutes), KEIN Ca
   });
   const { status, body, callCount } = await tryOutbound(PAY_ENV, seed, SUB_A);
   assert.equal(status, 402, "Minuten erschoepft -> geblockt");
-  assert.match(body, /Plan-Minuten/, "Minuten-Meldung (eigene Achse)");
+  assert.equal(JSON.parse(body).error, "minutes", "error ist die Kennung der Minuten-Sperre (eigene Achse)");
   assert.equal(callCount, 0, "Block VOR createCall -> kein Call-Record");
 });
 
@@ -122,7 +122,7 @@ test("Minuten- und Budget-Achse sind getrennt (verschiedene 402-Meldungen)", asy
   });
   const budgetRes = await tryOutbound(PAY_ENV, budgetSeed, SUB_A);
   assert.equal(budgetRes.status, 402, "Budget erschoepft -> geblockt");
-  assert.match(budgetRes.body, /budget limit/, "Budget-Gate feuert VOR dem Minuten-Gate");
+  assert.equal(JSON.parse(budgetRes.body).error, "budget_tenant", "Budget-Gate feuert VOR dem Minuten-Gate");
 
   const minutesSeed = seedQuota({
     subscription: STARTER_SUB,
@@ -130,7 +130,7 @@ test("Minuten- und Budget-Achse sind getrennt (verschiedene 402-Meldungen)", asy
   });
   const minutesRes = await tryOutbound(PAY_ENV, minutesSeed, SUB_A);
   assert.equal(minutesRes.status, 402, "Minuten erschoepft -> geblockt");
-  assert.match(minutesRes.body, /Plan-Minuten/, "eigenes Minuten-Gate, getrenntes if");
+  assert.equal(JSON.parse(minutesRes.body).error, "minutes", "eigenes Minuten-Gate, getrenntes if");
 });
 
 test("Owner/Bootstrap nie minuten-gesperrt (kein Plan) -> erreicht Originate (500)", async () => {
@@ -144,7 +144,7 @@ test("fail-closed: aktiver Subscriber OHNE Plan -> 402 grund=minutes (absichtlic
   const seed = seedQuota({ subscription: {}, usageEvents: [] });
   const { status, body, callCount } = await tryOutbound(PAY_ENV, seed, SUB_A);
   assert.equal(status, 402, "kein Plan -> fail-closed blocken");
-  assert.match(body, /Plan-Minuten/, "fail-closed ueber das Minuten-Gate");
+  assert.equal(JSON.parse(body).error, "minutes", "fail-closed ueber das Minuten-Gate");
   assert.equal(callCount, 0, "kein Call");
 });
 

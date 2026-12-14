@@ -199,7 +199,7 @@ test("Gate 11 Budget: erschoepftes Tenant-Budget blockt (402)", async () => {
     status: 402,
     grund: "budget",
   });
-  assert.match((await res.json()).error, /budget limit/);
+  assert.equal((await res.json()).error, "budget_tenant", "error ist die Kennung des Sperrgrunds");
 });
 
 test("Gate 12 Minuten: erschoepftes Plan-Kontingent blockt (402)", async () => {
@@ -224,7 +224,7 @@ test("Gate 12 Minuten: erschoepftes Plan-Kontingent blockt (402)", async () => {
     grund: "minutes",
     starter: starteHermesAufPgliteMitNutzungsereignissen,
   });
-  assert.match((await res.json()).error, /Plan-Minuten/);
+  assert.equal((await res.json()).error, "minutes", "error ist die Kennung des Sperrgrunds");
 });
 
 test("Gate 13 Reserve: Worst-Case-Reserve > Cap blockt (402)", async () => {
@@ -236,5 +236,5 @@ test("Gate 13 Reserve: Worst-Case-Reserve > Cap blockt (402)", async () => {
     status: 402,
     grund: "reserve_ueber_rest",
   });
-  assert.match((await res.json()).error, /\d+\.\d{2} EUR short/);
+  assert.equal((await res.json()).error, "reserve_ueber_rest", "error ist die Kennung des Sperrgrunds, kein Betrag");
 });

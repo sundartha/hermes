@@ -55,7 +55,9 @@ test(
       const antworten = await Promise.all([a, b].map((prozess) => rufeAnMit(prozess, { to: ziel() })));
       assert.deepEqual(antworten.map((antwort) => antwort.status).sort(), [HTTP_OK, HTTP_PAYMENT_REQUIRED]);
       const abgelehnt = antworten.find((antwort) => antwort.status === HTTP_PAYMENT_REQUIRED);
-      assert.match((await abgelehnt.json()).error, /0\.20 EUR/);
+      const ablehnung = await abgelehnt.json();
+      assert.equal(ablehnung.error, "reserve_ueber_rest", "error nennt den Sperrgrund der Decke, keinen Betrag");
+      assert.equal(ablehnung.error, ablehnung.reason, "error ist gleich reason");
       assert.equal(anbieter.starts().length, 1, "ElevenLabs sieht genau einen Start");
       assert.equal(await summe(sql), 60);
       const anruf = await einAnruf(sql, { t, aenderungen });
@@ -100,9 +102,9 @@ test(
       assert.equal((await rufeAnMit(b, { to: ziel() })).status, HTTP_OK);
       const dritter = await rufeAnMit(a, { to: ziel() });
       assert.equal(dritter.status, HTTP_PAYMENT_REQUIRED);
-      const text = (await dritter.json()).error;
-      assert.match(text, /erschoepft|exhausted|épuisé/);
-      assert.match(text, /0\.60 EUR/);
+      const ablehnung = await dritter.json();
+      assert.equal(ablehnung.error, "reserve_erschoepft", "error nennt den Sperrgrund der erschoepften Decke, keinen Betrag");
+      assert.equal(ablehnung.error, ablehnung.reason, "error ist gleich reason");
       assert.equal(await summe(sql), 120);
     });
   },
@@ -151,7 +153,9 @@ test(
         await sql("COMMIT");
       }
       assert.equal(blockiert.status, HTTP_PAYMENT_REQUIRED);
-      assert.match((await blockiert.json()).error, /lesbar|unreadable|illisible/);
+      const ablehnung = await blockiert.json();
+      assert.equal(ablehnung.error, "reserve_erschoepft", "unlesbare Reservierung sperrt mit dem Sperrgrund als Kennung");
+      assert.equal(ablehnung.error, ablehnung.reason, "error ist gleich reason");
       assert.match(srv.stdout, /\[budget-reservierung\] Datenbank nicht erreichbar, abgelehnt:/);
       assert.match(srv.stdout, SPERRFRIST_MELDUNG, "die Datenbank beendet das Warten selbst mit ihrer Sperrfrist");
       assert.equal(anbieter.starts().length, 0, "ElevenLabs wurde nie angerufen");
