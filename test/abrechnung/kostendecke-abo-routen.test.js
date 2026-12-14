@@ -31,7 +31,7 @@ const STARTER = 300;
 const BUCHUNG_BETREFF = "Bestätigung Ihrer Buchung und Ihrer Zustimmung zum Leistungsbeginn";
 const KUENDIGUNG_BETREFF = "Bestätigung Ihrer Kündigung";
 const NICHT_ERREICHBAR = { error: "billing_unavailable" };
-const INTERNER_FEHLER = { error: "interner Fehler" };
+const INTERNER_FEHLER = { error: "internal_error" };
 const KONFIG = {
   paymentEnabled: true,
   publicUrl: "https://abo-decke.invalid",

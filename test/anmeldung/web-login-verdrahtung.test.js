@@ -356,7 +356,7 @@ test("Portal-Status: liefert Tenant und Anrufliste des eingeloggten Tenants", as
   }
 });
 
-test("Portal-Status: Lesefehler -> 500 mit Fehlertext und Logeintrag", async () => {
+test("Portal-Status: Lesefehler -> 500 mit der Kennung internal_error und Logeintrag", async () => {
   const runner = await makePgliteRunner();
   const w = await boot({ runner, deps: { config: devConfig } });
   const capture = captureConsole();
@@ -374,7 +374,7 @@ test("Portal-Status: Lesefehler -> 500 mit Fehlertext und Logeintrag", async () 
       );
     const res = await abrufMitFrist(`${w.url}/api/portal/state`, { headers: { cookie: session } });
     assert.equal(res.status, 500);
-    assert.deepEqual(await res.json(), { error: "interner Fehler" });
+    assert.deepEqual(await res.json(), { error: "internal_error" }, "error ist die Kennung internal_error");
     assert.match(capture.logs.err, /\[portal\] state db weg/);
   } finally {
     capture.restore();

@@ -253,7 +253,7 @@ test("(11) return ?plan=starter mit fremder Session (Customer-Mismatch) -> 403, 
   try {
     const ret = await billingReturn(s, `session_id=${SESSION}&plan=starter`);
     assert.equal(ret.status, 403);
-    assert.equal(JSON.parse(ret.body).error, "Customer-Mismatch");
+    assert.equal(JSON.parse(ret.body).error, "customer_mismatch", "error ist die Kennung customer_mismatch");
     const t = s.store.load().tenants.find((x) => x.id === TENANT);
     assert.equal(t.stripeSubscriptionId ?? null, null, "kein Abo persistiert");
     assert.deepEqual(s.provisionSpy, [], "kein Provisioning");
@@ -269,7 +269,7 @@ test("(12) return ?plan=business bei einer starter-Session (Plan-Tamper) -> 403,
   try {
     const ret = await billingReturn(s, `session_id=${SESSION}&plan=business`);
     assert.equal(ret.status, 403);
-    assert.equal(JSON.parse(ret.body).error, "Customer-Mismatch");
+    assert.equal(JSON.parse(ret.body).error, "customer_mismatch", "error ist die Kennung customer_mismatch");
     const t = s.store.load().tenants.find((x) => x.id === TENANT);
     assert.equal(t.stripeSubscriptionId ?? null, null, "kein Abo persistiert (teureres Kontingent verhindert)");
   } finally {
@@ -411,7 +411,7 @@ async function weistSessionIdAb(query) {
   try {
     const ret = await billingReturn(s, query);
     assert.equal(ret.status, 400);
-    assert.equal(JSON.parse(ret.body).error, "session_id ist Pflicht");
+    assert.equal(JSON.parse(ret.body).error, "session_id_required", "error ist die Kennung session_id_required");
     assert.equal("resultSessionId" in s.billingSpy, false);
   } finally {
     await s.close();
@@ -424,13 +424,13 @@ test("(21) return ohne session_id -> 400 mit Pflicht-Hinweis, nichts gebunden", 
 test("(22) return mit doppelter session_id (Array statt Text) -> 400, Stripe wird nicht gefragt", () =>
   weistSessionIdAb(`session_id=${SESSION}&session_id=cs_zweite&plan=starter`));
 
-test("(23) return ohne Plan mit fremder Karten-Session -> 403 Customer-Mismatch, Audit nur mit Tenant", async () => {
+test("(23) return ohne Plan mit fremder Karten-Session -> 403 customer_mismatch, Audit nur mit Tenant", async () => {
   const s = await setup();
   try {
     ops.setTenantStripe(s.store.load(), TENANT, { customerId: "cus_anderer" });
     const ret = await billingReturn(s, `session_id=${SESSION}`);
     assert.equal(ret.status, 403);
-    assert.equal(JSON.parse(ret.body).error, "Customer-Mismatch");
+    assert.equal(JSON.parse(ret.body).error, "customer_mismatch", "error ist die Kennung customer_mismatch");
     assert.deepEqual(auditDetail(s, "self_service_card_mismatch"), [`tenant=${TENANT}`]);
     assert.deepEqual(auditDetail(s, "self_service_card_saved"), []);
     const { tenants } = s.store.load();
@@ -514,7 +514,7 @@ test("(29) return mit leerer session_id -> 400 mit Pflicht-Hinweis, Stripe wird 
   try {
     const ret = await billingReturn(s, "session_id=");
     assert.equal(ret.status, 400);
-    assert.equal(JSON.parse(ret.body).error, "session_id ist Pflicht");
+    assert.equal(JSON.parse(ret.body).error, "session_id_required", "error ist die Kennung session_id_required");
     assert.equal("resultSessionId" in s.billingSpy, false);
     assert.deepEqual(s.provisionSpy, []);
   } finally {
