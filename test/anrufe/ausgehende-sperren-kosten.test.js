@@ -28,6 +28,11 @@ test("3395-R4: Zielnummer - Gesperrte Bereiche vor Format, Laengengrenzen der E.
       assert.equal(antwort.status, HTTP_BAD_REQUEST, zu);
       assert.deepEqual(antwort.body, { error: E164_FEHLER }, zu);
     }
+    for (const zu of ["+43123/4567", "+43123:4567", "+43123abc4567", "+4312345678/"]) {
+      const antwort = await rufe(srv, "a", { to: zu });
+      assert.equal(antwort.status, HTTP_BAD_REQUEST, `${zu} hat ein Zeichen, das keine Ziffer ist, und wird abgelehnt`);
+      assert.deepEqual(antwort.body, { error: E164_FEHLER }, zu);
+    }
     for (const zu of ["+431234567", "+431234567890123"]) {
       const antwort = await rufe(srv, "a", { to: zu });
       assert.equal(antwort.status, HTTP_OK, `${zu}: ${JSON.stringify(antwort.body)}`);
