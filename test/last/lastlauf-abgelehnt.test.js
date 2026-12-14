@@ -5,8 +5,10 @@ import { test } from "node:test";
 
 import { baueErgebnis } from "../../scripts/last/ergebnis.js";
 import { fuehreLastlaufAus, laufeMitDateien } from "../../scripts/last/lauf.mjs";
-import { MCP_DENIAL_TEXTS } from "../../src/i18n/mcp-denial-texts.ts";
 
+const AUSGELASTET_EN = "Hermes is at capacity right now. No call was placed. Please try again in a few minutes.";
+const GLEICHZEITIG_LIMIT_EN =
+  "This Hermes account already has as many calls running at once as allowed. No call was placed. Please wait until a running call ends.";
 const K6_KONFIG_ATTRAPPE = fileURLToPath(new URL("./k6-attrappe-konfig.mjs", import.meta.url));
 const K6_ATTRAPPE_FEHLER = fileURLToPath(new URL("./k6-attrappe-fehler.mjs", import.meta.url));
 const BEGRENZER_TEXTE = (await laufeMitDateien([process.execPath, K6_KONFIG_ATTRAPPE], { ziele: ["http://z"] })).ablehnungstexte;
@@ -45,7 +47,7 @@ function place(t, antwort) {
 test("Abgelehnt: die Konfig nennt genau die englischen Begrenzertexte ausgelastet und gleichzeitig_limit", () => {
   assert.deepEqual(
     BEGRENZER_TEXTE,
-    [MCP_DENIAL_TEXTS.en.ausgelastet, MCP_DENIAL_TEXTS.en.gleichzeitig_limit],
+    [AUSGELASTET_EN, GLEICHZEITIG_LIMIT_EN],
     "der Lastlauf vergleicht nur gegen die englischen Begrenzertexte, die der Server ueber MCP sendet",
   );
 });

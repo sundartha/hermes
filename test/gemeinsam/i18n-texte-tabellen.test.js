@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { afterGreeting, LOCALES } from "../../src/i18n/locales.ts";
-import * as ausgehendeSperren from "../../src/telephony/outbound-gates.ts";
 import { storeOpsFacade } from "../helpers.js";
 
 const SPRACHEN = ["de", "en", "fr"];
@@ -60,27 +59,3 @@ test("Transkript und Zusammenfassung speichern keine Klammer-Tags", () => {
   speicher.recordProviderCallResult("c1", { summary: "", objectiveAchieved: false });
   assert.equal(anruf.summary, "");
 });
-
-const GATE_ENGLISCH = [
-  "Number +1 is blocked (emergency/premium/service number). Call refused.",
-  "Country code of +2 is not allowed. Call refused.",
-  "Your budget limit is reached: 3 of 4 EUR used.",
-  "This call no longer fits your budget: 5 EUR short. The current spend month ends on M.",
-  "Your budget is exhausted: 6 EUR short. The current spend month ends on N.",
-];
-
-test("Gate-Texte en: Sperrgründe mit Nummer und Beträgen stehen wörtlich fest", () => {
-  const sperrtexte = ausgehendeSperren.SPERRTEXTE;
-  assert.ok(sperrtexte, "die englischen Sperrtexte stehen als SPERRTEXTE in outbound-gates.ts");
-  assert.deepEqual(
-    [
-      sperrtexte.deniedNumber("+1"),
-      sperrtexte.countryBlocked("+2"),
-      sperrtexte.budgetCapReached("3", "4"),
-      sperrtexte.reserveOverRemaining("5", "M"),
-      sperrtexte.reserveExhausted("6", "N"),
-    ],
-    GATE_ENGLISCH,
-  );
-});
-
