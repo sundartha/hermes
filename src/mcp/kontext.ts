@@ -60,7 +60,7 @@ export function createToolContext(
       try {
         return await handler(...args);
       } catch (err) {
-        return errText(toolErrorText(err, loc.mcp));
+        return errText(toolErrorText(err));
       }
     };
 
