@@ -375,7 +375,7 @@ export function makeCallFinish({
     const aktuell = await neuGelesen(store, call);
     const grundSatz = await grundSatzZu(aktuell, fremdeTexte);
     const kept =
-      keepsTranscriptForDiagnosis(call, config.privacy) || keepsForCustomer({ store, config, call, summaryCreated: Boolean(result) });
+      keepsTranscriptForDiagnosis(call, config.privacy) || keepsForCustomer({ store, config, call: aktuell, summaryCreated: Boolean(result) });
     if (!kept) await store.purgeTranscript(call.id);
     if (!result) return;
     const who = call.direction === "outbound" ? texts.subjectOutbound(call.to) : texts.subjectInbound(call.from);
