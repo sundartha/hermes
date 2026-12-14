@@ -2,7 +2,7 @@ import { KOSTENPROFIL } from "../billing/kostenarten.ts";
 import type { Nachbuchung } from "../billing/metering.ts";
 import { keepsTranscriptForCustomer, keepsTranscriptForDiagnosis } from "../diagnostic-retention.ts";
 import { grundUndTerminSatz, type FremdeTexte } from "./ergebnis-saetze.ts";
-import { textePaketFuer } from "../i18n/texte-paket.ts";
+import { kundentext, type Textpaket } from "../i18n/kundentext.ts";
 import { ergebnisZustand } from "./ergebnis-zustand.ts";
 import { reportSystematicOutage } from "./outage-report.ts";
 import { ergebnisSchreiben } from "./anruf-abschluss.ts";
@@ -97,7 +97,7 @@ interface Abschluss {
 }
 
 type Audit = Parameters<typeof reportSystematicOutage>[0]["audit"];
-type Texte = ReturnType<typeof textePaketFuer>["postCall"];
+type Texte = Textpaket["postCall"];
 
 const ABGESCHLOSSENE_ANRUFE_HOECHSTENS = 10_000;
 
@@ -400,7 +400,7 @@ export function makeCallFinish({
     if (lehneUnbekanntenZustandAb(call)) return;
     messeEnde(call);
     if (endeSteht(call)) leitungsplaetze?.freigeben(call.id);
-    const texts = textePaketFuer(call).postCall;
+    const texts = kundentext(call.language, (paket) => paket.postCall);
     const abrechnungsfehler = await settleBilling(call).then(() => null, (grund: unknown) => ({ grund }));
     if (abrechnungsfehler) nachholliste?.merke({ callId: call.id });
     await schliesseAb(call, texts);

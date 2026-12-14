@@ -44,8 +44,7 @@ import { KOSTENPROFIL_FUER_WEG, meldeOutboundWeg, outboundWegFuer } from "../ele
 import { meldeVorspannBereit, meldeVorspannRueckfall } from "../elevenlabs/vorspann-erzeugen.ts";
 import { beginneAnrufstartMessung } from "../elevenlabs/anrufstart-messung.ts";
 import { beginneVorlauf, type Vorlauf } from "../telephony/anruf-vorlauf.ts";
-import { sprachcodeOf } from "../i18n/sprachcode.ts";
-import { sprachwahlOf } from "../i18n/sprachwahl.ts";
+import { sprachangabeOf } from "../i18n/sprache.ts";
 import { fetchPrecallBriefing } from "../precall-briefing.js";
 import { metrics } from "../metrics.ts";
 import { zaehleAnrufAbgelehnt, zaehleAnrufGestartet } from "../utils/betriebsmessung.ts";
@@ -883,7 +882,7 @@ export function makeCallRoutes({
     if (satzGeprueft === undefined) return res;
     if (isTrunkZeroFormatError(to)) return res.status(HTTP_BAD_REQUEST).json({ error: E164_FORMAT_ERROR });
 
-    const gewaehlt = b.language ? sprachcodeOf(b.language) : null;
+    const gewaehlt = b.language ? sprachangabeOf(b.language) : null;
     if (gewaehlt && !gewaehlt.ok) return res.status(HTTP_BAD_REQUEST).json(invalidLanguageBody());
     const requestedLanguage = gewaehlt?.wert;
 
@@ -902,10 +901,6 @@ export function makeCallRoutes({
       if (vorab?.denial) return await antwortOhneAnruf({ claim: vorab, ctx, req, res, store, budgetReservierung, audit, config });
       wartet = vorab?.wartet === true;
       await store.einstellungenNachladen?.(ctx.tenantId);
-      const { language } = ctx;
-      const wahl = sprachwahlOf(language);
-      const { code, texte } = wahl.ok ? wahl.wert : wahl.fehler;
-      console.log(`[startsprache] startsprache=${code} texte=${texte}`);
       const { diagnostic, calleeIsOwnerOfThisCall } = await resolveCallPrivacyFlags({
         bereiche,
         audit,

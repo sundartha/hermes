@@ -1,30 +1,27 @@
 import { SUPPORTED_LANGUAGES } from "../i18n/locales.ts";
-import { textePaketFuer } from "../i18n/texte-paket.ts";
+import { kundentext, type Textpaket } from "../i18n/kundentext.ts";
+import { spracheVon } from "../i18n/sprache.ts";
 import { STARTSPRACHE } from "../konfiguration/standardsprache.ts";
 import { EINE_STIMME_ID } from "./stimme-festlegen.ts";
 import { ersteAeusserung } from "../anrufe/start/anrufstart.ts";
 
 interface AnrufSprache {
-  language: ReturnType<typeof textePaketFuer>["language"];
+  language: Textpaket["language"];
   providerLanguage: string;
   disclosureLanguage: string;
   voiceId: string;
   firstMessage: string;
   disclosureOwnerFallback: string;
-  gespraechTexte: ReturnType<typeof textePaketFuer>;
-  offenlegungTexte: ReturnType<typeof textePaketFuer>;
+  gespraechTexte: Textpaket;
+  offenlegungTexte: Textpaket;
 }
 
-const sprachwahlFuer = (language: string) => textePaketFuer({ language });
+const sprachwahlFuer = (language: string) => kundentext(language, (paket) => paket);
 
 const OFFENLEGUNG_OHNE_LANDESTEXT = "en";
 
-function primaererSprachcode(code: string): string {
-  return code.split("-")[0] ?? code;
-}
-
 function conversationLanguageOf(callLanguage: string | undefined): string {
-  return callLanguage ? primaererSprachcode(callLanguage) : STARTSPRACHE;
+  return callLanguage ? spracheVon(callLanguage) : STARTSPRACHE;
 }
 
 function disclosureLanguageOf(callLanguage: string | undefined): string {
@@ -43,7 +40,7 @@ export function callLocaleFor({
 }): AnrufSprache {
   const gespraech = sprachwahlFuer(conversationLanguageOf(callLanguage));
   const offenlegung = sprachwahlFuer(disclosureLanguageOf(callLanguage));
-  const providerLanguage = callLanguage && anbieterSpracheDurchreichen ? primaererSprachcode(callLanguage) : gespraech.language;
+  const providerLanguage = callLanguage && anbieterSpracheDurchreichen ? spracheVon(callLanguage) : gespraech.language;
   return {
     language: gespraech.language,
     providerLanguage,

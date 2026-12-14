@@ -1,6 +1,6 @@
 import { FAILURE_REASON_TEXTS, FEHLSCHLAG_ANFANG, makeFailureSentence } from "./failure-reason-texts.ts";
-import { sprachcodeOf } from "./sprachcode.ts";
-import { textePaketFuer } from "./texte-paket.ts";
+import { localeFor } from "./locales.ts";
+import { spracheVon } from "./sprache.ts";
 
 type Sprache = "de" | "en" | "fr";
 
@@ -156,9 +156,9 @@ export function fehlschlagSatzAusTexten(texte: FremdTexte, failureReason: string
 export type Anrufsprache = { eigen: true; sprache: Sprache } | { eigen: false; code: string };
 
 export function anrufsprache(call: { language?: string | undefined }): Anrufsprache {
-  const paket = textePaketFuer(call);
-  const code = sprachcodeOf(call.language);
-  if (!code.ok) return { eigen: true, sprache: paket.language };
-  const haupt = code.wert.split("-")[0] ?? code.wert;
-  return haupt === paket.language ? { eigen: true, sprache: paket.language } : { eigen: false, code: code.wert };
+  const { language } = call;
+  if (!language) return { eigen: true, sprache: localeFor(language).language };
+  const code = spracheVon(language);
+  const paket = localeFor(code);
+  return paket.language === code ? { eigen: true, sprache: paket.language } : { eigen: false, code };
 }

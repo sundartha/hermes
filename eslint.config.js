@@ -93,7 +93,7 @@ const WORT_NUR_IN_EINTRAEGE = [
       "src/telephony/outbound-gates.ts",
     ],
     meldung:
-      "Die Sprache eines Anrufs kommt nur aus src/anrufe/start/anrufstart.ts oder textePaketFuer(call); die Dateien dieser Liste lesen nur die Mandantensprache oder eine feste Sprache, die Liste schrumpft nur.",
+      "Die Sprache eines Anrufs kommt nur aus src/anrufe/start/anrufstart.ts oder kundentext(call.language, …) aus src/i18n/kundentext.ts; die Dateien dieser Liste lesen nur die Mandantensprache oder eine feste Sprache, die Liste schrumpft nur.",
   },
   {
     name: "anrufabschluss",
