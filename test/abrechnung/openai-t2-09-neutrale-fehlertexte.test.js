@@ -481,19 +481,12 @@ async function networkErrorText(ctx, antwortsprache) {
   }
 }
 
-test("T8a: Netzwerkfehler folgt der Tenant-Sprache, fehlende/unbekannte Sprache faellt auf den Weltdefault", async () => {
-  for (const lang of SUPPORTED_LANGUAGES) {
-    const text = await networkErrorText({ language: lang }, lang);
-    assert.equal(text, MCP_TEXTS[lang].errors[MCP_ERROR_CODE.UPSTREAM_UNREACHABLE], lang);
-    assertNeutralText(text, `${lang}.UPSTREAM_UNREACHABLE`);
-  }
-  const worldDefaultText = localeFor(undefined).mcp.errors[MCP_ERROR_CODE.UPSTREAM_UNREACHABLE];
-  for (const [language, erwartet] of [
-    [undefined, worldDefaultText],
-    ["xx", localeFor("en").mcp.errors[MCP_ERROR_CODE.UPSTREAM_UNREACHABLE]],
-  ]) {
-    const text = await networkErrorText({ language }, "en");
-    assert.equal(text, erwartet, `language=${language}`);
+test("T8a: Netzfehler ist in jeder Sitzungssprache englisch, auch ohne oder mit unbekannter Sprache", async () => {
+  const englisch = MCP_TEXTS.en.errors[MCP_ERROR_CODE.UPSTREAM_UNREACHABLE];
+  for (const language of [...SUPPORTED_LANGUAGES, undefined, "xx"]) {
+    const antwortsprache = SUPPORTED_LANGUAGES.includes(language) ? language : "en";
+    const text = await networkErrorText({ language }, antwortsprache);
+    assert.equal(text, englisch, `language=${language}: Fehlertext ist englisch`);
     assertNeutralText(text, `language=${language}`);
   }
 });
@@ -536,7 +529,7 @@ test("[NIE1] ein unbekannter Werkzeugfehler zeigt nur den neutralen englischen U
 test("[NIE1] ein unerreichbares Gateway zeigt dem Modell ueber registerTools in jeder Sprache den englischen Text, weder Meldung, Stapel noch Adresse", async () => {
   for (const lang of SUPPORTED_LANGUAGES) {
     const text = await networkErrorText({ language: lang }, lang);
-    assert.equal(text, MCP_TEXTS[lang].errors[MCP_ERROR_CODE.UPSTREAM_UNREACHABLE], lang);
+    assert.equal(text, MCP_TEXTS.en.errors[MCP_ERROR_CODE.UPSTREAM_UNREACHABLE], `${lang}: Fehlertext ist englisch`);
     assert.doesNotMatch(
       text,
       /fetch failed|ECONNREFUSED|127\.0\.0\.1|\n\s+at /,
