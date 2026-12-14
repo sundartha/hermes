@@ -463,3 +463,16 @@ test("Fehlertabelle POST /api/onboard/retry: je Ablehnungsgrund Status wie heute
     }
   }
 });
+
+test("POST /api/onboard/retry: Fehlschlag ohne Grund antwortet 400 mit der Kennung retry_rejected", async () => {
+  const { store } = await makePgTestStore();
+  store.setKycLevel(BOOTSTRAP_TENANT_ID, KYC_OUTBOUND_MIN);
+  const app = await onboardTabellenApp({ store, retryErgebnis: { ok: false, fehler: {} } });
+  try {
+    const antwort = await app.senden("/api/onboard/retry", { tenantId: BOOTSTRAP_TENANT_ID });
+    assert.equal(antwort.status, HTTP_BAD_REQUEST, "Fehlschlag ohne Grund wird mit 400 abgelehnt");
+    assert.deepEqual(antwort.body, { error: "retry_rejected" }, "error ist die Ersatzkennung retry_rejected");
+  } finally {
+    await app.close();
+  }
+});
