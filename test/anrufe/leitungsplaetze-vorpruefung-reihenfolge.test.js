@@ -231,7 +231,7 @@ test("T2: die Ablehnung bei voller Plattform gibt die Budget-Reserve genau einma
     await belegeAllePlaetze(platz);
     const abgelehnt = await route.post(ziel(1));
     assert.equal(abgelehnt.status, HTTP_UNAVAILABLE);
-    assert.match(abgelehnt.body.error, /No call was dialled/, "der Sperrtext bei voller Warteschlange ist englisch");
+    assert.equal(abgelehnt.body.error, "queue_unavailable", "error nennt bei voller Warteschlange die Kennung");
     assert.deepEqual(route.zaehler.zurueck, []);
   });
 });
@@ -240,7 +240,7 @@ test("T2: meldet die Datenbank beim Pruefen anbieter_voll, kommt 503 ausgelastet
   await mitRoute(pruefenMeldetVoll, async ({ route }) => {
     const abgelehnt = await route.post(ziel(1));
     assert.equal(abgelehnt.status, HTTP_UNAVAILABLE);
-    assert.match(abgelehnt.body.error, /No call was dialled/, "der Sperrtext bei voller Warteschlange ist englisch");
+    assert.equal(abgelehnt.body.error, "queue_unavailable", "error nennt bei voller Warteschlange die Kennung");
     assert.deepEqual(route.zaehler.zurueck, []);
   });
 });

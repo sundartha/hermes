@@ -208,7 +208,7 @@ for (const fall of FEHLSCHLAEGE)
     const [angelegt] = ergebnis.protokoll.angelegt;
     const anrufId = angelegt.id;
     assert.equal(ergebnis.status, HTTP_SERVICE_UNAVAILABLE);
-    assert.match(ergebnis.body.error, /No call was dialled and you will not be charged/);
+    assert.equal(ergebnis.body.error, "queue_unavailable");
     assert.equal(ergebnis.wahlversuche, 0);
     assert.deepEqual(ergebnis.protokoll.gruende, [[anrufId, "not-placed:warteschlange"]]);
     assert.deepEqual(ergebnis.protokoll.enden, [[anrufId, "failed"]]);
