@@ -142,7 +142,7 @@ test(
       );
 
       assert.equal(antwort.status, HTTP_UNAVAILABLE);
-      assert.deepEqual(await antwort.json(), { error: "event not applied" });
+      assert.deepEqual(await antwort.json(), { error: "event_not_applied" });
       await sperrer.query("ROLLBACK");
     });
     assert.doesNotMatch(prozess.stdout, SPERRZEILE);
@@ -193,7 +193,7 @@ test(
     );
 
     assert.equal(antwort.status, HTTP_UNAVAILABLE);
-    assert.deepEqual(await antwort.json(), { error: "event not applied" });
+    assert.deepEqual(await antwort.json(), { error: "event_not_applied" });
     assert.doesNotMatch(prozess.stdout, SPERRZEILE);
   },
 );
@@ -309,7 +309,7 @@ test(
     const erster = await sendenMitId(prozess, "evt_eintragen");
 
     assert.equal(erster.status, HTTP_UNAVAILABLE);
-    assert.deepEqual(await erster.json(), { error: "event not applied" });
+    assert.deepEqual(await erster.json(), { error: "event_not_applied" });
     assert.equal(await wirkungMandantStatus(db), "suspended");
     assert.equal(wirkungSperrzeilen(prozess), 1);
     assert.deepEqual(await abfrage(db, REGISTER_SQL), []);

@@ -317,11 +317,11 @@ const ROUTE_SECRET = STRIPE_ROUTEN_GEHEIMNIS;
 const WRONG_SECRET = STRIPE_FALSCHES_GEHEIMNIS;
 const RAW_BODY = "not-json";
 
-test("stripe-webhook-Route: korrektes config.billing.stripeWebhookSecret -> Signatur besteht, faellt am JSON.parse (400 bad payload, kein Audit-Reject)", async () => {
+test("stripe-webhook-Route: korrektes config.billing.stripeWebhookSecret -> Signatur besteht, faellt am JSON.parse (400 bad_payload, kein Audit-Reject)", async () => {
   const { audit, calls } = makeAuditSpy();
   const res = await postSignedBody(webhookRoute({ secret: ROUTE_SECRET, audit }), RAW_BODY, ROUTE_SECRET);
   assert.equal(res.statusCode, HTTP_BAD_REQUEST);
-  assert.deepEqual(res.body, { error: "bad payload" });
+  assert.deepEqual(res.body, { error: "bad_payload" });
   assert.equal(
     calls.some(([event]) => event === "stripe_webhook_rejected"),
     false,
@@ -329,11 +329,11 @@ test("stripe-webhook-Route: korrektes config.billing.stripeWebhookSecret -> Sign
   );
 });
 
-test("stripe-webhook-Route: falsches Secret -> Signaturpruefung schlaegt fehl (400 invalid signature, Audit-Reject, fail-closed)", async () => {
+test("stripe-webhook-Route: falsches Secret -> Signaturpruefung schlaegt fehl (400 invalid_signature, Audit-Reject, fail-closed)", async () => {
   const { audit, calls } = makeAuditSpy();
   const res = await postSignedBody(webhookRoute({ secret: ROUTE_SECRET, audit }), RAW_BODY, WRONG_SECRET);
   assert.equal(res.statusCode, HTTP_BAD_REQUEST);
-  assert.deepEqual(res.body, { error: "invalid signature" });
+  assert.deepEqual(res.body, { error: "invalid_signature" });
   assert.equal(
     calls.some(([event]) => event === "stripe_webhook_rejected"),
     true,

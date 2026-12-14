@@ -12,9 +12,9 @@ import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { operatorAuthPassThrough } from "../operator-route-app.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
-const PAYMENT_DISABLED_MESSAGE = "payment disabled (PAYMENT_ENABLED)";
-const METERING_DISABLED_MESSAGE = "metering disabled (PAYMENT_ENABLED)";
-const STRIPE_WEBHOOK_DISABLED_MESSAGE = "payment disabled";
+const PAYMENT_DISABLED_MESSAGE = "payment_disabled";
+const METERING_DISABLED_MESSAGE = "payment_disabled";
+const STRIPE_WEBHOOK_DISABLED_MESSAGE = "payment_disabled";
 
 function fakeRes() {
   const res = { statusCode: null, body: null };
@@ -35,17 +35,11 @@ test("requirePaymentEnabled: paymentEnabled=true -> true, res unberuehrt", () =>
   assert.equal(res.statusCode, null);
 });
 
-test("requirePaymentEnabled: paymentEnabled=false, kein message-Override -> 404 mit Default-Text", () => {
+test("requirePaymentEnabled: paymentEnabled=false, kein message-Override -> 404 mit der Kennung payment_disabled", () => {
   const res = fakeRes();
   assert.equal(requirePaymentEnabled(res, withConfigNamespaces({ paymentEnabled: false })), false);
   assert.equal(res.statusCode, 404);
   assert.deepEqual(res.body, { error: PAYMENT_DISABLED_MESSAGE });
-});
-
-test("requirePaymentEnabled: paymentEnabled=false, message-Override -> 404 mit dem uebergebenen Text", () => {
-  const res = fakeRes();
-  assert.equal(requirePaymentEnabled(res, withConfigNamespaces({ paymentEnabled: false }), "custom text"), false);
-  assert.deepEqual(res.body, { error: "custom text" });
 });
 
 async function startBillingApp() {
@@ -160,7 +154,7 @@ function fakeStripeWebhookReqRes() {
   return { req, res };
 }
 
-test("PAYMENT_ENABLED aus: routes/stripe-webhook.ts -> 404 mit dem eigenen abweichenden Text", async () => {
+test("PAYMENT_ENABLED aus: routes/stripe-webhook.ts -> 404 mit derselben Kennung payment_disabled", async () => {
   const handler = makeStripeWebhookRoute({
     config: withConfigNamespaces({ paymentEnabled: false }),
     store: {},
