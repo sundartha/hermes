@@ -118,5 +118,5 @@ test("BR2 der Gespraechs-Breaker (claude.js) bleibt UNBERUEHRT: summarizeCall li
   const call = await store.leseCall(CALL_ID);
   const result = await summarizeCall(call);
   assert.ok(result, "summarizeCall darf NICHT durch den fremden (Briefing-)Breaker blockiert werden");
-  assert.equal(call.summary, SUMMARY_DECISION.summary);
+  assert.equal((await store.leseCall(CALL_ID)).summary, SUMMARY_DECISION.summary);
 });
