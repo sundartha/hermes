@@ -292,7 +292,7 @@ async function abgelehntesAbheben(a, abheben, call) {
     assert.rejects(a.markAnswered(call.id), /Abheben abgelehnt/, "markAnswered wirft bei abgelehntem Schreiben weiter"));
 }
 
-test("Kopie gelöscht (7): lehnt die Datenbank das Abheben eines eigenen Anrufs ab, schreibt das Ende answered_at nach; ein Wert in der Zeile bleibt, ein fremdes Ende setzt nichts", async () => {
+test("Kopie gelöscht (7): lehnt die Datenbank das Abheben eines eigenen Anrufs ab, schreibt das Ende answered_at nach und liefert ihn im Ergebnis; ein Wert in der Zeile bleibt, ein fremdes Ende setzt nichts", async () => {
   const { db, runner } = await makePgTestStore();
   const abheben = runnerMitAbgelehntemAbheben(runner);
   const a = makePgStore(abheben);
@@ -301,14 +301,16 @@ test("Kopie gelöscht (7): lehnt die Datenbank das Abheben eines eigenen Anrufs 
   const eigener = await eigenerLaufenderAnruf(a, { tenantId: BOOTSTRAP_TENANT_ID });
   await abgelehntesAbheben(a, abheben, eigener);
   assert.equal((await abhebenUndEnde(db, eigener.id)).abgehoben, null, "Vorbedingung: das Abheben steht nicht in der Zeile");
-  await a.endCallRecord(eigener.id);
+  await a.recordCostProfile(eigener.id, KOSTENPROFIL.TELNYX_INBOUND_EL_CONVAI);
+  const beendet = await a.endCallRecord(eigener.id);
   const nachEnde = await abhebenUndEnde(db, eigener.id);
-  assert.notEqual(nachEnde.abgehoben, null, "nach dem Ende trägt die Zeile den Abhebezeitpunkt dieser Instanz");
+  assert.notEqual(nachEnde.abgehoben, null, "nach dem Ende trägt die Zeile den Abhebezeitpunkt dieser Instanz, auch nach einem nachführenden Schreiber dazwischen");
   assert.equal(nachEnde.vorDemEnde, true, `der Abhebezeitpunkt (${nachEnde.abgehoben}) liegt nicht nach dem Ende`);
+  assert.equal(beendet?.answeredAt, nachEnde.abgehoben, "das Ergebnis des Endes trägt denselben Abhebezeitpunkt wie die Zeile");
 
   const mitWert = await eigenerLaufenderAnruf(a, { tenantId: BOOTSTRAP_TENANT_ID });
-  await db.query(`UPDATE call SET answered_at = $2 WHERE id = $1`, [mitWert.id, ABGEHOBEN_IN_DER_ZEILE]);
   await abgelehntesAbheben(a, abheben, mitWert);
+  await db.query(`UPDATE call SET answered_at = $2 WHERE id = $1`, [mitWert.id, ABGEHOBEN_IN_DER_ZEILE]);
   await a.endCallRecord(mitWert.id);
   assert.equal((await abhebenUndEnde(db, mitWert.id)).abgehoben, ABGEHOBEN_IN_DER_ZEILE, "ein schon gesetztes answered_at in der Zeile bleibt");
 
@@ -316,8 +318,9 @@ test("Kopie gelöscht (7): lehnt die Datenbank das Abheben eines eigenen Anrufs 
   await abgelehntesAbheben(a, abheben, fremd);
   const b = makePgStore(runner);
   await b.init();
-  await b.endCallRecord(fremd.id);
+  const fremdBeendet = await b.endCallRecord(fremd.id);
   const fremdNachEnde = await abhebenUndEnde(db, fremd.id);
   assert.equal(fremdNachEnde.beendet, true, "Vorbedingung: die andere Instanz hat den Anruf beendet");
   assert.equal(fremdNachEnde.abgehoben, null, "das Ende eines fremden Anrufs setzt answered_at nie");
+  assert.equal(fremdBeendet?.answeredAt ?? null, null, "das Ergebnis des Endes eines fremden Anrufs trägt keinen Abhebezeitpunkt");
 });
