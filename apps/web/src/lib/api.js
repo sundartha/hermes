@@ -1,4 +1,4 @@
-import { tPair, tDyn } from "./i18n.js";
+import { t, STRINGS } from "./i18n.js";
 
 export const HTTP_UNAUTHORIZED = 401;
 const HTTP_FORBIDDEN = 403;
@@ -132,25 +132,13 @@ export function shouldPollNumberStatus(result, attemptCount) {
   return attemptCount < NUMBER_POLL_MAX_ATTEMPTS;
 }
 
-const NUMBER_TEXT_NO_NUMBER = "No number assigned yet";
-const NUMBER_TEXT_NO_NUMBER_DE = "Noch keine Nummer zugewiesen";
-const NUMBER_TEXT_SETTING_UP = "Setting up your number…";
-const NUMBER_TEXT_SETTING_UP_DE = "Deine Nummer wird eingerichtet…";
-const NUMBER_TEXT_SETUP_FAILED = "Number setup failed";
-const NUMBER_TEXT_SETUP_FAILED_DE = "Einrichtung fehlgeschlagen";
-const NUMBER_TEXT_SETUP_BLOCKED = "Number setup delayed — capacity limit reached";
-const NUMBER_TEXT_SETUP_BLOCKED_DE = "Einrichtung verzögert — Kapazitätsgrenze erreicht";
-
 export function numberPlaceholderText(data) {
-  if (isNumberProvisioning(data)) return tPair(NUMBER_TEXT_SETTING_UP, NUMBER_TEXT_SETTING_UP_DE);
+  if (isNumberProvisioning(data)) return t("dashNumSettingUp");
   const { numberStatus } = agentInfo(data);
-  if (numberStatus === NUMBER_STATUS.FAILED) return tPair(NUMBER_TEXT_SETUP_FAILED, NUMBER_TEXT_SETUP_FAILED_DE);
-  if (numberStatus === NUMBER_STATUS.BLOCKED) return tPair(NUMBER_TEXT_SETUP_BLOCKED, NUMBER_TEXT_SETUP_BLOCKED_DE);
-  return tPair(NUMBER_TEXT_NO_NUMBER, NUMBER_TEXT_NO_NUMBER_DE);
+  if (numberStatus === NUMBER_STATUS.FAILED) return t("dashNumFailed");
+  if (numberStatus === NUMBER_STATUS.BLOCKED) return t("dashNumBlocked");
+  return t("dashNumNone");
 }
-
-const NUMBER_ACTION_FIX_PAYMENT = "Update";
-const NUMBER_ACTION_FIX_PAYMENT_DE = "Aktualisieren";
 
 export const NUMBER_REASON = Object.freeze({
   PAYMENT_METHOD: "payment_method_unsuitable",
@@ -168,28 +156,15 @@ export function numberPlaceholderAction(data) {
   const reason = numberStatusReason(data);
   if (reason && reason !== NUMBER_REASON.PAYMENT_METHOD) return null;
   return {
-    label: tPair(NUMBER_ACTION_FIX_PAYMENT, NUMBER_ACTION_FIX_PAYMENT_DE),
+    label: t("dashNumFix"),
     href: BILLING_SETUP_CHECKOUT_PATH,
   };
 }
 
-const NUMBER_HINT_PAYMENT =
-  "Your card doesn't cover the setup fee. Add a new one under Billing - setup then continues.";
-const NUMBER_HINT_PAYMENT_DE =
-  "Deine Karte deckt die Einrichtungsgebühr nicht. Neue Karte unter Abrechnung — dann geht es weiter.";
-const NUMBER_HINT_RETRY = "We're automatically trying again - no action needed.";
-const NUMBER_HINT_RETRY_DE = "Wir versuchen es automatisch erneut — du musst nichts tun.";
-const NUMBER_HINT_MANUAL = "We couldn't set up your number. Please get in touch and we'll sort it out.";
-const NUMBER_HINT_MANUAL_DE =
-  "Wir konnten deine Nummer nicht einrichten. Melde dich bei uns, wir bringen das in Ordnung.";
-const NUMBER_HINTS = Object.freeze({
-  [NUMBER_REASON.PAYMENT_METHOD]: () => tPair(NUMBER_HINT_PAYMENT, NUMBER_HINT_PAYMENT_DE),
-  [NUMBER_REASON.RETRY_PENDING]: () => tPair(NUMBER_HINT_RETRY, NUMBER_HINT_RETRY_DE),
-  [NUMBER_REASON.MANUAL]: () => tPair(NUMBER_HINT_MANUAL, NUMBER_HINT_MANUAL_DE),
-});
+const NUMBER_HINT_REASONS = Object.freeze(Object.values(NUMBER_REASON));
 export function numberPlaceholderHint(data) {
-  const hint = NUMBER_HINTS[numberStatusReason(data)];
-  return hint ? hint() : "";
+  const reason = numberStatusReason(data);
+  return NUMBER_HINT_REASONS.includes(reason) ? t(`dashNumHint_${reason}`) : "";
 }
 
 export function cardStatus(data) {
@@ -242,37 +217,22 @@ export function callCounterparty(call) {
   return value || "";
 }
 
-const CALL_SUBTITLE_INBOUND = "Inbound call";
-const CALL_SUBTITLE_INBOUND_DE = "Eingehender Anruf";
-const CALL_SUBTITLE_OUTBOUND = "Outbound call";
-const CALL_SUBTITLE_OUTBOUND_DE = "Ausgehender Anruf";
 export function callSubtitle(call) {
   const c = call || {};
   if (c.goal) return c.goal;
   return c.direction === CALL_DIRECTION.INBOUND
-    ? tPair(CALL_SUBTITLE_INBOUND, CALL_SUBTITLE_INBOUND_DE)
-    : tPair(CALL_SUBTITLE_OUTBOUND, CALL_SUBTITLE_OUTBOUND_DE);
+    ? t("dashCallInbound")
+    : t("dashCallOutbound");
 }
 
-export const CALL_STATUS_LABELS = Object.freeze({
-  active: "Live",
-  completed: "Completed",
-  cancelled: "Cancelled",
-  failed: "Failed",
-});
-export const CALL_STATUS_LABELS_DE = Object.freeze({
-  active: "Live",
-  completed: "Abgeschlossen",
-  cancelled: "Abgebrochen",
-  failed: "Fehlgeschlagen",
-});
+const CALL_STATUS_KINDS = Object.freeze(["active", "completed", "cancelled", "failed"]);
 export function callStatusLabel(call) {
-  return tDyn({ en: CALL_STATUS_LABELS, de: CALL_STATUS_LABELS_DE }, callStatusKind(call));
+  return t(`dashCallStatus_${callStatusKind(call)}`);
 }
 
 export function callStatusKind(call) {
   const status = (call && call.status) || "";
-  return Object.prototype.hasOwnProperty.call(CALL_STATUS_LABELS, status) ? status : "failed";
+  return CALL_STATUS_KINDS.includes(status) ? status : "failed";
 }
 
 export const TRANSCRIPT_ROLE_AGENT = "agent";
@@ -286,12 +246,9 @@ export function isAgentTurn(turn) {
   return Boolean(turn) && turn.role === TRANSCRIPT_ROLE_AGENT;
 }
 
-export const TURN_ROLE_LABELS = Object.freeze({ agent: "Hermes", caller: "Other party" });
-export const TURN_ROLE_LABELS_DE = Object.freeze({ agent: "Hermes", caller: "Gegenüber" });
 export function turnRoleLabel(turn) {
   const role = (turn && turn.role) || "";
-  const key = Object.prototype.hasOwnProperty.call(TURN_ROLE_LABELS, role) ? role : "caller";
-  return tDyn({ en: TURN_ROLE_LABELS, de: TURN_ROLE_LABELS_DE }, key);
+  return t(role === TRANSCRIPT_ROLE_AGENT ? "dashRole_agent" : "dashRole_caller");
 }
 
 const TIME_PART_WIDTH = 2;
@@ -317,31 +274,17 @@ export const SETTINGS_FREE_FIELDS = Object.freeze(["agentName", "agentStyle"]);
 
 export const SETTINGS_RESTRICT_ONLY_FIELDS = Object.freeze(["allowPersonalData", "allowBankData"]);
 
-export const SETTINGS_PERMISSION_TOGGLES = Object.freeze([
-  { key: "allowPersonalData", label: "Personal data", hint: "Share address, email, etc." },
-  { key: "allowBankData", label: "Bank details", hint: "Share payment data (not recommended)" },
-]);
-
-export const SETTINGS_PERMISSION_LABELS_EN = Object.freeze(
-  Object.fromEntries(SETTINGS_PERMISSION_TOGGLES.map((t) => [t.key, t.label])),
+export const SETTINGS_PERMISSION_TOGGLES = Object.freeze(
+  ["allowPersonalData", "allowBankData"].map((key) =>
+    Object.freeze({ key, label: STRINGS.en[`dashPermLabel_${key}`], hint: STRINGS.en[`dashPermHint_${key}`] }),
+  ),
 );
-export const SETTINGS_PERMISSION_LABELS_DE = Object.freeze({
-  allowPersonalData: "Persönliche Daten",
-  allowBankData: "Bankdaten",
-});
-export const SETTINGS_PERMISSION_HINTS_EN = Object.freeze(
-  Object.fromEntries(SETTINGS_PERMISSION_TOGGLES.map((t) => [t.key, t.hint])),
-);
-export const SETTINGS_PERMISSION_HINTS_DE = Object.freeze({
-  allowPersonalData: "Adresse, E-Mail usw. weitergeben.",
-  allowBankData: "Zahlungsdaten weitergeben (nicht empfohlen).",
-});
 
 export function settingsPermissionLabel(key) {
-  return tDyn({ en: SETTINGS_PERMISSION_LABELS_EN, de: SETTINGS_PERMISSION_LABELS_DE }, key) || key;
+  return SETTINGS_PERMISSION_TOGGLES.some((toggle) => toggle.key === key) ? t(`dashPermLabel_${key}`) : key;
 }
 export function settingsPermissionHint(key) {
-  return tDyn({ en: SETTINGS_PERMISSION_HINTS_EN, de: SETTINGS_PERMISSION_HINTS_DE }, key) || "";
+  return SETTINGS_PERMISSION_TOGGLES.some((toggle) => toggle.key === key) ? t(`dashPermHint_${key}`) : "";
 }
 
 export const PERSONA_STYLE_LABELS = Object.freeze({
@@ -411,34 +354,15 @@ function maskedPrivateNumberFrom(data) {
   return typeof value === "string" ? value : "";
 }
 
-const PRIVATE_NUMBER_TEXT_NONE = "No number saved yet.";
-const PRIVATE_NUMBER_TEXT_NONE_DE = "Noch keine Nummer gespeichert.";
-const PRIVATE_NUMBER_TEXT_PREFIX = "Currently saved: ";
-const PRIVATE_NUMBER_TEXT_PREFIX_DE = "Aktuell gespeichert: ";
 export function privateNumberStatusText(data) {
   const masked = maskedPrivateNumberFrom(data);
-  return masked
-    ? `${tPair(PRIVATE_NUMBER_TEXT_PREFIX, PRIVATE_NUMBER_TEXT_PREFIX_DE)}${masked}`
-    : tPair(PRIVATE_NUMBER_TEXT_NONE, PRIVATE_NUMBER_TEXT_NONE_DE);
+  return masked ? `${t("dashPrivPrefix")}${masked}` : t("dashPrivNone");
 }
 
 export const ERROR_INVALID_PRIVATE_NUMBER = "invalid_private_number";
 
-export const PRIVATE_NUMBER_MESSAGES = Object.freeze({
-  saved: "Number saved.",
-  removed: "Number removed.",
-  missing: "Enter a number first, or use Remove.",
-  invalid: "That number isn't valid or isn't allowed. Use the international format, for example +49 151 23456789.",
-});
-export const PRIVATE_NUMBER_MESSAGES_DE = Object.freeze({
-  saved: "Nummer gespeichert.",
-  removed: "Nummer entfernt.",
-  missing: "Gib zuerst eine Nummer ein, oder nutze Entfernen.",
-  invalid:
-    "Diese Nummer ist ungültig oder gesperrt. Nutze das internationale Format, zum Beispiel +49 151 23456789.",
-});
 export function privateNumberMessage(key) {
-  return tDyn({ en: PRIVATE_NUMBER_MESSAGES, de: PRIVATE_NUMBER_MESSAGES_DE }, key);
+  return t(`dashPrivMsg_${key}`);
 }
 
 export function savePrivateNumber(privateNumber) {
