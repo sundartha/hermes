@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { RECIPIENT_NAME_MAX_LENGTH, openingSentenceSchema } from "../begriffe/anrufe.ts";
+import { sprachangabeOf } from "../i18n/sprache.ts";
 
 const CALL_SUBJECT_OUTPUT = {
   to: z.string().nullable().optional(),
@@ -257,6 +258,25 @@ export function placeCallRequestSchema(begriffe: Begriffe): z.ZodRawShape {
 
 export function callIdInputSchema(): z.ZodRawShape {
   return { call_id: z.string().describe("The call_id from place_call") };
+}
+
+function anzeigeSpracheField() {
+  const eingabe = z.string().min(1);
+  return eingabe
+    .refine((angabe) => sprachangabeOf(angabe).ok)
+    .describe(
+      "REQUIRED. The language the user writes in this conversation with you - any language code, e.g. es or pt-br. " +
+        "There is no default. It is the language of the labels shown to the user with this result; it does not change the language of the call. " +
+        "A malformed code is REJECTED with an error.",
+    );
+}
+
+export function anzeigeInputSchema(): z.ZodRawShape {
+  return { language: anzeigeSpracheField() };
+}
+
+export function anrufAnzeigeInputSchema(): z.ZodRawShape {
+  return { ...callIdInputSchema(), ...anzeigeInputSchema() };
 }
 
 export function awaitCallEventInputSchema(): z.ZodRawShape {

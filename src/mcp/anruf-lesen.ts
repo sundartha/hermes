@@ -1,4 +1,4 @@
-import { WIDGET_LOCALE_META_KEY, primaryLanguage } from "../ui/widget-i18n.js";
+import { primaryLanguage } from "../ui/widget-i18n.js";
 import { WIDGET_CALLS, type WidgetId } from "../ui/widget-catalog.ts";
 import { kundentext, type Textpaket } from "../i18n/kundentext.ts";
 import { MCP_TEXTS } from "../i18n/mcp-texts.ts";
@@ -11,7 +11,8 @@ import {
   CALL_STATUS_OUTPUT,
   CALL_RESULT_OUTPUT,
   CALLS_OUTPUT,
-  callIdInputSchema,
+  anrufAnzeigeInputSchema,
+  anzeigeInputSchema,
 } from "./schemata.ts";
 import {
   CALL_RESULT_DESCRIPTION,
@@ -23,7 +24,7 @@ import { MS_PER_SECOND } from "../utils/timer.ts";
 import { fehlschlagSatzFremd } from "./fehlschlag-satz.ts";
 import { mapStatus, callOutcomeView, pickTranscript, maskedNextSteps, maskedTranscript, stimmenMeta } from "./anruf-ergebnis.ts";
 import { jetztDatum } from "../utils/zeitquelle.ts";
-import { beschriftungenMeta } from "./widget-beschriftungen.ts";
+import { anzeigeSpracheMeta } from "./widget-beschriftungen.ts";
 
 const LAST_TRANSCRIPT_LINES = 6;
 
@@ -53,7 +54,11 @@ interface ListeneintragAnsicht {
 }
 
 type Abrufer = (method: string, path: string) => Promise<Anruf>;
-type WerkzeugRegistrierer = (name: string, config: Record<string, unknown>, handler: (args: { call_id: string }) => Promise<unknown>) => void;
+interface AnrufAbfrage {
+  call_id: string;
+  language: string;
+}
+type WerkzeugRegistrierer = (name: string, config: Record<string, unknown>, handler: (args: AnrufAbfrage) => Promise<unknown>) => void;
 
 function validTimestamp(value: unknown): string | null {
   return typeof value === "string" && !Number.isNaN(Date.parse(value)) ? value : null;
@@ -104,9 +109,7 @@ function pickCallStatus(callId: string, call: Anruf, texts: AnrufAnsichtTexte) {
 
 const spracheDesAnrufs = (callRecord: Pick<Anruf, "language">): string => callRecord.language ?? STARTSPRACHE;
 
-const texteDesAnrufs = (callRecord: Pick<Anruf, "language">) => kundentext(spracheDesAnrufs(callRecord), (paket) => paket);
-
-const widgetSpracheMeta = (callRecord: Pick<Anruf, "language">) => ({ [WIDGET_LOCALE_META_KEY]: spracheDesAnrufs(callRecord) });
+export const texteDesAnrufs = (callRecord: Pick<Anruf, "language">): Textpaket => kundentext(spracheDesAnrufs(callRecord), (paket) => paket);
 
 function datumDesAnrufs(call: Pick<Anruf, "language" | "startedAt">): string {
   const sprache = String(primaryLanguage(spracheDesAnrufs(call)));
@@ -131,7 +134,7 @@ function callTextLine(entry: ListeneintragAnsicht): string {
   return `[${entry.id}] ${arrow} ${String(entry.counterparty)} | ${entry.status} | ${entry.startedAt}${entry.summary ? " | " + entry.summary : ""}`;
 }
 
-async function callResultReply(callId: string, callRecord: Anruf) {
+async function callResultReply({ call_id: callId, language }: AnrufAbfrage, callRecord: Anruf) {
   const loc = texteDesAnrufs(callRecord);
   const fremderFehlschlag = mapStatus(callRecord) === "failed" ? await fehlschlagSatzFremd(callRecord) : null;
   const texte = fremderFehlschlag === null ? loc.anrufAnsicht : { ...loc.anrufAnsicht, callFailedSummary: () => fremderFehlschlag };
@@ -156,28 +159,24 @@ async function callResultReply(callId: string, callRecord: Anruf) {
     content: [{ type: "text", text }],
     structuredContent: data,
     _meta: {
-      ...widgetSpracheMeta(callRecord),
-      ...(await beschriftungenMeta(spracheDesAnrufs(callRecord))),
+      ...(await anzeigeSpracheMeta(language)),
       transcript: maskedTranscript(callRecord.transcript),
       ...stimmenMeta(callRecord),
     },
   };
 }
 
-async function callsListReply(calls: Anruf[]) {
+async function callsListReply(calls: Anruf[], language: string) {
   const entries = calls.map(pickCall);
   const text = entries.length ? entries.map(callTextLine).join("\n") : MCP_TEXTS.en.emptyCalls;
   return {
     content: [{ type: "text", text }],
     structuredContent: { calls: entries },
-    _meta: {
-      ...widgetSpracheMeta(calls[0] ?? {}),
-      ...(calls[0] ? await beschriftungenMeta(spracheDesAnrufs(calls[0])) : {}),
-    },
+    _meta: await anzeigeSpracheMeta(language),
   };
 }
 
-async function callStatusResult({ call }: { call: Abrufer }, callId: string) {
+async function callStatusResult({ call }: { call: Abrufer }, { call_id: callId, language }: AnrufAbfrage) {
   const callRecord = await call("GET", `/api/calls/${callId}`);
   requireFields(callRecord, { transcript: "array" });
   const data = pickCallStatus(callId, callRecord, texteDesAnrufs(callRecord).anrufAnsicht);
@@ -194,8 +193,7 @@ async function callStatusResult({ call }: { call: Abrufer }, callId: string) {
     ],
     structuredContent: data,
     _meta: {
-      ...widgetSpracheMeta(callRecord),
-      ...(await beschriftungenMeta(spracheDesAnrufs(callRecord))),
+      ...(await anzeigeSpracheMeta(language)),
       ...stimmenMeta(callRecord),
     },
   };
@@ -207,10 +205,10 @@ export function registerGetCallStatus(ctx: { call: Abrufer; uiTool: WerkzeugRegi
     {
       description: GET_CALL_STATUS_DESCRIPTION,
       annotations: TOOL_ANNOTATIONS.get_call_status,
-      inputSchema: callIdInputSchema(),
+      inputSchema: anrufAnzeigeInputSchema(),
       outputSchema: CALL_STATUS_OUTPUT,
     },
-    async ({ call_id }) => callStatusResult(ctx, call_id),
+    async (abfrage) => callStatusResult(ctx, abfrage),
   );
 }
 
@@ -220,14 +218,14 @@ export function registerGetCallResult({ call, uiTool }: { call: Abrufer; uiTool:
     {
       description: CALL_RESULT_DESCRIPTION,
       annotations: TOOL_ANNOTATIONS.get_call_result,
-      inputSchema: callIdInputSchema(),
+      inputSchema: anrufAnzeigeInputSchema(),
       outputSchema: CALL_RESULT_OUTPUT,
     },
-    async ({ call_id }) => {
-      const callRecord = await call("GET", `/api/calls/${call_id}`);
+    async (abfrage) => {
+      const callRecord = await call("GET", `/api/calls/${abfrage.call_id}`);
       if (callRecord.status === ANRUF_AKTIV) return errText(MCP_TEXTS.en.callStillRunning);
       requireFields(callRecord, { transcript: "array" });
-      return callResultReply(call_id, callRecord);
+      return callResultReply(abfrage, callRecord);
     },
   );
 }
@@ -235,21 +233,21 @@ export function registerGetCallResult({ call, uiTool }: { call: Abrufer; uiTool:
 export function registerListCalls({ call, enableWidgetUi, uiTool }: {
   call: (method: string, path: string) => Promise<{ calls: Anruf[] }>;
   enableWidgetUi: (widgetId: WidgetId) => Record<string, unknown>;
-  uiTool: (name: string, config: Record<string, unknown>, handler: () => Promise<unknown>) => void;
+  uiTool: (name: string, config: Record<string, unknown>, handler: (args: { language: string }) => Promise<unknown>) => void;
 }): void {
   uiTool(
     "list_calls",
     {
       description: LIST_CALLS_DESCRIPTION,
       annotations: TOOL_ANNOTATIONS.list_calls,
-      inputSchema: {},
+      inputSchema: anzeigeInputSchema(),
       outputSchema: CALLS_OUTPUT,
       ...enableWidgetUi(WIDGET_CALLS),
     },
-    async () => {
+    async ({ language }) => {
       const state = await call("GET", "/api/state");
       requireFields(state, { calls: "array" });
-      return callsListReply(state.calls);
+      return callsListReply(state.calls, language);
     },
   );
 }

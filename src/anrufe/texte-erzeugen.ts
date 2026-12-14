@@ -16,6 +16,7 @@ const TEXT_HOECHSTENS_ZEICHEN = 200;
 const SPERREN_AB_GROESSE = 500;
 const PLATZHALTER = /\{[^}]+\}/g;
 const QUELLSPRACHE = "en";
+const SPRACHNAMEN = new Intl.DisplayNames(["en"], { type: "language", fallback: "none" });
 
 export interface Bestand {
   name: string;
@@ -136,7 +137,7 @@ async function erzeugen({ bestand, sprache, schluessel, ort }: Lauf): Promise<Te
 
 export async function texteFuer(bestand: Bestand, sprache: unknown): Promise<Texte | null> {
   const code = spracheVon(sprache);
-  if (code === QUELLSPRACHE) return null;
+  if (code === QUELLSPRACHE || SPRACHNAMEN.of(code) === undefined) return null;
   const ort = { bestand: bestand.name, sprache: code, schluesselHash: hashVon(bestand.schluessel) };
   const schluessel = `${bestand.name}:${code}`;
   try {

@@ -1,5 +1,5 @@
 import { text, jsonText, errText } from "./ausgabe.ts";
-import { beschriftungenMeta } from "./widget-beschriftungen.ts";
+import { anzeigeSpracheMeta } from "./widget-beschriftungen.ts";
 import { toolErrorText } from "./fehler.ts";
 import { requireFields } from "./gateway.ts";
 import {
@@ -14,7 +14,6 @@ import {
 import { TOOL_ANNOTATIONS } from "./metadaten.ts";
 import { callTimestamps } from "./anruf-lesen.ts";
 import { MCP_TEXTS } from "../i18n/mcp-texts.ts";
-import { WIDGET_LOCALE_META_KEY } from "../ui/widget-i18n.js";
 
 interface KontextEmpfangen {
   active?: unknown;
@@ -129,7 +128,7 @@ export function registerPlaceCall({
       return {
         content: [{ type: "text", text: [started, ...hinweise].join("\n") }],
         structuredContent: data,
-        _meta: { [WIDGET_LOCALE_META_KEY]: args.language, ...(await beschriftungenMeta(args.language)) },
+        _meta: await anzeigeSpracheMeta(args.language),
       };
     },
   );

@@ -35,14 +35,14 @@ Der Agent des Kunden ruft über MCP (`POST /mcp`) `place_call` auf. Danach fragt
       ]
     },
     {
-      "befehl": ["werkzeug", "get_call_status", { "call_id": "{{anruf.call_id}}" }],
+      "befehl": ["werkzeug", "get_call_status", { "call_id": "{{anruf.call_id}}", "language": "de" }],
       "erwarte": [
         { "pfad": "ergebnis.call_id", "gleich": "{{anruf.call_id}}" },
         { "pfad": "ergebnis.status", "gleich": "in_progress" }
       ]
     },
     {
-      "befehl": ["werkzeug", "list_calls", {}],
+      "befehl": ["werkzeug", "list_calls", { "language": "de" }],
       "erwarte": [
         { "pfad": "ergebnis.calls.0.id", "gleich": "{{anruf.call_id}}" },
         { "pfad": "ergebnis.calls.0.counterparty", "gleich": "+4915112345678" }
@@ -57,7 +57,7 @@ Der Agent des Kunden ruft über MCP (`POST /mcp`) `place_call` auf. Danach fragt
       "erwarte": [{ "pfad": "status", "gleich": "completed" }]
     },
     {
-      "befehl": ["werkzeug", "get_call_result", { "call_id": "{{anruf.call_id}}" }],
+      "befehl": ["werkzeug", "get_call_result", { "call_id": "{{anruf.call_id}}", "language": "de" }],
       "erwarte": [{ "pfad": "ergebnis.result_summary", "gleich": "Termin am Donnerstag um 15 Uhr vereinbart." }]
     },
     {
