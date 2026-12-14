@@ -137,3 +137,42 @@ test("6579: die Uebernahme im Mandanten liefert und bindet nur einen laufenden A
   assert.equal(await c.attachActiveCall(call.id, { mandant: KUNDE }), null);
   assert.equal(c.anrufHierBewacht(call.id), false);
 });
+
+const ABHEBEN_SCHREIBEN = "UPDATE call SET answered_at";
+
+function runnerLoeschtVorAbheben(db) {
+  let geloescht = false;
+  const runner = {
+    withClient: (fn) => fn({
+      query: async (text, params) => {
+        if (!geloescht && text.startsWith(ABHEBEN_SCHREIBEN)) {
+          geloescht = true;
+          await db.query(`DELETE FROM call WHERE id = $1`, [params[1]]);
+        }
+        return db.query(text, params);
+      },
+      exec: (sql) => db.exec(sql),
+    }),
+  };
+  return { runner, geloescht: () => geloescht };
+}
+
+test("7868: verschwindet die Anrufzeile zwischen Lesen und Schreiben von markAnswered, endet die Bewachung", async () => {
+  const db = await pgliteAlsRolleOhneSuperuser();
+  await mitKunde(db);
+  const { runner, geloescht } = runnerLoeschtVorAbheben(db);
+  const a = makePgStore(runner);
+  await a.init();
+  const call = await legeAn(a);
+  assert.equal(a.anrufHierBewacht(call.id), true);
+  await a.markAnswered(call.id);
+  assert.equal(geloescht(), true);
+  assert.equal(a.anrufHierBewacht(call.id), false, "ein Anruf ohne Zeile darf auf der Instanz nicht mehr bewacht sein");
+});
+
+test("7868: bleibt die Anrufzeile bei markAnswered erhalten, bleibt der Anruf bewacht", async () => {
+  const a = await mitKunde(await pgliteAlsRolleOhneSuperuser());
+  const call = await legeAn(a);
+  await a.markAnswered(call.id);
+  assert.equal(a.anrufHierBewacht(call.id), true);
+});
