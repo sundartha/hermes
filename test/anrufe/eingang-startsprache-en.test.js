@@ -40,11 +40,11 @@ const seedGespeichertFr = () =>
   });
 
 const SPRACHEN_GESPEICHERT_FR = [
-  { sql: EINSTELLUNG_SPRACHE_SQL, werte: [BOOTSTRAP_TENANT_ID, "en"] },
+  { sql: EINSTELLUNG_SPRACHE_SQL, werte: [BOOTSTRAP_TENANT_ID, "de"] },
   { sql: NUMMERNSPRACHE_SQL, werte: [EIGENE_NUMMER, "fr"] },
 ];
 
-test("5986-4a: Eingehender Anruf startet auf de, auch wenn Nummer fr, Mandant fr und Einstellung en gespeichert haben", async () => {
+test("5986-4a: Eingehender Anruf startet auf en, auch wenn Nummer fr, Mandant fr und Einstellung de gespeichert haben", async () => {
   const srv = await starteMitGespeichertenSprachen({ env: { ALLOWED_NUMBERS: ANRUFER }, seed: seedGespeichertFr() }, SPRACHEN_GESPEICHERT_FR);
   try {
     const antwort = await abrufMitFrist(`${srv.localUrl}/voice/incoming`, {
@@ -53,26 +53,26 @@ test("5986-4a: Eingehender Anruf startet auf de, auch wenn Nummer fr, Mandant fr
     });
     assert.equal(antwort.status, HTTP_OK);
     const eingehend = (await srv.leseSpeicher()).calls.find((call) => call.direction === "inbound");
-    assert.equal(eingehend.language, "de");
+    assert.equal(eingehend.language, "en", "eingehender Anruf startet auf Englisch, gespeicherte Sprachen zaehlen nicht");
   } finally {
     await srv.stop();
   }
 });
 
-test("5986-4b: Eingehender Anruf bei erschoepfter Kostendecke wird auf deutsch abgewiesen, auch wenn die Nummer en gespeichert hat", async () => {
+test("5986-4b: Eingehender Anruf bei erschoepfter Kostendecke wird auf englisch abgewiesen, auch wenn die Nummer fr gespeichert hat", async () => {
   const srv = await starteMitGespeichertenSprachen(
     {
       env: { MAX_BUDGET_EUR: "0" },
       seed: seedWithTelnyxNumber(),
     },
-    [{ sql: NUMMERNSPRACHE_SQL, werte: [TELNYX_TEST_TENANT_NUMBER, "en"] }],
+    [{ sql: NUMMERNSPRACHE_SQL, werte: [TELNYX_TEST_TENANT_NUMBER, "fr"] }],
   );
   try {
     const res = await postTelnyxIncoming(srv, { callSid: "CA5986four_b" });
     assert.equal(res.status, HTTP_OK);
     const texml = await res.text();
     assert.match(texml, /<Hangup\/>/);
-    assert.ok(texml.includes(LOCALES.de.budgetExhaustedHangup), texml);
+    assert.ok(texml.includes(LOCALES.en.budgetExhaustedHangup), `englische Ansage bei erreichter Kostendecke: ${texml}`);
   } finally {
     await srv.stop();
   }

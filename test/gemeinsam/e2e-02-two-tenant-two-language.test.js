@@ -2,14 +2,17 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { postTelnyxIncoming, postElRueckfall, seedCall } from "../helpers.js";
 import { starteHermesAufPgliteMitSprachen } from "../helpers/sprachen-nachsaeen.js";
+import { gesprocheneSaetze, inhaberVon } from "../helpers/gesprochene-saetze.js";
 import { makeCallFinish } from "../../src/telephony/call-finish.ts";
 import { makeDefaultState, registerTenant, settingsFor } from "../../src/store/state-ops.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
+import { LOCALES } from "../../src/i18n/locales.ts";
 
 const DID_A = "+4915100000101";
 const DID_B = "+12025550101";
 const AT = "2026-01-01T00:00:00Z";
-const EINSTELLUNGSSPRACHEN = Object.freeze({ t_a_de: "de", t_b_en: "en" });
+const EINSTELLUNGSSPRACHE_B = "fr";
+const EINSTELLUNGSSPRACHEN = Object.freeze({ t_a_de: "de", t_b_en: EINSTELLUNGSSPRACHE_B });
 
 function twoTenantSeed() {
   const s = makeDefaultState();
@@ -35,7 +38,7 @@ function twoTenantSeed() {
   return s;
 }
 
-test("Inbound-Greeting - Tenant B (Einstellung en) spricht deutsch, die Einstellung wirkt nicht (ex E2E-02, Issue #5986 Kriterium 7)", async () => {
+test("Inbound-Greeting - Tenant A (Einstellung de) und Tenant B (Einstellung fr) sprechen englisch, die Einstellung wirkt nicht (ex E2E-02, Issue #5986 Kriterium 7)", async () => {
   const srv = await starteHermesAufPgliteMitSprachen({ seed: twoTenantSeed(), einstellungsSprachen: EINSTELLUNGSSPRACHEN });
   try {
     const [resA, resB] = await Promise.all([
@@ -50,9 +53,20 @@ test("Inbound-Greeting - Tenant B (Einstellung en) spricht deutsch, die Einstell
     const callIdVon = (sid) => calls.find((call) => call.twilioSid === sid).id;
     const xmlA = await (await postElRueckfall(srv, { callId: callIdVon("CAe2e02a") })).text();
     const xmlB = await (await postElRueckfall(srv, { callId: callIdVon("CAe2e02b") })).text();
-    assert.match(xmlA, /KI-Assistent/, "Tenant A (DE) spricht deutsch");
-    assert.match(xmlB, /KI-Assistent/, "Tenant B (language=en) startet auf der Startsprache deutsch");
-    assert.doesNotMatch(xmlB, /AI assistant/, `Einstellung en wirkt bei eingehenden Anrufen nicht (war "${xmlB}")`);
+    const inhaberA = await inhaberVon(srv, "t_a_de");
+    const inhaberB = await inhaberVon(srv, "t_b_en");
+    assert.ok(
+      gesprocheneSaetze(xmlA).includes(LOCALES.en.inboundFehlersatz(inhaberA)),
+      `Tenant A (Einstellung de) startet eingehend auf Englisch: ${xmlA}`,
+    );
+    assert.ok(
+      gesprocheneSaetze(xmlB).includes(LOCALES.en.inboundFehlersatz(inhaberB)),
+      `Tenant B (Einstellung ${EINSTELLUNGSSPRACHE_B}) startet eingehend auf Englisch: ${xmlB}`,
+    );
+    assert.ok(
+      !gesprocheneSaetze(xmlB).includes(LOCALES[EINSTELLUNGSSPRACHE_B].inboundFehlersatz(inhaberB)),
+      `Einstellung ${EINSTELLUNGSSPRACHE_B} wirkt bei eingehenden Anrufen nicht (war "${xmlB}")`,
+    );
   } finally {
     await srv.stop();
   }

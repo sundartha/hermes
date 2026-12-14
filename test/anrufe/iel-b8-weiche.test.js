@@ -394,7 +394,7 @@ test("IEL-B8-14: die Sicherungen vor der Weiche greifen auch mit Schalter an - K
   await mitServer({ env: EL_AN_ENV, seed: erschoepfterSeed() }, async (srv) => {
     await ctx.test("IEL-B8-14a: Tenant-Decke erschoepft -> Ansage + Hangup, kein Dial, kein Call", async () => {
       const texml = await incomingText(srv);
-      assert.ok(texml.includes(LOCALES.de.budgetExhaustedHangup), texml);
+      assert.ok(texml.includes(LOCALES.en.budgetExhaustedHangup), `englische Ansage bei erreichter Kostendecke: ${texml}`);
       assert.ok(texml.includes("<Hangup/>"));
       assert.ok(!texml.includes("<Dial"));
       assert.equal(zeilenMit(srv, '"path":"elevenlabs"'), 0);
@@ -402,7 +402,7 @@ test("IEL-B8-14: die Sicherungen vor der Weiche greifen auch mit Schalter an - K
     });
     await ctx.test("IEL-B8-14b: To unbekannt -> nicht erreichbar, kein Dial", async () => {
       const texml = await incomingText(srv, { callSid: "CAielb8unbekannt", to: "+4915299999999" });
-      assert.ok(texml.includes("Diese Nummer ist nicht erreichbar"), texml);
+      assert.ok(texml.includes(LOCALES.en.nummerNichtErreichbar), `englische Ansage fuer eine unbekannte Nummer: ${texml}`);
       assert.ok(!texml.includes("<Dial"));
     });
   });
@@ -644,8 +644,14 @@ const postStatus = (srv, callId) => postVoice(srv, { pfad: `/voice/status?callId
 const MODELL_ZUSAMMENFASSUNG = JSON.stringify({ summary: "B8 ok", actionItems: ["Rueckruf"] });
 
 const HINWEIS_TEILSTRING = "Sie sprechen mit einer KI";
+const EINGANGSSPRACHE = "en";
 
-test("IEL-B8-19: Ende-zu-Ende - Uebergabe, Bindung, Carrier-Ende, Nachlauf, Zusammenfassung ueber die Anbieter-Zeilen, ohne serverseitige Hinweis-Zeile", { timeout: ZEITGRENZE_MS }, async (t) => {
+function systemTextDer(anfrage) {
+  const { system } = JSON.parse(anfrage);
+  return typeof system === "string" ? system : system.map((block) => block.text).join("");
+}
+
+test("IEL-B8-19: Ende-zu-Ende - Uebergabe, Bindung, Carrier-Ende, Nachlauf, Zusammenfassung ueber die Anbieter-Zeilen auf Englisch, ohne serverseitige Hinweis-Zeile", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitAttrappen({ modellText: MODELL_ZUSAMMENFASSUNG, conversation: CONVERSATION_DONE_WITH_ANALYSIS }, async ({ env, modell }) => {
     await mitServer({ env, seed: seedWithTelnyxNumber() }, async (srv) => {
       await bindeUeberInit(srv);
@@ -662,6 +668,15 @@ test("IEL-B8-19: Ende-zu-Ende - Uebergabe, Bindung, Carrier-Ende, Nachlauf, Zusa
       assert.ok(zusammenfassungsAnfrage, "die Zusammenfassung sieht die erste Anbieter-Zeile");
       for (const zeile of anbieterZeilen) assert.ok(zusammenfassungsAnfrage.includes(zeile.message), zeile.message);
       assert.ok(!zusammenfassungsAnfrage.includes(HINWEIS_TEILSTRING), "keine serverseitige Hinweis-Zeile");
+      const systemText = systemTextDer(zusammenfassungsAnfrage);
+      assert.ok(
+        systemText.startsWith(LOCALES[EINGANGSSPRACHE].summarySystem(OWNER_NAME)),
+        `die Zusammenfassung eines eingehenden Anrufs wird mit der englischen Vorgabe angefordert: ${systemText}`,
+      );
+      assert.ok(
+        systemText.includes(`the BCP-47 code "${EINGANGSSPRACHE}"`),
+        `die Zusammenfassung eines eingehenden Anrufs wird in ${EINGANGSSPRACHE} angefordert: ${systemText}`,
+      );
       assert.equal(call.summary, "B8 ok");
       assert.ok(call.inboxEntryAt);
       assert.equal(zeilenMit(srv, "[el-inbound] nachlauf gestartet"), EINMAL);
@@ -750,8 +765,8 @@ const ABGEWIESEN_SONDE = '"path":"abgewiesen"';
 test("IEX-A9-13: registrierte_dids, Tenant-Decke erschoepft - die Kostendecke greift VOR der Abweisung", async () => {
   await mitServer({ env: EL_REGISTRIERT_ENV, seed: erschoepfterSeed() }, async (srv) => {
     const texml = await incomingText(srv);
-    assert.ok(texml.includes(LOCALES.de.budgetExhaustedHangup), texml);
-    assert.ok(!texml.includes(LOCALES.de.inboundFehlersatz(OWNER_NAME)));
+    assert.ok(texml.includes(LOCALES.en.budgetExhaustedHangup), `englische Ansage bei erreichter Kostendecke: ${texml}`);
+    assert.ok(!texml.includes(LOCALES.en.inboundFehlersatz(OWNER_NAME)));
     assert.equal((await callsOf(srv)).length, 0);
     assert.equal(zeilenMit(srv, ABGEWIESEN_SONDE), 0);
   });

@@ -408,7 +408,7 @@ const sprachenBis = (t, { sql, aenderungen }, anzahl) =>
 const setzeSprache = (sql, sprachwert) =>
   sql(`UPDATE settings SET language = $2 WHERE tenant_id = $1`, [BOOTSTRAP_TENANT_ID, sprachwert]);
 
-test("Kriterium 6 (Budget-Pfad): ein Anruf auf der veralteten Instanz B traegt die Sprache, die A gesetzt hat", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Kriterium 6 (Budget-Pfad): ein Anruf auf der veralteten Instanz B traegt die Eingangssprache en, egal welche Sprache A gesetzt hat", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitDatenbankVorDemStart(t, { aenderungen: true }, async ({ sql, signer, starte, aenderungen }) => {
     await setzeSprache(sql, "fr");
     const b = await starte();
@@ -418,7 +418,7 @@ test("Kriterium 6 (Budget-Pfad): ein Anruf auf der veralteten Instanz B traegt d
 
     assert.equal(res.status, HTTP_OK);
     const sprachen = await sprachenBis(t, { sql, aenderungen }, 1);
-    assert.deepEqual(sprachen, ["de"]);
+    assert.deepEqual(sprachen, ["en"], "eingehender Anruf startet auf Englisch, die Einstellung de wirkt nicht");
   });
 });
 
@@ -447,7 +447,7 @@ async function initAntwortFuerEingang(instanzProzess, signer, nr) {
   return (await init.json()).conversation_config_override.agent;
 }
 
-test("Kriterium 6 (ElevenLabs-Eingang): Anruf und Antwort des Init-Webhooks tragen die Startsprache, auch wenn A eine andere Sprache in die Datenbank schreibt", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Kriterium 6 (ElevenLabs-Eingang): Anruf und Antwort des Init-Webhooks tragen die Eingangssprache en, auch wenn A eine andere Sprache in die Datenbank schreibt", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitDatenbankVorDemStart(t, { env: EL_ZUGANG, aenderungen: true }, async ({ sql, signer, starte, aenderungen }) => {
     await sql(`UPDATE tenant SET owner_name = $2, first_name = $3 WHERE id = $1`, [
       BOOTSTRAP_TENANT_ID,
@@ -461,15 +461,15 @@ test("Kriterium 6 (ElevenLabs-Eingang): Anruf und Antwort des Init-Webhooks trag
     await setzeSprache(sql, "fr");
     const b = await starte();
     const erste = await initAntwortFuerEingang(b, signer, 1);
-    assert.equal(erste.language, "de", "Startsprache, die Einstellung fr wirkt nicht");
+    assert.equal(erste.language, "en", "Eingangssprache en, die Einstellung fr wirkt nicht");
 
-    await setzeSprache(sql, "en");
+    await setzeSprache(sql, "de");
     const zweite = await initAntwortFuerEingang(b, signer, 2);
 
-    assert.equal(zweite.language, "de");
+    assert.equal(zweite.language, "en", "Eingangssprache en, die Einstellung de wirkt nicht");
     assert.equal(zweite.first_message, erste.first_message);
     const sprachen = await sprachenBis(t, { sql, aenderungen }, 2);
-    assert.deepEqual(sprachen, ["de", "de"]);
+    assert.deepEqual(sprachen, ["en", "en"], "beide eingehenden Anrufe starten auf Englisch");
   });
 });
 
@@ -507,13 +507,13 @@ test("Kriterium 9 (Eingang): haengt die Datenbank, antwortet /voice/incoming im 
     assert.match(await zweiter.text(), /<Dial/, "normaler Antwortpfad, kein technisches Ende");
     assert.match(a.stdout, /\[pg\] einstellungen nachladen fehlgeschlagen/);
     const sprachen = await sprachenBis(t, { sql, aenderungen }, 2);
-    assert.deepEqual(sprachen, ["de", "de"], "Startsprache, die Einstellung fr wirkt nicht");
+    assert.deepEqual(sprachen, ["en", "en"], "Eingangssprache en, die Einstellung fr wirkt nicht");
 
     const meldungen = a.stdout.match(/\[pg\] einstellungen nachladen fehlgeschlagen/g).length;
     const dritter = await eingangAuf(a, signer, "CAlesen_danach");
     assert.equal(dritter.status, HTTP_OK);
     const danach = await sprachenBis(t, { sql, aenderungen }, 3);
-    assert.deepEqual(danach, ["de", "de", "de"]);
+    assert.deepEqual(danach, ["en", "en", "en"], "auch der naechste Eingang startet auf Englisch");
     assert.equal(a.stdout.match(/\[pg\] einstellungen nachladen fehlgeschlagen/g).length, meldungen, "der naechste Eingang heilt: keine neue Fehlermeldung");
   });
 });

@@ -24,8 +24,8 @@ for (const [nummer, roh] of [NEGATIV_UNTER_HALBEM_CENT, "-5", "NaN"].entries()) 
     assert.equal(antwort.status, HTTP_OK);
     const texml = await antwort.text();
     assert.ok(
-      texml.includes(LOCALES.de.budgetExhaustedHangup),
-      `ein unbuchbarer gespeicherter Verbrauch (${roh}) muss den eingehenden Anruf wie bei erreichter Kostendecke beenden:\n${texml}`,
+      texml.includes(LOCALES.en.budgetExhaustedHangup),
+      `ein unbuchbarer gespeicherter Verbrauch (${roh}) muss den eingehenden Anruf wie bei erreichter Kostendecke mit der englischen Ansage beenden:\n${texml}`,
     );
     assert.match(texml, /<Hangup\/>/, texml);
   });

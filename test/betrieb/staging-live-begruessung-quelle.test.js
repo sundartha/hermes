@@ -103,7 +103,7 @@ const ausgehenderStart = (seite, sprache) =>
 test("Eingehender Anrufstart: Staging- und Live-Konfiguration begruessen mit demselben first_message", async () => {
   const staging = await eingehenderStart(STAGING);
   const live = await eingehenderStart(LIVE);
-  assert.equal(staging.language, "de");
+  assert.equal(staging.language, "en", "eingehender Anruf startet auf Englisch");
   assert.match(staging.first_message, AUFTRAGGEBER);
   assert.deepEqual(live, staging);
 });

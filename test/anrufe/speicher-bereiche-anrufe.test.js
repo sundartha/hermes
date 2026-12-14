@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import express from "express";
 
+import { LOCALES } from "../../src/i18n/locales.ts";
 import { makeVoiceRoutes } from "../../src/routes/voice.ts";
 import { speicherBereiche } from "../../src/store.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
@@ -179,7 +180,8 @@ test("eingehender Anruf ohne registrierte Nummer: ein asynchroner Speicher bleib
   await mitHarness({}, async ({ url, store, state }) => {
     alsAsynchron(store, ["numberRecordByE164"]);
     const antwort = await posten(url, "/voice/incoming", { From: "+491700000000", To: "+4930999999", CallSid: "CAanrufeb2" });
-    assert.match(await antwort.text(), /Diese Nummer ist nicht erreichbar/);
+    const text = await antwort.text();
+    assert.ok(text.includes(LOCALES.en.nummerNichtErreichbar), `englische Ansage fuer eine unbekannte Nummer: ${text}`);
     assert.equal(state.calls.length, 0);
   });
 });

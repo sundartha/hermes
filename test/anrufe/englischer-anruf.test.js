@@ -3,6 +3,8 @@ import { test } from "node:test";
 import { seedState, OWNER_TEST_NUMBER, TELNYX_TEST_SIGNATURE_HEADERS } from "../helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
+import { gesprocheneSaetze, inhaberVon } from "../helpers/gesprochene-saetze.js";
+import { LOCALES } from "../../src/i18n/locales.ts";
 
 async function postElRueckfallDerLetztenAnrufs(srv) {
   const { calls } = await srv.leseSpeicher();
@@ -14,8 +16,7 @@ async function postElRueckfallDerLetztenAnrufs(srv) {
   });
 }
 
-const DE_GREETING_MARKER = /Hier ist der KI-Assistent/;
-const GESPEICHERTE_SPRACHE = "en";
+const GESPEICHERTE_SPRACHE = "de";
 
 const EINSTELLUNG_SPRACHE_SQL = "UPDATE settings SET language = $2 WHERE tenant_id = $1 RETURNING tenant_id";
 
@@ -31,7 +32,7 @@ async function starteMitGespeicherterSprache(optionen) {
   }
 }
 
-test("Inbound-Greeting fuer einen EN-Tenant ist strukturell englisch (ex PROMPT-03)", async () => {
+test("Inbound-Greeting ist englisch, auch fuer einen Tenant mit Einstellung de (ex PROMPT-03)", async () => {
   const srv = await starteMitGespeicherterSprache({ seed: seedState() });
   try {
     const res = await abrufMitFrist(`${srv.localUrl}/voice/incoming`, {
@@ -44,10 +45,11 @@ test("Inbound-Greeting fuer einen EN-Tenant ist strukturell englisch (ex PROMPT-
     });
     assert.match(await res.text(), /<Dial/);
     const body = await (await postElRueckfallDerLetztenAnrufs(srv)).text();
-    assert.match(
-      body,
-      DE_GREETING_MARKER,
-      `Inbound startet auf de, auch fuer einen EN-Tenant: ${body}`,
+    const inhaber = await inhaberVon(srv, BOOTSTRAP_TENANT_ID);
+    assert.deepEqual(
+      gesprocheneSaetze(body),
+      [LOCALES.en.inboundFehlersatz(inhaber)],
+      `Inbound startet auf en, auch fuer einen Tenant mit Einstellung ${GESPEICHERTE_SPRACHE}: ${body}`,
     );
   } finally {
     await srv.stop();
