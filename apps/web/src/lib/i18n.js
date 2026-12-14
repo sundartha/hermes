@@ -70,20 +70,21 @@ function applyContent(node, value) {
   if (!showsChildren(node, children)) node.replaceChildren(...children);
 }
 
+function applyAttributes(node, lang) {
+  for (const pair of (node.dataset.i18nAttr || "").split(";")) {
+    const [attr, key] = pair.split(":").map((part) => (part || "").trim());
+    const value = attr && key ? t(key, lang) : key;
+    if (value !== key) node.setAttribute(attr, plainText(value));
+  }
+}
+
 export function applyStaticTranslations(root = document, lang = getLang()) {
   for (const node of root.querySelectorAll("[data-i18n]")) {
     const key = node.dataset.i18n;
     const value = t(key, lang);
     if (value !== key) applyContent(node, value);
   }
-  for (const node of root.querySelectorAll("[data-i18n-attr]")) {
-    for (const pair of (node.dataset.i18nAttr || "").split(";")) {
-      const [attr, key] = pair.split(":").map((part) => (part || "").trim());
-      if (!attr || !key) continue;
-      const value = t(key, lang);
-      if (value !== key) node.setAttribute(attr, plainText(value));
-    }
-  }
+  for (const node of root.querySelectorAll("[data-i18n-attr]")) applyAttributes(node, lang);
 }
 
 export function tPair(en, de) {
@@ -367,7 +368,6 @@ export const STRINGS = {
     play: "Play video: ",
     useCases: "Use cases",
     setupOptions: "Ways to set up",
-    copied: "Copied",
     copyFailed: "Copy failed",
     selectCopy: "Select and copy",
     liveOk: "Copied to clipboard",
@@ -633,7 +633,6 @@ export const STRINGS = {
     play: "Video abspielen: ",
     useCases: "Anwendungsfälle",
     setupOptions: "Wege zur Einrichtung",
-    copied: "Kopiert",
     copyFailed: "Kopieren fehlgeschlagen",
     selectCopy: "Markieren und kopieren",
     liveOk: "In die Zwischenablage kopiert",
