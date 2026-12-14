@@ -62,12 +62,12 @@ test("HM3 decide_freely > 1000 Zeichen -> 400, kein Call", async () => {
   }
 });
 
-test("HM4 mandate als Nicht-Objekt -> 400 (mandate muss ein Objekt sein)", async () => {
+test("HM4 mandate als Nicht-Objekt -> 400 (mandate must be an object)", async () => {
   const srv = await starteHermesAufPglite({ env: abbrechend.env });
   try {
     const res = await placeCall(srv, { mandate: "text" });
     assert.equal(res.status, 400);
-    assert.match((await res.json()).error, /mandate muss ein Objekt sein/i);
+    assert.match((await res.json()).error, /mandate must be an object/, "der Eingabehinweis ist englisch");
     assert.equal((await outboundCallsTo(srv)).length, 0, "kein Call bei 400");
   } finally {
     await srv.stop();

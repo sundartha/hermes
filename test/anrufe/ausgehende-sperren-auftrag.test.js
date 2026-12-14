@@ -48,16 +48,16 @@ test("3395-R4: Tarif, Reserve und Hoechstdauer - Inlandstarif nur bei gleicher V
 test("3395-R4: Texte und Auftrag - Laengengrenzen und Typ werden vor dem Anruf geprueft", async () => {
   await mitServer({ seed: aufbau([{ name: "a" }]), env: { PER_TARGET_CALL_CAP: "100", MAX_CALLS_PER_HOUR: "100" } }, async (srv) => {
     const zuLang = [
-      [{ objective: "x".repeat(501) }, "objective ist zu lang (max. 500 Zeichen)"],
-      [{ briefing: "x".repeat(5001) }, "briefing ist zu lang (max. 5000 Zeichen)"],
-      [{ constraints: "x".repeat(2001) }, "constraints ist zu lang (max. 2000 Zeichen)"],
-      [{ briefing: 123 }, "briefing muss ein String sein"],
-      [{ constraints: ["a"] }, "constraints muss ein String sein"],
+      [{ objective: "x".repeat(501) }, "objective is too long (max. 500 characters)"],
+      [{ briefing: "x".repeat(5001) }, "briefing is too long (max. 5000 characters)"],
+      [{ constraints: "x".repeat(2001) }, "constraints is too long (max. 2000 characters)"],
+      [{ briefing: 123 }, "briefing must be a string"],
+      [{ constraints: ["a"] }, "constraints must be a string"],
     ];
     for (const [koerper, fehler] of zuLang) {
       const antwort = await rufe(srv, "a", koerper);
       assert.equal(antwort.status, HTTP_BAD_REQUEST, fehler);
-      assert.deepEqual(antwort.body, { error: fehler });
+      assert.deepEqual(antwort.body, { error: fehler }, `der Eingabehinweis ist englisch: ${fehler}`);
     }
     assert.deepEqual(await anrufeVon(srv, "a"), []);
     const grenze = { objective: "x".repeat(500), briefing: "y".repeat(5000), constraints: "z".repeat(2000) };
