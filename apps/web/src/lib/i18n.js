@@ -87,15 +87,6 @@ export function applyStaticTranslations(root = document, lang = getLang()) {
   for (const node of root.querySelectorAll("[data-i18n-attr]")) applyAttributes(node, lang);
 }
 
-export function tPair(en, de) {
-  return getLang() === "de" ? de : en;
-}
-
-export function tDyn(dict, key) {
-  const table = dict[getLang()] ?? dict.en;
-  return Object.prototype.hasOwnProperty.call(table, key) ? table[key] : dict.en[key];
-}
-
 const emphasis = (text) => ({ tag: "em", text });
 const bold = (text) => ({ tag: "b", text });
 
@@ -119,6 +110,26 @@ const PLAN_BUTTONS_DE = Object.fromEntries(
       ],
     ],
     [`chooseAria_${plan.slug}`, `${plan.name} wählen`],
+  ]),
+);
+
+const PLAN_FEATURES_EN = Object.fromEntries(
+  PLAN_CATALOG.map((plan) => [`planFeatures_${plan.slug}`, [...plan.features]]),
+);
+
+const PLAN_EXTRA_FEATURES_DE = {
+  starter: ["Nimmt Anrufe an und fasst sie zusammen", "Anrufverlauf in deinem Bereich"],
+  business: ["Ruft für dich an", "Bevorzugter Support"],
+};
+
+const PLAN_FEATURES_DE = Object.fromEntries(
+  PLAN_CATALOG.map((plan) => [
+    `planFeatures_${plan.slug}`,
+    [
+      `${plan.includedMinutes} Gesprächsminuten pro Monat`,
+      `${plan.numberCount} ${plan.numberCount === 1 ? "Telefonnummer" : "Telefonnummern"}`,
+      ...(PLAN_EXTRA_FEATURES_DE[plan.slug] ?? []),
+    ],
   ]),
 );
 
@@ -417,7 +428,58 @@ export const STRINGS = {
     dashDirOut: "Outgoing",
     dashToday: "Today",
     dashMonths: ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"],
+    subPriceCadence: " /month",
+    subSubscribe: "Subscribe",
+    subPopular: "Popular",
+    subFeeSuffix: " one-time number setup fee",
+    subActivePlan: "Active plan: {name}.",
+    subActivePlanRenews: "Active plan: {name} (renews {date}).",
+    subQuota: "{remaining} of {included} minutes remaining",
+    subMsg_booked: "Subscription booked.",
+    subMsg_alreadySubscribed: "You already have a subscription.",
+    subMsg_sessionExpired: "Session expired - please sign in again.",
+    subMsg_failed: "Subscription couldn't be booked.",
+    subMsg_checkoutFailed: "Couldn't start checkout.",
+    subMsg_consentRequired: "Please confirm the start of service before the withdrawal period expires.",
+    subChoice_title: "Choose your plan",
+    subChoice_subtitle: "Pick a plan to activate your assistant and get your phone number.",
+    subChoice_bannerTitle: "Account pending",
+    subChoice_bannerText: "You can subscribe anytime to activate your assistant.",
+    subCancelAbort: "Never mind",
+    subResume: "Resume subscription",
+    subCancelConfirm: "Your {name} subscription will end on {date}. Hermes keeps working as usual until then.",
+    subCancelConfirmNoDate: "Your {name} subscription will end at the close of the current billing period.",
+    subCancelStatus: "Cancelled — active until {date}.",
+    subCancelStatusNoDate: "Cancelled.",
+    subCancelMsg_cancelled: "Subscription cancelled.",
+    subCancelMsg_resumed: "Subscription resumed.",
+    subCancelMsg_noSubscription: "No active subscription to cancel.",
+    subCancelMsg_cancelFailed: "Couldn't cancel your subscription. Please try again.",
+    subCancelMsg_resumeFailed: "Couldn't resume your subscription. Please try again.",
+    subBadge_no_card: "No card",
+    subBadge_no_sub: "No plan",
+    subBadge_active: "Active",
+    subBadge_cancelled: "Cancelling",
+    subNoCardText: "Add a payment method to unlock a plan.",
+    subNoSubText: "Choose a plan below to activate Hermes.",
+    subRenews: "Renews {date}",
+    subNlMsg_optedIn: "You're subscribed to product updates.",
+    subNlMsg_optedOut: "You're unsubscribed from product updates.",
+    subNlMsg_failed: "Couldn't save your choice. Please try again.",
+    subRcMsg_added: "Confirmation email sent.",
+    subRcMsg_removed: "Recipient removed.",
+    subRcMsg_invalid_format: "That doesn't look like a valid email address.",
+    subRcMsg_duplicate: "That address is already on your list.",
+    subRcMsg_cap_reached: "You've reached the limit of 5 recipients.",
+    subRcMsg_daily_limit: "Daily limit reached — please try again tomorrow.",
+    subRcMsg_failed: "Couldn't save your change. Please try again.",
+    subRcStatus_pending: "Pending",
+    subRcStatus_confirmed: "Confirmed",
+    subRcEmpty: "No one else yet.",
+    subRcRemove: "Remove recipient",
+    subRcPending: "Confirmation email sent",
     ...PLAN_BUTTONS_EN,
+    ...PLAN_FEATURES_EN,
   },
   de: {
     signIn: "Anmelden",
@@ -722,6 +784,57 @@ export const STRINGS = {
     dashDirOut: "Ausgehend",
     dashToday: "Heute",
     dashMonths: ["Jan.","Feb.","März","Apr.","Mai","Jun.","Jul.","Aug.","Sep.","Okt.","Nov.","Dez."],
+    subPriceCadence: " /Monat",
+    subSubscribe: "Abonnieren",
+    subPopular: "Beliebt",
+    subFeeSuffix: " einmalige Einrichtungsgebühr für die Nummer",
+    subActivePlan: "Aktiver Tarif: {name}.",
+    subActivePlanRenews: "Aktiver Tarif: {name} (verlängert sich am {date}).",
+    subQuota: "{remaining} von {included} Minuten übrig",
+    subMsg_booked: "Abo gebucht.",
+    subMsg_alreadySubscribed: "Du hast bereits ein Abo.",
+    subMsg_sessionExpired: "Sitzung abgelaufen - bitte erneut anmelden.",
+    subMsg_failed: "Das Abo konnte nicht gebucht werden.",
+    subMsg_checkoutFailed: "Checkout konnte nicht gestartet werden.",
+    subMsg_consentRequired: "Bitte bestätige den Leistungsbeginn vor Ablauf der Widerrufsfrist.",
+    subChoice_title: "Wähle deinen Tarif",
+    subChoice_subtitle: "Wähle einen Tarif, um deinen Assistenten zu aktivieren und deine Rufnummer zu erhalten.",
+    subChoice_bannerTitle: "Konto ausstehend",
+    subChoice_bannerText: "Du kannst jederzeit abonnieren, um deinen Assistenten zu aktivieren.",
+    subCancelAbort: "Doch nicht",
+    subResume: "Abo fortsetzen",
+    subCancelConfirm: "Dein {name}-Abo endet am {date}. Hermes läuft bis dahin wie gewohnt weiter.",
+    subCancelConfirmNoDate: "Dein {name}-Abo endet zum Ende des laufenden Abrechnungszeitraums.",
+    subCancelStatus: "Gekündigt — aktiv bis {date}.",
+    subCancelStatusNoDate: "Gekündigt.",
+    subCancelMsg_cancelled: "Abo gekündigt.",
+    subCancelMsg_resumed: "Abo fortgesetzt.",
+    subCancelMsg_noSubscription: "Kein aktives Abo zum Kündigen.",
+    subCancelMsg_cancelFailed: "Dein Abo konnte nicht gekündigt werden. Bitte versuch es erneut.",
+    subCancelMsg_resumeFailed: "Dein Abo konnte nicht fortgesetzt werden. Bitte versuch es erneut.",
+    subBadge_no_card: "Keine Karte",
+    subBadge_no_sub: "Kein Tarif",
+    subBadge_active: "Aktiv",
+    subBadge_cancelled: "Wird gekündigt",
+    subNoCardText: "Hinterlege ein Zahlungsmittel, um einen Tarif freizuschalten.",
+    subNoSubText: "Wähle unten einen Tarif, um Hermes zu aktivieren.",
+    subRenews: "Verlängert am {date}",
+    subNlMsg_optedIn: "Du hast Produkt-Updates abonniert.",
+    subNlMsg_optedOut: "Du hast Produkt-Updates abbestellt.",
+    subNlMsg_failed: "Deine Wahl konnte nicht gespeichert werden. Bitte versuch es erneut.",
+    subRcMsg_added: "Bestätigungs-E-Mail gesendet.",
+    subRcMsg_removed: "Empfänger entfernt.",
+    subRcMsg_invalid_format: "Das sieht nicht nach einer gültigen E-Mail-Adresse aus.",
+    subRcMsg_duplicate: "Diese Adresse steht bereits auf deiner Liste.",
+    subRcMsg_cap_reached: "Du hast das Limit von 5 Empfängern erreicht.",
+    subRcMsg_daily_limit: "Tageslimit erreicht — bitte versuch es morgen erneut.",
+    subRcMsg_failed: "Deine Änderung konnte nicht gespeichert werden. Bitte versuch es erneut.",
+    subRcStatus_pending: "Ausstehend",
+    subRcStatus_confirmed: "Bestätigt",
+    subRcEmpty: "Sonst noch niemand.",
+    subRcRemove: "Empfänger entfernen",
+    subRcPending: "Bestätigungs-E-Mail gesendet",
     ...PLAN_BUTTONS_DE,
+    ...PLAN_FEATURES_DE,
   },
 };
