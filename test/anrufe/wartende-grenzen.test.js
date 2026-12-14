@@ -276,7 +276,13 @@ test("Ein Wartender, der einen Platz bekommt, zaehlt nicht mehr als wartend", as
 
 const ZAEHLUNG_AUSFAELLE = [
   { name: "nicht lesbar", belegenWartend: async () => Promise.reject(new Error("Zaehlung nicht lesbar")), status: HTTP_SERVICE_UNAVAILABLE },
-  { name: "beim Anbieter voll", belegenWartend: async () => LEITUNGSPLATZ_ENTSCHEIDUNG.ANBIETER_VOLL, status: HTTP_SERVICE_UNAVAILABLE },
+  {
+    name: "beim Anbieter voll",
+    belegenWartend: async () => LEITUNGSPLATZ_ENTSCHEIDUNG.ANBIETER_VOLL,
+    status: HTTP_SERVICE_UNAVAILABLE,
+    fehlertext: "Hermes is at capacity right now. Please try again in a few minutes.",
+    grund: "ausgelastet",
+  },
   { name: "beim Kunden voll", belegenWartend: async () => LEITUNGSPLATZ_ENTSCHEIDUNG.KUNDE_VOLL, status: HTTP_TOO_MANY },
 ];
 
@@ -289,6 +295,8 @@ for (const fall of ZAEHLUNG_AUSFAELLE)
       lauf: async ({ rufe, protokoll, attrappe }) => {
         const antwort = await rufe("kunde_a");
         assert.equal(antwort.status, fall.status);
+        if (fall.fehlertext) assert.equal(antwort.body.error, fall.fehlertext, "Bei voller Plattform nennt die Antwort den englischen Ausgelastet-Text");
+        if (fall.grund) assert.equal(antwort.body.reason, fall.grund);
         assert.deepEqual(protokoll.angelegt, []);
         assert.deepEqual(protokoll.eingereiht, []);
         assert.deepEqual(attrappe.gewaehlt, []);
