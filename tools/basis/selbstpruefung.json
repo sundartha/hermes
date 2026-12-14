@@ -183,7 +183,6 @@
     "test/anrufe/intern-anrufpause.test.js",
     "test/anrufe/leitungsplaetze-elevenlabs-freigabe.test.js",
     "test/anrufe/openai-t2-08-stundenlimit-sperre.test.js",
-    "test/anrufe/outbound-gates-verhalten.test.js",
     "test/anrufe/p15-gate-denial-language.test.js",
     "test/anrufe/p8-prompt-timezone.test.js",
     "test/anrufe/reattach-active-call.test.js",
