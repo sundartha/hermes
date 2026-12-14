@@ -44,8 +44,8 @@ test("Ausgehender Anruf eines Mandanten mit gespeichertem Verbrauch -0,004 Euro 
   assert.equal(antwort.status, ZAHLUNG_NOETIG, `ein negativer gespeicherter Verbrauch muss mit 402 sperren, Antwort: ${error}`);
   assert.equal(
     error,
-    "Your budget is locked: the usage total is unreadable. Please contact the operator.",
-    "die Ablehnung nennt den Verbrauch unlesbar, auf Englisch",
+    "reserve_erschoepft",
+    "die Ablehnung nennt in error den Sperrgrund, kein Satz",
   );
   assert.deepEqual(anbieterAufrufe, [], "kein Anruf beim Anbieter");
   await hermes.db.query(MANDANT_SETZEN_SQL, [tenantId]);

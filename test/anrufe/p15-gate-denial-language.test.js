@@ -4,7 +4,6 @@ import { existsSync } from "node:fs";
 import * as ausgehendeSperren from "../../src/telephony/outbound-gates.ts";
 import { mitRoutenServer, postJson } from "../anrufe/routen-server.js";
 import { localeFor, SUPPORTED_LANGUAGES } from "../../src/i18n/locales.ts";
-import { spendMonthEndDate } from "../../src/begriffe/abrechnung.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { mitSperreGelesen } from "../gemeinsam/sperre-gelesen-attrappe.js";
 import { vorspannDiAttrappe } from "../gemeinsam/vorspann-fahrzeug.js";
@@ -12,20 +11,8 @@ import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
 const { makeOutboundGates, E164_FORMAT_ERROR } = ausgehendeSperren;
 
-function englischeSperrtexte() {
-  assert.ok(ausgehendeSperren.SPERRTEXTE, "die englischen Sperrtexte stehen als SPERRTEXTE in outbound-gates.ts");
-  return ausgehendeSperren.SPERRTEXTE;
-}
-
 const CONFIG_IDENTIFIER = /\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+\b/;
-const ARG_PLACEHOLDER = "<arg>";
-
-function materializeGateTexts(sperrtexte) {
-  return Object.entries(sperrtexte).map(([key, value]) => ({
-    label: key,
-    text: typeof value === "function" ? value(...Array.from({ length: value.length }, () => ARG_PLACEHOLDER)) : value,
-  }));
-}
+const KENNUNG = /^[a-z0-9_]+$/;
 
 const VALID_TO = "+491711234567";
 const DENIED_TO = "+870123456789";
@@ -159,7 +146,6 @@ const CASES = [
     status: 402,
     grund: "budget_tenant",
     deps: { store: { budgetExceeded: () => true } },
-    englisch: () => "Your budget limit is reached: 3.50 of 10.00 EUR used.",
   },
   {
     label: "budget_tenant (D7, unbuchbarer Bucket)",
@@ -172,7 +158,6 @@ const CASES = [
         tenantBudgetSnapshot: () => ({ capCents: 800, spentCents: null, remainingCents: null }),
       },
     },
-    englisch: () => "Your budget is locked: the usage total is unreadable. Please contact the operator.",
   },
   {
     label: "reserve_ueber_rest",
@@ -187,8 +172,6 @@ const CASES = [
       },
     },
     ctx: { reserveCents: 60 },
-    englisch: () =>
-      `This call no longer fits your budget: 0.39 EUR short. The current spend month ends on ${spendMonthEndDate(Date.now())}.`,
   },
   {
     label: "reserve_erschoepft",
@@ -203,8 +186,6 @@ const CASES = [
       },
     },
     ctx: { reserveCents: 60 },
-    englisch: () =>
-      `Your budget is exhausted: 0.60 EUR short. The current spend month ends on ${spendMonthEndDate(Date.now())}.`,
   },
 ];
 
@@ -214,8 +195,7 @@ async function denialFor(testCase, language) {
 }
 
 for (const testCase of CASES) {
-  test(`Gate-Ablehnung ${testCase.label}: Text ist in jeder Startsprache englisch, grund/status bleiben sprachfrei`, async () => {
-    const erwartet = testCase.englisch?.() ?? testCase.grund;
+  test(`Gate-Ablehnung ${testCase.label}: error ist in jeder Startsprache die Kennung, grund/status bleiben sprachfrei`, async () => {
     for (const language of SUPPORTED_LANGUAGES) {
       const denial = await denialFor(testCase, language);
       assert.equal(denial.status, testCase.status, `${language}: Status ist Protokoll`);
@@ -225,14 +205,10 @@ for (const testCase of CASES) {
         new RegExp(`grund=${testCase.grund}`),
         `${language}: die Forensik-Zeile traegt denselben Grund`,
       );
-      assert.equal(denial.body.error, erwartet, `${language}: error ist der englische Sperrtext oder die Kennung des Sperrgrunds`);
+      assert.equal(denial.body.error, testCase.grund, `${language}: error ist die Kennung des Sperrgrunds, kein Satz`);
     }
   });
 }
-
-test("budgetUnreadable traegt keine Ziffer", () => {
-  assert.ok(!/\d/.test(englischeSperrtexte().budgetUnreadable), "budgetUnreadable ziffernfrei");
-});
 
 test("Formatfehler (400): sprach-unabhaengiger E164_FORMAT_ERROR, kein Audit", async () => {
   for (const language of SUPPORTED_LANGUAGES) {
@@ -250,12 +226,8 @@ test("Formatfehler (400): sprach-unabhaengiger E164_FORMAT_ERROR, kein Audit", a
   }
 });
 
-test("P15b/C1: der E.164-Formattext ist englisch und liegt nicht in den Sperrtexten", () => {
+test("P15b/C1: der E.164-Formattext ist englisch", () => {
   assert.match(E164_FORMAT_ERROR, /must be E\.164/);
-  const values = Object.values(englischeSperrtexte()).map((v) =>
-    typeof v === "function" ? v(...Array.from({ length: v.length }, () => "<arg>")) : v,
-  );
-  assert.ok(!values.includes(E164_FORMAT_ERROR), "der Formatfehler gehoert NICHT in SPERRTEXTE");
 });
 
 test("Kein Locale-Buendel fuehrt noch Sperrtexte (gates) oder MCP-Texte (mcp)", () => {
@@ -294,16 +266,15 @@ test("P15b/C1: die Anruf-Route lehnt eine Nummer mit Fernvorwahl-Null vor allen 
   assert.deepEqual(gelaufeneGates, []);
 });
 
-test("P15b/C3: kein Ablehnungstext nennt einen internen Konfigurations-Bezeichner", () => {
-  const sperrtexte = englischeSperrtexte();
-  const texts = materializeGateTexts(sperrtexte);
-  assert.equal(texts.length, Object.keys(sperrtexte).length, "jeder Schluessel wurde geprueft");
-  assert.ok(texts.length > 0);
-  const hits = texts.filter((t) => CONFIG_IDENTIFIER.test(t.text));
+test("P15b/C3: kein Ablehnungstext nennt einen internen Konfigurations-Bezeichner", async () => {
+  const fehler = [];
+  for (const testCase of CASES) fehler.push({ label: testCase.label, text: (await denialFor(testCase, "de")).body.error });
+  assert.equal(fehler.length, CASES.length, "jede Ablehnung wurde geprueft");
+  const hits = fehler.filter((f) => CONFIG_IDENTIFIER.test(f.text) || !KENNUNG.test(f.text));
   assert.deepEqual(
-    hits.map((h) => `${h.label}: ${h.text.match(CONFIG_IDENTIFIER)[0]}`),
+    hits.map((h) => `${h.label}: ${h.text}`),
     [],
-    "ein Ablehnungstext nennt NIE einen internen Env-/Konfigurationsnamen",
+    "ein Ablehnungstext ist eine Kennung und nennt NIE einen internen Env-/Konfigurationsnamen",
   );
 });
 
@@ -314,10 +285,15 @@ test("P15b/C3: das Waechter-Muster trifft legitime Kuerzel NICHT (Kalibrierung)"
     assert.equal(CONFIG_IDENTIFIER.test(bad), true, `${bad} muss anschlagen`);
 });
 
-test("Sperrtexte stehen nur an einem Ort: src/i18n/gate-texts.ts gibt es nicht mehr", () => {
+test("Sperrtexte gibt es nicht mehr: weder src/i18n/gate-texts.ts noch SPERRTEXTE in outbound-gates.ts", () => {
   assert.equal(
     existsSync(new URL("../../src/i18n/gate-texts.ts", import.meta.url)),
     false,
-    "die Gate-Tabelle mit de/en/fr ist geloescht, die englischen Texte stehen in SPERRTEXTE",
+    "die Gate-Tabelle mit de/en/fr ist geloescht",
+  );
+  assert.equal(
+    Object.hasOwn(ausgehendeSperren, "SPERRTEXTE"),
+    false,
+    "jede Sperre setzt error aus ihrem Grund, eine Tabelle mit Sperrtexten gibt es nicht mehr",
   );
 });
