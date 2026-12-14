@@ -30,105 +30,7 @@ export const MCP_ERROR_CODE = Object.freeze({
 });
 
 export const MCP_TEXTS = Object.freeze({
-  de: Object.freeze({
-    roleAgent: "Agent",
-    roleCounterparty: "Gegenseite",
-    permissionLabels: Object.freeze({
-      summaries: "Summaries",
-      personalData: "PersoenlicheDaten",
-      bankData: "Bankdaten",
-    }),
-    errors: Object.freeze({
-      [MCP_ERROR_CODE.UPSTREAM_INVALID]:
-        "Der Telefon-Agent hat keine gueltige Antwort geliefert. Bitte spaeter erneut versuchen.",
-      [MCP_ERROR_CODE.UPSTREAM_INCOMPLETE]:
-        "Der Telefon-Agent hat eine unvollstaendige Antwort geliefert. Bitte spaeter erneut versuchen.",
-      [MCP_ERROR_CODE.UPSTREAM_UNREACHABLE]:
-        "Der Telefon-Agent ist momentan nicht erreichbar. Bitte spaeter erneut versuchen.",
-      [MCP_ERROR_CODE.CALL_START_UNCONFIRMED]:
-        "Zeitablauf beim Anrufstart - der Anruf kann bereits laufen. KEIN erneuter place_call " +
-        "ohne Pruefung: Stattdessen list_calls oder get_call_status abfragen, um den aktuellen " +
-        "Stand zu sehen.",
-      [MCP_ERROR_CODE.HOP_TIMEOUT]:
-        "Zeitablauf bei der Anfrage - die Aktion kann trotzdem ausgefuehrt worden sein. Bitte " +
-        "den aktuellen Stand erneut abfragen, statt die Aktion blind zu wiederholen.",
-      [MCP_ERROR_CODE.NO_TENANT_LINKED]:
-        "Zu dieser Anmeldung ist kein Hermes-Konto verknuepft. Bitte erneut mit dem Konto anmelden, " +
-        "das fuer Hermes genutzt wird. Ohne Hermes-Konto ist dieses Werkzeug nicht verfuegbar.",
-      [MCP_ERROR_CODE.DENIAL_UNKNOWN]:
-        "Der Anruf wurde durch eine Sicherheits- oder Kontopruefung abgelehnt. Es wurde kein " +
-        "Anruf gestartet. Details stehen im Hermes-Dashboard.",
-      [MCP_ERROR_CODE.NOT_FOUND]:
-        "Zu dieser ID wurde kein Anruf fuer dieses Konto gefunden. list_calls zeigt die " +
-        "letzten Anrufe.",
-      [MCP_ERROR_CODE.NOT_PERMITTED]: "Diese Aktion ist fuer dieses Hermes-Konto nicht verfuegbar.",
-      [MCP_ERROR_CODE.REQUEST_REJECTED]:
-        "Die Anfrage wurde abgelehnt. Bitte die Eingabe pruefen und erneut versuchen.",
-      [MCP_ERROR_CODE.TOO_MANY_REQUESTS]:
-        "Zu viele Anfragen in kurzer Zeit. Bitte in einer Minute erneut versuchen.",
-      [MCP_ERROR_CODE.CALL_START_REJECTED]:
-        "Der Anruf konnte nicht gestartet werden. Bitte den Status in list_calls pruefen, " +
-        "bevor erneut angerufen wird.",
-      [MCP_ERROR_CODE.RESTRICTED_PAYMENT_CARD]: (field: string) =>
-        `Nicht gesendet: das Feld ${field} enthaelt offenbar eine Zahlungskartennummer. ` +
-        "Hermes nimmt keine Zahlungskartendaten entgegen - bitte entfernen und erneut versuchen.",
-      [MCP_ERROR_CODE.RESTRICTED_GOVERNMENT_ID]: (field: string) =>
-        `Nicht gesendet: das Feld ${field} enthaelt offenbar eine behoerdliche Kennnummer ` +
-        "(z.B. Sozialversicherungs-, Steuer- oder Ausweisnummer). Hermes nimmt solche " +
-        "Nummern nicht entgegen - bitte entfernen und erneut versuchen.",
-      [MCP_ERROR_CODE.RESTRICTED_CREDENTIAL]: (field: string) =>
-        `Nicht gesendet: das Feld ${field} enthaelt offenbar Zugangsdaten (Passwort, PIN, ` +
-        "Einmalcode, Schluessel oder Token). Hermes nimmt keine Zugangsdaten entgegen - " +
-        "bitte entfernen und erneut versuchen.",
-    }),
-    denials: MCP_DENIAL_TEXTS.de,
-    emptyCalls: "Noch keine Anrufe.",
-    emptyInbox: "Keine neuen Anrufe.",
-    inboxSummaryUnavailable: "Zusammenfassung nicht verfuegbar (technischer Fehler).",
-    callStillRunning:
-      "Anruf laeuft noch. Bitte get_call_status pollen und spaeter erneut versuchen.",
-    awaitSummary: AWAIT_SUMMARY.de,
-    consultNotReleasedHint: (tore: string[]) =>
-      `Hinweis: Die Rueckfrage an den Auftraggeber ist fuer diesen Anruf NICHT freigegeben (geschlossen: ${tore.map((tor: string) => `[${tor}]`).join(", ")}). Hermes kann bei einem Problem im Anruf nicht rueckfragen.`,
-    consultPermissionHint:
-      "Hinweis: Live-Rueckfragen waehrend des Anrufs erreichen diesen Chat nur, wenn die " +
-      "Werkzeug-Berechtigung des Connectors erteilt ist.",
-    callAlreadyRunningHint:
-      "Dieser Anruf lief schon - zurueckgegeben wird der laufende Anruf, es wurde kein zweiter gestartet.",
-    consultAnswerAccepted: countedText(
-      "de",
-      (count: number) => `${String(count)} Angabe an den Anruf uebergeben.`,
-      (count: number) => `${String(count)} Angaben an den Anruf uebergeben.`,
-    ),
-    consultAckAccepted: "Rueckfrage quittiert - die Antwort wird erwartet.",
-    consultAnswerRejected:
-      "Antwort verworfen (Format oder Laenge). Die Rueckfrage bleibt offen - bitte kuerzer antworten.",
-    consultNoLongerOpen: "Diese Rueckfrage ist nicht mehr offen (beantwortet oder Anruf vorbei).",
-    emptyActionItems: "Keine offenen Action Items.",
-    appointmentPrefix: "(Termin) ",
-    agentStatus: Object.freeze({
-      number: "Agent-Nummer",
-      owner: "Besitzer",
-      calls: "Calls bisher",
-      permissions: "Berechtigungen",
-      permissionItems: Object.freeze({
-        summaries: "Zusammenfassungen",
-        personalData: "persönliche Daten",
-        bankData: "Bankdaten",
-      }),
-      permissionsAllowed: (items: string[]) => `Darf ${joinWithAnd(items, "und")} weitergeben`,
-      permissionsNone: "Gibt keine Daten weiter",
-      planUsage: (percent: number) => `Monatsnutzung: ${String(percent)} % des Minuten-Kontingents`,
-      planUsageUnknown: "Monatsnutzung: kein Kontingent hinterlegt",
-    }),
-    callFailedSummary: makeCallFailedSummary(
-      "Der Anruf ist nicht zustande gekommen.",
-      FAILURE_REASON_TEXTS.de,
-    ),
-  }),
   en: Object.freeze({
-    roleAgent: "Agent",
-    roleCounterparty: "Other party",
     permissionLabels: Object.freeze({
       summaries: "Summaries",
       personalData: "PersonalData",
@@ -181,7 +83,6 @@ export const MCP_TEXTS = Object.freeze({
     emptyInbox: "No new calls.",
     inboxSummaryUnavailable: "Summary unavailable (technical error).",
     callStillRunning: "Call is still running. Please poll get_call_status and try again later.",
-    awaitSummary: AWAIT_SUMMARY.en,
     consultNotReleasedHint: (tore: string[]) =>
       `Note: the consult question to the principal is NOT released for this call (closed: ${tore.map((tor: string) => `[${tor}]`).join(", ")}). Hermes cannot ask the principal if a problem comes up during the call.`,
     consultPermissionHint:
@@ -215,100 +116,52 @@ export const MCP_TEXTS = Object.freeze({
       planUsage: (percent: number) => `Monthly usage: ${String(percent)}% of your included minutes`,
       planUsageUnknown: "Monthly usage: no plan quota on file",
     }),
+  }),
+});
+
+export const ANRUF_ANSICHT_TEXTE = Object.freeze({
+  de: Object.freeze({
+    roleAgent: "Agent",
+    roleCounterparty: "Gegenseite",
+    awaitSummary: AWAIT_SUMMARY.de,
+    callFailedSummary: makeCallFailedSummary("Der Anruf ist nicht zustande gekommen.", FAILURE_REASON_TEXTS.de),
+  }),
+  en: Object.freeze({
+    roleAgent: "Agent",
+    roleCounterparty: "Other party",
+    awaitSummary: AWAIT_SUMMARY.en,
     callFailedSummary: makeCallFailedSummary(FEHLSCHLAG_ANFANG, FAILURE_REASON_TEXTS.en),
   }),
   fr: Object.freeze({
     roleAgent: "Agent",
     roleCounterparty: "Interlocuteur",
-    permissionLabels: Object.freeze({
-      summaries: "Résumés",
-      personalData: "DonnéesPersonnelles",
-      bankData: "DonnéesBancaires",
-    }),
-    errors: Object.freeze({
-      [MCP_ERROR_CODE.UPSTREAM_INVALID]:
-        "L'agent téléphonique n'a pas renvoyé de réponse valide. Veuillez réessayer plus tard.",
-      [MCP_ERROR_CODE.UPSTREAM_INCOMPLETE]:
-        "L'agent téléphonique a renvoyé une réponse incomplète. Veuillez réessayer plus tard.",
-      [MCP_ERROR_CODE.UPSTREAM_UNREACHABLE]:
-        "L'agent téléphonique est actuellement injoignable. Veuillez réessayer plus tard.",
-      [MCP_ERROR_CODE.CALL_START_UNCONFIRMED]:
-        "Délai dépassé au démarrage de l'appel - l'appel est peut-être déjà en cours. NE PAS " +
-        "rappeler place_call à l'aveugle : consultez plutôt list_calls ou get_call_status pour " +
-        "voir l'état actuel.",
-      [MCP_ERROR_CODE.HOP_TIMEOUT]:
-        "Délai dépassé en attendant une réponse - l'action a peut-être quand même été exécutée. " +
-        "Veuillez vérifier l'état actuel plutôt que de répéter l'action à l'aveugle.",
-      [MCP_ERROR_CODE.NO_TENANT_LINKED]:
-        "Aucun compte Hermes n'est lié à cette connexion. Veuillez vous reconnecter avec le compte " +
-        "que vous utilisez pour Hermes. Sans compte Hermes, cet outil n'est pas disponible.",
-      [MCP_ERROR_CODE.DENIAL_UNKNOWN]:
-        "L'appel a été refusé par un contrôle de sécurité ou de compte. Aucun appel n'a été " +
-        "passé. Les détails sont affichés dans le tableau de bord Hermes.",
-      [MCP_ERROR_CODE.NOT_FOUND]:
-        "Aucun appel avec cet identifiant n'a été trouvé pour ce compte. list_calls affiche " +
-        "les appels récents.",
-      [MCP_ERROR_CODE.NOT_PERMITTED]: "Cette action n'est pas disponible pour ce compte Hermes.",
-      [MCP_ERROR_CODE.REQUEST_REJECTED]:
-        "La demande a été rejetée. Veuillez vérifier la saisie et réessayer.",
-      [MCP_ERROR_CODE.TOO_MANY_REQUESTS]:
-        "Trop de demandes en peu de temps. Veuillez réessayer dans une minute.",
-      [MCP_ERROR_CODE.CALL_START_REJECTED]:
-        "L'appel n'a pas pu être démarré. Veuillez vérifier l'état dans list_calls avant " +
-        "de rappeler.",
-      [MCP_ERROR_CODE.RESTRICTED_PAYMENT_CARD]: (field: string) =>
-        `Non envoyé : le champ ${field} semble contenir un numéro de carte de paiement. ` +
-        "Hermes n'accepte pas les données de carte de paiement - veuillez le supprimer et réessayer.",
-      [MCP_ERROR_CODE.RESTRICTED_GOVERNMENT_ID]: (field: string) =>
-        `Non envoyé : le champ ${field} semble contenir un identifiant officiel (par exemple ` +
-        "un numéro de sécurité sociale, fiscal ou de passeport). Hermes n'accepte pas ces " +
-        "numéros - veuillez le supprimer et réessayer.",
-      [MCP_ERROR_CODE.RESTRICTED_CREDENTIAL]: (field: string) =>
-        `Non envoyé : le champ ${field} semble contenir des identifiants de connexion (mot de ` +
-        "passe, code PIN, code à usage unique, clé ou jeton). Hermes n'accepte pas ces " +
-        "identifiants - veuillez les supprimer et réessayer.",
-    }),
-    denials: MCP_DENIAL_TEXTS.fr,
-    emptyCalls: "Aucun appel pour le moment.",
-    emptyInbox: "Aucun nouvel appel.",
-    inboxSummaryUnavailable: "Résumé indisponible (erreur technique).",
-    callStillRunning:
-      "L'appel est encore en cours. Veuillez interroger get_call_status et réessayer plus tard.",
     awaitSummary: AWAIT_SUMMARY.fr,
-    consultNotReleasedHint: (tore: string[]) =>
-      `Remarque : la question au mandant n'est PAS autorisée pour cet appel (fermé : ${tore.map((tor: string) => `[${tor}]`).join(", ")}). Hermes ne peut pas interroger le mandant en cas de problème pendant l'appel.`,
-    consultPermissionHint:
-      "Remarque : les questions en direct pendant l'appel n'arrivent dans cette " +
-      "conversation que si l'autorisation d'outil du connecteur est accordée.",
-    callAlreadyRunningHint:
-      "Cet appel était déjà en cours - l'appel en cours est renvoyé, aucun second appel n'a été lancé.",
-    consultAnswerAccepted: countedText(
-      "fr",
-      (count: number) => `${String(count)} information transmise à l'appel.`,
-      (count: number) => `${String(count)} informations transmises à l'appel.`,
-    ),
-    consultAckAccepted: "Question accusée de réception - la réponse est attendue.",
-    consultAnswerRejected:
-      "Réponse rejetée (format ou longueur). La question reste ouverte - veuillez répondre plus brièvement.",
-    consultNoLongerOpen:
-      "Cette question n'est plus ouverte (déjà répondue ou appel terminé).",
-    emptyActionItems: "Aucune action en attente.",
-    appointmentPrefix: "(Rendez-vous) ",
-    agentStatus: Object.freeze({
-      number: "Numéro de l'agent",
-      owner: "Propriétaire",
-      calls: "Appels jusqu'ici",
-      permissions: "Autorisations",
-      permissionItems: Object.freeze({
-        summaries: "les résumés",
-        personalData: "les données personnelles",
-        bankData: "les données bancaires",
-      }),
-      permissionsAllowed: (items: string[]) => `Peut partager ${joinWithAnd(items, "et")}`,
-      permissionsNone: "Ne partage aucune donnée",
-      planUsage: (percent: number) => `Utilisation mensuelle : ${String(percent)} % des minutes incluses`,
-      planUsageUnknown: "Utilisation mensuelle : aucun forfait enregistré",
-    }),
     callFailedSummary: makeCallFailedSummary("L'appel n'a pas abouti.", FAILURE_REASON_TEXTS.fr),
+  }),
+});
+
+export const STATUS_ANSICHT_TEXTE = Object.freeze({
+  de: Object.freeze({
+    permissionItems: Object.freeze({
+      summaries: "Zusammenfassungen",
+      personalData: "persönliche Daten",
+      bankData: "Bankdaten",
+    }),
+    permissionsAllowed: (items: string[]) => `Darf ${joinWithAnd(items, "und")} weitergeben`,
+    permissionsNone: "Gibt keine Daten weiter",
+  }),
+  en: Object.freeze({
+    permissionItems: MCP_TEXTS.en.agentStatus.permissionItems,
+    permissionsAllowed: MCP_TEXTS.en.agentStatus.permissionsAllowed,
+    permissionsNone: MCP_TEXTS.en.agentStatus.permissionsNone,
+  }),
+  fr: Object.freeze({
+    permissionItems: Object.freeze({
+      summaries: "les résumés",
+      personalData: "les données personnelles",
+      bankData: "les données bancaires",
+    }),
+    permissionsAllowed: (items: string[]) => `Peut partager ${joinWithAnd(items, "et")}`,
+    permissionsNone: "Ne partage aucune donnée",
   }),
 });

@@ -5,7 +5,7 @@ import { INBOUND_NOTICES, withInboundNotice } from "./inbound-notice.ts";
 import { PROMPT_DE } from "./prompts/de.ts";
 import { PROMPT_FR } from "./prompts/fr.ts";
 import { PROMPT_EN } from "./prompts/en.ts";
-import { MCP_TEXTS } from "./mcp-texts.ts";
+import { ANRUF_ANSICHT_TEXTE, STATUS_ANSICHT_TEXTE } from "./mcp-texts.ts";
 import { GATE_TEXTS } from "./gate-texts.ts";
 import { afterGreeting, besitzerEroeffnung, besitzerFrage } from "./eroeffnung.ts";
 import { FAILURE_REASON_TEXTS, makeStatusBody } from "./failure-reason-texts.ts";
@@ -174,7 +174,8 @@ export const LOCALES = Object.freeze({
     inboundEroeffnung: makeInboundEroeffnung("de"),
     inboundEroeffnungOwner: makeInboundEroeffnungOwner("de"),
     inboundFehlersatz: makeInboundFehlersatz("de"),
-    mcp: MCP_TEXTS.de,
+    anrufAnsicht: ANRUF_ANSICHT_TEXTE.de,
+    statusAnsicht: STATUS_ANSICHT_TEXTE.de,
     gates: GATE_TEXTS.de,
     greetingVariants: Object.freeze([
       "Guten Tag, Sie sprechen mit dem KI-Assistenten von {owner}. Ich nehme Ihre Nachricht für {owner} auf. Wie kann ich helfen?",
@@ -251,7 +252,8 @@ export const LOCALES = Object.freeze({
     inboundEroeffnung: makeInboundEroeffnung("fr"),
     inboundEroeffnungOwner: makeInboundEroeffnungOwner("fr"),
     inboundFehlersatz: makeInboundFehlersatz("fr"),
-    mcp: MCP_TEXTS.fr,
+    anrufAnsicht: ANRUF_ANSICHT_TEXTE.fr,
+    statusAnsicht: STATUS_ANSICHT_TEXTE.fr,
     gates: GATE_TEXTS.fr,
     greetingVariants: Object.freeze([
       "Bonjour, vous êtes bien en ligne avec l'assistant IA de {owner}. Je prends note de votre message pour {owner}. Comment puis-je vous aider ?",
@@ -326,7 +328,8 @@ export const LOCALES = Object.freeze({
     inboundEroeffnung: makeInboundEroeffnung("en"),
     inboundEroeffnungOwner: makeInboundEroeffnungOwner("en"),
     inboundFehlersatz: makeInboundFehlersatz("en"),
-    mcp: MCP_TEXTS.en,
+    anrufAnsicht: ANRUF_ANSICHT_TEXTE.en,
+    statusAnsicht: STATUS_ANSICHT_TEXTE.en,
     gates: GATE_TEXTS.en,
     greetingVariants: Object.freeze([
       "Hello, you're through to {owner}'s AI assistant. I'll take a message for {owner}. How can I help?",

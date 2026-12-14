@@ -1,6 +1,7 @@
 import { WIDGET_LOCALE_META_KEY, primaryLanguage } from "../ui/widget-i18n.js";
 import { WIDGET_CALLS, type WidgetId } from "../ui/widget-catalog.ts";
 import { kundentext, type Textpaket } from "../i18n/kundentext.ts";
+import { MCP_TEXTS } from "../i18n/mcp-texts.ts";
 import { STARTSPRACHE } from "../konfiguration/standardsprache.ts";
 import { maskRestrictedText } from "../restricted-data.ts";
 import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
@@ -40,7 +41,7 @@ type Anruf = Omit<Parameters<typeof callOutcomeView>[0], "transcript"> & {
   transcript: { role?: string; text: string }[];
 };
 
-type Texte = Textpaket;
+type AnrufAnsichtTexte = Textpaket["anrufAnsicht"];
 
 interface ListeneintragAnsicht {
   id: string;
@@ -83,7 +84,7 @@ function callSubjectView(call: Pick<Anruf, "to" | "goal">): { to: string | null;
   };
 }
 
-function pickCallStatus(callId: string, call: Anruf, texts: Texte["mcp"]) {
+function pickCallStatus(callId: string, call: Anruf, texts: AnrufAnsichtTexte) {
   const visibleLines = RUNNING_STATUSES.has(mapStatus(call))
     ? call.transcript.slice(-LAST_TRANSCRIPT_LINES)
     : [];
@@ -133,7 +134,7 @@ function callTextLine(entry: ListeneintragAnsicht): string {
 async function callResultReply(callId: string, callRecord: Anruf) {
   const loc = texteDesAnrufs(callRecord);
   const fremderFehlschlag = mapStatus(callRecord) === "failed" ? await fehlschlagSatzFremd(callRecord) : null;
-  const texte = fremderFehlschlag === null ? loc.mcp : { ...loc.mcp, callFailedSummary: () => fremderFehlschlag };
+  const texte = fremderFehlschlag === null ? loc.anrufAnsicht : { ...loc.anrufAnsicht, callFailedSummary: () => fremderFehlschlag };
   const data = {
     ...pickTranscript(callId, callRecord, texte),
     ...callSubjectView(callRecord),
@@ -163,9 +164,9 @@ async function callResultReply(callId: string, callRecord: Anruf) {
   };
 }
 
-async function callsListReply(calls: Anruf[], loc: Texte) {
+async function callsListReply(calls: Anruf[]) {
   const entries = calls.map(pickCall);
-  const text = entries.length ? entries.map(callTextLine).join("\n") : loc.mcp.emptyCalls;
+  const text = entries.length ? entries.map(callTextLine).join("\n") : MCP_TEXTS.en.emptyCalls;
   return {
     content: [{ type: "text", text }],
     structuredContent: { calls: entries },
@@ -179,7 +180,7 @@ async function callsListReply(calls: Anruf[], loc: Texte) {
 async function callStatusResult({ call }: { call: Abrufer }, callId: string) {
   const callRecord = await call("GET", `/api/calls/${callId}`);
   requireFields(callRecord, { transcript: "array" });
-  const data = pickCallStatus(callId, callRecord, texteDesAnrufs(callRecord).mcp);
+  const data = pickCallStatus(callId, callRecord, texteDesAnrufs(callRecord).anrufAnsicht);
   return {
     content: [
       {
@@ -224,16 +225,15 @@ export function registerGetCallResult({ call, uiTool }: { call: Abrufer; uiTool:
     },
     async ({ call_id }) => {
       const callRecord = await call("GET", `/api/calls/${call_id}`);
-      if (callRecord.status === ANRUF_AKTIV) return errText(texteDesAnrufs(callRecord).mcp.callStillRunning);
+      if (callRecord.status === ANRUF_AKTIV) return errText(MCP_TEXTS.en.callStillRunning);
       requireFields(callRecord, { transcript: "array" });
       return callResultReply(call_id, callRecord);
     },
   );
 }
 
-export function registerListCalls({ call, loc, enableWidgetUi, uiTool }: {
+export function registerListCalls({ call, enableWidgetUi, uiTool }: {
   call: (method: string, path: string) => Promise<{ calls: Anruf[] }>;
-  loc: Texte;
   enableWidgetUi: (widgetId: WidgetId) => Record<string, unknown>;
   uiTool: (name: string, config: Record<string, unknown>, handler: () => Promise<unknown>) => void;
 }): void {
@@ -249,7 +249,7 @@ export function registerListCalls({ call, loc, enableWidgetUi, uiTool }: {
     async () => {
       const state = await call("GET", "/api/state");
       requireFields(state, { calls: "array" });
-      return callsListReply(state.calls, loc);
+      return callsListReply(state.calls);
     },
   );
 }

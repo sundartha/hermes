@@ -15,6 +15,7 @@ type AnrufAnsicht = Parameters<typeof ergebnisZustand>[0] & {
   queued?: boolean;
   summary?: unknown;
   stimmenAnzahl?: unknown;
+  language?: string;
   result?: Ergebnis;
 };
 
@@ -41,7 +42,7 @@ export function stimmenMeta(call: AnrufAnsicht): Record<string, unknown> {
   return Number.isInteger(call.stimmenAnzahl) ? { [STIMMEN_ANZAHL_META_KEY]: call.stimmenAnzahl } : {};
 }
 
-const AWAIT_SUMMARY_PLACEHOLDER = localeFor("de").mcp.awaitSummary;
+const AWAIT_SUMMARY_PLACEHOLDER = localeFor("de").anrufAnsicht.awaitSummary;
 
 function ersterText(kandidaten: unknown[]): string | undefined {
   for (const kandidat of kandidaten) {
