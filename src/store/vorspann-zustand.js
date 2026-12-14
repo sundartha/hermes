@@ -15,8 +15,9 @@ const MARKE_SQL = `UPDATE vorspann_zustand SET stand = stand || jsonb_build_obje
   WHERE call_id = $1 AND NOT stand ? $2::text RETURNING stand`;
 const ENTNEHMEN_SQL = `DELETE FROM vorspann_zustand WHERE call_id = $1 RETURNING callee_id, token, text, stand, aufgelegt, abgehoben`;
 const SPEICHERN_SQL = `UPDATE vorspann_zustand SET stand = $2::jsonb || stand, aufgelegt = COALESCE($3::jsonb, aufgelegt) WHERE call_id = $1`;
-const AUFGELEGT_ANLEGEN_SQL = `WITH neu AS (UPDATE vorspann_zustand SET aufgelegt = aufgelegt || to_jsonb($2::text) WHERE call_id = $1 AND NOT aufgelegt ? $2::text RETURNING call_id)
-  SELECT (EXISTS (SELECT 1 FROM neu) OR NOT EXISTS (SELECT 1 FROM vorspann_zustand WHERE call_id = $1)) AS beansprucht`;
+const AUFGELEGT_ANLEGEN_SQL = `WITH alt AS (SELECT aufgelegt ? $2::text AS schon FROM vorspann_zustand WHERE call_id = $1 FOR UPDATE),
+  neu AS (UPDATE vorspann_zustand SET aufgelegt = aufgelegt || to_jsonb($2::text) WHERE call_id = $1 AND NOT aufgelegt ? $2::text RETURNING call_id)
+  SELECT NOT COALESCE((SELECT schon FROM alt), false) AS beansprucht`;
 const AUFGELEGT_WEGNEHMEN_SQL = `UPDATE vorspann_zustand SET aufgelegt = aufgelegt - $2::text WHERE call_id = $1`;
 
 const zeileVon = (zeile) => zeile && { calleeId: zeile.callee_id, token: zeile.token, text: zeile.text, stand: zeile.stand, aufgelegt: zeile.aufgelegt, abgehoben: zeile.abgehoben, elBeinId: zeile.el_bein_id };
