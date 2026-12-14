@@ -21,18 +21,13 @@ import {
 import { callRows, callDirectionLabel, fillCallModal } from "../../apps/web/src/lib/render.js";
 import { STRINGS } from "../../apps/web/src/lib/i18n.js";
 import {
-  SUBSCRIBE_MESSAGES,
-  SUBSCRIBE_MESSAGES_DE,
-  CANCEL_MESSAGES,
-  CANCEL_MESSAGES_DE,
-  NEWSLETTER_MESSAGES,
-  NEWSLETTER_MESSAGES_DE,
-  PLAN_CHOICE_COPY,
-  PLAN_CHOICE_COPY_DE,
-  BILLING_STATUS_BADGE,
-  BILLING_STATUS_BADGE_DE,
   CANCEL_BUTTON_LABEL,
+  CANCEL_BUTTON_LABEL_EN,
   CONFIRM_CANCEL_BUTTON_LABEL,
+  CONFIRM_CANCEL_BUTTON_LABEL_EN,
+  cancelButtonLabel,
+  confirmCancelButtonLabel,
+  planTiles,
 } from "../../apps/web/src/lib/subscribe.js";
 
 test("GAP-30 (SOLL, rot) - Frontend- und Server-Feldkatalog sind identisch", () => {
@@ -49,41 +44,6 @@ test("GAP-30 (Mechanismus, gruen) - die restrict-only-Liste ist zwischen beiden 
     [...SELF_SERVICE_RESTRICT_ONLY_FIELDS].sort(),
     "der Paritaets-Mechanismus traegt fuer restrict-only - der GAP-30-Befund betrifft genau EINE Liste (FREE_FIELDS), nicht beide",
   );
-});
-
-const DICT_PAIRS = [
-  ["subscribe.js SUBSCRIBE_MESSAGES", SUBSCRIBE_MESSAGES, SUBSCRIBE_MESSAGES_DE],
-  ["subscribe.js CANCEL_MESSAGES", CANCEL_MESSAGES, CANCEL_MESSAGES_DE],
-  ["subscribe.js NEWSLETTER_MESSAGES", NEWSLETTER_MESSAGES, NEWSLETTER_MESSAGES_DE],
-  ["subscribe.js PLAN_CHOICE_COPY", PLAN_CHOICE_COPY, PLAN_CHOICE_COPY_DE],
-  ["subscribe.js BILLING_STATUS_BADGE", BILLING_STATUS_BADGE, BILLING_STATUS_BADGE_DE],
-];
-
-test("dashboard-i18n Etappe 2: jede DE-Uebersetzung hat einen EN-Zwilling (Schluesselparitaet der dynamischen Woerterbuecher)", () => {
-  for (const [name, en, de] of DICT_PAIRS) {
-    assert.deepEqual(
-      Object.keys(de).sort(),
-      Object.keys(en).sort(),
-      `${name}: DE-Woerterbuch driftet von den EN-Schluesseln (fehlender/ueberzaehliger Key)`,
-    );
-  }
-});
-
-test("dashboard-i18n Etappe 2: die gesetzlich vorgegebenen 312k-Knopftexte tauchen in KEINEM dynamischen Woerterbuch auf", () => {
-  const forbiddenValues = [CANCEL_BUTTON_LABEL, CONFIRM_CANCEL_BUTTON_LABEL];
-  for (const [name, en, de] of DICT_PAIRS) {
-    for (const [dictLabel, dict] of [["EN", en], ["DE", de]]) {
-      for (const key of Object.keys(dict)) {
-        assert.ok(!forbiddenValues.includes(key), `${name} (${dictLabel}): 312k-Wortlaut als Schluessel "${key}"`);
-      }
-      for (const value of Object.values(dict)) {
-        assert.ok(
-          !forbiddenValues.includes(value),
-          `${name} (${dictLabel}): enthaelt den gesetzlich vorgegebenen 312k-Wortlaut "${value}" als Wert - das darf nie uebersetzbar werden`,
-        );
-      }
-    }
-  }
 });
 
 function istLeer(wert) {
@@ -109,6 +69,7 @@ class Knoten {
     this.tag = tag;
     this.children = [];
     this.ownText = "";
+    this.dataset = {};
   }
   set textContent(text) {
     this.ownText = String(text);
@@ -128,6 +89,10 @@ class Knoten {
   addEventListener() {}
   kind(...stellen) {
     return stellen.reduce((knoten, stelle) => knoten.children[stelle], this);
+  }
+  mitKlasse(klasse) {
+    const eigene = this.className === klasse ? [this] : [];
+    return [...eigene, ...this.children.flatMap((kind) => kind.mitKlasse(klasse))];
   }
   alleTexte() {
     return [this.ownText, ...this.children.flatMap((kind) => kind.alleTexte())].filter(Boolean);
@@ -199,6 +164,65 @@ for (const sprache of ["en", "de"]) {
       fehlend,
       [],
       `jeder angezeigte Text der Anrufliste, Nummer und Einstellungen muss aus STRINGS.${sprache} in apps/web/src/lib/i18n.js kommen`,
+    );
+  });
+}
+
+const KUENDIGUNGS_WORTLAUT = {
+  de: { kuendigen: "Verträge kündigen", bestaetigen: "Jetzt kündigen" },
+  en: { kuendigen: "Cancel contracts", bestaetigen: "Cancel now" },
+};
+
+function textTeile(wert) {
+  return [wert].flat().map((teil) => (typeof teil === "string" ? teil : (teil?.text ?? "")));
+}
+
+test("§ 312k: die Kündigungsknöpfe tragen je Sprache genau den gesetzlichen Wortlaut", () => {
+  assert.equal(CANCEL_BUTTON_LABEL, KUENDIGUNGS_WORTLAUT.de.kuendigen);
+  assert.equal(CONFIRM_CANCEL_BUTTON_LABEL, KUENDIGUNGS_WORTLAUT.de.bestaetigen);
+  assert.equal(CANCEL_BUTTON_LABEL_EN, KUENDIGUNGS_WORTLAUT.en.kuendigen);
+  assert.equal(CONFIRM_CANCEL_BUTTON_LABEL_EN, KUENDIGUNGS_WORTLAUT.en.bestaetigen);
+  for (const sprache of ["de", "en"]) {
+    const angezeigt = mitSprache(sprache, () => ({
+      kuendigen: cancelButtonLabel(),
+      bestaetigen: confirmCancelButtonLabel(),
+    }));
+    assert.deepEqual(angezeigt, KUENDIGUNGS_WORTLAUT[sprache], `§ 312k-Wortlaut auf ${sprache} muss unverändert sein`);
+  }
+});
+
+test("§ 312k: der Wortlaut der Kündigungsknöpfe steht in keinem Wert von STRINGS.de", () => {
+  const verboten = [CANCEL_BUTTON_LABEL, CONFIRM_CANCEL_BUTTON_LABEL];
+  const treffer = Object.entries(STRINGS.de).filter(([, wert]) =>
+    textTeile(wert).some((teil) => verboten.some((wortlaut) => teil.includes(wortlaut))),
+  );
+  assert.deepEqual(treffer, [], "der gesetzlich vorgegebene § 312k-Wortlaut darf nie übersetzbar im Wörterbuch stehen");
+});
+
+const LEISTUNGSZEILEN = {
+  de: [
+    [
+      "30 Gesprächsminuten pro Monat",
+      "1 Telefonnummer",
+      "Nimmt Anrufe an und fasst sie zusammen",
+      "Anrufverlauf in deinem Bereich",
+    ],
+    ["120 Gesprächsminuten pro Monat", "1 Telefonnummer", "Ruft für dich an", "Bevorzugter Support"],
+  ],
+  en: [
+    ["30 minutes of calls per month", "1 phone number", "Answer and summarise calls", "Call history in your area"],
+    ["120 minutes of calls per month", "1 phone number", "Outgoing calls on your behalf", "Priority support"],
+  ],
+};
+
+for (const sprache of ["de", "en"]) {
+  test(`Tarifkacheln im Kundenbereich zeigen auf ${sprache} die Leistungszeilen in dieser Sprache (Starter, Pro)`, () => {
+    const kacheln = mitSprache(sprache, () => planTiles(doc));
+    const zeilen = kacheln.map((kachel) => kachel.mitKlasse("plan-feature").map((zeile) => zeile.textContent));
+    assert.deepEqual(
+      zeilen,
+      LEISTUNGSZEILEN[sprache],
+      `die Leistungszeilen der Tarifkacheln müssen auf ${sprache} in dieser Sprache erscheinen`,
     );
   });
 }
