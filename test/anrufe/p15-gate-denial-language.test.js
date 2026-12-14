@@ -9,7 +9,8 @@ import { mitSperreGelesen } from "../gemeinsam/sperre-gelesen-attrappe.js";
 import { vorspannDiAttrappe } from "../gemeinsam/vorspann-fahrzeug.js";
 import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
-const { makeOutboundGates, E164_FORMAT_ERROR } = ausgehendeSperren;
+const { makeOutboundGates } = ausgehendeSperren;
+const E164_KENNUNG = "invalid_e164";
 
 const CONFIG_IDENTIFIER = /\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+\b/;
 const KENNUNG = /^[a-z0-9_]+$/;
@@ -210,24 +211,20 @@ for (const testCase of CASES) {
   });
 }
 
-test("Formatfehler (400): sprach-unabhaengiger E164_FORMAT_ERROR, kein Audit", async () => {
+test("Formatfehler (400): sprach-unabhaengige Kennung invalid_e164, kein Audit", async () => {
   for (const language of SUPPORTED_LANGUAGES) {
     const { gates } = makeOutboundGates(makeDeps());
     const formatDenial = await gateBy(gates, "number_gate").run(baseCtx({ to: "keine-nummer", language }));
     assert.equal(formatDenial.status, 400);
     assert.equal(formatDenial.audit, null);
-    assert.equal(formatDenial.body.error, E164_FORMAT_ERROR);
+    assert.equal(formatDenial.body.error, E164_KENNUNG, `${language}: die Formatablehnung trägt die Kennung invalid_e164`);
     const trunkDenial = await gateBy(gates, "trunk_zero_normalized").run(
       baseCtx({ to: "+4901737123456", language }),
     );
     assert.equal(trunkDenial.status, 400);
     assert.equal(trunkDenial.audit, null);
-    assert.equal(trunkDenial.body.error, E164_FORMAT_ERROR);
+    assert.equal(trunkDenial.body.error, E164_KENNUNG, `${language}: die Fernvorwahl-Null trägt die Kennung invalid_e164`);
   }
-});
-
-test("P15b/C1: der E.164-Formattext ist englisch", () => {
-  assert.match(E164_FORMAT_ERROR, /must be E\.164/);
 });
 
 test("Kein Locale-Buendel fuehrt noch Sperrtexte (gates) oder MCP-Texte (mcp)", () => {
@@ -237,7 +234,7 @@ test("Kein Locale-Buendel fuehrt noch Sperrtexte (gates) oder MCP-Texte (mcp)", 
   }
 });
 
-test("P15b/C1: die Anruf-Route lehnt eine Nummer mit Fernvorwahl-Null vor allen Gates mit dem E.164-Formattext ab", async () => {
+test("P15b/C1: die Anruf-Route lehnt eine Nummer mit Fernvorwahl-Null vor allen Gates mit der Kennung invalid_e164 ab", async () => {
   const { makeCallRoutes } = await import("../../src/routes/api-calls.ts");
   const gelaufeneGates = [];
   const router = makeCallRoutes({
@@ -262,7 +259,7 @@ test("P15b/C1: die Anruf-Route lehnt eine Nummer mit Fernvorwahl-Null vor allen 
     return { status: gesendet.status, inhalt: await gesendet.json() };
   });
   assert.equal(antwort.status, HTTP_BAD_REQUEST);
-  assert.deepEqual(antwort.inhalt, { error: E164_FORMAT_ERROR });
+  assert.deepEqual(antwort.inhalt, { error: E164_KENNUNG }, "die Route antwortet mit der Kennung invalid_e164");
   assert.deepEqual(gelaufeneGates, []);
 });
 

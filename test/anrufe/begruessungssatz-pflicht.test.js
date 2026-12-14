@@ -155,7 +155,7 @@ test("Begrüßungssatz ist Pflicht: place_call (MCP) ohne opening_sentence ergib
   });
 });
 
-test("Begrüßungssatz ist Pflicht: ohne to oder objective bleibt die Meldung „to und objective sind Pflicht“", { timeout: ZEITGRENZE_MS }, async () => {
+test("Begrüßungssatz ist Pflicht: ohne to oder objective bleibt die Kennung to_and_objective_required", { timeout: ZEITGRENZE_MS }, async () => {
   await mitHermes(async (srv) => {
     for (const [fall, koerper] of [
       ["ohne objective, mit Satz", { to: EIGENE_NUMMER, opening_sentence: SATZ, language: "de" }],
@@ -164,7 +164,7 @@ test("Begrüßungssatz ist Pflicht: ohne to oder objective bleibt die Meldung �
     ]) {
       const antwort = await perHttp(srv, koerper);
       assert.equal(antwort.status, HTTP_BAD_REQUEST, fall);
-      assert.deepEqual(JSON.parse(antwort.text), { error: "to und objective sind Pflicht" }, fall);
+      assert.deepEqual(JSON.parse(antwort.text), { error: "to_and_objective_required" }, `${fall}: Kennung statt Satz`);
     }
     assert.deepEqual(await ausgehendeAnrufe(srv), []);
   });

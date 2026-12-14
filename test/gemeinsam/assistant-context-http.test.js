@@ -48,7 +48,7 @@ test("HC2 Flag an, key_facts-Eintrag > 200 Zeichen -> 400 (Validierung vor Telef
   try {
     const res = await placeCall(srv, { context: { key_facts: ["a".repeat(201)] } });
     assert.equal(res.status, 400, "uebergrosser key_facts-Eintrag -> 400");
-    assert.match((await res.json()).error, /key_facts/i);
+    assert.deepEqual(await res.json(), { error: "list_entry_too_long", field: "context.key_facts", max: 200 }, "Kennung mit Feld und Eintragslänge 200");
     assert.equal((await outboundCallsTo(srv)).length, 0, "kein Call bei 400");
   } finally {
     await srv.stop();
@@ -60,7 +60,7 @@ test("AL-P9-9 Flag an, open_questions-Eintrag > 300 Zeichen -> 400 (Validierung 
   try {
     const res = await placeCall(srv, { context: { open_questions: ["a".repeat(301)] } });
     assert.equal(res.status, 400, "uebergrosser open_questions-Eintrag -> 400");
-    assert.match((await res.json()).error, /open_questions/i);
+    assert.deepEqual(await res.json(), { error: "list_entry_too_long", field: "context.open_questions", max: 300 }, "Kennung mit Feld und Eintragslänge 300");
     assert.equal((await outboundCallsTo(srv)).length, 0, "kein Call bei 400");
   } finally {
     await srv.stop();
@@ -72,19 +72,19 @@ test("HC3 Flag an, summary > 1000 Zeichen -> 400", async () => {
   try {
     const res = await placeCall(srv, { context: { summary: "a".repeat(1001) } });
     assert.equal(res.status, 400, "uebergrosse summary -> 400");
-    assert.match((await res.json()).error, /summary/i);
+    assert.deepEqual(await res.json(), { error: "too_long", field: "context.summary", max: 1000 }, "Kennung mit Feld und Höchstlänge 1000");
     assert.equal((await outboundCallsTo(srv)).length, 0, "kein Call bei 400");
   } finally {
     await srv.stop();
   }
 });
 
-test("HC4 Flag an, context kein Objekt -> 400 (context must be an object)", async () => {
+test("HC4 Flag an, context kein Objekt -> 400 (not_an_object)", async () => {
   const srv = await starteHermesAufPglite({ env: { ...abbrechend.env, ...FLAG_ON } });
   try {
     const res = await placeCall(srv, { context: "x" });
     assert.equal(res.status, 400, "Nicht-Objekt -> 400");
-    assert.match((await res.json()).error, /context must be an object/, "der Eingabehinweis ist englisch");
+    assert.deepEqual(await res.json(), { error: "not_an_object", field: "context" }, "der Eingabefehler ist Kennung mit Feld");
     assert.equal((await outboundCallsTo(srv)).length, 0, "kein Call bei 400");
   } finally {
     await srv.stop();

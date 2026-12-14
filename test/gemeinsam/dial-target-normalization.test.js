@@ -183,7 +183,7 @@ test("POST /api/calls: nationale Schreibweise wird deterministisch normalisiert"
     try {
       const res = await placeCall(srv, DE_TARGET_NATIONAL);
       assert.equal(res.status, 400, "eine fuehrende 0 ist im NANP-Heimatland keine gueltige Schreibweise");
-      assert.match((await res.json()).error, /E\.164/);
+      assert.equal((await res.json()).error, "invalid_e164", "Kennung invalid_e164 statt E.164-Satz");
     } finally {
       await srv.stop();
     }
@@ -195,7 +195,7 @@ test("POST /api/calls: nationale Schreibweise wird deterministisch normalisiert"
       assert.equal((await placeCall(srv, `0049${DE_TARGET_NATIONAL.slice(1)}`)).status, 500);
       const res = await placeCall(srv, `0049${DE_TARGET_NATIONAL}`);
       assert.equal(res.status, 400, "materialisierter Trunk-0 muss abgewiesen werden");
-      assert.match((await res.json()).error, /E\.164/);
+      assert.equal((await res.json()).error, "invalid_e164", "Kennung invalid_e164 statt E.164-Satz");
     } finally {
       await srv.stop();
     }
@@ -263,7 +263,7 @@ test("POST /api/calls: nationale Schreibweise wird deterministisch normalisiert"
       try {
         const res = await placeCall(srv, "8912345678");
         assert.equal(res.status, 400, "kein NANP-Fremdanruf-Pfad ohne bestaetigtes Tenant-Herkunftsland");
-        assert.match((await res.json()).error, /E\.164/);
+        assert.equal((await res.json()).error, "invalid_e164", "Kennung invalid_e164 statt E.164-Satz");
         const call = (await srv.leseSpeicher()).calls.find((c) => c.direction === "outbound" && c.to === "+18912345678");
         assert.equal(call, undefined, "kein Call-Record mit dem faelschlich materialisierten NANP-Ziel");
       } finally {
@@ -401,7 +401,7 @@ test("Tenant ohne privateNumber + US-DID: ITU-Wahl geht, unplausible NANP-Form n
     try {
       const res = await placeCall(srv, "0301234567");
       assert.equal(res.status, 400, "eine NANP-unplausible 10-stellige Eingabe darf nicht materialisiert werden");
-      assert.match((await res.json()).error, /E\.164/);
+      assert.equal((await res.json()).error, "invalid_e164", "Kennung invalid_e164 statt E.164-Satz");
     } finally {
       await srv.stop();
     }

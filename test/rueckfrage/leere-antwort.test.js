@@ -205,11 +205,11 @@ const UNGUELTIGE_ANRUF_KOERPER = [
   ["objective null", JSON.stringify({ to: ZIEL, objective: null }), "application/json"],
 ];
 
-test("POST /api/calls: Körper ohne to und objective antwortet 400 mit dem Text der Handprüfung", async () => {
+test("POST /api/calls: Körper ohne to und objective antwortet 400 mit der Kennung der Handprüfung", async () => {
   for (const [fall, koerper, typ] of UNGUELTIGE_ANRUF_KOERPER) {
     const antwort = await sendeAnJson("/api/calls", koerper, { "Content-Type": typ });
     assert.equal(antwort.status, HTTP_BAD_REQUEST, fall);
-    assert.deepEqual(await antwort.json(), { error: "to und objective sind Pflicht" }, fall);
+    assert.deepEqual(await antwort.json(), { error: "to_and_objective_required" }, `${fall}: Kennung statt Satz`);
   }
 });
 

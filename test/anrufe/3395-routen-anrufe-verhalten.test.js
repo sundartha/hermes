@@ -32,7 +32,7 @@ const post = (srv, path, body) => json(`${srv.localUrl}${path}`, "POST", body);
 test("3395-R1: POST /api/calls lehnt unvollstaendige und falsch formatierte Anfragen mit genauem Text ab", async () => {
   const srv = await starteHermesAufPglite({ env: BASE_ENV, seed: seedState() });
   try {
-    const pflicht = { error: "to und objective sind Pflicht" };
+    const pflicht = { error: "to_and_objective_required" };
     for (const body of [{ objective: "x" }, { to: PEER }, {}, { to: "", objective: "x" }]) {
       const res = await post(srv, "/api/calls", body);
       assert.equal(res.status, HTTP_BAD_REQUEST, JSON.stringify(body));
@@ -41,8 +41,8 @@ test("3395-R1: POST /api/calls lehnt unvollstaendige und falsch formatierte Anfr
     const nullNachVorwahl = await post(srv, "/api/calls", { to: "+4901511234567", objective: "x", opening_sentence: "Es geht um Folgendes: x." });
     assert.equal(nullNachVorwahl.status, HTTP_BAD_REQUEST);
     assert.deepEqual(await nullNachVorwahl.json(), {
-      error: "'to' must be E.164, e.g. +4917212345678",
-    });
+      error: "invalid_e164",
+    }, "die Formatablehnung trägt die Kennung invalid_e164 statt eines Satzes");
   } finally {
     await srv.stop();
   }
@@ -55,7 +55,7 @@ test("3395-R2: Sprachwahl - unbekannte Sprache nennt die erlaubten, bekannte ohn
     assert.equal(unbekannt.status, HTTP_BAD_REQUEST);
     const body = await unbekannt.json();
     assert.equal(body.code, "invalid_language");
-    assert.equal(body.error, "invalid_language: language must be an ISO language code such as de, es or pt-br");
+    assert.deepEqual(body, { error: "invalid_language", code: "invalid_language" }, "die ungültige Sprache trägt nur die Kennung invalid_language");
 
     const nichtVerfuegbar = await post(srv, "/api/calls", { to: PEER, objective: "x", language: "de", opening_sentence: "Es geht um Folgendes: x." });
     assert.equal(nichtVerfuegbar.status, HTTP_OK);

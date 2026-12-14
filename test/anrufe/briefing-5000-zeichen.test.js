@@ -12,7 +12,7 @@ const BRIEFING_HOECHSTLAENGE = 5000;
 const ZIEL = "+491713920012";
 const AUFTRAG = "Ich möchte einen Termin für einen Herrenhaarschnitt vereinbaren.";
 const SATZ = "Ich rufe an, um einen Termin für einen Herrenhaarschnitt zu vereinbaren.";
-const MELDUNG_ZU_LANG = "briefing is too long (max. 5000 characters)";
+const KOERPER_ZU_LANG = { error: "too_long", field: "briefing", max: BRIEFING_HOECHSTLAENGE };
 
 const briefingMitLaenge = (laenge) => `${"Max mag kurze Haare und kommt gern samstags. ".repeat(laenge).slice(0, laenge - 1)}.`;
 const BRIEFING_HOECHSTLAENGE_TEXT = briefingMitLaenge(BRIEFING_HOECHSTLAENGE);
@@ -110,7 +110,7 @@ test("Briefing mit 5001 Zeichen: HTTP 400 und MCP-Eingabefehler mit der Meldung 
   await mitHermes(async (srv) => {
     const perRoute = await perHttp(srv, BRIEFING_ZU_LANG);
     assert.equal(perRoute.status, HTTP_BAD_REQUEST, `POST /api/calls lehnt 5001 Zeichen ab: ${perRoute.text}`);
-    assert.deepEqual(JSON.parse(perRoute.text), { error: MELDUNG_ZU_LANG }, "die Meldung nennt die Höchstlänge 5000");
+    assert.deepEqual(JSON.parse(perRoute.text), KOERPER_ZU_LANG, "die Antwort nennt Kennung, Feld und Höchstlänge 5000");
     const perWerkzeug = await perMcp(srv, BRIEFING_ZU_LANG);
     assert.equal(perWerkzeug.abgelehnt, true, `place_call lehnt 5001 Zeichen ab: ${perWerkzeug.text}`);
     assert.match(perWerkzeug.text, /briefing is too long \(max\. 5000 characters\)/, "der Eingabefehler nennt die Höchstlänge 5000 auf Englisch");

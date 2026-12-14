@@ -38,12 +38,12 @@ test("HM1 gueltiges Mandat: erreicht den Originate (offline 500) + persistiert n
   }
 });
 
-test("HM2 on_out_of_scope mit unbekanntem Wert -> 400, Fehlertext nennt on_out_of_scope, kein Call", async () => {
+test("HM2 on_out_of_scope mit unbekanntem Wert -> 400, Fehler nennt das Feld on_out_of_scope, kein Call", async () => {
   const srv = await starteHermesAufPglite({ env: abbrechend.env });
   try {
     const res = await placeCall(srv, { mandate: { on_out_of_scope: "nope" } });
     assert.equal(res.status, 400);
-    assert.match((await res.json()).error, /on_out_of_scope/i);
+    assert.deepEqual(await res.json(), { error: "not_allowed_value", field: "mandate.on_out_of_scope", allowed: ["take_message", "decline", "accept_best"] }, "Kennung mit Feld und erlaubten Werten");
     assert.equal((await outboundCallsTo(srv)).length, 0, "kein Call bei 400");
   } finally {
     await srv.stop();
@@ -55,19 +55,19 @@ test("HM3 decide_freely > 1000 Zeichen -> 400, kein Call", async () => {
   try {
     const res = await placeCall(srv, { mandate: { decide_freely: "a".repeat(1001) } });
     assert.equal(res.status, 400);
-    assert.match((await res.json()).error, /decide_freely/i);
+    assert.deepEqual(await res.json(), { error: "too_long", field: "mandate.decide_freely", max: 1000 }, "Kennung mit Feld und Höchstlänge 1000");
     assert.equal((await outboundCallsTo(srv)).length, 0, "kein Call bei 400");
   } finally {
     await srv.stop();
   }
 });
 
-test("HM4 mandate als Nicht-Objekt -> 400 (mandate must be an object)", async () => {
+test("HM4 mandate als Nicht-Objekt -> 400 (not_an_object)", async () => {
   const srv = await starteHermesAufPglite({ env: abbrechend.env });
   try {
     const res = await placeCall(srv, { mandate: "text" });
     assert.equal(res.status, 400);
-    assert.match((await res.json()).error, /mandate must be an object/, "der Eingabehinweis ist englisch");
+    assert.deepEqual(await res.json(), { error: "not_an_object", field: "mandate" }, "der Eingabefehler ist Kennung mit Feld");
     assert.equal((await outboundCallsTo(srv)).length, 0, "kein Call bei 400");
   } finally {
     await srv.stop();

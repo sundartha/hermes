@@ -59,7 +59,7 @@ test("Eingabe-Validierung /api/calls", async (t) => {
       for (const to of ["12345", "+012345678", "+49abc123456", "+4915112345678901234", "+49"]) {
         const res = await call({ to, objective: "Termin", opening_sentence: "Es geht um Folgendes: Termin." });
         assert.equal(res.status, 400, `Nummer ${to} muss abgelehnt werden`);
-        assert.match((await res.json()).error, /E\.164/);
+        assert.equal((await res.json()).error, "invalid_e164", "Kennung invalid_e164 statt E.164-Satz");
       }
     });
 
