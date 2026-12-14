@@ -9,6 +9,7 @@ export const HUD_CARD_CSS = `
     --font-sans:"Space Grotesk",system-ui,sans-serif;
     --ease:cubic-bezier(0.22,1,0.36,1);
     --wing-size:86px;
+    --space-2:2px; --space-3:3px; --space-4:4px; --space-6:6px; --space-8:8px; --space-10:10px; --space-12:12px; --space-14:14px; --space-16:16px; --space-20:20px; --space-24:24px;
     --color-accent-light:#c8a673;
     --color-accent-light-strong:#c8a673;
     --color-accent-light-rgb:200,166,115;
