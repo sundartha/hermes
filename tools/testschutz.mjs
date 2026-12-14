@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 
 import { IMPORT_PRAEFIX, QUELLDATEI, alleSeiten, api, apiSenden, entfernteZeilen, ereignis, geaenderteDateien, inhaltAn, jobLog } from "./github.mjs";
 
-const GESCHUETZT = /^test\//;
+const GESCHUETZT = /^(?:apps\/web\/)?test\//;
 const AUSGENOMMEN = new Set(["test/testbaenke-run.mjs"]);
 const GELOESCHT = "D";
 const GEAENDERT = "M";
@@ -133,7 +133,7 @@ function sammlePfade(tests) {
   const erster = new Map();
   const letzter = new Map();
   for (const test of tests) {
-    const ausgabe = gitText(["diff-tree", "-r", "--no-renames", "--name-status", test.elter, test.commit, "--", "test"]);
+    const ausgabe = gitText(["diff-tree", "-r", "--no-renames", "--name-status", test.elter, test.commit, "--", "test", "apps/web/test"]);
     for (const zeile of ausgabe.split("\n").filter((eintrag) => eintrag !== "")) {
       const [status, pfad] = zeile.split("\t");
       if (AUSGENOMMEN.has(pfad)) continue;
