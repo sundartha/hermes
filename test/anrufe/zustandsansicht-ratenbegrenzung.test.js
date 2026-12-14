@@ -315,14 +315,14 @@ test("GET /api/calls/:id: eigener Anruf ohne interne Felder, fremder oder unbeka
     assert.equal("streamToken" in body, false);
     const unbekannt = await abrufMitFrist(`${base}/api/calls/call_9`);
     assert.equal(unbekannt.status, LESE_NICHT_GEFUNDEN);
-    assert.deepEqual(await unbekannt.json(), { error: "not found" });
+    assert.deepEqual(await unbekannt.json(), { error: "not_found" });
   });
   await mitLeseApp(
     lesespeicher(),
     async ({ base }) => {
       const fremd = await abrufMitFrist(`${base}/api/calls/call_1`);
       assert.equal(fremd.status, LESE_NICHT_GEFUNDEN);
-      assert.deepEqual(await fremd.json(), { error: "not found" });
+      assert.deepEqual(await fremd.json(), { error: "not_found" });
     },
     { besitzt: false },
   );

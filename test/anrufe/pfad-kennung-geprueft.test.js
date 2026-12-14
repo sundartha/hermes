@@ -54,7 +54,7 @@ test("pfad-kennung-geprueft: eine Kennung genau an der Grenze wird angenommen un
     for (const route of ROUTEN) {
       const res = await rufe(srv, route, "x".repeat(GRENZE));
       assert.equal(res.status, HTTP_NOT_FOUND, route[1]("x"));
-      assert.deepEqual(await res.json(), { error: "not found" }, route[1]("x"));
+      assert.deepEqual(await res.json(), { error: "not_found" }, route[1]("x"));
     }
   });
 });

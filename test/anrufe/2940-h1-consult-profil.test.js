@@ -50,7 +50,7 @@ test("2940-H1-1: ohne Rueckfrage-Freigabe antwortet die Abfrage mit 404 not foun
   await mitServer(seedMit({ allowConsult: false }), async (srv) => {
     const res = await abrufMitFrist(`${srv.localUrl}/api/calls/call_h1/consult`, { headers: KOPF });
     assert.equal(res.status, HTTP_NOT_FOUND);
-    assert.deepEqual(await res.json(), { error: "not found" });
+    assert.deepEqual(await res.json(), { error: "not_found" });
   });
 });
 

@@ -136,7 +136,7 @@ test("3403-A4: Anrufe eines anderen Mandanten sind bei Abfrage, Antwort und Abbr
     ],
   });
   await mitServer(mitMandant, async (srv) => {
-    const nichtGefunden = { error: "not found" };
+    const nichtGefunden = { error: "not_found" };
     const abfrage = await abrufMitFrist(`${srv.localUrl}/api/calls/call_fremd/consult`);
     assert.equal(abfrage.status, HTTP_NOT_FOUND);
     assert.deepEqual(await abfrage.json(), nichtGefunden);

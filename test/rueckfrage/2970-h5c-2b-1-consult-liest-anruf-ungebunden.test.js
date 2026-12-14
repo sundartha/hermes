@@ -67,7 +67,7 @@ test("CONSULT-POLL-B-2: Poll auf Instanz B: anderer Mandant bekommt 404", async 
     await legeAnrufAn(sql, "completed");
     const antwort = await mandantenAbruf(b, MANDANT_N.sub).hole(`/api/calls/${CALL_ID}/consult`);
     assert.equal(antwort.status, HTTP_NOT_FOUND);
-    assert.equal((await antwort.json()).error, "not found");
+    assert.equal((await antwort.json()).error, "not_found");
   });
 });
 

@@ -29,7 +29,7 @@ test("anruf-fremder-mandant-404: GET /api/calls/:id liefert fuer den Anruf eines
     const fremd = await abrufMitFrist(`${srv.localUrl}/api/calls/call_fremd`);
     assert.equal(fremd.status, HTTP_NOT_FOUND);
     const koerper = await fremd.json();
-    assert.deepEqual(koerper, { error: "not found" });
+    assert.deepEqual(koerper, { error: "not_found" });
     assert.equal(JSON.stringify(koerper).includes("Geheim"), false);
 
     const eigen = await abrufMitFrist(`${srv.localUrl}/api/calls/call_eigen`);
