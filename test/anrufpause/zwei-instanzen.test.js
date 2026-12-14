@@ -10,7 +10,7 @@ const HTTP_FORBIDDEN = 403;
 const STATEMENT_FRIST_MS = 30_000;
 const DEPLOY_TOKEN = "anrufpause-zwei-instanzen-token-0123456789";
 const PAUSE_PFAD = "/intern/anrufpause";
-const PAUSENTEXT = "Ausgehende Anrufe sind pausiert (Anrufpause).";
+const PAUSENTEXT = "frozen";
 const PAUSEN_AUDIT = "grund=frozen quelle=anrufpause";
 const TABELLE = "platform_anrufpause";
 const TABELLE_VERSTECKT = "platform_anrufpause_versteckt";

@@ -71,7 +71,7 @@ test("Flag an: Tenant OHNE ownerName -> 403 keine_identitaet, KEIN Call (fail-cl
   try {
     const res = await placeCall(srv, SUB_A);
     assert.equal(res.status, 403, "kein registrierter Auftraggeber-Name -> Reject");
-    assert.match((await res.json()).error, /Auftraggeber-Name/, "Identitaets-Gate-Fehlertext");
+    assert.equal((await res.json()).error, "keine_identitaet", "error ist die Kennung des Sperrgrunds keine_identitaet");
     assert.equal((await outboundCalls(srv)).length, 0, "Reject VOR createCall -> kein Call");
   } finally {
     await srv.stop();

@@ -133,8 +133,8 @@ test("outbound_frozen: config.outboundFrozen -> 403 grund=frozen, kein requested
   assert.equal(requestTenantCalls, 0, "outbound_frozen feuert VOR resolve_identity");
 });
 
-const PAUSENTEXT = "Ausgehende Anrufe sind pausiert (Anrufpause).";
-const SPERRTEXT = "Outbound-Anrufe sind derzeit gesperrt (OUTBOUND_FROZEN).";
+const PAUSENTEXT = "frozen";
+const SPERRTEXT = "frozen";
 const SPERRFAELLE = [
   { fall: "nur Anrufpause", frozen: false, pause: true, text: PAUSENTEXT, zusatz: " quelle=anrufpause" },
   { fall: "nur OUTBOUND_FROZEN", frozen: true, pause: false, text: SPERRTEXT, zusatz: "" },

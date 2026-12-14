@@ -34,7 +34,7 @@ const PAUSENTEXT =
 const AUFTRAG = { to: ZIEL, objective: "Termin vereinbaren", opening_sentence: satzAusAuftrag("Termin vereinbaren") };
 const PAUSE_TABELLE_WEG = "ALTER TABLE platform_anrufpause RENAME TO platform_anrufpause_weg";
 const PAUSE_TABELLE_ZURUECK = "ALTER TABLE platform_anrufpause_weg RENAME TO platform_anrufpause";
-const REST_PAUSENFEHLER = { error: "Ausgehende Anrufe sind pausiert (Anrufpause).", reason: "frozen" };
+const REST_PAUSENFEHLER = { error: "frozen", reason: "frozen" };
 
 const telnyxEnv = (attrappe) => ({
   ...vorspannUmgebung({ attrappe, signer: makeTelnyxSigner(), publicUrl: "https://agent.test", kennung: "pause" }),

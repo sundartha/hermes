@@ -16,7 +16,7 @@ const MINUTE_MS = 60_000;
 const STUNDE_MS = 60 * MINUTE_MS;
 const ZIEL = "+4915112349901";
 const ANDERES_ZIEL = "+4915112349902";
-const GATE_FEHLER = "Sicherheitspruefung derzeit nicht moeglich. Der Anruf wurde nicht gestartet.";
+const GATE_FEHLER = "gate_error";
 const ANLEGEN_FEHLER =
   "Anruf konnte nicht angelegt werden. Es wurde nicht gewaehlt, es entstehen keine Kosten.";
 const GROSSES_LIMIT = "50";

@@ -95,7 +95,7 @@ test("W5-3: suspendierter Tenant -> 403 (Defense-in-depth), auch mit unrestricte
   try {
     const res = await placeCall(srv, SUB_A);
     assert.equal(res.status, 403, "suspended -> hart abgewiesen, trotz unrestricted-Profil");
-    assert.match((await res.json()).error, /Subscription inactive|blocked/i);
+    assert.equal((await res.json()).error, "abo", "error ist die Kennung des Sperrgrunds");
     assert.equal((await outboundCalls(srv)).length, 0, "Reject VOR createCall -> kein Call");
   } finally {
     await srv.stop();

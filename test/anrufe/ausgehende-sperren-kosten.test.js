@@ -96,7 +96,7 @@ test("3395-R4: Herkunft - die Absendernummer muss im Zielland des Mandanten zuge
   ];
   await mitServer({ seed: aufbau(zeilen) }, async (srv) => {
     assert.equal((await rufe(srv, "heimisch")).status, HTTP_OK);
-    abgelehnt(await rufe(srv, "fremd"), [HTTP_FORBIDDEN, "herkunft"], "Outbound blocked: the active number of this tenant is not registered in the destination country.",
+    abgelehnt(await rufe(srv, "fremd"), [HTTP_FORBIDDEN, "herkunft"], "herkunft",
     );
     assert.deepEqual(await anrufeVon(srv, "fremd"), []);
     assert.equal((await rufe(srv, "auslandsziel", { to: AT_ZIEL })).status, HTTP_OK);

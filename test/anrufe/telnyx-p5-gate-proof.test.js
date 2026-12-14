@@ -110,7 +110,7 @@ test("Gate 3 ownerName: fehlender Auftraggeber-Name blockt (403)", async () => {
     status: 403,
     grund: "keine_identitaet",
   });
-  assert.match((await res.json()).error, /Auftraggeber-Name/);
+  assert.equal((await res.json()).error, "keine_identitaet", "error ist die Kennung des Sperrgrunds");
 });
 
 test("Gate 4 Denylist: Notruf-Kurzwahl blockt (403)", async () => {
@@ -186,7 +186,7 @@ test("Gate 10 Verifikation: suspendierter Tenant blockt (403, Defense-in-depth)"
     status: 403,
     grund: "abo",
   });
-  assert.match((await res.json()).error, /Subscription inactive|blocked/i);
+  assert.equal((await res.json()).error, "abo", "error ist die Kennung des Sperrgrunds");
 });
 
 test("Gate 11 Budget: erschoepftes Tenant-Budget blockt (402)", async () => {
