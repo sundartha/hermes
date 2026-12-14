@@ -3,13 +3,15 @@ import http from "node:http";
 import { after, before, test } from "node:test";
 
 import { registerTools } from "../../src/mcp-tools.js";
-import { MCP_TEXTS, MCP_ERROR_CODE } from "../../src/i18n/mcp-texts.ts";
 import { seedCall, seedState } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 
 const HTTP_BAD_REQUEST = 400;
+const MCP_ANTWORT_ABGELEHNT =
+  "Answer rejected (format or length). The question stays open - please answer more briefly.";
+const MCP_ANFRAGE_ABGELEHNT = "The request was rejected. Please check the input and try again.";
 const KENNUNG = /^[a-z0-9_]+$/;
 const MANDANT = "owner";
 const ZIEL = "+4915112345678";
@@ -251,7 +253,7 @@ test("answer_consult (MCP): ungültige answers zeigen den englischen Ablehnungst
     for (const fall of RUECKFRAGE_FAELLE) {
       const ergebnis = await handlers.get("answer_consult")({ call_id: KONSULT_ANRUF, event_id: "c0", answers: fall.answers });
       const text = mcpTextOf(ergebnis);
-      assert.equal(text, MCP_TEXTS.en.consultAnswerRejected, `${fall.ausloeser}: ${text}`);
+      assert.equal(text, MCP_ANTWORT_ABGELEHNT, `${fall.ausloeser}: ${text}`);
       assert.equal(ergebnis.structuredContent.accepted, false, fall.ausloeser);
     }
   });
@@ -279,7 +281,7 @@ test("place_call (MCP): eine 400-Kennung ohne Eintrag in der Tabelle zeigt den T
     assert.equal(ergebnis.isError, true);
     assert.equal(
       mcpTextOf(ergebnis),
-      MCP_TEXTS.en.errors[MCP_ERROR_CODE.REQUEST_REJECTED],
+      MCP_ANFRAGE_ABGELEHNT,
       "eine unbekannte Kennung erscheint nie roh, sondern als allgemeine Ablehnung",
     );
   });
