@@ -45,14 +45,46 @@ export function t(key, lang = getLang()) {
   return STRINGS[lang]?.[key] ?? STRINGS.en[key] ?? key;
 }
 
-export function applyStaticTranslations(root = document) {
+function richNode(part) {
+  if (typeof part === "string") return document.createTextNode(part);
+  const element = document.createElement(part.tag);
+  element.textContent = part.text;
+  if (part.className) element.className = part.className;
+  if (part.href) element.setAttribute("href", part.href);
+  return element;
+}
+
+function showsChildren(node, children) {
+  return (
+    node.childNodes.length === children.length &&
+    children.every((child, index) => child.isEqualNode(node.childNodes[index]))
+  );
+}
+
+function plainText(value) {
+  return typeof value === "string" ? value : value.map((part) => (typeof part === "string" ? part : part.text)).join("");
+}
+
+function applyContent(node, value) {
+  const children = (typeof value === "string" ? [value] : value).map(richNode);
+  if (!showsChildren(node, children)) node.replaceChildren(...children);
+}
+
+function applyAttributes(node, lang) {
+  for (const pair of (node.dataset.i18nAttr || "").split(";")) {
+    const [attr, key] = pair.split(":").map((part) => (part || "").trim());
+    const value = attr && key ? t(key, lang) : key;
+    if (value !== key) node.setAttribute(attr, plainText(value));
+  }
+}
+
+export function applyStaticTranslations(root = document, lang = getLang()) {
   for (const node of root.querySelectorAll("[data-i18n]")) {
-    node.textContent = t(node.dataset.i18n);
+    const key = node.dataset.i18n;
+    const value = t(key, lang);
+    if (value !== key) applyContent(node, value);
   }
-  for (const node of root.querySelectorAll("[data-i18n-attr]")) {
-    const [attr, key] = (node.dataset.i18nAttr || "").split(":");
-    if (attr && key) node.setAttribute(attr.trim(), t(key.trim()));
-  }
+  for (const node of root.querySelectorAll("[data-i18n-attr]")) applyAttributes(node, lang);
 }
 
 export function tPair(en, de) {
@@ -66,6 +98,16 @@ export function tDyn(dict, key) {
 
 const emphasis = (text) => ({ tag: "em", text });
 const bold = (text) => ({ tag: "b", text });
+
+const PLAN_BUTTONS_EN = Object.fromEntries(
+  PLAN_CATALOG.flatMap((plan) => [
+    [
+      `choose_${plan.slug}`,
+      ["Choose", { tag: "span", className: "hidem", text: ` ${plan.name}` }],
+    ],
+    [`chooseAria_${plan.slug}`, `Choose ${plan.name}`],
+  ]),
+);
 
 const PLAN_BUTTONS_DE = Object.fromEntries(
   PLAN_CATALOG.flatMap((plan) => [
@@ -168,6 +210,174 @@ export const STRINGS = {
     newsletterRecipientsTitle: "Recipients",
     newsletterRecipientAriaLabel: "Recipient email",
     newsletterAdd: "Add",
+    skip: "Skip to content",
+    login: "Log in",
+    getNumber: "Get a number",
+    heroTitle: ["Give your AI a ", emphasis("phone\u00A0number.")],
+    heroLead: "Hermes answers calls and handles them for you — so your AI finally has a voice.",
+    heroLead2: " It takes messages, books appointments and calls businesses on your behalf.",
+    addClaude: "Add to Claude",
+    newTab: " (opens in new tab)",
+    addChatgpt: "Add to ChatGPT",
+    worksWith: "Works with",
+    ideaLabel: "The idea",
+    ideaTitle: ["Your AI already writes, plans and searches. ", emphasis("Now it can pick up the phone.")],
+    ideaText:
+      "Hermes gives your AI a real number. It answers your callers, calls businesses for you and tells you what was said.",
+    idea1: [bold("Get a number."), " A real phone number. Monthly, cancel any time."],
+    idea2: [bold("Connect your AI."), " One tap in Claude. Works with ChatGPT, Gemini and Copilot too."],
+    idea3: [bold("Let it answer."), " It picks up, books and calls for you."],
+    usesLabel: "Use cases",
+    usesTitle: ["What Hermes ", emphasis("does for you.")],
+    swipe: "Swipe for more",
+    example: "Example",
+    videoFail: "Video didn't load.",
+    videoRetry: "Try again",
+    dashTitle: "Hermes dashboard",
+    dashMeta: "Today · 3 calls",
+    pricingLabel: "Pricing",
+    pricingTitle: ["Two plans, ", emphasis("no surprises.")],
+    pricingLead:
+      "Cancel any month. Running low on minutes? We'll let you know – never an automatic surcharge.",
+    pricingCaption: "Starter and Pro compared",
+    recommended: "Recommended",
+    perMonth: "per month, incl. VAT",
+    included: "Included",
+    notIncluded: "Not included",
+    setupLabel: "Get started",
+    setupTitle: ["Set up in ", emphasis("two minutes.")],
+    opt1Title: "Claude or ChatGPT",
+    easiest: "Easiest",
+    opt1Desc: "Claude: just confirm. ChatGPT: Plugins opens in your browser, URL copied. Not on every plan.",
+    opt1Step1: "Tap a button. Claude: just confirm.",
+    opt1Step2: "ChatGPT: + → “Add custom MCP server”.",
+    opt1Step3: "Name it Hermes, paste the URL, sign in.",
+    chatgptCopies: ", copies the Hermes URL",
+    chatgptUrl: "Copying did not work. Copy this URL by hand:",
+    opt2Title: "For developers",
+    opt2Desc: "One line in Claude Code. Sign in once via /mcp.",
+    opt2Step1: "Copy the command below with the button on the right.",
+    opt2Step2: "Paste it into your terminal and press Enter.",
+    opt2Step3: "Sign in once via /mcp. Done.",
+    opt3Title: "Other AI apps",
+    opt3Desc:
+      "Paste this sentence into your AI app, for example Codex or Cursor. It sets everything up for you.",
+    opt3Step1: "Copy the sentence below with the button on the right.",
+    opt3Step2: "Paste it into your AI app, like Codex or Cursor.",
+    opt3Step3: "It sets up the rest. Done.",
+    firstAsk: "Then just ask: “Who called today, and what did they want?”",
+    closeTitle: ["Give your AI ", emphasis("wings.")],
+    closeText:
+      ["Keep your time for what matters. ", { tag: "em", className: "serif", text: "Hermes takes the calls." }],
+    navPricing: "Pricing",
+    navSetup: "Get started",
+    contact: "Contact",
+    cookieSettings: "Cookie settings",
+    aiNote: "Images and videos are AI-generated.",
+    navMain: "Main",
+    navSections: "Sections",
+    heroAlt: "Ancient columns below a snow-capped mountain at dusk",
+    ideaAlt: "A woman working on a laptop at a travertine table under arched windows",
+    notifLabel: "Notification from Hermes",
+    copyCommand: "Copy command",
+    copySentence: "Copy sentence",
+    statueAlt: "A marble statue of Hermes in a museum gallery",
+    navFooter: "Footer",
+    language: "Language",
+    navIdea: "The idea",
+    navUses: "Use cases",
+    navClose: "Give your AI wings",
+    imprint: "Imprint",
+    privacy: "Privacy",
+    terms: "Terms",
+    rowNumber: "Your own phone number",
+    rowMinutes: "Call minutes per month",
+    rowAnswers: "Answers your calls",
+    rowSummaries: "Call summaries",
+    rowCalls: "Makes calls for you",
+    rowTasks: "Takes care of tasks on its own",
+    rowSupport: "Support",
+    supportEmail: "Email",
+    supportPriority: "Priority",
+    uc1Label: "I · Hermes answers",
+    uc1Title: "You're in a meeting. Anna calls.",
+    uc1Video:
+      "Mara presents in a meeting while her phone rings on the table and the call goes to Hermes; Anna leaves a message with Hermes and hangs up smiling; Mara steps out and reads the summary",
+    uc1s1: "Anna calls your Hermes number.",
+    uc1s1n: "Your phone rings on the table. You keep presenting.",
+    uc1s2: "Hermes picks up and talks to Anna.",
+    uc1s2n: "“Tell Mara the contract is ready. She can call me back after 4 pm.”",
+    uc1s3: "You step out. The summary is waiting.",
+    now: "now",
+    uc1n: "Anna called: the contract is ready.",
+    uc1nb: "Call her back after 4 pm.",
+    uc2Label: "II · Hermes books",
+    uc2Title: "Anna wants a meeting. Hermes books it.",
+    uc2Video:
+      "Anna phones from a sunny piazza and asks for a meeting next week. While she is on the line, Hermes finds Wednesday fully booked and Thursday morning taken, and offers Thursday at 14:30; Anna accepts, gets the confirmation and leans back.",
+    uc2s1: "Anna calls and asks for half an hour with you.",
+    uc2s1n: "“Does Mara have half an hour for me next week?”",
+    uc2s2: "Hermes checks your calendar while she's on the line.",
+    uc2s2n: "Wednesday is full, Thursday morning is taken. “Thursday 14:30 instead?”",
+    uc2s3: "Thursday 14:30, booked. Anna gets the confirmation.",
+    uc2n: "Booked: Thursday 14:30 with Anna.",
+    uc2nb: "Confirmation sent.",
+    uc3Label: "III · Hermes calls for you",
+    uc3Title: "Let Hermes call the hairdresser.",
+    uc3Video:
+      "Mara types the request on her laptop; the receptionist at Salon Mia takes Hermes' call; Mara reaches for her coffee",
+    uc3s1: "You ask in Claude and tap Confirm.",
+    uc3s1n: "“Book me a haircut at Salon Mia on Thursday morning.”",
+    uc3s2: "Only then does Hermes call Salon Mia.",
+    uc3s2n: "“Hi, I'm Hermes, an AI assistant calling for Mara.”",
+    uc3s3: "Hermes books it while you finish your coffee.",
+    uc3p1: "Request",
+    uc3p2: "Confirmed",
+    uc3p3: "Call",
+    ago2m: "2m ago",
+    uc3n: "Booked: Thursday 10:00 at Salon Mia.",
+    uc3nb: "The summary is in Claude.",
+    uc4Label: "IV · Hermes reports back",
+    uc4Title: "Everything lands in one place.",
+    uc4Video:
+      "Mara sits in a café in daylight, reads her phone with a smile, puts it face down and sits back",
+    uc4s1: "After the meeting, open your dashboard.",
+    uc4s2: "Every call Hermes took or made, in a few lines.",
+    uc4s2n: "Your call summaries, at a glance.",
+    dash1: "Contract is ready. Call back after 4 pm.",
+    dash2: "Booked Thursday 14:30. Confirmation sent.",
+    dash3: "Haircut booked for Thursday 10:00.",
+    callIn: "Incoming call",
+    callOut: "Outgoing call",
+    ckTitle: "Cookies & privacy",
+    ckText:
+      ["Only what the site needs. Analytics or marketing only with your consent. ", { tag: "a", href: "/legal/privacy", text: "Privacy policy" }],
+    ckNecessary: "Necessary",
+    ckNecessaryDesc: "Language choice, login in the customer area and this setting. Always on.",
+    ckStats: "Analytics",
+    ckStatsDesc: "Anonymous reach measurement so we can improve the site. Not in use yet.",
+    ckMarketing: "Marketing",
+    ckMarketingDesc: "Advertising and social media services. Not in use yet.",
+    ckAcceptAll: "Accept all",
+    ckNecessaryOnly: "Necessary only",
+    ckSave: "Save selection",
+    ckSettings: "Settings",
+    openMenu: "Open menu",
+    closeMenu: "Close menu",
+    pause: "Pause video: ",
+    play: "Play video: ",
+    useCases: "Use cases",
+    setupOptions: "Ways to set up",
+    copyFailed: "Copy failed",
+    selectCopy: "Select and copy",
+    liveOk: "Copied to clipboard",
+    liveFail: "Copy failed. Select the text and copy it manually.",
+    pageTitle: "Hermes — Give your AI a phone number",
+    soundLabel: "Sound",
+    soundOff: "off",
+    soundOn: "on",
+    soundNote: "Audio in English",
+    ...PLAN_BUTTONS_EN,
   },
   de: {
     signIn: "Anmelden",
@@ -417,6 +627,21 @@ export const STRINGS = {
     ckNecessaryOnly: "Nur notwendige",
     ckSave: "Auswahl speichern",
     ckSettings: "Einstellungen",
+    openMenu: "Menü öffnen",
+    closeMenu: "Menü schließen",
+    pause: "Video pausieren: ",
+    play: "Video abspielen: ",
+    useCases: "Anwendungsfälle",
+    setupOptions: "Wege zur Einrichtung",
+    copyFailed: "Kopieren fehlgeschlagen",
+    selectCopy: "Markieren und kopieren",
+    liveOk: "In die Zwischenablage kopiert",
+    liveFail: "Kopieren hat nicht geklappt. Markier den Text und kopier ihn selbst.",
+    pageTitle: "Hermes — Gib deiner KI eine Telefonnummer",
+    soundLabel: "Ton",
+    soundOff: "aus",
+    soundOn: "an",
+    soundNote: "Ton auf Englisch",
     ...PLAN_BUTTONS_DE,
   },
 };
