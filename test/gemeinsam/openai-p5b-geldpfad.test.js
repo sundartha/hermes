@@ -81,7 +81,7 @@ function finishedCall(overrides = {}) {
 async function getCallStatusFailureReason(failureReason) {
   return withGateway({ callBody: finishedCall({ failureReason }) }, async () => {
     const handlers = captureTools({ identity: null, scopedTenant: "tenant_p5b", language: "de" });
-    const result = await handlers.get("get_call_status")({ call_id: CALL_ID });
+    const result = await handlers.get("get_call_status")({ call_id: CALL_ID, language: "de" });
     return result.structuredContent.failure_reason;
   });
 }
@@ -99,7 +99,7 @@ test("P5b (O-13 Teil 2, Fall A): get_call_status UND await_call_event liefern nu
       language: "de",
     });
 
-    const statusResult = await handlers.get("get_call_status")({ call_id: CALL_ID });
+    const statusResult = await handlers.get("get_call_status")({ call_id: CALL_ID, language: "de" });
     assert.equal(statusResult.structuredContent.failure_reason, NOT_PLACED);
 
     const eventResult = await handlers.get("await_call_event")({
@@ -150,7 +150,7 @@ test("P5b (O-13 Teil 2, Fall B, HTTP): der echte Serverprozess kuerzt failure_re
     const toolRes = await mcpPost(
       `${srv.localUrl}/mcp`,
       null,
-      toolCall("get_call_status", { call_id: CALL_ID }),
+      toolCall("get_call_status", { call_id: CALL_ID, language: "en" }),
     );
     const toolResult = await readToolResult(toolRes);
     assert.notEqual(toolResult.isError, true, "Erfolgslauf ist kein Fehler");
@@ -176,7 +176,7 @@ test("P5b (O-13 Teil 2, Fall C, stdio): der echte stdio-Kindprozess kuerzt failu
     await client.connect(transport);
     const result = await client.callTool({
       name: "get_call_status",
-      arguments: { call_id: CALL_ID },
+      arguments: { call_id: CALL_ID, language: "en" },
     });
     assert.notEqual(result.isError, true, `Erfolgslauf ist kein Fehler (stderr: ${stderr.text})`);
     assert.equal(result.structuredContent.failure_reason, NOT_PLACED);

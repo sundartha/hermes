@@ -143,15 +143,15 @@ test("Kriterium 2: nach place_call mit fr tragen place_call, get_call_status, ge
     assert.equal(platziert._meta?.[WIDGET_SPRACHE], "fr", "place_call");
     const callId = platziert.structuredContent.call_id;
 
-    const status = await werkzeug("get_call_status", { call_id: callId });
+    const status = await werkzeug("get_call_status", { call_id: callId, language: "fr" });
     assert.notEqual(status.isError, true, JSON.stringify(status));
     assert.equal(status._meta?.[WIDGET_SPRACHE], "fr", "get_call_status traegt die Sprache des Anrufs");
 
-    const ergebnis = await werkzeug("get_call_result", { call_id: fertig.id });
+    const ergebnis = await werkzeug("get_call_result", { call_id: fertig.id, language: "fr" });
     assert.notEqual(ergebnis.isError, true, JSON.stringify(ergebnis));
     assert.equal(ergebnis._meta?.[WIDGET_SPRACHE], "fr", "get_call_result traegt die Sprache des Anrufs");
 
-    const liste = await werkzeug("list_calls", {});
+    const liste = await werkzeug("list_calls", { language: "fr" });
     const [neuester] = liste.structuredContent.calls;
     assert.equal(neuester.id, callId, "der neue Anruf ist der neueste Eintrag");
     assert.equal(liste._meta?.[WIDGET_SPRACHE], "fr", "list_calls traegt die Sprache des neuesten Anrufs");
@@ -161,7 +161,7 @@ test("Kriterium 2: nach place_call mit fr tragen place_call, get_call_status, ge
 test("Kriterium 5: list_calls zeigt startedAt je Eintrag im Datumsformat der Sprache dieses Anrufs, in derselben Liste", async () => {
   const anrufe = [beendeterAnruf("call_liste_fr", "fr", AM_10_12_UM_14_30_ORTSZEIT), beendeterAnruf("call_liste_de", "de", AM_10_12_UM_14_30_ORTSZEIT)];
   await mitServer(anrufe, async ({ werkzeug }) => {
-    const liste = await werkzeug("list_calls", {});
+    const liste = await werkzeug("list_calls", { language: "de" });
     const beginn = Object.fromEntries(liste.structuredContent.calls.map((eintrag) => [eintrag.id, eintrag.startedAt]));
     assert.equal(beginn.call_liste_de, "Do., 10.12., 14:30", "der deutsche Anruf im deutschen Format");
     assert.equal(beginn.call_liste_fr, "jeu. 10/12 14:30", "der franzoesische Anruf im franzoesischen Format");
@@ -171,7 +171,7 @@ test("Kriterium 5: list_calls zeigt startedAt je Eintrag im Datumsformat der Spr
 test("Kriterium 5: ein Anruf in einer Sprache ohne eigenes Textpaket (es) zeigt startedAt im Datumsformat dieser Sprache, nicht englisch", async () => {
   const anrufe = [beendeterAnruf("call_liste_es", "es", AM_10_12_UM_14_30_ORTSZEIT), beendeterAnruf("call_liste_de", "de", AM_10_12_UM_14_30_ORTSZEIT)];
   await mitServer(anrufe, async ({ werkzeug }) => {
-    const liste = await werkzeug("list_calls", {});
+    const liste = await werkzeug("list_calls", { language: "de" });
     const beginn = Object.fromEntries(liste.structuredContent.calls.map((eintrag) => [eintrag.id, eintrag.startedAt]));
     assert.equal(beginn.call_liste_es, "jue, 10/12, 14:30", "der spanische Anruf im spanischen Format, nicht im englischen");
     assert.equal(beginn.call_liste_de, "Do., 10.12., 14:30", "der deutsche Anruf im deutschen Format");
@@ -181,7 +181,7 @@ test("Kriterium 5: ein Anruf in einer Sprache ohne eigenes Textpaket (es) zeigt 
 test("Kriterium 5: ein wohlgeformter Code, den Intl als Ganzes nicht kennt (zh-yue), laesst list_calls nicht scheitern, startedAt kommt im Format der Hauptsprache zh", async () => {
   const anrufe = [beendeterAnruf("call_liste_yue", "zh-yue", AM_10_12_UM_14_30_ORTSZEIT), beendeterAnruf("call_liste_de", "de", AM_10_12_UM_14_30_ORTSZEIT)];
   await mitServer(anrufe, async ({ werkzeug }) => {
-    const liste = await werkzeug("list_calls", {});
+    const liste = await werkzeug("list_calls", { language: "de" });
     assert.notEqual(liste.isError, true, `list_calls darf an zh-yue nicht scheitern: ${JSON.stringify(liste)}`);
     const beginn = Object.fromEntries(liste.structuredContent.calls.map((eintrag) => [eintrag.id, eintrag.startedAt]));
     assert.equal(beginn.call_liste_yue, "12/10周四 14:30", "der Anruf mit zh-yue im Format der Hauptsprache zh");
@@ -192,11 +192,11 @@ test("Kriterium 5: ein wohlgeformter Code, den Intl als Ganzes nicht kennt (zh-y
 test("Kriterium 6: eine gespeicherte Mandantensprache fr aendert bei einem Anruf mit de weder Widget-Sprache noch startedAt noch die Sprache des Anrufs", async () => {
   const fertig = beendeterAnruf("call_fertig_de", "de", AM_10_12_UM_14_30_ORTSZEIT);
   await mitServer([fertig], async ({ srv, werkzeug }) => {
-    const ergebnis = await werkzeug("get_call_result", { call_id: fertig.id });
+    const ergebnis = await werkzeug("get_call_result", { call_id: fertig.id, language: "de" });
     assert.equal(ergebnis._meta?.[WIDGET_SPRACHE], "de", "get_call_result");
-    const status = await werkzeug("get_call_status", { call_id: fertig.id });
+    const status = await werkzeug("get_call_status", { call_id: fertig.id, language: "de" });
     assert.equal(status._meta?.[WIDGET_SPRACHE], "de", "get_call_status");
-    const liste = await werkzeug("list_calls", {});
+    const liste = await werkzeug("list_calls", { language: "de" });
     assert.equal(liste._meta?.[WIDGET_SPRACHE], "de", "list_calls");
     const [eintrag] = liste.structuredContent.calls;
     assert.equal(eintrag.startedAt, "Do., 10.12., 14:30", "startedAt im deutschen Format");

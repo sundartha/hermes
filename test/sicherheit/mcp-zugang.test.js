@@ -100,8 +100,8 @@ test("SG-01 Token mit fremder Audience wird an /mcp mit 401 abgelehnt", async ()
 test("SG-02 Anruf eines anderen Mandanten ist per Kennung nicht abrufbar", async () => {
   const tokenA = await hermes.idp.sign({ sub: SUB_A });
 
-  const foreign = await useTool(tokenA, "get_call_result", { call_id: CALL_B });
-  const own = await useTool(tokenA, "get_call_result", { call_id: CALL_A });
+  const foreign = await useTool(tokenA, "get_call_result", { call_id: CALL_B, language: "en" });
+  const own = await useTool(tokenA, "get_call_result", { call_id: CALL_A, language: "en" });
 
   assert.equal(foreign.isError, true);
   assert.equal(JSON.stringify(foreign).includes(SUMMARY_B), false);

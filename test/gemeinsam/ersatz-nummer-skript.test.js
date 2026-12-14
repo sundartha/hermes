@@ -76,7 +76,7 @@ async function gewaehlteNummer(db) {
   });
   try {
     const token = await idp.sign({ sub: OWNER_SUB, email: "owner@team.test" });
-    const res = await mcpPost(`${srv.localUrl}/mcp`, token, toolCall("get_agent_number"));
+    const res = await mcpPost(`${srv.localUrl}/mcp`, token, toolCall("get_agent_number", { language: "en" }));
     return (await readToolResult(res)).structuredContent.number;
   } finally {
     await srv.stop();

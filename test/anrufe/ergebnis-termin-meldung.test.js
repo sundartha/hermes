@@ -144,7 +144,7 @@ for (const [name, fall] of Object.entries(FAELLE)) {
 }
 
 test("Terminsatz 4059: get_call_result liefert die Zusammenfassung mit Datum, Uhrzeit und Bestaetiger", async () => {
-  const antwort = await mcpPost(`${srv.localUrl}/mcp`, null, toolCall("get_call_result", { call_id: kennung("bestaetigtDe") }));
+  const antwort = await mcpPost(`${srv.localUrl}/mcp`, null, toolCall("get_call_result", { call_id: kennung("bestaetigtDe"), language: "de" }));
   const { structuredContent } = await readToolResult(antwort);
   assert.equal(structuredContent.result_state, "done_confirmed");
   assert.equal(structuredContent.result_summary, `${KURZ} ${MIT_WEBER_DE}`);

@@ -187,11 +187,11 @@ async function werkzeug(name, args = {}) {
   return (await readToolResult(antwort)).structuredContent;
 }
 
-const ergebnisVon = (name) => werkzeug("get_call_result", { call_id: callIdVon(name) });
-const statusVon = (name) => werkzeug("get_call_status", { call_id: callIdVon(name) });
+const ergebnisVon = (name) => werkzeug("get_call_result", { call_id: callIdVon(name), language: FAELLE[name].sprache });
+const statusVon = (name) => werkzeug("get_call_status", { call_id: callIdVon(name), language: FAELLE[name].sprache });
 
 async function listenEintragVon(name) {
-  const { calls } = await werkzeug("list_calls");
+  const { calls } = await werkzeug("list_calls", { language: FAELLE[name].sprache });
   return calls.find((eintrag) => eintrag.id === callIdVon(name));
 }
 

@@ -376,19 +376,19 @@ test("T6: 404 -> NOT_FOUND, 403 ohne reason -> NOT_PERMITTED, 409 ausserhalb ans
   for (const lang of SUPPORTED_LANGUAGES) {
     await withFixedGateway({ status: NOT_FOUND, body: { error: "nicht gefunden" } }, async () => {
       const handlers = captureTools({ language: lang });
-      const result = await handlers.get("get_call_status")({ call_id: "does-not-exist" });
+      const result = await handlers.get("get_call_status")({ call_id: "does-not-exist", language: lang });
       assert.equal(result.isError, true);
       assert.equal(result.content[0].text, MCP_TEXTS.en.errors[MCP_ERROR_CODE.NOT_FOUND], `${lang}: Fehlertext ist englisch`);
     });
     await withFixedGateway({ status: NOT_PERMITTED, body: { error: "verboten" } }, async () => {
       const handlers = captureTools({ language: lang });
-      const result = await handlers.get("get_call_status")({ call_id: "x" });
+      const result = await handlers.get("get_call_status")({ call_id: "x", language: lang });
       assert.equal(result.isError, true);
       assert.equal(result.content[0].text, MCP_TEXTS.en.errors[MCP_ERROR_CODE.NOT_PERMITTED], `${lang}: Fehlertext ist englisch`);
     });
     await withFixedGateway({ status: CONFLICT, body: { error: "konflikt" } }, async () => {
       const handlers = captureTools({ language: lang });
-      const result = await handlers.get("get_call_status")({ call_id: "x" });
+      const result = await handlers.get("get_call_status")({ call_id: "x", language: lang });
       assert.equal(result.isError, true);
       assert.equal(result.content[0].text, MCP_TEXTS.en.errors[MCP_ERROR_CODE.REQUEST_REJECTED], `${lang}: Fehlertext ist englisch`);
     });
@@ -449,13 +449,13 @@ const ANRUF_NICHT_GEFUNDEN =
 test("get_call_result mit unbekannter ID: ueber /mcp (Sitzungssprache de) und ueber stdio derselbe englische Text", async () => {
   const srv = await starteHermesAufPglite();
   try {
-    const res = await mcpPost(`${srv.localUrl}/mcp`, null, toolCall("get_call_result", { call_id: UNBEKANNTE_ANRUF_ID }));
+    const res = await mcpPost(`${srv.localUrl}/mcp`, null, toolCall("get_call_result", { call_id: UNBEKANNTE_ANRUF_ID, language: "de" }));
     const ueberHttp = await readToolResult(res);
     assert.equal(ueberHttp.isError, true);
     assert.equal(ueberHttp.content[0].text, ANRUF_NICHT_GEFUNDEN, "/mcp mit deutscher Sitzungssprache liefert den englischen Fehlertext");
 
     await withStdioClient(srv.localUrl, async (client) => {
-      const ueberStdio = await client.callTool({ name: "get_call_result", arguments: { call_id: UNBEKANNTE_ANRUF_ID } });
+      const ueberStdio = await client.callTool({ name: "get_call_result", arguments: { call_id: UNBEKANNTE_ANRUF_ID, language: "en" } });
       assert.equal(ueberStdio.isError, true);
       assert.equal(ueberStdio.content[0].text, ANRUF_NICHT_GEFUNDEN, "stdio liefert denselben englischen Fehlertext");
     });
@@ -468,11 +468,11 @@ const UNREACHABLE_GATEWAY_URL = "http://127.0.0.1:1";
 const LAST_RESORT_TEXT = MCP_TEXTS.en.errors[MCP_ERROR_CODE.UPSTREAM_UNREACHABLE];
 const NETWORK_ERROR = new TypeError("fetch failed");
 
-async function networkErrorText(ctx) {
+async function networkErrorText(ctx, antwortsprache) {
   const prev = process.env.GATEWAY_URL;
   process.env.GATEWAY_URL = UNREACHABLE_GATEWAY_URL;
   try {
-    const result = await captureTools(ctx).get("get_agent_number")();
+    const result = await captureTools(ctx).get("get_agent_number")({ language: antwortsprache });
     assert.equal(result.isError, true);
     return result.content[0].text;
   } finally {
@@ -484,7 +484,8 @@ async function networkErrorText(ctx) {
 test("T8a: Netzfehler ist in jeder Sitzungssprache englisch, auch ohne oder mit unbekannter Sprache", async () => {
   const englisch = MCP_TEXTS.en.errors[MCP_ERROR_CODE.UPSTREAM_UNREACHABLE];
   for (const language of [...SUPPORTED_LANGUAGES, undefined, "xx"]) {
-    const text = await networkErrorText({ language });
+    const antwortsprache = SUPPORTED_LANGUAGES.includes(language) ? language : "en";
+    const text = await networkErrorText({ language }, antwortsprache);
     assert.equal(text, englisch, `language=${language}: Fehlertext ist englisch`);
     assertNeutralText(text, `language=${language}`);
   }
@@ -527,7 +528,7 @@ test("[NIE1] ein unbekannter Werkzeugfehler zeigt nur den neutralen englischen U
 
 test("[NIE1] ein unerreichbares Gateway zeigt dem Modell ueber registerTools in jeder Sprache den englischen Text, weder Meldung, Stapel noch Adresse", async () => {
   for (const lang of SUPPORTED_LANGUAGES) {
-    const text = await networkErrorText({ language: lang });
+    const text = await networkErrorText({ language: lang }, lang);
     assert.equal(text, MCP_TEXTS.en.errors[MCP_ERROR_CODE.UPSTREAM_UNREACHABLE], `${lang}: Fehlertext ist englisch`);
     assert.doesNotMatch(
       text,
@@ -547,6 +548,7 @@ test("[NIE1] ein Ablehnungsgrund des Servers wird ueber registerTools in jeder S
         for (const lang of SUPPORTED_LANGUAGES) {
           const result = await captureTools({ language: lang }).get("get_call_status")({
             call_id: "x",
+            language: lang,
           });
           assert.equal(result.isError, true, `${lang}/${reason}`);
           const text = result.content[0].text;

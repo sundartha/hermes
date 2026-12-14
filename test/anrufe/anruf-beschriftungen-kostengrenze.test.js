@@ -58,7 +58,7 @@ test("Kriterium 10: fehlt ein Schluessel in der Antwort, wird nichts gespeichert
     assert.ok(nachFehlschlag >= 1, "nach dem Anlegen wird das Uebersetzungsmodell fuer es gefragt");
 
     for (let abruf = 1; abruf <= ABRUFE_KURZ_NACH_DEM_FEHLSCHLAG; abruf += 1) {
-      const status = await werkzeug("get_call_status", { call_id: callId });
+      const status = await werkzeug("get_call_status", { call_id: callId, language: "es" });
       assert.notEqual(status.isError, true, JSON.stringify(status));
       assert.ok(ohneBeschriftungen(status), `Abruf ${String(abruf)} im Sperrfenster liefert kein hermes/labels`);
     }
@@ -66,9 +66,9 @@ test("Kriterium 10: fehlt ein Schluessel in der Antwort, wird nichts gespeichert
 
     modell.antworteMit(ANTWORT.GUELTIG);
     await lage.srv.uhr.vorstellen(SPERRFENSTER_SICHER_VORBEI_MS);
-    pruefeBeschriftungen(await werkzeug("get_call_status", { call_id: callId }), modell, "erster Abruf nach dem Sperrfenster");
+    pruefeBeschriftungen(await werkzeug("get_call_status", { call_id: callId, language: "es" }), modell, "erster Abruf nach dem Sperrfenster");
     assert.equal(modell.anfragen(), nachFehlschlag + 1, "der erste Abruf nach dem Sperrfenster fragt genau einmal");
-    pruefeBeschriftungen(await werkzeug("get_call_status", { call_id: callId }), modell, "Abruf nach der gelungenen Erzeugung");
+    pruefeBeschriftungen(await werkzeug("get_call_status", { call_id: callId, language: "es" }), modell, "Abruf nach der gelungenen Erzeugung");
     assert.equal(modell.anfragen(), nachFehlschlag + 1, "die gespeicherten Texte werden gelesen, nicht neu erzeugt");
   });
 });
@@ -90,7 +90,7 @@ test("Kriterium 10: ohne Platzhalter, mit leerem Text, mit Fehler oder ohne Antw
       assert.ok(ohneBeschriftungen(ergebnis), `${wie}: place_call liefert kein hermes/labels`);
       const nachFehlschlag = modell.anfragen();
       assert.ok(nachFehlschlag > vorher, `${wie}: das Uebersetzungsmodell wird fuer ${sprache} gefragt`);
-      const status = await werkzeug("get_call_status", { call_id: callId });
+      const status = await werkzeug("get_call_status", { call_id: callId, language: sprache });
       assert.ok(ohneBeschriftungen(status), `${wie}: nichts gespeichert, get_call_status liefert kein hermes/labels`);
       assert.equal(modell.anfragen(), nachFehlschlag, `${wie}: im Sperrfenster keine weitere Anfrage fuer ${sprache}`);
       await anrufBeenden(t, umgebung.lage.srv, callId);
@@ -114,12 +114,12 @@ test("Kriterium 11: ein abgelehnter place_call und der Abruf eines fremden oder 
     assert.equal(ohneFreigabe.isError, true, `ohne Freigabe lehnt das Gate ab: ${JSON.stringify(ohneFreigabe)}`);
     assert.equal(await anzahl(), angelegt, "kein Anruf angelegt");
 
-    await werkzeug("get_call_status", { call_id: fremd.id });
-    await werkzeug("get_call_result", { call_id: fremd.id });
-    await werkzeug("get_call_status", { call_id: "call_gibt_es_nicht" });
+    await werkzeug("get_call_status", { call_id: fremd.id, language: "es" });
+    await werkzeug("get_call_result", { call_id: fremd.id, language: "es" });
+    await werkzeug("get_call_status", { call_id: "call_gibt_es_nicht", language: "en" });
     assert.equal(modell.anfragen(), 0, "abgelehnte Anrufe und fremde oder unbekannte Anrufe fragen das Uebersetzungsmodell nie");
 
-    pruefeBeschriftungen(await werkzeug("get_call_status", { call_id: eigen.id }), modell, "get_call_status des eigenen Anrufs in el");
+    pruefeBeschriftungen(await werkzeug("get_call_status", { call_id: eigen.id, language: "el" }), modell, "get_call_status des eigenen Anrufs in el");
     assert.equal(modell.anfragen(), 1, "der eigene Anruf in el fragt das Uebersetzungsmodell genau einmal");
   });
 });
@@ -140,12 +140,12 @@ test("Kriterium 10: jede unbrauchbare Form der Antwort wird verworfen, nichts ge
     for (const [stelle, { art, wie }] of UNGUELTIGE_FORMEN.entries()) {
       modell.antworteMit(art);
       const vorher = modell.anfragen();
-      const status = await werkzeug("get_call_status", { call_id: anrufe[stelle].id });
+      const status = await werkzeug("get_call_status", { call_id: anrufe[stelle].id, language: anrufe[stelle].language });
       assert.notEqual(status.isError, true, `${wie}: ${JSON.stringify(status)}`);
       assert.ok(ohneBeschriftungen(status), `${wie}: die Antwort wird verworfen, kein hermes/labels`);
       assert.equal(modell.anfragen(), vorher + 1, `${wie}: das Uebersetzungsmodell wird genau einmal gefragt`);
       modell.antworteMit(ANTWORT.GUELTIG);
-      assert.ok(ohneBeschriftungen(await werkzeug("get_call_status", { call_id: anrufe[stelle].id })), `${wie}: nichts gespeichert`);
+      assert.ok(ohneBeschriftungen(await werkzeug("get_call_status", { call_id: anrufe[stelle].id, language: anrufe[stelle].language })), `${wie}: nichts gespeichert`);
       assert.equal(modell.anfragen(), vorher + 1, `${wie}: im Sperrfenster keine weitere Anfrage`);
     }
   });
@@ -155,7 +155,7 @@ test("Kriterium 10: das Sperrfenster gilt bis zu seinem letzten Augenblick, mit 
   const anruf = beendeterAnruf({ id: "call_sperrfenster_ro", language: "ro" });
   const sperrfensterMs = config.llm.texteSperrfensterMs;
   await mitBeschriftungsServer([anruf], async ({ lage, modell, werkzeug }) => {
-    const status = () => werkzeug("get_call_status", { call_id: anruf.id });
+    const status = () => werkzeug("get_call_status", { call_id: anruf.id, language: "ro" });
     await lage.srv.uhr.anhalten();
     modell.antworteMit(ANTWORT.FEHLER);
     assert.ok(ohneBeschriftungen(await status()), "nach dem Fehler kein hermes/labels");

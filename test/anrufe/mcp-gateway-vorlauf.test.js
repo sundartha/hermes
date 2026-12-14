@@ -126,7 +126,7 @@ test("mcp-gateway-vorlauf: place_call sendet den Koerper als JSON, ein Abbruch o
   assert.equal(anfragen[1].method, "POST");
   assert.equal(anfragen[1].url, "/api/calls/c_vorlauf/cancel");
   assert.equal(anfragen[1].body, "");
-  await werkzeug("get_call_status")({ call_id: "c_vorlauf" });
+  await werkzeug("get_call_status")({ call_id: "c_vorlauf", language: "en" });
   assert.equal(anfragen[2].method, "GET");
   assert.equal(anfragen[2].body, "");
 });
@@ -152,9 +152,9 @@ const FELD_FAELLE = [
   { tool: "place_call", args: PLACE_ARGS, body: {}, code: MCP_ERROR_CODE.UPSTREAM_INCOMPLETE },
   { tool: "place_call", args: PLACE_ARGS, roh: "null", code: MCP_ERROR_CODE.UPSTREAM_INVALID },
   { tool: "place_call", args: PLACE_ARGS, roh: '"text"', code: MCP_ERROR_CODE.UPSTREAM_INVALID },
-  { tool: "get_agent_number", args: {}, body: { agent: "x" }, code: MCP_ERROR_CODE.UPSTREAM_INCOMPLETE },
-  { tool: "get_agent_number", args: {}, body: { agent: null }, code: MCP_ERROR_CODE.UPSTREAM_INCOMPLETE },
-  { tool: "get_agent_number", args: {}, body: {}, code: MCP_ERROR_CODE.UPSTREAM_INCOMPLETE },
+  { tool: "get_agent_number", args: { language: "en" }, body: { agent: "x" }, code: MCP_ERROR_CODE.UPSTREAM_INCOMPLETE },
+  { tool: "get_agent_number", args: { language: "en" }, body: { agent: null }, code: MCP_ERROR_CODE.UPSTREAM_INCOMPLETE },
+  { tool: "get_agent_number", args: { language: "en" }, body: {}, code: MCP_ERROR_CODE.UPSTREAM_INCOMPLETE },
   { tool: "check_inbox", args: {}, body: { entries: {}, remaining: 1 }, code: MCP_ERROR_CODE.UPSTREAM_INCOMPLETE },
   { tool: "check_inbox", args: {}, body: { entries: [], remaining: "1" }, code: MCP_ERROR_CODE.UPSTREAM_INCOMPLETE },
 ];
@@ -173,7 +173,7 @@ test("mcp-gateway-vorlauf: vollstaendige Antworten passieren die Pflichtfeld-Pru
   const leer = await werkzeug("check_inbox")({});
   assert.equal(leer.isError, undefined);
   antwort = { status: 200, body: { agent: { number: "+4930123", owner: "Firma" } } };
-  const nummer = await werkzeug("get_agent_number")({});
+  const nummer = await werkzeug("get_agent_number")({ language: "en" });
   assert.equal(nummer.isError, undefined);
   assert.match(nummer.content[0].text, /\+4930123/);
 });

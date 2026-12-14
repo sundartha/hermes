@@ -52,7 +52,7 @@ const abgeschlossen = (zusatz) => ({
 async function ergebnisVon(anruf) {
   return withGateway(anruf, async () => {
     const handlers = captureTools({ scopedTenant: "T" });
-    return handlers.get("get_call_result")({ call_id: "call_s1" });
+    return handlers.get("get_call_result")({ call_id: "call_s1", language: anruf.language ?? "de" });
   });
 }
 
@@ -90,7 +90,7 @@ test("get_call_status: Sprecherrollen der letzten Zeilen folgen der Startsprache
   const lesen = (language) =>
     withGateway(
       abgeschlossen({ status: "active", language, transcript: [{ role: "counterparty", text: "Hallo" }] }),
-      () => captureTools({ scopedTenant: "T" }).get("get_call_status")({ call_id: "call_s1" }),
+      () => captureTools({ scopedTenant: "T" }).get("get_call_status")({ call_id: "call_s1", language: language ?? "de" }),
     );
   const fr = await lesen("fr");
   const de = await lesen(undefined);
@@ -101,7 +101,7 @@ test("get_call_status: Sprecherrollen der letzten Zeilen folgen der Startsprache
 test("/mcp list_calls: Leerliste und Widget-Sprache ohne Anruf sind deutsch, auch bei Weltstandard en", { timeout: ZEITGRENZE_MS }, async () => {
   const srv = await starteHermesAufPglite({ env: { MCP_AUTH: "token", MCP_AUTH_TOKEN: "t-startsprache-probe", MCP_UI_ENABLED: "true" } });
   try {
-    const antwort = await readToolResult(await mcpPost(`${srv.localUrl}/mcp`, "t-startsprache-probe", toolCall("list_calls")));
+    const antwort = await readToolResult(await mcpPost(`${srv.localUrl}/mcp`, "t-startsprache-probe", toolCall("list_calls", { language: "de" })));
     assert.equal(antwort.content[0].text, localeFor("de").mcp.emptyCalls);
     assert.equal(antwort._meta[WIDGET_SPRACHE_META], "de");
   } finally {
@@ -117,7 +117,7 @@ test("Probe-MCP list_calls: Leerliste ohne Anruf ist deutsch, auch bei Weltstand
   });
   try {
     const antwort = await readToolResult(
-      await mcpPost(`${srv.localUrl}/intern/probe/mcp`, PROBE_ZUGANG_SCHLUESSEL, toolCall("list_calls")),
+      await mcpPost(`${srv.localUrl}/intern/probe/mcp`, PROBE_ZUGANG_SCHLUESSEL, toolCall("list_calls", { language: "de" })),
     );
     assert.equal(antwort.content[0].text, localeFor("de").mcp.emptyCalls);
   } finally {

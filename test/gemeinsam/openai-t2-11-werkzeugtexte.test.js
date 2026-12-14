@@ -450,7 +450,7 @@ async function assertCallResultWireBehaviour() {
     const okRes = await mcpPost(
       `${srv.localUrl}/mcp`,
       null,
-      toolCall("get_call_result", { call_id: "call_t11f" }),
+      toolCall("get_call_result", { call_id: "call_t11f", language: "en" }),
     );
     const okResult = await readToolResult(okRes);
     assert.ok(!okResult.isError, "get_call_result liefert kein Fehlerergebnis");

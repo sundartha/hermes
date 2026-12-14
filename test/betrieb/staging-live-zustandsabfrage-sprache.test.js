@@ -53,7 +53,7 @@ async function zeilenDerSeite(startsprache, mandantensprache) {
   try {
     await srv.sql("UPDATE number SET language = $1 WHERE id = $2", [mandantensprache, `num_${TENANT}`]);
     await srv.sql(MANDANTENSPRACHE_SQL, [TENANT, mandantensprache]);
-    const body = toolCall("get_call_status", { call_id: ANRUF_ID });
+    const body = toolCall("get_call_status", { call_id: ANRUF_ID, language: startsprache });
     const antwort = await readToolResult(await mcpPost(`${srv.localUrl}/mcp`, await idp.sign({ sub: SUB }), body));
     assert.notEqual(antwort.isError, true, JSON.stringify(antwort));
     return antwort.structuredContent.last_transcript_lines;

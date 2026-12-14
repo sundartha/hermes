@@ -176,7 +176,7 @@ test("[NIE2] mit Schalter liefert der stdio-MCP-Einstieg die Werkzeugantwort auf
     const client = new Client({ name: "anfrage-kennung-stdio", version: "0.0.0" });
     try {
       await client.connect(transport);
-      const ergebnis = await client.callTool({ name: "get_agent_status", arguments: {} });
+      const ergebnis = await client.callTool({ name: "get_agent_status", arguments: { language: "en" } });
       assert.equal(ergebnis.structuredContent?.number, NUMMER_IM_WERKZEUG, `stderr: ${stderr.text}`);
     } finally {
       await client.close();

@@ -42,7 +42,7 @@ afterEach(async () => {
 }, GRENZE);
 
 async function statusAusMcp(callId) {
-  const antwort = await mcpPost(`${umgebung.srv.localUrl}/mcp`, null, toolCall("get_call_status", { call_id: callId }));
+  const antwort = await mcpPost(`${umgebung.srv.localUrl}/mcp`, null, toolCall("get_call_status", { call_id: callId, language: "de" }));
   return (await readToolResult(antwort)).structuredContent;
 }
 

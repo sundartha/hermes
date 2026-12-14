@@ -360,7 +360,7 @@ test("AL-P11-12: get_call_result structuredContent traegt die fuenf Karten-Felde
     };
     registerTools(fakeServer, undefined);
     const { handler } = tools.get("get_call_result");
-    const result = await handler({ call_id: "call_1" });
+    const result = await handler({ call_id: "call_1", language: "en" });
 
     assert.deepEqual(Object.keys(result.structuredContent).sort(), [
       "call_id",
@@ -446,7 +446,7 @@ test("unlesbare Modellantwort bei eingehendem Anruf: keine Zusammenfassung, kein
     const tools = new Map();
     registerTools({ registerTool: (name, config, handler) => tools.set(name, { handler }), registerResource() {} }, undefined);
     for (const name of ["get_call_result", "get_call_status"]) {
-      const antwort = await tools.get(name).handler({ call_id: INBOUND_ID });
+      const antwort = await tools.get(name).handler({ call_id: INBOUND_ID, language: "en" });
       assert.ok(!JSON.stringify(antwort).includes("Der Anrufer wollte"), `${name}: ${JSON.stringify(antwort)}`);
     }
   } finally {

@@ -18,7 +18,7 @@ const ergebnisse = [];
 for (const { language, werkzeuge } of SITZUNGEN) {
   const handlers = werkzeugeDerSitzung(language);
   for (const name of werkzeuge) {
-    ergebnisse.push({ language, name, ergebnis: await handlers.get(name)({}) });
+    ergebnisse.push({ language, name, ergebnis: await handlers.get(name)({ language }) });
   }
 }
 process.stdout.write(`${JSON.stringify(ergebnisse)}\n`);

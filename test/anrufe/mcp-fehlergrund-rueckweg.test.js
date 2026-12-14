@@ -280,7 +280,7 @@ function assertMaskedSummaryAndCard(data) {
 }
 
 test("[NIE1] get_call_result liefert kein Rohtranskript und kein Audio und maskiert Zusammenfassung und Ergebniskarte", async () => {
-  const result = await runToolAgainstCall("get_call_result", { call_id: CALL_ID });
+  const result = await runToolAgainstCall("get_call_result", { call_id: CALL_ID, language: "de" });
 
   assertNoRawTranscriptAudioOrSecrets(result);
   assertMaskedSummaryAndCard(result.structuredContent);
@@ -295,7 +295,7 @@ test("[NIE1] await_call_event liefert kein Rohtranskript und kein Audio und mask
 });
 
 test("[NIE1] get_call_status zeigt nur die letzten sechs Transkriptzeilen, maskiert und ohne Audio", async () => {
-  const result = await runToolAgainstCall("get_call_status", { call_id: CALL_ID }, { status: "active", endedAt: null });
+  const result = await runToolAgainstCall("get_call_status", { call_id: CALL_ID, language: "de" }, { status: "active", endedAt: null });
 
   assertNoRawTranscriptAudioOrSecrets(result);
   assert.equal(result.structuredContent.status, "in_progress");

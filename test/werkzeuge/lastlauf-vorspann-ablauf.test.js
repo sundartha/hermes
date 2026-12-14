@@ -18,7 +18,7 @@ async function warteAufEndstatus(mcp, callId) {
   const deadline = Date.now() + ANRUF_FRIST_MS;
   let stand;
   do {
-    stand = (await rufeWerkzeugAuf(mcp, "get_call_status", { call_id: callId })).structuredContent;
+    stand = (await rufeWerkzeugAuf(mcp, "get_call_status", { call_id: callId, language: "de" })).structuredContent;
     assert.ok(Date.now() < deadline, `Anruf endete nicht rechtzeitig: ${JSON.stringify(stand)}`);
   } while (!ENDSTATUS.includes(stand?.status));
   return stand;
@@ -45,7 +45,7 @@ test(
     const endstand = await warteAufEndstatus(mcp, callId);
     assert.equal(endstand.status, "completed", "der simulierte Anruf wird angenommen und sauber beendet");
 
-    const ergebnis = await rufeWerkzeugAuf(mcp, "get_call_result", { call_id: callId });
+    const ergebnis = await rufeWerkzeugAuf(mcp, "get_call_result", { call_id: callId, language: "de" });
     assert.equal(ergebnis.isError, undefined, "get_call_result liefert nach dem Ende kein Fehlerergebnis");
     assert.equal(ergebnis.structuredContent?.call_id, callId);
   },

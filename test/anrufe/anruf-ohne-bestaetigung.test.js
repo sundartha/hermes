@@ -189,8 +189,8 @@ describe("Anruf ohne Bestätigung: Sperren und Mandant", { concurrency: GLEICHZE
       const placed = await werkzeug(SUB_PAID, "place_call", { to: OTHER_NUMBER, objective: OBJECTIVE, opening_sentence: OPENING_SENTENCE, language: "de" });
       const callId = placed.structuredContent.call_id;
 
-      const own = await werkzeug(SUB_PAID, "get_call_status", { call_id: callId });
-      const foreign = await werkzeug(SUB_FREE, "get_call_status", { call_id: callId });
+      const own = await werkzeug(SUB_PAID, "get_call_status", { call_id: callId, language: "de" });
+      const foreign = await werkzeug(SUB_FREE, "get_call_status", { call_id: callId, language: "de" });
 
       const stored = (await srv.leseSpeicher()).calls;
       assert.equal(stored.at(-1).tenantId, TENANT_PAID);

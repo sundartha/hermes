@@ -52,7 +52,7 @@ async function httpResourceRead(baseUrl, token, uri) {
 }
 
 async function httpWidgetLocale(baseUrl, token) {
-  const res = await mcpPost(`${baseUrl}/mcp`, token, toolCall("get_agent_number"));
+  const res = await mcpPost(`${baseUrl}/mcp`, token, toolCall("get_agent_number", { language: "de" }));
   const result = await readToolResult(res);
   return result._meta?.[WIDGET_LOCALE_META_KEY];
 }

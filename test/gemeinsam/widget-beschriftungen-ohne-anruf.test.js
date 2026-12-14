@@ -24,7 +24,7 @@ const gefragteSprache = (modell, nummer) => modell.systemanweisung(nummer).match
 async function widgetsOhneAnruf(werkzeug, modell, wo) {
   const ergebnisse = [];
   for (const name of WIDGETS_OHNE_ANRUF) {
-    ergebnisse.push(pruefeBeschriftungen(await werkzeug(name, {}), modell, `${wo}: ${name}`));
+    ergebnisse.push(pruefeBeschriftungen(await werkzeug(name, { language: SITZUNGSSPRACHE }), modell, `${wo}: ${name}`));
   }
   return ergebnisse;
 }
@@ -47,11 +47,11 @@ test("Kriterium 14: in einer de-Sitzung liefern get_agent_status, get_agent_numb
 
 test("Kriterium 11: get_call_status fuer eine unbekannte call_id in einer de-Sitzung mit gespeicherten Beschriftungen fragt das Modell nicht", async () => {
   await mitBeschriftungsServer([], async ({ modell, werkzeug }) => {
-    pruefeBeschriftungen(await werkzeug("get_agent_status", {}), modell, "get_agent_status legt die deutschen Beschriftungen ab");
+    pruefeBeschriftungen(await werkzeug("get_agent_status", { language: SITZUNGSSPRACHE }), modell, "get_agent_status legt die deutschen Beschriftungen ab");
     const nachDerAblage = modell.anfragen();
     assert.equal(nachDerAblage, 1, "die deutschen Beschriftungen sind einmal erzeugt");
 
-    const unbekannt = await werkzeug("get_call_status", { call_id: "call_gibt_es_nicht" });
+    const unbekannt = await werkzeug("get_call_status", { call_id: "call_gibt_es_nicht", language: SITZUNGSSPRACHE });
     assert.equal(unbekannt.isError, true, `ein unbekannter Anruf wird abgelehnt: ${JSON.stringify(unbekannt)}`);
     assert.ok(ohneBeschriftungen(unbekannt), "die Ablehnung eines unbekannten Anrufs traegt keine Beschriftungen");
     assert.equal(modell.anfragen(), nachDerAblage, "der Abruf eines unbekannten Anrufs fragt das Modell nicht");
@@ -72,7 +72,7 @@ test("Kriterium 11: scheitert die Erzeugung fuer einen Anruf in es, fragt der fo
     assert.equal(modell.anfragen(), 1, "nach dem Anlegen wird das Modell einmal fuer es gefragt");
 
     modell.antworteMit(ANTWORT.GUELTIG);
-    const status = await werkzeug("get_call_status", { call_id: angelegt.structuredContent.call_id });
+    const status = await werkzeug("get_call_status", { call_id: angelegt.structuredContent.call_id, language: "es" });
     assert.notEqual(status.isError, true, JSON.stringify(status));
     assert.ok(ohneBeschriftungen(status), "get_call_status zeigt keine Beschriftungen einer anderen Sprache als der des Anrufs");
     assert.equal(modell.anfragen(), 1, "das Modell wird insgesamt nur einmal gefragt, auch nicht fuer die Sitzungssprache");

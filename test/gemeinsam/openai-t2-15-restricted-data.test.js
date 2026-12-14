@@ -586,13 +586,11 @@ test("T5 (Draht HTTP Legacy): alle sechs Ausgabe-Werkzeuge maskieren alle drei K
     seed: seededTranscriptState([runningRestrictedCall()]),
   });
   try {
-    for (const name of ["get_call_result", "await_call_event"]) {
-      assertMasked(await callTool({ srv, name, args: { call_id: SEED_CALL_ID } }));
-    }
-    assertMasked(await callTool({ srv, name: "get_call_status", args: { call_id: SEED_RUNNING_CALL_ID } }));
-    for (const name of ["list_calls", "list_action_items"]) {
-      assertMasked(await callTool({ srv, name, args: {} }));
-    }
+    assertMasked(await callTool({ srv, name: "get_call_result", args: { call_id: SEED_CALL_ID, language: "en" } }));
+    assertMasked(await callTool({ srv, name: "await_call_event", args: { call_id: SEED_CALL_ID } }));
+    assertMasked(await callTool({ srv, name: "get_call_status", args: { call_id: SEED_RUNNING_CALL_ID, language: "en" } }));
+    assertMasked(await callTool({ srv, name: "list_calls", args: { language: "en" } }));
+    assertMasked(await callTool({ srv, name: "list_action_items", args: {} }));
     const inboxResult = await callTool({ srv, name: "check_inbox", args: {} });
     assertMasked(inboxResult);
     const inbox = JSON.stringify(inboxResult);
@@ -624,7 +622,7 @@ test("T5b (Draht HTTP Legacy): lange Tokens im Transkript werden in get_call_sta
   const srv = await starteHermesAufPglite({ seed: seedState({ calls: [call, running] }) });
   try {
     for (const [name, callId] of [["get_call_status", SEED_RUNNING_CALL_ID], ["get_call_result", SEED_CALL_ID]]) {
-      const whole = JSON.stringify(await callTool({ srv, name, args: { call_id: callId } }));
+      const whole = JSON.stringify(await callTool({ srv, name, args: { call_id: callId, language: "en" } }));
       for (const token of tokens) {
         for (const leak of tokenLeaks(token)) assert.ok(!whole.includes(leak), `${name}: Token-Rest sichtbar`);
       }
@@ -657,7 +655,7 @@ test("T6 (Draht HTTP OAuth): place_call mit Karte/SSN/Passwort -> isError; get_c
       const result = await callTool({ srv, token, name: "place_call", args });
       assertRejectedWithoutLeak(result, { field: "objective", leaks: input.leaks });
     }
-    assertMasked(await callTool({ srv, token, name: "get_call_status", args: { call_id: SEED_RUNNING_CALL_ID } }));
+    assertMasked(await callTool({ srv, token, name: "get_call_status", args: { call_id: SEED_RUNNING_CALL_ID, language: "en" } }));
   } finally {
     await srv.stop();
     await idp.close();
@@ -678,7 +676,7 @@ test("T7 (Draht stdio): place_call mit Karte/SSN/Passwort -> isError; get_call_r
       const result = await client.callTool({ name: "place_call", arguments: args });
       assertRejectedWithoutLeak(result, { field: "objective", leaks: input.leaks });
     }
-    assertMasked(await client.callTool({ name: "get_call_result", arguments: { call_id: SEED_CALL_ID } }));
+    assertMasked(await client.callTool({ name: "get_call_result", arguments: { call_id: SEED_CALL_ID, language: "en" } }));
   } finally {
     await client.close();
     await gateway.stop();

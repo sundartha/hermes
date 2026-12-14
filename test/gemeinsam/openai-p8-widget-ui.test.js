@@ -349,8 +349,8 @@ test("P8-K (HTTP, T2-02/S6): get_agent_number traegt _meta['hermes/locale'] in d
     ]);
 
     const [resDe, resEn] = await Promise.all([
-      mcpPost(`${srv.localUrl}/mcp`, tokenDe, toolCall("get_agent_number")),
-      mcpPost(`${srv.localUrl}/mcp`, tokenEn, toolCall("get_agent_number")),
+      mcpPost(`${srv.localUrl}/mcp`, tokenDe, toolCall("get_agent_number", { language: "de" })),
+      mcpPost(`${srv.localUrl}/mcp`, tokenEn, toolCall("get_agent_number", { language: "de" })),
     ]);
     const resultDe = await readToolResult(resDe);
     const resultEn = await readToolResult(resEn);
@@ -390,7 +390,7 @@ test("P8-L (HTTP, T2-02/S6): ein isError-Ergebnis traegt kein Sprachfeld", async
     env: { GATEWAY_URL: mock.url, MCP_UI_ENABLED: "true" },
   });
   try {
-    const res = await mcpPost(`${srv.localUrl}/mcp`, null, toolCall("get_agent_number"));
+    const res = await mcpPost(`${srv.localUrl}/mcp`, null, toolCall("get_agent_number", { language: "en" }));
     const result = await readToolResult(res);
     assert.equal(result.isError, true, "degradierte Gateway-Antwort -> isError (AC5/AC6)");
     assert.equal(
@@ -409,7 +409,7 @@ test("P8-M (stdio, T2-02/S6, DP-1): get_agent_number traegt _meta['hermes/locale
   try {
     await withStdioClient({ MCP_UI_ENABLED: "true", GATEWAY_URL: mock.url }, {}, async (client, stderr) => {
       const numberResult = await client.request(
-        { method: "tools/call", params: { name: "get_agent_number", arguments: {} } },
+        { method: "tools/call", params: { name: "get_agent_number", arguments: { language: "en" } } },
         ANY,
       );
       assert.notEqual(numberResult.isError, true, `stdio get_agent_number ist kein Fehler (stderr: ${stderr()})`);
@@ -440,7 +440,7 @@ test("P8-N (stdio, T2-02/S6): ein isError-Ergebnis traegt ueber den echten Kindp
   try {
     await withStdioClient({ MCP_UI_ENABLED: "true", GATEWAY_URL: mock.url }, {}, async (client, stderr) => {
       const result = await client.request(
-        { method: "tools/call", params: { name: "get_agent_number", arguments: {} } },
+        { method: "tools/call", params: { name: "get_agent_number", arguments: { language: "en" } } },
         ANY,
       );
       assert.equal(result.isError, true, `degradierte Gateway-Antwort -> isError (stderr: ${stderr()})`);

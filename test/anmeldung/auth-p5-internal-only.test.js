@@ -110,7 +110,7 @@ test("AUTH-P5-2: der In-Process-MCP-Pfad ueber Loopback (ohne XFF) bleibt unvera
     const exported = await exportRes.json();
     assert.equal(exported.tenantId, BOOTSTRAP_TENANT_ID);
 
-    const mcpRes = await mcpPost(`${srv.localUrl}/mcp`, null, toolCall("list_calls"));
+    const mcpRes = await mcpPost(`${srv.localUrl}/mcp`, null, toolCall("list_calls", { language: "en" }));
     const result = await readToolResult(mcpRes);
     assert.notEqual(result?.isError, true, `MCP-Tool lieferte einen Fehler: ${JSON.stringify(result)}`);
 
