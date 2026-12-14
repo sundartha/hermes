@@ -5,6 +5,7 @@ import { requireFields } from "./gateway.ts";
 import { AGENT_STATUS_OUTPUT, MY_NUMBER_OUTPUT } from "./schemata.ts";
 import { AGENT_STATUS_DESCRIPTION, GET_AGENT_NUMBER_DESCRIPTION } from "./beschreibungen.ts";
 import { TOOL_ANNOTATIONS } from "./metadaten.ts";
+import { MCP_TEXTS } from "../i18n/mcp-texts.ts";
 
 interface Einstellungen {
   allowSummaries?: boolean | undefined;
@@ -38,7 +39,7 @@ interface BerechtigungsNamen {
 
 interface Ablage {
   call: (method: string, path: string) => Promise<Zustand>;
-  loc: { mcp: { agentStatus: StatusTexte; permissionLabels: BerechtigungsNamen } };
+  loc: { statusAnsicht: Pick<StatusTexte, "permissionItems" | "permissionsNone" | "permissionsAllowed"> };
   enableWidgetUi: (widget: WidgetId) => Record<string, unknown>;
   uiTool: (name: string, config: Record<string, unknown>, handler: () => Promise<unknown>) => void;
 }
@@ -50,7 +51,7 @@ function permissionsSummary(settings: Einstellungen, labels: BerechtigungsNamen)
   );
 }
 
-function permissionsSentence(settings: Einstellungen, agentStatusTexts: StatusTexte): string {
+function permissionsSentence(settings: Einstellungen, agentStatusTexts: Ablage["loc"]["statusAnsicht"]): string {
   const items = agentStatusTexts.permissionItems;
   const allowed = [
     settings.allowSummaries === true ? items.summaries : null,
@@ -60,14 +61,14 @@ function permissionsSentence(settings: Einstellungen, agentStatusTexts: StatusTe
   return allowed.length === 0 ? agentStatusTexts.permissionsNone : agentStatusTexts.permissionsAllowed(allowed);
 }
 
-function pickAgentStatus(state: Zustand, texts: { agentStatus: StatusTexte }) {
+function pickAgentStatus(state: Zustand, texts: Ablage["loc"]["statusAnsicht"]) {
   return {
     number: state.agent.number ?? null,
     owner: state.agent.owner ?? null,
     calls: state.usage.calls,
     callsThisMonth: state.usage.callsThisMonth ?? 0,
     planUsagePercent: state.usage.planUsagePercent ?? null,
-    permissions: permissionsSentence(state.settings, texts.agentStatus),
+    permissions: permissionsSentence(state.settings, texts),
   };
 }
 
@@ -114,8 +115,8 @@ export function registerGetAgentStatus({ call, loc, enableWidgetUi, uiTool }: Ab
     async () => {
       const state = await call("GET", "/api/state");
       requireFields(state, { agent: "object", usage: "object", settings: "object" });
-      const data = pickAgentStatus(state, loc.mcp);
-      const agentStatusTexts = loc.mcp.agentStatus;
+      const data = pickAgentStatus(state, loc.statusAnsicht);
+      const agentStatusTexts = MCP_TEXTS.en.agentStatus;
       return {
         content: [
           {
@@ -124,7 +125,7 @@ export function registerGetAgentStatus({ call, loc, enableWidgetUi, uiTool }: Ab
               `${agentStatusTexts.number}: ${String(data.number)}\n${agentStatusTexts.owner}: ${String(data.owner)}\n` +
               `${agentStatusTexts.calls}: ${String(data.calls)}\n` +
               `${planUsageLine(data.planUsagePercent, agentStatusTexts)}\n` +
-              `${agentStatusTexts.permissions}: ${permissionsSummary(state.settings, loc.mcp.permissionLabels)}`,
+              `${agentStatusTexts.permissions}: ${permissionsSummary(state.settings, MCP_TEXTS.en.permissionLabels)}`,
           },
         ],
         structuredContent: data,

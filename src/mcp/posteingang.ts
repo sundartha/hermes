@@ -1,4 +1,5 @@
 import { maskRestrictedText } from "../restricted-data.ts";
+import { MCP_TEXTS } from "../i18n/mcp-texts.ts";
 import { text } from "./ausgabe.ts";
 import { requireFields } from "./gateway.ts";
 import { INBOX_OUTPUT, INCLUDE_SEEN_FIELD } from "./schemata.ts";
@@ -41,14 +42,12 @@ type Datumsformat = (iso: string | number | Date) => string;
 
 interface PosteingangAbfrage {
   call: (method: string, path: string, body: { include_seen: boolean }) => Promise<{ entries: PosteingangEintrag[]; remaining: number }>;
-  loc: { mcp: PosteingangTexte };
   formatDate: Datumsformat;
   uiTool: (name: string, config: Record<string, unknown>, handler: (args?: { include_seen?: boolean }) => Promise<unknown>) => void;
 }
 
 interface AktionspunkteAbfrage {
   call: (method: string, path: string) => Promise<{ actionItems: Aktionspunkt[] }>;
-  loc: { mcp: PosteingangTexte };
   uiTool: (name: string, config: Record<string, unknown>, handler: () => Promise<unknown>) => void;
 }
 
@@ -78,7 +77,7 @@ function actionItemsText(items: Aktionspunkt[], texts: PosteingangTexte): string
     .join("\n");
 }
 
-export function registerCheckInbox({ call, loc, formatDate, uiTool }: PosteingangAbfrage): void {
+export function registerCheckInbox({ call, formatDate, uiTool }: PosteingangAbfrage): void {
   uiTool(
     "check_inbox",
     {
@@ -92,8 +91,8 @@ export function registerCheckInbox({ call, loc, formatDate, uiTool }: Posteingan
       requireFields(polled, { entries: "array", remaining: "number" });
       const entries = polled.entries.map((entry) => inboxEntryForModel(entry, formatDate));
       const txt = entries.length
-        ? entries.map((entry) => inboxTextLine(entry, loc.mcp)).join("\n")
-        : loc.mcp.emptyInbox;
+        ? entries.map((entry) => inboxTextLine(entry, MCP_TEXTS.en)).join("\n")
+        : MCP_TEXTS.en.emptyInbox;
       return {
         content: [{ type: "text", text: txt }],
         structuredContent: { entries, remaining: polled.remaining },
@@ -102,7 +101,7 @@ export function registerCheckInbox({ call, loc, formatDate, uiTool }: Posteingan
   );
 }
 
-export function registerListActionItems({ call, loc, uiTool }: AktionspunkteAbfrage): void {
+export function registerListActionItems({ call, uiTool }: AktionspunkteAbfrage): void {
   uiTool(
     "list_action_items",
     {
@@ -114,7 +113,7 @@ export function registerListActionItems({ call, loc, uiTool }: AktionspunkteAbfr
       const state = await call("GET", "/api/state");
       requireFields(state, { actionItems: "array" });
       const open = state.actionItems.filter((item) => !item.done);
-      return open.length ? text(actionItemsText(open, loc.mcp)) : text(loc.mcp.emptyActionItems);
+      return open.length ? text(actionItemsText(open, MCP_TEXTS.en)) : text(MCP_TEXTS.en.emptyActionItems);
     },
   );
 }

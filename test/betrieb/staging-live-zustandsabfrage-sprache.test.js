@@ -64,7 +64,8 @@ async function zeilenDerSeite(startsprache, mandantensprache) {
 }
 
 async function beideSeitenAntwortenIn(startsprache, { staging, live }) {
-  const texte = localeFor(startsprache).mcp;
+  const texte = localeFor(startsprache).anrufAnsicht;
+  assert.ok(texte, `localeFor("${startsprache}").anrufAnsicht traegt die Sprecherrollen in der Anrufsprache`);
   const erwartet = [`${texte.roleAgent}: ${AGENT_SATZ}`, `${texte.roleCounterparty}: ${GEGEN_SATZ}`];
   assert.deepEqual(await zeilenDerSeite(startsprache, staging), erwartet, `Staging, Mandantensprache ${staging}`);
   assert.deepEqual(await zeilenDerSeite(startsprache, live), erwartet, `Live, Mandantensprache ${live}`);

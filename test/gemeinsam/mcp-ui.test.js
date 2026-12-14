@@ -703,12 +703,12 @@ test("T-W3-AC1: Stufe 0 additiv - Backward-Compat-Text + schema-validiertes stru
 
     assert.equal(result.content[0].type, "text", "Textblock bleibt erhalten");
     const txt = result.content[0].text;
-    assert.match(txt, /Agent-Nummer:/, "Backward-Compat-Format (Agent-Nummer)");
-    assert.match(txt, /Berechtigungen:/, "Backward-Compat-Format (Berechtigungen)");
+    assert.match(txt, /Agent number:/, "Textblock an die KI ist englisch (Agent number)");
+    assert.match(txt, /Permissions:/, "Textblock an die KI ist englisch (Permissions)");
 
     assert.match(
       txt,
-      /Monatsnutzung: 40 % des Minuten-Kontingents/,
+      /Monthly usage: 40% of your included minutes/,
       "Nutzungszeile: planUsagePercent statt Geldbetrag",
     );
 
@@ -747,7 +747,7 @@ test("T-W3-AC1b: planUsagePercent=null (kein Kontingent hinterlegt) - Text-Fallb
     const txt = result.content[0].text;
     assert.match(
       txt,
-      /Monatsnutzung: kein Kontingent hinterlegt/,
+      /Monthly usage: no plan quota on file/,
       "Fail-closed-Wortlaut statt einer erfundenen 0 %",
     );
 
@@ -1033,12 +1033,12 @@ test("T-Wb-CALLS-AC1: Stufe 0 - Backward-Compat-Text + structuredContent { calls
   });
 });
 
-test("T-Wb-CALLS-AC1b: leere Liste -> 'Noch keine Anrufe.' + structuredContent { calls:[] }", async () => {
+test("T-Wb-CALLS-AC1b: leere Liste -> 'No calls yet.' + structuredContent { calls:[] }", async () => {
   await withGateway({ calls: [] }, async () => {
     const { tools } = captureUi({ uiHost: capableHost(), language: "de" });
     const result = await tools.get("list_calls").handler({ language: "de" });
     assert.ok(!result.isError, "leere Liste ist kein Fehler");
-    assert.equal(result.content[0].text, "Noch keine Anrufe.", "Backward-Compat-Text");
+    assert.equal(result.content[0].text, "No calls yet.", "der Leertext an die KI ist auch bei deutscher Sitzung englisch");
     assert.deepEqual(result.structuredContent, { calls: [] }, "leere Liste schema-konform");
   });
 });

@@ -15,10 +15,12 @@ import {
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { registerTools } from "../../src/mcp-tools.js";
 import { registerNoTenantStubs, buildNoTenantResult, _noTenantFacade } from "../../src/mcp-no-tenant.js";
-import { localeFor } from "../../src/i18n/locales.ts";
 import { TOOL_SECURITY_SCHEMES } from "../../src/mcp-security-schemes.js";
 
 const ZEITGRENZE_MS = 120_000;
+const TEXT_OHNE_HERMES_KONTO =
+  "No Hermes account is linked to this sign-in. Please sign in again with the account you " +
+  "use for Hermes. Without a Hermes account this tool is not available.";
 
 const HTTP_OK = 200;
 const HTTP_UNAUTHORIZED = 401;
@@ -56,31 +58,23 @@ const seedTenantC = () =>
     ],
   });
 
-test("Unit S2: buildNoTenantResult() je Sprache - Form + englischer Inhalt, KEIN Link/URL/Tenant-Auskunft", () => {
-  for (const language of ["de", "en", "fr"]) {
-    const result = buildNoTenantResult(language);
-    assert.equal(result.isError, true);
-    assert.equal(result.content.length, 1);
-    assert.equal(result.content[0].type, "text");
-    const text = result.content[0].text;
-    assert.ok(text && text.length > 0);
-    assert.ok(!text.includes("http"), "kein Link im Fehlertext");
-    assert.ok(!text.includes("www."), "keine URL im Fehlertext");
-    assert.ok(!text.includes('"'), "kein Anfuehrungszeichen im Fehlertext");
-    const challenge = result._meta[MCP_WWW_AUTHENTICATE];
-    assert.ok(Array.isArray(challenge) && challenge.length === 1);
-    assert.ok(challenge[0].startsWith("Bearer resource_metadata="));
-    assert.ok(challenge[0].includes('error="insufficient_scope"'));
-    assert.ok(Object.isFrozen(result), "Ergebnis ist eingefroren");
-    assert.ok(Object.isFrozen(result._meta), "_meta ist eingefroren");
-  }
-  for (const language of ["de", "en", "fr", undefined]) {
-    assert.equal(
-      buildNoTenantResult(language).content[0].text,
-      localeFor("en").mcp.errors.no_tenant_linked,
-      `${language}: der Text ohne Hermes-Konto ist in jeder Sitzungssprache englisch`,
-    );
-  }
+test("Unit S2: buildNoTenantResult() - Form + englischer Inhalt, KEIN Link/URL/Tenant-Auskunft", () => {
+  const result = buildNoTenantResult();
+  assert.equal(result.isError, true);
+  assert.equal(result.content.length, 1);
+  assert.equal(result.content[0].type, "text");
+  const text = result.content[0].text;
+  assert.ok(text && text.length > 0);
+  assert.ok(!text.includes("http"), "kein Link im Fehlertext");
+  assert.ok(!text.includes("www."), "keine URL im Fehlertext");
+  assert.ok(!text.includes('"'), "kein Anfuehrungszeichen im Fehlertext");
+  const challenge = result._meta[MCP_WWW_AUTHENTICATE];
+  assert.ok(Array.isArray(challenge) && challenge.length === 1);
+  assert.ok(challenge[0].startsWith("Bearer resource_metadata="));
+  assert.ok(challenge[0].includes('error="insufficient_scope"'));
+  assert.ok(Object.isFrozen(result), "Ergebnis ist eingefroren");
+  assert.ok(Object.isFrozen(result._meta), "_meta ist eingefroren");
+  assert.equal(text, TEXT_OHNE_HERMES_KONTO, "der Text ohne Hermes-Konto ist englisch");
 });
 
 test("Unit S3 (i): die interne Fassade hat GENAU zwei Methoden, KEIN legacy tool()", () => {

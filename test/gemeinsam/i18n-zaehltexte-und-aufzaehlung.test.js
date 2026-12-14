@@ -1,35 +1,57 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import http from "node:http";
+import { after, before, test } from "node:test";
 
-import { LOCALES } from "../../src/i18n/locales.ts";
+import { localeFor } from "../../src/i18n/locales.ts";
+import { captureToolHandlers } from "./werkzeug-registrierung.js";
+
+let gateway;
+let antwort;
+
+before(async () => {
+  gateway = http.createServer((req, res) => {
+    req.resume();
+    req.on("end", () => {
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify(antwort));
+    });
+  });
+  await new Promise((resolve) => gateway.listen(0, "127.0.0.1", resolve));
+  process.env.GATEWAY_URL = `http://127.0.0.1:${gateway.address().port}`;
+});
+
+after(async () => {
+  delete process.env.GATEWAY_URL;
+  await new Promise((resolve) => gateway.close(resolve));
+});
+
+async function werkzeugText(name, args) {
+  const werkzeuge = captureToolHandlers({ identity: null, scopedTenant: "tenant_zaehltexte", language: "de", consultAllowed: true });
+  const ergebnis = await werkzeuge.get(name)(args);
+  return ergebnis.content[0].text;
+}
 
 const ANGABEN = [
-  ["de", 1, "1 Angabe an den Anruf uebergeben."],
-  ["de", 2, "2 Angaben an den Anruf uebergeben."],
-  ["en", 1, "1 detail passed on to the call."],
-  ["en", 2, "2 details passed on to the call."],
-  ["fr", 1, "1 information transmise à l'appel."],
-  ["fr", 2, "2 informations transmises à l'appel."],
+  [1, "1 detail passed on to the call."],
+  [2, "2 details passed on to the call."],
 ];
 
-for (const [sprache, anzahl, erwartet] of ANGABEN) {
-  test(`consultAnswerAccepted(${sprache}, ${anzahl}): Angaben im Singular oder Plural`, () => {
-    assert.equal(LOCALES[sprache].mcp.consultAnswerAccepted(anzahl), erwartet);
+for (const [anzahl, erwartet] of ANGABEN) {
+  test(`answer_consult mit ${anzahl} uebernommenen Angaben: englischer Text im Singular oder Plural`, async () => {
+    antwort = { accepted: true, merged_facts: anzahl };
+    assert.equal(await werkzeugText("answer_consult", { call_id: "call_1", event_id: "c0", answers: ["Bello"] }), erwartet);
   });
 }
 
-const NUTZUNG = [
-  ["de", "Monatsnutzung: 42 % des Minuten-Kontingents"],
-  ["en", "Monthly usage: 42% of your included minutes"],
-  ["fr", "Utilisation mensuelle : 42 % des minutes incluses"],
-];
-
-for (const [sprache, erwartet] of NUTZUNG) {
-  test(`planUsage(${sprache}): Prozentwert im Text`, () => {
-    const { agentStatus } = LOCALES[sprache].mcp;
-    assert.equal(agentStatus.planUsage(42), erwartet);
-  });
-}
+test("get_agent_status bei 42 Prozent Nutzung: englische Nutzungszeile mit Prozentwert", async () => {
+  antwort = {
+    agent: { number: "+4930123", owner: "Firma" },
+    usage: { calls: 3, planUsagePercent: 42 },
+    settings: { allowSummaries: true, allowPersonalData: false, allowBankData: false },
+  };
+  const zeilen = (await werkzeugText("get_agent_status", {})).split("\n");
+  assert.ok(zeilen.includes("Monthly usage: 42% of your included minutes"), zeilen.join("\n"));
+});
 
 const ERLAUBT = [
   ["de", ["A"], "Darf A weitergeben"],
@@ -41,7 +63,6 @@ const ERLAUBT = [
 
 for (const [sprache, eintraege, erwartet] of ERLAUBT) {
   test(`permissionsAllowed(${sprache}, ${eintraege.length}): Aufzaehlung mit letztem Verbinder`, () => {
-    const { agentStatus } = LOCALES[sprache].mcp;
-    assert.equal(agentStatus.permissionsAllowed(eintraege), erwartet);
+    assert.equal(localeFor(sprache).statusAnsicht.permissionsAllowed(eintraege), erwartet);
   });
 }

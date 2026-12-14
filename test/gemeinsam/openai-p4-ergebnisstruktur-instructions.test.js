@@ -10,6 +10,7 @@ import {
 } from "../../src/mcp-server-info.js";
 import { NOT_PLACED } from "../../src/telephony/failure-reason.ts";
 import { MCP_TEXTS } from "../../src/i18n/mcp-texts.ts";
+import { localeFor } from "../../src/i18n/locales.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import {
   seedState,
@@ -37,7 +38,7 @@ function toolResultText(result) {
   return (result?.content || []).map((block) => block.text).join("\n");
 }
 
-test('P4 (T-19/T-20): get_call_result bei laufendem Anruf liefert isError + den lokalisierten Satz, nicht "Output validation error"', async () => {
+test('P4 (T-19/T-20): get_call_result bei laufendem Anruf liefert isError + den englischen Satz, nicht "Output validation error"', async () => {
   const seed = seedState({
     calls: [seedCall({ id: "call_active1" })],
     tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active" }],
@@ -51,7 +52,7 @@ test('P4 (T-19/T-20): get_call_result bei laufendem Anruf liefert isError + den 
     );
     const result = await readToolResult(res);
     assert.equal(result.isError, true, "laufender Anruf ist ein Fehlerergebnis im MCP-Sinn");
-    assert.equal(toolResultText(result), MCP_TEXTS.de.callStillRunning);
+    assert.equal(toolResultText(result), MCP_TEXTS.en.callStillRunning, "der Hinweis an die KI ist bei Sitzungssprache de englisch");
     assert.doesNotMatch(toolResultText(result), /Output validation error/);
   } finally {
     await srv.stop();
@@ -320,7 +321,9 @@ test("P4 (Review-Runde 2, Befund 1): get_call_result liefert result_summary fuer
       true,
       "ein NICHT platzierter Anruf ist ein gueltiger get_call_result-Aufruf, kein Fehlerergebnis",
     );
-    const expected = MCP_TEXTS.de.callFailedSummary(failureReason);
+    const ansicht = localeFor("de").anrufAnsicht;
+    assert.ok(ansicht, "localeFor(\"de\").anrufAnsicht traegt den Fehlschlagsatz in der Anrufsprache");
+    const expected = ansicht.callFailedSummary(failureReason);
     assert.equal(
       result.structuredContent.result_summary,
       expected,

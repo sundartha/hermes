@@ -13,7 +13,7 @@ import {
 } from "./beschreibungen.ts";
 import { TOOL_ANNOTATIONS } from "./metadaten.ts";
 import { callTimestamps } from "./anruf-lesen.ts";
-import { kundentext } from "../i18n/kundentext.ts";
+import { MCP_TEXTS } from "../i18n/mcp-texts.ts";
 import { WIDGET_LOCALE_META_KEY } from "../ui/widget-i18n.js";
 
 interface KontextEmpfangen {
@@ -95,7 +95,6 @@ export function registerPlaceCall({
       ...callWidgetUi,
     },
     async (args: PlaceCallArgumente) => {
-      const loc = kundentext(args.language, (paket) => paket);
       let placed: Platziert;
       try {
         placed = await placeCallHopCall(args);
@@ -123,9 +122,9 @@ export function registerPlaceCall({
         .filter(([, offen]) => !offen)
         .map(([tor]) => tor);
       const hinweise = [
-        data.deduplicated ? loc.mcp.callAlreadyRunningHint : null,
-        consultAllowed ? loc.mcp.consultPermissionHint : null,
-        geschlosseneTore.length > 0 ? loc.mcp.consultNotReleasedHint(geschlosseneTore) : null,
+        data.deduplicated ? MCP_TEXTS.en.callAlreadyRunningHint : null,
+        consultAllowed ? MCP_TEXTS.en.consultPermissionHint : null,
+        geschlosseneTore.length > 0 ? MCP_TEXTS.en.consultNotReleasedHint(geschlosseneTore) : null,
       ].filter(Boolean);
       return {
         content: [{ type: "text", text: [started, ...hinweise].join("\n") }],

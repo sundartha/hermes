@@ -5,6 +5,7 @@ import { VORSPANN_WAHL_GRUND } from "../../src/elevenlabs/vorspann-pruefung.ts";
 import { STIMMEN_FRIST_MS } from "../../src/elevenlabs/wirksame-stimme.ts";
 import { ELEVENLABS_RESULT_POLL_STANDARD_MS } from "../../src/konfiguration/rohwerte-voice.ts";
 import { LOCALES } from "../../src/i18n/locales.ts";
+import { MCP_TEXTS } from "../../src/i18n/mcp-texts.ts";
 import { STIMMEN_ANZAHL_META_KEY } from "../../src/ui/widget-i18n.js";
 import { DAUER_GRENZE_S, MINDESTDAUER_S } from "./urteil.mjs";
 import { vorabBauen } from "./vorab.mjs";
@@ -53,7 +54,7 @@ const ZIEL_BEGRUESSUNGSSATZ = "Ich rufe an, um die Verbindung und die Begrüßun
 const TAG_LAENGE = 10;
 export const LISTE_OBERGRENZE = 30;
 const ERGEBNIS_FRIST_MS = DAUER_GRENZE_S * MS_JE_SEKUNDE;
-const ZUSAMMENFASSUNG_PLATZHALTER = Object.freeze(Object.values(LOCALES).map((locale) => locale.mcp.awaitSummary));
+const ZUSAMMENFASSUNG_PLATZHALTER = Object.freeze(Object.values(LOCALES).map((locale) => locale.anrufAnsicht.awaitSummary));
 export const STIMMEN_NACHLAUF_QUELLEN = Object.freeze({
   versuche: EL_TERMINATION_RESULT_ATTEMPTS,
   abrufFristMs: EL_ABORT_PROVIDER_TIMEOUT_MS,
@@ -99,7 +100,7 @@ const FEHLERKLASSEN = Object.freeze([
 ]);
 const UNKLARE_KLASSE = "unklar";
 const FESTE_TEXTE = Object.freeze(
-  Object.values(LOCALES).flatMap(({ mcp }) => [...Object.entries(mcp.denials), ...Object.entries(mcp.errors)]),
+  Object.values(MCP_TEXTS).flatMap(({ denials, errors }) => [...Object.entries(denials), ...Object.entries(errors)]),
 );
 
 function textTeil(ergebnis) {

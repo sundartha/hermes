@@ -75,7 +75,7 @@ test("T-P4-06: degradierte api-Antwort ({}) -> klare Tool-Fehlermeldung, kein .l
   }
 });
 
-test("T-P4-06b: leere Anrufliste ([]) bleibt valide -> 'Noch keine Anrufe.', kein Fehler", async () => {
+test("T-P4-06b: leere Anrufliste ([]) bleibt valide -> 'No calls yet.' auch bei deutscher Sitzung, kein Fehler", async () => {
   const mock = await startGatewayMock({ body: { calls: [] } });
   const prev = process.env.GATEWAY_URL;
   process.env.GATEWAY_URL = mock.url;
@@ -83,7 +83,7 @@ test("T-P4-06b: leere Anrufliste ([]) bleibt valide -> 'Noch keine Anrufe.', kei
     const handlers = captureTools({ identity: null, language: "de" });
     const result = await handlers.get("list_calls")({ language: "de" });
     assert.ok(!result?.isError, "leere Anrufliste ist KEIN Fehler");
-    assert.match(toolText(result), /Noch keine Anrufe/);
+    assert.match(toolText(result), /No calls yet/, "der Leertext an die KI ist englisch");
   } finally {
     if (prev === undefined) delete process.env.GATEWAY_URL;
     else process.env.GATEWAY_URL = prev;
@@ -169,7 +169,7 @@ test("T-C3-01: duration_s springt bei markAnswered nicht zurueck (Monotonie)", a
   }
 });
 
-test("S1-5a: list_action_items filtert erledigte aus + praefixt Termine mit '(Termin) '", async () => {
+test("S1-5a: list_action_items filtert erledigte aus + praefixt Termine mit '(Appointment) '", async () => {
   const actionItems = [
     { id: "a1", text: "Rueckruf", type: "todo", done: false },
     { id: "a2", text: "Zahnarzt", type: "appointment", done: false },
@@ -183,7 +183,7 @@ test("S1-5a: list_action_items filtert erledigte aus + praefixt Termine mit '(Te
     const result = await handlers.get("list_action_items")();
     const text = toolText(result);
     assert.match(text, /^Rueckruf$/m);
-    assert.match(text, /^\(Termin\) Zahnarzt$/m);
+    assert.match(text, /^\(Appointment\) Zahnarzt$/m, "das Termin-Praefix ist englisch");
     assert.doesNotMatch(text, /\[a1\]|\[a2\]|\[a3\]/, "keine Item-ID-Klammer mehr");
     assert.doesNotMatch(text, /Erledigt/);
   } finally {
@@ -193,14 +193,14 @@ test("S1-5a: list_action_items filtert erledigte aus + praefixt Termine mit '(Te
   }
 });
 
-test("S1-5b: list_action_items ohne offene Items -> 'Keine offenen Action Items.'", async () => {
+test("S1-5b: list_action_items ohne offene Items -> 'No open action items.'", async () => {
   const mock = await startGatewayMock({ body: { actionItems: [] } });
   const prev = process.env.GATEWAY_URL;
   process.env.GATEWAY_URL = mock.url;
   try {
     const handlers = captureTools({ identity: null });
     const result = await handlers.get("list_action_items")();
-    assert.equal(toolText(result), "Keine offenen Action Items.");
+    assert.equal(toolText(result), "No open action items.", "der Leertext ist englisch");
   } finally {
     if (prev === undefined) delete process.env.GATEWAY_URL;
     else process.env.GATEWAY_URL = prev;
@@ -208,7 +208,7 @@ test("S1-5b: list_action_items ohne offene Items -> 'Keine offenen Action Items.
   }
 });
 
-test("S1-5c: Todo-Zeile traegt KEIN '(Termin) '-Praefix (Ternary nicht invertiert)", async () => {
+test("S1-5c: Todo-Zeile traegt KEIN '(Appointment) '-Praefix (Ternary nicht invertiert)", async () => {
   const actionItems = [
     { id: "b1", text: "Einkaufen", type: "todo", done: false },
     { id: "b2", text: "Friseur", type: "appointment", done: false },
@@ -223,7 +223,7 @@ test("S1-5c: Todo-Zeile traegt KEIN '(Termin) '-Praefix (Ternary nicht invertier
     const todoLine = lines.find((line) => line.includes("Einkaufen"));
     const apptLine = lines.find((line) => line.includes("Friseur"));
     assert.equal(todoLine, "Einkaufen");
-    assert.equal(apptLine, "(Termin) Friseur");
+    assert.equal(apptLine, "(Appointment) Friseur", "das Termin-Praefix ist englisch");
   } finally {
     if (prev === undefined) delete process.env.GATEWAY_URL;
     else process.env.GATEWAY_URL = prev;
@@ -356,7 +356,7 @@ test("await_call_event: after_event_id geht kodiert als ?after= an die Rueckfrag
 test("answer_consult: Quittung 'working' ist eine Textantwort mit accepted und null Fakten", async () => {
   const result = await answerConsult({ merged_facts: 4 }, { status: "working" });
   assert.deepEqual(result.content, [
-    { type: "text", text: "Rueckfrage quittiert - die Antwort wird erwartet." },
+    { type: "text", text: "Consult acknowledged - the answer is expected next." },
   ]);
   assert.deepEqual(result.structuredContent, { accepted: true, merged_facts: 0 });
 });

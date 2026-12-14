@@ -26,7 +26,7 @@ test("T1b: jede Sprache fuehrt genau die Ablehnungsgruende der englischen Tabell
   const englisch = Object.keys(MCP_TEXTS.en.denials).sort();
   for (const bekannt of BEKANNTE_ABLEHNUNGSGRUENDE) assert.ok(englisch.includes(bekannt), `en: Grund "${bekannt}" fehlt`);
   for (const lang of SUPPORTED_LANGUAGES) {
-    assert.deepEqual(Object.keys(MCP_TEXTS[lang].denials).sort(), englisch, `${lang}: andere Ablehnungsgruende als en`);
+    assert.deepEqual(Object.keys(MCP_DENIAL_TEXTS[lang]).sort(), englisch, `${lang}: andere Ablehnungsgruende als en`);
   }
 });
 
@@ -44,19 +44,19 @@ function assertNeutralText(text, label) {
   assert.doesNotMatch(text, /\d/, `${label}: enthaelt eine Ziffer`);
 }
 
-test("T2: jeder Ablehnungstext und die fuenf neuen Fehlertexte sind neutral (alle Sprachen)", () => {
+test("T2: jeder Ablehnungstext (alle Sprachen) und die fuenf neuen englischen Fehlertexte sind neutral", () => {
   for (const lang of SUPPORTED_LANGUAGES) {
     for (const [grund, txt] of Object.entries(MCP_DENIAL_TEXTS[lang]))
       assertNeutralText(txt, `${lang}.denials.${grund}`);
-    for (const code of [
-      MCP_ERROR_CODE.DENIAL_UNKNOWN,
-      MCP_ERROR_CODE.NOT_FOUND,
-      MCP_ERROR_CODE.NOT_PERMITTED,
-      MCP_ERROR_CODE.REQUEST_REJECTED,
-      MCP_ERROR_CODE.CALL_START_REJECTED,
-    ])
-      assertNeutralText(MCP_TEXTS[lang].errors[code], `${lang}.errors.${code}`);
   }
+  for (const code of [
+    MCP_ERROR_CODE.DENIAL_UNKNOWN,
+    MCP_ERROR_CODE.NOT_FOUND,
+    MCP_ERROR_CODE.NOT_PERMITTED,
+    MCP_ERROR_CODE.REQUEST_REJECTED,
+    MCP_ERROR_CODE.CALL_START_REJECTED,
+  ])
+    assertNeutralText(MCP_TEXTS.en.errors[code], `en.errors.${code}`);
   for (const lang of ["en", "fr"]) {
     for (const [grund, txt] of Object.entries(MCP_DENIAL_TEXTS[lang]))
       assert.doesNotMatch(txt, GERMAN_SIGNAL_WORDS, `${lang}.denials.${grund}: deutsches Signalwort`);

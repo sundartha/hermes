@@ -64,7 +64,7 @@ test("get_call_result liefert bei laufendem Anruf kein Transkript", async () => 
     transcript: THREE_TURNS,
   });
   assert.equal(result.structured, undefined);
-  assert.ok(result.fehler.includes("Anruf laeuft noch"));
+  assert.ok(result.fehler.includes("Call is still running"), `der Hinweis an die KI ist englisch, war: ${result.fehler}`);
 });
 
 test("get_call_result benennt eine fremde Rolle als Gegenueber", async () => {
