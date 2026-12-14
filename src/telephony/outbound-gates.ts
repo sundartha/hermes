@@ -13,7 +13,7 @@ import { emergencyBrakeSeconds } from "../call-duration.ts";
 import { findActiveNumber } from "../store/views.ts";
 import type { Zustand } from "../store/views.ts";
 import { sendeAusgabenwarnung } from "./ausgabenwarnung.ts";
-import { invalidText, validateAssistantContext, validateMandate } from "../i18n/anruf-eingabe-texte.ts";
+import { eingabefehlerKoerper, invalidText, validateAssistantContext, validateMandate } from "../i18n/anruf-eingabe-texte.ts";
 import { findPlan } from "../plans.ts";
 import { resolvePeriodStartIso } from "../billing/period.ts";
 import { includedMinutesFor } from "../billing/plan-caps.ts";
@@ -144,7 +144,7 @@ function hatE164Form(to: string): boolean {
   return true;
 }
 
-export const E164_FORMAT_ERROR = "'to' must be E.164, e.g. +4917212345678";
+export const E164_FORMAT_ERROR = "invalid_e164";
 
 const PLATFORM_WARN_EVENT = "platform_spend_warning";
 
@@ -626,14 +626,14 @@ export function makeOutboundGates({
           invalidText("briefing", ctx.b.briefing) ??
           invalidText("constraints", ctx.b.constraints);
         if (!err) return null;
-        return deny(400, { error: err });
+        return deny(400, eingabefehlerKoerper(err));
       },
     },
     {
       name: "valid_mandate",
       run(ctx) {
         const r = validateMandate(ctx.b.mandate);
-        if (r.error) return deny(400, { error: r.error });
+        if (r.error) return deny(400, eingabefehlerKoerper(r.error));
         ctx.mandate = r.value;
         return null;
       },
@@ -644,7 +644,7 @@ export function makeOutboundGates({
         ctx.context = null;
         if (!config.tenancy.assistantContextEnabled) return null;
         const r = validateAssistantContext(ctx.b.context);
-        if (r.error) return deny(400, { error: r.error });
+        if (r.error) return deny(400, eingabefehlerKoerper(r.error));
         ctx.context = r.value;
         return null;
       },

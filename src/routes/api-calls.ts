@@ -8,7 +8,7 @@ import { normNum } from "../begriffe/rufnummern.ts";
 import { RECIPIENT_NAME_MAX_LENGTH, openingSentenceSchema } from "../begriffe/anrufe.ts";
 import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
 import { CONSULT_ANSWER, CONSULT_ANSWER_MODE } from "../begriffe/rueckfrage.ts";
-import { validateAssistantContext } from "../i18n/anruf-eingabe-texte.ts";
+import { eingabefehlerKoerper, validateAssistantContext, type Eingabefehler } from "../i18n/anruf-eingabe-texte.ts";
 import { consultAllowedFor } from "../consult/gate.ts";
 import { CONSULT_OPEN_MS } from "../consult/in-call.ts";
 import { CONSULT_EVENT } from "../consult/delivery.ts";
@@ -350,8 +350,7 @@ const GEGENSTELLE_NAME = GEGENSTELLE_TEXT.transform((name) => name || null)
   .catch(null);
 const ANRUF_KOERPER = z.object({ recipient_name: GEGENSTELLE_NAME }).passthrough().catch({});
 const OPENING_SENTENCE_KOERPER = z.object({ opening_sentence: openingSentenceSchema() });
-const OPENING_SENTENCE_MELDUNG =
-  "opening_sentence ungueltig: hoechstens 200 Zeichen, kein Fragezeichen, keine eckigen oder geschweiften Klammern";
+const OPENING_SENTENCE_MELDUNG = "invalid_opening_sentence";
 const PFAD_KENNUNG_MAX = 128;
 const PFAD_KENNUNG = z.object({ id: z.string().max(PFAD_KENNUNG_MAX) });
 function pfadKennung(res: Response, params: unknown): string | undefined {
@@ -428,8 +427,8 @@ async function ackWorkingConsult({ bereiche, audit, req, res, call, eventId }: K
 }
 
 async function answerConsultFinal({ bereiche, audit, req, res, call, eventId, answers }: KonsultAnfrage & { answers: unknown }) {
-  const validated: { value: AnrufKontext | null } | { error: string } = validateAssistantContext({ key_facts: answers });
-  if ("error" in validated) return res.status(HTTP_BAD_REQUEST).json({ error: validated.error });
+  const validated: { value: AnrufKontext | null } | { error: Eingabefehler } = validateAssistantContext({ key_facts: answers });
+  if ("error" in validated) return res.status(HTTP_BAD_REQUEST).json(eingabefehlerKoerper(validated.error));
   const fakten = validated.value?.key_facts;
   if (!Array.isArray(fakten) || !fakten.length)
     return res.status(HTTP_BAD_REQUEST).json({ error: "answers ist Pflicht" });
@@ -871,7 +870,7 @@ export function makeCallRoutes({
     const to = normNum(b.to);
     let objective = b.goal;
     if (b.objective) objective = b.objective;
-    if (!to || !objective) return res.status(HTTP_BAD_REQUEST).json({ error: "to und objective sind Pflicht" });
+    if (!to || !objective) return res.status(HTTP_BAD_REQUEST).json({ error: "to_and_objective_required" });
     const satzGeprueft = pruefeKoerper(
       res,
       { schema: OPENING_SENTENCE_KOERPER, meldung: OPENING_SENTENCE_MELDUNG },

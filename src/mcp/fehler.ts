@@ -1,4 +1,5 @@
 import { MCP_ERROR_CODE, MCP_TEXTS } from "../i18n/mcp-texts.ts";
+import { MCP_EINGABE_TEXTE } from "../i18n/mcp-eingabe-texte.ts";
 
 type FehlerText = string | ((feldName: string) => string);
 
@@ -63,11 +64,28 @@ function httpStatusClassText(httpStatus: unknown): FehlerText | undefined {
   return isClientError ? TEXTE.errors[MCP_ERROR_CODE.REQUEST_REJECTED] : undefined;
 }
 
+function eingabeFehlerText(err: unknown): FehlerText | undefined {
+  const kennung = feld(err, "inputError");
+  if (typeof kennung !== "string") return undefined;
+  const eintrag = Object.hasOwn(MCP_EINGABE_TEXTE, kennung) ? MCP_EINGABE_TEXTE[kennung] : undefined;
+  if (!eintrag) return TEXTE.errors[MCP_ERROR_CODE.REQUEST_REJECTED];
+  const field = feld(err, "inputField");
+  const max = feld(err, "inputMax");
+  const allowed = feld(err, "inputAllowed");
+  return eintrag({
+    ...(typeof field === "string" ? { field } : {}),
+    ...(typeof max === "number" ? { max } : {}),
+    ...(Array.isArray(allowed) ? { allowed: allowed.map(String) } : {}),
+  });
+}
+
 function resolvedToolErrorText(err: unknown): FehlerText | undefined {
   const known = knownToolErrorCodeText(err);
   if (known) return known;
   const denial = denialReasonText(err);
   if (denial) return denial;
+  const eingabe = eingabeFehlerText(err);
+  if (eingabe) return eingabe;
   const inputHint = feld(err, "inputHint");
   if (typeof inputHint === "string") return inputHint;
   const statusText = httpStatusClassText(feld(err, "httpStatus"));
