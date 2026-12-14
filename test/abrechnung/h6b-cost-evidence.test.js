@@ -62,8 +62,8 @@ test("h6b belegRef: Muster und Laenge", async () => {
       await buche(umgebung, { belegRef: wert });
       assert.equal(zeileVon(umgebung).belegRef, wert);
     } else {
-      assert.throws(
-        () => buche(umgebung, { belegRef: wert }),
+      await assert.rejects(
+        async () => buche(umgebung, { belegRef: wert }),
         { message: `cost-evidence: belegRef '${wert}' hat kein gueltiges Format` },
         String(wert),
       );
@@ -82,12 +82,12 @@ test("h6b Traeger und Reife: nur bekannte werden gebucht", async () => {
     await gebucht;
   }
   for (const traeger of ["toString", "unbekannt"])
-    assert.throws(
-      () => buche(umgebung, { traeger }),
+    await assert.rejects(
+      async () => buche(umgebung, { traeger }),
       { message: `cost-evidence: unbekannter Traeger '${traeger}'` },
       traeger,
     );
-  assert.throws(() => buche(umgebung, { reife: "fertig" }), {
+  await assert.rejects(async () => buche(umgebung, { reife: "fertig" }), {
     message: "cost-evidence: unbekannte Reife 'fertig'",
   });
 });
@@ -117,8 +117,8 @@ test("h6b Reife-Wechsel: Fortschritt ja, Rueckschritt nein, Terminal bleibt", as
       const evidence = await buche(umgebung, { reife: nach });
       assert.equal(evidence.reife, nach, `${von} -> ${nach}`);
     } else {
-      assert.throws(
-        () => buche(umgebung, { reife: nach }),
+      await assert.rejects(
+        async () => buche(umgebung, { reife: nach }),
         { message: new RegExp(`Reife-Rueckschritt '${von}' -> '${nach}'`) },
         `${von} -> ${nach}`,
       );
@@ -202,7 +202,7 @@ test("h6b Eingabe: gueltige Eingaben werden gebucht", async () => {
   }
 });
 
-test("h6b Eingabe: Fehlertexte je Verstoss", () => {
+test("h6b Eingabe: Fehlertexte je Verstoss", async () => {
   const zaehler = "muss eine nicht-negative Ganzzahl sein";
   const tabelle = [
     [
@@ -233,7 +233,7 @@ test("h6b Eingabe: Fehlertexte je Verstoss", () => {
     [eingabe({ nachreifbar: "ja" }), "cost-evidence: 'nachreifbar' muss ein Boolean sein, nicht 'ja'"],
     [eingabe({ nachreifbar: null }), "cost-evidence: 'nachreifbar' muss ein Boolean sein, nicht 'null'"],
   ];
-  for (const [e, text] of tabelle) assert.throws(() => buche(neu(), e), { message: text }, text);
+  for (const [e, text] of tabelle) await assert.rejects(async () => buche(neu(), e), { message: text }, text);
 });
 
 test("h6b Zeile: Grundwerte und Wertfelder der Eingabe", async () => {

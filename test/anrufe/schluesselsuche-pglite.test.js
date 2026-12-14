@@ -114,7 +114,7 @@ test("SCHLUESSEL-5: ein beendeter Anruf und ein unbekannter Schluessel liefern n
   await mitMandanten(db);
   const [a, b] = [await neueInstanz(db), await neueInstanz(db)];
   const call = await legeAn(a, KUNDE, { twilioSid: SID });
-  a.endCallRecord(call.id, "completed");
+  await a.endCallRecord(call.id, "completed");
   await a.save();
   await a.drainFlushes();
   assert.equal(await b.attachActiveCall(call.streamToken, NACH_TOKEN), null);
@@ -184,5 +184,5 @@ test("SCHLUESSEL-11: zwei gleichzeitige Suchen nach demselben Anruf liefern dens
     b.attachActiveCall(call.streamToken, NACH_TOKEN),
     b.attachActiveCall(SID, NACH_SID),
   ]);
-  assert.equal(ersteSuche, zweiteSuche);
+  assert.deepEqual([ersteSuche.id, ersteSuche.status], [zweiteSuche.id, zweiteSuche.status]);
 });

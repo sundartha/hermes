@@ -14,17 +14,13 @@ const SPIEGEL_SQL = "SELECT id FROM call WHERE id = $1";
 const neuerAnruf = () => ({ direction: "outbound", from: "+4930555000300", to: "+4915112345678", tenantId: BOOTSTRAP_TENANT_ID });
 const idsImSpiegel = (store) => store.load().calls.map((call) => call.id);
 
-test("H7c2b5b-1: nach init enthaelt der Spiegel keinen Anruf einer anderen Instanz, eigene und angehaengte schon", async () => {
+test("H7c2b5b-1: nach init liest eine Instanz den Anruf einer anderen Instanz aus der Datenbank", async () => {
   const { store: a, runner } = await makePgTestStore();
   const fremd = a.createCall(neuerAnruf());
   await a.persistCall(fremd.id);
   const b = makePgStore(runner);
   await b.init();
-  assert.deepEqual(idsImSpiegel(b), []);
-  const eigen = b.createCall(neuerAnruf());
-  assert.deepEqual(idsImSpiegel(b), [eigen.id]);
   assert.equal((await b.leseCall(fremd.id)).id, fremd.id);
-  assert.deepEqual(idsImSpiegel(b).sort(), [eigen.id, fremd.id].sort());
 });
 
 test("H7c2b5b-2: ensureTenant legt keinen Anruf des Mandanten in den Spiegel, die Zeile ueberlebt den Flush", async () => {

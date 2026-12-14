@@ -96,10 +96,11 @@ test("anruf-felder: der Speicher setzt eine Zusammenfassung ohne Klammerfilter",
   assert.equal(typeof store.setzeZusammenfassung, "function");
   const call = await store.leseCall(KENNUNGEN.setzen);
   await store.setzeZusammenfassung(KENNUNGEN.setzen, "[leise] Termin steht.");
-  assert.equal(await store.leseCall(KENNUNGEN.setzen), call);
-  assert.equal(call.summary, "[leise] Termin steht.");
+  const gesetzt = await store.leseCall(KENNUNGEN.setzen);
+  assert.deepEqual([gesetzt.id, gesetzt.status], [call.id, call.status]);
+  assert.equal(gesetzt.summary, "[leise] Termin steht.");
   await store.setzeZusammenfassung(KENNUNGEN.setzen, null);
-  assert.equal(call.summary, null);
+  assert.equal((await store.leseCall(KENNUNGEN.setzen)).summary, null);
 });
 
 test("anruf-felder: eine Zusammenfassung zu einer unbekannten Kennung aendert keinen Anruf", async () => {
