@@ -56,6 +56,7 @@ type FristSchreiber = (frist: FristEintrag) => Promise<unknown>;
 interface Store extends Endespeicher {
   load: () => { calls: Call[] };
   getCall: (callId: string) => Call | null | undefined;
+  anrufHierBewacht?: (callId: string) => boolean;
   bewachteAnrufe?: () => Call[];
   leseCall?: (callId: string) => Promise<Call | null | undefined>;
   attachActiveCall: (callId: string, optionen?: { mandant: string }) => Promise<Call | null | undefined>;
@@ -161,6 +162,10 @@ async function loescheOhneAuflegeweg(
   await geschrieben;
 }
 
+function nochBewacht(store: Store, callId: string, hierBewacht: boolean | undefined): boolean {
+  return hierBewacht ?? store.getCall(callId)?.status === ANRUF_AKTIV;
+}
+
 function activeCallsOf(store: Store): Call[] {
   if (store.bewachteAnrufe) return store.bewachteAnrufe();
   return store.load().calls.filter((call) => call.status === ANRUF_AKTIV);
@@ -224,8 +229,9 @@ export function makeCallLifecycle({
       if (!gelesen) return;
       const { call } = gelesen;
       if (call?.status !== ANRUF_AKTIV) return;
+      const hierBewacht = store.anrufHierBewacht?.(callId);
       if (await inDatenbankBeendet(callId, store.attachActiveCall, call.tenantId)) {
-        if (store.getCall(callId)?.status === ANRUF_AKTIV) {
+        if (nochBewacht(store, callId, hierBewacht)) {
           const ende = { endstatus: status, fehlergrund: failureReason, zeitpunkt: jetztDatum().toISOString() };
           await beendeOhneAbrechnung({ id: callId }, ende, { store });
         }

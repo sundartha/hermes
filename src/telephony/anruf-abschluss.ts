@@ -1,6 +1,6 @@
 import type { AnrufZustand } from "../begriffe/anruf-zustand.ts";
 import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
-import { persistEndWithReason, vermerkeFehlergrund } from "./call-termination.ts";
+import { persistEndMitErgebnis, vermerkeFehlergrund } from "./call-termination.ts";
 import type { AbrechnungsSchritt, EndeSchritt, HangUp, HangUpFehler } from "./call-termination.ts";
 
 interface Anruf {
@@ -72,9 +72,10 @@ export function ergebnisSchreiben(callId: string, ergebnis: Anrufergebnis, store
 
 function vermerkSchritt(call: Anruf, vermerk: Endevermerk, store: Endespeicher): EndeSchritt {
   const endCall = async () => {
-    if (!vermerk.nurWennNochAktiv || call.status === ANRUF_AKTIV) await endeSchreiben(call.id, { ...vermerk, grund: vermerk.fehlergrund }, store);
+    if (!vermerk.nurWennNochAktiv || call.status === ANRUF_AKTIV) return await endeSchreiben(call.id, { ...vermerk, grund: vermerk.fehlergrund }, store);
+    return undefined;
   };
-  return persistEndWithReason({ store, callId: call.id, reason: vermerk.fehlergrund, endCall });
+  return persistEndMitErgebnis({ store, callId: call.id, reason: vermerk.fehlergrund, endCall });
 }
 
 export async function beendeAnruf<Fertig, Speicher extends Endespeicher>(

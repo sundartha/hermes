@@ -17,12 +17,18 @@ type ReleaseState = Parameters<typeof releaseNumber>[0] & Parameters<typeof clas
 
 export interface ReleaseStore {
   load: () => ReleaseState;
+  bewachteAnrufe?: (() => ReleaseState["calls"]) | undefined;
   save: () => unknown;
   nummernSichern?: ((tenantId: string) => Promise<unknown>) | undefined;
   withStoreLock: <T>(fn: () => T) => Promise<T>;
   numberHasActiveCall?: ((e164: string | null) => Promise<boolean>) | undefined;
   plattformBindungenNachladen?: (() => Promise<unknown>) | undefined;
   plattformBindungenSchreiben?: (() => Promise<unknown>) | undefined;
+}
+
+function mitBewachtenAnrufen(store: ReleaseStore): ReleaseState {
+  const state = store.load();
+  return store.bewachteAnrufe ? { ...state, calls: store.bewachteAnrufe() } : state;
 }
 
 export interface ReleaseProvisioner {
@@ -93,7 +99,7 @@ async function providerReleaseOrGone(provisioner: ReleaseProvisioner, number: Re
 async function stillReleasableUnderLock(store: ReleaseStore, numberId: string) {
   const number = await store.withStoreLock(async () => {
     await store.plattformBindungenNachladen?.();
-    const state = store.load();
+    const state = mitBewachtenAnrufen(store);
     const num = findNumber(state, numberId);
     const releasable =
       !!num && num.status === NUMBER_STATUS.ACTIVE && !numberBusyReason(state, num, { forTenantId: num.tenantId });
@@ -199,7 +205,7 @@ async function releaseCandidate({
   numberId,
   sipRegistrar,
 }: ReleaseDepsMitLogger & { nowMs: number; graceMs: number; numberId: string }) {
-  const fresh = store.load();
+  const fresh = mitBewachtenAnrufen(store);
   const number = findNumber(fresh, numberId);
   const stillReleasable =
     !!number &&
@@ -232,7 +238,7 @@ export async function runReleaseReconcile({
   observed: number;
 }> {
   await store.plattformBindungenNachladen?.();
-  const buckets = classifyNumbersForRelease(store.load(), { nowMs, graceMs });
+  const buckets = classifyNumbersForRelease(mitBewachtenAnrufen(store), { nowMs, graceMs });
   const candidates = buckets.release;
   for (const { number, reason } of buckets.hold)
     logger.warn(`[did-release] HOLD number=${number.id} grund=${String(reason)}`);
@@ -262,7 +268,7 @@ export async function releaseTenantNumbersOnErase({
   sipRegistrar,
 }: ReleaseDeps & { tenantId: string }): Promise<{ released: number; aborted: number }> {
   await store.plattformBindungenNachladen?.();
-  const { release, hold } = tenantNumbersForErase(store.load(), tenantId);
+  const { release, hold } = tenantNumbersForErase(mitBewachtenAnrufen(store), tenantId);
   let released = 0;
   let aborted = 0;
   for (const { number, reason } of hold) {

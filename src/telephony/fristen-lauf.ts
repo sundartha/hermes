@@ -47,13 +47,18 @@ interface VorspannAbhaengigkeiten {
 }
 
 function leseAnruf(store: FristenLaufAbhaengigkeiten["store"], callId: string) {
-  return store.leseCallUngebunden ? store.leseCallUngebunden(callId) : store.getCall(callId);
+  return store.leseCallUngebunden ? store.leseCallUngebunden(callId) : store.getCall?.(callId);
+}
+
+async function nochBewacht(store: FristenLaufAbhaengigkeiten["store"], callId: string): Promise<boolean> {
+  return store.anrufHierBewacht ? store.anrufHierBewacht(callId) : (await leseAnruf(store, callId))?.status === ANRUF_AKTIV;
 }
 
 interface FristenLaufAbhaengigkeiten {
   store: {
     faelligeFristen: (anfrage: { art: string; limitJeMandant: number; leaseMs: number }) => Promise<Treffer[]>;
-    getCall: (callId: string) => (Anruf & { tenantId: string }) | null | undefined;
+    getCall?: (callId: string) => (Anruf & { tenantId: string }) | null | undefined;
+    anrufHierBewacht?: (callId: string) => boolean;
     leseCallUngebunden?: (callId: string) => Promise<(Anruf & { tenantId: string }) | null | undefined>;
     attachActiveCall: (callId: string) => Promise<Anruf | null | undefined>;
     setzeGeldFrist: (frist: { callId: string; tenantId: string; faelligAt: string }) => Promise<unknown>;
@@ -151,7 +156,7 @@ export function makeFristenLauf({
       const call = await uebernehmeOhneArmierung(callId, store.attachActiveCall);
       if (!call) return "weg";
       await beendeAnruf(call);
-      if (store.getCall(callId)?.status === ANRUF_AKTIV) return offen(callId, versuche);
+      if (await nochBewacht(store, callId)) return offen(callId, versuche);
     } catch (fehler) {
       console.error(`[fristen] Beenden fehlgeschlagen: ${callId}`, String(fehler));
       return offen(callId, versuche);

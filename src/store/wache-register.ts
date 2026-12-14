@@ -57,6 +57,10 @@ export interface WacheRegister {
   beenden: (id: string) => void;
   austragenWennBestaetigt: (id: string) => void;
   hat: (id: string) => boolean;
+  mandantVon: (id: string) => string | undefined;
+  abgehobenVon: (id: string) => string | null;
+  abhebenMerken: (id: string, answeredAt: string) => void;
+  kennungenVon: (tenantId: string) => string[];
   kennungen: () => string[];
   leeren: () => void;
   bewachte: () => WacheEintrag[];
@@ -66,6 +70,10 @@ export interface WacheRegister {
 
 function auszug(quelle: Quelle, felder: readonly string[]): Record<string, unknown> {
   return Object.fromEntries(felder.map((feld) => [feld, quelle[feld]]));
+}
+
+function mitBestehendemAbheben(neu: Record<string, unknown>, alt: Record<string, unknown> | undefined): Record<string, unknown> {
+  return neu["answeredAt"] || !alt?.["answeredAt"] ? neu : { ...neu, answeredAt: alt["answeredAt"] };
 }
 
 export function macheWacheRegister(): WacheRegister {
@@ -79,7 +87,8 @@ export function macheWacheRegister(): WacheRegister {
   };
   return {
     eintragen(quelle, angelegtBestaetigt) {
-      eintraege.set(quelle.id, { ...auszug(quelle, WACHE_FELDER), id: quelle.id, angelegtBestaetigt });
+      const neu = mitBestehendemAbheben(auszug(quelle, WACHE_FELDER), eintraege.get(quelle.id));
+      eintraege.set(quelle.id, { ...neu, id: quelle.id, angelegtBestaetigt });
     },
     bestaetigen(id) {
       const eintrag = eintraege.get(id);
@@ -87,7 +96,7 @@ export function macheWacheRegister(): WacheRegister {
     },
     nachfuehren(quelle) {
       const eintrag = quelle ? eintraege.get(quelle.id) : undefined;
-      if (quelle && eintrag) Object.assign(eintrag, auszug(quelle, WACHE_FELDER));
+      if (quelle && eintrag) Object.assign(eintrag, mitBestehendemAbheben(auszug(quelle, WACHE_FELDER), eintrag));
     },
     austragen(id) {
       eintraege.delete(id);
@@ -100,6 +109,19 @@ export function macheWacheRegister(): WacheRegister {
       if (eintraege.get(id)?.angelegtBestaetigt) eintraege.delete(id);
     },
     hat: (id) => eintraege.has(id),
+    mandantVon: (id) => {
+      const mandant = eintraege.get(id)?.["tenantId"];
+      return typeof mandant === "string" ? mandant : undefined;
+    },
+    abgehobenVon: (id) => {
+      const abgehoben = eintraege.get(id)?.["answeredAt"];
+      return typeof abgehoben === "string" ? abgehoben : null;
+    },
+    abhebenMerken(id, answeredAt) {
+      const eintrag = eintraege.get(id);
+      if (eintrag && !eintrag["answeredAt"]) eintrag["answeredAt"] = answeredAt;
+    },
+    kennungenVon: (tenantId) => [...eintraege.values()].filter((eintrag) => eintrag["tenantId"] === tenantId).map((eintrag) => eintrag.id),
     kennungen: () => [...eintraege.keys()],
     leeren() {
       eintraege.clear();

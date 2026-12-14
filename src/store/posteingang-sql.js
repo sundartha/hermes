@@ -72,9 +72,6 @@ async function imVorgang(client, arbeit) {
 function ausSpiegelEntfernen(state, item) {
   const stelle = state.actionItems.indexOf(item);
   if (stelle >= 0) state.actionItems.splice(stelle, 1);
-  const ids = ops.getCall(state, item.callId)?.actionItemIds;
-  const idStelle = ids?.indexOf(item.id) ?? -1;
-  if (idStelle >= 0) ids.splice(idStelle, 1);
 }
 
 async function einfuegen(client, anruf, item) {

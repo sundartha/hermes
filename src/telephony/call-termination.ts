@@ -15,7 +15,7 @@ export type HangUp = (() => Promise<unknown>) | null | undefined;
 
 export type EndeSchritt = () => unknown;
 
-export type AbrechnungsSchritt = () => void | Promise<void>;
+export type AbrechnungsSchritt = (beendet?: unknown) => void | Promise<void>;
 
 export type HangUpFehler = (fehler: unknown) => void;
 
@@ -38,12 +38,12 @@ export async function warteAufOffeneAbrechnungen(): Promise<void> {
   await Promise.allSettled([...offeneAbrechnungen]);
 }
 
-function verfolgeAbrechnung(bill: AbrechnungsSchritt, callId: string | null | undefined): void {
+function verfolgeAbrechnung(bill: AbrechnungsSchritt, callId: string | null | undefined, beendet: unknown): void {
   const meldeFehler = (fehler: unknown) => {
     const meldung: unknown = Reflect.get(Object(fehler), "message");
     console.error(`[terminateAndBillCall] Settlement fehlgeschlagen (call=${callId ?? "unbekannt"}):`, meldung);
   };
-  const abrechnung: Promise<void> = Promise.resolve(bill())
+  const abrechnung: Promise<void> = Promise.resolve(bill(beendet))
     .then(() => undefined, meldeFehler)
     .finally(() => offeneAbrechnungen.delete(abrechnung));
   offeneAbrechnungen.add(abrechnung);
@@ -58,8 +58,9 @@ export async function terminateAndBillCall({
 }: TerminateRequest): Promise<void> {
   if (typeof bill !== "function")
     throw new TypeError("terminateAndBillCall: bill (Settlement) ist Pflicht - kein Function uebergeben");
+  let beendet: unknown;
   try {
-    await persistEnd();
+    beendet = await persistEnd();
   } finally {
     if (hangUp) {
       try {
@@ -69,15 +70,32 @@ export async function terminateAndBillCall({
       }
     }
   }
-  verfolgeAbrechnung(bill, callId);
+  verfolgeAbrechnung(bill, callId, beendet);
+}
+
+function abhebezeitVon(beendet: unknown): string | undefined {
+  if (typeof beendet !== "object" || !beendet) return undefined;
+  const anruf: unknown = Reflect.get(beendet, "call") ?? beendet;
+  const abgehoben: unknown = typeof anruf === "object" && anruf ? Reflect.get(anruf, "answeredAt") : undefined;
+  return typeof abgehoben === "string" ? abgehoben : undefined;
+}
+
+function mitAbhebezeit(zeile: unknown, beendet: unknown): unknown {
+  const abgehoben = abhebezeitVon(beendet);
+  if (typeof zeile !== "object" || !zeile || !abgehoben || Reflect.get(zeile, "answeredAt")) return zeile;
+  return { ...zeile, answeredAt: abgehoben };
 }
 
 export function billThunk(
   finishCall: (call: unknown) => void | Promise<void>,
-  store: { getCall: (callId: string) => unknown },
+  store: { getCall: (callId: string) => unknown; leseCallUngebunden?: (callId: string) => unknown },
   callId: string,
 ): AbrechnungsSchritt {
-  return () => finishCall(store.getCall(callId));
+  return (beendet) => {
+    const fertigMit = (gelesen: unknown) => finishCall(mitAbhebezeit(gelesen, beendet));
+    const zeile = store.leseCallUngebunden ? store.leseCallUngebunden(callId) : store.getCall(callId);
+    return zeile instanceof Promise ? zeile.then(fertigMit) : fertigMit(zeile);
+  };
 }
 
 async function legeCallControlBeineAuf(steuerung: VoiceControl, call: Call): Promise<void> {
@@ -159,13 +177,23 @@ export async function vermerkeFehlergrund<Grund extends string | null>({
   }
 }
 
-export function persistEndWithReason<Grund extends string | null>({
+export function persistEndMitErgebnis<Grund extends string | null>({
   endCall,
   ...vermerk
-}: Grundvermerk<Grund> & { endCall: () => unknown }): () => Promise<void> {
+}: Grundvermerk<Grund> & { endCall: () => unknown }): () => Promise<unknown> {
   return async () => {
     const geschrieben = vermerkeFehlergrund(vermerk);
-    await endCall();
+    const beendet = await endCall();
     await geschrieben;
+    return beendet;
+  };
+}
+
+export function persistEndWithReason<Grund extends string | null>(
+  schritt: Grundvermerk<Grund> & { endCall: () => unknown },
+): () => Promise<void> {
+  const mitErgebnis = persistEndMitErgebnis(schritt);
+  return async () => {
+    await mitErgebnis();
   };
 }
