@@ -41,10 +41,14 @@ const RETRY_REASON_STATUS = {
   needs_manual_reconcile: HTTP_CONFLICT,
   persist_error: HTTP_SERVICE_UNAVAILABLE,
 };
-const KENNUNG = /^[a-z0-9_]+$/;
+const KENNUNG_ZEICHEN = "abcdefghijklmnopqrstuvwxyz0123456789_";
+
+function istKennung(wert) {
+  return typeof wert === "string" && wert !== "" && [...wert].every((zeichen) => KENNUNG_ZEICHEN.includes(zeichen));
+}
 
 function kennungOderErsatz(grund, ersatz) {
-  return KENNUNG.test(grund ?? "") ? grund : ersatz;
+  return istKennung(grund) ? grund : ersatz;
 }
 
 function requireValidTenantId(res, tenantId) {
