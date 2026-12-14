@@ -15,7 +15,8 @@ const CUSTOMER = "cus_w";
 const JETZT = "2026-12-01T10:00:00.000Z";
 const JETZT_MS = Date.parse(JETZT);
 const STUNDE_MS = 3_600_000;
-const VERSION = "widerruf-beginn-v1";
+const VERSION = "widerruf-beginn-v1-en";
+const VERSION_DE = "widerruf-beginn-v1-de";
 const CONFIG = {
   paymentEnabled: true,
   publicUrl: "https://test.local",
@@ -177,6 +178,87 @@ test("Zustimmung von vor 25 h: 200 mit neuem Zeitpunkt und neuem Idempotenzschlu
     assert.deepEqual(session.widerrufBeginn, neu);
     assert.ok(session.idempotencyKey.endsWith(`_${neu.at}`));
     assert.equal(neu.at, JETZT);
+  } finally {
+    await s.close();
+  }
+}));
+
+async function zustimmungMitSprache(sprache) {
+  const s = await setup();
+  try {
+    const body = { plan: "starter", widerrufBeginn: true };
+    if (sprache !== undefined) body.sprache = sprache;
+    const res = await checkout(s, body);
+    assert.equal(res.status, 200, JSON.stringify(sprache));
+    const [session] = s.spy.sessions;
+    return { gespeichert: (await s.gespeichert()).version, session: session.widerrufBeginn.version, locale: session.locale };
+  } finally {
+    await s.close();
+  }
+}
+
+test("Zustimmung auf der englischen Seite: Textfassung mit en am Mandanten und an Stripe, Stripe-Seite englisch", mitUhr(async () => {
+  assert.deepEqual(
+    await zustimmungMitSprache("en"),
+    { gespeichert: VERSION, session: VERSION, locale: "en" },
+    "Sprache en: widerruf-beginn-v1-en gespeichert und an Stripe, locale en",
+  );
+}));
+
+test("Zustimmung auf der deutschen Seite: de, DE und de-AT ergeben die deutsche Textfassung und Stripe-Seite", mitUhr(async () => {
+  for (const sprache of ["de", "DE", "de-AT"]) {
+    assert.deepEqual(
+      await zustimmungMitSprache(sprache),
+      { gespeichert: VERSION_DE, session: VERSION_DE, locale: "de" },
+      `Sprache ${sprache}: widerruf-beginn-v1-de gespeichert und an Stripe, locale de`,
+    );
+  }
+}));
+
+test("Zustimmung ohne oder mit fremder Sprache: es gilt en, kein fremder Text in Textfassung oder locale", mitUhr(async () => {
+  for (const sprache of [undefined, "fr", 1, "", "en-GB", "de<script>", null, ["de"]]) {
+    assert.deepEqual(
+      await zustimmungMitSprache(sprache),
+      { gespeichert: VERSION, session: VERSION, locale: "en" },
+      `Sprache ${JSON.stringify(sprache)}: es gilt en`,
+    );
+  }
+}));
+
+test("erst englisch zugestimmt, binnen 24 h deutsch: neue Zustimmung mit neuem Zeitpunkt und neuem Idempotenzschluessel", mitUhr(async () => {
+  const s = await setup({ vorherVorMs: STUNDE_MS });
+  try {
+    const alt = await s.gespeichert();
+    const ohneHaken = await checkout(s, { plan: "starter", sprache: "de" });
+    assert.equal(ohneHaken.status, 400, "ohne Haken auch mit Sprache keine Session");
+    assert.deepEqual(await s.gespeichert(), alt, "ohne Haken bleibt die alte Zustimmung");
+    const res = await checkout(s, { plan: "starter", widerrufBeginn: true, sprache: "de" });
+    assert.equal(res.status, 200);
+    const neu = await s.gespeichert();
+    assert.deepEqual(neu, { at: JETZT, version: VERSION_DE }, "deutsche Zustimmung mit Zeitpunkt der Serveruhr");
+    assert.notEqual(neu.at, alt.at);
+    const [session] = s.spy.sessions;
+    assert.deepEqual(session.widerrufBeginn, neu);
+    assert.ok(session.idempotencyKey.endsWith(`_${neu.at}`));
+  } finally {
+    await s.close();
+  }
+}));
+
+test("Karten-Session ohne Tarif: locale aus der Seite, sonst en, keine Zustimmung gespeichert", mitUhr(async () => {
+  const s = await setup();
+  try {
+    for (const body of [{ sprache: "de" }, { sprache: "en" }, {}, undefined, { sprache: "fr" }, { sprache: 7 }]) {
+      const res = await checkout(s, body);
+      assert.equal(res.status, 200, JSON.stringify(body));
+    }
+    assert.deepEqual(
+      s.spy.setup.map((p) => p.locale),
+      ["de", "en", "en", "en", "en", "en"],
+      "Karten-Session bekommt locale der Seite, sonst en",
+    );
+    assert.equal(await s.gespeichert(), null);
+    assert.equal(s.spy.sessions.length, 0);
   } finally {
     await s.close();
   }

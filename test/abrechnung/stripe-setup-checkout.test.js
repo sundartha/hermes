@@ -780,3 +780,19 @@ test("Stripe-Anfrage: ohne Zustimmung keine Widerruf-Metadaten", async () => {
   assert.equal(body.get("subscription_data[metadata][widerruf_beginn_at]"), null);
   assert.equal(body.get("subscription_data[metadata][widerruf_beginn_text]"), null);
 });
+
+test("Stripe-Anfrage: direkte Aufrufe ohne locale schicken weder locale noch preferred_locales", async () => {
+  const abo = await widerrufBody({ widerrufBeginn: { at: WIDERRUF_AT, version: "widerruf-beginn-v1" } });
+  let karte;
+  await withStripeStub(
+    async (_url, opts) => {
+      karte = opts.body;
+      return okJson({ id: "cs_2", url: "https://stripe.test/c/cs_2" });
+    },
+    () => stripeBilling.createSetupCheckoutSession(WIDERRUF_SESSION),
+  );
+  for (const body of [abo, karte]) {
+    assert.equal(body.get("locale"), null);
+    assert.deepEqual([...body.keys()].filter((feld) => feld.startsWith("preferred_locales")), []);
+  }
+});

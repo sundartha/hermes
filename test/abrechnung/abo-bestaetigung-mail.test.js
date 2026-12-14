@@ -7,6 +7,7 @@ import { speicherBereiche } from "../../src/store.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { starteSelfServiceApp } from "../gemeinsam/self-service-app.js";
 import { WEB_SITZUNGS_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
+import { STRINGS } from "../../apps/web/src/lib/i18n.js";
 
 const SUB = "sub-bestaetigung";
 const TENANT = "t_sub-bestaetigung";
@@ -27,23 +28,26 @@ const WORTLAUT =
   "Ich verlange ausdrücklich, dass Sundartha vor Ablauf der Widerrufsfrist mit der Leistung beginnt. " +
   "Mir ist bekannt, dass ich bei Widerruf einen anteiligen Wertersatz für die bis dahin erbrachte Leistung zahle " +
   "und mein Widerrufsrecht bei vollständiger Erfüllung erlischt.";
+const BETREFF_DE = "Bestätigung deiner Buchung und deiner Zustimmung zum Leistungsbeginn";
+const BETREFF_EN = "Confirmation of your booking and your consent to the start of service";
+const SIE_FORM = /\b(Sie|Ihre|Ihren|Ihrer|Ihr)\b/u;
 
-function mailText({ tarif, preis }) {
+function mailText({ tarif, preis, version = VERSION }) {
   return [
     "Hallo,",
     "",
-    "vielen Dank für Ihre Buchung. Hiermit bestätigen wir Ihren Vertrag auf einem dauerhaften Datenträger.",
+    "vielen Dank für deine Buchung. Hiermit bestätigen wir deinen Vertrag auf einem dauerhaften Datenträger.",
     "",
     `Tarif: ${tarif}`,
     `Preis: ${preis} pro Monat`,
     "",
-    "Ihre ausdrückliche Zustimmung zum Leistungsbeginn vor Ablauf der Widerrufsfrist, erteilt am 2026-12-01 10:07 UTC (Textfassung widerruf-beginn-v1):",
+    `Deine ausdrückliche Zustimmung zum Leistungsbeginn vor Ablauf der Widerrufsfrist, erteilt am 2026-12-01 10:07 UTC (Textfassung ${version}):`,
     "",
     `„${WORTLAUT}“`,
     "",
     "AGB und Widerrufsbelehrung: https://test.local/agb",
     "",
-    "Mit freundlichen Grüßen",
+    "Viele Grüße",
     "Sundartha — Anbieter des Telefon-Assistenten Hermes",
     "Anbieterangaben: https://test.local/impressum",
   ].join("\n");
@@ -126,7 +130,7 @@ test("Rueckkehr nach der Buchung: eine Bestaetigungs-Mail mit Tarif, Preis, Wort
     assert.equal(s.gesendet.length, 1);
     assert.deepEqual(s.gesendet[0], {
       to: EMAIL,
-      subject: "Bestätigung Ihrer Buchung und Ihrer Zustimmung zum Leistungsbeginn",
+      subject: BETREFF_DE,
       text: mailText({ tarif: "Starter", preis: "4,99 EUR" }),
     });
     const { text } = s.gesendet[0];
@@ -143,6 +147,60 @@ test("Tarif Pro: Name und Preis stehen in der Mail", async () => {
   try {
     await rueckkehr(s, "business");
     assert.equal(s.gesendet[0].text, mailText({ tarif: "Pro", preis: "9,99 EUR" }));
+  } finally {
+    await s.close();
+  }
+});
+
+const zeilenVon = (text) => text.split("\n");
+
+test("Zustimmung auf Englisch: englischer Betreff, Preis, wörtliches englisches Zitat und Textfassung", async () => {
+  const s = await setup({ beginn: { version: "widerruf-beginn-v1-en" } });
+  try {
+    await rueckkehr(s);
+    assert.equal(s.gesendet.length, 1, "genau eine Mail nach der Rückkehr");
+    const { subject, text } = s.gesendet[0];
+    assert.equal(subject, BETREFF_EN, "englischer Betreff bei englischer Zustimmung");
+    assert.ok(text.includes("4.99 EUR per month"), "Preis im englischen Format");
+    assert.ok(
+      zeilenVon(text).includes(`“${STRINGS.en.widerrufBeginnLabel}”`),
+      "eine Zeile mit dem englischen Zustimmungstext der Seite in “ und ”",
+    );
+    assert.ok(text.includes("(text version widerruf-beginn-v1-en)"), "englische Textfassung genannt");
+    for (const wort of ["Tarif", "Preis", "Zustimmung"]) assert.ok(!text.includes(wort), `kein deutsches Wort: ${wort}`);
+  } finally {
+    await s.close();
+  }
+});
+
+test("Zustimmung auf Deutsch: Betreff per du, deutscher Preis, wörtliches deutsches Zitat und Textfassung", async () => {
+  const s = await setup({ beginn: { version: "widerruf-beginn-v1-de" } });
+  try {
+    await rueckkehr(s);
+    assert.equal(s.gesendet.length, 1, "genau eine Mail nach der Rückkehr");
+    const { subject, text } = s.gesendet[0];
+    assert.equal(subject, BETREFF_DE, "deutscher Betreff per du");
+    assert.ok(text.includes("4,99 EUR pro Monat"), "Preis im deutschen Format");
+    assert.ok(
+      zeilenVon(text).includes(`„${STRINGS.de.widerrufBeginnLabel}“`),
+      "eine Zeile mit dem deutschen Zustimmungstext der Seite in „ und “",
+    );
+    assert.ok(text.includes("(Textfassung widerruf-beginn-v1-de)"), "deutsche Textfassung genannt");
+    assert.doesNotMatch(`${subject}\n${text}`, SIE_FORM, "die deutsche Mail duzt");
+  } finally {
+    await s.close();
+  }
+});
+
+test("alte Zustimmung ohne Sprache: deutsche Mail per du mit dem Zustimmungstext der deutschen Seite", async () => {
+  const s = await setup();
+  try {
+    await rueckkehr(s);
+    const { subject, text } = s.gesendet[0];
+    assert.equal(subject, BETREFF_DE, "alte Fassung bekommt den deutschen Betreff per du");
+    assert.ok(zeilenVon(text).includes(`„${STRINGS.de.widerrufBeginnLabel}“`), "deutscher Wortlaut der Seite");
+    assert.ok(text.includes("(Textfassung widerruf-beginn-v1)"), "alte Textfassung genannt");
+    assert.doesNotMatch(`${subject}\n${text}`, SIE_FORM, "die deutsche Mail duzt");
   } finally {
     await s.close();
   }
