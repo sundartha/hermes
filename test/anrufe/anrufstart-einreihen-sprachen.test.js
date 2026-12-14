@@ -68,8 +68,8 @@ async function baueStore(protokoll) {
   return mitSperreGelesen(Object.assign(echt, basis));
 }
 
-async function postBeiVollerPlattformOhneWarteschlange(sprache) {
-  const protokoll = { angelegt: [], gruende: [] };
+async function postBeiVollerPlattformOhneWarteschlange(sprache, warteplatz = LEITUNGSPLATZ_ENTSCHEIDUNG.FREI) {
+  const protokoll = { angelegt: [], gruende: [], eingereiht: 0 };
   const attrappe = vorspannDiAttrappe();
   const voll = LEITUNGSPLATZ_ENTSCHEIDUNG.ANBIETER_VOLL;
   const app = express();
@@ -81,7 +81,7 @@ async function postBeiVollerPlattformOhneWarteschlange(sprache) {
       leitungsplaetze: {
         pruefenAusgehend: async () => voll,
         belegenAusgehend: async () => ({ entscheidung: voll }),
-        belegenWartend: async () => LEITUNGSPLATZ_ENTSCHEIDUNG.FREI,
+        belegenWartend: async () => warteplatz,
         freigeben: () => {},
       },
       config: withConfigNamespaces({
@@ -130,7 +130,12 @@ async function postBeiVollerPlattformOhneWarteschlange(sprache) {
       billThunk: () => () => {},
       finishCall: () => {},
       arm: { armMaxDurationTimer: () => {}, armReserveReleaseTimer: () => {} },
-      anrufstart: { einreihen: async () => false },
+      anrufstart: {
+        einreihen: async () => {
+          protokoll.eingereiht += 1;
+          return false;
+        },
+      },
       tenant: { requestTenant: () => TENANT, requireTenant: () => TENANT, tenantOwnsCall: () => true },
       consultDelivery: { waitForEvent: async () => ({}) },
       internalIdentity: () => null,
@@ -173,3 +178,16 @@ for (const [name, sprache, text] of ERWARTET)
     const [angelegt] = ergebnis.protokoll.angelegt;
     assert.deepEqual(ergebnis.protokoll.gruende, [[angelegt.id, "not-placed:warteschlange"]]);
   });
+
+test("Warteschlange voll, Tenant en: 503 mit dem Text zur ausgelasteten Plattform, ohne Wahl und ohne Einreihen", async (t) => {
+  t.mock.method(console, "error", () => {});
+  const ergebnis = await postBeiVollerPlattformOhneWarteschlange("en", LEITUNGSPLATZ_ENTSCHEIDUNG.ANBIETER_VOLL);
+  assert.equal(ergebnis.status, HTTP_SERVICE_UNAVAILABLE);
+  assert.equal(
+    ergebnis.body.error,
+    "Hermes is at capacity right now. Please try again in a few minutes.",
+    "bei voller Warteschlange nennt der Sperrtext die ausgelastete Plattform",
+  );
+  assert.equal(ergebnis.wahlversuche, 0);
+  assert.equal(ergebnis.protokoll.eingereiht, 0);
+});
