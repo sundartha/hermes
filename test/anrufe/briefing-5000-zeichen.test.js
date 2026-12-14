@@ -12,7 +12,7 @@ const BRIEFING_HOECHSTLAENGE = 5000;
 const ZIEL = "+491713920012";
 const AUFTRAG = "Ich möchte einen Termin für einen Herrenhaarschnitt vereinbaren.";
 const SATZ = "Ich rufe an, um einen Termin für einen Herrenhaarschnitt zu vereinbaren.";
-const MELDUNG_ZU_LANG = "briefing ist zu lang (max. 5000 Zeichen)";
+const MELDUNG_ZU_LANG = "briefing is too long (max. 5000 characters)";
 
 const briefingMitLaenge = (laenge) => `${"Max mag kurze Haare und kommt gern samstags. ".repeat(laenge).slice(0, laenge - 1)}.`;
 const BRIEFING_HOECHSTLAENGE_TEXT = briefingMitLaenge(BRIEFING_HOECHSTLAENGE);
@@ -113,7 +113,7 @@ test("Briefing mit 5001 Zeichen: HTTP 400 und MCP-Eingabefehler mit der Meldung 
     assert.deepEqual(JSON.parse(perRoute.text), { error: MELDUNG_ZU_LANG }, "die Meldung nennt die Höchstlänge 5000");
     const perWerkzeug = await perMcp(srv, BRIEFING_ZU_LANG);
     assert.equal(perWerkzeug.abgelehnt, true, `place_call lehnt 5001 Zeichen ab: ${perWerkzeug.text}`);
-    assert.match(perWerkzeug.text, /briefing ist zu lang \(max\. 5000 Zeichen\)/, "der Eingabefehler nennt die Höchstlänge 5000");
+    assert.match(perWerkzeug.text, /briefing is too long \(max\. 5000 characters\)/, "der Eingabefehler nennt die Höchstlänge 5000 auf Englisch");
     assert.deepEqual(await ausgehendeAnrufe(srv), [], "ein zu langes Briefing legt keinen Anruf an");
   });
 });

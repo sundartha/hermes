@@ -79,12 +79,12 @@ test("HC3 Flag an, summary > 1000 Zeichen -> 400", async () => {
   }
 });
 
-test("HC4 Flag an, context kein Objekt -> 400 (context muss ein Objekt sein)", async () => {
+test("HC4 Flag an, context kein Objekt -> 400 (context must be an object)", async () => {
   const srv = await starteHermesAufPglite({ env: { ...abbrechend.env, ...FLAG_ON } });
   try {
     const res = await placeCall(srv, { context: "x" });
     assert.equal(res.status, 400, "Nicht-Objekt -> 400");
-    assert.match((await res.json()).error, /context muss ein Objekt sein/i);
+    assert.match((await res.json()).error, /context must be an object/, "der Eingabehinweis ist englisch");
     assert.equal((await outboundCallsTo(srv)).length, 0, "kein Call bei 400");
   } finally {
     await srv.stop();

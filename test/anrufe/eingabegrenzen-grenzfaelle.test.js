@@ -40,7 +40,7 @@ for (const [objekt, feld, name, grenze] of TEXTE) {
     assert.notEqual(genau.status, 400);
     const zuLang = await placeCall({ [objekt]: { [feld]: lang(grenze + 1) } });
     assert.equal(zuLang.status, 400);
-    assert.equal(zuLang.error, `${name} ist zu lang (max. ${String(grenze)} Zeichen)`);
+    assert.equal(zuLang.error, `${name} is too long (max. ${String(grenze)} characters)`, "der Hinweis zur Höchstlänge ist englisch");
   });
 }
 
@@ -55,9 +55,9 @@ for (const [feld, name, maxItems, maxLen] of LISTEN) {
     assert.notEqual((await placeCall({ context: { [feld]: genau } })).status, 400);
     const zuViele = await placeCall({ context: { [feld]: [...genau, "x"] } });
     assert.equal(zuViele.status, 400);
-    assert.equal(zuViele.error, `${name} hat zu viele Eintraege (max. ${String(maxItems)})`);
+    assert.equal(zuViele.error, `${name} has too many entries (max. ${String(maxItems)})`, "der Hinweis zur Höchstzahl ist englisch");
     const zuLang = await placeCall({ context: { [feld]: [lang(maxLen + 1)] } });
     assert.equal(zuLang.status, 400);
-    assert.equal(zuLang.error, `${name}: Eintrag zu lang (max. ${String(maxLen)} Zeichen)`);
+    assert.equal(zuLang.error, `${name}: entry too long (max. ${String(maxLen)} characters)`, "der Hinweis zum Listeneintrag ist englisch");
   });
 }
