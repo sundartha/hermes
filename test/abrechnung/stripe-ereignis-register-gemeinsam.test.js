@@ -217,7 +217,7 @@ test(
     const antwort = await senden(prozess, koerper);
 
     assert.equal(antwort.status, HTTP_UNAVAILABLE);
-    assert.deepEqual(await antwort.json(), { error: "event not applied" });
+    assert.deepEqual(await antwort.json(), { error: "event_not_applied" });
     assert.deepEqual(await abfrage(db, REGISTER_SQL), []);
 
     await abfrage(db, TRIGGER_AUS);

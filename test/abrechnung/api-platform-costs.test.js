@@ -145,7 +145,7 @@ test(
 
 const UEBERLAUF_USD_CENTS = 9800;
 const HTTP_SERVER_ERROR = 500;
-test("GET /api/billing/platform-costs: Kurs-Produkt ausserhalb des sicheren Ganzzahlbereichs -> 500 mit Diagnose, keine stille 0", async () => {
+test("GET /api/billing/platform-costs: Kurs-Produkt ausserhalb des sicheren Ganzzahlbereichs -> 500 fixed_costs_not_computable, keine stille 0", async () => {
   const app = await startPlatformCostsApp(
     mixedSeed(),
     withConfigNamespaces({ ...PLATFORM_COSTS_CONFIG.billing, platformFixedCostUsdCentsPerMonth: UEBERLAUF_USD_CENTS }),
@@ -154,8 +154,7 @@ test("GET /api/billing/platform-costs: Kurs-Produkt ausserhalb des sicheren Ganz
     const res = await fetchCosts(app);
     assert.equal(res.status, HTTP_SERVER_ERROR, "nicht berechenbar wird gemeldet, nicht als 0 ausgegeben");
     const body = await res.json();
-    assert.match(body.error, /nicht berechenbar/);
-    assert.match(body.error, /PLATFORM_FIXED_COST_CENTS_PER_MONTH/, "die Meldung nennt die Ursachen-Env");
+    assert.deepEqual(body, { error: "fixed_costs_not_computable" }, "500 nennt nur die Kennung, keinen Konfigurationsschluessel");
     assert.equal(body.fixedCostCentsPerMonth, undefined, "keine Summe, die den ElevenLabs-Anteil still verschwinden laesst");
   } finally {
     await app.close();

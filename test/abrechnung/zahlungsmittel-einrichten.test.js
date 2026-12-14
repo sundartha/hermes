@@ -216,7 +216,7 @@ test("TENANT_REJECT (vorhandene, unbekannte Identitaet) -> setup-checkout 403", 
 });
 
 const HTTP_BAD_REQUEST = 400;
-const SESSION_ID_PFLICHT = "session_id ist Pflicht";
+const SESSION_ID_PFLICHT = "session_id_required";
 
 async function pruefeAbgelehnteSessionId(abfrage) {
   const stripe = await startFakeStripe();
@@ -233,14 +233,14 @@ async function pruefeAbgelehnteSessionId(abfrage) {
   }
 }
 
-test("checkout-return ohne session_id -> 400 session_id ist Pflicht, keine Karte gebunden", async () => {
+test("checkout-return ohne session_id -> 400 session_id_required, keine Karte gebunden", async () => {
   await pruefeAbgelehnteSessionId("");
 });
 
-test("checkout-return mit leerer session_id -> 400 session_id ist Pflicht, keine Karte gebunden", async () => {
+test("checkout-return mit leerer session_id -> 400 session_id_required, keine Karte gebunden", async () => {
   await pruefeAbgelehnteSessionId("?session_id=");
 });
 
-test("checkout-return mit zweimal angegebener session_id -> 400 session_id ist Pflicht, keine Karte gebunden", async () => {
+test("checkout-return mit zweimal angegebener session_id -> 400 session_id_required, keine Karte gebunden", async () => {
   await pruefeAbgelehnteSessionId("?session_id=cs_1&session_id=cs_2");
 });

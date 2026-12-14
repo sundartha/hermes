@@ -82,7 +82,7 @@ test("ohne PAYMENT_ENABLED: POST /api/billing/flush-meters -> 404 (fail-closed)"
   try {
     const res = await flushMeters(app);
     assert.equal(res.status, 404);
-    assert.deepEqual(await res.json(), { error: "metering disabled (PAYMENT_ENABLED)" });
+    assert.deepEqual(await res.json(), { error: "payment_disabled" });
   } finally {
     await app.close();
   }

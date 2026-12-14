@@ -526,7 +526,7 @@ test("Onboarding: Wiederholung ohne aktiven Subscriber antwortet 403 mit dem bis
   assert.deepEqual(ergebnis, { status: HTTP_FORBIDDEN, koerper: KEIN_SUBSCRIBER });
 });
 
-test("Abrechnung: Kartenrueckkehr ohne session_id gibt 400, mit fremdem Kunden 403, je mit dem bisherigen Text", async () => {
+test("Abrechnung: Kartenrueckkehr ohne session_id gibt 400, mit fremdem Kunden 403, je mit ihrer Kennung", async () => {
   const router = billingRouten({
     billing: { getCheckoutSessionResult: async () => ({ customerId: "cus_fremd" }) },
   });
@@ -536,8 +536,8 @@ test("Abrechnung: Kartenrueckkehr ohne session_id gibt 400, mit fremdem Kunden 4
     await antwortVon(await abrufMitFrist(`${basis}${adresse}?session_id=cs_x`)),
   ]);
   assert.deepEqual(ergebnisse, [
-    { status: HTTP_BAD_REQUEST, koerper: { error: "session_id ist Pflicht" } },
-    { status: HTTP_FORBIDDEN, koerper: { error: "Customer-Mismatch" } },
+    { status: HTTP_BAD_REQUEST, koerper: { error: "session_id_required" } },
+    { status: HTTP_FORBIDDEN, koerper: { error: "customer_mismatch" } },
   ]);
 });
 

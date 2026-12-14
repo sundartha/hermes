@@ -345,7 +345,7 @@ const KARTEN_TENANT = "owner";
 const KARTEN_SUB = "sub-nie2";
 const STRIPE_KUNDE = "cus_nie2";
 const STRIPE_KARTE = "pm_nie2";
-const SESSION_FEHLER = "session_id ist Pflicht";
+const SESSION_FEHLER = "session_id_required";
 const UNGUELTIGE_SESSION_ANFRAGEN = Object.freeze([
   ["ohne session_id", ""],
   ["leere session_id", "session_id="],
@@ -413,7 +413,7 @@ const kartenRueckweg = (srv, query) =>
 const kartenTenant = async (srv) =>
   (await srv.leseSpeicher()).tenants.find((tenant) => tenant.id === KARTEN_TENANT);
 
-test("[NIE2] Stripe-Rückweg ohne, mit leerer oder doppelter session_id antwortet 400 mit bisherigem Text und bindet keine Karte", async () => {
+test("[NIE2] Stripe-Rückweg ohne, mit leerer oder doppelter session_id antwortet 400 mit der Kennung session_id_required und bindet keine Karte", async () => {
   await mitZahlungsServer(async (srv, stripe) => {
     for (const [fall, query] of UNGUELTIGE_SESSION_ANFRAGEN) {
       const res = await kartenRueckweg(srv, query);
