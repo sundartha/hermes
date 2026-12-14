@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { makeOutboundGates, E164_FORMAT_ERROR } from "../../src/telephony/outbound-gates.ts";
+import * as ausgehendeSperren from "../../src/telephony/outbound-gates.ts";
 import { mitRoutenServer, postJson } from "../anrufe/routen-server.js";
 import { localeFor, SUPPORTED_LANGUAGES } from "../../src/i18n/locales.ts";
 import { spendMonthEndDate } from "../../src/begriffe/abrechnung.ts";
@@ -8,6 +8,13 @@ import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { mitSperreGelesen } from "../gemeinsam/sperre-gelesen-attrappe.js";
 import { vorspannDiAttrappe } from "../gemeinsam/vorspann-fahrzeug.js";
 import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
+
+const { makeOutboundGates, E164_FORMAT_ERROR } = ausgehendeSperren;
+
+function englischeSperrtexte() {
+  assert.ok(ausgehendeSperren.SPERRTEXTE, "die englischen Sperrtexte stehen als SPERRTEXTE in outbound-gates.ts");
+  return ausgehendeSperren.SPERRTEXTE;
+}
 
 const VALID_TO = "+491711234567";
 const DENIED_TO = "+870123456789";
@@ -202,8 +209,8 @@ async function denialFor(testCase, language) {
 }
 
 for (const testCase of CASES) {
-  test(`Gate-Ablehnung ${testCase.label}: Text folgt der Startsprache des Anrufs, grund/status bleiben sprachfrei`, async () => {
-    const texts = [];
+  test(`Gate-Ablehnung ${testCase.label}: Text ist in jeder Startsprache englisch, grund/status bleiben sprachfrei`, async () => {
+    const englisch = testCase.textOf(englischeSperrtexte());
     for (const language of SUPPORTED_LANGUAGES) {
       const denial = await denialFor(testCase, language);
       assert.equal(denial.status, testCase.status, `${language}: Status ist Protokoll`);
@@ -213,25 +220,13 @@ for (const testCase of CASES) {
         new RegExp(`grund=${testCase.grund}`),
         `${language}: die Forensik-Zeile traegt denselben Grund`,
       );
-      assert.equal(
-        denial.body.error,
-        testCase.textOf(localeFor(language).gates),
-        `${language}: der Anzeigetext kommt aus dem Locale-Buendel`,
-      );
-      texts.push(denial.body.error);
+      assert.equal(denial.body.error, englisch, `${language}: der Anzeigetext ist der englische Sperrtext`);
     }
-    assert.equal(
-      new Set(texts).size,
-      SUPPORTED_LANGUAGES.length,
-      "de/en/fr liefern drei VERSCHIEDENE Texte (der Kanal ist wirklich verzweigt)",
-    );
   });
 }
 
-test("budgetUnreadable traegt in KEINER Sprache eine Ziffer", () => {
-  for (const language of SUPPORTED_LANGUAGES) {
-    assert.ok(!/\d/.test(localeFor(language).gates.budgetUnreadable), `${language}: budgetUnreadable ziffernfrei`);
-  }
+test("budgetUnreadable traegt keine Ziffer", () => {
+  assert.ok(!/\d/.test(englischeSperrtexte().budgetUnreadable), "budgetUnreadable ziffernfrei");
 });
 
 test("Formatfehler (400): sprach-unabhaengiger E164_FORMAT_ERROR, kein Audit", async () => {
@@ -250,17 +245,18 @@ test("Formatfehler (400): sprach-unabhaengiger E164_FORMAT_ERROR, kein Audit", a
   }
 });
 
-test("P15b/C1: der E.164-Formattext ist englisch und liegt in KEINEM Locale-Buendel", () => {
+test("P15b/C1: der E.164-Formattext ist englisch und liegt nicht in den Sperrtexten", () => {
   assert.match(E164_FORMAT_ERROR, /must be E\.164/);
+  const values = Object.values(englischeSperrtexte()).map((v) =>
+    typeof v === "function" ? v(...Array.from({ length: v.length }, () => "<arg>")) : v,
+  );
+  assert.ok(!values.includes(E164_FORMAT_ERROR), "der Formatfehler gehoert NICHT in SPERRTEXTE");
+});
+
+test("Kein Locale-Buendel fuehrt noch Sperrtexte (gates) oder MCP-Texte (mcp)", () => {
   for (const language of SUPPORTED_LANGUAGES) {
-    const gates = localeFor(language).gates;
-    const values = Object.values(gates).map((v) =>
-      typeof v === "function" ? v(...Array.from({ length: v.length }, () => "<arg>")) : v,
-    );
-    assert.ok(
-      !values.includes(E164_FORMAT_ERROR),
-      `${language}: der Formatfehler gehoert NICHT in LOCALES.${language}.gates`,
-    );
+    assert.equal(Object.hasOwn(localeFor(language), "gates"), false, `${language}: LOCALES.${language}.gates gibt es nicht mehr`);
+    assert.equal(Object.hasOwn(localeFor(language), "mcp"), false, `${language}: LOCALES.${language}.mcp gibt es nicht mehr`);
   }
 });
 

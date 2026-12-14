@@ -20,16 +20,6 @@ const HTTP_FROZEN = 403;
 const HTTP_PAYMENT_REQUIRED = 402;
 const HTTP_SERVER_ERROR = 500;
 
-const BEKANNTE_ABLEHNUNGSGRUENDE = ["minutes", "frozen", "gate_error", "reserve_error"];
-
-test("T1b: jede Sprache fuehrt genau die Ablehnungsgruende der englischen Tabelle", () => {
-  const englisch = Object.keys(MCP_TEXTS.en.denials).sort();
-  for (const bekannt of BEKANNTE_ABLEHNUNGSGRUENDE) assert.ok(englisch.includes(bekannt), `en: Grund "${bekannt}" fehlt`);
-  for (const lang of SUPPORTED_LANGUAGES) {
-    assert.deepEqual(Object.keys(MCP_DENIAL_TEXTS[lang]).sort(), englisch, `${lang}: andere Ablehnungsgruende als en`);
-  }
-});
-
 const FORBIDDEN_WORDS =
   /tarif|upgrade|\bplans?\b|pricing|price|preis|\babo\b|abonn|subscri|forfait/i;
 const ENV_NAME_PATTERN = /\b[A-Z][A-Z0-9]*_[A-Z0-9_]+\b/;
@@ -44,11 +34,10 @@ function assertNeutralText(text, label) {
   assert.doesNotMatch(text, /\d/, `${label}: enthaelt eine Ziffer`);
 }
 
-test("T2: jeder Ablehnungstext (alle Sprachen) und die fuenf neuen englischen Fehlertexte sind neutral", () => {
-  for (const lang of SUPPORTED_LANGUAGES) {
-    for (const [grund, txt] of Object.entries(MCP_DENIAL_TEXTS[lang]))
-      assertNeutralText(txt, `${lang}.denials.${grund}`);
-  }
+test("T2: jeder Ablehnungstext (nur Englisch) und die fuenf neuen englischen Fehlertexte sind neutral", () => {
+  assert.deepEqual(Object.keys(MCP_DENIAL_TEXTS), ["en"], "MCP_DENIAL_TEXTS hat nur noch den Schluessel en");
+  for (const [grund, txt] of Object.entries(MCP_DENIAL_TEXTS.en))
+    assertNeutralText(txt, `en.denials.${grund}`);
   for (const code of [
     MCP_ERROR_CODE.DENIAL_UNKNOWN,
     MCP_ERROR_CODE.NOT_FOUND,
@@ -57,10 +46,8 @@ test("T2: jeder Ablehnungstext (alle Sprachen) und die fuenf neuen englischen Fe
     MCP_ERROR_CODE.CALL_START_REJECTED,
   ])
     assertNeutralText(MCP_TEXTS.en.errors[code], `en.errors.${code}`);
-  for (const lang of ["en", "fr"]) {
-    for (const [grund, txt] of Object.entries(MCP_DENIAL_TEXTS[lang]))
-      assert.doesNotMatch(txt, GERMAN_SIGNAL_WORDS, `${lang}.denials.${grund}: deutsches Signalwort`);
-  }
+  for (const [grund, txt] of Object.entries(MCP_DENIAL_TEXTS.en))
+    assert.doesNotMatch(txt, GERMAN_SIGNAL_WORDS, `en.denials.${grund}: deutsches Signalwort`);
 });
 
 test("T3 (Draht HTTP /mcp, Legacy/Bootstrap): OUTBOUND_FROZEN liefert bei franzoesischem Auftrag den neutralen englischen Text, kein Env-Name", async () => {

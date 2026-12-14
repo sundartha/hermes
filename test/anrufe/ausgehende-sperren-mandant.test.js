@@ -19,11 +19,11 @@ import {
 } from "../helpers/ausgehende-sperren.js";
 
 const TEXTE = {
-  kyc: "Verifikation unzureichend (KYC) fuer Outbound-Anrufe. Bitte Identitaet bestaetigen.",
-  abo: "Abo inaktiv (Tenant gesperrt). Outbound-Anrufe sind gesperrt.",
-  halt: "Outbound gesperrt: Zahlungsproblem. Bitte Zahlungsmittel/Betreiber pruefen.",
-  stunde: "Stundenlimit fuer Outbound-Anrufe erreicht. Bitte spaeter erneut.",
-  ziel: "Wiederhol-Limit fuer dieses Ziel erreicht. Bitte spaeter erneut.",
+  kyc: "Verification insufficient (KYC) for outbound calls. Please confirm your identity.",
+  abo: "Subscription inactive (account suspended). Outbound calls are blocked.",
+  halt: "Outbound blocked: payment problem. Please check your payment method or contact the operator.",
+  stunde: "Hourly limit for outbound calls reached. Please try again later.",
+  ziel: "Repeat limit for this destination reached. Please try again later.",
 };
 
 test("3395-R4: Mandanten-Sperren - KYC, Abo, Zahlungsstopp, Name, Nummer, unbekannte Identitaet", async () => {
@@ -112,12 +112,12 @@ test("3395-R4: Laenderfreigabe - Profil und globale Liste muessen beide passen",
   const zeilen = [{ name: "at" }, { name: "frei" }];
   const seed = aufbau(zeilen, { profile: { at: { allowedCountryCodes: ["+43"] } } });
   await mitServer({ seed, env: { ALLOWED_COUNTRY_CODES: "+43,+49" } }, async (srv) => {
-    abgelehnt(await rufe(srv, "at"), [HTTP_FORBIDDEN, "land"], `Laendervorwahl von ${ZIEL} ist nicht erlaubt. Anruf verweigert.`,
+    abgelehnt(await rufe(srv, "at"), [HTTP_FORBIDDEN, "land"], `Country code of ${ZIEL} is not allowed. Call refused.`,
     );
     assert.equal((await rufe(srv, "at", { to: AT_ZIEL })).status, HTTP_OK);
     assert.equal((await rufe(srv, "frei")).status, HTTP_OK);
     assert.equal((await rufe(srv, "frei", { to: AT_ZIEL })).status, HTTP_OK);
-    abgelehnt(await rufe(srv, "frei", { to: "+33612345678" }), [HTTP_FORBIDDEN, "land"], "Laendervorwahl von +33612345678 ist nicht erlaubt. Anruf verweigert.",
+    abgelehnt(await rufe(srv, "frei", { to: "+33612345678" }), [HTTP_FORBIDDEN, "land"], "Country code of +33612345678 is not allowed. Call refused.",
     );
   });
 });

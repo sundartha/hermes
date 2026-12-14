@@ -5,11 +5,10 @@ import { test } from "node:test";
 
 import { baueErgebnis } from "../../scripts/last/ergebnis.js";
 import { fuehreLastlaufAus, laufeMitDateien } from "../../scripts/last/lauf.mjs";
+import { MCP_DENIAL_TEXTS } from "../../src/i18n/mcp-denial-texts.ts";
 
 const K6_KONFIG_ATTRAPPE = fileURLToPath(new URL("./k6-attrappe-konfig.mjs", import.meta.url));
 const K6_ATTRAPPE_FEHLER = fileURLToPath(new URL("./k6-attrappe-fehler.mjs", import.meta.url));
-const SPRACHEN = 3;
-const TEXTE_JE_SPRACHE = 2;
 const BEGRENZER_TEXTE = (await laufeMitDateien([process.execPath, K6_KONFIG_ATTRAPPE], { ziele: ["http://z"] })).ablehnungstexte;
 const BASIS = {
   ziele: ["http://z"],
@@ -43,11 +42,12 @@ function place(t, antwort) {
   return { abgelehnt: summe("abgelehnt"), fehler: summe("ablauf_fehler"), gestartet: summe("anrufe_gestartet") };
 }
 
-test("Abgelehnt: die Konfig nennt zwei verschiedene Texte je Sprache, darunter den deutschen Auslastungstext", () => {
-  assert.equal(BEGRENZER_TEXTE.length, SPRACHEN * TEXTE_JE_SPRACHE);
-  assert.equal(new Set(BEGRENZER_TEXTE).size, BEGRENZER_TEXTE.length);
-  assert.ok(BEGRENZER_TEXTE[0].startsWith("Hermes ist gerade ausgelastet. Es wurde kein Anruf gestartet."));
-  assert.ok(BEGRENZER_TEXTE[1].startsWith("Fuer dieses Hermes-Konto laufen bereits so viele Anrufe gleichzeitig wie erlaubt"));
+test("Abgelehnt: die Konfig nennt genau die englischen Begrenzertexte ausgelastet und gleichzeitig_limit", () => {
+  assert.deepEqual(
+    BEGRENZER_TEXTE,
+    [MCP_DENIAL_TEXTS.en.ausgelastet, MCP_DENIAL_TEXTS.en.gleichzeitig_limit],
+    "der Lastlauf vergleicht nur gegen die englischen Begrenzertexte, die der Server ueber MCP sendet",
+  );
 });
 
 test("Abgelehnt: jeder Begrenzertext zaehlt als abgelehnt, nicht als Fehler und nicht als Anruf", (t) => {

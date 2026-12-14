@@ -363,7 +363,7 @@ test("budget: store.budgetExceeded -> 402 grund=budget_tenant tenant=..., kein r
   );
   const denial = await gateBy(gates, "budget").run(baseCtx());
   assert.equal(denial.status, 402);
-  assert.equal(denial.body.error, "Dein Budget-Limit ist erreicht: 3.50 von 10.00 EUR verbraucht.");
+  assert.equal(denial.body.error, "Your budget limit is reached: 3.50 of 10.00 EUR used.");
   assert.equal(denial.audit.detail, `to=${VALID_TO} grund=budget_tenant tenant=T`);
 });
 
