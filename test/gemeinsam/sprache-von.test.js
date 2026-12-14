@@ -18,6 +18,8 @@ const ANGABE_UND_SPRACHE = [
   ["", "en"],
   ["x", "en"],
   ["de_AT!", "en"],
+  ["1de", "en"],
+  ["x-de", "en"],
   [42, "en"],
 ];
 
