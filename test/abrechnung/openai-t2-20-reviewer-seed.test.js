@@ -310,20 +310,20 @@ function assertSeedItems(items, seedCallIds) {
   }
 }
 
-async function callTool(url, token, name) {
-  const res = await mcpPost(`${url}/mcp`, token, toolCall(name));
+async function callTool(url, token, aufruf) {
+  const res = await mcpPost(`${url}/mcp`, token, aufruf);
   return readToolResult(res);
 }
 
 async function assertWireShowsSeed(url, token) {
-  const calls = (await callTool(url, token, "list_calls")).structuredContent.calls;
+  const calls = (await callTool(url, token, toolCall("list_calls", { language: "en" }))).structuredContent.calls;
   for (const summary of SEED_SUMMARIES) {
     const entry = calls.find((call) => call.summary === summary);
     assert.ok(entry, `list_calls zeigt: ${summary}`);
     assert.equal(entry.direction, "inbound");
     assert.equal(entry.status, "completed");
   }
-  const itemsText = (await callTool(url, token, "list_action_items")).content[0].text;
+  const itemsText = (await callTool(url, token, toolCall("list_action_items"))).content[0].text;
   for (const text of SEED_ITEM_TEXTS)
     assert.ok(itemsText.includes(text), `list_action_items zeigt: ${text}`);
   assert.ok(
@@ -469,7 +469,7 @@ test("Reviewer-Seed: --apply schreibt nur Anrufe/Items, ist idempotent und ersch
           const fremd = await callTool(
             srv.externalUrl,
             await idp.sign({ sub: "unbekannt-sub" }),
-            "list_calls",
+            toolCall("list_calls", { language: "en" }),
           );
           assertReauthChallenge(fremd);
         } finally {

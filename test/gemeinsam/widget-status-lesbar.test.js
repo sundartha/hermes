@@ -43,7 +43,7 @@ function zustand([zusammenfassungen, persoenlich, bank], monatsanrufe) {
 
 async function status(sprache, einstellungen, monatsanrufe) {
   return mitGateway(zustand(einstellungen, monatsanrufe), () =>
-    werkzeuge({ identity: null, scopedTenant: `tenant-${sprache}`, language: sprache }).get("get_agent_status")(),
+    werkzeuge({ identity: null, scopedTenant: `tenant-${sprache}`, language: sprache }).get("get_agent_status")({ language: sprache }),
   );
 }
 

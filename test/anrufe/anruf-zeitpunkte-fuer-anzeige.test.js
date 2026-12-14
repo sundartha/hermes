@@ -43,7 +43,7 @@ async function mitGateway(antwort, aktion) {
 
 async function statusFuer(record) {
   return mitGateway({ status: "active", transcript: [], ...record }, async (tools) => {
-    const result = await tools.get("get_call_status").handler({ call_id: "call_1" });
+    const result = await tools.get("get_call_status").handler({ call_id: "call_1", language: "en" });
     return result.structuredContent;
   });
 }
@@ -80,9 +80,9 @@ test("get_call_status beendeter Anruf zaehlt vom Abheben bis zum Ende", async ()
 
 test("get_call_status: zwei Aufrufe nacheinander haben nicht fallende server_time", async () => {
   await mitGateway({ status: "active", startedAt: iso(-TEN_S_MS), transcript: [] }, async (tools) => {
-    const erst = await tools.get("get_call_status").handler({ call_id: "call_1" });
+    const erst = await tools.get("get_call_status").handler({ call_id: "call_1", language: "en" });
     await new Promise((fertig) => setImmediate(fertig));
-    const zweit = await tools.get("get_call_status").handler({ call_id: "call_1" });
+    const zweit = await tools.get("get_call_status").handler({ call_id: "call_1", language: "en" });
     const a = Date.parse(erst.structuredContent.server_time);
     const b = Date.parse(zweit.structuredContent.server_time);
     assert.ok(b >= a, `server_time fiel von ${a} auf ${b}`);
@@ -106,7 +106,7 @@ test("get_call_status: ungueltige Zeitstrings ergeben null und duration_s 0", as
 
 test("get_call_status: Text im Antwortinhalt bleibt unveraendert", async () => {
   await mitGateway({ status: "active", startedAt: iso(-TEN_S_MS), transcript: [] }, async (tools) => {
-    const result = await tools.get("get_call_status").handler({ call_id: "call_1" });
+    const result = await tools.get("get_call_status").handler({ call_id: "call_1", language: "en" });
     assert.deepEqual(Object.keys(JSON.parse(result.content[0].text)), [
       "status",
       "duration_s",

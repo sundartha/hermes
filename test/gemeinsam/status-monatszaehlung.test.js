@@ -34,6 +34,6 @@ after(async () => {
 });
 
 test("get_agent_status zählt alle Anrufe des Monats, auch wenn /api/state nur die 30 neuesten liefert", async () => {
-  const ergebnis = await captureToolHandlers({ language: "de" }).get("get_agent_status")();
+  const ergebnis = await captureToolHandlers({ language: "de" }).get("get_agent_status")({ language: "de" });
   assert.equal(ergebnis.structuredContent.callsThisMonth, ANRUFE_DIESEN_MONAT);
 });

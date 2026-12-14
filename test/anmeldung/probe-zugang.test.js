@@ -99,7 +99,7 @@ async function mitServer(env, lauf, zustand = seed()) {
 
 test("Probe-Zugang: get_agent_number mit dem richtigen Wert liefert die Nummer des Betreiber-Mandanten", async () => {
   await mitServer({}, async ({ probe }) => {
-    const res = await probe(TOKEN, toolCall("get_agent_number"));
+    const res = await probe(TOKEN, toolCall("get_agent_number", { language: "en" }));
     assert.equal(res.status, HTTP_OK);
     const ergebnis = (await readRpcMessage(res)).result;
     assert.equal(ergebnis.structuredContent.number, OWNER_TEST_NUMBER.e164);
@@ -109,7 +109,7 @@ test("Probe-Zugang: get_agent_number mit dem richtigen Wert liefert die Nummer d
 test("Probe-Zugang: fehlender, falscher und um ein Zeichen abweichender Wert wird mit 401 abgewiesen, ohne Werkzeug", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitServer({}, async ({ srv, probe }) => {
     for (const token of [undefined, "falsch", ABWEICHEND, TOKEN.slice(0, -1), `${TOKEN}x`]) {
-      const res = await probe(token, toolCall("get_agent_number"));
+      const res = await probe(token, toolCall("get_agent_number", { language: "en" }));
       assert.equal(res.status, HTTP_UNAUTH, String(token));
       assert.deepEqual(await res.json(), ABGELEHNT);
       assert.equal(res.headers.get("cache-control"), "no-store");
@@ -121,7 +121,7 @@ test("Probe-Zugang: fehlender, falscher und um ein Zeichen abweichender Wert wir
 test("Probe-Zugang: ohne gesetzten Wert antwortet die Route auf jeden Aufruf wie bei einem falschen Wert", async () => {
   await mitServer({ HERMES_PROBE_TOKEN: "" }, async ({ probe }) => {
     for (const token of [undefined, "", " ", TOKEN]) {
-      const res = await probe(token, toolCall("get_agent_number"));
+      const res = await probe(token, toolCall("get_agent_number", { language: "en" }));
       assert.equal(res.status, HTTP_UNAUTH, String(token));
       assert.deepEqual(await res.json(), ABGELEHNT);
       assert.equal(res.headers.get("cache-control"), "no-store");
@@ -131,7 +131,7 @@ test("Probe-Zugang: ohne gesetzten Wert antwortet die Route auf jeden Aufruf wie
 
 test("Probe-Zugang: ein Wert unter 32 Zeichen schaltet die Route nicht ein", async () => {
   await mitServer({ HERMES_PROBE_TOKEN: ZU_KURZ }, async ({ probe }) => {
-    const res = await probe(ZU_KURZ, toolCall("get_agent_number"));
+    const res = await probe(ZU_KURZ, toolCall("get_agent_number", { language: "en" }));
     assert.equal(res.status, HTTP_UNAUTH);
     assert.deepEqual(await res.json(), ABGELEHNT);
   });
@@ -139,7 +139,7 @@ test("Probe-Zugang: ein Wert unter 32 Zeichen schaltet die Route nicht ein", asy
 
 test("Probe-Zugang: Leerzeichen um den gesetzten Wert werden abgeschnitten", async () => {
   await mitServer({ HERMES_PROBE_TOKEN: ` ${TOKEN} ` }, async ({ probe }) => {
-    const res = await probe(TOKEN, toolCall("get_agent_number"));
+    const res = await probe(TOKEN, toolCall("get_agent_number", { language: "en" }));
     assert.equal(res.status, HTTP_OK);
   });
 });
@@ -147,7 +147,7 @@ test("Probe-Zugang: Leerzeichen um den gesetzten Wert werden abgeschnitten", asy
 test("Probe-Zugang: ein Wert mit genau 32 Zeichen schaltet die Route ein", async () => {
   const genau = TOKEN.slice(0, MINDESTLAENGE);
   await mitServer({ HERMES_PROBE_TOKEN: genau }, async ({ probe }) => {
-    const res = await probe(genau, toolCall("get_agent_number"));
+    const res = await probe(genau, toolCall("get_agent_number", { language: "en" }));
     assert.equal(res.status, HTTP_OK);
   });
 });
@@ -189,13 +189,17 @@ test("Probe-Zugang: ein anderes Werkzeug ist unbekannt und ändert nichts", asyn
 
 test("Probe-Zugang: Anrufe eines zweiten Mandanten sind weder abrufbar noch abbrechbar noch gelistet", async () => {
   await mitServer({}, async ({ werkzeug }) => {
-    for (const name of ["get_call_status", "get_call_result", "cancel_call"]) {
-      const fremd = await werkzeug(name, { call_id: FREMDER_ANRUF });
+    for (const [name, args] of [
+      ["get_call_status", { call_id: FREMDER_ANRUF, language: "en" }],
+      ["get_call_result", { call_id: FREMDER_ANRUF, language: "en" }],
+      ["cancel_call", { call_id: FREMDER_ANRUF }],
+    ]) {
+      const fremd = await werkzeug(name, args);
       assert.equal(fremd.isError, true, name);
     }
-    const eigen = await werkzeug("get_call_status", { call_id: EIGENER_ANRUF });
+    const eigen = await werkzeug("get_call_status", { call_id: EIGENER_ANRUF, language: "en" });
     assert.notEqual(eigen.isError, true);
-    const liste = await werkzeug("list_calls", {});
+    const liste = await werkzeug("list_calls", { language: "en" });
     const ids = JSON.stringify(liste.structuredContent);
     assert.ok(ids.includes(EIGENER_ANRUF));
     assert.equal(ids.includes(FREMDER_ANRUF), false);
@@ -237,7 +241,7 @@ test("Probe-Zugang: die Kostendecke des Betreiber-Mandanten sperrt place_call", 
 
 test("Probe-Zugang: /mcp nimmt den Probe-Wert nicht als Anmeldung an", async () => {
   await mitServer({}, async ({ srv }) => {
-    const res = await mcpPost(`${srv.localUrl}/mcp`, TOKEN, toolCall("get_agent_number"));
+    const res = await mcpPost(`${srv.localUrl}/mcp`, TOKEN, toolCall("get_agent_number", { language: "en" }));
     assert.equal(res.status, HTTP_UNAUTH);
   });
 });
@@ -245,10 +249,10 @@ test("Probe-Zugang: /mcp nimmt den Probe-Wert nicht als Anmeldung an", async () 
 test("Probe-Zugang: nach 30 Aufrufen je Minute und Adresse antwortet die Route mit 429", async () => {
   await mitServer({}, async ({ probe }) => {
     for (let i = 0; i < ABRUFE_JE_MINUTE; i += 1) {
-      const res = await probe("falsch", toolCall("get_agent_number"));
+      const res = await probe("falsch", toolCall("get_agent_number", { language: "en" }));
       assert.equal(res.status, HTTP_UNAUTH, String(i));
     }
-    const res = await probe(TOKEN, toolCall("get_agent_number"));
+    const res = await probe(TOKEN, toolCall("get_agent_number", { language: "en" }));
     assert.equal(res.status, HTTP_TOO_MANY);
   });
 });

@@ -210,23 +210,24 @@ const CALL_ROUTE = "/api/calls/c1";
 const STATE_ROUTE = "/api/state";
 const CONSULT_ROUTE = `${CALL_ROUTE}/consult/answer`;
 const CONSULT_ARGS = { call_id: "c1", event_id: "e1", answers: ["Tuesday"] };
-const CALL_ID = { call_id: "c1" };
+const CALL_ARGS = { call_id: "c1", language: "en" };
+const LIST_ARGS = { language: "en" };
 
 const TOOL_FAILURES = Object.freeze([
-  { tool: "list_calls", routes: { [STATE_ROUTE]: reply(HTTP_OK, null) } },
-  { tool: "list_calls", routes: { [STATE_ROUTE]: reply(HTTP_OK, {}) } },
-  { tool: "list_calls", routes: { [STATE_ROUTE]: TIMEOUT } },
-  { tool: "get_call_status", args: CALL_ID, routes: { [CALL_ROUTE]: reply(HTTP_NOT_FOUND, {}) } },
-  { tool: "get_call_status", args: CALL_ID, routes: { [CALL_ROUTE]: reply(HTTP_FORBIDDEN, {}) } },
-  { tool: "get_call_status", args: CALL_ID, routes: { [CALL_ROUTE]: reply(HTTP_UNPROCESSABLE, {}) } },
+  { tool: "list_calls", args: LIST_ARGS, routes: { [STATE_ROUTE]: reply(HTTP_OK, null) } },
+  { tool: "list_calls", args: LIST_ARGS, routes: { [STATE_ROUTE]: reply(HTTP_OK, {}) } },
+  { tool: "list_calls", args: LIST_ARGS, routes: { [STATE_ROUTE]: TIMEOUT } },
+  { tool: "get_call_status", args: CALL_ARGS, routes: { [CALL_ROUTE]: reply(HTTP_NOT_FOUND, {}) } },
+  { tool: "get_call_status", args: CALL_ARGS, routes: { [CALL_ROUTE]: reply(HTTP_FORBIDDEN, {}) } },
+  { tool: "get_call_status", args: CALL_ARGS, routes: { [CALL_ROUTE]: reply(HTTP_UNPROCESSABLE, {}) } },
   {
     tool: "get_call_result",
-    args: CALL_ID,
+    args: CALL_ARGS,
     routes: { [CALL_ROUTE]: reply(HTTP_OK, { status: "active", language: "en", transcript: [] }) },
   },
   {
     tool: "get_call_result",
-    args: CALL_ID,
+    args: CALL_ARGS,
     routes: { [CALL_ROUTE]: reply(HTTP_OK, { status: "completed", language: "en", transcript: [] }) },
   },
   {
@@ -268,6 +269,7 @@ const TOOL_FAILURES = Object.freeze([
 
 const FALLBACK_FAILURE = {
   tool: "list_calls",
+  args: LIST_ARGS,
   routes: { [STATE_ROUTE]: reply(HTTP_SERVER_ERROR, {}) },
 };
 

@@ -263,7 +263,7 @@ for (const name of Object.keys(FAELLE)) {
     const satz = zusammenfassungVon(name);
     assert.ok(satz.startsWith(`${KURZ} `), `${name}: an die Zusammenfassung ist ein Satz angehaengt: ${satz}`);
     pruefeInAnrufsprache(satz, name);
-    const ergebnis = await werkzeug("get_call_result", { call_id: kennung(name) });
+    const ergebnis = await werkzeug("get_call_result", { call_id: kennung(name), language: FAELLE[name].language ?? ANRUFSPRACHE });
     assert.equal(ergebnis.structuredContent.result_summary, satz, `${name}: get_call_result liefert dieselbe Zusammenfassung`);
   });
 }
@@ -288,7 +288,7 @@ test("Kriterium 13: der bestaetigte Termin in es nennt Bestaetiger, Uhrzeit und 
 });
 
 test("Kriterium 13: der Text eines gescheiterten Anrufs in es steht in result_summary in der Anrufsprache", async () => {
-  const ergebnis = await werkzeug("get_call_result", { call_id: GESCHEITERTER_ANRUF });
+  const ergebnis = await werkzeug("get_call_result", { call_id: GESCHEITERTER_ANRUF, language: ANRUFSPRACHE });
   assert.notEqual(ergebnis.isError, true, JSON.stringify(ergebnis));
   pruefeInAnrufsprache(String(ergebnis.structuredContent.result_summary), "gescheiterter Anruf");
 });
@@ -326,14 +326,14 @@ test("Kriterium 3: in der Anrufsprache es-12 ohne Datumsform steht das Datum im 
 });
 
 test("Kriterium 4: get_call_result eines besetzten Anrufs in es nennt Anfang, Grundmarke und Grund in dieser Reihenfolge", async () => {
-  const ergebnis = await werkzeug("get_call_result", { call_id: GESCHEITERTER_ANRUF });
+  const ergebnis = await werkzeug("get_call_result", { call_id: GESCHEITERTER_ANRUF, language: ANRUFSPRACHE });
   assert.notEqual(ergebnis.isError, true, JSON.stringify(ergebnis));
   const erwartet = [FEHLSCHLAG_ANFANG, FEHLSCHLAG_GRUND_MARKE, FEHLSCHLAG_BESETZT].map((schluessel) => `«${ANRUFSPRACHE}:${kurzHash(schluessel)}»`);
   assert.deepEqual(markenIn(String(ergebnis.structuredContent.result_summary)), erwartet, "result_summary traegt Anfang, Grundmarke und Grund in der Anrufsprache");
 });
 
 test("Kriterium 5: get_call_result eines Anrufs in es mit unbekanntem Grund nennt nur den Anfang, ohne Grundmarke und ohne undefined", async () => {
-  const ergebnis = await werkzeug("get_call_result", { call_id: GESCHEITERT_UNBEKANNT });
+  const ergebnis = await werkzeug("get_call_result", { call_id: GESCHEITERT_UNBEKANNT, language: ANRUFSPRACHE });
   assert.notEqual(ergebnis.isError, true, JSON.stringify(ergebnis));
   const satz = String(ergebnis.structuredContent.result_summary);
   assert.equal(satz, uebersetzung(FEHLSCHLAG_ANFANG, ANRUFSPRACHE), `result_summary ist nur der Anfang in der Anrufsprache: ${satz}`);
@@ -399,8 +399,8 @@ function anrufkarte() {
 }
 
 test("Kriterium 12: get_call_result zeigt ohne Ergebnis keine vorlaeufige Zusammenfassung des Anbieters, das Widget zeigt den Platzhalter in der Anrufsprache", async () => {
-  const status = await werkzeug("get_call_status", { call_id: ANRUF_MIT_VORLAEUFIGER_ZUSAMMENFASSUNG });
-  const ergebnis = await werkzeug("get_call_result", { call_id: ANRUF_MIT_VORLAEUFIGER_ZUSAMMENFASSUNG });
+  const status = await werkzeug("get_call_status", { call_id: ANRUF_MIT_VORLAEUFIGER_ZUSAMMENFASSUNG, language: ANRUFSPRACHE });
+  const ergebnis = await werkzeug("get_call_result", { call_id: ANRUF_MIT_VORLAEUFIGER_ZUSAMMENFASSUNG, language: ANRUFSPRACHE });
   assert.notEqual(ergebnis.isError, true, JSON.stringify(ergebnis));
   assert.ok(
     !String(ergebnis.structuredContent.result_summary ?? "").includes(VORLAEUFIGE_ZUSAMMENFASSUNG),

@@ -60,7 +60,7 @@ function widgetWerkzeug(name) {
 }
 
 test("list_calls mit einem franzoesischen Anruf in einer de-Sitzung behaelt die Antwort und die franzoesischen Beschriftungen des Anrufs", async () => {
-  const ergebnis = await mitGateway({ calls: [FRANZOESISCHER_ANRUF] }, () => widgetWerkzeug("list_calls")({}));
+  const ergebnis = await mitGateway({ calls: [FRANZOESISCHER_ANRUF] }, () => widgetWerkzeug("list_calls")({ language: SITZUNGSSPRACHE }));
 
   assert.notEqual(ergebnis.isError, true, `das Werkzeug antwortet ohne Fehler: ${JSON.stringify(ergebnis)}`);
   assert.equal(ergebnis.structuredContent?.calls?.length, 1, "structuredContent mit dem einen Anruf bleibt im Werkzeugergebnis erhalten");

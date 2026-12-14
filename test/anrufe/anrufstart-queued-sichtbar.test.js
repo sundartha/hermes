@@ -158,9 +158,9 @@ for (const { name, zusatz, erwartet } of FAELLE) {
   test(`queued: get_call_status und list_calls melden einen ${name}en Anruf als ${erwartet}`, async () => {
     const antworten = { "/api/calls/call_q": { ...EINTRAG, ...zusatz }, "/api/state": { calls: [{ ...EINTRAG, ...zusatz }] } };
     await mitGateway(antworten, async (handlers) => {
-      const status = await handlers.get("get_call_status")({ call_id: "call_q" });
+      const status = await handlers.get("get_call_status")({ call_id: "call_q", language: "de" });
       assert.equal(status.structuredContent.status, erwartet);
-      const [eintrag] = (await handlers.get("list_calls")({})).structuredContent.calls;
+      const [eintrag] = (await handlers.get("list_calls")({ language: "de" })).structuredContent.calls;
       assert.equal(eintrag.status, erwartet);
     });
   });
@@ -255,7 +255,7 @@ test("queued: belegteAnrufe nennt nur Anrufe mit gueltigem Platz, im Speicher un
 test("queued: get_call_status zeigt bei einem wartenden Anruf die letzten Transkriptzeilen", async () => {
   const eintrag = { ...EINTRAG, status: "active", queued: true, transcript: [{ role: "counterparty", text: "Hallo?" }] };
   await mitGateway({ "/api/calls/call_q": eintrag }, async (handlers) => {
-    const status = (await handlers.get("get_call_status")({ call_id: "call_q" })).structuredContent;
+    const status = (await handlers.get("get_call_status")({ call_id: "call_q", language: "de" })).structuredContent;
     assert.equal(status.status, "queued");
     assert.equal(status.last_transcript_lines.length, 1);
     assert.ok(status.last_transcript_lines[0].endsWith(": Hallo?"));

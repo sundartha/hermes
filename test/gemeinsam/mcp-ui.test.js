@@ -153,7 +153,7 @@ test("T-P1-UI-AC1: Stufe 0 additiv - Textblock (3 Felder) + schema-validiertes s
     const { tools } = captureUi({ uiHost: capableHost() });
     const { config, handler } = tools.get("get_call_status");
     assert.ok(config.outputSchema, "outputSchema am config deklariert");
-    const result = await handler({ call_id: "call_1" });
+    const result = await handler({ call_id: "call_1", language: "en" });
 
     assert.equal(result.content[0].type, "text", "Textblock bleibt erhalten");
     const textObj = JSON.parse(result.content[0].text);
@@ -202,7 +202,7 @@ test("T-CDF1-UI: Fehlergrund (Spec c) - failure_reason erscheint, PII bleibt ges
     assert.equal(FAILED_CALL.failureReason, "failed:603", "Upstream traegt das volle Token");
     const { tools } = captureUi({ uiHost: capableHost() });
     const { handler } = tools.get("get_call_status");
-    const result = await handler({ call_id: "call_1" });
+    const result = await handler({ call_id: "call_1", language: "en" });
 
     assert.equal(result.structuredContent.failure_reason, "failed", "Grund exponiert, gekuerzt");
     assert.doesNotThrow(() => callStatusOutput.parse(result.structuredContent));
@@ -288,7 +288,7 @@ test("T-P1-UI-AC4: Whitelist - keine fremden/PII-Felder in structuredContent/Tex
   await withGateway(RICH_CALL, async () => {
     const { tools } = captureUi({ uiHost: capableHost() });
     const { handler } = tools.get("get_call_status");
-    const result = await handler({ call_id: "call_1" });
+    const result = await handler({ call_id: "call_1", language: "en" });
 
     const serialized = JSON.stringify(result);
     for (const leak of ["secret@example.com", "sk_live_LEAK", "tenant-XYZ", "recording.wav"]) {
@@ -313,7 +313,7 @@ test("T-P1-UI-AC5: Fehlerpfad - degradierte Antwort -> isError, text-only, auch 
   await withGateway({ status: "active" }, async () => {
     const { tools } = captureUi({ uiHost: capableHost() });
     const { handler } = tools.get("get_call_status");
-    const result = await handler({ call_id: "call_1" });
+    const result = await handler({ call_id: "call_1", language: "en" });
     assert.ok(result.isError, "degradierte Antwort -> isError");
     assert.ok(!result.structuredContent, "Fehlerpfad ohne structuredContent");
     const txt = result.content.map((content) => content.text).join("\n");
@@ -379,7 +379,7 @@ test("T-P2-UI-AC1: Stufe 0 additiv - Textblock (Summary/Ziel) + schema-validiert
     const { tools } = captureUi({ uiHost: capableHost() });
     const { config, handler } = tools.get("get_call_result");
     assert.ok(config.outputSchema, "outputSchema am config deklariert");
-    const result = await handler({ call_id: "call_1" });
+    const result = await handler({ call_id: "call_1", language: "en" });
 
     assert.equal(result.content[0].type, "text", "Textblock bleibt erhalten");
     const textObj = JSON.parse(result.content[0].text);
@@ -443,7 +443,7 @@ test("T-P2-UI-AC3: Fallback fail-closed - kein _meta, structuredContent voll", a
       const { tools } = captureUi(uiHost === null ? undefined : { uiHost });
       const { config, handler } = tools.get("get_call_result");
       assert.ok(ohneWidgetMeta(config), `${label}: kein Widget-_meta`);
-      const result = await handler({ call_id: "call_1" });
+      const result = await handler({ call_id: "call_1", language: "en" });
       assert.ok(result.structuredContent, `${label}: structuredContent bleibt`);
       assert.equal(result.structuredContent.call_id, "call_1");
     }
@@ -454,7 +454,7 @@ test("T-P2-UI-AC4: Whitelist (DSGVO) - Roh-Transkript NIE in structuredContent/T
   await withGateway(RICH_TRANSCRIPT, async () => {
     const { tools } = captureUi({ uiHost: capableHost() });
     const { handler } = tools.get("get_call_result");
-    const result = await handler({ call_id: "call_1" });
+    const result = await handler({ call_id: "call_1", language: "en" });
 
     const modelVisible = JSON.stringify({ content: result.content, structuredContent: result.structuredContent });
     for (const line of ["Donnerstag 14:30 koennen wir machen.", "ich rufe im Auftrag von Antonio an"]) {
@@ -492,7 +492,7 @@ test("T-P2-UI-AC5: Fehlerpfad - degradierte Antwort -> isError, text-only, auch 
   await withGateway({ status: "completed" }, async () => {
     const { tools } = captureUi({ uiHost: capableHost() });
     const { handler } = tools.get("get_call_result");
-    const result = await handler({ call_id: "call_1" });
+    const result = await handler({ call_id: "call_1", language: "en" });
     assert.ok(result.isError, "degradierte Antwort -> isError");
     assert.ok(!result.structuredContent, "Fehlerpfad ohne structuredContent");
     const txt = result.content.map((content) => content.text).join("\n");
@@ -699,7 +699,7 @@ test("T-W3-AC1: Stufe 0 additiv - Backward-Compat-Text + schema-validiertes stru
     const { tools } = captureUi({ uiHost: capableHost(), language: "de" });
     const { config, handler } = tools.get("get_agent_status");
     assert.ok(config.outputSchema, "outputSchema am config deklariert");
-    const result = await handler({});
+    const result = await handler({ language: "de" });
 
     assert.equal(result.content[0].type, "text", "Textblock bleibt erhalten");
     const txt = result.content[0].text;
@@ -742,7 +742,7 @@ test("T-W3-AC1b: planUsagePercent=null (kein Kontingent hinterlegt) - Text-Fallb
   await withGateway(RICH_STATE_NO_PLAN, async () => {
     const { tools } = captureUi({ uiHost: capableHost() });
     const { handler } = tools.get("get_agent_status");
-    const result = await handler({});
+    const result = await handler({ language: "en" });
 
     const txt = result.content[0].text;
     assert.match(
@@ -806,7 +806,7 @@ test("T-W3-AC3: Fallback fail-closed - kein _meta, keine agent-status-Resource, 
         `${label}: keine agent-status-Resource`,
       );
       assert.ok(ohneWidgetMeta(config), `${label}: kein Widget-_meta`);
-      const result = await handler({});
+      const result = await handler({ language: "en" });
       assert.ok(result.structuredContent, `${label}: structuredContent bleibt`);
       assert.deepEqual(Object.keys(result.structuredContent).sort(), AGENT_KEYS);
     }
@@ -817,7 +817,7 @@ test("T-W3-AC4: Whitelist - keine fremden/PII-Felder in structuredContent/Text/R
   await withGateway(RICH_STATE, async () => {
     const { tools, resources } = captureUi({ uiHost: capableHost() });
     const { handler } = tools.get("get_agent_status");
-    const result = await handler({});
+    const result = await handler({ language: "en" });
 
     const serialized = JSON.stringify(result);
     for (const leak of [
@@ -844,7 +844,7 @@ test("T-W3-AC5: Fehlerpfad - Body ohne agent -> isError, text-only, auch bei fae
   await withGateway({ usage: {}, settings: {} }, async () => {
     const { tools } = captureUi({ uiHost: capableHost() });
     const { handler } = tools.get("get_agent_status");
-    const result = await handler({});
+    const result = await handler({ language: "en" });
     assert.ok(result.isError, "degradierte Antwort -> isError");
     assert.ok(!result.structuredContent, "Fehlerpfad ohne structuredContent");
     const txt = result.content.map((content) => content.text).join("\n");
@@ -950,7 +950,7 @@ test("T-Wb-MY-AC1: Stufe 0 - Backward-Compat-Text {number} + schema-validiertes 
     const { tools } = captureUi({ uiHost: capableHost() });
     const { config, handler } = tools.get("get_agent_number");
     assert.ok(config.outputSchema, "outputSchema am config deklariert");
-    const result = await handler({});
+    const result = await handler({ language: "en" });
 
     assert.equal(result.content[0].type, "text", "Textblock bleibt erhalten");
     assert.deepEqual(JSON.parse(result.content[0].text), { number: "+18643028341" }, "Text byte-identisch");
@@ -977,7 +977,7 @@ test("T-Wb-MY-AC3: Fallback fail-closed - kein _meta/Resource, structuredContent
       const { config, handler } = tools.get("get_agent_number");
       assert.equal(resources.filter((resource) => resource.uri === RESOURCE_URI_MY).length, 0, `${label}: keine Resource`);
       assert.ok(ohneWidgetMeta(config), `${label}: kein Widget-_meta`);
-      const result = await handler({});
+      const result = await handler({ language: "en" });
       assert.deepEqual(Object.keys(result.structuredContent).sort(), ["number"], `${label}: structuredContent bleibt`);
     }
   });
@@ -986,7 +986,7 @@ test("T-Wb-MY-AC3: Fallback fail-closed - kein _meta/Resource, structuredContent
 test("T-Wb-MY-AC4: Whitelist - NUR { number }, kein agent-LEAK/PII", async () => {
   await withGateway(RICH_STATE_BATCH, async () => {
     const { tools, resources } = captureUi({ uiHost: capableHost() });
-    const result = await tools.get("get_agent_number").handler({});
+    const result = await tools.get("get_agent_number").handler({ language: "en" });
     const serialized = JSON.stringify(result);
     for (const leak of BATCH_LEAKS) assert.ok(!serialized.includes(leak), `kein Leck von ${leak}`);
     assert.deepEqual(Object.keys(result.structuredContent).sort(), ["number"]);
@@ -1014,7 +1014,7 @@ test("T-Wb-CALLS-AC1: Stufe 0 - Backward-Compat-Text + structuredContent { calls
     const { tools } = captureUi({ uiHost: capableHost() });
     const { config, handler } = tools.get("list_calls");
     assert.ok(config.outputSchema, "outputSchema am config deklariert");
-    const result = await handler({});
+    const result = await handler({ language: "en" });
 
     const txt = result.content[0].text;
     assert.match(txt, /\[c1\] -> \+4917212345678 \| completed \|/, "outbound-Zeile byte-identisch");
@@ -1036,7 +1036,7 @@ test("T-Wb-CALLS-AC1: Stufe 0 - Backward-Compat-Text + structuredContent { calls
 test("T-Wb-CALLS-AC1b: leere Liste -> 'Noch keine Anrufe.' + structuredContent { calls:[] }", async () => {
   await withGateway({ calls: [] }, async () => {
     const { tools } = captureUi({ uiHost: capableHost(), language: "de" });
-    const result = await tools.get("list_calls").handler({});
+    const result = await tools.get("list_calls").handler({ language: "de" });
     assert.ok(!result.isError, "leere Liste ist kein Fehler");
     assert.equal(result.content[0].text, "Noch keine Anrufe.", "Backward-Compat-Text");
     assert.deepEqual(result.structuredContent, { calls: [] }, "leere Liste schema-konform");
@@ -1060,7 +1060,7 @@ test("T-Wb-CALLS-AC3: Fallback fail-closed - kein _meta/Resource, structuredCont
       const { config, handler } = tools.get("list_calls");
       assert.equal(resources.filter((resource) => resource.uri === RESOURCE_URI_CALLS).length, 0, `${label}: keine Resource`);
       assert.ok(ohneWidgetMeta(config), `${label}: kein Widget-_meta`);
-      const result = await handler({});
+      const result = await handler({ language: "en" });
       assert.equal(result.structuredContent.calls.length, RICH_BATCH_CALL_COUNT, `${label}: structuredContent bleibt`);
     }
   });
@@ -1069,7 +1069,7 @@ test("T-Wb-CALLS-AC3: Fallback fail-closed - kein _meta/Resource, structuredCont
 test("T-Wb-CALLS-AC4: Whitelist - nur pickCall-Felder, kein Roh-Transkript/PII/Secret", async () => {
   await withGateway(RICH_STATE_BATCH, async () => {
     const { tools, resources } = captureUi({ uiHost: capableHost() });
-    const result = await tools.get("list_calls").handler({});
+    const result = await tools.get("list_calls").handler({ language: "en" });
     const serialized = JSON.stringify(result);
     for (const leak of BATCH_LEAKS) assert.ok(!serialized.includes(leak), `kein Leck von ${leak}`);
     for (const entry of result.structuredContent.calls) {

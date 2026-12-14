@@ -27,7 +27,7 @@ const oauthEnv = (idp, extra = {}) => ({
 });
 
 async function myNumberOver(srv, token) {
-  const res = await mcpPost(`${srv.localUrl}/mcp`, token, toolCall("get_agent_number"));
+  const res = await mcpPost(`${srv.localUrl}/mcp`, token, toolCall("get_agent_number", { language: "en" }));
   assert.notEqual(res.status, 401, "gueltiges Token muss akzeptiert werden");
   return (await readToolResult(res)).structuredContent.number;
 }
@@ -40,7 +40,7 @@ test("AM6: geseedeter Owner-sub -> Gateway-Tenant=owner (auch mit email-Claim)",
   });
   try {
     const token = await idp.sign({ sub: OWNER_SUB, email: "owner@team.test" });
-    const res = await mcpPost(`${srv.localUrl}/mcp`, token, toolCall("get_agent_number"));
+    const res = await mcpPost(`${srv.localUrl}/mcp`, token, toolCall("get_agent_number", { language: "en" }));
     assert.notEqual(res.status, 401);
     await srv.warteBis(t, () => new RegExp(`\\[mcp\\] ${hashEmail("owner@team.test")} tenant=${BOOTSTRAP_TENANT_ID}`).test(srv.stdout));
   } finally {
@@ -72,7 +72,7 @@ test("AM6 T2-05: unbekannter sub -> Tool-Fehler mit Re-Auth-Challenge, kein echt
   });
   try {
     const token = await idp.sign({ sub: "fremd-sub", email: "fremd@team.test" });
-    const res = await mcpPost(`${srv.localUrl}/mcp`, token, toolCall("get_agent_number"));
+    const res = await mcpPost(`${srv.localUrl}/mcp`, token, toolCall("get_agent_number", { language: "en" }));
     assert.equal(res.status, HTTP_OK);
     const result = await readToolResult(res);
     assertReauthChallenge(result);
@@ -92,7 +92,7 @@ test("AM6 T2-05: verifiziertes Token OHNE sub -> Tool-Fehler mit Re-Auth-Challen
   });
   try {
     const token = await idp.sign({ email: "evil@attacker.test" }, { noSubject: true });
-    const res = await mcpPost(`${srv.localUrl}/mcp`, token, toolCall("get_agent_number"));
+    const res = await mcpPost(`${srv.localUrl}/mcp`, token, toolCall("get_agent_number", { language: "en" }));
     assert.equal(res.status, HTTP_OK);
     const result = await readToolResult(res);
     assertReauthChallenge(result);
@@ -125,7 +125,7 @@ test("AM6 set-if-absent: bestehende idpSubject-Bindung gewinnt gegen OWNER_IDP_S
     const boundTok = await idp.sign({ sub: "bound-sub" });
     assert.equal(await myNumberOver(srv, boundTok), OWNER_NUM, "bestehende Bindung loest auf");
     const envTok = await idp.sign({ sub: "other-sub" });
-    const res = await mcpPost(`${srv.localUrl}/mcp`, envTok, toolCall("get_agent_number"));
+    const res = await mcpPost(`${srv.localUrl}/mcp`, envTok, toolCall("get_agent_number", { language: "en" }));
     assert.equal(res.status, HTTP_OK, "abweichendes OWNER_IDP_SUBJECT wurde NICHT gebunden (set-if-absent No-Op)");
     assertReauthChallenge(await readToolResult(res));
   } finally {

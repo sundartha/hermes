@@ -57,8 +57,11 @@ const TOOL_ARGS = {
   place_call: { to: TO, objective: "Termin", opening_sentence: "Here's what I'm calling about: Termin.", confirmation_code: "c" },
   await_call_event: { call_id: CALL_ID },
   answer_consult: { call_id: CALL_ID, event_id: "evt_law21", status: "working" },
-  get_call_status: { call_id: CALL_ID },
-  get_call_result: { call_id: CALL_ID },
+  get_call_status: { call_id: CALL_ID, language: "en" },
+  get_call_result: { call_id: CALL_ID, language: "en" },
+  list_calls: { language: "en" },
+  get_agent_status: { language: "en" },
+  get_agent_number: { language: "en" },
   cancel_call: { call_id: CALL_ID },
 };
 

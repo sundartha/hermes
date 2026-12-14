@@ -37,12 +37,12 @@ test("B1: der Kennzahlen-Lauf lässt get_call_status eines laufenden Anrufs auf 
   const { anfrage } = laufendesHermes();
   process.env.GATEWAY_URL = new URL((await anfrage("/healthz")).url).origin;
   const status = werkzeuge().get("get_call_status");
-  const vorher = await status({ call_id: call.id });
+  const vorher = await status({ call_id: call.id, language: "en" });
   assert.equal(vorher.structuredContent.status, "in_progress");
 
   await store.kennzahlenTakt();
 
-  const nachher = await status({ call_id: call.id });
+  const nachher = await status({ call_id: call.id, language: "en" });
   assert.equal(nachher.structuredContent.status, "in_progress");
   assert.equal(nachher.structuredContent.call_id, call.id);
 });

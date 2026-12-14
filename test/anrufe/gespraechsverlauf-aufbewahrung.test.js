@@ -279,8 +279,11 @@ const WERKZEUG_ARGUMENTE = {
   place_call: { to: ZIEL, objective: "Termin", opening_sentence: "Es geht um Folgendes: Termin.", confirmation_code: "c" },
   await_call_event: { call_id: BEENDET.id },
   answer_consult: { call_id: BEENDET.id, event_id: "evt_gv", status: "working" },
-  get_call_status: { call_id: BEENDET.id },
-  get_call_result: { call_id: BEENDET.id },
+  get_call_status: { call_id: BEENDET.id, language: "de" },
+  get_call_result: { call_id: BEENDET.id, language: "de" },
+  list_calls: { language: "de" },
+  get_agent_status: { language: "de" },
+  get_agent_number: { language: "de" },
   cancel_call: { call_id: BEENDET.id },
 };
 
@@ -308,7 +311,7 @@ test("Kriterium 5: kein MCP-Werkzeug gibt das Transkript eines beendeten Anrufs 
       const modellSichtbar = JSON.stringify({ content: antwort.content, structuredContent: antwort.structuredContent });
       assert.doesNotMatch(modellSichtbar, new RegExp(MARKER), `${tool.name}: kein Transkript`);
     }
-    const status = await client.callTool({ name: "get_call_status", arguments: { call_id: BEENDET.id } });
+    const status = await client.callTool({ name: "get_call_status", arguments: { call_id: BEENDET.id, language: "de" } });
     assert.deepEqual(status.structuredContent.last_transcript_lines, []);
   } finally {
     if (vorher === undefined) delete process.env.GATEWAY_URL;

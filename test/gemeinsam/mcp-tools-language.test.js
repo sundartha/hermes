@@ -82,12 +82,12 @@ const AGENT_STATE_FIXTURE = {
 test("requireFields-Fehler ist in jeder Tenant-Sprache englisch (ex MCP-04)", async () => {
   await withGateway({}, async () => {
     const handlersEn = captureTools({ identity: null, scopedTenant: "tenant-en-us", language: "en" });
-    const resultEn = await handlersEn.get("list_calls")();
+    const resultEn = await handlersEn.get("list_calls")({ language: "en" });
     assert.ok(resultEn?.isError, "degradierte Antwort -> isError-Tool-Antwort");
     assert.equal(toolText(resultEn), MCP_TEXTS.en.errors[MCP_ERROR_CODE.UPSTREAM_INCOMPLETE]);
 
     const handlersDe = captureTools({ identity: null, scopedTenant: "tenant-de", language: "de" });
-    const resultDe = await handlersDe.get("list_calls")();
+    const resultDe = await handlersDe.get("list_calls")({ language: "de" });
     assert.equal(
       toolText(resultDe),
       MCP_TEXTS.en.errors[MCP_ERROR_CODE.UPSTREAM_INCOMPLETE],
@@ -105,7 +105,7 @@ test("Transkript-Rollen-Praefix folgt der Tenant-Sprache (ex MCP-06)", async () 
   for (const [language, prefix] of cases) {
     await withGateway({ ...RICH_CALL(CALL_LINES_EN), language }, async () => {
       const handlers = captureTools({ identity: null, scopedTenant: `tenant-${language}`, language });
-      const result = await handlers.get("get_call_status")({ call_id: "call_1" });
+      const result = await handlers.get("get_call_status")({ call_id: "call_1", language });
       const lines = result.structuredContent.last_transcript_lines;
       assert.ok(
         lines.some((line) => line.startsWith(prefix)),
@@ -123,7 +123,7 @@ test("list_calls formatiert startedAt nach dateLocale der Anrufsprache, nicht de
   await withGateway({ calls }, async () => {
     for (const sitzung of ["de", "en", "fr"]) {
       const handlers = captureTools({ identity: null, scopedTenant: `tenant-${sitzung}`, language: sitzung });
-      const result = await handlers.get("list_calls")();
+      const result = await handlers.get("list_calls")({ language: sitzung });
       const [startedAtDe, startedAtEn] = result.structuredContent.calls.map((eintrag) => eintrag.startedAt);
       assert.match(startedAtDe, /\d{2}\.\d{2}\./, `Sitzung ${sitzung}: der de-Anruf nutzt das de-DE-Format mit Punkt-Trenner`);
       assert.match(startedAtEn, /\d{2}\/\d{2}/, `Sitzung ${sitzung}: der en-Anruf nutzt das en-GB-Format mit Schraegstrich-Trenner`);
@@ -139,7 +139,7 @@ test("mcp-tools.js traegt kein hartes de-DE-Literal mehr: die Textzeile traegt d
   await withGateway({ calls }, async () => {
     for (const sitzung of ["de", "en"]) {
       const handlers = captureTools({ identity: null, scopedTenant: `tenant-${sitzung}`, language: sitzung });
-      const text = toolText(await handlers.get("list_calls")());
+      const text = toolText(await handlers.get("list_calls")({ language: sitzung }));
       assert.match(text, /\[c2\].*03\.12\./, `Sitzung ${sitzung}: die Zeile des de-Anrufs traegt das de-DE-Datum`);
       assert.match(text, /\[c4\].*03\/12/, `Sitzung ${sitzung}: die Zeile des en-Anrufs traegt das en-GB-Datum`);
       assert.doesNotMatch(text, /\[c4\][^\n]*\d{2}\.\d{2}\./, `Sitzung ${sitzung}: in der Zeile des en-Anrufs steht kein de-DE-Datum`);
@@ -151,14 +151,14 @@ test("get_agent_status-Textblock nennt ueberhaupt keine Waehrung mehr (ex MCP-08
   await withConfig("paymentCurrency", "usd", async () => {
     await withGateway(AGENT_STATE_FIXTURE, async () => {
       const handlers = captureTools({ identity: null, scopedTenant: "tenant-us" });
-      const text = toolText(await handlers.get("get_agent_status")());
+      const text = toolText(await handlers.get("get_agent_status")({ language: "en" }));
       assert.doesNotMatch(text, /\bEUR\b|\bUSD\b|€|\$/, "kein Kostenbetrag in der Nutzer-Sicht");
     });
   });
   await withConfig("paymentCurrency", "eur", async () => {
     await withGateway(AGENT_STATE_FIXTURE, async () => {
       const handlers = captureTools({ identity: null, scopedTenant: "tenant-eu" });
-      const text = toolText(await handlers.get("get_agent_status")());
+      const text = toolText(await handlers.get("get_agent_status")({ language: "en" }));
       assert.doesNotMatch(text, /\bEUR\b|\bUSD\b|€|\$/, "kein Kostenbetrag in der Nutzer-Sicht");
     });
   });
@@ -169,7 +169,7 @@ test("Tenant mit language=de bekommt Fehlertexte englisch und die Gegenseite deu
   try {
     await withGateway({}, async () => {
       const handlers = captureTools({ identity: null, scopedTenant: "tenant-de", language: "de" });
-      const callsResult = await handlers.get("list_calls")();
+      const callsResult = await handlers.get("list_calls")({ language: "de" });
       assert.equal(
         toolText(callsResult),
         MCP_TEXTS.en.errors[MCP_ERROR_CODE.UPSTREAM_INCOMPLETE],
@@ -178,7 +178,7 @@ test("Tenant mit language=de bekommt Fehlertexte englisch und die Gegenseite deu
     });
     await withGateway({ ...RICH_CALL(CALL_LINES_EN), language: "de" }, async () => {
       const handlers = captureTools({ identity: null, scopedTenant: "tenant-de", language: "de" });
-      const result = await handlers.get("get_call_status")({ call_id: "call_1" });
+      const result = await handlers.get("get_call_status")({ call_id: "call_1", language: "de" });
       assert.ok(result.structuredContent.last_transcript_lines.some((line) => line.startsWith("Gegenseite:")));
     });
   } finally {
@@ -196,7 +196,7 @@ test("leere oder unbekannte Sprache liefert den englischen Fehlertext", async ()
   for (const [language, expected] of faelle) {
     await withGateway({}, async () => {
       const handlers = captureTools({ identity: null, scopedTenant: "tenant-unknown", language });
-      const result = await handlers.get("list_calls")();
+      const result = await handlers.get("list_calls")({ language });
       assert.equal(toolText(result), expected, `language=${JSON.stringify(language)} faellt auf den erwarteten Text`);
     });
   }
@@ -267,7 +267,7 @@ test("/mcp loest die Sprache aus dem Startsprache-Feld des Anrufs auf (Wiring, S
   });
   const srv = await starteHermesAufPglite({ seed });
   try {
-    const res = await mcpPost(`${srv.localUrl}/mcp`, null, toolCall("get_call_status", { call_id: "call_test1" }));
+    const res = await mcpPost(`${srv.localUrl}/mcp`, null, toolCall("get_call_status", { call_id: "call_test1", language: "en" }));
     assert.equal(res.status, HTTP_OK);
     const result = await readToolResult(res);
     const lines = result.structuredContent.last_transcript_lines;
@@ -287,7 +287,7 @@ test("Berechtigungen folgen der Tenant-Sprache als lesbarer Satz (ex MCP-09)", a
     };
     for (const language of ["de", "en", "fr"]) {
       const result = await captureTools({ identity: null, scopedTenant: `tenant-${language}`, language })
-        .get("get_agent_status")();
+        .get("get_agent_status")({ language });
       assert.equal(result.structuredContent.permissions, erwartet[language]);
     }
   });
@@ -296,11 +296,11 @@ test("Berechtigungen folgen der Tenant-Sprache als lesbarer Satz (ex MCP-09)", a
 test("list_calls: Leertext folgt der Tenant-Sprache; DE byte-identisch (P15/T3a)", async () => {
   await withGateway({ calls: [] }, async () => {
     const de = await captureTools({ identity: null, scopedTenant: "tenant-de", language: "de" })
-      .get("list_calls")();
+      .get("list_calls")({ language: "de" });
     assert.equal(toolText(de), "Noch keine Anrufe.", "DE bleibt byte-identisch zum Bestand");
     for (const language of SUPPORTED_LANGUAGES) {
       const result = await captureTools({ identity: null, scopedTenant: `tenant-${language}`, language })
-        .get("list_calls")();
+        .get("list_calls")({ language });
       assert.equal(toolText(result), MCP_TEXTS[language].emptyCalls);
     }
   });
@@ -310,14 +310,14 @@ test("get_call_result bei laufendem Anruf: Hinweistext folgt der Tenant-Sprache 
   for (const language of SUPPORTED_LANGUAGES) {
     await withGateway({ status: "active", language }, async () => {
       const result = await captureTools({ identity: null, scopedTenant: `tenant-${language}` })
-        .get("get_call_result")({ call_id: "call_1" });
+        .get("get_call_result")({ call_id: "call_1", language });
       assert.equal(result.isError, true, `isError fuer Sprache ${language}`);
       assert.equal(toolText(result), MCP_TEXTS[language].callStillRunning);
     });
   }
   await withGateway({ status: "active" }, async () => {
     const de = await captureTools({ identity: null, scopedTenant: "tenant-de", language: "de" })
-      .get("get_call_result")({ call_id: "call_1" });
+      .get("get_call_result")({ call_id: "call_1", language: "de" });
     assert.equal(de.isError, true, "isError fuer DE");
     assert.equal(
       toolText(de),
@@ -338,12 +338,12 @@ test("get_agent_status-Textblock: Feldnamen folgen der Sprache; DE byte-identisc
   await withConfig("paymentCurrency", "eur", async () => {
     await withGateway(AGENT_STATE_FIXTURE, async () => {
       const de = await captureTools({ identity: null, scopedTenant: "tenant-de", language: "de" })
-        .get("get_agent_status")();
+        .get("get_agent_status")({ language: "de" });
       assert.equal(toolText(de), AGENT_STATUS_TEXT_DE, "DE-Textblock byte-identisch zum Bestand");
 
       for (const language of ["en", "fr"]) {
         const result = await captureTools({ identity: null, scopedTenant: `tenant-${language}`, language })
-          .get("get_agent_status")();
+          .get("get_agent_status")({ language });
         const text = toolText(result);
         const labels = MCP_TEXTS[language].agentStatus;
         assert.match(text, new RegExp(`^${labels.number}: `), `${language}: uebersetztes Nummern-Label`);
@@ -362,7 +362,7 @@ test("registerTools ohne language-Argument nutzt den Weltdefault (P15/T3a)", asy
   setWorldDefaultLanguageEnabled(true);
   try {
     await withGateway({ calls: [] }, async () => {
-      const result = await captureTools({}).get("list_calls")();
+      const result = await captureTools({}).get("list_calls")({ language: "en" });
       assert.equal(toolText(result), MCP_TEXTS.en.emptyCalls);
     });
   } finally {
@@ -460,7 +460,7 @@ test("get_agent_status: fehlt agent, usage oder settings in der Gateway-Antwort,
           identity: null,
           scopedTenant: `tenant-${language}`,
           language,
-        }).get("get_agent_status")();
+        }).get("get_agent_status")({ language });
         assert.equal(
           result?.isError,
           true,

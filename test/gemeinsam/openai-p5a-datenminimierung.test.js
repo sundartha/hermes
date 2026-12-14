@@ -60,7 +60,7 @@ test("P5a (O-13 Teil 1, in-process): get_agent_status wirft agent.voiceEngine/ag
   const { handler } = captureAgentStatusHandler();
 
   await withMock(gatewayBody, async () => {
-    const result = await handler({});
+    const result = await handler({ language: "de" });
     assert.notEqual(result.isError, true, "Erfolgslauf ist kein Fehler");
 
     assert.ok(
@@ -90,7 +90,7 @@ test("P5a (O-13 Teil 1, HTTP /mcp): der echte Serverprozess liefert agent.voiceE
       "Upstream /api/state traegt die Felder weiterhin (sonst beweist der Tool-Test nichts)",
     );
 
-    const callRes = await mcpPost(`${srv.localUrl}/mcp`, null, toolCall("get_agent_status", {}));
+    const callRes = await mcpPost(`${srv.localUrl}/mcp`, null, toolCall("get_agent_status", { language: "en" }));
     const callResult = await readToolResult(callRes);
     assert.notEqual(callResult.isError, true, "Erfolgslauf ist kein Fehler");
     assert.ok(

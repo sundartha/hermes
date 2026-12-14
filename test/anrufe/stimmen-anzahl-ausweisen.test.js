@@ -104,7 +104,7 @@ async function mitAnruf(t, { richtung, agentAntwort }, lauf) {
     }),
   });
   const werkzeug = async (name) =>
-    readToolResult(await mcpPost(`${srv.localUrl}/mcp`, await idp.sign({ sub: SUB }), toolCall(name, { call_id: CALL_ID })));
+    readToolResult(await mcpPost(`${srv.localUrl}/mcp`, await idp.sign({ sub: SUB }), toolCall(name, { call_id: CALL_ID, language: "de" })));
   try {
     await srv.warteBis(t, async () => (await srv.leseSpeicher()).calls.some((call) => call.id === CALL_ID && call.status === "completed"));
     await lauf({ werkzeug, anbieter });
@@ -212,7 +212,7 @@ async function mitNummerEigenerSprache(t, { richtung, sprache, agentAntwort }, l
     anbieter.gespraechFertig = true;
     await srv.warteBis(t, async () => (await srv.leseSpeicher()).calls.some((call) => call.id === CALL_ID && call.status === "completed"));
     const token = await idp.sign({ sub: SUB });
-    const frage = async (name) => readToolResult(await mcpPost(`${srv.localUrl}/mcp`, token, toolCall(name, { call_id: CALL_ID })));
+    const frage = async (name) => readToolResult(await mcpPost(`${srv.localUrl}/mcp`, token, toolCall(name, { call_id: CALL_ID, language: sprache })));
     await frage("get_call_status");
     await lauf((await frage("get_call_result"))._meta[META_SCHLUESSEL]);
   } finally {

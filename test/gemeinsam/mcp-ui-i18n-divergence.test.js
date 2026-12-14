@@ -61,8 +61,8 @@ test("UI-09: Charakterisierung heutiger Stand - drei Sprachachsen divergieren gl
 
   await withGateway(CALL_FIXTURE, async () => {
     const handlers = captureTools({ identity: null, scopedTenant: "tenant-fr" });
-    const statusResult = await handlers.get("get_call_status")({ call_id: "call_1" });
-    const transcriptResult = await handlers.get("get_call_result")({ call_id: "call_1" });
+    const statusResult = await handlers.get("get_call_status")({ call_id: "call_1", language: "fr" });
+    const transcriptResult = await handlers.get("get_call_result")({ call_id: "call_1", language: "fr" });
 
     const summary = transcriptResult.structuredContent.result_summary;
     assert.match(summary, /[éèàâîïôûç]/i, "Achse D traegt franzoesische Zeichen (Fixture-Beweis)");
@@ -83,7 +83,7 @@ test("UI-09: Charakterisierung heutiger Stand - drei Sprachachsen divergieren gl
     );
 
     const handlersOther = captureTools({ identity: null, scopedTenant: "tenant-en-us" });
-    const statusResultOther = await handlersOther.get("get_call_status")({ call_id: "call_1" });
+    const statusResultOther = await handlersOther.get("get_call_status")({ call_id: "call_1", language: "fr" });
     const calleeLineOther = statusResultOther.structuredContent.last_transcript_lines.find((line) =>
       line.includes("Bonjour, de quoi"),
     );
@@ -117,7 +117,7 @@ test("WSP-S1: get_call_result nennt die Sprache des Anrufs als Widget-Sprache, a
     { name: "Fehlschlag ohne Text -> Anrufsprache fr", anruf: { ...FERTIGER_ANRUF, status: "failed", failureReason: "no-answer" }, mandant: "en", erwartet: "fr" },
   ];
   for (const fall of faelle) {
-    const { tag, hatInhaltssprache } = await widgetSprache({ tool: "get_call_result", mandant: fall.mandant, gateway: fall.anruf, args: { call_id: "call_1" } });
+    const { tag, hatInhaltssprache } = await widgetSprache({ tool: "get_call_result", mandant: fall.mandant, gateway: fall.anruf, args: { call_id: "call_1", language: fall.erwartet } });
     assert.equal(tag, fall.erwartet, fall.name);
     assert.equal(hatInhaltssprache, false, `${fall.name}: hermes/content_locale entfaellt`);
   }
@@ -126,7 +126,7 @@ test("WSP-S1: get_call_result nennt die Sprache des Anrufs als Widget-Sprache, a
 test("WSP-S2: der Platzhalter 'noch keine Zusammenfassung' steht in der Anrufsprache, nie fest deutsch", async () => {
   const texte = {};
   for (const sprache of ["de", "en", "fr"]) {
-    const { result } = await widgetSprache({ tool: "get_call_result", mandant: "de", gateway: { ...FERTIGER_ANRUF, language: sprache }, args: { call_id: "call_1" } });
+    const { result } = await widgetSprache({ tool: "get_call_result", mandant: "de", gateway: { ...FERTIGER_ANRUF, language: sprache }, args: { call_id: "call_1", language: sprache } });
     texte[sprache] = result.structuredContent.result_summary;
   }
   assert.match(texte.de, /Noch keine Zusammenfassung/);
@@ -147,7 +147,7 @@ test("WSP-S3: list_calls nennt die Sprache des neuesten Anrufs als Widget-Sprach
     { name: "neuester fr vor aelterem de", calls: [{ ...EIGENER_ANRUF, startedAt: "2026-06-27T09:59:50.000Z" }, { ...FERTIGER_ANRUF, language: "de" }], erwartet: "fr", mandant: "de" },
   ];
   for (const fall of faelle) {
-    const { tag, hatInhaltssprache } = await widgetSprache({ tool: "list_calls", mandant: fall.mandant, gateway: { calls: fall.calls } });
+    const { tag, hatInhaltssprache } = await widgetSprache({ tool: "list_calls", mandant: fall.mandant, gateway: { calls: fall.calls }, args: { language: fall.erwartet } });
     assert.equal(tag, fall.erwartet, fall.name);
     assert.equal(hatInhaltssprache, false, `${fall.name}: hermes/content_locale entfaellt`);
   }
@@ -155,17 +155,17 @@ test("WSP-S3: list_calls nennt die Sprache des neuesten Anrufs als Widget-Sprach
 
 test("WSP-S4: Widget-Werkzeuge ohne Anruf nennen die Sitzungssprache, get_call_status nennt die Sprache des Anrufs, keines eine Inhaltssprache", async () => {
   for (const sprache of ["de", "fr"]) {
-    const { result, hatInhaltssprache } = await widgetSprache({ tool: "get_agent_number", mandant: sprache, gateway: { agent: { number: "+4930" } } });
+    const { result, hatInhaltssprache } = await widgetSprache({ tool: "get_agent_number", mandant: sprache, gateway: { agent: { number: "+4930" } }, args: { language: sprache } });
     assert.equal(result._meta["hermes/locale"], sprache);
     assert.equal(hatInhaltssprache, false, "hermes/content_locale entfaellt");
   }
-  const status = await widgetSprache({ tool: "get_call_status", mandant: "fr", gateway: ANBIETER_ANRUF, args: { call_id: "call_1" } });
+  const status = await widgetSprache({ tool: "get_call_status", mandant: "fr", gateway: ANBIETER_ANRUF, args: { call_id: "call_1", language: "de" } });
   assert.equal(status.tag, "de", "get_call_status traegt die Sprache des Anrufs, nicht die der Sitzung");
 });
 
 test("WSP-S5: list_calls schreibt jeden Anruf in eine eigene Textzeile, eine leere Liste in die Leer-Zeile des Mandanten", async () => {
   const zeilen = async (calls, mandant = "de") => {
-    const { result } = await widgetSprache({ tool: "list_calls", mandant, gateway: { calls } });
+    const { result } = await widgetSprache({ tool: "list_calls", mandant, gateway: { calls }, args: { language: mandant } });
     const [{ text }] = result.content;
     return text.split("\n");
   };
@@ -184,7 +184,7 @@ test("WSP-S6: ein Fehlerergebnis eines Widget-Werkzeugs kommt ohne Sprach-Metada
   const fehler = await widgetSprache({ tool: "place_call", mandant: "de", gateway: unbestaetigt, args: { to: "+4930123456", objective: "Termin", language: "de" } });
   assert.equal(fehler.result.isError, true, "ohne Bestaetigungscode wird nicht angerufen");
   assert.equal(fehler.result._meta, undefined, "am Fehler haengen keine Sprach-Metadaten");
-  const erfolg = await widgetSprache({ tool: "get_agent_number", mandant: "de", gateway: { agent: { number: "+4930" } } });
+  const erfolg = await widgetSprache({ tool: "get_agent_number", mandant: "de", gateway: { agent: { number: "+4930" } }, args: { language: "de" } });
   assert.notEqual(erfolg.result.isError, true);
   assert.equal(erfolg.result._meta["hermes/locale"], "de", "der Erfolg traegt die Mandantensprache");
 });

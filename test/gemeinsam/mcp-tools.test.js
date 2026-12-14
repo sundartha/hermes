@@ -54,7 +54,7 @@ test("T-P4-06: degradierte api-Antwort ({}) -> klare Tool-Fehlermeldung, kein .l
 
     let result;
     await assert.doesNotReject(async () => {
-      result = await handlers.get("list_calls")();
+      result = await handlers.get("list_calls")({ language: "en" });
     }, "list_calls darf nicht mit TypeError crashen");
     assert.ok(result?.isError, "degradierte Antwort -> isError-Tool-Antwort");
     assert.doesNotMatch(
@@ -65,7 +65,7 @@ test("T-P4-06: degradierte api-Antwort ({}) -> klare Tool-Fehlermeldung, kein .l
 
     let statusResult;
     await assert.doesNotReject(async () => {
-      statusResult = await handlers.get("get_agent_status")();
+      statusResult = await handlers.get("get_agent_status")({ language: "en" });
     });
     assert.ok(statusResult?.isError, "get_agent_status auf {} -> isError");
   } finally {
@@ -81,7 +81,7 @@ test("T-P4-06b: leere Anrufliste ([]) bleibt valide -> 'Noch keine Anrufe.', kei
   process.env.GATEWAY_URL = mock.url;
   try {
     const handlers = captureTools({ identity: null, language: "de" });
-    const result = await handlers.get("list_calls")();
+    const result = await handlers.get("list_calls")({ language: "de" });
     assert.ok(!result?.isError, "leere Anrufliste ist KEIN Fehler");
     assert.match(toolText(result), /Noch keine Anrufe/);
   } finally {
@@ -102,7 +102,7 @@ test("T-P4-07: Handler-Throw (Gateway 500) -> MCP-Fehlerantwort, keine unhandled
     const handlers = captureTools({ identity: null });
     let result;
     await assert.doesNotReject(async () => {
-      result = await handlers.get("get_agent_number")();
+      result = await handlers.get("get_agent_number")({ language: "en" });
     }, "Handler-Throw darf nicht als Rejection entkommen");
     assert.ok(result?.isError, "Gateway-Fehler -> isError-Tool-Antwort");
     await new Promise((resolve) => setImmediate(resolve));
@@ -121,7 +121,7 @@ test("T-P4-07b: Gateway-500 zeigt einem EN-Tenant keinen deutschen Fehlertext", 
   process.env.GATEWAY_URL = mock.url;
   try {
     const handlers = captureTools({ identity: null, language: "en" });
-    const result = await handlers.get("get_agent_number")();
+    const result = await handlers.get("get_agent_number")({ language: "en" });
     assert.ok(result?.isError);
     assert.doesNotMatch(
       toolText(result),
@@ -154,8 +154,8 @@ test("T-C3-01: duration_s springt bei markAnswered nicht zurueck (Monotonie)", a
   process.env.GATEWAY_URL = mock.url;
   try {
     const handlers = captureTools({ identity: null });
-    const poll1 = await handlers.get("get_call_status")({ call_id: "call_1" });
-    const poll2 = await handlers.get("get_call_status")({ call_id: "call_1" });
+    const poll1 = await handlers.get("get_call_status")({ call_id: "call_1", language: "en" });
+    const poll2 = await handlers.get("get_call_status")({ call_id: "call_1", language: "en" });
     const d1 = poll1.structuredContent.duration_s;
     const d2 = poll2.structuredContent.duration_s;
     assert.equal(poll1.structuredContent.status, "dialing");
@@ -244,7 +244,7 @@ test("T-C3-02: completed-Call misst answeredAt..endedAt", async () => {
   process.env.GATEWAY_URL = mock.url;
   try {
     const handlers = captureTools({ identity: null });
-    const result = await handlers.get("get_call_status")({ call_id: "call_1" });
+    const result = await handlers.get("get_call_status")({ call_id: "call_1", language: "en" });
     assert.equal(
       result.structuredContent.duration_s,
       EXPECTED_COMPLETED_DURATION_S,
@@ -387,7 +387,7 @@ test("get_call_status: Anruf ohne Transkript -> unvollstaendige Antwort", async 
   };
   const result = await callTool(
     { [`GET /api/calls/${CALL_ID}`]: withoutTranscript },
-    { tool: "get_call_status", args: { call_id: CALL_ID } },
+    { tool: "get_call_status", args: { call_id: CALL_ID, language: "de" } },
   );
   assert.equal(result.isError, true);
   assert.equal(toolText(result), INCOMPLETE_ANSWER, "der Fehlertext ist englisch");
@@ -396,7 +396,7 @@ test("get_call_status: Anruf ohne Transkript -> unvollstaendige Antwort", async 
 test("get_agent_number: Zustand ohne agent -> unvollstaendige Antwort", async () => {
   const result = await callTool(
     { "GET /api/state": { calls: [] } },
-    { tool: "get_agent_number", args: undefined },
+    { tool: "get_agent_number", args: { language: "de" } },
   );
   assert.equal(result.isError, true);
   assert.equal(toolText(result), INCOMPLETE_ANSWER, "der Fehlertext ist englisch");
@@ -473,14 +473,14 @@ async function callAllTools(handlers) {
     await handlers.get("place_call")(PLACE_ARGS),
     await handlers.get("await_call_event")(callArgs),
     await handlers.get("answer_consult")({ ...callArgs, event_id: "e1", answers: ["Ja"] }),
-    await handlers.get("get_call_status")(callArgs),
-    await handlers.get("get_call_result")(callArgs),
+    await handlers.get("get_call_status")({ ...callArgs, language: "en" }),
+    await handlers.get("get_call_result")({ ...callArgs, language: "en" }),
     await handlers.get("cancel_call")(callArgs),
-    await handlers.get("get_agent_number")(),
-    await handlers.get("list_calls")(),
+    await handlers.get("get_agent_number")({ language: "en" }),
+    await handlers.get("list_calls")({ language: "en" }),
     await handlers.get("check_inbox")({}),
     await handlers.get("list_action_items")(),
-    await handlers.get("get_agent_status")(),
+    await handlers.get("get_agent_status")({ language: "en" }),
   ];
 }
 
@@ -611,7 +611,7 @@ const LISTED_CALLS = [
 test("list_calls: Zeile mit Zusammenfassung haengt sie mit ' | ' an, Zeile ohne endet am Startzeitpunkt", async () => {
   const result = await callTool(
     { "GET /api/state": { calls: LISTED_CALLS } },
-    { tool: "list_calls", args: undefined },
+    { tool: "list_calls", args: { language: "en" } },
   );
   const [withSummary, withoutSummary] = result.structuredContent.calls;
   assert.deepEqual(toolText(result).split("\n"), [

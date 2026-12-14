@@ -42,10 +42,10 @@ test("Kriterium 7: get_call_status, get_call_result und list_calls liefern die B
   const fertig = beendeterAnruf({ id: "call_beschriftung_pt", language: "pt" });
   await mitBeschriftungsServer([fertig], async ({ modell, werkzeug }) => {
     const callId = (await anrufen(werkzeug, "es")).structuredContent.call_id;
-    const status = pruefeBeschriftungen(await werkzeug("get_call_status", { call_id: callId }), modell, "get_call_status es");
-    const liste = pruefeBeschriftungen(await werkzeug("list_calls", {}), modell, "list_calls mit neuestem Anruf es");
+    const status = pruefeBeschriftungen(await werkzeug("get_call_status", { call_id: callId, language: "es" }), modell, "get_call_status es");
+    const liste = pruefeBeschriftungen(await werkzeug("list_calls", { language: "es" }), modell, "list_calls mit neuestem Anruf es");
     assert.deepEqual(liste, status, "list_calls traegt die Beschriftungen des neuesten Anrufs (es)");
-    pruefeBeschriftungen(await werkzeug("get_call_result", { call_id: fertig.id }), modell, "get_call_result pt");
+    pruefeBeschriftungen(await werkzeug("get_call_result", { call_id: fertig.id, language: "pt" }), modell, "get_call_result pt");
   });
 });
 
@@ -58,14 +58,14 @@ test("Kriterium 8: zwei gleichzeitige Anrufe in es fragen das Uebersetzungsmodel
     const [erster, zweiter] = await beide;
     const ids = [erster.structuredContent.call_id, zweiter.structuredContent.call_id];
 
-    const vorher = pruefeBeschriftungen(await werkzeug("get_call_status", { call_id: ids[0] }), modell, "get_call_status erster Anruf");
-    const zweite = pruefeBeschriftungen(await werkzeug("get_call_status", { call_id: ids[1] }), modell, "get_call_status zweiter Anruf");
+    const vorher = pruefeBeschriftungen(await werkzeug("get_call_status", { call_id: ids[0], language: "es" }), modell, "get_call_status erster Anruf");
+    const zweite = pruefeBeschriftungen(await werkzeug("get_call_status", { call_id: ids[1], language: "es" }), modell, "get_call_status zweiter Anruf");
     assert.deepEqual(zweite, vorher, "beide Anrufe in es zeigen dieselben Texte");
     assert.equal(modell.anfragen(), 1, "das Uebersetzungsmodell wird fuer es genau einmal gefragt, auch bei zwei gleichzeitigen Anrufen");
     for (const callId of ids) await anrufBeenden(t, lage.srv, callId);
 
     await neustart();
-    const nachNeustart = pruefeBeschriftungen(await werkzeug("get_call_status", { call_id: ids[0] }), modell, "get_call_status nach Neustart");
+    const nachNeustart = pruefeBeschriftungen(await werkzeug("get_call_status", { call_id: ids[0], language: "es" }), modell, "get_call_status nach Neustart");
     assert.deepEqual(nachNeustart, vorher, "nach dem Neustart wortgleich dieselben Texte");
     const neuerAnruf = await anrufen(werkzeug, "es");
     assert.deepEqual(neuerAnruf._meta?.[BESCHRIFTUNGEN], vorher, "ein spaeterer Anruf in es zeigt wortgleich dieselben Texte");
@@ -83,7 +83,7 @@ test("Kriterium 7: die Hauptsprache des Anrufs bestimmt die Texte: en braucht ke
     el: beendeterAnruf({ id: "call_hauptsprache_el", language: "el" }),
   };
   await mitBeschriftungsServer(Object.values(anrufe), async ({ modell, werkzeug }) => {
-    const status = (anruf) => werkzeug("get_call_status", { call_id: anruf.id });
+    const status = (anruf) => werkzeug("get_call_status", { call_id: anruf.id, language: anruf.language });
     const englisch = await status(anrufe.en);
     assert.notEqual(englisch.isError, true, JSON.stringify(englisch));
     assert.ok(ohneBeschriftungen(englisch), "ein Anruf in en zeigt die englischen Schluessel selbst, ohne hermes/labels");
@@ -107,7 +107,7 @@ test("Kriterium 7: ein Text in genau der Hoechstlaenge ist gueltig und wird ange
   const anruf = beendeterAnruf({ id: "call_hoechstlaenge_nl", language: "nl" });
   await mitBeschriftungsServer([anruf], async ({ modell, werkzeug }) => {
     modell.antworteMit(ANTWORT.GENAU_HOECHSTLAENGE);
-    const beschriftungen = pruefeBeschriftungen(await werkzeug("get_call_status", { call_id: anruf.id }), modell, "get_call_status nl");
+    const beschriftungen = pruefeBeschriftungen(await werkzeug("get_call_status", { call_id: anruf.id, language: "nl" }), modell, "get_call_status nl");
     const schluessel = ersterOhnePlatzhalter(modell.schluessel());
     assert.equal(beschriftungen[schluessel], TEXT_IN_HOECHSTLAENGE, `"${schluessel}" zeigt den Text in Hoechstlaenge`);
   });

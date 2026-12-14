@@ -47,7 +47,7 @@ test('P4 (T-19/T-20): get_call_result bei laufendem Anruf liefert isError + den 
     const res = await mcpPost(
       `${srv.localUrl}/mcp`,
       null,
-      toolCall("get_call_result", { call_id: "call_active1" }),
+      toolCall("get_call_result", { call_id: "call_active1", language: "de" }),
     );
     const result = await readToolResult(res);
     assert.equal(result.isError, true, "laufender Anruf ist ein Fehlerergebnis im MCP-Sinn");
@@ -119,12 +119,12 @@ const ARGS_OF = new Map([
   ["place_call", { to: "+491511234567", objective: "Termin vereinbaren", opening_sentence: "Es geht um Folgendes: Termin vereinbaren.", confirmation_code: "ABC123" }],
   ["await_call_event", { call_id: "call_1" }],
   ["answer_consult", { call_id: "call_1", event_id: "evt_1", status: "final", answers: ["ok"] }],
-  ["get_call_status", { call_id: "call_1" }],
-  ["get_call_result", { call_id: "call_1" }],
-  ["get_agent_number", {}],
-  ["list_calls", {}],
+  ["get_call_status", { call_id: "call_1", language: "en" }],
+  ["get_call_result", { call_id: "call_1", language: "en" }],
+  ["get_agent_number", { language: "en" }],
+  ["list_calls", { language: "en" }],
   ["check_inbox", { include_seen: false }],
-  ["get_agent_status", {}],
+  ["get_agent_status", { language: "en" }],
 ]);
 
 const ERROR_MOCK_OVERRIDE_OF = new Map([
@@ -172,7 +172,7 @@ test("P4 (T-19/T-20 Regel): jedes Werkzeug mit outputSchema liefert in jedem Rue
 
   const getTranscript = withSchema.get("get_call_result").handler;
   await withMock({ body: { status: "active", transcript: [] } }, async () => {
-    const result = await getTranscript({ call_id: "call_1" });
+    const result = await getTranscript({ call_id: "call_1", language: "en" });
     assert.equal(result.isError, true, "get_call_result bei laufendem Anruf bleibt isError");
   });
 });
@@ -312,7 +312,7 @@ test("P4 (Review-Runde 2, Befund 1): get_call_result liefert result_summary fuer
     const res = await mcpPost(
       `${srv.localUrl}/mcp`,
       null,
-      toolCall("get_call_result", { call_id: "call_notplaced1" }),
+      toolCall("get_call_result", { call_id: "call_notplaced1", language: "de" }),
     );
     const result = await readToolResult(res);
     assert.notEqual(

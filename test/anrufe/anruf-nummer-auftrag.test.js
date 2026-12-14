@@ -73,13 +73,13 @@ test("anruf-nummer-auftrag K1: place_call, get_call_status und get_call_result n
     assert.equal(gestartet.structuredContent.objective, AUFTRAG);
     const callId = gestartet.structuredContent.call_id;
 
-    const status = await werkzeug(SUB, "get_call_status", { call_id: callId });
+    const status = await werkzeug(SUB, "get_call_status", { call_id: callId, language: "de" });
     assert.equal(status.structuredContent.to, ZIEL_NORMALISIERT);
     assert.equal(status.structuredContent.objective, AUFTRAG);
 
     const abgebrochen = await werkzeug(SUB, "cancel_call", { call_id: callId });
     assert.notEqual(abgebrochen.isError, true, JSON.stringify(abgebrochen));
-    const ergebnis = await werkzeug(SUB, "get_call_result", { call_id: callId });
+    const ergebnis = await werkzeug(SUB, "get_call_result", { call_id: callId, language: "de" });
     assert.notEqual(ergebnis.isError, true, JSON.stringify(ergebnis));
     assert.equal(ergebnis.structuredContent.to, ZIEL_NORMALISIERT);
     assert.equal(ergebnis.structuredContent.objective, AUFTRAG);
@@ -90,7 +90,7 @@ test("anruf-nummer-auftrag K1: ein fremder Mandant bekommt weder Nummer noch Auf
   await mitServer(async ({ werkzeug }) => {
     const gestartet = await werkzeug(SUB, "place_call", { to: ZIEL_EINGABE, objective: AUFTRAG, opening_sentence: AUFTRAG, language: "de" });
     const callId = gestartet.structuredContent.call_id;
-    const fremd = await werkzeug(SUB_FREMD, "get_call_status", { call_id: callId });
+    const fremd = await werkzeug(SUB_FREMD, "get_call_status", { call_id: callId, language: "de" });
     assert.equal(fremd.isError, true);
     assert.doesNotMatch(JSON.stringify(fremd), /5550142|Haarschnitt/);
   });
@@ -116,7 +116,7 @@ async function mitGateway(antwort, aktion) {
 }
 
 test("anruf-nummer-auftrag K1: ein Anruf ohne Nummer und Auftrag liefert null statt undefined", async () => {
-  const status = await mitGateway({ status: "active", transcript: [] }, (tools) => tools.get("get_call_status")({ call_id: "call_1" }));
+  const status = await mitGateway({ status: "active", transcript: [] }, (tools) => tools.get("get_call_status")({ call_id: "call_1", language: "en" }));
   assert.equal(status.structuredContent.to, null);
   assert.equal(status.structuredContent.objective, null);
   const gestartet = await mitGateway({ callId: "call_2", startedAt: "2026-11-18T08:00:00.000Z" }, (tools) =>
@@ -129,7 +129,7 @@ test("anruf-nummer-auftrag K1: ein Anruf ohne Nummer und Auftrag liefert null st
 test("anruf-nummer-auftrag K1: eingeschränkte Daten im Auftrag werden beim Lesen maskiert", async () => {
   const goal = "Zahle mit 4111 1111 1111 1111 und buche";
   const status = await mitGateway({ status: "active", transcript: [], to: ZIEL_NORMALISIERT, goal }, (tools) =>
-    tools.get("get_call_status")({ call_id: "call_1" }),
+    tools.get("get_call_status")({ call_id: "call_1", language: "en" }),
   );
   assert.equal(status.structuredContent.to, ZIEL_NORMALISIERT);
   assert.doesNotMatch(status.structuredContent.objective, /4111/);

@@ -237,7 +237,7 @@ test("AUTH-P3-15: MCP-Tools sterben nicht - list_calls ueber Loopback ohne XFF (
     seed: seedState({ calls: [seedCall()] }),
   });
   try {
-    const res = await mcpPost(`${srv.localUrl}/mcp`, null, toolCall("list_calls"));
+    const res = await mcpPost(`${srv.localUrl}/mcp`, null, toolCall("list_calls", { language: "en" }));
     const result = await readToolResult(res);
     assert.notEqual(result?.isError, true, `MCP-Tool lieferte einen Fehler: ${JSON.stringify(result)}`);
   } finally {

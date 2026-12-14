@@ -51,8 +51,8 @@ async function werkzeuge(server) {
   const vorher = process.env.GATEWAY_URL;
   process.env.GATEWAY_URL = `http://127.0.0.1:${server.address().port}`;
   try {
-    const status = (await handlers.get("get_call_status")({ call_id: CALL_ID })).structuredContent;
-    const ergebnis = (await handlers.get("get_call_result")({ call_id: CALL_ID }))
+    const status = (await handlers.get("get_call_status")({ call_id: CALL_ID, language: "de" })).structuredContent;
+    const ergebnis = (await handlers.get("get_call_result")({ call_id: CALL_ID, language: "de" }))
       .structuredContent;
     return { status, ergebnis };
   } finally {
