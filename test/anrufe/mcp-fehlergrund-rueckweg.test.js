@@ -123,9 +123,9 @@ test("4: D-5 unbekanntes Token - der Sammel-Satz erscheint, das Roh-Token NICHT 
 
 test("5: Sprache - de/fr/en liefern paarweise verschiedene result_summary, je mit ihrer eigenen Phrase", async () => {
   const reason = "not-placed:start-403";
-  const de = await awaitCallEvent({ consultBody: DONE_CONSULT, callBody: finishedCall({ failureReason: reason }), language: "de" });
-  const fr = await awaitCallEvent({ consultBody: DONE_CONSULT, callBody: finishedCall({ failureReason: reason }), language: "fr" });
-  const en = await awaitCallEvent({ consultBody: DONE_CONSULT, callBody: finishedCall({ failureReason: reason }), language: "en" });
+  const de = await awaitCallEvent({ consultBody: DONE_CONSULT, callBody: finishedCall({ failureReason: reason, language: "de" }) });
+  const fr = await awaitCallEvent({ consultBody: DONE_CONSULT, callBody: finishedCall({ failureReason: reason, language: "fr" }) });
+  const en = await awaitCallEvent({ consultBody: DONE_CONSULT, callBody: finishedCall({ failureReason: reason, language: "en" }) });
 
   assert.notEqual(de.result_summary, fr.result_summary);
   assert.notEqual(de.result_summary, en.result_summary);

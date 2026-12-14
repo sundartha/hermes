@@ -12,9 +12,9 @@ import {
 import { AWAIT_CALL_EVENT_DESCRIPTION, answerConsultDescription } from "./beschreibungen.ts";
 import { TOOL_ANNOTATIONS } from "./metadaten.ts";
 import { callOutcomeView, pickTranscript, maskedResultCard, maskedNextSteps } from "./anruf-ergebnis.ts";
-import type { AnrufTexte } from "./anruf-ergebnis.ts";
+import { texteDesAnrufs } from "./anruf-lesen.ts";
 
-type Anruf = Parameters<typeof pickTranscript>[1];
+type Anruf = Parameters<typeof pickTranscript>[1] & { language?: string };
 type Ende = ReturnType<typeof pickTranscript>;
 
 interface Rueckfrage {
@@ -26,7 +26,6 @@ interface Rueckfrage {
 interface WartenAbfrage {
   call: (method: string, path: string) => Promise<Anruf>;
   pollConsult: (path: string) => Promise<Rueckfrage>;
-  loc: { anrufAnsicht: AnrufTexte };
   uiTool: (name: string, config: Record<string, unknown>, handler: (args: { call_id: string; after_event_id?: string | undefined }) => Promise<unknown>) => void;
 }
 
@@ -52,8 +51,8 @@ function endeFelder(done: Ende | null) {
   };
 }
 
-function awaitEventView({ callId, event, finished, texts }: { callId: string; event: Rueckfrage; finished: Anruf | null; texts: AnrufTexte }) {
-  const done = finished ? pickTranscript(callId, finished, texts) : null;
+function awaitEventView({ callId, event, finished }: { callId: string; event: Rueckfrage; finished: Anruf | null }) {
+  const done = finished ? pickTranscript(callId, finished, texteDesAnrufs(finished).anrufAnsicht) : null;
   const result = finished?.result;
   const outcome = finished ? callOutcomeView(finished) : { status: null, failure_reason: null };
   return {
@@ -70,7 +69,7 @@ function awaitEventView({ callId, event, finished, texts }: { callId: string; ev
 const CONSULT_ANSWER_REJECTED_STATUS = 400;
 const CONSULT_ANSWER_CONFLICT_STATUS = 409;
 
-export function registerAwaitCallEvent({ call, pollConsult, loc, uiTool }: WartenAbfrage): void {
+export function registerAwaitCallEvent({ call, pollConsult, uiTool }: WartenAbfrage): void {
   uiTool(
     "await_call_event",
     {
@@ -84,7 +83,7 @@ export function registerAwaitCallEvent({ call, pollConsult, loc, uiTool }: Warte
       const event = await pollConsult(`/api/calls/${call_id}/consult${query}`);
       const finished =
         event.event === CONSULT_EVENT.DONE ? await call("GET", `/api/calls/${call_id}`) : null;
-      const data = awaitEventView({ callId: call_id, event, finished, texts: loc.anrufAnsicht });
+      const data = awaitEventView({ callId: call_id, event, finished });
       return {
         content: [{ type: "text", text: jsonText(data) }],
         structuredContent: data,

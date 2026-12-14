@@ -32,16 +32,21 @@ const EXPECTED_MARKERS = {
   "place_call.diagnostic": ["OWN", "NOT", "ONLY"],
   get_call_status: [],
   "get_call_status.call_id": [],
+  "get_call_status.language": ["REQUIRED", "REJECTED"],
   get_call_result: ["NEVER"],
   "get_call_result.call_id": [],
+  "get_call_result.language": ["REQUIRED", "REJECTED"],
   cancel_call: ["NOT"],
   "cancel_call.call_id": [],
   get_agent_number: [],
+  "get_agent_number.language": ["REQUIRED", "REJECTED"],
   list_calls: [],
+  "list_calls.language": ["REQUIRED", "REJECTED"],
   check_inbox: ["CONSUMING", "NOT", "NOT"],
   "check_inbox.include_seen": ["NO"],
   list_action_items: [],
   get_agent_status: [],
+  "get_agent_status.language": ["REQUIRED", "REJECTED"],
 };
 
 test("O14: keine der MCP-Tool-/Feld-Beschreibungen enthaelt noch deutschen Text", () => {

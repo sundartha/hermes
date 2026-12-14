@@ -1,10 +1,10 @@
 import { uiRendererFor } from "../ui/registry.ts";
 import { WIDGET_CALL, type WidgetId } from "../ui/widget-catalog.ts";
-import { localeFor } from "../i18n/locales.ts";
+import { LOCALES } from "../i18n/locales.ts";
 import { toolErrorText } from "./fehler.ts";
 import { errText, makeDateFormatter } from "./ausgabe.ts";
 import { boundedHop, placeCallHop, pollConsultHop } from "./gateway.ts";
-import { type ToolErgebnis, type ToolKonfiguration, withOpenAiToolMetadata, widgetResourceOptions, withWidgetLocale } from "./metadaten.ts";
+import { type ToolErgebnis, type ToolKonfiguration, withOpenAiToolMetadata, widgetResourceOptions } from "./metadaten.ts";
 
 interface Server {
   registerTool: (name: string, config: unknown, handler: (...args: never[]) => Promise<unknown>) => unknown;
@@ -17,7 +17,6 @@ interface Optionen {
   consultAllowed?: boolean;
   consultTore?: Record<string, unknown>;
   uiHost?: (Parameters<typeof uiRendererFor>[0] & { chatgptEgress?: unknown }) | null;
-  language?: string | null;
 }
 
 interface ToolKontext {
@@ -29,7 +28,6 @@ interface ToolKontext {
   call: (method: string, path: string, body?: unknown) => Promise<unknown>;
   pollConsult: (path: string) => Promise<unknown>;
   placeCallHopCall: (body: unknown) => Promise<unknown>;
-  loc: ReturnType<typeof localeFor>;
   formatDate: ReturnType<typeof makeDateFormatter>;
   enableWidgetUi: (widgetId: WidgetId) => Record<string, unknown>;
   uiTool: (name: string, config: ToolKonfiguration, handler: (...args: never[]) => Promise<ToolErgebnis>) => unknown;
@@ -38,14 +36,13 @@ interface ToolKontext {
 
 export function createToolContext(
   server: Server,
-  { identity = null, scopedTenant = null, consultAllowed = false, consultTore = {}, uiHost = null, language = null }: Optionen,
+  { identity = null, scopedTenant = null, consultAllowed = false, consultTore = {}, uiHost = null }: Optionen,
   begriffe: Record<string, unknown>,
 ): ToolKontext {
   const call = (method: string, path: string, body?: unknown) => boundedHop({ method, path, body, identity, scopedTenant });
   const pollConsult = (path: string) => pollConsultHop({ identity, scopedTenant, path });
   const placeCallHopCall = (body: unknown) => placeCallHop({ identity, scopedTenant, body });
-  const loc = localeFor(language);
-  const formatDate = makeDateFormatter(loc.dateLocale);
+  const formatDate = makeDateFormatter(LOCALES.en.dateLocale);
   const uiRenderer = uiRendererFor(uiHost);
 
   const enableWidgetUi = (widgetId: WidgetId) => {
@@ -68,7 +65,7 @@ export function createToolContext(
     server.registerTool(
       name,
       withOpenAiToolMetadata(name, config),
-      wrapHandler(withWidgetLocale(config, handler, loc.language)),
+      wrapHandler(handler),
     );
 
   return {
@@ -80,7 +77,6 @@ export function createToolContext(
     call,
     pollConsult,
     placeCallHopCall,
-    loc,
     formatDate,
     enableWidgetUi,
     uiTool,

@@ -11,7 +11,6 @@ import { BOOTSTRAP_TENANT_ID } from "../begriffe/mandant.ts";
 import { PROBE_MANGEL, PROBE_VORAB_METHODE } from "../begriffe/anrufe.ts";
 import { elevenlabsConvai } from "../elevenlabs/registry.ts";
 import { pruefeKoerper } from "../utils/eingabe-pruefen.ts";
-import { STARTSPRACHE } from "../konfiguration/standardsprache.ts";
 
 export const PROBE_MCP_PATH = "/intern/probe/mcp";
 export const PROBE_WERKZEUGE = Object.freeze([
@@ -79,7 +78,6 @@ export function makeInternProbeMcpRoutes({ config, store, bearerAbgewiesen }) {
       identity: PROBE_IDENTITAET,
       scopedTenant: BOOTSTRAP_TENANT_ID,
       consultAllowed: false,
-      language: STARTSPRACHE,
     });
     applyToolSecuritySchemes(server);
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });

@@ -18,12 +18,12 @@ Beide Werkzeuge laufen über `werkzeug`; die Sitzung legt beim Start einen Eigen
   "flaechen": ["get_agent_number", "get_agent_status"],
   "schritte": [
     {
-      "befehl": ["werkzeug", "get_agent_number", {}],
+      "befehl": ["werkzeug", "get_agent_number", { "language": "de" }],
       "merke": "nummer",
       "erwarte": [{ "pfad": "ergebnis.number", "typ": "string" }]
     },
     {
-      "befehl": ["werkzeug", "get_agent_status", {}],
+      "befehl": ["werkzeug", "get_agent_status", { "language": "de" }],
       "erwarte": [
         { "pfad": "ergebnis.number", "gleich": "{{nummer.ergebnis.number}}" },
         { "pfad": "ergebnis.owner", "typ": "string" },

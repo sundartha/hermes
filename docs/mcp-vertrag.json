@@ -56,7 +56,7 @@
       ],
       "sicherheitsschemata": {},
       "widgets": {
-        "place_call": "ui://hermes/call/v59.html",
+        "place_call": "ui://hermes/call/v60.html",
         "get_agent_number": "ui://hermes/my-number/v42.html",
         "list_calls": "ui://hermes/calls/v41.html",
         "get_agent_status": "ui://hermes/agent-status/v40.html"
@@ -67,7 +67,7 @@
           "mimeType": "text/html;profile=mcp-app"
         },
         {
-          "uri": "ui://hermes/call/v59.html",
+          "uri": "ui://hermes/call/v60.html",
           "mimeType": "text/html;profile=mcp-app"
         },
         {
@@ -459,7 +459,7 @@
         ]
       },
       "widgets": {
-        "place_call": "ui://hermes/call/v59.html",
+        "place_call": "ui://hermes/call/v60.html",
         "get_agent_number": "ui://hermes/my-number/v42.html",
         "list_calls": "ui://hermes/calls/v41.html",
         "get_agent_status": "ui://hermes/agent-status/v40.html"
@@ -470,7 +470,7 @@
           "mimeType": "text/html;profile=mcp-app"
         },
         {
-          "uri": "ui://hermes/call/v59.html",
+          "uri": "ui://hermes/call/v60.html",
           "mimeType": "text/html;profile=mcp-app"
         },
         {
@@ -588,7 +588,7 @@
         ]
       },
       "widgets": {
-        "place_call": "ui://hermes/call/v59.html",
+        "place_call": "ui://hermes/call/v60.html",
         "get_agent_number": "ui://hermes/my-number/v42.html",
         "list_calls": "ui://hermes/calls/v41.html",
         "get_agent_status": "ui://hermes/agent-status/v40.html"
@@ -599,7 +599,7 @@
           "mimeType": "text/html;profile=mcp-app"
         },
         {
-          "uri": "ui://hermes/call/v59.html",
+          "uri": "ui://hermes/call/v60.html",
           "mimeType": "text/html;profile=mcp-app"
         },
         {
@@ -824,7 +824,7 @@
         ]
       },
       "widgets": {
-        "place_call": "ui://hermes/call/v59.html",
+        "place_call": "ui://hermes/call/v60.html",
         "get_agent_number": "ui://hermes/my-number/v42.html",
         "list_calls": "ui://hermes/calls/v41.html",
         "get_agent_status": "ui://hermes/agent-status/v40.html"
@@ -835,7 +835,7 @@
           "mimeType": "text/html;profile=mcp-app"
         },
         {
-          "uri": "ui://hermes/call/v59.html",
+          "uri": "ui://hermes/call/v60.html",
           "mimeType": "text/html;profile=mcp-app"
         },
         {
@@ -894,7 +894,7 @@
       ],
       "sicherheitsschemata": {},
       "widgets": {
-        "place_call": "ui://hermes/call/v59.html",
+        "place_call": "ui://hermes/call/v60.html",
         "get_agent_number": "ui://hermes/my-number/v42.html",
         "list_calls": "ui://hermes/calls/v41.html",
         "get_agent_status": "ui://hermes/agent-status/v40.html"
@@ -905,7 +905,7 @@
           "mimeType": "text/html;profile=mcp-app"
         },
         {
-          "uri": "ui://hermes/call/v59.html",
+          "uri": "ui://hermes/call/v60.html",
           "mimeType": "text/html;profile=mcp-app"
         },
         {
@@ -1285,7 +1285,16 @@
     "get_agent_number": {
       "eingabe": {
         "type": "object",
-        "properties": {}
+        "additionalProperties": false,
+        "required": [
+          "language"
+        ],
+        "properties": {
+          "language": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
       },
       "ausgabe": {
         "type": "object",
@@ -1315,7 +1324,16 @@
     "get_agent_status": {
       "eingabe": {
         "type": "object",
-        "properties": {}
+        "additionalProperties": false,
+        "required": [
+          "language"
+        ],
+        "properties": {
+          "language": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
       },
       "ausgabe": {
         "type": "object",
@@ -1373,11 +1391,16 @@
         "type": "object",
         "additionalProperties": false,
         "required": [
-          "call_id"
+          "call_id",
+          "language"
         ],
         "properties": {
           "call_id": {
             "type": "string"
+          },
+          "language": {
+            "type": "string",
+            "minLength": 1
           }
         }
       },
@@ -1504,11 +1527,16 @@
         "type": "object",
         "additionalProperties": false,
         "required": [
-          "call_id"
+          "call_id",
+          "language"
         ],
         "properties": {
           "call_id": {
             "type": "string"
+          },
+          "language": {
+            "type": "string",
+            "minLength": 1
           }
         }
       },
@@ -1602,7 +1630,16 @@
     "list_calls": {
       "eingabe": {
         "type": "object",
-        "properties": {}
+        "additionalProperties": false,
+        "required": [
+          "language"
+        ],
+        "properties": {
+          "language": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
       },
       "ausgabe": {
         "type": "object",
@@ -2254,6 +2291,12 @@
       "art": "bruch",
       "begruendung": "Widget-URIs agent-status v40, my-number v42, calls v41, call v59: Abstands-Tokens --space-* im gemeinsamen Kartenstil und die Karte der Anrufliste ist auf 760 px begrenzt, die Liste scrollt darin (#7217). Noch nichts veroeffentlicht.",
       "stand_sha256": "3ea451f67e833fc33806418377d5d9ca754ca5f3a0f5f8f8b8a69129a177a48a"
+    },
+    {
+      "datum": "2026-12-14",
+      "art": "bruch",
+      "begruendung": "get_call_status, get_call_result, list_calls, get_agent_status und get_agent_number verlangen language; die Anzeigesprache kommt nur noch aus der Anfrage. Widget-URI call v60: die Anruf-Karte schickt language beim Nachfragen mit (#7879). Noch nichts veroeffentlicht.",
+      "stand_sha256": "759eba98f586e39488f783b7832f244d0063e8d982e7fc988153af75398f92ea"
     }
   ]
 }

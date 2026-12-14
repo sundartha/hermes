@@ -298,11 +298,11 @@ test("Berechtigungen folgen der Tenant-Sprache als lesbarer Satz (ex MCP-09)", a
 test("list_calls: Leertext ist in jeder Tenant-Sprache englisch (P15/T3a)", async () => {
   await withGateway({ calls: [] }, async () => {
     const de = await captureTools({ identity: null, scopedTenant: "tenant-de", language: "de" })
-      .get("list_calls")();
+      .get("list_calls")({ language: "de" });
     assert.equal(toolText(de), "No calls yet.", "auch bei deutscher Sitzung kommt der englische Leertext");
     for (const language of SUPPORTED_LANGUAGES) {
       const result = await captureTools({ identity: null, scopedTenant: `tenant-${language}`, language })
-        .get("list_calls")();
+        .get("list_calls")({ language });
       assert.equal(toolText(result), MCP_TEXTS.en.emptyCalls, `${language}: der Leertext ist englisch`);
     }
   });
@@ -341,7 +341,7 @@ test("get_agent_status-Textblock: Feldnamen sind in jeder Sprache englisch (P15/
     await withGateway(AGENT_STATE_FIXTURE, async () => {
       for (const language of ["de", "en", "fr"]) {
         const result = await captureTools({ identity: null, scopedTenant: `tenant-${language}`, language })
-          .get("get_agent_status")();
+          .get("get_agent_status")({ language });
         assert.equal(toolText(result), AGENT_STATUS_TEXT_EN, `${language}: der Textblock an die KI ist englisch`);
       }
     });

@@ -49,7 +49,7 @@ test("get_agent_status bei 42 Prozent Nutzung: englische Nutzungszeile mit Proze
     usage: { calls: 3, planUsagePercent: 42 },
     settings: { allowSummaries: true, allowPersonalData: false, allowBankData: false },
   };
-  const zeilen = (await werkzeugText("get_agent_status", {})).split("\n");
+  const zeilen = (await werkzeugText("get_agent_status", { language: "en" })).split("\n");
   assert.ok(zeilen.includes("Monthly usage: 42% of your included minutes"), zeilen.join("\n"));
 });
 

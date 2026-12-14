@@ -781,10 +781,14 @@
       return true;
     }
 
+    function anzeigeAbfrage(callId) {
+      return { call_id: callId, language: (window.HermesI18n && window.HermesI18n.locale) || "en" };
+    }
+
     function fetchCallResultOnce() {
       if (callResultFetched) return;
       var callId = currentCallId();
-      if (callId && sendToolCall(TOOL_GET_CALL_RESULT, { call_id: callId })) callResultFetched = true;
+      if (callId && sendToolCall(TOOL_GET_CALL_RESULT, anzeigeAbfrage(callId))) callResultFetched = true;
     }
 
     function scheduleResultRetry() {
@@ -795,14 +799,14 @@
       resultRetries += 1;
       setTimeout(function () {
         var callId = currentCallId();
-        if (callId) sendToolCall(TOOL_GET_CALL_RESULT, { call_id: callId });
+        if (callId) sendToolCall(TOOL_GET_CALL_RESULT, anzeigeAbfrage(callId));
       }, RESULT_RETRY_MS);
     }
 
     function pollTick() {
       var callId = currentCallId();
       if (!callId) return; // initialer call_id-Push noch nicht angekommen - naechster Tick
-      sendToolCall(TOOL_GET_STATUS, { call_id: callId });
+      sendToolCall(TOOL_GET_STATUS, anzeigeAbfrage(callId));
     }
 
     function onCancelClick() {

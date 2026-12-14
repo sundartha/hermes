@@ -347,7 +347,7 @@ test("T-W1-call-F1-tick: ein Poll-Tick postet GENAU EINE Nachricht, Methode tool
   assert.equal(env.posted.length, 1, "genau ein Versuch pro Tick");
   assert.equal(env.posted[0].method, "tools/call");
   assert.equal(env.posted[0].params.name, "get_call_status");
-  assert.deepEqual(crossRealmPlain(env.posted[0].params.arguments), { call_id: "call_1" });
+  assert.deepEqual(crossRealmPlain(env.posted[0].params.arguments), { call_id: "call_1", language: "en" }, "ohne Sprache von place_call fragt die Karte mit en nach");
 });
 
 test("T-W1-call-F2: kein tools/call vor dem Handshake - erst das ready-Signal startet das Polling", () => {
