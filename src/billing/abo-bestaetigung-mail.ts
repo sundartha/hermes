@@ -8,17 +8,89 @@ const AUDIT_ACTION = Object.freeze({
   MAIL_SEND_SKIPPED: "abo_bestaetigung_mail_send_skipped",
 });
 
-const SUBJECT = "Bestätigung Ihrer Buchung und Ihrer Zustimmung zum Leistungsbeginn";
-
 const CENTS_PER_EURO = 100;
 const NACHKOMMASTELLEN = 2;
 const MINUTE_ENDE = 16;
 
-const WORTLAUT: Readonly<Record<string, string>> = Object.freeze({
-  "widerruf-beginn-v1":
-    "Ich verlange ausdrücklich, dass Sundartha vor Ablauf der Widerrufsfrist mit der Leistung beginnt. " +
-    "Mir ist bekannt, dass ich bei Widerruf einen anteiligen Wertersatz für die bis dahin erbrachte Leistung zahle " +
-    "und mein Widerrufsrecht bei vollständiger Erfüllung erlischt.",
+const WORTLAUT_DE =
+  "Ich verlange ausdrücklich, dass Sundartha vor Ablauf der Widerrufsfrist mit der Leistung beginnt. " +
+  "Mir ist bekannt, dass ich bei Widerruf einen anteiligen Wertersatz für die bis dahin erbrachte Leistung zahle " +
+  "und mein Widerrufsrecht bei vollständiger Erfüllung erlischt.";
+const WORTLAUT_EN =
+  "I expressly request that Sundartha begins providing the service before the withdrawal period expires. " +
+  "I understand that if I withdraw, I must pay a proportionate amount for the service provided up to that point, " +
+  "and that my right of withdrawal expires once the service has been fully performed.";
+
+interface MailAngaben {
+  tarif: string;
+  preis: string;
+  zeitpunkt: string;
+  version: string;
+  wortlaut: string;
+  publicUrl: string;
+}
+
+interface Vorlage {
+  betreff: string;
+  dezimalzeichen: string;
+  proMonat: string;
+  zeilen: (angaben: MailAngaben) => string[];
+}
+
+const DEUTSCH: Vorlage = {
+  betreff: "Bestätigung deiner Buchung und deiner Zustimmung zum Leistungsbeginn",
+  dezimalzeichen: ",",
+  proMonat: "pro Monat",
+  zeilen: ({ tarif, preis, zeitpunkt, version, wortlaut, publicUrl }) => [
+    "Hallo,",
+    "",
+    "vielen Dank für deine Buchung. Hiermit bestätigen wir deinen Vertrag auf einem dauerhaften Datenträger.",
+    "",
+    `Tarif: ${tarif}`,
+    `Preis: ${preis}`,
+    "",
+    "Deine ausdrückliche Zustimmung zum Leistungsbeginn vor Ablauf der Widerrufsfrist, " +
+      `erteilt am ${zeitpunkt} (Textfassung ${version}):`,
+    "",
+    `„${wortlaut}“`,
+    "",
+    `AGB und Widerrufsbelehrung: ${publicUrl}/agb`,
+    "",
+    "Viele Grüße",
+    "Sundartha — Anbieter des Telefon-Assistenten Hermes",
+    `Anbieterangaben: ${publicUrl}/impressum`,
+  ],
+};
+
+const ENGLISCH: Vorlage = {
+  betreff: "Confirmation of your booking and your consent to the start of service",
+  dezimalzeichen: ".",
+  proMonat: "per month",
+  zeilen: ({ tarif, preis, zeitpunkt, version, wortlaut, publicUrl }) => [
+    "Hello,",
+    "",
+    "Thank you for your booking. We hereby confirm your contract on a durable medium.",
+    "",
+    `Plan: ${tarif}`,
+    `Price: ${preis}`,
+    "",
+    "Your express consent to the start of service before the withdrawal period expires, " +
+      `given on ${zeitpunkt} (text version ${version}):`,
+    "",
+    `“${wortlaut}”`,
+    "",
+    `Terms and cancellation policy: ${publicUrl}/agb`,
+    "",
+    "Kind regards",
+    "Sundartha — provider of the phone assistant Hermes",
+    `Provider information: ${publicUrl}/impressum`,
+  ],
+};
+
+const FASSUNGEN: Readonly<Record<string, { vorlage: Vorlage; wortlaut: string }>> = Object.freeze({
+  "widerruf-beginn-v1": { vorlage: DEUTSCH, wortlaut: WORTLAUT_DE },
+  "widerruf-beginn-v1-de": { vorlage: DEUTSCH, wortlaut: WORTLAUT_DE },
+  "widerruf-beginn-v1-en": { vorlage: ENGLISCH, wortlaut: WORTLAUT_EN },
 });
 
 interface Logger {
@@ -57,56 +129,20 @@ interface Deps {
   tenantId: string;
 }
 
-function preisText(amountCents: number, currency: string): string {
-  const betrag = (amountCents / CENTS_PER_EURO).toFixed(NACHKOMMASTELLEN).replace(".", ",");
-  return `${betrag} ${currency.toUpperCase()} pro Monat`;
+function preisText({ dezimalzeichen, proMonat }: Vorlage, amountCents: number, currency: string): string {
+  const betrag = (amountCents / CENTS_PER_EURO).toFixed(NACHKOMMASTELLEN).replace(".", dezimalzeichen);
+  return `${betrag} ${currency.toUpperCase()} ${proMonat}`;
 }
 
 function zeitpunktText(at: string): string {
   return `${new Date(at).toISOString().slice(0, MINUTE_ENDE).replace("T", " ")} UTC`;
 }
 
-export function buildAboBestaetigungText({
-  tarif,
-  preis,
-  at,
-  version,
-  wortlaut,
-  publicUrl,
-}: {
-  tarif: string;
-  preis: string;
-  at: string;
-  version: string;
-  wortlaut: string;
-  publicUrl: string;
-}): string {
-  return [
-    "Hallo,",
-    "",
-    "vielen Dank für Ihre Buchung. Hiermit bestätigen wir Ihren Vertrag auf einem dauerhaften Datenträger.",
-    "",
-    `Tarif: ${tarif}`,
-    `Preis: ${preis}`,
-    "",
-    "Ihre ausdrückliche Zustimmung zum Leistungsbeginn vor Ablauf der Widerrufsfrist, " +
-      `erteilt am ${zeitpunktText(at)} (Textfassung ${version}):`,
-    "",
-    `„${wortlaut}“`,
-    "",
-    `AGB und Widerrufsbelehrung: ${publicUrl}/agb`,
-    "",
-    "Mit freundlichen Grüßen",
-    "Sundartha — Anbieter des Telefon-Assistenten Hermes",
-    `Anbieterangaben: ${publicUrl}/impressum`,
-  ].join("\n");
-}
-
 async function auslassen(auditStore: AuditStore, tenantId: string, reason: string): Promise<void> {
   await auditStore.record({ tenantId, action: AUDIT_ACTION.MAIL_SEND_SKIPPED, detail: `reason=${reason}` });
 }
 
-async function vorbereiten({ store, config, tenantId }: Deps): Promise<{ text: string; subscriptionId: string } | "unknown_text_version" | null> {
+async function vorbereiten({ store, config, tenantId }: Deps): Promise<{ betreff: string; text: string; subscriptionId: string } | "unknown_text_version" | null> {
   const bereiche: Bereiche = speicherBereiche(store);
   const { subscriptionId, planSlug } = await bereiche.konto.tenantSubscription(tenantId);
   const plan = findPlan(planSlug ?? "");
@@ -114,17 +150,20 @@ async function vorbereiten({ store, config, tenantId }: Deps): Promise<{ text: s
   if ((await bereiche.widerruf.bestaetigtesAbo(tenantId)) === subscriptionId) return null;
   const beginn = await bereiche.widerruf.tenantWiderrufBeginn(tenantId);
   if (!beginn) return null;
-  const wortlaut = WORTLAUT[beginn.version];
-  if (!wortlaut) return "unknown_text_version";
-  const text = buildAboBestaetigungText({
-    tarif: plan.name,
-    preis: preisText(plan.amountCents, plan.currency),
-    at: beginn.at,
-    version: beginn.version,
-    wortlaut,
-    publicUrl: config.server.publicUrl,
-  });
-  return { text, subscriptionId };
+  const fassung = FASSUNGEN[beginn.version];
+  if (!fassung) return "unknown_text_version";
+  const { vorlage, wortlaut } = fassung;
+  const text = vorlage
+    .zeilen({
+      tarif: plan.name,
+      preis: preisText(vorlage, plan.amountCents, plan.currency),
+      zeitpunkt: zeitpunktText(beginn.at),
+      version: beginn.version,
+      wortlaut,
+      publicUrl: config.server.publicUrl,
+    })
+    .join("\n");
+  return { betreff: vorlage.betreff, text, subscriptionId };
 }
 
 async function senden(deps: Deps): Promise<void> {
@@ -136,7 +175,7 @@ async function senden(deps: Deps): Promise<void> {
   const account = await accounts.accountByTenant(tenantId);
   if (!account?.email) return auslassen(auditStore, tenantId, "no_address");
   try {
-    await mailer.sendMail({ to: account.email, subject: SUBJECT, text: vorbereitet.text });
+    await mailer.sendMail({ to: account.email, subject: vorbereitet.betreff, text: vorbereitet.text });
   } catch {
     await auditStore.record({ tenantId, action: AUDIT_ACTION.MAIL_SEND_FAILED, detail: "reason=provider_error" });
     return;

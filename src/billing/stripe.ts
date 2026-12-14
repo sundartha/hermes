@@ -302,11 +302,13 @@ export const stripeBilling = umhuelleAnbieter("stripe", {
     customerId,
     successUrl,
     cancelUrl,
+    locale,
   }: {
     tenantRef: string;
     customerId: string;
     successUrl: string;
     cancelUrl: string;
+    locale?: "de" | "en" | undefined;
   }) {
     const body = new URLSearchParams({
       mode: CHECKOUT_SETUP_MODE,
@@ -316,6 +318,7 @@ export const stripeBilling = umhuelleAnbieter("stripe", {
       cancel_url: cancelUrl,
     });
     body.set("metadata[tenant_ref]", tenantRef);
+    if (locale) body.set("locale", locale);
     const res = await anfrage(url(CHECKOUT_SESSIONS_PATH), {
       method: "POST",
       headers: authHeaders(),
@@ -358,6 +361,7 @@ export const stripeBilling = umhuelleAnbieter("stripe", {
     cancelUrl,
     idempotencyKey,
     widerrufBeginn,
+    locale,
   }: {
     tenantRef: string;
     customerId: string;
@@ -367,6 +371,7 @@ export const stripeBilling = umhuelleAnbieter("stripe", {
     cancelUrl: string;
     idempotencyKey?: string | undefined;
     widerrufBeginn?: { at: string; version: string } | undefined;
+    locale?: "de" | "en" | undefined;
   }) {
     const headers = idempotentHeaders(idempotencyKey);
     const body = new URLSearchParams({
@@ -382,6 +387,7 @@ export const stripeBilling = umhuelleAnbieter("stripe", {
     body.set("metadata[tenant_ref]", tenantRef);
     body.set("subscription_data[metadata][tenant_ref]", tenantRef);
     body.set("subscription_data[metadata][plan_slug]", planSlug);
+    if (locale) body.set("locale", locale);
     if (widerrufBeginn) {
       for (const prefix of ["metadata", "subscription_data[metadata]"]) {
         body.set(`${prefix}[widerruf_beginn_at]`, widerrufBeginn.at);

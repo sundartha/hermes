@@ -1,4 +1,4 @@
-import { t, STRINGS } from "./i18n.js";
+import { t, STRINGS, getLang } from "./i18n.js";
 
 export const HTTP_UNAUTHORIZED = 401;
 const HTTP_FORBIDDEN = 403;
@@ -73,9 +73,9 @@ export async function logout() {
 export const BILLING_SETUP_CHECKOUT_PATH = "/api/self-service/billing/setup-checkout";
 
 export async function startBillingSetupCheckout(plan, { widerrufBeginn = false } = {}) {
-  const options = { method: "POST" };
-  if (plan !== undefined) options.body = widerrufBeginn ? { plan, widerrufBeginn: true } : { plan };
-  const { url } = await apiRequest(BILLING_SETUP_CHECKOUT_PATH, options);
+  const body = { plan, sprache: getLang() };
+  if (plan !== undefined && widerrufBeginn) body.widerrufBeginn = true;
+  const { url } = await apiRequest(BILLING_SETUP_CHECKOUT_PATH, { method: "POST", body });
   if (typeof url !== "string" || url === "")
     throw new ApiError(0, "billing setup-checkout: Antwort ohne url");
   return url;
