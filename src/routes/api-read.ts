@@ -153,7 +153,7 @@ async function zeigeAnruf({
 }): Promise<void> {
   const call = await store.leseCallUngebunden(callId);
   if (!call || !tenant.tenantOwnsCall(call, tenantId)) {
-    antworteFehler(res, HTTP_NOT_FOUND, "not found");
+    antworteFehler(res, HTTP_NOT_FOUND, "not_found");
     return;
   }
   const sichtbar = call["status"] === ANRUF_AKTIV && call["elNachlaufStartedAt"] ? { ...call, status: "completed" } : call;

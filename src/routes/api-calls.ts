@@ -997,9 +997,9 @@ export function makeCallRoutes({
         (await anrufVonAndererInstanz(store, callId, tenantId)),
       tenantId,
     );
-    if (!call) return antworteFehler(res, HTTP_NOT_FOUND, "not found");
+    if (!call) return antworteFehler(res, HTTP_NOT_FOUND, "not_found");
     if (!consultAllowedFor(await bereiche.einstellungen.resolveProfile(tenantId)))
-      return antworteFehler(res, HTTP_NOT_FOUND, "not found");
+      return antworteFehler(res, HTTP_NOT_FOUND, "not_found");
     await bereiche.rueckfrage.noteConsultPoll(call.id);
     const event = await consultDelivery.waitForEvent({
       callId: call.id,
@@ -1025,7 +1025,7 @@ export function makeCallRoutes({
     const tenantId = requireTenant(req, res);
     if (!tenantId) return undefined;
     const call = sichtbarerAnruf(await leseAnruf(store, callId), tenantId);
-    if (!call) return antworteFehler(res, HTTP_NOT_FOUND, "not found");
+    if (!call) return antworteFehler(res, HTTP_NOT_FOUND, "not_found");
     if (!consultAllowedFor(await bereiche.einstellungen.resolveProfile(tenantId)))
       return res
         .status(HTTP_FORBIDDEN)
@@ -1052,7 +1052,7 @@ export function makeCallRoutes({
     const callId = pfadKennung(res, req.params);
     if (callId === undefined) return undefined;
     const call = sichtbarerAnruf(await leseAnruf(store, callId), requestTenant(req));
-    if (!call) return antworteFehler(res, HTTP_NOT_FOUND, "not found");
+    if (!call) return antworteFehler(res, HTTP_NOT_FOUND, "not_found");
     if (call.status !== ANRUF_AKTIV) return res.json({ status: call.status });
     audit("cancel_call", req, `call=${call.id} requestedBy=${internalIdentity(req) ?? OWNER_ID}`);
     const providerHangUp = hangUpAction(voiceControl, call, call.twilioSid);
