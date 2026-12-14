@@ -22,7 +22,7 @@ import {
 } from "../store.js";
 import {
   E164_FORMAT_ERROR,
-  gateTexteVon,
+  SPERRTEXTE,
   isTrunkZeroFormatError,
   klammerImSprechtextAblehnung,
   leitungsplatzAblehnung,
@@ -848,7 +848,7 @@ export function makeCallRoutes({
     } catch (fehler) {
       console.error(`[place_call] Warteschlange nicht erreichbar call=${call.id}:`, nachrichtOf(fehler));
       await beendeOhneAnbieter(call.id, `${NOT_PLACED}:${GRUND_WARTESCHLANGE}`);
-      const { queueUnavailable } = gateTexteVon(ctx.language);
+      const { queueUnavailable } = SPERRTEXTE;
       return res.status(HTTP_SERVICE_UNAVAILABLE).json({ error: queueUnavailable });
     }
     return res.json(placeCallResponseBody({ call, ctx, config, deduplicated: false }));
