@@ -158,11 +158,11 @@ test("AUTH-P7-7: das Legacy-Checkout-Paar traegt internalOnly", { timeout: ZEITG
       body: "{}",
     });
     assert.equal(setupLocal.status, HTTP_NOT_FOUND);
-    assert.match((await setupLocal.json()).error, /PAYMENT_ENABLED/);
+    assert.equal((await setupLocal.json()).error, "payment_disabled", "abgeschaltete Zahlung liefert die Kennung payment_disabled");
 
     const retLocal = await abrufMitFrist(`${srv.localUrl}/api/billing/checkout-return?session_id=cs_1`);
     assert.equal(retLocal.status, HTTP_NOT_FOUND);
-    assert.match((await retLocal.json()).error, /PAYMENT_ENABLED/);
+    assert.equal((await retLocal.json()).error, "payment_disabled", "abgeschaltete Zahlung liefert die Kennung payment_disabled");
   } finally {
     await srv.stop();
   }
