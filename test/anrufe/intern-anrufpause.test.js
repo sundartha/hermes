@@ -371,13 +371,10 @@ const VIELE = 1000;
 const KEINE = 0;
 const MS_JE_SEKUNDE = 1000;
 const NEGATIVER_OFFSET = -1;
-const IDENTITAET_HOECHSTLAENGE = 254;
 const KEINE_TENANT_ZUORDNUNG = { error: "Keine Tenant-Zuordnung fuer diese Identitaet." };
-const UNGUELTIGE_TENANT_ID = {
-  error: `tenantId ist Pflicht (nicht leer, ohne Whitespace, <=${IDENTITAET_HOECHSTLAENGE} Zeichen)`,
-};
-const PERSISTENZ_FEHLGESCHLAGEN = { error: "Persistenz fehlgeschlagen" };
-const KEIN_SUBSCRIBER = { error: "Kein aktiver, verifizierter Subscriber - kein Nummernkauf." };
+const UNGUELTIGE_TENANT_ID = { error: "invalid_tenant_id" };
+const PERSISTENZ_FEHLGESCHLAGEN = { error: "persistence_failed" };
+const KEIN_SUBSCRIBER = { error: "no_verified_subscriber" };
 const STRIPE_GEHEIMNIS = "whsec_fehlerantwort_test";
 const DURCHLASS = (_anfrage, _antwort, weiter) => weiter();
 const OPERATOR_FREI = { webAuthMw: DURCHLASS, adminMw: DURCHLASS };
@@ -495,7 +492,7 @@ test("Onboarding: scheitert die Warteschlange, antwortet POST /api/onboard mit 5
   assert.deepEqual(ergebnis, {
     status: HTTP_SERVICE_UNAVAILABLE,
     koerper: PERSISTENZ_FEHLGESCHLAGEN,
-  });
+  }, "Kennung statt Satz");
   assert.deepEqual(
     auditZeilen.map(([ereignis]) => ereignis),
     ["onboard_request"],
@@ -519,11 +516,11 @@ test("Onboarding: steht der Kauf in der Warteschlange, protokolliert POST /api/o
   ]);
 });
 
-test("Onboarding: Wiederholung ohne aktiven Subscriber antwortet 403 mit dem bisherigen Text", async () => {
+test("Onboarding: Wiederholung ohne aktiven Subscriber antwortet 403 mit der Kennung no_verified_subscriber", async () => {
   const { router } = onboardRouten();
   const tenantId = "t_fehlerantwort_fremd";
   const ergebnis = await onboardAntwort(router, "/api/onboard/retry", { tenantId });
-  assert.deepEqual(ergebnis, { status: HTTP_FORBIDDEN, koerper: KEIN_SUBSCRIBER });
+  assert.deepEqual(ergebnis, { status: HTTP_FORBIDDEN, koerper: KEIN_SUBSCRIBER }, "Kennung statt Satz");
 });
 
 test("Abrechnung: Kartenrueckkehr ohne session_id gibt 400, mit fremdem Kunden 403, je mit dem bisherigen Text", async () => {
@@ -549,8 +546,8 @@ test("[NIE1] ein abgelehnter Nummernkauf am Onboarding behaelt 403, 409 und 429 
     const ergebnis = await onboardAntwort(router, "/api/onboard", { tenantId });
     assert.deepEqual(
       ergebnis,
-      { status: erwartet, koerper: { error: `Nummer-Anfrage abgelehnt (${grund})` } },
-      grund,
+      { status: erwartet, koerper: { error: grund } },
+      `error ist der Grund ${grund}`,
     );
   }
 });
@@ -566,7 +563,7 @@ test("[NIE1] eine abgelehnte Wiederholung behaelt 409, 429, 503 und 400 je Grund
   }
 });
 
-test("[NIE2] eine tenantId mit Leerzeichen gibt 400 mit dem bisherigen Text und legt nichts an", async () => {
+test("[NIE2] eine tenantId mit Leerzeichen gibt 400 mit der Kennung invalid_tenant_id und legt nichts an", async () => {
   const kaeufe = [];
   const provisioning = {
     queueProvisioning: async (...auftrag) => {
@@ -579,7 +576,7 @@ test("[NIE2] eine tenantId mit Leerzeichen gibt 400 mit dem bisherigen Text und 
   const tenantId = "t_fehlerantwort nie2";
   const nummernVorher = speicher.load().numbers.length;
   const ergebnis = await onboardAntwort(router, "/api/onboard", { tenantId });
-  assert.deepEqual(ergebnis, { status: HTTP_BAD_REQUEST, koerper: UNGUELTIGE_TENANT_ID });
+  assert.deepEqual(ergebnis, { status: HTTP_BAD_REQUEST, koerper: UNGUELTIGE_TENANT_ID }, "Kennung statt Satz");
   assert.deepEqual(
     tenantListe().filter((tenant) => tenant.id === tenantId),
     [],

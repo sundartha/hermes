@@ -152,7 +152,7 @@ test("onboard mit gemergtem idpSubject -> 409, kein Zweit-Tenant, keine Zweit-Nu
     const res = await postJson(app, "/api/onboard", { idpSubject: MERGED_SUB, firstName: "Zweit" });
     assert.equal(res.status, 409);
     const body = await res.json();
-    assert.match(body.error, /bereits einem Tenant zugeordnet/);
+    assert.equal(body.error, "sub_already_merged", "Kennung statt Satz");
     assert.equal(app.state.tenants.length, before, "kein Zweit-Tenant angelegt");
     assert.ok(
       !app.state.tenants.some((t) => t.id === tenantIdForSubject(MERGED_SUB)),

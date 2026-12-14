@@ -150,13 +150,13 @@ test("nummernauftrag: die Aufnahme antwortet mit der Auftragskennung und schreib
   assert.deepEqual(pruefprotokoll.at(-1), ["onboard_queued", `tenant=${MANDANT} number=${numberId} job=${jobId}`]);
 });
 
-test("nummernauftrag: scheitert die Auftragsspur bei der Aufnahme, bleibt die 503-Antwort gleich", async (t) => {
+test("nummernauftrag: scheitert die Auftragsspur bei der Aufnahme, bleibt es bei 503, mit der Kennung persistence_failed", async (t) => {
   const umgebung = await aufbau(t, { auftragsspurScheitert: true });
 
   const { status, text, pruefprotokoll } = await aufnehmen(t, umgebung);
 
   assert.equal(status, 503);
-  assert.equal(text, JSON.stringify({ error: "Persistenz fehlgeschlagen" }));
+  assert.equal(text, JSON.stringify({ error: "persistence_failed" }), "Kennung statt Satz");
   const aktionen = pruefprotokoll.map(([aktion]) => aktion);
   assert.deepEqual(aktionen, ["onboard_request"]);
 });
