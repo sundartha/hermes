@@ -1,7 +1,6 @@
-import { LANG_EVENT, getLang, setLang } from "../lib/i18n.js";
+import { LANG_EVENT, getLang, setLang, t } from "../lib/i18n.js";
 import { anchorFromHash } from "../lib/home-anchors.js";
 import { wireSwipePages } from "./home-swipe.js";
-import { HOME_GERMAN } from "../lib/home-german.js";
 import { EDGE_PX, keyDirection, sectionTarget } from "../lib/section-nav.js";
 import { wireSound } from "./home-sound.js";
 import { wireProof } from "./home-proof.js";
@@ -82,6 +81,11 @@ function copiesOf(nodes) {
   return nodes.map((child) => child.cloneNode(true));
 }
 
+function german(key) {
+  const value = t(key, "de");
+  return value === key ? undefined : value;
+}
+
 function showsChildren(node, children) {
   return (
     node.childNodes.length === children.length &&
@@ -93,7 +97,7 @@ function translateContents(de) {
   for (const node of document.querySelectorAll("[data-i18n]")) {
     if (!enChildren.has(node)) enChildren.set(node, copiesOf(Array.from(node.childNodes)));
     const children = de
-      ? germanChildren(HOME_GERMAN[node.dataset.i18n])
+      ? germanChildren(german(node.dataset.i18n))
       : copiesOf(enChildren.get(node));
     if (children && !showsChildren(node, children)) node.replaceChildren(...children);
   }
@@ -106,7 +110,7 @@ function translateAttrs(node, de) {
     const [attr, key] = pair.split(":").map((part) => (part || "").trim());
     if (!attr || !key) continue;
     if (!cache.has(attr)) cache.set(attr, node.getAttribute(attr) ?? "");
-    const value = de ? HOME_GERMAN[key] : cache.get(attr);
+    const value = de ? german(key) : cache.get(attr);
     if (typeof value === "string") node.setAttribute(attr, value);
   }
 }
