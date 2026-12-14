@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { E164, hasTrunkZeroAfterCountryCode } from "../../src/begriffe/rufnummern.ts";
-import { isTrunkZeroFormatError } from "../../src/telephony/outbound-gates.ts";
+import { E164_FORMAT_ERROR, isTrunkZeroFormatError } from "../../src/telephony/outbound-gates.ts";
 import { placeCall } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
 import { starteAblehnendeAttrappe } from "../gemeinsam/vorspann-fahrzeug.js";
@@ -114,5 +114,75 @@ test("POST /api/calls: denied UND trunk-0-foermig bleibt 403 denylist (C4-Bypass
     assert.equal((await frei.json()).grund, "tts_fehler");
   } finally {
     await srv.stop();
+  }
+});
+
+const PLUS_6_ZIFFERN = "+491712";
+const PLUS_7_ZIFFERN = "+4917123";
+const PLUS_15_ZIFFERN = "+491711234567890";
+const PLUS_16_ZIFFERN = "+4917112345678901";
+const MIT_BUCHSTABEN = "+49171abc45678";
+const ARABISCH_INDISCHE_ZIFFERN = "+٤٩١٧١٢٣٤٥٦٧٨";
+
+const E164_GRENZFAELLE = [
+  { fall: "Plus + 7 Ziffern", nummer: PLUS_7_ZIFFERN, erlaubt: true },
+  { fall: "Plus + 15 Ziffern", nummer: PLUS_15_ZIFFERN, erlaubt: true },
+  { fall: "Plus + 6 Ziffern", nummer: PLUS_6_ZIFFERN, erlaubt: false },
+  { fall: "Plus + 16 Ziffern", nummer: PLUS_16_ZIFFERN, erlaubt: false },
+  { fall: "0 direkt nach dem Plus", nummer: "+0171234567", erlaubt: false },
+  { fall: "ohne Plus", nummer: "4917212345678", erlaubt: false },
+  { fall: "mit Buchstaben", nummer: MIT_BUCHSTABEN, erlaubt: false },
+  { fall: "leer", nummer: "", erlaubt: false },
+  { fall: "mit abschliessendem Zeilenumbruch", nummer: "+4917212345678\n", erlaubt: false },
+  { fall: "mit arabisch-indischen Ziffern", nummer: ARABISCH_INDISCHE_ZIFFERN, erlaubt: false },
+];
+
+test("E164 an den Raendern der Regel", async (t) => {
+  for (const { fall, nummer, erlaubt } of E164_GRENZFAELLE) {
+    await t.test(`${fall} -> ${erlaubt ? "erlaubt" : "abgelehnt"}`, () => {
+      assert.equal(E164.test(nummer), erlaubt);
+    });
+  }
+});
+
+test("POST /api/calls: Grenzfaelle der Rufnummern-Form", async (t) => {
+  const anbieter = await starteAblehnendeAttrappe(400, "e164-grenzen", [BOOTSTRAP_TENANT_ID]);
+  const srv = await starteHermesAufPglite({ env: { ALLOWED_COUNTRY_CODES: "+49", ...anbieter.env } });
+  const starteAnruf = async (to) => {
+    const antwort = await placeCallEnglisch(srv, to);
+    return { status: antwort.status, error: (await antwort.json()).error };
+  };
+  const formatFehler = { status: 400, error: E164_FORMAT_ERROR };
+  try {
+    for (const [fall, to] of [
+      ["Plus + 6 Ziffern", PLUS_6_ZIFFERN],
+      ["Plus + 16 Ziffern", PLUS_16_ZIFFERN],
+      ["mit Buchstaben", MIT_BUCHSTABEN],
+      ["mit arabisch-indischen Ziffern", ARABISCH_INDISCHE_ZIFFERN],
+    ]) {
+      await t.test(`${fall} -> 400 Format-Fehler`, async () => {
+        assert.deepEqual(await starteAnruf(to), formatFehler);
+      });
+    }
+
+    for (const [fall, to] of [
+      ["Plus + 7 Ziffern", PLUS_7_ZIFFERN],
+      ["Plus + 15 Ziffern", PLUS_15_ZIFFERN],
+      ["uebliche Mobilnummer", "+4917212345678"],
+    ]) {
+      await t.test(`${fall} -> kein Format-Fehler`, async () => {
+        assert.notDeepEqual(await starteAnruf(to), formatFehler);
+      });
+    }
+
+    for (const to of [undefined, null, 12345]) {
+      await t.test(`to als ${to} -> 400, der Dienst laeuft weiter`, async () => {
+        assert.deepEqual(await starteAnruf(to), { status: 400, error: "to und objective sind Pflicht" });
+        assert.equal((await abrufMitFrist(`${srv.localUrl}/healthz`)).status, 200);
+      });
+    }
+  } finally {
+    await srv.stop();
+    await anbieter.close();
   }
 });

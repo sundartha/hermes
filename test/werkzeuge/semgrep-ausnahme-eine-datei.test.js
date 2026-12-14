@@ -10,6 +10,8 @@ import * as pruefen from "../../tools/pruefen.mjs";
 const PRUEFEN = resolve(import.meta.dirname, "../../tools/pruefen.mjs");
 const REGEL = "ajinabraham.njsscan.crypto.timing_attack_node.node_timing_attack";
 const DATEI = "src/tts/directive-synth.ts";
+const REGEX_REGEL = "ajinabraham.njsscan.dos.regex_dos.regex_dos";
+const TOR_DATEI = "src/telephony/outbound-gates.ts";
 
 const AUSNAHME_ZEILE = 3;
 const QUELLE = "a\nb\n  if (token === null) {\nd";
@@ -17,9 +19,12 @@ const lies = () => QUELLE;
 
 const befund = (path, check_id, line = path === DATEI ? AUSNAHME_ZEILE : 7) => ({ path, check_id, start: { line }, extra: { message: "Treffer", lines: "requires login" } });
 
-test("Die Ausnahme gilt nur fuer die Datei der Ablage und die Timing-Regel", () => {
-  assert.equal(pruefen.SEMGREP_AUSNAHME.datei, DATEI);
-  assert.equal(pruefen.SEMGREP_AUSNAHME.regel, REGEL);
+test("Die Ausnahmen gelten nur fuer die Timing-Regel in der Ablage und regex_dos im Anrufstart-Tor", () => {
+  assert.deepEqual(
+    pruefen.SEMGREP_AUSNAHMEN?.map(({ datei, regel }) => ({ datei, regel })),
+    [{ datei: DATEI, regel: REGEL }, { datei: TOR_DATEI, regel: REGEX_REGEL }],
+    "genau zwei Ausnahmen: Timing-Regel in der Ablage und regex_dos im Anrufstart-Tor",
+  );
 });
 
 test("Befund der Timing-Regel in der Ablage-Datei wird nicht gemeldet", () => {
