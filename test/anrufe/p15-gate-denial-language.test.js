@@ -97,7 +97,6 @@ const CASES = [
     status: 403,
     grund: "kyc",
     deps: { store: { kycReached: () => false } },
-    englisch: () => "Verification insufficient (KYC) for outbound calls. Please confirm your identity.",
   },
   {
     label: "abo",
@@ -106,7 +105,6 @@ const CASES = [
     grund: "abo",
     deps: { store: { tenantInactive: () => true } },
     ctx: { profile: PLAIN_PROFILE },
-    englisch: () => "Subscription inactive (account suspended). Outbound calls are blocked.",
   },
   {
     label: "billing_hold",
@@ -115,7 +113,6 @@ const CASES = [
     grund: "billing_hold",
     deps: { store: { billingHoldActive: () => ({ reason: "payment_failed" }) } },
     ctx: { profile: PLAIN_PROFILE },
-    englisch: () => "Outbound blocked: payment problem. Please check your payment method or contact the operator.",
   },
   {
     label: "allowlist",
@@ -124,7 +121,6 @@ const CASES = [
     grund: "allowlist",
     deps: { store: { tenantActiveSubscriber: () => false } },
     ctx: { profile: PLAIN_PROFILE },
-    englisch: () => "Outbound not authorised: no active subscription / no verification for this account.",
   },
   {
     label: "denylist",
@@ -223,7 +219,7 @@ async function denialFor(testCase, language) {
 
 for (const testCase of CASES) {
   test(`Gate-Ablehnung ${testCase.label}: Text ist in jeder Startsprache englisch, grund/status bleiben sprachfrei`, async () => {
-    const englisch = testCase.englisch();
+    const erwartet = testCase.englisch?.() ?? testCase.grund;
     for (const language of SUPPORTED_LANGUAGES) {
       const denial = await denialFor(testCase, language);
       assert.equal(denial.status, testCase.status, `${language}: Status ist Protokoll`);
@@ -233,7 +229,7 @@ for (const testCase of CASES) {
         new RegExp(`grund=${testCase.grund}`),
         `${language}: die Forensik-Zeile traegt denselben Grund`,
       );
-      assert.equal(denial.body.error, englisch, `${language}: der Anzeigetext ist der englische Sperrtext`);
+      assert.equal(denial.body.error, erwartet, `${language}: error ist der englische Sperrtext oder die Kennung des Sperrgrunds`);
     }
   });
 }

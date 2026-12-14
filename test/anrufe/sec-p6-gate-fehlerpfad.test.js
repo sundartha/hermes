@@ -23,13 +23,12 @@ const WURF_MARKER = "interner-datenquellen-defekt";
 let makeCallRoutes;
 let makeOutboundGates;
 let GATE_ERROR_GRUND;
-let GATE_ERROR_MESSAGE;
 
 before(async () => {
   schalteNebenkanaeleAb();
   await oeffneFassadeAufPglite();
   ({ makeCallRoutes } = await import("../../src/routes/api-calls.ts"));
-  ({ makeOutboundGates, GATE_ERROR_GRUND, GATE_ERROR_MESSAGE } = await import(
+  ({ makeOutboundGates, GATE_ERROR_GRUND } = await import(
     "../../src/telephony/outbound-gates.ts"
   ));
 });
@@ -288,7 +287,7 @@ test("SEC-P6-4: stirbt die Metrik-Dimension (tenantGeo) mit, wird trotzdem geant
     VARIANTE.STANDARD,
   );
   assert.equal(status, HTTP_SERVICE_UNAVAILABLE);
-  assert.equal(body.error, GATE_ERROR_MESSAGE);
+  assert.equal(body.error, GATE_ERROR_GRUND, "error traegt den Sperrgrund gate_error als Kennung");
   assert.equal(wahlversuche, 0);
 });
 
@@ -340,7 +339,7 @@ test("SEC-P6-7: ein nicht lesbarer Auftraggeber-Name wird nicht als Klammer im S
     VARIANTE.STANDARD,
   );
   assert.equal(status, HTTP_SERVICE_UNAVAILABLE);
-  assert.equal(body.error, GATE_ERROR_MESSAGE);
+  assert.equal(body.error, GATE_ERROR_GRUND, "error traegt den Sperrgrund gate_error als Kennung");
   assert.equal(body.reason, GATE_ERROR_GRUND);
   assert.equal(wahlversuche, 0);
 });

@@ -21,7 +21,7 @@ test("OUTBOUND_FROZEN=true sperrt jeden Outbound sofort (403, kein Originate)", 
   try {
     const res = await post(srv.localUrl);
     assert.equal(res.status, 403);
-    assert.match((await res.json()).error, /gesperrt|OUTBOUND_FROZEN/);
+    assert.equal((await res.json()).error, "frozen", "error ist die Kennung des Sperrgrunds");
     assert.equal((await outbound(srv)).length, 0, "Kill-Switch VOR createCall -> kein Call");
     await srv.warteBis(t, () => new RegExp(`\\[audit\\] place_call_denied ip=\\S+ to=${sternImMuster(maskNumber(TO))} grund=frozen`).test(srv.stdout));
     assert.equal(srv.stdout.includes(TO.slice(1)), false);

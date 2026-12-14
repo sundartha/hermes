@@ -19,9 +19,9 @@ import {
 } from "../helpers/ausgehende-sperren.js";
 
 const TEXTE = {
-  kyc: "Verification insufficient (KYC) for outbound calls. Please confirm your identity.",
-  abo: "Subscription inactive (account suspended). Outbound calls are blocked.",
-  halt: "Outbound blocked: payment problem. Please check your payment method or contact the operator.",
+  kyc: "kyc",
+  abo: "abo",
+  halt: "billing_hold",
   stunde: "Hourly limit for outbound calls reached. Please try again later.",
   ziel: "Repeat limit for this destination reached. Please try again later.",
 };
@@ -46,11 +46,11 @@ test("3395-R4: Mandanten-Sperren - KYC, Abo, Zahlungsstopp, Name, Nummer, unbeka
     abgelehnt(await rufe(srv, "gesperrt"), [HTTP_FORBIDDEN, "abo"], TEXTE.abo);
     abgelehnt(await rufe(srv, "halt"), [HTTP_FORBIDDEN, "billing_hold"], TEXTE.halt);
     abgelehnt(await rufe(srv, "haltvorbei"), [HTTP_FORBIDDEN, "billing_hold"], TEXTE.halt);
-    abgelehnt(await rufe(srv, "ohnename"), [HTTP_FORBIDDEN, "keine_identitaet"], "Kein registrierter Auftraggeber-Name fuer diesen Tenant.",
+    abgelehnt(await rufe(srv, "ohnename"), [HTTP_FORBIDDEN, "keine_identitaet"], "keine_identitaet",
     );
-    abgelehnt(await rufe(srv, "ohnenummer"), [HTTP_FORBIDDEN, "keine_tenant_nummer"], "Kein aktive Absendernummer fuer diesen Tenant.",
+    abgelehnt(await rufe(srv, "ohnenummer"), [HTTP_FORBIDDEN, "keine_tenant_nummer"], "keine_tenant_nummer",
     );
-    abgelehnt(await rufe(srv, "unbekannt"), [HTTP_FORBIDDEN, "tenant_unbekannt"], "Kein Tenant fuer diese Identitaet.",
+    abgelehnt(await rufe(srv, "unbekannt"), [HTTP_FORBIDDEN, "tenant_unbekannt"], "tenant_unbekannt",
     );
     for (const name of ["otp", "none", "ohnekyc", "gesperrt", "halt", "haltvorbei", "ohnename", "ohnenummer"])
       assert.deepEqual(await anrufeVon(srv, name), [], `${name}: kein Call-Datensatz`);

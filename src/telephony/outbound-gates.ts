@@ -153,11 +153,9 @@ const denialAudit = (grund: string, ctx: { to: string }, detailSuffix = ""): Non
 export async function ausgehendGesperrt(
   config: Konfiguration,
   store: PausenSpeicher,
-): Promise<{ fehler: string; auditZusatz: string } | null> {
-  if (config.safety.outboundFrozen)
-    return { fehler: "Outbound-Anrufe sind derzeit gesperrt (OUTBOUND_FROZEN).", auditZusatz: "" };
-  if (await anrufpauseGilt(store))
-    return { fehler: "Ausgehende Anrufe sind pausiert (Anrufpause).", auditZusatz: " quelle=anrufpause" };
+): Promise<{ auditZusatz: string } | null> {
+  if (config.safety.outboundFrozen) return { auditZusatz: "" };
+  if (await anrufpauseGilt(store)) return { auditZusatz: " quelle=anrufpause" };
   return null;
 }
 
@@ -236,14 +234,12 @@ export function leitungsplatzAblehnung({ ctx, entscheidung }: { ctx: AblehnungsK
 }
 
 export const GATE_ERROR_GRUND = "gate_error";
-export const GATE_ERROR_MESSAGE =
-  "Sicherheitspruefung derzeit nicht moeglich. Der Anruf wurde nicht gestartet.";
 
 function torFehlerAblehnung<K extends { to: string }>(gate: Tor<K, OffeneAblehnung>, ctx: K, fehler: unknown): OffeneAblehnung {
   console.error(`[place_call] Gate ${gate.name} fehlgeschlagen:`, Reflect.get(Object(fehler), "message"));
   return {
     status: HTTP_SERVICE_UNAVAILABLE,
-    body: { error: GATE_ERROR_MESSAGE },
+    body: { error: GATE_ERROR_GRUND },
     audit: denialAudit(GATE_ERROR_GRUND, ctx, ` gate=${gate.name}`),
   };
 }
@@ -259,13 +255,6 @@ export async function runOutboundGates<K extends { to: string }>({
 }
 
 export const SPERRTEXTE = Object.freeze({
-  kycInsufficient:
-    "Verification insufficient (KYC) for outbound calls. Please confirm your identity.",
-  subscriptionInactive: "Subscription inactive (account suspended). Outbound calls are blocked.",
-  billingHold:
-    "Outbound blocked: payment problem. Please check your payment method or contact the operator.",
-  notAuthorized:
-    "Outbound not authorised: no active subscription / no verification for this account.",
   deniedNumber: (to: string) =>
     `Number ${to} is blocked (emergency/premium/service number). Call refused.`,
   countryBlocked: (to: string) =>
@@ -387,7 +376,7 @@ export function makeOutboundGates({
     return {
       status: 403,
       grund: "kyc",
-      message: SPERRTEXTE.kycInsufficient,
+      message: "kyc",
     };
   }
 
@@ -397,14 +386,14 @@ export function makeOutboundGates({
       return {
         status: 403,
         grund: "abo",
-        message: SPERRTEXTE.subscriptionInactive,
+        message: "abo",
       };
     const hold = sperre.billingHold();
     if (hold)
       return {
         status: 403,
         grund: "billing_hold",
-        message: SPERRTEXTE.billingHold,
+        message: "billing_hold",
       };
     if (profile.unrestricted) return null;
     if (profile.allowedNumbers?.includes(to)) return null;
@@ -412,7 +401,7 @@ export function makeOutboundGates({
     return {
       status: 403,
       grund: "allowlist",
-      message: SPERRTEXTE.notAuthorized,
+      message: "allowlist",
     };
   }
 
@@ -475,8 +464,7 @@ export function makeOutboundGates({
     return {
       status: 403,
       grund: "herkunft",
-      message:
-        "Outbound blocked: the active number of this tenant is not registered in the destination country.",
+      message: "herkunft",
     };
   }
 
@@ -586,7 +574,7 @@ export function makeOutboundGates({
         const sperre = await ausgehendGesperrt(config, store);
         return sperre && deny(
           HTTP_FORBIDDEN,
-          { error: sperre.fehler },
+          { error: "frozen" },
           denialAudit("frozen", ctx, sperre.auditZusatz),
         );
       },
@@ -606,7 +594,7 @@ export function makeOutboundGates({
         if (ctx.tenantId !== TENANT_REJECT) return null;
         return deny(
           403,
-          { error: "Kein Tenant fuer diese Identitaet." },
+          { error: "tenant_unbekannt" },
           denialAudit("tenant_unbekannt", ctx, ` requestedBy=${ctx.requestedBy}`),
         );
       },
@@ -648,7 +636,7 @@ export function makeOutboundGates({
         if (ctx.ownerName) return null;
         return deny(
           403,
-          { error: "Kein registrierter Auftraggeber-Name fuer diesen Tenant." },
+          { error: "keine_identitaet" },
           denialAudit("keine_identitaet", ctx, ` tenant=${ctx.tenantId} requestedBy=${ctx.requestedBy}`),
         );
       },
@@ -712,7 +700,7 @@ export function makeOutboundGates({
         if (!o) {
           return deny(
             403,
-            { error: "Kein aktive Absendernummer fuer diesen Tenant." },
+            { error: "keine_tenant_nummer" },
             denialAudit("keine_tenant_nummer", ctx, ` tenant=${ctx.tenantId} requestedBy=${ctx.requestedBy}`),
           );
         }
