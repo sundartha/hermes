@@ -927,12 +927,10 @@ test("AL-P13-41: ein Zeitablauf wird zu event=none, NICHT zu einem Werkzeugfehle
 });
 
 test("AL-P13-42: answer_consult mappt 200/400/409 auf die drei Locale-Texte", async () => {
-  const { MCP_TEXTS } = await import("../../src/i18n/mcp-texts.ts");
-  const mcp = MCP_TEXTS.en;
   const cases = [
-    { status: 200, body: { accepted: true, merged_facts: 2 }, expect: mcp.consultAnswerAccepted(2), accepted: true },
-    { status: 400, body: { error: "context.key_facts: Eintrag zu lang" }, expect: mcp.consultAnswerRejected, accepted: false },
-    { status: 409, body: { error: "already_answered" }, expect: mcp.consultNoLongerOpen, accepted: false },
+    { status: 200, body: { accepted: true, merged_facts: 2 }, expect: "2 details passed on to the call.", accepted: true },
+    { status: 400, body: { error: "context.key_facts: Eintrag zu lang" }, expect: "Answer rejected (format or length). The question stays open - please answer more briefly.", accepted: false },
+    { status: 409, body: { error: "already_answered" }, expect: "This question is no longer open (already answered or the call ended).", accepted: false },
   ];
   for (const c of cases) {
     await withGateway([{ path: "/api/calls/", status: c.status, body: c.body }], async () => {
@@ -946,14 +944,12 @@ test("AL-P13-42: answer_consult mappt 200/400/409 auf die drei Locale-Texte", as
 });
 
 test("AL-P13-50: answer_consult mit status=working gibt die feste Quittung zurueck, unabhaengig vom Gateway-Body", async () => {
-  const { MCP_TEXTS } = await import("../../src/i18n/mcp-texts.ts");
-  const mcp = MCP_TEXTS.en;
   await withGateway(
     [{ path: "/api/calls/", status: HTTP_OK, body: { accepted: true, merged_facts: 7 } }],
     async () => {
       const handler = captureToolHandlers({ consultAllowed: true, language: "en" }).get("answer_consult");
       const result = await handler({ call_id: CALL_ID, event_id: "c0", status: "working" });
-      assert.equal(result.content[0].text, mcp.consultAckAccepted);
+      assert.equal(result.content[0].text, "Consult acknowledged - the answer is expected next.");
       assert.deepEqual(result.structuredContent, { accepted: true, merged_facts: 0 });
       assert.ok(!result.isError);
     },
@@ -961,8 +957,9 @@ test("AL-P13-50: answer_consult mit status=working gibt die feste Quittung zurue
 });
 
 test("AL-P13-43: der Berechtigungs-Hinweis haengt EINMAL am place_call-Ergebnis", async () => {
-  const { MCP_TEXTS } = await import("../../src/i18n/mcp-texts.ts");
-  const hint = MCP_TEXTS.en.consultPermissionHint;
+  const hint =
+    "Note: live questions during the call only reach this chat if the connector's tool " +
+    "permission is granted.";
   await withGateway(
     [
       { path: "/api/calls", status: 200, body: { callId: CALL_ID } },

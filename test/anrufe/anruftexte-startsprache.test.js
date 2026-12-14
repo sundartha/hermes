@@ -7,7 +7,6 @@ import { starteHermesAufPglite } from "../pg-helpers.js";
 import { PROBE_ZUGANG_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
 import { registerTools } from "../../src/mcp-tools.js";
 import { localeFor } from "../../src/i18n/locales.ts";
-import { MCP_TEXTS } from "../../src/i18n/mcp-texts.ts";
 import { DEFAULT_LANGUAGE, setWorldDefaultLanguageEnabled } from "../../src/konfiguration/standardsprache.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
@@ -16,6 +15,8 @@ before(() => setWorldDefaultLanguageEnabled(true));
 after(() => setWorldDefaultLanguageEnabled(vorherigeStandardsprache === "en"));
 
 const ZEITGRENZE_MS = 120_000;
+const HINWEIS_ANRUF_LAEUFT = "Call is still running. Please poll get_call_status and try again later.";
+const HINWEIS_KEINE_ANRUFE = "No calls yet.";
 const WIDGET_SPRACHE_META = "hermes/locale";
 const INHALTSSPRACHE_META = "hermes/content_locale";
 
@@ -89,8 +90,8 @@ test("get_call_result: fehlgeschlagener Anruf mit language=fr trägt den franzö
 test("get_call_result: laufender Anruf meldet 'noch aktiv' in jeder Startsprache englisch", async () => {
   const fr = await ergebnisVon(abgeschlossen({ status: "active", language: "fr" }));
   const de = await ergebnisVon(abgeschlossen({ status: "active" }));
-  assert.equal(fr.content[0].text, MCP_TEXTS.en.callStillRunning, "der Hinweis an die KI ist auch bei language=fr englisch");
-  assert.equal(de.content[0].text, MCP_TEXTS.en.callStillRunning, "der Hinweis an die KI ist auch ohne language englisch");
+  assert.equal(fr.content[0].text, HINWEIS_ANRUF_LAEUFT, "der Hinweis an die KI ist auch bei language=fr englisch");
+  assert.equal(de.content[0].text, HINWEIS_ANRUF_LAEUFT, "der Hinweis an die KI ist auch ohne language englisch");
 });
 
 
@@ -111,7 +112,7 @@ test("/mcp list_calls: Leerliste ohne Anruf ist englisch, Widget-Sprache deutsch
   const srv = await starteHermesAufPglite({ env: { MCP_AUTH: "token", MCP_AUTH_TOKEN: "t-startsprache-probe", MCP_UI_ENABLED: "true" } });
   try {
     const antwort = await readToolResult(await mcpPost(`${srv.localUrl}/mcp`, "t-startsprache-probe", toolCall("list_calls")));
-    assert.equal(antwort.content[0].text, MCP_TEXTS.en.emptyCalls, "die Leerliste an die KI ist englisch");
+    assert.equal(antwort.content[0].text, HINWEIS_KEINE_ANRUFE, "die Leerliste an die KI ist englisch");
     assert.equal(antwort._meta[WIDGET_SPRACHE_META], "de");
   } finally {
     await srv.stop();
@@ -128,7 +129,7 @@ test("Probe-MCP list_calls: Leerliste ohne Anruf ist englisch, auch bei Weltstan
     const antwort = await readToolResult(
       await mcpPost(`${srv.localUrl}/intern/probe/mcp`, PROBE_ZUGANG_SCHLUESSEL, toolCall("list_calls", { language: "de" })),
     );
-    assert.equal(antwort.content[0].text, MCP_TEXTS.en.emptyCalls, "die Leerliste an die KI ist englisch");
+    assert.equal(antwort.content[0].text, HINWEIS_KEINE_ANRUFE, "die Leerliste an die KI ist englisch");
   } finally {
     await srv.stop();
     await idp.close();

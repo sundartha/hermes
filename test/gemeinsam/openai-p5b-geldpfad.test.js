@@ -8,7 +8,6 @@ import { CAP_FAILURE_REASON, BUDGET_FAILURE_REASON } from "../../src/telephony/c
 import { MCP_BASE_INSTRUCTIONS } from "../../src/mcp-server-info.js";
 import { FAILURE_REASON_TEXTS } from "../../src/i18n/failure-reason-texts.ts";
 import { SUPPORTED_LANGUAGES } from "../../src/i18n/locales.ts";
-import { MCP_TEXTS } from "../../src/i18n/mcp-texts.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import {
   seedState,
@@ -24,6 +23,9 @@ import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
 const CALL_ID = "call_p5b";
 const HTTP_OK = 200;
+const HINWEIS_WERKZEUG_BERECHTIGUNG =
+  "Note: live questions during the call only reach this chat if the connector's tool " +
+  "permission is granted.";
 
 function captureTools(ctx) {
   const handlers = new Map();
@@ -241,7 +243,7 @@ async function placeCallText({ consultAllowed, language }) {
 }
 
 test("P5b (O-27 Teil 2, Fall F): der Hinweis haengt weiterhin an jedem place_call-Ergebnis mit Consult, in JEDER unterstuetzten Sprache englisch", async () => {
-  const hint = MCP_TEXTS.en.consultPermissionHint;
+  const hint = HINWEIS_WERKZEUG_BERECHTIGUNG;
   for (const language of SUPPORTED_LANGUAGES) {
     const withConsult = await placeCallText({ consultAllowed: true, language });
     assert.ok(withConsult.includes(hint), `Sprache ${language}: englischer Hinweis vorhanden mit Consult`);
@@ -277,7 +279,7 @@ const SACHINFORMATION_MARKER = {
   fr: "autorisation",
 };
 
-test("P5b (O-27 Teil 2, Fall G): keine Aufforderung in irgendeiner Sprachfassung, mit Positiv-Kontrolle gegen den Bestand", () => {
+test("P5b (O-27 Teil 2, Fall G): keine Aufforderung in irgendeiner Sprachfassung, mit Positiv-Kontrolle gegen den Bestand", async () => {
   assert.deepEqual(
     Object.keys(AUFFORDERUNGS_MARKER).sort(),
     [...SUPPORTED_LANGUAGES].sort(),
@@ -295,13 +297,9 @@ test("P5b (O-27 Teil 2, Fall G): keine Aufforderung in irgendeiner Sprachfassung
       `${language}: Positiv-Kontrolle Modalverb im Bestandstext`,
     );
 
-    const neu = MCP_TEXTS.en.consultPermissionHint;
+    const neu = await placeCallText({ consultAllowed: true, language });
     assert.ok(!neu.includes(wertLabel), `${language}: kein Wert-Label 'Zulassen'/'Allow'/...`);
     assert.ok(!neu.includes(modalverb), `${language}: kein Modalverb 'muss'/'needs to be set'/...`);
+    assert.ok(neu.includes(SACHINFORMATION_MARKER.en), `${language}: Gegenstand (permission) bleibt genannt`);
   }
-
-  assert.ok(
-    MCP_TEXTS.en.consultPermissionHint.includes(SACHINFORMATION_MARKER.en),
-    "en: Gegenstand (permission) bleibt genannt",
-  );
 });

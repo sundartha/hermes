@@ -15,10 +15,12 @@ import {
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { registerTools } from "../../src/mcp-tools.js";
 import { registerNoTenantStubs, buildNoTenantResult, _noTenantFacade } from "../../src/mcp-no-tenant.js";
-import { MCP_TEXTS } from "../../src/i18n/mcp-texts.ts";
 import { TOOL_SECURITY_SCHEMES } from "../../src/mcp-security-schemes.js";
 
 const ZEITGRENZE_MS = 120_000;
+const TEXT_OHNE_HERMES_KONTO =
+  "No Hermes account is linked to this sign-in. Please sign in again with the account you " +
+  "use for Hermes. Without a Hermes account this tool is not available.";
 
 const HTTP_OK = 200;
 const HTTP_UNAUTHORIZED = 401;
@@ -72,7 +74,7 @@ test("Unit S2: buildNoTenantResult() - Form + englischer Inhalt, KEIN Link/URL/T
   assert.ok(challenge[0].includes('error="insufficient_scope"'));
   assert.ok(Object.isFrozen(result), "Ergebnis ist eingefroren");
   assert.ok(Object.isFrozen(result._meta), "_meta ist eingefroren");
-  assert.equal(text, MCP_TEXTS.en.errors.no_tenant_linked, "der Text ohne Hermes-Konto ist englisch");
+  assert.equal(text, TEXT_OHNE_HERMES_KONTO, "der Text ohne Hermes-Konto ist englisch");
 });
 
 test("Unit S3 (i): die interne Fassade hat GENAU zwei Methoden, KEIN legacy tool()", () => {

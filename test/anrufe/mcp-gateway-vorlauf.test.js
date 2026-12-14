@@ -2,10 +2,8 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import { test, before, after, beforeEach } from "node:test";
 
-import { MCP_TEXTS } from "../../src/i18n/mcp-texts.ts";
 import { captureToolHandlers } from "../gemeinsam/werkzeug-registrierung.js";
 
-const EN = MCP_TEXTS.en;
 const MCP_ERROR_CODE = {
   UPSTREAM_INVALID: "upstream_invalid",
   UPSTREAM_INCOMPLETE: "upstream_incomplete",
@@ -16,6 +14,23 @@ const MCP_ERROR_CODE = {
   REQUEST_REJECTED: "request_rejected",
   CALL_START_REJECTED: "call_start_rejected",
 };
+const FEHLERTEXT = {
+  [MCP_ERROR_CODE.UPSTREAM_INVALID]: "The phone agent did not return a valid response. Please try again later.",
+  [MCP_ERROR_CODE.UPSTREAM_INCOMPLETE]: "The phone agent returned an incomplete response. Please try again later.",
+  [MCP_ERROR_CODE.UPSTREAM_UNREACHABLE]: "The phone agent is currently unavailable. Please try again later.",
+  [MCP_ERROR_CODE.CALL_START_UNCONFIRMED]:
+    "Timed out while starting the call - the call may already be running. Do NOT call " +
+    "place_call again blindly: check list_calls or get_call_status instead to see the " +
+    "current state.",
+  [MCP_ERROR_CODE.NOT_FOUND]: "No call with this ID was found for your account. list_calls shows the recent calls.",
+  [MCP_ERROR_CODE.NOT_PERMITTED]: "This action is not available for your Hermes account.",
+  [MCP_ERROR_CODE.REQUEST_REJECTED]: "The request was rejected. Please check the input and try again.",
+  [MCP_ERROR_CODE.CALL_START_REJECTED]:
+    "The call could not be started. Please check the status with list_calls before calling again.",
+};
+const TEXT_ANRUFPAUSE =
+  "Outbound calls are temporarily paused by the Hermes operator. No call was placed. " +
+  "Please try again later.";
 const PLACE_ARGS = {
   to: "+4915112345678",
   objective: "Termin vereinbaren",
@@ -80,19 +95,19 @@ async function mitAbbruch(name, lauf) {
 }
 
 const STATUS_FAELLE = [
-  { status: 500, body: {}, erwartet: EN.errors[MCP_ERROR_CODE.CALL_START_REJECTED] },
-  { status: 599, body: {}, erwartet: EN.errors[MCP_ERROR_CODE.CALL_START_REJECTED] },
-  { status: 500, body: { reason: 5 }, erwartet: EN.errors[MCP_ERROR_CODE.CALL_START_REJECTED] },
-  { status: 500, body: { reason: "frozen" }, erwartet: EN.denials.frozen },
-  { status: 499, body: {}, erwartet: EN.errors[MCP_ERROR_CODE.REQUEST_REJECTED] },
-  { status: 600, body: {}, erwartet: EN.errors[MCP_ERROR_CODE.UPSTREAM_UNREACHABLE] },
+  { status: 500, body: {}, erwartet: FEHLERTEXT[MCP_ERROR_CODE.CALL_START_REJECTED] },
+  { status: 599, body: {}, erwartet: FEHLERTEXT[MCP_ERROR_CODE.CALL_START_REJECTED] },
+  { status: 500, body: { reason: 5 }, erwartet: FEHLERTEXT[MCP_ERROR_CODE.CALL_START_REJECTED] },
+  { status: 500, body: { reason: "frozen" }, erwartet: TEXT_ANRUFPAUSE },
+  { status: 499, body: {}, erwartet: FEHLERTEXT[MCP_ERROR_CODE.REQUEST_REJECTED] },
+  { status: 600, body: {}, erwartet: FEHLERTEXT[MCP_ERROR_CODE.UPSTREAM_UNREACHABLE] },
   { status: 400, body: { error: "objective ist zu lang." }, erwartet: "objective ist zu lang." },
-  { status: 400, body: { error: 5 }, erwartet: EN.errors[MCP_ERROR_CODE.REQUEST_REJECTED] },
-  { status: 404, body: { error: "versteckt" }, erwartet: EN.errors[MCP_ERROR_CODE.NOT_FOUND] },
-  { status: 400, body: { error: "versteckt", reason: "frozen" }, erwartet: EN.denials.frozen },
-  { status: 400, roh: "kein json", erwartet: EN.errors[MCP_ERROR_CODE.REQUEST_REJECTED] },
-  { status: 500, roh: "null", erwartet: EN.errors[MCP_ERROR_CODE.CALL_START_REJECTED] },
-  { status: 403, roh: "null", erwartet: EN.errors[MCP_ERROR_CODE.NOT_PERMITTED] },
+  { status: 400, body: { error: 5 }, erwartet: FEHLERTEXT[MCP_ERROR_CODE.REQUEST_REJECTED] },
+  { status: 404, body: { error: "versteckt" }, erwartet: FEHLERTEXT[MCP_ERROR_CODE.NOT_FOUND] },
+  { status: 400, body: { error: "versteckt", reason: "frozen" }, erwartet: TEXT_ANRUFPAUSE },
+  { status: 400, roh: "kein json", erwartet: FEHLERTEXT[MCP_ERROR_CODE.REQUEST_REJECTED] },
+  { status: 500, roh: "null", erwartet: FEHLERTEXT[MCP_ERROR_CODE.CALL_START_REJECTED] },
+  { status: 403, roh: "null", erwartet: FEHLERTEXT[MCP_ERROR_CODE.NOT_PERMITTED] },
 ];
 
 for (const { status, body, roh, erwartet } of STATUS_FAELLE) {
@@ -109,11 +124,11 @@ test("mcp-gateway-vorlauf: Zeitablauf und Abbruch beim Anrufstart melden CALL_ST
     antwort = { haengen: true };
     const result = await mitAbbruch(name, platziere);
     assert.equal(result.isError, true, name);
-    assert.equal(result.content[0].text, EN.errors[MCP_ERROR_CODE.CALL_START_UNCONFIRMED], name);
+    assert.equal(result.content[0].text, FEHLERTEXT[MCP_ERROR_CODE.CALL_START_UNCONFIRMED], name);
   }
   antwort = { haengen: true };
   const andere = await mitAbbruch("SonstigerFehler", platziere);
-  assert.equal(andere.content[0].text, EN.errors[MCP_ERROR_CODE.UPSTREAM_UNREACHABLE]);
+  assert.equal(andere.content[0].text, FEHLERTEXT[MCP_ERROR_CODE.UPSTREAM_UNREACHABLE]);
 });
 
 test("mcp-gateway-vorlauf: place_call sendet den Koerper als JSON, ein Abbruch ohne Koerper sendet keinen", async () => {
@@ -164,7 +179,7 @@ for (const { tool, args, body, roh, code } of FELD_FAELLE) {
     antwort = { status: 200, body, roh };
     const result = await werkzeug(tool)(args);
     assert.equal(result.isError, true);
-    assert.equal(result.content[0].text, EN.errors[code]);
+    assert.equal(result.content[0].text, FEHLERTEXT[code]);
   });
 }
 
@@ -181,8 +196,8 @@ test("mcp-gateway-vorlauf: vollstaendige Antworten passieren die Pflichtfeld-Pru
 test("mcp-gateway-vorlauf: 403 mit Grund bei cancel_call liefert den Ablehnungstext, ohne Grund den Nicht-erlaubt-Text", async () => {
   antwort = { status: 403, body: { reason: "frozen" } };
   const mitGrund = await werkzeug("cancel_call")({ call_id: "c1" });
-  assert.equal(mitGrund.content[0].text, EN.denials.frozen);
+  assert.equal(mitGrund.content[0].text, TEXT_ANRUFPAUSE);
   antwort = { status: 403, body: {} };
   const ohneGrund = await werkzeug("cancel_call")({ call_id: "c1" });
-  assert.equal(ohneGrund.content[0].text, EN.errors[MCP_ERROR_CODE.NOT_PERMITTED]);
+  assert.equal(ohneGrund.content[0].text, FEHLERTEXT[MCP_ERROR_CODE.NOT_PERMITTED]);
 });
