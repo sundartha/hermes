@@ -63,7 +63,7 @@ for (const [bereich, tabelle] of Object.entries(TABELLEN)) {
   });
 }
 
-const FEHLERSATZ_MIT_NAME = "Hier ist der KI-Assistent von Frieda. Es ist ein technischer Fehler aufgetreten, bitte rufen Sie später noch einmal an.";
+const FEHLERSATZ_MIT_NAME = LOCALES.en.inboundFehlersatz(OWNER);
 
 function ergaenze(store) {
   const anruf = (id) => store.getCall(id);
