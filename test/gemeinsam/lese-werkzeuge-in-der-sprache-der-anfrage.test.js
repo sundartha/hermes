@@ -30,7 +30,12 @@ const SPRACHFELD_BESCHREIBUNG =
   "There is no default. It is the language of the labels shown to the user with this result; it does not change the language of the call. " +
   "A malformed code is REJECTED with an error.";
 const FORMFALSCHE_CODES = ["x!", "", "de_DE"];
-const BERECHTIGUNG_KEINE = Object.freeze({ de: "Gibt keine Daten weiter", en: "Shares no data", fr: "Ne partage aucune donnée" });
+const BERECHTIGUNG_NEUES_KONTO = Object.freeze({
+  de: "Darf Zusammenfassungen weitergeben",
+  en: "May share summaries",
+  fr: "Peut partager les résumés",
+});
+const BERECHTIGUNG_OHNE_FREIGABEN_FR = "Ne partage aucune donnée";
 const ANY = z.object({}).passthrough();
 
 const DEUTSCHER_ANRUF = beendeterAnruf({ id: "call_sprache_de", language: "de" });
@@ -113,7 +118,7 @@ async function pruefeStatusUndNummer(werkzeug, modell) {
     const status = await werkzeug("get_agent_status", { language: sprache });
     assert.equal(
       status.structuredContent?.permissions,
-      BERECHTIGUNG_KEINE[sprache],
+      BERECHTIGUNG_NEUES_KONTO[sprache],
       `der Berechtigungssatz steht in der Sprache der Anfrage (${sprache})`,
     );
   }
@@ -223,6 +228,6 @@ test("Lese-Werkzeuge ueber stdio: tools/list verlangt language, ohne language Fe
       pruefeBeschriftungen(ergebnis, modell, `${name} fr ueber stdio`);
     }
     const status = await rufe(client, "get_agent_status", { language: "fr" });
-    assert.equal(status.structuredContent?.permissions, BERECHTIGUNG_KEINE.fr, "der Berechtigungssatz steht ueber stdio in fr");
+    assert.equal(status.structuredContent?.permissions, BERECHTIGUNG_OHNE_FREIGABEN_FR, "der Berechtigungssatz steht ueber stdio in fr");
   });
 });
