@@ -282,8 +282,8 @@ test("IEL-B4a-20: Neustart pg - Zustaende + Nachlauf-Marker ueberleben einen Reo
     to: "+491700000002",
     tenantId: BOOTSTRAP,
   });
-  store.recordCostProfile(gebundenCall.id, KOSTENPROFIL.TELNYX_INBOUND_EL_CONVAI);
-  store.bindInboundElConversation(gebundenCall.id, { conversationId: CONV_A, nowIso: T0_ISO });
+  await store.recordCostProfile(gebundenCall.id, KOSTENPROFIL.TELNYX_INBOUND_EL_CONVAI);
+  store.bindInboundElConversation(gebundenCall.id, { conversationId: CONV_A, nowIso: T0_ISO, stand: await store.leseCall(gebundenCall.id) });
   store.markInboundElNachlaufStarted(gebundenCall.id, T1_ISO);
 
   const rueckfallCall = store.createCall({
@@ -317,8 +317,8 @@ test("IEL-B4a-21: pg - ein Folge-Flush setzt gebundene Marker nicht auf NULL zur
     to: "+491700000002",
     tenantId: BOOTSTRAP,
   });
-  store.recordCostProfile(call.id, KOSTENPROFIL.TELNYX_INBOUND_EL_CONVAI);
-  store.bindInboundElConversation(call.id, { conversationId: CONV_A, nowIso: T0_ISO });
+  await store.recordCostProfile(call.id, KOSTENPROFIL.TELNYX_INBOUND_EL_CONVAI);
+  store.bindInboundElConversation(call.id, { conversationId: CONV_A, nowIso: T0_ISO, stand: await store.leseCall(call.id) });
   await store.save();
 
   store.markAnswered(call.id);
@@ -345,8 +345,8 @@ test("IEL-B4a-22: pg - eine Bestandstabelle ohne die drei Spalten bekommt sie pe
     to: "+491700000002",
     tenantId: BOOTSTRAP,
   });
-  nachgezogen.recordCostProfile(call.id, KOSTENPROFIL.TELNYX_INBOUND_EL_CONVAI);
-  const ergebnis = nachgezogen.bindInboundElConversation(call.id, { conversationId: CONV_A, nowIso: T0_ISO });
+  await nachgezogen.recordCostProfile(call.id, KOSTENPROFIL.TELNYX_INBOUND_EL_CONVAI);
+  const ergebnis = nachgezogen.bindInboundElConversation(call.id, { conversationId: CONV_A, nowIso: T0_ISO, stand: await nachgezogen.leseCall(call.id) });
   assert.equal(ergebnis.bound, true);
   await nachgezogen.save();
 

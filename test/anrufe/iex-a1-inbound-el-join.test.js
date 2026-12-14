@@ -73,11 +73,12 @@ async function seedInboundEl() {
     twilioSid: TRAEGER_SID,
     tenantId: BOOTSTRAP,
   });
-  pgStore.recordCostProfile(call.id, KOSTENPROFIL.TELNYX_INBOUND_EL_CONVAI);
-  pgStore.markAnswered(call.id);
+  await pgStore.recordCostProfile(call.id, KOSTENPROFIL.TELNYX_INBOUND_EL_CONVAI);
+  await pgStore.markAnswered(call.id);
   pgStore.bindInboundElConversation(call.id, {
     conversationId: "conv_iex_a1_inbound",
     nowIso: new Date().toISOString(),
+    stand: await pgStore.leseCall(call.id),
   });
   pgStore.markInboundElNachlaufStarted(call.id, new Date().toISOString());
   await pgStore.save();
@@ -101,9 +102,9 @@ function traegerZeile(callId, traeger) {
   return pgStore.callCostEvidence(callId).find((zeile) => zeile.traeger === traeger);
 }
 
-function ergebniswegFertig(callId) {
+async function ergebniswegFertig(callId) {
   const elZeileDa = Boolean(traegerZeile(callId, KOSTENART.ELEVENLABS_CONVAI));
-  return elZeileDa && pgStore.getCall(callId).status !== "active";
+  return elZeileDa && (await pgStore.leseCall(callId)).status !== "active";
 }
 
 async function holeErgebnis(t, callId, conversation) {
@@ -122,7 +123,7 @@ async function holeErgebnis(t, callId, conversation) {
     pgStore.endCallRecord(callId, "completed");
   }
   const joinZeilen = fehlerZeilen.filter((zeile) => zeile.includes(JOIN_LOG));
-  return { call: pgStore.getCall(callId), joinZeilen };
+  return { call: await pgStore.leseCall(callId), joinZeilen };
 }
 
 test("IEX-A1-1: Inbound-EL mit UUID-call_id -> kein Join-Log, kein sipCallId, keine telnyx_sip-Zeile, Leg-Referenz = Traeger", { timeout: ZEITGRENZE_MS }, async (t) => {

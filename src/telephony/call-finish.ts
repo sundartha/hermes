@@ -223,6 +223,16 @@ async function gespeicherteSummary(store: Speicher, callId: string): Promise<str
   return store.getCall?.(callId)?.summary;
 }
 
+async function neuGelesen(store: Speicher, call: Anruf): Promise<Anruf> {
+  try {
+    const gelesen = store.leseCallUngebunden ? await store.leseCallUngebunden(call.id) : store.getCall?.(call.id);
+    return gelesen ?? call;
+  } catch (err) {
+    console.error(`[summary] Anruf neu lesen fehlgeschlagen call=${call.id}: ${fehlerText(err)}`);
+    return call;
+  }
+}
+
 async function summaryOf({ store, config, summarizeCall, call }: {
   store: Speicher;
   config: Konfiguration;
@@ -362,13 +372,14 @@ export function makeCallFinish({
 
   async function deliverSummary(call: Anruf, texts: Texte): Promise<void> {
     const result = await summaryOf({ store, config, summarizeCall, call });
-    const grundSatz = await grundSatzZu(call, fremdeTexte);
+    const aktuell = await neuGelesen(store, call);
+    const grundSatz = await grundSatzZu(aktuell, fremdeTexte);
     const kept =
-      keepsTranscriptForDiagnosis(call, config.privacy) || keepsForCustomer({ store, config, call, summaryCreated: Boolean(result) });
+      keepsTranscriptForDiagnosis(call, config.privacy) || keepsForCustomer({ store, config, call: aktuell, summaryCreated: Boolean(result) });
     if (!kept) await store.purgeTranscript(call.id);
     if (!result) return;
     const who = call.direction === "outbound" ? texts.subjectOutbound(call.to) : texts.subjectInbound(call.from);
-    const summary = await zusammenfassungMitGrund({ store, call, summary: result.summary, grundSatz });
+    const summary = await zusammenfassungMitGrund({ store, call: aktuell, summary: result.summary, grundSatz });
     await notifySafely(store, { title: texts.summaryTitle, body: `${who}: ${summary}`, callId: call.id });
   }
 

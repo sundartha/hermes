@@ -60,7 +60,7 @@ test("Aenderung K6: ist die erste von zwei Aenderungen fertig und die zweite lae
   assert.equal(gelesen?.failureReason, GRUND);
 });
 
-test("Aenderung K7: fand eine Ergebnis-Aenderung die Zeile eines eigenen Anrufs nicht und steht sie danach wieder in der Datenbank, liefern leseCall und getCall den Anruf", async () => {
+test("Aenderung K7: fand eine Ergebnis-Aenderung die Zeile eines eigenen Anrufs nicht und steht sie danach wieder in der Datenbank, liefert leseCall den Anruf", async () => {
   const db = await datenbankMitKunde(KUNDE);
   const { store } = await instanzAuf(db);
   const callId = await gespeicherterAnruf(store, KUNDE);
@@ -73,7 +73,6 @@ test("Aenderung K7: fand eine Ergebnis-Aenderung die Zeile eines eigenen Anrufs 
   const gelesen = await store.leseCall(callId);
   assert.equal(gelesen?.id, callId, "leseCall liefert den wieder eingesetzten Anruf aus der Datenbank");
   assert.equal(gelesen.status, "active");
-  assert.equal(store.getCall(callId)?.id, callId);
 });
 
 test("Aenderung K8: leseCall eines aktiven eigenen Anrufs laesst ihn bewacht, nach dem Beenden in der Datenbank ist er nach dem naechsten leseCall nicht mehr bewacht", async () => {

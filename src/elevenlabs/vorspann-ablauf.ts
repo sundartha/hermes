@@ -271,6 +271,21 @@ function behandleNachArt({ args, behandle, now }: { args: Anfrage; behandle: (ar
   return undefined;
 }
 
+const gelesenOder = <T>(gelesen: Anruf | null, ersatz: T): Anruf | T => gelesen ?? ersatz;
+
+async function zumAuflegen(store: Speicher, call: Bezug): Promise<Bezug> {
+  try {
+    return gelesenOder(await store.leseCall(call.id), call);
+  } catch (fehler) {
+    logFehler("lesen", call.id, fehler);
+    return call;
+  }
+}
+
+async function aktuellFuerWahl(store: Speicher, call: Anruf): Promise<Anruf> {
+  return gelesenOder(await store.leseCall(call.id), { ...call, status: "cancelled" });
+}
+
 export function makeVorspannAblauf({
   voiceControl,
   store,
@@ -287,7 +302,7 @@ export function makeVorspannAblauf({
 }: Abhaengigkeiten): VorspannAblauf {
   setzeInstanzKennung(config);
   const vermerkeElFehlerFuer = (call: Bezug, ohneAnnahme?: boolean) => vermerkeElFehler({ call, store, inboundBridges, now, ohneAnnahme });
-  const legeBeideBeineAufMitUhr = (args: Beine) => legeBeideBeineAuf({ ...args, now, vorspannZustand });
+  const legeBeideBeineAufMitUhr = async (args: Beine) => legeBeideBeineAuf({ ...args, call: await zumAuflegen(store, args.call), now, vorspannZustand });
   const beineAufFuer = (call: Bezug, zustand: VorspannZustand) => legeBeideBeineAufMitUhr({ call, zustand, steuerung: voiceControl(call.provider) });
   const ladeZustand: LadeZustand = async (call) => zustandVon(await vorspannZustand.lade(zustandsRef(call)));
 
@@ -376,5 +391,5 @@ export function makeVorspannAblauf({
     }
   }
 
-  return { pruefe: ({ call }) => pruefeWahl({ call, ausgehendGesperrt }), waehle, beiFrist: beiVorspannFristVon({ store, inboundBridges, now, ladeZustand, beineAuf: beineAufFuer, beiKlingel: (callId) => beiKlingelfrist({ callId, ladeZustand, store, voiceControl, beiAufgelegt, vorspannZustand }) }), behandle: (args) => behandleNachArt({ args, behandle, now }), gesagterText: (callId, tenantId) => vorspannZustand.leseText({ tenantId, callId }) };
+  return { pruefe: async ({ call }) => pruefeWahl({ call: await aktuellFuerWahl(store, call), ausgehendGesperrt }), waehle, beiFrist: beiVorspannFristVon({ store, inboundBridges, now, ladeZustand, beineAuf: beineAufFuer, beiKlingel: (callId) => beiKlingelfrist({ callId, ladeZustand, store, voiceControl, beiAufgelegt, vorspannZustand }) }), behandle: (args) => behandleNachArt({ args, behandle, now }), gesagterText: (callId, tenantId) => vorspannZustand.leseText({ tenantId, callId }) };
 }

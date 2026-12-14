@@ -112,8 +112,8 @@ test("Fahrzeug Routen: makeCallRoutes mit der Vorspann-Attrappe waehlt nur ueber
     assert.equal(antwort.status, HTTP_OK);
     const { callId } = await antwort.json();
     assert.deepEqual(attrappe.gewaehlt, [callId]);
-    const { calls } = store.load();
-    assert.equal(calls.find((eintrag) => eintrag.id === callId).callControlId, `cc_callee_${callId}`);
+    const gelesen = await store.leseCall(callId);
+    assert.equal(gelesen.callControlId, `cc_callee_${callId}`);
     assert.deepEqual(versuche, []);
   } finally {
     await new Promise((resolve) => server.close(resolve));

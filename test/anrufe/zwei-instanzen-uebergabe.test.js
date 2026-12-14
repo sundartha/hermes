@@ -15,6 +15,7 @@ const GESPRAECH = Object.freeze([
 ]);
 const GESPRAECH_TEXTE = GESPRAECH.map((zeile) => zeile.message);
 const ZEILEN_SQL = "SELECT text FROM transcript_segment WHERE call_id = $1 ORDER BY id";
+const BRUECKE_SQL = "SELECT bridged_at IS NOT NULL AS verbunden FROM call WHERE id = $1";
 
 async function endeInReihenfolge(t, [erste, zweite]) {
   if (!postgresVorhanden()) return t.skip("kein Postgres");
@@ -28,6 +29,7 @@ async function endeInReihenfolge(t, [erste, zweite]) {
         return zeilen.length >= mindestens && zeilen;
       });
     const [vorspann] = await mindestensZeilen(VORSPANN_ZEILEN);
+    await warteBis(t, { quellen: [aenderungen] }, async () => (await sql(BRUECKE_SQL, [callId])).rows[0]?.verbunden === true);
     beendeGespraech(`conv_${callId}`, GESPRAECH);
     await sendeEnde(instanzen[erste], callId);
     await mindestensZeilen(VORSPANN_ZEILEN + GESPRAECH.length);

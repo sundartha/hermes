@@ -169,7 +169,7 @@ test("E1: reconcileVoiceBudget bucht + persistiert denselben Estimate-Wert, stab
     assert.equal(persisted.estimatedCostPeriodKey, bucket.budgetPeriodKey, "Anker = Perioden-Stempel NACH der Buchung");
 
     const costCentsBeforeSecond = store.usageOf(tenantId).costCents;
-    await metering.reconcileVoiceBudget(mirrored);
+    await metering.reconcileVoiceBudget(await store.leseCall(created.id));
     assert.equal((await ausDerDatenbank()).estimatedCostCents, 18, "set-once: Estimate bleibt 18");
     assert.equal(
       store.usageOf(tenantId).costCents,

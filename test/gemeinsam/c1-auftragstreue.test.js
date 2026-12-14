@@ -95,7 +95,7 @@ test("systemPrompt outbound de lockert den Scope-Guard, behaelt aber die Wait-Si
 test("summarizeCall mappt objective_achieved trotz abgebrochenem Folge-Subdialog auf true", async () => {
   const call = await store.leseCall(CALL_ID);
   await summarizeCall(call);
-  assert.equal(call.objectiveAchieved, true);
+  assert.equal((await store.leseCall(CALL_ID)).objectiveAchieved, true);
 });
 
 test("summarizeCall sendet den auftrags-gebundenen Summary-Prompt ans Modell", async () => {
@@ -180,7 +180,7 @@ test("summarizeCall legt next_steps der Modell-Antwort strukturiert in die Ergeb
     delete MOCK_DECISION.outcome;
     delete MOCK_DECISION.next_steps;
   }
-  assert.deepEqual(call.result.nextSteps, [schritt]);
+  assert.deepEqual((await store.leseCall(CALL_ID)).result.nextSteps, [schritt]);
 });
 
 test("summarizeCall ohne next_steps in der Modell-Antwort ergibt eine leere Liste", async () => {
@@ -191,5 +191,5 @@ test("summarizeCall ohne next_steps in der Modell-Antwort ergibt eine leere List
   } finally {
     delete MOCK_DECISION.outcome;
   }
-  assert.deepEqual(call.result.nextSteps, []);
+  assert.deepEqual((await store.leseCall(CALL_ID)).result.nextSteps, []);
 });

@@ -12,7 +12,9 @@ interface NachlaufAnruf extends AbschlussAnruf {
 }
 
 interface NachlaufSpeicher {
-  load(): { calls: NachlaufAnruf[] };
+  load(): { calls: NachlaufAnruf[]; tenants?: { id: string }[] };
+  anrufeDesMandanten?(tenantId: string): Promise<NachlaufAnruf[]>;
+  callCostEvidenceNachladen?(callId: string): Promise<unknown>;
   callCostEvidence(callId: string): AbschlussBeleg[];
   oeffneKostenAbgleichErneut(callId: string): unknown;
 }
@@ -54,15 +56,23 @@ export function istImPhasenschnittGelatcht({ call, belege }: {
   return { treffer: true };
 }
 
+async function kandidaten(store: NachlaufSpeicher): Promise<NachlaufAnruf[]> {
+  const state = store.load();
+  if (!store.anrufeDesMandanten) return state.calls;
+  const gelesen: NachlaufAnruf[] = [];
+  for (const { id } of state.tenants ?? []) gelesen.push(...(await store.anrufeDesMandanten(id)));
+  return gelesen;
+}
+
 async function laufUeberAnrufe({ store, apply, trifftZu }: {
   store: NachlaufSpeicher;
   apply: boolean;
   trifftZu: (call: NachlaufAnruf, belege: AbschlussBeleg[]) => Pruefung;
 }): Promise<NachlaufBericht> {
-  const state = store.load();
   const report: NachlaufBericht = { apply, scanned: 0, treffer: [], skipped: [] };
-  for (const call of state.calls) {
+  for (const call of await kandidaten(store)) {
     report.scanned++;
+    await store.callCostEvidenceNachladen?.(call.id);
     const belege = store.callCostEvidence(call.id);
     const pruefung = trifftZu(call, belege);
     if (!pruefung.treffer) {

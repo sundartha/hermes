@@ -52,6 +52,7 @@ export async function offenerAnruf(speicher, { mandant = MANDANT_A, endeVorStund
   if (beendet) await speicher.setCallEndedAt(call.id, "completed", ende);
   if (kosten !== null) {
     speicher.addVoiceUsageCostCents(mandant, kosten);
+    await speicher.drainFlushes();
     await speicher.recordCallEstimatedCostCents(call.id, { costCents: kosten, chargeAnchors: { spendMonthKey: "2026-09", periodKey: "2026-09" } });
   }
   await speicher.drainFlushes();

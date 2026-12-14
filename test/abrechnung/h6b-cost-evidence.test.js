@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 
-import { before, test } from "node:test";
+import { test } from "node:test";
 import { makePgTestStore } from "../pg-helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { settlementProjektion } from "../../src/billing/kosten-projektion.ts";
@@ -15,11 +15,7 @@ const QUELLE_MAX = 64;
 const TENANT_ID = BOOTSTRAP_TENANT_ID;
 const ANDERER_TRAEGER = KOSTENART.AI_TOKEN;
 
-let store;
-
-before(async () => {
-  ({ store } = await makePgTestStore());
-});
+const { store } = await makePgTestStore();
 
 function neu() {
   const call = store.createCall({

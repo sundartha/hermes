@@ -544,8 +544,11 @@ const leseCallUngebundenBestEffort = async (store: Speicher, callId: string, log
 
 const statusCallFinden = (req: Aufruf, store: Speicher): Promise<{ call?: AnrufOderLeer; fehler?: true }> | { call: Anruf } => {
   const callId = queryText(req.query.callId);
-  const gespiegelt = !store.leseCall || callId === "" ? store.getCall(VOICE_KOERPER.parse(req.body).CallSid) : null;
-  return gespiegelt ? { call: gespiegelt } : leseCallMitFehler(store, callId, STATUS_LOG_PREFIX);
+  const callSid = VOICE_KOERPER.parse(req.body).CallSid;
+  const gespiegelt = (!store.leseCall || callId === "") && typeof store.getCall === "function" ? store.getCall(callSid) : null;
+  if (gespiegelt) return { call: gespiegelt };
+  if (callId === "") return lesenMitFehler(() => leseCall(store, callSid ?? ""), callId, STATUS_LOG_PREFIX);
+  return leseCallMitFehler(store, callId, STATUS_LOG_PREFIX);
 };
 
 async function vermerkeElBein(req: Aufruf, res: Antwort, { store, inboundBridges, webhookEvents }: VoiceDeps): Promise<void> {

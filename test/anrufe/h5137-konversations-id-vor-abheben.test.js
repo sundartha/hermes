@@ -214,17 +214,18 @@ test("H5137-6: das gezielte Speichern schreibt die ID nur in die Zeile eines lau
   const { store, runner } = await makePgTestStore();
   const beendet = wartendesAnruf(store);
   await store.persistCall(beendet.id);
+  const beendetStand = await store.leseCall(beendet.id);
   await runner.withClient(async (client) => {
     await client.query(`SELECT set_config('app.current_tenant', $1, false)`, [BOOTSTRAP_TENANT_ID]);
     await client.query("UPDATE call SET status = 'completed' WHERE id = $1", [beendet.id]);
   });
   const jetzt = JETZT_ISO;
-  const beendetBindung = store.bindInboundElConversation(beendet.id, { conversationId: KONVERSATION, nowIso: jetzt });
+  const beendetBindung = store.bindInboundElConversation(beendet.id, { conversationId: KONVERSATION, nowIso: jetzt, stand: beendetStand });
   await beendetBindung.dauerhaft;
   assert.equal(await konversationInDatenbank(runner, beendet.id), null);
   const laufend = wartendesAnruf(store);
   await store.persistCall(laufend.id);
-  const laufendBindung = store.bindInboundElConversation(laufend.id, { conversationId: KONVERSATION, nowIso: jetzt });
+  const laufendBindung = store.bindInboundElConversation(laufend.id, { conversationId: KONVERSATION, nowIso: jetzt, stand: await store.leseCall(laufend.id) });
   await laufendBindung.dauerhaft;
   assert.equal(await konversationInDatenbank(runner, laufend.id), KONVERSATION);
 });
@@ -242,7 +243,7 @@ test("H5137-7: das gezielte Speichern hinterlaesst auf der Leitung nicht den Man
     streamToken: H7C2B4B2_BINDUNGS_TOKEN,
   });
   await store.persistCall(call.id);
-  await store.bindInboundElConversation(call.id, { conversationId: KONVERSATION, nowIso: JETZT_ISO }).dauerhaft;
+  await store.bindInboundElConversation(call.id, { conversationId: KONVERSATION, nowIso: JETZT_ISO, stand: await store.leseCall(call.id) }).dauerhaft;
   const mandant = await runner.withClient(async (client) => {
     const { rows } = await client.query("SELECT current_setting('app.current_tenant', true) AS mandant");
     return rows[0].mandant;
@@ -268,10 +269,10 @@ test("H5137-8: dieselbe Bindung ein zweites Mal liefert kein dauerhaft und schre
   await a.init();
   const call = wartendesAnruf(a);
   await a.persistCall(call.id);
-  const erste = a.bindInboundElConversation(call.id, { conversationId: KONVERSATION, nowIso: JETZT_ISO });
+  const erste = a.bindInboundElConversation(call.id, { conversationId: KONVERSATION, nowIso: JETZT_ISO, stand: await a.leseCall(call.id) });
   assert.equal(erste.changed, true);
   await erste.dauerhaft;
-  const zweite = a.bindInboundElConversation(call.id, { conversationId: KONVERSATION, nowIso: JETZT_ISO });
+  const zweite = a.bindInboundElConversation(call.id, { conversationId: KONVERSATION, nowIso: JETZT_ISO, stand: await a.leseCall(call.id) });
   assert.equal(zweite.changed, false);
   assert.equal("dauerhaft" in zweite, false);
   assert.equal(schreibvorgaenge.length, 1);

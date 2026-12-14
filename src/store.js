@@ -243,6 +243,8 @@ const backend = new Proxy(
 export const zustellungSchreiben = async (...argumente) =>
   geoeffnetesBackend().zustellungSchreiben?.(...argumente);
 
+export const getCall = (callId) => geoeffnetesBackend().getCall?.(callId);
+
 export const callActionItemsGespiegelt = (callId) => geoeffnetesBackend().callActionItemsGespiegelt?.(callId);
 
 export const nummernSichern = async (...argumente) =>
@@ -300,7 +302,6 @@ export const {
   newId,
   createCall,
   persistCall,
-  getCall,
   anrufHierBewacht,
   bewachteAnrufe,
   leseCall,

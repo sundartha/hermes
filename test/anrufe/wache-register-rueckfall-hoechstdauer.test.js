@@ -336,7 +336,7 @@ test("Wache-Register (8): das Register führt Kostenprofil, Bindung, Brücke, Na
   const call = await bestaetigterEigenerAnruf();
   const konversation = "conv_wache_nachgefuehrt";
   await store.recordCostProfile(call.id, EL_EINGANG_PROFIL);
-  const bindung = store.bindInboundElConversation(call.id, { conversationId: konversation, nowIso: GEBUNDEN_AM });
+  const bindung = store.bindInboundElConversation(call.id, { conversationId: konversation, nowIso: GEBUNDEN_AM, stand: await store.leseCall(call.id) });
   assert.equal(bindung.changed, true);
   await bindung.dauerhaft;
   const eintragNachBindung = () => store.bewachteAnrufe().find((eintrag) => eintrag.id === call.id);
@@ -381,7 +381,7 @@ test("Wache-Register (10): löscht eraseTenantData einen Mandanten, verlässt de
   assert.equal(store.anrufHierBewacht(geloescht.id), false, "der Anruf des gelöschten Mandanten ist nicht mehr bewacht");
   assert.equal(bewachteKennungen().includes(geloescht.id), false);
   assert.equal(store.anrufHierBewacht(bleibt.id), true, "der Anruf eines anderen Mandanten bleibt bewacht");
-  assert.equal(store.getCall(bleibt.id)?.id, bleibt.id, "der Anruf eines anderen Mandanten bleibt hier gebunden");
+  assert.equal((await store.leseCall(bleibt.id))?.id, bleibt.id, "der Anruf eines anderen Mandanten bleibt hier gebunden");
   await store.endCallRecord(bleibt.id);
 });
 
@@ -428,8 +428,7 @@ test("Wache-Register (14): lädt der Speicher seinen Zustand neu (init), ist kei
 test("Wache-Register (15): ein Registereintrag mit beendetem Status zählt nicht zu den bewachten Anrufen; ein laufender eigener Anruf schon", async () => {
   const beendet = await bestaetigterEigenerAnruf();
   const laufend = await bestaetigterEigenerAnruf();
-  const kopieDesBeendeten = store.load().calls.find((anruf) => anruf.id === beendet.id);
-  kopieDesBeendeten.status = "completed";
+  await beendeAufAndererInstanz(db, beendet.id);
   await store.markAnswered(beendet.id);
   assert.equal(bewachteKennungen().includes(beendet.id), false, "ein Eintrag mit beendetem Status gehört nicht zu bewachteAnrufe()");
   assert.equal(bewachteKennungen().includes(laufend.id), true, "ein laufender eigener Anruf gehört zu bewachteAnrufe()");
