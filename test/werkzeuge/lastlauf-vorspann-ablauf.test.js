@@ -28,7 +28,10 @@ test(
   "Lastlauf-Ablauf place_call -> anruf_status -> anruf_ergebnis: der Vorspann-Weg der Lastlauf-Umgebung liefert eine Anruf-Nummer und der Anruf endet",
   async (t) => {
     if (!postgresVorhanden()) return t.skip("kein Postgres");
-    const umgebung = await starteLokaleUmgebung({});
+    let umgebung;
+    await assert.doesNotReject(async () => {
+      umgebung = await starteLokaleUmgebung({ signal: t.signal });
+    }, "die Lasttest-Umgebung startet");
     t.after(() => umgebung.schliessen());
     const mcp = { ziel: umgebung.ziele[0], token: umgebung.konfiguration.tokens[0] };
 
