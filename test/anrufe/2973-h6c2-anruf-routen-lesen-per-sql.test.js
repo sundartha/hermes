@@ -187,12 +187,12 @@ test("H6c2-3: cancel eines unbekannten Anrufs und eines fremden Mandanten antwor
   await mitServer(routen(b, KUNDE), async (post) => {
     const unbekannt = await post("/api/calls/call_gibt_es_nicht/cancel");
     assert.equal(unbekannt.status, 404);
-    assert.deepEqual(JSON.parse(unbekannt.text), { error: "not found" });
+    assert.deepEqual(JSON.parse(unbekannt.text), { error: "not_found" });
   });
   await mitServer(routen(b, FREMD), async (post) => {
     const fremd = await post(`/api/calls/${call.id}/cancel`);
     assert.equal(fremd.status, 404);
-    assert.deepEqual(JSON.parse(fremd.text), { error: "not found" });
+    assert.deepEqual(JSON.parse(fremd.text), { error: "not_found" });
   });
 });
 

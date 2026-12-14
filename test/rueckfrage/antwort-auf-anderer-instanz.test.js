@@ -116,7 +116,7 @@ test("Rueckfrage-Antwort: ein anderer Mandant bekommt fuer den Anruf auf jeder I
   for (const instanz of [a, b]) {
     const antwort = await beantworte(instanz, FREMD, { callId: call.id, eventId });
     assert.equal(antwort.status, HTTP_NOT_FOUND);
-    assert.deepEqual(JSON.parse(antwort.text), { error: "not found" });
+    assert.deepEqual(JSON.parse(antwort.text), { error: "not_found" });
   }
   assert.deepEqual(await zeile(db, call.id), vorher);
 });

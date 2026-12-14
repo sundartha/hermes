@@ -213,7 +213,7 @@ test("GET /api/calls/:id: fehlender Call -> 404", async () => {
   try {
     const res = await abrufMitFrist(`${srv.base}/api/calls/does_not_exist`);
     assert.equal(res.status, HTTP_NOT_FOUND);
-    assert.deepEqual(await res.json(), { error: "not found" });
+    assert.deepEqual(await res.json(), { error: "not_found" });
   } finally {
     await srv.stop();
   }
@@ -226,7 +226,7 @@ test("GET /api/calls/:id: fremder Call -> 404 (kein Existenz-Leck, NICHT 403)", 
       headers: { "x-test-tenant": BOOTSTRAP_TENANT_ID },
     });
     assert.equal(res.status, HTTP_NOT_FOUND);
-    assert.deepEqual(await res.json(), { error: "not found" });
+    assert.deepEqual(await res.json(), { error: "not_found" });
   } finally {
     await srv.stop();
   }
@@ -237,7 +237,7 @@ test("GET /api/calls/:id: fremder Call ohne Tenant-Header -> 404", async () => {
   try {
     const res = await abrufMitFrist(`${srv.base}/api/calls/call_foreign`);
     assert.equal(res.status, HTTP_NOT_FOUND);
-    assert.deepEqual(await res.json(), { error: "not found" });
+    assert.deepEqual(await res.json(), { error: "not_found" });
   } finally {
     await srv.stop();
   }

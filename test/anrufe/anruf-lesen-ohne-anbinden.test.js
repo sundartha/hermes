@@ -95,7 +95,7 @@ test("GET /api/calls/:id auf Instanz B antwortet 404 ohne Inhalt, wenn der Anruf
     });
     const antwort = await lies(b, FREMDER_ANRUF);
     assert.equal(antwort.status, HTTP_NOT_FOUND);
-    assert.deepEqual(await antwort.json(), { error: "not found" });
+    assert.deepEqual(await antwort.json(), { error: "not_found" });
   });
 });
 

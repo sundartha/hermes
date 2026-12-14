@@ -108,7 +108,7 @@ test("3395-R4: Abbrechen - unbekannter Anruf 404, aktiver wird beendet, schon be
   try {
     const unbekannt = await post(srv, "/api/calls/call_gibtsnicht/cancel");
     assert.equal(unbekannt.status, HTTP_NOT_FOUND);
-    assert.deepEqual(await unbekannt.json(), { error: "not found" });
+    assert.deepEqual(await unbekannt.json(), { error: "not_found" });
 
     const fertig = await post(srv, "/api/calls/call_fertig/cancel");
     assert.deepEqual(await fertig.json(), { status: "completed" });
@@ -183,7 +183,7 @@ test("3395-R6: Lesewege - Zustand kappt Anrufe, fremder oder unbekannter Anruf i
     assert.equal((await eins.json()).id, "call_l1");
     const nein = await abrufMitFrist(`${srv.localUrl}/api/calls/call_nein`);
     assert.equal(nein.status, HTTP_NOT_FOUND);
-    assert.deepEqual(await nein.json(), { error: "not found" });
+    assert.deepEqual(await nein.json(), { error: "not_found" });
 
     const export_ = await (await abrufMitFrist(`${srv.localUrl}/api/tenant-data/export`)).json();
     assert.equal(export_.calls.length, OVER_LIMIT);

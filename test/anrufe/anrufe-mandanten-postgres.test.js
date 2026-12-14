@@ -22,7 +22,7 @@ const ZEITGRENZE_MS = 120_000;
 const HTTP_OK = 200;
 const HTTP_NOT_FOUND = 404;
 const HTTP_TOO_MANY = 429;
-const NICHT_GEFUNDEN = "not found";
+const NICHT_GEFUNDEN = "not_found";
 const ERGEBNIS_ABFRAGE_MS = "200";
 const KONSULT_ENV = { CONSULT_ENABLED: "true", ASSISTANT_CONTEXT_ENABLED: "true" };
 
