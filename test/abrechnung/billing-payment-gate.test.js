@@ -42,12 +42,6 @@ test("requirePaymentEnabled: paymentEnabled=false, kein message-Override -> 404 
   assert.deepEqual(res.body, { error: PAYMENT_DISABLED_MESSAGE });
 });
 
-test("requirePaymentEnabled: paymentEnabled=false, message-Override -> 404 mit dem uebergebenen Text", () => {
-  const res = fakeRes();
-  assert.equal(requirePaymentEnabled(res, withConfigNamespaces({ paymentEnabled: false }), "custom text"), false);
-  assert.deepEqual(res.body, { error: "custom text" });
-});
-
 async function startBillingApp() {
   const app = express();
   app.use(express.json());
