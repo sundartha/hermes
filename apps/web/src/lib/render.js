@@ -12,39 +12,10 @@ import {
   turnTimeLabel,
   callSummary,
 } from "./api.js";
-import { tPair, tDyn } from "./i18n.js";
+import { t } from "./i18n.js";
 
-const EMPTY_CALLS = "No calls yet — connect your first agent!";
-const EMPTY_CALLS_DE = "Noch keine Anrufe — verbinde deinen ersten Agenten!";
-const EMPTY_TRANSCRIPT = "No conversation transcript is stored for this call.";
-const EMPTY_TRANSCRIPT_DE = "Für diesen Anruf ist kein Gesprächsverlauf gespeichert.";
-const LIVE_TRANSCRIPT = "The call is still running. The conversation appears here after the call.";
-const LIVE_TRANSCRIPT_DE = "Das Gespräch läuft noch. Der Verlauf erscheint nach dem Gespräch.";
-const NO_CONVERSATION = "No conversation took place.";
-const NO_CONVERSATION_DE = "Es kam kein Gespräch zustande.";
-const SUMMARY_LABEL = "Summary";
-const SUMMARY_LABEL_DE = "Zusammenfassung";
-const CONTACT_LABEL = "CONTACT";
-const CONTACT_LABEL_DE = "KONTAKT";
 const ARROW_OUT = "↗";
 const ARROW_IN = "↙";
-const DIRECTION_LABEL_IN = "Incoming";
-const DIRECTION_LABEL_IN_DE = "Eingehend";
-const DIRECTION_LABEL_OUT = "Outgoing";
-const DIRECTION_LABEL_OUT_DE = "Ausgehend";
-
-export const STATUS_PILL_LABELS = Object.freeze({
-  active: "LIVE",
-  completed: "ENDED",
-  cancelled: "CANCELLED",
-  failed: "FAILED",
-});
-export const STATUS_PILL_LABELS_DE = Object.freeze({
-  active: "LIVE",
-  completed: "BEENDET",
-  cancelled: "ABGEBROCHEN",
-  failed: "FEHLGESCHLAGEN",
-});
 
 export function el(doc, tag, className, text) {
   const node = doc.createElement(tag);
@@ -60,15 +31,6 @@ function emptyRow(doc, text) {
 const MS_PER_SECOND = 1000;
 const SECONDS_PER_MINUTE = 60;
 const META_SEPARATOR = " · ";
-
-const MONTH_LABELS = Object.freeze([
-  "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
-]);
-const MONTH_LABELS_DE = Object.freeze([
-  "Jan.", "Feb.", "März", "Apr.", "Mai", "Jun.", "Jul.", "Aug.", "Sep.", "Okt.", "Nov.", "Dez.",
-]);
-const TODAY_LABEL = "Today";
-const TODAY_LABEL_DE = "Heute";
 
 function pad2(n) {
   return String(n).padStart(2, "0");
@@ -87,8 +49,8 @@ export function callTimeLabel(call, now = new Date()) {
     d.getMonth() === now.getMonth() &&
     d.getDate() === now.getDate();
   const time = `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
-  const month = tDyn({ en: MONTH_LABELS, de: MONTH_LABELS_DE }, d.getMonth());
-  const day = sameDay ? tPair(TODAY_LABEL, TODAY_LABEL_DE) : `${month} ${d.getDate()}`;
+  const month = t("dashMonths")[d.getMonth()];
+  const day = sameDay ? t("dashToday") : `${month} ${d.getDate()}`;
   return `${day}, ${time}`;
 }
 
@@ -113,8 +75,8 @@ export function callMetaLabel(call, now = new Date()) {
 export function callDirectionLabel(call) {
   const outbound = Boolean(call) && call.direction === CALL_DIRECTION.OUTBOUND;
   return outbound
-    ? tPair(DIRECTION_LABEL_OUT, DIRECTION_LABEL_OUT_DE)
-    : tPair(DIRECTION_LABEL_IN, DIRECTION_LABEL_IN_DE);
+    ? t("dashDirOut")
+    : t("dashDirIn");
 }
 
 function directionIcon(doc, call) {
@@ -139,7 +101,7 @@ function callBody(doc, call) {
 
 function statusBadge(doc, call) {
   const kind = callStatusKind(call);
-  const label = tDyn({ en: STATUS_PILL_LABELS, de: STATUS_PILL_LABELS_DE }, kind);
+  const label = t(`dashPill_${kind}`);
   return el(doc, "span", `status-badge status-badge--${kind}`, label);
 }
 
@@ -155,7 +117,7 @@ function callRow(doc, call, onSelect) {
 
 export function callRows(doc, data, onSelect = () => {}) {
   const calls = callsFrom(data);
-  if (!calls.length) return [emptyRow(doc, tPair(EMPTY_CALLS, EMPTY_CALLS_DE))];
+  if (!calls.length) return [emptyRow(doc, t("dashEmptyCalls"))];
   return calls.map((call) => callRow(doc, call, onSelect));
 }
 
@@ -174,14 +136,13 @@ function chatBubble(doc, turn, showTime) {
   return bubble;
 }
 
-const EMPTY_TRANSCRIPT_BY_STATUS = Object.freeze({
-  active: [LIVE_TRANSCRIPT, LIVE_TRANSCRIPT_DE],
-  completed: [EMPTY_TRANSCRIPT, EMPTY_TRANSCRIPT_DE],
+const EMPTY_TRANSCRIPT_KEYS = Object.freeze({
+  active: "dashLiveTranscript",
+  completed: "dashEmptyTranscript",
 });
 
 function emptyTranscriptText(call) {
-  const pair = EMPTY_TRANSCRIPT_BY_STATUS[callStatusKind(call)] ?? [NO_CONVERSATION, NO_CONVERSATION_DE];
-  return tPair(...pair);
+  return t(EMPTY_TRANSCRIPT_KEYS[callStatusKind(call)] ?? "dashNoConversation");
 }
 
 const SINGLE_TURN = 1;
@@ -208,7 +169,7 @@ function contactRowNodes(doc, call) {
   const dot = el(doc, "span", "call-modal__contact-dot");
   dot.setAttribute("aria-hidden", "true");
   const body = el(doc, "span", "call-modal__contact-body");
-  body.append(el(doc, "span", "call-modal__contact-label", tPair(CONTACT_LABEL, CONTACT_LABEL_DE)));
+  body.append(el(doc, "span", "call-modal__contact-label", t("dashContact")));
   const name = el(doc, "span", "call-modal__contact-name", callCounterparty(call));
   name.id = MODAL_CONTACT_NAME_ID;
   body.append(name);
@@ -225,7 +186,7 @@ function fillSummaryBlock(doc, summaryEl, call) {
     return;
   }
   summaryEl.replaceChildren(
-    el(doc, "span", "call-modal__summary-label", tPair(SUMMARY_LABEL, SUMMARY_LABEL_DE)),
+    el(doc, "span", "call-modal__summary-label", t("dashSummary")),
     el(doc, "p", "call-modal__summary-text", summary),
   );
 }
