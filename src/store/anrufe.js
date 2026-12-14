@@ -172,8 +172,8 @@ async function rechne({ callId, lese, art, args }) {
   return ergebnis;
 }
 
-export function macheAnrufeSql({ runner, einreihen, lese, anhaengen, zeileFehlt }) {
-  const schreibe = (tabelle, art) => async (kontext, callId, ...args) => {
+export function macheAnrufeSql({ runner, einreihen, lese, anhaengen, zeileFehlt, merke }) {
+  const schreibeOhneMerken = (tabelle, art) => async (kontext, callId, ...args) => {
     const { sql, werte } = tabelle[art];
     const ergebnis = await rechne({ callId, lese, art: tabelle[art], args });
     if (!ergebnis) return { call: null, geschrieben: false };
@@ -188,6 +188,11 @@ export function macheAnrufeSql({ runner, einreihen, lese, anhaengen, zeileFehlt 
     });
     if (!vorhanden) zeileFehlt(callId);
     return { call, geschrieben };
+  };
+  const schreibe = (tabelle, art) => (kontext, callId, ...args) => {
+    const lauf = schreibeOhneMerken(tabelle, art)(kontext, callId, ...args);
+    merke(callId, lauf);
+    return lauf;
   };
   const schreibart = (tabelle, art) => async (...args) => (await schreibe(tabelle, art)(...args)).call;
   const lebenslauf = (art) => schreibart(LEBENSLAUF, art);
