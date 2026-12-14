@@ -1,4 +1,5 @@
 export const STARTSPRACHE = "de";
+export const EINGANGSSPRACHE = "en";
 
 export let DEFAULT_LANGUAGE: "en" | "de" = "en";
 

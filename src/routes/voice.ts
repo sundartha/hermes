@@ -1,7 +1,7 @@
 import { Router } from "express";
 import type { NextFunction, Request, Response } from "express";
 import { z } from "zod";
-import { STARTSPRACHE } from "../konfiguration/standardsprache.ts";
+import { EINGANGSSPRACHE } from "../konfiguration/standardsprache.ts";
 import { normNum } from "../begriffe/rufnummern.ts";
 import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
 import { DEFAULT_PROVIDER } from "../begriffe/nummern-vergabe.ts";
@@ -771,12 +771,13 @@ export function makeVoiceRoutes({
       const numberRecord = await bereiche.anrufe.numberRecordByE164(to);
       if (!numberRecord) {
         audit("inbound_unrouted", req, `to=${to || "-"}`);
-        res.type("text/xml").send(render([sayD("Diese Nummer ist nicht erreichbar. Auf Wiederhören."), hangupD()], provider));
+        const unbekannt = kundentext(EINGANGSSPRACHE, (paket) => paket);
+        res.type("text/xml").send(render([sayD(unbekannt.nummerNichtErreichbar, unbekannt.voiceProfile), hangupD()], provider));
         return;
       }
       const tenantId = numberRecord.tenantId;
       await store.einstellungenNachladen?.(tenantId);
-      const language = STARTSPRACHE;
+      const language = EINGANGSSPRACHE;
       const locale = kundentext(language, (paket) => paket);
 
       if (store.budgetExceeded(tenantId, config.billing)) {

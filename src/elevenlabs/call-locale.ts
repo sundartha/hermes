@@ -1,7 +1,7 @@
 import { SUPPORTED_LANGUAGES } from "../i18n/locales.ts";
 import { kundentext, type Textpaket } from "../i18n/kundentext.ts";
 import { spracheVon } from "../i18n/sprache.ts";
-import { STARTSPRACHE } from "../konfiguration/standardsprache.ts";
+import { EINGANGSSPRACHE, STARTSPRACHE } from "../konfiguration/standardsprache.ts";
 import { EINE_STIMME_ID } from "./stimme-festlegen.ts";
 import { ersteAeusserung } from "../anrufe/start/anrufstart.ts";
 
@@ -68,7 +68,7 @@ export function callLocaleOf({ call, ownerName }: { call: LocaleAnruf; ownerName
 export function inboundElLocaleOf({ call }: { call: Pick<LocaleAnruf, "language"> }): AnrufSprache {
   return callLocaleFor({
     ownerName: null,
-    callLanguage: call.language ?? undefined,
+    callLanguage: call.language || EINGANGSSPRACHE,
     anbieterSpracheDurchreichen: false,
   });
 }
