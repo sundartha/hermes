@@ -123,7 +123,7 @@ export function mcpAnmeldung() {
 function warteBisEnde({ ziel, token, anrufId, beginn }) {
   let gemessen = false;
   while (Date.now() - beginn < ANRUF_FRIST_MS) {
-    const argumente = { call_id: anrufId };
+    const argumente = { call_id: anrufId, language: "de" };
     const stand = werkzeugErgebnis({ route: "route_anruf_status", ziel, token, name: "get_call_status", argumente });
     if (stand && !gemessen && stand.status !== "dialing") {
       wartezeit.add(Date.now() - beginn);
@@ -148,7 +148,7 @@ export function anruf() {
   gestartet.add(1);
   const anrufId = angelegt.call_id;
   const ende = warteBisEnde({ ziel, token, anrufId, beginn });
-  const abfrage = { route: "route_anruf_ergebnis", ziel, token, name: "get_call_result", argumente: { call_id: anrufId } };
+  const abfrage = { route: "route_anruf_ergebnis", ziel, token, name: "get_call_result", argumente: { call_id: anrufId, language: "de" } };
   const ergebnis = werkzeugErgebnis(abfrage);
   if (ende === "completed" && ergebnis && konfig.rotprobe !== "verwerfen") beendet.add(1);
 }
