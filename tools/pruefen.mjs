@@ -21,6 +21,8 @@ const WEB_TESTDATEI = /^apps\/web\/test\/.*\.test\.js$/;
 const WIDGET_LADER = ["test/gemeinsam/ausgelieferte-widgets.js", "test/gemeinsam/hilfe-7235-widgets.js"];
 const AUSGELIEFERT = /^src\/ui\//;
 const WIDGET_RAHMEN = "test/gemeinsam/widget-im-rahmen.js";
+const WIDGET_REGELN = "test/gemeinsam/widget-designregeln";
+const WIDGET_QUELLEN = ["src/ui/", "src/i18n/"];
 const WIDGET_TRAEGER = [".github/actions/chromium/", ".github/workflows/ci.yml", "tools/pruefen.mjs", "test/testbaenke-run.mjs"];
 const BROWSERSUCHE = /findChrome|CHROME_BIN/;
 const LOKALE_SCHRITTE = ["lint", "bestaende", "typen", "architektur", "katalog", "testschutz", "tests"];
@@ -534,11 +536,16 @@ function widgetBrowserDateien() {
 }
 
 function widgetBrowser(basis) {
-  const dateien = widgetBrowserDateien();
+  const alle = widgetBrowserDateien();
+  const regeln = alle.filter((pfad) => pfad.startsWith(WIDGET_REGELN));
+  const aeltere = alle.filter((pfad) => !regeln.includes(pfad));
   const geaenderte = git(["diff", "--name-only", basis]).split("\n").filter(Boolean);
-  const gleiche = (pfad) => dateien.includes(pfad) || pfad === WIDGET_RAHMEN || WIDGET_TRAEGER.some((traeger) => pfad.startsWith(traeger));
-  const erreicht = betroffeneTests(geaenderte.filter((pfad) => existsSync(pfad))).alle.some((pfad) => dateien.includes(pfad));
-  return { dateien, betroffen: erreicht || geaenderte.some(gleiche) };
+  const erreicht = betroffeneTests(geaenderte.filter((pfad) => existsSync(pfad))).alle;
+  const traeger = (pfad) => pfad === WIDGET_RAHMEN || WIDGET_TRAEGER.some((eintrag) => pfad.startsWith(eintrag));
+  const aeltereBetroffen = erreicht.some((pfad) => aeltere.includes(pfad)) || geaenderte.some((pfad) => aeltere.includes(pfad) || traeger(pfad));
+  const regelnBetroffen = geaenderte.some((pfad) => traeger(pfad) || regeln.includes(pfad) || WIDGET_QUELLEN.some((quelle) => pfad.startsWith(quelle))) || geaenderte.some((pfad) => pfad.startsWith("test/") && existsSync(pfad) && betroffeneTests([pfad]).alle.some((test) => regeln.includes(test)));
+  const dateien = [...(aeltereBetroffen ? aeltere : []), ...(regelnBetroffen ? regeln : [])];
+  return { dateien, betroffen: dateien.length > 0, alle };
 }
 
 function widgetBrowserAusgeben(argv) {
@@ -554,8 +561,8 @@ function widgetBrowserAusgeben(argv) {
 
 function ohneWidgetBrowser(tests, basis) {
   if (!existsSync(WIDGET_RAHMEN)) return tests;
-  const { dateien, betroffen } = widgetBrowser(basis);
-  return betroffen ? tests : tests.filter((pfad) => !dateien.includes(pfad));
+  const { dateien, alle } = widgetBrowser(basis);
+  return tests.filter((pfad) => !alle.includes(pfad) || dateien.includes(pfad));
 }
 
 function mutationTests(basis) {
