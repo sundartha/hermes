@@ -7,7 +7,7 @@ import { consultAllowedForCall } from "../consult/gate.ts";
 import { MAX_IN_CALL_CONSULTS_PER_CALL } from "../consult/in-call.ts";
 import { CONSULT_RESULT } from "../conversation/consult-raised.ts";
 import { TENANT_TOKEN_VERDICT, tenantTokenVerdict } from "../elevenlabs/tenant-tool-token.ts";
-import { textePaketFuer } from "../i18n/texte-paket.ts";
+import { kundentext } from "../i18n/kundentext.ts";
 import { bookLookupSearchFee } from "../llm-usage.js";
 import { lookupFactsFrom, sanitizeLookupQuery } from "../research/lookup-guard.ts";
 import {
@@ -261,7 +261,7 @@ async function lieferKlingelAntwort(
   const facts = await klingelAntwortAbholen(call, store);
   if (!facts.length) return false;
   console.log(`[${CONSULT_LOG_TAG}] call=${call.id} ergebnis=klingel_antwort`);
-  res.json(consultResponseBody({ kind: CONSULT_RESULT.ANSWERED, facts }, textePaketFuer(call)));
+  res.json(consultResponseBody({ kind: CONSULT_RESULT.ANSWERED, facts }, kundentext(call.language, (paket) => paket)));
   return true;
 }
 
@@ -287,7 +287,7 @@ async function wartetAufKlingelRueckfrage(
   if (!consultId) return false;
   const outcome = await onOpeningAwaited({ callId: call.id, consultId });
   console.log(`[${CONSULT_LOG_TAG}] call=${call.id} ergebnis=klingel_warten_${outcome.kind}`);
-  res.json(consultResponseBody(outcome, textePaketFuer(call)));
+  res.json(consultResponseBody(outcome, kundentext(call.language, (paket) => paket)));
   return true;
 }
 
@@ -470,7 +470,7 @@ async function handleLookup(
       logGrund: "keine_anfrage",
     });
 
-  const control = textePaketFuer(call).prompt.turnControl;
+  const control = kundentext(call.language, (paket) => paket).prompt.turnControl;
   const preflight = preflightLookup({ call, query, control, res });
   if (preflight.done) return preflight.done;
 
@@ -588,7 +588,7 @@ export function makeElevenLabsWebhookRoutes({
     const outcome = held.value;
     console.log(`[${CONSULT_LOG_TAG}] call=${call.id} ergebnis=${outcome.kind}`);
     traceConsultAbort({ call, outcome, auditFor });
-    return res.json(consultResponseBody(outcome, textePaketFuer(call)));
+    return res.json(consultResponseBody(outcome, kundentext(call.language, (paket) => paket)));
   }
 
   router.post(ELEVENLABS_CONSULT_PATH, (req: Request, res: Response, next: NextFunction): void => {

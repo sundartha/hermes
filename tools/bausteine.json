@@ -118,7 +118,9 @@
       "nutzt": [],
       "fachlogik": [
         "^src/i18n/anruf-eingabe-texte\\.[jt]s$",
-        "^src/i18n/locales\\.[jt]s$"
+        "^src/i18n/locales\\.[jt]s$",
+        "^src/i18n/sprache\\.[jt]s$",
+        "^src/i18n/kundentext\\.[jt]s$"
       ]
     },
     {

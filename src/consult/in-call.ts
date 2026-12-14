@@ -2,7 +2,7 @@ import { config } from "../config.ts";
 import { jetztMs } from "../utils/zeitquelle.ts";
 import * as store from "../store.js";
 import { speicherBereiche } from "../store.js";
-import { textePaketFuer } from "../i18n/texte-paket.ts";
+import { kundentext } from "../i18n/kundentext.ts";
 import { MS_PER_MINUTE } from "../utils/timer.ts";
 import { CONSULT_POLL_ABORT_MS } from "./delivery.ts";
 import { consultAllowedFor } from "./gate.ts";
@@ -113,7 +113,7 @@ function logConsultAsked(callId: string): void {
 export async function decideConsultRequest(call: ConsultAnruf, toolUses: Werkzeugaufruf[]): Promise<ConsultEntscheid | null> {
   const requested = toolUses.find((tu) => tu.name === GET_CONSULT_TOOL_NAME);
   if (!requested) return null;
-  const loc = textePaketFuer(call);
+  const loc = kundentext(call.language, (paket) => paket);
   const declined = { accepted: false, toolResult: loc.prompt.turnControl.consultDeclined };
   if (toolUses.length > 1) return declined;
   if (!consultAvailableFor(call)) return declined;

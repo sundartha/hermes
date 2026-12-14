@@ -4,7 +4,7 @@ import { config } from "../config.ts";
 import { createSecondaryLlmClient } from "../llm.js";
 import { metrics } from "../metrics.ts";
 import { texteErzeugt } from "../store.js";
-import { sprachcodeOf } from "../i18n/sprachcode.ts";
+import { spracheVon } from "../i18n/sprache.ts";
 import { forcedTool } from "../llm/tool-choice.ts";
 import { fehlerText } from "../utils/fehler-text.ts";
 import { jetztMs } from "../utils/zeitquelle.ts";
@@ -73,11 +73,6 @@ export function pruefeUebersetzung(bestand: readonly string[], antwort: unknown)
   return texte;
 }
 
-const hauptsprache = (sprache: unknown): string | null => {
-  const code = sprachcodeOf(sprache);
-  return code.ok ? (code.wert.split("-")[0] ?? null) : null;
-};
-
 const hashVon = (schluessel: readonly string[]): string =>
   createHash("sha256").update(JSON.stringify(schluessel)).digest("hex");
 
@@ -140,8 +135,8 @@ async function erzeugen({ bestand, sprache, schluessel, ort }: Lauf): Promise<Te
 }
 
 export async function texteFuer(bestand: Bestand, sprache: unknown): Promise<Texte | null> {
-  const code = hauptsprache(sprache);
-  if (code === null || code === QUELLSPRACHE) return null;
+  const code = spracheVon(sprache);
+  if (code === QUELLSPRACHE) return null;
   const ort = { bestand: bestand.name, sprache: code, schluesselHash: hashVon(bestand.schluessel) };
   const schluessel = `${bestand.name}:${code}`;
   try {

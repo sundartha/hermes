@@ -13,7 +13,7 @@ import {
 } from "./beschreibungen.ts";
 import { TOOL_ANNOTATIONS } from "./metadaten.ts";
 import { callTimestamps } from "./anruf-lesen.ts";
-import { textePaketFuer } from "../i18n/texte-paket.ts";
+import { kundentext } from "../i18n/kundentext.ts";
 import { WIDGET_LOCALE_META_KEY } from "../ui/widget-i18n.js";
 
 interface KontextEmpfangen {
@@ -95,7 +95,7 @@ export function registerPlaceCall({
       ...callWidgetUi,
     },
     async (args: PlaceCallArgumente) => {
-      const loc = textePaketFuer({ language: args.language });
+      const loc = kundentext(args.language, (paket) => paket);
       let placed: Platziert;
       try {
         placed = await placeCallHopCall(args);

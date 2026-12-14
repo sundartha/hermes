@@ -1,6 +1,6 @@
 import { WIDGET_LOCALE_META_KEY, primaryLanguage } from "../ui/widget-i18n.js";
 import { WIDGET_CALLS, type WidgetId } from "../ui/widget-catalog.ts";
-import { textePaketFuer } from "../i18n/texte-paket.ts";
+import { kundentext, type Textpaket } from "../i18n/kundentext.ts";
 import { STARTSPRACHE } from "../konfiguration/standardsprache.ts";
 import { maskRestrictedText } from "../restricted-data.ts";
 import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
@@ -40,7 +40,7 @@ type Anruf = Omit<Parameters<typeof callOutcomeView>[0], "transcript"> & {
   transcript: { role?: string; text: string }[];
 };
 
-type Texte = ReturnType<typeof textePaketFuer>;
+type Texte = Textpaket;
 
 interface ListeneintragAnsicht {
   id: string;
@@ -103,15 +103,13 @@ function pickCallStatus(callId: string, call: Anruf, texts: Texte["mcp"]) {
 
 const spracheDesAnrufs = (callRecord: Pick<Anruf, "language">): string => callRecord.language ?? STARTSPRACHE;
 
-const callMitStartsprache = (callRecord: Pick<Anruf, "language">) => ({ language: spracheDesAnrufs(callRecord) });
-
-const texteDesAnrufs = (callRecord: Pick<Anruf, "language">) => textePaketFuer(callMitStartsprache(callRecord));
+const texteDesAnrufs = (callRecord: Pick<Anruf, "language">) => kundentext(spracheDesAnrufs(callRecord), (paket) => paket);
 
 const widgetSpracheMeta = (callRecord: Pick<Anruf, "language">) => ({ [WIDGET_LOCALE_META_KEY]: spracheDesAnrufs(callRecord) });
 
 function datumDesAnrufs(call: Pick<Anruf, "language" | "startedAt">): string {
   const sprache = String(primaryLanguage(spracheDesAnrufs(call)));
-  const paket = textePaketFuer({ language: sprache });
+  const paket = kundentext(sprache, (paket) => paket);
   return makeDateFormatter(paket.language === sprache ? paket.dateLocale : sprache)(call.startedAt);
 }
 

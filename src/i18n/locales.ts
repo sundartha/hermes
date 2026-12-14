@@ -1,4 +1,5 @@
 import { DEFAULT_LANGUAGE } from "../konfiguration/standardsprache.ts";
+import { spracheVon } from "./sprache.ts";
 import { WELTSPRACHE_JE_LAND, type Land } from "./laender.ts";
 import { INBOUND_NOTICES, withInboundNotice } from "./inbound-notice.ts";
 import { PROMPT_DE } from "./prompts/de.ts";
@@ -394,5 +395,5 @@ const LOCALE_BY_LANGUAGE = new Map<string | undefined, (typeof LOCALES)[Sprache]
 
 export function localeFor(language: string | null | undefined): (typeof LOCALES)[Sprache] {
   if (!language) return LOCALES[DEFAULT_LANGUAGE];
-  return LOCALE_BY_LANGUAGE.get(language) ?? LOCALES.en;
+  return LOCALE_BY_LANGUAGE.get(spracheVon(language)) ?? LOCALES.en;
 }
