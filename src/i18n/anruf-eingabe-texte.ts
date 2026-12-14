@@ -12,27 +12,27 @@ const OPEN_QUESTIONS_LIMITS = { maxItems: 10, maxLen: 300 };
 
 export function invalidText(name: TextName, value: unknown): string | null {
   if (value == null) return null;
-  if (typeof value !== "string") return `${name} muss ein String sein`;
+  if (typeof value !== "string") return `${name} must be a string`;
   if (value.length > TEXT_LIMITS[name])
-    return `${name} ist zu lang (max. ${String(TEXT_LIMITS[name])} Zeichen)`;
+    return `${name} is too long (max. ${String(TEXT_LIMITS[name])} characters)`;
   return null;
 }
 
 export function invalidStringArray(name: string, value: unknown, { maxItems, maxLen }: Grenzen): string | null {
   if (value == null) return null;
-  if (!Array.isArray(value)) return `${name} muss eine Liste sein`;
-  if (value.length > maxItems) return `${name} hat zu viele Eintraege (max. ${String(maxItems)})`;
+  if (!Array.isArray(value)) return `${name} must be a list`;
+  if (value.length > maxItems) return `${name} has too many entries (max. ${String(maxItems)})`;
   for (const entry of value) {
-    if (typeof entry !== "string") return `${name} darf nur Texte enthalten`;
-    if (entry.length > maxLen) return `${name}: Eintrag zu lang (max. ${String(maxLen)} Zeichen)`;
+    if (typeof entry !== "string") return `${name} may only contain strings`;
+    if (entry.length > maxLen) return `${name}: entry too long (max. ${String(maxLen)} characters)`;
   }
   return null;
 }
 
 export function invalidEnum(name: string, value: unknown, allowed: readonly string[]): string | null {
   if (value == null) return null;
-  if (typeof value !== "string") return `${name} muss ein String sein`;
-  if (!allowed.includes(value)) return `${name} muss einer von ${allowed.join(", ")} sein`;
+  if (typeof value !== "string") return `${name} must be a string`;
+  if (!allowed.includes(value)) return `${name} must be one of ${allowed.join(", ")}`;
   return null;
 }
 
@@ -54,7 +54,7 @@ function validateSubObject({
   checkFields: (felder: Felder) => string | null;
 }): Teilobjekt {
   if (raw == null) return { value: null };
-  if (typeof raw !== "object" || Array.isArray(raw)) return { error: `${name} muss ein Objekt sein` };
+  if (typeof raw !== "object" || Array.isArray(raw)) return { error: `${name} must be an object` };
   const value = pickKnownFields(raw, fields);
   if (value == null) return { value: null };
   const error = checkFields(value);
