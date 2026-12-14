@@ -68,7 +68,7 @@ export function callLocaleOf({ call, ownerName }: { call: LocaleAnruf; ownerName
 export function inboundElLocaleOf({ call }: { call: Pick<LocaleAnruf, "language"> }): AnrufSprache {
   return callLocaleFor({
     ownerName: null,
-    callLanguage: call.language || EINGANGSSPRACHE,
+    callLanguage: call.language ? call.language : EINGANGSSPRACHE,
     anbieterSpracheDurchreichen: false,
   });
 }
