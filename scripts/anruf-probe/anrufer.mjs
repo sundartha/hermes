@@ -283,13 +283,15 @@ function drossel(uhr, abstandMs) {
   };
 }
 
+const LESE_WERKZEUGE = new Set(["list_calls", "get_call_status", "get_call_result", "get_agent_number"]);
+
 export function anruferBauen({ basis, token, ziel, sprache, auftraggeber, vorname, abfrage, uhr = ECHTE_UHR, abstandMs = 0 }) {
   const platz = drossel(uhr, abstandMs);
   const aufruf = async (angaben) => {
     await platz();
     return werkzeug({ abfrage, basis, token, ...angaben });
   };
-  const ruf = (name, argumente) => aufruf({ name, argumente });
+  const ruf = (name, argumente) => aufruf({ name, argumente: LESE_WERKZEUGE.has(name) ? { ...argumente, language: sprache } : argumente });
   const zielNorm = normalisiert(ziel);
   const abbrechen = (callId) => aufruf({ name: "cancel_call", argumente: { call_id: callId }, ohneStruktur: true });
 
