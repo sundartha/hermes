@@ -9,17 +9,27 @@ const SUPPORTED_LANGS = new Set(["de", "en"]);
 
 export const LANG_EVENT = "hermes:lang";
 
+let chosenLang = null;
+
+function browserLang() {
+  const language = globalThis.window?.navigator?.language;
+  if (typeof language !== "string") return "en";
+  return language.split("-")[0].toLowerCase() === "de" ? "de" : "en";
+}
+
 export function getLang() {
   let saved = null;
   try {
     saved = localStorage.getItem(LANG_KEY);
   } catch {
   }
-  return SUPPORTED_LANGS.has(saved) ? saved : "en";
+  if (SUPPORTED_LANGS.has(saved)) return saved;
+  return chosenLang ?? browserLang();
 }
 
 export function setLang(lang) {
   const next = SUPPORTED_LANGS.has(lang) ? lang : "en";
+  chosenLang = next;
   try {
     localStorage.setItem(LANG_KEY, next);
   } catch {
