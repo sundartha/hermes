@@ -7,6 +7,7 @@ import { starteUebersetzungsmodell, uebersetzt } from "../helpers/uebersetzungsm
 
 const HTTP_OK = 200;
 const SITZUNGSSPRACHE = "de";
+const ANFRAGESPRACHE = "de";
 const ANRUFSPRACHE = "fr";
 const ERSTE_ANFRAGE = 1;
 const BESCHRIFTUNGEN = "hermes/labels";
@@ -59,21 +60,21 @@ function widgetWerkzeug(name) {
   return werkzeuge.get(name);
 }
 
-test("list_calls mit einem franzoesischen Anruf in einer de-Sitzung behaelt die Antwort und die franzoesischen Beschriftungen des Anrufs", async () => {
-  const ergebnis = await mitGateway({ calls: [FRANZOESISCHER_ANRUF] }, () => widgetWerkzeug("list_calls")({ language: SITZUNGSSPRACHE }));
+test("list_calls mit einem franzoesischen Anruf und einer Anfrage auf Deutsch behaelt die Antwort und zeigt die deutschen Beschriftungen der Anfrage", async () => {
+  const ergebnis = await mitGateway({ calls: [FRANZOESISCHER_ANRUF] }, () => widgetWerkzeug("list_calls")({ language: ANFRAGESPRACHE }));
 
   assert.notEqual(ergebnis.isError, true, `das Werkzeug antwortet ohne Fehler: ${JSON.stringify(ergebnis)}`);
   assert.equal(ergebnis.structuredContent?.calls?.length, 1, "structuredContent mit dem einen Anruf bleibt im Werkzeugergebnis erhalten");
   assert.equal(ergebnis.content?.[0]?.type, "text", "content bleibt im Werkzeugergebnis erhalten");
-  assert.equal(ergebnis._meta?.[SPRACHE], ANRUFSPRACHE, "die Widget-Sprache ist die Sprache des Anrufs");
-  assert.equal(modell.anfragen(), ERSTE_ANFRAGE, "nur die Beschriftungen des Anrufs werden erzeugt, nicht die der Sitzungssprache");
-  assert.equal(gefragteSprache(ERSTE_ANFRAGE), ANRUFSPRACHE, "erzeugt wird in der Sprache des Anrufs");
+  assert.equal(ergebnis._meta?.[SPRACHE], ANFRAGESPRACHE, "die Widget-Sprache ist die Sprache der Anfrage, nicht die des Anrufs");
+  assert.equal(modell.anfragen(), ERSTE_ANFRAGE, "nur die Beschriftungen der Anfragesprache werden erzeugt, nicht die des Anrufs");
+  assert.equal(gefragteSprache(ERSTE_ANFRAGE), ANFRAGESPRACHE, "erzeugt wird in der Sprache der Anfrage");
   const beschriftungen = ergebnis._meta?.[BESCHRIFTUNGEN] ?? {};
   for (const schluessel of STICHPROBE) {
     assert.equal(
       beschriftungen[schluessel],
       uebersetzt(schluessel, ERSTE_ANFRAGE),
-      `unter ${BESCHRIFTUNGEN} steht die franzoesische Beschriftung des Anrufs fuer "${schluessel}"`,
+      `unter ${BESCHRIFTUNGEN} steht die deutsche Beschriftung der Anfrage fuer "${schluessel}"`,
     );
   }
 });
