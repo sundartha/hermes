@@ -449,13 +449,13 @@ const ANRUF_NICHT_GEFUNDEN =
 test("get_call_result mit unbekannter ID: ueber /mcp (Sitzungssprache de) und ueber stdio derselbe englische Text", async () => {
   const srv = await starteHermesAufPglite();
   try {
-    const res = await mcpPost(`${srv.localUrl}/mcp`, null, toolCall("get_call_result", { call_id: UNBEKANNTE_ANRUF_ID }));
+    const res = await mcpPost(`${srv.localUrl}/mcp`, null, toolCall("get_call_result", { call_id: UNBEKANNTE_ANRUF_ID, language: "de" }));
     const ueberHttp = await readToolResult(res);
     assert.equal(ueberHttp.isError, true);
     assert.equal(ueberHttp.content[0].text, ANRUF_NICHT_GEFUNDEN, "/mcp mit deutscher Sitzungssprache liefert den englischen Fehlertext");
 
     await withStdioClient(srv.localUrl, async (client) => {
-      const ueberStdio = await client.callTool({ name: "get_call_result", arguments: { call_id: UNBEKANNTE_ANRUF_ID } });
+      const ueberStdio = await client.callTool({ name: "get_call_result", arguments: { call_id: UNBEKANNTE_ANRUF_ID, language: "en" } });
       assert.equal(ueberStdio.isError, true);
       assert.equal(ueberStdio.content[0].text, ANRUF_NICHT_GEFUNDEN, "stdio liefert denselben englischen Fehlertext");
     });

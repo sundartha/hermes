@@ -54,7 +54,7 @@ const HOP_CASES = [
 ];
 
 for (const { tool, args, spracheMitgeben } of HOP_CASES) {
-  test(`${tool}: Zeitablauf wird zu HOP_TIMEOUT (isError, MCP_HOP_TIMEOUT_MS protokolliert), in jeder Sprache`, async () => {
+  test(`${tool}: Zeitablauf wird zu HOP_TIMEOUT (isError, MCP_HOP_TIMEOUT_MS protokolliert), in jeder Sprache englisch`, async () => {
     for (const language of ["de", "en", "fr"]) {
       await withHangAbortSpy(async (requestedMsLog) => {
         const handlers = captureToolHandlers({ identity: null, scopedTenant: `tenant_hop_${tool}`, language, consultAllowed: true });
