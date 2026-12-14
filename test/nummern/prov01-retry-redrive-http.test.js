@@ -252,7 +252,7 @@ function seedTooOldStuck() {
   return s;
 }
 
-test("needs_manual_reconcile: 409 + Runbook-Message bei zu altem stuck-Job, KEIN Kauf", async (t) => {
+test("needs_manual_reconcile: 409 + Kennung needs_manual_reconcile bei zu altem stuck-Job, KEIN Kauf", async (t) => {
   const telnyx = await startHangableTelnyxMock(t);
   await withTelnyxMock(telnyx.url, async () => {
     const state = seedTooOldStuck();
@@ -262,8 +262,7 @@ test("needs_manual_reconcile: 409 + Runbook-Message bei zu altem stuck-Job, KEIN
       const res = await retry(app, "t_old");
       assert.equal(res.status, 409);
       const json = await res.json();
-      assert.match(json.error, /Haengender Nummernkauf/, "Runbook-Hinweis (PROV-01) in der Antwort");
-      assert.match(json.error, /Auto-Retry/);
+      assert.equal(json.error, "needs_manual_reconcile", "Kennung needs_manual_reconcile statt des Runbook-Satzes");
       assert.equal(telnyx.orderRequests.length, 0, "kein Kauf-Versuch");
       assert.equal(
         findNumber(state, "num_old_stuck").status,

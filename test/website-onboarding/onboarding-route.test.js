@@ -116,7 +116,7 @@ test("Dry-Run (Default): onboard registriert + fragt an, Nummer bleibt 'requeste
   }
 });
 
-const TENANT_ID_REQUIRED_MESSAGE = "tenantId ist Pflicht (nicht leer, ohne Whitespace, <=254 Zeichen)";
+const TENANT_ID_REQUIRED_MESSAGE = "invalid_tenant_id";
 
 test("Fehlende tenantId -> 400 mit dem geteilten requireValidTenantId-Text (POST /api/onboard)", async () => {
   const app = await startOnboardApp();
@@ -169,7 +169,7 @@ test("S1-9a: ungueltige privateNumber -> 400, kein persist_error-503", async () 
     const res = await postJson(app, "/api/onboard", { tenantId: "t_pn", privateNumber: "not-a-number" });
     assert.equal(res.status, 400);
     const json = await res.json();
-    assert.match(json.error, /privateNumber ungueltig/);
+    assert.equal(json.error, "invalid_private_number", "Kennung statt Satz");
   } finally {
     await app.close();
   }
@@ -239,7 +239,7 @@ test("idpSubject als null, Zahl oder Array wird mit 400 abgelehnt, ein gültiger
     for (const idpSubject of [null, 5, ["a"], ""]) {
       const res = await postJson(app, "/api/onboard", { tenantId: "t_sub", idpSubject });
       assert.equal(res.status, 400, JSON.stringify(idpSubject));
-      assert.match((await res.json()).error, /^idpSubject ungueltig/);
+      assert.equal((await res.json()).error, "invalid_idp_subject", "Kennung statt Satz");
     }
     const ok = await postJson(app, "/api/onboard", { idpSubject: "sub-onboard-1" });
     assert.equal(ok.status, 200);

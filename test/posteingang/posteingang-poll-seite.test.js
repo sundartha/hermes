@@ -4,9 +4,8 @@ import { seedState, seedCall } from "../helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const IDENTITAET_MAX_LAENGE = 254;
-const IDENTITAET_REGEL = `(nicht leer, ohne Whitespace, <=${IDENTITAET_MAX_LAENGE} Zeichen)`;
-const TENANT_FEHLER = `tenantId ist Pflicht ${IDENTITAET_REGEL}`;
-const SUBJECT_FEHLER = `idpSubject ungueltig ${IDENTITAET_REGEL}`;
+const TENANT_FEHLER = "invalid_tenant_id";
+const SUBJECT_FEHLER = "invalid_idp_subject";
 const GUELTIGER_BODY_TENANT = "t_nie3_body";
 const KONTROLL_TENANT = "t_nie3_kontrolle";
 const LEERZEICHEN_TENANT = "t nie3 leer";

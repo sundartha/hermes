@@ -3,7 +3,7 @@ import { before, test } from "node:test";
 
 const HTTP_OK = 200;
 const HTTP_SERVICE_UNAVAILABLE = 503;
-const FEHLERTEXT = { error: "Persistenz fehlgeschlagen" };
+const FEHLERTEXT = { error: "persistence_failed" };
 const PRIVATE_NUMMER = "+4917312345690";
 const FREMDER_MANDANT = "t_fremd_nur_im_speicher";
 const FREMDE_ANBIETERKENNUNG = "pnum_nur_im_speicher";

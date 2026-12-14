@@ -111,18 +111,25 @@ test("onboard mit idpSubject -> genau ein idp-gebundener Tenant t_<sub>", async 
   }
 });
 
-test("AUTH-P4-7: tenantId/idpSubject-Validierung traegt IDENTITY_MAX_LEN=254 im Fehlertext", async () => {
+test("AUTH-P4-7: ungueltige tenantId/idpSubject -> 400 mit Kennung, erlaubt sind hoechstens 254 Zeichen", async () => {
+  const LAENGSTE_ERLAUBTE_KENNUNG = "a".repeat(254);
+  const ZU_LANGE_KENNUNG = `${LAENGSTE_ERLAUBTE_KENNUNG}a`;
   const app = await startOnboardApp();
   try {
-    const badTenant = await postJson(app, "/api/onboard", { tenantId: "a b" });
-    assert.equal(badTenant.status, 400);
-    const tenantErr = (await badTenant.json()).error;
-    assert.match(tenantErr, /tenantId/);
-    assert.match(tenantErr, /254/, "IDENTITY_MAX_LEN muss mit umgezogen und interpoliert sein");
+    for (const tenantId of ["a b", ZU_LANGE_KENNUNG]) {
+      const badTenant = await postJson(app, "/api/onboard", { tenantId });
+      assert.equal(badTenant.status, 400);
+      assert.deepEqual(await badTenant.json(), { error: "invalid_tenant_id" });
+    }
 
-    const badSub = await postJson(app, "/api/onboard", { idpSubject: "a b", tenantId: "t_ok" });
-    assert.equal(badSub.status, 400);
-    assert.match((await badSub.json()).error, /idpSubject/);
+    for (const idpSubject of ["a b", ZU_LANGE_KENNUNG]) {
+      const badSub = await postJson(app, "/api/onboard", { idpSubject, tenantId: "t_ok" });
+      assert.equal(badSub.status, 400);
+      assert.deepEqual(await badSub.json(), { error: "invalid_idp_subject" });
+    }
+
+    const laengsteErlaubte = await postJson(app, "/api/onboard", { tenantId: LAENGSTE_ERLAUBTE_KENNUNG });
+    assert.equal(laengsteErlaubte.status, 200, "254 Zeichen sind noch erlaubt");
   } finally {
     await app.close();
   }
@@ -152,7 +159,7 @@ test("onboard mit gemergtem idpSubject -> 409, kein Zweit-Tenant, keine Zweit-Nu
     const res = await postJson(app, "/api/onboard", { idpSubject: MERGED_SUB, firstName: "Zweit" });
     assert.equal(res.status, 409);
     const body = await res.json();
-    assert.match(body.error, /bereits einem Tenant zugeordnet/);
+    assert.equal(body.error, "sub_already_merged", "Kennung statt Satz");
     assert.equal(app.state.tenants.length, before, "kein Zweit-Tenant angelegt");
     assert.ok(
       !app.state.tenants.some((t) => t.id === tenantIdForSubject(MERGED_SUB)),

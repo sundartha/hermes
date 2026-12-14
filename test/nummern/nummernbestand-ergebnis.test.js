@@ -171,7 +171,7 @@ async function pruefeAblehnung(t, decken, { status, grund, speicherungen }) {
   const antwort = await aufnehmen(t, decken);
 
   assert.equal(antwort.status, status);
-  assert.equal(antwort.text, JSON.stringify({ error: `Nummer-Anfrage abgelehnt (${grund})` }));
+  assert.equal(antwort.text, JSON.stringify({ error: grund }), "error ist der Grund der Ablehnung");
   assert.equal(antwort.speicherungen, speicherungen);
   assert.deepEqual(antwort.pruefprotokoll, [["onboard_denied", `tenant=${MANDANT} grund=${grund}`]]);
 }
@@ -192,6 +192,6 @@ test("aufnahme: scheitert die Speicherung, bleibt die 503-Antwort gleich", async
   });
 
   assert.equal(status, 503);
-  assert.equal(text, JSON.stringify({ error: "Persistenz fehlgeschlagen" }));
+  assert.equal(text, JSON.stringify({ error: "persistence_failed" }), "Kennung statt Satz");
   assert.deepEqual(pruefprotokoll, []);
 });

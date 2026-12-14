@@ -86,10 +86,10 @@ test("Eine gelungene Wiederholung antwortet mit Nummer, Grund und Auftrag wie bi
   assert.deepEqual(antwort.protokoll, [["onboard_retry", `tenant=${tenant} ok=true grund=redrive`]]);
 });
 
-test("Eine abgelehnte Wiederholung antwortet mit Status und Grund wie bisher", async () => {
+test("Eine abgelehnte Wiederholung antwortet mit Status wie bisher und dem Grund als Kennung", async () => {
   const tenant = "t_ausloeser_abgelehnt";
   const antwort = await wiederholung(tenant, { ok: false, fehler: "global_cap" });
   assert.equal(antwort.status, HTTP_TOO_MANY_REQUESTS);
-  assert.equal(antwort.text, '{"error":"Re-Provisioning abgelehnt (global_cap)"}');
+  assert.equal(antwort.text, '{"error":"global_cap"}', "error ist der Grund der Ablehnung");
   assert.deepEqual(antwort.protokoll, [["onboard_retry", `tenant=${tenant} ok=false grund=global_cap`]]);
 });

@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { z } from "zod";
 import { pruefeKoerper } from "../utils/eingabe-pruefen.ts";
-import { validIdentity, IDENTITY_MAX_LEN } from "./_validation.ts";
+import { validIdentity } from "./_validation.ts";
 import { checkSubAlreadyMerged } from "../onboard-guard.js";
 import { geoLookupAdapter } from "../geo/registry.ts";
 import { resolveOnboardCountry, tenantGeoForCountry } from "../geo/resolve.ts";
@@ -41,18 +41,18 @@ const RETRY_REASON_STATUS = {
   needs_manual_reconcile: HTTP_CONFLICT,
   persist_error: HTTP_SERVICE_UNAVAILABLE,
 };
-const RETRY_REASON_MESSAGE = {
-  needs_manual_reconcile:
-    "Haengender Nummernkauf ausserhalb des sicheren Nachfuehr-Fensters - " +
-    "bitte Provider-/Stripe-Zustand manuell abgleichen (Runbook PROV-01), kein Auto-Retry.",
-};
+const KENNUNG_ZEICHEN = "abcdefghijklmnopqrstuvwxyz0123456789_";
+
+function istKennung(wert) {
+  return typeof wert === "string" && wert !== "" && [...wert].every((zeichen) => KENNUNG_ZEICHEN.includes(zeichen));
+}
+
+function kennungOderErsatz(grund, ersatz) {
+  return istKennung(grund) ? grund : ersatz;
+}
 
 function requireValidTenantId(res, tenantId) {
-  return !lehneEingabeAb(
-    res,
-    !validIdentity(tenantId),
-    `tenantId ist Pflicht (nicht leer, ohne Whitespace, <=${IDENTITY_MAX_LEN} Zeichen)`,
-  );
+  return !lehneEingabeAb(res, !validIdentity(tenantId), "invalid_tenant_id");
 }
 
 const ONBOARD_KOERPER = z
@@ -69,13 +69,7 @@ const RETRY_KOERPER = z.object({ tenantId: z.unknown() }).catch({});
 
 function onboardIdentitaet(koerper, res) {
   const { tenantId: bodyTenantId, idpSubject } = koerper;
-  if (
-    lehneEingabeAb(
-      res,
-      idpSubject !== undefined && !validIdentity(idpSubject),
-      `idpSubject ungueltig (nicht leer, ohne Whitespace, <=${IDENTITY_MAX_LEN} Zeichen)`,
-    )
-  ) {
+  if (lehneEingabeAb(res, idpSubject !== undefined && !validIdentity(idpSubject), "invalid_idp_subject")) {
     return null;
   }
   const sub = idpSubject ?? null;
@@ -133,7 +127,7 @@ async function nummerBereitstellen({ config, audit, provisioning }, { req, res }
     });
 
   const jobRes = await provisioning.queueProvisioning(numberId, tenantId);
-  if (!jobRes.ok) return antworteFehler(res, HTTP_SERVICE_UNAVAILABLE, "Persistenz fehlgeschlagen");
+  if (!jobRes.ok) return antworteFehler(res, HTTP_SERVICE_UNAVAILABLE, "persistence_failed");
   const { jobId } = jobRes.wert;
   audit("onboard_queued", req, `tenant=${tenantId} number=${numberId} job=${jobId}`);
   res.json({
@@ -176,11 +170,7 @@ export function makeOnboardRoutes({ store, config, audit, provisioning, operator
     try {
       normalizePrivateNumber(privateNumber, country);
     } catch {
-      return antworteFehler(
-        res,
-        HTTP_BAD_REQUEST,
-        "privateNumber ungueltig (E.164 erwartet, erlaubtes Land)",
-      );
+      return antworteFehler(res, HTTP_BAD_REQUEST, "invalid_private_number");
     }
 
     let gesichert;
@@ -213,12 +203,12 @@ export function makeOnboardRoutes({ store, config, audit, provisioning, operator
       .catch(persistFehler);
     const schreibfehler = await Promise.resolve(gesichert).catch(persistFehler);
     if (schreibfehler || (!numberResult.ok && numberResult.fehler === "persist_error"))
-      return antworteFehler(res, HTTP_SERVICE_UNAVAILABLE, "Persistenz fehlgeschlagen");
+      return antworteFehler(res, HTTP_SERVICE_UNAVAILABLE, "persistence_failed");
     if (!numberResult.ok) {
       audit("onboard_denied", req, `tenant=${tenantId} grund=${numberResult.fehler}`);
       return res
         .status(ONBOARD_REASON_STATUS[numberResult.fehler] || HTTP_BAD_REQUEST)
-        .json({ error: `Nummer-Anfrage abgelehnt (${numberResult.fehler})` });
+        .json({ error: kennungOderErsatz(numberResult.fehler, "onboard_rejected") });
     }
     const angebot = { tenantId, number: numberResult.wert.number, country };
     return nummerBereitstellen({ config, audit, provisioning }, { req, res }, angebot);
@@ -229,11 +219,7 @@ export function makeOnboardRoutes({ store, config, audit, provisioning, operator
     if (!requireValidTenantId(res, tenantId)) return;
     if (!store.tenantActiveSubscriber(tenantId, KYC_OUTBOUND_MIN)) {
       audit("onboard_retry_denied", req, `tenant=${tenantId} grund=kein_aktiver_subscriber`);
-      return antworteFehler(
-        res,
-        HTTP_FORBIDDEN,
-        "Kein aktiver, verifizierter Subscriber - kein Nummernkauf.",
-      );
+      return antworteFehler(res, HTTP_FORBIDDEN, "no_verified_subscriber");
     }
     const result = await provisioning.triggerTenantProvisioning(tenantId);
     const grund = provisionReason(result);
@@ -241,9 +227,7 @@ export function makeOnboardRoutes({ store, config, audit, provisioning, operator
     if (!result.ok)
       return res
         .status(RETRY_REASON_STATUS[grund] || HTTP_BAD_REQUEST)
-        .json({
-          error: RETRY_REASON_MESSAGE[grund] || `Re-Provisioning abgelehnt (${grund})`,
-        });
+        .json({ error: kennungOderErsatz(grund, "retry_rejected") });
     res.json({ tenantId, numberId: result.wert.numberId, reason: grund, jobId: result.wert.jobId });
   });
 

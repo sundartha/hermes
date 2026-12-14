@@ -74,7 +74,7 @@ test("T-P1-05: Onboard-Save-Failure -> 503, Request resolved (kein unhandledReje
 
     assert.equal(res.status, 503, "Persistenz-Fehler -> definierter 503");
     const body = await res.json();
-    assert.match(body.error, /Persistenz fehlgeschlagen/, "klare, secret-freie Fehlermeldung");
+    assert.equal(body.error, "persistence_failed", "klare, secret-freie Kennung");
     assert.equal(unhandled, null, "kein unhandledRejection-Ereignis (Request resolved sauber)");
     assert.ok(
       errorLines.some((l) => l.includes("[onboard] Persistenz fehlgeschlagen")),
