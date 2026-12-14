@@ -1,11 +1,10 @@
 import { test, mock } from "node:test";
 import assert from "node:assert/strict";
 import { toolErrorText, pickTranscript } from "../../src/mcp-tools.js";
-import { MCP_TEXTS } from "../../src/i18n/mcp-texts.ts";
-import { AWAIT_SUMMARY } from "../../src/i18n/platzhalter/warte-texte.ts";
+import { localeFor } from "../../src/i18n/locales.ts";
 
-const EN = MCP_TEXTS.en;
-const STANDARD_WARTETEXT = AWAIT_SUMMARY.de;
+const EN = localeFor("en").mcp;
+const STANDARD_WARTETEXT = localeFor("de").mcp.awaitSummary;
 const CODE = {
   NOT_FOUND: "not_found",
   NOT_PERMITTED: "not_permitted",

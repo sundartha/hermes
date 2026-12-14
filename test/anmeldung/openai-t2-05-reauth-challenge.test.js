@@ -15,7 +15,7 @@ import {
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { registerTools } from "../../src/mcp-tools.js";
 import { registerNoTenantStubs, buildNoTenantResult, _noTenantFacade } from "../../src/mcp-no-tenant.js";
-import { MCP_TEXTS } from "../../src/i18n/mcp-texts.ts";
+import { localeFor } from "../../src/i18n/locales.ts";
 import { TOOL_SECURITY_SCHEMES } from "../../src/mcp-security-schemes.js";
 
 const ZEITGRENZE_MS = 120_000;
@@ -77,7 +77,7 @@ test("Unit S2: buildNoTenantResult() je Sprache - Form + englischer Inhalt, KEIN
   for (const language of ["de", "en", "fr", undefined]) {
     assert.equal(
       buildNoTenantResult(language).content[0].text,
-      MCP_TEXTS.en.errors.no_tenant_linked,
+      localeFor("en").mcp.errors.no_tenant_linked,
       `${language}: der Text ohne Hermes-Konto ist in jeder Sitzungssprache englisch`,
     );
   }
