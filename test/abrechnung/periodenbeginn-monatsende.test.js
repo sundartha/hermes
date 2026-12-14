@@ -117,7 +117,7 @@ test("Ende am Monatsletzten ohne Beginn: Minuten vom 01.03. sperren den Anruf (4
     }),
   );
   assert.equal(status, 402, "Minuten ab Periodenbeginn zählen nicht");
-  assert.match(body, /Plan-Minuten/, "Minuten-Meldung");
+  assert.equal(JSON.parse(body).error, "minutes", "error ist die Kennung der Minuten-Sperre");
 });
 
 test("Ende in der Monatsmitte ohne Beginn: Minuten vom 15.06. sperren, vom 14.06. nicht", async () => {
@@ -126,7 +126,7 @@ test("Ende in der Monatsmitte ohne Beginn: Minuten vom 15.06. sperren, vom 14.06
     abrechnungsStand({ abo, usageEvents: [sprachminuten("2027-06-15T00:00:00.000Z")] }),
   );
   assert.equal(amBeginn.status, 402, "Minuten am Periodenbeginn zaehlen");
-  assert.match(amBeginn.body, /Plan-Minuten/, "Minuten-Meldung");
+  assert.equal(JSON.parse(amBeginn.body).error, "minutes", "error ist die Kennung der Minuten-Sperre");
 
   const davor = await anrufStarten(
     abrechnungsStand({ abo, usageEvents: [sprachminuten("2027-06-14T00:00:00.000Z")] }),
@@ -148,7 +148,7 @@ test("gespeicherter Beginn hat Vorrang, auch wenn das Ende auf einen Monatsletzt
 test("Abo ohne Periodenbeginn und ohne Periodenende sperrt fail-closed (402 Plan-Minuten)", async () => {
   const { status, body } = await anrufStarten(abrechnungsStand({ abo: {} }));
   assert.equal(status, 402, "ohne Periodenanker gesperrt");
-  assert.match(body, /Plan-Minuten/, "Minuten-Meldung");
+  assert.equal(JSON.parse(body).error, "minutes", "error ist die Kennung der Minuten-Sperre");
 });
 
 test("Ende am Monatsletzten ohne Beginn und ohne Sprachminuten erreicht den Anbieterstart", async () => {

@@ -347,6 +347,7 @@ test("T14: scheitert die Reservierung mit einem Error, steht dessen Nachricht im
   const ergebnis = await gateBy(makeOutboundGates(deps).gates, "reserve_budget").run(baseCtx());
   assert.equal(ergebnis.status, 402);
   assert.equal(ergebnis.audit.grund, "reserve_error");
+  assert.equal(ergebnis.body.error, "reserve_error", "error ist der Sperrgrund, kein Satz");
   assert.deepEqual(zeilen, [`[place_call] reserve fehlgeschlagen tenant=${TENANT}: speicher-defekt`]);
 });
 
@@ -360,8 +361,8 @@ test("T15: meldet die Datenbank-Reservierung die Decke ohne Restwert, bleibt es 
   assert.equal(ergebnis.audit.grund, "reserve_erschoepft");
   assert.equal(
     ergebnis.body.error,
-    "Your budget is locked: the usage total is unreadable. Please contact the operator.",
-    "der Sperrtext ist englisch",
+    "reserve_erschoepft",
+    "error ist der Sperrgrund, kein Satz",
   );
 });
 

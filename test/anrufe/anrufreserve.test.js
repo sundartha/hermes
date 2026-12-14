@@ -40,11 +40,13 @@ test("OUT-05 F2: zwei gleichzeitige place_call gegen engen Cap -> genau 1x200, 1
       "genau EIN Grant (200 dialing), EIN reserve-Deny (402)",
     );
     const denied = r1.status === HTTP_PAYMENT_REQUIRED ? r1 : r2;
+    const ablehnung = await denied.json();
     assert.match(
-      (await denied.json()).error,
-      /\d+\.\d{2} EUR short/,
-      "402 kommt vom Reserve-Gate (Fehlbetrag-Text, P5a), nicht vom settled-Budget-Gate",
+      ablehnung.error,
+      /^reserve_(ueber_rest|erschoepft)$/,
+      "402 kommt vom Reserve-Gate (Kennung des Sperrgrunds, P5a), nicht vom settled-Budget-Gate",
     );
+    assert.equal(ablehnung.error, ablehnung.reason, "error ist gleich reason");
     const dialed = r1.status === HTTP_OK ? r1 : r2;
     assert.equal((await dialed.json()).status, "dialing");
   } finally {
@@ -140,11 +142,13 @@ test("Reserve-Gate: internationaler Worst-Case -> 402 vor Dial, Inland passiert"
       async () => {
         const res = await post(srv.localUrl, INTL);
         assert.equal(res.status, HTTP_PAYMENT_REQUIRED, "Worst-Case-Reserve ueberschreitet den Cap -> 402 vor Dial");
-        assert.match(
-          (await res.json()).error,
-          /2\.00 EUR short/,
-          "Reserve-Fehlertext (nicht das nachgelagerte Budget-Gate) nennt den Fehlbetrag",
+        const ablehnung = await res.json();
+        assert.equal(
+          ablehnung.error,
+          "reserve_ueber_rest",
+          "Reserve-Sperre (nicht das nachgelagerte Budget-Gate) nennt ihren Sperrgrund als Kennung",
         );
+        assert.equal(ablehnung.error, ablehnung.reason, "error ist gleich reason");
       },
     );
 

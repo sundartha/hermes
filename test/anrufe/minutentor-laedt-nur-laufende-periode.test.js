@@ -68,7 +68,7 @@ test("Ein Anruf ueber verbrauchten Plan-Minuten wird abgelehnt, ohne Verbrauch f
   });
   const { error } = await antwort.json();
   assert.equal(antwort.status, ZAHLUNG_NOETIG, error);
-  assert.match(error, /^Inkludierte Plan-Minuten aufgebraucht\./);
+  assert.equal(error, "minutes", "error ist der Sperrgrund, kein Satz");
   const { usageEvents } = store.load();
   assert.deepEqual(
     usageEvents.filter((ereignis) => ereignis.tenantId === tenantId).map((ereignis) => ereignis.id),
