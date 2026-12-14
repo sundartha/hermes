@@ -15,7 +15,6 @@ type AnrufAnsicht = Parameters<typeof ergebnisZustand>[0] & {
   queued?: boolean;
   summary?: unknown;
   stimmenAnzahl?: unknown;
-  language?: string;
   result?: Ergebnis;
 };
 
