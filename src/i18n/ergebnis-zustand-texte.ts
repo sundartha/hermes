@@ -1,6 +1,6 @@
 import { FAILURE_REASON_TEXTS, FEHLSCHLAG_ANFANG, makeFailureSentence } from "./failure-reason-texts.ts";
 import { localeFor } from "./locales.ts";
-import { spracheVon } from "./sprache.ts";
+import { sprachangabeOf, spracheVon } from "./sprache.ts";
 
 type Sprache = "de" | "en" | "fr";
 
@@ -157,8 +157,9 @@ export type Anrufsprache = { eigen: true; sprache: Sprache } | { eigen: false; c
 
 export function anrufsprache(call: { language?: string | undefined }): Anrufsprache {
   const { language } = call;
-  if (!language) return { eigen: true, sprache: localeFor(language).language };
-  const code = spracheVon(language);
-  const paket = localeFor(code);
-  return paket.language === code ? { eigen: true, sprache: paket.language } : { eigen: false, code };
+  const angabe = sprachangabeOf(language);
+  if (!angabe.ok) return { eigen: true, sprache: localeFor(language).language };
+  const haupt = spracheVon(angabe.wert);
+  const paket = localeFor(haupt);
+  return paket.language === haupt ? { eigen: true, sprache: paket.language } : { eigen: false, code: angabe.wert };
 }
