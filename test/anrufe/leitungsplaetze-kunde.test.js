@@ -131,10 +131,7 @@ test("S7: ein Kunde mit zwei laufenden ausgehenden Anrufen bekommt beim dritten 
     const abgelehnt = await rufeAn(srv, 0, zielVon(3));
     assert.equal(abgelehnt.status, HTTP_TOO_MANY);
     assert.equal(abgelehnt.body.reason, "gleichzeitig_limit");
-    assert.equal(
-      abgelehnt.body.error,
-      "This Hermes account already has as many calls running at once as allowed. Please wait until a running call ends.",
-    );
+    assert.equal(abgelehnt.body.error, "gleichzeitig_limit", "error ist die Kennung des Sperrgrunds, kein Satz");
     assert.equal((await rufeAn(srv, 1, zielVon(4))).status, HTTP_OK);
   });
 });
@@ -148,16 +145,16 @@ test("S7: ein erneuter Start desselben Ziels beim vollen Kunden meldet weiter de
   });
 });
 
-const HTTP_TEXT = "This Hermes account already has as many calls running at once as allowed. Please wait until a running call ends.";
+const HTTP_KENNUNG = "gleichzeitig_limit";
 
 for (const sprache of ["de", "fr"])
-  test(`S8: die HTTP-Ablehnung gleichzeitig_limit ist auch bei Kundensprache ${sprache} englisch`, async () => {
+  test(`S8: die HTTP-Ablehnung gleichzeitig_limit nennt auch bei Kundensprache ${sprache} die Kennung`, async () => {
     const srv = await starteKunden({ env: alleKunden(1), anzahl: 1, sprache });
     try {
       await startePlaetze(srv, 0, 2);
       const abgelehnt = await rufeAnMit(srv, 0, { to: zielVon(3), language: sprache });
       assert.equal(abgelehnt.status, HTTP_TOO_MANY);
-      assert.equal(abgelehnt.body.error, HTTP_TEXT, `${sprache}: der Sperrtext ist englisch`);
+      assert.equal(abgelehnt.body.error, HTTP_KENNUNG, `${sprache}: error ist die Kennung gleichzeitig_limit, kein Satz`);
     } finally {
       await srv.stop();
     }

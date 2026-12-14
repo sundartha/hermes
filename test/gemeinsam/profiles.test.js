@@ -124,7 +124,7 @@ test("(c) Profil-Land * widened nicht; unrestricted lockert nur die Allowlist", 
     await ctx.test("Profil-Land * bei global +49 blockt +1 (Land = Schnittmenge)", async () => {
       const res = await postCall(srv.localUrl, "+12025550123", "alice@team.test");
       assert.equal(res.status, HTTP_FORBIDDEN);
-      assert.match((await res.json()).error, /Country code/);
+      assert.equal((await res.json()).error, "land", "error ist die Kennung land, kein Satz");
     });
 
     await ctx.test(
@@ -152,7 +152,7 @@ test("(d) Config-Limit deckelt ein hoeheres Profil-Limit -> 429", async () => {
   try {
     const res = await postCall(srv.localUrl, "+4915999999999", "fresh@team.test");
     assert.equal(res.status, HTTP_TOO_MANY_REQUESTS);
-    assert.match((await res.json()).error, /Hourly limit/);
+    assert.equal((await res.json()).error, "stundenlimit", "error ist die Kennung stundenlimit, kein Satz");
   } finally {
     await srv.stop();
   }

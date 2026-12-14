@@ -128,7 +128,6 @@ const CASES = [
     status: 403,
     grund: "denylist",
     ctx: { to: DENIED_TO },
-    englisch: () => `Number ${DENIED_TO} is blocked (emergency/premium/service number). Call refused.`,
   },
   {
     label: "land",
@@ -136,7 +135,6 @@ const CASES = [
     status: 403,
     grund: "land",
     ctx: { to: FOREIGN_TO },
-    englisch: () => `Country code of ${FOREIGN_TO} is not allowed. Call refused.`,
   },
   {
     label: "stundenlimit",
@@ -144,7 +142,6 @@ const CASES = [
     status: 429,
     grund: "stundenlimit",
     deps: { config: { maxCallsPerHour: 5 }, store: { countOutboundCallsSince: () => 5 } },
-    englisch: () => "Hourly limit for outbound calls reached. Please try again later.",
   },
   {
     label: "ziel_limit",
@@ -155,7 +152,6 @@ const CASES = [
       config: { perTargetCallCap: 2 },
       store: { countOutboundCallsSince: (_since, filter) => (filter?.to ? 2 : 0) },
     },
-    englisch: () => "Repeat limit for this destination reached. Please try again later.",
   },
   {
     label: "budget_tenant (lesbarer Bucket)",

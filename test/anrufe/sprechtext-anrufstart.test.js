@@ -48,9 +48,6 @@ const VORNAME_MIT_KLAMMER = "[calm]Jonas";
 const ZEILE_MIT_KLAMMER = "Ich rufe an [calm] wegen eines Termins.";
 const INIT_PFAD = "/webhooks/elevenlabs/init";
 
-const ABLEHNUNG =
-  "The stored name contains square brackets, which cannot be spoken. No call was dialled and you will not be charged.";
-
 const WERKZEUG_TEXT_EN =
   "The name on this Hermes account contains square brackets, which cannot be spoken (klammer_im_sprechtext). No call was started. Please change the name in the Hermes dashboard.";
 
@@ -155,7 +152,7 @@ test("ausgehend: Klammer im Namen wird vor Budget-Reservierung und Anbieteraufru
       ["t_french", "fr"],
     ]) {
       const abgelehnt = await legeAnruf(srv, tenantId, { language: sprache });
-      assert.deepEqual(abgelehnt.body, { error: ABLEHNUNG, reason: GRUND }, `${tenantId}: der Sperrtext ist in jeder Startsprache englisch`);
+      assert.deepEqual(abgelehnt.body, { error: GRUND, reason: GRUND }, `${tenantId}: error ist in jeder Startsprache die Kennung des Sperrgrunds`);
       assert.equal(abgelehnt.status, HTTP_BAD_REQUEST, tenantId);
       await srv.warteBis(t, () => new RegExp(`place_call_denied [^\n]*grund=${GRUND} tenant=${tenantId}\n`).test(srv.stdout));
     }

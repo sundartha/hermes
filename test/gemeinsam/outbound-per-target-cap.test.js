@@ -28,7 +28,7 @@ test("per-Target-Cap: 3x dasselbe Ziel ok, 4. -> 429; anderes Ziel frei", async 
     await t.test("4. Call aufs selbe Ziel -> 429 grund=ziel_limit", async () => {
       const res = await postCall(srv.localUrl, TARGET_A);
       assert.equal(res.status, 429, "Cap (3) erreicht -> 429 VOR Dial");
-      assert.match((await res.json()).error, /Repeat limit/, "per-Target-Fehlertext");
+      assert.equal((await res.json()).error, "ziel_limit", "per-Target-Sperre nennt in error die Kennung ziel_limit");
     });
     await t.test("anderes Ziel unberuehrt -> passiert (502)", async () => {
       const res = await postCall(srv.localUrl, TARGET_B);

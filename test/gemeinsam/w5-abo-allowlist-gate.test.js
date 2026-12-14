@@ -79,7 +79,7 @@ test("W5-2: aktiver Subscriber -> Denylist (Notruf/Premium) trotzdem 403, kein C
     for (const to of [DENY_EMERGENCY, DENY_PREMIUM]) {
       const res = await placeCall(srv, SUB_A, to);
       assert.equal(res.status, 403, `${to} muss trotz Abo gesperrt bleiben (Denylist)`);
-      assert.match((await res.json()).error, /is blocked/);
+      assert.equal((await res.json()).error, "denylist", "error ist die Kennung denylist, kein Satz");
     }
     assert.equal((await outboundCalls(srv)).length, 0, "Denylist-Sperre VOR createCall -> kein Call");
   } finally {
@@ -133,7 +133,7 @@ test("W5-6a: aktiver Subscriber -> Land-Gate greift weiter (US -> 403 grund=land
   try {
     const res = await placeCall(srv, SUB_A, US);
     assert.equal(res.status, 403, "Abo lockert NUR die Allowlist, nicht das Land-Gate");
-    assert.match((await res.json()).error, /Country code/);
+    assert.equal((await res.json()).error, "land", "error ist die Kennung land, kein Satz");
     assert.equal((await outboundCalls(srv)).filter((c) => c.tenantId === A).length, 0);
   } finally {
     await srv.stop();
@@ -151,7 +151,7 @@ test("W5-6b: aktiver Subscriber -> Stundenlimit (pro Tenant) greift weiter (429)
   try {
     const res = await placeCall(srv, SUB_A);
     assert.equal(res.status, 429, "Abo lockert NUR die Allowlist, nicht das Stundenlimit");
-    assert.match((await res.json()).error, /Hourly limit/);
+    assert.equal((await res.json()).error, "stundenlimit", "error ist die Kennung stundenlimit, kein Satz");
   } finally {
     await srv.stop();
   }

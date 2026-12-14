@@ -239,7 +239,7 @@ test("POST /api/calls: nationale Schreibweise wird deterministisch normalisiert"
     try {
       const res = await placeCallEnglisch(srv, "9005550123");
       assert.equal(res.status, 403);
-      assert.match((await res.json()).error, /is blocked/);
+      assert.equal((await res.json()).error, "denylist", "error ist die Kennung denylist, kein Satz");
     } finally {
       await srv.stop();
     }
