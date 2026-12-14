@@ -78,7 +78,7 @@ test("Gate 0 FROZEN: OUTBOUND_FROZEN=true blockt (403)", async () => {
     status: 403,
     grund: "frozen",
   });
-  assert.match((await res.json()).error, /gesperrt|OUTBOUND_FROZEN/);
+  assert.equal((await res.json()).error, "frozen", "error ist die Kennung des Sperrgrunds");
 });
 
 test("Gate 1 TENANT_REJECT: unbekannte Identitaet blockt (403)", async () => {

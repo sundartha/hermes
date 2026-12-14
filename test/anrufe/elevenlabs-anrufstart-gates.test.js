@@ -116,7 +116,7 @@ const GATE_FAELLE = [
     id: "OUTBOUND_FROZEN",
     was: "globaler Notaus",
     status: HTTP_FORBIDDEN,
-    fehler: /gesperrt|OUTBOUND_FROZEN/,
+    fehler: /^frozen$/,
     scharf: { env: { OUTBOUND_FROZEN: "true" }, seed: seedOwner() },
     entschaerft: { env: { OUTBOUND_FROZEN: "false" }, seed: seedOwner() },
     ownerNumber: TELNYX_TEST_OWNER_NUMBER,
@@ -152,7 +152,7 @@ const OWNER_NAME_FALL = {
   id: "AUFTRAGGEBER-NAME",
   was: "registrierter Auftraggeber-Name (Traeger der Offenlegung)",
   status: HTTP_FORBIDDEN,
-  fehler: /Auftraggeber-Name/,
+  fehler: /^keine_identitaet$/,
   scharf: { env: MULTI, seed: seedTenantA({ ownerName: null }), identity: SUBJECT_A },
   entschaerft: { env: MULTI, seed: seedTenantA({ ownerName: "Alice A" }), identity: SUBJECT_A },
 };

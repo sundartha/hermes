@@ -77,7 +77,7 @@ test("T3 (Draht HTTP /mcp, Legacy/Bootstrap): OUTBOUND_FROZEN liefert bei franzo
     });
     assert.equal(apiRes.status, HTTP_FROZEN);
     const apiBody = await apiRes.json();
-    assert.match(apiBody.error, /OUTBOUND_FROZEN/, "REST-error bleibt wie im Bestand");
+    assert.equal(apiBody.error, "frozen", "REST-error ist die Kennung des Sperrgrunds");
     assert.equal(apiBody.reason, "frozen", "REST traegt additiv den Grund");
     assert.equal((await srv.leseSpeicher()).calls.length, before, "auch die direkte REST-Ablehnung erzeugt keinen Call");
   } finally {
