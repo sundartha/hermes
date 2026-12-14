@@ -30,13 +30,41 @@ const ANLEGEN_ABGELEHNT = /INSERT INTO call\s*\(/;
 const ANRUFER = "+4915799990083";
 const KONVERSATION = "conv_kopie_geloescht";
 const GEBUNDEN_AM = "2026-01-01T00:00:00.000Z";
+const RUECKNAHME = /UPDATE call SET status = 'failed'/;
+const ABHEBEN_SCHREIBEN = /SET answered_at = \$3 WHERE tenant_id = \$1 AND id = \$2 AND answered_at IS NULL/;
+const ABGEHOBEN_IN_DER_ZEILE = "2020-03-04T05:06:07.000Z";
 
-function runnerMitAbgelehntemAnlegen(runner) {
+function runnerMitAbgelehntemAnlegen(runner, ruecknahmeMandanten) {
   return {
     withClient: (fn) => runner.withClient((client) => fn({
       ...client,
-      query: (text, params) => (ANLEGEN_ABGELEHNT.test(String(text)) ? Promise.reject(new Error("Anlegen abgelehnt (Test)")) : client.query(text, params)),
+      query: async (text, params) => {
+        if (ANLEGEN_ABGELEHNT.test(String(text))) throw new Error("Anlegen abgelehnt (Test)");
+        if (RUECKNAHME.test(String(text))) {
+          const { rows } = await client.query(`SELECT current_setting('app.current_tenant', true) AS mandant`);
+          ruecknahmeMandanten.push(rows[0].mandant);
+        }
+        return client.query(text, params);
+      },
     })),
+  };
+}
+
+function runnerMitAbgelehntemAbheben(runner) {
+  let ablehnen = false;
+  return {
+    withClient: (fn) => runner.withClient((client) => fn({
+      ...client,
+      query: (text, params) => (ablehnen && ABHEBEN_SCHREIBEN.test(String(text)) ? Promise.reject(new Error("Abheben abgelehnt (Test)")) : client.query(text, params)),
+    })),
+    async mitAbgelehntemAbheben(arbeit) {
+      ablehnen = true;
+      try {
+        return await arbeit();
+      } finally {
+        ablehnen = false;
+      }
+    },
   };
 }
 
@@ -122,13 +150,17 @@ async function abgleichGeschlossen(db, callId) {
 }
 
 test("Kopie gelöscht (1): ein nie geschriebener Anruf wird von keinem Leser geliefert, und der pg-Speicher hat keine Methode getCall", async () => {
-  const { runner } = await makePgTestStore();
-  const store = makePgStore(runnerMitAbgelehntemAnlegen(runner));
+  const { store: vorbereitung, db, runner } = await makePgTestStore();
+  await mandantAnlegen(vorbereitung, db, MANDANT);
+  const ruecknahmeMandanten = [];
+  const store = makePgStore(runnerMitAbgelehntemAnlegen(runner, ruecknahmeMandanten));
   await store.init();
-  const call = store.createCall({ direction: "outbound", from: NUMMER, to: ZIEL, goal: "Test", tenantId: BOOTSTRAP_TENANT_ID });
+  const call = store.createCall({ direction: "outbound", from: NUMMER, to: ZIEL, goal: "Test", tenantId: MANDANT });
   await assert.rejects(store.persistCall(call.id));
+  assert.deepEqual(ruecknahmeMandanten, [MANDANT], "die Rücknahme des gescheiterten Anlegens läuft genau einmal im Mandanten des Anrufs");
   assert.equal(await store.leseCall(call.id), null, "leseCall liefert einen nie geschriebenen Anruf nicht");
   assert.equal(await store.leseCallUngebunden(call.id), null, "leseCallUngebunden liefert einen nie geschriebenen Anruf nicht");
+  assert.equal(store.anrufHierBewacht(call.id), false, "ein Anruf mit gescheitertem Anlegen ist nicht bewacht");
   assert.equal(Object.hasOwn(store, "getCall"), false, "der pg-Speicher hat keine Methode getCall mehr, die eine Kopie liefern könnte");
 });
 
@@ -244,4 +276,48 @@ test("Kopie gelöscht (6): eine frisch gestartete Instanz bindet den wartenden E
   assert.deepEqual({ konversation: zeile.konversation, gebunden: zeile.gebunden }, { konversation: KONVERSATION, gebunden: GEBUNDEN_AM });
   assert.deepEqual({ id: bindung.call.id, streamToken: bindung.call.streamToken }, { id: callId, streamToken: zeile.streamToken }, "die Bindung liefert den vollständigen Anruf der Zeile");
   assert.equal(stand.elevenlabsConversationId, null, "der übergebene Stand des Aufrufers wird nicht verändert");
+});
+
+async function abhebenUndEnde(db, callId) {
+  const { rows } = await db.query(
+    `SELECT answered_at AS abgehoben, ended_at IS NOT NULL AS beendet, answered_at COLLATE "C" <= ended_at COLLATE "C" AS vor_dem_ende
+       FROM call WHERE id = $1`,
+    [callId],
+  );
+  return { abgehoben: rows[0].abgehoben, beendet: rows[0].beendet, vorDemEnde: rows[0].vor_dem_ende };
+}
+
+async function abgelehntesAbheben(a, abheben, call) {
+  await abheben.mitAbgelehntemAbheben(() =>
+    assert.rejects(a.markAnswered(call.id), /Abheben abgelehnt/, "markAnswered wirft bei abgelehntem Schreiben weiter"));
+}
+
+test("Kopie gelöscht (7): lehnt die Datenbank das Abheben eines eigenen Anrufs ab, schreibt das Ende answered_at nach; ein Wert in der Zeile bleibt, ein fremdes Ende setzt nichts", async () => {
+  const { db, runner } = await makePgTestStore();
+  const abheben = runnerMitAbgelehntemAbheben(runner);
+  const a = makePgStore(abheben);
+  await a.init();
+
+  const eigener = await eigenerLaufenderAnruf(a, { tenantId: BOOTSTRAP_TENANT_ID });
+  await abgelehntesAbheben(a, abheben, eigener);
+  assert.equal((await abhebenUndEnde(db, eigener.id)).abgehoben, null, "Vorbedingung: das Abheben steht nicht in der Zeile");
+  await a.endCallRecord(eigener.id);
+  const nachEnde = await abhebenUndEnde(db, eigener.id);
+  assert.notEqual(nachEnde.abgehoben, null, "nach dem Ende trägt die Zeile den Abhebezeitpunkt dieser Instanz");
+  assert.equal(nachEnde.vorDemEnde, true, `der Abhebezeitpunkt (${nachEnde.abgehoben}) liegt nicht nach dem Ende`);
+
+  const mitWert = await eigenerLaufenderAnruf(a, { tenantId: BOOTSTRAP_TENANT_ID });
+  await db.query(`UPDATE call SET answered_at = $2 WHERE id = $1`, [mitWert.id, ABGEHOBEN_IN_DER_ZEILE]);
+  await abgelehntesAbheben(a, abheben, mitWert);
+  await a.endCallRecord(mitWert.id);
+  assert.equal((await abhebenUndEnde(db, mitWert.id)).abgehoben, ABGEHOBEN_IN_DER_ZEILE, "ein schon gesetztes answered_at in der Zeile bleibt");
+
+  const fremd = await eigenerLaufenderAnruf(a, { tenantId: BOOTSTRAP_TENANT_ID });
+  await abgelehntesAbheben(a, abheben, fremd);
+  const b = makePgStore(runner);
+  await b.init();
+  await b.endCallRecord(fremd.id);
+  const fremdNachEnde = await abhebenUndEnde(db, fremd.id);
+  assert.equal(fremdNachEnde.beendet, true, "Vorbedingung: die andere Instanz hat den Anruf beendet");
+  assert.equal(fremdNachEnde.abgehoben, null, "das Ende eines fremden Anrufs setzt answered_at nie");
 });
