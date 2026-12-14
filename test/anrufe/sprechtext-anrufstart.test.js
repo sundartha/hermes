@@ -6,7 +6,6 @@ import VORLAGE from "../../elevenlabs/agent_configs/outbound-agent.template.json
 import { KOSTENPROFIL } from "../../src/billing/kostenarten.ts";
 import * as agentStimme from "../../src/conversation/agent-stimme.ts";
 import { EL_CALL_BINDING_SIP_HEADER } from "../../src/elevenlabs/inbound-sip-uri.ts";
-import { localeFor } from "../../src/i18n/locales.ts";
 import { toolErrorText } from "../../src/mcp-tools.js";
 import {
   elInboundInitSpawnEnv,
@@ -55,11 +54,8 @@ const ABLEHNUNG = Object.freeze({
   fr: "Le nom enregistré contient des crochets, qui ne peuvent pas être prononcés. Aucun numéro n'a été composé et aucun frais ne sera facturé.",
 });
 
-const WERKZEUG_TEXT = Object.freeze({
-  de: "Der Name dieses Hermes-Kontos enthaelt eckige Klammern, die nicht gesprochen werden koennen (klammer_im_sprechtext). Es wurde kein Anruf gestartet. Bitte den Namen im Hermes-Dashboard anpassen.",
-  en: "The name on this Hermes account contains square brackets, which cannot be spoken (klammer_im_sprechtext). No call was started. Please change the name in the Hermes dashboard.",
-  fr: "Le nom de ce compte Hermes contient des crochets, qui ne peuvent pas être prononcés (klammer_im_sprechtext). Aucun appel n'a été lancé. Veuillez modifier le nom dans le tableau de bord Hermes.",
-});
+const WERKZEUG_TEXT_EN =
+  "The name on this Hermes account contains square brackets, which cannot be spoken (klammer_im_sprechtext). No call was started. Please change the name in the Hermes dashboard.";
 
 const FEHLERSATZ = Object.freeze({
   de: "Hier ist der KI-Assistent von Jonas Beispiel. Es ist ein technischer Fehler aufgetreten",
@@ -177,9 +173,12 @@ test("ausgehend: Klammer im Namen wird vor Budget-Reservierung und Anbieteraufru
   });
 });
 
-test("ausgehend: das Werkzeug nennt dem Aufrufer klammer_im_sprechtext in seiner Sprache", () => {
-  for (const [sprache, text] of Object.entries(WERKZEUG_TEXT))
-    assert.equal(toolErrorText({ reason: GRUND }, localeFor(sprache).mcp), text, sprache);
+test("ausgehend: das Werkzeug nennt dem Aufrufer klammer_im_sprechtext in jeder Sprache englisch", () => {
+  assert.equal(
+    toolErrorText({ reason: GRUND }),
+    WERKZEUG_TEXT_EN,
+    "der Sperrtext an die KI ist immer englisch",
+  );
 });
 
 const token = (nummer) => String(nummer).padStart(TOKEN_BREITE, "0");

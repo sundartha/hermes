@@ -6,7 +6,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { registerTools } from "../../src/mcp-tools.js";
 import { config } from "../../src/config.ts";
-import { localeFor, SUPPORTED_LANGUAGES } from "../../src/i18n/locales.ts";
+import { SUPPORTED_LANGUAGES } from "../../src/i18n/locales.ts";
 import { MCP_TEXTS, MCP_ERROR_CODE } from "../../src/i18n/mcp-texts.ts";
 import { setWorldDefaultLanguageEnabled } from "../../src/konfiguration/standardsprache.ts";
 import { makeConfigOverrides, seedState, seedCall, mcpPost, toolCall, readToolResult } from "../helpers.js";
@@ -79,7 +79,7 @@ const AGENT_STATE_FIXTURE = {
   settings: { allowSummaries: true, allowPersonalData: false, allowBankData: false },
 };
 
-test("requireFields-Fehler folgt der Tenant-Sprache; DE ist byte-identisch zum Bestand (ex MCP-04)", async () => {
+test("requireFields-Fehler ist in jeder Tenant-Sprache englisch (ex MCP-04)", async () => {
   await withGateway({}, async () => {
     const handlersEn = captureTools({ identity: null, scopedTenant: "tenant-en-us", language: "en" });
     const resultEn = await handlersEn.get("list_calls")();
@@ -90,8 +90,8 @@ test("requireFields-Fehler folgt der Tenant-Sprache; DE ist byte-identisch zum B
     const resultDe = await handlersDe.get("list_calls")();
     assert.equal(
       toolText(resultDe),
-      "Der Telefon-Agent hat eine unvollstaendige Antwort geliefert. Bitte spaeter erneut versuchen.",
-      "DE bleibt byte-identisch zum frueheren Inline-String",
+      MCP_TEXTS.en.errors[MCP_ERROR_CODE.UPSTREAM_INCOMPLETE],
+      "auch bei deutscher Sitzung kommt der englische Fehlertext",
     );
   });
 });
@@ -164,7 +164,7 @@ test("get_agent_status-Textblock nennt ueberhaupt keine Waehrung mehr (ex MCP-08
   });
 });
 
-test("Tenant mit language=de bleibt im MCP-Kanal deutsch, auch bei scharfem Weltdefault", async () => {
+test("Tenant mit language=de bekommt Fehlertexte englisch und die Gegenseite deutsch, auch bei scharfem Weltdefault", async () => {
   setWorldDefaultLanguageEnabled(true);
   try {
     await withGateway({}, async () => {
@@ -172,7 +172,8 @@ test("Tenant mit language=de bleibt im MCP-Kanal deutsch, auch bei scharfem Welt
       const callsResult = await handlers.get("list_calls")();
       assert.equal(
         toolText(callsResult),
-        "Der Telefon-Agent hat eine unvollstaendige Antwort geliefert. Bitte spaeter erneut versuchen.",
+        MCP_TEXTS.en.errors[MCP_ERROR_CODE.UPSTREAM_INCOMPLETE],
+        "der Fehlertext an die KI ist englisch",
       );
     });
     await withGateway({ ...RICH_CALL(CALL_LINES_EN), language: "de" }, async () => {
@@ -185,11 +186,12 @@ test("Tenant mit language=de bleibt im MCP-Kanal deutsch, auch bei scharfem Welt
   }
 });
 
-test("leere Sprache faellt auf den Standard, unbekannte Sprache auf Englisch", async () => {
+test("leere oder unbekannte Sprache liefert den englischen Fehlertext", async () => {
+  const englisch = MCP_TEXTS.en.errors[MCP_ERROR_CODE.UPSTREAM_INCOMPLETE];
   const faelle = [
-    ["xx", localeFor("en").mcp.errors[MCP_ERROR_CODE.UPSTREAM_INCOMPLETE]],
-    ["", localeFor(null).mcp.errors[MCP_ERROR_CODE.UPSTREAM_INCOMPLETE]],
-    [null, localeFor(null).mcp.errors[MCP_ERROR_CODE.UPSTREAM_INCOMPLETE]],
+    ["xx", englisch],
+    ["", englisch],
+    [null, englisch],
   ];
   for (const [language, expected] of faelle) {
     await withGateway({}, async () => {
@@ -445,7 +447,7 @@ test("answer_consult: verworfene und nicht mehr offene Antwort kommen als Textbl
   );
 });
 
-test("get_agent_status: fehlt agent, usage oder settings in der Gateway-Antwort, kommt der Unvollstaendig-Text der Tenant-Sprache", async () => {
+test("get_agent_status: fehlt agent, usage oder settings in der Gateway-Antwort, kommt in jeder Tenant-Sprache der englische Unvollstaendig-Text", async () => {
   const unvollstaendig = [
     { usage: AGENT_STATE_FIXTURE.usage, settings: AGENT_STATE_FIXTURE.settings },
     { agent: AGENT_STATE_FIXTURE.agent, settings: AGENT_STATE_FIXTURE.settings },
@@ -466,7 +468,8 @@ test("get_agent_status: fehlt agent, usage oder settings in der Gateway-Antwort,
         );
         assert.equal(
           toolText(result),
-          MCP_TEXTS[language].errors[MCP_ERROR_CODE.UPSTREAM_INCOMPLETE],
+          MCP_TEXTS.en.errors[MCP_ERROR_CODE.UPSTREAM_INCOMPLETE],
+          `${language}: der Fehlertext ist englisch`,
         );
       }
     });

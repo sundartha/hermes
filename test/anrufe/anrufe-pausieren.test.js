@@ -30,7 +30,7 @@ const PAUSE_PFAD = "/intern/anrufpause";
 const LAUFEND_PFAD = "/intern/anrufe-laufend";
 const ZWEI_MINUTEN_MS = 120_000;
 const PAUSENTEXT =
-  "Ausgehende Anrufe sind derzeit vom Hermes-Betreiber pausiert. Es wurde kein Anruf gestartet. Bitte spaeter erneut versuchen.";
+  "Outbound calls are temporarily paused by the Hermes operator. No call was placed. Please try again later.";
 const AUFTRAG = { to: ZIEL, objective: "Termin vereinbaren", opening_sentence: satzAusAuftrag("Termin vereinbaren") };
 const PAUSE_TABELLE_WEG = "ALTER TABLE platform_anrufpause RENAME TO platform_anrufpause_weg";
 const PAUSE_TABELLE_ZURUECK = "ALTER TABLE platform_anrufpause_weg RENAME TO platform_anrufpause";
@@ -83,7 +83,7 @@ async function placeCallUeberMcp(srv) {
 
 function assertPausiert(result) {
   assert.equal(result.isError, true);
-  assert.equal(result.content[0].text, PAUSENTEXT);
+  assert.equal(result.content[0].text, PAUSENTEXT, "der Pausentext an die KI ist auch bei deutschem Auftrag englisch");
 }
 
 async function mitTelnyx(lauf) {

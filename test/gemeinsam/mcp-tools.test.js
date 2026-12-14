@@ -257,8 +257,8 @@ test("T-C3-02: completed-Call misst answeredAt..endedAt", async () => {
   }
 });
 
-const INCOMPLETE_ANSWER_DE =
-  "Der Telefon-Agent hat eine unvollstaendige Antwort geliefert. Bitte spaeter erneut versuchen.";
+const INCOMPLETE_ANSWER =
+  "The phone agent returned an incomplete response. Please try again later.";
 const CALL_ID = "call_1";
 const PLACE_ARGS = { to: "+4917212345678", objective: "Ich moechte einen Termin vereinbaren.", opening_sentence: "Ich moechte einen Termin vereinbaren.", language: "de" };
 const FINISHED_CALL = {
@@ -333,7 +333,7 @@ test("place_call: Gateway ohne callId -> unvollstaendige Antwort, kein Anruf ohn
     { tool: "place_call", args: PLACE_ARGS },
   );
   assert.equal(result.isError, true);
-  assert.equal(toolText(result), INCOMPLETE_ANSWER_DE);
+  assert.equal(toolText(result), INCOMPLETE_ANSWER, "der Fehlertext ist englisch");
 });
 
 test("await_call_event: after_event_id geht kodiert als ?after= an die Rueckfrage-Abfrage", async () => {
@@ -390,7 +390,7 @@ test("get_call_status: Anruf ohne Transkript -> unvollstaendige Antwort", async 
     { tool: "get_call_status", args: { call_id: CALL_ID } },
   );
   assert.equal(result.isError, true);
-  assert.equal(toolText(result), INCOMPLETE_ANSWER_DE);
+  assert.equal(toolText(result), INCOMPLETE_ANSWER, "der Fehlertext ist englisch");
 });
 
 test("get_agent_number: Zustand ohne agent -> unvollstaendige Antwort", async () => {
@@ -399,7 +399,7 @@ test("get_agent_number: Zustand ohne agent -> unvollstaendige Antwort", async ()
     { tool: "get_agent_number", args: undefined },
   );
   assert.equal(result.isError, true);
-  assert.equal(toolText(result), INCOMPLETE_ANSWER_DE);
+  assert.equal(toolText(result), INCOMPLETE_ANSWER, "der Fehlertext ist englisch");
 });
 
 function captureRegistrationOrder(ctx) {

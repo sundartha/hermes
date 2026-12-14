@@ -100,7 +100,7 @@ export function registerPlaceCall({
       try {
         placed = await placeCallHopCall(args);
       } catch (err) {
-        return errText(toolErrorText(err, loc.mcp));
+        return errText(toolErrorText(err));
       }
       requireFields(placed, { callId: "string" });
       const data = {

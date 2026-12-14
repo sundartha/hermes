@@ -54,7 +54,7 @@ const HOP_CASES = [
 ];
 
 for (const { tool, args } of HOP_CASES) {
-  test(`${tool}: Zeitablauf wird zu HOP_TIMEOUT (isError, MCP_HOP_TIMEOUT_MS protokolliert), in jeder Sprache`, async () => {
+  test(`${tool}: Zeitablauf wird zu HOP_TIMEOUT (isError, MCP_HOP_TIMEOUT_MS protokolliert), in jeder Sprache englisch`, async () => {
     for (const language of ["de", "en", "fr"]) {
       await withHangAbortSpy(async (requestedMsLog) => {
         const handlers = captureToolHandlers({ identity: null, scopedTenant: `tenant_hop_${tool}`, language, consultAllowed: true });
@@ -62,8 +62,8 @@ for (const { tool, args } of HOP_CASES) {
         assert.equal(result.isError, true, `${tool}/${language} muss isError sein`);
         assert.equal(
           result.content[0].text,
-          MCP_TEXTS[language].errors[MCP_ERROR_CODE.HOP_TIMEOUT],
-          `${tool}/${language}: Text muss der HOP_TIMEOUT-Text der Tenant-Sprache sein`,
+          MCP_TEXTS.en.errors[MCP_ERROR_CODE.HOP_TIMEOUT],
+          `${tool}/${language}: Text muss der englische HOP_TIMEOUT-Text sein`,
         );
         assert.ok(
           requestedMsLog.includes(MCP_HOP_TIMEOUT_MS),
@@ -92,7 +92,7 @@ test("Gegenprobe: place_call protokolliert weiter PLACE_CALL_HOP_TIMEOUT_MS (eig
     const handlers = captureToolHandlers({ identity: null, scopedTenant: "tenant_hop_gegen2", language: "de" });
     const result = await handlers.get("place_call")({ to: "+491511234", objective: "Test", opening_sentence: "Es geht um Folgendes: Test.", language: "de" });
     assert.equal(result.isError, true, "place_call muss bei Zeitablauf weiterhin isError sein (CALL_START_UNCONFIRMED)");
-    assert.equal(result.content[0].text, MCP_TEXTS.de.errors[MCP_ERROR_CODE.CALL_START_UNCONFIRMED]);
+    assert.equal(result.content[0].text, MCP_TEXTS.en.errors[MCP_ERROR_CODE.CALL_START_UNCONFIRMED], "der Fehlertext ist auch bei deutschem Auftrag englisch");
     assert.deepEqual(
       requestedMsLog,
       [PLACE_CALL_HOP_TIMEOUT_MS],
@@ -170,7 +170,7 @@ async function assertToolErrorText({ respond, tool, args }, expectedText) {
   });
 }
 
-const errorText = (code) => MCP_TEXTS.de.errors[code];
+const errorText = (code) => MCP_TEXTS.en.errors[code];
 
 test("place_call: 4xx ohne Grund beim Anrufstart meldet den Statustext, nicht CALL_START_REJECTED", async () => {
   await assertToolErrorText(

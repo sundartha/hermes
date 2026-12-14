@@ -250,13 +250,13 @@ test("INBOX-P3 (g): include_seen wird unveraendert durchgereicht, Default ist fa
   ]);
 });
 
-test("INBOX-P3 (h): degradierte Gateway-Antwort wird zur sauberen Tool-Fehlermeldung", async () => {
+test("INBOX-P3 (h): degradierte Gateway-Antwort wird in jeder Sprache zur sauberen englischen Tool-Fehlermeldung", async () => {
   await withGateway({ body: {} }, async () => {
     for (const language of SUPPORTED_LANGUAGES) {
       const handlers = captureTools({ language });
       const result = await handlers.get("check_inbox")({});
       assert.equal(result.isError, true);
-      assert.equal(toolText(result), MCP_TEXTS[language].errors.upstream_incomplete);
+      assert.equal(toolText(result), MCP_TEXTS.en.errors.upstream_incomplete, `${language}: der Fehlertext ist englisch`);
     }
   });
 });
@@ -308,13 +308,13 @@ test("INBOX-P3 (j): jede offene Nachricht steht als eigene eingerueckte Zeile un
   });
 });
 
-test("INBOX-P3 (k): list_action_items meldet eine Gateway-Antwort ohne actionItems als unvollstaendig", async () => {
+test("INBOX-P3 (k): list_action_items meldet eine Gateway-Antwort ohne actionItems in jeder Sprache englisch als unvollstaendig", async () => {
   await withGateway({ body: {} }, async () => {
     for (const language of SUPPORTED_LANGUAGES) {
       const handlers = captureTools({ language });
       const result = await handlers.get("list_action_items")({});
       assert.equal(result.isError, true);
-      assert.equal(toolText(result), MCP_TEXTS[language].errors.upstream_incomplete);
+      assert.equal(toolText(result), MCP_TEXTS.en.errors.upstream_incomplete, `${language}: der Fehlertext ist englisch`);
     }
   });
 });

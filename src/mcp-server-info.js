@@ -77,7 +77,8 @@ const BASE_DETAILS =
   `If a call reports a failure_reason starting with "${NOT_PLACED}", the call could not ` +
   "be placed because of a problem on our side. Do NOT retry the call: call get_call_result " +
   "for that call_id - it works for a failed call, not only a completed one - and tell the " +
-  "user what failed, using its result_summary text as it is. " +
+  "user what failed, passing on its result_summary text in the user's language. " +
+  "Error, denial and hint texts from Hermes are in English; pass them on to the user in the user's language. " +
   "Never invent facts about the principal or the call: if you do not know something, say so. " +
   "A call placed with place_call is not reversible: before calling it, make sure every " +
   "argument, briefing and context included, says what the user asked for. " +
