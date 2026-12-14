@@ -138,8 +138,8 @@ after(async () => {
 
 test("AL-P11-6: summarizeCall setzt call.result additiv, laesst summary/objectiveAchieved unveraendert", async () => {
   mockDecision = MOCK_DECISION_WITH_CARD;
+  await summarizeCall(await store.leseCall(CALL_ID));
   const call = await store.leseCall(CALL_ID);
-  await summarizeCall(call);
   assert.equal(call.summary, "Termin vereinbart.");
   assert.equal(call.objectiveAchieved, true);
   assert.ok(call.result, "call.result muss gesetzt sein");

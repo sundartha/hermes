@@ -54,7 +54,8 @@ async function seedeBeendetenCall(store) {
   return call;
 }
 
-function erwarteteBuchungCents(call) {
+async function erwarteteBuchungCents(store, callId) {
+  const call = await store.leseCall(callId);
   const cents = voiceMinutesOf(call) * callTariffCentsPerMin(call);
   assert.ok(cents > 0, "Messvoraussetzung: eine Buchung muss von null unterscheidbar sein");
   return cents;
@@ -80,7 +81,7 @@ test("Positiv-Kontrolle: EIN Auflege-Ereignis bucht auf beiden Wegen genau einma
   await auflegeEreignis(store, finishCall, call.id)();
 
   assert.deepEqual(buchungsachsen(store, call.id), {
-    budgetCents: erwarteteBuchungCents(call),
+    budgetCents: await erwarteteBuchungCents(store, call.id),
     meterBelege: 1,
   });
   assert.ok((await store.leseCall(call.id)).billedAt, "der Bucht-Riegel steht nach der Buchung");
@@ -90,7 +91,7 @@ test("(a) sequenziell: dasselbe Auflege-Ereignis zweimal nacheinander bucht nich
   const store0 = await oeffneStore(await neuePglite());
   const { store, finishCall } = verdrahteFinishCall(store0);
   const call = await seedeBeendetenCall(store);
-  const einmal = { budgetCents: erwarteteBuchungCents(call), meterBelege: 1 };
+  const einmal = { budgetCents: await erwarteteBuchungCents(store, call.id), meterBelege: 1 };
 
   await auflegeEreignis(store, finishCall, call.id)();
   await auflegeEreignis(store, finishCall, call.id)();
@@ -102,7 +103,7 @@ test("(b) nebenlaeufig: zwei gleichzeitige Auflege-Ereignisse buchen nicht doppe
   const store0 = await oeffneStore(await neuePglite());
   const { store, finishCall } = verdrahteFinishCall(store0);
   const call = await seedeBeendetenCall(store);
-  const einmal = { budgetCents: erwarteteBuchungCents(call), meterBelege: 1 };
+  const einmal = { budgetCents: await erwarteteBuchungCents(store, call.id), meterBelege: 1 };
 
   await Promise.all([
     auflegeEreignis(store, finishCall, call.id)(),
@@ -116,7 +117,7 @@ test("(c) ueber Prozessgrenzen: nach einem Neustart bucht dasselbe Auflege-Ereig
   const db = await neuePglite();
   const ersterProzess = verdrahteFinishCall(await oeffneStore(db));
   const call = await seedeBeendetenCall(ersterProzess.store);
-  const einmal = { budgetCents: erwarteteBuchungCents(call), meterBelege: 1 };
+  const einmal = { budgetCents: await erwarteteBuchungCents(ersterProzess.store, call.id), meterBelege: 1 };
 
   await auflegeEreignis(ersterProzess.store, ersterProzess.finishCall, call.id)();
   await ersterProzess.store.save();

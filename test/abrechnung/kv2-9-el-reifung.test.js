@@ -551,7 +551,7 @@ test("Faellt die Datenbank aus, prueft reifeElBelege nach einem der Instanz unbe
   const b = makePgStore(runner);
   await b.init();
   const bekannt = b.createCall({ direction: "outbound", from: "+49123", to: "+49456", tenantId: mandant }).id;
-  b.recordCallCostEvidence({
+  await b.recordCallCostEvidence({
     callId: bekannt, traeger: KOSTENART.ELEVENLABS_CONVAI, reife: REIFE.VORLAEUFIG, betragMikroCents: ALT_MIKRO_CENTS,
     waehrung: "USD", quelle: "el_kosten_beleg", versuche: 0, nachreifbar: true,
   });

@@ -350,17 +350,15 @@ test("6759 K8: nach der Freigabe traegt der uebergebene Anruf die Marke reserveR
   assert.deepEqual(await abfrage(db, RESERVE_ZEILEN_SQL, MANDANT), [], "die Reservierungszeile ist weg");
 });
 
-test("6759 K9 (9a): die Instanz mit dem Anruf in der Kopie bucht den Beleg sofort in die Kopie, das Buchen ist aber erst fertig, wenn die Belegzeile geschrieben ist", async () => {
+test("6759 K9 (9a): die Instanz, die den Anruf angehaengt hat, ist mit dem Buchen erst fertig, wenn die Belegzeile geschrieben ist", async () => {
   const { db, callId, mitTor } = await mitAnruf();
   const { instanz: kopie, angekommen, oeffnen } = await mitTor(BELEG_SCHREIBEN);
   await kopie.attachActiveCall(callId);
 
   const buchen = beobachte(kopie.recordCallCostEvidence(beleg(callId)));
-  const sofort = kopie.callCostEvidence(callId).map((zeile) => [zeile.traeger, zeile.reife, zeile.betragMikroCents]);
   await angekommen;
   await nachDenWartendenSchritten();
 
-  assert.deepEqual(sofort, [[KOSTENART.TELNYX_SIP, REIFE.BELEGT, BETRAG_MIKRO_CENT]], "der Beleg steht ohne Warten in der Kopie");
   assert.equal(buchen.fertig, false, "solange die Belegzeile nicht geschrieben ist, ist das Buchen nicht fertig");
 
   oeffnen();

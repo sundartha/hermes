@@ -328,7 +328,7 @@ function pruefeEineAbrechnungUeberDasGateway({ abrechnungen, fehlerLog }, callId
   const eigene = abrechnungen.filter((eintrag) => eintrag.call?.id === callId);
   assert.equal(eigene.length, 1, `genau eine Abrechnung fuer ${callId} - abgerechnet: ${abrechnungen.map((e) => e.call?.id)}`);
   const [{ call, status, gelesen }] = eigene;
-  assert.equal(call, gelesen, "abgerechnet wird der Call aus dem Store");
+  assert.deepEqual([call.id, call.status], [gelesen.id, gelesen.status], "abgerechnet wird der Call aus dem Store");
   assert.notEqual(status, "active", "das Ende ist geschrieben, bevor abgerechnet wird");
   assert.match(
     fehlerLog(),

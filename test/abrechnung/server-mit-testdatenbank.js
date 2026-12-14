@@ -8,6 +8,7 @@ import { aufraeumenVormerken, vorlage } from "../pglite-helfer.js";
 import { echtWarten } from "../echt-warten.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { planProfileFor } from "../../src/plans.ts";
+import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { oeffneSpeicherAn } from "../gemeinsam/speicher-oeffnen.js";
 import { pgliteAenderungen } from "../gemeinsam/pglite-instanz.js";
 import { pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
@@ -31,6 +32,7 @@ const VORSPANN_AUDIO_BYTES = 200_000;
 const VORSPANN_BELEG_ZEITPUNKT = "2026-09-15T08:00:00.000Z";
 const FINGERABDRUCK_ZEICHEN = 16;
 const UNBELEGTE_KOSTEN_CENT = 20;
+const UNBELEGT_BEENDET_VOR_MINUTEN = 200;
 const KOSTENQUELLE_NICHT_VERFUEGBAR = "unavailable";
 const PROTOKOLL_FRIST_MS = 3000;
 const PROTOKOLL_TAKT_MS = 20;
@@ -134,10 +136,16 @@ async function nummerOhneAnrufAnlegen(store) {
 
 async function unbelegtenAnrufAnlegen(store) {
   if (ohneStartanrufAktiv) return nummerOhneAnrufAnlegen(store);
-  const { makeDueOutboundCall } = await import("../cost-truing-harness.js");
+  const { isoMinutesAgo } = await import("../cost-truing-harness.js");
   const state = store.load();
   const nowMs = Date.now();
-  const call = makeDueOutboundCall(state, { nowMs, estimatedCostCents: UNBELEGTE_KOSTEN_CENT });
+  const call = store.createCall({ direction: "outbound", from: "+49", to: "+49", tenantId: BOOTSTRAP_TENANT_ID, provider: "telnyx" });
+  call.status = "completed";
+  call.answeredAt = isoMinutesAgo(nowMs, UNBELEGT_BEENDET_VOR_MINUTEN + 1);
+  call.endedAt = isoMinutesAgo(nowMs, UNBELEGT_BEENDET_VOR_MINUTEN);
+  call.callControlId = "cc_1";
+  call.estimatedCostCents = UNBELEGTE_KOSTEN_CENT;
+  await store.persistCall(call.id);
   state.numbers.push({ id: "num_kv2", ...OWNER_TEST_NUMBER, tenantId: call.tenantId, status: "active", providerNumberId: null, ...vorspannNummerFelder() });
   store.save();
   const abgeschlossen = await store.recordCallCostTruingResult(call.id, {
