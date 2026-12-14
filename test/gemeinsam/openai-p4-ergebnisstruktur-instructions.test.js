@@ -207,8 +207,25 @@ test("P4 (T-21): initialize ohne Consult-Freigabe traegt den Basis-Block, nicht 
       "ein Tenant ohne Consult-Freigabe bekommt den BASIS-Block, nicht den Consult-Text",
     );
     assert.ok(!result.instructions.includes("await_call_event"));
+    assertSprachAnweisung(result.instructions, "initialize ueber /mcp");
   } finally {
     await srv.stop();
+  }
+});
+
+const ERGEBNIS_IN_NUTZERSPRACHE = /passing on its result_summary text in the user's language/;
+const FEHLERTEXTE_IN_NUTZERSPRACHE =
+  /Error, denial and hint texts from Hermes are in English; pass them on to the user in the user's language\./;
+
+function assertSprachAnweisung(instructions, label) {
+  assert.match(instructions, ERGEBNIS_IN_NUTZERSPRACHE, `${label}: result_summary soll in der Sprache des Nutzers weitergegeben werden`);
+  assert.match(instructions, FEHLERTEXTE_IN_NUTZERSPRACHE, `${label}: Fehlertexte sind englisch und gehen in der Sprache des Nutzers weiter`);
+  assert.doesNotMatch(instructions, /as it is/, `${label}: result_summary wird nicht mehr unveraendert weitergegeben`);
+}
+
+test("Sprache: die Server-Anweisung verlangt Ergebnis und Fehlertexte in der Sprache des Nutzers, mit und ohne Consult-Kanal", () => {
+  for (const consultLoop of [false, true]) {
+    assertSprachAnweisung(mcpServerOptions({ uiEnabled: false, consultLoop }).instructions, `consultLoop=${consultLoop}`);
   }
 });
 

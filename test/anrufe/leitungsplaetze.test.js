@@ -341,17 +341,13 @@ test("Entscheidung: ElevenLabs-Platz laeuft immer nach 600 s plus Puffer ab, auc
   assert.equal((await belege(plaetze, [1001], { weg: "elevenlabs" }))[0].entscheidung, "frei");
 });
 
-const GATEWAY_ABLEHNUNG = {
-  de: "Hermes ist gerade ausgelastet. Es wurde kein Anruf gestartet. Bitte in wenigen Minuten erneut versuchen.",
-  en: "Hermes is at capacity right now. No call was placed. Please try again in a few minutes.",
-  fr: "Hermes est actuellement à pleine capacité. Aucun appel n'a été passé. Veuillez réessayer dans quelques minutes.",
-};
+const GATEWAY_ABLEHNUNG = "Hermes is at capacity right now. No call was placed. Please try again in a few minutes.";
 
-for (const [sprache, erwartet] of Object.entries(GATEWAY_ABLEHNUNG))
-  test(`S6: place_call meldet ausgelastet auf ${sprache} mit dem Text des Kunden`, async () => {
+for (const sprache of ["de", "en", "fr"])
+  test(`S6: place_call meldet ausgelastet bei Auftrag auf ${sprache} mit dem englischen Text`, async () => {
     const aufruf = captureToolHandlers({ scopedTenant: "t_lp", language: sprache, consultAllowed: true }).get("place_call");
     const stub = async () => new Response(JSON.stringify({ reason: "ausgelastet" }), { status: HTTP_UNAVAILABLE });
     const ergebnis = await withFetch(stub, () => aufruf({ to: zielVon(1), objective: AUFTRAG, opening_sentence: satzAusAuftrag(AUFTRAG, sprache), language: sprache }));
     assert.equal(ergebnis.isError, true);
-    assert.equal(ergebnis.content.map((teil) => teil.text).join("\n"), erwartet);
+    assert.equal(ergebnis.content.map((teil) => teil.text).join("\n"), GATEWAY_ABLEHNUNG, `${sprache}: der Sperrtext an die KI ist englisch`);
   });

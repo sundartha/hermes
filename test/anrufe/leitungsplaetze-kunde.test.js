@@ -166,19 +166,16 @@ for (const [sprache, erwartet] of Object.entries(HTTP_TEXT))
     }
   });
 
-const GATEWAY_ABLEHNUNG = {
-  de: "Fuer dieses Hermes-Konto laufen bereits so viele Anrufe gleichzeitig wie erlaubt. Es wurde kein Anruf gestartet. Bitte warten, bis ein laufender Anruf endet.",
-  en: "This Hermes account already has as many calls running at once as allowed. No call was placed. Please wait until a running call ends.",
-  fr: "Ce compte Hermes a déjà atteint le nombre d'appels simultanés autorisé. Aucun appel n'a été passé. Veuillez attendre la fin d'un appel en cours.",
-};
+const GATEWAY_ABLEHNUNG =
+  "This Hermes account already has as many calls running at once as allowed. No call was placed. Please wait until a running call ends.";
 
-for (const [sprache, erwartet] of Object.entries(GATEWAY_ABLEHNUNG))
-  test(`S8: place_call meldet gleichzeitig_limit auf ${sprache} mit dem Text des Kunden`, async () => {
+for (const sprache of ["de", "en", "fr"])
+  test(`S8: place_call meldet gleichzeitig_limit bei Auftrag auf ${sprache} mit dem englischen Text`, async () => {
     const aufruf = captureToolHandlers({ scopedTenant: "t_lk", language: sprache, consultAllowed: true }).get("place_call");
     const stub = async () => new Response(JSON.stringify({ reason: "gleichzeitig_limit" }), { status: HTTP_TOO_MANY });
     const ergebnis = await withFetch(stub, () => aufruf({ to: zielVon(1), objective: AUFTRAG, opening_sentence: satzAusAuftrag(AUFTRAG, sprache), language: sprache }));
     assert.equal(ergebnis.isError, true);
-    assert.equal(ergebnis.content.map((teil) => teil.text).join("\n"), erwartet);
+    assert.equal(ergebnis.content.map((teil) => teil.text).join("\n"), GATEWAY_ABLEHNUNG, `${sprache}: der Sperrtext an die KI ist englisch`);
   });
 
 test("S9: die Ablehnung gleichzeitig_limit hinterlaesst keinen Anrufdatensatz und gibt die Budget-Reserve zurueck", { timeout: ZEITGRENZE_MS }, async (t) => {

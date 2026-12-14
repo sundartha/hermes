@@ -1,0 +1,109 @@
+import assert from "node:assert/strict";
+import { seedState } from "../helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
+import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
+import { starteHermesAufPgliteMitBudgets } from "../anrufe/hilfe-7257-budget-saat.js";
+
+export const HTTP_OK = 200;
+export const HTTP_BAD_REQUEST = 400;
+export const HTTP_PAYMENT_REQUIRED = 402;
+export const HTTP_FORBIDDEN = 403;
+export const HTTP_TOO_MANY = 429;
+export const MIN_S = 60;
+export const STUNDE_S = 3_600;
+export const TAG_S = 86_400;
+export const ZIEL = "+4915112345678";
+export const AT_ZIEL = "+436601234567";
+
+export const TARIFE = { VOICE_TARIFF_DOMESTIC_CENTS: "20", VOICE_TARIFF_DEFAULT_CENTS: "30" };
+export const ZAHLUNG_ENV = {
+  PAYMENT_ENABLED: "true",
+  STRIPE_SECRET_KEY: "sk_test_x",
+  STRIPE_WEBHOOK_SECRET: "whsec_test_x",
+  STRIPE_API_BASE: "http://127.0.0.1:9",
+  NUMBER_SETUP_FEE_CENTS: "500",
+  STRIPE_STARTER_PRICE_ID: "price_test_starter",
+  STRIPE_BUSINESS_PRICE_ID: "price_test_business",
+};
+
+export const BASIS_ENV = {
+  MULTI_TENANT: "true",
+  FAKE_ORIGINATE: "true",
+  ALLOWED_COUNTRY_CODES: "*",
+  PRECALL_BRIEFING_ENABLED: "false",
+  ASSISTANT_CONTEXT_ENABLED: "false",
+};
+
+const mandant = (name, extra = {}) => ({
+  id: `t-${name}`,
+  status: "active",
+  idpSubject: `sub-${name}`,
+  ownerName: `Inhaber ${name}`,
+  kycLevel: "card",
+  ...extra,
+});
+
+const nummer = (name, e164) => ({
+  id: `num-${name}`,
+  e164,
+  tenantId: `t-${name}`,
+  provider: "telnyx",
+  status: "active",
+  providerNumberId: null,
+  providerAgentPhoneNumberId: `phnum-${name}`,
+});
+
+const ERSTE_EIGENE_ENDZIFFERN = 10;
+const eigeneNummerMitGleicherVorwahl = (e164, platz) => `${e164.slice(0, -2)}${ERSTE_EIGENE_ENDZIFFERN + platz}`;
+
+export function aufbau(zeilen, { calls = [], budgets = [], profile = {} } = {}) {
+  const tenants = [{ id: BOOTSTRAP_TENANT_ID, status: "active" }];
+  const numbers = [];
+  const profiles = {};
+  for (const [platz, { name, nr = "+4930111222333", ...rest }] of zeilen.entries()) {
+    tenants.push(mandant(name, rest.tenant));
+    if (nr) numbers.push(nummer(name, eigeneNummerMitGleicherVorwahl(nr, platz)));
+    profiles[`t-${name}`] = { maxCallsPerHour: null, ...profile[name] };
+  }
+  const seed = seedState({ tenants, numbers, profiles, calls });
+  return { ...seed, tenantBudgets: budgets };
+}
+
+export async function mitServer({ env = {}, seed }, lauf) {
+  const mandanten = vorspannMandantenUmgebung(seed.tenants.map((eintrag) => eintrag.id));
+  const starte = seed.tenantBudgets.length > 0 ? starteHermesAufPgliteMitBudgets : starteHermesAufPglite;
+  const srv = await starte({ env: { ...BASIS_ENV, ...mandanten, ...env }, seed });
+  try {
+    return await lauf(srv);
+  } finally {
+    await srv.stop();
+  }
+}
+
+export async function rufe(srv, name, koerper = {}) {
+  const res = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      ...(name === null ? {} : { "X-Internal-Identity": `sub-${name}` }),
+    },
+    body: JSON.stringify({ to: ZIEL, objective: "Termin", opening_sentence: "Es geht um Folgendes: Termin.", ...koerper }),
+  });
+  return { status: res.status, body: await res.json() };
+}
+
+export const anrufeVon = async (srv, name) => (await srv.leseSpeicher()).calls.filter((call) => call.tenantId === `t-${name}`);
+
+const RESERVE_DES_ANRUFS_SQL = "SELECT cents::int AS cents FROM budget_reservierung WHERE call_id = $1";
+export async function reserveVon(srv, anruf) {
+  const { rows } = await srv.sql(RESERVE_DES_ANRUFS_SQL, [anruf.id]);
+  return rows[0]?.cents;
+}
+
+export function abgelehnt(antwort, [status, grund], text) {
+  assert.equal(antwort.status, status, JSON.stringify(antwort.body));
+  assert.equal(antwort.body.reason, grund);
+  if (text instanceof RegExp) assert.match(antwort.body.error, text);
+  else assert.equal(antwort.body.error, text);
+}

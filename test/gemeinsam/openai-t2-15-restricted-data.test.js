@@ -370,13 +370,12 @@ const RESTRICTED_ERROR_CODES = [
   MCP_ERROR_CODE.RESTRICTED_CREDENTIAL,
 ];
 
-test("T2: Ablehnungstext nennt Feld, keine Ziffer, keinen Wert - alle Kategorien, alle Sprachen", () => {
-  for (const lang of ["de", "en", "fr"]) {
-    for (const code of RESTRICTED_ERROR_CODES) {
-      const text = toolErrorText({ code, field: "objective" }, MCP_TEXTS[lang]);
-      assert.ok(text.includes("objective"), `${lang}/${code}`);
-      assert.doesNotMatch(text, /\d/, `${lang}/${code}: keine Ziffer`);
-    }
+test("T2: Ablehnungstext ist englisch, nennt Feld, keine Ziffer, keinen Wert - alle Kategorien", () => {
+  for (const code of RESTRICTED_ERROR_CODES) {
+    const text = toolErrorText({ code, field: "objective" });
+    assert.equal(text, MCP_TEXTS.en.errors[code]("objective"), `${code}: Ablehnungstext ist englisch`);
+    assert.ok(text.includes("objective"), code);
+    assert.doesNotMatch(text, /\d/, `${code}: keine Ziffer`);
   }
 });
 
@@ -723,7 +722,7 @@ async function withRecordingGateway(run) {
 }
 
 function restrictedText(code, field) {
-  return toolErrorText({ code, field }, MCP_TEXTS.de);
+  return MCP_TEXTS.en.errors[code](field);
 }
 
 function assertRejectedBeforeGateway({ result, requests, code, field }) {

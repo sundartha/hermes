@@ -43,7 +43,7 @@ test("2: DEDUP_WINDOW_MS ist mindestens so gross wie PLACE_CALL_HOP_TIMEOUT_MS",
   );
 });
 
-test("3: ein Zeitablauf auf place_call wird zu call_start_unconfirmed, sprachabhaengig", async () => {
+test("3: ein Zeitablauf auf place_call wird zu call_start_unconfirmed, in jeder Sprache englisch", async () => {
   const prevFetch = globalThis.fetch;
   globalThis.fetch = async () => {
     const err = new Error("timed out");
@@ -55,8 +55,7 @@ test("3: ein Zeitablauf auf place_call wird zu call_start_unconfirmed, sprachabh
       const handlers = captureTools({ identity: null, scopedTenant: "tenant_hopfrist", language });
       const result = await handlers.get("place_call")({ to: "+491511234", objective: "Test", opening_sentence: satzAusAuftrag("Test", language), language });
       assert.equal(result.isError, true, `language=${language} muss isError sein`);
-      const expected = MCP_TEXTS[language].errors.call_start_unconfirmed;
-      assert.equal(result.content[0].text, expected, `language=${language}`);
+      assert.equal(result.content[0].text, MCP_TEXTS.en.errors.call_start_unconfirmed, `language=${language}: Fehlertext ist englisch`);
     }
   } finally {
     globalThis.fetch = prevFetch;
@@ -72,7 +71,8 @@ test("4: ein TypeError bleibt bei seiner eigenen Meldung (Gegenprobe zu isAbortE
     const handlers = captureTools({ identity: null, scopedTenant: "tenant_hopfrist2", language: "de" });
     const result = await handlers.get("place_call")({ to: "+491511234", objective: "Test", opening_sentence: "Es geht um Folgendes: Test.", language: "de" });
     assert.equal(result.isError, true);
-    assert.notEqual(result.content[0].text, MCP_TEXTS.de.errors.call_start_unconfirmed);
+    assert.notEqual(result.content[0].text, MCP_TEXTS.en.errors.call_start_unconfirmed);
+    assert.equal(result.content[0].text, MCP_TEXTS.en.errors.upstream_unreachable, "der Netzfehler ist auch bei deutschem Auftrag englisch");
   } finally {
     globalThis.fetch = prevFetch;
   }

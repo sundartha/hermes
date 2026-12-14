@@ -15,7 +15,7 @@ import {
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { registerTools } from "../../src/mcp-tools.js";
 import { registerNoTenantStubs, buildNoTenantResult, _noTenantFacade } from "../../src/mcp-no-tenant.js";
-import { localeFor } from "../../src/i18n/locales.ts";
+import { MCP_TEXTS } from "../../src/i18n/mcp-texts.ts";
 import { TOOL_SECURITY_SCHEMES } from "../../src/mcp-security-schemes.js";
 
 const ZEITGRENZE_MS = 120_000;
@@ -56,7 +56,7 @@ const seedTenantC = () =>
     ],
   });
 
-test("Unit S2: buildNoTenantResult() je Sprache - Form + Inhalt, KEIN Link/URL/Tenant-Auskunft", () => {
+test("Unit S2: buildNoTenantResult() je Sprache - Form + englischer Inhalt, KEIN Link/URL/Tenant-Auskunft", () => {
   for (const language of ["de", "en", "fr"]) {
     const result = buildNoTenantResult(language);
     assert.equal(result.isError, true);
@@ -74,10 +74,13 @@ test("Unit S2: buildNoTenantResult() je Sprache - Form + Inhalt, KEIN Link/URL/T
     assert.ok(Object.isFrozen(result), "Ergebnis ist eingefroren");
     assert.ok(Object.isFrozen(result._meta), "_meta ist eingefroren");
   }
-  assert.equal(
-    buildNoTenantResult("de").content[0].text,
-    localeFor("de").mcp.errors.no_tenant_linked,
-  );
+  for (const language of ["de", "en", "fr", undefined]) {
+    assert.equal(
+      buildNoTenantResult(language).content[0].text,
+      MCP_TEXTS.en.errors.no_tenant_linked,
+      `${language}: der Text ohne Hermes-Konto ist in jeder Sitzungssprache englisch`,
+    );
+  }
 });
 
 test("Unit S3 (i): die interne Fassade hat GENAU zwei Methoden, KEIN legacy tool()", () => {

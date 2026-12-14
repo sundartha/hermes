@@ -1,10 +1,11 @@
 import { test, mock } from "node:test";
 import assert from "node:assert/strict";
 import { toolErrorText, pickTranscript } from "../../src/mcp-tools.js";
-import { localeFor } from "../../src/i18n/locales.ts";
+import { MCP_TEXTS } from "../../src/i18n/mcp-texts.ts";
+import { AWAIT_SUMMARY } from "../../src/i18n/platzhalter/warte-texte.ts";
 
-const DE = localeFor("de").mcp;
-const EN = localeFor("en").mcp;
+const EN = MCP_TEXTS.en;
+const STANDARD_WARTETEXT = AWAIT_SUMMARY.de;
 const CODE = {
   NOT_FOUND: "not_found",
   NOT_PERMITTED: "not_permitted",
@@ -28,92 +29,89 @@ function mitStummerKonsole(lauf) {
 }
 
 test("Fehlertext: bekannte Kennung liefert ihren Text, eine Textfunktion bekommt das Feld", () => {
-  assert.equal(toolErrorText({ code: CODE.NOT_FOUND }, DE), DE.errors[CODE.NOT_FOUND]);
-  const mitFeld = toolErrorText({ code: CODE.RESTRICTED_CREDENTIAL, field: "kontakt.pin" }, DE);
-  assert.equal(mitFeld, DE.errors[CODE.RESTRICTED_CREDENTIAL]("kontakt.pin"));
+  assert.equal(toolErrorText({ code: CODE.NOT_FOUND }), EN.errors[CODE.NOT_FOUND]);
+  const mitFeld = toolErrorText({ code: CODE.RESTRICTED_CREDENTIAL, field: "kontakt.pin" });
+  assert.equal(mitFeld, EN.errors[CODE.RESTRICTED_CREDENTIAL]("kontakt.pin"));
   assert.ok(mitFeld.includes("kontakt.pin"));
 });
 
 test("Fehlertext: eine Kennung, die kein Text ist, passt nicht als Schluessel", () => {
   mitStummerKonsole(() => {
-    assert.equal(toolErrorText({ code: [CODE.NOT_FOUND] }, DE), DE.errors[CODE.UPSTREAM_UNREACHABLE]);
+    assert.equal(toolErrorText({ code: [CODE.NOT_FOUND] }), EN.errors[CODE.UPSTREAM_UNREACHABLE]);
   });
 });
 
 test("Fehlertext: Ablehnungsgrund nur als Text, bekannt oder unbekannt mit bereinigter Warnung", () => {
-  assert.equal(toolErrorText({ reason: "frozen" }, DE), DE.denials.frozen);
+  assert.equal(toolErrorText({ reason: "frozen" }), EN.denials.frozen);
   mitStummerKonsole(({ warn }) => {
-    const text = toolErrorText({ reason: `Neu-Grund_X!9${"a".repeat(60)}` }, DE);
-    assert.equal(text, DE.errors[CODE.DENIAL_UNKNOWN]);
+    const text = toolErrorText({ reason: `Neu-Grund_X!9${"a".repeat(60)}` });
+    assert.equal(text, EN.errors[CODE.DENIAL_UNKNOWN]);
     assert.equal(warn.calls.length, 1);
     assert.deepEqual(warn.calls[0].arguments, ["[mcp] unbekannter Ablehnungsgrund:", `neugrund_x${"a".repeat(30)}`]);
   });
   mitStummerKonsole(() => {
-    assert.equal(toolErrorText({ reason: 7 }, DE), DE.errors[CODE.UPSTREAM_UNREACHABLE]);
+    assert.equal(toolErrorText({ reason: 7 }), EN.errors[CODE.UPSTREAM_UNREACHABLE]);
   });
 });
 
 test("Fehlertext: Eingabehinweis und HTTP-Klassen in fester Reihenfolge", () => {
-  assert.equal(toolErrorText({ inputHint: "Nummer fehlt", httpStatus: 404 }, DE), "Nummer fehlt");
-  assert.equal(toolErrorText({ httpStatus: 404 }, DE), DE.errors[CODE.NOT_FOUND]);
-  assert.equal(toolErrorText({ httpStatus: 403 }, DE), DE.errors[CODE.NOT_PERMITTED]);
-  assert.equal(toolErrorText({ httpStatus: 429 }, DE), DE.errors[CODE.TOO_MANY_REQUESTS]);
-  assert.equal(toolErrorText({ httpStatus: 400 }, DE), DE.errors[CODE.REQUEST_REJECTED]);
-  assert.equal(toolErrorText({ httpStatus: 499 }, DE), DE.errors[CODE.REQUEST_REJECTED]);
+  assert.equal(toolErrorText({ inputHint: "Nummer fehlt", httpStatus: 404 }), "Nummer fehlt");
+  assert.equal(toolErrorText({ httpStatus: 404 }), EN.errors[CODE.NOT_FOUND]);
+  assert.equal(toolErrorText({ httpStatus: 403 }), EN.errors[CODE.NOT_PERMITTED]);
+  assert.equal(toolErrorText({ httpStatus: 429 }), EN.errors[CODE.TOO_MANY_REQUESTS]);
+  assert.equal(toolErrorText({ httpStatus: 400 }), EN.errors[CODE.REQUEST_REJECTED]);
+  assert.equal(toolErrorText({ httpStatus: 499 }), EN.errors[CODE.REQUEST_REJECTED]);
   mitStummerKonsole(() => {
-    assert.equal(toolErrorText({ httpStatus: 399 }, DE), DE.errors[CODE.UPSTREAM_UNREACHABLE]);
-    assert.equal(toolErrorText({ httpStatus: 500 }, DE), DE.errors[CODE.UPSTREAM_UNREACHABLE]);
+    assert.equal(toolErrorText({ httpStatus: 399 }), EN.errors[CODE.UPSTREAM_UNREACHABLE]);
+    assert.equal(toolErrorText({ httpStatus: 500 }), EN.errors[CODE.UPSTREAM_UNREACHABLE]);
   });
 });
 
 test("Fehlertext: unbekannter Fehler meldet Name und Nachricht ins Protokoll, Nutzer sieht den neutralen Text", () => {
   mitStummerKonsole(({ fehler }) => {
     const err = Object.assign(new Error("boom"), { name: "SeltsamFehler" });
-    assert.equal(toolErrorText(err, DE), DE.errors[CODE.UPSTREAM_UNREACHABLE]);
+    assert.equal(toolErrorText(err), EN.errors[CODE.UPSTREAM_UNREACHABLE]);
     assert.deepEqual(fehler.calls[0].arguments, ["[mcp] Tool-Fehler ohne bekannte Kennung:", "SeltsamFehler", "boom"]);
-    assert.equal(toolErrorText(null, DE), DE.errors[CODE.UPSTREAM_UNREACHABLE]);
-    assert.equal(toolErrorText(undefined, DE), DE.errors[CODE.UPSTREAM_UNREACHABLE]);
-    assert.equal(toolErrorText("text", DE), DE.errors[CODE.UPSTREAM_UNREACHABLE]);
+    assert.equal(toolErrorText(null), EN.errors[CODE.UPSTREAM_UNREACHABLE]);
+    assert.equal(toolErrorText(undefined), EN.errors[CODE.UPSTREAM_UNREACHABLE]);
+    assert.equal(toolErrorText("text"), EN.errors[CODE.UPSTREAM_UNREACHABLE]);
   });
 });
 
-test("Fehlertext: ohne Tabellen oder mit leerem Text bleibt der englische Letzte-Auswahl-Text", () => {
+test("Fehlertext: ohne Fehlerobjekt bleibt der englische Letzte-Auswahl-Text", () => {
   mitStummerKonsole(() => {
     assert.equal(toolErrorText(new Error("x")), EN_LETZTER_AUSWEG);
-    assert.equal(toolErrorText({ code: "k" }, { errors: { k: "   " } }), EN_LETZTER_AUSWEG);
-    assert.equal(toolErrorText({ code: "k" }, { errors: { k: "" } }), EN_LETZTER_AUSWEG);
-    assert.equal(toolErrorText({ code: "k" }, { errors: { k: () => "" } }), EN_LETZTER_AUSWEG);
+    assert.equal(toolErrorText({ code: "k" }), EN_LETZTER_AUSWEG);
   });
-  assert.equal(toolErrorText({ code: "k" }, { errors: { k: " ok " } }), " ok ");
 });
 
 const FERTIG = { status: "completed", answeredAt: "2026-01-01T10:00:00Z", transcript: [] };
 
 test("Ergebnis: Zusammenfassung nimmt das erste nicht leere von Summary mit Ergebnis, Fehlertext, Wartetext", () => {
   const fehlgeschlagen = { ...FERTIG, status: "failed", failureReason: "not-placed:start-403" };
-  const fehltext = DE.callFailedSummary("not-placed:start-403");
+  const fehltext = EN.callFailedSummary("not-placed:start-403");
   const ergebnis = { outcome: "Termin steht", nextStep: null };
   assert.ok(fehltext);
-  assert.equal(pickTranscript("c1", { ...fehlgeschlagen, summary: "Termin steht", result: ergebnis }, DE).result_summary, "Termin steht");
+  assert.equal(pickTranscript("c1", { ...fehlgeschlagen, summary: "Termin steht", result: ergebnis }, EN).result_summary, "Termin steht");
   assert.equal(
-    pickTranscript("c1", { ...fehlgeschlagen, summary: "Termin steht" }, DE).result_summary,
+    pickTranscript("c1", { ...fehlgeschlagen, summary: "Termin steht" }, EN).result_summary,
     fehltext,
     "eine vorlaeufige Zusammenfassung ohne Ergebnis wird nicht gezeigt",
   );
   assert.equal(
-    pickTranscript("c1", { ...FERTIG, summary: "Vorlaeufig vom Anbieter" }, DE).result_summary,
-    DE.awaitSummary,
+    pickTranscript("c1", { ...FERTIG, summary: "Vorlaeufig vom Anbieter" }, EN).result_summary,
+    EN.awaitSummary,
     "ohne Ergebnis zeigt das Ergebnis den Wartetext statt der vorlaeufigen Zusammenfassung",
   );
-  assert.equal(pickTranscript("c1", { ...fehlgeschlagen, summary: "" }, DE).result_summary, fehltext);
-  assert.equal(pickTranscript("c1", { ...fehlgeschlagen, summary: null }, DE).result_summary, fehltext);
+  assert.equal(pickTranscript("c1", { ...fehlgeschlagen, summary: "" }, EN).result_summary, fehltext);
+  assert.equal(pickTranscript("c1", { ...fehlgeschlagen, summary: null }, EN).result_summary, fehltext);
   assert.equal(pickTranscript("c1", { ...FERTIG, summary: "" }, EN).result_summary, EN.awaitSummary);
-  assert.equal(pickTranscript("c1", { ...FERTIG, summary: "" }, { ...DE, awaitSummary: "" }).result_summary, DE.awaitSummary);
-  assert.equal(pickTranscript("c1", { ...FERTIG, summary: "" }).result_summary, DE.awaitSummary);
+  assert.equal(pickTranscript("c1", { ...FERTIG, summary: "" }, { ...EN, awaitSummary: "" }).result_summary, STANDARD_WARTETEXT);
+  assert.equal(pickTranscript("c1", { ...FERTIG, summary: "" }).result_summary, STANDARD_WARTETEXT);
 });
 
 test("Ergebnis: leere Karte bleibt null, Text in Ergebnis und naechstem Schritt wird maskiert", () => {
-  const leer = pickTranscript("c1", { ...FERTIG, summary: "x", result: null }, DE);
+  const leer = pickTranscript("c1", { ...FERTIG, summary: "x", result: null }, EN);
   assert.equal(leer.outcome, null);
   assert.equal(leer.next_step, null);
   const karte = pickTranscript(
@@ -123,7 +121,7 @@ test("Ergebnis: leere Karte bleibt null, Text in Ergebnis und naechstem Schritt 
       summary: "x",
       result: { outcome: "Karte 4111 1111 1111 1111 genannt", nextStep: "Karte 4111 1111 1111 1111 pruefen" },
     },
-    DE,
+    EN,
   );
   assert.equal(karte.outcome, "Karte ****1111 genannt");
   assert.equal(karte.next_step, "Karte ****1111 pruefen");
