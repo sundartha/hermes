@@ -13,8 +13,8 @@ import { mitSperreGelesen } from "../gemeinsam/sperre-gelesen-attrappe.js";
 import { vorspannDiAttrappe, vorspannKonfig, vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
 
-const STUNDENLIMIT_TEXT = "Hourly limit for outbound calls reached. Please try again later.";
-const ZIEL_LIMIT_TEXT = "Repeat limit for this destination reached. Please try again later.";
+const STUNDENLIMIT_KENNUNG = "stundenlimit";
+const ZIEL_LIMIT_KENNUNG = "ziel_limit";
 const HTTP_OK = 200;
 const HTTP_TOO_MANY = 429;
 const HTTP_SERVICE_UNAVAILABLE = 503;
@@ -107,7 +107,7 @@ test("T1: N parallele place_call eines Mandanten am Stundenlimit -> hoechstens L
     );
     const deniedRes = responses.find((response) => response.status === HTTP_TOO_MANY);
     const deniedBody = await deniedRes.json();
-    assert.equal(deniedBody.error, STUNDENLIMIT_TEXT, "429-Body muss der bisherige hourLimit-Text sein");
+    assert.equal(deniedBody.error, STUNDENLIMIT_KENNUNG, "429-Body nennt in error die Kennung stundenlimit, keinen Satz");
     assert.ok(
       llm.hits >= LIMIT,
       `Positiv-Kontrolle: die LLM-Attrappe muss mindestens ${LIMIT}x getroffen worden sein (hits=${llm.hits}) - sonst war das Rennfenster nicht offen und der Test beweist nichts`,
@@ -384,7 +384,7 @@ test("T4: nicht platzierter Anruf behaelt den Slot (Stundenlimit) - Mandant B bl
       "derselbe Mandant muss jetzt am Stundenlimit (1) abgelehnt werden - der gescheiterte Anruf behaelt den Slot",
     );
     const secondBody = await second.json();
-    assert.equal(secondBody.error, STUNDENLIMIT_TEXT, "die Stundenlimit-Sperre ist auch ohne Startsprache englisch");
+    assert.equal(secondBody.error, STUNDENLIMIT_KENNUNG, "die Stundenlimit-Sperre nennt in error die Kennung stundenlimit");
 
     const thirdOtherTenant = await postLocal(app.baseUrl, "+491711111112", TENANT_B);
     assert.ok(
@@ -417,7 +417,7 @@ test("T5: Ziel-Cap zaehlt einen beendeten (gescheiterten) Anruf mit - zweiter Ve
     const second = await postLocal(app.baseUrl, target);
     assert.equal(second.status, HTTP_TOO_MANY, "der Ziel-Cap (1) muss jetzt greifen");
     const secondBody = await second.json();
-    assert.equal(secondBody.error, ZIEL_LIMIT_TEXT, "die Ziel-Sperre ist auch ohne Startsprache englisch");
+    assert.equal(secondBody.error, ZIEL_LIMIT_KENNUNG, "die Ziel-Sperre nennt in error die Kennung ziel_limit");
     assert.equal(store.calls.length, 1, "es darf KEIN zweiter Datensatz fuer dasselbe Ziel entstehen");
   } finally {
     await app.close();

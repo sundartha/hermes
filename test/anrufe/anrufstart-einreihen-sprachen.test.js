@@ -161,32 +161,32 @@ function nummerRecord() {
   return { e164: FROM, tenantId: TENANT, providerAgentPhoneNumberId: "phnum_einr" };
 }
 
-const WARTESCHLANGE_TEXT = "The call could not be created. No call was dialled and you will not be charged.";
+const WARTESCHLANGE_KENNUNG = "queue_unavailable";
 const ERWARTET = [
-  ["Warteschlange nicht erreichbar, Tenant en: englischer Text ohne Wahl und ohne Kosten", "en", WARTESCHLANGE_TEXT],
-  ["Warteschlange nicht erreichbar, Tenant fr: englischer Text ohne Wahl und ohne Kosten", "fr", WARTESCHLANGE_TEXT],
-  ["Warteschlange nicht erreichbar, Tenant de: englischer Text ohne Wahl und ohne Kosten", "de", WARTESCHLANGE_TEXT],
+  ["Warteschlange nicht erreichbar, Tenant en: Kennung queue_unavailable ohne Wahl und ohne Kosten", "en", WARTESCHLANGE_KENNUNG],
+  ["Warteschlange nicht erreichbar, Tenant fr: Kennung queue_unavailable ohne Wahl und ohne Kosten", "fr", WARTESCHLANGE_KENNUNG],
+  ["Warteschlange nicht erreichbar, Tenant de: Kennung queue_unavailable ohne Wahl und ohne Kosten", "de", WARTESCHLANGE_KENNUNG],
 ];
 
-for (const [name, sprache, text] of ERWARTET)
+for (const [name, sprache, kennung] of ERWARTET)
   test(name, async (t) => {
     t.mock.method(console, "error", () => {});
     const ergebnis = await postBeiVollerPlattformOhneWarteschlange(sprache);
     assert.equal(ergebnis.status, HTTP_SERVICE_UNAVAILABLE);
-    assert.equal(ergebnis.body.error, text, "der Sperrtext ist in jeder Startsprache englisch");
+    assert.equal(ergebnis.body.error, kennung, "error ist in jeder Startsprache die Kennung queue_unavailable, kein Satz");
     assert.equal(ergebnis.wahlversuche, 0);
     const [angelegt] = ergebnis.protokoll.angelegt;
     assert.deepEqual(ergebnis.protokoll.gruende, [[angelegt.id, "not-placed:warteschlange"]]);
   });
 
-test("Warteschlange voll, Tenant en: 503 mit dem Text zur ausgelasteten Plattform, ohne Wahl und ohne Einreihen", async (t) => {
+test("Warteschlange voll, Tenant en: 503 mit der Kennung ausgelastet, ohne Wahl und ohne Einreihen", async (t) => {
   t.mock.method(console, "error", () => {});
   const ergebnis = await postBeiVollerPlattformOhneWarteschlange("en", LEITUNGSPLATZ_ENTSCHEIDUNG.ANBIETER_VOLL);
   assert.equal(ergebnis.status, HTTP_SERVICE_UNAVAILABLE);
   assert.equal(
     ergebnis.body.error,
-    "Hermes is at capacity right now. Please try again in a few minutes.",
-    "bei voller Warteschlange nennt der Sperrtext die ausgelastete Plattform",
+    "ausgelastet",
+    "bei voller Warteschlange ist error die Kennung ausgelastet, kein Satz",
   );
   assert.equal(ergebnis.wahlversuche, 0);
   assert.equal(ergebnis.protokoll.eingereiht, 0);

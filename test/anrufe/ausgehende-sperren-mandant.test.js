@@ -22,8 +22,8 @@ const TEXTE = {
   kyc: "kyc",
   abo: "abo",
   halt: "billing_hold",
-  stunde: "Hourly limit for outbound calls reached. Please try again later.",
-  ziel: "Repeat limit for this destination reached. Please try again later.",
+  stunde: "stundenlimit",
+  ziel: "ziel_limit",
 };
 
 test("3395-R4: Mandanten-Sperren - KYC, Abo, Zahlungsstopp, Name, Nummer, unbekannte Identitaet", async () => {
@@ -112,12 +112,12 @@ test("3395-R4: Laenderfreigabe - Profil und globale Liste muessen beide passen",
   const zeilen = [{ name: "at" }, { name: "frei" }];
   const seed = aufbau(zeilen, { profile: { at: { allowedCountryCodes: ["+43"] } } });
   await mitServer({ seed, env: { ALLOWED_COUNTRY_CODES: "+43,+49" } }, async (srv) => {
-    abgelehnt(await rufe(srv, "at"), [HTTP_FORBIDDEN, "land"], `Country code of ${ZIEL} is not allowed. Call refused.`,
+    abgelehnt(await rufe(srv, "at"), [HTTP_FORBIDDEN, "land"], "land",
     );
     assert.equal((await rufe(srv, "at", { to: AT_ZIEL })).status, HTTP_OK);
     assert.equal((await rufe(srv, "frei")).status, HTTP_OK);
     assert.equal((await rufe(srv, "frei", { to: AT_ZIEL })).status, HTTP_OK);
-    abgelehnt(await rufe(srv, "frei", { to: "+33612345678" }), [HTTP_FORBIDDEN, "land"], "Country code of +33612345678 is not allowed. Call refused.",
+    abgelehnt(await rufe(srv, "frei", { to: "+33612345678" }), [HTTP_FORBIDDEN, "land"], "land",
     );
   });
 });

@@ -173,17 +173,17 @@ test("S9: der wartende Anruf haelt Platz und Budget-Reserve, ohne zu waehlen", {
   );
 });
 
-const HTTP_TEXT = "This Hermes account already has as many calls running at once as allowed. Please wait until a running call ends.";
+const HTTP_KENNUNG = "gleichzeitig_limit";
 
 for (const sprache of ["de", "fr"])
-  test(`S6: die HTTP-Ablehnung ist auch bei Kundensprache ${sprache} englisch`, async () => {
+  test(`S6: die HTTP-Ablehnung nennt auch bei Kundensprache ${sprache} die Kennung gleichzeitig_limit`, async () => {
     await mitElWeg(
       4,
       async ({ srv, anbieter }) => {
         await startePlaetze(srv, [0, 0, 0, 2]);
         const abgelehnt = await rufeAnMit(srv, KNAPPER_KUNDE, { to: zielVon(900), language: sprache });
         assert.equal(abgelehnt.status, HTTP_TOO_MANY_REQUESTS);
-        assert.equal(abgelehnt.body.error, HTTP_TEXT, `${sprache}: der Sperrtext ist englisch`);
+        assert.equal(abgelehnt.body.error, HTTP_KENNUNG, `${sprache}: error ist die Kennung gleichzeitig_limit, kein Satz`);
         assert.equal(anbieter.starts().length, 2);
       },
       { sprache },

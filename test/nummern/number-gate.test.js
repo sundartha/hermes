@@ -29,7 +29,7 @@ test("Denylist (Notruf-/Premium-/Service-Nummern)", async (t) => {
       for (const to of ["110", "112", "911", "999"]) {
         const res = await postCall(srv.localUrl, to);
         assert.equal(res.status, 403, `${to} muss als Denylist-Sperre abgewiesen werden`);
-        assert.match((await res.json()).error, /is blocked/);
+        assert.equal((await res.json()).error, "denylist", "error ist die Kennung denylist, kein Satz");
       }
     });
 
@@ -68,7 +68,7 @@ test("Laender-Gate (ALLOWED_COUNTRY_CODES)", async (t) => {
     try {
       const blocked = await postCall(srv.localUrl, "+12025550123");
       assert.equal(blocked.status, 403);
-      assert.match((await blocked.json()).error, /Country code/);
+      assert.equal((await blocked.json()).error, "land", "error ist die Kennung land, kein Satz");
 
       const ok = await postCall(srv.localUrl, ALLOWED);
       assert.equal(ok.status, 500, "+49 darf das Land-Gate passieren (bis zum Anbieter-Aufruf)");
@@ -101,7 +101,7 @@ test("Laender-Gate (ALLOWED_COUNTRY_CODES)", async (t) => {
 
       const blocked = await postCall(srv.localUrl, US);
       assert.equal(blocked.status, 403, "+1 bleibt fail-closed geblockt");
-      assert.match((await blocked.json()).error, /Country code/);
+      assert.equal((await blocked.json()).error, "land", "error ist die Kennung land, kein Satz");
     } finally {
       await srv.stop();
     }
@@ -128,7 +128,7 @@ test("OUT-15 (Mechanismus, gruen) - die Notruf-Denylist gewinnt auch bei explizi
     for (const to of EMERGENCY_SHORT_CODES) {
       const res = await postCall(srv.localUrl, to);
       assert.equal(res.status, 403, `${to} muss als Denylist-Sperre abgewiesen werden, nicht als Formatfehler`);
-      assert.match((await res.json()).error, /is blocked/, `${to} -> grund=denylist`);
+      assert.equal((await res.json()).error, "denylist", `${to} -> grund=denylist`);
     }
   } finally {
     await srv.stop();
@@ -161,7 +161,7 @@ test("NANP-Sub-Ranges (1-900/1-976 + Karibik) bleiben gesperrt, auch wenn +1 erl
       await t.test(`${to} -> 403 grund=denylist`, async () => {
         const res = await postCall(srv.localUrl, to);
         assert.equal(res.status, 403, `${to} muss als Denylist-Sperre abgewiesen werden`);
-        assert.match((await res.json()).error, /is blocked/);
+        assert.equal((await res.json()).error, "denylist", "error ist die Kennung denylist, kein Satz");
       });
     }
   } finally {
@@ -270,7 +270,7 @@ test("Pro-Stunde-Limit (MAX_CALLS_PER_HOUR)", async (t) => {
     try {
       const res = await postCall(srv.localUrl, ALLOWED);
       assert.equal(res.status, 429);
-      assert.match((await res.json()).error, /Hourly limit/);
+      assert.equal((await res.json()).error, "stundenlimit", "error ist die Kennung stundenlimit, kein Satz");
     } finally {
       await srv.stop();
     }
@@ -330,7 +330,7 @@ test("Pruefreihenfolge der Nummern-Gates", async (t) => {
     try {
       const res = await postCall(srv.localUrl, "+4990012345678");
       assert.equal(res.status, 403);
-      assert.match((await res.json()).error, /is blocked/);
+      assert.equal((await res.json()).error, "denylist", "error ist die Kennung denylist, kein Satz");
     } finally {
       await srv.stop();
     }
@@ -341,7 +341,7 @@ test("Pruefreihenfolge der Nummern-Gates", async (t) => {
     try {
       const res = await postCall(srv.localUrl, "+12025550123");
       assert.equal(res.status, 403);
-      assert.match((await res.json()).error, /Country code/);
+      assert.equal((await res.json()).error, "land", "error ist die Kennung land, kein Satz");
     } finally {
       await srv.stop();
     }
@@ -372,7 +372,7 @@ test("IRSF-Blockliste: neue Premium-Ranges -> 403, Intl-Mobil passiert (outbound
   const blockedByDenylist = async (to) => {
     const res = await postCall(srv.localUrl, to);
     assert.equal(res.status, 403, `${to} muss am Denylist-Gate sperren`);
-    assert.match((await res.json()).error, /is blocked/, `${to} muss grund=denylist sein`);
+    assert.equal((await res.json()).error, "denylist", `${to} muss grund=denylist sein`);
   };
   try {
     await t.test("UK 118/070/09/084x/087x -> 403 denylist", async () => {
@@ -425,7 +425,7 @@ test("KS-P7: Hochpreis-Laendercode (+53 Kuba) -> 403 grund=denylist trotz Land-G
   try {
     const res = await postCall(srv.localUrl, "+5352345678");
     assert.equal(res.status, 403, "+53 muss als Denylist-Sperre abgewiesen werden");
-    assert.match((await res.json()).error, /is blocked/);
+    assert.equal((await res.json()).error, "denylist", "error ist die Kennung denylist, kein Satz");
   } finally {
     await srv.stop();
   }

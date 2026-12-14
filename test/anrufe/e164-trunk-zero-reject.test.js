@@ -104,7 +104,7 @@ test("POST /api/calls: denied UND trunk-0-foermig bleibt 403 denylist (C4-Bypass
   const blockedByDenylist = async (to) => {
     const res = await placeCallEnglisch(srv, to);
     assert.equal(res.status, 403, `${to} muss am Denylist-Gate sperren (nicht 400)`);
-    assert.match((await res.json()).error, /is blocked/, `${to} muss grund=denylist sein`);
+    assert.equal((await res.json()).error, "denylist", `${to} muss grund=denylist sein`);
   };
   try {
     await blockedByDenylist("+49090012345678");

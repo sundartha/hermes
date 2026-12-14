@@ -121,7 +121,7 @@ test("Gate 4 Denylist: Notruf-Kurzwahl blockt (403)", async () => {
     status: 403,
     grund: "denylist",
   });
-  assert.match((await res.json()).error, /is blocked/);
+  assert.equal((await res.json()).error, "denylist", "error ist die Kennung denylist, kein Satz");
 });
 
 test("Gate 5 E.164: nicht-E.164-Ziel blockt (400)", async () => {
@@ -143,7 +143,7 @@ test("Gate 6 Land: Ziel ausserhalb ALLOWED_COUNTRY_CODES blockt (403)", async ()
     status: 403,
     grund: "land",
   });
-  assert.match((await res.json()).error, /Country code/);
+  assert.equal((await res.json()).error, "land", "error ist die Kennung land, kein Satz");
 });
 
 test("Gate 7 Stundenlimit: MAX_CALLS_PER_HOUR erreicht blockt (429)", async () => {
@@ -153,7 +153,7 @@ test("Gate 7 Stundenlimit: MAX_CALLS_PER_HOUR erreicht blockt (429)", async () =
     status: 429,
     grund: "stundenlimit",
   });
-  assert.match((await res.json()).error, /Hourly limit/);
+  assert.equal((await res.json()).error, "stundenlimit", "error ist die Kennung stundenlimit, kein Satz");
 });
 
 test("Gate 8 Profil-Limit 0: profil-loser Tenant (DEFAULT=0) blockt (429)", async () => {
@@ -164,7 +164,7 @@ test("Gate 8 Profil-Limit 0: profil-loser Tenant (DEFAULT=0) blockt (429)", asyn
     status: 429,
     grund: "stundenlimit",
   });
-  assert.match((await res.json()).error, /Hourly limit/);
+  assert.equal((await res.json()).error, "stundenlimit", "error ist die Kennung stundenlimit, kein Satz");
 });
 
 test("Gate 9 Cooldown: per-(Tenant,Ziel)-Cap erreicht blockt (429)", async () => {
@@ -175,7 +175,7 @@ test("Gate 9 Cooldown: per-(Tenant,Ziel)-Cap erreicht blockt (429)", async () =>
     status: 429,
     grund: "ziel_limit",
   });
-  assert.match((await res.json()).error, /Repeat limit/);
+  assert.equal((await res.json()).error, "ziel_limit", "error ist die Kennung ziel_limit, kein Satz");
 });
 
 test("Gate 10 Verifikation: suspendierter Tenant blockt (403, Defense-in-depth)", async () => {

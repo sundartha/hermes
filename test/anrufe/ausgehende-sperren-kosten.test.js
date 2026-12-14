@@ -22,7 +22,7 @@ const SPEND_MONAT_ENDE = /The current spend month ends on \d{4}-\d{2}-\d{2}\.$/;
 
 test("3395-R4: Zielnummer - Gesperrte Bereiche vor Format, Laengengrenzen der E.164-Nummer", async () => {
   await mitServer({ seed: aufbau([{ name: "a" }]) }, async (srv) => {
-    abgelehnt(await rufe(srv, "a", { to: "+4918012345678" }), [HTTP_FORBIDDEN, "denylist"], "Number +4918012345678 is blocked (emergency/premium/service number). Call refused.",
+    abgelehnt(await rufe(srv, "a", { to: "+4918012345678" }), [HTTP_FORBIDDEN, "denylist"], "denylist",
     );
     for (const zu of ["+431234", "+4312345678901234"]) {
       const antwort = await rufe(srv, "a", { to: zu });
