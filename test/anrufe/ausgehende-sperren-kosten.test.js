@@ -17,7 +17,7 @@ import {
   abgelehnt,
 } from "../helpers/ausgehende-sperren.js";
 
-const E164_FEHLER = "'to' must be E.164, e.g. +4917212345678";
+const E164_FEHLER = "invalid_e164";
 
 test("3395-R4: Zielnummer - Gesperrte Bereiche vor Format, Laengengrenzen der E.164-Nummer", async () => {
   await mitServer({ seed: aufbau([{ name: "a" }]) }, async (srv) => {

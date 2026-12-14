@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 
-import { E164_FORMAT_ERROR } from "../../src/telephony/outbound-gates.ts";
 import { seedCall, seedState } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { maskNumber } from "../../src/util.ts";
@@ -17,6 +16,7 @@ const CUSTOMER_DATA_PATHS = [
   `/api/calls/${STORED_CALL_ID}`,
   "/api/tenant-data/export",
 ];
+const E164_KENNUNG = "invalid_e164";
 const HTTP_OK = 200;
 const HTTP_BAD_REQUEST = 400;
 const HTTP_FORBIDDEN = 403;
@@ -47,7 +47,7 @@ test("SG-14 Wahlziel mit Sonderzeichen wird abgelehnt statt weitergereicht", asy
   for (const target of INJECTED_TARGETS) {
     const response = await placeCallTo(target);
     assert.equal(response.status, HTTP_BAD_REQUEST, JSON.stringify(target));
-    assert.equal((await response.json()).error, E164_FORMAT_ERROR);
+    assert.equal((await response.json()).error, E164_KENNUNG, `${JSON.stringify(target)}: Kennung invalid_e164 statt Satz`);
   }
   const dialled = (await hermes.leseSpeicher()).calls.map((call) => call.to);
   assert.deepEqual(

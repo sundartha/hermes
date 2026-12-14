@@ -1040,10 +1040,13 @@ test("AL-P13-53: uebergrosse Antwort -> 400 traegt die Meldung der Validierung, 
   const { srv, post, reload } = await mountRealStoreConsult();
   try {
     const tooLong = "x".repeat(defaults.KEY_FACTS_LIMITS.maxLen + 1);
-    const expected = validateAssistantContext({ key_facts: [tooLong] }).error;
     const res = await post({ event_id: "c0", answers: [tooLong] });
     assert.equal(res.status, HTTP_BAD_REQUEST);
-    assert.deepEqual(await res.json(), { error: expected }, "Meldung der Validierung");
+    assert.deepEqual(
+      await res.json(),
+      { error: "list_entry_too_long", field: "context.key_facts", max: defaults.KEY_FACTS_LIMITS.maxLen },
+      "Kennung der Validierung mit Feld und Grenze",
+    );
     assert.equal((await reload()).consults[0].status, defaults.CONSULT_STATUS.OPEN);
   } finally {
     await srv.stop();

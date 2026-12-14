@@ -112,15 +112,15 @@ test("3403-A3: Endgueltige Antwort mit ungueltigen answers nennt den Pruefgrund,
   await mitServer(mitKonsult([beendet]), async (srv) => {
     await post(srv, "/api/calls/call_k/cancel");
     const faelle = [
-      [{ event_id: "c0", answers: [123] }, "context.key_facts may only contain strings"],
-      [{ event_id: "c0", answers: "kein-array" }, "context.key_facts must be a list"],
-      [{ event_id: "c0", answers: [] }, "answers ist Pflicht"],
-      [{ event_id: "c0" }, "answers ist Pflicht"],
+      [{ event_id: "c0", answers: [123] }, { error: "list_entry_not_a_string", field: "context.key_facts" }],
+      [{ event_id: "c0", answers: "kein-array" }, { error: "not_a_list", field: "context.key_facts" }],
+      [{ event_id: "c0", answers: [] }, { error: "answers ist Pflicht" }],
+      [{ event_id: "c0" }, { error: "answers ist Pflicht" }],
     ];
     for (const [body, fehler] of faelle) {
       const res = await post(srv, "/api/calls/call_k/consult/answer", { body });
       assert.equal(res.status, HTTP_BAD_REQUEST, JSON.stringify(body));
-      assert.deepEqual(await res.json(), { error: fehler }, `Pruefgrund ${fehler} fuer ${JSON.stringify(body)}`);
+      assert.deepEqual(await res.json(), fehler, `Pruefgrund ${JSON.stringify(fehler)} fuer ${JSON.stringify(body)}`);
     }
   });
 });

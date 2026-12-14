@@ -78,7 +78,7 @@ test("POST /api/calls: Trunk-0 -> 400, korrekte Nummer passiert (C4)", async (t)
       for (const to of TRUNK_ZERO) {
         const res = await placeCall(srv, to);
         assert.equal(res.status, 400, `${to} muss als Formatfehler 400 liefern (nicht 500)`);
-        assert.match((await res.json()).error, /E\.164/, `${to} -> E.164-Meldung`);
+        assert.equal((await res.json()).error, "invalid_e164", `${to} -> Kennung invalid_e164`);
       }
     });
 

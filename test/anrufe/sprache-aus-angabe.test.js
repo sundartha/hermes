@@ -45,7 +45,7 @@ const GESPRAECH_FERTIG = Object.freeze({
   metadata: { call_duration_secs: 60, cost_fiat: 0.12, phone_call: { direction: "outbound", call_id: "sip_7873" } },
 });
 const UNGUELTIGE_SPRACHE = Object.freeze({
-  error: "invalid_language: language must be an ISO language code such as de, es or pt-br",
+  error: "invalid_language",
   code: "invalid_language",
 });
 
