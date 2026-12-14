@@ -111,7 +111,7 @@ async function zeigePlattformkosten({
     antworteFehler(
       res,
       HTTP_SERVER_ERROR,
-      "ElevenLabs-Fixkosten nicht berechenbar: Produkt aus PLATFORM_FIXED_COST_CENTS_PER_MONTH und PROVIDER_TO_BUCKET_RATE_MICRO ueberschreitet den sicheren Ganzzahlbereich",
+      "fixed_costs_not_computable",
     );
     return;
   }
@@ -147,7 +147,7 @@ export function makeBillingRoutes({
   const rueckkehrBegrenzer = createRateLimiter(KARTENABLAUF_ABRUFE_PRO_MINUTE);
 
   operator.post("/api/billing/flush-meters", async (req: Request, res: Response) => {
-    if (!requirePaymentEnabled(res, config, "metering disabled (PAYMENT_ENABLED)")) return;
+    if (!requirePaymentEnabled(res, config)) return;
     await store.nutzungsereignisseNachladen?.();
     const result = await meldeVerbrauch(store.load(), {
       billing,
@@ -225,14 +225,14 @@ export function makeBillingRoutes({
     if (!requirePaymentEnabled(res, config)) return;
     const tenant = requireTenant(req, res);
     if (!tenant) return;
-    const abfrage = pruefeRueckkehr(res, { schema: RUECKKEHR_ABFRAGE, meldung: "session_id ist Pflicht" }, req.query);
+    const abfrage = pruefeRueckkehr(res, { schema: RUECKKEHR_ABFRAGE, meldung: "session_id_required" }, req.query);
     if (abfrage === undefined) return;
     const sessionId = abfrage.session_id;
 
     const { ok } = await bindCardFromSession({ store, billing, tenant, sessionId });
     if (!ok) {
       audit("billing_card_mismatch", req, `tenant=${tenant}`);
-      antworteFehler(res, HTTP_FORBIDDEN, "Customer-Mismatch");
+      antworteFehler(res, HTTP_FORBIDDEN, "customer_mismatch");
       return;
     }
     audit("billing_card_saved", req, `tenant=${tenant}`);

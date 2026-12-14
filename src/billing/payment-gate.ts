@@ -7,10 +7,9 @@ interface Antwort {
 export function requirePaymentEnabled(
   res: Antwort,
   config: { billing: { paymentEnabled: boolean } },
-  message = "payment disabled (PAYMENT_ENABLED)",
 ): boolean {
   if (config.billing.paymentEnabled) return true;
-  res.status(HTTP_NOT_FOUND).json({ error: message });
+  res.status(HTTP_NOT_FOUND).json({ error: "payment_disabled" });
   return false;
 }
 

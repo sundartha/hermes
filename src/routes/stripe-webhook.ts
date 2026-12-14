@@ -49,7 +49,7 @@ export function makeStripeWebhookRoute({
   sipRegistrar,
 }: Abhaengigkeiten): (req: Anfrage, res: Response) => Promise<void> {
   return async (req, res) => {
-    if (!requirePaymentEnabled(res, config, "payment disabled")) return;
+    if (!requirePaymentEnabled(res, config)) return;
     const ok = verifyStripeSignature({
       rawBody: req.rawBody,
       signatureHeader: req.headers["stripe-signature"],
@@ -58,14 +58,14 @@ export function makeStripeWebhookRoute({
     });
     if (!ok) {
       audit("stripe_webhook_rejected", req, "signature");
-      antworteFehler(res, HTTP_BAD_REQUEST, "invalid signature");
+      antworteFehler(res, HTTP_BAD_REQUEST, "invalid_signature");
       return;
     }
     let event: Ereignis;
     try {
       event = parseEreignis(req.rawBody.toString("utf8"));
     } catch {
-      antworteFehler(res, HTTP_BAD_REQUEST, "bad payload");
+      antworteFehler(res, HTTP_BAD_REQUEST, "bad_payload");
       return;
     }
     let outcome: Awaited<ReturnType<typeof applyStripeWebhookSerialized>>;
@@ -76,7 +76,7 @@ export function makeStripeWebhookRoute({
       });
     } catch (err) {
       console.error(`[stripe-webhook] Ereignis nicht angewendet event=${String(event.id)}: ${err instanceof Error ? err.message : String(err)}`);
-      antworteFehler(res, HTTP_SERVICE_UNAVAILABLE, "event not applied");
+      antworteFehler(res, HTTP_SERVICE_UNAVAILABLE, "event_not_applied");
       return;
     }
     if (outcome?.alarm)
