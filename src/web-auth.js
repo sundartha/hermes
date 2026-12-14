@@ -477,16 +477,16 @@ function webAuthWithStatusGate(statusAllowed) {
         const ctx = await resolveWebSession(deps, req);
         if (!ctx) {
           auditAuthFailed(req, AUTH_FAILED_GRUND.NO_SESSION);
-          return res.status(HTTP_UNAUTHORIZED).json({ error: "Unauthorized" });
+          return res.status(HTTP_UNAUTHORIZED).json({ error: "unauthorized" });
         }
         if (!statusAllowed(ctx.acct.status)) {
           auditAuthFailed(req, AUTH_FAILED_GRUND.NOT_ACTIVE);
-          return res.status(HTTP_FORBIDDEN).json({ error: "Forbidden" });
+          return res.status(HTTP_FORBIDDEN).json({ error: "forbidden" });
         }
         req.tenant = tenantContextOf(ctx);
         next();
       } catch {
-        res.status(HTTP_UNAUTHORIZED).json({ error: "Unauthorized" });
+        res.status(HTTP_UNAUTHORIZED).json({ error: "unauthorized" });
       }
     };
   };
@@ -505,7 +505,7 @@ export function adminOnly(deps) {
     const isAdmin = t && (t.role === "admin" || (t.email && allow.includes(t.email.toLowerCase())));
     if (!isAdmin) {
       auditAuthFailed(req, AUTH_FAILED_GRUND.NOT_ADMIN);
-      return res.status(HTTP_FORBIDDEN).json({ error: "Forbidden" });
+      return res.status(HTTP_FORBIDDEN).json({ error: "forbidden" });
     }
     next();
   };
@@ -518,13 +518,13 @@ export function makeAdminRoutes({ accounts, sessions, audit, webAuthMw, adminMw,
       res.json({ tenants: await accounts.listTenants() });
     } catch (e) {
       console.error("[admin] list", e.message);
-      res.status(HTTP_SERVER_ERROR).json({ error: "interner Fehler" });
+      res.status(HTTP_SERVER_ERROR).json({ error: "internal_error" });
     }
   });
   router.post("/api/admin/tenants/:id/approve", webAuthMw, adminMw, async (req, res) => {
     try {
       const ok = await accounts.setStatus(req.params.id, TENANT_STATUS.ACTIVE);
-      if (!ok) return res.status(HTTP_NOT_FOUND).json({ error: "Tenant nicht gefunden" });
+      if (!ok) return res.status(HTTP_NOT_FOUND).json({ error: "tenant_not_found" });
       await store.clearSuspendedAt(req.params.id);
       await audit.record({
         actorSub: req.tenant.sub,
@@ -534,13 +534,13 @@ export function makeAdminRoutes({ accounts, sessions, audit, webAuthMw, adminMw,
       res.json({ tenantId: req.params.id, status: TENANT_STATUS.ACTIVE });
     } catch (e) {
       console.error("[admin] approve", e.message);
-      res.status(HTTP_SERVER_ERROR).json({ error: "interner Fehler" });
+      res.status(HTTP_SERVER_ERROR).json({ error: "internal_error" });
     }
   });
   router.post("/api/admin/tenants/:id/suspend", webAuthMw, adminMw, async (req, res) => {
     try {
       const ok = await accounts.setStatus(req.params.id, TENANT_STATUS.SUSPENDED);
-      if (!ok) return res.status(HTTP_NOT_FOUND).json({ error: "Tenant nicht gefunden" });
+      if (!ok) return res.status(HTTP_NOT_FOUND).json({ error: "tenant_not_found" });
       await sessions.invalidateByTenant(req.params.id);
       await store.ensureTenant(req.params.id);
       store.setTenantSubscription(req.params.id, { activationPending: false });
@@ -553,7 +553,7 @@ export function makeAdminRoutes({ accounts, sessions, audit, webAuthMw, adminMw,
       res.json({ tenantId: req.params.id, status: TENANT_STATUS.SUSPENDED });
     } catch (e) {
       console.error("[admin] suspend", e.message);
-      res.status(HTTP_SERVER_ERROR).json({ error: "interner Fehler" });
+      res.status(HTTP_SERVER_ERROR).json({ error: "internal_error" });
     }
   });
   return router;

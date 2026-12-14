@@ -28,7 +28,7 @@ test("anmeldung-importrichtung: die Anruf-Lese-Route antwortet nur dem eigenen P
     const url = `http://127.0.0.1:${server.address().port}/api/calls/abc`;
     const antwort = await abrufMitFrist(url, { headers: { "x-forwarded-for": "203.0.113.7" } });
     assert.equal(antwort.status, 403);
-    assert.deepEqual(await antwort.json(), { error: "Forbidden" });
+    assert.deepEqual(await antwort.json(), { error: "forbidden" }, "error ist die Kennung forbidden");
     assert.deepEqual(erreicht, []);
     assert.equal(zeilen.length, 1);
     assert.match(zeilen[0], /^\[audit\] auth_failed ip=\S+ path=\/api\/calls\/abc grund=not_local$/);

@@ -528,7 +528,7 @@ export function makeSelfServiceRoutes({
       async (req, res) => {
         if (!requirePaymentEnabled(res, config)) return;
         const tenant = req.tenant.tenantId;
-        const abfrage = pruefeAbfrage(res, { schema: RUECKKEHR_ABFRAGE, meldung: "session_id ist Pflicht" }, req.query);
+        const abfrage = pruefeAbfrage(res, { schema: RUECKKEHR_ABFRAGE, meldung: "session_id_required" }, req.query);
         if (abfrage === undefined) return;
         const sessionId = abfrage.session_id;
 
@@ -537,7 +537,7 @@ export function makeSelfServiceRoutes({
           const { ok } = await bindCardFromSession({ store, billing, tenant, sessionId });
           if (!ok) {
             audit("self_service_card_mismatch", req, `tenant=${tenant}`);
-            return res.status(HTTP_FORBIDDEN).json({ error: "Customer-Mismatch" });
+            return res.status(HTTP_FORBIDDEN).json({ error: "customer_mismatch" });
           }
           await finishCardOnlyReturn({ store, provision, config, audit, req, tenant });
           return res.redirect(CHECKOUT_RETURN.CARD_OK);
@@ -549,7 +549,7 @@ export function makeSelfServiceRoutes({
         const felder = aktivierungsFelder(result);
         if (felder.reason === "customer_mismatch" || felder.reason === "plan_mismatch") {
           audit("self_service_card_mismatch", req, `tenant=${tenant} reason=${felder.reason}`);
-          return res.status(HTTP_FORBIDDEN).json({ error: "Customer-Mismatch" });
+          return res.status(HTTP_FORBIDDEN).json({ error: "customer_mismatch" });
         }
         if (felder.reason === "subscription_conflict") {
           audit(

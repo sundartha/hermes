@@ -29,5 +29,5 @@ export function internalOnly<Parameter>(
     { path: req.path, ...(req.ip === undefined ? {} : { ip: req.ip }) },
     AUTH_FAILED_GRUND.NOT_LOCAL,
   );
-  res.status(HTTP_FORBIDDEN).json({ error: "Forbidden" });
+  res.status(HTTP_FORBIDDEN).json({ error: "forbidden" });
 }

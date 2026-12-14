@@ -98,13 +98,13 @@ export function makeCookieConsentRoutes({ consentLog }) {
     const site = siteFromOrigin(req.get("origin"));
     const record = parseConsentRecord(req.body);
     if (!site || !record)
-      return res.status(HTTP_BAD_REQUEST).json({ error: "ungueltiger Einwilligungs-Datensatz" });
+      return res.status(HTTP_BAD_REQUEST).json({ error: "invalid_consent_record" });
     try {
       await consentLog.record({ ...record, site });
       res.status(HTTP_NO_CONTENT).end();
     } catch (err) {
       console.error("[cookie-consent] Protokoll-Schreibfehler:", err.message);
-      res.status(HTTP_SERVER_ERROR).json({ error: "interner Fehler" });
+      res.status(HTTP_SERVER_ERROR).json({ error: "internal_error" });
     }
   }
   router.post(

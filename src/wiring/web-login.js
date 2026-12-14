@@ -174,7 +174,7 @@ export async function wireWebLogin({
       res.json({ tenantId: req.tenant.tenantId, calls });
     } catch (e) {
       console.error("[portal] state", e.message);
-      res.status(HTTP_SERVER_ERROR).json({ error: "interner Fehler" });
+      res.status(HTTP_SERVER_ERROR).json({ error: "internal_error" });
     }
   });
 
