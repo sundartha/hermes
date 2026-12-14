@@ -42,7 +42,7 @@ test("budget-Gate, Tenant-Achse: eigene Decke + eigener Verbrauch, grund=budget_
   const { gates } = makeOutboundGates(makeDeps({ store: { budgetExceeded: () => true } }));
   const denial = await gateBy(gates, "budget").run(baseCtx());
   assert.equal(denial.status, 402);
-  assert.equal(denial.body.error, "Dein Budget-Limit ist erreicht: 3.50 von 10.00 EUR verbraucht.");
+  assert.equal(denial.body.error, "Your budget limit is reached: 3.50 of 10.00 EUR used.");
   assert.equal(denial.audit.detail, `to=${VALID_TO} grund=budget_tenant tenant=T`);
 });
 
@@ -58,7 +58,7 @@ test("budget-Gate, D7 unbuchbarer Bucket: ziffernfreier Sperrtext, grund bleibt 
   const denial = await gateBy(gates, "budget").run(baseCtx());
   assert.equal(
     denial.body.error,
-    "Dein Budget ist gesperrt: der Verbrauchsstand ist nicht lesbar. Bitte Betreiber kontaktieren.",
+    "Your budget is locked: the usage total is unreadable. Please contact the operator.",
   );
   assert.ok(!/\d/.test(denial.body.error), "kein 'NaN EUR' auf einer Geld-Kante");
   assert.equal(denial.audit.detail, `to=${VALID_TO} grund=budget_tenant tenant=T`);
@@ -79,9 +79,9 @@ test("reserve_budget-Gate, Tenant-Achse Rest>0 (D2-Totband): Fehlbetrag + Spend-
   assert.equal(denial.status, 402);
   assert.equal(
     denial.body.error,
-    `Dieser Anruf passt nicht mehr in dein Budget: es fehlen 0.39 EUR. Aktueller Spend-Monat endet am ${monthEnd}.`,
+    `This call no longer fits your budget: 0.39 EUR short. The current spend month ends on ${monthEnd}.`,
   );
-  assert.match(denial.body.error, /endet am \d{4}-\d{2}-\d{2}\.$/);
+  assert.match(denial.body.error, /ends on \d{4}-\d{2}-\d{2}\.$/);
   assert.ok(!DURATION_LEAK.test(denial.body.error), "keine ausfuehrbare Dauer im Ablehnungstext (Vorgabe 4)");
   assert.equal(denial.audit.detail, `to=${VALID_TO} grund=reserve_ueber_rest tenant=T requestedBy=owner`);
 });
@@ -101,7 +101,7 @@ test("reserve_budget-Gate, Tenant-Achse Rest<=0 (erschoepft): grund=reserve_ersc
   assert.equal(denial.status, 402);
   assert.equal(
     denial.body.error,
-    `Dein Budget ist erschoepft: es fehlen 0.60 EUR. Aktueller Spend-Monat endet am ${monthEnd}.`,
+    `Your budget is exhausted: 0.60 EUR short. The current spend month ends on ${monthEnd}.`,
   );
   assert.ok(!DURATION_LEAK.test(denial.body.error), "keine ausfuehrbare Dauer im Ablehnungstext (Vorgabe 4)");
   assert.equal(denial.audit.detail, `to=${VALID_TO} grund=reserve_erschoepft tenant=T requestedBy=owner`);
@@ -115,7 +115,7 @@ test("reserve_budget-Gate, unbuchbarer Reserve-Betrag: ziffernfreier Sperrtext, 
   assert.equal(denial.status, 402);
   assert.equal(
     denial.body.error,
-    "Dein Budget ist gesperrt: der Verbrauchsstand ist nicht lesbar. Bitte Betreiber kontaktieren.",
+    "Your budget is locked: the usage total is unreadable. Please contact the operator.",
   );
   assert.ok(!/\d/.test(denial.body.error), "kein 'NaN EUR' auf einer Geld-Kante");
   assert.ok(!DURATION_LEAK.test(denial.body.error));
@@ -135,7 +135,7 @@ test("reserve_budget-Gate, D7 unbuchbarer Bucket: ziffernfreier Sperrtext, grund
   const denial = await gateBy(gates, "reserve_budget").run(baseCtx({ reserveCents: 60 }));
   assert.equal(
     denial.body.error,
-    "Dein Budget ist gesperrt: der Verbrauchsstand ist nicht lesbar. Bitte Betreiber kontaktieren.",
+    "Your budget is locked: the usage total is unreadable. Please contact the operator.",
   );
   assert.ok(!/\d/.test(denial.body.error), "kein 'NaN EUR' auf einer Geld-Kante");
   assert.ok(!DURATION_LEAK.test(denial.body.error));

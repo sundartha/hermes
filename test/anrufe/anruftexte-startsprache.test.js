@@ -149,15 +149,17 @@ async function postAnruf(srv, zusatz) {
   return { status: antwort.status, body: await antwort.json() };
 }
 
-test("Land-Gate ueber /api/calls: die Ablehnung folgt der Startsprache des Anrufs, ohne Startsprache deutsch", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Land-Gate ueber /api/calls: die Ablehnung ist in jeder Startsprache englisch, auch ohne Startsprache", { timeout: ZEITGRENZE_MS }, async (t) => {
   const srv = await starteHermesAufPglite({ env: { ALLOWED_COUNTRY_CODES: "+49", METRICS_ENABLED: "true" } });
   try {
     const fr = await postAnruf(srv, { language: "fr" });
     const ohne = await postAnruf(srv, {});
     assert.equal(fr.status, 403);
     assert.equal(ohne.status, 403);
-    assert.equal(fr.body.error, localeFor("fr").gates.countryBlocked(FREMDES_ZIEL));
-    assert.equal(ohne.body.error, localeFor("de").gates.countryBlocked(FREMDES_ZIEL));
+    assert.equal(fr.body.error, `Country code of ${FREMDES_ZIEL} is not allowed. Call refused.`, "franzoesischer Auftrag: der Sperrtext ist englisch");
+    assert.equal(ohne.body.error, `Country code of ${FREMDES_ZIEL} is not allowed. Call refused.`, "ohne Startsprache: der Sperrtext ist englisch");
+    assert.equal(fr.body.reason, "land");
+    assert.equal(ohne.body.reason, "land");
     await srv.warteBis(t, () => /call_denied \{[^}]*"grund":"land"[^}]*"language":"fr"/.test(srv.stdout));
     await srv.warteBis(t, () => /call_denied \{[^}]*"grund":"land"[^}]*"language":"de"/.test(srv.stdout));
     const frei = await postAnruf(srv, { to: ERLAUBTES_ZIEL, language: "fr" });

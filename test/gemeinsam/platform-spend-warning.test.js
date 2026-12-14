@@ -351,7 +351,6 @@ test("T14: scheitert die Reservierung mit einem Error, steht dessen Nachricht im
 });
 
 test("T15: meldet die Datenbank-Reservierung die Decke ohne Restwert, bleibt es bei der Meldung, dass der Stand nicht lesbar ist", async () => {
-  const { gateTexteVon } = await import("../../src/telephony/outbound-gates.ts");
   const deps = {
     ...makeGateDeps({ store: { releaseOutboundReserveCents: () => {} } }),
     budgetReservierung: { reservieren: async () => ({ reserviert: false, grund: "decke" }) },
@@ -359,7 +358,11 @@ test("T15: meldet die Datenbank-Reservierung die Decke ohne Restwert, bleibt es 
   const ergebnis = await gateBy(makeOutboundGates(deps).gates, "reserve_budget").run(baseCtx());
   assert.equal(ergebnis.status, 402);
   assert.equal(ergebnis.audit.grund, "reserve_erschoepft");
-  assert.equal(ergebnis.body.error, gateTexteVon().budgetUnreadable);
+  assert.equal(
+    ergebnis.body.error,
+    "Your budget is locked: the usage total is unreadable. Please contact the operator.",
+    "der Sperrtext ist englisch",
+  );
 });
 
 test("T16: meldet die Datenbank-Reservierung die Decke mit Restwert, lehnt der Anruf mit reserve_ueber_rest ab", async () => {

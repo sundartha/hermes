@@ -3,7 +3,6 @@ import { test } from "node:test";
 
 const { starteHermesMitPglite, LOGIN_SUB } = await import("./server-mit-testdatenbank.js");
 const laufendesHermes = await starteHermesMitPglite({ alarmPostfach: "postfach@kv2.invalid", ohneStartanruf: true, anrufstartAbgelehnt: true });
-const { localeFor } = await import("../../src/i18n/locales.ts");
 const { fristSignal } = await import("../gemeinsam/antwortfrist.mjs");
 
 const ZAHLUNG_NOETIG = 402;
@@ -43,7 +42,11 @@ test("Ausgehender Anruf eines Mandanten mit gespeichertem Verbrauch -0,004 Euro 
   const { error } = await antwort.json();
 
   assert.equal(antwort.status, ZAHLUNG_NOETIG, `ein negativer gespeicherter Verbrauch muss mit 402 sperren, Antwort: ${error}`);
-  assert.equal(error, localeFor("de").gates.budgetUnreadable, "die Ablehnung nennt den Verbrauch unlesbar");
+  assert.equal(
+    error,
+    "Your budget is locked: the usage total is unreadable. Please contact the operator.",
+    "die Ablehnung nennt den Verbrauch unlesbar, auf Englisch",
+  );
   assert.deepEqual(anbieterAufrufe, [], "kein Anruf beim Anbieter");
   await hermes.db.query(MANDANT_SETZEN_SQL, [tenantId]);
   assert.deepEqual((await hermes.db.query(RESERVEN_SQL, [tenantId])).rows, [], "keine Reserve in budget_reservierung");

@@ -59,38 +59,3 @@ test("Transkript und Zusammenfassung speichern keine Klammer-Tags", () => {
   speicher.recordProviderCallResult("c1", { summary: "", objectiveAchieved: false });
   assert.equal(anruf.summary, "");
 });
-
-const GATE = {
-  de: [
-    "Nummer +1 ist gesperrt (Notruf-/Premium-/Service-Nummer). Anruf verweigert.",
-    "Laendervorwahl von +2 ist nicht erlaubt. Anruf verweigert.",
-    "Dein Budget-Limit ist erreicht: 3 von 4 EUR verbraucht.",
-    "Dieser Anruf passt nicht mehr in dein Budget: es fehlen 5 EUR. Aktueller Spend-Monat endet am M.",
-    "Dein Budget ist erschoepft: es fehlen 6 EUR. Aktueller Spend-Monat endet am N.",
-  ],
-  en: [
-    "Number +1 is blocked (emergency/premium/service number). Call refused.",
-    "Country code of +2 is not allowed. Call refused.",
-    "Your budget limit is reached: 3 of 4 EUR used.",
-    "This call no longer fits your budget: 5 EUR short. The current spend month ends on M.",
-    "Your budget is exhausted: 6 EUR short. The current spend month ends on N.",
-  ],
-  fr: [
-    "Le numéro +1 est bloqué (numéro d'urgence/surtaxé/de service). Appel refusé.",
-    "L'indicatif pays de +2 n'est pas autorisé. Appel refusé.",
-    "Votre limite de budget est atteinte : 3 sur 4 EUR utilisés.",
-    "Cet appel ne tient plus dans votre budget : il manque 5 EUR. Le mois de dépense en cours se termine le M.",
-    "Votre budget est épuisé : il manque 6 EUR. Le mois de dépense en cours se termine le N.",
-  ],
-};
-
-for (const sprache of SPRACHEN) {
-  test(`Gate-Texte ${sprache}: Sperrgründe mit Nummer und Beträgen stehen wörtlich fest`, () => {
-    const g = LOCALES[sprache].gates;
-    assert.deepEqual(
-      [g.deniedNumber("+1"), g.countryBlocked("+2"), g.budgetCapReached("3", "4"), g.reserveOverRemaining("5", "M"), g.reserveExhausted("6", "N")],
-      GATE[sprache],
-    );
-  });
-}
-

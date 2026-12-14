@@ -156,10 +156,11 @@ function nummerRecord() {
   return { e164: FROM, tenantId: TENANT, providerAgentPhoneNumberId: "phnum_einr" };
 }
 
+const WARTESCHLANGE_TEXT = "The call could not be created. No call was dialled and you will not be charged.";
 const ERWARTET = [
-  ["Warteschlange nicht erreichbar, Tenant en: englischer Text ohne Wahl und ohne Kosten", "en", "The call could not be created. No call was dialled and you will not be charged."],
-  ["Warteschlange nicht erreichbar, Tenant fr: franzoesischer Text ohne Wahl und ohne Kosten", "fr", "L'appel n'a pas pu être créé. Aucun numéro n'a été composé et aucun frais ne sera facturé."],
-  ["Warteschlange nicht erreichbar, Tenant de: deutscher Text bleibt wortgleich", "de", "Anruf konnte nicht angelegt werden. Es wurde nicht gewaehlt, es entstehen keine Kosten."],
+  ["Warteschlange nicht erreichbar, Tenant en: englischer Text ohne Wahl und ohne Kosten", "en", WARTESCHLANGE_TEXT],
+  ["Warteschlange nicht erreichbar, Tenant fr: englischer Text ohne Wahl und ohne Kosten", "fr", WARTESCHLANGE_TEXT],
+  ["Warteschlange nicht erreichbar, Tenant de: englischer Text ohne Wahl und ohne Kosten", "de", WARTESCHLANGE_TEXT],
 ];
 
 for (const [name, sprache, text] of ERWARTET)
@@ -167,7 +168,7 @@ for (const [name, sprache, text] of ERWARTET)
     t.mock.method(console, "error", () => {});
     const ergebnis = await postBeiVollerPlattformOhneWarteschlange(sprache);
     assert.equal(ergebnis.status, HTTP_SERVICE_UNAVAILABLE);
-    assert.equal(ergebnis.body.error, text);
+    assert.equal(ergebnis.body.error, text, "der Sperrtext ist in jeder Startsprache englisch");
     assert.equal(ergebnis.wahlversuche, 0);
     const [angelegt] = ergebnis.protokoll.angelegt;
     assert.deepEqual(ergebnis.protokoll.gruende, [[angelegt.id, "not-placed:warteschlange"]]);

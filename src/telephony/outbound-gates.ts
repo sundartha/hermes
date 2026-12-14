@@ -19,8 +19,6 @@ import { findPlan } from "../plans.ts";
 import { resolvePeriodStartIso } from "../billing/period.ts";
 import { includedMinutesFor } from "../billing/plan-caps.ts";
 import { deniedPrefix, isDenied } from "./number-denylist.ts";
-import { localeFor } from "../i18n/locales.ts";
-import { STARTSPRACHE } from "../konfiguration/standardsprache.ts";
 import { anrufpauseGilt } from "../utils/anrufpause.ts";
 import type { PausenSpeicher } from "../utils/anrufpause.ts";
 import { HTTP_BAD_REQUEST, HTTP_FORBIDDEN, HTTP_SERVICE_UNAVAILABLE, HTTP_TOO_MANY_REQUESTS } from "../utils/http.ts";
@@ -222,7 +220,7 @@ export function resolveDialTarget({ store, tenantId, to }: { store: Speicher; te
 }
 
 export function leitungsplatzAblehnung({ ctx, entscheidung }: { ctx: AblehnungsKontext; entscheidung: unknown }): OffeneAblehnung {
-  const gates = gateTexteVon(ctx.language);
+  const gates = SPERRTEXTE;
   const zusatz = ` tenant=${String(ctx.tenantId)} requestedBy=${String(ctx.requestedBy)}`;
   if (entscheidung === LEITUNGSPLATZ_ENTSCHEIDUNG.KUNDE_VOLL)
     return {
@@ -260,12 +258,40 @@ export async function runOutboundGates<K extends { to: string }>({
   return await fuehreToreAus(gates, ctx, torFehlerAblehnung);
 }
 
-export const gateTexteVon = (language = STARTSPRACHE): ReturnType<typeof localeFor>["gates"] => localeFor(language).gates;
+export const SPERRTEXTE = Object.freeze({
+  kycInsufficient:
+    "Verification insufficient (KYC) for outbound calls. Please confirm your identity.",
+  subscriptionInactive: "Subscription inactive (account suspended). Outbound calls are blocked.",
+  billingHold:
+    "Outbound blocked: payment problem. Please check your payment method or contact the operator.",
+  notAuthorized:
+    "Outbound not authorised: no active subscription / no verification for this account.",
+  deniedNumber: (to: string) =>
+    `Number ${to} is blocked (emergency/premium/service number). Call refused.`,
+  countryBlocked: (to: string) =>
+    `Country code of ${to} is not allowed. Call refused.`,
+  hourLimit: "Hourly limit for outbound calls reached. Please try again later.",
+  perTargetLimit: "Repeat limit for this destination reached. Please try again later.",
+  atCapacity: "Hermes is at capacity right now. Please try again in a few minutes.",
+  queueUnavailable: "The call could not be created. No call was dialled and you will not be charged.",
+  klammerImSprechtext:
+    "The stored name contains square brackets, which cannot be spoken. No call was dialled and you will not be charged.",
+  concurrentLimit:
+    "This Hermes account already has as many calls running at once as allowed. Please wait until a running call ends.",
+  budgetCapReached: (spentEur: string, capEur: string) =>
+    `Your budget limit is reached: ${spentEur} of ${capEur} EUR used.`,
+  budgetUnreadable:
+    "Your budget is locked: the usage total is unreadable. Please contact the operator.",
+  reserveOverRemaining: (missingEur: string, monthEnd: string) =>
+    `This call no longer fits your budget: ${missingEur} EUR short. The current spend month ends on ${monthEnd}.`,
+  reserveExhausted: (missingEur: string, monthEnd: string) =>
+    `Your budget is exhausted: ${missingEur} EUR short. The current spend month ends on ${monthEnd}.`,
+});
 
 export function klammerImSprechtextAblehnung({ ctx, tenantId }: { ctx: AblehnungsKontext; tenantId: string }): OffeneAblehnung {
   return {
     status: HTTP_BAD_REQUEST,
-    body: { error: gateTexteVon(ctx.language).klammerImSprechtext },
+    body: { error: SPERRTEXTE.klammerImSprechtext },
     audit: denialAudit("klammer_im_sprechtext", ctx, ` tenant=${tenantId}`),
   };
 }
@@ -361,7 +387,7 @@ export function makeOutboundGates({
     return {
       status: 403,
       grund: "kyc",
-      message: gateTexteVon(ctx.language).kycInsufficient,
+      message: SPERRTEXTE.kycInsufficient,
     };
   }
 
@@ -371,14 +397,14 @@ export function makeOutboundGates({
       return {
         status: 403,
         grund: "abo",
-        message: gateTexteVon(ctx.language).subscriptionInactive,
+        message: SPERRTEXTE.subscriptionInactive,
       };
     const hold = sperre.billingHold();
     if (hold)
       return {
         status: 403,
         grund: "billing_hold",
-        message: gateTexteVon(ctx.language).billingHold,
+        message: SPERRTEXTE.billingHold,
       };
     if (profile.unrestricted) return null;
     if (profile.allowedNumbers?.includes(to)) return null;
@@ -386,7 +412,7 @@ export function makeOutboundGates({
     return {
       status: 403,
       grund: "allowlist",
-      message: gateTexteVon(ctx.language).notAuthorized,
+      message: SPERRTEXTE.notAuthorized,
     };
   }
 
@@ -400,11 +426,11 @@ export function makeOutboundGates({
   }
 
   async function callQuotaError(to: string, caller: Aufrufer): Promise<Fehlschlag | null> {
-    const { profile, tenantId, ctx } = caller;
+    const { profile, tenantId } = caller;
     if (await tenantHourReached(profile, tenantId))
-      return { status: 429, grund: "stundenlimit", message: gateTexteVon(ctx.language).hourLimit };
+      return { status: 429, grund: "stundenlimit", message: SPERRTEXTE.hourLimit };
     if (await perTargetCapReached(tenantId, to))
-      return { status: 429, grund: "ziel_limit", message: gateTexteVon(ctx.language).perTargetLimit };
+      return { status: 429, grund: "ziel_limit", message: SPERRTEXTE.perTargetLimit };
     return null;
   }
 
@@ -414,21 +440,21 @@ export function makeOutboundGates({
   }
 
   async function numberGateError(to: string, caller: Aufrufer): Promise<Fehlschlag | null> {
-    const { profile, ctx } = caller;
+    const { profile } = caller;
     const denied = deniedPrefix(to);
     if (denied)
       return {
         status: 403,
         grund: "denylist",
         praefix: denied,
-        message: gateTexteVon(ctx.language).deniedNumber(to),
+        message: SPERRTEXTE.deniedNumber(to),
       };
     if (!E164.test(to)) return { status: 400, grund: "format", message: E164_FORMAT_ERROR };
     if (!countryGateAllowed(to, profile))
       return {
         status: 403,
         grund: "land",
-        message: gateTexteVon(ctx.language).countryBlocked(to),
+        message: SPERRTEXTE.countryBlocked(to),
       };
     return (await callQuotaError(to, caller)) ?? (await allowlistError(to, caller));
   }
@@ -456,7 +482,7 @@ export function makeOutboundGates({
 
   function tenantBudgetDenial(ctx: Kontext): Verweigerung {
     const snapshot = store.tenantBudgetSnapshot(ctx.tenantId, config.billing);
-    const texts = gateTexteVon(ctx.language);
+    const texts = SPERRTEXTE;
     if (snapshot.spentCents === null)
       return { grund: "budget_tenant", message: texts.budgetUnreadable };
     return {
@@ -465,14 +491,14 @@ export function makeOutboundGates({
     };
   }
 
-  const reserveUnreadableDenial = (ctx: Kontext): Verweigerung => ({
+  const reserveUnreadableDenial = (): Verweigerung => ({
     grund: "reserve_erschoepft",
-    message: gateTexteVon(ctx.language).budgetUnreadable,
+    message: SPERRTEXTE.budgetUnreadable,
   });
 
   function tenantReserveDenial(ctx: Kontext, remainingCents: number | null): Verweigerung {
-    const texts = gateTexteVon(ctx.language);
-    if (remainingCents === null) return reserveUnreadableDenial(ctx);
+    const texts = SPERRTEXTE;
+    if (remainingCents === null) return reserveUnreadableDenial();
     const missingEur = eurText(ctx.reserveCents - remainingCents);
     const monthEnd = spendMonthEndDate(jetztMs());
     if (remainingCents > 0)
@@ -501,7 +527,7 @@ export function makeOutboundGates({
       const { remainingCents } = store.tenantBudgetSnapshot(ctx.tenantId, config.billing);
       return { reserved: false, ...tenantReserveDenial(ctx, remainingCents) };
     }
-    return { reserved: false, ...reserveUnreadableDenial(ctx) };
+    return { reserved: false, ...reserveUnreadableDenial() };
   }
 
   const reserveGraceS = () => Math.ceil(config.safety.reserveReleaseGraceMs / MS_PER_SECOND);
@@ -525,7 +551,7 @@ export function makeOutboundGates({
         reserved: false,
         ...tenantReserveDenial(ctx, inDatenbank.verbleibendCents ?? null),
       };
-    return { reserved: false, ...reserveUnreadableDenial(ctx) };
+    return { reserved: false, ...reserveUnreadableDenial() };
   }
 
   function emitPlatformSpendWarning(warning: Ausgabenwarnung) {
