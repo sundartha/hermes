@@ -13,7 +13,6 @@ import { emergencyBrakeSeconds } from "../call-duration.ts";
 import { findActiveNumber } from "../store/views.ts";
 import type { Zustand } from "../store/views.ts";
 import { sendeAusgabenwarnung } from "./ausgabenwarnung.ts";
-import { E164 } from "../begriffe/anruf-pruefung.ts";
 import { invalidText, validateAssistantContext, validateMandate } from "../i18n/anruf-eingabe-texte.ts";
 import { findPlan } from "../plans.ts";
 import { resolvePeriodStartIso } from "../billing/period.ts";
@@ -129,6 +128,17 @@ interface Kontext extends AblehnungsKontext {
   context: unknown;
   reserveCents: number;
   maxDur: number;
+}
+
+function hatE164Form(to: string): boolean {
+  const ziffern = to.slice(1);
+  return (
+    to.startsWith("+") &&
+    ziffern.length >= 7 &&
+    ziffern.length <= 15 &&
+    ziffern[0] !== "0" &&
+    [...ziffern].every((z) => z >= "0" && z <= "9")
+  );
 }
 
 export const E164_FORMAT_ERROR = "'to' must be E.164, e.g. +4917212345678";
@@ -407,7 +417,7 @@ export function makeOutboundGates({
         grund: "denylist",
         praefix: denied,
       };
-    if (!E164.test(to)) return { status: 400, grund: "format" };
+    if (!hatE164Form(to)) return { status: 400, grund: "format" };
     if (!countryGateAllowed(to, profile))
       return {
         status: 403,
