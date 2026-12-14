@@ -156,9 +156,8 @@ test("MCP-16 (Mechanismus, gruen) - parallele /mcp-Requests zweier Tenants leake
     ]);
     const textDe = (await readToolResult(resDe)).content[0].text;
     const textEn = (await readToolResult(resEn)).content[0].text;
-    assert.match(textDe, /Noch keine Anrufe/);
-    assert.match(textEn, /Noch keine Anrufe/, "ohne Anruf antwortet auch der US-Mandant deutsch");
-    assert.doesNotMatch(textEn, /No calls yet/);
+    assert.equal(textDe, "No calls yet.", "ohne Anruf antwortet der deutsche Mandant englisch");
+    assert.equal(textEn, "No calls yet.", "ohne Anruf antwortet der US-Mandant englisch");
   } finally {
     await srv.stop();
     await idp.close();

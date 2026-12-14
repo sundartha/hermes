@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import { test, before, after } from "node:test";
 
-import { localeFor } from "../../src/i18n/locales.ts";
+import { MCP_TEXTS } from "../../src/i18n/mcp-texts.ts";
 import { captureToolHandlers } from "../gemeinsam/werkzeug-registrierung.js";
 
-const EN = localeFor("en").mcp;
+const EN = MCP_TEXTS.en;
 const PLACE_ARGS = { to: "+4915112345678", objective: "Termin vereinbaren", opening_sentence: "Here's what I'm calling about: Termin vereinbaren.", language: "en" };
 
 let gateway;

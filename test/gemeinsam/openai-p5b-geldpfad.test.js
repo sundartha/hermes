@@ -7,7 +7,8 @@ import { NOT_PLACED, failureReasonBase } from "../../src/telephony/failure-reaso
 import { CAP_FAILURE_REASON, BUDGET_FAILURE_REASON } from "../../src/telephony/call-lifecycle.ts";
 import { MCP_BASE_INSTRUCTIONS } from "../../src/mcp-server-info.js";
 import { FAILURE_REASON_TEXTS } from "../../src/i18n/failure-reason-texts.ts";
-import { localeFor, SUPPORTED_LANGUAGES } from "../../src/i18n/locales.ts";
+import { SUPPORTED_LANGUAGES } from "../../src/i18n/locales.ts";
+import { MCP_TEXTS } from "../../src/i18n/mcp-texts.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import {
   seedState,
@@ -239,11 +240,11 @@ async function placeCallText({ consultAllowed, language }) {
   });
 }
 
-test("P5b (O-27 Teil 2, Fall F): der Hinweis haengt weiterhin an jedem place_call-Ergebnis mit Consult, in JEDER unterstuetzten Sprache", async () => {
+test("P5b (O-27 Teil 2, Fall F): der Hinweis haengt weiterhin an jedem place_call-Ergebnis mit Consult, in JEDER unterstuetzten Sprache englisch", async () => {
+  const hint = MCP_TEXTS.en.consultPermissionHint;
   for (const language of SUPPORTED_LANGUAGES) {
-    const hint = localeFor(language).mcp.consultPermissionHint;
     const withConsult = await placeCallText({ consultAllowed: true, language });
-    assert.ok(withConsult.includes(hint), `Sprache ${language}: Hinweis vorhanden mit Consult`);
+    assert.ok(withConsult.includes(hint), `Sprache ${language}: englischer Hinweis vorhanden mit Consult`);
     const withoutConsult = await placeCallText({ consultAllowed: false, language });
     assert.ok(
       !withoutConsult.includes(hint),
@@ -294,13 +295,13 @@ test("P5b (O-27 Teil 2, Fall G): keine Aufforderung in irgendeiner Sprachfassung
       `${language}: Positiv-Kontrolle Modalverb im Bestandstext`,
     );
 
-    const neu = localeFor(language).mcp.consultPermissionHint;
+    const neu = MCP_TEXTS.en.consultPermissionHint;
     assert.ok(!neu.includes(wertLabel), `${language}: kein Wert-Label 'Zulassen'/'Allow'/...`);
     assert.ok(!neu.includes(modalverb), `${language}: kein Modalverb 'muss'/'needs to be set'/...`);
-
-    assert.ok(
-      neu.includes(SACHINFORMATION_MARKER[language]),
-      `${language}: Gegenstand (Berechtigung/permission/autorisation) bleibt genannt`,
-    );
   }
+
+  assert.ok(
+    MCP_TEXTS.en.consultPermissionHint.includes(SACHINFORMATION_MARKER.en),
+    "en: Gegenstand (permission) bleibt genannt",
+  );
 });

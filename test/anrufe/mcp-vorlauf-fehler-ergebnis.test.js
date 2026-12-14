@@ -2,9 +2,11 @@ import { test, mock } from "node:test";
 import assert from "node:assert/strict";
 import { toolErrorText, pickTranscript } from "../../src/mcp-tools.js";
 import { localeFor } from "../../src/i18n/locales.ts";
+import { MCP_TEXTS } from "../../src/i18n/mcp-texts.ts";
 
-const EN = localeFor("en").mcp;
-const STANDARD_WARTETEXT = localeFor("de").mcp.awaitSummary;
+const EN = MCP_TEXTS.en;
+const ANSICHT_EN = localeFor("en").anrufAnsicht;
+const STANDARD_WARTETEXT = localeFor("de").anrufAnsicht?.awaitSummary;
 const CODE = {
   NOT_FOUND: "not_found",
   NOT_PERMITTED: "not_permitted",
@@ -87,30 +89,32 @@ test("Fehlertext: ohne Fehlerobjekt bleibt der englische Letzte-Auswahl-Text", (
 const FERTIG = { status: "completed", answeredAt: "2026-01-01T10:00:00Z", transcript: [] };
 
 test("Ergebnis: Zusammenfassung nimmt das erste nicht leere von Summary mit Ergebnis, Fehlertext, Wartetext", () => {
+  assert.ok(ANSICHT_EN, "localeFor(\"en\").anrufAnsicht traegt Wartetext und Fehlschlagsatz der Anrufansicht");
+  assert.ok(STANDARD_WARTETEXT, "localeFor(\"de\").anrufAnsicht traegt den deutschen Wartetext");
   const fehlgeschlagen = { ...FERTIG, status: "failed", failureReason: "not-placed:start-403" };
-  const fehltext = EN.callFailedSummary("not-placed:start-403");
+  const fehltext = ANSICHT_EN.callFailedSummary("not-placed:start-403");
   const ergebnis = { outcome: "Termin steht", nextStep: null };
   assert.ok(fehltext);
-  assert.equal(pickTranscript("c1", { ...fehlgeschlagen, summary: "Termin steht", result: ergebnis }, EN).result_summary, "Termin steht");
+  assert.equal(pickTranscript("c1", { ...fehlgeschlagen, summary: "Termin steht", result: ergebnis }, ANSICHT_EN).result_summary, "Termin steht");
   assert.equal(
-    pickTranscript("c1", { ...fehlgeschlagen, summary: "Termin steht" }, EN).result_summary,
+    pickTranscript("c1", { ...fehlgeschlagen, summary: "Termin steht" }, ANSICHT_EN).result_summary,
     fehltext,
     "eine vorlaeufige Zusammenfassung ohne Ergebnis wird nicht gezeigt",
   );
   assert.equal(
-    pickTranscript("c1", { ...FERTIG, summary: "Vorlaeufig vom Anbieter" }, EN).result_summary,
-    EN.awaitSummary,
+    pickTranscript("c1", { ...FERTIG, summary: "Vorlaeufig vom Anbieter" }, ANSICHT_EN).result_summary,
+    ANSICHT_EN.awaitSummary,
     "ohne Ergebnis zeigt das Ergebnis den Wartetext statt der vorlaeufigen Zusammenfassung",
   );
-  assert.equal(pickTranscript("c1", { ...fehlgeschlagen, summary: "" }, EN).result_summary, fehltext);
-  assert.equal(pickTranscript("c1", { ...fehlgeschlagen, summary: null }, EN).result_summary, fehltext);
-  assert.equal(pickTranscript("c1", { ...FERTIG, summary: "" }, EN).result_summary, EN.awaitSummary);
-  assert.equal(pickTranscript("c1", { ...FERTIG, summary: "" }, { ...EN, awaitSummary: "" }).result_summary, STANDARD_WARTETEXT);
+  assert.equal(pickTranscript("c1", { ...fehlgeschlagen, summary: "" }, ANSICHT_EN).result_summary, fehltext);
+  assert.equal(pickTranscript("c1", { ...fehlgeschlagen, summary: null }, ANSICHT_EN).result_summary, fehltext);
+  assert.equal(pickTranscript("c1", { ...FERTIG, summary: "" }, ANSICHT_EN).result_summary, ANSICHT_EN.awaitSummary);
+  assert.equal(pickTranscript("c1", { ...FERTIG, summary: "" }, { ...ANSICHT_EN, awaitSummary: "" }).result_summary, STANDARD_WARTETEXT);
   assert.equal(pickTranscript("c1", { ...FERTIG, summary: "" }).result_summary, STANDARD_WARTETEXT);
 });
 
 test("Ergebnis: leere Karte bleibt null, Text in Ergebnis und naechstem Schritt wird maskiert", () => {
-  const leer = pickTranscript("c1", { ...FERTIG, summary: "x", result: null }, EN);
+  const leer = pickTranscript("c1", { ...FERTIG, summary: "x", result: null }, ANSICHT_EN);
   assert.equal(leer.outcome, null);
   assert.equal(leer.next_step, null);
   const karte = pickTranscript(
@@ -120,7 +124,7 @@ test("Ergebnis: leere Karte bleibt null, Text in Ergebnis und naechstem Schritt 
       summary: "x",
       result: { outcome: "Karte 4111 1111 1111 1111 genannt", nextStep: "Karte 4111 1111 1111 1111 pruefen" },
     },
-    EN,
+    ANSICHT_EN,
   );
   assert.equal(karte.outcome, "Karte ****1111 genannt");
   assert.equal(karte.next_step, "Karte ****1111 pruefen");

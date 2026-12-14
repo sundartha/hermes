@@ -13,7 +13,7 @@ import { starteHermesAufPglite } from "../pg-helpers.js";
 import { PROBE_ZUGANG_SCHLUESSEL as TOKEN } from "../gemeinsam/erfundene-geheimnisse.js";
 import { vorspannSeedNummer } from "../gemeinsam/vorspann-fahrzeug.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { LOCALES } from "../../src/i18n/locales.ts";
+import { MCP_TEXTS } from "../../src/i18n/mcp-texts.ts";
 import { anruferBauen } from "../../scripts/anruf-probe/anrufer.mjs";
 
 const MODUL = fileURLToPath(new URL("../helpers/anruf-probe-anrufer-lokal.mjs", import.meta.url));
@@ -90,12 +90,10 @@ async function detailZu(content) {
 const detailZuText = (text) => detailZu([{ type: "text", text }]);
 
 async function festeTextePruefen(tabelle) {
-  for (const [sprache, { mcp }] of Object.entries(LOCALES)) {
-    const feste = Object.entries(mcp[tabelle]).filter(([, text]) => typeof text === "string");
-    assert.ok(feste.length > 1, `${sprache}.${tabelle} ohne feste Texte`);
-    for (const [schluessel, text] of feste) {
-      assert.equal(await detailZuText(text), ERSTER_SCHLUESSEL[schluessel] ?? schluessel, `${sprache}.${tabelle}.${schluessel}`);
-    }
+  const feste = Object.entries(MCP_TEXTS.en[tabelle]).filter(([, text]) => typeof text === "string");
+  assert.ok(feste.length > 1, `en.${tabelle} ohne feste Texte`);
+  for (const [schluessel, text] of feste) {
+    assert.equal(await detailZuText(text), ERSTER_SCHLUESSEL[schluessel] ?? schluessel, `en.${tabelle}.${schluessel}`);
   }
 }
 
@@ -109,7 +107,7 @@ test("Probe: ohne Auftraggeber-Namen des Mandanten endet sie mit grund keine_ide
       .split("\n")
       .filter((zeile) => !zeile.startsWith("::add-mask::"))
       .join("\n");
-    const { denials } = LOCALES.de.mcp;
+    const { denials } = MCP_TEXTS.en;
     for (const verboten of [TOKEN, ZIEL, denials.keine_identitaet]) {
       assert.equal(sichtbar.includes(verboten), false);
     }
@@ -132,22 +130,22 @@ test("Probe-Anrufer: OUTBOUND_FROZEN ergibt bei englischer Anrufsprache den Grun
       assert.equal(fehler.detail, "frozen");
       return true;
     });
-    const { denials } = LOCALES.en.mcp;
+    const { denials } = MCP_TEXTS.en;
     assert.ok(antworten[0].includes(denials.frozen));
     assert.equal((await srv.leseSpeicher()).calls.length, 0);
   });
 });
 
-test("Probe-Anrufer: jeder feste Ablehnungstext aller Sprachen ergibt seinen Schlüssel", async () => {
+test("Probe-Anrufer: jeder feste englische Ablehnungstext ergibt seinen Schlüssel", async () => {
   await festeTextePruefen("denials");
 });
 
-test("Probe-Anrufer: jeder feste Fehlertext aller Sprachen ergibt seinen Schlüssel", async () => {
+test("Probe-Anrufer: jeder feste englische Fehlertext ergibt seinen Schlüssel", async () => {
   await festeTextePruefen("errors");
 });
 
 test("Probe-Anrufer: bei gleichlautenden Texten gilt der erste Schlüssel", async () => {
-  const { denials } = LOCALES.de.mcp;
+  const { denials } = MCP_TEXTS.en;
   assert.equal(denials.allowlist, denials.abo);
   assert.equal(await detailZuText(denials.allowlist), "abo");
   assert.equal(denials.reserve_erschoepft, denials.budget_tenant);
@@ -155,7 +153,7 @@ test("Probe-Anrufer: bei gleichlautenden Texten gilt der erste Schlüssel", asyn
 });
 
 test("Probe-Anrufer: nur der ganze Text zählt, sonst bleiben Stichwortklasse oder unklar", async () => {
-  const { stundenlimit, frozen } = LOCALES.de.mcp.denials;
+  const { stundenlimit, frozen } = MCP_TEXTS.en.denials;
   assert.equal(await detailZuText(stundenlimit), "stundenlimit");
   assert.equal(await detailZuText(`${stundenlimit} Zusatz`), "limit_erreicht");
   assert.equal(await detailZuText(`${frozen} Zusatz`), "unklar");

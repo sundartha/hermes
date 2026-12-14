@@ -1,7 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { MCP_TEXTS } from "../../src/i18n/mcp-texts.ts";
 import { MCP_BASE_INSTRUCTIONS } from "../../src/mcp-server-info.js";
 import { stdioServerTransport } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
@@ -51,8 +50,8 @@ function selfConfirmationHits(language, text) {
 }
 
 test("Modelltexte: Server-Instruktionen leiten nicht zur Selbstbestaetigung an (Positiv-Kontrolle: alter Text wird erkannt)", () => {
-  const languages = Object.keys(MCP_TEXTS);
-  assert.deepEqual(languages.sort(), Object.keys(SELF_CONFIRMATION_PATTERNS).sort(), "jede Sprache hat Muster");
+  const languages = Object.keys(SELF_CONFIRMATION_PATTERNS);
+  assert.deepEqual(languages.sort(), Object.keys(OLD_CARD_HINTS).sort(), "jede Sprache hat Muster und alten Kartenhinweis");
   for (const language of languages) {
     assert.ok(selfConfirmationHits(language, OLD_CARD_HINTS[language]).length > 0, `${language}: alter Text wird erkannt`);
   }

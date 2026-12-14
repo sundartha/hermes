@@ -6,7 +6,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { registerTools } from "../../src/mcp-tools.js";
 import { config } from "../../src/config.ts";
-import { SUPPORTED_LANGUAGES } from "../../src/i18n/locales.ts";
+import { SUPPORTED_LANGUAGES, localeFor } from "../../src/i18n/locales.ts";
 import { MCP_TEXTS, MCP_ERROR_CODE } from "../../src/i18n/mcp-texts.ts";
 import { setWorldDefaultLanguageEnabled } from "../../src/konfiguration/standardsprache.ts";
 import { makeConfigOverrides, seedState, seedCall, mcpPost, toolCall, readToolResult } from "../helpers.js";
@@ -243,21 +243,23 @@ function assertAgentStatusTextsComplete(texts, language) {
     );
 }
 
-test("MCP_TEXTS ist fuer jede unterstuetzte Sprache vollstaendig", () => {
+test("MCP_TEXTS hat nur noch Englisch und ist vollstaendig", () => {
+  assert.deepEqual(Object.keys(MCP_TEXTS), ["en"], "MCP_TEXTS hat nur den Schluessel en");
+  const texts = MCP_TEXTS.en;
+  assertErrorTextsComplete(texts, "en");
+  assertPermissionLabelsComplete(texts, "en");
+  assertPlainTextsComplete(texts, "en");
+  assertAgentStatusTextsComplete(texts, "en");
+});
+
+test("Die Anrufansicht ist fuer jede unterstuetzte Sprache vollstaendig", () => {
   for (const language of SUPPORTED_LANGUAGES) {
-    const texts = MCP_TEXTS[language];
-    assert.ok(texts, `MCP_TEXTS[${language}] fehlt`);
-    assert.ok(texts.roleAgent, `roleAgent fehlt fuer ${language}`);
-    assert.ok(texts.roleCounterparty, `roleCounterparty fehlt fuer ${language}`);
-    assertErrorTextsComplete(texts, language);
-    assertPermissionLabelsComplete(texts, language);
-    assertPlainTextsComplete(texts, language);
-    assertAgentStatusTextsComplete(texts, language);
-    assert.equal(
-      typeof texts.callFailedSummary,
-      "function",
-      `callFailedSummary fehlt fuer ${language}`,
-    );
+    const ansicht = localeFor(language).anrufAnsicht;
+    assert.ok(ansicht, `localeFor(${language}).anrufAnsicht fehlt`);
+    assert.ok(ansicht.roleAgent, `roleAgent fehlt fuer ${language}`);
+    assert.ok(ansicht.roleCounterparty, `roleCounterparty fehlt fuer ${language}`);
+    assert.ok(ansicht.awaitSummary, `awaitSummary fehlt fuer ${language}`);
+    assert.equal(typeof ansicht.callFailedSummary, "function", `callFailedSummary fehlt fuer ${language}`);
   }
 });
 
@@ -293,26 +295,26 @@ test("Berechtigungen folgen der Tenant-Sprache als lesbarer Satz (ex MCP-09)", a
   });
 });
 
-test("list_calls: Leertext folgt der Tenant-Sprache; DE byte-identisch (P15/T3a)", async () => {
+test("list_calls: Leertext ist in jeder Tenant-Sprache englisch (P15/T3a)", async () => {
   await withGateway({ calls: [] }, async () => {
     const de = await captureTools({ identity: null, scopedTenant: "tenant-de", language: "de" })
-      .get("list_calls")({ language: "de" });
-    assert.equal(toolText(de), "Noch keine Anrufe.", "DE bleibt byte-identisch zum Bestand");
+      .get("list_calls")();
+    assert.equal(toolText(de), "No calls yet.", "auch bei deutscher Sitzung kommt der englische Leertext");
     for (const language of SUPPORTED_LANGUAGES) {
       const result = await captureTools({ identity: null, scopedTenant: `tenant-${language}`, language })
-        .get("list_calls")({ language });
-      assert.equal(toolText(result), MCP_TEXTS[language].emptyCalls);
+        .get("list_calls")();
+      assert.equal(toolText(result), MCP_TEXTS.en.emptyCalls, `${language}: der Leertext ist englisch`);
     }
   });
 });
 
-test("get_call_result bei laufendem Anruf: Hinweistext folgt der Tenant-Sprache (P15/T3a)", async () => {
+test("get_call_result bei laufendem Anruf: Hinweistext ist in jeder Sprache englisch (P15/T3a)", async () => {
   for (const language of SUPPORTED_LANGUAGES) {
     await withGateway({ status: "active", language }, async () => {
       const result = await captureTools({ identity: null, scopedTenant: `tenant-${language}` })
         .get("get_call_result")({ call_id: "call_1", language });
       assert.equal(result.isError, true, `isError fuer Sprache ${language}`);
-      assert.equal(toolText(result), MCP_TEXTS[language].callStillRunning);
+      assert.equal(toolText(result), MCP_TEXTS.en.callStillRunning, `${language}: der Hinweis ist englisch`);
     });
   }
   await withGateway({ status: "active" }, async () => {
@@ -321,38 +323,26 @@ test("get_call_result bei laufendem Anruf: Hinweistext folgt der Tenant-Sprache 
     assert.equal(de.isError, true, "isError fuer DE");
     assert.equal(
       toolText(de),
-      "Anruf laeuft noch. Bitte get_call_status pollen und spaeter erneut versuchen.",
-      "der SATZ bleibt byte-identisch, die JSON-Huelle faellt weg (T-19)",
+      "Call is still running. Please poll get_call_status and try again later.",
+      "der englische SATZ ohne JSON-Huelle (T-19)",
     );
   });
 });
 
-const AGENT_STATUS_TEXT_DE =
-  "Agent-Nummer: +18643028341\n" +
-  "Besitzer: Antonio\n" +
-  "Calls bisher: 3\n" +
-  "Monatsnutzung: 40 % des Minuten-Kontingents\n" +
-  "Berechtigungen: Summaries=true, PersoenlicheDaten=false, Bankdaten=false";
+const AGENT_STATUS_TEXT_EN =
+  "Agent number: +18643028341\n" +
+  "Owner: Antonio\n" +
+  "Calls so far: 3\n" +
+  "Monthly usage: 40% of your included minutes\n" +
+  "Permissions: Summaries=true, PersonalData=false, BankData=false";
 
-test("get_agent_status-Textblock: Feldnamen folgen der Sprache; DE byte-identisch (P15/T3a)", async () => {
+test("get_agent_status-Textblock: Feldnamen sind in jeder Sprache englisch (P15/T3a)", async () => {
   await withConfig("paymentCurrency", "eur", async () => {
     await withGateway(AGENT_STATE_FIXTURE, async () => {
-      const de = await captureTools({ identity: null, scopedTenant: "tenant-de", language: "de" })
-        .get("get_agent_status")({ language: "de" });
-      assert.equal(toolText(de), AGENT_STATUS_TEXT_DE, "DE-Textblock byte-identisch zum Bestand");
-
-      for (const language of ["en", "fr"]) {
+      for (const language of ["de", "en", "fr"]) {
         const result = await captureTools({ identity: null, scopedTenant: `tenant-${language}`, language })
-          .get("get_agent_status")({ language });
-        const text = toolText(result);
-        const labels = MCP_TEXTS[language].agentStatus;
-        assert.match(text, new RegExp(`^${labels.number}: `), `${language}: uebersetztes Nummern-Label`);
-        assert.ok(text.includes(`\n${labels.permissions}: `), `${language}: uebersetztes Berechtigungs-Label`);
-        assert.doesNotMatch(
-          text,
-          /Agent-Nummer|Besitzer|Modell|Berechtigungen|Monatsnutzung/,
-          `${language}: keine deutschen Feldnamen im Textblock`,
-        );
+          .get("get_agent_status")();
+        assert.equal(toolText(result), AGENT_STATUS_TEXT_EN, `${language}: der Textblock an die KI ist englisch`);
       }
     });
   });
@@ -383,16 +373,16 @@ test("Bestandstests der MCP-Schicht decken ein EN-Sprachszenario ab (ex MCP-12)"
   );
 });
 
-test("list_action_items: Leertext + Termin-Praefix folgen der Tenant-Sprache; DE byte-identisch", async () => {
+test("list_action_items: Leertext + Termin-Praefix sind in jeder Tenant-Sprache englisch", async () => {
   await withGateway({ actionItems: [] }, async () => {
     for (const language of SUPPORTED_LANGUAGES) {
       const result = await captureTools({ identity: null, scopedTenant: `tenant-${language}`, language })
         .get("list_action_items")();
-      assert.equal(toolText(result), MCP_TEXTS[language].emptyActionItems);
+      assert.equal(toolText(result), MCP_TEXTS.en.emptyActionItems, `${language}: der Leertext ist englisch`);
     }
     const de = await captureTools({ identity: null, scopedTenant: "tenant-de", language: "de" })
       .get("list_action_items")();
-    assert.equal(toolText(de), "Keine offenen Action Items.", "DE bleibt byte-identisch");
+    assert.equal(toolText(de), "No open action items.", "auch bei deutscher Sitzung englisch");
   });
   await withGateway(
     { actionItems: [{ id: "a1", text: "Zahnarzt", type: "appointment", done: false }] },
@@ -400,11 +390,11 @@ test("list_action_items: Leertext + Termin-Praefix folgen der Tenant-Sprache; DE
       for (const language of SUPPORTED_LANGUAGES) {
         const result = await captureTools({ identity: null, scopedTenant: `tenant-${language}`, language })
           .get("list_action_items")();
-        assert.equal(toolText(result), `${MCP_TEXTS[language].appointmentPrefix}Zahnarzt`);
+        assert.equal(toolText(result), `${MCP_TEXTS.en.appointmentPrefix}Zahnarzt`, `${language}: das Termin-Praefix ist englisch`);
       }
       const de = await captureTools({ identity: null, scopedTenant: "tenant-de", language: "de" })
         .get("list_action_items")();
-      assert.equal(toolText(de), "(Termin) Zahnarzt", "DE bleibt byte-identisch (bis auf die entfallene ID)");
+      assert.equal(toolText(de), "(Appointment) Zahnarzt", "auch bei deutscher Sitzung englisch (ohne ID)");
     },
   );
 });
@@ -426,24 +416,24 @@ async function answerConsultAgainstGateway({ status, language }) {
   }
 }
 
-test("answer_consult: verworfene und nicht mehr offene Antwort kommen als Textblock in der Tenant-Sprache", async () => {
+test("answer_consult: verworfene und nicht mehr offene Antwort kommen in jeder Tenant-Sprache als englischer Textblock", async () => {
   for (const language of SUPPORTED_LANGUAGES) {
     const rejected = await answerConsultAgainstGateway({ status: CONSULT_ANSWER_REJECTED_HTTP, language });
     assert.deepEqual(rejected, {
-      content: [{ type: "text", text: MCP_TEXTS[language].consultAnswerRejected }],
+      content: [{ type: "text", text: MCP_TEXTS.en.consultAnswerRejected }],
       structuredContent: { accepted: false, merged_facts: 0 },
     });
     const closed = await answerConsultAgainstGateway({ status: CONSULT_ANSWER_CONFLICT_HTTP, language });
     assert.deepEqual(closed, {
-      content: [{ type: "text", text: MCP_TEXTS[language].consultNoLongerOpen }],
+      content: [{ type: "text", text: MCP_TEXTS.en.consultNoLongerOpen }],
       structuredContent: { accepted: false, merged_facts: 0 },
     });
   }
   const deRejected = await answerConsultAgainstGateway({ status: CONSULT_ANSWER_REJECTED_HTTP, language: "de" });
   assert.equal(
     toolText(deRejected),
-    "Antwort verworfen (Format oder Laenge). Die Rueckfrage bleibt offen - bitte kuerzer antworten.",
-    "DE bleibt byte-identisch",
+    "Answer rejected (format or length). The question stays open - please answer more briefly.",
+    "auch bei deutscher Sitzung englisch",
   );
 });
 
@@ -476,53 +466,38 @@ test("get_agent_status: fehlt agent, usage oder settings in der Gateway-Antwort,
   }
 });
 
-const WORTLAUT_JE_SPRACHE = {
-  de: {
-    hinweis: "Hinweis: Die Rueckfrage an den Auftraggeber ist fuer diesen Anruf NICHT freigegeben (geschlossen: [a], [b]). Hermes kann bei einem Problem im Anruf nicht rueckfragen.",
-    angaben: ["1 Angabe an den Anruf uebergeben.", "2 Angaben an den Anruf uebergeben."],
-    darf: ["Darf x weitergeben", "Darf x, y und z weitergeben"],
-    nutzung: "Monatsnutzung: 42 % des Minuten-Kontingents",
-    zusammenfassung: ["Der Anruf ist nicht zustande gekommen. Grund: die Leitung war besetzt", "Der Anruf ist nicht zustande gekommen."],
-    karte: "Nicht gesendet: das Feld F enthaelt offenbar eine Zahlungskartennummer. Hermes nimmt keine Zahlungskartendaten entgegen - bitte entfernen und erneut versuchen.",
-    ausweis: "Nicht gesendet: das Feld F enthaelt offenbar eine behoerdliche Kennnummer (z.B. Sozialversicherungs-, Steuer- oder Ausweisnummer). Hermes nimmt solche Nummern nicht entgegen - bitte entfernen und erneut versuchen.",
-    zugang: "Nicht gesendet: das Feld F enthaelt offenbar Zugangsdaten (Passwort, PIN, Einmalcode, Schluessel oder Token). Hermes nimmt keine Zugangsdaten entgegen - bitte entfernen und erneut versuchen.",
-  },
-  en: {
-    hinweis: "Note: the consult question to the principal is NOT released for this call (closed: [a], [b]). Hermes cannot ask the principal if a problem comes up during the call.",
-    angaben: ["1 detail passed on to the call.", "2 details passed on to the call."],
-    darf: ["May share x", "May share x, y and z"],
-    nutzung: "Monthly usage: 42% of your included minutes",
-    zusammenfassung: ["The call did not go through. reason: the line was busy", "The call did not go through."],
-    karte: "Not sent: the field F contains what looks like a payment card number. Hermes does not accept payment card data - remove it and try again.",
-    ausweis: "Not sent: the field F contains what looks like a government identifier (such as a social security, tax, or passport number). Hermes does not accept such numbers - remove it and try again.",
-    zugang: "Not sent: the field F contains what looks like a credential (password, PIN, one-time code, key, or token). Hermes does not accept credentials - remove it and try again.",
-  },
-  fr: {
-    hinweis: "Remarque : la question au mandant n'est PAS autorisée pour cet appel (fermé : [a], [b]). Hermes ne peut pas interroger le mandant en cas de problème pendant l'appel.",
-    angaben: ["1 information transmise à l'appel.", "2 informations transmises à l'appel."],
-    darf: ["Peut partager x", "Peut partager x, y et z"],
-    nutzung: "Utilisation mensuelle : 42 % des minutes incluses",
-    zusammenfassung: ["L'appel n'a pas abouti. motif : la ligne était occupée", "L'appel n'a pas abouti."],
-    karte: "Non envoyé : le champ F semble contenir un numéro de carte de paiement. Hermes n'accepte pas les données de carte de paiement - veuillez le supprimer et réessayer.",
-    ausweis: "Non envoyé : le champ F semble contenir un identifiant officiel (par exemple un numéro de sécurité sociale, fiscal ou de passeport). Hermes n'accepte pas ces numéros - veuillez le supprimer et réessayer.",
-    zugang: "Non envoyé : le champ F semble contenir des identifiants de connexion (mot de passe, code PIN, code à usage unique, clé ou jeton). Hermes n'accepte pas ces identifiants - veuillez les supprimer et réessayer.",
-  },
+const WORTLAUT_EN = {
+  hinweis: "Note: the consult question to the principal is NOT released for this call (closed: [a], [b]). Hermes cannot ask the principal if a problem comes up during the call.",
+  angaben: ["1 detail passed on to the call.", "2 details passed on to the call."],
+  nutzung: "Monthly usage: 42% of your included minutes",
+  karte: "Not sent: the field F contains what looks like a payment card number. Hermes does not accept payment card data - remove it and try again.",
+  ausweis: "Not sent: the field F contains what looks like a government identifier (such as a social security, tax, or passport number). Hermes does not accept such numbers - remove it and try again.",
+  zugang: "Not sent: the field F contains what looks like a credential (password, PIN, one-time code, key, or token). Hermes does not accept credentials - remove it and try again.",
+};
+
+test("MCP-Texte en: Hinweise, Zählformen, Nutzung und Sperrtexte stehen wörtlich fest", () => {
+  const t = MCP_TEXTS.en;
+  assert.equal(t.consultNotReleasedHint(["a", "b"]), WORTLAUT_EN.hinweis);
+  assert.deepEqual([t.consultAnswerAccepted(1), t.consultAnswerAccepted(2)], WORTLAUT_EN.angaben);
+  assert.equal(t.agentStatus.planUsage(42), WORTLAUT_EN.nutzung);
+  const fehler = t.errors;
+  assert.deepEqual(
+    [MCP_ERROR_CODE.RESTRICTED_PAYMENT_CARD, MCP_ERROR_CODE.RESTRICTED_GOVERNMENT_ID, MCP_ERROR_CODE.RESTRICTED_CREDENTIAL].map((code) => fehler[code]("F")),
+    [WORTLAUT_EN.karte, WORTLAUT_EN.ausweis, WORTLAUT_EN.zugang],
+  );
+});
+
+const FEHLSCHLAGSATZ_JE_SPRACHE = {
+  de: ["Der Anruf ist nicht zustande gekommen. Grund: die Leitung war besetzt", "Der Anruf ist nicht zustande gekommen."],
+  en: ["The call did not go through. reason: the line was busy", "The call did not go through."],
+  fr: ["L'appel n'a pas abouti. motif : la ligne était occupée", "L'appel n'a pas abouti."],
 };
 
 for (const sprache of ["de", "en", "fr"]) {
-  test(`MCP-Texte ${sprache}: Hinweise, Zählformen, Berechtigungen und Sperrtexte stehen wörtlich fest`, () => {
-    const t = MCP_TEXTS[sprache];
-    const soll = WORTLAUT_JE_SPRACHE[sprache];
-    assert.equal(t.consultNotReleasedHint(["a", "b"]), soll.hinweis);
-    assert.deepEqual([t.consultAnswerAccepted(1), t.consultAnswerAccepted(2)], soll.angaben);
-    assert.deepEqual([t.agentStatus.permissionsAllowed(["x"]), t.agentStatus.permissionsAllowed(["x", "y", "z"])], soll.darf);
-    assert.equal(t.agentStatus.planUsage(42), soll.nutzung);
-    assert.deepEqual([t.callFailedSummary("busy"), t.callFailedSummary("weird")], soll.zusammenfassung);
-    assert.equal(t.callFailedSummary(null), null);
-    const fehler = t.errors;
-    assert.deepEqual(
-      [MCP_ERROR_CODE.RESTRICTED_PAYMENT_CARD, MCP_ERROR_CODE.RESTRICTED_GOVERNMENT_ID, MCP_ERROR_CODE.RESTRICTED_CREDENTIAL].map((code) => fehler[code]("F")),
-      [soll.karte, soll.ausweis, soll.zugang],
-    );
+  test(`Anrufansicht ${sprache}: der Fehlschlagsatz steht wörtlich fest`, () => {
+    const ansicht = localeFor(sprache).anrufAnsicht;
+    assert.ok(ansicht, `localeFor(${sprache}).anrufAnsicht traegt den Fehlschlagsatz in der Anrufsprache`);
+    assert.deepEqual([ansicht.callFailedSummary("busy"), ansicht.callFailedSummary("weird")], FEHLSCHLAGSATZ_JE_SPRACHE[sprache]);
+    assert.equal(ansicht.callFailedSummary(null), null);
   });
 }

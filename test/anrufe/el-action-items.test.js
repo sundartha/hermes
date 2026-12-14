@@ -167,14 +167,14 @@ test("list_action_items liefert nach einem ElevenLabs-Gespraech den vereinbarten
 
   assert.notEqual(
     text,
-    "Keine offenen Action Items.",
+    "No open action items.",
     "GENAU DER BEFUND, den dieses Paket behebt: ohne Schreiber blieb das Werkzeug leer",
   );
-  assert.match(text, /\(Termin\) /, "ein Termin traegt das Termin-Praefix");
+  assert.match(text, /\(Appointment\) /, "ein Termin traegt das englische Termin-Praefix");
   assert.ok(text.includes(NEXT_STEP_TEXT), `der Wortlaut muss ankommen, war: ${text}`);
 });
 
 test("list_action_items: ohne naechsten Schritt im Gespraech bleibt der ehrliche Leertext stehen", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { state } = await pollConversation(t, CONVERSATION_OHNE_NAECHSTEN_SCHRITT);
-  assert.equal(await listActionItemsFor(state), "Keine offenen Action Items.");
+  assert.equal(await listActionItemsFor(state), "No open action items.", "der Leertext an die KI ist englisch");
 });

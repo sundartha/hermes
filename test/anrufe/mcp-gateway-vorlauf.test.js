@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import { test, before, after, beforeEach } from "node:test";
 
-import { localeFor } from "../../src/i18n/locales.ts";
+import { MCP_TEXTS } from "../../src/i18n/mcp-texts.ts";
 import { captureToolHandlers } from "../gemeinsam/werkzeug-registrierung.js";
 
-const EN = localeFor("en").mcp;
+const EN = MCP_TEXTS.en;
 const MCP_ERROR_CODE = {
   UPSTREAM_INVALID: "upstream_invalid",
   UPSTREAM_INCOMPLETE: "upstream_incomplete",
