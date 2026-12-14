@@ -130,15 +130,18 @@ interface Kontext extends AblehnungsKontext {
   maxDur: number;
 }
 
+const E164_MIN_ZIFFERN = 7;
+const E164_MAX_ZIFFERN = 15;
+
 function hatE164Form(to: string): boolean {
-  const ziffern = to.slice(1);
-  return (
-    to.startsWith("+") &&
-    ziffern.length >= 7 &&
-    ziffern.length <= 15 &&
-    ziffern[0] !== "0" &&
-    [...ziffern].every((z) => z >= "0" && z <= "9")
-  );
+  if (!to.startsWith("+")) return false;
+  const anzahl = to.length - 1;
+  if (anzahl < E164_MIN_ZIFFERN || anzahl > E164_MAX_ZIFFERN || to.charAt(1) === "0") return false;
+  for (let index = 1; index < to.length; index += 1) {
+    const code = to.charCodeAt(index);
+    if (code < "0".charCodeAt(0) || code > "9".charCodeAt(0)) return false;
+  }
+  return true;
 }
 
 export const E164_FORMAT_ERROR = "'to' must be E.164, e.g. +4917212345678";
