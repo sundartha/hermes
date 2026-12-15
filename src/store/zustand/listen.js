@@ -17,10 +17,12 @@ export function tenantIdpSubject(state, tenantId) {
   return findTenant(state, tenantId)?.idpSubject ?? null;
 }
 
-export function setCancellationMailPending(state, tenantId, { pending, receivedAt } = {}) {
+export function setCancellationMailPending(state, tenantId, { pending, receivedAt, sprache } = {}) {
   const tenant = findTenant(state, tenantId);
   if (!tenant) return null;
   if (pending !== undefined) tenant.cancellationMailPending = pending;
+  if (sprache !== undefined) tenant.cancellationMailLanguage = sprache;
+  else if (pending === false) tenant.cancellationMailLanguage = null;
   if (receivedAt !== undefined) tenant.cancellationMailReceivedAt = receivedAt;
   return tenant;
 }
@@ -30,6 +32,7 @@ export function cancellationMailPending(state, tenantId) {
   return {
     pending: tenant?.cancellationMailPending ?? false,
     receivedAt: tenant?.cancellationMailReceivedAt ?? null,
+    sprache: tenant?.cancellationMailLanguage ?? null,
   };
 }
 

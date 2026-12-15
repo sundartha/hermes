@@ -53,6 +53,7 @@ const METER_VORMERKUNG_NAME = "0040_meter_vormerkung.sql";
 const ANRUF_EMPFAENGERNAME_NAME = "0041_anruf_empfaengername.sql";
 const TEXTE_ERZEUGT_NAME = "0042_texte_erzeugt.sql";
 const BENACHRICHTIGUNG_GRUND_NAME = "0043_benachrichtigung_grund.sql";
+const KUENDIGUNGSMAIL_SPRACHE_NAME = "0044_kuendigungsmail_sprache.sql";
 
 const TAKEOVER_LOCK_TIMEOUT = "2s";
 
@@ -245,6 +246,10 @@ const MIGRATION_READERS = [
   {
     name: BENACHRICHTIGUNG_GRUND_NAME,
     read: () => fs.readFileSync(path.join(__dirname, "migrations", BENACHRICHTIGUNG_GRUND_NAME), "utf8"),
+  },
+  {
+    name: KUENDIGUNGSMAIL_SPRACHE_NAME,
+    read: () => fs.readFileSync(path.join(__dirname, "migrations", KUENDIGUNGSMAIL_SPRACHE_NAME), "utf8"),
   },
 ];
 

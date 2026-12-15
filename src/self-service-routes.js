@@ -206,7 +206,7 @@ async function finishCardOnlyReturn({ store, provision, config, audit, req, tena
   audit("self_service_card_saved", req, `tenant=${tenant} wiederanlauf=${outcome}`);
 }
 
-const TOKEN_ABFRAGE = z.object({ token: z.string().catch("") });
+const TOKEN_ABFRAGE = z.object({ token: z.string().catch(""), sprache: z.unknown() });
 const PLAN_TEXT = z.string().refine(isKnownPlanSlug);
 const BEKANNTER_PLAN = PLAN_TEXT.nullable().catch(null);
 const RUECKKEHR_ABFRAGE = z.object({ session_id: z.string().min(1), plan: BEKANNTER_PLAN });
@@ -214,6 +214,8 @@ const koerperMit = (felder) => z.object(felder).catch({});
 const PRIVATE_NUMBER_KOERPER = koerperMit({ privateNumber: z.unknown() });
 const CONSENT_KOERPER = koerperMit({ consent: z.unknown() });
 const EMAIL_KOERPER = koerperMit({ email: z.unknown() });
+const EMPFAENGER_KOERPER = koerperMit({ email: z.unknown(), sprache: z.unknown() });
+const KUENDIGUNG_KOERPER = koerperMit({ sprache: z.unknown() });
 const ABO_KOERPER = koerperMit({ plan: z.unknown() });
 const CHECKOUT_KOERPER = koerperMit({
   plan: BEKANNTER_PLAN,
@@ -362,7 +364,8 @@ export function makeSelfServiceRoutes({
 
   router.post("/api/self-service/newsletter-recipients", webAuthMw, async (req, res) => {
     const tenant = req.tenant.tenantId;
-    const { email: rawEmail } = pruefeKoerper(res, { schema: EMAIL_KOERPER }, req.body);
+    const { email: rawEmail, sprache: spracheAngabe } = pruefeKoerper(res, { schema: EMPFAENGER_KOERPER }, req.body);
+    const sprache = seitenSprache(spracheAngabe);
     let accountEmail = null;
     if (accounts) {
       try {
@@ -387,8 +390,8 @@ export function makeSelfServiceRoutes({
     if (mailer) {
       try {
         const ownerName = (await bereiche.mandant.tenantContext(tenant)).ownerName;
-        const t = localeFor(STARTSPRACHE).newsletter;
-        const confirmUrl = newsletterConfirmUrl(config.server.publicUrl, tokens.confirmToken);
+        const t = localeFor(sprache).newsletter;
+        const confirmUrl = newsletterConfirmUrl(config.server.publicUrl, tokens.confirmToken, sprache);
         await mailer.sendMail({
           to: plan.wert.email,
           subject: t.confirmMailSubject,
@@ -432,20 +435,21 @@ export function makeSelfServiceRoutes({
   });
 
   async function newsletterBestaetigen(req, res) {
-    const { token } = pruefeAbfrage(res, { schema: TOKEN_ABFRAGE }, req.query);
+    const { token, sprache: spracheAngabe } = pruefeAbfrage(res, { schema: TOKEN_ABFRAGE }, req.query);
+    const sprache = seitenSprache(spracheAngabe);
     const result = token
       ? await bereiche.newsletter.confirmNewsletterRecipientByToken(
           hashNewsletterToken(token),
           jetztDatum().toISOString(),
         )
       : null;
-    const t = localeFor(STARTSPRACHE).newsletter;
+    const t = localeFor(sprache).newsletter;
     if (!result) {
       audit("newsletter_recipient_confirm_failed", req, "reason=invalid_or_expired");
       return res
         .status(HTTP_BAD_REQUEST)
         .type("html")
-        .send(renderNewsletterPage({ title: t.invalidPageTitle, body: t.invalidPageBody, lang: STARTSPRACHE }));
+        .send(renderNewsletterPage({ title: t.invalidPageTitle, body: t.invalidPageBody, lang: sprache }));
     }
     auditStore
       .record({
@@ -457,7 +461,7 @@ export function makeSelfServiceRoutes({
     audit("newsletter_recipient_confirmed", req, `tenant=${result.tenantId}`);
     res
       .type("html")
-      .send(renderNewsletterPage({ title: t.confirmedPageTitle, body: t.confirmedPageBody, lang: STARTSPRACHE }));
+      .send(renderNewsletterPage({ title: t.confirmedPageTitle, body: t.confirmedPageBody, lang: sprache }));
   }
 
   router.get("/newsletter/confirm", (req, res, next) => {
@@ -465,15 +469,16 @@ export function makeSelfServiceRoutes({
   });
 
   async function newsletterAbmelden(req, res) {
-    const { token } = pruefeAbfrage(res, { schema: TOKEN_ABFRAGE }, req.query);
+    const { token, sprache: spracheAngabe } = pruefeAbfrage(res, { schema: TOKEN_ABFRAGE }, req.query);
+    const sprache = seitenSprache(spracheAngabe);
     const result = token ? await bereiche.newsletter.unsubscribeNewsletterRecipientByToken(token) : null;
-    const t = localeFor(STARTSPRACHE).newsletter;
+    const t = localeFor(sprache).newsletter;
     if (!result) {
       audit("newsletter_recipient_unsubscribe_failed", req, "reason=invalid_or_already_removed");
       return res
         .status(HTTP_BAD_REQUEST)
         .type("html")
-        .send(renderNewsletterPage({ title: t.invalidPageTitle, body: t.invalidPageBody, lang: STARTSPRACHE }));
+        .send(renderNewsletterPage({ title: t.invalidPageTitle, body: t.invalidPageBody, lang: sprache }));
     }
     auditStore
       .record({
@@ -486,7 +491,7 @@ export function makeSelfServiceRoutes({
     res
       .type("html")
       .send(
-        renderNewsletterPage({ title: t.unsubscribedPageTitle, body: t.unsubscribedPageBody, lang: STARTSPRACHE }),
+        renderNewsletterPage({ title: t.unsubscribedPageTitle, body: t.unsubscribedPageBody, lang: sprache }),
       );
   }
 
@@ -616,6 +621,7 @@ export function makeSelfServiceRoutes({
       async (req, res) => {
         if (!requirePaymentEnabled(res, config)) return;
         const tenant = req.tenant.tenantId;
+        const sprache = seitenSprache(pruefeKoerper(res, { schema: KUENDIGUNG_KOERPER }, req.body).sprache);
         const result = await setSubscriptionCancellation({ store, billing, tenant, cancel: true });
         if (!result.ok) {
           audit("self_service_cancel_rejected", req, `tenant=${tenant} reason=${result.fehler}`);
@@ -632,6 +638,7 @@ export function makeSelfServiceRoutes({
             store.setCancellationMailPending(tenant, {
               pending: true,
               receivedAt: jetztDatum().toISOString(),
+              sprache,
             });
             await attemptCancellationMailConfirm({
               store,

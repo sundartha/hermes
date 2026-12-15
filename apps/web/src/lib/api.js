@@ -82,7 +82,7 @@ export async function startBillingSetupCheckout(plan, { widerrufBeginn = false }
 }
 
 export function startBillingCancel() {
-  return apiRequest("/api/self-service/billing/cancel", { method: "POST" });
+  return apiRequest("/api/self-service/billing/cancel", { method: "POST", body: { sprache: getLang() } });
 }
 export function startBillingResume() {
   return apiRequest("/api/self-service/billing/resume", { method: "POST" });
@@ -93,7 +93,7 @@ export function fetchBillingStatus() {
 }
 
 export function addNewsletterRecipient(email) {
-  return apiRequest("/api/self-service/newsletter-recipients", { method: "POST", body: { email } });
+  return apiRequest("/api/self-service/newsletter-recipients", { method: "POST", body: { email, sprache: getLang() } });
 }
 export function removeNewsletterRecipient(email) {
   return apiRequest("/api/self-service/newsletter-recipients", { method: "DELETE", body: { email } });
