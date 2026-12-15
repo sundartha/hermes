@@ -50,6 +50,31 @@ test("localeFor(null|undefined|'xx') liefert das EN-Locale (Weltdefault) (ex WOR
   assert.equal(localeFor("").language, "en");
 });
 
+test("localeFor: eine Sprache ohne eigenes Bundle (es) liefert das EN-Locale", () => {
+  assert.equal(localeFor("es").language, "en");
+});
+
+const UNGENUTZTE_TELEFONSAETZE = [
+  "noSpeechReprompt",
+  "noSpeechRepromptAgain",
+  "noSpeechFarewell",
+  "capFarewellSpeech",
+  "turnFallbackSpeech",
+  "consultHoldSpeech",
+];
+
+test("Bundle: die sechs ungenutzten Telefonsaetze stehen in keiner Sprache mehr", () => {
+  for (const lang of SUPPORTED_LANGUAGES) {
+    for (const satz of UNGENUTZTE_TELEFONSAETZE) {
+      assert.equal(
+        Object.hasOwn(LOCALES[lang], satz),
+        false,
+        `${satz} (${lang}) ist ohne Leser und darf nicht mehr im Bundle stehen`,
+      );
+    }
+  }
+});
+
 test("Bundle-Vertrag: STT-Locale ist volles BCP-47 + Voice-Profil je Sprache gesetzt", () => {
   assert.deepEqual([...SUPPORTED_LANGUAGES].sort(), ["de", "en", "fr"]);
   assert.equal(LOCALES.de.sttLocale, "de-DE");
@@ -132,10 +157,6 @@ test("EN-Bundle: statische Server-Texte (Reprompt/Fehler/Hangup/Greeting) sind e
   for (const field of [
     "llmDegradedSpeech",
     "turnErrorSpeech",
-    "noSpeechReprompt",
-    "noSpeechRepromptAgain",
-    "noSpeechFarewell",
-    "capFarewellSpeech",
     "budgetExhaustedHangup",
     "greetingDefault",
   ]) {
@@ -157,19 +178,6 @@ test("Statische Texte: DE-Wortlaut gepinnt (Umlaute seit P1, kein Drift durch da
   assert.equal(
     LOCALES.de.turnErrorSpeech,
     "Entschuldigung, da ist ein technisches Problem aufgetreten. Bitte versuchen Sie es später erneut.",
-  );
-  assert.equal(LOCALES.de.noSpeechReprompt, "Können Sie das bitte wiederholen?");
-  assert.equal(
-    LOCALES.de.noSpeechRepromptAgain,
-    "Ich höre Sie leider immer noch nicht. Sind Sie noch in der Leitung?",
-  );
-  assert.equal(
-    LOCALES.de.noSpeechFarewell,
-    "Ich kann Sie leider nicht hören. Ich versuche es später noch einmal. Auf Wiederhören.",
-  );
-  assert.equal(
-    LOCALES.de.capFarewellSpeech,
-    "Ich muss das Gespräch jetzt leider beenden. Vielen Dank für Ihre Zeit. Auf Wiederhören.",
   );
   assert.equal(
     LOCALES.de.budgetExhaustedHangup,

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { LANGUAGE_FOR_COUNTRY, SUPPORTED_LANGUAGES, disclosurePrefixFor, languageForCountry } from "../../src/i18n/locales.ts";
+import { disclosurePrefixFor } from "../../src/i18n/locales.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { BASE_ENV, TELNYX_TEST_OWNER_NUMBER, seedState } from "../helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
@@ -12,9 +12,6 @@ const { starteHermesAufPglite } = await import("../pg-helpers.js");
 const { initInhaltAufPglite } = await import("./init-inhalt-pglite.js");
 
 const HTTP_OK = 200;
-const ISO_ANZAHL = 249;
-const EIGENE_SPRACHE = new Map([["DE", "de"], ["AT", "de"], ["CH", "de"], ["FR", "fr"], ["GB", "en"], ["IE", "en"]]);
-const BEKANNTE_LAENDER = ["AD", "BR", "DE", "ES", "FR", "GB", "JP", "NZ", "PT", "US", "ZA", "ZW"];
 const BRASILIEN = "+5511912345678";
 const USA = "+15125550143";
 const JAPAN = "+819012345678";
@@ -51,32 +48,6 @@ async function anrufInhalt(srv, to, language) {
   assert.equal(res.status, HTTP_OK, antwort);
   return initInhaltAufPglite(srv, { callId: JSON.parse(antwort).callId });
 }
-
-describe("LANGUAGE_FOR_COUNTRY: ein Eintrag je ISO-3166-Alpha-2-Land", () => {
-  it("hat alle 249 Laender, jeder Wert ist eine unterstuetzte Sprache", () => {
-    const eintraege = Object.entries(LANGUAGE_FOR_COUNTRY);
-    assert.equal(eintraege.length, ISO_ANZAHL);
-    for (const [land, sprache] of eintraege) {
-      assert.match(land, /^[A-Z]{2}$/, land);
-      assert.ok(SUPPORTED_LANGUAGES.includes(sprache), `${land}: ${sprache}`);
-    }
-  });
-
-  it("kennt bekannte Laender, die sechs Ausnahmen haben ihre Sprache, alle anderen en", () => {
-    const tabelle = new Map(Object.entries(LANGUAGE_FOR_COUNTRY));
-    for (const land of BEKANNTE_LAENDER) assert.ok(tabelle.has(land), land);
-    for (const [land, sprache] of tabelle) assert.equal(sprache, EIGENE_SPRACHE.get(land) ?? "en", land);
-  });
-
-  it("languageForCountry bleibt fuer Laender ohne eigenes Bundle beim Weltstandard", () => {
-    assert.equal(languageForCountry("BR"), "en");
-    assert.equal(languageForCountry("fr"), "fr");
-    assert.equal(languageForCountry(undefined), "en");
-    assert.equal(languageForCountry(null), "en");
-    assert.equal(languageForCountry("de"), "de");
-    assert.equal(languageForCountry(" "), "en");
-  });
-});
 
 describe("Offenlegung en fuer Ziele ohne eigenen Text, ueber POST /api/calls", () => {
   it("Startsprache pt und Ziel +55: Offenlegung en, Gespraech auf pt", async () => {
