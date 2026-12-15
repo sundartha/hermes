@@ -64,7 +64,7 @@ test("Lastlauf-Median: Ausgabezeile nennt Anzahl und Median, bei fehlenden Werte
 test("Lastlauf-Median: ci.yml ruft die Auswertung in einem Schritt auf, der den Job nie rot macht", async () => {
   const { readFileSync } = await import("node:fs");
   const ci = readFileSync(CI, "utf8");
-  const job = ci.slice(ci.indexOf("\n  lastlauf:\n"), ci.indexOf("\n  codeql:\n"));
+  const job = ci.slice(ci.indexOf("\n  lastlauf:\n"), ci.indexOf("\n  widget-browser:\n"));
   const schritt = job.slice(job.indexOf("- name: Median"), job.indexOf("- name: Rotprobe"));
   assert.ok(schritt.length > 0, "Schritt Median fehlt");
   assert.match(schritt, /continue-on-error: true/);

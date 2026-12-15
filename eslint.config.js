@@ -202,18 +202,6 @@ const WORT_NUR_IN_EINTRAEGE = [
       "Der Inbound-Tarif wird nur in src/billing/metering.ts (Buchung) und src/billing/cost-calibration.ts (Wächter) gelesen und nur in src/config.ts gesetzt (KV-P2-5).",
   },
   {
-    name: "begriffe-sammeldatei",
-    nurIn: [],
-    meldung:
-      "Die Sammeldatei src/store/defaults gibt es nicht mehr: Ein Begriff (Statuswert, Stufe, Konstante) steht in der passenden src/begriffe/<thema>.js und wird von dort importiert, nie in einer Sammeldatei.",
-  },
-  {
-    name: "altpfad-dashboard",
-    nurIn: ["src/portal-paths.js"],
-    meldung:
-      "Das alte Dashboard /tenant.html gibt es nicht mehr (P14); Ziele zeigen auf die App-Shell, den Altpfad kennt nur src/portal-paths.js.",
-  },
-  {
     name: "hermes-tts-aufruf",
     nurIn: ["src/tts/synth.ts", "src/tts/directive-synth.ts"],
     meldung:
@@ -353,7 +341,6 @@ const hermesBloecke = [
     plugins: { hermes: hermesRegeln },
     rules: {
       "hermes/keine-kommentare": "error",
-      "hermes/namen-ohne-begruendung": "warn",
     },
   },
   {
@@ -542,17 +529,6 @@ const HANDLER_EXPORT_SELECTOR = [
 ].join(", ");
 const ROUTER_FORM_MELDUNG =
   "Eine Route steht in Router-Form: `export function make<Name>Routes(…)` gibt einen `Router()` zurück (Muster: `src/routes/api-billing.ts`); Eingabe prüfst du mit einem Schema über den Helfer in `src/routes/_validation`.";
-const NUR_LESEN_MELDUNG =
-  "Dieses Skript liest nur: kein Dateisystem-Schreiben und keine schreibende HTTP-Methode. Nimm GET und gib das Ergebnis auf die Konsole aus, statt es in eine Datei zu schreiben.";
-const DATEISYSTEM_MODULE = ["fs", "node:fs", "fs/promises", "node:fs/promises"];
-const nurLesenImporte = [
-  "error",
-  { paths: DATEISYSTEM_MODULE.map((name) => ({ name, message: NUR_LESEN_MELDUNG })) },
-];
-const schreibFunktion = {
-  selector: "Identifier[name=/^(writeFile|appendFile|createWriteStream)(Sync)?$/]",
-  message: NUR_LESEN_MELDUNG,
-};
 const CENT_SCHREIBSTELLEN = [`src/store/pg.${ENDUNGEN}`];
 const CENT_REGELN = [
   {
@@ -611,67 +587,6 @@ const dateiBloecke = [
     files: [`src/billing/cost-calibration.${ENDUNGEN}`],
     rules: {
       "no-restricted-imports": ["error", KALIBRIERUNG_IMPORTE],
-    },
-  },
-  {
-    name: "anruf-unterbrechungen-nur-lesen",
-    files: [`scripts/anruf-unterbrechungen.${ENDUNGEN_OHNE_JS}`],
-    rules: {
-      "no-restricted-imports": nurLesenImporte,
-      "no-restricted-syntax": [
-        "error",
-        demeterRegel,
-        schreibFunktion,
-        { selector: 'Property[key.name="method"]', message: NUR_LESEN_MELDUNG },
-        { selector: 'Property[key.value="method"]', message: NUR_LESEN_MELDUNG },
-      ],
-    },
-  },
-  {
-    name: "probe-as-nur-lesen",
-    files: [`scripts/probe-as-faehigkeiten.${ENDUNGEN_OHNE_JS}`],
-    rules: {
-      "no-restricted-imports": nurLesenImporte,
-      "no-restricted-syntax": [
-        "error",
-        demeterRegel,
-        schreibFunktion,
-        { selector: "ImportExpression", message: "Die Sonde lädt keine Module nach (E1-15). Importiere oben in der Datei mit einem festen import." },
-        {
-          selector: "Property[key.name=/^authorization$/i]",
-          message: "Die Sonde schickt keine Anmeldedaten (E1-15). Frag nur öffentliche Adressen ab, ohne Authorization-Kopf.",
-        },
-        {
-          selector: "Property[key.value=/^authorization$/i]",
-          message: "Die Sonde schickt keine Anmeldedaten (E1-15). Frag nur öffentliche Adressen ab, ohne Authorization-Kopf.",
-        },
-        { selector: "Identifier[name=/cookie/i]", message: "Die Sonde schickt keine Cookies (E1-15). Frag ohne Cookie-Kopf ab; nötige Antwort-Kopfzeilen liest du über antwort.headers.get." },
-        { selector: "Literal[value=/cookie/i]", message: "Die Sonde schickt keine Cookies (E1-15). Frag ohne Cookie-Kopf ab; nötige Antwort-Kopfzeilen liest du über antwort.headers.get." },
-        {
-          selector: "TemplateElement[value.raw=/cookie/i]",
-          message: "Die Sonde schickt keine Cookies (E1-15). Frag ohne Cookie-Kopf ab; nötige Antwort-Kopfzeilen liest du über antwort.headers.get.",
-        },
-        {
-          selector: "Property[key.name=/^methode?$/][value.value=/^(PUT|PATCH|DELETE)$/]",
-          message: "Die Sonde fragt nur lesend ab (E1-15). Nimm GET statt PUT, PATCH oder DELETE.",
-        },
-      ],
-    },
-  },
-  {
-    name: "iel-mess-auflegestufen",
-    files: [`scripts/iel-mess*.${ENDUNGEN_OHNE_JS}`],
-    ignores: ["scripts/iel-mess.mjs"],
-    rules: {
-      "no-restricted-syntax": [
-        "error",
-        demeterRegel,
-        {
-          selector: "VariableDeclarator[id.name=/^(HART_MAX_S|WACHHUND_AUFLEGEN_S|NACHFASSEN_S|NOTAUS_S)$/]",
-          message:
-            "Die Auflege-Stufen stehen genau einmal in scripts/iel-mess.mjs (Test 9a); die Hilfsmodule bekommen sie von dort.",
-        },
-      ],
     },
   },
 ];

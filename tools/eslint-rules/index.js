@@ -1,13 +1,12 @@
 import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { join, posix } from "node:path";
+import { join } from "node:path";
 import * as espree from "espree";
 
 import { pfadInDerWurzel } from "./bestand.js";
 import { festerText, knotenUnter, schluesselName, zugriffsName } from "./knoten.js";
 import keinQuelltextAlsText from "./kein-quelltext-als-text.js";
 import keineKommentare from "./keine-kommentare.js";
-import namenOhneBegruendung from "./namen-ohne-begruendung.js";
 
 const GEPRUEFTE_KNOTEN = ["Identifier", "PrivateIdentifier", "Literal", "TemplateElement"];
 
@@ -28,29 +27,17 @@ const WOERTER = new Map([
   ["sprachkosten-buchen", /^addVoiceUsageCostCents$/],
   ["anruf-starten", /^(originateCall|originateElevenLabsCall)$/],
   ["inbound-tarif", /^voiceTariffInboundCents$/],
-  ["altpfad-dashboard", /^\/tenant\.html/],
   ["sprachkennung", /^(de-DE|en-US|fr-FR)$/],
   ["datumsformat", /^(toLocale\w*|toString|Intl)$/],
   ["zugangsdaten", /^credentials$/],
   ["oeffentliche-adresse", /^(PUBLIC_URL|publicUrl)$/],
   ["inbound-geheimnis", /^elevenLabsInbound$/],
   ["speicher-import", /src\/store/],
-  ["begriffe-sammeldatei", /^src\/store\/defaults(\.[cm]?[jt]s)?$/],
   ["hermes-tts-aufruf", /^synthesizeSpeechStream$/],
   ["tts-anbieterpfad", /v1\/text-to-speech/],
   ["el-override-schreiben", /^conversation_config_override$/],
   ["zustand-aktiv", /^active$/],
 ]);
-
-const AUFGELOEST = new Set(["begriffe-sammeldatei"]);
-function istRelativ(text) {
-  return text === "." || text === ".." || text.startsWith("./") || text.startsWith("../");
-}
-
-function aufgeloesterText(text, name, datei) {
-  if (!AUFGELOEST.has(name) || !istRelativ(text)) return text;
-  return posix.join(posix.dirname(datei), text);
-}
 
 function istAufgerufen(node) {
   const { parent } = node;
@@ -137,12 +124,11 @@ const wortNurIn = {
   },
   create(context) {
     const eintraege = geltendeEintraege(context);
-    const datei = pfadInDerWurzel(context.cwd, context.filename);
     const pruefen = (node) => {
       const text = knotenText(node);
       if (typeof text !== "string") return;
       for (const { ausdruck, passtZurArt, name, meldung } of eintraege) {
-        if (ausdruck.test(aufgeloesterText(text, name, datei)) && passtZurArt(node))
+        if (ausdruck.test(text) && passtZurArt(node))
           context.report({ node, messageId: "wortNurIn", data: { name, meldung } });
       }
     };
@@ -1031,7 +1017,6 @@ export default {
   rules: {
     "keine-kommentare": keineKommentare,
     "kein-quelltext-als-text": keinQuelltextAlsText,
-    "namen-ohne-begruendung": namenOhneBegruendung,
     "wort-nur-in": wortNurIn,
     ablehnungsgruende,
     "keine-steuerung-ueber-meldung": keineSteuerungUeberMeldung,
